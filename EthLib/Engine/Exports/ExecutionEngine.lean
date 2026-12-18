@@ -47,7 +47,7 @@ def newPayloadRoutesOf (args : PyValue × String × String × ByteArray) :
   let checks : Consensus.ExecutionEngine preset fork := {
     isValidBlockHash := engine.isValidBlockHash
     isValidVersionedHashes := engine.isValidVersionedHashes
-    notifyNewPayload := fun _ _ _ => true }
+    notifyNewPayload := fun _payload _parentBeaconBlockRoot _executionRequests => true }
   let accepted := match checks.verifyAndNotifyNewPayload request with
     | .ok true => true
     | _ => false
@@ -55,7 +55,8 @@ def newPayloadRoutesOf (args : PyValue × String × String × ByteArray) :
   | none => return (.none, .none, .none, accepted)
   | some params =>
     match newPayloadWithoutState config (newPayloadVersion fork) params with
-    | .ok (status, _) => return (.ofJson params, .str status.status.name, .none, accepted)
+    | .ok answer =>
+      return (.ofJson params, .str answer.payloadStatus.status.name, .none, accepted)
     | .error e => return (.ofJson params, .none, .int e.code.toNat, accepted)
 
 /-- The payload request of the beacon chain through the method and through its execution layer.

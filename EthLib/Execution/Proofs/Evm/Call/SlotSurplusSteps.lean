@@ -525,38 +525,27 @@ theorem paysSlots_instruction (hfork : .glamsterdam ≤ fork) {op : Op}
     {evm after : Evm fork StateGasMeter} (running : evm.running = true)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : PaysSlots evm after := by
-  unfold instruction at hrun
+  apply instruction_cases hrun <;> intro hf
   -- Take an instruction other than SSTORE, SELFDESTRUCT, SETSELFDELEGATE and APPROVE.
   --
   -- It charges only execution gas, or halts.
   --
   -- It keeps the state up to its reads, its transient storage and its logs.
-  rcases orElse_eq_some hrun with hf | hrun
   · exact paysSlots_of_surplusKept running (surplusKept_stackOnlyStep hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact paysSlots_of_surplusKept running (surplusKept_controlFlowStep hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact paysSlots_of_surplusKept running (surplusKept_memoryDataStep hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   -- RETURN keeps the surplus, and REVERT stops the frame with an error, so the frame fails.
   · exact (surplusKept_returnOpStep hf h).elim (paysSlots_of_surplusKept running) .inl
-  rcases orElse_eq_some hrun with hf | hrun
   · exact paysSlots_of_surplusKept running (surplusKept_environmentStep hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact paysSlots_of_surplusKept running (surplusKept_accountStep hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
     case sload => exact paysSlots_of_surplusKept running (surplusKept_sloadStep h)
     case sstore => exact paysSlots_sstoreStep hfork running hcode h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact paysSlots_of_surplusKept running (surplusKept_transientStorageStep hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact paysSlots_of_surplusKept running (surplusKept_logOpStep hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     exact paysSlots_selfdestructStep running h
-  rcases orElse_eq_some hrun with hf | hf
   rotate_left
   · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf

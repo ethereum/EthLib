@@ -24,19 +24,24 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- One step of a chain grows the number of validators by bounded amounts, at every fork.
-
-A slot adds validators only at an epoch end, and keeps the header's slot.
-
-A block adds at most `MAX_DEPOSITS`, and raises the header's slot by at least one. -/
-private theorem ChainStep.validators_le {forked after : ForkedBeaconState preset}
+/-- One step of a chain grows the number of validators by bounded amounts, at every fork. -/
+private theorem ChainStep.validators_le
+    -- The states before and after the step.
+    {forked after : ForkedBeaconState preset}
+    -- One step of a chain takes `forked` to `after`.
     (step : ChainStep config checks forked after) :
+    -- The size after, plus the epoch before times `MAX_PENDING_DEPOSITS_PER_EPOCH`, is bounded.
     after.state.validators.data.size + (getCurrentEpoch forked.state).toNat *
         preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤
+      -- The bound is the size before, plus the epoch after times that same amount.
       forked.state.validators.data.size + (getCurrentEpoch after.state).toNat *
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat +
+        -- It adds `MAX_DEPOSITS` for each slot that the header of the latest block moves.
         (after.state.latestBlockHeader.slot.toNat -
           forked.state.latestBlockHeader.slot.toNat) * preset.MAX_DEPOSITS.toNat := by
+  -- A slot adds validators only at an epoch end, and keeps the header's slot.
+  --
+  -- A block adds at most `MAX_DEPOSITS`, and raises the header's slot by at least one.
   have epochs := UInt64.le_iff_toNat_le.mp step.currentEpoch_le
   have fewer := Nat.mul_le_mul_right preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat epochs
   cases step with

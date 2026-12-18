@@ -41,7 +41,7 @@ structure Account where
 def EMPTY_CODE_HASH : Hash32 := Cryptography.Hash.Keccak.keccak256 .empty
 
 /-- The account with nonce 0, balance 0 and no code. -/
-def EMPTY_ACCOUNT : Account := ⟨0, 0, EMPTY_CODE_HASH⟩
+def EMPTY_ACCOUNT : Account := { nonce := 0, balance := 0, codeHash := EMPTY_CODE_HASH }
 
 /-- The RLP item of an account with the root of its storage. -/
 def Account.toItem (account : Account) (storageRoot : Hash32) : Item :=
@@ -56,7 +56,9 @@ def Account.ofItem (item : Item) : Except RlpError (Account × Hash32) := do
   -- A list of exactly four items, in the order of §4.1.
   match ← item.fields 4 with
   | [nonce, balance, storageRoot, codeHash] =>
-    return (⟨← Codec.ofItem nonce, ← Codec.ofItem balance, ← Codec.ofItem codeHash⟩,
+    return ({ nonce := ← Codec.ofItem nonce
+              balance := ← Codec.ofItem balance
+              codeHash := ← Codec.ofItem codeHash },
       ← Codec.ofItem storageRoot)
   | items => .error (.wrongFieldCount 4 items.length)
 

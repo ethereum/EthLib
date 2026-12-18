@@ -46,7 +46,7 @@ instance : SszType ProposerPreferences :=
     (fun p => (p.dependentRoot, p.proposalSlot, p.validatorIndex, p.feeRecipient,
       p.targetGasLimit))
     (fun (dependentRoot, proposalSlot, validatorIndex, feeRecipient, targetGasLimit) =>
-      ⟨dependentRoot, proposalSlot, validatorIndex, feeRecipient, targetGasLimit⟩)
+      { dependentRoot, proposalSlot, validatorIndex, feeRecipient, targetGasLimit })
 
 /-- Preferences with the signature of their proposer.
 
@@ -64,8 +64,7 @@ structure SignedProposerPreferences (fork : Fork) where
   deriving DecidableEq
 
 instance {fork : Fork} : SszType (SignedProposerPreferences fork) :=
-  .container ["message", "signature"]
-    (fun s => (s.message, s.signature, s.xmssSignature))
-    (fun (message, signature, xmssSignature) => ⟨message, signature, xmssSignature⟩)
+  .container ["message", "signature"] (fun s => (s.message, s.signature, s.xmssSignature))
+    (fun (message, signature, xmssSignature) => { message, signature, xmssSignature })
 
 end EthLib.Consensus

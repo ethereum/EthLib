@@ -154,28 +154,26 @@ theorem depositHashCallBound_iff (adversary : DepositAdversary preset fork n D) 
     (Deposit.snd_map_multiRunAt adversary.main DepositForgery.toAggregate depositWins)
     fun s => s.msg.calls ≤ q ∧ s.dep.calls ≤ qD
 
-/-- **A light client rarely accepts a forged signature of any of `n` honest keys, with deposits.**
-
-This holds in the random oracle model of the deposit game, which hashes a key and extra data.
-
-Ethereum's deposits sign a signing root instead, which this covers only by that idealisation.
-
-It also assumes that honest keys sign deposits only for themselves.
--/
-theorem depositForgeAdvantage_le [NeZero n] (adversary : DepositAdversary preset fork n D)
-    -- The forger makes at most `q >= 1` message and `qD` deposit hash calls.
-    --
-    -- This needs `2 * qD + 1` at most `r`, the order of the groups.
-    {q qD : ℕ} (hq0 : 0 < q) (hchar : 2 * qD + 1 ≤ Fr.modulus)
+/-- **A light client rarely accepts a forgery for any of `n` honest keys, with deposits.** -/
+theorem depositForgeAdvantage_le [NeZero n]
+    -- The forger's honest keys sign deposits only for themselves, as the game assumes.
+    (adversary : DepositAdversary preset fork n D)
+    {q qD : ℕ}
+    -- The bound `q` on message hash calls is at least 1.
+    (hq0 : 0 < q)
+    -- The count `2 * qD + 1` is at most `r`, the order of the groups.
+    (hchar : 2 * qD + 1 ≤ Fr.modulus)
+    -- The forger makes at most `q` message and `qD` deposit hash calls, of a key and extra data.
     (hq : DepositHashCallBound adversary q qD) :
-    -- The bound is small when co-CDH is hard, if the solver runs in about the forger's time.
-    --
-    -- That running time is not proved.
+    -- This holds in the deposit game's random oracle, which idealises Ethereum's signing roots.
     depositForgeAdvantage adversary ≤
       -- This is `n` times the deposit game's bound for one key, for the guessing forger.
       n * (q * coCdhAdvantage Scalar g1 g2
+        -- The bound is small when co-CDH is hard, if the solver runs in about the forger's time.
         (Pop.reduction (F := Scalar) g2
+          -- The solver is built from the guessing forger, and its running time is not proved.
           ((adversary.toAggregate.toGroup.guess Scalar g1).toPop Scalar) q) +
+        -- The second term of that bound is `(q + 4 * qD + 1) / r`.
         ((q + 4 * qD + 1 : ℕ) : ℝ≥0∞) * (Fr.modulus : ℝ≥0∞)⁻¹) :=
   (depositForgeAdvantage_le_multiByteForgeAdvantage adversary).trans
     (Deposit.multiByteForgeAdvantage_le_coCdhAdvantage adversary.toAggregate hq0 hchar

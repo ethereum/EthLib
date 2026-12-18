@@ -119,20 +119,28 @@ theorem JustifiedEarly.of_advanceSlot (early : JustifiedEarly state)
       rw [one, cachedEpoch, ← nextSlot_epoch_of_inside run.next_toNat inside]
       exact afterEarly'))
 
-/-- One slot ends an epoch or stays inside it.
-
-Ending it runs the epoch step on the cached state, and the old current epoch becomes the previous.
-
-Justification there makes the old current justified checkpoint the previous one.
-
-Staying inside it keeps the cached state and both epochs. -/
-theorem advanceSlot_epochs (computed : advanceSlot config checks state = .ok after) :
-    ∃ next cached epoched, processSlot state = .ok cached ∧ after = { epoched with slot := next } ∧
+/-- One slot ends an epoch or stays inside it. -/
+theorem advanceSlot_epochs
+    -- One slot takes `state` to `after`.
+    (computed : advanceSlot config checks state = .ok after) :
+    -- A next slot `next`, a cached state `cached`, and a state `epoched` after any epoch step.
+    ∃ next cached epoched,
+      -- The cache step takes `state` to `cached`.
+      processSlot state = .ok cached ∧
+      -- The state after is `epoched` at the next slot.
+      after = { epoched with slot := next } ∧
+      -- Either the slot ends the epoch, and the epoch step takes `cached` to `epoched`.
       ((processEpoch config checks cached = .ok epoched ∧
+          -- The old current epoch becomes the previous one.
           getPreviousEpoch after = getCurrentEpoch state ∧
+          -- If both justified checkpoints are equal early on, the old current one becomes previous.
           (JustifiedEarly state →
             after.previousJustifiedCheckpoint = state.currentJustifiedCheckpoint)) ∨
-        (epoched = cached ∧ getCurrentEpoch after = getCurrentEpoch state ∧
+        -- Or the slot stays inside the epoch, and keeps the cached state.
+        (epoched = cached ∧
+          -- It keeps the current epoch.
+          getCurrentEpoch after = getCurrentEpoch state ∧
+          -- It keeps the previous epoch.
           getPreviousEpoch after = getPreviousEpoch state)) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have cachedFrame := frame_processSlot run.cachedOk
@@ -326,23 +334,21 @@ theorem TargetFlagsVoted.of_processSlot {votes : Set (ValidatorIndex × Attestat
     rw [getBlockRoot_processSlot computed (slot_lt_epoch_add_historical positive window near)]
     exact rootOk
 
-/-- One slot keeps each target flag backed by a vote of the set for the link of its epoch.
-
-An epoch must have at least one slot, and the buffer of roots must cover two epochs.
-
-The two justified checkpoints must be equal in the first two epochs. -/
+/-- One slot keeps each target flag backed by a vote of the set for the link of its epoch. -/
 theorem TargetFlagsVoted.of_advanceSlot {votes : Set (ValidatorIndex × AttestationData)}
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The buffer must cover two epochs, as both presets do.
+    -- The buffer of roots must cover two epochs, as both presets do.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    -- Justification makes the current justified checkpoint the previous one.
-    --
-    -- It does not run in the first two epochs.
-    --
-    -- So the proof needs the two justified checkpoints equal in those epochs, which the slots keep.
-    (early : JustifiedEarly state) (holds : TargetFlagsVoted votes state)
+    -- The two justified checkpoints are equal in the first two epochs, where justification is idle.
+    (early : JustifiedEarly state)
+    -- Each target flag of `state` is backed by a vote of the set for the link of its epoch.
+    (holds : TargetFlagsVoted votes state)
+    -- The slot step succeeds with the state `after`.
     (computed : advanceSlot config checks state = .ok after) :
+    -- Each target flag of `after` is backed by a vote of the set for the link of its epoch.
     TargetFlagsVoted votes after := by
+  -- Justification makes the current justified checkpoint the previous, so both must agree early.
   have roots : ∀ {epoch : Epoch} {root : Root}, getBlockRoot state epoch = .ok root →
       (epoch = getCurrentEpoch state ∨ epoch = getPreviousEpoch state) →
       getBlockRoot after epoch = .ok root :=
@@ -399,27 +405,15 @@ theorem TargetFlagsVoted.of_advanceSlot {votes : Set (ValidatorIndex × Attestat
 theorem advanceSlots_registryGrows :
     ∀ {count : Nat} {state after : BeaconState preset fork},
       advanceSlots config checks count state = .ok after →
-      state.validators.data.size ≤ after.validators.data.size
-  | 0, state, after, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact Nat.le_refl _
-  | count + 1, state, after, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact Nat.le_trans (advanceSlot_kept nextOk).2.2 (advanceSlots_registryGrows rest)
+      state.validators.data.size ≤ after.validators.data.size :=
+  relation_of_advanceSlots (fun s t => s.validators.data.size ≤ t.validators.data.size)
+    (fun _ => Nat.le_refl _) Nat.le_trans (fun ok => (advanceSlot_kept ok).2.2)
 
 /-- Slots keep the two justified checkpoints equal in the first two epochs. -/
 theorem JustifiedEarly.of_advanceSlots :
     ∀ {count : Nat} {state after : BeaconState preset fork}, JustifiedEarly state →
-      advanceSlots config checks count state = .ok after → JustifiedEarly after
-  | 0, state, after, early, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ early
-  | count + 1, state, after, early, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact JustifiedEarly.of_advanceSlots (early.of_advanceSlot nextOk) rest
+      advanceSlots config checks count state = .ok after → JustifiedEarly after :=
+  invariant_of_advanceSlots JustifiedEarly fun early ok => early.of_advanceSlot ok
 
 /-- Slots keep the previous justified epoch below the previous epoch once justification runs.
 
@@ -429,19 +423,12 @@ In its first two epochs, its two justified checkpoints must be equal. -/
 theorem JustifiedSeparated.of_advanceSlots :
     ∀ {count : Nat} {state after : BeaconState preset fork}, Invariant state →
       JustifiedEarly state → JustifiedSeparated state →
-      advanceSlots config checks count state = .ok after → JustifiedSeparated after := by
-  intro count
-  induction count with
-  | zero =>
-    intro state after _ _ separated computed
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ separated
-  | succ count ih =>
-    intro state after holds early separated computed
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact ih (advanceSlot_invariant holds nextOk).1 (early.of_advanceSlot nextOk)
-      (separated.of_advanceSlot early holds.settled nextOk) rest
+      advanceSlots config checks count state = .ok after → JustifiedSeparated after :=
+  fun holds early separated computed =>
+    (invariant_of_advanceSlots (fun s => Invariant s ∧ JustifiedEarly s ∧ JustifiedSeparated s)
+      (fun ⟨holds, early, separated⟩ ok => ⟨(advanceSlot_invariant holds ok).1,
+        early.of_advanceSlot ok, separated.of_advanceSlot early holds.settled ok⟩)
+      ⟨holds, early, separated⟩ computed).2.2
 
 /-- Slots keep each target flag backed by a vote of the set for its link.
 
@@ -453,15 +440,11 @@ theorem TargetFlagsVoted.of_advanceSlots {votes : Set (ValidatorIndex × Attesta
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
     ∀ {count : Nat} {state after : BeaconState preset fork}, JustifiedEarly state →
       TargetFlagsVoted votes state → advanceSlots config checks count state = .ok after →
-        TargetFlagsVoted votes after
-  | 0, state, after, _, holds, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ holds
-  | count + 1, state, after, early, holds, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact TargetFlagsVoted.of_advanceSlots positive window (early.of_advanceSlot nextOk)
-      (holds.of_advanceSlot positive window early nextOk) rest
+        TargetFlagsVoted votes after := fun early holds computed =>
+  (invariant_of_advanceSlots (fun s => JustifiedEarly s ∧ TargetFlagsVoted votes s)
+    (fun ⟨early, holds⟩ ok =>
+      ⟨early.of_advanceSlot ok, holds.of_advanceSlot positive window early ok⟩)
+    ⟨early, holds⟩ computed).2
 
 /-- A block that the transition accepts keeps the two justified checkpoints equal in early epochs.
 
@@ -472,10 +455,8 @@ theorem JustifiedEarly.of_stateTransition {engine : ExecutionEngine preset fork}
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     JustifiedEarly after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  have slotsOk := run.advancedOk
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, -, slotsOk⟩ := slotsOk
-  exact (early.of_advanceSlots slotsOk).of_frame (frame_processBlock run.block.processedOk)
+  exact (early.of_advanceSlots (processSlots_ok_iff.mp run.advancedOk).2).of_frame
+    (frame_processBlock run.block.processedOk)
 
 /-- A block that the transition accepts keeps the previous justified epoch below the previous one.
 
@@ -491,10 +472,8 @@ theorem JustifiedSeparated.of_stateTransition {engine : ExecutionEngine preset f
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     JustifiedSeparated after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  have slotsOk := run.advancedOk
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, -, slotsOk⟩ := slotsOk
-  exact (JustifiedSeparated.of_advanceSlots holds early separated slotsOk).of_frame
+  exact (JustifiedSeparated.of_advanceSlots holds early separated
+    (processSlots_ok_iff.mp run.advancedOk).2).of_frame
     (frame_processBlock run.block.processedOk)
 
 end EthLib.Consensus

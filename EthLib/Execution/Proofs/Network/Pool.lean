@@ -111,14 +111,20 @@ theorem admitToPool_future_nonce {sender : Address}
   dsimp only [CheckInclusionRun.result] at ahead
   omega
 
-/-- A node disconnects a peer only for a transaction of a type that no fork defines. -/
+/-- A node disconnects a peer only for a type byte that no fork defines: 0, or no type's byte. -/
 theorem peerAction_eq_disconnect_iff {error : InclusionError} :
     peerAction error = .disconnect ↔
-      ∃ type, error = .transaction (.unsupportedType type) ∧ typeFork type = none := by
+      ∃ type, error = .transaction (.unsupportedType type) ∧
+        (type = 0 ∨ TxType.ofByte? type = none) := by
   cases error with
   | transaction e =>
     cases e with
-    | unsupportedType type => cases h : typeFork type <;> simp [peerAction, h]
+    | unsupportedType type =>
+      cases h : TxType.ofByte? type with
+      | none => simp [peerAction, h]
+      | some t =>
+        obtain rfl := TxType.ofByte?_eq_some_iff.mp h
+        cases t <;> simp [peerAction, TxType.ofByte?_toByte] <;> decide
     | _ => simp [peerAction]
   | _ => simp [peerAction]
 
@@ -127,12 +133,12 @@ theorem transactions_no_blob (txs : List Transaction) :
     ∀ tx ∈ txs.filter mayBroadcastWhole, ∀ blob, tx ≠ .blob blob := by
   intro tx member blob same
   subst same
-  simp [mayBroadcastWhole, mayBroadcastType, Transaction.type, BLOB_TX_TYPE] at member
+  simp [mayBroadcastWhole, mayBroadcastType, Transaction.type] at member
 
 /-- The transactions that a node may send whole carry no blobs. -/
 theorem blobHashes_of_mayBroadcastWhole {tx : Transaction} (h : mayBroadcastWhole tx = true) :
     tx.blobHashes = [] := by
-  cases tx <;> simp_all [mayBroadcastWhole, mayBroadcastType, Transaction.type, BLOB_TX_TYPE,
+  cases tx <;> simp_all [mayBroadcastWhole, mayBroadcastType, Transaction.type,
     Transaction.blobHashes, List.isEmpty_iff]
 
 /-- The wire form of a transaction may go whole exactly when the transaction may.
@@ -142,41 +148,47 @@ theorem mayBroadcastWire_of_encodeTransaction {fork : Fork} {t : Transaction}
     {bytes raw : ByteArray} (h : encodeTransaction t = .ok bytes) (hFork : t.typeAddedAt ≤ fork) :
     mayBroadcastWire fork ⟨.bytes bytes, raw⟩ = mayBroadcastWhole t := by
   -- A frame transaction: the payload after its type decodes back to it at the fork.
-  cases t with
-  | frame f =>
+  by_cases hf : ∃ f, t = .frame f
+  · obtain ⟨f, rfl⟩ := hf
     simp only [encodeTransaction, map_ok_iff] at h
     obtain ⟨payload, hp, rfl⟩ := h
-    have hget : (typedBytes FrameTransactions.FRAME_TX_TYPE payload).data[0]? =
-        some FRAME_TX_TYPE := by
+    have hget : (typedBytes .frame payload).data[0]? = some FRAME_TX_TYPE := by
       simp only [typedBytes, ByteArray.data_append]
       rw [Array.getElem?_append_left (by simp)]
       rfl
     have hegota : Fork.hegota ≤ fork := by
-      simpa [Transaction.typeAddedAt, Transaction.type, Transactions.typeFork,
-        FrameTransactions.FRAME_TX_TYPE] using hFork
+      simpa [Transaction.typeAddedAt, Transaction.type, TxType.since] using hFork
     have hd : FrameTransactions.FrameTransaction.decode payload = .ok f :=
       FrameTransactions.FrameTransaction.decode_encode hp
     simp only [mayBroadcastWire, hget, hegota, true_and, ↓reduceIte, extract_typedBytes,
       mayBroadcastFrame, hd, mayBroadcastWhole]
-  | _ =>
   obtain ⟨h0, hLegacy, hTyped⟩ := encodeTransaction_head h
   have hget : bytes.data[0]? = some bytes[0] := Array.getElem?_eq_getElem (by simpa using h0)
+  -- A transaction of another kind is no frame transaction, and `mayBroadcastWhole` reads its type.
+  have htf : t.type ≠ .frame := fun e => hf (by cases t <;> simp_all [Transaction.type])
+  have hw : mayBroadcastWhole t = mayBroadcastType t.type := by
+    cases t <;> simp_all [mayBroadcastWhole]
   -- The first byte is not the frame type: a legacy one is at least `0xc0`, a typed one below 6.
   have hne : bytes[0] ≠ FRAME_TX_TYPE := by
-    first
-    | (have := hLegacy.mp rfl
-       intro e
-       rw [e] at this
-       exact absurd this (by decide))
-    | (rw [hTyped (by simp [Transaction.type])]
-       simp [Transaction.type, FRAME_TX_TYPE, FrameTransactions.FRAME_TX_TYPE])
-  have hiff := type_eq_three_iff_of_encodeTransaction h
-  rw [hget, Option.some.injEq] at hiff
-  simp only [mayBroadcastWire, mayBroadcastWhole, mayBroadcastType, hget, hne, and_false,
-    ↓reduceIte]
-  -- Both sides compare a type with 3, and the two types are 3 together.
-  rw [Bool.eq_iff_iff]
-  simp only [bne_iff_ne, ne_eq, BLOB_TX_TYPE]
-  exact not_congr hiff.symm
+    by_cases hl : t.type = .legacy
+    · intro e
+      have := hLegacy.mp hl
+      rw [e] at this
+      exact absurd this (by decide)
+    · intro e
+      have hb : TxType.ofByte? FRAME_TX_TYPE = some t.type :=
+        TxType.ofByte?_eq_some_iff.mpr ((hTyped hl).symm.trans e)
+      have h6 : TxType.ofByte? FRAME_TX_TYPE = some .frame := by decide
+      exact htf (Option.some.inj (h6.symm.trans hb)).symm
+  simp only [mayBroadcastWire, hget, hne, and_false, ↓reduceIte, hw]
+  by_cases hl : t.type = .legacy
+  · -- A legacy transaction starts with a byte of no type, and it is no blob transaction.
+    have hNone := TxType.ofByte?_eq_none_of_le
+      (UInt8.le_trans (by decide : (0x80 : UInt8) ≤ 0xc0) (hLegacy.mp hl))
+    rw [hNone, hl]
+    rfl
+  · -- A typed transaction starts with the byte of its type.
+    rw [hTyped hl, TxType.ofByte?_toByte]
+    rfl
 
 end EthLib.Execution.Network

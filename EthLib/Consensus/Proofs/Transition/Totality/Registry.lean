@@ -107,16 +107,16 @@ private theorem exitQueueEpoch_exists_ok {config : Config} {state : BeaconState 
   · refine ⟨latest, ?_, by omega⟩
     simp only [full, ↓reduceIte]
 
-/-- Before Electra, starting the exit of a validator in the registry succeeds, under a ceiling.
-
-It keeps the slot and the size of the registry.
-
-Each exit epoch that is set after it is at most the ceiling plus one. -/
+/-- Before Electra, starting the exit of a validator in the registry succeeds, under a ceiling. -/
 theorem initiateValidatorExit_total_of_lt_electra {config : Config}
     {state : BeaconState preset fork}
-    {index : ValidatorIndex} {ceiling : Nat} (before : fork < .pectra)
+    -- An index and a ceiling on the exit epochs.
+    {index : ValidatorIndex} {ceiling : Nat}
+    -- The fork is before Electra.
+    (before : fork < .pectra)
     -- The churn quotient is not 0, which a new exit needs.
     (quotient : config.CHURN_LIMIT_QUOTIENT ≠ 0)
+    -- The index is in the registry.
     (inside : index.toNat < state.validators.data.size)
     -- The ceiling covers the first epoch of a new exit.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
@@ -124,8 +124,11 @@ theorem initiateValidatorExit_total_of_lt_electra {config : Config}
     (exits : ExitsBelow state ceiling)
     -- The ceiling plus one plus the withdrawal delay is below `2^64`.
     (room : ceiling + 1 + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64) :
+    -- The exit succeeds with some `after`.
     ∃ after, initiateValidatorExit config state index = .ok after ∧
+      -- The slot and the size of the registry stay.
       after.slot = state.slot ∧ after.validators.data.size = state.validators.data.size ∧
+      -- Each exit epoch that is set is at most the ceiling plus one.
       ExitsBelow after (ceiling + 1) := by
   let validator := state.validators.data[index.toNat]
   have found : getValidator state index = .ok validator := by
@@ -159,13 +162,25 @@ theorem initiateValidatorExit_total_of_lt_electra {config : Config}
     · exact (exits.mono (by omega) : ExitsBelow removed _).putValidator inside (fun _ => epochLe)
 
 private theorem updateRegistryEntry_exists_ok {config : Config} {state : BeaconState preset fork}
-    {index : Nat} {ceiling : Nat} (before : fork < .pectra)
-    (quotient : config.CHURN_LIMIT_QUOTIENT ≠ 0) (inside : index < state.validators.data.size)
+    -- A position and a ceiling on the exit epochs.
+    {index : Nat} {ceiling : Nat}
+    -- The fork is before Electra.
+    (before : fork < .pectra)
+    -- The churn quotient is not 0.
+    (quotient : config.CHURN_LIMIT_QUOTIENT ≠ 0)
+    -- The position is in the registry.
+    (inside : index < state.validators.data.size)
+    -- The ceiling covers the first epoch of a new exit.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
+    -- It covers each exit epoch that is set.
     (exits : ExitsBelow state ceiling)
+    -- The ceiling plus one plus the withdrawal delay is below `2^64`.
     (room : ceiling + 1 + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64) :
+    -- The update of the entry succeeds with some `after`.
     ∃ after, updateRegistryEntry config state index = .ok after ∧
+      -- The slot and the size of the registry stay.
       after.slot = state.slot ∧ after.validators.data.size = state.validators.data.size ∧
+      -- Each exit epoch that is set is at most the ceiling plus one.
       ExitsBelow after (ceiling + 1) := by
   let validator := state.validators.data[index]
   have found : getValidatorAt state index = .ok validator := by
@@ -211,15 +226,29 @@ private theorem updateRegistryEntry_exists_ok {config : Config} {state : BeaconS
       Except.mapError, bind, Except.bind]
     simp only [eject]; rfl
 
-private theorem foldlM_updateRegistryEntry_exists_ok {config : Config} {ceiling : Nat}
-    (before : fork < .pectra) (quotient : config.CHURN_LIMIT_QUOTIENT ≠ 0) (indices : List Nat)
+private theorem foldlM_updateRegistryEntry_exists_ok
+    -- A ceiling on the exit epochs.
+    {config : Config} {ceiling : Nat}
+    -- The fork is before Electra.
+    (before : fork < .pectra)
+    -- The churn quotient is not 0.
+    (quotient : config.CHURN_LIMIT_QUOTIENT ≠ 0)
+    -- A list of positions, and a state.
+    (indices : List Nat)
     (state : BeaconState preset fork)
+    -- Each position is in the registry.
     (inside : ∀ index ∈ indices, index < state.validators.data.size)
+    -- The ceiling covers the first epoch of a new exit.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
+    -- It covers each exit epoch that is set.
     (exits : ExitsBelow state ceiling)
+    -- The ceiling plus the number of positions plus the withdrawal delay is below `2^64`.
     (room : ceiling + indices.length + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64) :
+    -- The updates of the entries, in order, succeed with some `after`.
     ∃ after, indices.foldlM (updateRegistryEntry config) state = .ok after ∧
+      -- The slot and the size of the registry stay.
       after.slot = state.slot ∧ after.validators.data.size = state.validators.data.size ∧
+      -- Each exit epoch that is set is at most the ceiling plus the number of positions.
       ExitsBelow after (ceiling + indices.length) := by
   induction indices generalizing state ceiling with
   | nil => exact ⟨state, rfl, rfl, rfl, by simpa using exits⟩
@@ -279,21 +308,23 @@ private theorem foldlM_activateValidator_exists_ok (indices : List ValidatorInde
     exact ⟨after, by simp only [List.foldlM_cons, step, folded, bind, Except.bind], lastBounds⟩
 
 /-- Before Electra, registry updates succeed with room for one epoch per validator and the delay.
-
-The ceiling bounds both the first activation epoch and every existing finite exit epoch.
-
-A finite exit epoch means a value other than `FAR_FUTURE_EPOCH`.
-
-The step keeps each finite exit epoch at most the ceiling plus the registry size. -/
+-/
 theorem processRegistryUpdates_total_of_lt_electra {config : Config}
+    -- A state, at a fork before Electra.
     (state : BeaconState preset fork) (before : fork < .pectra)
+    -- The churn quotient is not 0, and a ceiling.
     (quotient : config.CHURN_LIMIT_QUOTIENT ≠ 0) (ceiling : Nat)
+    -- The ceiling bounds the first activation epoch.
     (first : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ ceiling)
+    -- It bounds each finite exit epoch, one other than `FAR_FUTURE_EPOCH`.
     (exits : ∀ validator ∈ state.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
       validator.exitEpoch.toNat ≤ ceiling)
+    -- The ceiling plus the registry size plus the withdrawal delay is below `2^64`.
     (room : ceiling + state.validators.data.size +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat < 2 ^ 64) :
+    -- The registry updates succeed with some `after`.
     ∃ after, processRegistryUpdates config state = .ok after ∧
+      -- Each finite exit epoch is at most the ceiling plus the registry size.
       ∀ validator ∈ after.validators.data, validator.exitEpoch ≠ FAR_FUTURE_EPOCH →
         validator.exitEpoch.toNat ≤ ceiling + state.validators.data.size := by
   -- The ceiling bounds the first activation epoch and every finite exit epoch before the step.

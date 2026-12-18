@@ -98,10 +98,17 @@ theorem validatorChurnLimit_le_cohortCap {fork : Fork} (s : BeaconState preset f
 /-- A finite pre-Electra exit is assigned only while its count cohort has room. -/
 private theorem exitEpochAndUpdateChurnAtFork_count_room {fork : Fork}
     {s queued : BeaconState preset fork}
+    -- The fork is before Electra.
     (early : fork < .pectra) {amount : Gwei} {epoch : Epoch}
+    -- The exit queue, for a balance `amount`, takes `s` to `queued` and gives the exit `epoch`.
     (ok : exitEpochAndUpdateChurnAtFork config s amount = .ok (queued, epoch))
-    (finite : epoch ≠ FAR_FUTURE_EPOCH) (bound : Nat) (counted : activeCount s ≤ bound) :
+    -- The exit epoch is finite.
+    (finite : epoch ≠ FAR_FUTURE_EPOCH)
+    -- At most `bound` validators are active at the current epoch of `s`.
+    (bound : Nat) (counted : activeCount s ≤ bound) :
+    -- The state stays.
     queued = s ∧
+      -- Fewer validators of `s` than the larger of one and the churn of `bound` exit at `epoch`.
       (s.validators.data.toList.filter (·.exitEpoch == epoch)).length <
         max 1 (cohortCap config bound) := by
   have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt early
@@ -213,13 +220,18 @@ private theorem CountedStep.of_validators {f : Fork} {s t : BeaconState preset f
       (by simp only [getCurrentEpoch, slot]; exact Nat.le_refl _)⟩
 
 private theorem CountCohortStep.setValidatorAt {f : Fork} {s t : BeaconState preset f}
+    -- The validator at position `i` of `s` is `v`.
     {i : Nat} {v w : Validator} (bound : Nat) (found : getValidatorAt s i = .ok v)
+    -- A finite new exit epoch of `w` has room in its cohort of `s`.
     (room : w.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch ≠ w.exitEpoch →
       s.validators.data.toList.countP (·.exitEpoch == w.exitEpoch) <
         max 1 (cohortCap config bound))
+    -- Writing `w` at position `i` takes `s` to `t`.
     (ok : s.setValidatorAt i w = .ok t)
+    -- The exit epoch of `w` is that of `v`, or past the seed lookahead of the current epoch.
     (placed : w.exitEpoch = v.exitEpoch ∨
       (getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ w.exitEpoch.toNat) :
+    -- Size and epoch never fall, cohorts stay bounded, and exits stay or are past the lookahead.
     CountCohortStep config bound s t := by
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok ok
   have read := getValidatorAt_eq_ok_iff.mp found
@@ -327,7 +339,7 @@ private theorem CountCohortStep.slash {f : Fork} {s t : BeaconState preset f}
     (CountCohortStep.setExitUnchanged bound found set rfl)
   have second := (CountCohortStep.decrease (config := config) bound run.loweredOk).trans
     ((CountCohortStep.increase bound run.raisedOk).trans
-      (CountCohortStep.increase bound run.lastOk))
+      (CountCohortStep.increase bound run.whistleblowerPaidOk))
   have total := first.trans ((CountCohortStep.data bound (s := run.marked)
     (t := { run.marked with slashings := run.slashings })).trans second)
   rw [run.result_writes]
@@ -833,13 +845,19 @@ private theorem charges_count_le_window_of_cohorts {x y : ForkedBeaconState pres
   exact charge_window_length_le tail.departureCharges start high cap firsts counts
 
 private theorem charges_le_window_of_cohorts {x y : ForkedBeaconState preset}
+    -- A run from `x` to `y`, a window from `start` to `high`, a cap and a largest amount.
     (tail : Run config checks x y) (start high cap maxAmount : Nat)
+    -- Each finite exit cohort of `y` holds at most the larger of its count in `x` and `cap`.
     (cohorts : ExitCohortsBounded
       (fun epoch => x.state.validators.data.toList.countP (·.exitEpoch == epoch)) cap y.state)
+    -- Each departure charge of the run is at `start` or later.
     (bounds : ∀ charge ∈ tail.departureCharges,
+      -- Each charge has at most the amount `maxAmount`.
       start ≤ charge.epoch ∧ charge.amount ≤ maxAmount)
     (within : PqUncrossed x.fork y.fork) :
+    -- The charges at `high` or earlier total at most (high + 1 - start) * cap * maxAmount.
     ((tail.departureCharges.filter fun c => c.epoch ≤ high).map (·.amount)).sum ≤
+      -- The factor `high + 1 - start` is the number of epochs of the window.
       (high + 1 - start) * (cap * maxAmount) := by
   have length := charges_count_le_window_of_cohorts tail start high cap cohorts
     (fun charge member => (bounds charge member).1) within
@@ -855,23 +873,24 @@ private theorem charges_le_window_of_cohorts {x y : ForkedBeaconState preset}
   simpa only [Nat.mul_assoc] using
     Nat.mul_le_mul_right maxAmount length
 
-/-- Before Electra, the departure charges of a run fit the count churn of a window.
-
-The bound covers the charges whose exit epoch is at most `high`.
-
-`bound` bounds the active count where each step of the run starts.
-
-So at most the larger of one and the churn of `bound` keys leave per epoch from the run's start.
-
-Each leaves with at most the maximum effective balance. -/
+/-- Before Electra, the departure charges of a run fit the count churn of a window. -/
 theorem pre_electra_charges_le_window {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, then the run `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The fork of `y` is before Electra.
     (early : y.fork < .pectra) (high bound : Nat)
+    -- Before Electra, at most `bound` validators are active where each step of `tail` starts.
     (counted : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.fork < .pectra → activeCount u.state ≤ bound) :
+    -- The charges of `tail` with exit epoch at most `high` total at most epochs * cap * balance.
     ((tail.departureCharges.filter fun c => c.epoch ≤ high).map (·.amount)).sum ≤
+      -- The epochs are those from the current epoch of `x` to `high`.
       (high + 1 - (getCurrentEpoch x.state).toNat) *
+        -- The cap is max(1, churn of `bound`), and the balance is the maximum effective balance.
         (max 1 (cohortCap config bound) * preset.MAX_EFFECTIVE_BALANCE.toNat) :=
   charges_le_window_of_cohorts tail _ high _ _
     ((CountCohortStep.run bound tail early counted).bounded _
@@ -879,20 +898,22 @@ theorem pre_electra_charges_le_window {g x y : ForkedBeaconState preset}
     (pre_electra_charge_bounds shared tail genesis caps early)
     (.inl (Nat.lt_trans early (by decide)))
 
-/-- Before Electra, the departure charges of a run number at most the count churn of a window.
-
-The bound covers the charges whose exit epoch is at most `high`.
-
-`bound` bounds the active count where each step of the run starts.
-
-So at most the larger of one and the churn of `bound` keys leave per epoch from the run's start. -/
+/-- Before Electra, the departure charges of a run number at most the count churn of a window. -/
 theorem pre_electra_charges_count_le_window {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, then the run `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The fork of `y` is before Electra.
     (early : y.fork < .pectra) (high bound : Nat)
+    -- Before Electra, at most `bound` validators are active where each step of `tail` starts.
     (counted : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       tail.Contains step → u.fork < .pectra → activeCount u.state ≤ bound) :
+    -- The number of charges of `tail` with exit epoch at most `high` is bounded.
     (tail.departureCharges.filter fun c => c.epoch ≤ high).length ≤
+      -- The bound is max(1, churn of `bound`) * the epochs from the current epoch of `x` to `high`.
       (high + 1 - (getCurrentEpoch x.state).toNat) * max 1 (cohortCap config bound) :=
   charges_count_le_window_of_cohorts tail _ high _
     ((CountCohortStep.run bound tail early counted).bounded _
@@ -902,14 +923,24 @@ theorem pre_electra_charges_count_le_window {g x y : ForkedBeaconState preset}
     (.inl (Nat.lt_trans early (by decide)))
 
 private theorem crossing_charges_le_window {g x middle y : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`, and a run `pre` leads from `x` to `middle`.
     (shared : Run config checks g x) (pre : Run config checks x middle)
+    -- A step leads from `middle` to `y`.
     (step : Step config checks middle y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The fork of `middle` is before Electra.
     (early : middle.fork < .pectra) (beforePq : y.fork < .pq) (high bound : Nat)
+    -- Before Electra, at most `bound` validators are active where each step after `x` starts.
     (counted : ∀ {u w : ForkedBeaconState preset} (later : Step config checks u w),
       (pre.snoc step).Contains later → u.fork < .pectra → activeCount u.state ≤ bound) :
+    -- The charges after `x` with exit epoch at most `high` total at most epochs * cap * balance.
     (((pre.snoc step).departureCharges.filter fun c => c.epoch ≤ high).map (·.amount)).sum ≤
+      -- The epochs are those from the current epoch of `x` to `high`.
       (high + 1 - (getCurrentEpoch x.state).toNat) *
+        -- The cap is max(1, churn of `bound`), and the balance is the maximum effective balance.
         (max 1 (cohortCap config bound) * preset.MAX_EFFECTIVE_BALANCE.toNat) := by
   have kept := CountCohortStep.crossing bound step early beforePq
     (counted step (.last _ _) early)

@@ -286,16 +286,12 @@ private theorem notifyPtcMessages_noNewVotes {fork : Fork} {a after : Store pres
     (notified : a.notifyPtcMessages config checks gloas state attestations = .ok after) :
     NoNewVotes a after := by
   unfold notifyPtcMessages at notified
-  split at notified
-  · simp only [pure, Except.pure, Except.ok.injEq] at notified
-    subst notified
-    exact .refl _
-  · refine foldlM_ok_invariant (NoNewVotes a) (fun other attestation next held step => ?_)
-      (.refl _) notified
-    simp only [bind_ok_iff] at step
-    obtain ⟨_, _, step⟩ := step
-    exact foldlM_ok_invariant (NoNewVotes a) (fun _ _ _ held step =>
-      held.trans (onPayloadAttestationMessage_noNewVotes step)) held step
+  refine foldlM_ok_invariant (NoNewVotes a) (fun other attestation next held step => ?_)
+    (.refl _) notified
+  simp only [bind_ok_iff] at step
+  obtain ⟨_, _, step⟩ := step
+  exact foldlM_ok_invariant (NoNewVotes a) (fun _ _ _ held step =>
+    held.trans (onPayloadAttestationMessage_noNewVotes step)) held step
 
 /-- The votes on a new block add keys to the vote maps only at its root, from Gloas. -/
 private theorem recordBlockPtcVotes_maps {fork : Fork} {a after : Store preset}
@@ -852,16 +848,12 @@ private theorem notifyPtcMessages_sizedBy {blocks : Std.TreeMap Root (ForkedBeac
     (notified : a.notifyPtcMessages config checks gloas state attestations = .ok after)
     (sized : SizedBy blocks a) : SizedBy blocks after := by
   unfold notifyPtcMessages at notified
-  split at notified
-  · simp only [pure, Except.pure, Except.ok.injEq] at notified
-    subst notified
-    exact sized
-  · refine foldlM_ok_invariant (SizedBy blocks) (fun other attestation next held step => ?_)
-      sized notified
-    simp only [bind_ok_iff] at step
-    obtain ⟨_, _, step⟩ := step
-    exact foldlM_ok_invariant (SizedBy blocks) (fun _ _ _ held step =>
-      onPayloadAttestationMessage_sizedBy step held) held step
+  refine foldlM_ok_invariant (SizedBy blocks) (fun other attestation next held step => ?_)
+    sized notified
+  simp only [bind_ok_iff] at step
+  obtain ⟨_, _, step⟩ := step
+  exact foldlM_ok_invariant (SizedBy blocks) (fun _ _ _ held step =>
+    onPayloadAttestationMessage_sizedBy step held) held step
 
 /-- The votes on a new block, held in the map at its fork, keep the sizes. -/
 private theorem recordBlockPtcVotes_sizedBy

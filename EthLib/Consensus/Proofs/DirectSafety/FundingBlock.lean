@@ -28,15 +28,25 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
   {extra : List PendingConsolidation}
 
 private theorem funding_block_change {fork : Fork} {s t : BeaconState preset fork}
+    -- Each validator of `s` stays at its index in `t`, with its assigned epochs.
     (life : RegistryLifecycle s t)
-    (size : t.validators.data.size = s.validators.data.size) (matched : BalancesMatch t)
-    (slot : t.slot = s.slot) (effective : EffectiveKept s t)
+    -- The registry keeps its size.
+    (size : t.validators.data.size = s.validators.data.size)
+    -- The state `t` has one balance for each validator.
+    (matched : BalancesMatch t)
+    -- The slot stays.
+    (slot : t.slot = s.slot)
+    -- Each validator of `s` keeps its effective balance.
+    (effective : EffectiveKept s t)
+    -- A pending source of `t` is one of `s`, or a validator of `s` active or awaiting activation.
     (pending : ∀ i, (fundingSources t).any (fun c => c.sourceIndex.toNat == i) = true →
       (fundingSources s).any (fun c => c.sourceIndex.toNat == i) = true ∨
       ∃ v, s.validators.data[i]? = some v ∧
         (isActiveValidator v (getCurrentEpoch s) = true ∨
           (getCurrentEpoch s < v.activationEpoch ∧ getCurrentEpoch s < v.exitEpoch))) :
+    -- The funding at `t`, with its pending sources and the fixed `extra` supports.
     fundingPotential t (fundingSources t ++ extra) ≤
+      -- It is at most the funding at `s`, plus the balance increases from `s` to `t`.
       fundingPotential s (fundingSources s ++ extra) + balanceCredits s t := by
   have bound := fundingPotential_change (fundingSources t ++ extra) (fundingSources s ++ extra)
     (fun i => actualBalanceAt ⟨fork, t⟩ i - actualBalanceAt ⟨fork, s⟩ i)
@@ -84,12 +94,17 @@ private theorem funding_sources_kept {fork : Fork} {s t : BeaconState preset for
   · rfl
 
 private theorem funding_request_support {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Electra or later, and a consolidation request.
     {electra : .pectra ≤ fork} {request : ConsolidationRequest}
+    -- Processing the request takes `s` to `t`.
     (ok : processConsolidationRequest config s electra request = .ok t) :
+    -- Let `i` be the source of a pending consolidation of `t`.
     ∀ i, (t.pendingConsolidations electra).data.toList.any
       (fun c => c.sourceIndex.toNat == i) = true →
+      -- Then `i` was already the source of a pending consolidation of `s`.
       (s.pendingConsolidations electra).data.toList.any
         (fun c => c.sourceIndex.toNat == i) = true ∨
+      -- Or `i` is a validator of `s`, active or with an activation after the current epoch.
       ∃ v, s.validators.data[i]? = some v ∧
         (isActiveValidator v (getCurrentEpoch s) = true ∨
           (getCurrentEpoch s < v.activationEpoch ∧ getCurrentEpoch s < v.exitEpoch)) := by
@@ -260,17 +275,27 @@ private def FundingReplay (extra : List PendingConsolidation) {fork : Fork}
     fundingPotential s (fundingSources s ++ extra) + (post.2.map funding_block_cost).sum
 
 private theorem funding_block_record {fork : Fork} {s : BeaconState preset fork}
+    -- The replay before and after the stage, and the source of its balance changes.
     {pre post : BalanceReplay preset fork} {source : BalanceSource}
+    -- The limits that the stage reads, a credit and a debit.
     {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
+    -- The action of the stage.
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    -- The action keeps one balance for each validator.
     (preserves : ∀ a b, action a = .ok b → BalancesMatch a → BalancesMatch b)
+    -- From matched balances, the action raises the funding by at most a bound.
     (bound : ∀ a b, BalancesMatch a → action a = .ok b →
       fundingPotential b (fundingSources b ++ extra) ≤
         fundingPotential a (fundingSources a ++ extra) +
+        -- The bound is 0 for deposits from Electra and for consolidations, else the credits.
         if (source = .deposits ∧ .pectra ≤ fork) ∨ source = .consolidations then 0
         else balanceCredits a b)
+    -- The replay before has matched balances, and funding at most that of `s` plus its costs.
     (initial : FundingReplay extra s pre)
-    (ok : recordBalance source limits action pre = .ok post) : FundingReplay extra s post := by
+    -- The stage runs the action, records its event and ends at `post`.
+    (ok : recordBalance source limits action pre = .ok post) :
+    -- The replay after the stage keeps that bound.
+    FundingReplay extra s post := by
   simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨⟨credit, debit⟩, _, after, actionOk, rfl⟩ := ok
   refine ⟨preserves _ _ actionOk initial.1, ?_⟩
@@ -281,52 +306,79 @@ private theorem funding_block_record {fork : Fork} {s : BeaconState preset fork}
     Nat.add_assoc, balanceCredits] using one.trans (Nat.add_le_add_right prior _)
 
 private theorem funding_block_carry {fork : Fork} {s : BeaconState preset fork}
+    -- The replay before and after the stage.
     {pre post : BalanceReplay preset fork}
+    -- The action of the stage.
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    -- From matched balances, the action keeps them matched and does not raise the funding.
     (step : ∀ a b, BalancesMatch a → action a = .ok b →
       BalancesMatch b ∧ fundingPotential b (fundingSources b ++ extra) ≤
         fundingPotential a (fundingSources a ++ extra))
-    (initial : FundingReplay extra s pre) (ok : carryBalance action pre = .ok post) :
+    -- The replay before has matched balances, and funding at most that of `s` plus its costs.
+    (initial : FundingReplay extra s pre)
+    -- The stage runs the action, records no event and ends at `post`.
+    (ok : carryBalance action pre = .ok post) :
+    -- The replay after the stage keeps that bound.
     FundingReplay extra s post := by
   simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨after, actionOk, rfl⟩ := ok
   have next := step _ _ initial.1 actionOk
   exact ⟨next.1, next.2.trans initial.2⟩
 
-/-- A fold of operations that each keep balances matched and do not raise the potential.
-
-One pass over the fold carries both facts, so its result covers both uses.
--/
+/-- A fold of operations that each keep balances matched and do not raise the potential. -/
 private theorem funding_block_fold {fork : Fork} {α : Type}
+    -- The operation that the fold applies to each item.
     {step : BeaconState preset fork → α → Except TransitionError (BeaconState preset fork)}
+    -- From matched balances, each operation keeps them matched and does not raise the funding.
     (one : ∀ a x b, BalancesMatch a → step a x = .ok b →
       BalancesMatch b ∧ fundingPotential b (fundingSources b ++ extra) ≤
         fundingPotential a (fundingSources a ++ extra))
-    {xs : List α} {a b : BeaconState preset fork} (matched : BalancesMatch a)
+    -- The items, and the states before and after the fold.
+    {xs : List α} {a b : BeaconState preset fork}
+    -- The state `a` has one balance for each validator.
+    (matched : BalancesMatch a)
+    -- The fold runs from `a` to `b`.
     (ok : xs.foldlM step a = .ok b) :
-    BalancesMatch b ∧ fundingPotential b (fundingSources b ++ extra) ≤
-      fundingPotential a (fundingSources a ++ extra) :=
+    -- The state `b` has one balance for each validator.
+    BalancesMatch b ∧
+      -- The funding at `b` is at most the funding at `a`.
+      fundingPotential b (fundingSources b ++ extra) ≤
+        fundingPotential a (fundingSources a ++ extra) :=
+  -- One pass over the fold carries both facts.
   foldlM_ok_invariant (fun b => BalancesMatch b ∧
       fundingPotential b (fundingSources b ++ extra) ≤
         fundingPotential a (fundingSources a ++ extra))
     (fun _ x _ prior ok => ⟨(one _ x _ prior.1 ok).1, (one _ x _ prior.1 ok).2.trans prior.2⟩)
     ⟨matched, Nat.le_refl _⟩ ok
 
-/-- A recorded stage that is not a deposit or a transfer raises the potential by its credits.
-
-Its action keeps the size, the effective balances and the queue, in a registry lifecycle. -/
+/-- A recorded stage that is not a deposit or a transfer raises the potential by its credits. -/
 private theorem funding_block_record_kept {fork : Fork} {s : BeaconState preset fork}
+    -- The replay before and after the stage, and the source of its balance changes.
     {pre post : BalanceReplay preset fork} {source : BalanceSource}
+    -- The limits that the stage reads, a credit and a debit.
     {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
+    -- The action of the stage.
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
-    (notDeposit : source ≠ .deposits) (notTransfer : source ≠ .consolidations)
+    -- The stage does not process deposits.
+    (notDeposit : source ≠ .deposits)
+    -- Nor does it process consolidations, which transfer stake.
+    (notTransfer : source ≠ .consolidations)
+    -- Each run of the action is a frame step, so it keeps the slot and matched balances.
     (frame : ∀ a b, action a = .ok b → Frame a b)
+    -- Each run keeps each validator at its index, with its assigned epochs.
     (life : ∀ a b, action a = .ok b → RegistryLifecycle a b)
+    -- Each run keeps the size of the registry.
     (size : ∀ a b, action a = .ok b → b.validators.data.size = a.validators.data.size)
+    -- Each run keeps the effective balances.
     (effective : ∀ a b, action a = .ok b → EffectiveKept a b)
+    -- From Electra, each run keeps the queue of pending consolidations.
     (queue : ∀ a b, action a = .ok b → .pectra ≤ fork → SamePendingQueue a b)
+    -- The replay before has matched balances, and funding at most that of `s` plus its costs.
     (initial : FundingReplay extra s pre)
-    (ok : recordBalance source limits action pre = .ok post) : FundingReplay extra s post := by
+    -- The stage runs the action, records its event and ends at `post`.
+    (ok : recordBalance source limits action pre = .ok post) :
+    -- The replay after the stage keeps that bound, its event charging its balance credits.
+    FundingReplay extra s post := by
   apply funding_block_record (fun a b ok => (frame a b ok).balancesMatch) _ initial ok
   intro a b matched ok
   simp only [notDeposit, notTransfer, false_and, or_self, ↓reduceIte]
@@ -336,15 +388,27 @@ private theorem funding_block_record_kept {fork : Fork} {s : BeaconState preset 
 
 /-- A carried stage that keeps the registry, the balances and the queue keeps the potential. -/
 private theorem funding_block_carry_same {fork : Fork} {s : BeaconState preset fork}
+    -- The replay before and after the stage.
     {pre post : BalanceReplay preset fork}
+    -- The action of the stage.
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
+    -- Each run of the action is a frame step, so it keeps the slot and matched balances.
     (frame : ∀ a b, action a = .ok b → Frame a b)
+    -- Each run keeps each validator at its index, with its assigned epochs.
     (life : ∀ a b, action a = .ok b → RegistryLifecycle a b)
+    -- Each run keeps the size of the registry.
     (size : ∀ a b, action a = .ok b → b.validators.data.size = a.validators.data.size)
+    -- Each run keeps the effective balances.
     (effective : ∀ a b, action a = .ok b → EffectiveKept a b)
+    -- From Electra, each run keeps the queue of pending consolidations.
     (queue : ∀ a b, action a = .ok b → .pectra ≤ fork → SamePendingQueue a b)
+    -- Each run keeps the balances.
     (balances : ∀ a b, action a = .ok b → b.balances = a.balances)
-    (initial : FundingReplay extra s pre) (ok : carryBalance action pre = .ok post) :
+    -- The replay before has matched balances, and funding at most that of `s` plus its costs.
+    (initial : FundingReplay extra s pre)
+    -- The stage runs the action, records no event and ends at `post`.
+    (ok : carryBalance action pre = .ok post) :
+    -- The replay after the stage keeps that bound.
     FundingReplay extra s post := by
   apply funding_block_carry _ initial ok
   intro a b matched ok
@@ -804,22 +868,27 @@ private theorem funding_block_replay_gloas {fork : Fork} {s : BeaconState preset
     (fun _ _ ok => by obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok; exact effectiveKept_data)
     (fun _ _ ok _ => by obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok; rfl) witnessedBound ok
 
-/-- A block preserves funding except for its recorded external credits.
-
-The funding may also count fixed `extra` supports, kept through the block.
-
-Validated consolidation requests retain support without issuing additional funding. -/
+/-- A block preserves funding except for its recorded external credits. -/
 theorem funding_block_extra {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is before Gloas.
     (early : fork < .glamsterdam)
+    -- The state `s` has one balance for each validator.
     (matched : BalancesMatch s)
+    -- The execution engine and the block to process.
     (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork)
+    -- The block takes the state `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t)
+    -- The balance events that the replay of the block records.
     (events : List (BalanceEvent preset))
+    -- The replay of the block ends at `t` with those events.
     (replayed : blockBalanceReplay (config := config) (checks := checks)
       early engine s block = .ok (t, events)) :
+    -- The funding at `t`, with fixed `extra` supports kept through the block, plus the carry.
     fundingPotential t (fundingSources t ++ extra) + fundingCarry ⟨fork, t⟩ ≤
+      -- It is at most the same sum at `s`, plus the funding credits of the events.
       fundingPotential s (fundingSources s ++ extra) + fundingCarry ⟨fork, s⟩ +
         (events.map fundingCredit).sum := by
+  -- Its validated consolidation requests retain support, funding nothing.
   have bound := (funding_block_replay (extra := extra) early matched engine block replayed).2
   change fundingPotential t (fundingSources t ++ extra) ≤
     fundingPotential s (fundingSources s ++ extra) + (events.map funding_block_cost).sum at bound
@@ -833,35 +902,47 @@ theorem funding_block_extra {fork : Fork} {s t : BeaconState preset fork}
   omega
 
 
-/-- A block preserves funding except for its recorded external credits.
-
-Validated consolidation requests retain support without issuing additional funding. -/
+/-- A block preserves funding except for its recorded external credits. -/
 theorem funding_block {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is before Gloas.
     (early : fork < .glamsterdam)
+    -- The state `s` has one balance for each validator.
     (matched : BalancesMatch s)
+    -- The execution engine and the block to process.
     (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork)
+    -- The block takes the state `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t)
+    -- The balance events that the replay of the block records.
     (events : List (BalanceEvent preset))
+    -- The replay of the block ends at `t` with those events.
     (replayed : blockBalanceReplay (config := config) (checks := checks)
       early engine s block = .ok (t, events)) :
+    -- The funded stake plus the deposit carry grows by at most the funding credits of the events.
     fundedStake ⟨fork, t⟩ + fundingCarry ⟨fork, t⟩ ≤
       fundedStake ⟨fork, s⟩ + fundingCarry ⟨fork, s⟩ + (events.map fundingCredit).sum := by
+  -- Its validated consolidation requests retain support, funding nothing.
   rw [← fundingPotential_eq s, ← fundingPotential_eq t]
   simpa only [List.append_nil] using
     funding_block_extra (extra := []) early matched engine block ok events replayed
 
-/-- From Gloas, a block preserves funding except for its recorded external credits.
-
-The funding may also count fixed `extra` supports, kept through the block. -/
+/-- From Gloas, a block preserves funding except for its recorded external credits. -/
 theorem funding_block_extra_gloas {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
+    -- The state `s` has one balance for each validator.
     (matched : BalancesMatch s)
+    -- The execution engine and the block to process.
     (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork)
+    -- The block takes the state `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t)
+    -- The balance events that the replay of the block records.
     (events : List (BalanceEvent preset))
+    -- The replay, with the payload of the parent first, ends at `t` with those events.
     (replayed : gloasBlockBalanceReplay (config := config) (checks := checks)
       gloas engine s block = .ok (t, events)) :
+    -- The funding at `t`, with fixed `extra` supports kept through the block, plus the carry.
     fundingPotential t (fundingSources t ++ extra) + fundingCarry ⟨fork, t⟩ ≤
+      -- It is at most the same sum at `s`, plus the funding credits of the events.
       fundingPotential s (fundingSources s ++ extra) + fundingCarry ⟨fork, s⟩ +
         (events.map fundingCredit).sum := by
   have bound := (funding_block_replay_gloas (extra := extra) gloas matched engine block
@@ -879,13 +960,20 @@ theorem funding_block_extra_gloas {fork : Fork} {s t : BeaconState preset fork}
 
 /-- From Gloas, a block preserves funding except for its recorded external credits. -/
 theorem funding_block_gloas {fork : Fork} {s t : BeaconState preset fork}
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
+    -- The state `s` has one balance for each validator.
     (matched : BalancesMatch s)
+    -- The execution engine and the block to process.
     (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork)
+    -- The block takes the state `s` to `t`.
     (ok : processBlock config checks engine s block = .ok t)
+    -- The balance events that the replay of the block records.
     (events : List (BalanceEvent preset))
+    -- The replay, with the payload of the parent first, ends at `t` with those events.
     (replayed : gloasBlockBalanceReplay (config := config) (checks := checks)
       gloas engine s block = .ok (t, events)) :
+    -- The funded stake plus the deposit carry grows by at most the funding credits of the events.
     fundedStake ⟨fork, t⟩ + fundingCarry ⟨fork, t⟩ ≤
       fundedStake ⟨fork, s⟩ + fundingCarry ⟨fork, s⟩ + (events.map fundingCredit).sum := by
   rw [← fundingPotential_eq s, ← fundingPotential_eq t]

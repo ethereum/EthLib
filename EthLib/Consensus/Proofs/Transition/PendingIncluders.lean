@@ -31,15 +31,20 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 
 /-! ## The signers -/
 
-/-- Before Altair, each signer of a recent pending attestation is active in the epoch of its list.
-
-The list of the current epoch is read at the current epoch, the other at the previous epoch. -/
-theorem PendingWellFormed.signer_active (wellFormed : PendingWellFormed state)
+/-- Before Altair, a signer of a recent pending attestation is active in the epoch of its list. -/
+theorem PendingWellFormed.signer_active
+    -- Pending attestations have slots in their list's epoch, nonzero delays, registered proposers.
+    (wellFormed : PendingWellFormed state)
+    -- The fork is before Altair, and an attestation of the current list or of the previous one.
     (before : fork < .altair) {current : Bool} {attestation : PendingAttestation preset}
+    -- The attestation is in the list that `current` selects.
     (member : attestation ∈ recentPending state before current)
     {attesters : List ValidatorIndex}
+    -- The attesting indices of the attestation are `attesters`.
     (computed : getPendingAttestingIndices config state attestation = .ok attesters)
+    -- The validator index `attester` is one of them.
     {attester : ValidatorIndex} (signer : attester ∈ attesters) :
+    -- It is active at the current epoch for the current list, at the previous epoch otherwise.
     isActiveAt state (if current then getCurrentEpoch state else getPreviousEpoch state)
       attester.toNat = true := by
   have active := isActiveAt_of_getPendingAttestingIndices computed signer
@@ -114,19 +119,25 @@ theorem PendingIncluded.of_processUpgrades {forked upgraded : ForkedBeaconState 
   processUpgrades_induction (property := fun state => PendingIncluded state.state)
     (fun _ stepOk => PendingIncluded.of_altair (upgradeNext_altair stepOk).1 _) holds computed
 
-/-- Before Altair, an attestation keeps the proposer read and the slot.
-
-Each pending attestation after it was there before, or is new.
-
-A new one is included at the slot of the state, within one epoch, by the proposer of the slot. -/
-private theorem processAttestation_included (before : fork < .altair) {parentSlot : Slot}
+/-- Before Altair, an attestation keeps the proposer read and the slot, and includes new ones. -/
+private theorem processAttestation_included
+    -- The fork is before Altair, and a parent slot and an attestation.
+    (before : fork < .altair) {parentSlot : Slot}
     {attestation : Attestation preset fork}
+    -- The attestation takes `state` to `after`.
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
-    getBeaconProposerIndex after = getBeaconProposerIndex state ∧ after.slot = state.slot ∧
+    -- The proposer read stays.
+    getBeaconProposerIndex after = getBeaconProposerIndex state ∧
+      -- The slot stays.
+      after.slot = state.slot ∧
+      -- Each pending attestation of a list after the step was in that list before, or is new.
       ∀ (current : Bool), ∀ pending ∈ recentPending after before current,
         pending ∈ recentPending state before current ∨
+          -- A new one is included at the slot of the state.
           (pending.inclusionSlot = state.slot.toNat ∧
+            -- Its inclusion delay is at most one epoch of slots.
             pending.inclusionDelay.toNat ≤ preset.SLOTS_PER_EPOCH.toNat ∧
+            -- Its proposer is the proposer of the slot.
             getBeaconProposerIndex state = .ok pending.proposerIndex) := by
   have frame := frame_processAttestation computed
   have registry := processAttestation_registry computed
@@ -375,19 +386,24 @@ theorem PendingIncluded.includers_card_le (included : PendingIncluded state)
 
 /-! ## Along a run -/
 
-/-- Along a run from a genesis state built from deposits, the signers of each list are active.
-
-They are active in the epoch of the list: the current epoch or the previous one.
-
-The least inclusion delay must be positive, as on mainnet and minimal. -/
+/-- Along a run from genesis, each signer of a pending list is active in the epoch of the list. -/
 theorem Run.pending_signer_active {g x : ForkedBeaconState preset}
+    -- The least inclusion delay is positive, as on mainnet and minimal.
     (delay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
-    (genesis : Genesis config checks g) (run : Run config checks g x)
+    -- A genesis state `g`, built from deposits.
+    (genesis : Genesis config checks g)
+    -- A run from `g` to `x`.
+    (run : Run config checks g x)
+    -- The fork of `x` is before Altair, and an attestation of the current or previous list.
     (before : x.fork < .altair) {current : Bool} {attestation : PendingAttestation preset}
+    -- The attestation is in the list that `current` selects.
     (member : attestation ∈ recentPending x.state before current)
     {attesters : List ValidatorIndex}
+    -- The attesting indices of the attestation are `attesters`.
     (computed : getPendingAttestingIndices config x.state attestation = .ok attesters)
+    -- The validator index `attester` is one of them.
     {attester : ValidatorIndex} (signer : attester ∈ attesters) :
+    -- It is active at the current epoch for the current list, at the previous epoch otherwise.
     isActiveAt x.state
       (if current then getCurrentEpoch x.state else getPreviousEpoch x.state)
       attester.toNat = true :=

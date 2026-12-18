@@ -52,14 +52,15 @@ def nodeCall (setup : TrustedSetup) (node : Node) (request : Json) : Result (Jso
   -- The methods are `engine_newPayload`, `engine_forkchoiceUpdated` and `engine_getPayload`.
   if let some version := newPayloadVersion method then
     let (answer, next) := node.newPayloadStep version params
-    let answer := answer.map fun (status, reason) => statusJson status reason
+    let answer := answer.map fun result => statusJson result.payloadStatus result.reason
     return (responseJson answer, next)
   -- An update that starts a build stores it, and a request for its ID returns it.
   --
   -- From version 4 the node also adopts the custody columns of the update.
   if let some version := forkchoiceUpdatedVersion method then
     let (answer, next) := node.forkchoiceUpdatedCustodyStep exportBuilder version params
-    let answer := answer.map fun (status, id) => forkchoiceUpdatedResponseJson status none id
+    let answer := answer.map fun response =>
+      forkchoiceUpdatedResponseJson response.payloadStatus none response.payloadId
     return (responseJson answer, next)
   if let some version := getPayloadVersion method then
     let answer ← match getPayloadParams params with
@@ -74,7 +75,7 @@ def nodeCall (setup : TrustedSetup) (node : Node) (request : Json) : Result (Jso
   --
   -- Its network ID is the chain ID, and a node that gives no chain view raises.
   if method.startsWith "eth_" then
-    let some view := node.view node.config.chainId.toNat setup
+    let some view := node.chainView node.config.chainId.toNat setup
       | rejectArgument none "the node gives no chain view"
     -- Its response is the whole response object of that API.
     --

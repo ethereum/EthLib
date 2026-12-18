@@ -31,7 +31,8 @@ open EthLib.Serialization.Rlp
 
 It recomposes each node on the path from the keys, and it is the form that the theorems state. -/
 def proofBelow (hash : ByteArray → Hash32) :
-    Nat → List (List Nibble × ByteArray) → Nat → List Nibble → Except RlpError (List ByteArray)
+    (fuel : Nat) → (obj : List (List Nibble × ByteArray)) → (level : Nat) → (path : List Nibble) →
+      Except RlpError (List ByteArray)
   -- The budget counts the nodes on the path, and one more than the length of `path` is enough.
   | 0, _, _, _ => pure []
   | fuel + 1, obj, level, path => do
@@ -64,40 +65,54 @@ theorem proofBelow_zero (hash : ByteArray → Hash32) (obj : List (List Nibble �
 
 /-- One more unit of budget follows the child that the path enters, with a plain hash. -/
 theorem proofBelow_succ (hash : ByteArray → Hash32) (fuel : Nat)
+    -- The statement holds for all keys `obj`, node level `level` and rest `path` of the key's path.
     (obj : List (List Nibble × ByteArray)) (level : Nat) (path : List Nibble) :
+    -- The proof with one more unit of budget is the computation below.
     proofBelow hash (fuel + 1) obj level path = (do
+      -- The proof of a child, from the keys `sub` at level `deeper`, is computed as below.
       let child (sub : List (List Nibble × ByteArray)) (deeper : Nat) (restOfPath : List Nibble) :=
         do
         let encoded ← encode (unencoded (← patricialize hash sub deeper))
         let below ← proofBelow hash fuel sub deeper restOfPath
+        -- A child of fewer than 32 encoded bytes sits inside its parent, so it adds no node.
         return (if encoded.size < 32 then [] else [encoded]) ++ below
       match ← patricialize hash obj level with
+      -- The extension that the path follows leads to its child; else the proof ends.
       | some (.extension keySegment _) =>
         if keySegment = path.take keySegment.length then
           child obj (level + keySegment.length) (path.drop keySegment.length)
         else
           return []
+      -- A branch leads to the child of the next nibble, if the path has one.
       | some (.branch _ _) =>
         match path with
         | [] => return []
         | nibble :: restOfPath =>
           child (obj.filter fun (key, _) => key[level]? = some nibble) (level + 1) restOfPath
+      -- With no node or a leaf, the path ends here.
       | _ => return [] : Except RlpError _) :=
   rfl
 
-/-- Below an extension that the path follows, the proof holds the child, then the proof below it.
-
-It holds the child only when the child is held by hash. -/
+/-- Below an extension that the path follows, the proof holds the child, then the proof below it. -/
 theorem proofBelow_extension {hash : ByteArray → Hash32} {fuel : Nat}
+    -- The keys, the level of the node, the rest of the key's path and the extension's segment.
     {obj : List (List Nibble × ByteArray)} {level : Nat} {path keySegment : List Nibble}
+    -- The extension's child item, the child node, its encoding and the proof below the node.
     {subnode : Item} {child : Option InternalNode} {encoded : ByteArray} {below : List ByteArray}
+    -- The node of the keys at `level` is an extension with the segment `keySegment`.
     (hnode : patricialize hash obj level = .ok (some (.extension keySegment subnode)))
+    -- The node of the keys after the segment is `child`.
     (hchild : patricialize hash obj (level + keySegment.length) = .ok child)
+    -- The child encodes as `encoded`.
     (hencode : encode (unencoded child) = .ok encoded)
+    -- The path starts with the segment, so it follows the extension.
     (hfollow : keySegment = path.take keySegment.length)
+    -- With one more unit of budget, the proof below the node is `below`.
     (h : proofBelow hash (fuel + 1) obj level path = .ok below) :
+    -- The proof below the child, after the segment, is some `below'`.
     ∃ below', proofBelow hash fuel obj (level + keySegment.length)
         (path.drop keySegment.length) = .ok below' ∧
+      -- The proof holds the child, only when the child is held by hash, then `below'`.
       below = (if encoded.size < 32 then [] else [encoded]) ++ below' := by
   simp only [proofBelow_succ, hnode, Bind.bind, Except.bind] at h
   rw [ite_eq_left_of_eq_true _ _ (eq_true hfollow)] at h
@@ -109,20 +124,27 @@ theorem proofBelow_extension {hash : ByteArray → Hash32} {fuel : Nat}
     simp only [hrest, pure, Except.pure, Except.ok.injEq] at h
     exact ⟨below', rfl, h.symm⟩
 
-/-- Below a branch, the proof holds the child of the next nibble, then the proof below it.
-
-It holds the child only when the child is held by hash. -/
+/-- Below a branch, the proof holds the child of the next nibble, then the proof below it. -/
 theorem proofBelow_branch {hash : ByteArray → Hash32} {fuel : Nat}
+    -- The keys, the level of the node, the next nibble and the rest of the key's path.
     {obj : List (List Nibble × ByteArray)} {level : Nat} {nibble : Nibble} {path : List Nibble}
+    -- The branch's children and value, and the child node of the nibble.
     {subnodes : Vector Item 16} {value : ByteArray} {child : Option InternalNode}
+    -- The child's encoding and the proof below the node.
     {encoded : ByteArray} {below : List ByteArray}
+    -- The node of the keys at `level` is a branch.
     (hnode : patricialize hash obj level = .ok (some (.branch subnodes value)))
+    -- The node of the keys whose nibble at `level` is `nibble`, one level down, is `child`.
     (hchild : patricialize hash (obj.filter fun entry => decide (entry.1[level]? = some nibble))
       (level + 1) = .ok child)
+    -- The child encodes as `encoded`.
     (hencode : encode (unencoded child) = .ok encoded)
+    -- With one more unit of budget, the proof below the node for the path is `below`.
     (h : proofBelow hash (fuel + 1) obj level (nibble :: path) = .ok below) :
+    -- The proof below the child, for the rest of the path, is some `below'`.
     ∃ below', proofBelow hash fuel (obj.filter fun entry => decide (entry.1[level]? = some nibble))
         (level + 1) path = .ok below' ∧
+      -- The proof holds the child, only when the child is held by hash, then `below'`.
       below = (if encoded.size < 32 then [] else [encoded]) ++ below' := by
   simp only [proofBelow_succ, hnode, Bind.bind, Except.bind] at h
   simp only [hchild, hencode] at h
@@ -372,16 +394,24 @@ private theorem encodeChild_ok {hash : ByteArray → Hash32} {node : Option Inte
 
 /-- Each child that a build step enters supplies its node and the proof below it. -/
 private theorem walks_composeStep {hash : ByteArray → Hash32}
-    {recurse : List (List Nibble × ByteArray) → Nat →
+    -- The build of a child from its keys and its level, as a node and a proof tree.
+    {recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT RlpError Id (Option InternalNode × ProofNode)}
+    -- The keys, the level of the node and the pair that the step builds.
     {obj : List (List Nibble × ByteArray)} {level : Nat} {pair : Option InternalNode × ProofNode}
+    -- A child build after `level`, up to the longest path, gives the node and a tree that walks.
     (hext : ∀ i, level < i → i ≤ longestPath obj → ∀ p, (recurse obj i).run = .ok p →
       patricialize hash obj i = .ok p.1 ∧ Walks hash obj i p.2)
+    -- A child build of the keys with nibble `n` at `level` gives the node and a tree that walks.
     (hbranch : ∀ n : Nibble, let sub := obj.filter fun (k, _) => k[level]? = some n
       ∀ p, (recurse sub (level + 1)).run = .ok p →
         patricialize hash sub (level + 1) = .ok p.1 ∧ Walks hash sub (level + 1) p.2)
+    -- The build step, with the proof-tree builders, gives `pair`.
     (hb : (composeStepM hash .terminal .extension .ofChildren recurse obj level).run = .ok pair)
-    (hn : patricialize hash obj level = .ok pair.1) : Walks hash obj level pair.2 := by
+    -- The node of the keys at `level` is the node of `pair`.
+    (hn : patricialize hash obj level = .ok pair.1) :
+    -- The tree of `pair` gives the proof below the node for every path shorter than the budget.
+    Walks hash obj level pair.2 := by
   intro budget path hbudget
   obtain ⟨fuel, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : budget ≠ 0)
   rw [proofBelow_succ, hn]
@@ -481,11 +511,17 @@ private theorem walks_proofTreeAux (hash : ByteArray → Hash32) (fuel : Nat)
 
 /-- The proof of a key, with a plain hash. -/
 theorem getProof_eq (hash : ByteArray → Hash32) (trie : Trie) (key : ByteArray) :
+    -- The proof of the key is the computation below.
     getProof hash trie key = do
+      -- Each key of the trie becomes its path, with its value; an empty value is an error.
       let obj ← prepareData hash trie.data trie.secured
+      -- The path of the key.
       let path := keyPath hash trie.secured key
+      -- The encoding of the root node, with an encoding error as a trie error.
       let encoded ← (encode (unencoded (← (patricialize hash obj 0).mapError .rlp))).mapError .rlp
+      -- The proof below the root node, with a budget of one more than the path's length.
       let below ← (proofBelow hash (path.length + 1) obj 0 path).mapError .rlp
+      -- The proof is the encoding of the root node, then the proof below it.
       return encoded :: below := by
   simp only [getProof, getProofM, prepareProofM, ProofTrie.proofM, ExceptT.run, exceptT_id_bind,
     exceptT_id_adapt, exceptT_id_monadLift, exceptT_id_lift, except_bind_eq, prepareData, keyPath]
@@ -637,13 +673,20 @@ theorem walk_none (hash : ByteArray → Hash32) (fuel : Nat) (path : List Nibble
 
 /-- One step of the walk on a node that decodes. -/
 theorem walk_decoded (hash : ByteArray → Hash32) (fuel : Nat) {items : List Item} {decoded : InternalNode}
-    (hdecode : decodeNode (.list items) = .ok decoded) (path : List Nibble) (proof : List ByteArray) :
+    -- The list of items decodes as the node `decoded`.
+    (hdecode : decodeNode (.list items) = .ok decoded)
+    -- The rest of the key's path and the rest of the proof.
+    (path : List Nibble) (proof : List ByteArray) :
+    -- One more step of the walk on the items goes by the decoded node.
     walk hash (fuel + 1) (.list items) path proof
       = match decoded with
+        -- A leaf gives its value when its rest of key is the path, else no value.
         | .leaf restOfKey value => .ok (if restOfKey = path then some value else none, proof)
+        -- An extension that the path starts with is followed, else the key is not set.
         | .extension keySegment subnode =>
           if keySegment = path.take keySegment.length then follow hash fuel subnode (path.drop keySegment.length) proof
           else .ok (none, proof)
+        -- A branch gives its value, if set, when the path ends, else the next nibble's child.
         | .branch subnodes value =>
           match path with
           | [] => .ok (if value.size = 0 then none else some value, proof)
@@ -701,17 +744,23 @@ theorem encode_of_encodeInternalNode {hash : ByteArray → Hash32} {node : Optio
     rw [encodeInternalNode_of_encode hencode] at h
     exact ⟨encoded, rfl, (Except.ok.inj h).symm⟩
 
-/-- The walk follows a child with the honest proof as it walks the child itself.
-
-It gives the child's value and leaves the rest of the proof. -/
+/-- The walk follows a child with the honest proof as it walks the child itself. -/
 theorem follow_child (hash : ByteArray → Hash32) {fuel : Nat} {child : Option InternalNode} {encoded : ByteArray}
+    -- The rest of the path, the proof below the child and the child's value.
     {path : List Nibble} {below : List ByteArray} {value : Option ByteArray}
+    -- The child encodes as `encoded`.
     (hencode : encode (unencoded child) = .ok encoded)
+    -- The walk of the child with `below`, then any rest, gives `value` and leaves that rest.
     (hcomplete : ∀ rest, walk hash fuel (unencoded child) path (below ++ rest) = .ok (value, rest))
+    -- The rest of the proof after the child's part.
     (rest : List ByteArray) :
+    -- The walk follows the child, inline when short, else by its hash.
     follow hash fuel
       (if encoded.size < 32 then unencoded child else .bytes ⟨(hash encoded).toArray⟩) path
-      (((if encoded.size < 32 then [] else [encoded]) ++ below) ++ rest) = .ok (value, rest) := by
+      -- The proof lists the child's encoding only when held by hash, then `below` and the rest.
+      (((if encoded.size < 32 then [] else [encoded]) ++ below) ++ rest) =
+        -- It gives the child's value and leaves the rest of the proof.
+        .ok (value, rest) := by
   split
   · -- Held inside its parent: no proof node.
     simp only [List.nil_append, follow, resolve_unencoded, Except.bind]
@@ -911,16 +960,31 @@ def valueAt (hash : ByteArray → Hash32) (trie : Trie) (key : ByteArray) : Opti
 
 /-- The facts that completeness takes from a trie with a root and a proof. -/
 theorem honest_root {hash : ByteArray → Hash32} {trie : Trie} {key : ByteArray} {root' : Hash32}
+    -- The proof that the trie builds for the key.
     {honestProof : List ByteArray}
-    (hroot : root hash trie = .ok root') (hproof : getProof hash trie key = .ok honestProof)
+    -- The trie has the root `root'`.
+    (hroot : root hash trie = .ok root')
+    -- The trie builds the proof `honestProof` of the key.
+    (hproof : getProof hash trie key = .ok honestProof)
+    -- The paths of the trie's keys are distinct.
     (hpaths : (trie.data.map fun entry => keyPath hash trie.secured entry.1).Nodup) :
+    -- There are a root node, its encoding and the proof below it.
     ∃ rootNode encoded below,
+      -- The entries, as paths and values, compose to the root node at level 0.
       patricialize hash (trie.data.map fun entry => (keyPath hash trie.secured entry.1, entry.2)) 0 = .ok rootNode ∧
-      encode (unencoded rootNode) = .ok encoded ∧ root' = hash encoded ∧ honestProof = encoded :: below ∧
+      -- The root node encodes as `encoded`.
+      encode (unencoded rootNode) = .ok encoded ∧
+      -- The root is the hash of that encoding.
+      root' = hash encoded ∧
+      -- The proof is that encoding, then `below`.
+      honestProof = encoded :: below ∧
+      -- The proof below the root node for the key's path, with a budget of one more, is `below`.
       proofBelow hash ((keyPath hash trie.secured key).length + 1)
         (trie.data.map fun entry => (keyPath hash trie.secured entry.1, entry.2)) 0 (keyPath hash trie.secured key)
           = .ok below ∧
+      -- The entries have distinct paths and no empty value.
       Honest (trie.data.map fun entry => (keyPath hash trie.secured entry.1, entry.2)) 0 ∧
+      -- The value at the key's path among the entries is the trie's value of the key.
       lookupAt (trie.data.map fun entry => (keyPath hash trie.secured entry.1, entry.2)) 0
         (keyPath hash trie.secured key) = valueAt hash trie key := by
   -- A trie with a root has no empty value, so its entries become their paths and values.

@@ -78,9 +78,18 @@ structure GossipInput where
 /-- A message is a tuple of its time, its subnet and its bytes, then its topic if it has one. -/
 instance : FromPy GossipInput := ⟨fun v => do
   match (← v.sequence).toList with
-  | [time, subnet, data] => return ⟨← fromPy time, ← fromPy subnet, "", ← fromPy data⟩
+  | [time, subnet, data] =>
+    return {
+      currentTimeMs := ← fromPy time
+      subnetId := ← fromPy subnet
+      topic := ""
+      data := ← fromPy data }
   | [time, subnet, data, topic] =>
-    return ⟨← fromPy time, ← fromPy subnet, ← fromPy topic, ← fromPy data⟩
+    return {
+      currentTimeMs := ← fromPy time
+      subnetId := ← fromPy subnet
+      topic := ← fromPy topic
+      data := ← fromPy data }
   | _ => throw "a message is (time, subnet, bytes) or (time, subnet, bytes, topic)"⟩
 
 /-- The name of an outcome, and its reason if it has one. -/
@@ -109,13 +118,27 @@ The bytes of the envelope of its payload may follow, and none or empty bytes mea
 Whether the block arrived late may follow them, and a block is timely by default. -/
 instance : FromPy GossipBlockInput := ⟨fun v => do
   match (← v.sequence).toList with
-  | [kind, status, data] => return ⟨← fromPy kind, ← fromPy status, ← fromPy data, .empty, false⟩
+  | [kind, status, data] =>
+    return {
+      kind := ← fromPy kind
+      status := ← fromPy status
+      data := ← fromPy data
+      envelope := .empty
+      late := false }
   | [kind, status, data, envelope] =>
-    return ⟨← fromPy kind, ← fromPy status, ← fromPy data,
-      (← fromPy (α := Option ByteArray) envelope).getD .empty, false⟩
+    return {
+      kind := ← fromPy kind
+      status := ← fromPy status
+      data := ← fromPy data
+      envelope := (← fromPy (α := Option ByteArray) envelope).getD .empty
+      late := false }
   | [kind, status, data, envelope, late] =>
-    return ⟨← fromPy kind, ← fromPy status, ← fromPy data,
-      (← fromPy (α := Option ByteArray) envelope).getD .empty, ← fromPy late⟩
+    return {
+      kind := ← fromPy kind
+      status := ← fromPy status
+      data := ← fromPy data
+      envelope := (← fromPy (α := Option ByteArray) envelope).getD .empty
+      late := ← fromPy late }
   | _ => throw ("a block is (kind, status, bytes), (kind, status, bytes, envelope) or " ++
       "(kind, status, bytes, envelope, late)")⟩
 

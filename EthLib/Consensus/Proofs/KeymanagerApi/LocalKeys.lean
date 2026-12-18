@@ -28,21 +28,24 @@ variable {text : JsonText} {limits : Keystore.KdfLimits} {file : Option Intercha
 
 /-! ## The public key of a keystore -/
 
-/-- A keystore that decodes to a key passes each step of the decoding.
-
-It reads and decrypts, and its secret is a BLS secret key.
-
-Its `pubkey` field holds the public key of that secret key.
-
-The key that it gives holds that secret key and its public key. -/
+/-- A keystore that decodes to a key passes each step of the decoding. -/
 theorem steps_of_decodeKeystore {keystore password : String} {key : LocalKey}
+    -- The keystore decodes, with the password, to the key `key`.
     (decoded : decodeKeystore text limits keystore password = .ok key) :
+    -- The keystore reads as a document.
     ∃ document store secret secretKey, readKeystore text "" (.str keystore) = .ok document ∧
+      -- The document reads as a store.
       Keystore.readStore document = .ok store ∧
+      -- The store decrypts to a secret.
       Keystore.decryptStore limits store password = .ok secret ∧
+      -- The secret is a BLS secret key.
       Signatures.SecretKey.fromBytes secret = .ok secretKey ∧
+      -- The `pubkey` field of the store holds the public key of that secret key.
       store.metadata.pubkey = some (Signatures.skToPk secretKey) ∧
-      key.secretKey = secretKey ∧ key.pubkey = Signatures.skToPk secretKey := by
+      -- The key that it gives holds that secret key.
+      key.secretKey = secretKey ∧
+      -- It holds the public key of that secret key.
+      key.pubkey = Signatures.skToPk secretKey := by
   unfold decodeKeystore at decoded
   split at decoded
   · rename_i document read
@@ -76,16 +79,22 @@ theorem pubkey_eq_of_decodeKeystore {keystore password : String} {key : LocalKey
     steps_of_decodeKeystore decoded
   exact ⟨document, store, read, stored, pubkey ▸ held⟩
 
-/-- A keystore whose `pubkey` field is missing or holds another key gets the error that says so.
-
-It assumes that the keystore reads and decrypts, and that its secret is a BLS secret key. -/
-theorem decodeKeystore_eq_error_of_pubkey_ne {keystore password : String} {document : Json}
+/-- A keystore whose `pubkey` field is missing or holds another key gets the error that says so. -/
+theorem decodeKeystore_eq_error_of_pubkey_ne
+    -- A keystore, its password, and what each step of the decoding gives.
+    {keystore password : String} {document : Json}
     {store : Keystore.Store} {secret : ByteArray} {secretKey : Signatures.SecretKey}
+    -- The keystore reads as a document.
     (read : readKeystore text "" (.str keystore) = .ok document)
+    -- The document reads as a store.
     (stored : Keystore.readStore document = .ok store)
+    -- The store decrypts to a secret.
     (decrypted : Keystore.decryptStore limits store password = .ok secret)
+    -- The secret is a BLS secret key.
     (isKey : Signatures.SecretKey.fromBytes secret = .ok secretKey)
+    -- The `pubkey` field is missing, or holds another key than that of the secret key.
     (other : store.metadata.pubkey ≠ some (Signatures.skToPk secretKey)) :
+    -- The decoding fails with the error that says so.
     decodeKeystore text limits keystore password =
       .error "the keystore does not hold the public key of its secret" := by
   -- The check of the field fails: it is missing, or its key differs from that of the secret.
@@ -95,18 +104,25 @@ theorem decodeKeystore_eq_error_of_pubkey_ne {keystore password : String} {docum
   simp [decodeKeystore, read, stored, decrypted, isKey, check, Except.mapError, bind,
     Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- A keystore written with the public key of its secret key decodes to that secret key.
-
-It assumes that the secret is a BLS secret key, and that the key derivation fits the limits. -/
-theorem decodeKeystore_of_encrypt {keystore password : String} {kdf : Keystore.Kdf}
+/-- A keystore written with the public key of its secret key decodes to that secret key. -/
+theorem decodeKeystore_of_encrypt
+    -- A keystore, its password, the parameters of its encryption, and a secret.
+    {keystore password : String} {kdf : Keystore.Kdf}
     {iv : Aes.Block} {metadata : Keystore.Metadata} {secret : ByteArray} {json : Json}
     {secretKey : Signatures.SecretKey}
+    -- The secret is a BLS secret key.
     (isKey : Signatures.SecretKey.fromBytes secret = .ok secretKey)
+    -- The secret is encrypted to `json`, with the public key of the secret key in its metadata.
     (written : Keystore.encrypt kdf iv
       { metadata with pubkey := some (Signatures.skToPk secretKey) } password secret = .ok json)
+    -- The key derivation, with this password, fits the limits.
     (admitted : limits.admits (Keystore.passwordBytes password).size kdf = true)
+    -- The keystore reads as `json`.
     (read : readKeystore text "" (.str keystore) = .ok json) :
-    ∃ key, decodeKeystore text limits keystore password = .ok key ∧ key.secretKey = secretKey := by
+    -- The keystore decodes to a key.
+    ∃ key, decodeKeystore text limits keystore password = .ok key ∧
+      -- That key holds the secret key.
+      key.secretKey = secretKey := by
   obtain ⟨store, stored, check⟩ := Keystore.checkPubkey_encrypt isKey written
   -- Decryption reads the same store, then decrypts the secret.
   have decrypted : Keystore.decryptStore limits store password = .ok secret := by
@@ -330,17 +346,25 @@ theorem isActive_importKeystorePairs (state : KeyState) (pairs : List (String ×
         | succ i =>
           exact .inr ⟨i, pair, key, by simpa using found, by simpa using status, decoded, rfl⟩
 
-/-- A keystore is a duplicate exactly when its key was known before the keystores.
-
-The other case is that a keystore before it imported that key. -/
-theorem duplicate_iff_importKeystorePairs (state : KeyState)
+/-- A keystore is a duplicate exactly when its key was known or an earlier keystore imported it. -/
+theorem duplicate_iff_importKeystorePairs
+    -- The state of the keys before the import.
+    (state : KeyState)
+    -- The keystores with their passwords, and the position `i` of one of them.
     (pairs : List (String × String)) (i : Nat)
+    -- The keystore at `i`, with its password, is `pair`.
     (pair : String × String) (found : pairs[i]? = some pair) :
+    -- The keystore at `i` gets the status duplicate exactly when the following holds.
     (importKeystorePairs text limits file state pairs).1[i]? = some .duplicate ↔
+      -- It decodes to a key.
       ∃ key, decodeKeystore text limits pair.1 pair.2 = .ok key ∧
+        -- That key was known before the keystores.
         (state.isKnown key.pubkey = true ∨
+          -- Or the keystores hold, at a position `j` before `i`, a keystore `earlier`.
           ∃ j < i, ∃ earlier other, pairs[j]? = some earlier ∧
+            -- That keystore got the status imported.
             (importKeystorePairs text limits file state pairs).1[j]? = some .imported ∧
+            -- And it decodes to a key with the same public key.
             decodeKeystore text limits earlier.1 earlier.2 = .ok other ∧
             other.pubkey = key.pubkey) := by
   induction pairs generalizing state i with
@@ -502,18 +526,26 @@ theorem checkAttestation_of_importKeystorePairs {state : KeyState} {pairs : List
     (accepts := fun record => record.checkAttestation pubkey source target root = .ok ())
     (fun _ _ accepted => checkAttestation_of_loadProtection accepted) passed
 
-/-- A property that each import of a key keeps backwards holds after each imported key's import.
-
-It must hold after the keystores. -/
-theorem exists_loadProtection_of_importKeystorePairs {accepts : Interchange → Prop}
+/-- A property each import keeps backwards, true after the keystores, holds after each import. -/
+theorem exists_loadProtection_of_importKeystorePairs
+    -- A property of the record, and the slashing protection data sent.
+    {accepts : Interchange → Prop}
     {data : Interchange}
+    -- If the property holds after the data is loaded for a key, it held on the record before.
     (back : ∀ owner held, accepts (loadProtection (some data) owner held) → accepts held)
+    -- The state of the keys, the keystores, a position `i`, a keystore and a key.
     {state : KeyState} {pairs : List (String × String)} {i : Nat} {pair : String × String}
-    {key : LocalKey} (found : pairs[i]? = some pair)
+    {key : LocalKey}
+    -- The keystore at position `i` is `pair`.
+    (found : pairs[i]? = some pair)
+    -- That keystore gets the status imported.
     (imported : (importKeystorePairs text limits (some data) state pairs).1[i]? = some .imported)
+    -- It decodes to the key `key`.
     (decoded : decodeKeystore text limits pair.1 pair.2 = .ok key)
+    -- The property holds on the record after the keystores.
     (passed : accepts
         (importKeystorePairs text limits (some data) state pairs).2.slashingProtection) :
+    -- The property holds on some record once the data is loaded into it for that key.
     ∃ held, accepts (loadProtection (some data) key.pubkey held) := by
   induction pairs generalizing state i with
   | nil => simp at found
@@ -718,19 +750,27 @@ theorem mem_localKeys_of_importKeystores {i : Nat} {keystore password : String}
   rw [← eq] at this
   exact this imported
 
-/-- A keystore is a duplicate exactly when its key was known before the call, local or remote.
-
-The other case is that a keystore before it in the request imported that key. -/
+/-- A keystore is a duplicate exactly when its key was known or an earlier keystore imported it. -/
 theorem duplicate_iff_of_importKeystores {i : Nat} {keystore password : String}
+    -- The call succeeds with the statuses `statuses` and the new state `new`.
     (call : importKeystores text limits state request = .ok (statuses, new))
+    -- The request holds the keystore `keystore` at position `i`.
     (atKeystore : request.keystores[i]? = some keystore)
+    -- It holds the password `password` at the same position.
     (atPassword : request.passwords[i]? = some password) :
+    -- The keystore at `i` gets the status duplicate exactly when the following holds.
     statuses[i]? = some .duplicate ↔
+      -- It decodes to a key.
       ∃ key, decodeKeystore text limits keystore password = .ok key ∧
+        -- That key was known before the call, held locally or remote.
         (state.isKnown key.pubkey = true ∨
+          -- Or the request holds, at a position `j` before `i`, a keystore and its password.
           ∃ j < i, ∃ earlierKeystore earlierPassword other,
             request.keystores[j]? = some earlierKeystore ∧
-            request.passwords[j]? = some earlierPassword ∧ statuses[j]? = some .imported ∧
+            request.passwords[j]? = some earlierPassword ∧
+            -- That keystore got the status imported.
+            statuses[j]? = some .imported ∧
+            -- And it decodes to a key with the same public key.
             decodeKeystore text limits earlierKeystore earlierPassword = .ok other ∧
             other.pubkey = key.pubkey) := by
   obtain ⟨-, file, eq, -⟩ := importKeystores_eq_ok call
@@ -777,19 +817,27 @@ theorem checkAttestation_of_importKeystores {pubkey : BLSPubkey} {source target 
   subst this
   exact checkAttestation_of_importKeystorePairs passed
 
-/-- After a call, a property that each import of a key keeps backwards holds after an import.
-
-It must hold after the call, and the import is that of a key imported with the request's data. -/
+/-- After a call, a property that each import keeps backwards holds after a data import. -/
 private theorem exists_loadProtection_of_importKeystores {accepts : Interchange → Prop}
+    -- A property of the record, the data sent, and the keystore at position `i`.
     {data : Interchange} {i : Nat} {keystore password : String} {key : LocalKey}
+    -- If the property holds after the data is loaded for a key, it held on the record before.
     (back : ∀ owner held, accepts (loadProtection (some data) owner held) → accepts held)
+    -- The call succeeds with the statuses `statuses` and the new state `new`.
     (call : importKeystores text limits state request = .ok (statuses, new))
+    -- The request holds the keystore `keystore` at position `i`.
     (atKeystore : request.keystores[i]? = some keystore)
+    -- It holds the password `password` at the same position.
     (atPassword : request.passwords[i]? = some password)
+    -- That keystore gets the status imported.
     (imported : statuses[i]? = some .imported)
+    -- The request sends slashing protection data that reads as `data`.
     (sent : request.slashingProtection = some (.ok data))
+    -- The keystore decodes, with its password, to the key `key`.
     (decoded : decodeKeystore text limits keystore password = .ok key)
+    -- The property holds on the record after the call.
     (passed : accepts new.slashingProtection) :
+    -- The property holds on some record once the data is loaded into it for that key.
     ∃ held, accepts (loadProtection (some data) key.pubkey held) := by
   obtain ⟨-, file, eq, loads⟩ := importKeystores_eq_ok call
   have nonempty : request.keystores ≠ [] := by
@@ -804,18 +852,24 @@ private theorem exists_loadProtection_of_importKeystores {accepts : Interchange 
   rw [show new = (importKeystorePairs text limits (some data) state _).2 by rw [← eq]] at passed
   exact exists_loadProtection_of_importKeystorePairs back found imported decoded passed
 
-/-- After a call, a block that the record accepts, of a key imported with data, meets two rules.
-
-They are conditions 1 and 2 of EIP-3076 against the blocks of the key in the data. -/
+/-- After a call, a block the record accepts, of a key imported with data, meets two rules. -/
 theorem checkBlockSigning_of_importKeystores {i : Nat} {keystore password : String}
     {data : Interchange} {key : LocalKey} {slot : Slot} {root : Root}
+    -- The call succeeds with the statuses `statuses` and the new state `new`.
     (call : importKeystores text limits state request = .ok (statuses, new))
+    -- The request holds the keystore `keystore` at position `i`.
     (atKeystore : request.keystores[i]? = some keystore)
+    -- It holds the password `password` at the same position.
     (atPassword : request.passwords[i]? = some password)
+    -- That keystore gets the status imported.
     (imported : statuses[i]? = some .imported)
+    -- The request sends slashing protection data that reads as `data`.
     (sent : request.slashingProtection = some (.ok data))
+    -- The keystore decodes, with its password, to the key `key`.
     (decoded : decodeKeystore text limits keystore password = .ok key)
+    -- After the call, the record accepts a block of the key at `slot` with root `root`.
     (passed : new.slashingProtection.checkBlock key.pubkey slot root = .ok ()) :
+    -- The block meets conditions 1 and 2 of EIP-3076 against the blocks of the key in the data.
     checkBlockSigning (data.blocksOf key.pubkey) slot root = .ok () := by
   obtain ⟨_, accepted⟩ := exists_loadProtection_of_importKeystores
     (accepts := fun record => record.checkBlock key.pubkey slot root = .ok ())
@@ -823,18 +877,24 @@ theorem checkBlockSigning_of_importKeystores {i : Nat} {keystore password : Stri
     imported sent decoded passed
   exact checkBlockSigning_of_loadProtection accepted
 
-/-- After a call, a block that the record accepts, of a key imported with data, is after its blocks.
-
-Those are the blocks of the key in the data. -/
+/-- After a call, a block the record accepts, of a key imported with data, is after its blocks. -/
 theorem lt_slot_of_importKeystores {i : Nat} {keystore password : String}
     {data : Interchange} {key : LocalKey} {slot : Slot} {root : Root}
+    -- The call succeeds with the statuses `statuses` and the new state `new`.
     (call : importKeystores text limits state request = .ok (statuses, new))
+    -- The request holds the keystore `keystore` at position `i`.
     (atKeystore : request.keystores[i]? = some keystore)
+    -- It holds the password `password` at the same position.
     (atPassword : request.passwords[i]? = some password)
+    -- That keystore gets the status imported.
     (imported : statuses[i]? = some .imported)
+    -- The request sends slashing protection data that reads as `data`.
     (sent : request.slashingProtection = some (.ok data))
+    -- The keystore decodes, with its password, to the key `key`.
     (decoded : decodeKeystore text limits keystore password = .ok key)
+    -- After the call, the record accepts a block of the key at `slot` with root `root`.
     (passed : new.slashingProtection.checkBlock key.pubkey slot root = .ok ()) :
+    -- The slot of each block of the key in the data is less than `slot`.
     ∀ old ∈ data.blocksOf key.pubkey, old.slot < slot := by
   obtain ⟨_, accepted⟩ := exists_loadProtection_of_importKeystores
     (accepts := fun record => record.checkBlock key.pubkey slot root = .ok ())
@@ -842,18 +902,24 @@ theorem lt_slot_of_importKeystores {i : Nat} {keystore password : String}
     imported sent decoded passed
   exact lt_slot_of_loadProtection accepted
 
-/-- After a call, a vote that the record accepts, of a key imported with data, meets three rules.
-
-They are conditions 3, 4 and 5 of EIP-3076 against the votes of the key in the data. -/
+/-- After a call, a vote the record accepts, of a key imported with data, meets three rules. -/
 theorem checkAttestationSigning_of_importKeystores {i : Nat} {keystore password : String}
     {data : Interchange} {key : LocalKey} {source target : Epoch} {root : Root}
+    -- The call succeeds with the statuses `statuses` and the new state `new`.
     (call : importKeystores text limits state request = .ok (statuses, new))
+    -- The request holds the keystore `keystore` at position `i`.
     (atKeystore : request.keystores[i]? = some keystore)
+    -- It holds the password `password` at the same position.
     (atPassword : request.passwords[i]? = some password)
+    -- That keystore gets the status imported.
     (imported : statuses[i]? = some .imported)
+    -- The request sends slashing protection data that reads as `data`.
     (sent : request.slashingProtection = some (.ok data))
+    -- The keystore decodes, with its password, to the key `key`.
     (decoded : decodeKeystore text limits keystore password = .ok key)
+    -- After the call, the record accepts a vote of the key from `source` to `target`.
     (passed : new.slashingProtection.checkAttestation key.pubkey source target root = .ok ()) :
+    -- The vote meets conditions 3, 4 and 5 of EIP-3076 against the votes of the key in the data.
     checkAttestationSigning (data.attestationsOf key.pubkey) source target root = .ok () := by
   obtain ⟨_, accepted⟩ := exists_loadProtection_of_importKeystores
     (accepts := fun record => record.checkAttestation key.pubkey source target root = .ok ())
@@ -861,18 +927,24 @@ theorem checkAttestationSigning_of_importKeystores {i : Nat} {keystore password 
     imported sent decoded passed
   exact checkAttestationSigning_of_loadProtection accepted
 
-/-- After a call, a vote that the record accepts, of a key imported with data, is after its votes.
-
-Its source is at least, and its target after, those of each vote of the key in the data. -/
+/-- After a call, a vote the record accepts, of a key imported with data, is after its votes. -/
 theorem sourceEpoch_targetEpoch_of_importKeystores {i : Nat} {keystore password : String}
     {data : Interchange} {key : LocalKey} {source target : Epoch} {root : Root}
+    -- The call succeeds with the statuses `statuses` and the new state `new`.
     (call : importKeystores text limits state request = .ok (statuses, new))
+    -- The request holds the keystore `keystore` at position `i`.
     (atKeystore : request.keystores[i]? = some keystore)
+    -- It holds the password `password` at the same position.
     (atPassword : request.passwords[i]? = some password)
+    -- That keystore gets the status imported.
     (imported : statuses[i]? = some .imported)
+    -- The request sends slashing protection data that reads as `data`.
     (sent : request.slashingProtection = some (.ok data))
+    -- The keystore decodes, with its password, to the key `key`.
     (decoded : decodeKeystore text limits keystore password = .ok key)
+    -- After the call, the record accepts a vote of the key from `source` to `target`.
     (passed : new.slashingProtection.checkAttestation key.pubkey source target root = .ok ()) :
+    -- Each vote of the key in the data has source at most `source` and target below `target`.
     ∀ old ∈ data.attestationsOf key.pubkey,
       old.sourceEpoch ≤ source ∧ old.targetEpoch < target := by
   obtain ⟨_, accepted⟩ := exists_loadProtection_of_importKeystores

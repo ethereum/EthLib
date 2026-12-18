@@ -143,33 +143,22 @@ private theorem potentialKept_instruction [LawfulGasMeter Meter] {op : Op}
     (hrun : instruction fork op = some run) (h : run evm = .ok after)
     (running : evm.running = true) : PotentialKept evm after := by
   have rules := potentialKept_chargeRules (fork := fork) (Meter := Meter)
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · exact rules.stackOnlyStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.controlFlowStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.memoryDataStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   -- REVERT keeps the memory and the meter of the step before it.
   · rcases rules.returnOpStep_keeps hf h with r | ⟨_, r, -, rfl⟩ <;> exact r
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.environmentStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.accountStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hrun
   -- SLOAD and SSTORE keep memory and hold no more gas.
   · exact potentialKept_of_memory (memory_storageStep hf h)
       (gasHeld_le_of_measure_lt (storageStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.transientStorageStep_keeps hf h
-  rcases orElse_eq_some hrun with hf | hf
   · exact rules.logOpStep_keeps hf h
-  rcases orElse_eq_some hf with hf | hf
   -- SELFDESTRUCT keeps memory and holds no more gas.
   · exact potentialKept_of_memory (memory_selfdestructOpStep hf h)
       (gasHeld_le_of_measure_lt (selfdestructOpStep_measure_lt hf h running))
-  rcases orElse_eq_some hf with hf | hf
   -- APPROVE grows memory as RETURN does, and the others charge only execution gas and memory.
   · by_cases hop : op = .approve
     · subst hop
@@ -186,18 +175,21 @@ private theorem potentialKept_instruction [LawfulGasMeter Meter] {op : Op}
 
 /-! ## The calls and the creations -/
 
-/-- A message sent from a frame keeps the potential, when the caller has paid the gas of it.
-
-The caller's potential plus that gas must be at most the potential of the frame.
-
-The frame that resumes must keep the size of memory, and hold at most the gas of both frames. -/
+/-- A message sent from a frame keeps the potential, when the caller has paid the gas of it. -/
 private theorem keeps_child {evm caller : Evm fork Meter} {message : Message fork}
+    -- The function that resumes the caller after the message.
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The memory size of the caller is a multiple of 32.
     (aligned : caller.memory.size % 32 = 0)
+    -- The caller's potential plus the gas of the message is at most the potential of the frame.
     (paid : framePotential caller + message.gas ≤ framePotential evm)
+    -- Each frame that resumes has the following two properties.
     (resumes : ∀ child after, resume child = .ok after →
+      -- It keeps the memory size of the caller.
       after.memory.size = caller.memory.size ∧
+        -- It holds at most the gas of the caller and the child together.
         GasMeter.gasHeld after.gas ≤ GasMeter.gasHeld caller.gas + GasMeter.gasHeld child.gas) :
+    -- The caller and each frame resuming after a child of potential at most its gas keep it.
     StepResult.Keeps PotentialKept ChildPotential evm (.child caller message resume) := by
   refine ⟨fun _ => ⟨aligned, by omega⟩, fun child after hres hc _ => ?_⟩
   obtain ⟨size, gas⟩ := resumes child after hres
@@ -224,20 +216,25 @@ private theorem potentialKept_skipCall [LawfulGasMeter Meter] {evm x after : Evm
   simp only [framePotential, advance, refillStateGas] at g r paid ⊢
   omega
 
-/-- The end of a call keeps the potential, when it paid the gas it passes on and the growth.
-
-Memory grows for the ranges of the call, from a size that is a multiple of 32.
-
-The output range is one of them. -/
+/-- The end of a call keeps the potential, when it paid the gas it passes on and the growth. -/
 private theorem keeps_finishCall [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperands}
+    -- The callee, the gas passed on, the state gas of a new account and the ranges of the call.
     {callee : Callee} {subCall newAccount : Nat} {ranges : List (U256 × U256)}
+    -- The frame before the payment, the frame `e` after it, and the result of the step.
     {evm e : Evm fork Meter} {result : StepResult fork Meter}
-    (hmod : evm.memory.size % 32 = 0) (output : (call.outputStart, call.outputSize) ∈ ranges)
+    -- Memory grows from a size that is a multiple of 32.
+    (hmod : evm.memory.size % 32 = 0)
+    -- The output range is one of the ranges.
+    (output : (call.outputStart, call.outputSize) ∈ ranges)
+    -- The payment keeps the memory.
     (memory : e.memory = evm.memory)
+    -- The gas held after, the gas passed on and the growth sum to at most the gas held before.
     (gas : GasMeter.gasHeld e.gas + subCall + (extendMemory evm.memory.size ranges).cost ≤
       GasMeter.gasHeld evm.gas)
+    -- The end of the call, with memory grown for the ranges, succeeds with `result`.
     (h : finishCall kind call callee subCall newAccount
       (extendMemory evm.memory.size ranges).expandBy e = .ok result) :
+    -- The result, and each frame resuming after a child of potential at most its gas, keep it.
     StepResult.Keeps PotentialKept ChildPotential evm result := by
   -- The calling frame holds the grown memory, and it has paid for the growth and the message.
   have size : (callerFrame e (extendMemory evm.memory.size ranges).expandBy).memory.size =
@@ -473,14 +470,24 @@ private theorem framePotential_depositCode [LawfulGasMeter Meter] {snapshot : Tr
   omega
 
 /-- Every call and creation that returns a frame ends with a potential of at most its meter. -/
-private theorem processMessage_framePotential_induction [LawfulGasMeter Meter] (n : Nat) :
+private theorem processMessage_framePotential_induction [LawfulGasMeter Meter]
+    -- The gas of the messages, for a strong induction on calls and creations together.
+    (n : Nat) :
+    -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call returns the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The gas held by `ended` plus its memory price is at most the gas held by the meter.
         framePotential ended.val ≤ GasMeter.gasHeld meter) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation returns the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The gas held by `ended` plus its memory price is at most the gas held by the meter.
         framePotential ended.val ≤ GasMeter.gasHeld meter) :=
   -- Strong induction on the gas of the message, for calls and creations together.
   processMessage_frame_byKind

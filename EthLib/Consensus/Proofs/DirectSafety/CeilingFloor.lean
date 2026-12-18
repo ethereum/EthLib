@@ -176,16 +176,22 @@ theorem pre_previous_ceiling {g x y : ForkedBeaconState preset}
       obtain ⟨w, old, previous, current, -⟩ := key i inside notW
       exact ⟨w, old, previous, current⟩
 
-/-- The ceiling and the floor of a supported branch at every fork before Gloas.
-
-The stake active at the previous epoch of `y` also counts the previous-only stake at `x`. -/
-theorem ceilingFloor {g x y : ForkedBeaconState preset}
+/-- The ceiling and the floor of a supported branch at every fork before Gloas. -/
+theorem ceilingFloor
+    -- A shared run from `g` to `x`, then a branch from `x` to `y`, read through `high`.
+    {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
-    (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    -- The branch is supported, with an end before Gloas by `high + 1` among its conditions.
+    (supported : Supported shared tail high)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    -- The stake active at the current epoch of `y` fits the ceiling at the epochs since `x`.
     (∑ i ∈ (getActiveValidatorIndices y.state (getCurrentEpoch y.state)).toFinset,
       effectiveAt y i.toNat) ≤ stakeCeilingAt config x high (ix x y) ∧
+    -- The stake active at its previous epoch fits it too, with the previous-only stake at `x`.
     (∑ i ∈ (getActiveValidatorIndices y.state (getPreviousEpoch y.state)).toFinset,
       effectiveAt y i.toNat) ≤ stakeCeilingAt config x high (ix x y) + previousOnlyStake x ∧
+    -- The total active balance of `y`, when it is computed, is at least the floor.
     ∀ total, getTotalActiveBalance y.state = .ok total →
       stakeFloorAt config x high (ix x y) ≤ total.toNat := by
   rcases regime_of_supported shared tail supported with electra | before

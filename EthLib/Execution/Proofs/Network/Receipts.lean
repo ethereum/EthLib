@@ -33,6 +33,7 @@ namespace EthLib.Execution.Network
 open EthLib.Base
 open EthLib.Serialization.Rlp
 open EthLib.Execution.Blocks
+open EthLib.Execution.Transactions (TxType)
 
 variable {fork : Fork}
 
@@ -78,13 +79,21 @@ instance : LawfulCodec (WireReceipt fork) where
 namespace WireReceipt
 
 /-- A receipt of eth/69 comes back from its consensus form. -/
-theorem ofConsensus_toConsensus (r : WireReceipt fork) : ofConsensus r.toConsensus = some r := by
+theorem ofConsensus_of_toConsensus_eq_ok {r : WireReceipt fork} {c : TxType × Receipt fork}
+    (h : r.toConsensus = .ok c) : ofConsensus c = some r := by
   cases r with
   | regular t o g l form =>
-    have hn : ¬(Fork.hegota ≤ fork ∧ t = FrameTransactions.FRAME_TX_TYPE) :=
-      fun h => form h.1 h.2
-    simp [toConsensus, ofConsensus, makeReceipt, hn]
-  | frame => simp [toConsensus, ofConsensus]
+    simp only [toConsensus] at h
+    split at h
+    · rename_i type hType
+      cases h
+      have hb := TxType.ofByte?_eq_some_iff.mp hType
+      simp [ofConsensus, makeReceipt, hb]
+      exact form
+    · cases h
+  | frame since g p fs =>
+    cases h
+    simp [ofConsensus]
 
 /-- A receipt in consensus form can come back through eth/69.
 
@@ -92,27 +101,27 @@ It does so exactly when its Bloom filter is the filter of its logs.
 
 From Hegotá, it must also be a frame receipt exactly when its type is that of a frame transaction.
 -/
-theorem toConsensus_ofConsensus (t : UInt8) (r : Receipt fork) :
-    (ofConsensus (t, r)).map toConsensus = some (t, r) ↔
+theorem toConsensus_ofConsensus (t : TxType) (r : Receipt fork) :
+    (ofConsensus (t, r)).map toConsensus = some (.ok (t, r)) ↔
       r.bloom = logsBloom r.logs ∧
-        (Fork.hegota ≤ fork → r.isFrame = (t == FrameTransactions.FRAME_TX_TYPE)) := by
+        (Fork.hegota ≤ fork → r.isFrame = (t == .frame)) := by
   cases r with
   | regular o g b l =>
-    by_cases h : Fork.hegota ≤ fork ∧ t = FrameTransactions.FRAME_TX_TYPE
-    · obtain ⟨hf, rfl⟩ := h
-      simp [ofConsensus, hf, Receipt.isFrame]
-    · simp only [ofConsensus, h, ↓reduceDIte, Option.map_some, toConsensus, makeReceipt,
-        Option.some.injEq, Prod.mk.injEq, Receipt.regular.injEq, true_and, Receipt.isFrame,
-        Receipt.bloom, Receipt.logs]
-      have hn : Fork.hegota ≤ fork → t ≠ FrameTransactions.FRAME_TX_TYPE :=
-        fun hf ht => h ⟨hf, ht⟩
+    by_cases h : Fork.hegota ≤ fork ∧ t.toByte = FrameTransactions.FRAME_TX_TYPE
+    · have ht : t = .frame := TxType.toByte_injective h.2
+      subst ht
+      simp [ofConsensus, h.1, h.2, Receipt.isFrame]
+    · have hn : Fork.hegota ≤ fork → t ≠ .frame := fun hf ht => h ⟨hf, ht ▸ rfl⟩
+      simp only [ofConsensus, h, ↓reduceDIte, Option.map_some, toConsensus,
+        TxType.ofByte?_toByte, makeReceipt, Option.some.injEq, Except.ok.injEq, Prod.mk.injEq,
+        Receipt.regular.injEq, true_and, Receipt.isFrame, Receipt.bloom, Receipt.logs]
       constructor
       · rintro ⟨hb, -⟩
         exact ⟨hb.symm, fun hf => by simp [hn hf]⟩
       · rintro ⟨hb, -⟩
         exact ⟨hb.symm, trivial⟩
   | frame since g p fs =>
-    by_cases ht : t = FrameTransactions.FRAME_TX_TYPE
+    by_cases ht : t = .frame
     · subst ht
       simp [ofConsensus, toConsensus, Receipt.isFrame, Receipt.bloom]
     · simp [ofConsensus, ht, Receipt.isFrame, since]
@@ -122,10 +131,10 @@ theorem toConsensus_ofConsensus (t : UInt8) (r : Receipt fork) :
 Each has the Bloom filter of its logs.
 
 From Hegotá, each is a frame receipt exactly when its type is that of a frame transaction. -/
-theorem map_toConsensus_filterMap_ofConsensus {receipts : List (UInt8 × Receipt fork)}
+theorem map_toConsensus_filterMap_ofConsensus {receipts : List (TxType × Receipt fork)}
     (h : ∀ entry ∈ receipts, entry.2.bloom = logsBloom entry.2.logs ∧
-      (Fork.hegota ≤ fork → entry.2.isFrame = (entry.1 == FrameTransactions.FRAME_TX_TYPE))) :
-    (receipts.filterMap ofConsensus).map toConsensus = receipts := by
+      (Fork.hegota ≤ fork → entry.2.isFrame = (entry.1 == .frame))) :
+    (receipts.filterMap ofConsensus).mapM toConsensus = .ok receipts := by
   induction receipts with
   | nil => rfl
   | cons entry rest ih =>
@@ -134,44 +143,47 @@ theorem map_toConsensus_filterMap_ofConsensus {receipts : List (UInt8 × Receipt
     have rest' := ih fun e he => h e (List.mem_cons_of_mem _ he)
     cases found : ofConsensus (t, r) with
     | none => simp [found] at back
-    | some w => simp_all
+    | some w =>
+      simp only [found, Option.map_some, Option.some.injEq] at back
+      simp [found, List.mapM_cons, back, rest', bind, Except.bind, pure,
+        Except.pure]
 
 end WireReceipt
 
 /-- From eth/69 on, a receipt reads as its consensus form, with the filter of its logs. -/
 theorem consensusOfItem_toItem {version : EthVersion} (hv : version ≠ .eth68)
     (r : WireReceipt fork) :
-    consensusOfItem version fork (Codec.toItem r) = .ok r.toConsensus := by
-  simp [consensusOfItem, hv, LawfulCodec.ofItem_toItem, Functor.map, Except.map,
-    Except.mapError]
+    consensusOfItem version fork (Codec.toItem r) = r.toConsensus := by
+  simp [consensusOfItem, hv, LawfulCodec.ofItem_toItem, Except.mapError, bind, Except.bind]
 
 /-- From eth/69 on, an item reads in consensus form exactly when it holds a receipt of eth/69.
 
 The consensus form is the type, and the receipt with the Bloom filter of its logs. -/
 theorem consensusOfItem_eq_ok_iff {version : EthVersion} (hv : version ≠ .eth68) {item : Item}
-    {c : UInt8 × Receipt fork} :
+    {c : TxType × Receipt fork} :
     consensusOfItem version fork item = .ok c ↔
-      ∃ w : WireReceipt fork, Codec.ofItem item = .ok w ∧ c = w.toConsensus := by
+      ∃ w : WireReceipt fork, Codec.ofItem item = .ok w ∧ w.toConsensus = .ok c := by
   cases hd : (Codec.ofItem item : Except RlpError (WireReceipt fork)) <;>
-    simp [consensusOfItem, hv, hd, Functor.map, Except.map, Except.mapError, eq_comm]
+    simp [consensusOfItem, hv, hd, Except.mapError, bind, Except.bind]
 
 /-- From eth/69 on, two items that read as one consensus form are the same item. -/
 theorem eq_of_consensusOfItem_eq_ok {version : EthVersion} (hv : version ≠ .eth68) {a b : Item}
-    {c : UInt8 × Receipt fork} (ha : consensusOfItem version fork a = .ok c)
+    {c : TxType × Receipt fork} (ha : consensusOfItem version fork a = .ok c)
     (hb : consensusOfItem version fork b = .ok c) : a = b := by
-  obtain ⟨wa, hwa, rfl⟩ := (consensusOfItem_eq_ok_iff hv).mp ha
-  obtain ⟨wb, hwb, hc⟩ := (consensusOfItem_eq_ok_iff hv).mp hb
+  obtain ⟨wa, hwa, hca⟩ := (consensusOfItem_eq_ok_iff hv).mp ha
+  obtain ⟨wb, hwb, hcb⟩ := (consensusOfItem_eq_ok_iff hv).mp hb
   -- A wire receipt comes back from its consensus form, so the two receipts are one.
   obtain rfl : wa = wb := Option.some.inj <| by
-    rw [← WireReceipt.ofConsensus_toConsensus wa, ← WireReceipt.ofConsensus_toConsensus wb, hc]
+    rw [← WireReceipt.ofConsensus_of_toConsensus_eq_ok hca,
+      ← WireReceipt.ofConsensus_of_toConsensus_eq_ok hcb]
   rw [← LawfulCodec.toItem_of_ofItem hwa, ← LawfulCodec.toItem_of_ofItem hwb]
 
 /-- When bytes hold a receipt, they are not empty.
 
-Its type is 0 exactly when the first byte is at least `0xc0`. -/
-private theorem type_eq_zero_iff_of_decodeReceipt {bytes : ByteArray} {type : UInt8}
+Its type is legacy exactly when the first byte is at least `0xc0`. -/
+private theorem type_eq_legacy_iff_of_decodeReceipt {bytes : ByteArray} {type : TxType}
     {r : Receipt fork} (h : decodeReceipt fork bytes = .ok (type, r)) :
-    ∃ h0 : 0 < bytes.size, (type = 0 ↔ (0xc0 : UInt8) ≤ bytes[0]) := by
+    ∃ h0 : 0 < bytes.size, (type = .legacy ↔ (0xc0 : UInt8) ≤ bytes[0]) := by
   unfold decodeReceipt at h
   split at h
   · rename_i h0
@@ -187,15 +199,17 @@ private theorem type_eq_zero_iff_of_decodeReceipt {bytes : ByteArray} {type : UI
         simp [hHigh]
     · rename_i hLow
       split at h
-      · rename_i since hSince
+      · rename_i type' hType
         split at h
-        · cases hd : (Codec.decode (bytes.extract 1 bytes.size) : Except RlpError (Receipt fork))
+        · rename_i hLe
+          cases hd : (Codec.decode (bytes.extract 1 bytes.size) : Except RlpError (Receipt fork))
             with
           | error e => simp [hd, Except.mapError, bind, Except.bind] at h
           | ok r' =>
-            simp only [hd, Except.mapError, bind, Except.bind] at h
-            obtain ⟨-, rfl, rfl⟩ := withType_eq_ok_iff.mp h
-            simp [hLow, ne_zero_of_typeFork hSince]
+            simp only [hd, Except.mapError, bind,
+              Except.bind] at h
+            obtain ⟨-,rfl, rfl⟩ := withType_eq_ok_iff.mp h
+            simp [hLow, hLe.1]
         · cases h
       · cases h
   · cases h
@@ -212,13 +226,15 @@ private theorem head?_toList {bytes : ByteArray} (h0 : 0 < bytes.size) :
 
 A list reads as the receipt of a legacy transaction, whose type is 0, which is no frame receipt.
 
-A byte string reads as the bytes of a receipt whose type is not 0.
+A byte string reads as the bytes of a receipt whose type is not legacy.
 
 So a legacy receipt sent as a byte string does not read. -/
-theorem consensusOfItem_eth68_eq_ok_iff {item : Item} {type : UInt8} {r : Receipt fork} :
+theorem consensusOfItem_eth68_eq_ok_iff {item : Item} {type : TxType} {r : Receipt fork} :
     consensusOfItem .eth68 fork item = .ok (type, r) ↔
-      (∃ items, item = .list items ∧ type = 0 ∧ Codec.ofItem item = .ok r ∧ r.isFrame = false) ∨
-        ∃ bytes, item = .bytes bytes ∧ type ≠ 0 ∧ decodeReceipt fork bytes = .ok (type, r) := by
+      (∃ items, item = .list items ∧ type = .legacy ∧ Codec.ofItem item = .ok r ∧
+          r.isFrame = false) ∨
+        ∃ bytes, item = .bytes bytes ∧ type ≠ .legacy ∧
+          decodeReceipt fork bytes = .ok (type, r) := by
   cases item with
   | list items =>
     simp only [consensusOfItem, ↓reduceIte]
@@ -229,10 +245,10 @@ theorem consensusOfItem_eth68_eq_ok_iff {item : Item} {type : UInt8} {r : Receip
       rw [withType_eq_ok_iff]
       constructor
       · rintro ⟨hf, rfl, rfl⟩
-        exact .inl ⟨items, rfl, rfl, rfl, by simpa [FrameTransactions.FRAME_TX_TYPE] using hf⟩
+        exact .inl ⟨items, rfl, rfl, rfl, hf.trans (by decide)⟩
       · rintro (⟨_, -, rfl, he, hf⟩ | ⟨_, h, -⟩)
         · cases he
-          exact ⟨by simpa [FrameTransactions.FRAME_TX_TYPE] using hf, rfl, rfl⟩
+          exact ⟨hf.trans (by decide), rfl, rfl⟩
         · cases h
   | bytes b =>
     simp only [consensusOfItem, ↓reduceIte, reduceCtorEq, false_and, exists_false, false_or,
@@ -241,13 +257,13 @@ theorem consensusOfItem_eth68_eq_ok_iff {item : Item} {type : UInt8} {r : Receip
     · intro h
       split at h
       · rename_i hLow
-        obtain ⟨h0, hiff⟩ := type_eq_zero_iff_of_decodeReceipt h
+        obtain ⟨h0, hiff⟩ := type_eq_legacy_iff_of_decodeReceipt h
         rw [head?_toList h0] at hLow
         simp only [Option.all_some, decide_eq_true_eq] at hLow
         exact ⟨fun hz => absurd (hiff.mp hz) (UInt8.not_le.mpr hLow), h⟩
       · cases h
     · rintro ⟨hne, h⟩
-      obtain ⟨h0, hiff⟩ := type_eq_zero_iff_of_decodeReceipt h
+      obtain ⟨h0, hiff⟩ := type_eq_legacy_iff_of_decodeReceipt h
       have hLow : b.data.toList.head?.all (· < 0xc0) = true := by
         rw [head?_toList h0]
         simpa using UInt8.not_le.mp (mt hiff.mpr hne)
@@ -260,7 +276,7 @@ Each receipt reads as a receipt in consensus form, the one at its own position.
 The receipts root of those consensus forms, in the order of the list, is that root. -/
 theorem receiptsMatch_eq_true_iff {version : EthVersion} {root : Hash32} {receipts : List Item} :
     receiptsMatch version fork root receipts = true ↔
-      ∃ cs : List (UInt8 × Receipt fork), cs.length = receipts.length ∧
+      ∃ cs : List (TxType × Receipt fork), cs.length = receipts.length ∧
         (∀ (k : Nat) (hc : k < cs.length) (hr : k < receipts.length),
           consensusOfItem version fork receipts[k] = .ok cs[k]) ∧
           receiptsRoot cs = .ok root := by
@@ -282,7 +298,7 @@ theorem receiptsMatch_eq_true_iff {version : EthVersion} {root : Hash32} {receip
 
 /-- Receipts that read in consensus form match a root exactly when those forms have that root. -/
 theorem receiptsMatch_eq_true_iff_of_mapM {version : EthVersion} {root : Hash32}
-    {receipts : List Item} {cs : List (UInt8 × Receipt fork)}
+    {receipts : List Item} {cs : List (TxType × Receipt fork)}
     (h : receipts.mapM (consensusOfItem version fork) = .ok cs) :
     receiptsMatch version fork root receipts = true ↔ receiptsRoot cs = .ok root := by
   unfold receiptsMatch
@@ -320,17 +336,14 @@ theorem of_checkPartialReceipts {gasLimits : List Nat} {blockGasLimit : Nat} {si
       · simp [ht, throw, throwThe, MonadExceptOf.throw] at h
       · omega
 
-/-- From eth/70, a partial list passes the checks of EIP-7975 exactly when three bounds hold.
-
-Before eth/70, a peer sends every receipt of a block, and these checks do not apply.
-
-The conditions read only the sizes of the receipts.
-
-They do not check the receipts against the receipts root, nor that the list is complete. -/
-theorem checkPartialReceipts_eq_ok_iff {gasLimits : List Nat} {blockGasLimit : Nat}
+/-- From eth/70, a partial list passes the checks of EIP-7975 exactly when three bounds hold. -/
+theorem checkPartialReceipts_eq_ok_iff
+    -- Take the gas limits and the sizes of the receipts: the checks read no receipt and no root.
+    {gasLimits : List Nat} {blockGasLimit : Nat}
     {sizes : List Nat} :
+    -- The sizes pass the checks, which apply from eth/70: before it, a peer sends every receipt.
     checkPartialReceipts gasLimits blockGasLimit sizes = .ok () ↔
-      -- There are no more receipts than transactions.
+      -- There are no more receipts than transactions, and the list need not be complete.
       sizes.length ≤ gasLimits.length ∧
         -- Each receipt is within the bound of its transaction, its gas limit over 8.
         (∀ (i : Nat) (hs : i < sizes.length) (hg : i < gasLimits.length),
@@ -459,20 +472,23 @@ theorem receiveReceiptsPart_eq_complete_iff {version : EthVersion} {fork : Fork}
         exact hm
   · simp [hc]
 
-/-- A node keeps a list cut short exactly when the flag is set and the checks of EIP-7975 pass.
-
-The part must continue what the node held.
-
-The list it keeps is the part it held, followed by the new part.
-
-It has fewer receipts than the block has transactions, and their sizes pass the checks. -/
+/-- A node keeps a list cut short exactly when the flag is set and the checks of EIP-7975 pass. -/
 theorem receiveReceiptsPart_eq_held_iff {version : EthVersion} {fork : Fork} {root : Hash32}
+    -- Take the gas limits, the held receipts, the part, the kept list, its first index and flag.
     {gasLimits : List Nat} {blockGasLimit : Nat} {held part next : List (Item × Nat)}
     {firstIndex : Nat} {incomplete : Bool} :
+    -- The node reads the part and keeps the list `next`.
     receiveReceiptsPart version fork root gasLimits blockGasLimit held firstIndex part incomplete =
         .held next ↔
-      continuesHeld version held firstIndex incomplete = true ∧ incomplete = true ∧
-        next = held ++ part ∧ next.length < gasLimits.length ∧
+      -- The part continues what the node held.
+      continuesHeld version held firstIndex incomplete = true ∧
+        -- The flag is set.
+        incomplete = true ∧
+        -- The list kept is what the node held, followed by the new part.
+        next = held ++ part ∧
+        -- It has fewer receipts than the block has transactions.
+        next.length < gasLimits.length ∧
+          -- Their sizes pass the checks of EIP-7975.
           checkPartialReceipts gasLimits blockGasLimit (next.map (·.2)) = .ok () := by
   unfold receiveReceiptsPart
   by_cases hc : continuesHeld version held firstIndex incomplete = true
@@ -544,18 +560,23 @@ def receiveHeldParts (version : EthVersion) (fork : Fork) (root : Hash32) (gasLi
     (receiveReceiptsPart version fork root gasLimits blockGasLimit current current.length part
       true).held?) held
 
-/-- From eth/70, a node keeps every part cut short exactly when the last list it holds passes.
-
-That list is the held receipts followed by every part.
-
-With at least one part, it needs fewer receipts than gas limits and the checks of EIP-7975. -/
-theorem receiveHeldParts_eq_some_iff {version : EthVersion} (hv : .eth70 ≤ version) {fork : Fork}
+/-- From eth/70, a node keeps every part cut short exactly when the last list it holds passes. -/
+theorem receiveHeldParts_eq_some_iff {version : EthVersion}
+    -- The version is eth/70 or later.
+    (hv : .eth70 ≤ version)
+    -- Take the fork, the root, the gas limits, the held receipts, the last list held and the parts.
+    {fork : Fork}
     {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat}
     {held retained : List (Item × Nat)} {parts : List (List (Item × Nat))} :
+    -- The node reads each part with the flag set, and holds `retained` at the end.
     receiveHeldParts version fork root gasLimits blockGasLimit held parts = some retained ↔
+      -- That list is the held receipts followed by every part.
       retained = held ++ parts.flatten ∧
         -- With no part, the held receipts are kept unchecked.
-        (parts = [] ∨ retained.length < gasLimits.length ∧
+        (parts = [] ∨
+          -- Otherwise the list has fewer receipts than gas limits.
+          retained.length < gasLimits.length ∧
+          -- And its sizes pass the checks of EIP-7975.
           checkPartialReceipts gasLimits blockGasLimit (retained.map (·.2)) = .ok ()) := by
   -- One part is kept exactly when the held list grows by it and still passes.
   have keeps {current part next : List (Item × Nat)} :
@@ -875,30 +896,30 @@ private theorem map_snd_prefix {full : List Item} {sizes : List Nat}
       simp only [List.map_cons, List.cons_prefix_cons, ← size, size', true_and]
       exact ih (fun q mem => each q (by simp [mem])) items
 
-/-- From eth/70, a node keeps its held receipts and one list that cuts its first requested block.
-
-This assumes that the complete list of the block passes the checks of EIP-7975.
-
-The node keeps the held receipts followed by the list, with no completion and no root check. -/
-theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion} (hv : .eth70 ≤ version)
+/-- From eth/70, a node keeps its held receipts and one list cutting its first requested block. -/
+theorem receiveReceiptsPart_held_of_servesReceipts {version : EthVersion}
+    -- The version is eth/70 or later.
+    (hv : .eth70 ≤ version)
+    -- Take the fork, the root, the gas limits, the stored lists, the request and the receipts.
     {fork : Fork} {root : Hash32} {gasLimits : List Nat} {blockGasLimit : Nat}
     {stored : Hash32 → Option (List Item)} {hash : Hash32} {rest : List Hash32} {full : List Item}
     {sizes : List Nat} {held part : List (Item × Nat)}
     -- The server holds the complete list of the block.
     (hstored : stored hash = some full)
-    -- Assumed: the complete list, read with the sizes of its encodings, passes the checks.
+    -- The sizes are those of the encodings of the complete list.
     (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) full sizes)
+    -- Assumed: those sizes pass the checks of EIP-7975.
     (checked : checkPartialReceipts gasLimits blockGasLimit sizes = .ok ())
-    -- The node holds the first receipts of that list, each with the size of its encoding.
+    -- The node holds the first receipts of that list.
     (heldItems : held.map (·.1) <+: full)
+    -- Each held receipt comes with the size of its encoding.
     (heldSized : ∀ p ∈ held, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
     -- Each receipt of the part comes with the size of its encoding, as the answer gives it.
     (partSized : ∀ p ∈ part, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
-    -- The server answers a nonempty request with one list by the rule, with the flag set.
-    --
-    -- The first index of the request is the number of held receipts.
+    -- By the rule, one flagged list answers a nonempty request whose first index is the held count.
     (served : servesReceipts version stored held.length (hash :: rest) true
       [part.map (·.1)] = true) :
+    -- The node keeps the held receipts followed by the part, with no completion and no root check.
     receiveReceiptsPart version fork root gasLimits blockGasLimit held held.length part true =
       .held (held ++ part) := by
   -- The part followed by a nonempty missing tail is the list after the held receipts.
@@ -957,13 +978,12 @@ theorem exists_stored_of_servesReceipts_last {version : EthVersion} (hv : .eth70
         simp only [serveReceipts, h, List.cons_append, List.cons_prefix_cons] at answered
         exact ih answered.2 (fun _ => rfl)
 
-/-- From eth/70, a node keeps the last list when a passing answer for several blocks cuts it short.
-
-The node starts that list at receipt 0 with nothing held, whatever the first index of the request.
-
-This assumes that the complete list of the block passes the checks of EIP-7975. -/
+/-- From eth/70, a node keeps the last list that a passing answer for several blocks cuts short. -/
 theorem receiveReceiptsPart_held_of_servesReceipts_last {version : EthVersion}
-    (hv : .eth70 ≤ version) {fork : Fork} {root : Hash32} {gasLimits : List Nat}
+    -- The version is eth/70 or later.
+    (hv : .eth70 ≤ version)
+    -- Take the fork, the root, the gas limits, the stored lists, the request and the receipts.
+    {fork : Fork} {root : Hash32} {gasLimits : List Nat}
     {blockGasLimit : Nat} {stored : Hash32 → Option (List Item)} {firstIndex : Nat}
     {hashes : List Hash32} {before : List (List Item)} {part : List (Item × Nat)}
     {full : List Item} {sizes : List Nat}
@@ -971,14 +991,16 @@ theorem receiveReceiptsPart_held_of_servesReceipts_last {version : EthVersion}
     (hbefore : before ≠ [])
     -- The server holds the complete list of the block at the place of the last list.
     (hstored : hashes[before.length]?.bind stored = some full)
-    -- Assumed: the complete list, read with the sizes of its encodings, passes the checks.
+    -- The sizes are those of the encodings of the complete list.
     (sized : List.Forall₂ (fun item n => ∃ e, encode item = .ok e ∧ e.size = n) full sizes)
+    -- Assumed: those sizes pass the checks of EIP-7975.
     (checked : checkPartialReceipts gasLimits blockGasLimit sizes = .ok ())
     -- Each receipt of the part comes with the size of its encoding, as the answer gives it.
     (partSized : ∀ p ∈ part, ∃ e, encode p.1 = .ok e ∧ e.size = p.2)
     -- The server answers by the rule, with the flag set.
     (served : servesReceipts version stored firstIndex hashes true
       (before ++ [part.map (·.1)]) = true) :
+    -- Starting at receipt 0 with nothing held, whatever the first index, the node keeps the part.
     receiveReceiptsPart version fork root gasLimits blockGasLimit [] 0 part true = .held part := by
   obtain ⟨hash, missing, hhash, whole, nonempty⟩ :=
     exists_stored_of_servesReceipts_last hv hbefore served

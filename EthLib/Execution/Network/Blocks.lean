@@ -110,7 +110,11 @@ def HeaderRequest.toItem (r : HeaderRequest) : Item :=
 def HeaderRequest.ofItem (item : Item) : Except RlpError HeaderRequest := do
   -- `[startblock: {P, B_32}, limit: P, skip: P, reverse: {0, 1}]`.
   match ← item.fields 4 with
-  | [s, l, k, r] => return ⟨← s.field 0, ← l.field 1, ← k.field 2, ← r.field 3⟩
+  | [s, l, k, r] =>
+    return { start := ← s.field 0
+             limit := ← l.field 1
+             skip := ← k.field 2
+             reverse := ← r.field 3 }
   | items => throw (.wrongFieldCount 4 items.length)
 
 instance : Codec HeaderRequest := ⟨HeaderRequest.toItem, HeaderRequest.ofItem⟩
@@ -131,7 +135,7 @@ def BlockAnnouncement.toItem (a : BlockAnnouncement) : Item :=
 def BlockAnnouncement.ofItem (item : Item) : Except RlpError BlockAnnouncement := do
   -- `[blockhash: B_32, number: P]`.
   match ← item.fields 2 with
-  | [h, n] => return ⟨← h.field 0, ← n.field 1⟩
+  | [h, n] => return { hash := ← h.field 0, number := ← n.field 1 }
   | items => throw (.wrongFieldCount 2 items.length)
 
 instance : Codec BlockAnnouncement := ⟨BlockAnnouncement.toItem, BlockAnnouncement.ofItem⟩
@@ -166,6 +170,17 @@ def headerDifficulty (header : Item) : Except RlpError Nat := do
   match fields[HEADER_DIFFICULTY_INDEX]? with
   | some d => Codec.ofItem d
   | none => throw (.wrongFieldCount (HEADER_DIFFICULTY_INDEX + 1) fields.length)
+
+/-- The index of the timestamp in a header, the twelfth field at every fork. -/
+def HEADER_TIMESTAMP_INDEX : Nat := 11
+
+/-- The timestamp of a header, its twelfth field. -/
+def headerTimestamp (header : Item) : Except RlpError Nat := do
+  -- `timestamp: P`, the twelfth field.
+  let fields ← header.toItems
+  match fields[HEADER_TIMESTAMP_INDEX]? with
+  | some t => Codec.ofItem t
+  | none => throw (.wrongFieldCount (HEADER_TIMESTAMP_INDEX + 1) fields.length)
 
 /-- The parent hash of a header, its first field. -/
 def headerParent (header : Item) : Except RlpError Hash32 := do

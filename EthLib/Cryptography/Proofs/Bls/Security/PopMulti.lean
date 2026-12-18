@@ -243,18 +243,22 @@ private theorem run_guess (g₁ : G₁) (adversary : MultiAdversary n G₁ G₂ 
   rw [simulateQ_list_mapM]
   simp [guessImpl, simulateQ_pure]
 
-/-- Running the guess after the game's key hash runs the game against `n` keys, read for `i`.
-
-The key part starts with the honest key `a • g1` and its scalar `t`. -/
-private theorem run_impl_guess (g₁ : G₁) (g₂ : G₂) (adversary : MultiAdversary n G₁ G₂ M)
+/-- Running the guess after the game's key hash runs the game against `n` keys, read for `i`. -/
+private theorem run_impl_guess
+    -- The base points, an adversary against `n` keys, the honest secret `a` and its scalar `t`.
+    (g₁ : G₁) (g₂ : G₂) (adversary : MultiAdversary n G₁ G₂ M)
     (a t : F) :
+    -- The guess on the honest key `a g1` and its proof, after that key's hash, runs as follows.
     (simulateQ (impl g₂ a) (run (adversary.guess F g₁) (a • g₁) (a • t • g₂))).run
         (State.withKey (a • g₁) t) =
+      -- It draws a guess `i` and scalars `b`.
       $ᵗ (Fin n) >>= fun i => $ᵗ (Fin n → F) >>= fun b =>
+        -- It reads for key `i` the game against `n` keys, with the secret `a` at `i`.
         Prod.map id (MultiState.toState i) <$>
           (simulateQ (multiImpl g₂ (Function.update b i a))
             (guessProofs g₁ i b (a • t • g₂) >>=
               multiRun adversary fun j => Function.update b i a j • g₁)).run
+            -- The key part starts with the honest key `a g1` and its scalar `t`, after one call.
             ⟨Security.MultiState.init, ⟨[(a • g₁, t)], [], 1⟩⟩ := by
   have hcoins := fun {α : Type} (p : ProbComp α) =>
     Security.run_simulateQ_liftM_of_coins (impl (M := M) (G₁ := G₁) g₂ a) (fun _ _ => rfl) p
@@ -331,14 +335,21 @@ private theorem run_viewImpl_keyQuery (g₂ : G₂) (a : Fin n → F) (x : G₁)
 
 omit [AddCommGroup G₁] [Module F G₁] [NeZero n] in
 /-- Two key hashes on the map, then any continuation, give the same law in either order. -/
-private theorem run_viewImpl_query_comm (g₂ : G₂) (a : Fin n → F) (x y : G₁) {β : Type}
+private theorem run_viewImpl_query_comm
+    -- The base point, the secret scalars `a`, two keys `x` and `y`, and a result type.
+    (g₂ : G₂) (a : Fin n → F) (x y : G₁) {β : Type}
+    -- A continuation `k` on the two hashes, and a state `s` with the key table as a map.
     (k : G₂ → G₂ → OracleComp (MultiSpec n M G₁ G₂) β) (s : ViewState n F G₁ M) :
+    -- The first run, from `s`, hashes `x`, then `y`, then runs `k` on the two hashes.
     (simulateQ (viewImpl g₂ a) (do
       let p ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr x))
       let q ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr y))
       k p q)).run s =ᵈ
+    -- It has the law of the second run, from `s`, in the other order.
     (simulateQ (viewImpl g₂ a) (do
+      -- This run hashes `y` first.
       let q ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr y))
+      -- This run then hashes `x`, and runs `k` on the hash of `x`, then that of `y`.
       let p ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr x))
       k p q)).run s := by
   simp only [simulateQ_bind, StateT.run_bind, run_viewImpl_keyQuery, bind_map_left]
@@ -348,17 +359,27 @@ private theorem run_viewImpl_query_comm (g₂ : G₂) (a : Fin n → F) (x y : G
 
 omit [AddCommGroup G₁] [Module F G₁] [NeZero n] in
 /-- A key hash moves before a list of key hashes, keeping the law of the run. -/
-private theorem run_viewImpl_mapM_query_comm (g₂ : G₂) (a : Fin n → F) (x : G₁) {ι β : Type}
+private theorem run_viewImpl_mapM_query_comm
+    -- The base point, the secret scalars `a`, a key `x`, an index type and a result type.
+    (g₂ : G₂) (a : Fin n → F) (x : G₁) {ι β : Type}
+    -- A scalar `c j` and a key `y j` for each index `j`.
     (c : ι → F) (y : ι → G₁) :
+    -- For every list `pre` of indices, continuation `k` and state `s`, it holds.
     ∀ (pre : List ι) (k : List G₂ → G₂ → OracleComp (MultiSpec n M G₁ G₂) β)
       (s : ViewState n F G₁ M),
+    -- The first run, from `s`, hashes the keys of `pre`, then `x`, then runs `k`.
     (simulateQ (viewImpl g₂ a) (do
+      -- This run hashes each `y j` of `pre` in order and scales the hash by `c j`.
       let hs ← pre.mapM fun j =>
         (fun z : G₂ => c j • z) <$> query (spec := MultiSpec n M G₁ G₂) (.inr (.inr (y j)))
+      -- This run then hashes `x`, and runs `k` on the scaled hashes and the hash of `x`.
       let h ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr x))
       k hs h)).run s =ᵈ
+    -- It has the law of the second run, from `s`, that hashes `x` first.
     (simulateQ (viewImpl g₂ a) (do
+      -- This run hashes `x` first.
       let h ← query (spec := MultiSpec n M G₁ G₂) (.inr (.inr x))
+      -- This run then hashes each `y j` of `pre` in order, scales it by `c j`, and runs `k`.
       let hs ← pre.mapM fun j =>
         (fun z : G₂ => c j • z) <$> query (spec := MultiSpec n M G₁ G₂) (.inr (.inr (y j)))
       k hs h)).run s
@@ -395,19 +416,26 @@ private theorem guessProofs_mapM_of_ne (g₁ : G₁) (i : Fin n) (b : Fin n → 
   rw [Function.update_of_ne (hl j hj)]
 
 omit [NeZero n] in
-/-- After the game's hash of key `i`, the guess's setup has the law of the game's setup.
-
-The guess proves key `i` with the hash of its key, drawn first.
-
-The game hashes the keys in order. -/
-private theorem setup_evalDistEq (g₁ : G₁) (g₂ : G₂) (i : Fin n) (b : Fin n → F) (a : F)
+/-- After the game's hash of key `i`, the guess's setup has the law of the game's setup. -/
+private theorem setup_evalDistEq
+    -- The base points, a guess `i`, scalars `b` and the honest secret `a`.
+    (g₁ : G₁) (g₂ : G₂) (i : Fin n) (b : Fin n → F) (a : F)
+    -- A continuation `K` on the proofs of the keys.
     {β : Type} (K : (Fin n → G₂) → OracleComp (MultiSpec n M G₁ G₂) β) :
+    -- The guess draws `t`, makes its proofs with `a t g2` for key `i`, then runs `K`.
     ($ᵗ F >>= fun t => (simulateQ (viewImpl g₂ (Function.update b i a))
         (guessProofs g₁ i b (a • t • g₂) >>= K)).run
+        -- It starts from a key map that sends `a g1` to `t`, after one call.
         (Security.MultiState.init, (Function.update (fun _ => none) (a • g₁) (some t), 1))) =ᵈ
+      -- It has the law of the game's proofs, with the secret `a` at `i`, then `K`.
       (simulateQ (viewImpl g₂ (Function.update b i a))
         (honestProofs g₁ (Function.update b i a) >>= K)).run
+        -- The game starts from the empty key map and no call.
         (Security.MultiState.init, (fun _ => none, 0)) := by
+  -- The guess proves key `i` with the hash of its key, drawn first.
+  --
+  -- The game hashes the keys in order.
+
   -- The game's hash of `a • g1` draws the scalar `t`.
   have h1 : (simulateQ (viewImpl g₂ (Function.update b i a))
       (query (spec := MultiSpec n M G₁ G₂) (.inr (.inr (a • g₁))) >>= fun h : G₂ =>
@@ -548,19 +576,29 @@ theorem hashCallBound_guess (scheme : Scheme G₁ G₂) (adversary : MultiAdvers
   simp only [multiShow, oneShow, Prod.mk.injEq] at hyz
   exact ⟨by rw [← hyz.2.2.1]; exact h1, by rw [← hyz.2.2.2]; exact h2⟩
 
-/-- **Unforgeability of BLS aggregates with proofs of possession against `n` honest keys.**
-
-Assume the hypotheses of the one-key bound, with at most `q >= 1` and `qK` hash calls.
-
-Then the advantage is at most `n` times the one-key bound of the guess. -/
-theorem multiForgeAdvantage_le_coCdhAdvantage {F : Type} [Field F] [SampleableType F]
-    [Module F G₁] [Module F G₂] [DecidableEq G₂] (scheme : Scheme G₁ G₂) (hsound : scheme.Sound F)
-    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁) (adversary : MultiAdversary n G₁ G₂ M)
-    {q qK : ℕ} (hq0 : 0 < q) (hchar : qK ≤ ringChar F)
+/-- **Unforgeability of BLS aggregates with proofs of possession against `n` honest keys.** -/
+theorem multiForgeAdvantage_le_coCdhAdvantage
+    -- A field of scalars, acting on both groups.
+    {F : Type} [Field F] [SampleableType F]
+    [Module F G₁] [Module F G₂] [DecidableEq G₂]
+    -- The scheme is sound: its test decides co-Diffie-Hellman tuples.
+    (scheme : Scheme G₁ G₂) (hsound : scheme.Sound F)
+    -- Every element of `G1` is a multiple of `g1`.
+    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁)
+    -- An adversary against `n` honest keys.
+    (adversary : MultiAdversary n G₁ G₂ M)
+    -- The budget `q` of message hash calls is at least 1.
+    {q qK : ℕ} (hq0 : 0 < q)
+    -- The budget `qK` of key hash calls is at most the characteristic of `F`.
+    (hchar : qK ≤ ringChar F)
+    -- With signing, honest proofs and verification: at most `q` message and `qK` key hash calls.
     (hq : MultiHashCallBound F scheme adversary q qK) :
+    -- The forging advantage is at most `n` times the one-key bound of the guess.
     multiForgeAdvantage F scheme adversary ≤
+      -- That one-key bound is `q` times the co-CDH advantage of the reduction on the guess.
       n * (q * coCdhAdvantage F scheme.g₁ scheme.g₂
           (reduction (F := F) scheme.g₂ (adversary.guess F scheme.g₁) q) +
+        -- Plus `(q + qK - 1) / |F|`.
         ((q + qK - 1 : ℕ) : ℝ≥0∞) * (Nat.card F : ℝ≥0∞)⁻¹) :=
   (multiForgeAdvantage_le F scheme adversary).trans
     (mul_le_mul_right (forgeAdvantage_le scheme hsound hgen _ hq0 hchar

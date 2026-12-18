@@ -71,16 +71,26 @@ theorem getPayload_eq_error_of_store_eq_none (config : ChainConfig) (setup : Tru
 
 /-- A returned payload is the stored block's, at its configured fork, with a checked bundle. -/
 theorem of_getPayload_eq_ok {config : ChainConfig} {setup : TrustedSetup}
+    -- A store of builds, a version of the method, a payload ID and a response.
     {store : PayloadStore} {version : Nat} {id : PayloadId} {r : GetPayloadResponse}
+    -- The method returns `r` for the ID.
     (h : getPayload config setup store version id = .ok r) :
+    -- The store holds the build of `r` under the ID.
     store id = some r.stored ∧
+      -- The fork of the build is the active fork at the number and timestamp of its block.
       config.activeFork r.stored.built.block.header.number
         r.stored.built.block.header.timestamp.toNat = some r.stored.fork ∧
+      -- The version of the method returns payloads of that fork.
       acceptsGetPayloadFork version r.stored.fork = true ∧
+      -- The requests of the build have the shape of the fork.
       requestsFitFork r.stored.fork r.stored.built.requests = true ∧
+      -- The block value is less than `2 ^ 256`.
       r.stored.built.blockValue < 2 ^ 256 ∧
+      -- The payload of `r` is the payload form of the block of the build.
       payloadOfBlock r.stored.built.block = some r.payload ∧
+      -- That payload gives back a block, with the stored requests and access list.
       (∃ block, r.stored.blockOfPayload r.payload = .ok block) ∧
+      -- From version 3, the bundle passes its checks against the versioned hashes of the block.
       (3 ≤ version → validateBlobs setup r.stored.fork
         r.stored.built.block.blobVersionedHashes
         r.stored.bundle.blobs r.stored.bundle.commitments r.stored.bundle.proofs = .ok ()) := by
@@ -102,17 +112,23 @@ theorem of_getPayload_eq_ok {config : ChainConfig} {setup : TrustedSetup}
       split at hb <;> simp_all
     · exact ⟨rfl, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ok_of_ne_error ‹_›, fun hv => absurd hv ‹_›⟩
 
-/-- From version 3, the bundle has the block's hashes in order and its counts.
-
-Its proofs pass the KZG check. -/
+/-- From version 3, the bundle has the block's hashes in order and its counts. -/
 theorem getPayload_bundle {config : ChainConfig} {setup : TrustedSetup}
+    -- A store of builds, a version of the method, a payload ID and a response.
     {store : PayloadStore} {version : Nat} {id : PayloadId} {r : GetPayloadResponse}
-    (h : getPayload config setup store version id = .ok r) (hv : 3 ≤ version) :
+    -- The method returns `r` for the ID.
+    (h : getPayload config setup store version id = .ok r)
+    -- The version is at least 3.
+    (hv : 3 ≤ version) :
+    -- The commitments of the bundle hash, in order, to the versioned hashes of the block.
     r.stored.bundle.commitments.map kzgCommitmentToVersionedHash =
         r.stored.built.block.blobVersionedHashes ∧
+      -- The bundle has as many commitments as blobs.
       r.stored.bundle.commitments.length = r.stored.bundle.blobs.length ∧
+      -- It has one proof per blob, or from Fusaka one proof per cell.
       r.stored.bundle.proofs.length =
         proofCount r.stored.fork r.stored.bundle.blobs.length ∧
+      -- Its proofs pass the KZG check.
       verifyBlobBundle setup r.stored.fork r.stored.bundle.blobs r.stored.bundle.commitments
         r.stored.bundle.proofs = .ok true := by
   obtain ⟨hc, hh, hp⟩ := (validateBlobs_eq_ok_iff _ _ _ _ _ _).mp
@@ -201,47 +217,76 @@ theorem getPayload_eq_error_of_blockValue_ge (hs : store id = some stored)
   simp [getPayload, hs, hf, hv, hr, hb, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-- A build whose block has no payload form is refused. -/
-theorem getPayload_eq_error_of_payloadOfBlock_eq_none (hs : store id = some stored)
+theorem getPayload_eq_error_of_payloadOfBlock_eq_none
+    -- The store holds the build `stored` under the ID.
+    (hs : store id = some stored)
+    -- The fork of the build is the active fork at the number and timestamp of its block.
     (hf : config.activeFork stored.built.block.header.number
       stored.built.block.header.timestamp.toNat = some stored.fork)
+    -- The version of the method returns payloads of that fork.
     (hv : acceptsGetPayloadFork version stored.fork = true)
+    -- The requests of the build have the shape of the fork.
     (hr : requestsFitFork stored.fork stored.built.requests = true)
+    -- The block value is less than `2 ^ 256`.
     (hb : stored.built.blockValue < 2 ^ 256)
+    -- The block of the build has no payload form.
     (hp : payloadOfBlock stored.built.block = none) :
+    -- The method fails with the error of a missing payload form.
     getPayload config setup store version id = .error .noPayload := by
   simp [getPayload, hs, hf, hv, hr, hb, hp, throw, throwThe, MonadExceptOf.throw]
 
 /-- A build whose payload gives no block with the stored block hash is refused, with that error. -/
 theorem getPayload_eq_error_of_blockOfPayload_eq_error
+    -- A payload at the fork of the build, and an error of a payload.
     {payload : ExecutionPayload stored.fork} {error : PayloadError}
+    -- The store holds the build `stored` under the ID.
     (hs : store id = some stored)
+    -- The fork of the build is the active fork at the number and timestamp of its block.
     (hf : config.activeFork stored.built.block.header.number
       stored.built.block.header.timestamp.toNat = some stored.fork)
+    -- The version of the method returns payloads of that fork.
     (hv : acceptsGetPayloadFork version stored.fork = true)
+    -- The requests of the build have the shape of the fork.
     (hr : requestsFitFork stored.fork stored.built.requests = true)
+    -- The block value is less than `2 ^ 256`.
     (hb : stored.built.blockValue < 2 ^ 256)
+    -- The payload form of the block of the build is `payload`.
     (hp : payloadOfBlock stored.built.block = some payload)
+    -- The payload gives back no block, with the error `error`.
     (hh : stored.blockOfPayload payload = .error error) :
+    -- The method fails with that error of the payload.
     getPayload config setup store version id = .error (.header error) := by
   simp [getPayload, hs, hf, hv, hr, hb, hp, hh, bind, Except.bind, throw, throwThe,
     MonadExceptOf.throw]
 
 /-- From version 3, a build whose bundle fails a count, a hash or the KZG check is refused. -/
 theorem getPayload_eq_error_of_validateBlobs_eq_error
+    -- A payload and a block at the fork of the build.
     {payload : ExecutionPayload stored.fork} {block : Block stored.fork Transaction}
+    -- An error of the checks of a bundle.
     {error : NetworkError}
+    -- The store holds the build `stored` under the ID.
     (hs : store id = some stored)
+    -- The fork of the build is the active fork at the number and timestamp of its block.
     (hf : config.activeFork stored.built.block.header.number
       stored.built.block.header.timestamp.toNat = some stored.fork)
+    -- The version of the method returns payloads of that fork.
     (hv : acceptsGetPayloadFork version stored.fork = true)
+    -- The requests of the build have the shape of the fork.
     (hr : requestsFitFork stored.fork stored.built.requests = true)
+    -- The block value is less than `2 ^ 256`.
     (hb : stored.built.blockValue < 2 ^ 256)
+    -- The payload form of the block of the build is `payload`.
     (hp : payloadOfBlock stored.built.block = some payload)
+    -- The payload gives back the block `block`.
     (hh : stored.blockOfPayload payload = .ok block)
+    -- The version is at least 3.
     (hversion : 3 ≤ version)
+    -- The bundle fails a count, hash or KZG check against the block, with the error `error`.
     (hv3 : validateBlobs setup stored.fork
       stored.built.block.blobVersionedHashes
       stored.bundle.blobs stored.bundle.commitments stored.bundle.proofs = .error error) :
+    -- The method fails with that error of the bundle.
     getPayload config setup store version id = .error (.bundle error) := by
   simp [getPayload, hs, hf, hv, hr, hb, hp, hh, hversion, hv3, bind, Except.bind,
     Except.mapError]
@@ -509,33 +554,28 @@ theorem getPayloadResultOfJson_json {r : GetPayloadResponse}
 
 /-! ## The payload sent back -/
 
-/-- The payload of a response, sent back to `engine_newPayload`, passes the checks of the method.
-
-The stored block must come back from its payload form, with the requests and access list stored.
-
-The version of `engine_newPayload` must take the fork of the build.
-
-From version 5, the parameters hold the access list and the slot of the build with the payload.
-
-From version 3, they hold the versioned hashes of the commitments of the bundle.
-
-From version 3, they also hold the parent beacon block root of the block.
-
-From version 4, they hold the requests of the build.
-
-The checks then give the stored block, at the fork of the build. -/
+/-- The payload of a response passes the checks of `engine_newPayload` when sent back to it. -/
 theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
+    -- The method returns `r` for the ID.
     (h : getPayload config setup store version id = .ok r)
+    -- The stored block comes back from its payload form, with the stored requests and access list.
     (hBlock : r.stored.blockOfPayload r.payload = .ok r.stored.built.block)
+    -- The version of `engine_newPayload` takes the fork of the build.
     (accepts : acceptsNewPayloadFork version' r.stored.fork = true) :
+    -- The checks of `engine_newPayload` run on its parameters, written with the payload.
     checkNewPayload config version' (newPayloadParamsJson version' r.payload
+        -- From Glamsterdam, the parameters hold the access list and the slot of the build.
         (if hf : .glamsterdam ≤ r.stored.fork then
           some (r.stored.built.blockAccessList hf, r.stored.built.block.header.slotNumber hf)
         else none)
+        -- The versioned hashes of the commitments of the bundle go from version 3.
         (r.stored.bundle.commitments.map kzgCommitmentToVersionedHash)
+        -- The parent beacon block root of the block, or zero without one, goes from version 3.
         ((sinceValue r.stored.built.block.header.parentBeaconBlockRoot).getD 0)
+        -- The requests of the build go from version 4.
         r.stored.built.requests) =
-      .ok (.ok ⟨r.stored.fork, accepts, r.stored.built.block⟩) := by
+      -- The checks give the stored block, at the fork of the build.
+      .ok (.ok { fork := r.stored.fork, accepted := accepts, block := r.stored.built.block }) := by
   obtain ⟨-, hActive, hServes, hReq, -, hPay, -, -⟩ := of_getPayload_eq_ok h
   obtain ⟨-, -, -, -, -, three, four, five⟩ :=
     (acceptsNewPayloadFork_eq_true_iff version' r.stored.fork).mp accepts

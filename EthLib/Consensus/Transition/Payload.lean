@@ -257,7 +257,11 @@ def checkExecutionPayloadBid (config : Config) (checks : SignatureChecks)
 /-- The payment that a bid with a value owes to the proposer of its block. -/
 def bidPayment (bid : ExecutionPayloadBid preset fork) (proposer : ValidatorIndex) :
     BuilderPendingPayment :=
-  ⟨0, ⟨bid.feeRecipient, bid.value, bid.builderIndex⟩, proposer⟩
+  { weight := 0
+    withdrawal := { feeRecipient := bid.feeRecipient
+                    amount := bid.value
+                    builderIndex := bid.builderIndex }
+    proposerIndex := proposer }
 
 /-- The state with the payment of a bid recorded, when the bid has a value. -/
 def recordBidPayment (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)

@@ -260,42 +260,77 @@ inductive Transaction where
   | frame (tx : FrameTransactions.FrameTransaction)
   deriving DecidableEq
 
-/-- The fork that adds the typed transactions of type `type`, or none for a type that no fork has.
+/-- The type of a transaction, legacy or one of the EIP-2718 types. -/
+inductive TxType where
+  /-- A legacy transaction, which has no type byte. -/
+  | legacy
+  /-- The type 1 of EIP-2930. -/
+  | accessList
+  /-- The type 2 of EIP-1559. -/
+  | feeMarket
+  /-- The type 3 of EIP-4844. -/
+  | blob
+  /-- The type 4 of EIP-7702. -/
+  | setCode
+  /-- The type 6 of EIP-8141, the frame transaction. -/
+  | frame
+  deriving DecidableEq, Repr
 
-The type is the first byte of a typed transaction. -/
-def typeFork (type : UInt8) : Option Fork :=
+namespace TxType
+
+/-- The byte of a type, its EIP-2718 `TransactionType`, and 0 for the legacy type. -/
+def toByte : TxType → UInt8
+  -- Yellow Paper §4.2: `T_x = 0` for a legacy transaction.
+  | .legacy => 0
+  -- EIP-2930: the type `0x01`.
+  | .accessList => 1
+  -- EIP-1559: the type `0x02`.
+  | .feeMarket => 2
+  -- EIP-4844: `BLOB_TX_TYPE`, the type `0x03`.
+  | .blob => 3
+  -- EIP-7702: `SET_CODE_TX_TYPE`, the type `0x04`.
+  | .setCode => 4
+  -- EIP-8141: `FRAME_TX_TYPE`, the type `0x06`.
+  | .frame => FrameTransactions.FRAME_TX_TYPE
+
+/-- The type whose byte is a given byte, or none for a byte of no type. -/
+def ofByte? (byte : UInt8) : Option TxType :=
+  -- The first of the six types whose byte matches, so the inverse of the byte of a type.
+  [.legacy, .accessList, .feeMarket, .blob, .setCode, .frame].find? (·.toByte = byte)
+
+/-- The fork that adds a type, Frontier for the legacy type. -/
+def since : TxType → Fork
+  -- The legacy transaction, type 0 by Yellow Paper §4.2, exists from Frontier on.
+  | .legacy => .frontier
   -- EIP-2930 adds type 1 at Berlin.
-  if type = 1 then some .berlin
+  | .accessList => .berlin
   -- EIP-1559 adds type 2 at London.
-  else if type = 2 then some .london
+  | .feeMarket => .london
   -- EIP-4844 adds type 3, at Dencun by EIP-7569.
-  else if type = 3 then some .dencun
+  | .blob => .dencun
   -- EIP-7702 adds type 4, at Pectra by EIP-7600.
-  else if type = 4 then some .pectra
+  | .setCode => .pectra
   -- EIP-8141 adds type 6, at Hegotá.
-  else if type = FrameTransactions.FRAME_TX_TYPE then some .hegota
-  else none
+  | .frame => .hegota
+
+end TxType
 
 namespace Transaction
 
-/-- The type of a transaction: 0 for a legacy transaction, else its EIP-2718 type. -/
-def type : Transaction → UInt8
-  -- Yellow Paper §4.2: `T_x = 0` for a legacy transaction.
-  | .legacy _ => 0
-  | .accessList _ => 1
-  | .feeMarket _ => 2
-  | .blob _ => 3
-  | .setCode _ => 4
-  | .frame _ => FrameTransactions.FRAME_TX_TYPE
+/-- The type of a transaction. -/
+def type : Transaction → TxType
+  | .legacy _ => .legacy
+  | .accessList _ => .accessList
+  | .feeMarket _ => .feeMarket
+  | .blob _ => .blob
+  | .setCode _ => .setCode
+  | .frame _ => .frame
 
-/-- The fork that adds the kind of a transaction.
-
-A legacy transaction exists from Frontier.
+/-- The fork that adds the kind of a transaction: the fork of its type.
 
 A frame transaction exists from Hegotá. -/
 def typeAddedAt (t : Transaction) : Fork :=
-  -- No EIP adds a typed transaction 0, the type of a legacy transaction, so its fork is Frontier.
-  (typeFork t.type).getD .frontier
+  t.type.since
 
 /-- The versioned hashes of the blobs of a transaction, empty unless it carries blobs. -/
 def blobHashes : Transaction → List Cryptography.Kzg.VersionedHash

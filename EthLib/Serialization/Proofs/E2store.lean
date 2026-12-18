@@ -33,7 +33,8 @@ open EthLib.Base
 private theorem readHeader_mk (b0 b1 b2 b3 b4 b5 b6 b7 : UInt8) :
     readHeader ⟨#[b0, b1, b2, b3, b4, b5, b6, b7]⟩ 0 =
       if b6 ≠ 0 ∨ b7 ≠ 0 then .error (.reservedNotZero b6 b7)
-      else .ok ⟨UInt16.ofNat (ByteOrder.ofBE [b0, b1]), ByteOrder.ofLE #v[b2, b3, b4, b5]⟩ :=
+      else .ok { type := UInt16.ofNat (ByteOrder.ofBE [b0, b1])
+                 length := ByteOrder.ofLE #v[b2, b3, b4, b5] } :=
   rfl
 
 /-- Eight bytes are the array of their values. -/
@@ -56,7 +57,7 @@ private theorem readHeader_extract (bytes : ByteArray) (offset : Nat)
 
 /-- The header of a type and a length that fits reads back as that type and length. -/
 private theorem readHeader_encodeHeader (type : UInt16) (length : Nat) (h : length < 2 ^ 32) :
-    readHeader (encodeHeader type length) 0 = .ok ⟨type, length⟩ := by
+    readHeader (encodeHeader type length) 0 = .ok { type, length } := by
   have ht : ByteOrder.ofBE (ByteOrder.toBE 2 type.toNat).toList = type.toNat :=
     ByteOrder.ofBE_toBE_of_lt type.toNat_lt
   have hl : ByteOrder.ofLE (ByteOrder.toLE 4 length) = length := by
@@ -110,7 +111,7 @@ private theorem eq_encodeHeader_of_readHeader {b0 b1 b2 b3 b4 b5 b6 b7 : UInt8} 
 The record may sit anywhere in the bytes, after any prefix. -/
 theorem readHeader_append_encodeHeader (pre rest : ByteArray) (type : UInt16) (length : Nat)
     (h : length < 2 ^ 32) :
-    readHeader (pre ++ encodeHeader type length ++ rest) pre.size = .ok ⟨type, length⟩ := by
+    readHeader (pre ++ encodeHeader type length ++ rest) pre.size = .ok { type, length } := by
   have hx := @ByteArray.extract_append_size_add pre (encodeHeader type length ++ rest) 0 8
   rw [Nat.add_zero, ByteArray.extract_append_eq_left (size_encodeHeader type length).symm,
     ← ByteArray.append_assoc] at hx
@@ -136,13 +137,15 @@ theorem readHeader_eq_ok {bytes : ByteArray} {offset : Nat} {header : Header}
 
 /-! ### Encoding -/
 
+/-- One encoding step: the record goes onto the output if its data has under `2^32` bytes. -/
+private abbrev encodeStep (out : ByteArray) (record : Record) : Except E2storeError ByteArray :=
+  if record.data.size < 2 ^ 32 then
+    .ok (out ++ encodeHeader record.type record.data.size ++ record.data)
+  else .error (.dataTooLong record.data.size)
+
 /-- The fold of the encoding from any output succeeds when every data fits, and appends. -/
 private theorem foldlM_encode_eq_ok (records : List Record) (out bytes : ByteArray) :
-    records.foldlM (fun out record =>
-        if record.data.size < 2 ^ 32 then
-          (Except.ok (out ++ encodeHeader record.type record.data.size ++ record.data) :
-            Except E2storeError ByteArray)
-        else Except.error (E2storeError.dataTooLong record.data.size)) out = .ok bytes ↔
+    records.foldlM encodeStep out = .ok bytes ↔
       (∀ record ∈ records, record.data.size < 2 ^ 32) ∧
         bytes = out ++ records.foldr (fun record out =>
           encodeHeader record.type record.data.size ++ record.data ++ out) .empty := by
@@ -151,7 +154,7 @@ private theorem foldlM_encode_eq_ok (records : List Record) (out bytes : ByteArr
     rw [List.foldlM_nil, List.foldr_nil, ByteArray.append_empty]
     exact ⟨fun h => by cases h; exact ⟨nofun, rfl⟩, fun ⟨_, h⟩ => by rw [h]; rfl⟩
   | cons r rs ih =>
-    rw [List.foldlM_cons, List.foldr_cons, List.forall_mem_cons]
+    rw [List.foldlM_cons, List.foldr_cons, List.forall_mem_cons, encodeStep]
     by_cases hr : r.data.size < 2 ^ 32
     · rw [ite_eq_left hr]
       refine (ih _).trans ?_
@@ -168,12 +171,50 @@ theorem encode_eq_ok_iff {records : List Record} {bytes : ByteArray} :
         encodeHeader record.type record.data.size ++ record.data ++ out) .empty := by
   rw [encode, foldlM_encode_eq_ok, ByteArray.empty_append]
 
+/-- Encoding onto an output with a prefix puts that prefix in front of the encoding without it. -/
+private theorem foldlM_encodeStep_append (records : List Record) (out start : ByteArray) :
+    records.foldlM encodeStep (out ++ start) =
+      (records.foldlM encodeStep start).map (out ++ ·) := by
+  induction records generalizing start with
+  | nil => rfl
+  | cons r rs ih =>
+    rw [List.foldlM_cons, List.foldlM_cons]
+    by_cases hr : r.data.size < 2 ^ 32
+    · simp only [encodeStep, hr, ite_true]
+      have := ih (start ++ encodeHeader r.type r.data.size ++ r.data)
+      simp only [ByteArray.append_assoc] at this ⊢
+      exact this
+    · simp only [encodeStep, hr, ite_false]
+      rfl
+
+/-- The encoding of two record lists one after the other is their two encodings joined.
+
+It fails with the first record whose data is too long, in the first list and then in the second. -/
+theorem encode_append (left right : List Record) :
+    encode (left ++ right) = (do
+      let x ← encode left
+      let y ← encode right
+      return x ++ y) := by
+  change (left ++ right).foldlM encodeStep .empty = (do
+    let x ← left.foldlM encodeStep .empty
+    let y ← right.foldlM encodeStep .empty
+    return x ++ y)
+  rw [List.foldlM_append]
+  cases left.foldlM encodeStep .empty with
+  | error => rfl
+  | ok x =>
+    have shifted := foldlM_encodeStep_append right x .empty
+    rw [ByteArray.append_empty] at shifted
+    change right.foldlM encodeStep x = _
+    rw [shifted]
+    cases right.foldlM encodeStep .empty <;> rfl
+
 /-! ### Decoding -/
 
 /-- A record after a prefix has its header at the end of the prefix, and its data after it. -/
 private theorem record_after (pre post : ByteArray) (r : Record) (h : r.data.size < 2 ^ 32) :
     readHeader (pre ++ (encodeHeader r.type r.data.size ++ r.data ++ post)) pre.size =
-        .ok ⟨r.type, r.data.size⟩ ∧
+        .ok { type := r.type, length := r.data.size } ∧
       (pre ++ (encodeHeader r.type r.data.size ++ r.data ++ post)).extract
         (pre.size + 8) (pre.size + 8 + r.data.size) = r.data := by
   refine ⟨?_, ?_⟩
@@ -239,6 +280,62 @@ theorem recordStarts_cons (pos : Nat) (record : Record) (rest : List Record) :
     recordStarts.go (pos + 8 + record.data.size) rest (#[].push pos) from rfl, recordStarts_go]
   rfl
 
+/-! ### Sizes -/
+
+/-- No records take no bytes. -/
+@[simp] theorem encodedSize_nil : encodedSize [] = 0 := rfl
+
+/-- A record takes its 8-byte header and its data, before the records after it. -/
+@[simp] theorem encodedSize_cons (record : Record) (records : List Record) :
+    encodedSize (record :: records) = 8 + record.data.size + encodedSize records := by
+  simp [encodedSize]
+
+/-- Joined records take the bytes of the first ones, then those of the others. -/
+@[simp] theorem encodedSize_append (left right : List Record) :
+    encodedSize (left ++ right) = encodedSize left + encodedSize right := by
+  simp [encodedSize]
+
+/-- Each position of the records is at most the end of all of them. -/
+theorem le_of_mem_recordStarts (records : List Record) :
+    ∀ (pos s : Nat), s ∈ recordStarts pos records → s ≤ pos + encodedSize records := by
+  induction records with
+  | nil => intro pos s hs; simp [recordStarts, recordStarts.go] at hs
+  | cons r rs ih =>
+    intro pos s hs
+    rw [recordStarts_cons, List.mem_cons] at hs
+    rw [encodedSize_cons]
+    rcases hs with rfl | hs
+    · omega
+    · have := ih _ _ hs
+      omega
+
+/-- The positions of joined records: those of the first, then those of the second after them. -/
+theorem recordStarts_append (pos : Nat) (left right : List Record) :
+    recordStarts pos (left ++ right) =
+      recordStarts pos left ++ recordStarts (pos + encodedSize left) right := by
+  induction left generalizing pos with
+  | nil => simp [recordStarts, recordStarts.go]
+  | cons r rs ih =>
+    rw [List.cons_append, recordStarts_cons, recordStarts_cons, ih, encodedSize_cons,
+      List.cons_append]
+    congr 3
+    omega
+
+/-- The bytes of encoded records have the size of their headers and data. -/
+private theorem size_foldr_encode (records : List Record) :
+    (records.foldr (fun record out =>
+      encodeHeader record.type record.data.size ++ record.data ++ out) .empty).size =
+        encodedSize records := by
+  induction records with
+  | nil => rfl
+  | cons r rs ih =>
+    simp only [List.foldr_cons, ByteArray.size_append, size_encodeHeader, ih, encodedSize_cons]
+
+/-- The bytes that the encoding gives have the size of the headers and the data of the records. -/
+theorem size_of_encode_eq_ok {records : List Record} {bytes : ByteArray}
+    (h : encode records = .ok bytes) : bytes.size = encodedSize records := by
+  rw [(encode_eq_ok_iff.mp h).2, size_foldr_encode]
+
 /-- Each record starts at or after the position of the first. -/
 private theorem le_of_mem_recordStarts_zip {pos : Nat} {records : List Record}
     {located : Nat × Record} (member : located ∈ (recordStarts pos records).zip records) :
@@ -252,11 +349,12 @@ private theorem le_of_mem_recordStarts_zip {pos : Nat} {records : List Record}
     · have := ih later
       omega
 
-/-- Each record starts after the start of every record before it. -/
-theorem lt_of_recordStarts_zip {pos : Nat} {records : List Record}
+/-- Each record starts at or after the end of every record before it, header and data included. -/
+theorem end_le_of_recordStarts_zip {pos : Nat} {records : List Record}
     {pre rest : List (Nat × Record)} {start : Nat} {record : Record}
     (split : (recordStarts pos records).zip records = pre ++ (start, record) :: rest)
-    {located : Nat × Record} (member : located ∈ rest) : start < located.1 := by
+    {located : Nat × Record} (member : located ∈ rest) :
+    start + 8 + record.data.size ≤ located.1 := by
   induction records generalizing pos pre with
   | nil => simp at split
   | cons r rs ih =>
@@ -264,20 +362,32 @@ theorem lt_of_recordStarts_zip {pos : Nat} {records : List Record}
     cases pre with
     | nil =>
       simp only [List.nil_append, List.cons.injEq, Prod.mk.injEq] at split
-      obtain ⟨⟨rfl, -⟩, tail⟩ := split
-      have := le_of_mem_recordStarts_zip (tail ▸ member)
-      omega
+      obtain ⟨⟨rfl, rfl⟩, tail⟩ := split
+      exact le_of_mem_recordStarts_zip (tail ▸ member)
     | cons _ pre =>
       simp only [List.cons_append, List.cons.injEq] at split
       exact ih split.2
 
+/-- Each record starts after the start of every record before it. -/
+theorem lt_of_recordStarts_zip {pos : Nat} {records : List Record}
+    {pre rest : List (Nat × Record)} {start : Nat} {record : Record}
+    (split : (recordStarts pos records).zip records = pre ++ (start, record) :: rest)
+    {located : Nat × Record} (member : located ∈ rest) : start < located.1 := by
+  have := end_le_of_recordStarts_zip split member
+  omega
+
 /-- In the bytes of records after a prefix, each record sits at its position. -/
 private theorem record_at_foldr (records : List Record) (pre : ByteArray)
-    (h : ∀ record ∈ records, record.data.size < 2 ^ 32) (k : Nat) (hk : k < records.length) :
+    -- Every record has fewer than `2^32` bytes of data.
+    (h : ∀ record ∈ records, record.data.size < 2 ^ 32)
+    -- Record `k` is one of the records.
+    (k : Nat) (hk : k < records.length) :
+    -- After `pre`, the header at the position of record `k` reads as its type and data length.
     readHeader (pre ++ records.foldr (fun record out =>
         encodeHeader record.type record.data.size ++ record.data ++ out) .empty)
         ((recordStarts pre.size records).getD k 0) =
-        .ok ⟨records[k].type, records[k].data.size⟩ ∧
+        .ok { type := records[k].type, length := records[k].data.size } ∧
+      -- The bytes after the 8-byte header at that position are the data of record `k`.
       (pre ++ records.foldr (fun record out =>
         encodeHeader record.type record.data.size ++ record.data ++ out) .empty).extract
         ((recordStarts pre.size records).getD k 0 + 8)
@@ -346,6 +456,25 @@ theorem encode_decode {records : List Record} {bytes : ByteArray}
   rw [ByteArray.extract_zero_size] at he
   exact encode_eq_ok_iff.mpr ⟨hs, he⟩
 
+/-- After bytes that decode, more bytes decode to more records exactly when they decode alone. -/
+theorem decode_append_iff {x y : ByteArray} {left right : List Record}
+    (hx : decode x = .ok left) :
+    decode (x ++ y) = .ok (left ++ right) ↔ decode y = .ok right := by
+  refine ⟨fun joined => ?_, fun hy => ?_⟩
+  -- The joined records encode to the joined bytes, so the second encoding is the second bytes.
+  · have encoded := encode_decode joined
+    rw [encode_append, encode_decode hx] at encoded
+    cases hr : encode right with
+    | error => rw [hr] at encoded; cases encoded
+    | ok z =>
+      rw [hr] at encoded
+      have same : x ++ z = x ++ y := Except.ok.inj encoded
+      rw [ByteArray.append_right_inj] at same
+      exact same ▸ decode_encode hr
+  · apply decode_encode
+    rw [encode_append, encode_decode hx, encode_decode hy]
+    rfl
+
 /-- A file decodes exactly when its records start with a Version record.
 
 Every Version record must also have no data. -/
@@ -379,6 +508,23 @@ theorem decodeFile_eq_ok_iff {bytes : ByteArray} {records : List Record} :
         cases h2
         simp_all
 
+/-- Two valid files, joined, decode as a file to their two record lists in order. -/
+theorem decodeFile_append {x y : ByteArray} {left right : List Record}
+    (hx : decodeFile x = .ok left) (hy : decodeFile y = .ok right) :
+    decodeFile (x ++ y) = .ok (left ++ right) := by
+  obtain ⟨hx, first, emptyLeft⟩ := decodeFile_eq_ok_iff.mp hx
+  obtain ⟨hy, -, emptyRight⟩ := decodeFile_eq_ok_iff.mp hy
+  refine decodeFile_eq_ok_iff.mpr ⟨(decode_append_iff hx).mpr hy, ?_, ?_⟩
+  -- The first file has a Version record, so it starts the joined records.
+  · cases left with
+    | nil => simp at first
+    | cons record rest => simpa using first
+  -- A Version record of either file has no data.
+  · intro record mem
+    rcases List.mem_append.mp mem with mem | mem
+    · exact emptyLeft record mem
+    · exact emptyRight record mem
+
 /-- In bytes that decode, each record sits at its position.
 
 That position is where the sizes of the records before it put it.
@@ -387,7 +533,7 @@ Its header reads there, and its data follows the header. -/
 theorem record_at {bytes : ByteArray} {records : List Record} (h : decode bytes = .ok records)
     {k : Nat} (hk : k < records.length) :
     readHeader bytes ((recordStarts 0 records).getD k 0) =
-        .ok ⟨records[k].type, records[k].data.size⟩ ∧
+        .ok { type := records[k].type, length := records[k].data.size } ∧
       bytes.extract ((recordStarts 0 records).getD k 0 + 8)
         ((recordStarts 0 records).getD k 0 + 8 + records[k].data.size) = records[k].data := by
   obtain ⟨hs, he⟩ := encode_eq_ok_iff.mp (encode_decode h)
@@ -403,13 +549,79 @@ theorem record_at {bytes : ByteArray} {records : List Record} (h : decode bytes 
   | nil => rfl
   | cons r rs ih => simp [recordStarts_cons, ih]
 
+/-- A position within the first records is a position of the joined records. -/
+theorem getElem?_recordStarts_append_left (pos : Nat) (left right : List Record) {j : Nat}
+    (h : j < left.length) :
+    (recordStarts pos (left ++ right))[j]? = (recordStarts pos left)[j]? := by
+  rw [recordStarts_append, List.getElem?_append_left (by simpa using h)]
+
+/-- A position after the first records is a position of the records that follow them. -/
+theorem getElem?_recordStarts_append_right (pos : Nat) (left right : List Record) (j : Nat) :
+    (recordStarts pos (left ++ right))[left.length + j]? =
+      (recordStarts (pos + encodedSize left) right)[j]? := by
+  rw [recordStarts_append, List.getElem?_append_right (by simp)]
+  simp
+
+/-- There is one start per group. -/
+theorem length_groupStarts (pos : Nat) (groups : List (List Record)) :
+    (groupStarts pos groups).length = groups.length := by
+  induction groups generalizing pos with
+  | nil => rfl
+  | cons g gs ih => simp [groupStarts, ih]
+
+/-- Each start of a group is at most the end of all the records of the groups. -/
+theorem le_of_mem_groupStarts (groups : List (List Record)) :
+    ∀ (pos s : Nat), s ∈ groupStarts pos groups → s ≤ pos + encodedSize groups.flatten := by
+  induction groups with
+  | nil => simp [groupStarts]
+  | cons g gs ih =>
+    intro pos s hs
+    simp only [groupStarts, List.mem_cons] at hs
+    rw [List.flatten_cons, encodedSize_append]
+    rcases hs with rfl | hs
+    · omega
+    · have := ih _ _ hs
+      omega
+
+/-- With groups of `k` records, the start of group `i` is the position of the record `k * i`. -/
+theorem getElem?_groupStarts {k : Nat}
+    -- The group size `k` is at least 1.
+    (hk : 0 < k)
+    -- `rest` is any list of records after the groups.
+    (rest : List Record) :
+    -- `groups` is any list of groups of records.
+    ∀ (groups : List (List Record)),
+    -- Every group has `k` records.
+    (∀ g ∈ groups, g.length = k) →
+    -- Group `i` is one of the groups.
+    ∀ pos i, i < groups.length →
+      -- It starts where record `k * i` of the groups, then any records, starts.
+      (groupStarts pos groups)[i]? = (recordStarts pos (groups.flatten ++ rest))[k * i]?
+  | [], _, _, i, hi => by simp at hi
+  | g :: gs, h, pos, i, hi => by
+    have hg := h g (by simp)
+    rw [List.flatten_cons, List.append_assoc, recordStarts_append]
+    have hl : (recordStarts pos g).length = k := by rw [length_recordStarts, hg]
+    cases i with
+    | zero =>
+      rw [Nat.mul_zero, List.getElem?_append_left (by omega)]
+      cases g with
+      | nil => simp at hg; omega
+      | cons r rs => simp [groupStarts, recordStarts_cons]
+    | succ i =>
+      rw [Nat.mul_succ, Nat.add_comm (k * i) k, List.getElem?_append_right (by omega),
+        show k + k * i - (recordStarts pos g).length = k * i by omega]
+      simp only [groupStarts, List.getElem?_cons_succ]
+      exact getElem?_groupStarts hk rest gs (fun x hx => h x (by simp [hx])) _ i
+        (by simpa using hi)
+
 /-- In bytes that decode, a record paired with its position sits there.
 
 Its header reads at the position, and its data follows the header. -/
 theorem record_at_mem {bytes : ByteArray} {records : List Record}
     (h : decode bytes = .ok records) {pos : Nat} {r : Record}
     (hm : (pos, r) ∈ (recordStarts 0 records).zip records) :
-    readHeader bytes pos = .ok ⟨r.type, r.data.size⟩ ∧
+    readHeader bytes pos = .ok { type := r.type, length := r.data.size } ∧
       bytes.extract (pos + 8) (pos + 8 + r.data.size) = r.data := by
   obtain ⟨k, hk, he⟩ := List.getElem_of_mem hm
   rw [List.getElem_zip, Prod.mk.injEq] at he
@@ -463,7 +675,7 @@ theorem readIndex_size {data : ByteArray} {index : Index}
   exact Decidable.of_not_not hs
 
 /-- An offset read from 8 bytes lies in `[-2^63, 2^63)`. -/
-private theorem readInt64_bounds (data : ByteArray) (pos : Nat) :
+theorem readInt64_bounds (data : ByteArray) (pos : Nat) :
     -2 ^ 63 ≤ readInt64 data pos ∧ readInt64 data pos < 2 ^ 63 :=
   ⟨by simpa [readInt64] using BitVec.le_toInt (BitVec.ofNat 64 (Ssz.readUint data pos 8)),
     by simpa [readInt64] using
@@ -477,7 +689,7 @@ private theorem readInt64_emod (data : ByteArray) (pos : Nat) :
   rw [BitVec.toInt_emod_two_pow, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits, Int.toNat_natCast]
 
 /-- An unsigned read of 8 bytes is below `2^64`. -/
-private theorem readUint_eight_lt (data : ByteArray) (pos : Nat) :
+theorem readUint_eight_lt (data : ByteArray) (pos : Nat) :
     Ssz.readUint data pos 8 < 2 ^ 64 := by
   simpa using Ssz.readUint_lt data pos 8
 
@@ -541,19 +753,29 @@ private theorem offsets_inj {xs ys : List Int}
     (l := xs.attachWith _ hx) (l' := ys.attachWith _ hy) (by simpa using h)
   simpa using congrArg List.unattach joined
 
-/-- The data of an index record reads as an index exactly when it holds its numbers, 8 bytes each.
-
-The first number and the count are below `2^64`, and each offset lies in `[-2^63, 2^63)`. -/
+/-- The data of an index record reads as an index exactly when it holds its 8-byte numbers. -/
 theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
+    -- The data reads as the index exactly when the facts below hold.
     readIndex data = .ok index ↔
-      index.start < 2 ^ 64 ∧ index.offsets.length < 2 ^ 64 ∧
+      -- The first number is below `2^64`.
+      index.startingNumber < 2 ^ 64 ∧
+        -- The count is below `2^64`.
+        index.offsets.length < 2 ^ 64 ∧
+        -- Each offset lies in `[-2^63, 2^63)`.
         (∀ offset ∈ index.offsets, -2 ^ 63 ≤ offset ∧ offset < 2 ^ 63) ∧
-        -- Each number takes 8 little-endian bytes: the first number, the offsets, then the count.
-        --
-        -- The offsets come in order, each as its two's complement, its value modulo `2^64`.
-        data.data.toList = (ByteOrder.toLE 8 index.start).toList ++
-          index.offsets.flatMap (fun offset => (ByteOrder.toLE 8 (offset % 2 ^ 64).toNat).toList) ++
-          (ByteOrder.toLE 8 index.offsets.length).toList := by
+        -- The data is the 8-byte words that the writer gives the index.
+        data = encodeIndex index := by
+  -- The data is that of the writer exactly when it has the list of bytes of the writer.
+  have bytes : data = encodeIndex index ↔
+      data.data.toList = (ByteOrder.toLE 8 index.startingNumber).toList ++
+      index.offsets.flatMap (fun offset => (ByteOrder.toLE 8 (offset % 2 ^ 64).toNat).toList) ++
+      (ByteOrder.toLE 8 index.offsets.length).toList := by
+    constructor
+    · rintro rfl
+      rfl
+    · intro h
+      exact ByteArray.ext (Array.ext' (h.trans rfl))
+  rw [bytes]
   constructor
   · intro h
     unfold readIndex at h
@@ -603,5 +825,43 @@ theorem readIndex_eq_ok_iff {data : ByteArray} {index : Index} :
     have hfit : ¬data.size ≠ 16 + 8 * index.offsets.length := by omega
     unfold readIndex
     simp only [h16, hcount, hfit, ↓reduceIte, ← hs, ← ho]
+
+/-- The bytes of words, then any bytes: each word reads back from its 8 bytes. -/
+private theorem readUint_flatMap_uint64Bytes_append :
+    ∀ (words : List Nat) (back : ByteArray) (j : Nat) (hj : j < words.length),
+      -- Each word is below `2^64`.
+      (∀ word ∈ words, word < 2 ^ 64) →
+        -- Word `j` reads back from the 8 bytes at `8 j`, whatever bytes follow.
+        Ssz.readUint (⟨(words.flatMap uint64Bytes).toArray⟩ ++ back) (8 * j) 8 = words[j]
+  | [], _, j, hj, _ => absurd hj (by simp)
+  | word :: words, back, j, hj, fit => by
+    -- The first word is the 8 bytes that SSZ writes for it.
+    have front : (⟨((word :: words).flatMap uint64Bytes).toArray⟩ : ByteArray) =
+        Ssz.uintBytes 8 word ++ ⟨(words.flatMap uint64Bytes).toArray⟩ := by
+      apply ByteArray.ext
+      simp [uint64Bytes, Ssz.uintBytes]
+      rfl
+    rw [front, ByteArray.append_assoc]
+    cases j with
+    | zero => exact Ssz.readUint_uintBytes_prefix _ 8 word (by simpa using fit word (by simp))
+    | succ j =>
+      have size : (Ssz.uintBytes 8 word).size = 8 := by simp [Ssz.uintBytes, ByteArray.size]
+      rw [show 8 * (j + 1) = (Ssz.uintBytes 8 word).size + 8 * j by omega, Ssz.readUint_append]
+      exact readUint_flatMap_uint64Bytes_append words back j (by simpa using hj)
+        fun x hx => fit x (by simp [hx])
+
+/-- In the bytes of words below `2^64`, 8 bytes each, word `j` reads back from `8 j`. -/
+theorem readUint_flatMap_uint64Bytes {words : List Nat} {j : Nat} (hj : j < words.length)
+    (fit : ∀ word ∈ words, word < 2 ^ 64) :
+    Ssz.readUint ⟨(words.flatMap uint64Bytes).toArray⟩ (8 * j) 8 = words[j] := by
+  have := readUint_flatMap_uint64Bytes_append words .empty j hj fit
+  rwa [ByteArray.append_empty] at this
+
+/-- The data that the writer gives reads back as the index, when its numbers fit in 8 bytes. -/
+theorem readIndex_encodeIndex {index : Index} (start : index.startingNumber < 2 ^ 64)
+    (count : index.offsets.length < 2 ^ 64)
+    (range : ∀ offset ∈ index.offsets, -2 ^ 63 ≤ offset ∧ offset < 2 ^ 63) :
+    readIndex (encodeIndex index) = .ok index :=
+  readIndex_eq_ok_iff.mpr ⟨start, count, range, rfl⟩
 
 end EthLib.Serialization.E2store

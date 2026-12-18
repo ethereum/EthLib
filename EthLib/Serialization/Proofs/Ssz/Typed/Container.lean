@@ -145,7 +145,7 @@ private theorem deserializeFields_of_checkInline : ∀ (fields : List Desc)
     deserializeFields fields (fillSlots slots bodies) = .error fault
   | [], _, _, _, _, failed => by simp [checkInline] at failed
   | _ :: _, [], _, _, _, failed => by simp [checkInline] at failed
-  | _ :: _, .body _ :: _, _, _, inline, _ => by simp [bodyStarts] at inline
+  | _ :: _, .offset _ :: _, _, _, inline, _ => by simp [bodyStarts] at inline
   | field :: fields, .inline bytes :: slots, bodies, fault, inline, failed => by
     simp only [checkInline] at failed
     rw [fillSlots, deserializeFields]
@@ -182,7 +182,7 @@ instance (priority := low) {α : Type} [SszType α] [LawfulSszProjection α] :
         ⟨fault, read, dec⟩ | ⟨value, a, read, -, dec⟩ <;>
       simp [decodeSlots, descs, checkInline, read, dec, bind, Except.bind,
         Functor.map, Except.map, pure, Except.pure]
-    | .body _ :: _ | [] =>
+    | .offset _ :: _ | [] =>
       simp [decodeSlots, descs, checkInline, Functor.map, Except.map]
   decodeSlots_read {slots read} bodies made count starts := by
     match slots, made, count, starts with
@@ -197,7 +197,7 @@ instance (priority := low) {α : Type} [SszType α] [LawfulSszProjection α] :
         subst made
         simp [descs, fillSlots, deserializeFields, good, ofValues, conv, bind, Except.bind,
           pure, Except.pure]
-    | [.body _], made, _, starts =>
+    | [.offset _], made, _, starts =>
       match bodies, starts with
       | [bytes], _ =>
         simp only [decodeSlots, Except.ok.injEq] at made
@@ -270,7 +270,7 @@ instance {α β : Type} [SszType α] [LawfulSszProjection α] [SszFields β]
       · simp only [decodeSlots, descs, checkInline, read, dec,
           bind, Except.bind, ← rest]
         cases decodeSlots (β := β) slots <;> rfl
-    | .body _ :: slots =>
+    | .offset _ :: slots =>
       simp only [decodeSlots, descs, checkInline,
         ← LawfulSszFieldsProjection.decodeSlots_check (β := β) slots, bind, Except.bind]
       cases decodeSlots (β := β) slots <;> rfl
@@ -294,7 +294,7 @@ instance {α β : Type} [SszType α] [LawfulSszProjection α] [SszFields β]
         rcases deserializeFields (descs β) (fillSlots slots bodies) with _ | values
         · rfl
         · cases others : ofValues (β := β) values <;> simp [others, conv]
-    | .body _ :: slots, made, count, starts =>
+    | .offset _ :: slots, made, count, starts =>
       cases rest : decodeSlots (β := β) slots with
       | error fault => simp [decodeSlots, rest, bind, Except.bind] at made
       | ok reader =>
@@ -316,7 +316,7 @@ instance {α β : Type} [SszType α] [LawfulSszProjection α] [SszFields β]
             · cases others : ofValues (β := β) values <;> simp [others, conv]
     | [], _, count, _ => simp [descs] at count
 
-/-- A field and the fields after it read back from their values when each of them does. -/
+/-- A field and the fields after it read back from their untyped values when each of them does. -/
 theorem SszFields.ofValues_toValues_prod {α β : Type} [SszType α] [SszFields β] {a : α} {b : β}
     (head : ofValue (toValue a) = .ok a) (tail : ofValues (toValues b) = .ok b) :
     ofValues (toValues (a, b)) = .ok (a, b) := by

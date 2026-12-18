@@ -72,19 +72,27 @@ private theorem DepartureQueueTrace.final_ge {earliest epoch : Epoch} {available
   | nil => exact Nat.le_refl _
   | cons call tail ih => exact call.epoch_mono.trans ih
 
-/-- The calls of a trace that exit after a cut epoch fit the capacity opened after it.
-
-Only calls of amount at most `most` count, and the one call that crosses the cut adds `most`.
-
-A trace that starts at or before the cut also adds the larger of its start capacity and `cap`. -/
+/-- The calls of a trace that exit after a cut epoch fit the capacity opened after it. -/
 private theorem DepartureQueueTrace.cut_le {earliest epoch : Epoch} {available left : Gwei}
     {calls : List DepartureQueueCall}
-    (trace : DepartureQueueTrace earliest available calls epoch left) (cut high cap most : Nat)
+    -- The calls take the queue from `earliest` and `available` to `epoch` and `left`.
+    (trace : DepartureQueueTrace earliest available calls epoch left)
+    -- A cut epoch, a last epoch `high`, a cap on the rates and a bound on the counted amounts.
+    (cut high cap most : Nat)
+    -- The rate of each call is at most `cap`.
     (rates : ∀ call ∈ calls, call.rate.toNat ≤ cap) :
+    -- Only calls that exit after `cut` and by `high`, of amount at most `most`, count.
     ((calls.filter fun c => cut < c.epoch.toNat ∧ c.epoch.toNat ≤ high ∧
         c.amount.toNat ≤ most).map (·.amount.toNat)).sum +
+      -- The capacity left at the end counts when the trace ends by `high`.
       (if epoch.toNat ≤ high then left.toNat else 0) ≤
-    (if earliest.toNat ≤ cut then max available.toNat cap + most else available.toNat) +
+    -- A trace that starts at or before the cut adds the larger of its start capacity and `cap`.
+    (if earliest.toNat ≤ cut then max available.toNat cap +
+        -- At most one call crosses the cut, and it counts at most `most`.
+        most
+      -- A trace that starts after the cut adds its start capacity.
+      else available.toNat) +
+      -- Each epoch after the cut, through the earlier of the trace's end and `high`, opens `cap`.
       (min epoch.toNat high - cut) * cap := by
   induction trace with
   | nil =>
@@ -148,16 +156,21 @@ private theorem DepartureQueueTrace.cut_le {earliest epoch : Epoch} {available l
         · rw [ite_eq_right opened] at whole
           omega
 
-/-- An exit after the epoch of `x` that is scheduled at `x` has a charge in the run from `w`.
-
-Every exit assigned at `w` falls at or before that epoch. -/
+/-- An exit after the epoch of `x` that is scheduled at `x` has a charge in the run from `w`. -/
 private theorem scheduled_charge {w x : ForkedBeaconState preset}
+    -- A run from `w` to `x`.
     (suffix : Run config checks w x)
-    (settled : ∀ (i : Nat) (v : Validator), w.state.validators.data[i]? = some v →
+    -- Every exit assigned at `w` falls at or before the epoch of `x`.
+    (settled : ∀
+    -- The validator `v` is at position `i` at `x`.
+    (i : Nat) (v : Validator), w.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat)
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- Its exit epoch is assigned.
     (assigned : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
+    -- Its exit epoch is after the epoch of `x`.
     (late : (getCurrentEpoch x.state).toNat < v.exitEpoch.toNat) (beforePq : x.fork < .pq) :
+    -- The run charges the exit of position `i` at the exit epoch of `v`.
     ∃ c ∈ suffix.departureCharges, c.index = i ∧ c.epoch = v.exitEpoch.toNat := by
   rcases suffix.exit_inherited_or_charged i v found assigned beforePq with
     ⟨old, initial, same⟩ | charged
@@ -176,15 +189,18 @@ def chargedRise {w x : ForkedBeaconState preset} (suffix : Run config checks w x
     Nat :=
   suffix.departureRise fun epoch => (getCurrentEpoch x.state).toNat < epoch ∧ epoch ≤ high + 1
 
-/-- The exits scheduled at `x` are at most their charges in the run from `w` and the rise.
-
-Every exit assigned at `w` falls at or before the epoch of `x`. -/
+/-- The exits scheduled at `x` are at most their charges in the run from `w` and the rise. -/
 private theorem scheduled_le_charges {w x : ForkedBeaconState preset}
+    -- A run from `w` to `x`.
     (suffix : Run config checks w x)
+    -- Every exit assigned at `w` falls at or before the epoch of `x`.
     (settled : ∀ (i : Nat) (v : Validator), w.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat)
+    -- Exits count through epoch `high + 1`.
     (high : Nat) (beforePq : x.fork < .pq) :
+    -- The active stake at `x` that exits by epoch `high + 1` is at most the rise of the charges.
     scheduledExitCarry x high ≤ chargedRise suffix high +
+      -- The charges of the run with an exit epoch after that of `x`, by `high + 1`, add to it.
       ((suffix.departureCharges.filter fun c =>
         (getCurrentEpoch x.state).toNat < c.epoch ∧ c.epoch ≤ high + 1).map (·.amount)).sum := by
   classical
@@ -255,36 +271,35 @@ private theorem scheduled_le_charges {w x : ForkedBeaconState preset}
   rw [rise]
   omega
 
-/-- The exit carry of the margin is at most the rise, the balances left at `w` and bounded terms.
-
-The run from `w` to `x` assigns every exit that is still scheduled at `x`.
-
-It adds the rise of the charged effective balances, two straddling calls and one churn per queue.
-
-Each epoch from `x` to where a queue opens adds that queue's cap above its rate. -/
+/-- The exit carry of the margin is at most the rise, the balances left at `w` and bounded terms. -/
 theorem exitCarryExcess_le_of_settled {g w x : ForkedBeaconState preset}
+    -- A run from `g` to `w`, and a run from `w` to `x`.
     (shared : Run config checks g w) (suffix : Run config checks w x)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    -- The run from `w` is from Electra and ends before Gloas.
-    (electra : .pectra ≤ w.fork) (early : x.fork < .glamsterdam)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The fork of `w` is Electra or later.
+    (electra : .pectra ≤ w.fork)
+    -- The fork of `x` is before Gloas.
+    (early : x.fork < .glamsterdam)
     -- Every exit already assigned at `w` falls at or before the epoch of `x`.
     (settled : ∀ (i : Nat) (v : Validator), w.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat)
+    -- The horizon, the two caps on the churn and the balance events that set the rates.
     (high exitCap consolidationCap : Nat) (events : List (BalanceEvent preset))
-    -- The exit churn where each step of the run starts is at most `exitCap`.
-    --
-    -- That bound on the churn is an assumption.
+    -- Assume the exit churn where each step of the run starts is at most `exitCap`.
     (exitRates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       suffix.Contains step → ∀ rate : Gwei,
         exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
-    -- The consolidation churn where each step of the run starts is at most `consolidationCap`.
-    --
-    -- That bound on the churn is an assumption.
+    -- Assume from Electra the consolidation churn there is at most `consolidationCap`.
     (consolidationRates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       suffix.Contains step → .pectra ≤ u.fork → ∀ rate : Gwei,
         getConsolidationChurnLimit config u.state = .ok rate →
           rate.toNat ≤ consolidationCap) :
+    -- The exit carry of the margin, net of the rates, is at most a sum of bounded terms.
     exitCarryExcess (config := config) x high events ≤
+      -- The rise of the charges of the run, which assigns every exit still scheduled at `x`.
       chargedRise suffix high +
         -- The balances left in the queues at `w`.
         (w.state.exitBalanceToConsume electra).toNat +
@@ -444,19 +459,31 @@ def exitCarryBound {w x : ForkedBeaconState preset} (suffix : Run config checks 
 
 /-- The exit carry of the margin is at most its bound, under the same assumptions. -/
 theorem exitCarryExcess_le_exitCarryBound {g w x : ForkedBeaconState preset}
+    -- A run from `g` to `w`, and a run from `w` to `x`.
     (shared : Run config checks g w) (suffix : Run config checks w x)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (electra : .pectra ≤ w.fork) (early : x.fork < .glamsterdam)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The fork of `w` is Electra or later.
+    (electra : .pectra ≤ w.fork)
+    -- The fork of `x` is before Gloas.
+    (early : x.fork < .glamsterdam)
+    -- Every exit already assigned at `w` falls at or before the epoch of `x`.
     (settled : ∀ (i : Nat) (v : Validator), w.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat)
+    -- The horizon, the two caps on the churn and the balance events that set the rates.
     (high exitCap consolidationCap : Nat) (events : List (BalanceEvent preset))
+    -- The exit churn where each step of the run starts is at most `exitCap`.
     (exitRates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       suffix.Contains step → ∀ rate : Gwei,
         exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
+    -- From Electra, the consolidation churn there is at most `consolidationCap`.
     (consolidationRates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       suffix.Contains step → .pectra ≤ u.fork → ∀ rate : Gwei,
         getConsolidationChurnLimit config u.state = .ok rate →
           rate.toNat ≤ consolidationCap) :
+    -- The exit carry of the margin, net of the rates, is at most the bound.
     exitCarryExcess (config := config) x high events ≤
       exitCarryBound (config := config) suffix high exitCap consolidationCap events := by
   have bound := exitCarryExcess_le_of_settled shared suffix genesis caps electra early settled
@@ -466,65 +493,88 @@ theorem exitCarryExcess_le_exitCarryBound {g w x : ForkedBeaconState preset}
   exact bound
 
 open Classical in
-/-- From Electra, under the guard, the margin of the period holds less an excess of bounds.
-
-The run from genesis passes a state `w` from Electra whose assigned exits are all due by `x`.
-
-In the excess, the loss budget bounds the losses, and a bound read from `w` bounds the exit carry.
-
-Otherwise the hashes of the runs show evidence. -/
+/-- From Electra, under the guard, the margin of the period holds less an excess of bounds. -/
 theorem source_safety_of_weakSubjectivityPeriod_of_settled
     {g w x a b : ForkedBeaconState preset}
+    -- A run from `g` to `w`, a run from `w` to `x`, and two runs from `x` to `a` and to `b`.
     (pre : Run config checks g w) (suffix : Run config checks w x)
     (left : Run config checks x a) (right : Run config checks x b)
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The withdrawal delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The preset keeps one increment within the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
-    -- The earlier state is from Electra, and each run ends before Gloas.
+    -- The earlier state `w` is from Electra.
     (electra : .pectra ≤ w.fork)
-    (earlyA : a.fork < .glamsterdam) (earlyB : b.fork < .glamsterdam)
+    -- The run to `a` ends before Gloas.
+    (earlyA : a.fork < .glamsterdam)
+    -- The run to `b` ends before Gloas.
+    (earlyB : b.fork < .glamsterdam)
+    -- The state `x` is at most one epoch past the finalized epoch of `b`.
     (startEpoch : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1)
+    -- The run to `a` keeps enough active stake up to one epoch past the finalized epoch of `b`.
     (enoughA : EnoughStake ((pre.append suffix).append left)
       b.state.finalizedCheckpoint.epoch.toNat)
+    -- The run to `b` keeps enough active stake up to one epoch past its finalized epoch.
     (enoughB : EnoughStake ((pre.append suffix).append right)
       b.state.finalizedCheckpoint.epoch.toNat)
+    -- The finalized epoch of `a` is at most that of `b`.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The two runs finalize conflicting checkpoints.
     (conflict : Conflict ((pre.append suffix).append left) ((pre.append suffix).append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
+    -- The guard of the window through two epochs past the finalized epoch of `b` holds at `x`.
     (guard : Apriori.aprioriGuardAt config x (b.state.finalizedCheckpoint.epoch.toNat + 1))
     -- Every exit already assigned at the earlier state falls at or before the epoch of `x`.
     (settled : ∀ (i : Nat) (v : Validator), w.state.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat ≤ (getCurrentEpoch x.state).toNat)
-    -- The exit and consolidation churns where each step from `w` to `x` starts are bounded.
-    --
-    -- Those bounds on the churns are assumptions.
     {exitCap consolidationCap : Nat}
+    -- Assume the exit churn where each step from `w` to `x` starts is at most `exitCap`.
     (exitRates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       suffix.Contains step → ∀ rate : Gwei,
         exitChurnLimitAtFork config u.state = .ok rate → rate.toNat ≤ exitCap)
+    -- Assume from Electra the consolidation churn there is at most `consolidationCap`.
     (consolidationRates : ∀ {u v : ForkedBeaconState preset} (step : Step config checks u v),
       suffix.Contains step → .pectra ≤ u.fork → ∀ rate : Gwei,
         getConsolidationChurnLimit config u.state = .ok rate →
           rate.toNat ≤ consolidationCap)
     {period total churn : UInt64}
+    -- The weak subjectivity period at `x` is `period`.
     (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- The balance churn limit at `x` is `churn`.
     (churnOk : getBalanceChurnLimit config x.state = .ok churn)
+    -- From `x` to one past the finalized epoch of `b`, the epochs fit in the period less the delay.
     (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
       period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- Two lists of balance events exist, one for each run from `x`.
     ∃ eventsA eventsB,
+      -- The replay of the run to `a`, by one epoch past the finalized epoch of `b`, is `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      -- The replay of the run to `b`, by one epoch past its finalized epoch, is `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
+      -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
       (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        -- The bound is the accountable stake plus two thirds of the larger excess of the runs.
         300 * Models.stake (effectiveWeight x.state)
           (accountableKeys (pre.append suffix) left right) +
           3 * SAFETY_DECAY.toNat * total.toNat +
           200 * max
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
+              -- In the excess, the loss budget bounds the losses.
               (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))
+              -- A bound read from `w` and the run after it bounds the exit carry.
               (exitCarryBound (config := config) suffix b.state.finalizedCheckpoint.epoch.toNat
                 exitCap consolidationCap eventsA)
               -- Both runs keep the consolidation charge of the events; no bound from `x` is proved.
@@ -535,6 +585,7 @@ theorem source_safety_of_weakSubjectivityPeriod_of_settled
               (exitCarryBound (config := config) suffix b.state.finalizedCheckpoint.epoch.toNat
                 exitCap consolidationCap eventsB)
               (consolidationCharge x eventsB)) ∨
+        -- Otherwise the hashes of the runs show evidence.
         HashEvidence (((pre.append suffix).append left).hashObjects ++
           ((pre.append suffix).append right).hashObjects)) := by
   -- The reference state is from Electra and before Gloas, as its runs are.

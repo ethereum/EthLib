@@ -23,11 +23,19 @@ open EthLib.Cryptography.Secp256k1 (Fn)
 
 The signature verifies on that static key, and the public key decodes to the stored point. -/
 theorem authenticatePayload_ok {staticKey : Key} {bytes : ByteArray} {remote : Remote}
+    -- The payload `bytes` authenticates the static key, with the identity `remote`.
     (h : authenticatePayload staticKey bytes = .ok remote) :
+    -- The remote keeps the static key that the payload authenticates.
     remote.staticKey = staticKey ∧
-      decodePayload bytes = .ok ⟨remote.publicKey, remote.signature, remote.extensions⟩ ∧
+      -- The payload decodes to the encoded identity key, signature and extensions of the remote.
+      decodePayload bytes =
+        .ok { publicKey := remote.publicKey
+              signature := remote.signature
+              extensions := remote.extensions } ∧
+      -- The identity key verifies the signature over the prefixed static key.
       Libp2p.verify remote.publicKey (signedStatic staticKey) remote.signature = true ∧
-      Libp2p.decodePublicKey remote.publicKey = .ok remote.key := by
+      -- The encoded identity key decodes back to the identity key of the remote.
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.identityKey := by
   unfold authenticatePayload at h
   cases hd : decodePayload bytes with
   | error error => simp [hd, bind, Except.bind] at h
@@ -69,18 +77,29 @@ theorem complete_ok {s : Libp2pState} {remote : Remote} {send receive : CipherSt
         exact ⟨rfl, hk, rfl⟩
       · simp [ht, hr, hk, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
 
-/-- Reading message 2 or 3 accepts only a payload signed over the static key the message carries.
-
-The new state keeps the remote of that payload. -/
+/-- Reading message 2 or 3 accepts only a payload signed over the static key the message carries. -/
 theorem readLibp2p_authenticates {s next : Libp2pState} {message : ByteArray}
-    (h : readLibp2p s message = .ok next) (hstep : next.handshake.step ≠ 1) :
+    -- Reading `message` from the state `s` succeeds with the state `next`.
+    (h : readLibp2p s message = .ok next)
+    -- The new state is not at message index 1, so the message read is message 2 or 3.
+    (hindex : next.handshake.messageIndex ≠ 1) :
+    -- The read returns a payload, and the new state holds a remote.
     ∃ payload remote,
+      -- The XX read of `message` succeeds with the new handshake state and `payload`.
       readMessage s.handshake message = .ok (next.handshake, payload) ∧
+      -- The new state keeps the remote of that payload.
       next.remote = some remote ∧
+      -- The static key of the remote is the remote static key that the handshake stores.
       next.handshake.remoteStatic = some remote.staticKey ∧
-      decodePayload payload = .ok ⟨remote.publicKey, remote.signature, remote.extensions⟩ ∧
+      -- The payload decodes to the encoded identity key, signature and extensions of the remote.
+      decodePayload payload =
+        .ok { publicKey := remote.publicKey
+              signature := remote.signature
+              extensions := remote.extensions } ∧
+      -- The identity key verifies the signature over the prefixed static key of the remote.
       Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
-      Libp2p.decodePublicKey remote.publicKey = .ok remote.key := by
+      -- The encoded identity key decodes back to the identity key of the remote.
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.identityKey := by
   unfold readLibp2p at h
   cases hr : readMessage s.handshake message with
   | error error => simp [hr, bind, Except.bind] at h
@@ -97,7 +116,7 @@ theorem readLibp2p_authenticates {s next : Libp2pState} {message : ByteArray}
         split at h
         · simp [throw, throwThe, MonadExceptOf.throw] at h
         · cases h
-          exact absurd hone hstep
+          exact absurd hone hindex
     · cases hs : handshake.remoteStatic with
       | none => simp [hs, requireKey] at h
       | some staticKey =>
@@ -128,7 +147,7 @@ theorem writeLibp2p_ok {s next : Libp2pState} {identitySecret : Fn}
 theorem readLibp2p_ok {s next : Libp2pState} {message : ByteArray}
     (h : readLibp2p s message = .ok next) :
     (∃ payload, readMessage s.handshake message = .ok (next.handshake, payload)) ∧
-      (next.handshake.step = 1 → next.remote = none) := by
+      (next.handshake.messageIndex = 1 → next.remote = none) := by
   unfold readLibp2p at h
   cases hr : readMessage s.handshake message with
   | error error => simp [hr, bind, Except.bind] at h
@@ -155,7 +174,7 @@ theorem readLibp2p_ok {s next : Libp2pState} {message : ByteArray}
         | ok remote =>
           simp only [ha] at h
           cases h
-          exact ⟨⟨payload, rfl⟩, fun hstep => absurd hstep hone⟩
+          exact ⟨⟨payload, rfl⟩, fun hindex => absurd hindex hone⟩
 
 /-- A state that the libp2p functions produce from an initial state. -/
 inductive Produced : Libp2pState → Prop where
@@ -177,7 +196,7 @@ theorem Produced.remote_ok {s : Libp2pState} {remote : Remote} (hs : Produced s)
     (h : s.remote = some remote) :
     s.handshake.remoteStatic = some remote.staticKey ∧
       Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
-      Libp2p.decodePublicKey remote.publicKey = .ok remote.key := by
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.identityKey := by
   induction hs generalizing remote with
   | init => simp [initializeLibp2p] at h
   | write _ hw ih =>
@@ -186,7 +205,7 @@ theorem Produced.remote_ok {s : Libp2pState} {remote : Remote} (hs : Produced s)
     obtain ⟨h1, h2, h3⟩ := ih h
     exact ⟨hstatic.trans h1, h2, h3⟩
   | @read _ next _ _ hr _ =>
-    by_cases hone : next.handshake.step = 1
+    by_cases hone : next.handshake.messageIndex = 1
     · simp [(readLibp2p_ok hr).2 hone] at h
     · obtain ⟨_, r, -, hrem, hstatic, -, hverify, hpoint⟩ := readLibp2p_authenticates hr hone
       rw [hrem] at h
@@ -197,28 +216,29 @@ theorem Produced.remote_ok {s : Libp2pState} {remote : Remote} (hs : Produced s)
 
 The initiator reads it in message 2, and the responder in message 3. -/
 theorem Produced.remote_isSome {s : Libp2pState} (hs : Produced s)
-    (hstep : s.handshake.initiator = true ∧ 2 ≤ s.handshake.step ∨
-      s.handshake.initiator = false ∧ s.handshake.step = 3) :
+    (hindex : s.handshake.initiator = true ∧ 2 ≤ s.handshake.messageIndex ∨
+      s.handshake.initiator = false ∧ s.handshake.messageIndex = 3) :
     s.remote.isSome := by
   induction hs with
-  | init => simp [initializeLibp2p, initializeHandshake] at hstep
+  | init => simp [initializeLibp2p, initializeHandshake] at hindex
   | write _ hw ih =>
     obtain ⟨payload, handshake, hwm, rfl⟩ := writeLibp2p_ok hw
     obtain ⟨hi, hst, -, hphase⟩ := writeMessage_ok hwm
-    simp only [hi, hst] at hstep
+    simp only [hi, hst] at hindex
     apply ih
-    rcases hphase with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp [h1, h2] at hstep ⊢
+    rcases hphase with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp [h1, h2] at hindex ⊢
   | @read _ next _ _ hr _ =>
-    have hone : next.handshake.step ≠ 1 := by omega
+    have hone : next.handshake.messageIndex ≠ 1 := by omega
     obtain ⟨_, r, -, hrem, -⟩ := readLibp2p_authenticates hr hone
     simp [hrem]
 
 /-- Completion of a produced state after message 3 succeeds. -/
-theorem Produced.complete_isOk {s : Libp2pState} (hs : Produced s) (hstep : s.handshake.step = 3) :
+theorem Produced.complete_isOk {s : Libp2pState} (hs : Produced s)
+    (hindex : s.handshake.messageIndex = 3) :
     (complete s).isOk := by
-  have hsome := hs.remote_isSome (by cases s.handshake.initiator <;> simp [hstep])
+  have hsome := hs.remote_isSome (by cases s.handshake.initiator <;> simp [hindex])
   obtain ⟨remote, hr⟩ := Option.isSome_iff_exists.mp hsome
-  simp [complete, transport, hstep, hr, (hs.remote_ok hr).1, bind, Except.bind, pure, Except.pure,
+  simp [complete, transport, hindex, hr, (hs.remote_ok hr).1, bind, Except.bind, pure, Except.pure,
     Except.isOk, Except.toBool]
 
 /-- Completion of a produced state returns the transport ciphers of its handshake.
@@ -232,7 +252,7 @@ theorem Produced.complete_authenticates {s : Libp2pState} {remote : Remote}
     transport s.handshake = .ok (send, receive) ∧
       s.handshake.remoteStatic = some remote.staticKey ∧
       Libp2p.verify remote.publicKey (signedStatic remote.staticKey) remote.signature = true ∧
-      Libp2p.decodePublicKey remote.publicKey = .ok remote.key := by
+      Libp2p.decodePublicKey remote.publicKey = .ok remote.identityKey := by
   obtain ⟨hrem, -, ht⟩ := complete_ok h
   obtain ⟨h1, h2, h3⟩ := hs.remote_ok hrem
   exact ⟨ht, h1, h2, h3⟩
@@ -258,15 +278,26 @@ open EthLib.Networking.Proofs.Encoding.Protobuf (lenValues lenValues_append
 
 /-- The fold of the decoder keeps the last identity key and signature, and joins the extensions. -/
 private theorem foldl_payload (rs : List Record) :
+    -- The fold of the records `rs` into a payload, from the empty one, gives the payload below.
     rs.foldl (init := ({} : Payload)) (fun payload record =>
       match record with
+      -- A length-delimited value of field 1 replaces the identity key.
       | ⟨1, .len value⟩ => { payload with publicKey := value }
+      -- A length-delimited value of field 2 replaces the signature.
       | ⟨2, .len value⟩ => { payload with signature := value }
+      -- A length-delimited value of field 4 is appended to the extensions.
       | ⟨4, .len value⟩ =>
         { payload with extensions := some (payload.extensions.getD .empty ++ value) }
+      -- Any other record leaves the payload as it is.
       | _ => payload) =
-    ⟨(lenValues rs 1).getLast?.getD .empty, (lenValues rs 2).getLast?.getD .empty,
-      if lenValues rs 4 = [] then none else some ((lenValues rs 4).foldl (· ++ ·) .empty)⟩ := by
+    -- The identity key is the last length-delimited value of field 1, or empty without one.
+    { publicKey := (lenValues rs 1).getLast?.getD .empty
+      -- The signature is the last length-delimited value of field 2, or empty without one.
+      signature := (lenValues rs 2).getLast?.getD .empty
+      -- No length-delimited value in field 4 gives no extensions, else those joined in order.
+      extensions :=
+        if lenValues rs 4 = [] then none
+        else some ((lenValues rs 4).foldl (· ++ ·) .empty) } := by
   induction rs using List.reverseRecOn with
   | nil => rfl
   | append_singleton rs r ih =>
@@ -295,15 +326,20 @@ private theorem foldl_payload (rs : List Record) :
 
 /-- The decoder accepts exactly the protobuf messages of at most 65535 bytes. -/
 theorem decodePayload_eq_ok_iff {bytes : ByteArray} {p : Payload} :
-    decodePayload bytes = .ok p ↔ bytes.size ≤ 65535 ∧ ∃ rs, records bytes.data.toList = .ok rs ∧
-      -- The identity key and the signature are the last length-delimited values of fields 1 and 2.
-      --
-      -- Each is empty when its field has no such value.
-      p = ⟨(lenValues rs 1).getLast?.getD .empty, (lenValues rs 2).getLast?.getD .empty,
-        -- With no such value in field 4 there are no extensions.
-        --
-        -- Otherwise the extensions are the values of field 4 joined in wire order.
-        if lenValues rs 4 = [] then none else some ((lenValues rs 4).foldl (· ++ ·) .empty)⟩ := by
+    -- The decoder returns `p` exactly when the facts below hold.
+    decodePayload bytes = .ok p ↔
+      -- The input has at most 65535 bytes.
+      bytes.size ≤ 65535 ∧
+      -- The bytes parse as the protobuf records `rs`.
+      ∃ rs, records bytes.data.toList = .ok rs ∧
+      -- The identity key is the last length-delimited value of field 1, or empty without one.
+      p = { publicKey := (lenValues rs 1).getLast?.getD .empty
+            -- The signature is the last length-delimited value of field 2, or empty without one.
+            signature := (lenValues rs 2).getLast?.getD .empty
+            -- No length-delimited value in field 4 gives no extensions, else those joined in order.
+            extensions :=
+              if lenValues rs 4 = [] then none
+              else some ((lenValues rs 4).foldl (· ++ ·) .empty) } := by
   by_cases hs : 65535 < bytes.size
   · simp [decodePayload, hs, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
   · cases hr : records bytes.data.toList with
@@ -320,19 +356,21 @@ theorem decodePayload_eq_ok_iff {bytes : ByteArray} {p : Payload} :
       · intro h; cases h; exact ⟨by omega, rs, rfl, rfl⟩
       · rintro ⟨-, rs', h, rfl⟩; cases h; rfl
 
-/-- Each field is written as its protobuf tag byte, its length as a varint, then its bytes.
-
-Fields 1 and 2 are always written, in that order, and field 4 only when there are extensions.
-
-An encoding longer than 65535 bytes is refused. -/
+/-- The encoder writes the fields of the payload as protobuf, within 65535 bytes. -/
 theorem encodePayload_eq_ok_iff {p : Payload} {bytes : ByteArray} :
+    -- The encoder returns `bytes` exactly when the facts below hold.
     encodePayload p = .ok bytes ↔
+      -- Each field is written as its protobuf tag byte, its length as a varint, then its bytes.
       bytes.data.toList =
+        -- Field 1, the identity key, is always written first.
         0x0a :: Encoding.Varint.encode (UInt64.ofNat p.publicKey.size) ++ p.publicKey.data.toList ++
+          -- Field 2, the signature, is always written second.
           0x12 :: Encoding.Varint.encode (UInt64.ofNat p.signature.size) ++
           p.signature.data.toList ++
+          -- Field 4 is written only when there are extensions.
           p.extensions.toList.flatMap (fun e =>
             0x22 :: Encoding.Varint.encode (UInt64.ofNat e.size) ++ e.data.toList) ∧
+        -- The encoding has at most 65535 bytes, so a longer one is refused.
         bytes.size ≤ 65535 := by
   have k1 : Encoding.Protobuf.encodeKey 1 2 = [0x0a] := by decide
   have k2 : Encoding.Protobuf.encodeKey 2 2 = [0x12] := by decide

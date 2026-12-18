@@ -225,8 +225,10 @@ def test_high_offset(fork: str) -> None:
 
 
 # Round counts past those of the vectors above.
-# The schedule of SIGMA wraps every 10 rounds, and these counts stop before, at and past a wrap.
-# A count of 13 tells the schedule from a table of 12 rows, which BLAKE2b keeps for its 12 rounds.
+# The message schedule SIGMA wraps every 10 rounds.
+# These counts stop before, at and past a wrap.
+# A count of 13 tells the message schedule from a table of 12 rows.
+# BLAKE2b keeps such a table for its 12 rounds.
 # A count of 65537 sets two bytes of the big-endian rounds field.
 MANY_ROUNDS = [1, 2, 9, 10, 11, 13, 20, 1000, 65537]
 

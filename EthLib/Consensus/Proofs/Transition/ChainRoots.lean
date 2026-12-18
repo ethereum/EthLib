@@ -139,17 +139,20 @@ private theorem advanceSlot_finalized {state after : BeaconState preset fork}
   · rw [AdvanceSlotRun.result, same]
     exact .inl cachedFrame.finalized
 
-/-- After one slot, each checkpoint is a checkpoint before it, or names a recorded root.
-
-That root is the one that the state before records at the start of its epoch. -/
+/-- After one slot, each checkpoint is a checkpoint before it, or names a recorded root. -/
 private theorem advanceSlot_checkpoint_cases
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     {state after : BeaconState preset fork}
+    -- One slot step takes `state` to `after`.
     (computed : advanceSlot config checks state = .ok after) :
+    -- Each of the three checkpoints of `after` comes from `state`.
     ∀ checkpoint ∈ [after.currentJustifiedCheckpoint, after.previousJustifiedCheckpoint,
         after.finalizedCheckpoint],
+      -- The checkpoint is one of the three checkpoints of `state`.
       checkpoint ∈ [state.currentJustifiedCheckpoint, state.previousJustifiedCheckpoint,
           state.finalizedCheckpoint] ∨
+        -- Or the checkpoint names the root of `state` at the start of the epoch of the checkpoint.
         getBlockRoot state checkpoint.epoch = .ok checkpoint.root := by
   intro checkpoint mem
   simp only [List.mem_cons, List.not_mem_nil, or_false] at mem ⊢
@@ -178,31 +181,30 @@ private theorem advanceSlotsAcross_latestBlockHeader_of_ne :
     ∀ (count : Nat) {forked after : ForkedBeaconState preset},
       advanceSlotsAcross config checks count forked = .ok after →
       forked.state.latestBlockHeader.stateRoot ≠ Vector.replicate 32 0 →
-      after.state.latestBlockHeader = forked.state.latestBlockHeader
-  | 0, forked, after, computed, _ => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
-    rw [← computed]
-  | count + 1, forked, after, computed, filled => by
-    simp only [advanceSlotsAcross, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    obtain ⟨-, -, -, _, -, header⟩ := advanceSlotAcross_cases nextOk
-    simp only [filled, ↓reduceIte] at header
-    rw [advanceSlotsAcross_latestBlockHeader_of_ne count rest (header ▸ filled), header]
+      after.state.latestBlockHeader = forked.state.latestBlockHeader :=
+  fun _ {forked _} computed filled =>
+    invariant_of_advanceSlotsAcross
+      (fun s => s.state.latestBlockHeader = forked.state.latestBlockHeader)
+      (fun same stepped => by
+        obtain ⟨-, -, -, _, -, header⟩ := advanceSlotAcross_cases stepped
+        simp only [same, filled, ↓reduceIte] at header
+        exact header) rfl computed
 
-/-- The root of the header after a slot is that of the header at the end, or of the header before.
-
-The slots go across forks.
-
-The header before counts only when the slot leaves it unfilled.
-
-Then the state before hashes to zero. -/
+/-- Across forks, the header root after a slot is that of the last header, or the one before. -/
 private theorem hashTreeRoot_latestBlockHeader_advanceSlotsAcross {count : Nat}
+    -- The states `forked` before, `next` after the first slot, and `last` at the end.
     {forked next last : ForkedBeaconState preset}
+    -- One slot step, with its upgrades, takes `forked` to `next`.
     (step : advanceSlotAcross config checks forked = .ok next)
+    -- Some more slots, with the upgrades on the way, take `next` to `last`.
     (rest : advanceSlotsAcross config checks count next = .ok last) {root : Root}
+    -- The header of `next` hashes to `root`.
     (rooted : hashTreeRoot next.state.latestBlockHeader = .ok root) :
+    -- The header of `last` hashes to `root`.
     hashTreeRoot last.state.latestBlockHeader = .ok root ∨
+      -- Or `forked` hashes to zero.
       (hashTreeRoot forked.state = .ok (Vector.replicate 32 0) ∧
+        -- And the header of `forked` hashes to `root`.
         hashTreeRoot forked.state.latestBlockHeader = .ok root) := by
   obtain ⟨-, -, -, stateRoot, hashed, header⟩ := advanceSlotAcross_cases step
   by_cases filled : next.state.latestBlockHeader.stateRoot = Vector.replicate 32 0
@@ -264,20 +266,20 @@ theorem ChainRoots.of_advanceSlotAcross
   intro index root atLeast read
   exact recorded index root atLeast (by rw [reads]; exact read)
 
-/-- Slots, with the upgrades on the way, keep the agreement for the chain they extend.
-
-From the slot of the first state on, the chain gains the root of the header of the last state.
-
-When the first state hashes to the zero root, it also gains the root of the first header.
-
-The buffer of roots must cover two epochs. -/
+/-- Slots, with the upgrades on the way, keep the agreement for the chain they extend. -/
 theorem ChainRoots.of_advanceSlotsAcross
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     {count : Nat} {forked after : ForkedBeaconState preset}
+    -- The first state agrees with the chain from the anchor on.
     (holds : ChainRoots anchor chain forked.state)
+    -- The slots, with the upgrades on the way, take `forked` to `after`.
     (computed : advanceSlotsAcross config checks count forked = .ok after) :
+    -- The last state agrees with the chain, widened at each slot from that of the first state.
     ChainRoots anchor (fun slot root => chain slot root ∨ (forked.state.slot ≤ slot ∧
+      -- There the chain gains the root of the header of the last state.
       (hashTreeRoot after.state.latestBlockHeader = .ok root ∨
+        -- When the first state hashes to the zero root, it also gains that of the first header.
         (hashTreeRoot forked.state = .ok (Vector.replicate 32 0) ∧
           hashTreeRoot forked.state.latestBlockHeader = .ok root)))) after.state := by
   induction count generalizing forked chain with
@@ -309,19 +311,21 @@ theorem ChainRoots.of_advanceSlotsAcross
       exact .inr ⟨UInt64.le_iff_toNat_le.mpr (by omega),
         hashTreeRoot_latestBlockHeader_advanceSlotsAcross nextOk rest rooted⟩
 
-/-- Slots in one fork keep the agreement for the chain they extend.
-
-From the slot of the first state on, the chain gains the root of the header of the last state.
-
-When the first state hashes to the zero root, it also gains the root of the first header.
-
-The buffer of roots must cover two epochs. -/
+/-- Slots in one fork keep the agreement for the chain they extend. -/
 private theorem ChainRoots.of_advanceSlots
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
+    -- The claim holds for every count of slots, every chain and every pair of states.
     ∀ (count : Nat) {chain : Slot → Root → Prop} {state after : BeaconState preset fork},
-      ChainRoots anchor chain state → advanceSlots config checks count state = .ok after →
+      -- The first state agrees with the chain.
+      ChainRoots anchor chain state →
+      -- The `count` slots take the first state to `after`.
+      advanceSlots config checks count state = .ok after →
+      -- The last state agrees with the chain, widened at each slot from that of the first state.
       ChainRoots anchor (fun slot root => chain slot root ∨ (state.slot ≤ slot ∧
+        -- There the chain gains the root of the header of the last state.
         (hashTreeRoot after.latestBlockHeader = .ok root ∨
+          -- When the first state hashes to the zero root, it also gains that of the first header.
           (hashTreeRoot state = .ok (Vector.replicate 32 0) ∧
             hashTreeRoot state.latestBlockHeader = .ok root)))) after
   | 0, chain, state, after, holds, computed => by
@@ -352,28 +356,27 @@ private theorem ChainRoots.of_advanceSlots
       exact .inr ⟨UInt64.le_iff_toNat_le.mpr (by omega),
         hashTreeRoot_latestBlockHeader_advanceSlots nextOk rest rooted⟩
 
-/-- A block keeps the agreement for the chain it extends.
-
-From the slot of the state before on, the chain gains the parent root of the block.
-
-When the state before hashes to the zero root, it also gains the root of its latest header.
-
-The buffer of roots must cover two epochs. -/
+/-- A block keeps the agreement for the chain it extends. -/
 theorem ChainRoots.of_stateTransition
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     {engine : ExecutionEngine preset fork} {state post : BeaconState preset fork}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    -- The state before agrees with the chain from the anchor on.
     (holds : ChainRoots anchor chain state)
+    -- The slots and the block take `state` to `post`.
     (computed : stateTransition config checks engine state signed validateResult = .ok post) :
+    -- The state after agrees with the chain, widened at each slot from that of the state before.
     ChainRoots anchor (fun slot root => chain slot root ∨ (state.slot ≤ slot ∧
+      -- There the chain gains the parent root of the block.
       (root = signed.message.parentRoot ∨
+        -- When the state before hashes to the zero root, it also gains that of its latest header.
         (hashTreeRoot state = .ok (Vector.replicate 32 0) ∧
           hashTreeRoot state.latestBlockHeader = .ok root)))) post := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   have slotsOk := run.advancedOk
   have blockOk := run.block.processedOk
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨-, -, slotsOk⟩ := slotsOk
+  obtain ⟨-, slotsOk⟩ := processSlots_ok_iff.mp slotsOk
   have parent := (processBlock_parentRoot blockOk).2.2
   have frame := frame_processBlock blockOk
   refine ((ChainRoots.of_advanceSlots window _ holds slotsOk).congr frame.slot
@@ -578,20 +581,26 @@ theorem ChainRoots.of_run
     · rintro slot root - read
       exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), read⟩
 
-/-- Ordered root links order the roots that a run records, the earlier slot first.
-
-Each root is recorded by a state of the run, at a slot from the first slot of the run on. -/
+/-- Ordered root links order the roots that a run records, the earlier slot first. -/
 theorem Run.le_of_records {β : Type*} [Preorder β] {block : Root → β}
     -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
     -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- A run leads from `first` to `last`.
     {first last : ForkedBeaconState preset} (run : Run config checks first last)
     -- The links of each state of the run must be in order for a map from roots.
     (links : ∀ forked ∈ run.states, ∀ link ∈ rootLinks forked.state, block link.1 ≤ block link.2)
-    {older newer : Slot} {olderRoot newerRoot : Root} (above : first.state.slot ≤ older)
-    (le : older ≤ newer) (olderRead : run.Records older olderRoot)
+    {older newer : Slot} {olderRoot newerRoot : Root}
+    -- The older slot is at or after the first slot of the run.
+    (above : first.state.slot ≤ older)
+    -- The older slot is at most the newer slot.
+    (le : older ≤ newer)
+    -- A state of the run records `olderRoot` at the older slot.
+    (olderRead : run.Records older olderRoot)
+    -- A state of the run records `newerRoot` at the newer slot.
     (newerRead : run.Records newer newerRoot) :
+    -- The older root is at most the newer root under the map.
     block olderRoot ≤ block newerRoot := by
   induction run generalizing older newer olderRoot newerRoot with
   | nil =>
@@ -644,20 +653,20 @@ theorem Run.le_of_records {β : Type*} [Preorder β] {block : Root → β}
       cases olderLast
       exact le_rfl
 
-/-- Along a run, the finalized block is at or before the current justified block.
-
-The order is that of a map from roots that orders the links of each state of the run.
-
-The finalized epoch must start after the first slot of the run.
-
-The first state needs the invariant of valid blocks, and the buffer must cover two epochs. -/
+/-- Along a run, the finalized block is at or before the current justified block. -/
 theorem Run.finalized_le_currentJustified {β : Type*} [Preorder β] {block : Root → β}
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The first state of the run meets the invariant of valid blocks.
     {first last : ForkedBeaconState preset} (holds : Invariant first.state)
+    -- A run leads from `first` to `last`.
     (run : Run config checks first last)
+    -- The map `block` from roots orders the links of each state of the run.
     (links : ∀ forked ∈ run.states, ∀ link ∈ rootLinks forked.state, block link.1 ≤ block link.2)
+    -- The finalized epoch of `last` starts after the first slot of the run.
     (after : first.state.slot.toNat <
       last.state.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat) :
+    -- In that order, the finalized root of `last` is at or before its current justified root.
     block last.state.finalizedCheckpoint.root ≤
       block last.state.currentJustifiedCheckpoint.root := by
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by
@@ -700,29 +709,28 @@ private theorem Run.chainSteps_of_mem {first last : ForkedBeaconState preset}
     · rw [List.mem_singleton.mp newest]
       exact ⟨(pre.chainSteps).tail step.chainStep, .refl⟩
 
-/-- Along a run, one of two cases holds.
-
-- A state between the first and the last hashes to the zero root.
-- The finalized block is at or before the current justified one.
-
-The first state needs the invariant of valid blocks.
-
-The buffer of roots must cover two epochs. -/
+/-- On a run, a state hashes to zero, or the finalized block is at or before the justified one. -/
 theorem Run.zeroPreimage_or_finalized_le_currentJustified {β : Type*} [Preorder β]
+    -- The map `block` sends roots to the preorder `β`.
     {block : Root → β}
+    -- The buffer of roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The state `first` meets the invariant of valid blocks, and `last` is a state.
     {first last : ForkedBeaconState preset} (holds : Invariant first.state)
+    -- A run leads from `first` to `last`.
     (run : Run config checks first last)
-    -- The first state is at slot zero, or has its latest header at its slot.
-    --
-    -- Or it records the root of that header at the slot before it.
-    (recorded : first.state.slot = 0 ∨ first.state.latestBlockHeader.slot = first.state.slot ∨
+    -- The first state is at slot zero.
+    (recorded : first.state.slot = 0 ∨
+      -- Or the latest header of the first state is at its slot.
+      first.state.latestBlockHeader.slot = first.state.slot ∨
+      -- Or some `root` is the block root that the first state records at the slot before it.
       ∃ root,
         readCircular first.state.blockRoots.elements (first.state.slot - 1) = .ok root ∧
+          -- The latest header of the first state hashes to `root`.
           hashTreeRoot first.state.latestBlockHeader = .ok root)
-    -- The map must also order the pairs of the first state.
+    -- The map orders the two roots of each link of the first state.
     (start : ∀ link ∈ rootLinks first.state, block link.1 ≤ block link.2)
-    -- It must also order the pair that the first slot of the first state adds.
+    -- The map orders the two roots of the link that the first slot of the first state adds.
     (opening : ∀ before stateRoot root : Root,
       (if first.state.slot = 0 then before = Vector.replicate 32 0 else
         readCircular first.state.blockRoots.elements (first.state.slot - 1) = .ok before) →
@@ -730,30 +738,34 @@ theorem Run.zeroPreimage_or_finalized_le_currentJustified {β : Type*} [Preorder
       hashTreeRoot (if first.state.latestBlockHeader.stateRoot = Vector.replicate 32 0 then
         { first.state.latestBlockHeader with stateRoot := stateRoot }
       else first.state.latestBlockHeader) = .ok root → block before ≤ block root)
-    -- The map from roots orders the parent root of each block step before the root of its block.
-    --
-    -- The step is on any path of chain steps from the first state to the last one.
-    --
-    -- The root of its block takes the root of the state after the step as its state root.
+    -- The map orders the parent root of each block step on a chain path before its block root.
     (ordered : ∀ (fork : Fork) (engine : ExecutionEngine preset fork)
       (pre post : BeaconState preset fork) (signed : SignedBeaconBlock preset fork)
       (validateResult : Bool) (stateRoot root : Root),
+      -- The first state reaches `pre` by chain steps.
       Relation.ReflTransGen (ChainStep config checks) first ⟨fork, pre⟩ →
+      -- The block takes `pre` to `post`.
       applySignedBlock config checks engine pre signed validateResult = .ok post →
+      -- The state `post` reaches the last state by chain steps.
       Relation.ReflTransGen (ChainStep config checks) ⟨fork, post⟩ last →
+      -- The state `post` hashes to `stateRoot`.
       hashTreeRoot post = .ok stateRoot →
+      -- The block, with `stateRoot` as its state root, hashes to `root`.
       hashTreeRoot { signed.message with stateRoot := stateRoot } = .ok root →
+      -- The map orders the parent root of the block before `root`.
       block signed.message.parentRoot ≤ block root)
     -- The finalized epoch must start after the first slot of the run.
     (after : first.state.slot.toNat <
       last.state.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat) :
-    -- The first case is a state that hashes to the zero root, between the first and the last state.
-    --
-    -- It is between them by chain steps, not necessarily a state of the run.
+    -- Some state `forked` lies between the first and the last state, not only on the run.
     (∃ forked : ForkedBeaconState preset,
+      -- The first state reaches `forked` by chain steps.
       Relation.ReflTransGen (ChainStep config checks) first forked ∧
+      -- The state `forked` reaches the last state by chain steps.
       Relation.ReflTransGen (ChainStep config checks) forked last ∧
+      -- The state `forked` hashes to the zero root.
       hashTreeRoot forked.state = .ok (Vector.replicate 32 0)) ∨
+    -- Or the finalized block is at or before the current justified block.
     block last.state.finalizedCheckpoint.root ≤
       block last.state.currentJustifiedCheckpoint.root := by
   by_cases zero : ∃ forked : ForkedBeaconState preset,
@@ -775,41 +787,55 @@ theorem Run.zeroPreimage_or_finalized_le_currentJustified {β : Type*} [Preorder
 
 /-! ## The slots of the blocks along a run -/
 
-/-- Two signed blocks with a run between them have strictly increasing slots.
-
-The run leads from the state after the first block to the state before the second. -/
+/-- Two signed blocks with a run between them have strictly increasing slots. -/
 theorem Run.block_slot_lt {fork₁ fork₂ : Fork}
+    -- Two engines, the states before and after each block, the blocks and their check flags.
     {engine₁ : ExecutionEngine preset fork₁} {engine₂ : ExecutionEngine preset fork₂}
     {before₁ after₁ : BeaconState preset fork₁} {before₂ after₂ : BeaconState preset fork₂}
     {signed₁ : SignedBeaconBlock preset fork₁} {signed₂ : SignedBeaconBlock preset fork₂}
     {validate₁ validate₂ : Bool}
+    -- The first block takes `before₁` to `after₁`.
     (first : applySignedBlock config checks engine₁ before₁ signed₁ validate₁ = .ok after₁)
+    -- A run leads from the state after the first block to the state before the second.
     (between : Run config checks ⟨fork₁, after₁⟩ ⟨fork₂, before₂⟩)
+    -- The second block takes `before₂` to `after₂`.
     (second : applySignedBlock config checks engine₂ before₂ signed₂ validate₂ = .ok after₂) :
+    -- The slot of the first block is below that of the second.
     signed₁.message.slot.toNat < signed₂.message.slot.toNat :=
   block_slot_lt_of_chainSteps first between.chainSteps second
 
-/-- Two block steps of a run start at one state with one signed block, or come in order.
-
-The earlier step is followed by a run to the first state of the later one.
-
-The block of the earlier step has the lower slot. -/
+/-- Two block steps of a run start at one state with one signed block, or come in order. -/
 theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
+    -- These are the fork, the states, the engine and the signed block of a first block step.
     {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
-    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at `before`.
+    {due : upgradeDue config ⟨fork, before⟩ = false}
+    -- The block takes `before` to `after`, with its result validated.
     {ok : applySignedBlock config checks engine before signed true = .ok after}
+    -- The run contains it.
     (contained : run.Contains (Step.block engine signed due ok))
+    -- These are the fork, the states, the engine and the signed block of a second block step.
     {fork' : Fork} {before' after' : BeaconState preset fork'}
     {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    -- No fork upgrade is due at `before'`.
     {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    -- The block takes `before'` to `after'`, with its result validated.
     {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    -- The run contains it too.
     (contained' : run.Contains (Step.block engine' signed' due' ok')) :
+    -- The two steps start at one state.
     ((⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
+        -- The two steps carry one signed block.
         (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩) ∨
+      -- Or a run leads from `after` to `before'`.
       (Nonempty (Run config checks ⟨fork, after⟩ ⟨fork', before'⟩) ∧
+        -- The first block has the lower slot.
         signed.message.slot.toNat < signed'.message.slot.toNat) ∨
+      -- Or a run leads from `after'` to `before`.
       (Nonempty (Run config checks ⟨fork', after'⟩ ⟨fork, before⟩) ∧
+        -- The second block has the lower slot.
         signed'.message.slot.toNat < signed.message.slot.toNat) := by
   rcases Run.contains_same_or_before contained contained' with ⟨starts, ends, steps⟩ |
       between | between
@@ -820,22 +846,32 @@ theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
   · exact .inr (.inl ⟨between, Run.block_slot_lt ok between.some ok'⟩)
   · exact .inr (.inr ⟨between, Run.block_slot_lt ok' between.some ok⟩)
 
-/-- A run applies at most one block per slot.
-
-Two block steps of a run at one slot start at one state and carry one signed block. -/
+/-- A run applies at most one block per slot. -/
 theorem Run.block_eq_of_slot_eq {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
+    -- These are the fork, the states, the engine and the signed block of a first block step.
     {fork : Fork} {before after : BeaconState preset fork} {engine : ExecutionEngine preset fork}
-    {signed : SignedBeaconBlock preset fork} {due : upgradeDue config ⟨fork, before⟩ = false}
+    {signed : SignedBeaconBlock preset fork}
+    -- No fork upgrade is due at `before`.
+    {due : upgradeDue config ⟨fork, before⟩ = false}
+    -- The block takes `before` to `after`, with its result validated.
     {ok : applySignedBlock config checks engine before signed true = .ok after}
+    -- The run contains it.
     (contained : run.Contains (Step.block engine signed due ok))
+    -- These are the fork, the states, the engine and the signed block of a second block step.
     {fork' : Fork} {before' after' : BeaconState preset fork'}
     {engine' : ExecutionEngine preset fork'} {signed' : SignedBeaconBlock preset fork'}
+    -- No fork upgrade is due at `before'`.
     {due' : upgradeDue config ⟨fork', before'⟩ = false}
+    -- The block takes `before'` to `after'`, with its result validated.
     {ok' : applySignedBlock config checks engine' before' signed' true = .ok after'}
+    -- The run contains it too.
     (contained' : run.Contains (Step.block engine' signed' due' ok'))
+    -- The two blocks are at one slot.
     (sameSlot : signed.message.slot = signed'.message.slot) :
+    -- The two steps start at one state.
     (⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
+      -- They carry one signed block.
       (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩ := by
   rcases Run.block_same_or_slot_lt contained contained' with same | lower | higher
   · exact same

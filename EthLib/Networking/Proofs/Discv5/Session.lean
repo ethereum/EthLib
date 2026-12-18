@@ -33,7 +33,7 @@ theorem readWhoareyou_makeWhoareyou {nodeIdA : NodeId} {maskingIv : Vector UInt8
     {bytes challengeData : ByteArray}
     (h : makeWhoareyou nodeIdA maskingIv nonce idNonce enrSeq = .ok (bytes, challengeData)) :
     bytes.size = 63 ∧
-      readWhoareyou nodeIdA bytes = .ok ⟨nonce, idNonce, enrSeq, challengeData⟩ := by
+      readWhoareyou nodeIdA bytes = .ok { nonce, idNonce, enrSeq, challengeData } := by
   unfold makeWhoareyou at h
   generalize hp : (⟨maskingIv, ⟨nonce, .whoareyou idNonce enrSeq⟩, .empty⟩ : Packet) = p at h
   cases ha : p.messageAd with

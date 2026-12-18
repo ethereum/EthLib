@@ -38,6 +38,9 @@
 #define DOC_bls_aggregate_verify \
   "Verify an aggregate signature on several messages under the message tag."
 
+#define DOC_bls_batch_verify \
+  "Verify a batch of signature sets with one scalar `r_i` of `Fr` per set."
+
 #define DOC_bls_fast_aggregate_verify \
   "Sum the public keys, then verify the signature under the sum (§3.3.4)."
 
@@ -368,6 +371,9 @@
 #define DOC_enr_endpoints \
   "The IPv4 and IPv6 endpoints of a record, each `None` when its address is absent."
 
+#define DOC_enr_multiaddrs \
+  "The libp2p and discovery multiaddrs of a record in binary; the signature is not checked."
+
 #define DOC_discv5_log_distance \
   "The logarithmic distance: the number of bits of the distance, and 0 for equal IDs."
 
@@ -562,6 +568,9 @@
 
 #define DOC_consensus_api_fork_choice \
   "The JSON response of the fork choice endpoint, as a `dict`."
+
+#define DOC_consensus_status_verdict \
+  "The verdict on the status of a peer, against the store after the steps of a fork choice case."
 
 #define DOC_consensus_api_chain_heads \
   "The JSON response of the heads endpoint, as a `dict`."
@@ -1025,6 +1034,9 @@
 #define DOC_consensus_reqresp_parse_protocol_id \
   "The protocol and the version that an ID names, if it names one."
 
+#define DOC_consensus_reqresp_may_open_stream \
+  "Whether a requester may open one more stream for a protocol ID, given its streams to one peer."
+
 #define DOC_consensus_reqresp_message \
   "The root of the message that the bytes encode, and the bytes of that message, as a pair."
 
@@ -1042,6 +1054,12 @@
 
 #define DOC_consensus_reqresp_decode_chunk \
   "One response chunk at the bounds of its fork, with that fork, the code, context and payload."
+
+#define DOC_consensus_reqresp_read_stream \
+  "The successful chunks of a response stream, each at its fork's bounds, and why reading stopped."
+
+#define DOC_consensus_reqresp_handle_request \
+  "The SSZ bytes of a request at a fork, or its error and the error chunk of the response."
 
 #define DOC_consensus_reqresp_response_valid \
   "Whether a response is valid for its request, as a Boolean."
@@ -1072,6 +1090,12 @@
 
 #define DOC_reqresp_decode_response_chunk \
   "One response chunk, given the number of context bytes that the method sends."
+
+#define DOC_reqresp_read_response_stream \
+  "The successful chunks read from a response stream, and why reading stopped."
+
+#define DOC_reqresp_handle_request \
+  "The SSZ bytes of a request within the header and length rules, or its error and error chunk."
 
 #define DOC_reqresp_encode_payload \
   "A payload that decodes to `data`: its length as a varint, then a stream that compresses."
@@ -1248,10 +1272,10 @@
   "The compressed public key and the domain of a URL `enrtree://<key>@<domain>`."
 
 #define DOC_fork_id \
-  "The fork identifier of a node with a schedule at a head: its hash and its next fork."
+  "The fork identifier of a node with a fork schedule at a head: its hash and its next fork."
 
 #define DOC_fork_id_schedule \
-  "The RLP schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain."
+  "The RLP fork schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain."
 
 #define DOC_fork_id_encode \
   "The RLP fork identifier `[FORK_HASH, FORK_NEXT]`, from its 4-byte hash and its next fork."
@@ -1292,6 +1316,9 @@
 #define DOC_eth_check_partial_receipts \
   "The checks that EIP-7975 asks of the receipts of a block that arrive in parts."
 
+#define DOC_eth_verify_cells \
+  "Whether the groups of cells of a Cells response open the commitments of their transactions."
+
 #define DOC_snap_message_decode \
   "The canonical data of the message with the ID `id` and the data `data`, on a version."
 
@@ -1316,17 +1343,50 @@
 #define DOC_era1_decode \
   "The contents of an era1 file, as plain values."
 
+#define DOC_era1_encode \
+  "The bytes of an era1 file with the given contents, or why they make no file."
+
+#define DOC_era1_accumulator_root \
+  "The accumulator root of the blocks of an era1 file, or why they give none."
+
 #define DOC_e2hs_decode \
   "The contents of an e2hs file, as plain values."
 
 #define DOC_e2hs_file_name \
   "The name of an e2hs file on a network, or the fault of the file."
 
+#define DOC_e2hs_encode \
+  "The bytes of an e2hs file with the given contents, or why they make no file."
+
 #define DOC_ere_decode \
   "The contents of an ere file, as plain values."
 
 #define DOC_ere_file_name \
   "The name of an ere file on the network `network`, or the fault of the file."
+
+#define DOC_history_frozen_accumulator_root \
+  "The root of the frozen accumulator whose closed epochs have the given roots."
+
+#define DOC_history_check_mainnet_epoch_roots \
+  "Whether the roots of the closed epochs give the root of the mainnet accumulator."
+
+#define DOC_history_verify_header_proof \
+  "Whether a proof of the type `proofType`, as ere writes it, ties a header to the chain."
+
+#define DOC_history_verify_ere_proof \
+  "Whether the proof of a block of an ere file ties the header to the chain."
+
+#define DOC_history_verify_e2hs_proof \
+  "Whether the proof of a header of an e2hs file ties it to the chain."
+
+#define DOC_history_check_epoch_root \
+  "Whether the accumulator root of a file is the trusted root of its epoch."
+
+#define DOC_ere_encode \
+  "The bytes of an ere file with the given contents, or why they make no file."
+
+#define DOC_ere_accumulator_root \
+  "The accumulator root of the blocks of an ere file, or why they give none."
 
 #define DOC_era_decode \
   "The name of the file and its groups, as plain values."
@@ -1496,6 +1556,24 @@
 #define DOC_libp2p_decode_peer_id \
   "The key protobuf that a binary secp256k1 peer ID names."
 
+#define DOC_libp2p_peer_id_text \
+  "The legacy text of a peer ID: its multihash in base58btc."
+
+#define DOC_libp2p_peer_id_cid_text \
+  "The text of a peer ID as a CIDv1 of multicodec `libp2p-key`, in lowercase base32."
+
+#define DOC_libp2p_multihash_of_peer_id_text \
+  "The multihash that a peer ID text names, in either form, checked as a peer ID."
+
+#define DOC_libp2p_decode_peer_id_text \
+  "The key protobuf that a secp256k1 peer ID names, in either text form."
+
+#define DOC_libp2p_multiaddr_from_text \
+  "The binary form of the multiaddr that a text names."
+
+#define DOC_libp2p_multiaddr_to_text \
+  "The text form of the multiaddr that a binary form names."
+
 #define DOC_gossip_message_id \
   "The message ID of a message on a topic of a fork: the first 20 bytes of a SHA-256 digest."
 
@@ -1526,6 +1604,18 @@
 #define DOC_gossip_heartbeat \
   "The router after one heartbeat, and the control messages it sends."
 
+#define DOC_gossip_disconnect \
+  "The router after a peer disconnects, and the events of the score that it names."
+
+#define DOC_gossip_publish_partial \
+  "The router after the application publishes a partial message of a group, and where it goes."
+
+#define DOC_gossip_report_partial \
+  "The score events of the parts that the application validated, given the reports and state."
+
+#define DOC_gossip_send_partials \
+  "What the router sends of the partial messages of the application, each to its peer."
+
 #define DOC_receipt_reencode \
   "The bytes of a receipt, decoded at the fork and encoded again with its transaction type."
 
@@ -1540,6 +1630,9 @@
 
 #define DOC_tx_hash \
   "The hash of a transaction: the Keccak-256 hash of its bytes."
+
+#define DOC_personal_digest \
+  "The digest of a personal message: the Keccak-256 hash of its signed data of version `0x45`."
 
 #define DOC_tx_recover_sender \
   "The sender of a transaction at `fork`: the address of the key that its signature recovers."
@@ -1603,6 +1696,9 @@
 
 #define DOC_genesis_block \
   "The genesis block at a fork, in RLP form."
+
+#define DOC_genesis_block_of_file \
+  "The genesis block at a fork, in RLP form, from the genesis file of the chain."
 
 #define DOC_pq_registration_predeploys \
   "The accounts of the contracts of EIP-8483, as RLP state entries."
@@ -1736,11 +1832,23 @@
 #define DOC_rpc_serve \
   "Answer requests of the execution JSON-RPC API from the chain that the arguments build."
 
+#define DOC_rpc_serve_filters \
+  "Answer requests from a node that keeps filters, over a sequence of chains."
+
+#define DOC_rpc_serve_testing \
+  "Answer requests from the chain that the arguments build, with the testing methods."
+
+#define DOC_rpc_serve_subscriptions \
+  "Answer requests from a node with subscriptions, over a sequence of chains and pool arrivals."
+
 #define DOC_rpc_encode_block_access_list \
   "Encode a block access-list JSON value as its EIP-7928 RLP bytes."
 
 #define DOC_rpc_apply_overrides \
   "The state root after the account overrides of one block of `eth_simulateV1`."
+
+#define DOC_rpc_serve_pool \
+  "Answer requests from the chain that the arguments build, with the methods of a pool."
 
 #define DOC_pyvalue_echo \
   "The value that Python passes, back to Python, with each failure tuple read as a failure."

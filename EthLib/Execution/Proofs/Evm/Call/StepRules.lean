@@ -13,6 +13,8 @@ Most steps keep the state and the substate up to the records of their reads.
 Only a few writes change more: storage, transient storage, a log, SELFDESTRUCT, nonces, indicators.
 
 A relation that holds of each of these holds of every step, every run and every message.
+
+Each message that a step sends is also within the depth limit, and its caller holds its value.
 -/
 
 @[expose] public section
@@ -239,37 +241,26 @@ theorem instruction_of_approveSince (rules : FrameStepRules fork R) {op : Op}
     (hsince : op.since ≤ fork) (ordinary : op ≠ .selfdestruct)
     (approve : .hegota ≤ fork → ∀ after, approveStep evm = .ok after → R evm after)
     (hrun : instruction fork op = some run) (h : run evm = .ok after) : R evm after := by
-  unfold Evm.instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · exact rules.sameContext (stackOnlyStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.sameContext (controlFlowStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.sameContext (memoryDataStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.static (staticStep_returnOpStep hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.sameContext (environmentStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact rules.static (staticStep_accountStep hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf
     case sload => subst hf; exact rules.static (staticStep_sloadStep h)
     case sstore => subst hf; exact rules.sstoreStep h
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
       simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
     · exact rules.sameContext (tloadStep_sameContext h)
     · exact rules.tstoreStep h
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     obtain ⟨log, -, -, hm, hc, hs, hsub⟩ := logStep_eq_ok h
     exact rules.log log hs hsub hm hc
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     exact absurd rfl ordinary
-  rcases orElse_eq_some hrun with hf | hf
   · by_cases hop : op = .approve
     · subst hop
       simp only [frameStep] at hf
@@ -345,13 +336,21 @@ theorem lift (rules : FrameStepRules fork R)
   StepResult.Keeps.lift (R := R) (C := C) rules.trans h r
 
 /-- A successful send of a message keeps the relation. -/
-theorem genericCall (rules : FrameStepRules fork R)
+theorem genericCall
+    -- The relation `R` meets the rules for the steps of a frame.
+    (rules : FrameStepRules fork R)
+    -- A relation `C` of a caller, the message it sends and the frame that ends the message.
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
+    -- When `C` holds, `R` relates the caller to the caller that takes in the frame that ends.
     (inc : ∀ {caller message child}, C caller message child →
-      R caller (incorporateChild fork caller child)) {evm : Evm fork Meter}
+      R caller (incorporateChild fork caller child))
+    -- The frame, the message, the state gas of a new account and the output range in memory.
+    {evm : Evm fork Meter}
     {message : Message fork} {newAccount : Nat} {outputStart outputSize : U256}
     {result : StepResult fork Meter}
+    -- The send of the message gives the result `result`.
     (h : genericCall evm message newAccount outputStart outputSize = .ok result) :
+    -- The result keeps `R` from the frame, given `C` of the message.
     result.Keeps R C evm := by
   unfold Evm.genericCall at h
   split at h
@@ -363,13 +362,19 @@ theorem genericCall (rules : FrameStepRules fork R)
     exact ⟨pre, fun _ _ hres p => rules.trans pre (rules.resumeCall hres (inc p))⟩
 
 /-- The successful end of a call instruction keeps the relation. -/
-theorem finishCall (rules : FrameStepRules fork R)
+theorem finishCall
+    -- The relation `R` meets the rules for the steps of a frame.
+    (rules : FrameStepRules fork R)
+    -- A relation `C` of a caller, the message it sends and the frame that ends the message.
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
+    -- When `C` holds, `R` relates the caller to the caller that takes in the frame that ends.
     (inc : ∀ {caller message child}, C caller message child →
       R caller (incorporateChild fork caller child)) {kind : CallKind} {call : CallOperands}
     {callee : Callee} {subCall newAccount expandBy : Nat} {evm : Evm fork Meter}
     {result : StepResult fork Meter}
+    -- The paid call finishes with the result `result`.
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
+    -- The result keeps `R` from the frame, given `C` of the message.
     result.Keeps R C evm := by
   unfold Evm.finishCall finishCallUsing at h
   split at h
@@ -838,7 +843,7 @@ theorem accessDelegation_code {evm after : Evm fork Meter} {address : Address} {
   unfold accessDelegation at h
   obtain ⟨read, hread, h⟩ := Base.bind_ok_iff.mp h
   have hsame : read = code := by
-    unfold accountCode at hread
+    unfold TransactionState.getAccountCode at hread
     rw [hc] at hread
     exact (Except.ok.inj hread).symm
   subst hsame
@@ -871,6 +876,10 @@ theorem CallsCode.of_staticStep {a b : Evm fork Meter} (h : StaticStep a b)
   rw [getAccount_of_staticStep h, h.tracker.rest]
   exact hcode
 
+/-- Whether the caller of a message holds, in a state, the value that the message moves. -/
+def Funded (message : Message fork) (state : TransactionState) : Prop :=
+  message.shouldTransferValue = true → message.value ≤ (state.getAccount message.caller).balance
+
 /-- What a result of a step from `evm` says of the message it sends, if it sends one. -/
 private def Sends (evm : Evm fork Meter) : StepResult fork Meter → Prop
   | .next _ => True
@@ -894,7 +903,11 @@ private def Sends (evm : Evm fork Meter) : StepResult fork Meter → Prop
     -- A creation runs the code of no account, so it selects no precompile.
     (message.target = none → message.codeAddress = none) ∧
     -- A message that moves value moves it from the account of `evm`.
-    (message.shouldTransferValue = true → message.caller = evm.message.currentTarget)
+    (message.shouldTransferValue = true → message.caller = evm.message.currentTarget) ∧
+    -- The message is within the depth limit.
+    message.depth ≤ STACK_DEPTH_LIMIT ∧
+    -- The caller holds, in the state that the message starts from, the value that it moves.
+    Funded message caller.state
 
 /-- A result that says what it sends from a frame says it from a frame with the same accounts.
 
@@ -904,12 +917,12 @@ private theorem Sends.lift {evm evm' : Evm fork Meter} {result : StepResult fork
   cases result with
   | next _ => trivial
   | child caller message resume =>
-    obtain ⟨r1, r2, r3, r4, r7, r5, r6, r8, r9⟩ := r
+    obtain ⟨r1, r2, r3, r4, r7, r5, r6, r8, r9, bounds⟩ := r
     have hd : ∀ a, evm'.state.accountDeployable a = evm.state.accountDeployable a := by
       intro a
       exact State.TransactionState.accountDeployable_congr (getAccount_of_staticStep h a)
     refine ⟨r1, fun c => ?_, fun c => ?_, r4, fun c hne => (r7 c (h.message ▸ hne)).of_staticStep h,
-      h.message ▸ r5, h.message ▸ r6, r8, fun t => h.message ▸ r9 t⟩
+      h.message ▸ r5, h.message ▸ r6, r8, fun t => h.message ▸ r9 t, bounds⟩
     · rw [← hd]
       exact r2 c
     · rcases r3 c with hc | hc
@@ -918,18 +931,23 @@ private theorem Sends.lift {evm evm' : Evm fork Meter} {result : StepResult fork
         rw [← getAccount_of_staticStep h]
         exact hc nonempty
 
-/-- The successful end of a call instruction says what it sends.
-
-The callee comes from an access to the called address in a frame with the accounts of `evm`. -/
-private theorem sends_finishCall {kind : CallKind} {call : CallOperands}
+/-- The successful end of a call instruction says what it sends. -/
+private theorem sends_finishCall
+    -- The kind of call, its operands, the callee, the gas granted, and the frame.
+    {kind : CallKind} {call : CallOperands}
     {callee : Callee} {subCall newAccount expandBy : Nat} {evm : Evm fork Meter}
     {result : StepResult fork Meter}
+    -- When the callee has code, the called address holds code in the state of the frame.
     (hcallee : callee.code.size ≠ 0 →
       (evm.state.getAccount call.address).codeHash ≠ State.EMPTY_CODE_HASH)
+    -- The state of the frame has read the called address.
     (hread : call.address ∈ evm.state.accountReads)
+    -- The callee runs the code of the called address unless, from Pectra, that code delegates.
     (hcode : ∀ code, evm.state.getCode (evm.state.getAccount call.address).codeHash = .ok code →
       (if fork ≥ .pectra then delegatedAddress fork code else none) = none → callee.code = code)
+    -- The paid call finishes with the result `result`.
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
+    -- The result says what it sends from the frame.
     Sends evm result := by
   unfold Evm.finishCall finishCallUsing at h
   split at h
@@ -940,24 +958,26 @@ private theorem sends_finishCall {kind : CallKind} {call : CallOperands}
   split at h
   · obtain ⟨after, -, rfl⟩ := Base.map_ok_iff.mp h
     trivial
-  · refine Sends.lift pre ?_
+  -- A call sends a message only when the current account holds the value of the call.
+  · rename_i hfunds
+    refine Sends.lift pre ?_
     unfold Evm.genericCall at h
     split at h
     · obtain ⟨after, -, rfl⟩ := Base.map_ok_iff.mp h
       trivial
-    · cases h
-      -- CALL, CALLCODE and STATICCALL move value from the current account; DELEGATECALL none.
-      refine ⟨.inl ⟨_, _, _, rfl⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by
-        intro t
-        by_cases hk : kind = .delegatecall
-        · simp [callMessage, hk] at t
-        · simp [callMessage, hk, callerFrame]⟩
-      rotate_right
-      · intro c
-        simp at c
-      · intro c
-        simp at c
-      rotate_left
+    · rename_i within
+      cases h
+      -- The child is one level below the caller frame, which the check bounds.
+      have depth := Nat.le_of_not_gt within
+      -- A call message copies the block and the transaction of its caller.
+      refine ⟨.inl ⟨_, _, _, rfl⟩, by simp, ?_, ?_, ?_, rfl, rfl, by simp, ?_⟩
+      · intro _
+        by_cases hk : kind = .call ∨ kind = .staticcall
+        · refine .inr fun nonempty => ?_
+          simp only [code_callMessage, currentTarget_callMessage, hk, ↓reduceIte] at nonempty ⊢
+          rw [getAccount_of_staticStep pre]
+          exact hcallee nonempty
+        · exact .inl (by simp [hk])
       · by_cases hk : kind = .call ∨ kind = .staticcall
         · simp only [currentTarget_callMessage, hk, ↓reduceIte]
           exact pre.tracker.accountReads _ hread
@@ -970,16 +990,13 @@ private theorem sends_finishCall {kind : CallKind} {call : CallOperands}
           rw [getAccount_of_staticStep pre, pre.tracker.rest] at hc
           exact hcode code hc hnone
         · exact absurd (by simp [hk]) hne
-      -- A call message copies the block and the transaction of its caller.
-      · simp
-      · simp
-      intro _
-      by_cases hk : kind = .call ∨ kind = .staticcall
-      · refine .inr fun nonempty => ?_
-        simp only [code_callMessage, currentTarget_callMessage, hk, ↓reduceIte] at nonempty ⊢
-        rw [getAccount_of_staticStep pre]
-        exact hcallee nonempty
-      · exact .inl (by simp [hk])
+      -- DELEGATECALL moves no value.
+      by_cases hk : kind = .delegatecall
+      · exact ⟨by simp [hk], depth, by simp [Funded, hk]⟩
+      -- CALL and CALLCODE move value from the current account, which holds it; STATICCALL moves 0.
+      · refine ⟨by simp [hk], depth, fun _ => ?_⟩
+        simp only [value_callMessage, caller_callMessage, hk, ↓reduceIte]
+        exact BitVec.not_lt.mp hfunds
 
 /-- A successful step of a call instruction says what it sends. -/
 private theorem sends_callStep {kind : CallKind} {evm : Evm fork Meter}
@@ -1031,6 +1048,7 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
   split at h
   · obtain ⟨after, -, rfl⟩ := Base.map_ok_iff.mp h
     trivial
+  rename_i hcheck
   obtain ⟨address, -, h⟩ := Base.bind_ok_iff.mp h
   have pre : StaticStep evm
       (recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) :=
@@ -1051,7 +1069,7 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
     · rename_i hd
       cases hr
       refine ⟨.inr ⟨_, _, rfl⟩, fun _ => ?_, fun c => absurd rfl c, ?_, fun c => absurd rfl c, ?_,
-        ?_, fun _ => rfl, fun _ => rfl⟩
+        ?_, fun _ => rfl, fun _ => rfl, ?_, ?_⟩
       rotate_left
       · obtain ⟨_, -, hacc, -⟩ := State.TransactionState.reads_modifyState
           (Base.mapError_ok_iff.mp hstate)
@@ -1061,6 +1079,16 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
       -- A creation message copies the block and the transaction of its caller.
       · exact (congrArg Message.blockEnv c2.message :)
       · exact (congrArg Message.txEnv c2.message :)
+      · -- The two charges keep the message whose depth the launch checked.
+        dsimp only
+        rw [c2.message]
+        exact Nat.le_of_not_gt fun hgt => hcheck (.inr (.inr hgt))
+      · -- The launch checks the balance, and the rise of the caller's nonce keeps it.
+        intro _
+        dsimp only
+        rw [(State.TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp hstate)).1,
+          getAccount_of_staticStep c2]
+        exact BitVec.not_lt.mp fun hlt => hcheck (.inl hlt)
       rw [← State.TransactionState.accountDeployable_congr (getAccount_of_staticStep c2 _)]
       exact hd
     · obtain ⟨e3, -, hr⟩ := Base.bind_ok_iff.mp hr
@@ -1190,7 +1218,22 @@ theorem step_eq_child_caller {evm caller : Evm fork Meter} {message : Message fo
     (h : step fork evm = .ok (.child caller message resume))
     (moves : message.shouldTransferValue = true) :
     message.caller = evm.message.currentTarget :=
-  (sends_step h).2.2.2.2.2.2.2.2 moves
+  (sends_step h).2.2.2.2.2.2.2.2.1 moves
+
+/-- Each message that a successful step sends is within the depth limit.
+
+So every frame that a step starts runs at a depth of at most the limit. -/
+theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : step fork evm = .ok (.child caller message resume)) :
+    message.depth ≤ STACK_DEPTH_LIMIT :=
+  (sends_step h).2.2.2.2.2.2.2.2.2.1
+
+/-- Each message that a successful step sends is funded in the state of its caller frame. -/
+theorem step_eq_child_funded {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : step fork evm = .ok (.child caller message resume)) : Funded message caller.state :=
+  (sends_step h).2.2.2.2.2.2.2.2.2.2
 
 /-- A call instruction sends only messages with a target. -/
 theorem callStep_target_ne {kind : CallKind} {evm caller : Evm fork Meter}
@@ -1281,7 +1324,6 @@ theorem sameContext_of_step_eq_child {evm caller child after : Evm fork Meter}
     cases h
     refine SameContext.trans ?_ ((pushWord_sameContext h1).trans ⟨rfl, rfl, rfl, rfl⟩)
     constructor <;> split <;> rfl
-
 
 namespace FrameStepRules
 
@@ -1562,6 +1604,7 @@ So the relation `M` must handle both of them.
 
 APPROVE writes the state in a frame transaction, by EIP-8141, so those are left out. -/
 theorem processMessage [LawfulGasMeter Meter] (rules : StepRules fork R)
+    -- A relation `M` of a message, its start state, substate and meter, and the frame that ends it.
     {M : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop}
     -- A call must satisfy `M` after its rollback, when its frame ends related to its start frame.
     (call : ∀ {message : Message fork} {state entry : TransactionState}
@@ -1579,11 +1622,14 @@ theorem processMessage [LawfulGasMeter Meter] (rules : StepRules fork R)
     -- A message that satisfies `M` must end in a frame related to the frame that sends it.
     (ends : ∀ {caller : Evm fork Meter} {message : Message fork} {ended : Evm fork Meter},
       ChildRel M caller message ended → R caller ended)
+    -- The gas of the message.
     (n : Nat) :
+    -- Every successful call with gas `n`, outside a frame transaction, satisfies `M`.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, Evm.processMessage fork message state substate meter held = .ok ended →
         message.txEnv.frame = none → M message state substate meter ended.val) ∧
+    -- Every successful creation with gas `n`, outside a frame transaction, satisfies `M`.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →

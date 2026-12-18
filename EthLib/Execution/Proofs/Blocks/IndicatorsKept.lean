@@ -52,15 +52,15 @@ variable {fork : Fork}
 /-- A state that joins its block keeps each indicator. -/
 private theorem holdsIndicator_incorporate {tx : TransactionState} {address : Address}
     (holds : HoldsIndicator tx address) :
-    HoldsIndicator (.ofBlock tx.incorporateTxIntoBlock.parent) address :=
+    HoldsIndicator (.ofBlock tx.incorporateTxIntoBlock.blockState) address :=
   holdsIndicator_of_eq (by rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock])
     (TransactionState.getCode_incorporateTxIntoBlock tx) holds
 
 /-- A state that joins a body keeps each indicator. -/
 private theorem holdsIndicator_join {body body' : BodyState} {tx : TransactionState}
-    {address : Address} (hj : body.join tx = .ok body') (holds : HoldsIndicator tx address) :
-    HoldsIndicator (.ofBlock body'.block) address := by
-  unfold BodyState.join at hj
+    {address : Address} (hj : body.joinCall tx = .ok body') (holds : HoldsIndicator tx address) :
+    HoldsIndicator (.ofBlock body'.blockState) address := by
+  unfold BodyState.joinCall at hj
   obtain ⟨builder, -, hj⟩ := bind_ok_iff.mp hj
   cases hj
   exact holdsIndicator_incorporate holds
@@ -116,7 +116,7 @@ private theorem holdsIndicator_systemCall (nonempty : IndicatorsNotEmpty)
     {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
     {out : SystemCallOutput} (h : systemCall env block target data = .ok out)
     {address : Address} (holds : HoldsIndicator (.ofBlock block) address) :
-    HoldsIndicator out.state address := by
+    HoldsIndicator out.postState address := by
   rw [systemCall_unfold] at h
   dsimp only at h
   split at h <;>
@@ -159,9 +159,9 @@ def BodyOutputsApart (config : ChainConfig) (env : BlockEnvironment fork)
     -- From Pectra, the call to the history storage contract, from the body after the first call.
     (∀ mid : BodyState, (∀ hDencun : .dencun ≤ fork, ∃ out,
         systemCall env state BEACON_ROOTS_ADDRESS ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ =
-          .ok out ∧ (BodyState.init state).join out.state = .ok mid) →
+          .ok out ∧ (BodyState.init state).joinCall out.postState = .ok mid) →
       (¬.dencun ≤ fork → mid = .init state) → .pectra ≤ fork →
-      SystemCallOutputsApart env mid.block HISTORY_STORAGE_ADDRESS
+      SystemCallOutputsApart env mid.blockState HISTORY_STORAGE_ADDRESS
         ⟨block.header.parentHash.toArray⟩) ∧
     ∀ body, startSystemCalls env block.header.parentHash (.init state) = .ok body →
       -- Each transaction that is not a frame transaction, from the body before it.
@@ -169,29 +169,32 @@ def BodyOutputsApart (config : ChainConfig) (env : BlockEnvironment fork)
         FoldVisits (fun before (tx, index) => applyBodyTransaction env index before tx)
           ⟨body, .zero, 0, [], [], []⟩ block.transactions.zipIdx before item →
         item.1.isFrame = false → ∀ included out,
-          checkInclusion env.chainId env before.gas (.ofBlock before.block) item.1 =
+          checkInclusion env.chainId env before.gas (.ofBlock before.body.blockState) item.1 =
             .ok included →
-          processTransaction env before.block included item.1 = .ok out →
+          processTransaction env before.body.blockState included item.1 = .ok out →
           AuthorizationsApart item.1.authorizations ∧
-            Transactions.TransactionOutputsApart env before.block included item.1 out) ∧
+            Transactions.TransactionOutputsApart env before.body.blockState included item.1 out) ∧
       -- From Hegotá, each frame transaction, from the body before it.
       (∀ before item,
         FoldVisits (fun before (tx, index) => applyBodyTransaction env index before tx)
           ⟨body, .zero, 0, [], [], []⟩ block.transactions.zipIdx before item →
         ∀ frame, item.1 = .frame frame → ∀ included,
-          checkFrameInclusion env.chainId env before.gas (.ofBlock before.block) frame =
+          checkFrameInclusion env.chainId env before.gas (.ofBlock before.body.blockState) frame =
             .ok included →
           Transactions.FrameOutputsApart env (included.env frame) included.fees.gasPrice some
             included.state) ∧
       -- From Pectra, each call to a request contract, from the body before it.
       ∀ txs withdrawn, applyTransactions env body block.transactions = .ok txs →
         (∀ hShapella : .shapella ≤ fork, ∃ tx,
-          withdrawalState fork txs.body.block (block.withdrawals hShapella) = .ok tx ∧
-          (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn) →
-        (¬.shapella ≤ fork → withdrawn = txs.body.beginIndex (block.transactions.length + 1)) →
+          withdrawalState fork txs.body.blockState (block.withdrawals hShapella) = .ok tx ∧
+          (txs.body.beginBlockAccessIndex
+            (UInt32.ofNat (block.transactions.length + 1))).joinCall tx = .ok withdrawn) →
+        (¬.shapella ≤ fork → withdrawn = txs.body.beginBlockAccessIndex
+          (UInt32.ofNat (block.transactions.length + 1))) →
         .pectra ≤ fork → ∀ before contract,
-          FoldVisits (readRequest env) (withdrawn, []) (requestContracts fork) before contract →
-          SystemCallOutputsApart env before.1.block contract.2 .empty
+          FoldVisits (readRequest env) { body := withdrawn, requestLists := [] }
+            (requestContracts fork) before contract →
+          SystemCallOutputsApart env before.body.blockState contract.address .empty
 
 /-- No system call and no transaction of a block outputs or sets a code colliding with an indicator.
 
@@ -212,9 +215,9 @@ private theorem indicatorsStored_of_getCode {a b : TransactionState}
 
 /-- A state that joins a body keeps the indicators stored. -/
 private theorem indicatorsStored_join {body body' : BodyState} {tx : TransactionState}
-    (hj : body.join tx = .ok body') (stored : IndicatorsStored tx) :
-    IndicatorsStored (.ofBlock body'.block) := by
-  unfold BodyState.join at hj
+    (hj : body.joinCall tx = .ok body') (stored : IndicatorsStored tx) :
+    IndicatorsStored (.ofBlock body'.blockState) := by
+  unfold BodyState.joinCall at hj
   obtain ⟨builder, -, hj⟩ := bind_ok_iff.mp hj
   cases hj
   exact indicatorsStored_of_getCode (TransactionState.getCode_incorporateTxIntoBlock tx) stored
@@ -226,7 +229,7 @@ private theorem indicatorsStored_systemCall {env : BlockEnvironment fork} {block
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (h : systemCall env block target data = .ok out)
     (apart : SystemCallOutputsApart env block target data)
-    (stored : IndicatorsStored (.ofBlock block)) : IndicatorsStored out.state := by
+    (stored : IndicatorsStored (.ofBlock block)) : IndicatorsStored out.postState := by
   -- It is a call, so it runs the code of an account.
   have creates : (systemMessage env target data).target = none →
       (systemMessage env target data).codeAddress = none := fun hnone => by
@@ -276,12 +279,12 @@ private theorem applyBody_kept {config : ChainConfig} {env : BlockEnvironment fo
   let Q : TransactionState → Prop := fun tx =>
     IndicatorsStored tx ∧ (.dencun ≤ fork → KeepsIndicators (.ofBlock start) tx)
   let P : BlockState → Prop := fun b => Q (.ofBlock b)
-  have join : ∀ {body body' : BodyState} {tx : TransactionState}, body.join tx = .ok body' →
-      Q tx → P body'.block := fun hj q =>
+  have join : ∀ {body body' : BodyState} {tx : TransactionState}, body.joinCall tx = .ok body' →
+      Q tx → P body'.blockState := fun hj q =>
     ⟨indicatorsStored_join hj q.1, fun hfork a ha => holdsIndicator_join hj (q.2 hfork a ha)⟩
   have call : ∀ {b : BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput},
       P b → systemCall env b target data = .ok out →
-        SystemCallOutputsApart env b target data → Q out.state := fun hb hout hapart =>
+        SystemCallOutputsApart env b target data → Q out.postState := fun hb hout hapart =>
     ⟨indicatorsStored_systemCall hout hapart hb.1, fun hfork a ha =>
       holdsIndicator_systemCall hb.1.notEmpty hout (hb.2 hfork a ha)⟩
   obtain ⟨state, body, txs, withdrawn, requested, hState, hBody, hTxs, hW, hNotW, hRequests,
@@ -308,8 +311,8 @@ private theorem applyBody_kept {config : ChainConfig} {env : BlockEnvironment fo
       · cases hState
         exact stored
   -- The system calls at the start.
-  have h₁ : P body.block := by
-    have hmid : P mid.block := by
+  have h₁ : P body.blockState := by
+    have hmid : P mid.blockState := by
       by_cases hfork : .dencun ≤ fork
       · obtain ⟨out, hOut, hJoin⟩ := hFirst hfork
         exact join hJoin (call h₀ hOut (hBeacon hfork))
@@ -321,9 +324,9 @@ private theorem applyBody_kept {config : ChainConfig} {env : BlockEnvironment fo
     · rw [hNoSecond hPectra]
       exact hmid
   -- The transactions, each from the block state where the body runs it.
-  have h₂ : P txs.body.block := by
+  have h₂ : P txs.body.blockState := by
     rw [applyTransactions_unfold] at hTxs
-    refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.block)
+    refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.blockState)
       (fun before item after visits hb hstep => ?_) h₁ hTxs
     obtain ⟨tx, index⟩ := item
     rcases applyBodyTransaction_cases hstep with ⟨plain, hstep⟩ | ⟨frame, rfl, -, hstep⟩
@@ -343,7 +346,7 @@ private theorem applyBody_kept {config : ChainConfig} {env : BlockEnvironment fo
           Transactions.processFrameTransaction_holdsIndicator (hb.2 hfork a ha) hb.1.notEmpty hi
             ho⟩
   -- The withdrawals change only balances.
-  have h₃ : P withdrawn.block := by
+  have h₃ : P withdrawn.blockState := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨tx, hTx, hJoin⟩ := hW hShapella
       refine join hJoin (foldlM_ok_rel (fun a b => Q a → Q b) (fun _ h => h)
@@ -355,17 +358,17 @@ private theorem applyBody_kept {config : ChainConfig} {env : BlockEnvironment fo
     · rw [hNotW hShapella]
       exact h₂
   -- The requests are system calls.
-  have h₄ : P requested.block := by
+  have h₄ : P requested.blockState := by
     obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok hRequests
     by_cases hp : .pectra ≤ fork
     · obtain ⟨_, read, -, hRead, hResult⟩ := hPectra hp
-      obtain ⟨rfl, -⟩ := Prod.mk.inj hResult
-      refine foldlM_ok_invariant_of_visits (fun s : BodyState × List ByteArray => P s.1.block)
+      rw [(RequestsOutput.mk.inj hResult).1]
+      refine foldlM_ok_invariant_of_visits (fun s : RequestsOutput => P s.body.blockState)
         (fun s contract s' visits hs hstep => ?_) h₃ hRead
       obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok hstep
       exact join hJoin (call hs (checkedSystemCall_ok hOut).2.1
         (hRequestApart txs withdrawn hTxs hW hNotW hp s contract visits))
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (hNoPectra hp)
+    · rw [(RequestsOutput.mk.inj (hNoPectra hp)).1]
       exact h₃
   -- The rewards change only balances, and from Paris they write nothing.
   obtain ⟨tx, htx, hblock⟩ := runAsTransaction_eq_ok hRewards

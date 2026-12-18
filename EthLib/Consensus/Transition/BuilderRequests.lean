@@ -52,7 +52,7 @@ def isValidDepositMessageSignature (config : Config) (checks : SignatureChecks)
     (domainType : DomainType) (pubkey : BLSPubkey) (withdrawalCredentials : Bytes32)
     (amount : Gwei) (signature : BLSSignature) : Except TransitionError Bool := do
   -- The message is the key, the withdrawal credentials and the amount.
-  let message : DepositMessage := ⟨pubkey, withdrawalCredentials, amount⟩
+  let message : DepositMessage := { pubkey, withdrawalCredentials, amount }
   -- The domain at the genesis fork version, with a zero validators root.
   let domain ← liftSsz (computeDomain config domainType)
   let signingRoot ← liftSsz (computeSigningRoot message domain)
@@ -95,8 +95,13 @@ def addBuilderToRegistry (state : BeaconState preset fork) (gloas : .glamsterdam
   --
   -- From PQ the key is in request form, and its last 36 bytes are the leanXMSS key.
   let builder : Builder :=
-    ⟨pubkey, version, executionAddress, amount, computeEpochAtSlot preset slot,
-      FAR_FUTURE_EPOCH, Builder.xmssPubkeyAt fork pubkey⟩
+    { pubkey
+      version
+      executionAddress
+      balance := amount
+      depositEpoch := computeEpochAtSlot preset slot
+      withdrawableEpoch := FAR_FUTURE_EPOCH
+      xmssPubkey := Builder.xmssPubkeyAt fork pubkey }
   let builders := (state.builders gloas).data
   let index := getIndexForNewBuilder state gloas
   let _ ← liftAccessor (liftArith (ofNatChecked index))

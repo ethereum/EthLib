@@ -267,7 +267,11 @@ def ExecutionPayloadHeader.toCapella {preset : Preset} {fork : Fork} (capella : 
 
 /-- The header whose fields are all zero, which stands for no header. -/
 def LightClientHeader.empty (preset : Preset) (fork : Fork) : LightClientHeader preset fork where
-  beacon := ⟨0, 0, ZERO_HASH, ZERO_HASH, ZERO_HASH⟩
+  beacon := { slot := 0
+              proposerIndex := 0
+              parentRoot := ZERO_HASH
+              stateRoot := ZERO_HASH
+              bodyRoot := ZERO_HASH }
   execution := fun _ => ExecutionPayloadHeader.empty preset fork
   executionBlockHash := fun _ => ZERO_HASH
   executionBranch := fun _ => Vector.replicate _ ZERO_HASH

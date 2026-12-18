@@ -106,25 +106,27 @@ theorem eval_nodal_sdiff_mul {T : Finset κ} {part : κ → Finset ι} {v : ι �
   rw [eval_nodal, eval_nodal, eval_nodal]
   exact Finset.prod_sdiff (Finset.subset_biUnion_of_mem part hj)
 
-/-- **Lemma 2, the multiproof batching lemma.**
-
-Let `S` be the disjoint union of nonempty parts `S_j`, with distinct nodes `v_i`.
-
-Let the vanishing polynomial of `S \ S_j` take one value `δ_j` at every node of `S_j`.
-
-Let `I_j` interpolate the values `r` on `S_j`, and let `V_j` be the vanishing polynomial of `S_j`.
-
-Let each part satisfy `c - I_j(τ) = φ_j V_j(τ)`.
-
-Let `I` be the interpolation and `V` the vanishing polynomial of `S`.
-
-Then `c - I(τ) = φ V(τ)`, with `φ = sum_j φ_j / δ_j`. -/
-theorem multiproof_batching {T : Finset κ} {part : κ → Finset ι}
-    (hdisj : (T : Set κ).PairwiseDisjoint part) {v : ι → F}
-    (hv : Set.InjOn v (T.biUnion part)) {δ : κ → F}
+/-- **Lemma 2, the multiproof batching lemma.** -/
+theorem multiproof_batching
+    -- Parts `S_j` for `j` in `T`, with union `S`, and `V_j` the vanishing polynomial of `S_j`.
+    {T : Finset κ} {part : κ → Finset ι}
+    -- The parts are disjoint.
+    (hdisj : (T : Set κ).PairwiseDisjoint part)
+    -- The nodes `v_i` of `S` are distinct.
+    {v : ι → F} (hv : Set.InjOn v (T.biUnion part))
+    -- A scalar `δ_j` for each part.
+    {δ : κ → F}
+    -- The vanishing polynomial of `S \ S_j` takes the value `δ_j` at every node of `S_j`.
     (hδ : ∀ j ∈ T, ∀ i ∈ part j, (nodal (T.biUnion part \ part j) v).eval (v i) = δ j)
-    (hne : ∀ j ∈ T, (part j).Nonempty) (hT : T.Nonempty) (r : ι → F) {c τ : F} {φ : κ → F}
+    -- Every part is nonempty.
+    (hne : ∀ j ∈ T, (part j).Nonempty)
+    -- There is at least one part.
+    (hT : T.Nonempty)
+    -- The values `r`, and scalars `c`, `τ` and `φ_j`.
+    (r : ι → F) {c τ : F} {φ : κ → F}
+    -- Part `j` has `c - I_j(τ) = φ_j V_j(τ)`, where `I_j` interpolates `r` on `S_j`.
     (h : ∀ j ∈ T, c - (interpolate (part j) v r).eval τ = φ j * (nodal (part j) v).eval τ) :
+    -- Then `c - I(τ) = φ V(τ)`, with `φ = sum_j φ_j / δ_j` and `I` and `V` those of `S`.
     c - (interpolate (T.biUnion part) v r).eval τ =
       (∑ j ∈ T, (δ j)⁻¹ * φ j) * (nodal (T.biUnion part) v).eval τ := by
   have h1 := congrArg (eval τ) (sum_nodal_sdiff hdisj hv hδ hne hT)

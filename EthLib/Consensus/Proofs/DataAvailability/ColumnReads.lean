@@ -85,35 +85,39 @@ private theorem array_eq_of_map_some {α : Type} {a b : Array α}
   Array.toList_inj.mp (List.map_injective_iff.mpr (Option.some_injective α) same)
 
 open Cryptography.Kzg in
-/-- The build of the column sidecars of a block, in full.
-
-Before Gloas, there must be one row per commitment.
-
-With a row and a column, each row must reach every column, and the rows must fit in a sidecar.
-
-The sidecars then number one per column, or none with no row.
-
-Entry `i` holds column `i`: cell and proof `i` of each row, in row order.
-
-Every entry carries the given header, commitments, branch, slot and root. -/
+/-- The build of the column sidecars of a block, in full. -/
 theorem getDataColumnSidecars_eq_ok_iff {preset : Preset} {fork : Fork}
+    -- Before Gloas, the signed header, the commitments and their branch of the block.
     {header : Until .glamsterdam fork (SignedBeaconBlockHeader fork)}
     {commitments : Until .glamsterdam fork (BlobKZGCommitments preset fork)}
     {branch : Until .glamsterdam fork
       (Vector Bytes32 preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat)}
+    -- From Gloas, the root and the slot of the block.
     {root : Since .glamsterdam fork Root} {slot : Since .glamsterdam fork Slot}
+    -- The cells and proofs of each blob, one row per blob, and a list of sidecars.
     {rows : List (Array Cell × Array KZGProof)} {sidecars : List (DataColumnSidecar preset fork)} :
+    -- The build gives these sidecars exactly when the facts below hold.
     getDataColumnSidecars preset header commitments branch root slot rows = .ok sidecars ↔
+      -- Before Gloas, there must be one row per commitment.
       (∀ beforeGloas : fork < .glamsterdam, rows.length = (commitments beforeGloas).data.size) ∧
+      -- When there is a row and a column, two conditions hold.
       (rows ≠ [] → preset.NUMBER_OF_COLUMNS.toNat ≠ 0 →
+        -- Each row must reach every column, with a cell and a proof.
         (∀ row ∈ rows, preset.NUMBER_OF_COLUMNS.toNat ≤ row.1.size ∧
           preset.NUMBER_OF_COLUMNS.toNat ≤ row.2.size) ∧
+        -- The rows must fit in a sidecar.
         rows.length ≤ preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) ∧
+      -- The sidecars then number one per column, or none with no row.
       sidecars.length = (if rows = [] then 0 else preset.NUMBER_OF_COLUMNS.toNat) ∧
+      -- Entry `i` holds column `i`.
       ∀ (i : Nat) (inside : i < sidecars.length),
+        -- Entry `i` has index `i`.
         sidecars[i].index = i.toUInt64 ∧
+        -- Its cells are cell `i` of each row, in row order.
         sidecars[i].column.data.toList.map some = rows.map (·.1[i]?) ∧
+        -- Its proofs are proof `i` of each row, in row order.
         sidecars[i].kzgProofs.data.toList.map some = rows.map (·.2[i]?) ∧
+        -- Every entry carries the given header, commitments, branch, slot and root.
         sidecars[i].kzgCommitments = commitments ∧ sidecars[i].signedBlockHeader = header ∧
         sidecars[i].kzgCommitmentsInclusionProof = branch ∧ sidecars[i].slot = slot ∧
         sidecars[i].beaconBlockRoot = root := by
@@ -169,30 +173,40 @@ theorem getDataColumnSidecars_eq_ok_iff {preset : Preset} {fork : Fork}
       (b.trans b'.symm) (s.trans s'.symm) (r.trans r'.symm)
 
 open Cryptography.Kzg in
-/-- The sidecars of a block rebuilt from one of its sidecars, in full.
-
-They are those built from the rows with what the sidecar carries.
-
-That is its header, commitments and branch before Gloas, and its slot and root from Gloas. -/
+/-- The sidecars of a block rebuilt from one of its sidecars, in full. -/
 theorem getDataColumnSidecarsFromColumnSidecar_eq_ok_iff {preset : Preset} {fork : Fork}
+    -- A sidecar, the cells and proofs of each blob, one row per blob, and a list of sidecars.
     {sidecar : DataColumnSidecar preset fork} {rows : List (Array Cell × Array KZGProof)}
     {sidecars : List (DataColumnSidecar preset fork)} :
+    -- The rebuild from what the sidecar carries gives these exactly when the facts below hold.
     getDataColumnSidecarsFromColumnSidecar sidecar rows = .ok sidecars ↔
+      -- Before Gloas, there must be one row per commitment.
       (∀ beforeGloas : fork < .glamsterdam,
         rows.length = (sidecar.kzgCommitments beforeGloas).data.size) ∧
+      -- When there is a row and a column, two conditions hold.
       (rows ≠ [] → preset.NUMBER_OF_COLUMNS.toNat ≠ 0 →
+        -- Each row must reach every column, with a cell and a proof.
         (∀ row ∈ rows, preset.NUMBER_OF_COLUMNS.toNat ≤ row.1.size ∧
           preset.NUMBER_OF_COLUMNS.toNat ≤ row.2.size) ∧
+        -- The rows must fit in a sidecar.
         rows.length ≤ preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) ∧
+      -- The sidecars then number one per column, or none with no row.
       sidecars.length = (if rows = [] then 0 else preset.NUMBER_OF_COLUMNS.toNat) ∧
+      -- Entry `i` holds column `i`.
       ∀ (i : Nat) (inside : i < sidecars.length),
+        -- Entry `i` has index `i`.
         sidecars[i].index = i.toUInt64 ∧
+        -- Its cells are cell `i` of each row, in row order.
         sidecars[i].column.data.toList.map some = rows.map (·.1[i]?) ∧
+        -- Its proofs are proof `i` of each row, in row order.
         sidecars[i].kzgProofs.data.toList.map some = rows.map (·.2[i]?) ∧
+        -- Every entry carries the header, commitments and branch of the sidecar before Gloas.
         sidecars[i].kzgCommitments = sidecar.kzgCommitments ∧
         sidecars[i].signedBlockHeader = sidecar.signedBlockHeader ∧
         sidecars[i].kzgCommitmentsInclusionProof = sidecar.kzgCommitmentsInclusionProof ∧
-        sidecars[i].slot = sidecar.slot ∧ sidecars[i].beaconBlockRoot = sidecar.beaconBlockRoot :=
+        -- Every entry carries the slot and root of the sidecar from Gloas.
+        sidecars[i].slot = sidecar.slot ∧
+        sidecars[i].beaconBlockRoot = sidecar.beaconBlockRoot :=
   getDataColumnSidecars_eq_ok_iff
 
 /-- Byte `i` of the versioned hash of a commitment.

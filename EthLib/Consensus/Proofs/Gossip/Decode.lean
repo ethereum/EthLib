@@ -28,18 +28,28 @@ open EthLib.Consensus.Proofs.ReqResp.Bounds
 
 variable {preset : Preset} {config : Config} {genesisValidatorsRoot : Root}
 
-/-- A decoded message has a topic of the fork that its digest names, and a payload within its bound.
--/
+/-- A decoded message has a topic of the fork of its digest, and a payload within its bound. -/
 theorem decodeGossipAtTopic_eq_ok {topicString : String} {data payload : ByteArray}
+    -- The fork and the topic of the decoded message.
     {fork : Base.Fork} {topic : GossipTopic}
+    -- The decoder returns the fork, the topic and the payload of the message.
     (h : decodeGossipAtTopic preset config genesisValidatorsRoot topicString data =
       .ok (fork, topic, payload)) :
+    -- The topic string parses into a fork digest `digest` and a name `name`.
     ∃ digest name start bound, parseTopic topicString = .ok (digest, name) ∧
+      -- The name is that of the topic.
       GossipTopic.ofName? name = some topic ∧
+      -- The first epoch with the digest is `start`.
       firstEpochOfDigest config genesisValidatorsRoot digest = some start ∧
+      -- That epoch is not the far future epoch.
       start ≠ FAR_FUTURE_EPOCH ∧
-      config.consensusForkAtEpoch start = fork ∧ topic ∈ config.gossipTopics fork ∧
+      -- The fork is the fork at that epoch.
+      config.consensusForkAtEpoch start = fork ∧
+      -- The fork lists the topic.
+      topic ∈ config.gossipTopics fork ∧
+      -- The topic has a payload bound `bound` at the fork.
       topicPayloadBound preset config fork topic = some bound ∧
+      -- At that bound, the payload decoder accepts the data and returns the payload.
       decodePayload config.MAX_PAYLOAD_SIZE bound data = .ok payload := by
   unfold decodeGossipAtTopic at h
   -- Each step either fails, which contradicts `h`, or gives one fact of the statement.
@@ -133,24 +143,32 @@ theorem decodeGossipAtTopic_fork_of_digest {epoch : Epoch} {digest : ForkDigest}
   exact ⟨forkOfScheduledDigest_eq_ok_of_computed identify computed
     (forkOfScheduledDigest_of_found hf far), named.symm⟩
 
-/-- A message that a node serializes at the fork of an epoch decodes from the topic of its digest.
-
-The epoch is not the far future one, and the message fits the cap and the limit of the topic.
-
-It decodes at that fork and topic, and its payload reads back as the message. -/
+/-- A message that a node serializes at an epoch's fork decodes from the topic of its digest. -/
 theorem decodeGossipAtTopic_message {α : Type} [SszType α] [LawfulSszType α] {a : α}
+    -- The epoch, its fork digest, the topic and the bytes that the node writes.
     {epoch : Epoch} {digest : ForkDigest} {t : GossipTopic} {data : ByteArray}
+    -- The payload cap is at most the largest length that a Snappy block may declare.
     (hcap : config.MAX_PAYLOAD_SIZE.toNat ≤ Networking.Snappy.maxUncompressedLength)
+    -- The digests of the chain identify their forks.
     (identify : digestsIdentify config genesisValidatorsRoot = true)
+    -- The fork digest of the epoch is `digest`.
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest)
+    -- The epoch is not the far future epoch.
     (scheduled : epoch ≠ FAR_FUTURE_EPOCH)
+    -- The fork of the epoch lists the topic, and its message has the SSZ type of `a`.
     (typed : topicMessageDesc preset config (config.consensusForkAtEpoch epoch) t = some
         (SszType.desc α))
-    (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
+    -- The node serializes the message `a` to `data`.
+    (wrote : SszType.serialize a = .ok data)
+    -- The serialized message is within the payload cap.
+    (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
+    -- If the topic has a size limit at the fork of the epoch, the serialized message is within it.
     (hlimit : ∀ limit, t.sizeLimit preset config (config.consensusForkAtEpoch epoch) = some limit →
       data.size ≤ limit.toNat) :
+    -- The compressed bytes on the digest's topic decode to the epoch's fork, `t` and `data`.
     decodeGossipAtTopic preset config genesisValidatorsRoot (topicString digest t.name)
         (Networking.Snappy.compress data) = .ok (config.consensusForkAtEpoch epoch, t, data) ∧
+      -- The bytes deserialize back to the message `a`.
       SszType.deserialize α data = .ok a := by
   obtain ⟨bound, hb, decoded, read⟩ :=
     Proofs.Gossip.Bounds.decodePayload_message hcap typed wrote within hlimit

@@ -126,13 +126,7 @@ private theorem runTransaction_ne_noAccount [LawfulGasMeter Meter]
   rcases Base.bind_eq_error h with h | ⟨message, hmsg, h⟩
   · rw [transactionMessage_eq] at h
     cases h
-  have own : ∀ to, message.target = some to → to = message.currentTarget := by
-    intro to hto
-    cases transactionMessage_eq.symm.trans hmsg
-    unfold messageTarget at htarget
-    rw [show tx.to = some to from hto] at htarget
-    cases htarget
-    rfl
+  have own := recipient_of_transactionMessage htarget hmsg
   rcases Base.bind_eq_error h with h | ⟨output, -, h⟩
   · exact processMessageCall_ne_noAccount (message := { message with
       reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }) own address h

@@ -179,45 +179,51 @@ def chainAt (node : Node) (hash : Hash32) (post : Execution.State.State) : Block
   { config := node.config, state := post, recent := node.recentTo hash }
 
 /-- The node that also knows a block; its entry replaces any earlier entry of that hash. -/
-def record (node : Node) (hash : Hash32) (b : KnownBlock) : Node :=
+def recordBlock (node : Node) (hash : Hash32) (b : KnownBlock) : Node :=
   { node with blocks := node.blocks.insert hash b }
 
 /-- The node after the execution of a payload on its parent. -/
 def recordExecution (node : Node) (hash : Hash32) (block : (fork : Fork) × Block fork Transaction)
-    (status : PayloadStatus) (next : Option (RecentBlock × Execution.State.State)) : Node :=
-  match next with
+    (status : PayloadStatus) (imported : Option ImportedPayload) : Node :=
+  match imported with
   -- Payload validation, step 3: a valid payload is known as valid, with the state after it.
-  | some (_, post) => node.record hash ⟨block, none, .valid post⟩
+  | some payload =>
+    node.recordBlock hash
+      { full := block, powTotalDifficulty := none, validity := .valid payload.postState }
   -- Step 3: a payload invalid in execution is known as invalid.
   --
   -- Step 2: so is a payload on a parent that fails the terminal block check.
   --
   -- A payload whose execution aborts stays unknown.
-  | none => if status.status = .invalid then node.record hash ⟨block, none, .invalid⟩ else node
+  | none => if status.status = .invalid then node.recordBlock hash ⟨block, none, .invalid⟩ else node
 
 /-- The answer of the method to a payload run on its known valid parent, and the next node. -/
 def executeOn (node : Node) (hash : Hash32) (block : (fork : Fork) × Block fork Transaction)
     (post : Execution.State.State) (version : Nat) (params : Json) :
-    Except EngineError (PayloadStatus × Option PayloadError) × Node :=
+    Except EngineError NewPayloadAnswer × Node :=
   let parent := block.2.header.parentHash
   -- The payload runs on the chain that ends at its parent, with the state after that parent.
   match newPayloadOnChain node.transition (node.totalDifficulty parent)
       (node.chainAt parent post) version params with
   | .error e => (.error e, node)
   -- The node then records the payload, unless its execution aborts.
-  | .ok (status, reason, next) =>
-    (.ok (status, reason), node.recordExecution hash block status next)
+  | .ok answer =>
+    (.ok answer.toAnswer,
+      node.recordExecution hash block answer.payloadStatus answer.imported)
 
 /-- The answer to a payload that the node does not know as valid or invalid, by its parent. -/
 def newPayloadOnParent (node : Node) (hash : Hash32)
     (block : (fork : Fork) × Block fork Transaction)
     (version : Nat) (params : Json) :
-    Except EngineError (PayloadStatus × Option PayloadError) × Node :=
+    Except EngineError NewPayloadAnswer × Node :=
   -- `engine_newPayloadV1`, step 6: `ACCEPTED`, with no latest valid hash.
   --
   -- The node keeps the payload as accepted, with its request, as step 5 allows.
-  let accept : Except EngineError (PayloadStatus × Option PayloadError) × Node :=
-    (.ok (⟨.accepted, none⟩, none), node.record hash ⟨block, none, .accepted version params⟩)
+  let accept : Except EngineError NewPayloadAnswer × Node :=
+    (.ok
+      { payloadStatus := { status := .accepted, latestValidHash := none }
+        reason := none },
+      node.recordBlock hash ⟨block, none, .accepted version params⟩)
   let parent := block.2.header.parentHash
   match node.blocks[parent]? with
   -- Step 4: a payload whose parent is the valid head runs on the chain of that parent.
@@ -236,35 +242,49 @@ def newPayloadOnParent (node : Node) (hash : Hash32)
   --
   -- That hash is zero when that block is of proof of work.
   | some ⟨_, _, .invalid⟩ =>
-    (.ok (⟨.invalid, latestValidHash node.payloadTree parent⟩, none),
-      node.record hash ⟨block, none, .invalid⟩)
+    (.ok
+      { payloadStatus :=
+          { status := .invalid, latestValidHash := latestValidHash node.payloadTree parent }
+        reason := none },
+      node.recordBlock hash ⟨block, none, .invalid⟩)
   -- Step 6 of the method: a payload whose parent is unknown lacks requisite data, so it is syncing.
-  | none => (.ok (⟨.syncing, none⟩, none), node)
+  | none =>
+    (.ok { payloadStatus := { status := .syncing, latestValidHash := none }, reason := none }, node)
 
 /-- The step of `engine_newPayload`: the status of a payload, with its reason, and the next node.
 -/
 def newPayloadStep (node : Node) (version : Nat) (params : Json) :
-    Except EngineError (PayloadStatus × Option PayloadError) × Node :=
+    Except EngineError NewPayloadAnswer × Node :=
   -- The checks before execution run first, and a payload that fails them leaves the node as it was.
   --
   -- They read the other parameters of the request too, so they say nothing of the block alone.
   match checkNewPayload node.config version params with
   | .error e => (.error e, node)
-  | .ok (.error (status, reason)) => (.ok (status, some reason), node)
+  | .ok (.error rejected) =>
+    (.ok { payloadStatus := rejected.payloadStatus, reason := some rejected.reason }, node)
   | .ok (.ok checked) =>
     let header := checked.block.header
     -- The checks give a block whose hash is the block hash of the payload, so this always holds.
     match header.hash with
-    | .error _ => (.ok (⟨.syncing, none⟩, none), node)
+    | .error _ =>
+      (.ok { payloadStatus := { status := .syncing, latestValidHash := none }, reason := none },
+        node)
     | .ok hash =>
       match node.blocks[hash]? with
       -- Payload validation, step 4: a payload that the node already knows gets that status again.
       --
       -- A known valid payload is valid, with its own hash as the latest valid hash.
-      | some ⟨_, _, .valid _⟩ => (.ok (⟨.valid, some hash⟩, none), node)
+      | some ⟨_, _, .valid _⟩ =>
+        (.ok
+          { payloadStatus := { status := .valid, latestValidHash := some hash }, reason := none },
+          node)
       -- A known invalid payload is invalid, with the latest valid block of its chain.
       | some ⟨_, _, .invalid⟩ =>
-          (.ok (⟨.invalid, latestValidHash node.payloadTree hash⟩, none), node)
+          (.ok
+            { payloadStatus :=
+                { status := .invalid, latestValidHash := latestValidHash node.payloadTree hash }
+              reason := none },
+            node)
       -- Any other payload, even one that the node keeps as accepted, gets the answer of its parent.
       | _ => node.newPayloadOnParent hash ⟨checked.fork, checked.block⟩ version params
 
@@ -283,7 +303,7 @@ def validateChain (node : Node) : Nat → Hash32 → Node
       -- A block whose run aborts stays accepted.
       | some ⟨_, _, .valid post⟩ => (node.executeOn hash block post version params).2
       -- Step 1: a block whose parent is then invalid is invalid too.
-      | some ⟨_, _, .invalid⟩ => node.record hash ⟨block, none, .invalid⟩
+      | some ⟨_, _, .invalid⟩ => node.recordBlock hash ⟨block, none, .invalid⟩
       -- A block whose parent is not known as valid or invalid stays accepted.
       | _ => node
     | _ => node
@@ -315,13 +335,13 @@ def appliedForkchoiceState (node : Node) (version : Nat) (params : Json) : Optio
   match forkchoiceUpdatedParams version params with
   | .ok (state, _) =>
     match Engine.forkchoiceUpdated node.transition node.payloadTree node.finalized state with
-    | .ok (_, some _) => some state
+    | .ok { head := some _, .. } => some state
     | _ => none
   | .error _ => none
 
 /-- An update on a node whose head is validated: the response, and the next node. -/
 def forkchoiceUpdatedOnValidatedHead (node : Node) (version : Nat) (params : Json) :
-    Except EngineError (PayloadStatus × Option PayloadId) × Node :=
+    Except EngineError ForkchoiceUpdatedResponse × Node :=
   -- The response is that of the method on the tree of the known blocks and the finalized block.
   let answer := forkchoiceUpdatedCall node.config node.transition version
       node.payloadTree node.finalized
@@ -340,7 +360,7 @@ def forkchoiceUpdatedOnValidatedHead (node : Node) (version : Nat) (params : Jso
 
 /-- The update of `engine_forkchoiceUpdated`, before any build: the response, and the next node. -/
 def forkchoiceUpdatedStep (node : Node) (version : Nat) (params : Json) :
-    Except EngineError (PayloadStatus × Option PayloadId) × Node :=
+    Except EngineError ForkchoiceUpdatedResponse × Node :=
   -- `engine_forkchoiceUpdatedV1`, step 4: the head must be valid before the state is updated.
   --
   -- So the node first validates the accepted blocks of the chain of the head, oldest first.
@@ -348,7 +368,10 @@ def forkchoiceUpdatedStep (node : Node) (version : Nat) (params : Json) :
   -- Step 9: a head that is still accepted, since a run aborted, is syncing.
   --
   -- Step 4: the update then applies nothing.
-  if node.headAccepted version params then (.ok (⟨.syncing, none⟩, none), node)
+  if node.headAccepted version params then
+    (.ok
+      { payloadStatus := { status := .syncing, latestValidHash := none }
+        payloadId := none }, node)
   -- Otherwise the update runs on the validated node.
   else node.forkchoiceUpdatedOnValidatedHead version params
 
@@ -392,10 +415,10 @@ The response and the node are those of the update.
 An update that answers a payload ID then stores the build of that ID, with the builder of the node.
 -/
 def forkchoiceUpdatedBuildStep (node : Node) (builder : Builder) (version : Nat) (params : Json) :
-    Except EngineError (PayloadStatus × Option PayloadId) × Node :=
+    Except EngineError ForkchoiceUpdatedResponse × Node :=
   match node.forkchoiceUpdatedStep version params with
-  | (.ok (status, some id), next) =>
-    (.ok (status, some id), next.storeBuild builder version params id)
+  | (.ok { payloadStatus, payloadId := some id }, next) =>
+    (.ok { payloadStatus, payloadId := some id }, next.storeBuild builder version params id)
   | other => other
 
 /-- The node after it adopts the custody columns that an update gives, if it gives any. -/
@@ -421,7 +444,7 @@ The node then adopts the custody columns of the request, whatever the response.
 
 That reading of the Engine API is EthLib's: no source says it for an error of the update. -/
 def forkchoiceUpdatedCustodyStep (node : Node) (builder : Builder) (version : Nat)
-    (params : Json) : Except EngineError (PayloadStatus × Option PayloadId) × Node :=
+    (params : Json) : Except EngineError ForkchoiceUpdatedResponse × Node :=
   -- `engine_forkchoiceUpdatedV4`, step 3.4: the custody set updates apart from the update.
   --
   -- So the update and its build run first, and neither reads the custody set.

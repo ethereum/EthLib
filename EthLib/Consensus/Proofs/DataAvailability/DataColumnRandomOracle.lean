@@ -226,86 +226,91 @@ theorem extractColumnHeaders_queryBound (preset : Preset) {fork : Fork}
       isQueryBoundP_pure _ _ 0).mono (by omega)
   · exact isQueryBoundP_pure _ _ _
 
-/-- The experiment makes at most `q + 2 * (limit + width) + 2 * depth` oracle calls.
-
-Here `limit`, `width` and `depth` are those of the count of the extraction.
-
-It needs a fork before Gloas, and the adversary to make at most `q` oracle calls.
-
-The extraction roots both lists, then climbs at most `depth` nodes of each proof. -/
+/-- The experiment makes at most the oracle calls of the adversary and those of the extraction. -/
 theorem experimentWith_extractColumnHeaders_queryBound (preset : Preset) {fork : Fork}
+    -- The fork is before Gloas, where the list of commitments has a limit.
     (beforeGloas : fork < .glamsterdam)
+    -- The adversary outputs two headers, and may also sample privately.
     {adversary : OracleComp (unifSpec + HashOracle)
       (PartialDataColumnHeader preset fork × PartialDataColumnHeader preset fork)}
+    -- The adversary makes at most `q` oracle calls.
     {q : Nat} (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
+    -- The experiment runs the adversary, then the extraction on its two headers.
     IsQueryBoundP (experimentWith (extractColumnHeaders queryHash preset fork) adversary)
+      -- Only the calls to the oracle count, not the private sampling.
       (fun t => t.isRight = true)
+      -- The adversary makes `q` calls; two list roots each make one per commitment a block allows.
       (q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
+        -- Each list root also makes one call per leaf of its padded tree, for its nodes and count.
         2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
+        -- Then each of the two climbs makes at most `depth` calls, the depth of the proof.
         2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat) :=
   (experimentWith_queryBound hq (extractColumnHeaders_queryBound preset beforeGloas)).mono
     (by omega)
 
-/-- An adversary that outputs two headers wins with probability at most `Q^2 / N`.
-
-A win is one body root, different lists of commitments, and both proofs climbing to that root.
-
-`Q` bounds the oracle calls of the whole experiment, repeats included, and `N` counts digests.
-
-The oracle cache starts empty, and the adversary's private sampling is not counted.
-
-It needs a fork before Gloas, where the list of commitments has a limit. -/
+/-- An adversary that outputs two headers wins with probability at most the birthday bound. -/
 theorem prEvent_columnWins_le [SampleableType Hash32] (preset : Preset) {fork : Fork}
+    -- The fork is before Gloas, where the list of commitments has a limit.
     (beforeGloas : fork < .glamsterdam)
+    -- The adversary outputs two headers, and its private sampling is not counted.
     (adversary : OracleComp (unifSpec + HashOracle)
       (PartialDataColumnHeader preset fork × PartialDataColumnHeader preset fork))
     {Q : Nat}
+    -- The whole experiment makes at most `Q` oracle calls, repeats included.
     (hQ : IsQueryBoundP (experimentWith (extractColumnHeaders queryHash preset fork) adversary)
       (fun t => t.isRight = true) Q) :
+    -- From an empty oracle cache, the experiment runs the adversary, then the extraction.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractColumnHeaders queryHash preset fork) adversary)).run ∅}[
-        ColumnWins z.1] ≤ Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+        -- A win is one body root, different lists, and both proofs climbing to that root.
+        ColumnWins z.1] ≤
+      -- Its probability is at most `Q^2 / N`, where `N` counts the digests.
+      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
   -- A win exposes two different queried messages with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractColumnHeaders queryHash preset fork) ColumnWins
     (collision_of_extractColumnHeaders beforeGloas) adversary hQ
 
-/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / 2^256`.
-
-It needs a fork before Gloas, and `Q` to bound the oracle calls of the whole experiment. -/
+/-- The same bound when each answer is 32 uniform bytes, so that there are `2^256` digests. -/
 theorem prEvent_columnWins_le_two_pow (preset : Preset) {fork : Fork}
+    -- The fork is before Gloas, where the list of commitments has a limit.
     (beforeGloas : fork < .glamsterdam)
+    -- The adversary outputs two headers, and may also sample privately.
     (adversary : OracleComp (unifSpec + HashOracle)
       (PartialDataColumnHeader preset fork × PartialDataColumnHeader preset fork))
     {Q : Nat}
+    -- The whole experiment makes at most `Q` oracle calls.
     (hQ : IsQueryBoundP (experimentWith (extractColumnHeaders queryHash preset fork) adversary)
       (fun t => t.isRight = true) Q) :
+    -- From an empty oracle cache, the experiment runs the adversary, then the extraction.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractColumnHeaders queryHash preset fork) adversary)).run ∅}[
+        -- A win has probability at most `Q^2 / 2^256`.
         ColumnWins z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
   have bound := prEvent_columnWins_le preset beforeGloas adversary hQ
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
 
-/-- The same bound with the adversary's oracle calls `q` counted alone.
-
-A win has probability at most `Q^2 / 2^256`, with `Q = q + 2 * (limit + width) + 2 * depth`.
-
-Here `limit` is the most commitments of a block, and `depth` is that of the proofs.
-
-The tree of a list has `width` leaves, the least power of two at least `limit`.
-
-It needs a fork before Gloas, and the adversary to make at most `q` oracle calls. -/
+/-- The same bound, with the oracle calls of the adversary counted alone. -/
 theorem prEvent_columnWins_le_of_adversary (preset : Preset) {fork : Fork}
+    -- The fork is before Gloas, where the list of commitments has a limit.
     (beforeGloas : fork < .glamsterdam)
+    -- The adversary outputs two headers, and may also sample privately.
     (adversary : OracleComp (unifSpec + HashOracle)
       (PartialDataColumnHeader preset fork × PartialDataColumnHeader preset fork))
+    -- The adversary makes at most `q` oracle calls.
     {q : Nat} (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
+    -- From an empty oracle cache, the experiment runs the adversary, then the extraction.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractColumnHeaders queryHash preset fork) adversary)).run ∅}[
+        -- A win has probability at most `Q^2 / 2^256`, with `Q` the count below.
         ColumnWins z.1] ≤
+      -- The first factor `Q` counts `q`, and twice the most commitments `limit` of a block.
       (q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
+        -- It adds twice `width`, the least power of two at least `limit`, the leaves of a list.
         2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
+        -- It adds twice the depth of the proofs.
         2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) *
+        -- The second factor is `Q / 2 ^ 256`.
         (((q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
           2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
           2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) : ℝ≥0∞) / 2 ^ 256) :=
@@ -351,39 +356,44 @@ theorem prEvent_columnWins_eq_zero [SampleableType Hash32] (preset : Preset) {fo
 
 /-- With SHA-256, the extraction roots each list and reads the index as the spec does. -/
 theorem extractColumnHeaders_sha256 (preset : Preset) (fork : Fork)
+    -- The two headers of the adversary.
     (claim : PartialDataColumnHeader preset fork × PartialDataColumnHeader preset fork) :
+    -- The extraction runs with SHA-256 as the node hash, and calls no oracle.
     (extractColumnHeaders (m := Id) Cryptography.Hash.Sha256.hash preset fork claim).run =
+      -- Its outcome keeps the two headers.
       ⟨claim.1, claim.2,
+        -- It reads the subtree index of the list in the body, and the roots of both lists.
         match blobKzgCommitmentsGindex preset fork >>= getSubtreeIndex,
             SszType.hashTreeRoot claim.1.kzgCommitments,
             SszType.hashTreeRoot claim.2.kzgCommitments with
+        -- When all three are read, both proofs climb with SHA-256 from those roots at that index.
         | .ok index, .ok firstLeaf, .ok secondLeaf =>
           some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
+            -- The climbs take the depth of the inclusion proof, which the preset fixes.
             preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat
             ⟨index, firstLeaf, claim.1.kzgCommitmentsInclusionProof.toList, secondLeaf,
               claim.2.kzgCommitmentsInclusionProof.toList⟩).run
+        -- Otherwise the outcome holds no climbs.
         | _, _, _ => none⟩ := by
   simp only [extractColumnHeaders, ofHash_sha256]
   rfl
 
-/-- With SHA-256 as the node hash, a win is two headers that the inclusion check accepts.
-
-The two headers have one body root, and different lists of commitments.
-
-The roots of the outcome are then computed with SHA-256, not with the oracle.
-
-The step from SHA-256 to the oracle is the idealisation of the model, not a theorem.
-
-It holds for every preset and fork. -/
+/-- With SHA-256 as the node hash, a win is two headers that the inclusion check accepts. -/
 theorem columnWins_sha256_iff {preset : Preset} {fork : Fork}
+    -- The two headers of the adversary, for any preset and fork.
     {claim : PartialDataColumnHeader preset fork × PartialDataColumnHeader preset fork} :
+    -- With SHA-256 as the idealised oracle, the extraction wins exactly when the facts below hold.
     ColumnWins (extractColumnHeaders (m := Id) Cryptography.Hash.Sha256.hash preset fork
         claim).run ↔
+      -- The two headers have one body root.
       claim.1.signedBlockHeader.message.bodyRoot = claim.2.signedBlockHeader.message.bodyRoot ∧
+        -- They carry different lists of commitments.
         claim.1.kzgCommitments ≠ claim.2.kzgCommitments ∧
+        -- The inclusion check accepts the proof of the first header, to its body root.
         verifyKzgCommitmentsInclusionProof preset claim.1.kzgCommitments
           claim.1.kzgCommitmentsInclusionProof
           claim.1.signedBlockHeader.message.bodyRoot = true ∧
+        -- It accepts the proof of the second header, to its body root.
         verifyKzgCommitmentsInclusionProof preset claim.2.kzgCommitments
           claim.2.kzgCommitmentsInclusionProof
           claim.2.signedBlockHeader.message.bodyRoot = true := by
@@ -417,47 +427,51 @@ def DataColumnSidecar.partialHeader {preset : Preset} {fork : Fork}
   ⟨sidecar.kzgCommitments beforeGloas, sidecar.signedBlockHeader beforeGloas,
     sidecar.kzgCommitmentsInclusionProof beforeGloas⟩
 
-/-- An adversary that outputs two sidecars wins with probability at most `Q^2 / 2^256`.
-
-The experiment takes the header that each sidecar carries, and runs the extraction on the two.
-
-So a win reads the commitments, the proof and the body root of each sidecar, and no other field.
-
-Here `Q = q + 2 * (limit + width) + 2 * depth`, as in the bound for two headers.
-
-It needs a fork before Gloas, and the adversary to make at most `q` oracle calls. -/
+/-- An adversary that outputs two sidecars wins at most as often as the bound for two headers. -/
 theorem prEvent_columnWins_le_of_sidecars (preset : Preset) {fork : Fork}
+    -- The fork is before Gloas, where a sidecar carries its commitments, header and proof.
     (beforeGloas : fork < .glamsterdam)
+    -- The adversary outputs two sidecars, and may also sample privately.
     (adversary : OracleComp (unifSpec + HashOracle)
       (DataColumnSidecar preset fork × DataColumnSidecar preset fork))
+    -- The adversary makes at most `q` oracle calls.
     {q : Nat} (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
+    -- From an empty oracle cache, the experiment runs the adversary, then the extraction.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractColumnHeaders queryHash preset fork)
+        -- The extraction runs on the header that each sidecar carries.
         (Prod.map (·.partialHeader beforeGloas) (·.partialHeader beforeGloas) <$>
           adversary))).run ∅}[
+        -- A win reads the commitments, proof and body root of each sidecar, and no other field.
         ColumnWins z.1] ≤
+      -- The first factor `Q` counts `q`, and twice the most commitments `limit` of a block.
       (q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
+        -- It adds twice `width`, the least power of two at least `limit`.
         2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
+        -- It adds twice the depth of the proofs, as in the bound for two headers.
         2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) *
+        -- The second factor is `Q / 2 ^ 256`.
         (((q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
           2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
           2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) : ℝ≥0∞) / 2 ^ 256) :=
   -- Taking the headers makes no oracle call, so the adversary keeps its count.
   prEvent_columnWins_le_of_adversary preset beforeGloas _ (by rw [isQueryBoundP_map_iff]; exact hq)
 
-/-- With SHA-256 as the node hash, a win of two sidecars is two that the inclusion check accepts.
-
-The two sidecars have one body root, and different lists of commitments.
-
-It needs a fork before Gloas, where a sidecar carries the proof. -/
+/-- With SHA-256 as the node hash, a win of two sidecars is two that the inclusion check accepts. -/
 theorem columnWins_sha256_iff_of_sidecars {preset : Preset} {fork : Fork}
+    -- The fork is before Gloas, where a sidecar carries the proof.
     (beforeGloas : fork < .glamsterdam)
+    -- The two sidecars of the adversary.
     {claim : DataColumnSidecar preset fork × DataColumnSidecar preset fork} :
+    -- The extraction with SHA-256 runs on the headers that the two sidecars carry, and wins.
     ColumnWins (extractColumnHeaders (m := Id) Cryptography.Hash.Sha256.hash preset fork
         (claim.1.partialHeader beforeGloas, claim.2.partialHeader beforeGloas)).run ↔
+      -- The two sidecars have one body root.
       (claim.1.signedBlockHeader beforeGloas).message.bodyRoot =
           (claim.2.signedBlockHeader beforeGloas).message.bodyRoot ∧
+        -- They carry different lists of commitments.
         claim.1.kzgCommitments beforeGloas ≠ claim.2.kzgCommitments beforeGloas ∧
+        -- The inclusion check accepts each of the two sidecars.
         verifyDataColumnSidecarInclusionProof preset beforeGloas claim.1 = true ∧
         verifyDataColumnSidecarInclusionProof preset beforeGloas claim.2 = true :=
   columnWins_sha256_iff

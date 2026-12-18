@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Evm.Call.MissingCode
 public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.DeleteMarked
+import EthLib.Execution.Proofs.Transactions.Deletion
 
 /-!
 # Proofs: a transaction keeps the code of each account available
@@ -34,9 +35,10 @@ def AllCodes (state : TransactionState) : Prop :=
 theorem AllCodes.of_same {state state' : TransactionState}
     (code : ∀ hash, state'.getCode hash = state.getCode hash)
     (account : ∀ address, state'.getAccount address = state.getAccount address)
-    (parent : state'.parent = state.parent) (available : AllCodes state) : AllCodes state' :=
+    (sameBlockState : state'.blockState = state.blockState) (available : AllCodes state) :
+    AllCodes state' :=
   ⟨hasCodes_of_getCode code (fun address => .inl (by rw [account])) available.1,
-    hasPreCodes_of_getCode code parent available.2⟩
+    hasPreCodes_of_getCode code sameBlockState available.2⟩
 
 /-- A record of a read keeps every code. -/
 theorem AllCodes.recordAccountRead {state : TransactionState} (address : Address)
@@ -177,17 +179,6 @@ private theorem pendingCodesValid_prepareFirstFrame {chainId : Nat} {message : M
     · exact read _ v1
     · exact read _ (read _ v1)
 
-/-- A frame passes on its state, or that state with its pending code hashes written. -/
-private theorem state_ofFrame {evm : Evm fork Meter} {refund : Nat}
-    {touched : Std.ExtTreeSet Address} :
-    (CallOutput.ofFrame evm refund touched).state = evm.state ∨
-      (CallOutput.ofFrame evm refund touched).state = evm.state.writePendingCode fork := by
-  unfold CallOutput.ofFrame
-  dsimp only
-  split
-  · exact .inl rfl
-  · exact .inr rfl
-
 /-- The write of every pending code hash keeps every code, from valid pending code hashes. -/
 theorem allCodes_writePendingCode {state : TransactionState} (available : AllCodes state)
     (pending : .hegota ≤ fork → PendingCodesValid state) :
@@ -227,7 +218,8 @@ private theorem allCodes_processMessageCall [LawfulGasMeter Meter] {chainId : Na
         AllCodes evm.state → (.hegota ≤ fork → PendingCodesValid evm.state) →
         AllCodes (CallOutput.ofFrame evm r t).state := by
       intro evm r t hall hvalid
-      rcases state_ofFrame (evm := evm) (refund := r) (touched := t) with hs | hs <;> rw [hs]
+      rw [state_ofFrame]
+      split
       · exact hall
       · exact allCodes_writePendingCode hall hvalid
     split at h
@@ -265,7 +257,8 @@ theorem pendingCodesValid_processMessageCall [LawfulGasMeter Meter] {chainId : N
     have ends : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
         PendingCodesValid evm.state → PendingCodesValid (CallOutput.ofFrame evm r t).state := by
       intro evm r t hvalid
-      rcases state_ofFrame (evm := evm) (refund := r) (touched := t) with hs | hs <;> rw [hs]
+      rw [state_ofFrame]
+      split
       · exact hvalid
       · exact pendingCodesValid_writePendingCode hvalid
     split at h
@@ -330,19 +323,6 @@ private theorem allCodes_settleGas {env : BlockEnvironment fork}
     · exact vmid
   · exact allCodes_creditEther vmid h2
 
-/-- The deletion of empty touched accounts keeps every code. -/
-private theorem allCodes_foldl_destroy :
-    ∀ (touched : List Address) {tx : TransactionState}, AllCodes tx →
-      AllCodes (touched.foldl (fun tx address =>
-        if tx.accountExistsAndIsEmpty address then tx.destroyAccount address else tx) tx)
-  | [], _, available => available
-  | address :: rest, tx, available => by
-    refine allCodes_foldl_destroy rest ?_
-    dsimp only
-    split
-    · exact available.destroyAccount address
-    · exact available
-
 /-- The deletion of the marked accounts keeps every code, since it leaves the empty code. -/
 theorem allCodes_deleteMarkedAccounts {state state' : TransactionState}
     {marked : Std.ExtTreeSet Address} (available : AllCodes state)
@@ -356,36 +336,11 @@ theorem allCodes_deleteMarkedAccounts {state state' : TransactionState}
 /-- The deletions at the end of a transaction keep every code, since they leave the empty code. -/
 private theorem allCodes_deleteAccounts {state state' : TransactionState} {output : CallOutput}
     (available : AllCodes state) (h : deleteAccounts fork state output = .ok state') :
-    AllCodes state' := by
-  have fold : ∀ (l : List Address) (init final : TransactionState), AllCodes init →
-      l.foldlM (fun state address =>
-        if fork ≥ .glamsterdam then state.clearAccountPreservingBalance fork address
-        else pure (state.destroyAccount address)) init = .ok final →
-      AllCodes final := by
-    intro l
-    induction l with
-    | nil =>
-      intro init final hinit h
-      cases h
-      exact hinit
-    | cons address rest ih =>
-      intro init final hinit h
-      obtain ⟨mid, hmid, h⟩ := Base.bind_ok_iff.mp h
-      refine ih mid final ?_ h
-      split at hmid
-      · exact ⟨hasCodes_clearAccountPreservingBalance hmid hinit.1,
-          hasPreCodes_modifyState hmid (hasPreCodes_destroyStorage address hinit.2)⟩
-      · cases hmid
-        exact hinit.destroyAccount address
-  unfold deleteAccounts deleteMarkedAccounts at h
-  obtain ⟨deleted, hdeleted, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  rw [Std.ExtTreeSet.foldlM_eq_foldlM_toList] at hdeleted
-  have vdel := fold _ _ _ available hdeleted
-  unfold TransactionState.destroyTouchedEmptyAccounts
-  split
-  · exact vdel
-  · exact allCodes_foldl_destroy _ vdel
+    AllCodes state' :=
+  deleteAccounts_invariant AllCodes h available
+    (fun _ address _ _ hs hc => ⟨hasCodes_clearAccountPreservingBalance hc hs.1,
+      hasPreCodes_modifyState hc (hasPreCodes_destroyStorage address hs.2)⟩)
+    (fun _ address _ hs => hs.destroyAccount address)
 
 /-- A run of a transaction keeps every code, when its block holds every code. -/
 private theorem allCodes_runTransaction [LawfulGasMeter Meter] {env : BlockEnvironment fork}
@@ -448,7 +403,7 @@ private theorem noMissRead_applyAuthorization [LawfulGasMeter Meter] {chainId : 
       generalize hA : authorityAccepts (done.state.recordAccountRead authority) authority auth
         = A at h
       rcases A with e | b
-      · unfold authorityAccepts at hA
+      · unfold authorityAccepts TransactionState.getAccountCode at hA
         dsimp only at hA
         rw [hcode] at hA
         cases hA
@@ -529,7 +484,7 @@ theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : Nat}
              cases LawfulGasMeter.chargeState_error he)
       try dsimp only at h
       rcases Base.bind_eq_error h with h | ⟨code', -, h⟩
-      · rw [hcode] at h
+      · rw [TransactionState.getAccountCode, hcode] at h
         cases h
       generalize (if fork ≥ .pectra ∧ !isProtocolVerifier fork target then
         delegatedAddress fork code' else none) = delegate at h
@@ -547,7 +502,7 @@ theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : Nat}
                  cases LawfulGasMeter.charge_error he)
           try dsimp only at h
           rcases Base.bind_eq_error h with h | ⟨code''', -, h⟩
-          · rw [hcode''] at h
+          · rw [TransactionState.getAccountCode, hcode''] at h
             cases h
           · cases h
 
@@ -685,7 +640,7 @@ private theorem checkBlockGas_ne_missingCode {fork : Fork} {env : BlockEnvironme
   simp only [checkBlockGas, checkGasCapacity, failIf, bind, Except.bind] at h
   by_cases h1 : env.gasLimit - used.execution < executionCapacity fork tx <;>
     by_cases h2 : env.gasLimit - used.state < (if fork ≥ .glamsterdam then tx.gas.toNat else 0) <;>
-    by_cases h3 : maxBlobGasPerBlock env - used.blob < Fees.BlobBaseFee.calculateTotalBlobGas tx <;>
+    by_cases h3 : maxBlobGasPerBlock env - used.blob < Transactions.calculateTotalBlobGas tx <;>
     simp [h1, h2, h3] at h
 
 /-- The checks of a sender never fail for a missing code when the state holds every code. -/
@@ -694,7 +649,7 @@ private theorem checkSender_ne_missingCode {fork : Fork} {state : TransactionSta
     checkSender fork state sender tx ≠ .error (.missingCode codeHash) := by
   obtain ⟨code, hcode⟩ := available sender
   unfold checkSender
-  simp only [hcode, Except.mapError, bind, Except.bind]
+  simp only [TransactionState.getAccountCode, hcode, Except.mapError, bind, Except.bind]
   repeat' split
   all_goals first
     | (rename_i h; cases failIf_eq_error h; nofun)

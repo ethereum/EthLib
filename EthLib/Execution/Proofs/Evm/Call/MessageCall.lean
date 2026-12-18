@@ -57,7 +57,7 @@ theorem checkSignerCode_eq_error {signer : Address} {evm : Evm fork Meter} {e : 
       rw [← hstate]
       rfl
     revert h
-    unfold accountCode
+    unfold TransactionState.getAccountCode
     rw [hcode]
     cases evm.state.getCode (evm.state.getAccount signer).codeHash with
     | error se =>
@@ -115,15 +115,15 @@ theorem runPrecompile_eq_error {address : Nat} {evm : Evm fork Meter} {e : EvmEr
         · cases h
       · cases h
 
-/-- A message with no observer unfolds to its run in the monad of errors.
-
-It moves the value, then halts in a protocol verifier or runs a precompile or the frame of its code.
-
-It rolls back on failure. -/
+/-- A message with no observer unfolds to its run in the monad of errors. -/
 theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Message fork)
+    -- The state, the substate and the meter that the message starts from.
     (state : TransactionState) (substate : Substate) (meter : Meter)
+    -- The meter holds at most the gas of the message.
     (held : GasMeter.gasHeld meter ≤ message.gas) :
+    -- The run of the message equals the following program.
     processMessage fork message state substate meter held = (
+      -- The final frame rolls back the state on failure, and holds at most the message gas.
       let rollback (ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }) :
           { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } :=
         ⟨rollbackOnError state ended.val, by
@@ -134,14 +134,19 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
             · exact Nat.le_trans (LawfulGasMeter.gasHeld_rollback _) ended.property
             · exact ended.property
           · exact ended.property⟩
+      -- The run applies that rollback to the frame that the steps below return.
       Except.map rollback do
+        -- Before Paris, the start state touches the target.
         let state := startState fork message state
+        -- The message moves ether when it should and its value is not zero.
         let transfers := message.shouldTransferValue ∧ message.value ≠ 0
+        -- The ether moves from the caller to the target, or the run fails with a state error.
         let state ←
           if transfers then
             (state.moveEther fork message.caller message.currentTarget message.value).mapError
               EvmError.state
           else pure state
+        -- A message that moves ether may add a transfer log and a simulated transfer log.
         let substate :=
           if transfers then
             { substate with
@@ -150,29 +155,41 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
               simulatedLogs := pushSimulatedTransferLog fork substate.simulatedLogs
                 message.caller message.currentTarget message.value message.isCallCode }
           else substate
+        -- The frame starts from that state, that substate and the meter.
         let evm : Evm fork Meter := startFrame message state substate meter
         match message.codeAddress.filter (isProtocolVerifier fork) with
+        -- The target is the precompile at `address`.
         | some address =>
           if message.disablePrecompiles then pure ⟨{ evm with running := false }, held⟩
           else
             pure ⟨exceptionalHalt evm (.protocolVerifierCall address), by
               simp only [exceptionalHalt, LawfulGasMeter.gasHeld_exhaust]
               exact Nat.zero_le _⟩
+        -- With no precompile, the frame of the code runs.
         | none =>
+        -- The message calls a precompile, or runs the frame of its code.
         match precompileAddress fork message with
         | some address =>
+          -- With precompiles disabled, the frame stops at once.
           if message.disablePrecompiles then
             pure ⟨{ evm with running := false }, held⟩
           else
+            -- Otherwise the precompile runs on the frame.
             match h : runPrecompile fork address evm with
+            -- When the precompile runs, its frame `after` is returned.
             | .ok (some after) => pure ⟨after, Nat.le_trans (gasHeld_runPrecompile_le h) held⟩
+            -- When no precompile runs, the frame stops at once.
             | .ok none => pure ⟨{ evm with running := false }, held⟩
+            -- An error of the run aborts it, and a frame that ends is returned.
             | .error e => throw e
         | none =>
           match h : runFrame (step fork) (step_decreases fork) message.gas
+              -- Each child runs from the state and the child substate of its caller.
               (fun caller child _ =>
                 match child.target with
+                -- A child with a target is a call.
                 | some _ => processMessage fork child caller.state caller.substate.child
+                -- A child with no target is a creation.
                 | none => processCreateMessage fork child caller.state caller.substate.child)
               evm held with
           | .error e => throw e
@@ -203,16 +220,21 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
     congr 1 <;> cases Option.filter (isProtocolVerifier fork) message.codeAddress <;>
     first | rfl | (cases precompileAddress fork message <;> first | rfl | exact key _ _ _)
 
-/-- A creation with no observer unfolds to its run in the monad of errors.
-
-It prepares the account, runs the message, then deposits the code. -/
+/-- A creation with no observer unfolds to its run in the monad of errors. -/
 theorem processCreateMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Message fork)
+    -- The state, the substate and the meter that the creation starts from.
     (state : TransactionState) (substate : Substate) (meter : Meter)
+    -- The meter holds at most the gas of the message.
     (held : GasMeter.gasHeld meter ≤ message.gas) :
+    -- The run of the creation equals the following program.
     processCreateMessage fork message state substate meter held = (do
+      -- It prepares the account at the target, or fails.
       let prepared ← prepareCreation fork state message.currentTarget
+      -- It runs the message from the prepared state.
       let ⟨evm, used⟩ ← processMessage fork message prepared substate meter held
+      -- It then deposits the code, with the state before the creation as the snapshot.
       match h : depositCode fork state evm with
+      -- An error of the deposit aborts the run, and a frame that ends is returned.
       | .error e => throw e
       | .ok after => pure ⟨after, Nat.le_trans (gasHeld_depositCode_le h) used⟩) := by
   rw [processCreateMessage, processCreateMessageWith]
@@ -262,27 +284,27 @@ theorem SameWrites.withReadsOf (tx other : TransactionState) :
     SameWrites (tx.withReadsOf other) tx :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Two states with the same writes and the same block read the same optional accounts. -/
+/-- Two states with the same writes and the same block state read the same optional accounts. -/
 theorem SameWrites.getAccountOptional {tx snapshot : TransactionState}
-    (h : SameWrites tx snapshot) (hp : tx.parent = snapshot.parent) (address : Address) :
+    (h : SameWrites tx snapshot) (hp : tx.blockState = snapshot.blockState) (address : Address) :
     tx.getAccountOptional address = snapshot.getAccountOptional address := by
   simp only [TransactionState.getAccountOptional, h.accountWrites, hp]
 
-/-- Two states with the same writes and the same block read the same accounts. -/
+/-- Two states with the same writes and the same block state read the same accounts. -/
 theorem SameWrites.getAccount {tx snapshot : TransactionState}
-    (h : SameWrites tx snapshot) (hp : tx.parent = snapshot.parent) (address : Address) :
+    (h : SameWrites tx snapshot) (hp : tx.blockState = snapshot.blockState) (address : Address) :
     tx.getAccount address = snapshot.getAccount address := by
   simp only [TransactionState.getAccount, h.getAccountOptional hp address]
 
-/-- Two states with the same writes and the same block read the same code. -/
+/-- Two states with the same writes and the same block state read the same code. -/
 theorem SameWrites.getCode {tx snapshot : TransactionState}
-    (h : SameWrites tx snapshot) (hp : tx.parent = snapshot.parent) (hash : Hash32) :
+    (h : SameWrites tx snapshot) (hp : tx.blockState = snapshot.blockState) (hash : Hash32) :
     tx.getCode hash = snapshot.getCode hash := by
   simp only [TransactionState.getCode, h.codeWrites, hp]
 
-/-- Two states with the same writes and the same block read the same storage. -/
+/-- Two states with the same writes and the same block state read the same storage. -/
 theorem SameWrites.getStorage {tx snapshot : TransactionState}
-    (h : SameWrites tx snapshot) (hp : tx.parent = snapshot.parent)
+    (h : SameWrites tx snapshot) (hp : tx.blockState = snapshot.blockState)
     (address : Address) (key : Bytes32) :
     tx.getStorage address key = snapshot.getStorage address key := by
   simp only [TransactionState.getStorage, h.storageWrites, h.storageClears, hp]
@@ -462,6 +484,39 @@ theorem prepareCreation_ne_error {state : TransactionState} {address : Address}
     rw [h]
     nofun
   · nofun
+
+/-! ## The errors of a creation -/
+
+/-- A creation fails exactly when its message fails, from the prepared state, with that error.
+
+The deposit of code never fails: a failed deposit still returns the frame.
+
+The write of the code always succeeds. -/
+theorem processCreateMessage_eq_error_iff [LawfulGasMeter Meter]
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {e : EvmError} :
+    processCreateMessage fork message state substate meter held = .error e ↔
+      ∃ prepared, prepareCreation fork state message.currentTarget = .ok prepared ∧
+        processMessage fork message prepared substate meter held = .error e := by
+  constructor
+  · intro h
+    rw [processCreateMessage_unfold] at h
+    rcases bind_eq_error h with hp | ⟨prepared, hprep, h⟩
+    · exact absurd hp prepareCreation_ne_error
+    rcases bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
+    · exact ⟨prepared, hprep, hm⟩
+    dsimp only at h
+    split at h
+    · rename_i hdep
+      obtain ⟨_, hset⟩ := TransactionState.setCode_isOk fork evm.state evm.message.currentTarget
+        evm.output
+      simp only [depositCode, hset] at hdep
+      repeat' split at hdep
+      all_goals cases hdep
+    · cases h
+  · rintro ⟨prepared, hprep, hm⟩
+    rw [processCreateMessage_unfold, hprep]
+    simp only [bind, Except.bind, hm]
 
 /-! ## Errors that abort the run -/
 
@@ -664,11 +719,17 @@ theorem precompileAddress_of_precompiles {message : Message fork} {code precompi
 
 /-- A message to a precompile with precompiles off ends with no error, no output and its meter. -/
 theorem processMessage_of_disablePrecompiles [LawfulGasMeter Meter] {message : Message fork}
+    -- The state, the substate and the meter that the message starts from.
     {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The frame at the end of the message, and the address of a precompile.
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }} {address : Nat}
+    -- The message calls the precompile at `address`.
     (hpre : precompileAddress fork message = some address)
+    -- The message has precompiles off.
     (hoff : message.disablePrecompiles = true)
+    -- The message runs and ends with the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended) :
     ended.val.error = none ∧ ended.val.output = .empty ∧ ended.val.gas = meter := by
   rw [processMessage_unfold] at h

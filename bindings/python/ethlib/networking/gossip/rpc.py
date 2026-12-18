@@ -137,6 +137,12 @@ def _extensions(value: ControlExtensionsValue | None) -> ControlExtensions | Non
     return ControlExtensions(partial_messages=value["partial_messages"])
 
 
+def _extensions_value(extensions: ControlExtensions | None) -> ControlExtensionsValue | None:
+    if extensions is None:
+        return None
+    return {"partial_messages": extensions.partial_messages}
+
+
 def _control(value: ControlValue) -> Control:
     return Control(
         ihave=tuple(
@@ -162,7 +168,6 @@ def _control(value: ControlValue) -> Control:
 
 
 def _control_value(control: Control) -> ControlValue:
-    extensions = control.extensions
     return {
         "ihave": [
             {"topic_id": m.topic_id, "message_ids": list(m.message_ids)} for m in control.ihave
@@ -181,15 +186,11 @@ def _control_value(control: Control) -> ControlValue:
             for m in control.prune
         ],
         "idontwant": [{"message_ids": list(m.message_ids)} for m in control.idontwant],
-        "extensions": (
-            None if extensions is None else {"partial_messages": extensions.partial_messages}
-        ),
+        "extensions": _extensions_value(control.extensions),
     }
 
 
-def _partial(value: PartialMessagesExtensionValue | None) -> PartialMessagesExtension | None:
-    if value is None:
-        return None
+def _partial_message(value: PartialMessagesExtensionValue) -> PartialMessagesExtension:
     return PartialMessagesExtension(
         topic_id=value["topic_id"],
         group_id=value["group_id"],
@@ -198,17 +199,23 @@ def _partial(value: PartialMessagesExtensionValue | None) -> PartialMessagesExte
     )
 
 
-def _partial_value(
-    partial: PartialMessagesExtension | None,
-) -> PartialMessagesExtensionValue | None:
-    if partial is None:
-        return None
+def _partial_message_value(partial: PartialMessagesExtension) -> PartialMessagesExtensionValue:
     return {
         "topic_id": partial.topic_id,
         "group_id": partial.group_id,
         "partial_message": partial.partial_message,
         "parts_metadata": partial.parts_metadata,
     }
+
+
+def _partial(value: PartialMessagesExtensionValue | None) -> PartialMessagesExtension | None:
+    return None if value is None else _partial_message(value)
+
+
+def _partial_value(
+    partial: PartialMessagesExtension | None,
+) -> PartialMessagesExtensionValue | None:
+    return None if partial is None else _partial_message_value(partial)
 
 
 def decode(max_payload_size: int, data: bytes) -> Rpc:

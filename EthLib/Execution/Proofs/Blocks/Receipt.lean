@@ -125,86 +125,29 @@ instance : LawfulCodec (Receipt fork) where
       · cases h
     · cases h
 
-/-- A type that some fork adds is below `0xc0`, so it never starts a legacy receipt. -/
-theorem not_le_of_typeFork {type : UInt8} {since : Fork} (h : typeFork type = some since) :
-    ¬(0xc0 : UInt8) ≤ type := by
-  unfold typeFork at h
-  split at h
-  · subst_vars; decide
-  split at h
-  · subst_vars; decide
-  split at h
-  · subst_vars; decide
-  split at h
-  · subst_vars; decide
-  split at h
-  · subst_vars; decide
-  · cases h
-
-/-- A type that some fork adds is not 0, the type of a legacy transaction. -/
-theorem ne_zero_of_typeFork {type : UInt8} {since : Fork} (h : typeFork type = some since) :
-    type ≠ 0 := by
-  rintro rfl
-  simp [typeFork, FrameTransactions.FRAME_TX_TYPE] at h
-
 /-- The item of a receipt is a list. -/
 theorem Receipt.toItem_list (r : Receipt fork) : ∃ items, Codec.toItem r = .list items := by
   cases r <;> exact ⟨_, rfl⟩
 
-/-- A receipt goes with its type when it is a frame receipt exactly for type 6. -/
-theorem withType_eq_ok_iff {type type' : UInt8} {r r' : Receipt fork} :
+/-- A receipt goes with its type when it is a frame receipt exactly for the frame type. -/
+theorem withType_eq_ok_iff {type type' : TxType} {r r' : Receipt fork} :
     withType type r = .ok (type', r') ↔
-      r.isFrame = (type == FrameTransactions.FRAME_TX_TYPE) ∧ type' = type ∧ r' = r := by
+      r.isFrame = (type == .frame) ∧ type' = type ∧ r' = r := by
   unfold withType
   split <;> simp_all [eq_comm]
 
-/-- The decoder gives back the type and the receipt from their bytes.
-
-It does so at each fork that has the type, when the receipt has the form of its type.
-
-Type 0, a legacy transaction, exists at every fork. -/
-theorem decodeReceipt_encodeReceipt {type : UInt8} {r : Receipt fork} {bytes : ByteArray}
-    (h : encodeReceipt type r = .ok bytes)
-    (hType : type = 0 ∨ ∃ since, typeFork type = some since ∧ since ≤ fork)
-    (hForm : r.isFrame = (type == FrameTransactions.FRAME_TX_TYPE)) :
-    decodeReceipt fork bytes = .ok (type, r) := by
-  unfold encodeReceipt at h
-  split at h
-  · rename_i hZero
-    subst hZero
-    obtain ⟨items, hItems⟩ := Receipt.toItem_list r
-    have h' : encode (.list items) = .ok bytes := by rw [← hItems]; exact h
-    obtain ⟨first, rest, hList, hFirst⟩ := encode_list_head _ _ h'
-    obtain ⟨h0, hEq⟩ := getElem_zero_of_toList hList
-    simp [decodeReceipt, h0, hEq, hFirst, Codec.decode_encode h, Except.mapError, bind,
-      Except.bind, withType, hForm]
-  · rename_i hNe
-    obtain ⟨since, hSince, hFork⟩ := hType.resolve_left hNe
-    cases hPayload : Codec.encode r with
-    | error e => simp [hPayload, Functor.map, Except.map] at h
-    | ok payload =>
-      simp only [hPayload, Functor.map, Except.map, Except.ok.injEq] at h
-      subst h
-      have h0 : 0 < (typedBytes type payload).size := by simp [size_typedBytes]
-      simp [decodeReceipt, h0, typedBytes_getElem_zero, not_le_of_typeFork hSince, hSince, hFork,
-        extract_typedBytes, Codec.decode_encode hPayload, Except.mapError, bind, Except.bind,
-        withType, hForm]
-
 /-- The bytes of a receipt are the bytes of its RLP form, or that form after its type. -/
-private theorem encodeReceipt_cases {type : UInt8} {r : Receipt fork} {bytes : ByteArray}
+private theorem encodeReceipt_cases {type : TxType} {r : Receipt fork} {bytes : ByteArray}
     (h : encodeReceipt type r = .ok bytes) :
-    (type = 0 ∧ Codec.encode r = .ok bytes) ∨
-      (type ≠ 0 ∧ ∃ payload, Codec.encode r = .ok payload ∧ bytes = typedBytes type payload) := by
-  unfold encodeReceipt at h
-  split at h
-  · rename_i hZero
-    exact .inl ⟨hZero, h⟩
-  · rename_i hNe
-    cases hPayload : Codec.encode r with
-    | error e => simp [hPayload, Functor.map, Except.map] at h
-    | ok payload =>
-      simp only [hPayload, Functor.map, Except.map, Except.ok.injEq] at h
-      exact .inr ⟨hNe, payload, rfl, h.symm⟩
+    (type = .legacy ∧ Codec.encode r = .ok bytes) ∨
+      (type ≠ .legacy ∧ ∃ payload, Codec.encode r = .ok payload ∧
+        bytes = typedBytes type payload) := by
+  cases type with
+  | legacy => exact .inl ⟨rfl, h⟩
+  | accessList | feeMarket | blob | setCode | frame =>
+    simp only [encodeReceipt, map_ok_iff] at h
+    obtain ⟨payload, hPayload, rfl⟩ := h
+    exact .inr ⟨by decide, payload, hPayload, rfl⟩
 
 /-- The first byte of a legacy receipt is at least `0xc0`. -/
 private theorem le_getElem_zero_of_encode {r : Receipt fork} {bytes : ByteArray}
@@ -215,31 +158,49 @@ private theorem le_getElem_zero_of_encode {r : Receipt fork} {bytes : ByteArray}
   obtain ⟨h0, hEq⟩ := getElem_zero_of_toList hList
   exact ⟨h0, hEq ▸ hFirst⟩
 
+/-- The byte of a type never starts an RLP list. -/
+private theorem not_le_toByte (type : TxType) : ¬(0xc0 : UInt8) ≤ type.toByte :=
+  UInt8.not_le.mpr (UInt8.lt_trans (TxType.toByte_lt_0x80 type) (by decide))
+
+/-- The decoder gives back the type and the receipt from their bytes.
+
+It does so at each fork with the type, when the receipt has the form of its type. -/
+theorem decodeReceipt_encodeReceipt {type : TxType} {r : Receipt fork} {bytes : ByteArray}
+    (h : encodeReceipt type r = .ok bytes) (hFork : type.since ≤ fork)
+    (hForm : r.isFrame = (type == .frame)) :
+    decodeReceipt fork bytes = .ok (type, r) := by
+  rcases encodeReceipt_cases h with ⟨rfl, h⟩ | ⟨hl, payload, hPayload, rfl⟩
+  · obtain ⟨h0, hFirst⟩ := le_getElem_zero_of_encode h
+    simp [decodeReceipt, h0, hFirst, Codec.decode_encode h, Except.mapError, bind, Except.bind,
+      withType, hForm]
+  · have h0 : 0 < (typedBytes type payload).size := by simp [size_typedBytes]
+    simp [decodeReceipt, h0, typedBytes_getElem_zero, not_le_toByte, TxType.ofByte?_toByte, hl,
+      hFork, extract_typedBytes, Codec.decode_encode hPayload, Except.mapError, bind, Except.bind,
+      withType, hForm]
+
 /-- Two receipts with one encoding have one type and are equal.
 
-Each type must be below `0xc0`, so that a typed receipt cannot start like a legacy one.
-
 The fork need not have the types. -/
-theorem encodeReceipt_injective {type₁ type₂ : UInt8} {r₁ r₂ : Receipt fork} {bytes : ByteArray}
-    (small₁ : type₁ < 0xc0) (small₂ : type₂ < 0xc0)
+theorem encodeReceipt_injective {type₁ type₂ : TxType} {r₁ r₂ : Receipt fork} {bytes : ByteArray}
     (h₁ : encodeReceipt type₁ r₁ = .ok bytes) (h₂ : encodeReceipt type₂ r₂ = .ok bytes) :
     type₁ = type₂ ∧ r₁ = r₂ := by
   rcases encodeReceipt_cases h₁ with ⟨rfl, e₁⟩ | ⟨ne₁, p₁, e₁, rfl⟩ <;>
     rcases encodeReceipt_cases h₂ with ⟨rfl, e₂⟩ | ⟨ne₂, p₂, e₂, hb⟩
   · exact ⟨rfl, Codec.encode_injective e₁ e₂⟩
-  · -- A legacy receipt starts at least at `0xc0`, a typed one with its small type.
+  · -- A legacy receipt starts at least at `0xc0`, a typed one with its type below `0x80`.
     subst hb
     obtain ⟨h0, hge⟩ := le_getElem_zero_of_encode e₁
     rw [typedBytes_getElem_zero] at hge
-    exact absurd hge (UInt8.not_le.mpr small₂)
+    exact absurd hge (not_le_toByte type₂)
   · obtain ⟨h0, hge⟩ := le_getElem_zero_of_encode e₂
     rw [typedBytes_getElem_zero] at hge
-    exact absurd hge (UInt8.not_le.mpr small₁)
+    exact absurd hge (not_le_toByte type₁)
   · -- The type is the first byte and the payload is the rest.
     have htype : type₁ = type₂ := by
       have key : ∀ (a b : ByteArray) (ha : 0 < a.size) (hb : 0 < b.size), a = b → a[0] = b[0] := by
         rintro a b _ _ rfl
         rfl
+      apply TxType.toByte_injective
       rw [← typedBytes_getElem_zero type₁ p₁, ← typedBytes_getElem_zero type₂ p₂]
       exact key _ _ _ _ hb
     subst htype
@@ -252,7 +213,7 @@ theorem encodeReceipt_injective {type₁ type₂ : UInt8} {r₁ r₂ : Receipt f
 /-- Bytes that decode to a type and a receipt are the encoding of that receipt with that type.
 
 So two different byte strings never decode to the same type and receipt. -/
-theorem encodeReceipt_of_decodeReceipt {bytes : ByteArray} {type : UInt8} {r : Receipt fork}
+theorem encodeReceipt_of_decodeReceipt {bytes : ByteArray} {type : TxType} {r : Receipt fork}
     (h : decodeReceipt fork bytes = .ok (type, r)) : encodeReceipt type r = .ok bytes := by
   unfold decodeReceipt at h
   split at h
@@ -265,18 +226,22 @@ theorem encodeReceipt_of_decodeReceipt {bytes : ByteArray} {type : UInt8} {r : R
         simp only [hd, Except.mapError, bind, Except.bind] at h
         obtain ⟨-, rfl, rfl⟩ := withType_eq_ok_iff.mp h
         simp [encodeReceipt, Codec.encode_decode hd]
-    · rename_i hLow
-      split at h
-      · rename_i since hSince
+    · split at h
+      · rename_i type' hType
         split at h
-        · cases hd : (Codec.decode (bytes.extract 1 bytes.size) : Except RlpError (Receipt fork))
+        · rename_i hLe
+          cases hd : (Codec.decode (bytes.extract 1 bytes.size) : Except RlpError (Receipt fork))
             with
           | error e => simp [hd, Except.mapError, bind, Except.bind] at h
           | ok r' =>
-            simp only [hd, Except.mapError, bind, Except.bind] at h
-            obtain ⟨-, rfl, rfl⟩ := withType_eq_ok_iff.mp h
-            simp [encodeReceipt, ne_zero_of_typeFork hSince, Codec.encode_decode hd,
-              Functor.map, Except.map, typedBytes_getElem_extract bytes h0]
+            simp only [hd, Except.mapError, bind,
+              Except.bind] at h
+            obtain ⟨-,rfl, rfl⟩ := withType_eq_ok_iff.mp h
+            have hBytes := typedBytes_getElem_extract bytes h0 (TxType.ofByte?_eq_some_iff.mp hType)
+            cases type with
+            | legacy => exact absurd rfl hLe.1
+            | accessList | feeMarket | blob | setCode | frame =>
+              simp [encodeReceipt, Codec.encode_decode hd, Functor.map, Except.map, hBytes]
         · cases h
       · cases h
   · cases h

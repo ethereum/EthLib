@@ -79,18 +79,24 @@ theorem derivedDrift_mono {x y : ForkedBeaconState preset} {high high' : Nat} (l
     · exact ih.trans (Nat.le_max_left _ _)
     · exact ih
 
-/-- The observed drift is at most a bound that grows along the run.
-
-The bound covers every in-horizon prefix. -/
-theorem derivedDrift_le_of_prefixes {x y : ForkedBeaconState preset} (high : Nat)
+/-- The observed drift is at most a bound that grows along the run. -/
+theorem derivedDrift_le_of_prefixes {x y : ForkedBeaconState preset}
+    -- The horizon of the observed drift.
+    (high : Nat)
+    -- The initial state is at an epoch of at most `high + 1`.
     (startEpoch : (getCurrentEpoch x.state).toNat ≤ high + 1)
+    -- A bound on each prefix of a run from the initial state.
     (bound : {u : ForkedBeaconState preset} → Run config checks x u → Nat)
+    -- The bound does not shrink when a prefix that still reaches `y` takes one more step.
     (grows : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n), Run config checks n y → bound pre ≤ bound (pre.snoc step))
+    -- The bound covers every prefix that reaches `y` and ends at an epoch of at most `high + 1`.
     (covers : ∀ {u : ForkedBeaconState preset} (pre : Run config checks x u),
       Run config checks u y → (getCurrentEpoch u.state).toNat ≤ high + 1 →
         stateDrift x u ≤ bound pre)
+    -- The run whose drift is observed.
     (tail : Run config checks x y) :
+    -- The drift observed up to epoch `high + 1` is at most the bound of the whole run.
     derivedDrift high tail ≤ bound tail := by
   -- Each prefix keeps the suffix to `y`, which `grows` and `covers` read.
   suffices general : ∀ {z : ForkedBeaconState preset} (run : Run config checks x z),

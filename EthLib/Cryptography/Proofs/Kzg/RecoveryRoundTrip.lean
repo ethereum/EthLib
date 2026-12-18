@@ -79,15 +79,18 @@ theorem getElem!_computedCosetEvals {p : PolynomialCoeff} {cellIndex : CellIndex
       (by rw [size_computeRootsOfUnity]; exact reverseBits_lt_two_pow _ 13),
     getElem_computeRootsOfUnity]
 
-/-- Recovery from at least half of the computed cells returns every cell and every proof.
-
-The kept cells come in strictly ascending order of their indices, each below 128. -/
-theorem recoverCellsAndKzgProofs_fk20 (setup : TrustedSetup) {p : PolynomialCoeff}
-    (hp : p.size = FIELD_ELEMENTS_PER_BLOB) {cellIndices : Array CellIndex}
-    (hmin : CELLS_PER_EXT_BLOB / 2 ≤ cellIndices.size)
+/-- Recovery from at least half of the computed cells returns every cell and every proof. -/
+theorem recoverCellsAndKzgProofs_fk20
+    -- A trusted setup, and a polynomial `p` with 4096 coefficients.
+    (setup : TrustedSetup) {p : PolynomialCoeff} (hp : p.size = FIELD_ELEMENTS_PER_BLOB)
+    -- The indices of the kept cells, at least 64 of them.
+    {cellIndices : Array CellIndex} (hmin : CELLS_PER_EXT_BLOB / 2 ≤ cellIndices.size)
+    -- Each index is below 128.
     (hbound : cellIndices.any (· ≥ CELLS_PER_EXT_BLOB) = false)
+    -- The indices are in strictly ascending order.
     (hasc : (Array.range (cellIndices.size - 1)).any
       (fun i => cellIndices[i + 1]! ≤ cellIndices[i]!) = false) :
+    -- Recovery from the kept cells that FK20 computes for `p` returns all its cells and proofs.
     recoverCellsAndKzgProofs setup cellIndices
         (cellIndices.map fun i => (fk20CellsAndProofs setup p).1[i]!) =
       .ok (fk20CellsAndProofs setup p) := by

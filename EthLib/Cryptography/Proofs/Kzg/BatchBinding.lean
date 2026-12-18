@@ -152,21 +152,24 @@ theorem verifyKzgProofBatch_exists_ok (s : TrustedSetup)
     g1LincombPoints_eq_msm (by simp [h₂, h₄])]
   exact ⟨_, rfl⟩
 
-/-- **The batch check as a scalar identity.**
-
-Assume a well-formed setup of the secret `τ`.
-
-Let commitment `i` represent `c i` and proof `i` represent `w i`.
-
-Let the batch check return the verdict `b`.
-
-Then `b` is true exactly when the challenge is a root of the error polynomial. -/
-theorem verifyKzgProofBatch_ok_iff_root {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {commitments : Array KZGCommitment} {commitmentsG1 : Array G1}
-    {zs ys : Array Fr} {proofs : Array KZGProof} {proofsG1 : Array G1} {c w : Nat → Fr} {b : Bool}
+/-- **The batch check as a scalar identity.** -/
+theorem verifyKzgProofBatch_ok_iff_root
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- A batch of openings, with decoded commitments and proofs, and two maps to scalars.
+    {commitments : Array KZGCommitment} {commitmentsG1 : Array G1}
+    {zs ys : Array Fr} {proofs : Array KZGProof} {proofsG1 : Array G1} {c w : Nat → Fr}
+    -- A verdict.
+    {b : Bool}
+    -- Each decoded commitment `i` represents the scalar `c i`.
     (hC : ∀ i < commitmentsG1.size, G1.Represents commitmentsG1[i]! (c i))
+    -- Each decoded proof `i` represents the scalar `w i`.
     (hP : ∀ i < proofsG1.size, G1.Represents proofsG1[i]! (w i))
+    -- The batch check returns the verdict `b`.
     (h : verifyKzgProofBatch s commitments commitmentsG1 zs ys proofs proofsG1 = .ok b) :
+    -- The verdict is true exactly when the challenge is a root of the error polynomial.
     b = true ↔ (batchErrorPoly τ c (ys[·]!) w (zs[·]!) commitments.size).eval
       (computeVerifyKzgProofBatchChallenge commitments zs ys proofs) = 0 := by
   unfold verifyKzgProofBatch at h
@@ -228,17 +231,22 @@ theorem verifyKzgProofBatch_ok_iff_root {s : TrustedSetup} {τ : Fr}
   refine hid.trans (add_mul_one_iff_zero.trans ?_)
   rw [eval_batchErrorPoly, key, Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.sum_mul]
 
-/-- **An accepted batch check has its challenge as a root.**
-
-Under the hypotheses of the scalar identity, let the batch check accept.
-
-Then its challenge is a root of the error polynomial. -/
-theorem verifyKzgProofBatch_root {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {commitments : Array KZGCommitment} {commitmentsG1 : Array G1}
+/-- **An accepted batch check has its challenge as a root.** -/
+theorem verifyKzgProofBatch_root
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- A batch of openings, with decoded commitments and proofs, and two maps to scalars.
+    {commitments : Array KZGCommitment} {commitmentsG1 : Array G1}
     {zs ys : Array Fr} {proofs : Array KZGProof} {proofsG1 : Array G1} {c w : Nat → Fr}
+    -- Each decoded commitment `i` represents the scalar `c i`.
     (hC : ∀ i < commitmentsG1.size, G1.Represents commitmentsG1[i]! (c i))
+    -- Each decoded proof `i` represents the scalar `w i`.
     (hP : ∀ i < proofsG1.size, G1.Represents proofsG1[i]! (w i))
+    -- The batch check accepts.
     (h : verifyKzgProofBatch s commitments commitmentsG1 zs ys proofs proofsG1 = .ok true) :
+    -- The challenge is a root of the error polynomial.
     (batchErrorPoly τ c (ys[·]!) w (zs[·]!) commitments.size).eval
       (computeVerifyKzgProofBatchChallenge commitments zs ys proofs) = 0 :=
   (verifyKzgProofBatch_ok_iff_root hs hC hP h).mp rfl
@@ -260,21 +268,26 @@ theorem proofsG1_size_of_ok {s : TrustedSetup} {commitments : Array KZGCommitmen
   by_contra h₅
   simp [h₁, h₂, h₃, h₄, h₅, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
 
-/-- **An accepted batch is valid, or its challenge is a root.**
-
-Take the hypotheses of the scalar identity.
-
-Then every opening of an accepted batch satisfies `c_i - y_i = w_i (τ - z_i)`.
-
-Otherwise the error polynomial is not zero, and the challenge is one of its roots. -/
-theorem verifyKzgProofBatch_valid_or_root {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {commitments : Array KZGCommitment} {commitmentsG1 : Array G1}
+/-- **An accepted batch is valid, or its challenge is a root.** -/
+theorem verifyKzgProofBatch_valid_or_root
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- A batch of openings, with decoded commitments and proofs, and two maps to scalars.
+    {commitments : Array KZGCommitment} {commitmentsG1 : Array G1}
     {zs ys : Array Fr} {proofs : Array KZGProof} {proofsG1 : Array G1} {c w : Nat → Fr}
+    -- Each decoded commitment `i` represents the scalar `c i`.
     (hC : ∀ i < commitmentsG1.size, G1.Represents commitmentsG1[i]! (c i))
+    -- Each decoded proof `i` represents the scalar `w i`.
     (hP : ∀ i < proofsG1.size, G1.Represents proofsG1[i]! (w i))
+    -- The batch check accepts.
     (h : verifyKzgProofBatch s commitments commitmentsG1 zs ys proofs proofsG1 = .ok true) :
+    -- Either every opening satisfies `c_i - y_i = w_i (τ - z_i)`.
     (∀ i < commitments.size, c i - ys[i]! = w i * (τ - zs[i]!)) ∨
+      -- Or the error polynomial is not zero.
       (batchErrorPoly τ c (ys[·]!) w (zs[·]!) commitments.size ≠ 0 ∧
+        -- And the challenge is one of its roots.
         (batchErrorPoly τ c (ys[·]!) w (zs[·]!) commitments.size).eval
           (computeVerifyKzgProofBatchChallenge commitments zs ys proofs) = 0) := by
   by_cases hzero : batchErrorPoly τ c (ys[·]!) w (zs[·]!) commitments.size = 0
@@ -288,27 +301,37 @@ Take two valid openings of one commitment at one point, to two values.
 The search of the single check then returns a strong Diffie–Hellman solution.
 -/
 
-/-- **Binding inside one batch.**
-
-Let an accepted batch open two commitments that represent one scalar, at one point.
-
-Then one of three cases holds.
-
-- The two values agree.
-- The search on the two openings returns a strong Diffie–Hellman solution for `τ`.
-- The challenge is a root of the error polynomial, which is not zero. -/
-theorem verifyKzgProofBatch_binding {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {commitments : Array KZGCommitment} {commitmentsG1 : Array G1}
+/-- **Binding inside one batch.** -/
+theorem verifyKzgProofBatch_binding
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- A batch of openings, with decoded commitments and proofs, and two maps to scalars.
+    {commitments : Array KZGCommitment} {commitmentsG1 : Array G1}
     {zs ys : Array Fr} {proofs : Array KZGProof} {proofsG1 : Array G1} {c w : Nat → Fr}
+    -- Each decoded commitment `i` represents the scalar `c i`.
     (hC : ∀ i < commitmentsG1.size, G1.Represents commitmentsG1[i]! (c i))
+    -- Each decoded proof `i` represents the scalar `w i`.
     (hP : ∀ i < proofsG1.size, G1.Represents proofsG1[i]! (w i))
+    -- The batch check accepts.
     (h : verifyKzgProofBatch s commitments commitmentsG1 zs ys proofs proofsG1 = .ok true)
-    {i j : Nat} (hi : i < commitments.size) (hj : j < commitments.size)
-    (hc : c i = c j) (hz : zs[i]! = zs[j]!) :
+    -- The index `i` is an opening of the batch.
+    {i j : Nat} (hi : i < commitments.size)
+    -- The index `j` is an opening of the batch.
+    (hj : j < commitments.size)
+    -- The commitments of the two openings represent one scalar.
+    (hc : c i = c j)
+    -- The two openings are at one point.
+    (hz : zs[i]! = zs[j]!) :
+    -- Either the two values agree.
     ys[i]! = ys[j]! ∨
+      -- Or the search on the two openings returns a strong Diffie-Hellman solution for `τ`.
       (∃ sol, findSdh zs[i]! ys[i]! ys[j]! proofsG1[i]! proofsG1[j]! = some sol ∧
         IsSdhSolution τ sol) ∨
+      -- Or the error polynomial is not zero.
       (batchErrorPoly τ c (ys[·]!) w (zs[·]!) commitments.size ≠ 0 ∧
+        -- And the challenge is one of its roots.
         (batchErrorPoly τ c (ys[·]!) w (zs[·]!) commitments.size).eval
           (computeVerifyKzgProofBatchChallenge commitments zs ys proofs) = 0) := by
   by_cases hne : ys[i]! = ys[j]!
@@ -323,29 +346,38 @@ theorem verifyKzgProofBatch_binding {s : TrustedSetup} {τ : Fr}
       hid hid'))
   · exact Or.inr (Or.inr hroot)
 
-/-- **Binding between a batch and a single check.**
-
-Let an accepted batch open commitment `i` at `z`.
-
-Let the single check accept a commitment that represents the same scalar, at `z`.
-
-Then one of three cases holds.
-
-- The two values agree.
-- The search on the two openings returns a strong Diffie–Hellman solution for `τ`.
-- The challenge of the batch is a root of its error polynomial, which is not zero. -/
-theorem verifyKzgProofBatch_binding_single {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {commitments : Array KZGCommitment} {commitmentsG1 : Array G1}
+/-- **Binding between a batch and a single check.** -/
+theorem verifyKzgProofBatch_binding_single
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- A batch of openings, with decoded commitments and proofs, and two maps to scalars.
+    {commitments : Array KZGCommitment} {commitmentsG1 : Array G1}
     {zs ys : Array Fr} {proofs : Array KZGProof} {proofsG1 : Array G1} {c w : Nat → Fr}
+    -- Each decoded commitment `i` represents the scalar `c i`.
     (hC : ∀ i < commitmentsG1.size, G1.Represents commitmentsG1[i]! (c i))
+    -- Each decoded proof `i` represents the scalar `w i`.
     (hP : ∀ i < proofsG1.size, G1.Represents proofsG1[i]! (w i))
+    -- The batch check accepts.
     (h : verifyKzgProofBatch s commitments commitmentsG1 zs ys proofs proofsG1 = .ok true)
-    {i : Nat} (hi : i < commitments.size) {C P : G1} {w' y : Fr}
-    (hC' : G1.Represents C (c i)) (hP' : G1.Represents P w')
+    -- The index `i` is an opening of the batch.
+    {i : Nat} (hi : i < commitments.size)
+    -- A single opening has the commitment `C`, the proof `P` and the value `y`.
+    {C P : G1} {w' y : Fr}
+    -- The commitment `C` represents the scalar of commitment `i`.
+    (hC' : G1.Represents C (c i))
+    -- The proof `P` represents the scalar `w'`.
+    (hP' : G1.Represents P w')
+    -- The single check accepts the opening of `C` at the point of opening `i` to `y`.
     (h' : verifyKzgProofImpl s C zs[i]! y P = true) :
+    -- Either the two values agree.
     ys[i]! = y ∨
+      -- Or the search on the two openings returns a strong Diffie-Hellman solution for `τ`.
       (∃ sol, findSdh zs[i]! ys[i]! y proofsG1[i]! P = some sol ∧ IsSdhSolution τ sol) ∨
+      -- Or the error polynomial of the batch is not zero.
       (batchErrorPoly τ c (ys[·]!) w (zs[·]!) commitments.size ≠ 0 ∧
+        -- And the challenge of the batch is one of its roots.
         (batchErrorPoly τ c (ys[·]!) w (zs[·]!) commitments.size).eval
           (computeVerifyKzgProofBatchChallenge commitments zs ys proofs) = 0) := by
   by_cases hne : ys[i]! = y

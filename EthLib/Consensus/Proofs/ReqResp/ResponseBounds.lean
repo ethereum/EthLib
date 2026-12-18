@@ -68,8 +68,9 @@ theorem responseBounds_eq_min {shape : Desc} {limit : UInt64}
     (h : responseDesc preset config chunkFork id = some shape)
     (limited : id.protocol.sizeLimit preset config chunkFork = some limit) :
     responseBounds preset config chunkFork id =
-      some ((payloadBounds config.MAX_PAYLOAD_SIZE shape).1,
-        min (payloadBounds config.MAX_PAYLOAD_SIZE shape).2 limit) := by
+      some
+        { minLength := (payloadBounds config.MAX_PAYLOAD_SIZE shape).minLength
+          maxLength := min (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength limit } := by
   simp [responseBounds, h, limited]
 
 /-- The payload of a chunk is a payload that decodes at the bounds of its code.
@@ -96,23 +97,31 @@ theorem decodePayload_of_decodeResponseChunk {contextBytes : Nat} {lo hi : UInt6
 
 /-- A successful chunk that decodes at the bounds of its protocol is within its type's bounds. -/
 theorem withinBounds_of_decodeResponseChunk {shape : Desc} {contextBytes : Nat} {lo hi : UInt64}
-    {bs : ByteArray} {chunk : ResponseChunk} (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
+    {bs : ByteArray} {chunk : ResponseChunk}
+    -- The payload cap of the network is below `2^63`.
+    (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
+    -- At the fork of the chunk, the protocol responds with values of the type `shape`.
     (h : responseDesc preset config chunkFork id = some shape)
-    (hb : responseBounds preset config chunkFork id = some (lo, hi))
+    -- At that fork, the protocol has bounds `lo` and `hi` on a response.
+    (hb : responseBounds preset config chunkFork id = some { minLength := lo, maxLength := hi })
+    -- The chunk decoder accepts the bytes at those bounds, and gives the chunk.
     (hd : decodeResponseChunk config.MAX_PAYLOAD_SIZE contextBytes lo hi bs = .ok chunk)
+    -- The chunk is a success.
     (hs : chunk.code = .success) :
+    -- The payload is at least the smallest size of the type.
     shape.minSize ≤ chunk.payload.size ∧
+      -- The payload is at most the largest size of the type, if it has one.
       ∀ bound, shape.maxSize = some bound → chunk.payload.size ≤ bound := by
   -- A size limit only lowers the largest length, so the bounds are within those of the type.
-  have bounds : lo = (payloadBounds config.MAX_PAYLOAD_SIZE shape).1 ∧
-      hi ≤ (payloadBounds config.MAX_PAYLOAD_SIZE shape).2 := by
+  have bounds : lo = (payloadBounds config.MAX_PAYLOAD_SIZE shape).minLength ∧
+      hi ≤ (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength := by
     cases hl : id.protocol.sizeLimit preset config chunkFork with
     | none =>
       rw [responseBounds_eq h hl, Option.some.injEq] at hb
       rw [hb]
       exact ⟨rfl, UInt64.le_refl _⟩
     | some limit =>
-      rw [responseBounds_eq_min h hl, Option.some.injEq, Prod.mk.injEq] at hb
+      rw [responseBounds_eq_min h hl, Option.some.injEq, LengthBounds.mk.injEq] at hb
       obtain ⟨rfl, rfl⟩ := hb
       exact ⟨rfl, Std.min_le_left⟩
   obtain ⟨rfl, within⟩ := bounds
@@ -120,8 +129,8 @@ theorem withinBounds_of_decodeResponseChunk {shape : Desc} {contextBytes : Nat} 
   obtain ⟨high, low, framed⟩ := (decodePayload_eq_ok_iff hcap).mp hp
   -- The payload also decodes at the bounds of the type, whose largest length is not lower.
   have widened : decodePayload config.MAX_PAYLOAD_SIZE
-      (payloadBounds config.MAX_PAYLOAD_SIZE shape).1
-      (payloadBounds config.MAX_PAYLOAD_SIZE shape).2 rest = .ok chunk.payload := by
+      (payloadBounds config.MAX_PAYLOAD_SIZE shape).minLength
+      (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength rest = .ok chunk.payload := by
     refine (decodePayload_eq_ok_iff hcap).mpr ⟨?_, low, framed⟩
     have toHigh : (min hi config.MAX_PAYLOAD_SIZE).toNat ≤ hi.toNat :=
       UInt64.le_iff_toNat_le.mp Std.min_le_left
@@ -136,44 +145,50 @@ theorem withinBounds_of_decodeResponseChunk {shape : Desc} {contextBytes : Nat} 
 theorem size_le_sizeLimit_of_decodeResponseChunk {limit lo hi : UInt64} {contextBytes : Nat}
     {bs : ByteArray} {chunk : ResponseChunk} (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
     (limited : id.protocol.sizeLimit preset config chunkFork = some limit)
-    (hb : responseBounds preset config chunkFork id = some (lo, hi))
+    (hb : responseBounds preset config chunkFork id = some { minLength := lo, maxLength := hi })
     (hd : decodeResponseChunk config.MAX_PAYLOAD_SIZE contextBytes lo hi bs = .ok chunk)
     (hs : chunk.code = .success) :
     chunk.payload.size ≤ limit.toNat := by
   obtain ⟨shape, h, -⟩ := Option.map_eq_some_iff.mp hb
-  rw [responseBounds_eq_min h limited, Option.some.injEq, Prod.mk.injEq] at hb
+  rw [responseBounds_eq_min h limited, Option.some.injEq, LengthBounds.mk.injEq] at hb
   obtain ⟨-, rfl⟩ := hb
   obtain ⟨rest, hp⟩ := decodePayload_of_decodeResponseChunk hd hs
   have := ((decodePayload_eq_ok_iff hcap).mp hp).1
   -- The decoder holds the bound to the cap, and the bound is at most the limit.
-  have hmin : (min (min (payloadBounds config.MAX_PAYLOAD_SIZE shape).2 limit)
+  have hmin : (min (min (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength limit)
       config.MAX_PAYLOAD_SIZE).toNat ≤ limit.toNat :=
     UInt64.le_iff_toNat_le.mp (UInt64.le_trans Std.min_le_left Std.min_le_right)
   omega
 
-/-- A response value that a server serializes, within the cap, makes a chunk.
-
-It must also be within the size limit of its protocol, if the protocol has one.
-
-The chunk is the one of the encoder that may compress its payload.
-
-The chunk decodes at the bounds of its protocol, and its payload reads back as the value. -/
+/-- A response value that a server serializes, within the cap, makes a chunk. -/
 theorem decodeResponseChunk_response {α : Type} [SszType α] [LawfulSszType α] {a : α}
-    {data context : ByteArray} {contextBytes : Nat} (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
+    {data context : ByteArray} {contextBytes : Nat}
+    -- The payload cap of the network is below `2^63`.
+    (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
+    -- At the fork of the chunk, the protocol responds with values of the type `α`.
     (h : responseDesc preset config chunkFork id = some (SszType.desc α))
-    (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
+    -- The value `a` serializes to the bytes `data`.
+    (wrote : SszType.serialize a = .ok data)
+    -- The bytes fit the payload cap of the network.
+    (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
+    -- The bytes fit the size limit of the protocol, if the protocol has one.
     (hlimit : ∀ limit, id.protocol.sizeLimit preset config chunkFork = some limit →
       data.size ≤ limit.toNat)
+    -- The context bytes have the length that the decoder reads.
     (hctx : context.size = contextBytes) :
-    ∃ lo hi, responseBounds preset config chunkFork id = some (lo, hi) ∧
+    -- At the fork of the chunk, the protocol has bounds `lo` and `hi` on a response.
+    ∃ lo hi, responseBounds preset config chunkFork id = some { minLength := lo, maxLength := hi } ∧
+      -- The chunk of the encoder, which may compress the payload, decodes at those bounds.
       decodeResponseChunk config.MAX_PAYLOAD_SIZE contextBytes lo hi
         (encodeResponseChunk ⟨.success, context, data⟩) = .ok ⟨.success, context, data⟩ ∧
+      -- The payload reads back as the value.
       SszType.deserialize α data = .ok a := by
   have untyped := SszType.serialize_ok_iff.mp wrote
   have hsize : data.size = data.data.size := rfl
   obtain ⟨hlow, hhigh⟩ := withinBounds_of_serialize (LawfulSszType.fits a) untyped
   -- The length is within the largest size of the type and the cap, so within their minimum.
-  have hbound : data.size ≤ (payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).2.toNat := by
+  have hbound :
+      data.size ≤ (payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).maxLength.toNat := by
     rw [toNat_payloadBounds_snd]
     cases hm : (SszType.desc α).maxSize with
     | none => simp only [Option.getD_none, Nat.min_self]; exact within
@@ -183,7 +198,9 @@ theorem decodeResponseChunk_response {α : Type} [SszType α] [LawfulSszType α]
       omega
   -- A size limit of the protocol holds the length too, so the bounds of the chunk admit it.
   obtain ⟨hi, hb, fits⟩ : ∃ hi, responseBounds preset config chunkFork id =
-      some ((payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).1, hi) ∧
+      some
+        { minLength := (payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).minLength
+          maxLength := hi } ∧
         data.size ≤ hi.toNat := by
     cases hl : id.protocol.sizeLimit preset config chunkFork with
     | none => exact ⟨_, responseBounds_eq h hl, hbound⟩
@@ -209,11 +226,11 @@ theorem decodeResponseChunk_response {α : Type} [SszType α] [LawfulSszType α]
 A chunk decodes an error payload at these bounds, since its decoder also holds it to the cap. -/
 theorem payloadBounds_errorMessage :
     payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc ErrorMessage) =
-      (0, min MAX_ERROR_MESSAGE_SIZE config.MAX_PAYLOAD_SIZE) := by
+      { minLength := 0, maxLength := min MAX_ERROR_MESSAGE_SIZE config.MAX_PAYLOAD_SIZE } := by
   have hmin : (SszType.desc ErrorMessage).minSize = 0 := by decide
   have hmax : (SszType.desc ErrorMessage).maxSize = some 256 := by decide
   simp only [payloadBounds, hmin, hmax, Nat.zero_min, Option.getD_some]
-  refine Prod.ext rfl (UInt64.toNat_inj.mp ?_)
+  refine congrArg₂ LengthBounds.mk rfl (UInt64.toNat_inj.mp ?_)
   have := config.MAX_PAYLOAD_SIZE.toNat_lt
   rw [UInt64.toNat_min, UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega)]
   rfl
@@ -238,25 +255,32 @@ theorem deserialize_errorMessage_of_decodeResponseChunk {contextBytes : Nat} {lo
   have : 2 ^ (8 * bytesPerOffset) = 4294967296 := rfl
   omega
 
-/-- On a chain whose digests identify the forks, the receiver reads a chunk at the right type.
-
-The sender serializes a value of the type of its fork, at an epoch.
-
-It puts the fork digest of that epoch in the context bytes of the chunk. -/
+/-- On a chain whose digests identify the forks, the receiver reads a chunk at the right type. -/
 theorem decodeResponseChunk_firstEpochOfDigest {α : Type} [SszType α] [LawfulSszType α] {a : α}
     {data : ByteArray} {genesisValidatorsRoot : Root} {epoch : Epoch} {digest : ForkDigest}
+    -- The payload cap of the network is below `2^63`.
     (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
+    -- The search reads the right fork back from the digest of each epoch at which it can change.
     (identify : digestsIdentify config genesisValidatorsRoot = true)
+    -- The fork digest of the sender's epoch is `digest`, which the chunk carries as context bytes.
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest)
+    -- At the fork of that epoch, the protocol responds with values of the type `α`.
     (h : responseDesc preset config (config.consensusForkAtEpoch epoch) id = some (SszType.desc α))
-    (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
+    -- The sender serializes the value `a` to the bytes `data`.
+    (wrote : SszType.serialize a = .ok data)
+    -- The bytes fit the payload cap of the network.
+    (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat)
+    -- The bytes fit the size limit of the protocol at that fork, if the protocol has one.
     (hlimit : ∀ limit, id.protocol.sizeLimit preset config (config.consensusForkAtEpoch epoch) =
       some limit → data.size ≤ limit.toNat) :
-    -- The search finds an epoch for that digest, whose fork is the sender's.
+    -- The search finds an epoch `start` for that digest.
     ∃ start lo hi, firstEpochOfDigest config genesisValidatorsRoot digest = some start ∧
+      -- The fork of `start` is the fork of the sender's epoch.
       config.consensusForkAtEpoch start = config.consensusForkAtEpoch epoch ∧
-      -- At the bounds of that fork, the chunk decodes with the same context bytes and payload.
-      responseBounds preset config (config.consensusForkAtEpoch start) id = some (lo, hi) ∧
+      -- At that fork, the protocol has bounds `lo` and `hi` on a response.
+      responseBounds preset config (config.consensusForkAtEpoch start) id =
+        some { minLength := lo, maxLength := hi } ∧
+      -- At those bounds, the chunk decodes with the same context bytes and payload.
       decodeResponseChunk config.MAX_PAYLOAD_SIZE 4 lo hi
         (encodeResponseChunk ⟨.success, ⟨digest.toArray⟩, data⟩) =
         .ok ⟨.success, ⟨digest.toArray⟩, data⟩ ∧
@@ -272,30 +296,29 @@ theorem decodeResponseChunk_firstEpochOfDigest {α : Type} [SszType α] [LawfulS
       within hlimit (by simp [ByteArray.size])
   exact ⟨start, lo, hi, found, same, same ▸ bounds, decoded, read⟩
 
-/-- A protocol that serves the object of a gossip topic sends the message of that topic.
-
-The message has the type of the fork of the chunk, and the protocol has the size limit of the topic.
-
-Blocks by range and by root at every version but 1, and blocks by head, serve blocks.
-
-Light client finality and optimistic updates serve the updates of their topics.
-
-Blob and data column sidecars by range and by root serve the sidecar type of every subnet topic.
-
-Payload envelopes by range and by root serve payloads. -/
+/-- A protocol that serves the object of a gossip topic sends the message of that topic. -/
 theorem responseDesc_eq_messageDesc {topic : GossipTopic}
+    -- The protocol serves the object of the topic, in one of these cases.
     (serves :
+      -- Blocks by range and by root at every version but 1, and blocks by head, serve blocks.
       ((id.protocol = .beaconBlocksByRange ∨ id.protocol = .beaconBlocksByRoot) ∧ id.version ≠ 1 ∨
           id.protocol = .beaconBlocksByHead) ∧ topic = .beaconBlock ∨
+        -- Light client finality updates serve the updates of their topic.
         id.protocol = .lightClientFinalityUpdate ∧ topic = .lightClientFinalityUpdate ∨
+        -- Light client optimistic updates serve the updates of their topic.
         id.protocol = .lightClientOptimisticUpdate ∧ topic = .lightClientOptimisticUpdate ∨
+        -- Blob sidecars by range and by root serve the sidecars of every blob subnet topic.
         (id.protocol = .blobSidecarsByRange ∨ id.protocol = .blobSidecarsByRoot) ∧
           (∃ subnet, topic = .blobSidecar subnet) ∨
+        -- Data column sidecars by range and by root serve those of every column subnet topic.
         (id.protocol = .dataColumnSidecarsByRange ∨ id.protocol = .dataColumnSidecarsByRoot) ∧
           (∃ subnet, topic = .dataColumnSidecar subnet) ∨
+        -- Payload envelopes by range and by root serve payloads.
         (id.protocol = .executionPayloadEnvelopesByRange ∨
             id.protocol = .executionPayloadEnvelopesByRoot) ∧ topic = .executionPayload) :
+    -- The protocol responds with the message type of the topic at the fork of the chunk.
     responseDesc preset config chunkFork id = some (topic.messageDesc preset chunkFork) ∧
+      -- The protocol has the size limit of the topic at that fork.
       id.protocol.sizeLimit preset config chunkFork = topic.sizeLimit preset config chunkFork := by
   obtain ⟨protocol, version⟩ := id
   simp only at serves ⊢
@@ -331,7 +354,7 @@ theorem responseBounds_snd_eq_topicPayloadBound {topic : GossipTopic}
     (h : responseDesc preset config chunkFork id = some (topic.messageDesc preset chunkFork))
     (same : id.protocol.sizeLimit preset config chunkFork = topic.sizeLimit preset config chunkFork)
     (listed : topic ∈ config.gossipTopics chunkFork) :
-    (responseBounds preset config chunkFork id).map Prod.snd =
+    (responseBounds preset config chunkFork id).map (·.maxLength) =
       topicPayloadBound preset config chunkFork topic := by
   simp only [responseBounds, topicPayloadBound, topicMessageDesc, listed, h, same, ↓reduceIte,
       Option.map_some]

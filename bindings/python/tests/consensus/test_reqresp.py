@@ -6,6 +6,8 @@ import pytest
 
 from ethlib import consensus
 from ethlib.errors import ConsensusError, SszError
+from ethlib.networking import reqresp
+from ethlib.networking.reqresp import ErrorCodeStop, ResponseChunk
 from raising import raises
 
 PREFIX = "/eth2/beacon_chain/req/"
@@ -322,3 +324,206 @@ def test_min_epochs_for_block_requests(name: str, before: int, after: int, fork:
 def test_min_epochs_for_block_requests_unknown_fork() -> None:
     with raises(ConsensusError, "no fork named nofork"):
         consensus.compute_min_epochs_for_block_requests("nofork")
+
+
+# A requester must not make more than MAX_CONCURRENT_REQUESTS concurrent requests per protocol ID.
+# The constant is 2 in the phase 0 networking specification.
+
+STATUS = _id("status", 1)
+STATUS_V2 = _id("status", 2)
+
+
+@pytest.mark.parametrize(
+    ("open_streams", "allowed"),
+    [
+        pytest.param([], True, id="none open"),
+        pytest.param([STATUS], True, id="one open"),
+        pytest.param([STATUS, STATUS], False, id="two open"),
+        pytest.param([STATUS, STATUS, STATUS], False, id="three open"),
+        pytest.param([STATUS_V2, STATUS_V2, _id("ping", 1)], True, id="other ids"),
+        pytest.param((STATUS_V2, STATUS), True, id="tuple"),
+    ],
+)
+def test_may_open_stream(open_streams: list[str] | tuple[str, ...], allowed: bool):
+    assert consensus.reqresp_may_open_stream(open_streams, STATUS) is allowed
+
+
+def test_may_open_stream_unknown_id():
+    with raises(ConsensusError, "/eth2/beacon_chain/req/x/1/ssz_snappy names no protocol"):
+        consensus.reqresp_may_open_stream([_id("x", 1)], STATUS)
+
+
+# A response stream is read chunk by chunk, each at the bounds of the fork that its digest names.
+# The epochs at which Altair and Bellatrix start on mainnet are 74240 and 144896.
+
+ROOT = bytes(range(32))
+BLOCKS_BY_RANGE = _id("beacon_blocks_by_range", 2)
+
+
+def _block_chunk(fork: str, epoch: int) -> tuple[bytes, ResponseChunk]:
+    # The smallest block of the fork, under the digest of an epoch of that fork.
+    digest = consensus.compute_fork_digest("mainnet", ROOT, epoch)
+    low, _ = consensus.reqresp_response_bounds(fork, BLOCKS_BY_RANGE)
+    chunk = ResponseChunk(0, digest, bytes(low))
+    return reqresp.encode_response_chunk(chunk), chunk
+
+
+def test_read_stream_across_a_fork():
+    # An Altair block then a Bellatrix block: each chunk has the bounds of its own fork.
+    altair, altair_chunk = _block_chunk("altair", 74240)
+    bellatrix, bellatrix_chunk = _block_chunk("bellatrix", 144896)
+    read = consensus.reqresp_read_stream("fusaka", BLOCKS_BY_RANGE, ROOT, 4, altair + bellatrix)
+    assert read == (
+        [("altair", altair_chunk), ("bellatrix", bellatrix_chunk)],
+        "end_of_stream",
+    )
+    # Each chunk is the one that the decoder of one chunk gives for its bytes.
+    for data, (fork, chunk) in zip((altair, bellatrix), read.chunks, strict=True):
+        assert consensus.reqresp_decode_chunk("fusaka", BLOCKS_BY_RANGE, ROOT, data) == (
+            fork,
+            chunk,
+        )
+
+
+def test_read_stream_checks_each_chunk_at_its_fork():
+    # A Phase 0 block under the digest of Altair is below the bounds of Altair.
+    altair, altair_chunk = _block_chunk("altair", 74240)
+    phase0_low, _ = consensus.reqresp_response_bounds("phase0", _id("beacon_blocks_by_range", 1))
+    altair_low, _ = consensus.reqresp_response_bounds("altair", BLOCKS_BY_RANGE)
+    digest = consensus.compute_fork_digest("mainnet", ROOT, 74240)
+    short = reqresp.encode_response_chunk(ResponseChunk(0, digest, bytes(phase0_low)))
+    read = consensus.reqresp_read_stream("fusaka", BLOCKS_BY_RANGE, ROOT, 4, altair + short)
+    # The chunk before the invalid one is kept.
+    assert read.chunks == [("altair", altair_chunk)]
+    assert isinstance(read.stop, ConsensusError)
+    assert (read.stop.code, read.stop.message) == (
+        9,
+        f"declared length {phase0_low} is below {altair_low}",
+    )
+
+
+def test_read_stream_unknown_digest():
+    # A digest that no epoch of the chain has names no fork, so the chunk has no bounds.
+    altair, altair_chunk = _block_chunk("altair", 74240)
+    unknown = reqresp.encode_response_chunk(ResponseChunk(0, bytes(4), bytes(8)))
+    read = consensus.reqresp_read_stream("fusaka", BLOCKS_BY_RANGE, ROOT, 4, altair + unknown)
+    assert read.chunks == [("altair", altair_chunk)]
+    assert isinstance(read.stop, ConsensusError)
+    assert (read.stop.code, read.stop.message) == (
+        305,
+        "no epoch of the chain has the digest 0x00000000",
+    )
+
+
+def test_read_stream_error_code():
+    # An error chunk stops the reader, with its code and message and no context bytes.
+    altair, altair_chunk = _block_chunk("altair", 74240)
+    error = reqresp.encode_response_chunk(ResponseChunk(3, b"", b"gone"))
+    read = consensus.reqresp_read_stream("fusaka", BLOCKS_BY_RANGE, ROOT, 4, altair + error)
+    assert read == ([("altair", altair_chunk)], ErrorCodeStop(3, b"gone"))
+
+
+def test_read_stream_error_code_with_an_invalid_message():
+    # An error message of 300 bytes is above the 256 of the specification, so it fails validation.
+    altair, altair_chunk = _block_chunk("altair", 74240)
+    # Code 3, then the varint of 300: 0xac 0x02.
+    error = bytes([3, 0xAC, 0x02])
+    read = consensus.reqresp_read_stream("fusaka", BLOCKS_BY_RANGE, ROOT, 4, altair + error)
+    assert read.chunks == [("altair", altair_chunk)]
+    assert isinstance(read.stop, ErrorCodeStop)
+    assert read.stop.code == 3
+    # The reason keeps the code, with a ConsensusError of code 2, a length out of bounds.
+    assert isinstance(read.stop.message, ConsensusError)
+    assert read.stop.message.code == 2
+
+
+def test_read_stream_requested_count():
+    altair, altair_chunk = _block_chunk("altair", 74240)
+    read = consensus.reqresp_read_stream("fusaka", BLOCKS_BY_RANGE, ROOT, 1, altair + altair)
+    assert read == ([("altair", altair_chunk)], "requested_count")
+
+
+def test_read_stream_without_digest():
+    # Ping sends no context bytes, so its chunks have the fork of the exchange.
+    chunk = ResponseChunk(0, b"", bytes(8))
+    data = reqresp.encode_response_chunk(chunk)
+    read = consensus.reqresp_read_stream("phase0", _id("ping", 1), ROOT, 1, data)
+    assert read == ([("phase0", chunk)], "end_of_stream")
+
+
+def test_read_stream_protocol_not_at_fork():
+    protocol = _id("blob_sidecars_by_range", 1)
+    with raises(ConsensusError, f"{protocol} is not a protocol of altair") as info:
+        consensus.reqresp_read_stream("altair", protocol, ROOT, 1, b"")
+    assert info.value.code == 301
+
+
+def test_read_stream_digest_before_the_first_fork_of_the_protocol():
+    # Blob sidecars by range starts at Deneb, so a Phase 0 digest names a fork without it.
+    protocol = _id("blob_sidecars_by_range", 1)
+    digest = consensus.compute_fork_digest("mainnet", ROOT, 0)
+    data = reqresp.encode_response_chunk(ResponseChunk(0, digest, bytes(8)))
+    read = consensus.reqresp_read_stream("fusaka", protocol, ROOT, 1, data)
+    assert read.chunks == []
+    assert isinstance(read.stop, ConsensusError)
+    assert (read.stop.code, read.stop.message) == (301, f"{protocol} is not a protocol of phase0")
+
+
+def test_read_stream_blob_parameter_digest_is_read_at_fulu():
+    # On mainnet the first blob-parameter epoch, 412672, follows Fulu at 411392 with its own digest.
+    fulu_digest = consensus.compute_fork_digest("mainnet", ROOT, 411392)
+    data, chunk = _block_chunk("fusaka", 412672)
+    assert chunk.context != fulu_digest
+    read = consensus.reqresp_read_stream("fusaka", BLOCKS_BY_RANGE, ROOT, 1, data)
+    assert read == ([("fusaka", chunk)], "end_of_stream")
+
+
+# A responder reads a request at the fork of the exchange: the protocol, the payload, then its type.
+# Any failure is answered with the error chunk of code 1, InvalidRequest, and an empty message.
+
+INVALID_REQUEST = ResponseChunk(1, b"", b"")
+BLOCKS_BY_ROOT = _id("beacon_blocks_by_root", 2)
+
+
+def test_handle_request_by_root():
+    # A request by root is a list of 32-byte roots.
+    data = reqresp.encode_payload(ROOT)
+    assert consensus.reqresp_handle_request("fusaka", BLOCKS_BY_ROOT, data) == (ROOT, None)
+
+
+def test_handle_request_that_does_not_deserialize():
+    # 33 bytes are within the length bounds of a list of roots, but are no whole number of roots.
+    data = reqresp.encode_payload(bytes(33))
+    request, response = consensus.reqresp_handle_request("fusaka", BLOCKS_BY_ROOT, data)
+    assert isinstance(request, ConsensusError)
+    assert request.code == 401
+    assert response == INVALID_REQUEST
+
+
+def test_handle_request_unknown_status_version():
+    # Status has versions 1 and 2 only, so version 3 is no protocol of the fork.
+    protocol = _id("status", 3)
+    data = reqresp.encode_payload(bytes(92))
+    request, response = consensus.reqresp_handle_request("fusaka", protocol, data)
+    assert isinstance(request, ConsensusError)
+    assert (request.code, request.message) == (301, f"{protocol} is not a protocol of fusaka")
+    assert response == INVALID_REQUEST
+
+
+def test_handle_request_without_content():
+    # Metadata carries no request, so the request has no byte, and any byte makes it invalid.
+    protocol = _id("metadata", 2)
+    assert consensus.reqresp_handle_request("altair", protocol, b"") == (b"", None)
+    request, response = consensus.reqresp_handle_request("altair", protocol, b"\x00")
+    assert isinstance(request, ConsensusError)
+    assert request.code == 11
+    assert response == INVALID_REQUEST
+
+
+def test_handle_request_length_out_of_bounds():
+    # A ping carries 8 bytes, so a payload of 9 bytes is out of its bounds.
+    data = reqresp.encode_payload(bytes(9))
+    request, response = consensus.reqresp_handle_request("phase0", _id("ping", 1), data)
+    assert isinstance(request, ConsensusError)
+    assert request.code == 2
+    assert response == INVALID_REQUEST

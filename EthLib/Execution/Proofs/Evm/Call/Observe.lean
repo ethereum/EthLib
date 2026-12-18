@@ -39,22 +39,25 @@ theorem runFrameWith_match_ok {β : Sort _} {x : Except EvmError (Evm fork Meter
     runFrameWith.match_1 (fun _ => β) x h_1 h_2 = h_2 after h :=
   eq_of_heq (runFrameWith.match_1.congr_eq_2 _ _ _ _ after h)
 
-/-- An observed run of a frame, with its state dropped, is the run with no observer.
-
-The observer only changes a state at each event of the run.
-
-Each observed run of a message, with its state dropped, must be the run of the plain runner. -/
+/-- An observed run of a frame, with its state dropped, is the run with no observer. -/
 theorem runFrameWith_modify
+    -- The observer only changes a state at each event of the run, by `record`.
     (record : RunEvent fork Meter → σ → σ)
+    -- The step of a frame.
     {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
+    -- Each successful step of a running frame decreases its measure.
     {decreases : ∀ {evm result}, evm.running = true → step evm = .ok result →
       result.Decreases evm}
+    -- The gas bound, an observed runner of messages and a plain runner of messages.
     {bound : Nat}
     {runChild : MessageRunnerIn (StateT σ (Except EvmError)) fork Meter bound}
     {runChild' : MessageRunner fork Meter bound}
+    -- Each observed run of a message, with its state dropped, must be the run of the plain runner.
     (children : ∀ caller message lt s,
       Prod.fst <$> runChild caller message lt s = runChild' caller message lt)
+    -- The frame, within the gas `bound`, and the starting state of the observer.
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) (s : σ) :
+    -- The observed run, with its state dropped, is the run with no observer.
     Prod.fst <$> runFrameWith (fun event => modify (record event)) step decreases
         bound runChild evm within s =
       runFrameWith (fun _ => pure ()) step decreases bound runChild' evm within := by
@@ -153,22 +156,25 @@ private theorem fst_map {α β : Type} (f : α → β) (x : StateT σ (Except Ev
   simp only [Functor.map, StateT.map, Except.map]
   cases x s <;> rfl
 
-/-- An observed run of a frame, with its state and its gas bound dropped, is the plain run.
-
-The observer only changes a state at each event of the run.
-
-Each observed run of a message, with its state dropped, must be the run of the plain runner. -/
+/-- An observed run of a frame, with its state and its gas bound dropped, is the plain run. -/
 theorem runFrame_modify
+    -- The observer only changes a state at each event of the run, by `record`.
     (record : RunEvent fork Meter → σ → σ)
+    -- The step of a frame.
     {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
+    -- Each successful step of a running frame decreases its measure.
     {decreases : ∀ {evm result}, evm.running = true → step evm = .ok result →
       result.Decreases evm}
+    -- The gas bound, an observed runner of messages and a plain runner of messages.
     {bound : Nat}
     {runChild : MessageRunnerIn (StateT σ (Except EvmError)) fork Meter bound}
     {runChild' : MessageRunner fork Meter bound}
+    -- Each observed run of a message, with its state dropped, must be the run of the plain runner.
     (children : ∀ caller message lt s,
       Prod.fst <$> runChild caller message lt s = runChild' caller message lt)
+    -- The frame, within the gas `bound`, and the starting state of the observer.
     (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) (s : σ) :
+    -- The observed run, with its state and its gas bound dropped, is the plain run.
     (fun p => p.1.val) <$> runFrameWith (fun event => modify (record event)) step
         decreases bound runChild evm within s =
       runFrame step decreases bound runChild' evm within := by
@@ -176,16 +182,20 @@ theorem runFrame_modify
   cases runFrameWith (fun event => modify (record event)) step decreases bound
     runChild evm within s <;> rfl
 
-/-- An observed run of a message or a creation, with its state dropped, is the plain run.
-
-The message has gas `n`, the measure of the induction. -/
+/-- An observed run of a message or a creation, with its state dropped, is the plain run. -/
 private theorem process_modify
-    (record : RunEvent fork Meter → σ → σ) (n : Nat) :
+    -- The observer only changes a state at each event of the run, by `record`.
+    (record : RunEvent fork Meter → σ → σ)
+    -- The gas of the message, the measure of the induction.
+    (n : Nat) :
+    -- Take a message with gas `n`.
     ∀ message : Message fork, message.gas = n →
+      -- From any state, substate, meter and observer state, the observed call is the plain call.
       (∀ state substate (meter : Meter) held s,
         Prod.fst <$> processMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (record event)) message state substate meter held s =
         processMessage fork message state substate meter held) ∧
+      -- In the same way, the observed creation is the plain creation.
       (∀ state substate (meter : Meter) held s,
         Prod.fst <$> processCreateMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (record event)) message state substate meter held s =

@@ -111,7 +111,7 @@ def toV1 (b : StoredBody) : ExecutionPayloadBodyV1 :=
   -- By hash, version 1, step 5, and by range, version 1, step 5.
   --
   -- The withdrawals are `null` for a block before Shanghai, here Shapella.
-  ⟨b.transactions, sinceValue b.withdrawals⟩
+  { transactions := b.transactions, withdrawals := sinceValue b.withdrawals }
 
 /-- The body as version 2 answers it. -/
 def toV2 (b : StoredBody) : ExecutionPayloadBodyV2 :=
@@ -196,12 +196,21 @@ def bodiesByHashParamsJson (hashes : List Hash32) : Json :=
   -- By hash, request: the array of block hashes as its one parameter.
   .arr #[listJson (dataJson ·.toList) hashes]
 
-/-- The parameters of a request by range: `start` and `count`, two 64-bit numbers. -/
-def bodiesByRangeParams (params : Json) : Decode (UInt64 × UInt64) := do
+/-- The parameters of a request by range: the first block number and the number of blocks. -/
+structure BodiesByRangeParams where
+  /-- The number of the first block of the range. -/
+  start : UInt64
+  /-- The number of blocks that the request asks for; the answer can have fewer. -/
+  count : UInt64
+  deriving DecidableEq, Repr
+
+/-- Reads the parameters of a request by range from JSON: two 64-bit quantities. -/
+def bodiesByRangeParams (params : Json) : Decode BodiesByRangeParams := do
   let params ← paramsArray params
   match params with
   -- By range, request: `start` and `count`, each a `QUANTITY` of 64 bits.
-  | [start, count] => return (← uint64 "start" start, ← uint64 "count" count)
+  | [start, count] =>
+    return { start := ← uint64 "start" start, count := ← uint64 "count" count }
   -- Any other parameters are `-32602`, invalid params, by the table of errors.
   | _ => invalid s!"params: got {params.length}, expected 2"
 

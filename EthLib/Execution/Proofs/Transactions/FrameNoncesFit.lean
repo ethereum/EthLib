@@ -31,18 +31,18 @@ variable {fork : Fork}
 
 /-- Every nonce of the state is within the bound, and the state sits on the block `parent`. -/
 def FrameNoncesFit (parent : BlockState) (state : TransactionState) : Prop :=
-  state.NoncesFit ∧ state.parent = parent
+  state.NoncesFit ∧ state.blockState = parent
 
 /-- A change that keeps the writes and the block keeps the bound. -/
 theorem FrameNoncesFit.of_sameWrites {parent : BlockState} {state state' : TransactionState}
-    (h : SameWrites state' state) (hp : state'.parent = state.parent)
+    (h : SameWrites state' state) (hp : state'.blockState = state.blockState)
     (valid : FrameNoncesFit parent state) : FrameNoncesFit parent state' :=
   ⟨NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun address =>
     (h.getAccountOptional hp address).symm) valid.1, hp.trans valid.2⟩
 
 /-- A relation of states that keeps the bound and the block. -/
 private def KeepsNonces (a b : TransactionState) : Prop :=
-  (a.NoncesFit → b.NoncesFit) ∧ b.parent = a.parent
+  (a.NoncesFit → b.NoncesFit) ∧ b.blockState = a.blockState
 
 /-- Each step of a frame transaction keeps every nonce within the bound, and the block. -/
 theorem frameSteps_noncesFit (parent : BlockState) {blockEnv : BlockEnvironment fork}
@@ -57,11 +57,12 @@ theorem frameSteps_noncesFit (parent : BlockState) {blockEnv : BlockEnvironment 
   claim valid h :=
     FrameNoncesFit.of_sameWrites (proveClaim_sameWrites h).1 (proveClaim_sameWrites h).2.1 valid
   approve _ valid h := by
-    -- An approval raises a nonce and sets a balance.
-    have hp : _ = _ := rel_of_approved (P := fun a b : TransactionState => b.parent = a.parent)
-      (fun _ => rfl) (fun hab hbc => hbc.trans hab)
-      (fun h => TransactionState.parent_incrementNonce h)
-      (fun h => TransactionState.parent_setAccountBalance h) h
+    -- An approval raises a nonce, sets a balance and writes slots of the nonce manager.
+    have hp : _ = _ :=
+      rel_of_approved (P := fun a b : TransactionState => b.blockState = a.blockState)
+        (fun _ => rfl) (fun hab hbc => hbc.trans hab)
+        (fun h => TransactionState.blockState_incrementNonce h)
+        (fun h => TransactionState.blockState_setAccountBalance h) h
     exact ⟨noncesFit_attemptApproval h valid.1, hp.trans valid.2⟩
   call valid hprep hrun := by
     -- The first frame only records reads.
@@ -70,12 +71,12 @@ theorem frameSteps_noncesFit (parent : BlockState) {blockEnv : BlockEnvironment 
       (fun _ _ => ⟨fun v => NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl) v,
         rfl⟩) hprep
     exact ⟨noncesFit_processMessage (keeps.1 valid.1) hrun,
-      (parent_processMessage hrun).trans (keeps.2.trans valid.2)⟩
+      (blockState_processMessage hrun).trans (keeps.2.trans valid.2)⟩
   writePending _ _ _ _ valid :=
     -- The write of pending code only adopts code hashes.
     ⟨TransactionState.writePendingCode_induction (P := TransactionState.NoncesFit) fork valid.1
       (fun t a c _ ht => NoncesFit.of_nonceLe (nonceLe_adoptCode_rev t a c) ht) (fun t ht => ht),
-      (TransactionState.parent_writePendingCode fork _).trans valid.2⟩
+      (TransactionState.blockState_writePendingCode fork _).trans valid.2⟩
   setDelegate _ _ valid h :=
     -- A write of code raises no nonce.
     ⟨NoncesFit.of_nonceLe (fun other => by
@@ -87,7 +88,7 @@ theorem frameSteps_noncesFit (parent : BlockState) {blockEnv : BlockEnvironment 
       · unfold TransactionState.getAccount
         rw [hother other hne]
         exact Nat.le_refl _) valid.1,
-      (TransactionState.parent_setCode h).trans valid.2⟩
+      (TransactionState.blockState_setCode h).trans valid.2⟩
   restore vrun vpoint _ := by
     -- The rollback reads every account of the earlier state.
     have hp : _ := vrun.2.trans vpoint.2.symm
@@ -101,7 +102,7 @@ theorem checkFrameInclusion_noncesFit {chainId : UInt64} {env : BlockEnvironment
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
     included.state.NoncesFit := by
   obtain ⟨hw, hp⟩ := checkFrameInclusion_sameWrites h
-  exact (FrameNoncesFit.of_sameWrites hw hp ⟨hfit, rfl⟩ (parent := state.parent)).1
+  exact (FrameNoncesFit.of_sameWrites hw hp ⟨hfit, rfl⟩ (parent := state.blockState)).1
 
 /-- A frame transaction that passes its checks keeps every nonce within the bound. -/
 theorem processFrameTransaction_noncesFit {blockEnv : BlockEnvironment fork}
@@ -118,7 +119,7 @@ theorem processFrameTransaction_noncesFit {blockEnv : BlockEnvironment fork}
     FrameNoncesFit.of_sameWrites hw hp ⟨hfit, rfl⟩
   -- A credit changes only a balance.
   refine ((frameSteps_noncesFit block).processFrameTransaction (fun valid h => ⟨fun address => ?_,
-    (TransactionState.parent_createEther h).trans valid.2⟩) h vin).1
+    (TransactionState.blockState_createEther h).trans valid.2⟩) h vin).1
   rw [(TransactionState.getAccount_createEther h address).2.1]
   exact valid.1 address
 

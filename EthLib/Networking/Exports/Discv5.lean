@@ -451,7 +451,7 @@ abbrev LocalValue :=
 abbrev RandomsValue := Vector UInt8 16 × Vector UInt8 8 × Vector UInt8 16 × ByteArray
 
 /-- The node of its Python values. -/
-def localOf (value : LocalValue) : Result Local := do
+def localOf (value : LocalValue) : Result LocalNode := do
   let (staticKey, nodeId, record, enrSeq, peers, reply) := value
   let peers ← peers.mapM fun (id, key, seq) => do return (id, ← publicKeyOf key, seq)
   return { staticKey := ← privateKeyOf staticKey, nodeId, record, enrSeq
@@ -462,19 +462,25 @@ def localOf (value : LocalValue) : Result Local := do
 /-- The random values of their Python values. -/
 def randomsOf (value : RandomsValue) : Result Randoms := do
   let (maskingIv, nonceTail, idNonce, ephemeralKey) := value
-  return ⟨maskingIv, nonceTail, idNonce, ← privateKeyOf ephemeralKey⟩
+  return { maskingIv, nonceTail, idNonce, ephemeralKey := ← privateKeyOf ephemeralKey }
 
 /-- The state of its Python values, or an error for two entries with one key or a store too large.
 -/
 def stateOf (value : StateValue) : Result NodeState := do
   let (sessions, challenges, requests) := value
   let state : NodeState :=
-    ⟨.ofList (sessions.map fun (id, ip, port, ik, rk, init, counter, used) =>
-        ((⟨id, ⟨ip, port⟩⟩ : SessionCacheKey), ((⟨⟨ik, rk⟩, init, counter⟩ : Session), used))),
-      .ofList (challenges.map fun (id, ip, port, packet, cd, sentAt) =>
-        ((⟨id, ⟨ip, port⟩⟩ : SessionCacheKey), (⟨packet, cd, sentAt⟩ : SentChallenge))),
-      .ofList (requests.map fun (ip, port, id, nonce, plaintext) =>
-        ((⟨ip, port⟩ : Endpoint), (⟨id, nonce, plaintext⟩ : Request)))⟩
+    { sessions :=
+        .ofList (sessions.map fun
+          (nodeId, ip, port, initiatorKey, recipientKey, initiator, counter, used) =>
+            (({ nodeId, endpoint := { ip, port } } : SessionCacheKey),
+              (({ keys := { initiatorKey, recipientKey }, initiator, counter } : Session), used)))
+      challenges :=
+        .ofList (challenges.map fun (nodeId, ip, port, packet, challengeData, sentAt) =>
+          (({ nodeId, endpoint := { ip, port } } : SessionCacheKey),
+            ({ packet, challengeData, sentAt } : SentChallenge)))
+      requests :=
+        .ofList (requests.map fun (ip, port, id, nonce, plaintext) =>
+          (({ ip, port } : Endpoint), ({ id, nonce, plaintext } : Request))) }
   -- Each store keeps one entry per key, so a repeated key would drop an entry.
   if state.sessions.size ≠ sessions.length then rejectArgument none "two sessions share a key"
   if state.challenges.size ≠ challenges.length then
@@ -502,7 +508,7 @@ def nodeStepOf (args : LocalValue × RandomsValue × Nat × StateValue × ByteAr
     ByteArray) : Result (StateValue × List ByteArray) := do
   let (node, rand, now, state, ip, port, bytes) := args
   let (state, replies) :=
-    receivePacket (← localOf node) (← randomsOf rand) now (← stateOf state) ⟨ip, port⟩ bytes
+    receivePacket (← localOf node) (← randomsOf rand) now (← stateOf state) { ip, port } bytes
   return (stateValue state, replies)
 
 /-- A node's state after a packet from an endpoint, and the packets it sends back.
@@ -523,7 +529,7 @@ def nodeSendOf (args : LocalValue × RandomsValue × Nat × StateValue × NodeId
     UInt16 × Vector UInt8 16 × ByteArray) : Result (StateValue × List ByteArray) := do
   let (node, rand, now, state, id, ip, port, unknownKey, plaintext) := args
   let (state, sent) := sendRequest (← localOf node) (← randomsOf rand) now (← stateOf state)
-    ⟨id, ⟨ip, port⟩⟩ unknownKey plaintext
+    { nodeId := id, endpoint := { ip, port } } unknownKey plaintext
   return (stateValue state, sent)
 
 /-- A node's state after it sends a request to a peer, and the packet it sends.

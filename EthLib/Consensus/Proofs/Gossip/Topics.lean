@@ -191,32 +191,25 @@ theorem computeShuffledIndex_bounded (preset : Preset)
     (seed := seed) (UInt64.lt_iff_toNat_lt.mp lt)
   exact Base.Uint64.toUInt64_lt_of_lt bound
 
-/--
-A node gets the subnets per node, each below the number of attestation subnets.
-
-Both numbers are those of the fork of the epoch.
-
-The number of subnets of that fork and `EPOCHS_PER_SUBNET_SUBSCRIPTION` must not be 0.
-
-The prefix must have at most 40 bits.
-
-The epoch must leave room for one subscription period.
-
-The subnets per node of that fork must be at most 2^63.
-
-The shuffle must have at most 256 rounds.
--/
+/-- A node gets the subnets per node, each below the number of attestation subnets. -/
 theorem computeSubscribedSubnets_ok {preset : Preset} {config : Config}
     {nodeId : NodeID} {epoch : Epoch}
+    -- The count of attestation subnets is positive.
     (count : config.attestationSubnetCount (config.consensusForkAtEpoch epoch) ≠ 0)
+    -- The count of epochs in a subscription period is positive.
     (epochs : config.EPOCHS_PER_SUBNET_SUBSCRIPTION ≠ 0)
+    -- The prefix has at most 40 bits: `ceil(log2 n)` for the `n` subnets, plus the extra bits.
     (bits :
       Serialization.Ssz.depthFor
           (config.attestationSubnetCount (config.consensusForkAtEpoch epoch)).toNat +
         config.ATTESTATION_SUBNET_EXTRA_BITS.toNat ≤ 40)
+    -- The epoch plus one subscription period is at most 2^64.
     (period : epoch.toNat + config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat ≤ 2 ^ 64)
+    -- The count of subnets per node is at most 2^63.
     (perNode : (config.subnetsPerNode (config.consensusForkAtEpoch epoch)).toNat ≤ 2 ^ 63)
+    -- The shuffle has at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
+    -- The computation succeeds with a list `subnets`.
     ∃ subnets, computeSubscribedSubnets preset config nodeId epoch = .ok subnets ∧
       subnets.length = (config.subnetsPerNode (config.consensusForkAtEpoch epoch)).toNat ∧
       ∀ subnet ∈ subnets,

@@ -105,16 +105,23 @@ theorem toArray_everyOther_Fr {k : Nat} (xs : Vector Fr (2 ^ (k + 1))) (start : 
   rw [getElem_fftHalve, getElem!_pos _ _ (by have := start.isLt; simp; omega)]
   simp [everyOther]
 
-/-- Single-element unfolding of `fftG1` on `2 * 2^k` points and as many roots.
-
-The butterfly gives `even[q] + [roots[q]] odd[q]` at `j = q`, and the difference at `j = q + 2^k`.
--/
-theorem getElem!_fftG1_step {k : Nat} (vals : Array G1) (roots : Array Fr)
-    (hsz : vals.size = 2 * 2 ^ k) (hrs : roots.size = 2 * 2 ^ k) (p : Nat) (hp : p < 2 * 2 ^ k) :
+/-- One entry of the transform in `G1` on `2 * 2^k` points is a butterfly of the half transforms. -/
+theorem getElem!_fftG1_step
+    -- The points and the roots.
+    {k : Nat} (vals : Array G1) (roots : Array Fr)
+    -- There are `2 * 2^k` points.
+    (hsz : vals.size = 2 * 2 ^ k)
+    -- There are as many roots.
+    (hrs : roots.size = 2 * 2 ^ k)
+    -- An output position `p` below `2 * 2^k`.
+    (p : Nat) (hp : p < 2 * 2 ^ k) :
+    -- Output `p` of the transform is a butterfly of the transforms of the even and odd points.
     (fftG1 vals roots)[p]! =
+      -- Below `2^k`, it is `even[p] + [roots[p]] odd[p]`.
       (if p < 2 ^ k then
         G1.add (fftG1 (fftHalveG1 vals 0) (fftHalve roots 0))[p]!
           (G1.mul (fftG1 (fftHalveG1 vals 1) (fftHalve roots 0))[p]! roots[p]!)
+      -- From `2^k`, with `q = p - 2^k`, it is the difference `even[q] - [roots[q]] odd[q]`.
       else
         G1.add (fftG1 (fftHalveG1 vals 0) (fftHalve roots 0))[p - 2 ^ k]!
           (G1.neg (G1.mul (fftG1 (fftHalveG1 vals 1) (fftHalve roots 0))[p - 2 ^ k]!
@@ -209,20 +216,27 @@ private theorem sum_range_even_odd_add {M : Type*} [AddCommMonoid M]
       ih, Finset.sum_range_succ, Finset.sum_range_succ]
     abel
 
-/-- Entry `j` of `fftG1` evaluates the discrete Fourier transform in `G1`.
-
-Let `vals` hold `2^k` valid `r`-torsion points and `roots[i] = omega^i` for a primitive `2^k`-th root `omega`.
-
-Then entry `j` maps under `toPoint` to `sum_{i < 2^k} (omega^(i * j)).val * toPoint vals[i]`.
--/
-theorem toPoint_getElem!_fftG1 {k : Nat} {ω : Fr}
+/-- Entry `j` of the transform in `G1` evaluates the discrete Fourier transform in `G1`. -/
+theorem toPoint_getElem!_fftG1
+    -- A size `2^k` and a scalar `ω`.
+    {k : Nat} {ω : Fr}
+    -- The scalar `ω` is a primitive `2^k`-th root of unity.
     (hω : IsPrimitiveRoot ω (2 ^ k))
+    -- The points and the roots.
     (vals : Array G1) (roots : Array Fr)
-    (hn : vals.size = 2 ^ k) (hrs : roots.size = 2 ^ k)
+    -- There are `2^k` points.
+    (hn : vals.size = 2 ^ k)
+    -- There are `2^k` roots.
+    (hrs : roots.size = 2 ^ k)
+    -- The roots are `roots[i] = ω^i`.
     (hroots : ∀ i, i < 2 ^ k → roots[i]! = ω ^ i)
+    -- Every point is valid.
     (hvalid : ∀ i < 2 ^ k, G1.Valid vals[i]!)
+    -- Every point is `r`-torsion: `r` times it is zero.
     (htor : ∀ i < 2 ^ k, Fr.modulus • G1.toPoint vals[i]! = 0)
+    -- An output position `j` below `2^k`.
     (j : Nat) (hj : j < 2 ^ k) :
+    -- As a curve point, entry `j` is `sum_{i < 2^k} (ω^(i * j)).val * vals[i]`.
     G1.toPoint (fftG1 vals roots)[j]! =
       ∑ i ∈ Finset.range (2 ^ k), (ω ^ (i * j)).val • G1.toPoint vals[i]! := by
   induction k generalizing ω vals roots j with

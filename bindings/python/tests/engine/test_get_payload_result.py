@@ -1,7 +1,7 @@
 """The decoder of engine_getPayload results, against the OpenRPC examples of `tests/engine`."""
 
 # Rules: ethereum/execution-apis, src/engine/{paris,shanghai,cancun,prague,osaka,amsterdam}.md.
-# Commit: ea956d3f4e433b6896d5d7b23fd0e6f96aef424c.
+# Commit: 074c220c6a19b89f5c75642c23a44e036c35a60c.
 
 import copy
 from typing import Any

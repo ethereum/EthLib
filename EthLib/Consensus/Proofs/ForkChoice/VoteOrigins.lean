@@ -60,18 +60,21 @@ def VotesHaveOrigins (config : Config) (store : Store preset) (fork : Fork) : Pr
 
 Blocks and checkpoint states are only ever added. -/
 
-/-- The facts behind a vote hold in a later store that keeps every block and checkpoint state.
-
-The clock of the later store must not be behind. -/
+/-- The facts behind a vote hold in a later store that keeps every block and checkpoint state. -/
 theorem VoteOrigin.mono {validator : ValidatorIndex} {attestation : Attestation preset fork}
+    -- The facts behind the vote of the validator from the attestation hold in the store.
     (origin : store.VoteOrigin config validator attestation)
+    -- Every block of the store is in the later store, under the same root.
     (blocks : ∀ {root : Root} {block : ForkedBeaconBlock preset},
       store.blocks[root]? = some block → after.blocks[root]? = some block)
+    -- Every checkpoint state of the store is in the later store, under the same checkpoint.
     (states : ∀ {checkpoint : Checkpoint} {state : ForkedBeaconState preset},
       store.checkpointStates[checkpoint]? = some state →
         after.checkpointStates[checkpoint]? = some state)
+    -- When the store has a current slot, the later store has one at least as late.
     (clock : ∀ {current : Slot}, store.getCurrentSlot config = .ok current →
       ∃ later, after.getCurrentSlot config = .ok later ∧ current ≤ later) :
+    -- The same facts hold in the later store.
     after.VoteOrigin config validator attestation := by
   obtain ⟨⟨block, found, le⟩, epoch, root, ⟨targetState, indexed, state, committees, indexedOk,
     voter⟩, ⟨current, slotOk, lt⟩⟩ := origin
@@ -80,18 +83,22 @@ theorem VoteOrigin.mono {validator : ValidatorIndex} {attestation : Attestation 
     ⟨targetState, indexed, states state, committees, indexedOk, voter⟩,
     ⟨later, laterOk, UInt64.lt_of_lt_of_le lt laterLe⟩⟩
 
-/-- The voter of a vote sits in a committee of the slot of its attestation, in its target state.
-
-Its index is below the count of committees per slot of the epoch of the slot. -/
+/-- The voter of a vote sits in a committee of the slot of its attestation, in its target state. -/
 theorem VoteOrigin.exists_mem_committee {validator : ValidatorIndex}
     {attestation : Attestation preset fork}
+    -- The facts behind the vote of the validator from the attestation hold in the store.
     (origin : store.VoteOrigin config validator attestation) :
+    -- There are a target state, a committee index and a committee.
     ∃ targetState index committee,
+      -- The store keeps that state for the target of the attestation.
       store.checkpointStates[attestation.data.target]? = some targetState ∧
+      -- The index is less than the count of committees per slot of the epoch of the slot.
       index < getCommitteeCountPerSlot config targetState.state
         (computeEpochAtSlot preset attestation.data.slot) fork ∧
+      -- In that state the committee of the slot at that index is `committee`.
       getBeaconCommittee config targetState.state attestation.data.slot index fork =
         .ok committee ∧
+      -- The validator is a member of that committee.
       validator ∈ committee := by
   obtain ⟨targetState, attesters, state, checked, attestersOk, voter⟩ := origin.committees
   obtain ⟨index, committee, named, committeeOk, member⟩ :=
@@ -191,20 +198,31 @@ Before PQ these include the successful check of the indexed signature. -/
 theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
     {attestation : Attestation preset fork} {source : AttestationSource fork}
     {validator : ValidatorIndex} {latest : ForkedLatestMessage}
+    -- The handler accepts the attestation and gives the store `after`.
     (attested : store.onAttestation config checks attestation source = .ok after)
+    -- The validator has the latest vote `latest` in `after`.
     (found : after.latestMessages[validator]? = some latest) :
+    -- First case: the store already held that vote for the validator.
     store.latestMessages[validator]? = some latest ∨
+      -- Second case: the vote is the vote of the attestation.
       (latest = ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
+        -- The facts behind that vote hold in `after`.
         after.VoteOrigin config validator attestation ∧
+        -- There are a store `stored`, a target state and an indexed attestation.
         ∃ stored targetState attesters,
+          -- Storing the state of the target gives `stored`.
           store.storeTargetCheckpointState config checks attestation.data.target = .ok stored ∧
+          -- The state of the target in `stored` is the target state.
           stored.checkpointState attestation.data.target = .ok targetState ∧
           getAttestingIndices config targetState.state attestation = .ok attesters ∧
           attesters ≠ [] ∧
           (∀ before : fork < .pq, ∃ indexed,
+            -- In that state the attestation has that indexed form.
             getIndexedAttestation config targetState.state attestation (.absent before) =
               .ok indexed ∧
+            -- In that state the indexed attestation is valid, under the given signature checks.
             isValidIndexedAttestation config checks targetState.state indexed = .ok true ∧
+            -- The validator is one of its attesting indices.
             indexed.attestingIndices.data.toList = attesters) ∧
           validator ∈ attesters) := by
   have frame := onAttestation_frame attested
@@ -230,16 +248,19 @@ theorem onAttestation_latestMessages_read_cases {checks : SignatureChecks}
   · rw [clock]
     exact past
 
-/-- After an attestation, a latest vote is one from before or the vote of the attestation.
-
-The vote of the attestation then has the facts behind it, in the store after it. -/
+/-- After an attestation, a latest vote is one from before or the vote of the attestation. -/
 theorem onAttestation_latestMessages_cases {checks : SignatureChecks}
     {attestation : Attestation preset fork} {source : AttestationSource fork}
     {validator : ValidatorIndex} {latest : ForkedLatestMessage}
+    -- The handler accepts the attestation and gives the store `after`.
     (attested : store.onAttestation config checks attestation source = .ok after)
+    -- The validator has the latest vote `latest` in `after`.
     (found : after.latestMessages[validator]? = some latest) :
+    -- First case: the store already held that vote for the validator.
     store.latestMessages[validator]? = some latest ∨
+      -- Second case: the vote is the vote of the attestation.
       (latest = ⟨fork, LatestMessage.ofAttestation attestation⟩ ∧
+        -- The vote of the attestation then has the facts behind it, in `after`.
         after.VoteOrigin config validator attestation) := by
   rcases onAttestation_latestMessages_read_cases attested found with old | ⟨same, origin, _⟩
   · exact .inl old

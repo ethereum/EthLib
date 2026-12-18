@@ -237,8 +237,12 @@ def queueExcessActiveBalance (state : BeaconState preset fork) (electra : .pectr
     --
     -- From PQ the key is the request form of the leanXMSS key, and the signature field is zero.
     let validator ← getValidator state index
-    let deposit : PendingDeposit := ⟨validator.pubkey, validator.withdrawalCredentials,
-      balance - preset.MIN_ACTIVATION_BALANCE, internalDepositSignature fork, GENESIS_SLOT⟩
+    let deposit : PendingDeposit :=
+      { pubkey := validator.pubkey
+        withdrawalCredentials := validator.withdrawalCredentials
+        amount := balance - preset.MIN_ACTIVATION_BALANCE
+        signature := internalDepositSignature fork
+        slot := GENESIS_SLOT }
     let pending ← appendWithinLimit (state.pendingDeposits electra) deposit
     -- The balance becomes `MIN_ACTIVATION_BALANCE`.
     let state ← state.setBalance index preset.MIN_ACTIVATION_BALANCE

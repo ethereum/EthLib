@@ -35,16 +35,17 @@ structure SimState (Dg E C : Type) where
   chains : List (SpongeState Dg E C × List (Dg × E))
 
 /-- The first state of the simulator: no pair yet, and the state `iv` with the empty path. -/
-def SimState.init (iv : SpongeState Dg E C) : SimState Dg E C := ⟨[], [(iv, [])]⟩
+def SimState.init (iv : SpongeState Dg E C) : SimState Dg E C :=
+  { edges := [], chains := [(iv, [])] }
 
 /-- The state after a new pair `(x, y)`. -/
 abbrev SimState.record (σ : SimState Dg E C) (x y : SpongeState Dg E C) : SimState Dg E C :=
-  ⟨(x, y) :: σ.edges, σ.chains⟩
+  { edges := (x, y) :: σ.edges, chains := σ.chains }
 
 /-- The state after a new pair `(x, y)` whose answer is rooted with the path `β`. -/
 abbrev SimState.recordRooted (σ : SimState Dg E C) (x y : SpongeState Dg E C)
     (β : List (Dg × E)) : SimState Dg E C :=
-  ⟨(x, y) :: σ.edges, (y, β) :: σ.chains⟩
+  { edges := (x, y) :: σ.edges, chains := (y, β) :: σ.chains }
 
 /-- The first rooted state whose capacity is that of `x`, with its path. -/
 def chainOf [DecidableEq C] (chains : List (SpongeState Dg E C × List (Dg × E)))
@@ -121,13 +122,24 @@ theorem isQueryBoundP_rootedAnswer (P : Padding Msg (Dg × E)) (β : List (Dg ×
 
 omit [SampleableType Dg] in
 /-- A rooted answer at a path that pads a message, under the random oracles. -/
-theorem rootedAnswerWith_run_some {ι : Type} [DecidableEq ι] {hs : OracleSpec ι}
+theorem rootedAnswerWith_run_some
+    -- The random oracles `hs` beside coins, indexed by `ι`.
+    {ι : Type} [DecidableEq ι] {hs : OracleSpec ι}
+    -- Each range of `hs` can be sampled uniformly, and `P` is the padding.
     [∀ t, SampleableType (hs.Range t)] (P : Padding Msg (Dg × E))
+    -- The digest of each message.
     (hash : Msg → OracleComp (unifSpec + hs) Dg)
+    -- The answer at a path that pads no message, the path `β`, and the message `m`.
     (other : OracleComp (unifSpec + hs) (SpongeState Dg E C)) {β : List (Dg × E)} {m : Msg}
-    (hm : P.unpad β = some m) (c : hs.QueryCache) :
+    -- The path `β` pads the message `m`.
+    (hm : P.unpad β = some m)
+    -- The cache of the random oracles.
+    (c : hs.QueryCache) :
+    -- The rooted answer at `β`, run on the cache `c`, is this.
     (simulateQ hs.romImpl (rootedAnswerWith P hash other β)).run c =
+      -- It first runs the digest of `m` on `c`.
       ((simulateQ hs.romImpl (hash m)).run c >>= fun w =>
+        -- It draws the rest of the state uniformly, and keeps the cache that the digest left.
         ($ᵗ (E × C)) >>= fun ec => pure (((w.1, ec.1), ec.2), w.2)) := by
   simp [rootedAnswerWith, hm, simulateQ_romImpl_liftM_run]
 
@@ -164,16 +176,19 @@ def SimState.recordFwd (σ : SimState Dg E C) (x y : SpongeState Dg E C) : SimSt
   SimState.graph.step σ (.inl x, y)
 
 omit [SampleableType Dg] [SampleableType E] [SampleableType C] in
-/-- The state after a forward query: unchanged if a pair starts at `x`, else the pair recorded.
-
-The answer is rooted when the search finds a rooted state at the capacity of `x`. -/
+/-- The state after a forward query, case by case. -/
 theorem SimState.recordFwd_eq (σ : SimState Dg E C) (x y : SpongeState Dg E C) :
+    -- The state after the answer `y` to a forward query at `x` is this.
     σ.recordFwd x y =
       match σ.edges.lookup x with
+      -- If a pair starts at `x`, the state is unchanged.
       | some _ => σ
+      -- Otherwise the pair `(x, y)` is recorded.
       | none =>
         match chainOf σ.chains x with
+        -- It is rooted when the search finds a rooted state at the capacity of `x`.
         | some (s, β) => σ.recordRooted x y (β ++ [blockTo s x])
+        -- Else it is recorded without a root.
         | none => σ.record x y := by
   simp only [SimState.recordFwd, SpongeGraph.step, SimState.graph, chainOf]
   by_cases h : (σ.edges.lookup x).isSome

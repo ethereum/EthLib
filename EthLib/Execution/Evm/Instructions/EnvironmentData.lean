@@ -164,7 +164,7 @@ def environmentStep (fork : Fork) : Op → Option (Evm fork Meter → Except Evm
       --
       -- It reaches `2^256` at an excess blob gas of about 177.4457 times the update fraction.
       --
-      -- With the mainnet schedule of Dencun, that is an excess of 592398316.
+      -- With the mainnet blob schedule of Dencun, that is an excess of 592398316.
       some (readNumber OPCODE_BLOBBASEFEE fun evm => evm.message.blockEnv.blobBaseFee h)
     else none
   | .slotnum =>

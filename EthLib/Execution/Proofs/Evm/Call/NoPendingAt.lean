@@ -124,7 +124,7 @@ theorem NoPendingAt.of_approveStep (hyp : CodeHyp code) {evm after : Evm fork Me
 
 /-- A rollback to a snapshot of the same block gives back the property of the snapshot. -/
 theorem NoPendingAt.restoreTxState {tx snapshot : TransactionState}
-    (hparent : tx.parent = snapshot.parent) (s : NoPendingAt address code snapshot) :
+    (hparent : tx.blockState = snapshot.blockState) (s : NoPendingAt address code snapshot) :
     NoPendingAt address code (tx.restoreTxState snapshot) :=
   s.of_keepsAt (keepsAt_restoreTxState hparent) (pendingCode_restoreTxState tx snapshot)
 
@@ -136,7 +136,7 @@ variable (address code) in
 It keeps the property only when no frame of its run outputs a code that collides with `code`. -/
 private def CallNoPending (message : Message fork) (state : TransactionState)
     (substate : Substate) (meter : Meter) (ended : Evm fork Meter) : Prop :=
-  ended.message = message ∧ ended.state.parent = state.parent ∧
+  ended.message = message ∧ ended.state.blockState = state.blockState ∧
     (∃ log, RunBurns fork Meter (.call message state substate meter) ended log) ∧
     (NoCollision code (.call message state substate meter) → NoPendingAt address code state →
       NoPendingAt address code ended.state)
@@ -149,7 +149,7 @@ It keeps the property only when it goes elsewhere and runs the code of no accoun
 No frame of its run may output a code that collides with `code`. -/
 private def CreateNoPending (message : Message fork) (state : TransactionState)
     (substate : Substate) (meter : Meter) (ended : Evm fork Meter) : Prop :=
-  ended.state.parent = state.parent ∧
+  ended.state.blockState = state.blockState ∧
     (∃ log, RunBurns fork Meter (.create message state substate meter) ended log) ∧
     (NoCollision code (.create message state substate meter) → message.codeAddress = none →
       message.currentTarget ≠ address → NoPendingAt address code state →
@@ -238,15 +238,31 @@ omit [LawfulGasMeter Meter] in
 The init code runs the code of no account, and no frame of its run outputs a code that collides.
 
 So the code that it deposits is `code`, or has another hash. -/
-private theorem noPendingAt_depositCode (hyp : CodeHyp code) {message : Message fork}
+private theorem noPendingAt_depositCode
+    -- The hash of `code` is not that of the empty code, and `code` names no delegate.
+    (hyp : CodeHyp code) {message : Message fork}
     {state prepared : TransactionState} {substate : Substate} {meter : Meter}
     {evm after : Evm fork Meter} {log : BurnLog}
+    -- The init code runs from the prepared state and ends in the frame `evm`.
     (run : RunBurns fork Meter (.call message prepared substate meter) evm log)
-    (hmessage : evm.message = message) (hparent : evm.state.parent = state.parent)
+    -- The frame keeps the message of the creation.
+    (hmessage : evm.message = message)
+    -- The frame keeps the block state of the state before the creation.
+    (hparent : evm.state.blockState = state.blockState)
+    -- No frame of the run outputs a code that collides with `code`.
     (apart : NoCollision code (.call message prepared substate meter))
-    (hcode : message.codeAddress = none) (hne : message.currentTarget ≠ address)
-    (s : NoPendingAt address code state) (hs : NoPendingAt address code evm.state)
-    (hd : depositCode fork state evm = .ok after) : NoPendingAt address code after.state := by
+    -- The init code runs the code of no account.
+    (hcode : message.codeAddress = none)
+    -- The creation goes to an address other than `address`.
+    (hne : message.currentTarget ≠ address)
+    -- Before the creation, the account at `address` holds `code`, with no pending hash.
+    (s : NoPendingAt address code state)
+    -- So it does in the state of the frame.
+    (hs : NoPendingAt address code evm.state)
+    -- The deposit of the code of the frame gives `after`.
+    (hd : depositCode fork state evm = .ok after) :
+    -- After the deposit, the account at `address` still holds `code`, with no pending hash.
+    NoPendingAt address code after.state := by
   -- A deposit after an error rolls the state back.
   by_cases herr : evm.error = none
   · rcases (depositCode_cases hd).2.2 with e | e | e | ⟨codeHash, -, e⟩
@@ -298,13 +314,13 @@ private theorem noPendingAt_induction (hyp : CodeHyp code)
         CreateNoPending address code message state substate meter ended.val) := by
   -- A frame keeps its message and the block, has a certificate, and keeps the property.
   let F : Evm fork Meter → Evm fork Meter → Prop := fun evm after =>
-    after.message = evm.message ∧ after.state.parent = evm.state.parent ∧
+    after.message = evm.message ∧ after.state.blockState = evm.state.blockState ∧
       (∃ log, RunBurns fork Meter (.body evm) after log) ∧
       ((precompileAddress fork evm.message = none → NoCollision code (.frame evm)) →
         NoPendingAt address code evm.state → NoPendingAt address code after.state)
   have kept : ∀ {a b : Evm fork Meter}, StaticStep a b →
       (∃ log, RunBurns fork Meter (.body a) b log) → F a b := fun h burns =>
-    ⟨h.message, h.parent, burns, fun _ s => s.of_keepsAt (keepsAt_staticStep h)
+    ⟨h.message, h.blockState, burns, fun _ s => s.of_keepsAt (keepsAt_staticStep h)
       ((congrArg TransactionState.pendingCode h.tracker.rest).trans rfl)⟩
   refine processMessage_frame_byKind (F := F) (Mcall := CallNoPending address code)
     (Mcreate := CreateNoPending address code)
@@ -319,7 +335,7 @@ private theorem noPendingAt_induction (hyp : CodeHyp code)
       ⟨_, .verifierHalt evm selected enabled⟩)
     (fun {message state entry substate entrySubstate meter ended} hentry hrun => ?_)
     (fun {message state prepared substate meter evm after} hp hm hd => ?_) n
-  · have parents : KeepsParent runChild := by
+  · have parents : KeepsBlockState runChild := by
       intro caller message lt ended hran
       have hc := runs caller message lt ended hran
       unfold ChildRelByKind ChildRel at hc
@@ -329,13 +345,13 @@ private theorem noPendingAt_induction (hyp : CodeHyp code)
     obtain ⟨log, run⟩ := runBurns_runFrame
       (fun caller message lt ended hran =>
         runBurns_of_childNoPending (runs caller message lt ended hran)) h
-    exact ⟨message_runFrame h, parent_runFrame parents h, ⟨log, .bodyFrame hpre hplain run⟩,
+    exact ⟨message_runFrame h, blockState_runFrame parents h, ⟨log, .bodyFrame hpre hplain run⟩,
       fun apart s => noPendingAt_runFrame hyp indicators runs s (apart hpre) h⟩
   · -- A call ends in its frame, or in the state it is sent from after a failure.
     obtain ⟨hmessage, hp, ⟨log, run⟩, hs⟩ := hrun
-    have hparent : ended.state.parent = state.parent := hp.trans (parent_entered hentry)
+    have hparent : ended.state.blockState = state.blockState := hp.trans (blockState_entered hentry)
     refine ⟨(message_rollbackOnError state ended).trans hmessage,
-      (parent_rollbackOnError state ended).trans hparent, ⟨_, .call hentry run hparent⟩,
+      (blockState_rollbackOnError state ended).trans hparent, ⟨_, .call hentry run hparent⟩,
       fun apart s => ?_⟩
     unfold rollbackOnError
     split
@@ -344,8 +360,9 @@ private theorem noPendingAt_induction (hyp : CodeHyp code)
         (s.of_keepsAt (keepsAt_entered hyp hentry) (pendingCode_entered hentry))
   · -- A creation at another address prepares it, runs its init code, then deposits the code.
     obtain ⟨hmessage, hp', ⟨log, run⟩, hs⟩ := hm
-    have hparent : evm.state.parent = state.parent := hp'.trans (parent_prepareCreation hp)
-    refine ⟨(parent_depositCode hd).trans hparent, ?_, fun apart hcode hne s => ?_⟩
+    have hparent : evm.state.blockState = state.blockState :=
+      hp'.trans (blockState_prepareCreation hp)
+    refine ⟨(blockState_depositCode hd).trans hparent, ?_, fun apart hcode hne s => ?_⟩
     · rcases (depositCode_cases hd).2.2 with rolled | kept | coded | ⟨codeHash, -, adopted⟩
       · exact ⟨_, .createRollback hp run hd rolled hparent⟩
       · exact ⟨_, .createKeep hp run hd (.inl kept)⟩

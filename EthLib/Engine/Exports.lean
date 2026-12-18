@@ -15,6 +15,7 @@ public import EthLib.Engine.Exports.Node
 public import EthLib.Engine.Exports.Params
 public import EthLib.Engine.Exports.PayloadBodies
 public import EthLib.Engine.Exports.PreparePayload
+public import EthLib.Engine.Exports.Testing
 public import EthLib.Engine.Exports.TransitionConfiguration
 
 /-!

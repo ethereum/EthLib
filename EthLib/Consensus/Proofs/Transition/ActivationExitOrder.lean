@@ -279,13 +279,21 @@ private theorem foldlM {α ε : Type} {step : BeaconState preset fork → α →
   foldlM_ok_rel (Kept full delayed config) refl trans keeps ok
 
 private theorem setValidatorAt {i : Nat} {old v : Validator}
+    -- The validator `old` is at `i` in `state`.
     (found : getValidatorAt state i = .ok old)
+    -- Writing `v` at `i` gives `after`.
     (set : state.setValidatorAt i v = .ok after)
+    -- If `old` activates no later than it exits, so does `v`.
     (keeps : old.activationEpoch ≤ old.exitEpoch → v.activationEpoch ≤ v.exitEpoch)
+    -- If `old` waits the withdrawal delay after an assigned exit, so does `v`.
     (delays : Delayed config old → Delayed config v)
+    -- If `old` has the gap between activation and an assigned exit, so does `v`.
     (gaps : Gap preset old → Gap preset v)
+    -- If `old` with an assigned activation was eligible by the finalized epoch, so is `v`.
     (eligibles : EligibleStep state.finalizedCheckpoint.epoch old v)
+    -- If `old` meets the upper bound on its withdrawable epoch, so does `v`.
     (uppers : Upper config old → Upper config v := by unfold Upper; exact id)
+    -- Given the gap, if `old` has reached its activation epoch where needed, so has `v`.
     (reaches : Gap preset old → Reached (getCurrentEpoch state) old →
       Reached (getCurrentEpoch state) v := by unfold Reached; exact fun _ => id)
     (unassigns : Unassigned config old → Unassigned config v := by unfold Unassigned; exact id)
@@ -295,6 +303,7 @@ private theorem setValidatorAt {i : Nat} {old v : Validator}
       ReachedOrPassed (getCurrentEpoch state) v := by unfold ReachedOrPassed; exact id)
     (keepsGapOrPassed : GapOrPassed preset (getCurrentEpoch state) old →
       GapOrPassed preset (getCurrentEpoch state) v := by unfold GapOrPassed Gap; exact id) :
+    -- The step from `state` to `after` keeps the six properties.
     Kept full delayed config state after := by
   obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
   have oldEq : state.validators.data[i] = old := by simpa [getValidatorAt, inside] using found
@@ -326,13 +335,21 @@ private theorem setValidatorAt {i : Nat} {old v : Validator}
   · exact keepsGapOrPassed (h old mem)
 
 private theorem setValidator {i : ValidatorIndex} {old v : Validator}
+    -- The validator `old` is at `i` in `state`.
     (found : getValidator state i = .ok old)
+    -- Writing `v` at `i` gives `after`.
     (set : state.setValidator i v = .ok after)
+    -- If `old` activates no later than it exits, so does `v`.
     (keeps : old.activationEpoch ≤ old.exitEpoch → v.activationEpoch ≤ v.exitEpoch)
+    -- If `old` waits the withdrawal delay after an assigned exit, so does `v`.
     (delays : Delayed config old → Delayed config v)
+    -- If `old` has the gap between activation and an assigned exit, so does `v`.
     (gaps : Gap preset old → Gap preset v)
+    -- If `old` with an assigned activation was eligible by the finalized epoch, so is `v`.
     (eligibles : EligibleStep state.finalizedCheckpoint.epoch old v)
+    -- If `old` meets the upper bound on its withdrawable epoch, so does `v`.
     (uppers : Upper config old → Upper config v := by unfold Upper; exact id)
+    -- Given the gap, if `old` has reached its activation epoch where needed, so has `v`.
     (reaches : Gap preset old → Reached (getCurrentEpoch state) old →
       Reached (getCurrentEpoch state) v := by unfold Reached; exact fun _ => id)
     (unassigns : Unassigned config old → Unassigned config v := by unfold Unassigned; exact id)
@@ -342,6 +359,7 @@ private theorem setValidator {i : ValidatorIndex} {old v : Validator}
       ReachedOrPassed (getCurrentEpoch state) v := by unfold ReachedOrPassed; exact id)
     (keepsGapOrPassed : GapOrPassed preset (getCurrentEpoch state) old →
       GapOrPassed preset (getCurrentEpoch state) v := by unfold GapOrPassed Gap; exact id) :
+    -- The step from `state` to `after` keeps the six properties.
     Kept full delayed config state after :=
   setValidatorAt (by rwa [← getValidator_eq_getValidatorAt])
     (by rwa [← setValidator_eq_setValidatorAt]) keeps delays gaps eligibles uppers reaches
@@ -353,16 +371,24 @@ It keeps the withdrawal delay and the unassigned withdrawals when it has them.
 
 Under the guard it has no exit and no withdrawable epoch either, and keeps the rest. -/
 private theorem append {v : Validator}
+    -- The registry of `after` is that of `state` with `v` appended.
     (added : after.validators.data = state.validators.data.push v)
+    -- The new validator has no assigned exit.
     (pending : full → v.exitEpoch = FAR_FUTURE_EPOCH)
+    -- The new validator has no assigned activation.
     (unassigned : v.activationEpoch = FAR_FUTURE_EPOCH)
+    -- The finalized checkpoint stays.
     (finalized : after.finalizedCheckpoint = state.finalizedCheckpoint)
+    -- The slot stays.
     (slot : after.slot = state.slot)
     (waits : Delayed config v) (withdraws : Unassigned config v)
+    -- The new validator has no withdrawable epoch.
     (unwithdrawable : full → v.withdrawableEpoch = FAR_FUTURE_EPOCH := by exact fun _ => rfl)
+    -- The new validator is not slashed.
     (unslashed : v.slashed = false := by rfl)
     (settled : v.exitEpoch = FAR_FUTURE_EPOCH ∨ v.exitEpoch ≤ getCurrentEpoch state :=
       by exact .inl rfl) :
+    -- The step from `state` to `after` keeps the six properties.
     Kept full delayed config state after := by
   have epoch : getCurrentEpoch after = getCurrentEpoch state := by
     simp only [getCurrentEpoch, slot]
@@ -564,7 +590,7 @@ private theorem slashValidator {i : ValidatorIndex} {v : Validator}
     (state := run.marked)
     (t := { run.marked with slashings := run.slashings })).trans
     ((decreaseBalance run.loweredOk).trans
-      ((increaseBalance run.raisedOk).trans (increaseBalance run.lastOk)))
+      ((increaseBalance run.raisedOk).trans (increaseBalance run.whistleblowerPaidOk)))
   apply (first.trans second).trans
   rw [run.result_writes]
   exact of_data
@@ -1538,12 +1564,15 @@ theorem _root_.EthLib.Consensus.EpochStage.Edge.activationExitOrPassed {k : Epoc
 
 /-- An epoch stage preserves the withdrawal delay of every assigned exit, at every fork. -/
 theorem _root_.EthLib.Consensus.EpochStage.Edge.exit_withdrawable_delay {k : EpochStage}
+    -- The epoch stage `k` takes `s` to `t`.
     {s t : BeaconState preset fork}
     (edge : EpochStage.Edge config checks k s t)
+    -- At `s`, every validator with an assigned exit can withdraw only after the delay.
     (holds : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
         v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
           v.withdrawableEpoch.toNat) :
+    -- At `t`, every validator with an assigned exit can withdraw only after the delay.
     ∀ (i : Nat) (v : Validator), t.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
         v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤

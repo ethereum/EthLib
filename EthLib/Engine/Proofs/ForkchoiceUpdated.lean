@@ -58,7 +58,8 @@ theorem chainOf_head {h : Hash32} {p : KnownPayload} (hp : tree[h]? = some p) :
   simp [chainOf, hn, ancestors, hp]
 
 /-- A walk on the chain of a block gives the first answer of its test on the ancestors. -/
-theorem findOnChain_eq {β : Type} (test : Hash32 → KnownPayload → Option β) (fuel : Nat)
+theorem findOnChain_eq {β : Type}
+    (test : (block : Hash32) → (payload : KnownPayload) → Option β) (fuel : Nat)
     (hash : Hash32) :
     findOnChain tree test fuel hash =
       (ancestors tree fuel hash).findSome? fun h => (tree[h]?).bind (test h) := by
@@ -270,9 +271,9 @@ theorem chainPassesTerminalCheck_of_lookup {h : Hash32} {p : KnownPayload}
   simp [chainPassesTerminalCheck, latestPow_of_lookup hp hPow]
 
 /-- The update is syncing exactly when the tree does not hold the head. -/
-theorem forkchoiceUpdated_syncing_iff {result : PayloadStatus × Option Hash32}
+theorem forkchoiceUpdated_syncing_iff {result : ForkchoiceUpdate}
     (h : forkchoiceUpdated transition tree finalized state = .ok result) :
-    result.1.status = .syncing ↔ tree[state.headBlockHash]? = none := by
+    result.payloadStatus.status = .syncing ↔ tree[state.headBlockHash]? = none := by
   unfold forkchoiceUpdated at h
   cases hp : tree[state.headBlockHash]? with
   | none =>
@@ -294,54 +295,74 @@ theorem forkchoiceUpdated_of_not_terminal {p : KnownPayload}
     (hp : tree[state.headBlockHash]? = some p)
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = false) :
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.invalid, some ZERO_HASH⟩, none) := by
+      .ok
+        { payloadStatus := { status := .invalid, latestValidHash := some ZERO_HASH }
+          head := none } := by
   simp [forkchoiceUpdated, hp, hTerminal, pure, Except.pure]
 
 /-- A head of proof of work that is not terminal is invalid, with the zero hash.
 
 The head does not change. -/
 theorem forkchoiceUpdated_of_pow_not_terminal {p : KnownPayload}
+    -- The total difficulty of the head and that of its parent.
     {totalDifficulty parentTotalDifficulty : Nat}
+    -- The tree holds the head as `p`.
     (hp : tree[state.headBlockHash]? = some p)
+    -- The head is a block of proof of work, with these total difficulties.
     (hPow : p.powTotalDifficulty = some (totalDifficulty, parentTotalDifficulty))
+    -- These total difficulties do not make the head a terminal block of proof of work.
     (hTerminal : isTerminalPowBlock transition totalDifficulty parentTotalDifficulty = false) :
+    -- The update is invalid with a zero latest valid hash, and the head does not change.
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.invalid, some ZERO_HASH⟩, none) := by
+      .ok
+        { payloadStatus := { status := .invalid, latestValidHash := some ZERO_HASH }
+          head := none } := by
   exact forkchoiceUpdated_of_not_terminal hp
     (by rw [chainPassesTerminalCheck_of_lookup hp hPow, hTerminal])
 
-/-- A held payload whose parent is a held block of proof of work that is not terminal is invalid.
-
-Its latest valid hash is zero, and the head does not change. -/
+/-- A held payload whose held parent is a proof of work block that is not terminal is invalid. -/
 theorem forkchoiceUpdated_of_parent_not_terminal {p q : KnownPayload}
+    -- The total difficulty of the parent and that of its own parent.
     {totalDifficulty parentTotalDifficulty : Nat}
-    (hp : tree[state.headBlockHash]? = some p) (hPayload : p.powTotalDifficulty = none)
+    -- The tree holds the head as `p`.
+    (hp : tree[state.headBlockHash]? = some p)
+    -- The head is a payload, not a block of proof of work.
+    (hPayload : p.powTotalDifficulty = none)
+    -- The tree holds the parent of the head as `q`.
     (hq : tree[p.parentHash]? = some q)
+    -- The parent is a block of proof of work, with its total difficulty and its parent's.
     (hPow : q.powTotalDifficulty = some (totalDifficulty, parentTotalDifficulty))
+    -- These total difficulties do not make the parent a terminal block of proof of work.
     (hTerminal : isTerminalPowBlock transition totalDifficulty parentTotalDifficulty = false) :
+    -- The update is invalid with a zero latest valid hash, and the head does not change.
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.invalid, some ZERO_HASH⟩, none) :=
+      .ok
+        { payloadStatus := { status := .invalid, latestValidHash := some ZERO_HASH }
+          head := none } :=
   forkchoiceUpdated_of_not_terminal hp
     (by simp [chainPassesTerminalCheck, latestPow_of_parent hp hPayload hq hPow, hTerminal])
 
-/-- A valid update of a head not below the known finalized block selects that head.
-
-The head is valid and known, and its chain passes the terminal block check.
-
-Its safe and finalized blocks are on its chain.
-
-A safe or finalized block of zero bytes stands for no block.
-
-They are not zero once the transition block is finalized. -/
-theorem forkchoiceUpdated_valid {result : PayloadStatus × Option Hash32}
+/-- A valid update of a head not below the known finalized block selects that head. -/
+theorem forkchoiceUpdated_valid {result : ForkchoiceUpdate}
+    -- The update succeeds with `result`.
     (h : forkchoiceUpdated transition tree finalized state = .ok result)
-    (hValid : result.1.status = .valid)
+    -- The status of `result` is valid.
+    (hValid : result.payloadStatus.status = .valid)
+    -- The head is not below the known finalized block.
     (hAbove : belowFinalized tree finalized state.headBlockHash = false) :
+    -- The tree holds the head, and the head is valid.
     (∃ p, tree[state.headBlockHash]? = some p ∧ p.valid = true) ∧
+      -- The chain of the head passes the terminal block check.
       chainPassesTerminalCheck transition tree state.headBlockHash = true ∧
+      -- Once the transition block is finalized, neither the safe nor the finalized hash is zero.
       zeroAfterTransition tree finalized state = false ∧
-      result = (⟨.valid, some state.headBlockHash⟩, some state.headBlockHash) ∧
+      -- The result is valid, with the head as its latest valid hash and as the new head.
+      result =
+        { payloadStatus := { status := .valid, latestValidHash := some state.headBlockHash }
+          head := some state.headBlockHash } ∧
+      -- The safe block is zero, which stands for no block, or on the chain of the head.
       zeroOrOnChainOf tree state.headBlockHash state.safeBlockHash = true ∧
+      -- The finalized block is zero, which stands for no block, or on the chain of the head.
       zeroOrOnChainOf tree state.headBlockHash state.finalizedBlockHash = true := by
   unfold forkchoiceUpdated at h
   cases hp : tree[state.headBlockHash]? with
@@ -376,11 +397,19 @@ Its chain must pass the terminal block check.
 
 Neither the safe nor the finalized block of the request is checked. -/
 theorem forkchoiceUpdated_of_belowFinalized {p : KnownPayload}
-    (hp : tree[state.headBlockHash]? = some p) (hValid : p.valid = true)
+    -- The tree holds the head as `p`.
+    (hp : tree[state.headBlockHash]? = some p)
+    -- The head is valid.
+    (hValid : p.valid = true)
+    -- The chain of the head passes the terminal block check.
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = true)
+    -- The head is below the known finalized block.
     (hBelow : belowFinalized tree finalized state.headBlockHash = true) :
+    -- The update is valid, with the head as its latest valid hash, and the head does not change.
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.valid, some state.headBlockHash⟩, none) := by
+      .ok
+        { payloadStatus := { status := .valid, latestValidHash := some state.headBlockHash }
+          head := none } := by
   simp [forkchoiceUpdated, hp, hValid, hTerminal, hBelow, pure, Except.pure]
 
 /-- An update is valid with no new head exactly for a valid head below the known finalized block.
@@ -388,13 +417,20 @@ theorem forkchoiceUpdated_of_belowFinalized {p : KnownPayload}
 The chain of that head passes the terminal block check.
 
 This is the answer of step 2, with the head as the latest valid block. -/
-theorem forkchoiceUpdated_valid_none_iff {result : PayloadStatus × Option Hash32} :
+theorem forkchoiceUpdated_valid_none_iff {result : ForkchoiceUpdate} :
+    -- The update succeeds with `result`, which is valid and applies no head, exactly when:
     (forkchoiceUpdated transition tree finalized state = .ok result ∧
-        result.1.status = .valid ∧ result.2 = none) ↔
+        result.payloadStatus.status = .valid ∧ result.head = none) ↔
+      -- The tree holds the head, and the head is valid.
       (∃ p, tree[state.headBlockHash]? = some p ∧ p.valid = true) ∧
+        -- The chain of the head passes the terminal block check.
         chainPassesTerminalCheck transition tree state.headBlockHash = true ∧
+        -- The head is below the known finalized block.
         belowFinalized tree finalized state.headBlockHash = true ∧
-        result = (⟨.valid, some state.headBlockHash⟩, none) := by
+        -- The result is valid, with the head as its latest valid hash, and applies no head.
+        result =
+          { payloadStatus := { status := .valid, latestValidHash := some state.headBlockHash }
+            head := none } := by
   unfold forkchoiceUpdated
   cases hp : tree[state.headBlockHash]? with
   | none =>
@@ -432,47 +468,66 @@ theorem forkchoiceUpdated_valid_none_iff {result : PayloadStatus × Option Hash3
 
 Its chain must pass the terminal block check. -/
 theorem forkchoiceUpdated_of_invalid {p : KnownPayload}
-    (hp : tree[state.headBlockHash]? = some p) (hInvalid : p.valid = false)
+    -- The tree holds the head as `p`.
+    (hp : tree[state.headBlockHash]? = some p)
+    -- The head is invalid.
+    (hInvalid : p.valid = false)
+    -- The chain of the head passes the terminal block check.
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = true) :
+    -- The update is invalid, with the latest valid hash of the chain, and the head does not change.
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.invalid, latestValidHash tree state.headBlockHash⟩, none) := by
+      .ok
+        { payloadStatus :=
+            { status := .invalid
+              latestValidHash := latestValidHash tree state.headBlockHash }
+          head := none } := by
   simp [forkchoiceUpdated, hp, hInvalid, hTerminal, pure, Except.pure]
 
 /-- An update of a head that the tree does not hold is syncing, and the head does not change. -/
 theorem forkchoiceUpdated_of_unknown (hNone : tree[state.headBlockHash]? = none) :
-    forkchoiceUpdated transition tree finalized state = .ok (⟨.syncing, none⟩, none) := by
+    forkchoiceUpdated transition tree finalized state =
+        .ok { payloadStatus := { status := .syncing, latestValidHash := none }, head := none } := by
   simp [forkchoiceUpdated, hNone, pure, Except.pure]
 
-/-- A valid head with its safe and finalized blocks zero or on its chain becomes the head.
-
-The chain of the head must pass the terminal block check.
-
-The head must not be below the known finalized block.
-
-Zero hashes are allowed only until the transition block is finalized. -/
+/-- A valid head with its safe and finalized blocks zero or on its chain becomes the head. -/
 theorem forkchoiceUpdated_of_zeroOrOnChainOf {p : KnownPayload}
-    (hp : tree[state.headBlockHash]? = some p) (hValid : p.valid = true)
+    -- The tree holds the head as `p`.
+    (hp : tree[state.headBlockHash]? = some p)
+    -- The head is valid.
+    (hValid : p.valid = true)
+    -- The chain of the head passes the terminal block check.
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = true)
+    -- The head is not below the known finalized block.
     (hAbove : belowFinalized tree finalized state.headBlockHash = false)
+    -- Once the transition block is finalized, neither the safe nor the finalized hash is zero.
     (hZero : zeroAfterTransition tree finalized state = false)
+    -- The safe block is zero or on the chain of the head.
     (hSafe : zeroOrOnChainOf tree state.headBlockHash state.safeBlockHash = true)
+    -- The finalized block is zero or on the chain of the head.
     (hFinalized : zeroOrOnChainOf tree state.headBlockHash state.finalizedBlockHash = true) :
+    -- The update is valid, with the head as its latest valid hash and as the new head.
     forkchoiceUpdated transition tree finalized state =
-      .ok (⟨.valid, some state.headBlockHash⟩, some state.headBlockHash) := by
+      .ok
+        { payloadStatus := { status := .valid, latestValidHash := some state.headBlockHash }
+          head := some state.headBlockHash } := by
   simp [forkchoiceUpdated, hp, hValid, hTerminal, hAbove, hZero, hSafe, hFinalized, pure,
     Except.pure]
 
-/-- After the transition, a zero safe or finalized hash is an invalid forkchoice state.
-
-The head is valid, and its chain passes the terminal block check.
-
-The head is not below the known finalized block. -/
+/-- After the transition, a zero safe or finalized hash is an invalid forkchoice state. -/
 theorem forkchoiceUpdated_zero_after_transition {p : KnownPayload}
-    (hp : tree[state.headBlockHash]? = some p) (hValid : p.valid = true)
+    -- The tree holds the head as `p`.
+    (hp : tree[state.headBlockHash]? = some p)
+    -- The head is valid.
+    (hValid : p.valid = true)
+    -- The chain of the head passes the terminal block check.
     (hTerminal : chainPassesTerminalCheck transition tree state.headBlockHash = true)
+    -- The head is not below the known finalized block.
     (hAbove : belowFinalized tree finalized state.headBlockHash = false)
+    -- The transition block is finalized.
     (hTransition : transitionFinalized tree finalized = true)
+    -- The safe or the finalized hash is zero.
     (hZero : state.safeBlockHash = ZERO_HASH ∨ state.finalizedBlockHash = ZERO_HASH) :
+    -- The update fails with the error of an invalid forkchoice state, with those two hashes.
     forkchoiceUpdated transition tree finalized state =
       .error (.invalidForkchoiceState state.safeBlockHash state.finalizedBlockHash) := by
   have hz : zeroAfterTransition tree finalized state = true := by
@@ -480,22 +535,21 @@ theorem forkchoiceUpdated_zero_after_transition {p : KnownPayload}
   simp [forkchoiceUpdated, hp, hValid, hTerminal, hAbove, hz, throw, throwThe,
     MonadExceptOf.throw]
 
-/-- An update fails in one case only.
-
-The head is valid, and its chain passes the terminal block check.
-
-The head is not below the known finalized block.
-
-Then its safe or its finalized block is zero after the transition, or neither zero nor on its chain.
-
-The error is then that of an invalid forkchoice state. -/
+/-- An update fails in one case only. -/
 theorem forkchoiceUpdated_eq_error_iff {e : EngineError} :
+    -- The update fails with the error `e` exactly when the parts below hold.
     forkchoiceUpdated transition tree finalized state = .error e ↔
+      -- The error is that of an invalid forkchoice state, with the safe and finalized hashes.
       e = .invalidForkchoiceState state.safeBlockHash state.finalizedBlockHash ∧
+        -- The tree holds the head, and the head is valid.
         ∃ p, tree[state.headBlockHash]? = some p ∧ p.valid = true ∧
+          -- The chain of the head passes the terminal block check.
           chainPassesTerminalCheck transition tree state.headBlockHash = true ∧
+          -- The head is not below the known finalized block.
           belowFinalized tree finalized state.headBlockHash = false ∧
+          -- The transition block is finalized, and the safe or the finalized hash is zero.
           (zeroAfterTransition tree finalized state = true ∨
+            -- Or the safe or the finalized block is neither zero nor on the chain of the head.
             ¬(zeroOrOnChainOf tree state.headBlockHash state.safeBlockHash = true ∧
               zeroOrOnChainOf tree state.headBlockHash state.finalizedBlockHash = true)) := by
   unfold forkchoiceUpdated
@@ -522,17 +576,25 @@ theorem forkchoiceUpdated_eq_error_iff {e : EngineError} :
 
 /-! ## The parameters -/
 
-/-- The forkchoice state decodes exactly when its object holds exactly its three fields.
-
-Each of them must decode as a hash of 32 bytes, which becomes that field of the state. -/
+/-- The forkchoice state decodes exactly when its object holds exactly its three fields. -/
 theorem forkchoiceStateOfJson_eq_ok_iff {j : Lean.Json} {s : ForkchoiceState} :
+    -- The value decodes as the state `s` exactly when the parts below hold.
     forkchoiceStateOfJson j = .ok s ↔
+      -- The value is an object, and `fs` are its fields whose value is not `null`.
       ∃ fs, fields "forkchoiceState" j = .ok fs ∧
+        -- These fields are exactly the head, the safe and the finalized hash.
         hasExactly fs ["headBlockHash", "safeBlockHash", "finalizedBlockHash"] = true ∧
+        -- The field of the head hash holds a value `head`.
         ∃ head safe finalized, fs.lookup "headBlockHash" = some head ∧
-          fs.lookup "safeBlockHash" = some safe ∧ fs.lookup "finalizedBlockHash" = some finalized ∧
+          -- The field of the safe hash holds a value `safe`.
+          fs.lookup "safeBlockHash" = some safe ∧
+          -- The field of the finalized hash holds a value `finalized`.
+          fs.lookup "finalizedBlockHash" = some finalized ∧
+          -- The value `head` decodes as 32 bytes, the head hash of `s`.
           fixedBytes "headBlockHash" 32 head = .ok s.headBlockHash ∧
+          -- The value `safe` decodes as 32 bytes, the safe hash of `s`.
           fixedBytes "safeBlockHash" 32 safe = .ok s.safeBlockHash ∧
+          -- The value `finalized` decodes as 32 bytes, the finalized hash of `s`.
           fixedBytes "finalizedBlockHash" 32 finalized = .ok s.finalizedBlockHash := by
   unfold forkchoiceStateOfJson
   simp only [bind_ok_iff, Json.liftM_eq_ok_iff]
@@ -562,24 +624,29 @@ theorem forkchoiceUpdatedParams_eq_map (version : Nat) (params : Lean.Json) :
   unfold forkchoiceUpdatedParams
   cases forkchoiceUpdatedParamsWithCustody version params <;> rfl
 
-/-- The parameters decode with their custody columns exactly when they form a JSON array.
-
-It holds the state, then the attributes, then from version 4 the custody columns.
-
-A value that is absent reads as `null`, and `null` columns are none.
-
-The state and the columns must decode, and the attributes must be `null` or an object. -/
+/-- The parameters decode with their custody columns exactly when they form a JSON array. -/
 theorem forkchoiceUpdatedParamsWithCustody_eq_ok_iff {version : Nat} {params : Lean.Json}
+    -- A result: a state, attributes or none, and custody columns or none.
     {r : ForkchoiceState × Option Lean.Json × Option (Vector UInt8 16)} :
+    -- The parameters decode as `r` exactly when the parts below hold.
     forkchoiceUpdatedParamsWithCustody version params = .ok r ↔
+      -- There are JSON values of the state, the attributes and the columns, and `s` and `columns`.
       ∃ stateJson attributes custody s columns,
+        -- The parameters are an array of the state and then the attributes.
         ((params = .arr #[stateJson, attributes] ∨
+            -- Or they are an array of the state alone, and the absent attributes read as `null`.
             params = .arr #[stateJson] ∧ attributes = .null) ∧
+            -- In both of these cases the absent custody columns read as `null`.
             custody = .null ∨
+          -- Or, from version 4, they are an array of the state, the attributes and the columns.
           4 ≤ version ∧ params = .arr #[stateJson, attributes, custody]) ∧
+        -- The value of the state decodes as `s`.
         forkchoiceStateOfJson stateJson = .ok s ∧
+        -- The value of the custody columns decodes as `columns`, and `null` gives none.
         custodyColumnsOfJson custody = .ok columns ∧
+        -- The attributes are `null`, and the result is `s`, no attributes and `columns`.
         (attributes = .null ∧ r = (s, none, columns) ∨
+          -- Or the attributes are an object, and the result is `s`, that object and `columns`.
           ∃ kvs, attributes = .obj kvs ∧ r = (s, some (.obj kvs), columns)) := by
   have hNull : custodyColumnsOfJson .null = .ok none := rfl
   unfold forkchoiceUpdatedParamsWithCustody
@@ -606,28 +673,29 @@ theorem forkchoiceUpdatedParamsWithCustody_eq_ok_iff {version : Nat} {params : L
     | _ :: _ :: _ :: _ :: _ => simp [paramsArray, bind, Except.bind, pure, Except.pure]
   | _ => simp [paramsArray, bind, Except.bind]
 
-/-- The parameters decode exactly when they are a JSON array of the state and the attributes.
-
-The attributes may be absent, and from version 4 the custody columns may follow them.
-
-The first value must decode as a forkchoice state.
-
-The second value, `null` when absent, must be `null` or an object.
-
-The custody columns, `null` when absent, must decode.
-
-The result is that state, and the payload attributes when they are an object. -/
+/-- The parameters decode exactly when they are a JSON array of the state and the attributes. -/
 theorem forkchoiceUpdatedParams_eq_ok_iff {version : Nat} {params : Lean.Json}
+    -- A result: a state, and attributes or none.
     {r : ForkchoiceState × Option Lean.Json} :
+    -- The parameters decode as `r` exactly when the parts below hold.
     forkchoiceUpdatedParams version params = .ok r ↔
+      -- There are JSON values for the state, the attributes and the custody columns, and `s`.
       ∃ stateJson attributes custody s,
+        -- The parameters are an array of the state and then the attributes.
         ((params = .arr #[stateJson, attributes] ∨
+            -- Or they are an array of the state alone, and the absent attributes read as `null`.
             params = .arr #[stateJson] ∧ attributes = .null) ∧
+            -- In both of these cases the absent custody columns read as `null`.
             custody = .null ∨
+          -- Or, from version 4, the custody columns follow the state and the attributes.
           4 ≤ version ∧ params = .arr #[stateJson, attributes, custody]) ∧
+        -- The first value decodes as the forkchoice state `s`.
         forkchoiceStateOfJson stateJson = .ok s ∧
+        -- The value of the custody columns decodes.
         (∃ columns, custodyColumnsOfJson custody = .ok columns) ∧
+        -- The attributes are `null`, and the result is `s` with no payload attributes.
         (attributes = .null ∧ r = (s, none) ∨
+          -- Or the attributes are an object, and the result is `s` with that object.
           ∃ kvs, attributes = .obj kvs ∧ r = (s, some (.obj kvs))) := by
   rw [forkchoiceUpdatedParams_eq_map]
   constructor
@@ -700,16 +768,23 @@ theorem forkchoiceUpdatedCustody_of_decoded {version : Nat} (four : 4 ≤ versio
   unfold forkchoiceUpdatedCustody
   rw [hp]
 
-/-- A request gives custody columns exactly when, from version 4, it has three values that decode.
-
-Its third value must then be the 16 bytes of the columns, and not `null`. -/
+/-- A request gives custody columns exactly when, from version 4, its three values decode. -/
 theorem forkchoiceUpdatedCustody_eq_some_iff {version : Nat} {params : Lean.Json}
+    -- The 16 bytes of custody columns.
     {columns : Vector UInt8 16} :
+    -- The request gives the custody columns `columns` exactly when the parts below hold.
     forkchoiceUpdatedCustody version params = some columns ↔
-      ∃ stateJson attributes custody s, 4 ≤ version ∧
+      -- There are JSON values for the state, the attributes and the columns, and a state `s`.
+      ∃ stateJson attributes custody s,
+        -- The version is at least 4.
+        4 ≤ version ∧
+        -- The parameters are an array of the state, the attributes and the custody columns.
         params = .arr #[stateJson, attributes, custody] ∧
+        -- The value of the state decodes as `s`.
         forkchoiceStateOfJson stateJson = .ok s ∧
+        -- The attributes are `null` or an object.
         (attributes = .null ∨ ∃ kvs, attributes = .obj kvs) ∧
+        -- The third value is the 16 bytes of `columns`, and not `null`.
         custodyColumnsOfJson custody = .ok (some columns) := by
   have hNull : custodyColumnsOfJson .null = .ok none := rfl
   unfold forkchoiceUpdatedCustody
@@ -819,17 +894,24 @@ theorem payloadAttributesOfVersion_eq_error_iff {version : Nat} {j : Lean.Json}
       simp [he, Except.toOption] at hf
     · rfl
 
-/-- On an applied valid head, attributes whose fields fit no structure of the version fail.
-
-The answer is then the error of invalid payload attributes, `-38003`, not the status of the head.
--/
+/-- On an applied valid head, attributes whose fields fit no structure of the version fail. -/
 theorem forkchoiceUpdatedCall_eq_error_of_attributes {version : Nat}
+    -- The JSON value of the state, and the attributes as an object.
     {stateJson : Lean.Json} {kvs : Std.TreeMap.Raw String Lean.Json compare}
+    -- The fields of the attributes, the decoded state and the status of the update.
     {fs : List (String × Lean.Json)} {s : ForkchoiceState} {status : PayloadStatus}
-    {head : Hash32} (hs : forkchoiceStateOfJson stateJson = .ok s)
-    (hf : forkchoiceUpdated transition tree finalized s = .ok (status, some head))
+    -- The head that the update applies.
+    {head : Hash32}
+    -- The value of the state decodes as `s`.
+    (hs : forkchoiceStateOfJson stateJson = .ok s)
+    -- The update succeeds with `status` and applies the head `head`.
+    (hf : forkchoiceUpdated transition tree finalized s =
+      .ok { payloadStatus := status, head := some head })
+    -- The fields of the attributes whose value is not `null` are `fs`.
     (hfs : fields "payloadAttributes" (.obj kvs) = .ok fs)
+    -- For no structure that the version takes are `fs` exactly the fields of that structure.
     (hx : ∀ v ∈ attributesVersions version, hasExactly fs (attributesFields v) = false) :
+    -- The call fails with invalid payload attributes, `-38003`, not the status of the head.
     forkchoiceUpdatedCall config transition version tree finalized (.arr #[stateJson, .obj kvs]) =
       .error .invalidPayloadAttributes := by
   have hm : payloadAttributesOfVersion version (.obj kvs) = .error .invalidPayloadAttributes :=
@@ -842,18 +924,25 @@ theorem forkchoiceUpdatedCall_eq_error_of_attributes {version : Nat}
 
 The answer is that of the update, whatever object the attributes are. -/
 theorem forkchoiceUpdatedCall_of_no_head {version : Nat}
+    -- The JSON value of the state, and the attributes as an object.
     {stateJson : Lean.Json} {kvs : Std.TreeMap.Raw String Lean.Json compare}
+    -- The decoded state, and the status of the update.
     {s : ForkchoiceState} {status : PayloadStatus}
+    -- The value of the state decodes as `s`.
     (hs : forkchoiceStateOfJson stateJson = .ok s)
-    (hf : forkchoiceUpdated transition tree finalized s = .ok (status, none)) :
+    -- The update succeeds with `status` and applies no head.
+    (hf : forkchoiceUpdated transition tree finalized s =
+      .ok { payloadStatus := status, head := none }) :
+    -- The call answers that status, with no head and no build.
     forkchoiceUpdatedCall config transition version tree finalized (.arr #[stateJson, .obj kvs]) =
-      .ok (status, none, none) := by
+      .ok { payloadStatus := status, head := none, payloadAttributes := none } := by
   simp [forkchoiceUpdatedCall, forkchoiceUpdatedParams, forkchoiceUpdatedParamsWithCustody,
     paramsArray, custodyColumnsOfJson, hs, hf, bind, Except.bind, pure, Except.pure]
 
 /-- An applied head is the head that the update names, and a valid block that the tree holds. -/
 theorem valid_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
-    (hf : forkchoiceUpdated transition tree finalized state = .ok (status, some head)) :
+    (hf : forkchoiceUpdated transition tree finalized state =
+      .ok { payloadStatus := status, head := some head }) :
     head = state.headBlockHash ∧ ∃ known, tree[head]? = some known ∧ known.valid = true := by
   unfold forkchoiceUpdated at hf
   split at hf
@@ -862,14 +951,16 @@ theorem valid_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
     repeat' split at hf
     all_goals first
       | simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hf; done
-      | (simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq, Option.some.injEq] at hf
+      | (simp only [pure, Except.pure, Except.ok.injEq, ForkchoiceUpdate.mk.injEq,
+           Option.some.injEq] at hf
          obtain ⟨-, rfl⟩ := hf
          refine ⟨rfl, p, hp, ?_⟩
          simp_all)
 
 /-- An applied head is a head that the tree holds. -/
 theorem exists_lookup_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
-    (hf : forkchoiceUpdated transition tree finalized state = .ok (status, some head)) :
+    (hf : forkchoiceUpdated transition tree finalized state =
+      .ok { payloadStatus := status, head := some head }) :
     ∃ known, tree[head]? = some known :=
   let ⟨_, known, hk, _⟩ := valid_of_forkchoiceUpdated hf
   ⟨known, hk⟩
@@ -878,7 +969,8 @@ theorem exists_lookup_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash
 
 Each of the two blocks may instead be the zero hash. -/
 theorem zeroOrOnChainOf_of_forkchoiceUpdated {status : PayloadStatus} {head : Hash32}
-    (hf : forkchoiceUpdated transition tree finalized state = .ok (status, some head)) :
+    (hf : forkchoiceUpdated transition tree finalized state =
+      .ok { payloadStatus := status, head := some head }) :
     head = state.headBlockHash ∧ zeroOrOnChainOf tree head state.safeBlockHash = true ∧
       zeroOrOnChainOf tree head state.finalizedBlockHash = true := by
   unfold forkchoiceUpdated at hf
@@ -888,7 +980,8 @@ theorem zeroOrOnChainOf_of_forkchoiceUpdated {status : PayloadStatus} {head : Ha
     all_goals first
       | simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hf; done
       | (next hc =>
-          simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq, Option.some.injEq] at hf
+          simp only [pure, Except.pure, Except.ok.injEq, ForkchoiceUpdate.mk.injEq,
+            Option.some.injEq] at hf
           rw [← hf.2]
           simpa using hc)
 
@@ -898,22 +991,29 @@ theorem mem_chainOf_of_zeroOrOnChainOf {head hash : Hash32}
     (nonzero : hash ≠ ZERO_HASH) : hash ∈ chainOf tree head := by
   simpa [zeroOrOnChainOf, onChainOf_eq, nonzero] using h
 
-/-- On an applied valid head, decoded attributes give the answer of their checks against it.
-
-When they pass, the answer is the status, the head, and the attributes at their fork.
-
-When they fail, the answer is the error of the check that fails. -/
+/-- On an applied valid head, decoded attributes give the answer of their checks against it. -/
 theorem forkchoiceUpdatedCall_of_attributes {version : Nat}
+    -- The JSON value of the state, and the attributes as an object.
     {stateJson : Lean.Json} {kvs : Std.TreeMap.Raw String Lean.Json compare}
+    -- The decoded state, the status and head of the update, and the block of the head.
     {s : ForkchoiceState} {status : PayloadStatus} {head : Hash32} {known : KnownPayload}
+    -- The decoded attributes, with the fork of their structure.
     {decoded : Σ f, PayloadAttributes f}
+    -- The value of the state decodes as `s`.
     (hs : forkchoiceStateOfJson stateJson = .ok s)
-    (hf : forkchoiceUpdated transition tree finalized s = .ok (status, some head))
+    -- The update succeeds with `status` and applies the head `head`.
+    (hf : forkchoiceUpdated transition tree finalized s =
+      .ok { payloadStatus := status, head := some head })
+    -- The tree holds the head as `known`.
     (hk : tree[head]? = some known)
+    -- The attributes fit a structure that the version takes, and decode as `decoded`.
     (ha : payloadAttributesOfVersion version (.obj kvs) = .ok decoded) :
+    -- The call gives the outcome of the checks of the attributes against the block of the head.
     forkchoiceUpdatedCall config transition version tree finalized (.arr #[stateJson, .obj kvs]) =
+      -- A pass gives the status, the head and the attributes at their fork; a failure, its error.
       (checkAttributes config version known decoded).map
-        fun attributes => (status, some head, some attributes) := by
+        fun attributes =>
+          { payloadStatus := status, head := some head, payloadAttributes := some attributes } := by
   cases hc : checkAttributes config version known decoded <;>
     simp [forkchoiceUpdatedCall, forkchoiceUpdatedParams, forkchoiceUpdatedParamsWithCustody,
       paramsArray, custodyColumnsOfJson, hs, hf, hk, ha, hc, bind, Except.bind, pure, Except.pure,
@@ -932,16 +1032,25 @@ theorem sinceValue_congr {f a b : Fork} {α : Type} (h : f ≤ a ↔ f ≤ b) (x
   · simp [sinceValue, Since.congr, hb, h.mpr hb]
   · simp [sinceValue, hb, mt h.mp hb]
 
-/-- Attributes at a fork keep the timestamp, the RANDAO mix and the fee recipient.
-
-They also keep each field that comes with a fork. -/
+/-- Attributes at a fork keep each field of the attributes that they come from. -/
 theorem PayloadAttributes.atFork_fields {a : Σ f, PayloadAttributes f} {fork : Fork}
-    {b : PayloadAttributes fork} (h : PayloadAttributes.atFork a fork = some b) :
-    b.timestamp = a.2.timestamp ∧ b.prevRandao = a.2.prevRandao ∧
+    -- Attributes of the fork `fork`.
+    {b : PayloadAttributes fork}
+    -- The attributes `a` at the fork `fork` are `b`.
+    (h : PayloadAttributes.atFork a fork = some b) :
+    -- The timestamp of `b` is that of `a`.
+    b.timestamp = a.2.timestamp ∧
+      -- The RANDAO mix of `b` is that of `a`.
+      b.prevRandao = a.2.prevRandao ∧
+      -- The suggested fee recipient of `b` is that of `a`.
       b.suggestedFeeRecipient = a.2.suggestedFeeRecipient ∧
+      -- The withdrawals agree, each read as an option that is set from Shapella.
       sinceValue b.withdrawals = sinceValue a.2.withdrawals ∧
+      -- The parent beacon block roots agree, each read as an option that is set from Dencun.
       sinceValue b.parentBeaconBlockRoot = sinceValue a.2.parentBeaconBlockRoot ∧
+      -- The slot numbers agree, each read as an option that is set from Glamsterdam.
       sinceValue b.slotNumber = sinceValue a.2.slotNumber ∧
+      -- The target gas limits agree, each read as an option that is set from Glamsterdam.
       sinceValue b.targetGasLimit = sinceValue a.2.targetGasLimit := by
   obtain ⟨f, a⟩ := a
   unfold PayloadAttributes.atFork at h
@@ -1193,13 +1302,23 @@ private theorem isSome_sinceValue {f fork : Fork} {α : Type} (x : Since f fork 
 
 /-- The decoder of a version reads back the JSON of attributes at a fork of that version. -/
 private theorem payloadAttributesOfJson_json {fork : Fork} (a : PayloadAttributes fork) {v : Nat}
+    -- Version `v` of the structure is that of the attributes at `fork`.
     (hv : attributesForkOfVersion v = attributesForkAt fork) :
+    -- The decoder of version `v` reads the JSON of `a` back as attributes `c`.
     ∃ c, payloadAttributesOfJson v (payloadAttributesJson a) = .ok c ∧
-      c.timestamp = a.timestamp ∧ c.prevRandao = a.prevRandao ∧
+      -- The timestamp of `c` is that of `a`.
+      c.timestamp = a.timestamp ∧
+      -- The RANDAO mix of `c` is that of `a`.
+      c.prevRandao = a.prevRandao ∧
+      -- The suggested fee recipient of `c` is that of `a`.
       c.suggestedFeeRecipient = a.suggestedFeeRecipient ∧
+      -- The withdrawals agree, each read as an option that is set from Shapella.
       sinceValue c.withdrawals = sinceValue a.withdrawals ∧
+      -- The parent beacon block roots agree, each read as an option that is set from Dencun.
       sinceValue c.parentBeaconBlockRoot = sinceValue a.parentBeaconBlockRoot ∧
+      -- The slot numbers agree, each read as an option that is set from Glamsterdam.
       sinceValue c.slotNumber = sinceValue a.slotNumber ∧
+      -- The target gas limits agree, each read as an option that is set from Glamsterdam.
       sinceValue c.targetGasLimit = sinceValue a.targetGasLimit := by
   have hd := attributePairs_distinct a
   obtain ⟨fs, hfs, hp⟩ := fields_mkObj "payloadAttributes" hd (attributePairs_present a)
@@ -1285,13 +1404,25 @@ private theorem since_ext {f fork : Fork} {α : Type} {x y : Since f fork α}
 
 /-- Attributes of a structure that agree field by field with those of a fork are those at it. -/
 private theorem atFork_eq_some {fork : Fork} (a : PayloadAttributes fork)
-    (b : Σ f, PayloadAttributes f) (hb : b.1 = attributesForkAt fork)
-    (e1 : b.2.timestamp = a.timestamp) (e2 : b.2.prevRandao = a.prevRandao)
+    -- Attributes with the fork of their structure.
+    (b : Σ f, PayloadAttributes f)
+    -- The structure of `b` is that of the attributes at `fork`.
+    (hb : b.1 = attributesForkAt fork)
+    -- The timestamp of `b` is that of `a`.
+    (e1 : b.2.timestamp = a.timestamp)
+    -- The RANDAO mix of `b` is that of `a`.
+    (e2 : b.2.prevRandao = a.prevRandao)
+    -- The suggested fee recipient of `b` is that of `a`.
     (e3 : b.2.suggestedFeeRecipient = a.suggestedFeeRecipient)
+    -- The withdrawals agree, each read as an option that is set from Shapella.
     (e4 : sinceValue b.2.withdrawals = sinceValue a.withdrawals)
+    -- The parent beacon block roots agree, each read as an option that is set from Dencun.
     (e5 : sinceValue b.2.parentBeaconBlockRoot = sinceValue a.parentBeaconBlockRoot)
+    -- The slot numbers agree, each read as an option that is set from Glamsterdam.
     (e6 : sinceValue b.2.slotNumber = sinceValue a.slotNumber)
+    -- The target gas limits agree, each read as an option that is set from Glamsterdam.
     (e7 : sinceValue b.2.targetGasLimit = sinceValue a.targetGasLimit) :
+    -- The attributes `b` at `fork` are `a`.
     PayloadAttributes.atFork b fork = some a := by
   obtain ⟨b', hb'⟩ := Option.isSome_iff_exists.mp
     (PayloadAttributes.atFork_isSome_iff.mpr hb.symm)
@@ -1386,9 +1517,10 @@ theorem forkchoiceUpdatedParams_json {fork : Fork} (version : Nat) (state : Fork
       Or.inl ⟨Or.inl (by simp [h4]), rfl⟩, forkchoiceStateOfJson_json state, ⟨none, rfl⟩, hlast⟩
 
 /-- The status of every answer of an update is valid, invalid or syncing. -/
-private theorem forkchoiceUpdated_status {result : PayloadStatus × Option Hash32}
+private theorem forkchoiceUpdated_status {result : ForkchoiceUpdate}
     (h : forkchoiceUpdated transition tree finalized state = .ok result) :
-    result.1.status = .valid ∨ result.1.status = .invalid ∨ result.1.status = .syncing := by
+    result.payloadStatus.status = .valid ∨ result.payloadStatus.status = .invalid ∨
+      result.payloadStatus.status = .syncing := by
   unfold forkchoiceUpdated at h
   repeat' split at h
   all_goals first
@@ -1397,16 +1529,30 @@ private theorem forkchoiceUpdated_status {result : PayloadStatus × Option Hash3
 
 /-- An answer of a call comes from its update, and names a build only with attributes that pass. -/
 theorem forkchoiceUpdatedCall_ok_cases {version : Nat} {params : Lean.Json}
-    {r : PayloadStatus × Option Hash32 × Option (Σ fork, PayloadAttributes fork)}
+    -- An answer: a status, a head and the attributes of a build.
+    {r : ForkchoiceUpdatedAnswer}
+    -- The call succeeds with `r`.
     (h : forkchoiceUpdatedCall config transition version tree finalized params = .ok r) :
+    -- There are a state, attributes, a status and a head, as below.
     ∃ state attributes status head,
+      -- The parameters decode as the state and the attributes.
       forkchoiceUpdatedParams version params = .ok (state, attributes) ∧
-      forkchoiceUpdated transition tree finalized state = .ok (status, head) ∧ r.1 = status ∧
-      (r.2 = (head, none) ∨
+      -- The update of the state succeeds with the status and the head.
+      forkchoiceUpdated transition tree finalized state = .ok { payloadStatus := status, head } ∧
+      -- The status of `r` is that of the update.
+      r.payloadStatus = status ∧
+      -- The answer carries the head of the update and no attributes.
+      (r.head = head ∧ r.payloadAttributes = none ∨
+        -- Or the parameters hold attributes `j`, and the update applies a head `h'`.
         ∃ j h' known decoded a, attributes = some j ∧ head = some h' ∧
-          payloadAttributesOfVersion version j = .ok decoded ∧ tree[h']? = some known ∧
+          -- The attributes `j` fit a structure that the version takes, and decode as `decoded`.
+          payloadAttributesOfVersion version j = .ok decoded ∧
+          -- The tree holds the head `h'` as `known`.
+          tree[h']? = some known ∧
+          -- The attributes pass their checks against `known`, which give `a` at their fork.
           checkAttributes config version known decoded = .ok a ∧
-          r = (status, some h', some a)) := by
+          -- The answer is the status, the head `h'` and the attributes `a`.
+          r = { payloadStatus := status, head := some h', payloadAttributes := some a }) := by
   unfold forkchoiceUpdatedCall at h
   cases hp : forkchoiceUpdatedParams version params with
   | error e => simp [hp, bind, Except.bind] at h
@@ -1444,39 +1590,44 @@ theorem forkchoiceUpdatedCall_ok_cases {version : Nat} {params : Lean.Json}
 
 /-- Every answer of a call has a status of the three that step 9 allows. -/
 theorem forkchoiceUpdatedCall_status {version : Nat} {params : Lean.Json}
-    {r : PayloadStatus × Option Hash32 × Option (Σ fork, PayloadAttributes fork)}
+    {r : ForkchoiceUpdatedAnswer}
     (h : forkchoiceUpdatedCall config transition version tree finalized params = .ok r) :
-    r.1.status = .valid ∨ r.1.status = .invalid ∨ r.1.status = .syncing := by
+    r.payloadStatus.status = .valid ∨ r.payloadStatus.status = .invalid ∨
+      r.payloadStatus.status = .syncing := by
   obtain ⟨_, _, status, head, -, hf, h1, -⟩ := forkchoiceUpdatedCall_ok_cases h
   rw [h1]
   exact forkchoiceUpdated_status hf
 
-/-- The response of a call names a build exactly when the call starts one.
-
-That is when the update applies a head that the tree holds, and attributes that pass their checks.
-
-The ID is then that of the head and the attributes at their fork. -/
+/-- The response of a call names a build exactly when the call starts one. -/
 theorem forkchoiceUpdatedResponse_payloadId {version : Nat} {params : Lean.Json}
-    {r : PayloadStatus × Option Hash32 × Option (Σ fork, PayloadAttributes fork)}
+    -- An answer: a status, a head and the attributes of a build.
+    {r : ForkchoiceUpdatedAnswer}
+    -- The ID of a build.
     {id : PayloadId}
+    -- The call succeeds with `r`.
     (h : forkchoiceUpdatedCall config transition version tree finalized params = .ok r) :
-    (forkchoiceUpdatedResponse r).2 = some id ↔
+    -- The response of `r` names the build `id` exactly when the parts below hold.
+    (forkchoiceUpdatedResponse r).payloadId = some id ↔
+      -- There are a state, attributes, a status, a head and its block, and decoded attributes.
       ∃ state j status head known decoded a,
+        -- The parameters decode as the state and the attributes `j`.
         forkchoiceUpdatedParams version params = .ok (state, some j) ∧
-        forkchoiceUpdated transition tree finalized state = .ok (status, some head) ∧
+        -- The update of the state succeeds with the status, and applies the head `head`.
+        forkchoiceUpdated transition tree finalized state =
+          .ok { payloadStatus := status, head := some head } ∧
+        -- The tree holds the head as `known`.
         tree[head]? = some known ∧
+        -- The attributes `j` fit a structure that the version takes, and decode as `decoded`.
         payloadAttributesOfVersion version j = .ok decoded ∧
+        -- The attributes pass their checks against `known`, which give `a` at their fork.
         checkAttributes config version known decoded = .ok a ∧
+        -- The ID is that of the head and the attributes at their fork.
         id = payloadId head a.2 := by
   constructor
   · intro hid
     obtain ⟨state, attributes, status, head, hp, hf, h1, h2 | ⟨j, h', known, decoded, a, rfl, rfl,
       hd, hk, hc, rfl⟩⟩ := forkchoiceUpdatedCall_ok_cases h
-    · obtain ⟨r1, r2⟩ := r
-      obtain ⟨r2a, r2b⟩ := r2
-      simp only [Prod.mk.injEq] at h2
-      obtain ⟨rfl, rfl⟩ := h2
-      simp [forkchoiceUpdatedResponse] at hid
+    · simp [forkchoiceUpdatedResponse, h2.2] at hid
     · simp only [forkchoiceUpdatedResponse, Option.bind_some, Option.map_some, Option.some.injEq]
         at hid
       exact ⟨state, j, status, h', known, decoded, a, hp, hf, hk, hd, hc, hid.symm⟩
@@ -1522,25 +1673,23 @@ theorem forkchoiceUpdatedResponseOfJson_json (s : PayloadStatus) (e : Option Str
   simp only [hfs, liftM_ok, Base.ok_bind, hall, ite_true, hf, l2, Json.payloadStatusOfJson_json, h]
   cases id <;> simp [Json.lift, fixedBytes_dataJson, Option.mapM] <;> rfl
 
-/-- A JSON value reads as a forkchoice response exactly when it is an object of the form below.
-
-A member whose value is `null` counts as absent.
-
-Its other members are `payloadStatus` and, if present, `payloadId`.
-
-The value of `payloadStatus` reads as the payload status and the validation error.
-
-The status is valid, invalid or syncing.
-
-The payload ID is `0x` and 16 lowercase hex digits, or absent. -/
+/-- A JSON value reads as a forkchoice response exactly when it is an object of the form below. -/
 theorem forkchoiceUpdatedResponseOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadStatus}
+    -- A validation error, and a payload ID or none.
     {e : Option String} {id : Option PayloadId} :
+    -- The value reads as `s`, `e` and `id` exactly when the parts below hold.
     forkchoiceUpdatedResponseOfJson j = .ok (s, e, id) ↔
+      -- The value is an object, and `fs` are its members whose value is not `null`.
       ∃ fs, fields "forkchoiceUpdatedResponse" j = .ok fs ∧
+        -- Each of these members is `payloadStatus` or `payloadId`.
         (∀ f ∈ fs, f.1 = "payloadStatus" ∨ f.1 = "payloadId") ∧
+        -- The member `payloadStatus` is present, with a value `status`.
         (∃ status, fs.lookup "payloadStatus" = some status ∧
+          -- That value reads as the payload status `s` and the validation error `e`.
           Json.payloadStatusOfJson status = .ok (s, e)) ∧
+        -- The status is valid, invalid or syncing.
         (s.status = .valid ∨ s.status = .invalid ∨ s.status = .syncing) ∧
+        -- The payload ID is `0x` and the 16 lowercase hex digits of `id`, or absent for none.
         fs.lookup "payloadId" = id.map fun i => .str (hexString i.toList) := by
   unfold forkchoiceUpdatedResponseOfJson
   simp only [bind_ok_iff, Json.liftM_eq_ok_iff]
@@ -1586,12 +1735,18 @@ theorem forkchoiceUpdatedResponseOfJson_eq_ok_iff {j : Lean.Json} {s : PayloadSt
 
 /-- The decoder reads back the response of every call, with any validation error. -/
 theorem forkchoiceUpdatedResponseOfJson_call {version : Nat} {params : Lean.Json}
-    {r : PayloadStatus × Option Hash32 × Option (Σ fork, PayloadAttributes fork)}
+    -- An answer of a call.
+    {r : ForkchoiceUpdatedAnswer}
+    -- The call succeeds with `r`.
     (h : forkchoiceUpdatedCall config transition version tree finalized params = .ok r)
+    -- A validation error, or none.
     (e : Option String) :
-    forkchoiceUpdatedResponseOfJson (forkchoiceUpdatedResponseJson (forkchoiceUpdatedResponse r).1
-      e (forkchoiceUpdatedResponse r).2) =
-      .ok ((forkchoiceUpdatedResponse r).1, e, (forkchoiceUpdatedResponse r).2) :=
+    -- The JSON of the response of `r`, with `e`, reads back as its status, `e` and its ID.
+    forkchoiceUpdatedResponseOfJson
+        (forkchoiceUpdatedResponseJson (forkchoiceUpdatedResponse r).payloadStatus e
+          (forkchoiceUpdatedResponse r).payloadId) =
+      .ok ((forkchoiceUpdatedResponse r).payloadStatus, e,
+        (forkchoiceUpdatedResponse r).payloadId) :=
   forkchoiceUpdatedResponseOfJson_json _ _ _ (by
     rcases forkchoiceUpdatedCall_status h with hs | hs | hs <;>
       simp [forkchoiceUpdatedResponse, hs, Status.restricted])
@@ -1604,37 +1759,47 @@ theorem exists_attributesVersions_of_attributesTakeFork {version : Nat} {fork : 
     ∃ v ∈ attributesVersions version, attributesForkOfVersion v = attributesForkAt fork :=
   List.mem_map.mp ((attributesTakeFork_eq_true_iff version fork).mp h).2.2
 
-/-- Attributes sent with a head that the update applies come back at the fork of the next block.
-
-The tree must hold the head.
-
-That fork is the active fork at the number after the head and at the timestamp of the attributes.
-
-The version of the method must take it, and its structure must be that of the attributes.
-
-The timestamp must be above that of the head.
-
-The custody columns, from version 4, do not matter.
-
-The attributes at that fork carry every value of the attributes sent. -/
+/-- Attributes sent with a head that the update applies come back at the fork of the next block. -/
 theorem forkchoiceUpdatedCall_payloadAttributesJson {version : Nat} {fork e : Fork}
+    -- The state, the status of the update and the block of the head.
     {s : ForkchoiceState} {status : PayloadStatus} {known : KnownPayload}
+    -- The attributes sent, and the custody columns from version 4, which do not matter.
     (a : PayloadAttributes fork) (custody : Option (Vector UInt8 16))
-    (hUpdate : forkchoiceUpdated transition tree finalized s = .ok (status, some s.headBlockHash))
+    -- The update of the state succeeds with `status`, and applies the head of the state.
+    (hUpdate : forkchoiceUpdated transition tree finalized s =
+      .ok { payloadStatus := status, head := some s.headBlockHash })
+    -- The tree holds the head as `known`.
     (hKnown : tree[s.headBlockHash]? = some known)
+    -- The timestamp of the attributes is greater than that of the head.
     (hTime : known.timestamp < a.timestamp.toNat)
+    -- The active fork at the number after the head and at that timestamp is `e`.
     (hFork : config.activeFork (known.number + 1) a.timestamp.toNat = some e)
+    -- The version of the method takes the fork `e`.
     (hTakes : attributesTakeFork version e = true)
+    -- The structure of the attributes at `e` is that of the attributes at `fork`.
     (hShape : attributesForkAt e = attributesForkAt fork) :
+    -- There are attributes `a'` at the fork `e`, as below.
     ∃ a' : PayloadAttributes e,
+      -- The call on the parameters as JSON gives the status, the head and `a'`.
       forkchoiceUpdatedCall config transition version tree finalized
           (forkchoiceUpdatedParamsJson version s (some a) custody) =
-        .ok (status, some s.headBlockHash, some ⟨e, a'⟩) ∧
-      a'.timestamp = a.timestamp ∧ a'.prevRandao = a.prevRandao ∧
+        .ok
+          { payloadStatus := status
+            head := some s.headBlockHash
+            payloadAttributes := some ⟨e, a'⟩ } ∧
+      -- The timestamp of `a'` is that of `a`.
+      a'.timestamp = a.timestamp ∧
+      -- The RANDAO mix of `a'` is that of `a`.
+      a'.prevRandao = a.prevRandao ∧
+      -- The suggested fee recipient of `a'` is that of `a`.
       a'.suggestedFeeRecipient = a.suggestedFeeRecipient ∧
+      -- The withdrawals agree, each read as an option that is set from Shapella.
       sinceValue a'.withdrawals = sinceValue a.withdrawals ∧
+      -- The parent beacon block roots agree, each read as an option that is set from Dencun.
       sinceValue a'.parentBeaconBlockRoot = sinceValue a.parentBeaconBlockRoot ∧
+      -- The slot numbers agree, each read as an option that is set from Glamsterdam.
       sinceValue a'.slotNumber = sinceValue a.slotNumber ∧
+      -- The target gas limits agree, each read as an option that is set from Glamsterdam.
       sinceValue a'.targetGasLimit = sinceValue a.targetGasLimit := by
   -- The attributes read back at a structure that the version takes, which is that of their fork.
   have takes := exists_attributesVersions_of_attributesTakeFork hTakes
@@ -1655,29 +1820,45 @@ theorem forkchoiceUpdatedCall_payloadAttributesJson {version : Nat} {fork e : Fo
   rw [forkchoiceUpdatedParams_json]
   simp [hUpdate, hKnown, hb, hcheck, bind, Except.bind, pure, Except.pure]
 
-/-- From Glamsterdam, attributes sent with an applied head come back at Glamsterdam, at version 4.
-
-The tree must hold the head.
-
-The block after the head must be of Glamsterdam, and the timestamp above that of the head.
-
-The attributes at that fork carry every value of the attributes sent. -/
+/-- From Glamsterdam, attributes sent with an applied head come back at that fork, at version 4. -/
 theorem forkchoiceUpdatedCall_payloadAttributesJson_of_gloas {fork : Fork}
-    (gloas : .glamsterdam ≤ fork) {s : ForkchoiceState} {status : PayloadStatus}
-    {known : KnownPayload} (a : PayloadAttributes fork) (custody : Option (Vector UInt8 16))
-    (hUpdate : forkchoiceUpdated transition tree finalized s = .ok (status, some s.headBlockHash))
+    -- The fork of the attributes is Glamsterdam or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The state, the status of the update and the block of the head.
+    {s : ForkchoiceState} {status : PayloadStatus} {known : KnownPayload}
+    -- The attributes sent, and the custody columns.
+    (a : PayloadAttributes fork) (custody : Option (Vector UInt8 16))
+    -- The update of the state succeeds with `status`, and applies the head of the state.
+    (hUpdate : forkchoiceUpdated transition tree finalized s =
+      .ok { payloadStatus := status, head := some s.headBlockHash })
+    -- The tree holds the head as `known`.
     (hKnown : tree[s.headBlockHash]? = some known)
+    -- The timestamp of the attributes is greater than that of the head.
     (hTime : known.timestamp < a.timestamp.toNat)
+    -- The active fork at the number after the head and at that timestamp is Glamsterdam.
     (hFork : config.activeFork (known.number + 1) a.timestamp.toNat = some .glamsterdam) :
+    -- There are attributes `a'` at Glamsterdam, as below.
     ∃ a' : PayloadAttributes .glamsterdam,
+      -- The call of version 4 on the parameters as JSON gives the status, the head and `a'`.
       forkchoiceUpdatedCall config transition 4 tree finalized
           (forkchoiceUpdatedParamsJson 4 s (some a) custody) =
-        .ok (status, some s.headBlockHash, some ⟨.glamsterdam, a'⟩) ∧
-      a'.timestamp = a.timestamp ∧ a'.prevRandao = a.prevRandao ∧
+        .ok
+          { payloadStatus := status
+            head := some s.headBlockHash
+            payloadAttributes := some ⟨.glamsterdam, a'⟩ } ∧
+      -- The timestamp of `a'` is that of `a`.
+      a'.timestamp = a.timestamp ∧
+      -- The RANDAO mix of `a'` is that of `a`.
+      a'.prevRandao = a.prevRandao ∧
+      -- The suggested fee recipient of `a'` is that of `a`.
       a'.suggestedFeeRecipient = a.suggestedFeeRecipient ∧
+      -- The withdrawals agree, each read as an option that is set from Shapella.
       sinceValue a'.withdrawals = sinceValue a.withdrawals ∧
+      -- The parent beacon block roots agree, each read as an option that is set from Dencun.
       sinceValue a'.parentBeaconBlockRoot = sinceValue a.parentBeaconBlockRoot ∧
+      -- The slot numbers agree, each read as an option that is set from Glamsterdam.
       sinceValue a'.slotNumber = sinceValue a.slotNumber ∧
+      -- The target gas limits agree, each read as an option that is set from Glamsterdam.
       sinceValue a'.targetGasLimit = sinceValue a.targetGasLimit := by
   have hShape : attributesForkAt .glamsterdam = attributesForkAt fork := by
     cases fork <;> first | rfl | exact absurd gloas (by decide)
@@ -1755,29 +1936,33 @@ private theorem payloadIdInput_head_timestamp {fork fork' : Fork} {head head' : 
   obtain ⟨hTime, -⟩ := List.append_inj e (by simp)
   exact ⟨Vector.toList_inj.mp hHead, toBE_eight_inj hTime⟩
 
-/-- Two calls that start builds with the same bytes to hash start the same build.
-
-The calls must share the configuration and the tree.
-
-The builds then have the same head, and the same attributes at the same fork.
-
-The versions, the parameters, the transition and the finalized blocks of the calls may differ. -/
+/-- Two calls that start builds with the same bytes to hash start the same build. -/
 theorem forkchoiceUpdatedCall_payloadIdInput_inj {version version' : Nat}
+    -- The parameters, which may differ, and the transition configuration of the second call.
     {params params' : Lean.Json} {transition' : TransitionConfiguration}
+    -- The known finalized block of the second call, which may differ, and the statuses and heads.
     {finalized' : Option Hash32} {status status' : PayloadStatus} {head head' : Hash32}
+    -- The attributes of the two builds, each with its fork.
     {a a' : Σ fork, PayloadAttributes fork}
+    -- The first call applies the head `head` and starts a build with `a`.
     (h : forkchoiceUpdatedCall config transition version tree finalized params =
-      .ok (status, some head, some a))
+      .ok { payloadStatus := status, head := some head, payloadAttributes := some a })
+    -- The second call, with the same configuration and tree, applies `head'` and starts `a'`.
     (h' : forkchoiceUpdatedCall config transition' version' tree finalized' params' =
-      .ok (status', some head', some a'))
-    (same : payloadIdInput head a.2 = payloadIdInput head' a'.2) : head = head' ∧ a = a' := by
+      .ok { payloadStatus := status', head := some head', payloadAttributes := some a' })
+    -- The two builds hash the same bytes.
+    (same : payloadIdInput head a.2 = payloadIdInput head' a'.2) :
+    -- The two builds have the same head.
+    head = head' ∧
+      -- They have the same attributes at the same fork.
+      a = a' := by
   obtain ⟨_, _, _, _, _, _, _, hr | ⟨_, _, known, _, _, _, _, _, hk, hc, hr⟩⟩ :=
     forkchoiceUpdatedCall_ok_cases h
   · simp at hr
   obtain ⟨_, _, _, _, _, _, _, hr' | ⟨_, _, known', _, _, _, _, _, hk', hc', hr'⟩⟩ :=
     forkchoiceUpdatedCall_ok_cases h'
   · simp at hr'
-  simp only [Prod.mk.injEq, Option.some.injEq] at hr hr'
+  simp only [ForkchoiceUpdatedAnswer.mk.injEq, Option.some.injEq] at hr hr'
   obtain ⟨-, rfl, rfl⟩ := hr
   obtain ⟨-, rfl, rfl⟩ := hr'
   -- The head and the timestamp come first in the bytes.

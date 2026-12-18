@@ -189,10 +189,22 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconBlockBody preset fork)
         attestations, deposits, voluntaryExits, syncAggregate, executionPayload,
         blsToExecutionChanges, blobKzgCommitments, executionRequests, signedExecutionPayloadBid,
         payloadAttestations, parentExecutionRequests, proof) =>
-      ⟨randaoReveal, vrfReveal, eth1Data, graffiti, proposerSlashings, attesterSlashings,
-        attestations, deposits, voluntaryExits, syncAggregate, executionPayload,
-        blsToExecutionChanges, blobKzgCommitments, executionRequests, signedExecutionPayloadBid,
-        payloadAttestations, parentExecutionRequests, proof⟩)
+      { randaoReveal, vrfReveal
+        eth1Data
+        graffiti
+        proposerSlashings
+        attesterSlashings
+        attestations
+        deposits
+        voluntaryExits
+        syncAggregate
+        executionPayload
+        blsToExecutionChanges
+        blobKzgCommitments
+        executionRequests
+        signedExecutionPayloadBid
+        payloadAttestations
+        parentExecutionRequests, proof })
 
 /-- The voluntary exits of a body, and none at a fork without them. -/
 def exits (body : BeaconBlockBody preset fork) : Array SignedVoluntaryExit :=
@@ -230,7 +242,7 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconBlock preset fork) :=
   .container ["slot", "proposer_index", "parent_root", "state_root", "body"]
     (fun b => (b.slot, b.proposerIndex, b.parentRoot, b.stateRoot, b.body))
     (fun (slot, proposerIndex, parentRoot, stateRoot, body) =>
-      ⟨slot, proposerIndex, parentRoot, stateRoot, body⟩)
+      { slot, proposerIndex, parentRoot, stateRoot, body })
 
 /-- The genesis block: the root of the genesis state, and every other field at its default.
 
@@ -259,8 +271,7 @@ structure SignedBeaconBlock (preset : Preset) (fork : Fork) where
   xmssSignature : Since .pq fork XMSSSignature
 
 instance {preset : Preset} {fork : Fork} : SszType (SignedBeaconBlock preset fork) :=
-  .container ["message", "signature"]
-    (fun s => (s.message, s.signature, s.xmssSignature))
-    (fun (message, signature, xmssSignature) => ⟨message, signature, xmssSignature⟩)
+  .container ["message", "signature"] (fun s => (s.message, s.signature, s.xmssSignature))
+    (fun (message, signature, xmssSignature) => { message, signature, xmssSignature })
 
 end EthLib.Consensus

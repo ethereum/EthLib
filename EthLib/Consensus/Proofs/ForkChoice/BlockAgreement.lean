@@ -38,16 +38,28 @@ variable {ν κ : Type*} [DecidableEq ν] {config : Config} {checks : SignatureC
 
 The witness runs from the parent's state, across the upgrades. -/
 theorem Execution.exists_signed_of_blocks
+    -- The execution `e` runs the fork choice with the honest set `J`, and `u` is a holder.
     (e : Execution (forkChoice config checks sources signed sends) J) {u : ν}
     {n : ℕ} {root : Root} {block : ForkedBeaconBlock preset}
+    -- After `n` events, the store of `u` holds `block` at `root`.
     (found : ((e.world n).state u).blocks[root]? = some block) :
+    -- The starting store of `u` holds `block` at `root` already.
     ((e.start u).blocks[root]? = some block ∧
+        -- The store of `u` keeps the starting state at `root`.
         ((e.world n).state u).blockStates[root]? = (e.start u).blockStates[root]?) ∨
+      -- Or a signed block, a parent state `pre` and a state `state` witness it, as below.
       ∃ signedBlock : SignedBeaconBlock preset fork, ∃ pre state,
-        .block signedBlock ∈ (e.world n).view u ∧ ⟨fork, signedBlock.message⟩ = block ∧
+        -- The signed block is in the view of `u` after `n` events.
+        .block signedBlock ∈ (e.world n).view u ∧
+        -- Its message, at the fork `fork`, is `block`.
+        ⟨fork, signedBlock.message⟩ = block ∧
+        -- The message has the root `root`.
         SszType.hashTreeRoot signedBlock.message = .ok root ∧
+        -- The store of `u` holds the state `pre` at the parent root.
         ((e.world n).state u).blockStates[block.parentRoot]? = some pre ∧
+        -- The state transition with the block from `pre`, checking the state root, gives `state`.
         stateTransitionAcross config checks sources.engine pre signedBlock true = .ok state ∧
+        -- The store of `u` holds `state` at `root`.
         ((e.world n).state u).blockStates[root]? = some ⟨fork, state⟩ := by
   let P (view : Set (Message preset fork)) (s : Store preset) : Prop :=
     ∀ r b, s.blocks[r]? = some b →
@@ -149,14 +161,21 @@ theorem Execution.exists_signed_of_blocks
 theorem Execution.blockStates_eq (e : Execution (forkChoice config checks sources signed sends) J)
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {anchor : Store preset}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The holder `u` starts from the anchor's store.
     {u w : ν} (startFirst : e.start u = anchor)
+    -- The holder `w` starts from it too.
     (startSecond : e.start w = anchor) {n k : ℕ}
+    -- The stores of `u` after `n` and of `w` after `k` events agree on blocks at shared roots.
     (sameBlocks : ∀ (root : Root) left right, ((e.world n).state u).blocks[root]? = some left →
       ((e.world k).state w).blocks[root]? = some right → left = right)
     {root : Root} {left right : BeaconState preset fork}
+    -- The store of `u` holds the state `left` at `root`.
     (leftFound : ((e.world n).state u).blockStates[root]? = some ⟨fork, left⟩)
+    -- The store of `w` holds the state `right` at `root`.
     (rightFound : ((e.world k).state w).blockStates[root]? = some ⟨fork, right⟩) :
+    -- The two states are equal.
     left = right := by
   have keep {v : ν} {r : Root} {b : ForkedBeaconBlock preset}
       (known : (e.start v).blocks[r]? = some b) (i : ℕ) :
@@ -265,20 +284,25 @@ theorem Execution.blockStates_eq (e : Execution (forkChoice config checks source
       conv at lprocess => lhs; rw [advanced, messages]
       exact Except.ok.inj (lprocess.symm.trans rprocess)
 
-/-- From Gloas, a verified payload was verified at the start, or came from an accepted envelope.
-
-The envelope was in the holder's view, and the handler accepted it at an earlier event.
-
-The payload was not yet verified then. -/
+/-- From Gloas, a verified payload was verified at the start, or came from an accepted envelope. -/
 theorem Execution.exists_envelope_of_verified
+    -- The execution `e` runs the fork choice with the honest set `J`.
     (e : Execution (forkChoice config checks sources signed sends) J)
+    -- The fork is Gloas or later, and `v` is a holder.
     (gloas : .glamsterdam ≤ fork) {v : ν} {n : ℕ} {root : Root}
+    -- After `n` events, the store of `v` holds the verified payload of the block at `root`.
     (verified : ((e.world n).state v).isPayloadVerified root = true) :
+    -- The starting store of `v` held that verified payload already.
     (e.start v).isPayloadVerified root = true ∨
+      -- Or at an event `i` before `n`, an envelope and a store `after` are as below.
       ∃ i, i < n ∧ ∃ envelope : SignedExecutionPayloadEnvelope preset fork, ∃ after,
+        -- The envelope was in the view of `v` after `i` events.
         .envelope gloas envelope ∈ (e.world i).view v ∧
+        -- It names the block at `root`.
         envelope.message.beaconBlockRoot = root ∧
+        -- The store of `v` had not yet verified that payload then.
         ((e.world i).state v).isPayloadVerified root = false ∧
+        -- The envelope handler of that store accepted the envelope.
         ((e.world i).state v).onExecutionPayloadEnvelope config checks sources gloas envelope =
           .ok after := by
   induction n with
@@ -328,12 +352,20 @@ variable {config : Config} {checks : SignatureChecks} {sources : BlockSources pr
 
 /-- A cached target state has a lookahead origin with the execution's fixed checks. -/
 theorem Execution.checkpointStates_fixedChecks {anchor : Store preset}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ u ∈ J, e.start u = anchor) {u : ValidatorIndex} (honest : u ∈ J) {n : ℕ}
+    -- Every honest validator starts from the anchor's store.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The validator `u` is honest.
+    {u : ValidatorIndex} (honest : u ∈ J) {n : ℕ}
     {target : Checkpoint} {state : BeaconState preset fork}
+    -- After `n` events, the store of `u` caches `state` as the state of `target`.
     (found : ((e.world n).state u).checkpointStates[target]? = some ⟨fork, state⟩) :
+    -- That store holds a state `base` at the root of `target`.
     ∃ base slot, ((e.world n).state u).blockStates[target.root]? = some ⟨fork, base⟩ ∧
+      -- The start slot of the epoch of `target` is `slot`.
       computeStartSlotAtEpoch preset target.epoch = .ok slot ∧
+      -- The lookahead of `base` to `slot`, with the fixed signature checks, gives `state`.
       lookaheadState config checks base slot = .ok state := by
   have forward := e.forwardReachableWith
     (fun u hu => (start u hu) ▸ Store.ForwardReachableWith.anchor anchored) n u honest
@@ -349,11 +381,17 @@ That is the state after the block, advanced across the upgrades with the executi
 
 It holds for a state the store held already and for one it computes. -/
 theorem Execution.targetState_fixedChecks {anchor : Store preset}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ u ∈ J, e.start u = anchor) {w : ValidatorIndex} (honest : w ∈ J) {k : ℕ}
+    -- Every honest validator starts from the anchor's store.
+    (start : ∀ u ∈ J, e.start u = anchor)
+    -- The validator `w` is honest.
+    {w : ValidatorIndex} (honest : w ∈ J) {k : ℕ}
     {target : Checkpoint} {withTarget : Store preset} {state : ForkedBeaconState preset}
+    -- Storing the state of `target` in the store of `w` after `k` events gives `withTarget`.
     (stored : ((e.world k).state w).storeTargetCheckpointState config checks target =
       .ok withTarget)
+    -- The store `withTarget` reads `state` as the state of `target`.
     (read : withTarget.checkpointState target = .ok state) :
     ((e.world k).state w).forkedBlockStateAtEpoch config checks target.root target.epoch =
       .ok state := by
@@ -374,19 +412,33 @@ theorem Execution.targetState_fixedChecks {anchor : Store preset}
 
 /-- Two honest stores read equal target states, or their bounded stores name a collision. -/
 theorem Execution.targetStates_eq_or_collision {anchor : Store preset}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Every honest validator starts from the anchor's store.
     (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
-    {u w : ValidatorIndex} (first : u ∈ J) (second : w ∈ J) {n k : ℕ}
-    (nBound : (e.world n).time ≤ last) (kBound : (e.world k).time ≤ last)
+    -- The validator `u` is honest.
+    {u w : ValidatorIndex} (first : u ∈ J)
+    -- The validator `w` is honest.
+    (second : w ∈ J) {n k : ℕ}
+    -- The time after `n` events is at most `last`.
+    (nBound : (e.world n).time ≤ last)
+    -- The time after `k` events is at most `last`.
+    (kBound : (e.world k).time ≤ last)
     {target : Checkpoint} {leftStore rightStore : Store preset}
     {left right : ForkedBeaconState preset}
+    -- Storing the state of `target` in the store of `u` after `n` events gives `leftStore`.
     (leftStored : ((e.world n).state u).storeTargetCheckpointState config checks target =
       .ok leftStore)
+    -- The store `leftStore` reads `left` as the state of `target`.
     (leftRead : leftStore.checkpointState target = .ok left)
+    -- Storing the state of `target` in the store of `w` after `k` events gives `rightStore`.
     (rightStored : ((e.world k).state w).storeTargetCheckpointState config checks target =
       .ok rightStore)
+    -- The store `rightStore` reads `right` as the state of `target`.
     (rightRead : rightStore.checkpointState target = .ok right) : left = right ∨
+    -- Or two honest validators have stores at times at most `last`, as below.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
+      -- The two stores hold different blocks at one root.
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
         ((e.world m).state v) [root] = some collision := by
   rcases Store.blocks_agree_or_collision
@@ -451,39 +503,120 @@ theorem Execution.not_honestCollision_of_agree {time : ℕ}
   obtain ⟨leftFound, rightFound, different⟩ := Store.findBlockCollision_held found
   exact different (agree a ha b hb i j hi hj r left right leftFound rightFound)
 
-/-- Synchrony and compatible finality deliver a block, when the sender agrees with the receiver.
+/-- A block that one store from the anchor validated passes the checks of another that agrees. -/
+theorem Execution.validateOnBlock_of_validated {anchor : Store preset}
+    -- The anchor's store is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The sender starts from the anchor's store.
+    {v u : ValidatorIndex} (startSender : e.start v = anchor)
+    -- The receiver starts from the anchor's store too.
+    (startReceiver : e.start u = anchor)
+    {i k : ℕ}
+    -- The two stores agree on the blocks that they both hold.
+    (agree : ∀ (r : Root) (left right : ForkedBeaconBlock preset),
+      ((e.world i).state v).blocks[r]? = some left →
+      ((e.world k).state u).blocks[r]? = some right → left = right)
+    -- The receiver's clock is no earlier than the sender's.
+    (clockLe : ((e.world i).state v).timeMs ≤ ((e.world k).state u).timeMs)
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {post : BeaconState preset fork}
+    -- The sender's checks on the block pass and give the post-state `post`.
+    (valid : ((e.world i).state v).validateOnBlock config checks sources signed blockRoot =
+      .ok post)
+    -- The receiver holds the parent of the block.
+    (parentHeld :
+      ∃ parent, ((e.world k).state u).blocks[signed.message.parentRoot]? = some parent)
+    -- The receiver passes its payload check on the parent.
+    (payload : ((e.world k).state u).validateParentPayload signed.message = .ok ())
+    {finalizedSlot : Slot}
+    -- The receiver's finalized epoch starts at the slot `finalizedSlot`.
+    (finalizedStart : computeStartSlotAtEpoch preset
+      ((e.world k).state u).finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- That slot is before the slot of the block.
+    (above : finalizedSlot < signed.message.slot)
+    -- The receiver's finalized block is on the parent's chain.
+    (ancestor : ((e.world k).state u).getCheckpointBlock fork signed.message.parentRoot
+      ((e.world k).state u).finalizedCheckpoint.epoch =
+        .ok ((e.world k).state u).finalizedCheckpoint.root) :
+    -- The receiver's checks on the block pass and give the same post-state.
+    ((e.world k).state u).validateOnBlock config checks sources signed blockRoot = .ok post := by
+  -- The sender read the parent's state from its own store.
+  have sender := e.reachable_of_start (startSender ▸ Store.ReachableAt.anchor anchored) i
+  obtain ⟨pre, preFound, -, -, -⟩ := sender.validateOnBlock_at valid
+  -- The receiver holds a state for the parent that it holds.
+  obtain ⟨parent, parentFound⟩ := parentHeld
+  have reached := e.reachable_of_start (startReceiver ▸ Store.ReachableAt.anchor anchored) k
+  obtain ⟨parent, rfl⟩ := reached.block_of_fork parentFound
+  obtain ⟨other, otherFound, -⟩ := reached.blockStatesFromParents parentFound
+  -- Both stores hold one state for the parent, since they agree on blocks.
+  have states : pre = other :=
+    e.blockStates_eq anchored startSender startReceiver agree preFound otherFound
+  subst states
+  -- Both stores keep the genesis time of the anchor.
+  have ci := e.clock_bounds v i
+  have ck := e.clock_bounds u k
+  rw [startSender] at ci
+  rw [startReceiver] at ck
+  -- The receiver's current slot is no earlier than the block's slot.
+  obtain ⟨current, currentOk, notFuture⟩ := (Store.validateOnBlock_checks valid).1
+  have atTime := mapError_ok_iff.mp currentOk
+  rw [ci.1] at atTime
+  obtain ⟨next, nextOk, increasing⟩ := exists_computeSlotAtTimeMs_of_le clockLe atTime
+  have nextSlot : ((e.world k).state u).getCurrentSlot config = .ok next := by
+    unfold Store.getCurrentSlot
+    rw [ck.1, nextOk]
+    rfl
+  -- The receiver passes the same checks on the same parent state.
+  exact Store.validateOnBlock_of_parent_state valid preFound otherFound payload nextSlot
+    (UInt64.le_trans notFuture increasing) finalizedStart above ancestor
 
-The sender's store at each event up to its own agrees with the receiver's store on shared roots.
-
-The receiver must pass the check of the parent's payload of each block that the sender validated.
-
-Admission uses the separate handler-success hypothesis, not synchrony alone. -/
+/-- Synchrony and compatible finality deliver a block, when the sender agrees with the receiver. -/
 private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ}
+    -- The execution is partially synchronous, with stabilisation time `GST` and delay `Δ`.
     (sync : e.PartiallySynchronous GST Δ)
+    -- Validated delayed blocks pass the rest of the receiver's block handler, apart from synchrony.
     (admitted : BlocksAdmitted e GST Δ last)
     {anchor : Store preset}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) (startSender : e.start v = anchor)
+    -- The sender `v` is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `u` is honest.
+    (receiver : u ∈ J)
+    -- The sender starts from the anchor's store.
+    (startSender : e.start v = anchor)
+    -- The receiver starts from it too.
     (startReceiver : e.start u = anchor) {n k : ℕ}
+    -- The sender's store at each event up to `n` agrees with the receiver's store on shared roots.
     (agree : ∀ i ≤ n, ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state v).blocks[r]? = some left →
       ((e.world k).state u).blocks[r]? = some right → left = right)
-    (late : max (e.world n).time GST + Δ ≤ (e.world k).time) (bounded : (e.world k).time ≤ last)
+    -- The receiver's time is at least `Δ` past the later of `GST` and the sender's time.
+    (late : max (e.world n).time GST + Δ ≤ (e.world k).time)
+    -- The receiver's time is at most `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The receiver's store is up to date with its view at its time.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))
+    -- The receiver's store holds the block of its finalized checkpoint.
     (finalizedKnown : ∃ finalizedBlock,
       ((e.world k).state u).blocks[((e.world k).state u).finalizedCheckpoint.root]? =
         some finalizedBlock)
+    -- The receiver passes the parent payload check of each block the sender validated before `n`.
     (parentPayload : ∀ i, i < n → ∀ (signed : SignedBeaconBlock preset fork) blockRoot post,
       ((e.world i).state v).validateOnBlock config checks sources signed blockRoot = .ok post →
+      -- This assumes that the receiver holds the parent of the block.
       (∃ parent, ((e.world k).state u).blocks[signed.message.parentRoot]? = some parent) →
       ((e.world k).state u).validateParentPayload signed.message = .ok ())
     {root : Root} {block : ForkedBeaconBlock preset}
+    -- The sender's store after `n` events holds `block` at `root`.
     (found : ((e.world n).state v).blocks[root]? = some block)
+    -- The sender's store places the receiver's finalized checkpoint in the chain of `root`.
     (final : ((e.world n).state v).getCheckpointBlock fork root
       ((e.world k).state u).finalizedCheckpoint.epoch =
         .ok ((e.world k).state u).finalizedCheckpoint.root) :
+    -- The receiver's store holds `block` at `root`.
     ((e.world k).state u).blocks[root]? = some block ∧
+      -- From the receiver's finalized epoch on, it finds every checkpoint block the sender finds.
       ∀ epoch checkpointRoot,
         ((e.world k).state u).finalizedCheckpoint.epoch ≤ epoch →
         ((e.world n).state v).getCheckpointBlock fork root epoch = .ok checkpointRoot →
@@ -517,17 +650,8 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
     subst msg
     have memN := e.monotone_view v (Nat.le_of_lt before) mem
     have memK := sync.2.2 n k ordered v honest u receiver (.block sb) memN late
-    have sender := e.reachable_of_start (startSender ▸ Store.ReachableAt.anchor anchored) i
-    obtain ⟨pre, preFound, _, _, _⟩ := sender.validateOnBlock_at valid
     have reached := e.reachable_of_start (startReceiver ▸ Store.ReachableAt.anchor anchored) k
     obtain ⟨parent, rfl⟩ := reached.block_of_fork pk
-    obtain ⟨other, otherFound, _⟩ := reached.blockStatesFromParents pk
-    have states : pre = other := e.blockStates_eq anchored startSender
-      startReceiver (agree i (Nat.le_of_lt before)) preFound otherFound
-    have otherPre :
-        ((e.world k).state u).blockStates[sb.message.parentRoot]? = some ⟨fork, pre⟩ := by
-      rw [states]
-      exact otherFound
     have parentCheck : ((e.world k).state u).validateParentPayload sb.message = .ok () :=
       parentPayload i before sb r post valid ⟨_, pk⟩
     have ci := e.clock_bounds v i
@@ -540,14 +664,6 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
     have initialLe := UInt64.le_iff_toNat_le.mp ck.2.1
     have clockLe : ((e.world i).state v).timeMs ≤ ((e.world k).state u).timeMs :=
       UInt64.le_iff_toNat_le.mpr (by omega)
-    obtain ⟨current, currentOk, notFuture⟩ := (Store.validateOnBlock_checks valid).1
-    have atTime := mapError_ok_iff.mp currentOk
-    rw [ci.1] at atTime
-    obtain ⟨next, nextOk, increasing⟩ := exists_computeSlotAtTimeMs_of_le clockLe atTime
-    have nextSlot : ((e.world k).state u).getCurrentSlot config = .ok next := by
-      unfold Store.getCurrentSlot
-      rw [ck.1, nextOk]
-      rfl
     have parentCheckpoint : ((e.world k).state u).getCheckpointBlock fork sb.message.parentRoot
         ((e.world k).state u).finalizedCheckpoint.epoch =
           .ok ((e.world k).state u).finalizedCheckpoint.root := by
@@ -559,8 +675,10 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
       rw [finalStart]
       simpa [bind, Except.bind, pure, Except.pure, Except.mapError, Functor.map, Except.map,
         ancestorRoot] using rootWalk.symm
-    have validated := Store.validateOnBlock_of_parent_state valid preFound otherPre parentCheck
-      nextSlot (UInt64.le_trans notFuture increasing) finalStart above parentCheckpoint
+    -- The receiver passes the checks that the sender passed.
+    have validated := e.validateOnBlock_of_validated anchored startSender startReceiver
+      (agree i (Nat.le_of_lt before)) clockLe valid ⟨_, pk⟩ parentCheck finalStart above
+      parentCheckpoint
     obtain ⟨after, added⟩ := admitted v honest u receiver n k bounded sb r post memN
       bf late upToDate hash validated
     have fixed := upToDate.2 after (.block memK added)
@@ -593,27 +711,36 @@ private theorem Execution.blocks_of_partiallySynchronous_core {GST Δ last : ℕ
     exact Nat.mul_le_mul_right _ (UInt64.le_iff_toNat_le.mp higher)
   exact ⟨target, targetOk, node, (agree target slotLe).trans nodeOk, rootOk⟩
 
-/-- From Gloas, synchrony delivers a payload that an honest sender verified to a later receiver.
-
-Otherwise two honest stores at bounded times collide.
-
-Those stores may be any honest ones, so the result has content when all start at the anchor. -/
+/-- From Gloas, synchrony delivers an honest sender's verified payload, or honest stores collide. -/
 theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
-    (sync : e.PartiallySynchronous GST Δ) (gloas : .glamsterdam ≤ fork) {anchor : Store preset}
+    -- The execution is synchronous from GST on, with delay `Δ`.
+    (sync : e.PartiallySynchronous GST Δ)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) {anchor : Store preset}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Both stores start at the anchor store.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) (startSender : e.start v = anchor)
+    -- The sender is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver is honest.
+    (receiver : u ∈ J)
+    -- The sender starts from the anchor's store.
+    (startSender : e.start v = anchor)
+    -- The receiver starts from the anchor's store too.
     (startReceiver : e.start u = anchor) {n k : ℕ}
-    (late : max (e.world n).time GST + Δ ≤ (e.world k).time) (bounded : (e.world k).time ≤ last)
-    -- Take each envelope in the view of the receiver that its store accepts.
-    --
-    -- The store of the receiver already marks the root of that envelope verified.
+    -- The receiver's event comes at least `Δ` after both the sender's event and GST.
+    (late : max (e.world n).time GST + Δ ≤ (e.world k).time)
+    -- The receiver's event is no later than `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The receiver marks verified the root of each envelope of its view that its store accepts.
     (closed : ∀ (signed : SignedExecutionPayloadEnvelope preset fork) after,
       .envelope gloas signed ∈ (e.world k).view u →
       ((e.world k).state u).onExecutionPayloadEnvelope config checks sources gloas signed =
         .ok after →
+      -- The receiver's store marks the payload of the block `root` verified.
       ((e.world k).state u).isPayloadVerified signed.message.beaconBlockRoot = true)
-    {root : Root} (verified : ((e.world n).state v).isPayloadVerified root = true)
+    {root : Root}
+    -- The sender's store marks the payload of the block `root` verified.
+    (verified : ((e.world n).state v).isPayloadVerified root = true)
     -- The receiver holds the state of the payload's block.
     (held : ∃ state, ((e.world k).state u).blockStates[root]? = some ⟨fork, state⟩) :
     ((e.world k).state u).isPayloadVerified root = true ∨ HonestCollision (e := e) last := by
@@ -648,51 +775,46 @@ theorem Execution.payloadVerified_of_partiallySynchronous {GST Δ last : ℕ}
   -- The receiver already marks verified the root of each envelope of its view that it accepts.
   exact closed _ _ memK acceptedHere
 
-/-- At every fork, synchrony and compatible finality deliver a block or name a collision.
-
-Admission uses the separate handler-success hypothesis, not synchrony alone.
-
-From Gloas a block on its parent's payload needs that payload, which synchrony delivers too. -/
-theorem Execution.blocks_of_partiallySynchronous {GST Δ last : ℕ}
-    (sync : e.PartiallySynchronous GST Δ)
-    (admitted : BlocksAdmitted e GST Δ last)
-    {anchor : Store preset}
+/-- Synchrony lets a receiver pass an honest sender's parent payload check, or stores collide. -/
+theorem Execution.validateParentPayload_of_partiallySynchronous {GST Δ last : ℕ}
+    -- The execution is synchronous from GST on, with delay `Δ`.
+    (sync : e.PartiallySynchronous GST Δ) {anchor : Store preset}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J) (startSender : e.start v = anchor)
-    (startReceiver : e.start u = anchor) {n k : ℕ}
-    (late : max (e.world n).time GST + Δ ≤ (e.world k).time) (bounded : (e.world k).time ≤ last)
+    -- The sender is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver is honest.
+    (receiver : u ∈ J)
+    -- The sender starts from the anchor's store.
+    (startSender : e.start v = anchor)
+    -- The receiver starts from the anchor's store too.
+    (startReceiver : e.start u = anchor) {i k : ℕ}
+    -- The receiver's event comes at least `Δ` after both the sender's event and GST.
+    (late : max (e.world i).time GST + Δ ≤ (e.world k).time)
+    -- The receiver's event is no later than `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The receiver's store is up to date with its view.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))
-    (finalizedKnown : ∃ finalizedBlock,
-      ((e.world k).state u).blocks[((e.world k).state u).finalizedCheckpoint.root]? =
-        some finalizedBlock)
-    {root : Root} {block : ForkedBeaconBlock preset}
-    (found : ((e.world n).state v).blocks[root]? = some block)
-    (final : ((e.world n).state v).getCheckpointBlock fork root
-      ((e.world k).state u).finalizedCheckpoint.epoch =
-        .ok ((e.world k).state u).finalizedCheckpoint.root) :
-    (((e.world k).state u).blocks[root]? = some block ∧
-      ∀ epoch checkpointRoot,
-        ((e.world k).state u).finalizedCheckpoint.epoch ≤ epoch →
-        ((e.world n).state v).getCheckpointBlock fork root epoch = .ok checkpointRoot →
-        ((e.world k).state u).getCheckpointBlock fork root epoch = .ok checkpointRoot) ∨
-    HonestCollision (e := e) last := by
-  have senderBound : ∀ i ≤ n, (e.world i).time ≤ last := fun i le => by
-    have time : (e.world i).time ≤ (e.world n).time := e.monotone_time le
-    have := le_max_left (e.world n).time GST
-    omega
+    {signed : SignedBeaconBlock preset fork} {blockRoot : Root} {post : BeaconState preset fork}
+    -- The sender's checks on the block pass.
+    (valid : ((e.world i).state v).validateOnBlock config checks sources signed blockRoot =
+      .ok post)
+    -- The receiver holds the parent of the block.
+    (parentHeld :
+      ∃ parent, ((e.world k).state u).blocks[signed.message.parentRoot]? = some parent) :
+    -- The receiver passes the payload check on the parent.
+    ((e.world k).state u).validateParentPayload signed.message = .ok () ∨
+      -- Or two honest stores at times no later than `last` collide.
+      HonestCollision (e := e) last := by
   rcases e.blocksAgree_or_collision last with agree | collision
   swap
   · exact .inr collision
-  refine .inl (e.blocks_of_partiallySynchronous_core sync admitted anchored honest receiver
-    startSender startReceiver
-    (fun i le => agree v honest u receiver i k (senderBound i le) bounded) late bounded
-    upToDate finalizedKnown ?_ found final)
-  intro i before signed blockRoot post valid ⟨parent, parentFound⟩
+  left
+  obtain ⟨parent, parentFound⟩ := parentHeld
   by_cases gloas : .glamsterdam ≤ fork
   swap
   · exact Store.validateParentPayload_of_lt (Nat.lt_of_not_le gloas)
-  have iTime : (e.world i).time ≤ (e.world n).time := e.monotone_time (Nat.le_of_lt before)
   have iBound : (e.world i).time ≤ last := by omega
   -- A full parent had its payload verified at the sender, so synchrony delivers it.
   obtain ⟨_, -, senderCheck, -, -⟩ := Store.validateOnBlock_ok valid
@@ -705,12 +827,77 @@ theorem Execution.blocks_of_partiallySynchronous {GST Δ last : ℕ}
   obtain ⟨_, rfl⟩ := reached.block_of_fork parentFound
   obtain ⟨parentState, parentStateFound, -⟩ := reached.blockStatesFromParents parentFound
   rcases e.payloadVerified_of_partiallySynchronous sync gloas anchored honest receiver
-      startSender startReceiver (n := i) (by omega) bounded
+      startSender startReceiver (n := i) late bounded
       (fun _ _ mem accepted => upToDate.2 _ (.envelope mem accepted) ▸
         Store.onExecutionPayloadEnvelope_verified accepted) (sentVerified full)
       ⟨parentState, parentStateFound⟩ with delivered | collision
   · exact delivered
   · -- A collision of bounded honest stores contradicts their agreement.
     exact absurd collision (e.not_honestCollision_of_agree agree)
+
+/-- At every fork, synchrony and compatible finality deliver a block or name a collision. -/
+theorem Execution.blocks_of_partiallySynchronous {GST Δ last : ℕ}
+    -- The execution is partially synchronous, with stabilisation time `GST` and delay `Δ`.
+    (sync : e.PartiallySynchronous GST Δ)
+    -- Validated delayed blocks pass the rest of the receiver's block handler, apart from synchrony.
+    (admitted : BlocksAdmitted e GST Δ last)
+    {anchor : Store preset}
+    -- The anchor's store is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The sender `v` is honest.
+    {v u : ValidatorIndex} (honest : v ∈ J)
+    -- The receiver `u` is honest.
+    (receiver : u ∈ J)
+    -- The sender starts from the anchor's store.
+    (startSender : e.start v = anchor)
+    -- The receiver starts from it too.
+    (startReceiver : e.start u = anchor) {n k : ℕ}
+    -- The receiver's time is at least `Δ` past the later of `GST` and the sender's time.
+    (late : max (e.world n).time GST + Δ ≤ (e.world k).time)
+    -- The receiver's time is at most `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The receiver's store is up to date with its view at its time.
+    (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
+      ((e.world k).state u))
+    -- The receiver's store holds the block of its finalized checkpoint.
+    (finalizedKnown : ∃ finalizedBlock,
+      ((e.world k).state u).blocks[((e.world k).state u).finalizedCheckpoint.root]? =
+        some finalizedBlock)
+    {root : Root} {block : ForkedBeaconBlock preset}
+    -- The sender's store after `n` events holds `block` at `root`.
+    (found : ((e.world n).state v).blocks[root]? = some block)
+    -- The sender's store places the receiver's finalized checkpoint in the chain of `root`.
+    (final : ((e.world n).state v).getCheckpointBlock fork root
+      ((e.world k).state u).finalizedCheckpoint.epoch =
+        .ok ((e.world k).state u).finalizedCheckpoint.root) :
+    -- The receiver's store holds `block` at `root`.
+    (((e.world k).state u).blocks[root]? = some block ∧
+      -- From the receiver's finalized epoch on, it finds every checkpoint block the sender finds.
+      ∀ epoch checkpointRoot,
+        ((e.world k).state u).finalizedCheckpoint.epoch ≤ epoch →
+        ((e.world n).state v).getCheckpointBlock fork root epoch = .ok checkpointRoot →
+        ((e.world k).state u).getCheckpointBlock fork root epoch = .ok checkpointRoot) ∨
+    -- Or two honest stores at times at most `last` collide on one root.
+    HonestCollision (e := e) last := by
+  have senderBound : ∀ i ≤ n, (e.world i).time ≤ last := fun i le => by
+    have time : (e.world i).time ≤ (e.world n).time := e.monotone_time le
+    have := le_max_left (e.world n).time GST
+    omega
+  rcases e.blocksAgree_or_collision last with agree | collision
+  swap
+  · exact .inr collision
+  refine .inl (e.blocks_of_partiallySynchronous_core sync admitted anchored honest receiver
+    startSender startReceiver
+    (fun i le => agree v honest u receiver i k (senderBound i le) bounded) late bounded
+    upToDate finalizedKnown ?_ found final)
+  -- From Gloas a block on its parent's payload needs that payload, which synchrony delivers too.
+  intro i before signed blockRoot post valid parentHeld
+  have iTime : (e.world i).time ≤ (e.world n).time := e.monotone_time (Nat.le_of_lt before)
+  -- The parent's payload check passes, as no bounded honest stores collide.
+  rcases e.validateParentPayload_of_partiallySynchronous sync anchored honest receiver
+      startSender startReceiver (i := i) (by omega) bounded upToDate valid parentHeld with
+    checked | collision
+  · exact checked
+  · exact absurd collision (e.not_honestCollision_of_agree agree)
 
 end EthLib.Consensus.Models.Network

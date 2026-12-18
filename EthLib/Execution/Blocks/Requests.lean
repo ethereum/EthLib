@@ -3,7 +3,6 @@ module
 public import EthLib.Base.ByteOrder
 public import EthLib.Cryptography.Hash.Sha256
 public import EthLib.Execution.Evm.Log
-public import EthLib.Execution.SystemContracts
 
 /-!
 # `Blocks.Requests`

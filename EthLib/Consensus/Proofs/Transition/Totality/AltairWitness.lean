@@ -54,13 +54,21 @@ def altairWitnessState : BeaconState Preset.mainnet .altair where
   -- The slot is the first one of epoch 74240, the Altair fork epoch.
   slot := 74240 * 32
   forkVersions :=
-    ⟨Config.mainnet.GENESIS_FORK_VERSION, Config.mainnet.ALTAIR_FORK_VERSION, 74240⟩
-  latestBlockHeader := ⟨0, 0, Vector.replicate 32 0, Vector.replicate 32 0, Vector.replicate 32 0⟩
+    { previousVersion := Config.mainnet.GENESIS_FORK_VERSION
+      currentVersion := Config.mainnet.ALTAIR_FORK_VERSION
+      epoch := 74240 }
+  latestBlockHeader :=
+    { slot := 0
+      proposerIndex := 0
+      parentRoot := Vector.replicate 32 0
+      stateRoot := Vector.replicate 32 0
+      bodyRoot := Vector.replicate 32 0 }
   blockRoots := .ofVector (Vector.replicate _ (Vector.replicate 32 0))
   stateRoots := .ofVector (Vector.replicate _ (Vector.replicate 32 0))
   historicalRoots := ⟨#[], by simp⟩
   -- The deposit data counts one deposit.
-  eth1Data := fun _ => ⟨Vector.replicate 32 0, 1, Vector.replicate 32 0⟩
+  eth1Data := fun _ =>
+    { depositRoot := Vector.replicate 32 0, depositCount := 1, blockHash := Vector.replicate 32 0 }
   eth1DataVotes := fun _ => ⟨#[], by simp⟩
   -- The deposit index is past that one deposit.
   eth1DepositIndex := fun _ => 1
@@ -80,9 +88,9 @@ def altairWitnessState : BeaconState Preset.mainnet .altair where
     Serialization.Ssz.withinBound_forkLimit_none fun _ => by decide⟩
   justificationBits := ⟨Vector.replicate _ false⟩
   -- Every checkpoint is at genesis, so the chain is in the leak.
-  previousJustifiedCheckpoint := ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩
-  currentJustifiedCheckpoint := ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩
-  finalizedCheckpoint := ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩
+  previousJustifiedCheckpoint := { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 }
+  currentJustifiedCheckpoint := { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 }
+  finalizedCheckpoint := { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 }
   inactivityScores := fun _ => ⟨#[0],
     Serialization.Ssz.withinBound_forkLimit_none fun _ => by decide⟩
   -- Both sync committees hold its key at every seat.

@@ -70,12 +70,28 @@ theorem Internal.pos_of_pinv {P : Nat} {pinv : UInt64} (hpinv : (P * pinv.toNat 
   · exact h
 
 /-- One CIOS step adds `a b_i` and a multiple of `p`, divides by `2 ^ 32`, and stays below `2 p`. -/
-theorem Internal.step_spec {p : Nat → UInt64} {pinv : UInt64} (hp : Fits n p 0)
-    (hpinv : (num n p 0 * pinv.toNat + 1) % 2 ^ 32 = 0) {a : Nat → UInt64} (ha : Fits n a 0)
-    (hA : num n a 0 < num n p 0) (b : Nat → UInt64) {i : Nat} (hb : (b i).toNat < 2 ^ 32)
+theorem Internal.step_spec
+    -- The words of the modulus `p`, and its inverse word.
+    {p : Nat → UInt64} {pinv : UInt64}
+    -- The words of `p` are below `2 ^ 32`.
+    (hp : Fits n p 0)
+    -- The inverse word is `-p^(-1)` modulo `2 ^ 32`.
+    (hpinv : (num n p 0 * pinv.toNat + 1) % 2 ^ 32 = 0)
+    -- The words of `a` are below `2 ^ 32`.
+    {a : Nat → UInt64} (ha : Fits n a 0)
+    -- The number `a` is below `p`.
+    (hA : num n a 0 < num n p 0)
+    -- The word `b_i` of `b` is below `2 ^ 32`.
+    (b : Nat → UInt64) {i : Nat} (hb : (b i).toNat < 2 ^ 32)
+    -- The words of the state `st` are below `2 ^ 32`.
     {st : Words.W n × UInt64} (ht : Fits n (Words.word st.1) 0)
+    -- The value of the state is below `2 p`.
     (hv : value st < 2 * num n p 0) :
-    Fits n (Words.word (step p pinv a b i st).1) 0 ∧ value (step p pinv a b i st) < 2 * num n p 0 ∧
+    -- The words of the new state are below `2 ^ 32`.
+    Fits n (Words.word (step p pinv a b i st).1) 0 ∧
+      -- The value of the new state is below `2 p`.
+      value (step p pinv a b i st) < 2 * num n p 0 ∧
+      -- Its value times `2 ^ 32` is the old value plus `a b_i` plus a multiple of `p`.
       ∃ m, 2 ^ 32 * value (step p pinv a b i st) = value st + num n a 0 * (b i).toNat +
         m * num n p 0 := by
   have hP := pos_of_pinv hpinv

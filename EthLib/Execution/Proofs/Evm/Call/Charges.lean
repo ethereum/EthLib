@@ -20,13 +20,22 @@ open EthLib.Base (Address Fork U256)
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 private theorem bindDelegation_ok {α : Type}
+    -- The step that takes the callee, the frame and whether the delegate access was cold.
     {next : Callee → Evm fork Meter → Bool → Except EvmError α}
+    -- The frame, the address called, the price known before the read, and the result.
     {evm : Evm fork Meter} {address : Address} {known : Nat} {result : α}
+    -- Resolving the delegation at `address` and then running `next` gives `result`.
     (h : bindDelegation next evm address known = .ok result) :
-    ∃ callee frame cold, accessDelegation evm address known = .ok (callee, frame) ∧
+    -- Some callee, frame and coldness exist.
+    ∃ callee frame cold,
+      -- The access to the delegation gives that callee and frame.
+      accessDelegation evm address known = .ok (callee, frame) ∧
+      -- With a delegation, `cold` is whether the access to the code address was cold.
       (callee.delegated = true →
         cold = (accessAddress evm callee.codeAddress).1 ∧
+        -- With a delegation, the callee pays the price of that cold or warm access.
         callee.accessCost = accountAccessCost fork cold) ∧
+      -- The step `next` on the callee, the frame and `cold` gives `result`.
       next callee frame cold = .ok result := by
   unfold bindDelegation at h
   obtain ⟨code, readCode, h⟩ := Base.bind_ok_iff.mp h
@@ -44,14 +53,24 @@ private theorem bindDelegation_ok {α : Type}
       pure, Except.pure]
 
 private theorem payCallUsing_ok {α : Type}
+    -- The step that takes the grant, the stipend and the frame that paid.
     {next : Nat → Nat → Evm fork Meter → Except EvmError α}
+    -- The kind of call, its operands, the memory cost, the extra price and the new account gas.
     {kind : CallKind} {call : CallOperands} {memoryCost extraGas newAccount : Nat}
+    -- The frame and the result.
     {evm : Evm fork Meter} {result : α}
+    -- Paying the call and then running `next` gives `result`.
     (h : payCallUsing next kind call memoryCost extraGas newAccount evm = .ok result) :
+    -- Some grant and frame exist.
     ∃ grant frame,
+      -- The stipend is 0 for a call with no value, and the call stipend otherwise.
       let stipend := if call.value = 0 then 0 else GasCosts.CALL_STIPEND
+      -- Paying the call gives the grant plus the stipend, and the frame.
       payCall kind call memoryCost extraGas newAccount evm = .ok (grant + stipend, frame) ∧
-      grant ≤ call.gas.toNat ∧ next grant stipend frame = .ok result := by
+      -- The grant is at most the gas operand of the call.
+      grant ≤ call.gas.toNat ∧
+      -- The step `next` on the grant, the stipend and the frame gives `result`.
+      next grant stipend frame = .ok result := by
   unfold payCallUsing at h
   split at h
   · rename_i stateGas
@@ -76,19 +95,34 @@ private theorem payCallUsing_ok {α : Type}
       · exact Nat.min_le_left _ _
       · exact Nat.le_refl _
 
-private theorem finishCallUsing_ok {α : Type} {record : Nat → StepResult fork Meter → α}
+private theorem finishCallUsing_ok {α : Type}
+    -- The record of the reservoir and the step result.
+    {record : Nat → StepResult fork Meter → α}
+    -- The kind of call, its operands, the callee, the gas granted, the new account gas, the growth.
     {kind : CallKind} {call : CallOperands} {callee : Callee} {gas newAccount expandBy : Nat}
+    -- The frame that paid and the result.
     {paid : Evm fork Meter} {result : α}
+    -- Finishing the paid call and recording its outcome gives `result`.
     (h : finishCallUsing (fun reservoir outcome => record reservoir <$> outcome)
       kind call callee gas newAccount expandBy paid = .ok result) :
+    -- Some step result exists, and its record with the reservoir of the frame is `result`.
     ∃ step, record (GasMeter.reservoir paid.gas) step = result ∧
+      -- The rest depends on whether the step sends a message.
       match step with
+      -- The step sends a message.
       | .child _ message _ =>
-        message.gas = gas ∧ message.reservoir = GasMeter.reservoir paid.gas
+        -- The message gets the gas granted.
+        message.gas = gas ∧
+        -- The message also gets the whole reservoir of the frame.
+        message.reservoir = GasMeter.reservoir paid.gas
+      -- The step sends no message.
       | .next after =>
+        -- The frame `frame` is that of the caller, with its memory grown.
         let frame := callerFrame paid expandBy
+        -- That frame lacks the value, or its depth plus 1 exceeds the depth limit.
         ((frame.state.getAccount frame.message.currentTarget).balance < call.value ∨
           frame.message.depth + 1 > STACK_DEPTH_LIMIT) ∧
+        -- The frame gets back the gas, the reservoir and the new account state gas.
         skipCall (refillStateGas frame newAccount) gas (GasMeter.reservoir paid.gas) =
           .ok after := by
   unfold finishCallUsing at h
@@ -110,46 +144,80 @@ private theorem finishCallUsing_ok {α : Type} {record : Nat → StepResult fork
       cases finished
       exact ⟨_, rfl, rfl, rfl⟩
 
-/-- A successful charged call step either halts or gives the charges and grant of the step.
-
-These come from the pop, access, payment and finish stages of the step. -/
-theorem callStepWithCharges_ok {kind : CallKind} {evm : Evm fork Meter}
+/-- A successful charged call step either halts or gives the charges and grant of the step. -/
+theorem callStepWithCharges_ok
+    -- The kind of call and the frame.
+    {kind : CallKind} {evm : Evm fork Meter}
+    -- The result of the step and its charges, if any.
     {result : StepResult fork Meter} {evidence : Option CallCharge}
+    -- The charged call step succeeds with that result and those charges.
     (h : callStepWithCharges kind evm = .ok (result, evidence)) :
+    -- The rest depends on whether the step gives charges.
     match evidence with
+    -- With no charges, the step halts the frame with an error.
     | none => ∃ frame error, result = .next (exceptionalHalt frame error)
+    -- With charges, the step has gone through the pop, access, payment and finish stages.
     | some charge =>
+      -- The pop of the operands gives `call` and the frame `popped`.
       ∃ call popped callee accessed paid, popCallOperands kind evm = .ok (call, popped) ∧
+        -- The growth of memory covers the input and the output ranges.
         let growth := extendMemory popped.memory.size
           [(call.inputStart, call.inputSize), (call.outputStart, call.outputSize)]
+        -- The access to the target address gives whether it was cold, and the frame after it.
         let target := accessAddress popped call.address
+        -- The target access costs the base price of a call, for that coldness.
         let targetCost := callBaseCost fork target.1
+        -- The value has its price.
         let valueCost := callValueCost fork call.value
+        -- The frame then records the read of the target.
         let readTarget := recordAccountRead target.2 call.address
+        -- The access to a delegation, with the price known so far, gives the callee and a frame.
         accessDelegation readTarget call.address (targetCost + valueCost + growth.cost) =
             .ok (callee, accessed) ∧
-        charge.targetAccess = ⟨targetCost, target.1⟩ ∧
+        -- The target access charge is its price and its coldness.
+        charge.targetAccess = { cost := targetCost, cold := target.1 } ∧
+        -- With a delegation, the delegate access charge is the price of its cold or warm access.
         charge.delegateAccess = (if callee.delegated then
           let cold := (accessAddress readTarget callee.codeAddress).1
-          some ⟨accountAccessCost fork cold, cold⟩
+          some { cost := accountAccessCost fork cold, cold }
           else none) ∧
+        -- The value charge is the price of the value.
         charge.valueCost = valueCost ∧
+        -- The execution gas of a new account is that of the call in the accessed state.
         charge.newAccountExecutionGas = callNewAccountExecutionGas fork kind accessed.state call ∧
+        -- The state gas of a new account is that of the call in the accessed state.
         charge.newAccountStateGas = callNewAccountStateGas fork kind accessed.state call ∧
+        -- The stipend is 0 for a call with no value, and the call stipend otherwise.
         charge.stipend = (if call.value = 0 then 0 else GasCosts.CALL_STIPEND) ∧
-        charge.requestedGas = call.gas.toNat ∧ charge.grantedGas ≤ charge.requestedGas ∧
+        -- The gas requested is the gas operand.
+        charge.requestedGas = call.gas.toNat ∧
+        -- The gas granted is at most the gas requested.
+        charge.grantedGas ≤ charge.requestedGas ∧
+        -- Paying the call gives the gas granted plus the stipend, and the frame `paid`.
         payCall kind call growth.cost (callExtraGas fork kind accessed.state call target.1 callee)
             charge.newAccountStateGas accessed = .ok (charge.grantedGas + charge.stipend, paid) ∧
+        -- The rest depends on whether the step sends a message.
         match result with
+        -- The step sends a message.
         | .child _ message _ =>
+          -- The message gets the gas granted plus the stipend.
           message.gas = charge.grantedGas + charge.stipend ∧
-          message.reservoir = GasMeter.reservoir paid.gas ∧ charge.returnedReservoir = none
+          -- The message gets the whole reservoir of the paid frame.
+          message.reservoir = GasMeter.reservoir paid.gas ∧
+          -- No reservoir is returned.
+          charge.returnedReservoir = none
+        -- The step sends no message.
         | .next after =>
+          -- The frame `frame` is that of the caller, with its memory grown.
           let frame := callerFrame paid growth.expandBy
+          -- The reservoir is that of the paid frame.
           let reservoir := GasMeter.reservoir paid.gas
+          -- That frame lacks the value, or its depth plus 1 exceeds the depth limit.
           ((frame.state.getAccount frame.message.currentTarget).balance < call.value ∨
             frame.message.depth + 1 > STACK_DEPTH_LIMIT) ∧
+          -- The reservoir is returned.
           charge.returnedReservoir = some reservoir ∧
+          -- The frame gets back the grant, the stipend, the reservoir and the new account gas.
           skipCall (refillStateGas frame charge.newAccountStateGas)
             (charge.grantedGas + charge.stipend) reservoir = .ok after := by
   unfold callStepWithCharges callStepUsing at h

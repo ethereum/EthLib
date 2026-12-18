@@ -278,7 +278,9 @@ def computeNewStateRoot (config : Config) (checks : SignatureChecks)
     (block : BeaconBlock preset fork) : Except ProposerError Root := do
   -- The block with an empty signature, all zero bytes: BLS before PQ, leanXMSS from PQ.
   let signed : SignedBeaconBlock preset fork :=
-    ⟨block, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩
+    { message := block
+      signature := fun _ => Vector.replicate 96 0
+      xmssSignature := fun _ => Vector.replicate _ 0 }
   -- The state transition on it, without the checks of the result.
   let post ← (stateTransition config checks engine state signed false).mapError .transition
   -- The root of the state after it.

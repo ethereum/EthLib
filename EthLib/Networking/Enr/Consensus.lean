@@ -53,7 +53,9 @@ instance : SszType EnrForkId :=
   --
   -- Then the next fork epoch, a `uint64` of 8 bytes.
   .container ["fork_digest", "next_fork_version", "next_fork_epoch"]
-    (fun e => (e.forkDigest, e.nextForkVersion, e.nextForkEpoch)) (fun (d, v, e) => ⟨d, v, e⟩)
+    (fun e => (e.forkDigest, e.nextForkVersion, e.nextForkEpoch))
+    (fun (forkDigest, nextForkVersion, nextForkEpoch) =>
+      { forkDigest, nextForkVersion, nextForkEpoch })
 
 /-- The number of sync committee subnets. -/
 def SYNC_COMMITTEE_SUBNET_COUNT : Nat := 4
@@ -182,7 +184,7 @@ structure ConsensusEntries (count : UInt64) where
   eth2 : EnrForkId
   /-- The attestation subnets, which a node may leave out when it subscribes to none. -/
   attnets : Option (Attnets count)
-  /-- The sync committee subnets, read from Altair until PQ. -/
+  /-- The sync committee subnets, read from Altair on. -/
   syncnets : Option Syncnets
   /-- The custody group count, read and required from Fulu on. -/
   cgc : Option UInt64
@@ -198,9 +200,7 @@ def readAt {α : Type} (fork : Fork) (key : ConsensusKey) (read : Except EntryEr
   -- A node from the fork that removes the key ignores it too.
   if key.existsAt fork then read else return none
 
-/-- The value of a key that the fork requires, and nothing for a key that does not exist yet.
-
-The caller passes a key that no fork removes. -/
+/-- The value of a key that the fork requires, and nothing for a key that does not exist yet. -/
 def readRequiredAt {α : Type} (fork : Fork) (key : ConsensusKey)
     (read : Except EntryError (Option α)) : Except EntryError (Option α) :=
   if key.since ≤ fork then do
@@ -220,7 +220,7 @@ def readConsensusEntries (count : UInt64) (fork : Fork) (r : Enr) :
   --
   -- A node subscribed to a subnet carries it, a rule for the writer that a reader cannot check.
   let attnets ← readSsz (Attnets count) r .attnets
-  -- From Altair until PQ, `syncnets`: a bitvector of 4 bits, one per sync committee subnet.
+  -- From Altair, `syncnets`: a bitvector of 4 bits, one per sync committee subnet.
   --
   -- The source states no rule that a record carries it, so EthLib reads it as optional.
   let syncnets ← readAt fork .syncnets (readSsz Syncnets r .syncnets)
@@ -240,6 +240,6 @@ def readConsensusEntries (count : UInt64) (fork : Fork) (r : Enr) :
   --
   -- That comparison is left to the caller, which knows its own next fork.
   let nfd ← readRequiredAt fork .nfd (readSsz (Vector UInt8 4) r .nfd)
-  return ⟨eth2, attnets, syncnets, cgc, nfd⟩
+  return { eth2, attnets, syncnets, cgc, nfd }
 
 end EthLib.Networking.Enr

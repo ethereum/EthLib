@@ -91,7 +91,7 @@ def specValuePy : BeaconApi.SpecValue → Json
   | .bytes value => hexString value
   | .text value => .str value
   | .list items => .arr (items.map specValuePy).toArray
-  | .scheduleEntry fields => Json.mkObj (fields.map fun (name, value) => (name, toJson value))
+  | .epochEntry fields => Json.mkObj (fields.map fun (name, value) => (name, toJson value))
 
 /-- The values of a preset or a configuration, each under its name, with numbers as numbers. -/
 def entriesJson (entries : List (String × BeaconApi.SpecValue)) : Json :=
@@ -106,26 +106,33 @@ def nameOf (bytes : ByteArray) : Result String := do
   let some name := String.fromUTF8? bytes | rejectArgument none "name is not UTF-8"
   return name
 
-/-- The preset of a name. -/
-def presetOf : String → Result Preset
-  -- A preset is named by `mainnet` or `minimal`.
-  | "mainnet" => return .mainnet
-  | "minimal" => return .minimal
-  -- No error type covers an unknown name, so it has code 0 and a message.
-  | name => rejectArgument none s!"no preset is named {name}"
-
 /-- The configuration of a name. -/
 def configOf : String → Result Config
-  -- A configuration is named by `mainnet` or `minimal`.
+  -- A configuration is named by `mainnet`, `minimal`, `sepolia` or `hoodi`.
   | "mainnet" => return .mainnet
   | "minimal" => return .minimal
+  | "sepolia" => return .sepolia
+  | "hoodi" => return .hoodi
   -- No error type covers an unknown name, so it has code 0 and a message.
   | name => rejectArgument none s!"no configuration is named {name}"
 
+/-- The preset of a name: the one that the configuration of the name uses. -/
+def presetOf (name : String) : Result Preset :=
+  match configOf name with
+  -- Each configuration names its preset; every test network uses that of mainnet.
+  | .ok config =>
+    match config.PRESET_BASE with
+    | "mainnet" => return .mainnet
+    | "minimal" => return .minimal
+    -- No configuration names another preset, so this only guards a future one.
+    | base => rejectArgument none s!"no preset is named {base}"
+  -- No error type covers an unknown name, so it has code 0 and a message.
+  | .error _ => rejectArgument none s!"no preset is named {name}"
+
 /-- A configuration, if its blob schedule and its gas limit schedule meet the rules of their forks.
 
-The specification forbids a schedule that breaks them, so such a configuration fails with code 0. -/
-def checkSchedules (preset : Preset) (config : Config) : Result Config := do
+The specification forbids a blob or gas limit schedule that breaks them, so the error has code 0. -/
+def checkBlobAndGasLimitSchedules (preset : Preset) (config : Config) : Result Config := do
   unless config.blobScheduleValid preset do
     rejectArgument none ("configuration: a blob schedule needs distinct epochs, " ++
       "each at least FULU_FORK_EPOCH, and limits of at most MAX_BLOB_COMMITMENTS_PER_BLOCK")
@@ -149,8 +156,8 @@ def configWith (name replacements : ByteArray) : Result Config := do
     UnreadArgument.mk s!"configuration: {e}")
   let replaced ← toResult none ((fromJson? ((toJson config).mergeObj replaced)).mapError fun e =>
     UnreadArgument.mk s!"configuration: {e}")
-  -- A schedule that breaks the rules of its fork has code 0.
-  checkSchedules (← presetOf name) replaced
+  -- A blob schedule or a gas limit schedule that breaks the rules of its fork has code 0.
+  checkBlobAndGasLimitSchedules (← presetOf name) replaced
 
 /-- The configuration of a name, with some of its values replaced by those of a `dict`. -/
 def configWithValue (name : String) (replacements : Option PyValue) : Result Config := do
@@ -167,8 +174,8 @@ def configWithValue (name : String) (replacements : Option PyValue) : Result Con
           UnreadArgument.mk s!"configuration: {e}")
     -- Any other value than a `dict` has code 0.
     | some _ => rejectArgument none "configuration: expected a dict"
-  -- A schedule that breaks the rules of its fork has code 0 as well.
-  checkSchedules (← presetOf name) config
+  -- A blob schedule or a gas limit schedule that breaks the rules of its fork has code 0 too.
+  checkBlobAndGasLimitSchedules (← presetOf name) config
 
 /-- The consensus fork in force at the fork of a name, from Phase 0 to `last`, Heze by default. -/
 def forkOf (name : ByteArray) (last : Fork := .hegota) : Result Fork := do

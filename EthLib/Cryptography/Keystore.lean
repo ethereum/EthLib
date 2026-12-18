@@ -248,7 +248,7 @@ def readMetadata (value : Json) : Except KeystoreError Metadata := do
   --
   -- A separate check compares it with the public key of the decrypted secret.
   let pubkey ← readOptionalField value "pubkey" (readFixedBytes "pubkey" 48)
-  return ⟨path, uuid, pubkey.map Bls.BLSPubkey.mk, description⟩
+  return { path, uuid, pubkey := pubkey.map Bls.BLSPubkey.mk, description }
 
 /-- The function, parameters and message that every ERC-2335 module requires ("Modules"). -/
 def moduleFields (what : String) (value : Json) :
@@ -305,8 +305,11 @@ def readStore (value : Json) : Except KeystoreError Store := do
   let (cipherFunction, params, message) ←
     moduleFields "cipher" (← readField "crypto" crypto "cipher")
   if cipherFunction ≠ "aes-128-ctr" then throw (.unsupportedFunction "cipher" cipherFunction)
-  return ⟨kdf, checksum, ← readFixedBytes "cipher.iv" 16 (← readField "cipher.params" params "iv"),
-    ← readHexBytes "cipher.message" message, metadata⟩
+  return { kdf
+           checksum
+           iv := ← readFixedBytes "cipher.iv" 16 (← readField "cipher.params" params "iv")
+           message := ← readHexBytes "cipher.message" message
+           metadata }
 
 /-- Derive the intermediate key from the prepared password ("Decryption key").
 

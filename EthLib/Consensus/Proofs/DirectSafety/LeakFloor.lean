@@ -42,14 +42,24 @@ private theorem runningDrop_eq_zero {debit credit : BalanceEvent preset → Nat}
 
 /-- Over linked events that keep the floor in a support never reentered, the debits pay the drop. -/
 private theorem walk (i low : Nat) :
-    ∀ (events : List (BalanceEvent preset)) (b c K : Nat), low ≤ b + K → Linked i b c events →
+    -- The events, the balances `b` and `c` of the key at their ends, and a slack `K`.
+    ∀ (events : List (BalanceEvent preset)) (b c K : Nat),
+      -- The floor `low` is at most `b + K`.
+      low ≤ b + K →
+      -- The events link the balances of the key from `b` to `c`.
+      Linked i b c events →
+      -- Once an event starts out of the recent support of the key, every later one does too.
       events.Pairwise (fun a d => ¬ Recent i a.before → ¬ Recent i d.before) →
+      -- Each event in the support and not a slashing keeps the floor, less its debits.
       (∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
         min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
           Apriori.Internal.floorPenaltyDebit i e +
             Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e) →
+      -- The escape drop of the key is at most `b + K - low` plus its debits.
       escapeDrop i events ≤ (b + K - low) +
+        -- It adds the penalty debits of the key over the events.
         (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
+        -- It adds the partial withdrawal debits of the key over the events.
         (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum
   | [], _, _, _, _, _, _, _ => Nat.zero_le _
   | e :: rest, b, c, K, floor, linked, order, each => by
@@ -244,14 +254,25 @@ private theorem step_event_epoch {g m n : ForkedBeaconState preset}
 
 /-- An event of a step is in the recent support of a key exactly when the step start is. -/
 private theorem step_recent {g x m n : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a run from `x` to `m`.
     (shared : Run config checks g x) (pre : Run config checks x m)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (step : Step config checks m n) (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
+    -- The run starts at a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- A step from `m` to `n`.
+    (step : Step config checks m n)
+    -- The step does not cross into Electra: it starts from Electra, or ends before it.
+    (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
     -- The run does not cross the upgrade to PQ.
     (within : PqUncrossed x.fork n.fork)
+    -- The step replays to the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    -- The index `i` holds the validator `v` at `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- That validator is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
+    -- Each event starts in the recent support of the key exactly when the step does.
     ∀ e ∈ events, (Recent i e.before ↔ Recent i m) := by
   have holds := (run_justified_separated (shared.append pre) genesis).1
   have stepWithin := within.suffix (fork_le_of_chainSteps pre.chainSteps)
@@ -299,14 +320,22 @@ private theorem step_recent {g x m n : ForkedBeaconState preset}
 
 /-- Recent at the start of a step, a key cannot withdraw before the epoch after next. -/
 private theorem retained_of_recent {g m : ForkedBeaconState preset}
-    (reached : Run config checks g m) (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run from `g` to `m`.
+    (reached : Run config checks g m)
+    -- The run starts at a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- From PQ the two withdrawal delays are in order.
     (delays : .pq ≤ m.fork → config.WithdrawalDelaysOrdered)
+    -- The index `i` holds the validator `u` at `m`.
     {i : Nat} {u : Validator} (atM : m.state.validators.data[i]? = some u)
+    -- That validator is active at the current or the previous epoch of `m`.
     (recentM : isActiveValidator u (getCurrentEpoch m.state) = true ∨
       isActiveValidator u (getPreviousEpoch m.state) = true) :
+    -- Its withdrawable epoch is after the epoch after the current one.
     (getCurrentEpoch m.state).toNat + 1 < u.withdrawableEpoch.toNat := by
   by_cases unset : u.exitEpoch = FAR_FUTURE_EPOCH
   · have order := reached.exitWithdrawableOrder genesis u (Array.mem_of_getElem? atM)
@@ -321,20 +350,35 @@ private theorem retained_of_recent {g m : ForkedBeaconState preset}
 
 /-- An event of a step in the recent support of a key keeps its floor, less its debits. -/
 private theorem step_floor {g x m n : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a run from `x` to `m`.
     (shared : Run config checks g x) (pre : Run config checks x m)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The run starts at a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- A step from `m` to `n`.
     (step : Step config checks m n)
+    -- From Gloas, the registry at `n` has at most `2^40` entries.
     (small : .glamsterdam ≤ n.fork → n.state.validators.data.size ≤ 2 ^ 40)
+    -- The step does not cross into Electra: it starts from Electra, or ends before it.
     (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
     -- The run does not cross into PQ, and from PQ the two withdrawal delays are in order.
     (within : PqUncrossed x.fork n.fork) (delays : .pq ≤ m.fork → config.WithdrawalDelaysOrdered)
+    -- The step replays to the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    -- The index `i` holds the validator `v` at `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- That validator is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    -- The floor `low` is at most the cap on the effective balance of that validator at `x`.
     (low : Nat) (lowCap : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
+    -- Take an event that is not a slashing and starts in the recent support of the key.
     ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
+      -- The balance after it plus its debits is at least the floor, or the balance before if lower.
       min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
         Apriori.Internal.floorPenaltyDebit i e +
           Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e := by
@@ -377,26 +421,40 @@ private theorem step_floor {g x m n : ForkedBeaconState preset}
   rw [index] at floor
   omega
 
-/-- An event in the recent support of a key keeps any floor at most the caps of its sweeps.
-
-From Gloas the payload of the parent may raise the cap before the sweep. -/
+/-- An event in the recent support of a key keeps any floor at most the caps of its sweeps. -/
 private theorem step_floor_capped {g x m n : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a run from `x` to `m`.
     (shared : Run config checks g x) (pre : Run config checks x m)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The run starts at a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- A step from `m` to `n`.
     (step : Step config checks m n)
+    -- From Gloas, the registry at `n` has at most `2^40` entries.
     (small : .glamsterdam ≤ n.fork → n.state.validators.data.size ≤ 2 ^ 40)
+    -- The step does not cross into Electra: it starts from Electra, or ends before it.
     (regime : .pectra ≤ m.fork ∨ n.fork < .pectra)
     -- The run does not cross into PQ, and from PQ the two withdrawal delays are in order.
     (within : PqUncrossed x.fork n.fork) (delays : .pq ≤ m.fork → config.WithdrawalDelaysOrdered)
+    -- The step replays to the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : step.balanceEvents = .ok events)
+    -- The index `i` holds the validator `v` at `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- That validator is active at the current epoch of `x`, and `low` is any floor.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) (low : Nat) :
+    -- Take an event that is not a slashing and starts in the recent support of the key.
     ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
+      -- For a withdrawal or excess event, `low` is at most the cap of the key before it.
       ((e.source = .withdrawals ∨ e.source = .excess) →
+        -- The cap is read before the event, since from Gloas the parent payload may raise it.
         ∀ w, e.before.state.validators.data[i]? = some w →
           low ≤ (maxEffectiveBalanceAtFork preset e.before.fork w).toNat) →
+      -- The balance after it plus its debits is at least the floor, or the balance before if lower.
       min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
         Apriori.Internal.floorPenaltyDebit i e +
           Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e := by
@@ -494,29 +552,48 @@ private theorem run_recent_back {x m n : ForkedBeaconState preset}
 
 /-- The events of a run are linked, leave the support for good and keep the floor inside it. -/
 private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The withdrawability delay is at least two epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (high : Nat)
+    -- The validator at index `i` of `x` is `v`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator `v` is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    -- The floor `low` is at most the effective-balance cap of `v` at the fork of `x`.
     (low : Nat) (lowCap : low ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat) :
+    -- The facts below hold for every run `tail` from `x` to a state `y`.
     ∀ {y : ForkedBeaconState preset} (tail : Run config checks x y),
+      -- From Gloas, the registry at `y` has at most `2^40` entries.
       (.glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40) →
       (.pectra ≤ x.fork ∨ y.fork < .pectra) → Apriori.Internal.PqGuard shared tail →
+      -- The current epoch of `y` is at most `high + 1`.
       (getCurrentEpoch y.state).toNat ≤ high + 1 →
+      -- The tail records `events` for its steps that start by the epoch `high + 1`.
       ∀ {events : List (BalanceEvent preset)}, tail.balanceEvents high = .ok events →
+        -- The events link the balance of key `i` at `x` to its balance at `y`.
         Linked i (actualBalanceAt x i) (actualBalanceAt y i) events ∧
+        -- Each event after one that starts outside the recent support of the key starts outside.
         events.Pairwise (fun a d => ¬ Recent i a.before → ¬ Recent i d.before) ∧
+        -- An event that starts outside the recent support leaves the key outside it at `y`.
         (∀ e ∈ events, ¬ Recent i e.before → ¬ Recent i y) ∧
+        -- Take an event other than a slashing that starts in the recent support of the key.
         (∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
+          -- The smaller of `low` and the balance before is at most the balance after plus debits.
           min low (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
             Apriori.Internal.floorPenaltyDebit i e +
               Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e) ∧
-        -- A floor below the cap of each sweep at its start is kept too.
+        -- Take a floor `low'` and an event other than a slashing in the recent support of the key.
         ∀ low', ∀ e ∈ events, e.source ≠ .slashings → Recent i e.before →
+          -- For a withdrawal or excess event, `low'` is at most the cap of the key before it.
           ((e.source = .withdrawals ∨ e.source = .excess) →
             ∀ w, e.before.state.validators.data[i]? = some w →
               low' ≤ (maxEffectiveBalanceAtFork preset e.before.fork w).toNat) →
+          -- The smaller of `low'` and the balance before is at most the balance after plus debits.
           min low' (actualBalanceAt e.before i) ≤ actualBalanceAt e.after i +
             Apriori.Internal.floorPenaltyDebit i e +
               Apriori.Internal.floorPartialDebit (UInt64.ofNat i) e := by
@@ -539,6 +616,7 @@ private theorem run_walk {g x : ForkedBeaconState preset} (shared : Run config c
     obtain ⟨linked, order, gone, floors, capped⟩ := ih mSmall
       (regime.imp_right (Nat.lt_of_le_of_lt step.chainStep.fork_le))
       (pq.before pre (Run.nil.snoc step)) selected priorOk
+    -- Either `x` is at Electra or later, or `y` is before Electra.
     have stepRegime : .pectra ≤ m.fork ∨ n.fork < .pectra :=
       regime.imp_left fun electra => Nat.le_trans electra (fork_le_of_chainSteps pre.chainSteps)
     have stepDelays : .pq ≤ m.fork → config.WithdrawalDelaysOrdered := fun late =>
@@ -626,15 +704,24 @@ private theorem cap_aligned (aligned : MaxEffectiveBalancesAligned preset) (fork
 /-- With the Gloas flag, the drop of a key active at `x` below its floor fits its debits. -/
 theorem escapeDrop_le_floorWith {gloas : Bool} {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, with the Gloas flag `gloas`.
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    {events : List (BalanceEvent preset)}
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
+    (replayed : tail.balanceEvents high = .ok events)
+    -- The validator at index `i` of `x` is `v`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator `v` is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
+    -- The running value falls below the floor by at most its penalties and its pending partials.
     escapeDrop i events ≤
+      -- Its balance at `x` less its floor, the smaller of balance and effective balance, counts.
       (actualBalanceAt x i - min (effectiveAt x i) (actualBalanceAt x i)) +
+        -- The penalty debits of the key over the events count.
         (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
+        -- The pending partial debits of the key over the events count.
         (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum := by
   have regime := Apriori.Internal.regime_of_supportedWith shared tail supported
   obtain ⟨genesis, -, caps, -, -, endEpoch, guard, small, pq⟩ := supported
@@ -652,15 +739,22 @@ theorem escapeDrop_le_floorWith {gloas : Bool} {g x y : ForkedBeaconState preset
 /-- With the Gloas flag, an escape of a key active at `x` costs more than one increment. -/
 theorem increment_lt_debits_of_escapesWith {gloas : Bool} {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, with the Gloas flag `gloas`.
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The preset keeps one increment within the upward band of hysteresis.
+    -- The increment of the preset is positive and at most its upward band.
     (bands : preset.IncrementWithinUpwardBand)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    {events : List (BalanceEvent preset)}
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
+    (replayed : tail.balanceEvents high = .ok events)
+    -- The validator at index `i` of `x` is `v`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator `v` is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    -- The key escapes from over its upward threshold to under its effective balance at `x`.
     (escaped : Escapes x i events) :
+    -- Its penalties and pending partials pay more than one increment.
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
         (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum := by
@@ -754,46 +848,53 @@ theorem increment_lt_debits_of_escapesWith {gloas : Bool} {g x y : ForkedBeaconS
       · exact recent
     omega
 
-/-- On a supported branch, the escape drop of a key active at `x` fits its debits.
-
-The floor is the smaller of its balance and its effective balance at `x`.
-
-The fall below the floor is at most its penalties and its pending partials. -/
+/-- On a supported branch, the escape drop of a key active at `x` fits its debits. -/
 theorem escapeDrop_le_floor {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, so its end is before Gloas.
     (supported : Apriori.Internal.Supported shared tail high)
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    {events : List (BalanceEvent preset)}
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
+    (replayed : tail.balanceEvents high = .ok events)
+    -- The validator at index `i` of `x` is `v`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator `v` is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
+    -- The running value falls below the floor by at most its penalties and its pending partials.
     escapeDrop i events ≤
+      -- Its balance at `x` less its floor, the smaller of balance and effective balance, counts.
       (actualBalanceAt x i - min (effectiveAt x i) (actualBalanceAt x i)) +
+        -- The penalty debits of the key over the events count.
         (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
+        -- The pending partial debits of the key over the events count.
         (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum :=
   escapeDrop_le_floorWith shared tail supported.toWith twoSlots replayed i v found active
 
-/-- On a supported branch, an escape of a key active at `x` costs more than one increment.
-
-Its running value falls from above the upward threshold to below its effective balance at `x`.
-
-In between, a sweep stops at a cap above that balance.
-
-So its penalties and pending partials pay more than one increment. -/
+/-- On a supported branch, an escape of a key active at `x` costs more than one increment. -/
 theorem increment_lt_debits_of_escapes {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, so its end is before Gloas.
     (supported : Apriori.Internal.Supported shared tail high)
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The preset keeps one increment within the upward band of hysteresis.
+    -- The increment of the preset is positive and at most its upward band.
     (bands : preset.IncrementWithinUpwardBand)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    {events : List (BalanceEvent preset)}
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
+    (replayed : tail.balanceEvents high = .ok events)
+    -- The validator at index `i` of `x` is `v`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator `v` is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true)
+    -- The key escapes from over its upward threshold to under its effective balance at `x`.
     (escaped : Escapes x i events) :
+    -- Its penalties and pending partials pay more than one increment.
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
         (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum :=
+  -- In the escape, a sweep stops at a cap above the effective balance at `x`.
   increment_lt_debits_of_escapesWith shared tail supported.toWith twoSlots bands replayed i v found
     active escaped
 

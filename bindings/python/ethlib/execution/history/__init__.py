@@ -1,11 +1,12 @@
 """Era1, e2hs and ere files, which hold the execution blocks of the chain."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 # Every domain links into one extension module.
 # That module lives in the `cryptography` package.
 from ethlib.cryptography import _native
-from ethlib.errors import E2hsError, Era1Error, EreError
+from ethlib.errors import E2hsError, Era1Error, EreError, HeaderProofError
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -45,6 +46,20 @@ def decode_era1(data: bytes) -> Era1File:
     )
 
 
+def encode_era1(era1: Era1File) -> bytes:
+    """The bytes of an era1 file with these contents and new offsets; read them back to check."""
+    # The writer copies the accumulator, which must be `era1_accumulator_root` of the blocks.
+    blocks = [
+        (block.header, block.body, block.receipts, block.total_difficulty) for block in era1.blocks
+    ]
+    return _native.era1_encode(era1.starting_number, blocks, list(era1.others), era1.accumulator)
+
+
+def era1_accumulator_root(blocks: Sequence[Era1Block]) -> bytes:
+    """The accumulator of an era1 file with these blocks: the root of their hashes and totals."""
+    return _native.era1_accumulator_root([(b.header, b.total_difficulty) for b in blocks])
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class E2hsBlock:
     """One block of an e2hs file: its header, body and receipts as RLP, and its header proof."""
@@ -77,6 +92,12 @@ def decode_e2hs(data: bytes) -> E2hsFile:
         ),
         others=tuple(others),
     )
+
+
+def encode_e2hs(e2hs: E2hsFile) -> bytes:
+    """The bytes of an e2hs file with new offsets, for old archives (deprecated); read them back."""
+    blocks = [(block.header, block.proof, block.body, block.receipts) for block in e2hs.blocks]
+    return _native.e2hs_encode(e2hs.starting_number, blocks, list(e2hs.others))
 
 
 def e2hs_file_name(network: str, data: bytes) -> str:
@@ -147,6 +168,100 @@ def ere_file_name(network: str, data: bytes) -> str:
     return _native.ere_file_name(network, data)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HistoryRoots:
+    """The roots that a header proof ends at, which the verifier trusts."""
+
+    # The root of each epoch of the accumulator before the Merge.
+    epoch_roots: Sequence[bytes]
+    # Every historical root of the beacon state: the summaries are numbered after the last one.
+    historical_roots: Sequence[bytes]
+    # The block summary root of each historical summary of the beacon state, from Capella.
+    block_summary_roots: Sequence[bytes]
+
+
+def frozen_accumulator_root(epochs: Sequence[bytes]) -> bytes:
+    """The root of the frozen accumulator whose closed epochs have the given roots."""
+    return _native.history_frozen_accumulator_root(list(epochs))
+
+
+def check_mainnet_epoch_roots(epochs: Sequence[bytes]) -> None:
+    """Check that the epoch roots give the mainnet accumulator root of EIP-7643."""
+    _native.history_check_mainnet_epoch_roots(list(epochs))
+
+
+def verify_header_proof(
+    network: str, roots: HistoryRoots, header: bytes, proof_type: int, proof: bytes
+) -> None:
+    """Check a typed proof of a header, as ere writes it; a rejected one raises HeaderProofError."""
+    _native.history_verify_header_proof(
+        network,
+        list(roots.epoch_roots),
+        list(roots.historical_roots),
+        list(roots.block_summary_roots),
+        header,
+        proof_type,
+        proof,
+    )
+
+
+def verify_ere_proof(
+    network: str, roots: HistoryRoots, header: bytes, proof: EreProof | None
+) -> None:
+    """Check the proof of a block of an ere file; a rejected one raises HeaderProofError."""
+    _native.history_verify_ere_proof(
+        network,
+        list(roots.epoch_roots),
+        list(roots.historical_roots),
+        list(roots.block_summary_roots),
+        header,
+        None if proof is None else (proof.proof_type, proof.proof),
+    )
+
+
+def verify_e2hs_proof(network: str, roots: HistoryRoots, header: bytes, proof: bytes) -> None:
+    """Check the proof of a header of an e2hs file; a rejected one raises HeaderProofError."""
+    _native.history_verify_e2hs_proof(
+        network,
+        list(roots.epoch_roots),
+        list(roots.historical_roots),
+        list(roots.block_summary_roots),
+        header,
+        proof,
+    )
+
+
+def check_epoch_root(
+    epoch_roots: Sequence[bytes], starting_number: int, accumulator: bytes
+) -> None:
+    """Check the accumulator of a file against the trusted root of its epoch."""
+    _native.history_check_epoch_root(list(epoch_roots), starting_number, accumulator)
+
+
+def encode_ere(ere: EreFile) -> bytes:
+    """The bytes of an ere file with these contents, new offsets and new parts; read them back."""
+    # The writer finds the parts from the blocks, and reads no difficulty.
+    # It copies the accumulator, which must be `ere_accumulator_root` of the blocks.
+    # In the epoch of the Merge, the blocks after it carry the final total difficulty.
+    blocks = [
+        (
+            block.header,
+            block.body,
+            block.receipts,
+            block.total_difficulty,
+            None if block.proof is None else (block.proof.proof_type, block.proof.proof),
+        )
+        for block in ere.blocks
+    ]
+    return _native.ere_encode(ere.starting_number, blocks, list(ere.others), ere.accumulator)
+
+
+def ere_accumulator_root(blocks: Sequence[EreBlock]) -> bytes:
+    """The accumulator of an ere file with these blocks: the root of those before the Merge."""
+    # Each block needs its total difficulty; its header gives its difficulty.
+    return _native.ere_accumulator_root([(b.header, b.total_difficulty) for b in blocks])
+
+
 __all__ = [
     "E2hsBlock",
     "E2hsError",
@@ -158,9 +273,22 @@ __all__ = [
     "EreError",
     "EreFile",
     "EreProof",
+    "HeaderProofError",
+    "HistoryRoots",
+    "check_epoch_root",
+    "check_mainnet_epoch_roots",
     "decode_e2hs",
     "decode_era1",
     "decode_ere",
     "e2hs_file_name",
+    "encode_e2hs",
+    "encode_era1",
+    "encode_ere",
+    "era1_accumulator_root",
+    "ere_accumulator_root",
     "ere_file_name",
+    "frozen_accumulator_root",
+    "verify_e2hs_proof",
+    "verify_ere_proof",
+    "verify_header_proof",
 ]

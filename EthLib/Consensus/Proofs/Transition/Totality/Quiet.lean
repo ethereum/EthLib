@@ -168,17 +168,27 @@ theorem QuietCurrent.quiet_of_advanceSlot_of_lt (quiet : QuietCurrent state)
   · exact absurd kept.1 (Nat.ne_of_gt crossed)
   · exact (QuietCurrent.quiet_of_processEpoch (quiet.of_same same) epochedOk).of_same same'
 
-/-- From Altair on both sides, a step that keeps or zeroes each flag keeps the absence of signers.
--/
-private theorem quiet_of_flags {fork' : Fork} {pre : BeaconState preset fork}
-    {post : BeaconState preset fork'} (altair : .altair ≤ fork) (altair' : .altair ≤ fork')
+/-- From Altair, a step that keeps or zeroes each flag keeps the absence of signers. -/
+private theorem quiet_of_flags
+    -- A state `pre`, and a state `post` at some fork.
+    {fork' : Fork} {pre : BeaconState preset fork}
+    {post : BeaconState preset fork'}
+    -- The fork of `pre` is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The fork of `post` is Altair or later.
+    (altair' : .altair ≤ fork')
+    -- Each flag of the previous epoch in `post` is that of `pre`, or zero.
     (previous : ∀ (i : Nat) flags,
       (post.previousEpochParticipation altair').data[i]? = some flags →
         (pre.previousEpochParticipation altair).data[i]? = some flags ∨ flags = 0)
+    -- Each flag of the current epoch in `post` is that of `pre`, or zero.
     (current : ∀ (i : Nat) flags,
       (post.currentEpochParticipation altair').data[i]? = some flags →
         (pre.currentEpochParticipation altair).data[i]? = some flags ∨ flags = 0) :
-    (QuietCurrent pre → QuietCurrent post) ∧ (Quiet pre → Quiet post) := by
+    -- No signer in the current epoch of `pre` means none in that of `post`.
+    (QuietCurrent pre → QuietCurrent post) ∧
+      -- No signer in the previous or the current epoch of `pre` means none in `post`.
+      (Quiet pre → Quiet post) := by
   have late : ¬fork' < .altair := Nat.not_lt_of_le altair'
   have kept (quiet : QuietCurrent pre) : QuietCurrent post :=
     ⟨fun before => absurd before late, fun _ => unset_of_keptOrZero current (quiet.2 altair)⟩

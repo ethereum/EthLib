@@ -46,7 +46,8 @@ structure Vars where
   E : Word
 
 /-- The variables at the start of a block: `A` to `E` take `h0` to `h4`. -/
-def Vars.ofChain (h : Vector Word 5) : Vars := ⟨h[0], h[1], h[2], h[3], h[4]⟩
+def Vars.ofChain (h : Vector Word 5) : Vars :=
+  { A := h[0], B := h[1], C := h[2], D := h[3], E := h[4] }
 
 /-- The nonlinear function `f(j, x, y, z)` of step `j`, chosen by the range of `j`. -/
 def f (j : Nat) (x y z : Word) : Word :=
@@ -62,7 +63,7 @@ Then `A := E`, `E := D`, `D := rol_10(C)`, `C := B` and `B := T`. -/
 def stepLeft (X : Vector Word 16) (v : Vars) (j : Fin 80) : Vars :=
   let T := (v.A + f j v.B v.C v.D + X[r[j]] + (K[j.val / 16]'(by omega)).toBitVec).rotateLeft
     s[j].toNat + v.E
-  ⟨v.E, T, v.B, v.C.rotateLeft 10, v.D⟩
+  { A := v.E, B := T, C := v.B, D := v.C.rotateLeft 10, E := v.D }
 
 /-- Step `j` of the right line: `f(79 - j)`, the word `X[r'(j)]`, `K'(j)` and the rotation `s'(j)`.
 
@@ -71,7 +72,7 @@ def stepRight (X : Vector Word 16) (v : Vars) (j : Fin 80) : Vars :=
   let T :=
     (v.A + f (79 - j.val) v.B v.C v.D + X[r'[j]] + (K'[j.val / 16]'(by omega)).toBitVec).rotateLeft
       s'[j].toNat + v.E
-  ⟨v.E, T, v.B, v.C.rotateLeft 10, v.D⟩
+  { A := v.E, B := T, C := v.B, D := v.C.rotateLeft 10, E := v.D }
 
 /-- The loop `for j := 0 to 79`: step `j` of the left line, then step `j` of the right line. -/
 def lines (X : Vector Word 16) (h : Vector Word 5) : Vars × Vars :=
@@ -272,7 +273,7 @@ Left rotation of `T - E` by `32 - amount`, then subtraction, recovers `A`.
 private def unstep (g : Fin 5) (v : Vars) (word constant amount : UInt32) : Vars :=
   let c := rol v.D 22
   let a := rol (v.B - v.A) (32 - amount) - constant - word - f g v.C c v.E
-  ⟨a, v.C, c, v.E, v.A⟩
+  { A := a, B := v.C, C := c, D := v.E, E := v.A }
 
 /-- One step with a rotation of 1 to 31 bits permutes the five-word state. -/
 theorem step_bijective (g : Fin 5) (word constant amount : UInt32)
@@ -325,7 +326,7 @@ theorem line_right_bijective (X : Vector UInt32 16) :
 
 /-- The variables of a line read as the variables of the model. -/
 def toVars (v : Vars) : Spec.Vars :=
-  ⟨v.A.toBitVec, v.B.toBitVec, v.C.toBitVec, v.D.toBitVec, v.E.toBitVec⟩
+  { A := v.A.toBitVec, B := v.B.toBitVec, C := v.C.toBitVec, D := v.D.toBitVec, E := v.E.toBitVec }
 
 /-- The function of group `g` is `f(j)` of the model for every step `j` in that group. -/
 private theorem f_toBitVec_of_div (g : Fin 5) (j : Nat) (hg : j / 16 = g.val) (x y z : UInt32) :
@@ -434,10 +435,14 @@ theorem little32_toBitVec (block : ByteArray) (start : Nat) (within : start + 4 
       BitVec.getLsbD_of_ge _ (i - 16) (by omega : 8 ≤ i - 16)]
 
 /-- The final mix of the chaining variable with both lines, read as 32-bit vectors. -/
-private theorem combine_toBitVec (h : Vector UInt32 5) (left right : Vars) :
+private theorem combine_toBitVec
+    -- A chaining variable `h`, and the variables at the end of the left and right lines.
+    (h : Vector UInt32 5) (left right : Vars) :
+    -- On the left, the final mix adds words of `h` and of both lines, then reads each as a vector.
     (#v[h[1] + left.C + right.D, h[2] + left.D + right.E, h[3] + left.E + right.A,
         h[4] + left.A + right.B, h[0] + left.B + right.C] : Vector UInt32 5).map
       UInt32.toBitVec =
+      -- On the right, the same sums are taken over the vectors of `h` and of both lines.
       #v[(h.map UInt32.toBitVec)[1] + (toVars left).C + (toVars right).D,
         (h.map UInt32.toBitVec)[2] + (toVars left).D + (toVars right).E,
         (h.map UInt32.toBitVec)[3] + (toVars left).E + (toVars right).A,

@@ -126,8 +126,39 @@ class Reached(unittest.TestCase):
         changed = ("bindings/python/tests/parity/conftest.py", "conftest.py")
         self.assertEqual(self.reached(*changed), sorted(changed))
 
-    def test_a_pytest_configuration_runs(self):
-        self.assertEqual(self.reached("pytest.ini"), ["pytest.ini"])
+    def test_a_pytest_configuration_above_the_test_module_runs(self):
+        directories = (
+            "",
+            "bindings/",
+            "bindings/python/",
+            "bindings/python/tests/",
+            "bindings/python/tests/parity/",
+        )
+        names = (
+            ".pytest.ini",
+            ".pytest.toml",
+            "pyproject.toml",
+            "pytest.ini",
+            "pytest.toml",
+            "setup.cfg",
+            "tox.ini",
+        )
+        for directory in directories:
+            for name in names:
+                path = directory + name
+                with self.subTest(path=path):
+                    self.assertEqual(self.reached(path), [path])
+
+    def test_other_configuration_files_do_not_run(self):
+        changed = (
+            "settings.toml",
+            "pytest.toml.bak",
+            "xpytest.toml",
+            "other/pytest.toml",
+            "other/.pytest.toml",
+            "bindings/python/tests/consensus/pytest.ini",
+        )
+        self.assertEqual(self.reached(*changed), [])
 
     def test_a_conftest_outside_the_import_path_is_read(self):
         with repository({**LEAN, **PYTHON, "conftest.py": "from pathlib import Path\n"}) as root:

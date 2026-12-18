@@ -86,7 +86,7 @@ def requestPartialWithdrawal (config : Config) (state : BeaconState preset fork)
     liftAccessor (liftArith (addChecked exitEpoch config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY))
   -- It joins the pending partial withdrawals.
   let pending ← liftAccessor (appendWithinLimit (state.pendingPartialWithdrawals electra)
-    ⟨index, toWithdraw, withdrawableEpoch⟩)
+    { validatorIndex := index, amount := toWithdraw, withdrawableEpoch })
   return { state with pendingPartialWithdrawals := fun _ => pending }
 
 /-- From Electra: the state after a withdrawal request.
@@ -168,7 +168,7 @@ def queueConsolidation (config : Config) (state : BeaconState preset fork)
     (state.setValidator sourceIndex { source with exitEpoch, withdrawableEpoch })
   -- The consolidation then waits in the queue.
   let pending ← liftAccessor (appendWithinLimit (state.pendingConsolidations electra)
-    ⟨sourceIndex, targetIndex⟩)
+    { sourceIndex, targetIndex })
   -- From Heze the PQ registration of the source goes.
   return removeValidatorPqRegistration { state with pendingConsolidations := fun _ => pending }
     sourceIndex

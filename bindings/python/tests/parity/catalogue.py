@@ -51,8 +51,8 @@ LEGACY_DIRECTORIES = (
 # The forged blocks name no exception, so no check can tell why a client rejects them.
 LEGACY_FORGED = "bcForgedTest"
 
-# The networks of the legacy blockchain tests from Frontier to London, with the forks of EthLib.
-# A transition network takes its first fork before block 5, and its second from block 5 on.
+# The networks of the legacy blockchain tests from Frontier to Cancun, with the forks of EthLib.
+# A transition network switches forks at block 5, or at time 15,000 from Shanghai on.
 # Each transition comes after the fork that it leaves.
 LEGACY_FORKS = {
     "Frontier": ("frontier",),
@@ -71,7 +71,15 @@ LEGACY_FORKS = {
     "Berlin": ("berlin",),
     "BerlinToLondonAt5": ("berlin", "london"),
     "London": ("london",),
+    "Paris": ("paris",),
+    "ParisToShanghaiAtTime15k": ("paris", "shapella"),
+    "Shanghai": ("shapella",),
+    "ShanghaiToCancunAtTime15k": ("shapella", "dencun"),
+    "Cancun": ("dencun",),
 }
+
+# The forks from Paris on, whose blocks carry no proof of work and no ommers.
+PROOF_OF_STAKE_FORKS = ("paris", "shapella", "dencun")
 
 # The network Constantinople runs EIP-1283, which EIP-1716 removed before the fork reached mainnet.
 # EthLib treats Constantinople as Petersburg, so the state transition leaves that network out.
@@ -79,16 +87,8 @@ LEGACY_FORKS = {
 LEGACY_EIP1283 = "Constantinople"
 
 # The networks of the legacy blockchain tests that are out of scope.
-# From Paris on, execution-spec-tests covers each fork.
 # The transition to Paris at a total difficulty needs a rule that EthLib leaves out (decision 39).
-LEGACY_OUT_OF_SCOPE = {
-    "Paris",
-    "Shanghai",
-    "Cancun",
-    "ParisToShanghaiAtTime15k",
-    "ShanghaiToCancunAtTime15k",
-    "ArrowGlacierToParisAtDiffC0000",
-}
+LEGACY_OUT_OF_SCOPE = {"ArrowGlacierToParisAtDiffC0000"}
 
 # The formats of execution-spec-tests that the parity leaves out, each with its reason.
 # Every other format is in scope: the runners run it, or their plan names what brings it.
@@ -298,7 +298,7 @@ def legacy_networks(root: Path) -> set[str]:
 
 
 def legacy_cases(root: Path) -> list[Case]:
-    """Every legacy blockchain test from Frontier to London under `root`, once per group."""
+    """Every legacy blockchain test from Frontier to Cancun under `root`, once per group."""
     return [
         Case("legacytests", "", network, group, f"{path}::{name}", path)
         for path, name, network, groups in _legacy_index(root)
@@ -324,7 +324,9 @@ def _legacy_groups(directory: str, fixture: dict[str, JsonValue]) -> tuple[str, 
     if directory in LEGACY_STATE_DIRECTORIES:
         return transition
     groups = (*transition, "legacy_header")
-    if any(ommers(as_object(entry)) for entry in as_list(fixture, "blocks")):
+    # From Paris a block must hold no ommers, so the ommer checks have nothing to run.
+    proof_of_stake = any(fork in PROOF_OF_STAKE_FORKS for fork in LEGACY_FORKS.get(network, ()))
+    if not proof_of_stake and any(ommers(as_object(entry)) for entry in as_list(fixture, "blocks")):
         groups += ("legacy_ommers",)
     if "daoFork" in LEGACY_FORKS.get(network, ()):
         groups += ("legacy_dao",)

@@ -40,7 +40,7 @@ instance : SszType PayloadAttestationData :=
   .container ["beacon_block_root", "slot", "payload_present", "blob_data_available"]
     (fun d => (d.beaconBlockRoot, d.slot, d.payloadPresent, d.blobDataAvailable))
     (fun (beaconBlockRoot, slot, payloadPresent, blobDataAvailable) =>
-      ⟨beaconBlockRoot, slot, payloadPresent, blobDataAvailable⟩)
+      { beaconBlockRoot, slot, payloadPresent, blobDataAvailable })
 
 /-- The vote of one member of the committee, with its signature.
 
@@ -63,7 +63,7 @@ instance {fork : Fork} : SszType (PayloadAttestationMessage fork) :=
   .container ["validator_index", "data", "signature"]
     (fun m => (m.validatorIndex, m.data, m.signature, m.xmssSignature))
     (fun (validatorIndex, data, signature, xmssSignature) =>
-      ⟨validatorIndex, data, signature, xmssSignature⟩)
+      { validatorIndex, data, signature, xmssSignature })
 
 /-- The number of members of the payload timeliness committee of a slot at a fork.
 
@@ -80,15 +80,11 @@ theorem ptcSize_of_lt_pq {preset : Preset} {fork : Fork} (before : fork < .pq) :
 abbrev PayloadTimelinessCommittee (preset : Preset) (fork : Fork) :=
   Vector ValidatorIndex (ptcSize preset fork).toNat
 
-/-- The members of the committee that took part in a vote, at most the size of the committee.
-
-Only votes before PQ take this form, so the size is that of the committee before PQ. -/
+/-- The members of the committee that took part in a vote, at most the size of the committee. -/
 abbrev PayloadTimelinessCommitteeIndices (preset : Preset) :=
   SszList ValidatorIndex preset.PTC_SIZE.toNat
 
-/-- One bit for each member of the committee, in committee order, set when it took part.
-
-Only votes before PQ take this form, so the bits cover the committee before PQ. -/
+/-- One bit for each member of the committee, in committee order, set when it took part. -/
 abbrev PayloadTimelinessCommitteeBits (preset : Preset) := Bitvector preset.PTC_SIZE.toNat
 
 /-- The committees of the slots of the previous epoch, the current epoch and the lookahead.
@@ -123,7 +119,7 @@ def PayloadAttestation.activeFields : List Bool := [true, true, true]
 instance {preset : Preset} : SszType (PayloadAttestation preset) :=
   .progressiveContainer PayloadAttestation.activeFields ["aggregation_bits", "data", "signature"]
     (fun a => (a.aggregationBits, a.data, a.signature))
-    (fun (aggregationBits, data, signature) => ⟨aggregationBits, data, signature⟩)
+    (fun (aggregationBits, data, signature) => { aggregationBits, data, signature })
 
 /-- The aggregated votes that a beacon block includes, a progressive list with a limit. -/
 abbrev PayloadAttestations (preset : Preset) :=
@@ -145,6 +141,6 @@ instance {preset : Preset} : SszType (IndexedPayloadAttestation preset) :=
   .progressiveContainer IndexedPayloadAttestation.activeFields
     ["attesting_indices", "data", "signature"]
     (fun a => (a.attestingIndices, a.data, a.signature))
-    (fun (attestingIndices, data, signature) => ⟨attestingIndices, data, signature⟩)
+    (fun (attestingIndices, data, signature) => { attestingIndices, data, signature })
 
 end EthLib.Consensus

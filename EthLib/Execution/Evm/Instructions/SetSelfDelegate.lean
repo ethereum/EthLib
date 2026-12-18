@@ -75,7 +75,7 @@ def setselfdelegateStep (fork : Fork) (evm : Evm fork Meter) :
   let evm ← chargeGas evm SETSELFDELEGATE_ACCESS_GAS
   -- The authority is the current account, and its code is the raw code in the state.
   let authority := evm.message.currentTarget
-  let code ← accountCode evm authority
+  let code ← (evm.state.getAccountCode authority).mapError .state
   -- Code that is no delegation indicator halts: a contract or an empty account.
   --
   -- An account that is being created has empty code, and does not halt.

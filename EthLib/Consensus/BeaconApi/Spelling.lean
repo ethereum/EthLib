@@ -143,6 +143,11 @@ instance : ApiSpelling (BuilderSubmitNewBlockRequest preset fork) :=
 -- Its SSZ form is the UTF-8 bytes of the URL, exactly as in JSON.
 instance : ApiSpelling BuilderEntry := .ofFields BuilderEntry [("url", .text)]
 
+/-- The URL of a builder preferences entry is text. -/
+-- The source types that URL as a string, with its UTF-8 bytes in SSZ, as for a builder entry.
+instance : ApiSpelling BuilderPreferencesEntry :=
+  .ofFields BuilderPreferencesEntry [("url", .text)]
+
 /-- A builder configuration holds builder entries. -/
 instance : ApiSpelling BuilderConfig :=
   .ofFields BuilderConfig [("builders", .plain [ApiSpelling.spelling BuilderEntry])]

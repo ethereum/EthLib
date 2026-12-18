@@ -13,6 +13,10 @@ The steps of `RouterStep` use a lawful choice for each join, publish and heartbe
 After an IDONTWANT within the cap, the peer gets no relayed message of its ID for the seen lifetime.
 
 This holds along steps whose heartbeats come within that lifetime.
+
+Along any steps, the extensions recorded for a peer stay those of its first RPC.
+
+From a start with one entry per peer, the record keeps one entry per peer.
 -/
 
 @[expose] public section
@@ -93,20 +97,26 @@ private theorem step_nodup {f : RouterState → RouterState} (hf : RouterStep f)
     exact ⟨Heartbeat.heartbeat_mesh_nodup p c sel rank st now r hsel,
       Heartbeat.heartbeat_fanout_nodup p c sel rank st now r hsel hn, hk⟩
 
-/-- Along a run, no mesh and no fanout holds a peer twice.
-
-The topics of the peers list each peer at most once.
-
-So the peers that announced each topic appear once each. -/
+/-- Along a run, no mesh and no fanout holds a peer twice. -/
 theorem steps_nodup (steps : List (RouterState → RouterState))
     -- Each step of the run must be a step of the router.
     (hsteps : ∀ f ∈ steps, RouterStep f) {s0 s : RouterState}
-    -- The run needs a start where no mesh and no fanout holds a peer twice.
-    (hm : ∀ t, (peersOf s0.mesh t).Nodup) (hf : ∀ t, (peersOf s0.fanout t).Nodup)
+    -- At the start, no mesh holds a peer twice.
+    (hm : ∀ t, (peersOf s0.mesh t).Nodup)
+    -- At the start, no fanout holds a peer twice.
+    (hf : ∀ t, (peersOf s0.fanout t).Nodup)
     -- The topics of the peers at the start must list each peer at most once.
-    (hk : (s0.peerTopics.map (·.1)).Nodup) (hs : s = steps.foldl (fun r f => f r) s0) :
-    (∀ t, (peersOf s.mesh t).Nodup) ∧ (∀ t, (peersOf s.fanout t).Nodup) ∧
-      (s.peerTopics.map (·.1)).Nodup ∧ ∀ t, (topicPeers s t).Nodup := by
+    (hk : (s0.peerTopics.map (·.1)).Nodup)
+    -- The state `s` is the one after the run from `s0`.
+    (hs : s = steps.foldl (fun r f => f r) s0) :
+    -- After the run, no mesh holds a peer twice.
+    (∀ t, (peersOf s.mesh t).Nodup) ∧
+      -- No fanout holds a peer twice.
+      (∀ t, (peersOf s.fanout t).Nodup) ∧
+      -- The topics of the peers list each peer at most once.
+      (s.peerTopics.map (·.1)).Nodup ∧
+      -- The peers that announced each topic appear once each.
+      ∀ t, (topicPeers s t).Nodup := by
   have H := Router.foldl_inv steps (fun r : RouterState => (∀ t, (peersOf r.mesh t).Nodup) ∧
     (∀ t, (peersOf r.fanout t).Nodup) ∧ (r.peerTopics.map (·.1)).Nodup) (fun r f => f r)
     (fun r f hf' hr => step_nodup (hsteps f hf') hr) ⟨hm, hf, hk⟩
@@ -188,25 +198,123 @@ theorem steps_explicit (steps : List (RouterState → RouterState))
   obtain ⟨e, h⟩ := step_explicit (hsteps f hf') hr.2
   exact ⟨e.trans hr.1, h⟩
 
-/-- An RPC after a run sends each message that it forwards at most once to each peer.
-
-The run must start from a router with no mesh, no fanout and no topics of peers.
-
-Each step of the run must be a step of the router.
-
-It needs a positive lifetime of the seen cache, and each explicit peer listed once at the start. -/
-theorem steps_receiveRpc_forward_nodup (steps : List (RouterState → RouterState))
-    (hsteps : ∀ f ∈ steps, RouterStep f) {s0 s : RouterState} (hm : s0.mesh = [])
-    (hf : s0.fanout = []) (hk : s0.peerTopics = []) (hx : s0.explicit.Nodup)
-    (hs : s = steps.foldl (fun r f => f r) s0) (p : GossipsubParameters) (hp : 0 < p.seen_ttl)
+/-- An RPC after a run sends each message that it forwards at most once to each peer. -/
+theorem steps_receiveRpc_forward_nodup
+    -- The steps of the run.
+    (steps : List (RouterState → RouterState))
+    -- Each step of the run must be a step of the router.
+    (hsteps : ∀ f ∈ steps, RouterStep f) {s0 s : RouterState}
+    -- At the start, the router has no mesh.
+    (hm : s0.mesh = [])
+    -- At the start, the router has no fanout.
+    (hf : s0.fanout = [])
+    -- At the start, the router has no topics of peers.
+    (hk : s0.peerTopics = [])
+    -- At the start, the router lists each explicit peer once.
+    (hx : s0.explicit.Nodup)
+    -- The state `s` is the one after the run from `s0`.
+    (hs : s = steps.foldl (fun r f => f r) s0)
+    -- The parameters of the RPC.
+    (p : GossipsubParameters)
+    -- The lifetime of the seen cache is positive.
+    (hp : 0 < p.seen_ttl)
+    -- The choices of the router, its two backoffs in milliseconds, and the standing of each peer.
     (c : ClientChoices) (backoffMs pruneBackoffMs : Nat) (standing : PeerId → Standing)
+    -- The message ID, the validation, the time, the sender and its RPC.
     (msgId : Message → MessageId)
     (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (rpc : Rpc) :
+    -- The RPC forwards no message twice to the same peer.
     (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward.Nodup
     := by
   obtain ⟨e, hd⟩ := steps_explicit steps hsteps (fun t q hq => by simp [peersOf, hm] at hq) hs
   exact Router.receiveRpc_forward_nodup p c backoffMs pruneBackoffMs standing msgId validate now
     src rpc s hp (steps_nodup_of_empty steps hsteps hm hf hk hs).1 (e ▸ hx) hd
+
+/-- One step keeps the recorded extensions, or adds the first ones of a peer that has none. -/
+private theorem step_peerExtensions_cases {f : RouterState → RouterState} (hf : RouterStep f)
+    (r : RouterState) :
+    (f r).peerExtensions = r.peerExtensions ∨ ∃ q e, r.peerExtensions.lookup q = none ∧
+      (f r).peerExtensions = (q, e) :: r.peerExtensions := by
+  cases hf with
+  | receive p c b pb st mi v now src rpc =>
+    dsimp only
+    rw [Router.receiveRpc_peerExtensions_eq]
+    split
+    · exact Or.inl rfl
+    · rename_i hl
+      exact Or.inr ⟨src, _, Option.not_isSome_iff_eq_none.1 hl, rfl⟩
+  | join p sel st now topic hsel =>
+    left
+    dsimp only
+    unfold EthLib.Networking.Gossip.join
+    split <;> rfl
+  | leave c now topic =>
+    left
+    dsimp only
+    unfold EthLib.Networking.Gossip.leave
+    split <;> rfl
+  | publish p c sel st mi now m hsel =>
+    left
+    dsimp only
+    unfold publish publishPeers
+    dsimp only
+    split
+    · rfl
+    · split
+      · rfl
+      · split <;> rfl
+  | heartbeat p c sel rank st now hsel => exact Or.inl rfl
+
+/-- One step keeps the extensions recorded for a peer, once the router has read its first RPC. -/
+private theorem step_peerExtensions {f : RouterState → RouterState} (hf : RouterStep f)
+    {r : RouterState} {q : PeerId} (h : (r.peerExtensions.lookup q).isSome) :
+    (f r).peerExtensions.lookup q = r.peerExtensions.lookup q := by
+  rcases step_peerExtensions_cases hf r with e | ⟨q', e', hl, e⟩ <;> rw [e]
+  have hq : (q == q') = false := by
+    rw [beq_eq_false_iff_ne]
+    rintro rfl
+    simp [hl] at h
+  simp [List.lookup, hq]
+
+/-- Along a run, the recorded extensions keep at most one entry per peer.
+
+Each step of the run must be a step of the router, and the start must hold one entry per peer. -/
+theorem steps_peerExtensions_nodup (steps : List (RouterState → RouterState))
+    (hsteps : ∀ f ∈ steps, RouterStep f) {s0 s : RouterState}
+    (h0 : (s0.peerExtensions.map (·.1)).Nodup) (hs : s = steps.foldl (fun r f => f r) s0) :
+    (s.peerExtensions.map (·.1)).Nodup := by
+  rw [hs]
+  refine Router.foldl_inv steps (fun r : RouterState => (r.peerExtensions.map (·.1)).Nodup)
+    (fun r f => f r) (fun r f hf hr => ?_) h0
+  rcases step_peerExtensions_cases (hsteps f hf) r with e | ⟨q, e', hl, e⟩ <;> rw [e]
+  · exact hr
+  · exact List.nodup_map_fst_cons_of_lookup_eq_none e' hl hr
+
+/-- Along steps without a disconnect, a peer keeps the recorded extensions of its first RPC. -/
+theorem steps_peerExtensions_first
+    -- The parameters and choices of the router, and its two backoffs in milliseconds.
+    (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs : Nat)
+    -- The standing of each peer, the message ID and the validation.
+    (standing : PeerId → Standing) (msgId : Message → MessageId)
+    (validate : Message → ValidationResult)
+    -- The time, the sender, its RPC and the state before it.
+    (now : Nat) (src : PeerId) (rpc : Rpc) (s : RouterState)
+    -- The RPC is the first of the sender, read or ignored.
+    (hfirst : s.peerExtensions.lookup src = none)
+    -- Each later step is a step of the router, from any peer; a disconnection is not one.
+    (steps : List (RouterState → RouterState)) (hsteps : ∀ f ∈ steps, RouterStep f)
+    -- The state after the RPC and the later steps.
+    {s' : RouterState} (hs' : s' = steps.foldl (fun r f => f r)
+      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1) :
+    -- The record of the sender holds the extensions of that RPC.
+    s'.peerExtensions.lookup src = some rpc.control.extensions := by
+  rw [hs']
+  exact Router.foldl_inv steps
+    (fun r : RouterState => r.peerExtensions.lookup src = some rpc.control.extensions)
+    (fun r f => f r)
+    (fun r f hf hr => (step_peerExtensions (hsteps f hf) (by simp [hr])).trans hr)
+    (Router.receiveRpc_peerExtensions_first p c backoffMs pruneBackoffMs standing msgId validate
+      now src rpc s hfirst)
 
 /-- A step that keeps an IDONTWANT recorded at a time: any RPC, join, leave or publish.
 
@@ -267,29 +375,42 @@ theorem StepWithin.dontSend_holds {t : Nat} {f : RouterState → RouterState} (h
   | heartbeat p c sel rank st now hnow =>
     exact Heartbeat.heartbeat_dontSend_holds p c sel rank st now r h hnow
 
-/-- After a peer sends an IDONTWANT for an ID, no RPC relays a message of that ID to it.
-
-The IDONTWANT is within the cap, in an RPC that the graylist does not drop.
-
-Any steps may come between, with heartbeats less than their seen lifetime after the first RPC.
-
-The last RPC comes before the first plus the seen lifetime of its own parameters. -/
-theorem steps_idontwant_skip (p : GossipsubParameters) (c : ClientChoices)
-    (backoffMs pruneBackoffMs : Nat) (standing : PeerId → Standing) (msgId : Message → MessageId)
-    (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (rpc : Rpc)
-    (s : RouterState) (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+/-- After a peer sends an IDONTWANT for an ID, no RPC relays a message of that ID to it. -/
+theorem steps_idontwant_skip
+    -- The parameters and choices of the router, and its two backoffs in milliseconds.
+    (p : GossipsubParameters) (c : ClientChoices)
+    (backoffMs pruneBackoffMs : Nat)
+    -- The standing of each peer, the message ID and the validation.
+    (standing : PeerId → Standing) (msgId : Message → MessageId)
+    (validate : Message → ValidationResult)
+    -- The time, the sender, its RPC and the state before it.
+    (now : Nat) (src : PeerId) (rpc : Rpc)
+    (s : RouterState)
+    -- The router reads the RPC: the sender is explicit or not graylisted.
+    (hn : ¬ ((standing src).belowGraylist = true ∧ src ∉ s.explicit))
     {d : IDontWant}
+    -- The IDONTWANT `d` is among the first ones of the RPC that the cap per heartbeat allows.
     (hd : d ∈ rpc.control.idontwant.take
       (c.maxIDontWantMessages - countOf s.counts.idontwants src))
-    {b : ByteArray} (hb : b ∈ d.messageIds) {id : MessageId}
+    -- The IDONTWANT lists the bytes `b`.
+    {b : ByteArray} (hb : b ∈ d.messageIds)
+    {id : MessageId}
+    -- The bytes `b` are the 20 bytes of the ID `id`.
     (hid : MessageId.ofBytes? b = some id)
+    -- Any steps may follow, with heartbeats less than their seen lifetime after the first RPC.
     (steps : List (RouterState → RouterState)) (hsteps : ∀ f ∈ steps, StepWithin now f)
+    -- The state `s'` follows the RPC and those steps.
     {s' : RouterState} (hs' : s' = steps.foldl (fun r f => f r)
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1)
+    -- The last RPC may take any arguments.
     (p' : GossipsubParameters) (c' : ClientChoices) (backoffMs' pruneBackoffMs' : Nat)
     (standing' : PeerId → Standing) (msgId' : Message → MessageId)
     (validate' : Message → ValidationResult) (now' : Nat) (src' : PeerId) (rpc' : Rpc)
-    (ht : now' < now + p'.seen_ttl * 1000) {m : Message} (hm : msgId' m = id) :
+    -- It comes before the first plus the seen lifetime of its own parameters.
+    (ht : now' < now + p'.seen_ttl * 1000)
+    -- The message `m` has the ID `id` under the message ID function of the last RPC.
+    {m : Message} (hm : msgId' m = id) :
+    -- The last RPC does not forward `m` to the sender of the IDONTWANT.
     (src, m) ∉ (receiveRpc p' c' backoffMs' pruneBackoffMs' standing' msgId' validate' now' src'
       rpc' s').2.forward := by
   have he := Router.receiveRpc_dontSend_record p c backoffMs pruneBackoffMs standing msgId

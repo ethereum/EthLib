@@ -129,7 +129,7 @@ def frameCall (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTxEnv
       frame := some ⟨env, index, run.receipts⟩ }
   let message : Message fork :=
     { blockEnv, txEnv, caller := origin, target := some target, currentTarget := target, gas,
-      reservoir := frame.limits.state.toNat, value := frame.value, data := frame.data,
+      reservoir := frame.limits.state.toNat, value := frame.value, calldata := frame.data,
       codeAddress := some target, code := .empty, depth := 0, shouldTransferValue := true,
       -- `VERIFY` frames run as a static call.
       isStatic := frame.mode = .verify, disablePrecompiles := false }
@@ -165,7 +165,7 @@ def proofMessage (fork : Fork) (blockEnv : BlockEnvironment fork) (env : FrameTx
       precompiles, frame := some ⟨env, index, run.receipts⟩ }
   { blockEnv, txEnv, caller := ENTRY_POINT, target := some target, currentTarget := target, gas,
     reservoir := 0, value := 0,
-    data := verifierInput env frame,
+    calldata := verifierInput env frame,
     codeAddress := some target, code, depth := 0, shouldTransferValue := false,
     isStatic := true, disablePrecompiles := false }
 

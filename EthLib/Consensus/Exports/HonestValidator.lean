@@ -57,7 +57,8 @@ def getCommitteeAssignmentOf
   let config ← configWithValue name replacements
   let state ← decodeInput (BeaconState preset fork) state
   let assignment ← toResult none (getCommitteeAssignment config state epoch validatorIndex)
-  return assignment.map fun (committee, index, slot) => (committee.toList, index, slot)
+  return assignment.map fun assigned =>
+    (assigned.committee.toList, assigned.committeeIndex, assigned.slot)
 
 /-- The committee assignment of a validator in an epoch, if it has one.
 

@@ -173,12 +173,27 @@ theorem buildMultiproof_verifies (shape : Desc) (value : Value) (root : Bytes)
 
 /-- An admissible, sized value has a root and an accepted multiproof for each valid request. -/
 theorem buildMultiproof_fits_verifies (shape : Desc) (value : Value)
-    (sound : shape.wellFormed = .ok ()) (fitted : Fits shape value)
+    -- The type is legal.
+    (sound : shape.wellFormed = .ok ())
+    -- The value fits the type.
+    (fitted : Fits shape value)
+    -- Every nested variable-size count of the value fits its 256-bit mixing word.
     (sized : CommitmentSized shape value)
-    (indices helpers : List Nat) (indexed : getHelperIndices indices = .ok helpers)
-    (leaves : List Bytes) (leafReads : indices.mapM (nodeRoot shape value) = .ok leaves) :
-    ∃ root proof, hashTreeRoot shape value = .ok root ∧
+    -- `indices` are the requested indices, and `helpers` is any list of indices.
+    (indices helpers : List Nat)
+    -- The helper indices of the request are `helpers`.
+    (indexed : getHelperIndices indices = .ok helpers)
+    -- `leaves` is any list of nodes.
+    (leaves : List Bytes)
+    -- Reading the node of the value at each requested index gives the leaves.
+    (leafReads : indices.mapM (nodeRoot shape value) = .ok leaves) :
+    -- There are a root and a proof.
+    ∃ root proof,
+      -- The value has the root `root`.
+      hashTreeRoot shape value = .ok root ∧
+      -- The multiproof built for the request is `proof`.
       buildMultiproof shape value indices = .ok proof ∧
+      -- The leaves and the proof verify against the root.
       verifyMerkleMultiproof leaves proof indices root = .ok true := by
   -- Admissibility supplies a complete root before the finite helper frontier is reconstructed.
   obtain ⟨root, rooted, _⟩ := hashTreeRoot_total shape value sound fitted sized

@@ -100,26 +100,25 @@ private theorem Invariant.withGenesisValidatorsRoot {root : Root} (holds : Invar
     holds.sweepStartInside, holds.builderSweepStartInside, holds.partialWithdrawalsInside,
     holds.registryIndexable, holds.keysOfFork, holds.builderKeysOfFork⟩
 
-/-- The genesis state built from deposits, one stage at a time.
-
-It starts from an empty genesis state with the block hash and the deposit count.
-
-It adds each deposit, then activates the validators.
-
-The result then takes some genesis validators root. -/
+/-- The genesis state built from deposits, one stage at a time. -/
 theorem initializeBeaconStateFromEth1_ok {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
-    {deposits : Array Deposit} {phase0 : fork = .phase0} {after : BeaconState preset fork}
+    {deposits : Array Deposit}
+    -- The fork is Phase 0.
+    {phase0 : fork = .phase0} {after : BeaconState preset fork}
+    -- The genesis state `after` is built at Phase 0 from an eth1 block and deposits.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok after) :
+    -- Some genesis time, body root, deposited and activated states, and root exist.
     ∃ (genesisTime : UInt64) (bodyRoot : Root)
       (deposited activated : BeaconState preset fork) (root : Root),
-      -- It adds each deposit, then activates the validators.
+      -- The deposits apply in turn to the empty state with the hash and count, giving `deposited`.
       deposits.toList.zipIdx.foldlM
           (genesisDeposit config checks (Nat.lt_trans (lt_altair_of_phase0 phase0) (by decide))
             (deposits.map (·.data)))
           (emptyGenesisState config (lt_altair_of_phase0 phase0) genesisTime eth1BlockHash
             deposits.size.toUInt64 bodyRoot) = .ok deposited ∧
+        -- The genesis activation step then runs on each validator and gives `activated`.
         (List.range deposited.validators.data.size).foldlM activateAtGenesis deposited =
           .ok activated ∧
         -- The result then takes some genesis validators root.
@@ -131,21 +130,19 @@ theorem initializeBeaconStateFromEth1_ok {eth1BlockHash : Hash32} {eth1Timestamp
     _, rfl⟩ := computed
   exact ⟨genesisTime, bodyRoot, deposited, activated, root, depositedOk, activatedOk, rfl⟩
 
-/-- The genesis state built from deposits keeps the frame of the empty state that it starts from.
-
-The empty state has the block hash and the deposit count.
-
-The deposits and the activations keep the frame.
-
-The result then takes some genesis validators root. -/
+/-- The genesis state built from deposits keeps the frame of the empty state that it starts from. -/
 theorem initializeBeaconStateFromEth1_frame {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
-    {deposits : Array Deposit} {phase0 : fork = .phase0} {after : BeaconState preset fork}
+    {deposits : Array Deposit}
+    -- The fork is Phase 0.
+    {phase0 : fork = .phase0} {after : BeaconState preset fork}
+    -- The genesis state `after` is built at Phase 0 from an eth1 block and deposits.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok after) :
+    -- Some genesis time, body root, activated state and root exist.
     ∃ (genesisTime : UInt64) (bodyRoot : Root)
       (activated : BeaconState preset fork) (root : Root),
-      -- The deposits and the activations keep the frame.
+      -- The deposits and activations keep the frame of the empty state with the hash and count.
       Frame (emptyGenesisState config (lt_altair_of_phase0 phase0) genesisTime eth1BlockHash
           deposits.size.toUInt64 bodyRoot) activated ∧
         -- The result then takes some genesis validators root.
@@ -156,32 +153,41 @@ theorem initializeBeaconStateFromEth1_frame {eth1BlockHash : Hash32} {eth1Timest
     (Frame.foldlM (fun _ _ _ ok => frame_genesisDeposit ok) depositedOk).trans
       (Frame.foldlM (fun _ _ _ ok => frame_activateAtGenesis ok) activatedOk), rfl⟩
 
-/-- The genesis state built from deposits is at the genesis slot.
-
-Its two justified checkpoints are the genesis epoch with the zero root. -/
+/-- The genesis state from deposits is at the genesis slot, with genesis justified checkpoints. -/
 theorem initializeBeaconStateFromEth1_checkpoints {eth1BlockHash : Hash32}
-    {eth1Timestamp : UInt64} {deposits : Array Deposit} {phase0 : fork = .phase0}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The fork is Phase 0.
+    {phase0 : fork = .phase0}
     {after : BeaconState preset fork}
+    -- The genesis state `after` is built at Phase 0 from an eth1 block and deposits.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok after) :
+    -- The state is at the genesis slot.
     after.slot = GENESIS_SLOT ∧
-      after.previousJustifiedCheckpoint = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ ∧
-      after.currentJustifiedCheckpoint = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ := by
+      -- The previous justified checkpoint is the genesis epoch with the zero root.
+      after.previousJustifiedCheckpoint =
+          { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } ∧
+      -- The current justified checkpoint is the genesis epoch with the zero root.
+      after.currentJustifiedCheckpoint =
+          { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } := by
   obtain ⟨_, _, _, _, frame, rfl⟩ := initializeBeaconStateFromEth1_frame computed
   exact ⟨frame.slot, frame.previousJustified, frame.currentJustified⟩
 
-/-- The genesis state built from deposits has every bit of justification clear.
-
-Its finalized checkpoint is the genesis epoch with the zero root. -/
+/-- The genesis state from deposits has clear justification bits, a genesis finalized checkpoint. -/
 theorem initializeBeaconStateFromEth1_finality {eth1BlockHash : Hash32}
-    {eth1Timestamp : UInt64} {deposits : Array Deposit} {phase0 : fork = .phase0}
+    {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The fork is Phase 0.
+    {phase0 : fork = .phase0}
     {after : BeaconState preset fork}
+    -- The genesis state `after` is built at Phase 0 from an eth1 block and deposits.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok after) :
+    -- Every bit of justification is clear.
     after.justificationBits.bits = Vector.replicate _ false ∧
-      after.finalizedCheckpoint = ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ := by
+      -- The finalized checkpoint is the genesis epoch with the zero root.
+      after.finalizedCheckpoint = { epoch := GENESIS_EPOCH, root := Vector.replicate 32 0 } := by
   obtain ⟨_, _, _, _, frame, rfl⟩ := initializeBeaconStateFromEth1_frame computed
   exact ⟨congrArg (·.bits) frame.justificationBits, frame.finalized⟩
 

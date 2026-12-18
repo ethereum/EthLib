@@ -155,12 +155,18 @@ def rewardPasses (config : Config) {fork : Fork} (s : BeaconState preset fork) :
       ← getHeadDeltas config s early, ← getInclusionDelayDeltas config s early]
 
 /-- Both recipient credits are included, also when proposer and whistleblower coincide. -/
-theorem initial_slashing_bounds {fork : Fork} (s t : BeaconState preset fork)
+theorem initial_slashing_bounds
+    -- The states before and after, the slashed index, the optional whistleblower and a validator.
+    {fork : Fork} (s t : BeaconState preset fork)
     (i : ValidatorIndex) (whistleblower : Option ValidatorIndex) (v : Validator)
+    -- The validator at index `i` of `s` is `v`.
     (found : getValidator s i = .ok v)
+    -- Slashing that validator on `s` succeeds with the state `t`.
     (ok : slashValidator config s i whistleblower = .ok t) :
+    -- The balances fall in all by at most the effective balance of `v` over the penalty quotient.
     balanceDebits s t ≤ v.effectiveBalance.toNat /
       (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
+    -- They rise in all by at most that effective balance over the whistleblower reward quotient.
     balanceCredits s t ≤ v.effectiveBalance.toNat /
       (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat := by
   obtain ⟨run, final⟩ := slashValidator_ok ok
@@ -181,7 +187,7 @@ theorem initial_slashing_bounds {fork : Fork} (s t : BeaconState preset fork)
     proposerShare_le run.rewardOk
   have lo := debits_decrease run.loweredOk
   have up := credits_increase run.raisedOk
-  have tail := credits_increase run.lastOk
+  have tail := credits_increase run.whistleblowerPaidOk
   have firstCredits :=
     credits_triangle { run.marked with slashings := run.slashings } run.lowered run.raised
       (sameSizes_increaseBalance run.raisedOk).2
@@ -189,10 +195,10 @@ theorem initial_slashing_bounds {fork : Fork} (s t : BeaconState preset fork)
     debits_triangle { run.marked with slashings := run.slashings } run.lowered run.raised
       (sameSizes_decreaseBalance run.loweredOk).2.symm
   have secondCredits :=
-    credits_triangle { run.marked with slashings := run.slashings } run.raised run.last
-      (sameSizes_increaseBalance run.lastOk).2
+    credits_triangle { run.marked with slashings := run.slashings } run.raised run.whistleblowerPaid
+      (sameSizes_increaseBalance run.whistleblowerPaidOk).2
   have secondDebits :=
-    debits_triangle { run.marked with slashings := run.slashings } run.raised run.last
+    debits_triangle { run.marked with slashings := run.slashings } run.raised run.whistleblowerPaid
       ((sameSizes_increaseBalance run.raisedOk).2.trans
         (sameSizes_decreaseBalance run.loweredOk).2).symm
   have leftReward : (run.validator.effectiveBalance /
@@ -200,15 +206,15 @@ theorem initial_slashing_bounds {fork : Fork} (s t : BeaconState preset fork)
         (run.validator.effectiveBalance /
           (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat -
             run.reward.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe)
-  have bound : balanceDebits { run.marked with slashings := run.slashings } run.last ≤
+  have bound : balanceDebits { run.marked with slashings := run.slashings } run.whistleblowerPaid ≤
       (run.validator.effectiveBalance /
         (EthLib.Consensus.parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT).toNat ∧
-      balanceCredits { run.marked with slashings := run.slashings } run.last ≤
+      balanceCredits { run.marked with slashings := run.slashings } run.whistleblowerPaid ≤
       (run.validator.effectiveBalance /
         (EthLib.Consensus.parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat := by
     dsimp only at firstCredits firstDebits secondCredits secondDebits ⊢
     omega
-  have finalBalance : t.balances = run.last.balances := by
+  have finalBalance : t.balances = run.whistleblowerPaid.balances := by
     rw [final, run.balances_result]
   simpa only [balanceDebits, balanceCredits, actualBalanceAt, finalBalance, markedBalance,
     UInt64.toNat_div, exitFacts.2] using bound
@@ -415,11 +421,20 @@ def consumedDeposits {fork : Fork} (s t : BeaconState preset fork) (electra : .p
     ((t.pendingDeposits electra).data.toList.map fun d => d.amount.toNat).sum
 
 /-- The pending-deposit pass raises the balances at no more positions than it may read. -/
-theorem pending_deposit_rises {fork : Fork} (s t : BeaconState preset fork)
+theorem pending_deposit_rises
+    -- The states before and after the pass.
+    {fork : Fork} (s t : BeaconState preset fork)
+    -- The state `s` has one balance for each validator.
     («matches» : BalancesMatch s)
+    -- The fork is Electra or later, so the state holds pending deposits.
     (electra : .pectra ≤ fork)
+    -- The pass of pending deposits on `s` succeeds with the state `t`.
     (ok : processPendingDeposits config checks s electra = .ok t) :
-    balanceDebits s t = 0 ∧ balanceCredits s t ≤ consumedDeposits s t electra ∧
+    -- No balance falls.
+    balanceDebits s t = 0 ∧
+      -- The balances rise in all by at most the amount that leaves the pending deposits.
+      balanceCredits s t ≤ consumedDeposits s t electra ∧
+      -- The positions whose balance rises number at most the limit of pending deposits per epoch.
       ((Finset.range t.balances.data.size).filter fun i =>
         actualBalanceAt ⟨fork, s⟩ i < actualBalanceAt ⟨fork, t⟩ i).card ≤
           preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat := by

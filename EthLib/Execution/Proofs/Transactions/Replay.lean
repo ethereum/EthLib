@@ -55,15 +55,16 @@ private theorem nonce_ofFrame (evm : Evm fork Meter) (refund : Nat)
   · refine State.TransactionState.writePendingCode_induction (P := NonceLe start) fork h
       (fun t a c _ ht => ht.trans (nonceLe_adoptCode t a c)) (fun t ht => ht) address
 
-/-- A creation of a transaction goes to an address with nonce 0.
-
-Before Pectra, a call runs the code of its target. -/
+/-- A creation goes to an address with nonce 0, and before Pectra a call runs its target's code. -/
 private theorem prepareFirstFrame_nonce_code {chainId : Nat} {message : Message fork}
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
+    -- A creation goes to an address with nonce 0 in the state before the preparation.
     (message.target = none → (state.getAccount message.currentTarget).nonce = 0) ∧
+      -- Before Pectra, the code of a call is the code at its target in the state of the frame.
       (fork < .pectra → ∀ t, message.target = some t →
         first.state.getCode (first.state.getAccount t).codeHash = .ok first.message.code) := by
   cases htarget : message.target with
@@ -81,17 +82,17 @@ private theorem prepareFirstFrame_nonce_code {chainId : Nat} {message : Message 
     have hnot : ¬fork ≥ .pectra := Nat.not_le.mpr hp
     simp only [hnot, false_and, ↓reduceIte, reduceCtorEq] at hdel
 
-/-- The message of a transaction keeps or raises a nonce above 0, and never marks its account.
-
-That holds whether or not the message ends with an error. -/
+/-- A message call, failed or not, keeps or raises a nonce above 0 and never marks that account. -/
 theorem processMessageCall_keeps {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     {chainId : Nat} {message : Message fork} {state : State.TransactionState}
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
     {output : CallOutput} {address : Address}
+    -- The message call gives `output`, with or without an error.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
     -- A call must run at the address it is sent to.
     (target : ∀ t, message.target = some t → message.currentTarget = t)
+    -- The account at `address` has a nonce of at least 1 at the start.
     (nonce : 1 ≤ (state.getAccount address).nonce)
     -- The account must not be created at the start.
     (fresh : address ∉ state.createdAccounts)
@@ -100,7 +101,9 @@ theorem processMessageCall_keeps {Meter : Type} [GasMeter Meter] [LawfulGasMeter
     -- Before Cancun, the account must have no code, and the message no authorization.
     (code : fork < .dencun →
       auths = [] ∧ (state.getAccount address).codeHash = EMPTY_CODE_HASH) :
+    -- The nonce of the account at the end is at least its nonce at the start.
     (state.getAccount address).nonce ≤ (output.state.getAccount address).nonce ∧
+      -- The account is not marked for deletion at the end.
       address ∉ output.accountsToDelete ∧
       -- Before Cancun, the account still has no code at the end.
       (fork < .dencun → (output.state.getAccount address).codeHash = EMPTY_CODE_HASH) := by
@@ -194,11 +197,11 @@ end Meter
 /-! ## The transaction -/
 
 /-- Before Pectra, a transaction whose type exists at its fork holds no authorization. -/
-theorem authorizations_eq_nil (hfork : tx.typeAddedAt ≤ fork) (hp : fork < .pectra) :
+theorem authorizations_eq_nil (hfork : tx.type.since ≤ fork) (hp : fork < .pectra) :
     tx.authorizations = [] := by
   cases tx with
   | setCode t =>
-    simp [Transaction.typeAddedAt, Transaction.type, typeFork] at hfork
+    simp [Transaction.type, TxType.since] at hfork
     exact absurd hfork (Nat.not_le.mpr hp)
   | _ => rfl
 
@@ -217,19 +220,23 @@ private theorem buyGas_nonce_codeHash {env : BlockEnvironment fork}
     rw [same]
     exact ⟨Nat.le_refl _, rfl⟩
 
-/-- A run of a transaction with any lawful meter buys the gas first.
-
-After that purchase, it keeps or raises every nonce above 0.
-
-Before Cancun, the account must have no code after the purchase, and it has none at the end. -/
+/-- A run with any lawful meter keeps or raises each nonce above 0 after its purchase of gas. -/
 private theorem runTransaction_nonce_le {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     {env : BlockEnvironment fork} {block : State.BlockState} {included : Included}
-    {out : TransactionOutput} (hauth : fork < .pectra → tx.authorizations = [])
+    {out : TransactionOutput}
+    -- Before Pectra, the transaction holds no authorization.
+    (hauth : fork < .pectra → tx.authorizations = [])
+    -- The run of the transaction gives `out`.
     (h : runTransaction Meter env block included tx = .ok out) :
+    -- The sender buys the gas first, which gives a state `bought`.
     ∃ bought, buyGas env (.ofBlock block) included.sender tx = .ok bought ∧
+      -- Take an account with a nonce of at least 1 after that purchase.
       ∀ address, 1 ≤ (bought.getAccount address).nonce →
+        -- Before Cancun, it also has no code after the purchase.
         (fork < .dencun → (bought.getAccount address).codeHash = EMPTY_CODE_HASH) →
+        -- Its nonce at the end is at least its nonce after the purchase.
         (bought.getAccount address).nonce ≤ (out.state.getAccount address).nonce ∧
+          -- Before Cancun, it still has no code at the end.
           (fork < .dencun → (out.state.getAccount address).codeHash = EMPTY_CODE_HASH) := by
   rw [runTransaction_unfold] at h
   obtain ⟨target, htarget, h⟩ := bind_ok_iff.mp h
@@ -249,18 +256,11 @@ private theorem runTransaction_nonce_le {Meter : Type} [GasMeter Meter] [LawfulG
     rw [State.TransactionState.createdAccounts_modifyState hfee,
       State.TransactionState.createdAccounts_modifyState hmid]
     rfl
-  have links := target_transactionMessage hmessage
   -- The message never lowers a nonce.
   --
   -- The sender is never created or marked for deletion.
   have keeps := processMessageCall_keeps (address := address) houtput
-    (fun t ht => by
-      rw [links.2]
-      rw [links.1] at ht
-      unfold messageTarget at htarget
-      rw [ht] at htarget
-      cases htarget
-      rfl)
+    (fun t ht => (recipient_of_transactionMessage htarget hmessage t ht).symm)
     nonce (by simp [created]) (by simp)
     (fun hd => ⟨hauth (Nat.lt_of_lt_of_le hd (by decide)), code hd⟩)
   -- The settlement of gas keeps every nonce.
@@ -274,18 +274,22 @@ private theorem runTransaction_nonce_le {Meter : Type} [GasMeter Meter] [LawfulG
   rw [getAccount_deleteAccounts hdeleted (by omega) keeps.2.1]
   exact ⟨by omega, fun hd => settledCode.trans (keeps.2.2 hd)⟩
 
-/-- A transaction that runs buys the gas first.
-
-After that purchase, it keeps or raises every nonce above 0.
-
-Before Cancun, the account must have no code after the purchase, and it has none at the end. -/
+/-- A transaction that runs keeps or raises each nonce above 0 after its purchase of gas. -/
 private theorem processTransaction_nonce_le_bought {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
-    (hfork : tx.typeAddedAt ≤ fork) (h : processTransaction env block included tx = .ok out) :
+    -- The type of the transaction exists at the fork, which a passing inclusion check gives.
+    (hfork : tx.type.since ≤ fork)
+    -- The transaction runs to `out`.
+    (h : processTransaction env block included tx = .ok out) :
+    -- The sender buys the gas first, which gives a state `bought`.
     ∃ bought, buyGas env (.ofBlock block) included.sender tx = .ok bought ∧
+      -- Take an account with a nonce of at least 1 after that purchase.
       ∀ address, 1 ≤ (bought.getAccount address).nonce →
+        -- Before Cancun, it also has no code after the purchase.
         (fork < .dencun → (bought.getAccount address).codeHash = EMPTY_CODE_HASH) →
+        -- Its nonce at the end is at least its nonce after the purchase.
         (bought.getAccount address).nonce ≤ (out.state.getAccount address).nonce ∧
+          -- Before Cancun, it still has no code at the end.
           (fork < .dencun → (out.state.getAccount address).codeHash = EMPTY_CODE_HASH) := by
   have hauth := authorizations_eq_nil hfork
   rw [processTransaction_unfold] at h
@@ -293,20 +297,14 @@ private theorem processTransaction_nonce_le_bought {env : BlockEnvironment fork}
   · exact runTransaction_nonce_le hauth h
   · exact runTransaction_nonce_le hauth h
 
-/-- A transaction that runs leaves its sender with a nonce above the nonce of the transaction.
-
-The transaction passes the inclusion check on the state of the block it runs on.
-
-That holds whether or not its message ends with an error.
-
-From Hegotá, no transaction runs yet, so the claim is empty there. -/
+/-- A transaction that runs, failed or not, leaves its sender with a nonce above its own. -/
 theorem processTransaction_nonce_lt {env : BlockEnvironment fork} {block : State.BlockState}
     {chainId : UInt64} {used : BlockGas} {included : Included} {out : TransactionOutput}
+    -- The transaction passes the inclusion check on the state of the block it runs on.
     (hcheck : checkInclusion chainId env used (.ofBlock block) tx = .ok included)
+    -- The transaction runs to `out`, which from Hegotá no transaction does yet.
     (h : processTransaction env block included tx = .ok out) :
-    -- From Pectra, the sender may authorize a delegation of itself, which adds one more.
-    --
-    -- So the nonce is at least the nonce of the transaction plus one, not exactly that.
+    -- The sender ends above the transaction nonce; from Pectra, a self-authorization adds one more.
     tx.nonce.toNat < (out.state.getAccount included.sender).nonce := by
   -- The inclusion check asks that the nonce of the transaction equals the nonce of the sender.
   obtain ⟨run, hrun⟩ := checkInclusion_steps hcheck
@@ -316,7 +314,7 @@ theorem processTransaction_nonce_lt {env : BlockEnvironment fork} {block : State
   have hcodeOf := run.eoaOk
   rw [same] at hnonce hcodeOf
   obtain ⟨bought, hbought, le⟩ :=
-    processTransaction_nonce_le_bought (checkInclusion_typeAddedAt_le hcheck) h
+    processTransaction_nonce_le_bought (checkInclusion_type_since_le hcheck) h
   -- The sender buys the gas first, which adds one to its nonce.
   have bumped := (buyGas_sender rfl hbought).2.2
   -- The sender is neither marked nor empty.
@@ -329,19 +327,17 @@ theorem processTransaction_nonce_lt {env : BlockEnvironment fork} {block : State
     · exact absurd hge (Nat.not_le.mpr (Nat.lt_of_lt_of_le hd (by decide))))).1
   omega
 
-/-- A transaction that runs lowers no nonce of any account.
-
-That holds whether or not its message ends with an error.
-
-From Hegotá, no transaction runs yet, so the claim is empty there. -/
+/-- A transaction that runs, failed or not, lowers no nonce of any account. -/
 theorem processTransaction_nonce_le {env : BlockEnvironment fork} {block : State.BlockState}
-    -- Its type must exist at the fork of the block, which a passing inclusion check gives.
     {included : Included} {out : TransactionOutput} {address : Address}
-    (hfork : tx.typeAddedAt ≤ fork)
+    -- The type of the transaction exists at the fork, which a passing inclusion check gives.
+    (hfork : tx.type.since ≤ fork)
+    -- The transaction runs to `out`, which from Hegotá no transaction does yet.
     (h : processTransaction env block included tx = .ok out)
     -- Before Cancun, the account must have no code in the state of the block.
     (code : fork < .dencun →
       ((State.TransactionState.ofBlock block).getAccount address).codeHash = EMPTY_CODE_HASH) :
+    -- The nonce of the account at the end is at least its nonce in the state of the block.
     ((State.TransactionState.ofBlock block).getAccount address).nonce ≤
       (out.state.getAccount address).nonce := by
   by_cases zero : ((State.TransactionState.ofBlock block).getAccount address).nonce = 0
@@ -351,22 +347,23 @@ theorem processTransaction_nonce_le {env : BlockEnvironment fork} {block : State
   have := (le address (by omega) (fun hd => hc ▸ code hd)).1
   omega
 
-/-- Before Cancun, a transaction that runs gives no code to an account with a nonce.
-
-That holds whether or not its message ends with an error. -/
+/-- Before Cancun, a transaction that runs gives no code to an account with a nonce. -/
 theorem processTransaction_codeHash_of_lt_dencun {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
-    -- Its type must exist at the fork of the block, which a passing inclusion check gives.
-    {address : Address} (hd : fork < .dencun) (hfork : tx.typeAddedAt ≤ fork)
+    {address : Address}
+    -- The fork is before Cancun.
+    (hd : fork < .dencun)
+    -- The type of the transaction exists at the fork, which a passing inclusion check gives.
+    (hfork : tx.type.since ≤ fork)
+    -- The transaction runs to `out`, with or without an error.
     (h : processTransaction env block included tx = .ok out)
-    -- The account has a nonce in the state of the block, or it is the sender.
-    --
-    -- The gas purchase raises the nonce of the sender.
+    -- The account has a nonce in the block state, or is the sender, whom the purchase gives one.
     (nonce : 1 ≤ ((State.TransactionState.ofBlock block).getAccount address).nonce ∨
       address = included.sender)
     -- The account has no code in the state of the block.
     (code : ((State.TransactionState.ofBlock block).getAccount address).codeHash =
       EMPTY_CODE_HASH) :
+    -- The account still has no code at the end.
     (out.state.getAccount address).codeHash = EMPTY_CODE_HASH := by
   obtain ⟨bought, hbought, le⟩ := processTransaction_nonce_le_bought hfork h
   obtain ⟨hn, hc⟩ := buyGas_nonce_codeHash hbought address
@@ -378,23 +375,27 @@ theorem processTransaction_codeHash_of_lt_dencun {env : BlockEnvironment fork}
 
 /-! ## A sender that authorizes itself -/
 
-/-- A sender that signs its own authorization ends a failed call two nonces above its transaction.
-
-The authorization is the only one of the transaction, and it is in scope.
-
-Its nonce is the nonce of the transaction plus one, since the gas purchase comes first.
-
-From Glamsterdam, the first frame of the call must start. -/
+/-- A sender that signs its own authorization ends a failed call 2 nonces above its transaction. -/
 theorem processTransaction_selfAuthorization_of_error {env : BlockEnvironment fork}
     {block : State.BlockState} {chainId : UInt64} {used : BlockGas} {included : Included}
     {out : TransactionOutput} {auth : Authorization}
+    -- The transaction passes the inclusion check on the state of the block it runs on.
     (hcheck : checkInclusion chainId env used (.ofBlock block) tx = .ok included)
-    (h : processTransaction env block included tx = .ok out) (failed : out.error.isSome = true)
+    -- The transaction runs to `out`.
+    (h : processTransaction env block included tx = .ok out)
+    -- Its message ends with an error.
+    (failed : out.error.isSome = true)
+    -- From Glamsterdam, the preparation of the first frame does not halt.
     (hstarts : .glamsterdam ≤ fork → ¬FirstFrameHalts StateGasMeter tx env block included)
+    -- The authorization `auth` is the only one of the transaction.
     (hauths : tx.authorizations = [auth])
+    -- It names this chain or every chain, with a nonce below 2^64 - 1.
     (hscope : authorizationInScope env.chainId.toNat auth = true)
+    -- Its signature recovers to the sender.
     (hrecover : recoverAuthority auth = some included.sender)
+    -- Its nonce is the nonce of the transaction plus one, since the gas purchase comes first.
     (hnonce : auth.nonce.toNat = tx.nonce.toNat + 1) :
+    -- The sender ends with the nonce of the transaction plus 2.
     (out.state.getAccount included.sender).nonce = tx.nonce.toNat + 2 := by
   obtain ⟨run, hrun⟩ := checkInclusion_steps hcheck
   -- The sender of the run is the sender that the check returns.

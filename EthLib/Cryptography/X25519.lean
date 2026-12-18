@@ -72,7 +72,7 @@ def conditionalSwap (swap : Bool) (s : LadderState) : LadderState :=
   -- `(x_2, x_3) = cswap(swap, x_2, x_3)` and `(z_2, z_3) = cswap(swap, z_2, z_3)`.
   --
   -- §5 recommends a constant-time swap; this branch makes no constant-time claim.
-  if swap then ⟨s.x3, s.z3, s.x2, s.z2, s.swap⟩ else s
+  if swap then { x2 := s.x3, z2 := s.z3, x3 := s.x2, z3 := s.z2, swap := s.swap } else s
 
 /-- One differential addition and doubling step, RFC 7748 §5. -/
 def ladderStep (u : Fp) (bit : Bool) (state : LadderState) : LadderState :=
@@ -92,8 +92,11 @@ def ladderStep (u : Fp) (bit : Bool) (state : LadderState) : LadderState :=
   -- `x_2 = AA * BB` and `z_2 = E * (AA + a24 * E)`, with `a24 = 121665`.
   --
   -- `x_3 = (DA + CB)^2` and `z_3 = x_1 * (DA - CB)^2`; the new swap flag is the bit `k_t`.
-  ⟨aa * bb, e * (aa + 121665 * e), (da + cb) * (da + cb),
-    u * ((da - cb) * (da - cb)), bit⟩
+  { x2 := aa * bb
+    z2 := e * (aa + 121665 * e)
+    x3 := (da + cb) * (da + cb)
+    z3 := u * ((da - cb) * (da - cb))
+    swap := bit }
 
 /-- Read all 255 scalar bits from high to low, RFC 7748 §5. -/
 def ladder (scalar : Nat) (u : Fp) : LadderState :=
@@ -102,8 +105,8 @@ def ladder (scalar : Nat) (u : Fp) : LadderState :=
   -- One step for each `t` from `bits - 1` down to `0`, with `bits = 255`.
   --
   -- `k_t` is bit `t` of `k`.
-  (List.range 255).foldl (fun s i =>
-    ladderStep u (scalar.testBit (254 - i)) s) ⟨1, 0, u, 1, false⟩
+  (List.range 255).foldl (fun s i => ladderStep u (scalar.testBit (254 - i)) s)
+    { x2 := 1, z2 := 0, x3 := u, z3 := 1, swap := false }
 
 /-- Scalar multiplication, including the zero result, RFC 7748 §5.
 

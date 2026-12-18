@@ -22,16 +22,14 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- From Fulu, a proposer answer on a state that a run reaches fails only with code 400.
-
-The run starts from a genesis state built from deposits.
-
-The slots of the requested epoch must fit in 64 bits.
-
-The slot of the state plus the length of the buffer of roots must be at most `2^64`. -/
+/-- From Fulu, a proposer answer on a state that a run reaches fails only with code 400. -/
 theorem dutiesResponse_proposer_error_code_of_run {g x : ForkedBeaconState preset}
     {kind : DutyKind} {epoch : Epoch} {indices : List ValidatorIndex} {genesisRoot : Root}
-    {error : ErrorMessage} (genesis : Genesis config checks g) (run : Run config checks g x)
+    {error : ErrorMessage}
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- A run of steps leads from `g` to the state `x`.
+    (run : Run config checks g x)
     -- From Fulu the answers read the proposers of a served epoch from the lookahead.
     (fulu : .fusaka ≤ x.fork)
     -- One of the two proposer answers.
@@ -40,7 +38,9 @@ theorem dutiesResponse_proposer_error_code_of_run {g x : ForkedBeaconState prese
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
     -- The slot of the state plus the length of the buffer of roots is at most `2^64`.
     (room : x.state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat ≤ 2 ^ 64)
+    -- The proposer answer at the epoch, on the state `x`, fails with `error`.
     (failed : dutiesResponse config x.state kind epoch indices genesisRoot = .error error) :
+    -- The error has code 400.
     error.code = 400 := by
   refine dutiesResponse_proposer_error_code fulu version slotsFit room
     (fun proposer member => ?_) failed

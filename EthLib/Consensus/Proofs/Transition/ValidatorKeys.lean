@@ -42,20 +42,17 @@ theorem validators_getElem?_of_validatorKeys_prefix {post : Fork}
   have same := kept.getElem small
   simpa [validatorKeys, oldEq] using same.symm
 
-/-- An indexed attestation valid in one state is valid, carried, in a state of another fork.
-
-Its indices must fit the bound of that fork, and its signers must keep their keys there.
-
-The other state must read the fork version of the first at the target epoch of the data.
-
-It must also have the genesis validators root of the first. -/
-theorem isValidIndexedAttestation_atFork_of_signerKeys {post : Fork}
+/-- An indexed attestation valid in one state is valid, carried, in a state of another fork. -/
+theorem isValidIndexedAttestation_atFork_of_signerKeys
+    -- A second fork, a state of each fork, and an indexed attestation.
+    {post : Fork}
     {one : BeaconState preset fork} {other : BeaconState preset post}
     {indexed : IndexedAttestation preset fork}
     -- Both forks come before PQ, while attestations carry a BLS signature.
     (before : fork < .pq) (postBefore : post < .pq)
     -- The indices fit the bound of the fork of the other state.
     (fits : indexed.attestingIndices.data.size ≤ maxAttesters preset post)
+    -- The attestation is valid in the first state.
     (valid : isValidIndexedAttestation config checks one indexed = .ok true)
     -- Each signer names in the other state the key that it names in the first.
     (keys : ∀ index ∈ indexed.attestingIndices.data.toList, ∀ validator,
@@ -64,7 +61,9 @@ theorem isValidIndexedAttestation_atFork_of_signerKeys {post : Fork}
     -- The other state reads the fork version of the first at the target epoch of the data.
     (version : other.forkVersions.versionAt indexed.data.target.epoch =
       one.forkVersions.versionAt indexed.data.target.epoch)
+    -- The other state has the genesis validators root of the first.
     (genesisValidatorsRoot : other.genesisValidatorsRoot = one.genesisValidatorsRoot) :
+    -- The attestation, carried to the other fork, is valid in the other state.
     isValidIndexedAttestation config checks other
       (indexed.atFork fits (iff_of_true before postBefore)) = .ok true := by
   -- Each signer is in the first registry, so it reads one key in either state.
@@ -88,15 +87,12 @@ theorem isValidIndexedAttestation_atFork_of_signerKeys {post : Fork}
   rw [mapM_congr read, domain]
   exact valid
 
-/-- An indexed attestation valid in one state is valid in another where each signer keeps its key.
-
-The other state must read the fork version of the first at the target epoch of the data.
-
-It must also have the genesis validators root of the first.
-
-This holds before PQ, while attestations carry a BLS signature. -/
-theorem isValidIndexedAttestation_of_signerKeys {one other : BeaconState preset fork}
+/-- An indexed attestation valid in one state stays valid where each signer keeps its key. -/
+theorem isValidIndexedAttestation_of_signerKeys
+    -- Two states and an indexed attestation.
+    {one other : BeaconState preset fork}
     {indexed : IndexedAttestation preset fork} (before : fork < .pq)
+    -- The attestation is valid in the first state.
     (valid : isValidIndexedAttestation config checks one indexed = .ok true)
     -- Each signer names in the other state the key that it names in the first.
     (keys : ∀ index ∈ indexed.attestingIndices.data.toList, ∀ validator,
@@ -105,27 +101,24 @@ theorem isValidIndexedAttestation_of_signerKeys {one other : BeaconState preset 
     -- The other state reads the fork version of the first at the target epoch of the data.
     (version : other.forkVersions.versionAt indexed.data.target.epoch =
       one.forkVersions.versionAt indexed.data.target.epoch)
+    -- The other state has the genesis validators root of the first.
     (genesisValidatorsRoot : other.genesisValidatorsRoot = one.genesisValidatorsRoot) :
+    -- The attestation is valid in the other state.
     isValidIndexedAttestation config checks other indexed = .ok true :=
   isValidIndexedAttestation_atFork_of_signerKeys before before
     indexed.attestingIndices.size_le_limit valid keys version genesisValidatorsRoot
 
-/-- An indexed attestation valid in one state is valid in another state.
-
-The check reads only the keys of the signers, the fork versions and the genesis validators root.
-
-So it is enough that both registries are prefixes of the keys of a common state.
-
-The signers must be in the other registry.
-
-The two states must agree on the fork versions and the genesis validators root.
-
-This holds before PQ, while attestations carry a BLS signature. -/
-theorem isValidIndexedAttestation_of_keys {post : Fork} {one other : BeaconState preset fork}
+/-- An indexed attestation valid in one state is valid in another state. -/
+theorem isValidIndexedAttestation_of_keys
+    -- A second fork, two states, a common state of the second fork, and an indexed attestation.
+    {post : Fork} {one other : BeaconState preset fork}
     {common : BeaconState preset post}
     {indexed : IndexedAttestation preset fork} (before : fork < .pq)
+    -- The attestation is valid in the first state.
     (valid : isValidIndexedAttestation config checks one indexed = .ok true)
+    -- The keys of the first registry are a prefix of the keys of the common state.
     (oneKeys : validatorKeys one <+: validatorKeys common)
+    -- The keys of the other registry are a prefix of the keys of the common state.
     (otherKeys : validatorKeys other <+: validatorKeys common)
     -- The two states must agree on the fork versions.
     (forkVersions : other.forkVersions = one.forkVersions)
@@ -134,7 +127,11 @@ theorem isValidIndexedAttestation_of_keys {post : Fork} {one other : BeaconState
     -- The signers must be in the other registry.
     (inside : ∀ index ∈ indexed.attestingIndices.data.toList,
       index.toNat < other.validators.data.size) :
+    -- The attestation is valid in the other state.
     isValidIndexedAttestation config checks other indexed = .ok true := by
+  -- The check reads only the keys of the signers, the fork versions and the genesis root.
+  --
+  -- So it is enough that both registries are prefixes of the keys of a common state.
   refine isValidIndexedAttestation_of_signerKeys before valid
     (fun index member validator read => ?_)
     (by rw [forkVersions]) genesisValidatorsRoot
@@ -148,20 +145,17 @@ theorem isValidIndexedAttestation_of_keys {post : Fork} {one other : BeaconState
   subst foundC'
   exact ⟨w, getValidator_eq_ok_iff.mpr foundOther, keyC'.symm.trans keyC⟩
 
-/-- An indexed attestation valid in one state is valid in another state.
-
-It is enough that the keys of a common state are a prefix of the keys of both.
-
-The signers must be in the registry of that common state.
-
-The two states must agree on the fork versions and the genesis validators root.
-
-This holds before PQ, while attestations carry a BLS signature. -/
-theorem isValidIndexedAttestation_of_common_keys {post : Fork}
+/-- An indexed attestation valid in one state is valid in another state. -/
+theorem isValidIndexedAttestation_of_common_keys
+    -- A second fork, two states, a common state of the second fork, and an indexed attestation.
+    {post : Fork}
     {one other : BeaconState preset fork} {common : BeaconState preset post}
     {indexed : IndexedAttestation preset fork} (before : fork < .pq)
+    -- The attestation is valid in the first state.
     (valid : isValidIndexedAttestation config checks one indexed = .ok true)
+    -- The keys of the common state are a prefix of the keys of the first registry.
     (oneKeys : validatorKeys common <+: validatorKeys one)
+    -- The keys of the common state are a prefix of the keys of the other registry.
     (otherKeys : validatorKeys common <+: validatorKeys other)
     -- The two states must agree on the fork versions.
     (forkVersions : other.forkVersions = one.forkVersions)
@@ -170,6 +164,7 @@ theorem isValidIndexedAttestation_of_common_keys {post : Fork}
     -- The signers must be in the registry of the common state.
     (inside : ∀ index ∈ indexed.attestingIndices.data.toList,
       index.toNat < common.validators.data.size) :
+    -- The attestation is valid in the other state.
     isValidIndexedAttestation config checks other indexed = .ok true := by
   refine isValidIndexedAttestation_of_signerKeys before valid
     (fun index member validator read => ?_)
@@ -277,22 +272,22 @@ theorem validatorKeys_prefix_and_distinct_of_chainSteps {first last : ForkedBeac
     obtain ⟨keptBefore, distinctBefore⟩ := more before
     exact ⟨keptBefore.trans kept, distinct ∘ distinctBefore⟩
 
-/-- Along a chain from genesis, the public keys of the validators stay a prefix and stay distinct.
-
-The keys of the genesis state, built from deposits, are a prefix of the keys of every state.
-
-The keys of every state of the chain are distinct.
-
-The specification defines genesis only at Phase 0, and the chain must end before PQ. -/
+/-- Along a chain from genesis, the keys of the validators stay a prefix and stay distinct. -/
 theorem validatorKeys_prefix_and_distinct_of_genesis_chainSteps
+    -- The hash and the time of the Eth1 block, and the deposits.
     {eth1BlockHash : Hash32} {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The genesis state and a state reached from it.
     {genesis : BeaconState preset fork} {last : ForkedBeaconState preset}
+    -- The fork is Phase 0, the only fork at which the specification defines genesis.
     {phase0 : fork = .phase0}
+    -- The genesis state is built from the Eth1 block and the deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok genesis)
+    -- Steps of a chain take the genesis state to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last)
     (early : last.fork < .pq) :
+    -- The keys of the genesis registry are a prefix of the keys of `last`.
     validatorKeys genesis <+: validatorKeys last.state ∧ PubkeysDistinct last.state := by
   have before := lt_altair_of_phase0 phase0
   obtain ⟨genesisTime, bodyRoot, _, root, frame, rfl⟩ :=

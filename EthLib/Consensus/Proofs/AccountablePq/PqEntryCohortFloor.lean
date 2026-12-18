@@ -434,17 +434,22 @@ Otherwise the balance less the total stays at least `MIN_ACTIVATION_BALANCE`. -/
 private theorem getPendingPartialWithdrawals_loop_reset {fork : Fork}
     {state : BeaconState preset fork} {prior : Array Withdrawal} {epoch : Epoch} {limit : Nat}
     {index : ValidatorIndex} {balance : Nat}
+    -- The balance of the validator at `index` is `balance`, or 0 when it has none.
     (found : ((state.balances.data[index.toNat]?).map (·.toNat)).getD 0 = balance) :
+    -- For each rest of the queue, withdrawals so far, next index and count of processed entries:
     ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
+    -- The withdrawals so far pay it nothing, or leave it at least `MIN_ACTIVATION_BALANCE`.
     (withdrawnFrom (prior ++ withdrawals) index = withdrawnFrom prior index ∨
       preset.MIN_ACTIVATION_BALANCE.toNat + withdrawnFrom (prior ++ withdrawals) index ≤
         balance) →
+    -- The loop gives `result`.
     getPendingPartialWithdrawals.loop state prior epoch limit queue withdrawals next processed =
       .ok result →
-    withdrawnFrom (prior ++ result.1) index = withdrawnFrom prior index ∨
-      preset.MIN_ACTIVATION_BALANCE.toNat + withdrawnFrom (prior ++ result.1) index ≤
+    -- The result pays it nothing more, or leaves it at least `MIN_ACTIVATION_BALANCE`.
+    withdrawnFrom (prior ++ result.withdrawals) index = withdrawnFrom prior index ∨
+      preset.MIN_ACTIVATION_BALANCE.toNat + withdrawnFrom (prior ++ result.withdrawals) index ≤
         balance
   | [], _, _, _, _, holds, computed => by
     simp only [getPendingPartialWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
@@ -489,14 +494,19 @@ The prior withdrawals do not pay the validator.
 
 Either the queue pays it nothing, or its balance less what the queue pays is at least that. -/
 theorem getPendingPartialWithdrawals_reset {fork : Fork} {state : BeaconState preset fork}
-    {electra : .pectra ≤ fork} {next : WithdrawalIndex} {prior : Array Withdrawal}
-    {result : Array Withdrawal × WithdrawalIndex × Nat}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    {next : WithdrawalIndex} {prior : Array Withdrawal} {result : WithdrawalsPart}
+    -- The queue, after the withdrawals `prior`, gives `result`.
     (computed : getPendingPartialWithdrawals state electra next prior = .ok result)
     {index : ValidatorIndex} {balance : Nat}
+    -- The balance of the validator at `index` is `balance`, or 0 when it has none.
     (found : ((state.balances.data[index.toNat]?).map (·.toNat)).getD 0 = balance)
+    -- The withdrawals `prior` pay it nothing.
     (apart : withdrawnFrom prior index = 0) :
-    withdrawnFrom result.1 index = 0 ∨
-      preset.MIN_ACTIVATION_BALANCE.toNat + withdrawnFrom result.1 index ≤ balance := by
+    -- The result pays it nothing, or leaves it at least `MIN_ACTIVATION_BALANCE`.
+    withdrawnFrom result.withdrawals index = 0 ∨
+      preset.MIN_ACTIVATION_BALANCE.toNat + withdrawnFrom result.withdrawals index ≤ balance := by
   unfold getPendingPartialWithdrawals at computed
   simp only [bind_ok_iff] at computed
   obtain ⟨_, _, _, _, computed⟩ := computed
@@ -519,17 +529,34 @@ The reserve is `MIN_ACTIVATION_BALANCE`, and the validator is not yet withdrawab
 Either the queue pays it nothing, or its balance less the payload's withdrawals is at least that.
 -/
 theorem getExpectedWithdrawals_reset {fork : Fork} {state : BeaconState preset fork}
-    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} (before : fork < .glamsterdam)
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state capella = .ok expected) {index : ValidatorIndex}
+    -- The validator at `index` is `validator`.
     {validator : Validator} (found : state.validators.data[index.toNat]? = some validator)
+    -- It is not yet withdrawable.
     (alive : getCurrentEpoch state < validator.withdrawableEpoch) {balance : Gwei}
+    -- Its balance is `balance`.
     (held : state.balances.data[index.toNat]? = some balance) :
+    -- The queue, none before Electra, pays `partials` and reads the entries that `expected` counts.
     ∃ partials next,
       (if electra : .pectra ≤ fork then
         getPendingPartialWithdrawals state electra (state.nextWithdrawalIndex capella) #[]
-      else .ok (#[], state.nextWithdrawalIndex capella, 0)) =
-        .ok (partials, next, expected.processedPartialWithdrawalsCount.toNat) ∧
+      else
+        .ok
+          { withdrawals := #[]
+            withdrawalIndex := state.nextWithdrawalIndex capella
+            processedCount := 0 }) =
+        .ok
+          { withdrawals := partials
+            withdrawalIndex := next
+            processedCount := expected.processedPartialWithdrawalsCount.toNat } ∧
+      -- The queue pays it nothing, or its balance less all expected withdrawals keeps the floor.
       (withdrawnFrom partials index = 0 ∨
+        -- The floor is the lesser of `MIN_ACTIVATION_BALANCE` and its cap.
         min preset.MIN_ACTIVATION_BALANCE.toNat
             (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
           balance.toNat - withdrawnFrom expected.withdrawals index) := by
@@ -546,7 +573,7 @@ theorem getExpectedWithdrawals_reset {fork : Fork} {state : BeaconState preset f
       refine .inr (le_trans ?_ floor)
       exact min_le_min (by omega) (Nat.le_refl _)
   · simp only [electra, ↓reduceDIte] at partialsOk
-    simp only [Except.ok.injEq, Prod.mk.injEq] at partialsOk
+    simp only [Except.ok.injEq, WithdrawalsPart.mk.injEq] at partialsOk
     exact .inl (by rw [← partialsOk.1]; simp [withdrawnFrom])
 
 /-- From Gloas, a validator that the queue pays keeps the least of the reserve and its cap.
@@ -556,18 +583,30 @@ The registry has at most `2^40` keys, so the withdrawals of builders name no val
 Either the queue pays it nothing, or its balance less the payload's withdrawals is at least that.
 -/
 theorem getExpectedWithdrawals_reset_gloas {fork : Fork} {state : BeaconState preset fork}
-    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals} (gloas : .glamsterdam ≤ fork)
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The state expects the withdrawals `expected`.
     (computed : getExpectedWithdrawals state capella = .ok expected)
+    -- The registry has at most `2^40` validators.
     (small : state.validators.data.size ≤ 2 ^ 40) {index : ValidatorIndex}
+    -- The validator at `index` is `validator`.
     {validator : Validator} (found : state.validators.data[index.toNat]? = some validator)
+    -- It is not yet withdrawable.
     (alive : getCurrentEpoch state < validator.withdrawableEpoch) {balance : Gwei}
+    -- Its balance is `balance`.
     (held : state.balances.data[index.toNat]? = some balance) :
+    -- The withdrawals of builders come first and give `builders`.
     ∃ builders next count partials next' count',
       getBuilderWithdrawals state gloas (state.nextWithdrawalIndex capella) #[] =
-        .ok (builders, next, count) ∧
+        .ok { withdrawals := builders, withdrawalIndex := next, processedCount := count } ∧
+      -- The queue, after `builders`, pays `partials`.
       getPendingPartialWithdrawals state (Nat.le_trans (by decide) gloas) next builders =
-        .ok (partials, next', count') ∧
+        .ok { withdrawals := partials, withdrawalIndex := next', processedCount := count' } ∧
+      -- The queue pays it nothing, or its balance less all expected withdrawals keeps the floor.
       (withdrawnFrom partials index = 0 ∨
+        -- The floor is the lesser of `MIN_ACTIVATION_BALANCE` and its cap.
         min preset.MIN_ACTIVATION_BALANCE.toNat
             (maxEffectiveBalanceAtFork preset fork validator).toNat ≤
           balance.toNat - withdrawnFrom expected.withdrawals index) := by
@@ -625,7 +664,7 @@ theorem floorPartialDebit_reset {fork : Fork} {s : BeaconState preset fork}
     by_cases electra : .pectra ≤ fork
     · simp only [electra, ↓reduceDIte] at partialOk ⊢
       rw [partialOk]
-    · simp only [electra, ↓reduceDIte, Except.ok.injEq, Prod.mk.injEq] at partialOk
+    · simp only [electra, ↓reduceDIte, Except.ok.injEq, WithdrawalsPart.mk.injEq] at partialOk
       simp [electra, ← partialOk.1, withdrawnFrom]
   rw [paid, actual, partialPaid]
   exact reset

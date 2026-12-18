@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.Call.Parent
+public import EthLib.Execution.Proofs.Evm.Call.BlockState
 public import EthLib.Execution.Proofs.Evm.Call.ToDelete
 public import EthLib.Execution.Proofs.State.Supply
 
@@ -261,7 +261,8 @@ theorem supply_entered {message : Message fork} {state entry : TransactionState}
 
 The first case is a creation that fails, and rolls back to the snapshot. -/
 theorem supply_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
-    (hp : evm.state.parent = snapshot.parent) (h : depositCode fork snapshot evm = .ok after) :
+    (hp : evm.state.blockState = snapshot.blockState)
+      (h : depositCode fork snapshot evm = .ok after) :
     after.state.supply = snapshot.supply ∨ after.state.supply = evm.state.supply := by
   rcases (depositCode_cases h).2.2 with hs | hs | hs | ⟨codeHash, hpending, hs⟩
   · rw [hs]
@@ -279,7 +280,7 @@ theorem supply_depositCode {snapshot : TransactionState} {evm after : Evm fork M
 
 The frame at the end of the init code must be in this relation to that state, with its block. -/
 theorem supplyLe_depositCode {snapshot : TransactionState} {evm after : Evm fork Meter}
-    (hle : SupplyLe fork snapshot evm.state) (hp : evm.state.parent = snapshot.parent)
+    (hle : SupplyLe fork snapshot evm.state) (hp : evm.state.blockState = snapshot.blockState)
     (h : depositCode fork snapshot evm = .ok after) : SupplyLe fork snapshot after.state := by
   have created : CreatedLe snapshot after.state :=
     fun x hx => (createdAccounts_depositCode h).1 ▸ hle.2.1 x hx
@@ -359,49 +360,48 @@ theorem stepRules_supply_le :
 
 /-! ## Messages -/
 
-/-- Every successful call and creation that approves no payment keeps or lowers the supply.
-
-This holds at every fork.
+/-- Every successful call and creation keeps or lowers the supply, at every fork.
 
 It keeps it exactly from Glamsterdam, and from Cancun when the end state has no created account.
 
-It also keeps the block of the state.
-
-The fork must be before Hegotá, or the frame of the transaction must not approve payment.
-
-An APPROVE with payment debits the payer by the maximal cost, by EIP-8141, so it breaks exactness.
-
-The supply plus the escrow of the frame transaction stays exact then, as shown for the escrow.
-
-APPROVE is no instruction before Hegotá.
-
-An approval without payment keeps the state, so only frames that may approve payment are excluded.
-
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_supplyLe [LawfulGasMeter Meter] (n : Nat) :
+theorem processMessage_supplyLe [LawfulGasMeter Meter]
+    -- The gas of the message.
+    (n : Nat) :
+    -- A successful call with gas `n` is considered.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The fork is before Hegotá, or the message makes no payment.
         fork < .hegota ∨ NoPayment message.txEnv →
-        SupplyLe fork state ended.val.state ∧ ended.val.state.parent = state.parent) ∧
+        -- The supply does not rise, created accounts stay, and it stays when no step can burn.
+        SupplyLe fork state ended.val.state ∧
+          -- The block of the state stays.
+          ended.val.state.blockState = state.blockState) ∧
+    -- A successful creation with gas `n` is considered.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The fork is before Hegotá, or the message makes no payment.
         fork < .hegota ∨ NoPayment message.txEnv →
-        SupplyLe fork state ended.val.state ∧ ended.val.state.parent = state.parent) :=
-  have rules := (stepRules_supplyLe (fork := fork) (Meter := Meter)).and stepRules_parent
+        -- The supply does not rise, created accounts stay, and it stays when no step can burn.
+        SupplyLe fork state ended.val.state ∧
+          -- The block of the state stays.
+          ended.val.state.blockState = state.blockState) :=
+  have rules := (stepRules_supplyLe (fork := fork) (Meter := Meter)).and stepRules_blockState
   rules.processMessage_of_approveSinceOn (Q := fun frame => fork < .hegota ∨ NoPaymentFrame frame)
     -- APPROVE is no instruction before Hegotá, and without payment it keeps the state.
     (fun hfork hq ha => rules.static (staticStep_approveStep_of_hegota hfork hq ha))
     (M := fun _ state _ _ ended =>
-      SupplyLe fork state ended.state ∧ ended.state.parent = state.parent)
+      SupplyLe fork state ended.state ∧ ended.state.blockState = state.blockState)
     (fun {message state state1 _ _ _ ended} hentry hrun => by
-      have h1 : SupplyLe fork state state1 ∧ state1.parent = state.parent :=
+      have h1 : SupplyLe fork state state1 ∧ state1.blockState = state.blockState :=
         ⟨SupplyLe.of_eq (supply_entered hentry) (createdAccounts_entered hentry),
-          parent_entered hentry⟩
+          blockState_entered hentry⟩
       obtain ⟨hle, hpar⟩ := hrun
-      have hp : ended.state.parent = state.parent := hpar.trans h1.2
-      refine ⟨?_, (parent_rollbackOnError state ended).trans hp⟩
+      -- The block of the state stays.
+      have hp : ended.state.blockState = state.blockState := hpar.trans h1.2
+      refine ⟨?_, (blockState_rollbackOnError state ended).trans hp⟩
       -- A frame that fails rolls back to its snapshot, which gives back the supply of its start.
       rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
       · exact SupplyLe.of_supply_eq (TransactionState.supply_restoreTxState hp)
@@ -410,8 +410,8 @@ theorem processMessage_supplyLe [LawfulGasMeter Meter] (n : Nat) :
     (fun hp hm hd =>
       -- Preparing a creation keeps the supply, and the deposit of code keeps or lowers it.
       ⟨supplyLe_depositCode ((supplyLe_prepareCreation hp).trans hm.1)
-          (hm.2.trans (parent_prepareCreation hp)) hd,
-        (parent_depositCode hd).trans (hm.2.trans (parent_prepareCreation hp))⟩)
+          (hm.2.trans (blockState_prepareCreation hp)) hd,
+        (blockState_depositCode hd).trans (hm.2.trans (blockState_prepareCreation hp))⟩)
     (fun h => h) n
 
 /-- A call that returns a frame keeps or lowers the supply, at every fork.
@@ -451,23 +451,31 @@ theorem supplyLe_processCreateMessage [LawfulGasMeter Meter] {message : Message 
 That holds in a frame transaction too, where APPROVE lowers the supply, by EIP-8141.
 
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_supply_le [LawfulGasMeter Meter] (n : Nat) :
+theorem processMessage_supply_le [LawfulGasMeter Meter]
+    -- The gas `n` of the message.
+    (n : Nat) :
+    -- Take a call with gas `n`.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- If it runs to the frame `ended`:
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        ended.val.state.supply ≤ state.supply ∧ ended.val.state.parent = state.parent) ∧
+        -- The supply does not rise, and the block of the state stays.
+        ended.val.state.supply ≤ state.supply ∧ ended.val.state.blockState = state.blockState) ∧
+    -- Take a creation with gas `n`.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- If it runs to the frame `ended`:
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        ended.val.state.supply ≤ state.supply ∧ ended.val.state.parent = state.parent) :=
-  (stepRules_supply_le (fork := fork) (Meter := Meter)).and stepRules_parent
-    |>.processMessage_of_approve (fun h => ⟨supply_approveStep_le h, parent_approveStep h⟩)
+        -- The supply does not rise, and the block of the state stays.
+        ended.val.state.supply ≤ state.supply ∧ ended.val.state.blockState = state.blockState) :=
+  (stepRules_supply_le (fork := fork) (Meter := Meter)).and stepRules_blockState
+    |>.processMessage_of_approve (fun h => ⟨supply_approveStep_le h, blockState_approveStep h⟩)
     (M := fun _ state _ _ ended => ended.state.supply ≤ state.supply ∧
-      ended.state.parent = state.parent)
+      ended.state.blockState = state.blockState)
     (fun {message state state1 _ _ _ ended} hentry hrun => by
       obtain ⟨hle, hpar⟩ := hrun
-      have hp : ended.state.parent = state.parent := hpar.trans (parent_entered hentry)
-      refine ⟨?_, (parent_rollbackOnError state ended).trans hp⟩
+      have hp : ended.state.blockState = state.blockState := hpar.trans (blockState_entered hentry)
+      refine ⟨?_, (blockState_rollbackOnError state ended).trans hp⟩
       -- A frame that fails rolls back to its snapshot, which gives back the supply of its start.
       unfold rollbackOnError
       split
@@ -475,8 +483,8 @@ theorem processMessage_supply_le [LawfulGasMeter Meter] (n : Nat) :
       · exact Nat.le_trans hle (Nat.le_of_eq (supply_entered hentry)))
     (fun hp hm hd => by
       -- Preparing a creation keeps the supply, and the deposit of code keeps or lowers it.
-      have hpar := hm.2.trans (parent_prepareCreation hp)
-      refine ⟨?_, (parent_depositCode hd).trans hpar⟩
+      have hpar := hm.2.trans (blockState_prepareCreation hp)
+      refine ⟨?_, (blockState_depositCode hd).trans hpar⟩
       rcases supply_depositCode hpar hd with back | kept
       · exact Nat.le_of_eq back
       · exact Nat.le_trans (Nat.le_of_eq kept)

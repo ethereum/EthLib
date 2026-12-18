@@ -26,29 +26,34 @@ variable {F G A M : Type}
 variable [Field F] [DecidableEq F] [AddCommGroup G] [Module F G] [DecidableEq G]
   [FinEnum F] [FinEnum A] [SampleableType F] [SampleableType A] [UniformAnswerMeasure (Unit →ₒ A)]
 
-/-- **The bound on a key-only forger, by its chance of a fork index.**
-
-Take a forger that asks for `Π` or its inverse at most `q` times, on every key.
-
-Its advantage is at most `C(q + 1, 2) / |A|`, plus the inverse solver's advantage, plus a chance.
-
-That chance is the one that its run has a fork index, with the key drawn uniformly.
-
-The base point must be nonzero, and `2` must be nonzero in the scalars.
-
-The encoding must be semi-injective, and opposite points must share their encoding.
-
-The test of the inverse solver must agree with the search over all scalars. -/
-theorem keyOnlyAdvantage_le_add_forkIndex {scheme : Scheme F G A M} {inImage : A → Bool}
-    (hImage : ∀ α, inImage α = encodesPoint scheme α) (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0)
-    (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg)
+/-- **The bound on a key-only forger, by its chance of a fork index.** -/
+theorem keyOnlyAdvantage_le_add_forkIndex
+    -- The scheme, and the test of the inverse solver.
+    {scheme : Scheme F G A M} {inImage : A → Bool}
+    -- The test agrees with the search over all scalars for a nonzero multiple of `g`.
+    (hImage : ∀ α, inImage α = encodesPoint scheme α)
+    -- The base point is nonzero.
+    (hg : scheme.g ≠ 0)
+    -- The element `2` is nonzero in the scalars.
+    (h2 : (2 : F) ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- Opposite points share their encoding.
+    (hneg : scheme.EncodeNeg)
+    -- The key-only forger, and its query bound `q`.
     (adversary : KeyOnlyAdversary F G A M) {q : ℕ}
+    -- On every key, it asks for `Π` or its inverse at most `q` times.
     (hq : ∀ X, IsQueryBoundP (adversary.main X) (·.isRight = true) q) :
+    -- The advantage of the forger is at most the following sum.
     keyOnlyAdvantage scheme adversary ≤
+      -- The term `C(q + 1, 2) / |A|`.
       ((q + 1).choose 2 : ℝ≥0∞) / FinEnum.card A +
+        -- The advantage of the inverse solver of the discrete logarithm.
         Pr{let b ← (DiffieHellman.dlogExperiment scheme.g
           (inverseSolver scheme inImage adversary))}[b = true] +
+        -- The chance that the run has a fork index, with the key `x` drawn uniformly.
         Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
+           -- The forger runs with the outside oracle on the key `x g`.
            let tr ← keyOnlyOutsideRun scheme adversary (x • scheme.g)}[
           (forkIndex scheme (x • scheme.g) q tr).isSome] := by
   have h1 := keyOnlyAdvantage_le_indep scheme adversary hq
@@ -59,23 +64,24 @@ theorem keyOnlyAdvantage_le_add_forkIndex {scheme : Scheme F G A M} {inImage : A
   ring
 
 omit [FinEnum F] in
-/-- **The chance of a fork index is bounded by the forward solver and division resistance.**
-
-Let `acc` be the chance that the run of the forger has a fork index, with the key drawn uniformly.
-
-Then `acc (acc / (q + 1) - 1 / |A|)` is at most the advantage of the forward solver plus a term.
-
-That term is `q + 1` times the advantage of the reduction to division resistance.
-
-The base point must be nonzero, and the encoding semi-injective. -/
-theorem forkIndex_mul_le_dlog_add_division {scheme : Scheme F G A M} (hg : scheme.g ≠ 0)
-    (hsemi : scheme.SemiInjective) (adversary : KeyOnlyAdversary F G A M) (q : ℕ) :
+/-- **The chance of a fork index is bounded by the forward solver and division resistance.** -/
+theorem forkIndex_mul_le_dlog_add_division
+    -- The scheme, and its base point is nonzero.
+    {scheme : Scheme F G A M} (hg : scheme.g ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- The key-only forger, and the bound `q` on the fork index.
+    (adversary : KeyOnlyAdversary F G A M) (q : ℕ) :
+    -- The chance `acc` that the run has a fork index, with the key drawn uniformly.
     let acc := Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
                   let tr ← keyOnlyOutsideRun scheme adversary (x • scheme.g)}[
       (forkIndex scheme (x • scheme.g) q tr).isSome]
+    -- Then `acc (acc / (q + 1) - 1 / |A|)` is at most a sum of two terms.
     acc * (acc / (q + 1 : ℝ≥0∞) - (FinEnum.card A : ℝ≥0∞)⁻¹) ≤
+      -- The advantage of the forward solver of the discrete logarithm.
       Pr{let b ← DiffieHellman.dlogExperiment scheme.g (forwardSolver scheme adversary q)}[
         b = true] +
+        -- And `q + 1` times the advantage of the reduction to division resistance.
         (q + 1) * divisionAdvantage scheme (divisionReduction scheme adversary q) := by
   intro acc
   refine (le_prEvent_isSome_contextFork_keyOnlyOutsideRun_uniform scheme adversary q).trans ?_
@@ -122,34 +128,39 @@ private theorem le_mul_add_rpow_of_mul_div_sub_le {a Q c B : ℝ≥0∞} (hQ0 : 
   calc a = Q * c + (a - Q * c) := (add_tsub_cancel_of_le hac.le).symm
     _ ≤ Q * c + (Q * B) ^ (2⁻¹ : ℝ) := by gcongr
 
-/-- **The bound on a key-only forger.**
-
-Take a forger that asks for `Π` or its inverse at most `q` times, on every key.
-
-Let `ε''` be the advantage of the inverse solver and `ε'` the one of the forward solver.
-
-The forward solver works from a fork.
-
-Let `ε_dr` be the advantage of the reduction in the game of division resistance of `H`.
-
-Then the forger's advantage is at most the sum of `C(q + 1, 2) / |A|`, `ε''` and `(q + 1) / |A|`.
-
-To that sum it adds the square root of `(q + 1) (ε' + (q + 1) ε_dr)`.
-
-The hypotheses are the ones of the bound by the chance of a fork index. -/
-theorem keyOnlyAdvantage_le {scheme : Scheme F G A M} {inImage : A → Bool}
-    (hImage : ∀ α, inImage α = encodesPoint scheme α) (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0)
-    (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg)
+/-- **The bound on a key-only forger.** -/
+theorem keyOnlyAdvantage_le
+    -- The scheme, and the test of the inverse solver.
+    {scheme : Scheme F G A M} {inImage : A → Bool}
+    -- The test agrees with the search over all scalars for a nonzero multiple of `g`.
+    (hImage : ∀ α, inImage α = encodesPoint scheme α)
+    -- The base point is nonzero.
+    (hg : scheme.g ≠ 0)
+    -- The element `2` is nonzero in the scalars.
+    (h2 : (2 : F) ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- Opposite points share their encoding.
+    (hneg : scheme.EncodeNeg)
+    -- The key-only forger, and its query bound `q`.
     (adversary : KeyOnlyAdversary F G A M) {q : ℕ}
+    -- On every key, it asks for `Π` or its inverse at most `q` times.
     (hq : ∀ X, IsQueryBoundP (adversary.main X) (·.isRight = true) q) :
+    -- The advantage of the forger is at most the following sum.
     keyOnlyAdvantage scheme adversary ≤
+      -- The term `C(q + 1, 2) / |A|`.
       ((q + 1).choose 2 : ℝ≥0∞) / FinEnum.card A +
+        -- The advantage `ε''` of the inverse solver of the discrete logarithm.
         Pr{let b ← DiffieHellman.dlogExperiment scheme.g (inverseSolver scheme inImage adversary)}[
           b = true] +
+        -- The term `(q + 1) / |A|`.
         (q + 1 : ℝ≥0∞) / FinEnum.card A +
+        -- The square root of `(q + 1) (ε' + (q + 1) ε_dr)`.
         ((q + 1 : ℝ≥0∞) *
+          -- The advantage `ε'` of the forward solver, which works from a fork.
           (Pr{let b ← DiffieHellman.dlogExperiment scheme.g (forwardSolver scheme adversary q)}[
               b = true] +
+            -- Plus `(q + 1) ε_dr`, for the reduction to division resistance of `H`.
             (q + 1) * divisionAdvantage scheme (divisionReduction scheme adversary q))) ^
           (2⁻¹ : ℝ) := by
   -- Each of the three adversaries is built from the forger.

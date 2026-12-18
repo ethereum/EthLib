@@ -4,8 +4,10 @@ public import EthLib.Base.Exports
 public import EthLib.Consensus.Exports.Parameters
 public import EthLib.Consensus.Exports.Ssz
 public import EthLib.Consensus.ReqResp.Chunk
+public import EthLib.Consensus.ReqResp.Concurrency
 public import EthLib.Consensus.ReqResp.Messages
 public import EthLib.Consensus.ReqResp.ResponseBounds
+public import EthLib.Consensus.ReqResp.Stream
 public import EthLib.Consensus.ReqResp.Validity
 public import EthLib.Networking.Exports.ReqResp
 
@@ -22,7 +24,7 @@ An unknown name, a fork with no rules yet, or an ID that names no protocol has c
 
 A protocol that the fork does not define, or one without a request, has the code of its error.
 
-A preset and a configuration are named together, by `mainnet` or `minimal`.
+A preset and a configuration are named together, by `mainnet`, `minimal`, `sepolia` or `hoodi`.
 
 A response check takes the request as SSZ bytes, and each item as the tuple of what the check reads.
 -/
@@ -47,9 +49,14 @@ The argument is the name of the fork. -/
 def reqRespProtocolIdsExport (args : PyValue) : Result PyValue :=
   pyExport reqRespProtocolIdsOf args
 
+/-- The protocol that an ID names, or code 0 when it names none. -/
+def parseProtocolId (text : String) : Result ProtocolId := do
+  let some id := ProtocolId.parse? text | rejectArgument none s!"{text} names no protocol"
+  return id
+
 /-- The protocol name and the version that an ID names. -/
 def reqRespParseProtocolIdOf (text : String) : Result (String × Nat) := do
-  let some id := ProtocolId.parse? text | rejectArgument none s!"{text} names no protocol"
+  let id ← parseProtocolId text
   return (id.protocol.name, id.version)
 
 /-- The protocol name and the version that an ID names, as a pair.
@@ -58,6 +65,18 @@ The argument is the protocol ID. -/
 @[export eth_consensus_reqresp_parse_protocol_id]
 def reqRespParseProtocolIdExport (args : PyValue) : Result PyValue :=
   pyExport reqRespParseProtocolIdOf args
+
+/-- Whether a requester may open one more stream for a protocol ID, given its open streams. -/
+def reqRespMayOpenStreamOf (args : List String × String) : Result Bool := do
+  let (openStreams, protocol) := args
+  return mayOpenStream (← openStreams.mapM parseProtocolId) (← parseProtocolId protocol)
+
+/-- Whether a requester may open one more stream for a protocol ID, given its open streams.
+
+The arguments are the protocol IDs of the open streams, one per stream, and the protocol ID. -/
+@[export eth_consensus_reqresp_may_open_stream]
+def reqRespMayOpenStreamExport (args : PyValue) : Result PyValue :=
+  pyExport reqRespMayOpenStreamOf args
 
 /-- The request and response message of a name at a preset, a configuration and a fork.
 
@@ -128,7 +147,7 @@ def computeMinEpochsForBlockRequestsExport (args : PyValue) : Result PyValue :=
 
 /-- A protocol ID that the fork defines, or the code of the error that says it does not. -/
 def protocolAtFork (fork : Fork) (text : String) : Result ProtocolId := do
-  let some id := ProtocolId.parse? text | rejectArgument none s!"{text} names no protocol"
+  let id ← parseProtocolId text
   unless (protocolIds fork).contains id do
     throw (BoundsError.notAtFork text fork).codeAndMessage
   return id
@@ -140,9 +159,9 @@ def reqRespRequestBoundsOf (args : String × String × String) : Result (Nat × 
   let config ← configOf name
   let fork ← forkUpTo .hegota fork.toUTF8
   let id ← protocolAtFork fork protocol
-  let some (low, high) := requestBounds preset config fork id
+  let some bounds := requestBounds preset config fork id
     | throw (BoundsError.noRequest id.toString).codeAndMessage
-  return (low.toNat, high.toNat)
+  return (bounds.minLength.toNat, bounds.maxLength.toNat)
 
 /-- The smallest and the largest length of a request payload, as a pair.
 
@@ -161,9 +180,9 @@ def reqRespResponseBoundsOf (args : String × String × String) : Result (Nat ×
   let fork ← forkUpTo .hegota chunkFork.toUTF8
   let id ← protocolAtFork fork protocol
   -- Every version that a fork defines has a response type, so this case is unreachable.
-  let some (low, high) := responseBounds preset config fork id
+  let some bounds := responseBounds preset config fork id
     | throw (BoundsError.notAtFork id.toString fork).codeAndMessage
-  return (low.toNat, high.toNat)
+  return (bounds.minLength.toNat, bounds.maxLength.toNat)
 
 /-- The smallest and the largest length of the payload of a successful response chunk, as a pair.
 
@@ -195,7 +214,7 @@ def reqRespDecodeChunkOf (args : String × Option PyValue × Root × String × S
   let preset ← presetOf name
   let config ← configWithValue name replacements
   let fork ← forkUpTo .hegota fork.toUTF8
-  let some id := ProtocolId.parse? protocol | rejectArgument none s!"{protocol} names no protocol"
+  let id ← parseProtocolId protocol
   let (chunkFork, chunk) ←
     toResult none (decodeChunkAtFork preset config genesisValidatorsRoot fork id bs)
   return (chunkFork.name, chunk.code.toByte, chunk.context, chunk.payload)
@@ -206,6 +225,81 @@ The configuration of the name holds, with the replacements that a `dict` gives. 
 @[export eth_consensus_reqresp_decode_chunk]
 def reqRespDecodeChunkExport (args : PyValue) : Result PyValue :=
   pyExport reqRespDecodeChunkOf args
+
+/-- The successful chunks of a response stream, each with its fork, and why reading stopped. -/
+def reqRespReadStreamOf
+    (args : String × Option PyValue × Root × String × String × Nat × ByteArray) :
+    Result (List (String × UInt8 × ByteArray × ByteArray) × PyValue) := do
+  -- The name of the preset and the configuration, its replacements and the genesis validators root.
+  --
+  -- Then the fork of the exchange, the protocol ID, the most chunks requested and the stream.
+  let (name, replacements, genesisValidatorsRoot, fork, protocol, maxChunks, bs) := args
+  let preset ← presetOf name
+  let config ← configWithValue name replacements
+  let fork ← forkUpTo .hegota fork.toUTF8
+  let id ← parseProtocolId protocol
+  let read ← toResult none
+    (readResponseStreamAtFork preset config genesisValidatorsRoot fork id maxChunks bs)
+  let chunks ← read.chunks.mapM fun chunk => do
+    -- The reader found the fork of each chunk it returns, so this does not fail.
+    let chunkFork ← toResult none (contextFork config genesisValidatorsRoot fork id chunk.context)
+    return (chunkFork.name, chunk.code.toByte, chunk.context, chunk.payload)
+  return (chunks, Networking.ReqResp.Exports.streamEndOf read.stop)
+
+/-- The successful chunks of a response stream, each with its fork, and why reading stopped.
+
+Each chunk is read at the bounds of the fork that its context bytes name.
+
+The configuration of the name holds, with the replacements that a `dict` gives.
+
+The reason is a name, the error of an invalid chunk, or an error code with its message.
+-/
+@[export eth_consensus_reqresp_read_stream]
+def reqRespReadStreamExport (args : PyValue) : Result PyValue :=
+  pyExport reqRespReadStreamOf args
+
+/-- The code and the message of an error of a request at a fork.
+
+An error of bounds keeps its code, from 301, an error of the payload its own, and an SSZ error 401.
+-/
+instance instExportErrorReqRespRequestError : ExportError RequestError where
+  code := RequestError.code
+  message
+    | .bounds error => toString error
+    | .payload error => ExportError.message error
+    | .ssz error => s!"request rejected: {ExportError.message error}"
+
+/-- The SSZ bytes of a request at a fork, or its error and the error chunk of the response. -/
+def reqRespHandleRequestOf (args : String × String × String × ByteArray) :
+    Result (Result ByteArray × Option (UInt8 × ByteArray × ByteArray)) := do
+  let (name, fork, protocol, bs) := args
+  let preset ← presetOf name
+  let config ← configOf name
+  let fork ← forkUpTo .hegota fork.toUTF8
+  let id ← parseProtocolId protocol
+  match handleRequestAtFork preset config fork id bs with
+  | .ok request =>
+    -- The value of the request, encoded again, or no bytes for a protocol without request content.
+    let bytes ← match request, requestDesc preset config fork id with
+      | some value, some desc => toResult "value rejected" (serialize desc value)
+      | _, _ => pure ByteArray.empty
+    return (pure bytes, none)
+  -- An invalid request is answered with the error chunk of code 1, InvalidRequest.
+  | .error e =>
+    return (toResult none (.error e : Except RequestError ByteArray),
+      some (Networking.ReqResp.Exports.chunkTuple Networking.ReqResp.invalidRequestChunk))
+
+/-- The SSZ bytes of a request at a fork, or its error and the error chunk of the response.
+
+The arguments are the name of the preset and the configuration, the fork, the ID and the request.
+
+The fork must define the protocol, and the payload must deserialize as its request type.
+
+A protocol without request content takes no bytes, and gives empty bytes.
+-/
+@[export eth_consensus_reqresp_handle_request]
+def reqRespHandleRequestExport (args : PyValue) : Result PyValue :=
+  pyExport reqRespHandleRequestOf args
 
 /-- Decode the SSZ bytes of a request, or fail with the code of its SSZ error. -/
 def decodeRequest (α : Type) [SszType α] (data : ByteArray) : Result α :=

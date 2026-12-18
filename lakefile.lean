@@ -182,6 +182,7 @@ lean_lib «Exports» where
     .one `EthLib.Execution.Exports.E2hs, .one `EthLib.Execution.Exports.Era1,
     .one `EthLib.Execution.Exports.Ere, .one `EthLib.Execution.Exports.Errors,
     .one `EthLib.Execution.Exports.Evm, .one `EthLib.Execution.Exports.Fees,
+    .one `EthLib.Execution.Exports.HeaderProof,
     .one `EthLib.Execution.Exports.Network, .one `EthLib.Execution.Exports.Pow,
     .one `EthLib.Execution.Exports.Precompiles, .one `EthLib.Execution.Exports.Rpc,
     .one `EthLib.Execution.Exports.Session, .one `EthLib.Execution.Exports.Snap,
@@ -198,7 +199,7 @@ lean_lib «Exports» where
     .one `EthLib.Engine.Exports.Jwt, .one `EthLib.Engine.Exports.NewPayload,
     .one `EthLib.Engine.Exports.Node, .one `EthLib.Engine.Exports.Params,
     .one `EthLib.Engine.Exports.PayloadBodies, .one `EthLib.Engine.Exports.PreparePayload,
-    .one `EthLib.Engine.Exports.TransitionConfiguration]
+    .one `EthLib.Engine.Exports.Testing, .one `EthLib.Engine.Exports.TransitionConfiguration]
   -- This builds the objects that `setup.py` links.
   precompileModules := true
   -- This keeps the specification's shared library out of each export's trace.
@@ -302,7 +303,7 @@ lean_lib «KernelVectors» where
 
 /-- Writes the binding contract and C constructor tags from the compiled exports.
 
-With `--check`, it fails when a generated file is stale. -/
+With `--check`, it rejects stale files and checks C result readers against export types. -/
 lean_exe «gen-bindings» where
   srcDir := "scripts"
   root := `GenBindings
@@ -312,7 +313,7 @@ lean_exe «gen-bindings» where
   needs := #[`+EthLib.Exports:olean]
   supportInterpreter := true
 
-/-- Small types whose constructor tags the generator must accept or reject.
+/-- Tests of constructor tags and of the types that C reads from results.
 
 Not a default target: CI builds it after `lake exe gen-bindings --check`. -/
 lean_lib «GenBindingsTest» where
@@ -358,6 +359,29 @@ lean_exe «rule-history» where
   srcDir := "scripts"
   root := `RuleHistory
   supportInterpreter := true
+
+/-- Finds the declarations, namespaces and modules that names in backticks of the documents denote.
+
+`scripts/check_doc_names.py` runs it after `lake build`. -/
+lean_exe «doc-names» where
+  srcDir := "scripts"
+  root := `DocNames
+  supportInterpreter := true
+
+/-- Lists the anonymous constructors that build an EthLib structure in a Lean file.
+
+`scripts/check_named_fields.py` runs it after `lake build`. -/
+lean_exe «named-fields» where
+  srcDir := "scripts"
+  root := `NamedFields
+  supportInterpreter := true
+
+/-- Declarations that the document check must resolve, in two files.
+
+Not a default target: `scripts/test_doc_names.sh` builds and checks it. -/
+lean_lib «DocNamesTest» where
+  srcDir := "scripts"
+  roots := #[`DocNamesTest]
 
 /-- Rules that the rule history must list, and declarations that it must skip.
 

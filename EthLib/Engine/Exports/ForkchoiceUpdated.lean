@@ -57,7 +57,11 @@ def knownOfJson (j : Json) : Result (Hash32 × KnownPayload) := do
     | none, none => pure none
     | _, _ => rejectArgument none "tree: one total difficulty without the other"
   return (← hash "blockHash",
-    ⟨← hash "parentHash", valid, ← number "number", ← number "timestamp", pow⟩)
+    { parentHash := ← hash "parentHash"
+      valid
+      number := ← number "number"
+      timestamp := ← number "timestamp"
+      powTotalDifficulty := pow })
 
 /-- The version of a method name `engine_forkchoiceUpdatedV1` to `engine_forkchoiceUpdatedV4`. -/
 def forkchoiceUpdatedVersion (method : String) : Option Nat :=
@@ -103,8 +107,8 @@ def forkchoiceUpdatedOf (args : PyValue × PyValue × PyValue × Nat × PyValue)
   -- Step 8: valid attributes on an applied valid head start a build, named by its ID.
   --
   -- The payload ID is that of the build, from the head and the attributes, and else `null`.
-  let (status, id) := forkchoiceUpdatedResponse result
-  return .ofJson (forkchoiceUpdatedResponseJson status none id)
+  let response := forkchoiceUpdatedResponse result
+  return .ofJson (forkchoiceUpdatedResponseJson response.payloadStatus none response.payloadId)
 
 /-- A forkchoice response read from its JSON: the status name, the hash, the error, the ID.
 

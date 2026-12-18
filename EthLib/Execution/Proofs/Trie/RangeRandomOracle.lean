@@ -74,12 +74,13 @@ def extractRange (data : List (Hash32 × ByteArray)) (ends : List Hash32)
     (proof : List ByteArray) : OracleComp HashOracle RangeOutcome := do
   -- The range check reads the plain trie of the 32-byte keys.
   let proofs ← ends.mapM fun key =>
-    (getProofM queryHash ⟨false, data.map fun entry => (⟨entry.1.toArray⟩, entry.2)⟩
+    (getProofM queryHash
+        { secured := false, data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) }
       ⟨key.toArray⟩).run
   -- A proof that fails to build has no node.
   let honest := proofs.flatMap fun nodes => nodes.toOption.getD []
   let answers ← (honest ++ proof).mapM queryHash
-  return ⟨honest, proof, answers⟩
+  return { honest, proof, answers }
 
 /-- The range experiment: the adversary picks the trie, the ends and the sent proof.
 
@@ -124,21 +125,20 @@ theorem collision_of_extractRange {cache : HashOracle.QueryCache}
     rw [hanswer, hf hanswer]
   exact collision_of_cached hne heq (hcached _ hmem₁) (hcached _ hmem₂)
 
-/-- The node search of the range check finds a pair: probability at most `Q^2 / 2^256`.
-
-Each answer of the oracle is 32 uniform bytes. -/
-theorem prEvent_rangeWins_le (adversary :
+/-- The node search of the range check finds a pair: probability at most `Q^2 / 2^256`. -/
+theorem prEvent_rangeWins_le
+    -- The adversary picks the trie, the ends and the sent proof.
+    (adversary :
     OracleComp (unifSpec + HashOracle) (List (Hash32 × ByteArray) × List Hash32 × List ByteArray))
+    -- The bound on the hash queries.
     {Q : Nat}
-    -- `Q` bounds the oracle calls of the whole experiment, repeats included.
-    --
-    -- It counts the adversary's calls, the proofs of the ends, and one call per node.
-    --
-    -- Building a proof hashes the subtrees on its path, so the calls grow with the trie size.
+    -- `Q` bounds every hash query, repeats included: the adversary's, the ends' proofs, each node.
     (hQ : IsQueryBoundP (rangeExperiment adversary) (fun t => t.isRight = true) Q) :
-    -- The oracle cache starts empty, and the adversary's private sampling is not counted.
+    -- From an empty cache, the oracle answers each new query with 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl (rangeExperiment adversary)).run ∅}[
+      -- The adversary wins with probability at most `Q` times `Q / 2^256`.
       RangeWins z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+  -- The queries grow with the trie size, since building a proof hashes the subtrees on its path.
   have bound := prEvent_experimentWith_le (fun claim :
       List (Hash32 × ByteArray) × List Hash32 × List ByteArray =>
     extractRange claim.1 claim.2.1 claim.2.2) RangeWins

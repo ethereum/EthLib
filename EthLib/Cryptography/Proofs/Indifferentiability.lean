@@ -40,8 +40,11 @@ A game asks two oracles, the hash and the permutation in both directions, and re
 /-- The oracles of the ideal world: coins and the random oracle of messages. -/
 abbrev RomSpec (Msg Dg : Type) := unifSpec + (Msg →ₒ Dg)
 
+/-- The oracles of a game on the primitive `P`: coins, the primitive, and the hash. -/
+abbrev PrimGameSpec {κ : Type} (P : OracleSpec κ) (Msg Dg : Type) := (unifSpec + P) + (Msg →ₒ Dg)
+
 /-- The oracles of a game: coins, the permutation in both directions, and the hash. -/
-abbrev GameSpec (A Msg Dg : Type) := (unifSpec + PermSpec A) + (Msg →ₒ Dg)
+abbrev GameSpec (A Msg Dg : Type) := PrimGameSpec (PermSpec A) Msg Dg
 
 /-- The real world: the permutation `π` in both directions, and the hash `H` built on `π`. -/
 def realImpl (H : (A → A) → Msg → Dg) (π : Equiv.Perm A) :
@@ -50,20 +53,22 @@ def realImpl (H : (A → A) → Msg → Dg) (π : Equiv.Perm A) :
 
 /-- The ideal world: coins and hash calls go to the random oracle.
 
-The simulator answers the permutation. -/
-def idealImpl (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))) :
-    QueryImpl (GameSpec A Msg Dg) (StateT σ (OracleComp (RomSpec Msg Dg)))
+The simulator answers the primitive. -/
+def idealImpl {κ : Type} {P : OracleSpec κ}
+    (S : QueryImpl P (StateT σ (OracleComp (RomSpec Msg Dg)))) :
+    QueryImpl (PrimGameSpec P Msg Dg) (StateT σ (OracleComp (RomSpec Msg Dg)))
   | .inl (.inl n) =>
     (liftM ((RomSpec Msg Dg).query (.inl n)) : OracleComp (RomSpec Msg Dg) (Fin (n + 1)))
   -- The simulator keeps a state, flips coins and asks the random oracle, but sees no hash call.
   | .inl (.inr q) => S q
   | .inr m => (liftM ((RomSpec Msg Dg).query (.inr m)) : OracleComp (RomSpec Msg Dg) Dg)
 
-/-- The game in the random-oracle model whose permutation calls the simulator answers.
+/-- The game in the random-oracle model whose primitive calls the simulator answers.
 
 The simulator starts in the state `s₀`. -/
-def romGame (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))) (s₀ : σ)
-    (game : OracleComp (GameSpec A Msg Dg) Bool) : OracleComp (RomSpec Msg Dg) Bool :=
+def romGame {κ : Type} {P : OracleSpec κ}
+    (S : QueryImpl P (StateT σ (OracleComp (RomSpec Msg Dg)))) (s₀ : σ)
+    (game : OracleComp (PrimGameSpec P Msg Dg) Bool) : OracleComp (RomSpec Msg Dg) Bool :=
   (simulateQ (idealImpl S) game).run' s₀
 
 /-- The chance that a game returns `true` in the real world. -/
@@ -117,9 +122,59 @@ The simulator of Bertoni et al., §4.3, Algorithm 3, asks its oracle at most onc
 Their oracle returns outputs of any length; here each query has a fixed output type.
 
 A version of their simulator that draws the other output bits itself is such a simulator. -/
-def AsksOnce {ι : Type} {ro : OracleSpec ι}
-    (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (unifSpec + ro)))) : Prop :=
+def AsksOnce {κ : Type} {P : OracleSpec κ} {ι : Type} {ro : OracleSpec ι}
+    (S : QueryImpl P (StateT σ (OracleComp (unifSpec + ro)))) : Prop :=
   ∀ t s, IsQueryBoundP ((S t).run s) (·.isRight = true) 1
+
+/-- **Indifferentiability from a random oracle on the primitive `P`, with bound `ε`.**
+
+One simulator, with one start state, asks the random oracle at most once per call.
+
+Against it, a game within `N` by `Within` wins within `ε N` of its real chance `real`. -/
+def IndifferentiableOn {κ : Type} (P : OracleSpec κ) [DecidableEq Msg] [SampleableType Dg]
+    (real : OracleComp (PrimGameSpec P Msg Dg) Bool → ℝ≥0∞)
+    (Within : OracleComp (PrimGameSpec P Msg Dg) Bool → ℕ → Prop) (ε : ℕ → ℝ≥0∞) : Prop :=
+  ∃ (σ : Type) (s₀ : σ) (S : QueryImpl P (StateT σ (OracleComp (RomSpec Msg Dg)))),
+    AsksOnce S ∧
+    ∀ (game : OracleComp (PrimGameSpec P Msg Dg) Bool) (N : ℕ), Within game N →
+      real game ≤ romProb (romGame S s₀ game) + ε N ∧
+        romProb (romGame S s₀ game) ≤ real game + ε N
+
+/-- A larger bound keeps indifferentiability. -/
+theorem IndifferentiableOn.mono {κ : Type} {P : OracleSpec κ} [DecidableEq Msg]
+    [SampleableType Dg] {real : OracleComp (PrimGameSpec P Msg Dg) Bool → ℝ≥0∞}
+    {Within : OracleComp (PrimGameSpec P Msg Dg) Bool → ℕ → Prop} {ε ε' : ℕ → ℝ≥0∞}
+    (h : IndifferentiableOn P real Within ε) (hε : ∀ N, ε N ≤ ε' N) :
+    IndifferentiableOn P real Within ε' := by
+  obtain ⟨σ, s₀, S, hS, hgame⟩ := h
+  exact ⟨σ, s₀, S, hS, fun game N hN => ⟨(hgame game N hN).1.trans (add_le_add le_rfl (hε N)),
+    (hgame game N hN).2.trans (add_le_add le_rfl (hε N))⟩⟩
+
+/-- **A random-oracle bound carries over to the real world**, with the bound `ε N` added. -/
+theorem IndifferentiableOn.le_add_of_romProb_le
+    -- The primitive `P` has its queries indexed by `κ`.
+    {κ : Type} {P : OracleSpec κ} [DecidableEq Msg] [SampleableType Dg]
+    -- The value `real` gives the chance that a game wins in the real world.
+    {real : OracleComp (PrimGameSpec P Msg Dg) Bool → ℝ≥0∞}
+    -- The relation `Within` says which games are within which cost.
+    {Within : OracleComp (PrimGameSpec P Msg Dg) Bool → ℕ → Prop}
+    -- The bound `ε` is a function of the cost.
+    {ε : ℕ → ℝ≥0∞}
+    -- The real world is indifferentiable from a random oracle with bound `ε`.
+    (h : IndifferentiableOn P real Within ε)
+    -- The game `game` may ask the coins, the primitive and the hash.
+    {game : OracleComp (PrimGameSpec P Msg Dg) Bool}
+    -- The game is within the cost `N`.
+    {N : ℕ} (hN : Within game N)
+    -- The value `δ` is a bound on a chance.
+    {δ : ℝ≥0∞}
+    -- Against every simulator that asks the random oracle at most once a call, it wins at most `δ`.
+    (hδ : ∀ (σ : Type) (s₀ : σ) (S : QueryImpl P (StateT σ (OracleComp (RomSpec Msg Dg)))),
+      AsksOnce S → romProb (romGame S s₀ game) ≤ δ) :
+    -- In the real world the game wins at most `δ + ε N`.
+    real game ≤ δ + ε N := by
+  obtain ⟨σ, s₀, S, hS, hgame⟩ := h
+  exact (hgame game N hN).1.trans (add_le_add (hδ σ s₀ S hS) le_rfl)
 
 /-- **Indifferentiability from a random oracle, with bound `ε` on the cost.**
 
@@ -134,20 +189,14 @@ The definition is Definition 1 of Bertoni et al., §2, without the bounds on run
 Definition 1 also bounds the running times of the game and the simulator. -/
 def Indifferentiable [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
     (H : (A → A) → Msg → Dg) (hashCost : Msg → ℕ) (ε : ℕ → ℝ≥0∞) : Prop :=
-  ∃ (σ : Type) (s₀ : σ) (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))),
-    AsksOnce S ∧
-    ∀ (game : OracleComp (GameSpec A Msg Dg) Bool) (N : ℕ), WithinCost hashCost game N →
-      realProb H game ≤ romProb (romGame S s₀ game) + ε N ∧
-        romProb (romGame S s₀ game) ≤ realProb H game + ε N
+  IndifferentiableOn (PermSpec A) (realProb H) (WithinCost hashCost) ε
 
 /-- A larger bound keeps indifferentiability. -/
 theorem Indifferentiable.mono [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
     {H : (A → A) → Msg → Dg} {hashCost : Msg → ℕ} {ε ε' : ℕ → ℝ≥0∞}
     (h : Indifferentiable H hashCost ε) (hε : ∀ N, ε N ≤ ε' N) :
-    Indifferentiable H hashCost ε' := by
-  obtain ⟨σ, s₀, S, hS, hgame⟩ := h
-  exact ⟨σ, s₀, S, hS, fun game N hN => ⟨(hgame game N hN).1.trans (add_le_add le_rfl (hε N)),
-    (hgame game N hN).2.trans (add_le_add le_rfl (hε N))⟩⟩
+    Indifferentiable H hashCost ε' :=
+  IndifferentiableOn.mono h hε
 
 /-- The exact term of Bertoni et al., §4.3, Lemma 5, for rate `r`, capacity `c` and a cost `N`.
 
@@ -335,57 +384,45 @@ A game here is one computation, so all its parts share their state.
 Ristenpart et al., §4, show that composition fails for games with stages that share no state.
 -/
 
-/-- **Composition for single-stage games.**
-
-Let `H` be indifferentiable from a random oracle with bound `ε`.
-
-Then one simulator turns every game into a game in the random-oracle model.
-
-It asks the random oracle at most once per call.
-
-A game that costs at most `N` wins in the real world at most `ε N` more often than its image.
-
-When only the adversary calls the permutation, the image runs it with the simulator in its place.
-
-This is the advantage part of Theorem 3.1 of Ristenpart, Shacham and Shrimpton.
-
-The bound on the calls of the image, their other part, is the theorem above. -/
-theorem realProb_le_romProb_add [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
+-- The other part of Theorem 3.1, the bound on the calls of the image, is the theorem above.
+/-- **Composition for single-stage games**, the advantage part of Ristenpart et al., Theorem 3.1. -/
+theorem realProb_le_romProb_add
+    [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
+    -- A hash `H` on a permutation, the cost of each message, and a bound `ε`.
     {H : (A → A) → Msg → Dg} {hashCost : Msg → ℕ} {ε : ℕ → ℝ≥0∞}
+    -- The hash `H` is indifferentiable from a random oracle with bound `ε`.
     (h : Indifferentiable H hashCost ε) :
+    -- One simulator, with one start state, turns every game into one in the random-oracle model.
     ∃ (σ : Type) (s₀ : σ) (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))),
+      -- It asks the random oracle at most once per call.
       AsksOnce S ∧
-      -- The adversary of a game is the part that calls the permutation.
-      --
-      -- The game's own procedures call the hash.
+      -- A game costs at most `N`; its adversary calls the permutation, its procedures the hash.
       ∀ (game : OracleComp (GameSpec A Msg Dg) Bool) (N : ℕ), WithinCost hashCost game N →
+        -- It wins at most `ε N` more often than its image, which runs `S` for the permutation.
         realProb H game ≤ romProb (romGame S s₀ game) + ε N := by
   obtain ⟨σ, s₀, S, hS, hgame⟩ := h
   exact ⟨σ, s₀, S, hS, fun game N hN => (hgame game N hN).1⟩
 
-/-- **A random-oracle bound carries over to the real world.**
-
-Let `H` be indifferentiable from a random oracle with bound `ε`.
-
-Take a game that costs at most `N`.
-
-Let `δ` bound its image under every simulator that asks the random oracle at most once per call.
-
-Then the game wins in the real world with chance at most `δ + ε N`.
-
-Let each hash call cost at least 1.
-
-The theorem on the calls of the image then bounds its random-oracle calls by `N`. -/
-theorem realProb_le_of_romProb_le [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
+/-- **A random-oracle bound carries over to the real world**, with the bound `ε N` added. -/
+theorem realProb_le_of_romProb_le
+    [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
+    -- A hash `H` on a permutation, the cost of each message, and a bound `ε`.
     {H : (A → A) → Msg → Dg} {hashCost : Msg → ℕ} {ε : ℕ → ℝ≥0∞}
-    (h : Indifferentiable H hashCost ε) {game : OracleComp (GameSpec A Msg Dg) Bool} {N : ℕ}
-    (hN : WithinCost hashCost game N) {δ : ℝ≥0∞}
+    -- The hash `H` is indifferentiable from a random oracle with bound `ε`.
+    (h : Indifferentiable H hashCost ε)
+    -- The game `game` may ask the coins, the permutation and the hash, and `N` is a cost.
+    {game : OracleComp (GameSpec A Msg Dg) Bool} {N : ℕ}
+    -- The game costs at most `N`.
+    (hN : WithinCost hashCost game N)
+    -- The value `δ` is a bound on a chance.
+    {δ : ℝ≥0∞}
+    -- Against every simulator that asks the random oracle at most once a call, it wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ)
       (S : QueryImpl (PermSpec A) (StateT σ (OracleComp (RomSpec Msg Dg)))),
       AsksOnce S → romProb (romGame S s₀ game) ≤ δ) :
-    realProb H game ≤ δ + ε N := by
-  obtain ⟨σ, s₀, S, hS, hgame⟩ := realProb_le_romProb_add h
-  exact (hgame game N hN).trans (add_le_add (hδ σ s₀ S hS) le_rfl)
+    -- In the real world the game wins at most `δ + ε N`.
+    realProb H game ≤ δ + ε N :=
+  IndifferentiableOn.le_add_of_romProb_le h hN hδ
 
 /-! ## Computations of the hash alone
 
@@ -424,21 +461,24 @@ private theorem romGame_liftComp
   simp only [StateT.run'_eq, OracleComp.liftM_run_StateT, map_bind, map_pure, bind_pure]
   rfl
 
-/-- **Indifferentiability for a computation of the hash alone.**
-
-Let `H` be indifferentiable with bound `ε`, and let the computation cost at most `N`.
-
-It runs with `H` over a uniform permutation, or with a random oracle from an empty cache.
-
-An event has chances in the two runs at most `ε N` apart. -/
-theorem Indifferentiable.prEvent_le_add [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
+/-- **Indifferentiability for a computation of the hash alone.** -/
+theorem Indifferentiable.prEvent_le_add
+    [FinEnum A] [DecidableEq Msg] [SampleableType Dg]
+    -- A hash `H` on a permutation, the cost of each message, and a bound `ε`.
     {H : (A → A) → Msg → Dg} {hashCost : Msg → ℕ} {ε : ℕ → ℝ≥0∞}
-    (h : Indifferentiable H hashCost ε) {α : Type} {oa : OracleComp (Msg →ₒ Dg) α} {N : ℕ}
+    -- The hash `H` is indifferentiable with bound `ε`.
+    (h : Indifferentiable H hashCost ε)
+    -- The computation `oa` asks the hash alone, and `N` is a cost.
+    {α : Type} {oa : OracleComp (Msg →ₒ Dg) α} {N : ℕ}
+    -- The computation costs at most `N`.
     (hN : IsQueryBound oa N (fun m n => hashCost m ≤ n) fun m n => n - hashCost m)
+    -- An event on its output.
     (p : α → Prop) :
+    -- With `H` on a uniform permutation, the event is at most `ε N` above its random-oracle chance.
     Pr{let π ← $ᵗ (Equiv.Perm A)
        let a ← simulateQ (fun m => pure (H π m) : QueryImpl (Msg →ₒ Dg) ProbComp) oa}[p a] ≤
         Pr{let a ← (simulateQ (Msg →ₒ Dg).randomOracle oa).run' ∅}[p a] + ε N ∧
+      -- With a random oracle from an empty cache, it is at most `ε N` above its chance with `H`.
       Pr{let a ← (simulateQ (Msg →ₒ Dg).randomOracle oa).run' ∅}[p a] ≤
         Pr{let π ← $ᵗ (Equiv.Perm A)
            let a ← simulateQ (fun m => pure (H π m) : QueryImpl (Msg →ₒ Dg) ProbComp) oa}[p a] +
@@ -683,5 +723,55 @@ theorem Indifferentiable.relabel_message [FinEnum A] [DecidableEq Msg] [Decidabl
   h.relabel e (Equiv.refl Dg)
 
 end Relabel
+
+/-! ## A random oracle as the primitive
+
+A hash onto `R` can be built as `F (h m)`, from a random oracle `h` onto `S`.
+
+The game then asks `h` as its primitive.
+
+This is the setting of [Brier et al., CRYPTO 2010][bcimrt], §2.2, Definition 2.
+
+[bcimrt]: https://eprint.iacr.org/2009/340
+-/
+
+section RandomOracle
+
+variable {S R : Type}
+
+/-- The oracles of a game: coins, a random oracle onto `S`, and the hash onto `R`. -/
+abbrev RoGameSpec (Msg S R : Type) := PrimGameSpec (Msg →ₒ S) Msg R
+
+/-- A call to the primitive or to the hash: every call but a coin. -/
+def isOracleCall {κ : Type} : (ℕ ⊕ κ) ⊕ Msg → Bool
+  | .inl (.inl _) => false
+  | _ => true
+
+/-- The real world: the random oracle `h` onto `S`, and the hash `F (h m)`. -/
+def realImplRo (F : S → R) : QueryImpl (RoGameSpec Msg S R) (OracleComp (RomSpec Msg S))
+  | .inl (.inl n) =>
+    (liftM ((RomSpec Msg S).query (.inl n)) : OracleComp (RomSpec Msg S) (Fin (n + 1)))
+  | .inl (.inr m) => (liftM ((RomSpec Msg S).query (.inr m)) : OracleComp (RomSpec Msg S) S)
+  -- The hash asks the same random oracle, so it agrees with the primitive on every message.
+  | .inr m => F <$> (liftM ((RomSpec Msg S).query (.inr m)) : OracleComp (RomSpec Msg S) S)
+
+/-- The chance that a game returns `true` in the real world.
+
+The random oracle onto `S` starts with no answer. -/
+noncomputable def realProbRo [DecidableEq Msg] [SampleableType S] (F : S → R)
+    (game : OracleComp (RoGameSpec Msg S R) Bool) : ℝ≥0∞ :=
+  romProb (simulateQ (realImplRo F) game)
+
+/-- **Indifferentiability of `F (h m)` from a random oracle onto `R`, with bound `ε q`.**
+
+A game with at most `q` calls to the random oracle and the hash is within `q`.
+
+Running times are not modelled: the simulator is bounded only in its calls to the random oracle. -/
+def IndifferentiableRo (Msg : Type) [DecidableEq Msg] [SampleableType S] [SampleableType R]
+    (F : S → R) (ε : ℕ → ℝ≥0∞) : Prop :=
+  IndifferentiableOn (Msg →ₒ S) (realProbRo F)
+    (fun game q => IsQueryBoundP game (isOracleCall · = true) q) ε
+
+end RandomOracle
 
 end EthLib.Cryptography.Indifferentiability

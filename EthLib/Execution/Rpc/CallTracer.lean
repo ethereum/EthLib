@@ -154,7 +154,20 @@ structure CallTracer where
 
 The frame of the transaction gets its header once the run ends. -/
 def CallTracer.start (firstLogIndex : Nat) : CallTracer :=
-  { stack := [⟨⟨.call, 0, none, none, 0, 0, .empty, .empty, none, [], []⟩, firstLogIndex⟩] }
+  { stack :=
+      [{ frame :=
+           { kind := .call
+             sender := 0
+             to := none
+             value := none
+             gas := 0
+             gasUsed := 0
+             input := .empty
+             output := .empty
+             error := none
+             logs := []
+             calls := [] }
+         firstLogIndex }] }
 
 /-- The tracer once the innermost frame has a new frame or a new log. -/
 def CallTracer.update (f : OpenFrame → OpenFrame) (t : CallTracer) : CallTracer :=
@@ -260,7 +273,7 @@ def openedFrame {fork : Fork} {Meter : Type} [GasMeter Meter] (kind : FrameKind)
       { kind, sender := evm.message.currentTarget, to
         value := if kind = .staticcall then none else some message.value
         gas := message.gas, gasUsed := 0
-        input := if creates then message.code else message.data
+        input := if creates then message.code else message.calldata
         output := .empty, error := none, logs := [], calls := [] }
     -- The logs of the message follow those that its caller holds when the message starts.
     firstLogIndex := firstLogIndex + caller.substate.logs.size }
@@ -337,8 +350,8 @@ def CallTracer.record (config : CallTracerConfig) {fork : Fork} {Meter : Type} [
 /-- The frame of a transaction or a call, from the tracer at the end of its run.
 
 The run gives its error, its output and its gas used; `to` is the account called or created. -/
-def CallTracer.root (t : CallTracer) (kind : FrameKind) (sender : Address) (to : Option Address)
-    (value : U256) (gas gasUsed : Nat) (input output : ByteArray)
+def CallTracer.rootFrame (t : CallTracer) (kind : FrameKind) (sender : Address)
+    (to : Option Address) (value : U256) (gas gasUsed : Nat) (input output : ByteArray)
     (error : Option EvmError) : CallFrame :=
   let (logs, calls) := match t.stack.getLast? with
     | some o => (o.frame.logs.reverse, o.frame.calls.reverse)
@@ -353,7 +366,7 @@ def CallTracer.root (t : CallTracer) (kind : FrameKind) (sender : Address) (to :
 /-- The call trace of a transaction of `sender` to `target`, from its output and the tracer. -/
 def CallTracer.ofTransaction (t : CallTracer) (sender target : Address) (tx : Transaction)
     (output : TransactionOutput) : CallFrame :=
-  t.root (if tx.to.isNone then .create else .call) sender (some target) tx.value tx.gas.toNat
+  t.rootFrame (if tx.to.isNone then .create else .call) sender (some target) tx.value tx.gas.toNat
     output.gasUsed tx.data output.messageOutput output.error
 
 /-- Run a transaction on the block state `block` at `fork`, with the call tracer.

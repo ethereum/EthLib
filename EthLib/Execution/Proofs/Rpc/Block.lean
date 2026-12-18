@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Rpc.Methods
+public import EthLib.Execution.Proofs.Blocks.Size
 public import EthLib.Execution.Proofs.Rpc.Header
 public import EthLib.Execution.Proofs.Rpc.TransactionInfo
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonLaws
@@ -41,14 +42,21 @@ private theorem names_blockFields {fork : Fork} (size : Nat) (uncles : List Hash
 
 /-- The writer succeeds only on a block that has the parts of its object, and then writes it. -/
 private theorem blockJson_ok {r : BlockRecord} {full : Bool} {j : Lean.Json}
+    -- The writer gives the object `j` for the block, with full transactions or their hashes.
     (h : r.blockJson full = .ok j) :
+    -- The object is the header fields, then the size, ommer hashes, transactions and withdrawals.
     ∃ size uncles transactions, j = Lean.Json.mkObj (headerFields r.hash r.block.header ++
         blockFields size uncles transactions r.block.withdrawals) ∧
+      -- Without full transactions, the transactions are the list of their hashes.
       (full = false → ∃ hashes, r.transactionHashes = .ok hashes ∧
         transactions = listJson hash32Json hashes) ∧
+      -- With full transactions, the transactions are the list of their objects.
       (full = true → ∃ infos, r.transactionInfos = .ok infos ∧
         transactions = listJson transactionInfoJson infos) ∧
-      r.size = .ok size ∧ r.block.ommers.mapM (fun o => o.2.hash.mapError fun _ =>
+      -- The size is the length of the RLP form of the block.
+      r.size = .ok size ∧
+      -- The list `uncles` holds the hashes of the ommer headers, in order.
+      r.block.ommers.mapM (fun o => o.2.hash.mapError fun _ =>
         BlockRecord.encodingError "ommer hash") = .ok uncles := by
   unfold BlockRecord.blockJson at h
   obtain ⟨size, hsize, h⟩ := EthLib.Base.bind_ok_iff.mp h

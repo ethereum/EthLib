@@ -180,10 +180,19 @@ def SessionError.code : SessionError → UInt32
   | .tooLarge _ => 5
   | .message e => 10 + e.code
 
+/-- One step of a session: its next phase, the event it reports and the actions it sends. -/
+structure SessionStep where
+  /-- The phase of the session after the frame. -/
+  phase : Phase
+  /-- What the frame carries, if the session passes anything on. -/
+  event : Option Event
+  /-- What the session sends back, in order. -/
+  actions : List Action
+
 /-- The session after one frame, with what the frame carries and what to send back. -/
 def receiveFrame (length : Capability → Nat) (ours : Hello) (phase : Phase)
     (frameData : ByteArray) :
-    Except SessionError (Phase × Option Event × List Action) := do
+    Except SessionError SessionStep := do
   match phase with
   -- If a Disconnect is received, a peer should disconnect immediately.
   --
@@ -215,14 +224,17 @@ def receiveFrame (length : Capability → Nat) (ours : Hello) (phase : Phase)
     -- A Hello that names another key gets a Disconnect for an unexpected identity, `0x09`.
     | .hello theirs =>
       if theirs.nodeId = Rlpx.encodePublicKey remote then
-        return (.opened length ours theirs, some (.p2p (.hello theirs)), [])
+        return { phase := .opened length ours theirs, event := some (.p2p (.hello theirs)),
+                 actions := [] }
       else
         let reason := DisconnectReason.unexpectedIdentity
-        return (.closed (some reason.toNat), none, [.sendDisconnect reason])
+        return { phase := .closed (some reason.toNat), event := none,
+                 actions := [.sendDisconnect reason] }
     -- A Disconnect may come instead of Hello, and it closes the session.
     --
     -- Open point: EthLib does not check the identities that some reasons of Disconnect name.
-    | .disconnect reason => return (.closed reason, some (.p2p (.disconnect reason)), [])
+    | .disconnect reason =>
+      return { phase := .closed reason, event := some (.p2p (.disconnect reason)), actions := [] }
     -- Not reached, since the ID is that of Hello or of Disconnect.
     | _ => throw (.beforeHello id)
   | .active _ _ snappy offsets =>
@@ -235,13 +247,14 @@ def receiveFrame (length : Capability → Nat) (ours : Hello) (phase : Phase)
       -- Hello is sent once by both sides, so a second one fails.
       | .hello _ => throw .secondHello
       -- Ping requests an immediate reply of Pong from the peer.
-      | .ping => return (phase, some (.p2p .ping), [.sendPong])
+      | .ping => return { phase, event := some (.p2p .ping), actions := [.sendPong] }
       -- At any time after protocol negotiation, a Disconnect message may be sent.
       --
       -- Open point: EthLib does not check the identities that some reasons of Disconnect name.
-      | .disconnect reason => return (.closed reason, some (.p2p (.disconnect reason)), [])
+      | .disconnect reason =>
+        return { phase := .closed reason, event := some (.p2p (.disconnect reason)), actions := [] }
       -- Pong is the reply to a Ping: EthLib keeps no record of the Pings it sent.
-      | .pong => return (phase, some (.p2p .pong), [])
+      | .pong => return { phase, event := some (.p2p .pong), actions := [] }
     -- The IDs `0x04` to `0x0f` are reserved for the p2p capability, with no message there.
     else if id < BASE_PROTOCOL_LENGTH then throw (.unknownId id)
     else
@@ -257,6 +270,6 @@ def receiveFrame (length : Capability → Nat) (ours : Hello) (phase : Phase)
       --
       -- The limit holds for every message, with or without Snappy.
       if MAX_MESSAGE_SIZE < data.size then throw (.tooLarge data.size)
-      return (phase, some (.capability capability relativeId data), [])
+      return { phase, event := some (.capability capability relativeId data), actions := [] }
 
 end EthLib.Networking.Devp2p

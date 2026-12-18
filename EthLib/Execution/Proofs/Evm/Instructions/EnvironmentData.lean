@@ -130,50 +130,73 @@ theorem isSome_environmentStep {op : Op} :
   cases op <;> simp [environmentStep, Op.since, Fork.frontier_le] <;> split <;>
     simp_all
 
-/-- CHAINID, from Istanbul, on a stack with room: pay the base price, push the chain id.
-
-Its price is the base price, 2 gas, as EIP-1344 gives. -/
-theorem environmentStep_chainid (h : .istanbul ≤ fork) {evm : Evm fork Meter}
+/-- CHAINID, from Istanbul, on a stack with room: pay the base price, push the chain id. -/
+theorem environmentStep_chainid
+    -- The fork is Istanbul or later.
+    (h : .istanbul ≤ fork)
+    {evm : Evm fork Meter}
+    -- The stack holds fewer words than its limit.
     (room : evm.stack.val.length < STACK_LIMIT) :
+    -- The table of the environment has a step for CHAINID.
     ∃ step, environmentStep fork .chainid = some step ∧
+      -- It charges the base price, 2 gas as EIP-1344 gives, and on success gives the frame below.
       step evm = (GasMeter.charge evm.gas GasCosts.BASE).map fun gas =>
+        -- Every other field of the frame stays.
         { evm with
+          -- The gas left is what remains after the charge.
           gas
+          -- The chain id of the block is pushed on the stack.
           stack := ⟨BitVec.ofNat 256 evm.message.blockEnv.chainId.toNat :: evm.stack.val, room⟩
+          -- The program counter moves to the next opcode.
           pc := evm.pc + 1 } :=
   ⟨readFrame GasCosts.OPCODE_CHAINID fun evm =>
       BitVec.ofNat 256 evm.message.blockEnv.chainId.toNat,
     by simp [environmentStep, h], readFrame_of_length_lt room⟩
 
-/-- SLOTNUM, from Glamsterdam, on a stack with room: pay the base price, push the slot.
-
-Its price is the base price, 2 gas, as EIP-7843 gives. -/
-theorem environmentStep_slotnum (h : .glamsterdam ≤ fork) {evm : Evm fork Meter}
+/-- SLOTNUM, from Glamsterdam, on a stack with room: pay the base price, push the slot. -/
+theorem environmentStep_slotnum
+    -- The fork is Glamsterdam or later.
+    (h : .glamsterdam ≤ fork)
+    {evm : Evm fork Meter}
+    -- The stack holds fewer words than its limit.
     (room : evm.stack.val.length < STACK_LIMIT) :
+    -- The table of the environment has a step for SLOTNUM.
     ∃ step, environmentStep fork .slotnum = some step ∧
+      -- It charges the base price, 2 gas as EIP-7843 gives, and on success gives the frame below.
       step evm = (GasMeter.charge evm.gas GasCosts.BASE).map fun gas =>
+        -- Every other field of the frame stays.
         { evm with
+          -- The gas left is what remains after the charge.
           gas
+          -- The slot number of the block is pushed on the stack.
           stack := ⟨BitVec.ofNat 256 (evm.message.blockEnv.slotNumber h).toNat :: evm.stack.val,
             room⟩
+          -- The program counter moves to the next opcode.
           pc := evm.pc + 1 } :=
   ⟨readFrame GasCosts.OPCODE_SLOTNUM fun evm =>
       BitVec.ofNat 256 (evm.message.blockEnv.slotNumber h).toNat,
     by simp [environmentStep, h], readFrame_of_length_lt room⟩
 
-/-- BLOBBASEFEE, from Dencun, on a stack with room: pay the base price, push the blob base fee.
-
-Its price is the base price, 2 gas, as EIP-7516 gives.
-
-The fee must be below `2^256`, so that a word holds it. -/
-theorem environmentStep_blobbasefee (h : .dencun ≤ fork) {evm : Evm fork Meter}
+/-- BLOBBASEFEE, from Dencun, on a stack with room: pay the base price, push the blob base fee. -/
+theorem environmentStep_blobbasefee
+    -- The fork is Dencun or later.
+    (h : .dencun ≤ fork)
+    {evm : Evm fork Meter}
+    -- The stack holds fewer words than its limit.
     (room : evm.stack.val.length < STACK_LIMIT)
+    -- The blob base fee is less than `2^256`, so that a word holds it.
     (fits : evm.message.blockEnv.blobBaseFee h < 2 ^ 256) :
+    -- The table of the environment has a step for BLOBBASEFEE.
     ∃ step, environmentStep fork .blobbasefee = some step ∧
+      -- It charges the base price, 2 gas as EIP-7516 gives, and on success gives the frame below.
       step evm = (GasMeter.charge evm.gas GasCosts.BASE).map fun gas =>
+        -- Every other field of the frame stays.
         { evm with
+          -- The gas left is what remains after the charge.
           gas
+          -- The blob base fee of the block is pushed on the stack.
           stack := ⟨BitVec.ofNat 256 (evm.message.blockEnv.blobBaseFee h) :: evm.stack.val, room⟩
+          -- The program counter moves to the next opcode.
           pc := evm.pc + 1 } := by
   refine ⟨readNumber GasCosts.OPCODE_BLOBBASEFEE fun evm => evm.message.blockEnv.blobBaseFee h,
     by simp [environmentStep, h], ?_⟩
@@ -198,19 +221,20 @@ theorem environmentStep_blobbasefee_of_le (h : .dencun ≤ fork) {evm : Evm fork
   rw [show GasCosts.OPCODE_BLOBBASEFEE = GasCosts.BASE from rfl]
   cases GasMeter.charge evm.gas GasCosts.BASE <;> rfl
 
-/-- Below the threshold of its mainnet schedule, the word that BLOBBASEFEE pushes is the fee.
+/-- Below the threshold of its mainnet blob schedule, the word that BLOBBASEFEE pushes is the fee.
 
-The block sets no blob price of its own and has the mainnet schedule of its fork.
+The block sets no blob price of its own and has the mainnet blob schedule of its fork.
 
 Then the fee is below `2^256`, so the word is the base fee per blob gas of EIP-4844. -/
 theorem toNat_blobBaseFee_of_lt (h : .dencun ≤ fork) {env : BlockEnvironment fork}
-    (hPrice : env.blobGasPrice = none) (hSchedule : env.blobSchedule h = blobSchedule fork h)
+    (hPrice : env.blobGasPrice = none)
+    (hBlobSchedule : env.blobSchedule h = blobSchedule fork h)
     (hExcess : (env.excessBlobGas h).toNat < blobBaseFeeOverflowExcess fork h) :
     (BitVec.ofNat 256 (env.blobBaseFee h)).toNat =
       getBaseFeePerBlobGas (blobSchedule fork h) (env.excessBlobGas h).toNat := by
   have hfee : env.blobBaseFee h =
       getBaseFeePerBlobGas (blobSchedule fork h) (env.excessBlobGas h).toNat := by
-    simp [BlockEnvironment.blobBaseFee, hPrice, hSchedule]
+    simp [BlockEnvironment.blobBaseFee, hPrice, hBlobSchedule]
   -- Below the threshold the fee is below `2^256`, so reducing it modulo `2^256` keeps it.
   rw [hfee, BitVec.toNat_ofNat]
   exact Nat.mod_eq_of_lt ((getBaseFeePerBlobGas_blobSchedule_lt_iff h _).mpr hExcess)

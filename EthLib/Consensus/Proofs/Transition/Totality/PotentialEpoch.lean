@@ -34,13 +34,7 @@ open Base EpochStage
 
 variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset fork}
 
-/-- An epoch raises the supply potential without the slashed balances by at most the issuance.
-
-The bound is the issuance before Altair of the budget, which is the larger one.
-
-It assumes the signers of the previous epoch hold at most the total active balance.
-
-The potential after it is read at the next epoch. -/
+/-- An epoch raises the supply potential without the slashed balances by at most the issuance. -/
 theorem processEpoch_supplyPotential_le {config : Config} {checks : SignatureChecks}
     -- The registry must be within its limit.
     {budget : Nat} (within : state.RegistryWithinLimit)
@@ -57,15 +51,19 @@ theorem processEpoch_supplyPotential_le {config : Config} {checks : SignatureChe
     (matched : BalancesMatch state)
     -- The sources of the pending consolidations keep their invariant.
     (consolidations : PendingConsolidationInvariant config state)
-    -- The participation lists must match the registry.
-    --
-    -- The pending attestations must resolve.
-    (sized : ParticipationMatches state) (resolved : PendingResolved config state)
+    -- From Altair, each list of participation flags must have one entry for each validator.
+    (sized : ParticipationMatches state)
+    -- Before Altair, the committee and the signers of each recent pending attestation must succeed.
+    (resolved : PendingResolved config state)
     -- The signers of the previous epoch hold at most the total active balance.
     (signers : SignersWithinActive config state)
+    -- The epoch transition takes `state` to `after`.
     (computed : processEpoch config checks state = .ok after) :
+    -- The next potential of `after` plus the slashed balances of `state` is at most the sum below.
     supplyPotential after ((getCurrentEpoch state).toNat + 1) + slashedBalanceSum state ≤
+      -- The bound sums the potential of `state`, the slashed balances of `after` and the issuance.
       supplyPotential state (getCurrentEpoch state).toNat + slashedBalanceSum after +
+        -- The issuance is that before Altair of the budget, which is the larger one.
         preset.epochIssuanceBeforeAltair budget := by
   obtain ⟨scored, rewarded, head, rewardedOk, tail⟩ := processEpoch_cut .rewards computed
   -- The rewards raise the potential without the slashed balances by at most the issuance.
@@ -101,15 +99,18 @@ theorem processEpoch_supplyPotential_le_issuance {config : Config} {checks : Sig
     (matched : BalancesMatch state)
     -- The sources of the pending consolidations keep their invariant.
     (consolidations : PendingConsolidationInvariant config state)
-    -- The participation lists must match the registry.
-    --
-    -- The pending attestations must resolve.
-    (sized : ParticipationMatches state) (resolved : PendingResolved config state)
+    -- From Altair, each list of participation flags must have one entry for each validator.
+    (sized : ParticipationMatches state)
+    -- Before Altair, the committee and the signers of each recent pending attestation must succeed.
+    (resolved : PendingResolved config state)
     -- The signers of the previous epoch hold at most the total active balance.
     (signers : SignersWithinActive config state)
+    -- The epoch transition takes `state` to `after`.
     (computed : processEpoch config checks state = .ok after) :
+    -- The potential of `after` at the next epoch is at most that of `state` plus the issuance.
     supplyPotential after ((getCurrentEpoch state).toNat + 1) ≤
       supplyPotential state (getCurrentEpoch state).toNat +
+        -- The issuance is that before Altair of the budget.
         preset.epochIssuanceBeforeAltair budget := by
   have bound := processEpoch_supplyPotential_le within increment perIncrement summed budgeted
     matched consolidations sized resolved signers computed

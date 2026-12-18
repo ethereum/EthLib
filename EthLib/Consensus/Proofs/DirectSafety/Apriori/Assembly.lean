@@ -200,28 +200,38 @@ private theorem LedgerCuts.roundLedger_pre {g x y : ForkedBeaconState preset} {h
   exact ledger.roundLedger_regime shared supported regime twoSlots replayed
     (numeric.trans (penalties_monotone x high horizon)) (by rw [partials]; exact Nat.zero_le _)
 
-/-- Before Electra, the loss of the new cohort plus its boundary stake fits a sum of five terms.
-
-The first three are the queue budget, the partial budget and the start slack.
-
-The last two are the penalties and the rounding allowance.
-
-The boundary gains of the cohort are added on the right. -/
+/-- Before Electra, the loss of the new cohort plus its boundary stake fits a sum of five terms. -/
 private theorem NewCohortCuts.loss_boundary_pre {g x y : ForkedBeaconState preset} {high : Nat}
+    -- The tail from `x` to `y` follows a shared run from `g`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (supported : Supported shared tail high) (ledger : RoundLedger tail high)
+    -- The branch is supported, with its end at or before epoch `high + 1`.
+    (supported : Supported shared tail high)
+    -- The tail has a round ledger, with the budgets read without Gloas.
+    (ledger : RoundLedger tail high)
+    -- The new cohort: keys active and unslashed at `x` with no window exit, unslashed at `y`.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (unique : PubkeysDistinct y.state) (before : x.fork < .pectra)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The state `x` is before Electra.
+    (before : x.fork < .pectra)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The steps of the tail that start by epoch `high + 1` record the balance events `events`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- Every boundary index of the cohort is supported at `y`.
     (boundarySupported : cohort.boundary ⊆ cohort.supported) :
+    -- Each cohort index loses its effective balance at `x`, less the one at `y` if supported.
     (∑ i ∈ cohort.cohort,
       (effectiveAt x i - if i ∈ cohort.supported then effectiveAt y i else 0)) +
+      -- The effective balances at `y` of the boundary indices are added to the loss.
       (∑ i ∈ cohort.boundary, effectiveAt y i) ≤
+    -- The first three terms are the queue budget, the partial budget and the start slack.
     departureBudgetAt (config := config) x high + duePartialWithdrawals x (driftHorizon x high) +
         startSlack x +
+      -- The last two terms are the penalties of the window and the rounding allowance.
       windowPenalties (config := config) x high (driftHorizon x high + 1) +
           roundingBudget (config := config) x high +
+      -- The boundary gains of the cohort, from `x` to `y`, are added on the right.
       (∑ i ∈ cohort.boundary, (effectiveAt y i - effectiveAt x i)) := by
   have regime := regime_of_supported shared tail supported
   have yBefore := regime.resolve_left (Nat.not_le_of_gt before)
@@ -397,20 +407,24 @@ theorem terminalAllocation_of_demand {x y : ForkedBeaconState preset} {o : Owner
     obtain ⟨k, kIn, inside⟩ := Finset.mem_biUnion.mp member
     exact (Finset.mem_inter.mp ((spec k kIn).2.1 inside)).2
 
-/-- A new boundary index of the cohort takes its tokens from the terminal allocation.
-
-Its key is active and unslashed at `x`, so it is a reference key and not previous-only.
-
-Its gain is its effective balance at `y` less the one at `x`. -/
+/-- A new boundary index of the cohort takes its tokens from the terminal allocation. -/
 private theorem NewCohortCuts.selected_of_terminal {g x y : ForkedBeaconState preset} {high : Nat}
     {tail : Run config checks x y} {ledger : LedgerCuts tail} {o : Ownership}
     {tokens : BLSPubkey → Finset TokenOrigin}
-    (cohort : NewCohortCuts tail high ledger) (shared : Run config checks g x)
+    -- The cuts of the new cohort of the tail from `x` to `y`.
+    (cohort : NewCohortCuts tail high ledger)
+    -- The state `x` is reached by a run from a genesis state `g`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
     (within : PqUncrossed x.fork y.fork) (keys : ¬ LegacyKeyCollision shared.legacyKeys)
+    -- The tokens `tokens` give each recent key at `y` that is not previous-only its gain.
     (terminal : TerminalAllocation x y o tokens) :
+    -- Each boundary index holds a validator `v` at `y`.
     ∀ i ∈ cohort.boundary, ∃ v, y.state.validators.data[i]? = some v ∧
+      -- Its key is a reference key at `x`, not previous-only: it takes endpoint tokens at `i`.
       tokens v.pubkey ⊆ held o i ∩ o.endpoint ∧
+      -- Their number is its gain: its effective balance at `y` less the one at `x`.
       (tokens v.pubkey).card = effectiveAt y i - effectiveAt x i := by
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
   have uniqueX := shared.pubkeysDistinct_of_keys genesis keys
@@ -460,17 +474,26 @@ private theorem NewCohortCuts.selected_of_terminal {g x y : ForkedBeaconState pr
   rw [supportedX, weightY, sameKey, weightX]
   simp [effectiveAt, xFound, yFound]
 
-/-- From Electra, the new cohort allocation for any terminal allocation, with the Gloas flag.
-
-Every producer premise here is proved. -/
+/-- From Electra, the new cohort allocation for any terminal allocation, with the Gloas flag. -/
 theorem newCohortAllocation_electraWith {g x y : ForkedBeaconState preset}
     {o : Ownership} {tokens : BLSPubkey → Finset TokenOrigin}
-    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat) (gloas : Bool)
+    -- The tail from `x` to `y` follows a shared run, and the window ends at epoch `high + 1`.
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    -- The flag says whether the churns of Gloas apply.
+    (gloas : Bool)
+    -- The branch is supported with the Gloas flag `gloas`.
     (supported : SupportedWith gloas shared tail high)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `x` is at Electra or later.
     (electra : .pectra ≤ x.fork) (events : List (BalanceEvent preset))
-    (replayed : tail.balanceEvents high = .ok events) (ledger : RoundLedgerWith gloas tail high)
+    -- The steps of the tail that start by epoch `high + 1` record the balance events `events`.
+    (replayed : tail.balanceEvents high = .ok events)
+    -- The tail has a round ledger, with the budgets of the flag.
+    (ledger : RoundLedgerWith gloas tail high)
+    -- The tokens `tokens` give each recent key at `y` that is not previous-only its gain.
     (terminal : TerminalAllocation x y o tokens) :
+    -- The new cohort has an allocation, and every producer premise of it is proved here.
     Nonempty (NewCohortAllocationWith gloas tail high ledger o tokens) := by
   have support := supported
   obtain ⟨genesis, parameters, caps, aligned, _, endpoint, guard, small, pq⟩ := supported
@@ -492,30 +515,41 @@ theorem newCohortAllocation_electraWith {g x y : ForkedBeaconState preset}
       replayed) o tokens (cohort.selected_of_terminal shared genesis pq.1 pq.sharedKeys terminal)
   exact ⟨allocation⟩
 
-/-- From Electra, the new cohort allocation for any terminal allocation.
-
-Every producer premise here is proved. -/
+/-- From Electra, the new cohort allocation for any terminal allocation. -/
 theorem newCohortAllocation_electra {g x y : ForkedBeaconState preset}
     {o : Ownership} {tokens : BLSPubkey → Finset TokenOrigin}
+    -- The tail from `x` to `y` follows a shared run, and the window ends at epoch `high + 1`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
-    (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (electra : .pectra ≤ x.fork) (events : List (BalanceEvent preset))
-    (replayed : tail.balanceEvents high = .ok events) (ledger : RoundLedger tail high)
+    -- The branch is supported, with its end at or before epoch `high + 1`.
+    (supported : Supported shared tail high)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `x` is at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    (events : List (BalanceEvent preset))
+    -- The steps of the tail that start by epoch `high + 1` record the balance events `events`.
+    (replayed : tail.balanceEvents high = .ok events)
+    -- The tail has a round ledger, with the budgets read without Gloas.
+    (ledger : RoundLedger tail high)
+    -- The tokens `tokens` give each recent key at `y` that is not previous-only its gain.
     (terminal : TerminalAllocation x y o tokens) :
+    -- The new cohort has an allocation, and every producer premise of it is proved here.
     Nonempty (NewCohortAllocation tail high ledger o tokens) :=
   let ⟨allocation⟩ := newCohortAllocation_electraWith shared tail high false supported.toWith
     twoSlots electra events replayed ledger terminal
   ⟨allocation⟩
 
-/-- Releases of initial tags have baseline zero.
-
-So all allocations release what the fresh ones do. -/
+/-- All allocations release the same baseline as the allocations of fresh tags. -/
 private theorem fresh_baseline_eq {tagged : List (TaggedEntry × Payment preset)}
     {allocations : List OwnedRelease}
+    -- The allocations pair one to one with the tagged payments.
     (paired : List.Forall₂ (fun pair allocation => match pair.1.tag with
+      -- The release of an initial tag has baseline zero.
       | .initial _ => allocation.baseline = 0
+      -- The release of a fresh tag has a baseline of at most its amount plus its source round.
       | .fresh _ => allocation.baseline ≤ pair.1.amount + allocation.sourceRound)
       tagged allocations) :
+    -- The baselines of all allocations sum to those of the allocations of fresh tags.
     (allocations.map (·.baseline)).sum =
       ((((tagged.zip allocations).filter fun pair =>
         pair.1.1.tag.isFresh).map Prod.snd).map
@@ -551,27 +585,33 @@ private theorem ownedCreditBound_le (e : BalanceEvent preset) :
       · simp only [deposit, reward, sync, or_self, ↓reduceIte]
         omega
 
-/-- The four ownership-count conjuncts of the cumulative funding.
-
-They are for the fresh allocations of the replay from `x` to `y`. -/
+/-- The four ownership-count conjuncts of the cumulative funding, for the replay from `x` to `y`. -/
 theorem ownership_counts {x y : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {events : List (BalanceEvent preset)}
     {queue final : List TaggedEntry} {allPayments : List (TaggedEntry × Payment preset)}
     {allAllocations : List OwnedRelease} {calls : List (IndexedDepartureCall preset config)}
     {before after : Ownership}
+    -- The ownership `before` is an initial ownership at `x`: it issued only initial tokens.
     (initial : OwnedInitial x high before)
+    -- The reserved replay of the events from `x` to `y`, from position 0, takes it to `after`.
     (history : ReservedReplay (config := config) (checks := checks) x high rounding
       x (getCurrentEpoch x.state) y (getCurrentEpoch y.state) 0 0 0 events queue final
       allPayments allAllocations calls before after) :
+    -- The fresh allocations are those paired with a payment of a fresh tag.
     let fresh := (allPayments.zip allAllocations).filter fun pair =>
       pair.1.1.tag.isFresh
+    -- The tokens of `after` that are initial, that a credit issues, and that a release issues.
     let initialT := after.issued.filter (·.isInitial)
     let credits := after.issued.filter (·.isCredit)
     let releases := after.issued.filter (·.isReleased)
+    -- The initial tokens at the end are the tokens of `before`.
     initialT = before.issued ∧
+      -- The credit tokens are at most the deposit, reward, sync and other credits of the events.
       credits.card ≤ (events.map funding_deposit_credit).sum +
         sourceCredits .rewards events + sourceCredits .sync events + (events.map otherCredit).sum ∧
+      -- The released tokens are as many as the baselines of the fresh allocations.
       releases.card = ((fresh.map Prod.snd).map (·.baseline)).sum ∧
+      -- Each token of `after` is of exactly one of the three kinds.
       after.issued.card = initialT.card + credits.card + releases.card := by
   intro fresh initialT credits releases
   obtain ⟨_, initialEq, creditLe, releasedEq⟩ := history.counters_original.1 initial.counters
@@ -711,20 +751,28 @@ private theorem unslashed_sum_indices {fork : Fork} {s : BeaconState preset fork
     exact nodup.mp (by simpa using same)
   rw [image, Finset.sum_image injective]
 
-/-- What a position of an unslashed key at `x` reads at `x` and at `y`.
-
-Keys stay at their positions along the tail.
-
-With distinct keys, a key's weight and slashed flag are those of its position. -/
+/-- What a position of an unslashed key at `x` reads at `x` and at `y`. -/
 private theorem unslashedIndex_reads {x y : ForkedBeaconState preset}
+    -- Keys stay at their positions along the tail: the keys at `x` are a prefix of those at `y`.
     (kept : validatorKeys x.state <+: validatorKeys y.state)
-    (uniqueX : PubkeysDistinct x.state) (uniqueY : PubkeysDistinct y.state)
+    -- The keys are distinct at `x`.
+    (uniqueX : PubkeysDistinct x.state)
+    -- The keys are distinct at `y`.
+    (uniqueY : PubkeysDistinct y.state)
+    -- The position `i` holds an unslashed validator active at `x`.
     {i : Nat} (member : i ∈ unslashedIndices x.state) :
+    -- The position holds a validator `v` at `x` and a validator `w` at `y`.
     ∃ v w, x.state.validators.data[i]? = some v ∧ y.state.validators.data[i]? = some w ∧
-      keyAt x.state i = v.pubkey ∧ w.pubkey = v.pubkey ∧
-      isActiveValidator v (getCurrentEpoch x.state) = true ∧ v.slashed = false ∧
+      -- The key at the position is that of `v`, and `w` has the same key.
+      keyAt x.state i = v.pubkey ∧
+      w.pubkey = v.pubkey ∧
+      -- The validator `v` is active and unslashed at `x`.
+      isActiveValidator v (getCurrentEpoch x.state) = true ∧
+      v.slashed = false ∧
+      -- With distinct keys, the weight of the key at `x` and at `y` is that of its position.
       effectiveWeight x.state (keyAt x.state i) = effectiveAt x i ∧
       effectiveWeight y.state (keyAt x.state i) = effectiveAt y i ∧
+      -- The key is slashed at `y` exactly when `w` is.
       (SlashedAt y.state (keyAt x.state i) ↔ w.slashed = true) := by
   have distinctY : (y.state.validators.data.toList.map (·.pubkey)).Nodup := uniqueY
   obtain ⟨range, within⟩ := Finset.mem_filter.mp member
@@ -783,19 +831,22 @@ private theorem boundary_exit {fork : Fork} {y : BeaconState preset fork}
   apply UInt64.toNat_inj.mp
   omega
 
-/-- This is the core of the a priori ledger.
-
-The state drift and twice the common reserve of the scheduled keys fit the drift.
-
-The budgets are those of the Gloas flag `gloas`, and the registry at `y` fits 64-bit indices.
-
-The branch does not cross the upgrade to PQ. -/
+/-- The a priori ledger's core: the state drift plus twice the scheduled reserve fits the drift. -/
 private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
     {tail : Run config checks x y} {high : Nat} {ledger : LedgerCuts tail}
-    (uniqueX : PubkeysDistinct x.state) (uniqueY : PubkeysDistinct y.state)
-    (indexable : y.state.RegistryIndexable) (uncrossed : PqUncrossed x.fork y.fork) {gloas : Bool}
+    -- The keys are distinct at `x`.
+    (uniqueX : PubkeysDistinct x.state)
+    -- The keys are distinct at `y`.
+    (uniqueY : PubkeysDistinct y.state)
+    -- The registry at `y` fits 64-bit indices.
+    (indexable : y.state.RegistryIndexable) (uncrossed : PqUncrossed x.fork y.fork)
+    -- The flag says whether the churns of Gloas apply.
+    {gloas : Bool}
+    -- The guard of the branch holds at `x`, with the budgets of the flag.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- The new cohort: keys active and unslashed at `x` with no window exit, unslashed at `y`.
     (cuts : NewCohortCuts tail high ledger)
+    -- The loss of the new cohort plus its boundary stake fits its five budgets and boundary gains.
     (lossBoundary : (∑ i ∈ cuts.cohort,
         (effectiveAt x i - if i ∈ cuts.supported then effectiveAt y i else 0)) +
       (∑ i ∈ cuts.boundary, effectiveAt y i) ≤
@@ -804,13 +855,17 @@ private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
         windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) +
             roundingBudgetWith (config := config) gloas x high +
         (∑ i ∈ cuts.boundary, (effectiveAt y i - effectiveAt x i)))
+    -- The scheduled allocation: unslashed keys active at `x` with an exit in the window.
     (sched : ScheduledAllocation x y high)
+    -- The gain outside the previous-only keys fits the gain budget.
     (funded : gainWithoutPreviousOnly x y ≤ gainBudgetWith (config := config) gloas x high)
+    -- Keys exiting at the epoch of `y` exceed twice their weight at `x` by at most the cohort room.
     (rhat : (∑ i ∈ Finset.range x.state.validators.data.size,
         if (x.state.validators.data[i]?).any (fun v =>
             isActiveValidator v (getCurrentEpoch x.state) && !v.slashed &&
             decide (v.exitEpoch.toNat = (getCurrentEpoch y.state).toNat))
         then effectiveAt y i - 2 * effectiveAt x i else 0) ≤ exitCohortGrowth x high)
+    -- Thrice the old boundary and twice the exits at `y` fit the previous-only stake and `2 * Bd`.
     (old : 3 * Models.stake (effectiveWeight y.state) (recentKeys y.state ∩ previousOnly x) +
       2 * (∑ i ∈ Finset.range x.state.validators.data.size,
         if (x.state.validators.data[i]?).any (fun v =>
@@ -818,6 +873,7 @@ private theorem stateDrift_scheduledReserve_le {x y : ForkedBeaconState preset}
             decide (v.exitEpoch.toNat = (getCurrentEpoch y.state).toNat))
         then effectiveAt x i else 0) ≤ previousOnlyStake x + 2 *
           adjacentExitStake x (driftHorizon x high)) :
+    -- The state drift plus twice the common reserve of the scheduled keys fits the drift.
     stateDrift x y + 2 * ∑ i ∈ sched.scheduled, sched.commonReserve i ≤
       driftWith (config := config) gloas x high := by
   -- The reference loss splits into the scheduled keys' losses and the new cohort's.
@@ -1132,16 +1188,19 @@ private theorem cutoff_le_farFuture {x : ForkedBeaconState preset} {high cutoff 
   have farNat : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
   omega
 
-/-- The common ledger from the new cohort's loss and boundary bound and the gain funding.
-
-The budgets are those of the Gloas flag `gloas`.
-
-The old boundary bound is taken as a hypothesis. -/
+/-- The common ledger from the new cohort bound, the gain funding and the old boundary bound. -/
 private theorem commonLedger_of_cuts {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat) {gloas : Bool}
+    -- The tail from `x` to `y` follows a shared run, and the window ends at epoch `high + 1`.
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    -- The flag says whether the churns of Gloas apply.
+    {gloas : Bool}
+    -- The branch is supported with the Gloas flag `gloas`.
     (supported : SupportedWith gloas shared tail high)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The new cohort: keys active and unslashed at `x` with no window exit, unslashed at `y`.
     {ledger : LedgerCuts tail} (cuts : NewCohortCuts tail high ledger)
+    -- The loss of the new cohort plus its boundary stake fits its five budgets and boundary gains.
     (lossBoundary : (∑ i ∈ cuts.cohort,
         (effectiveAt x i - if i ∈ cuts.supported then effectiveAt y i else 0)) +
       (∑ i ∈ cuts.boundary, effectiveAt y i) ≤
@@ -1150,7 +1209,9 @@ private theorem commonLedger_of_cuts {g x y : ForkedBeaconState preset}
         windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) +
             roundingBudgetWith (config := config) gloas x high +
         (∑ i ∈ cuts.boundary, (effectiveAt y i - effectiveAt x i)))
+    -- The gain outside the previous-only keys fits the gain budget.
     (funded : gainWithoutPreviousOnly x y ≤ gainBudgetWith (config := config) gloas x high)
+    -- Thrice the old boundary and twice the exits at `y` fit the previous-only stake and `2 * Bd`.
     (old : 3 * Models.stake (effectiveWeight y.state) (recentKeys y.state ∩ previousOnly x) +
       2 * (∑ i ∈ Finset.range x.state.validators.data.size,
         if (x.state.validators.data[i]?).any (fun v =>
@@ -1158,8 +1219,11 @@ private theorem commonLedger_of_cuts {g x y : ForkedBeaconState preset}
             decide (v.exitEpoch.toNat = (getCurrentEpoch y.state).toNat))
         then effectiveAt x i else 0) ≤ previousOnlyStake x + 2 *
           adjacentExitStake x (driftHorizon x high))
+    -- No key active and unslashed at `x` whose exit epoch is before `cutoff` is recent at `y`.
     (cutoff : Nat) (apart : exitedBefore x cutoff ∩ recentKeys y.state = ∅)
+    -- The cutoff is at most epoch `high + 1`.
     (within : cutoff ≤ high + 1) :
+    -- The state drift plus twice the stake at `x` of those keys slashed at `y` fits the drift.
     stateDrift x y + 2 * commonSlashed x y (exitedBefore x cutoff) ≤
       driftWith (config := config) gloas x high := by
   have support := supported
@@ -1191,19 +1255,23 @@ private theorem commonLedger_of_cuts {g x y : ForkedBeaconState preset}
     (cutoff_le_farFuture guard twoSlots within) apart
   omega
 
-/-- The common ledger of a tail from Electra, with the Gloas flag `gloas`.
-
-It comes from the new cohort's allocation and the gain funding.
-
-The old boundary bound is taken as a hypothesis. -/
+/-- From Electra, the common ledger of a tail from its cohort allocation and gain funding. -/
 private theorem commonLedger_of_allocation {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat) {gloas : Bool}
+    -- The tail from `x` to `y` follows a shared run, and the window ends at epoch `high + 1`.
+    (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    -- The flag says whether the churns of Gloas apply.
+    {gloas : Bool}
+    -- The branch is supported with the Gloas flag `gloas`.
     (supported : SupportedWith gloas shared tail high)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     {ledger : RoundLedgerWith gloas tail high} {owned : Ownership}
     {tokens : BLSPubkey → Finset TokenOrigin}
+    -- The new cohort has an allocation, with the budgets of the flag.
     (allocation : NewCohortAllocationWith gloas tail high ledger owned tokens)
+    -- The gain outside the previous-only keys fits the gain budget.
     (funded : gainWithoutPreviousOnly x y ≤ gainBudgetWith (config := config) gloas x high)
+    -- Thrice the old boundary and twice the exits at `y` fit the previous-only stake and `2 * Bd`.
     (old : 3 * Models.stake (effectiveWeight y.state) (recentKeys y.state ∩ previousOnly x) +
       2 * (∑ i ∈ Finset.range x.state.validators.data.size,
         if (x.state.validators.data[i]?).any (fun v =>
@@ -1211,28 +1279,34 @@ private theorem commonLedger_of_allocation {g x y : ForkedBeaconState preset}
             decide (v.exitEpoch.toNat = (getCurrentEpoch y.state).toNat))
         then effectiveAt x i else 0) ≤ previousOnlyStake x + 2 *
           adjacentExitStake x (driftHorizon x high))
+    -- No key active and unslashed at `x` whose exit epoch is before `cutoff` is recent at `y`.
     (cutoff : Nat) (apart : exitedBefore x cutoff ∩ recentKeys y.state = ∅)
+    -- The cutoff is at most epoch `high + 1`.
     (within : cutoff ≤ high + 1) :
+    -- The state drift plus twice the stake at `x` of those keys slashed at `y` fits the drift.
     stateDrift x y + 2 * commonSlashed x y (exitedBefore x cutoff) ≤
       driftWith (config := config) gloas x high :=
   commonLedger_of_cuts shared tail high supported twoSlots allocation.toNewCohortCuts
     (allocation.loss_boundary_bound allocation.toNewCohortCuts.boundary_supported) funded old
     cutoff apart within
 
-/-- The common ledger of a tail before Electra.
-
-The new cohort and its round ledger exist before the fork.
-
-The gain outside the previous-only keys fits the activation budget.
-
-The gain budget contains the activation budget. -/
+/-- The common ledger of a tail before Electra. -/
 private theorem commonLedger_pre {g x y : ForkedBeaconState preset}
+    -- The tail from `x` to `y` follows a shared run, and the window ends at epoch `high + 1`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
-    (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch is supported, with its end at or before epoch `high + 1`.
+    (supported : Supported shared tail high)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `x` is before Electra, where the new cohort and its round ledger exist.
     (before : x.fork < .pectra)
+    -- No key active and unslashed at `x` whose exit epoch is before `cutoff` is recent at `y`.
     (cutoff : Nat) (apart : exitedBefore x cutoff ∩ recentKeys y.state = ∅)
+    -- The cutoff is at most epoch `high + 1`.
     (within : cutoff ≤ high + 1) :
+    -- The state drift plus twice the stake at `x` of those keys slashed at `y` fits the drift.
     stateDrift x y + 2 * commonSlashed x y (exitedBefore x cutoff) ≤
+      -- The drift is the a priori bound up to epoch `high + 1`, without Gloas.
       drift (config := config) x high := by
   obtain ⟨genesis, _, _, _, early, endEpoch, _⟩ := id supported
   have uniqueY := (shared.append tail).pubkeysDistinct genesis (Nat.lt_trans early (by decide))
@@ -1243,6 +1317,7 @@ private theorem commonLedger_pre {g x y : ForkedBeaconState preset}
   obtain ⟨cuts⟩ := NewCohortCuts.exists tail ledger.toLedgerCuts high uniqueY early twoSlots
     endEpoch
   obtain ⟨events, replayed⟩ := tail.balanceEvents_ok early high
+  -- The gain outside previous-only keys fits the activation budget, which the gain budget holds.
   have funded := gain_le_gainBudget_pre shared tail high supported twoSlots before
   exact commonLedger_of_cuts shared tail high supported.toWith twoSlots cuts
     (cuts.loss_boundary_pre shared tail supported ledger uniqueY before twoSlots replayed
@@ -1264,21 +1339,25 @@ theorem SupportedWith.toFalse_of_pre {g x y : ForkedBeaconState preset} {gloas :
     (aprioriGuardAtWith_iff_false_of_pre gloas before).mp guard, registry_small_of_early yBefore,
     beforePq⟩
 
-/-- On a supported branch, the gain outside the initial previous-only keys fits the gain budget.
-
-After Electra the selected payments and the release give it; before Electra the activations do.
-
-The branch is supported with the Gloas flag `gloas`, and the budget is that of the flag. -/
-theorem gainWithoutPreviousOnly_le_gainBudgetWith_of {gloas : Bool}
+/-- On a supported branch, the gain outside the initial previous-only keys fits the gain budget. -/
+theorem gainWithoutPreviousOnly_le_gainBudgetWith_of
+    -- The flag says whether the churns of Gloas apply.
+    {gloas : Bool}
+    -- After Electra, every branch has the inputs of its selected payments.
     (hSelected : ∀ g x y : ForkedBeaconState preset,
       SelectedInputsWith (config := config) (checks := checks) gloas (g := g) (x := x) (y := y))
+    -- After Electra, every branch releases its selected payments, with the flag.
     (hRelease : ∀ g x y : ForkedBeaconState preset,
       SelectedReleaseProducerWith (config := config) (checks := checks) (g := g) (x := x)
         (y := y) gloas)
     {g x y : ForkedBeaconState preset}
+    -- The tail from `x` to `y` follows a shared run, and the window ends at epoch `high + 1`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    -- The branch is supported with the Gloas flag `gloas`.
     (supported : SupportedWith gloas shared tail high)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    -- The gain outside previous-only keys fits the flag's budget; before Electra, activations pay.
     gainWithoutPreviousOnly x y ≤ gainBudgetWith (config := config) gloas x high := by
   by_cases electra : .pectra ≤ x.fork
   · obtain ⟨genesis, _⟩ := id supported
@@ -1297,33 +1376,40 @@ theorem gainWithoutPreviousOnly_le_gainBudgetWith_of {gloas : Bool}
     exact gain_le_gainBudget_pre shared tail high (supported.toFalse_of_pre before).toSupported
       twoSlots before
 
-/-- On a supported branch, the gain outside the initial previous-only keys fits the gain budget.
-
-After Electra the selected payments and the release give it; before Electra the activations do. -/
+/-- On a supported branch, the gain outside the initial previous-only keys fits the gain budget. -/
 theorem gainWithoutPreviousOnly_le_gainBudget_of
+    -- After Electra, every branch has the inputs of its selected payments.
     (hSelected : ∀ g x y : ForkedBeaconState preset,
       SelectedInputs (config := config) (checks := checks) (g := g) (x := x) (y := y))
+    -- After Electra, every branch releases its selected payments.
     (hRelease : ∀ g x y : ForkedBeaconState preset,
       SelectedReleaseProducer (config := config) (checks := checks) (g := g) (x := x) (y := y))
     {g x y : ForkedBeaconState preset}
+    -- The tail from `x` to `y` follows a shared run, and the window ends at epoch `high + 1`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
-    (supported : Supported shared tail high) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    -- The branch is supported, with its end at or before epoch `high + 1`.
+    (supported : Supported shared tail high)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) :
+    -- The gain outside previous-only keys fits the gain budget; activations pay it before Electra.
     gainWithoutPreviousOnly x y ≤ gainBudget (config := config) x high :=
   gainWithoutPreviousOnly_le_gainBudgetWith_of (fun g x y => (hSelected g x y).toWith)
     (fun g x y => (hRelease g x y).toWith) shared tail high supported.toWith twoSlots
 
-/-- The common ledger at every fork, with the Gloas flag `gloas`.
-
-After Electra the selected payments and their release give it.
-
-Before Electra the flag does not matter, and the ledger without Gloas gives it. -/
-theorem commonLedger_provedWith {gloas : Bool}
+/-- The common ledger at every fork, with the Gloas flag `gloas`. -/
+theorem commonLedger_provedWith
+    -- The flag says whether the churns of Gloas apply; before Electra, the drift ignores it.
+    {gloas : Bool}
+    -- After Electra, every branch has the inputs of its selected payments, with the flag.
     (hSelected : ∀ g x y : ForkedBeaconState preset,
       SelectedInputsWith (config := config) (checks := checks) gloas (g := g) (x := x) (y := y))
+    -- After Electra, every branch releases its selected payments, with the flag.
     (hRelease : ∀ g x y : ForkedBeaconState preset,
       SelectedReleaseProducerWith (config := config) (checks := checks) (g := g) (x := x)
         (y := y) gloas)
+    -- The states `g`, `x` and `y` of the branches.
     (g x y : ForkedBeaconState preset) :
+    -- The common ledger holds on every supported branch from `x` to `y`, with the flag.
     CommonLedgerWith (config := config) (checks := checks) (g := g) (x := x) (y := y) gloas := by
   intro shared tail high supported twoSlots cutoff apart within
   by_cases electra : .pectra ≤ x.fork
@@ -1460,24 +1546,30 @@ private theorem upgrades_framePath_electra {u v : ForkedBeaconState preset}
     cases ok
     exact .nil
 
-/-- From Electra the upgrades of a slot keep the reserve cut and the queue.
-
-They also keep the retired activations and both covers.
-
-They keep the registry, the balances, the pending consolidations and the slot.
-
-The cap of every validator is the Electra cap on both sides. -/
+/-- From Electra the upgrades of a slot keep the reserve cut and the queue. -/
 private theorem upgrades_reserved_facts {x u v : ForkedBeaconState preset} {high : Nat}
     {queue : List TaggedEntry} {owned : Ownership}
+    -- The state `u` is at Electra or later.
     (electra : .pectra ≤ u.fork) (within : PqUncrossed u.fork v.fork)
+    -- The upgrades of the slot take `u` to `v`.
     (ok : processUpgrades config checks u = .ok v)
+    -- The reserve cut holds at `u`, at its epoch, for the queue and the ownership `owned`.
     (reserve : ReserveCut x high u (getCurrentEpoch u.state) (queue.map (·.entry)) owned)
+    -- The queue `queue`, without its tags, is the list of pending consolidations at `u`.
     (erasure : QueueErasure queue (pendingQueue u))
+    -- Each retired index of `owned` holds a validator at `u` with an activation epoch.
     (retired : RetiredActivated u.state owned.retired)
-    (cover : EndpointCoverAll x u owned) (future : FutureEffectiveCover x u owned) :
+    -- The endpoint covers the capped balance of each unslashed validator at `u` not yet exited.
+    (cover : EndpointCoverAll x u owned)
+    -- The endpoint covers the effective balance of each unslashed validator at `u` not yet active.
+    (future : FutureEffectiveCover x u owned) :
+    -- The upgrades keep the slot, so the epoch stays.
     getCurrentEpoch v.state = getCurrentEpoch u.state ∧
+      -- They keep the registry, the balances and the pending consolidations: the reserve cut stays.
       ReserveCut x high v (getCurrentEpoch v.state) (queue.map (·.entry)) owned ∧
+      -- The queue stays, and so do the retired activations.
       QueueErasure queue (pendingQueue v) ∧ RetiredActivated v.state owned.retired ∧
+      -- Both covers stay, since the cap of every validator is the Electra cap on both sides.
       EndpointCoverAll x v owned ∧ FutureEffectiveCover x v owned := by
   have target : .pectra ≤ v.fork := Nat.le_trans electra (processUpgrades_fork_le ok)
   obtain ⟨registry, balances, pending⟩ :=
@@ -1508,21 +1600,33 @@ theorem reservedReplay_upgrades {x u v : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {crossings : List (BalanceEvent preset)}
     {queue : List TaggedEntry} {owned : Ownership}
     {eventPosition paymentPosition callPosition : Nat}
+    -- The upgrades of the slot take `u` to `v`.
     (ok : processUpgrades config checks u = .ok v)
+    -- The state `u` is at Electra or later.
     (electra : .pectra ≤ u.fork) (within : PqUncrossed u.fork v.fork)
+    -- The upgrades replay to the balance events `crossings`.
     (replayed : upgradeBalanceReplay (config := config) (checks := checks) u = .ok crossings)
+    -- An empty reserved frame holds at `u`, with the queue `queue` and the ownership `owned`.
     (frame : ReservedFrame (config := config) (checks := checks) x high rounding
       u u (getCurrentEpoch u.state) (getCurrentEpoch u.state) queue owned owned)
+    -- Each retired index of `owned` holds a validator at `u` with an activation epoch.
     (retired : RetiredActivated u.state owned.retired)
-    (cover : EndpointCoverAll x u owned) (future : FutureEffectiveCover x u owned) :
+    -- The endpoint covers the capped balance of each unslashed validator at `u` not yet exited.
+    (cover : EndpointCoverAll x u owned)
+    -- The endpoint covers the effective balance of each unslashed validator at `u` not yet active.
+    (future : FutureEffectiveCover x u owned) :
+    -- There are a queue, departure calls and an ownership after the upgrades.
     ∃ (queue' : List TaggedEntry) (calls' : List (IndexedDepartureCall preset config))
       (owned' : Ownership),
+      -- The reserved replay from `u` to `v` records no payment and no allocation.
       ReservedReplay (config := config) (checks := checks) x high rounding
         u (getCurrentEpoch u.state) v (getCurrentEpoch v.state)
         eventPosition paymentPosition callPosition crossings queue queue' [] [] calls'
         owned owned' ∧
+      -- An empty reserved frame holds at `v`, with the new queue and ownership.
       ReservedFrame (config := config) (checks := checks) x high rounding
         v v (getCurrentEpoch v.state) (getCurrentEpoch v.state) queue' owned' owned' ∧
+      -- The retired activations and both covers hold at `v`.
       RetiredActivated v.state owned'.retired ∧
       EndpointCoverAll x v owned' ∧ FutureEffectiveCover x v owned' := by
   obtain rfl := upgradeBalanceReplay_electra_nil electra replayed
@@ -1537,20 +1641,22 @@ theorem reservedReplay_upgrades {x u v : ForkedBeaconState preset} {high : Nat}
       assignment, assignment, erasure, erasureV, reserve, reserveV⟩,
     reservedFrame_refl reserveV assignment erasureV, retiredV, coverV, futureV⟩
 
-/-- The deposit requests of a block change only the pending deposits and their start index.
-
-So the registry, the balances, the slot and the pending consolidations stay.
-
-The consolidation churn stays as well.
-
-Every request is a silent frame step. -/
-theorem depositRequests_kept {fork : Fork} {electra : .pectra ≤ fork}
-    {s t : BeaconState preset fork} (requests : List DepositRequest)
+/-- The deposit requests of a block change only the pending deposits and their start index. -/
+theorem depositRequests_kept {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    {s t : BeaconState preset fork}
+    -- The deposit requests of a block.
+    (requests : List DepositRequest)
+    -- From Electra, processing the requests in order takes `s` to `t`.
     (ok : requests.foldlM (processDepositRequest · electra ·) s = .ok t) :
     t.validators = s.validators ∧ t.balances = s.balances ∧ t.slot = s.slot ∧
+      -- The pending consolidations stay.
       t.pendingConsolidations = s.pendingConsolidations ∧
+      -- The consolidation churn stays as well.
       t.earliestConsolidationEpoch = s.earliestConsolidationEpoch ∧
       t.consolidationBalanceToConsume = s.consolidationBalanceToConsume ∧
+      -- Every request is a silent frame step, so the requests make one frame path.
       FramePath config checks ⟨fork, s⟩ ⟨fork, t⟩ := by
   -- One request records its start index and appends a pending deposit, nothing else.
   have step : ∀ (u : BeaconState preset fork) (request : DepositRequest)
@@ -1602,25 +1708,28 @@ theorem stateProducer_ledger
 
 end
 
-/-- A paid pair carries a fresh tag exactly when its source is new.
-
-A new source is one that is not an initial pending source at `x`.
-
-From PQ the two withdrawal delays must be in order. -/
+/-- A paid pair carries a fresh tag exactly when its source is new. -/
 theorem ReservedReplay.fresh_not_initial {g x y : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {events : List (BalanceEvent preset)}
     {final : List TaggedEntry} {allPayments : List (TaggedEntry × Payment preset)}
     {allAllocations : List OwnedRelease} {calls : List (IndexedDepartureCall preset config)}
     {before after : Ownership}
+    -- The state `x` is reached by a run from a genesis state `g`.
     (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
+    -- The state `x` is at Electra or later.
     (electra : .pectra ≤ x.fork) (delays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The reserved replay from `x` to `y` starts with the pending consolidations at `x` as initial.
     (history : ReservedReplay (config := config) (checks := checks) x high rounding
       x (getCurrentEpoch x.state) y (getCurrentEpoch y.state) 0 0 0
       events (initialTags (x.state.pendingConsolidations electra).data.toList) final
       allPayments allAllocations calls before after)
+    -- The registry at the start of each event grows from the one at `x`, keeping assigned epochs.
     (lifecycle : ∀ e ∈ events, RegistryLifecycle x.state e.before.state) :
+    -- A paid pair carries a fresh tag exactly when its source is new.
     ∀ pair ∈ allPayments, ((∃ n, pair.1.tag = .fresh n) ↔
+      -- A new source is one that is not an initial pending source at `x`.
       (x.state.pendingConsolidations electra).data.toList.any
         (fun c => c.sourceIndex.toNat == pair.2.source) = false) := by
   have invariant := shared.pendingConsolidation_invariant genesis electra delay delays
@@ -1673,18 +1782,25 @@ theorem ReservedReplay.actual_payment_coverage {x y : ForkedBeaconState preset}
     {high : Nat} {rounding : Nat → Nat} {events : List (BalanceEvent preset)}
     {final : List TaggedEntry} {allPayments : List (TaggedEntry × Payment preset)}
     {allAllocations : List OwnedRelease} {calls : List (IndexedDepartureCall preset config)}
-    {before after : Ownership} (electra : .pectra ≤ x.fork)
+    {before after : Ownership}
+    -- The state `x` is at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- The reserved replay from `x` to `y` starts with the pending consolidations at `x` as initial.
     (history : ReservedReplay (config := config) (checks := checks) x high rounding
       x (getCurrentEpoch x.state) y (getCurrentEpoch y.state) 0 0 0
       events (initialTags (x.state.pendingConsolidations electra).data.toList) final
       allPayments allAllocations calls before after)
+    -- A paid pair carries a fresh tag exactly when its source is no initial pending source.
     (notInitial : ∀ pair ∈ allPayments, ((∃ n, pair.1.tag = .fresh n) ↔
       (x.state.pendingConsolidations electra).data.toList.any
         (fun c => c.sourceIndex.toNat == pair.2.source) = false)) :
+    -- The payments of the events, without those of an initial pending source, are listed here.
     ActualPaymentCoverage events
+      -- They are the payments of the pairs with a fresh tag, in order.
       (((allPayments.zip allAllocations).filter fun pair =>
         pair.1.1.tag.isFresh).map
           fun pair => pair.1.2)
+      -- The initial pending sources are those of the pending consolidations at `x`.
       (x.state.pendingConsolidations electra).data.toList := by
   obtain ⟨per, related, flat⟩ := history.counters_original.2.2.2.2.2.1
   have lengths : events.length = per.length := related.length_eq
@@ -1718,34 +1834,38 @@ theorem ReservedReplay.actual_payment_coverage {x y : ForkedBeaconState preset}
     rw [initial]
     rfl
 
-/-- The release partition of the selected release, the source rounds and both rho sums.
-
-They come from the history's fresh payments.
-
-The budgets are those of the Gloas flag `gloas`. -/
+/-- The release partition of the selected release, the source rounds and both rho sums. -/
 theorem ReservedReplay.release_roundingWith {gloas : Bool} {x y : ForkedBeaconState preset}
     {high : Nat}
     {tail : Run config checks x y}
-        (ledger : RoundLedgerWith (config := config) (checks := checks) gloas tail high)
+    -- The tail has a round ledger, with the budgets of the Gloas flag `gloas`.
+    (ledger : RoundLedgerWith (config := config) (checks := checks) gloas tail high)
     {events : List (BalanceEvent preset)} {queue final : List TaggedEntry}
     {allPayments : List (TaggedEntry × Payment preset)} {allAllocations : List OwnedRelease}
     {calls : List (IndexedDepartureCall preset config)} {before after : Ownership}
+    -- The reserved replay from `x` to `y` rounds one increment at each falling source of `ledger`.
     (history : ReservedReplay (config := config) (checks := checks) x high
       (fun i => if i ∈ ledger.sourceFalling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)
       x (getCurrentEpoch x.state) y (getCurrentEpoch y.state) 0 0 0
       events queue final allPayments allAllocations calls before after)
     {selected : List SelectedCharge} {payments : List (Payment preset)}
     {tags : List TaggedEntry} {allocations : List OwnedRelease}
+    -- The payments, allocations and tags come from the history's pairs with a fresh tag.
     (fresh : let pairs := (allPayments.zip allAllocations).filter fun pair =>
         pair.1.1.tag.isFresh
       payments = pairs.map (fun pair => pair.1.2) ∧ allocations = pairs.map Prod.snd ∧
         tags = pairs.map (fun pair => pair.1.1))
+    -- Each selected charge names the source of its payment and the amount of its fresh tag.
     (chosen : SelectedPayments selected payments tags) :
+    -- Each payment is baseline plus external part, the baseline at most its charge plus its round.
     ReleasePartition selected payments allocations ∧
+    -- Each allocation rounds one increment if the source of its payment is falling, else zero.
     (∀ j : Fin allocations.length, ∃ p, payments[j.val]? = some p ∧
       allocations[j].sourceRound =
         if p.source ∈ ledger.sourceFalling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) ∧
+    -- The source rounds fit the rounding budget.
     (allocations.map (·.sourceRound)).sum ≤ roundingBudgetWith (config := config) gloas x high ∧
+    -- The baselines fit the selected amounts plus the rounding budget.
     (allocations.map (·.baseline)).sum ≤ (selected.map (·.amount)).sum +
         roundingBudgetWith (config := config) gloas x high := by
   dsimp only at fresh
@@ -1803,31 +1923,37 @@ theorem ReservedReplay.release_roundingWith {gloas : Bool} {x y : ForkedBeaconSt
     simp only [List.map_map, Function.comp_def] at rounds ⊢
     omega
 
-/-- The release partition of the selected release, the source rounds and both rho sums.
-
-They come from the history's fresh payments. -/
+/-- The release partition of the selected release, the source rounds and both rho sums. -/
 theorem ReservedReplay.release_rounding {x y : ForkedBeaconState preset} {high : Nat}
     {tail : Run config checks x y}
-        (ledger : RoundLedger (config := config) (checks := checks) tail high)
+    -- The tail from `x` to `y` has a round ledger, with the budgets read without Gloas.
+    (ledger : RoundLedger (config := config) (checks := checks) tail high)
     {events : List (BalanceEvent preset)} {queue final : List TaggedEntry}
     {allPayments : List (TaggedEntry × Payment preset)} {allAllocations : List OwnedRelease}
     {calls : List (IndexedDepartureCall preset config)} {before after : Ownership}
+    -- The reserved replay from `x` to `y` rounds one increment at each falling source of `ledger`.
     (history : ReservedReplay (config := config) (checks := checks) x high
       (fun i => if i ∈ ledger.sourceFalling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)
       x (getCurrentEpoch x.state) y (getCurrentEpoch y.state) 0 0 0
       events queue final allPayments allAllocations calls before after)
     {selected : List SelectedCharge} {payments : List (Payment preset)}
     {tags : List TaggedEntry} {allocations : List OwnedRelease}
+    -- The payments, allocations and tags come from the history's pairs with a fresh tag.
     (fresh : let pairs := (allPayments.zip allAllocations).filter fun pair =>
         pair.1.1.tag.isFresh
       payments = pairs.map (fun pair => pair.1.2) ∧ allocations = pairs.map Prod.snd ∧
         tags = pairs.map (fun pair => pair.1.1))
+    -- Each selected charge names the source of its payment and the amount of its fresh tag.
     (chosen : SelectedPayments selected payments tags) :
+    -- Each payment is baseline plus external part, the baseline at most its charge plus its round.
     ReleasePartition selected payments allocations ∧
+    -- Each allocation rounds one increment if the source of its payment is falling, else zero.
     (∀ j : Fin allocations.length, ∃ p, payments[j.val]? = some p ∧
       allocations[j].sourceRound =
         if p.source ∈ ledger.sourceFalling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) ∧
+    -- The source rounds fit the rounding budget.
     (allocations.map (·.sourceRound)).sum ≤ roundingBudget (config := config) x high ∧
+    -- The baselines fit the selected amounts plus the rounding budget.
     (allocations.map (·.baseline)).sum ≤ (selected.map (·.amount)).sum +
         roundingBudget (config := config) x high :=
   history.release_roundingWith ledger fresh chosen
@@ -1863,7 +1989,11 @@ def ProposerSlashingReplay : Prop :=
     slashingLimits [slashing.signedHeader1.message.proposerIndex] s = .ok (credit, debit) →
     processProposerSlashing config checks s slashing = .ok t →
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
-      [⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] []
+      [{ source := .slashings
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit }] []
 
 /-- An attester slashing records one slashings event with its limits read at `s`. -/
 def AttesterSlashingReplay : Prop :=
@@ -1875,7 +2005,11 @@ def AttesterSlashingReplay : Prop :=
     slashingLimits (slashingIndices slashing) s = .ok (credit, debit) →
     processAttesterSlashing config checks s slashing = .ok t →
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
-      [⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] []
+      [{ source := .slashings
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit }] []
 
 /-- The voluntary exits of a block record nothing. -/
 def VoluntaryExitsReplay : Prop :=
@@ -2065,16 +2199,31 @@ theorem RegistryStep.trans {fork : Fork} {s u t : BeaconState preset fork}
 /-- Replacing one validator by a record that keeps the fields of a registry step is one. -/
 theorem RegistryStep.set {fork : Fork} {s t : BeaconState preset fork}
     {index : ValidatorIndex} {v w : Validator}
+    -- The validator at `index` in `s` is `v`.
     (read : s.validators.data[index.toNat]? = some v)
+    -- Writing the record `w` at `index` takes `s` to `t`.
     (set : s.setValidator index w = .ok t)
-    (key : w.pubkey = v.pubkey) (effective : w.effectiveBalance = v.effectiveBalance)
+    -- The record keeps the key of `v`.
+    (key : w.pubkey = v.pubkey)
+    -- It keeps the effective balance.
+    (effective : w.effectiveBalance = v.effectiveBalance)
+    -- It keeps the cap on the effective balance that the credentials set.
     (credentials : maxEffectiveBalanceAtFork preset fork w =
       maxEffectiveBalanceAtFork preset fork v)
-    (clean : w.slashed = false → v.slashed = false) (life : ValidatorLifecycle v w)
+    -- It unslashes nobody.
+    (clean : w.slashed = false → v.slashed = false)
+    -- An activation or exit epoch that was assigned stays.
+    (life : ValidatorLifecycle v w)
+    -- It keeps the withdrawable epoch, or moves one after the current epoch to another after it.
     (withdrawable : w.withdrawableEpoch = v.withdrawableEpoch ∨
       (getCurrentEpoch s < v.withdrawableEpoch ∧ getCurrentEpoch s < w.withdrawableEpoch))
+    -- It keeps activity up to the current epoch.
     (activity : ∀ e ≤ getCurrentEpoch s, isActiveValidator w e = isActiveValidator v e)
-    (orderedW : w.exitEpoch ≤ w.withdrawableEpoch) (ordered : ExitsOrdered s) :
+    -- The record may withdraw no earlier than it exits.
+    (orderedW : w.exitEpoch ≤ w.withdrawableEpoch)
+    -- Each validator of `s` may withdraw no earlier than it exits.
+    (ordered : ExitsOrdered s) :
+    -- The write is a registry step.
     RegistryStep s t := by
   obtain ⟨inside, rfl⟩ := setValidator_ok set
   have lookup : ∀ (j : Nat) (u : Validator),
@@ -2225,17 +2374,30 @@ private theorem QuietStep.withdrawalRequest {fork : Fork} {electra : .pectra ≤
 
 /-- A fold of steps, each of which keeps a property at the same current epoch, keeps it. -/
 theorem foldlM_step {α : Type} {fork : Fork}
+    -- The property `P` relates a state to a later one.
     (P : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- It holds from a state to itself when the exits are ordered.
     (refl : ∀ s, ExitsOrdered s → P s s)
+    -- It composes.
     (trans : ∀ {s u t}, P s u → P u t → P s t)
+    -- The exits are ordered at its end.
     (ordered' : ∀ {s t}, P s t → ExitsOrdered t)
+    -- It keeps the slot, so the current epoch stays.
     (slot : ∀ {s t}, P s t → t.slot = s.slot)
+    -- The step `action` processes one item.
     (action : BeaconState preset fork → α → Except TransitionError (BeaconState preset fork))
+    -- From ordered exits at an epoch below the far future, each step satisfies `P`.
     (step : ∀ item a b, action a item = .ok b → ExitsOrdered a →
       getCurrentEpoch a < FAR_FUTURE_EPOCH → P a b)
     (items : List α) {s t : BeaconState preset fork}
+    -- The fold of the step over `items` takes `s` to `t`.
     (ok : items.foldlM action s = .ok t)
-    (ordered : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH) : P s t :=
+    -- The exits are ordered at `s`.
+    (ordered : ExitsOrdered s)
+    -- The epoch of `s` is below the far future.
+    (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH) :
+    -- The fold satisfies `P`.
+    P s t :=
   (foldlM_ok_invariant (fun u => P s u ∧ getCurrentEpoch u < FAR_FUTURE_EPOCH)
     (fun u item v ⟨held, bounded⟩ computed => by
       have one := step item u v computed (ordered' held) bounded
@@ -2244,16 +2406,23 @@ theorem foldlM_step {α : Type} {fork : Fork}
       exact ⟨trans held one, epoch ▸ bounded⟩)
     ⟨refl s ordered, finite⟩ ok).1
 
-/-- A registry step keeps the reserve cut at the current epoch.
-
-The cut after it is read in the state with its validators and the balances before it. -/
+/-- A registry step keeps the reserve cut at the current epoch. -/
 private theorem reserveCut_of_registryStep {x : ForkedBeaconState preset} {high : Nat}
     {fork : Fork} {s t : BeaconState preset fork} {suffix : List PendingConsolidation}
     {o : Ownership}
-    (registry : RegistryStep s t) (retired : RetiredActivated s o.retired)
-    (life : RegistryLifecycle x.state s) (started : getCurrentEpoch x.state ≤ getCurrentEpoch s)
+    -- The step from `s` to `t` is a registry step.
+    (registry : RegistryStep s t)
+    -- Each retired index of `o` holds a validator at `s` with an activation epoch.
+    (retired : RetiredActivated s o.retired)
+    -- The registry of `s` grows from the one at `x`, with indices and assigned epochs kept.
+    (life : RegistryLifecycle x.state s)
+    -- The epoch of `s` is not before the epoch of `x`.
+    (started : getCurrentEpoch x.state ≤ getCurrentEpoch s)
+    -- The epoch of `s` is below the far future.
     (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- The reserve cut holds at `s`, at its epoch.
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) suffix o) :
+    -- The cut after it is read in the state with its validators and the balances before it.
     ReserveCut x high ⟨fork, { s with validators := t.validators }⟩ (getCurrentEpoch s) suffix o :=
   reserveCut_of_kept (v := { s with validators := t.validators }) retired.assigned
     (lifecycle_start_active_assigned (u := ⟨fork, s⟩) life (UInt64.lt_of_le_of_lt started finite))
@@ -2397,35 +2566,43 @@ private theorem SlashStep.slashValidator {fork : Fork} {electra : .pectra ≤ fo
   have orderedM := mark.1.2.2.2.2.2.2
   obtain ⟨_, loweredSet⟩ := decreaseBalance_ok run.loweredOk
   obtain ⟨_, raisedSet⟩ := increaseBalance_ok run.raisedOk
-  obtain ⟨_, lastSet⟩ := increaseBalance_ok run.lastOk
+  obtain ⟨_, lastSet⟩ := increaseBalance_ok run.whistleblowerPaidOk
   have slashed : SlashStep electra run.marked { run.marked with slashings := run.slashings } :=
     ⟨.of_validators rfl rfl orderedM, rfl, rfl, rfl, rfl⟩
   have lower : SlashStep electra { run.marked with slashings := run.slashings } run.lowered :=
     .setBalance loweredSet orderedM
   have raise : SlashStep electra run.lowered run.raised :=
     .setBalance raisedSet lower.1.2.2.2.2.2.2
-  have pay : SlashStep electra run.raised run.last := .setBalance lastSet raise.1.2.2.2.2.2.2
+  have pay : SlashStep electra run.raised run.whistleblowerPaid :=
+    .setBalance lastSet raise.1.2.2.2.2.2.2
   -- From Gloas the slashing then cancels the builder payments of the slashed proposer.
-  have cancel : SlashStep electra run.last (run.writes.apply run.last) :=
+  have cancel : SlashStep electra run.whistleblowerPaid (run.writes.apply run.whistleblowerPaid) :=
     ⟨.of_validators rfl rfl pay.1.2.2.2.2.2.2, rfl, rfl, rfl, rfl⟩
-  have final : t = run.writes.apply run.last := done.trans run.result_writes
+  have final : t = run.writes.apply run.whistleblowerPaid := done.trans run.result_writes
   subst final
   exact (SlashStep.trans ⟨quiet.1, quiet.2.2.1, quiet.2.2.2.1, quiet.2.2.2.2.1,
     by rw [quiet.2.1]⟩ mark).trans (slashed.trans (lower.trans (raise.trans (pay.trans cancel))))
 
-/-- Take a slashing that records one slashings event, at most its credit limit.
-
-Let its registry part be a slashing step.
-
-Then it is an operation that records that event. -/
+/-- A slashing whose registry part is a slashing step is an operation that records one event. -/
 private theorem operationReplay_slashing {x : ForkedBeaconState preset} {high : Nat}
-    {rounding : Nat → Nat} {fork : Fork} {electra : .pectra ≤ fork}
+    {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {s t : BeaconState preset fork} {credit debit : Nat}
+    -- From ordered exits at an epoch below the far future, its registry part is a slashing step.
     (step : ExitsOrdered s → getCurrentEpoch s < FAR_FUTURE_EPOCH → SlashStep electra s t)
+    -- Its credits are at most the credit limit `credit` of the event.
     (bounded : balanceCredits s t ≤ credit)
+    -- It keeps an exit epoch assigned to every slashed validator.
     (slashedExit : SlashedExitAssigned s → SlashedExitAssigned t) :
+    -- It is an operation from `s` to `t` that records one event.
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
-      [⟨.slashings, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] [] := by
+      -- The event is a slashings event from `s` to `t`, and no consolidation churn is read.
+      [{ source := .slashings
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit }] [] := by
   intro queue owned eventPosition paymentPosition callPosition reserve assignment erasure prior
     retired cover future matched ordered life started finite held fresh
   obtain ⟨registry, sameQueue, earliest, left, balanceSize⟩ := step ordered finite

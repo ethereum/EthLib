@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.Call.Parent
+public import EthLib.Execution.Proofs.Evm.Call.BlockState
 public import EthLib.Execution.Proofs.State.CodeAvailability
 
 /-!
@@ -41,11 +41,11 @@ The code of each account before the transaction stays available.
 
 Valid pending code hashes stay valid. -/
 abbrev CodesKept (fork : Fork) (a b : TransactionState) : Prop :=
-  b.parent = a.parent ∧ (HasCodes a → (.hegota ≤ fork → PendingCodesValid a) → HasCodes b) ∧
+  b.blockState = a.blockState ∧ (HasCodes a → (.hegota ≤ fork → PendingCodesValid a) → HasCodes b) ∧
     (HasPreCodes a → HasPreCodes b) ∧ (PendingCodesValid a → PendingCodesValid b)
 
 /-- A change that keeps the three properties at every fork keeps them in this sense. -/
-theorem codesKept_of {a b : TransactionState} (parent : b.parent = a.parent)
+theorem codesKept_of {a b : TransactionState} (parent : b.blockState = a.blockState)
     (codes : HasCodes a → HasCodes b) (preCodes : HasPreCodes a → HasPreCodes b)
     (valid : PendingCodesValid a → PendingCodesValid b) : CodesKept fork a b :=
   ⟨parent, fun h _ => codes h, preCodes, valid⟩
@@ -99,7 +99,7 @@ private theorem hasCodes_finishSelfdestruct {beneficiary : Address} {refund : Na
     {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
     CodesKept fork evm.state after.state := by
   obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
-  exact codesKept_of (parent_finishSelfdestruct h) (hasCodes_selfdestructTransfer run.stateOk)
+  exact codesKept_of (blockState_finishSelfdestruct h) (hasCodes_selfdestructTransfer run.stateOk)
     (hasPreCodes_selfdestructTransfer run.stateOk)
     (pendingCodesValid_selfdestructTransfer run.stateOk)
 
@@ -149,24 +149,20 @@ private theorem codesKept_selfDelegateState (state : TransactionState)
 
 /-! ## A step -/
 
-/-- Each part of a step keeps the block, and keeps the code of each account available.
+/-- Each part of a step keeps the block state, and keeps the code of each account available.
 
-Pending code hashes must be valid.
-
-That holds for the accounts of the state and for those before the transaction.
-
-Valid pending code hashes stay valid. -/
+That holds for the accounts of the state and for those before the transaction. -/
 theorem stepRules_hasCodes :
     StepRules fork (fun a b : Evm fork Meter => CodesKept fork a.state b.state) where
   trans hab hbc := hab.trans hbc
-  static h := codesKept_of h.tracker.parent
+  static h := codesKept_of h.tracker.blockState
     (hasCodes_of_getCode h.tracker.getCode fun address => .inl (by rw [getAccount_of_staticStep h]))
-    (hasPreCodes_of_getCode h.tracker.getCode h.tracker.parent)
+    (hasPreCodes_of_getCode h.tracker.getCode h.tracker.blockState)
     (pendingCodesValid_of_codes ((congrArg TransactionState.pendingCode h.tracker.rest).trans rfl)
       fun hash _ read => (h.tracker.getCode hash).trans read)
   -- A write of storage keeps every code hash.
-  sstore _ _ _ _ h _ := codesKept_of (TransactionState.parent_setStorage h) (hasCodes_setStorage h)
-    (hasPreCodes_setStorage h) (pendingCodesValid_setStorage h)
+  sstore _ _ _ _ h _ := codesKept_of (TransactionState.blockState_setStorage h)
+    (hasCodes_setStorage h) (hasPreCodes_setStorage h) (pendingCodesValid_setStorage h)
   tstore _ _ _ := codesKept_of rfl (fun h => h) (fun h => h) (fun h => h)
   log _ hs _ _ _ := by
     rw [hs]
@@ -174,7 +170,7 @@ theorem stepRules_hasCodes :
   -- A move of a balance keeps every code hash.
   selfdestruct _ _ h := hasCodes_finishSelfdestruct h
   -- A rise of a nonce keeps every code hash.
-  incrementNonce _ _ _ h := codesKept_of (TransactionState.parent_incrementNonce h)
+  incrementNonce _ _ _ h := codesKept_of (TransactionState.blockState_incrementNonce h)
     (hasCodes_incrementNonce h) (hasPreCodes_modifyState h) (pendingCodesValid_modifyState h)
   -- The indicator is stored under its hash, which becomes pending, and no account changes.
   selfDelegate _ evm delegate _ _ _ _ := codesKept_selfDelegateState evm.state _ delegate
@@ -184,9 +180,9 @@ theorem stepRules_hasCodes :
 
 /-- A successful APPROVE keeps the block and the code of each account available. -/
 theorem hasCodes_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
-    after.state.parent = evm.state.parent ∧ (HasCodes evm.state → HasCodes after.state) ∧
+    after.state.blockState = evm.state.blockState ∧ (HasCodes evm.state → HasCodes after.state) ∧
       (HasPreCodes evm.state → HasPreCodes after.state) :=
-  ⟨parent_approveStep h,
+  ⟨blockState_approveStep h,
     rel_approveStep (P := fun a b => (HasCodes a → HasCodes b) ∧ (HasPreCodes a → HasPreCodes b))
       (fun _ => ⟨id, id⟩) (fun hab hbc => ⟨fun h => hbc.1 (hab.1 h), fun h => hbc.2 (hab.2 h)⟩)
       (fun h => ⟨hasCodes_incrementNonce h, hasPreCodes_modifyState h⟩)
@@ -251,7 +247,7 @@ private theorem hasCodes_prepareCreation {state prepared : TransactionState} {ad
   · exact marked
 
 omit [GasMeter Meter] in
-/-- A rollback to a snapshot of the same block keeps the block and the codes of the snapshot.
+/-- A rollback to a snapshot on the same block state keeps it, and keeps the snapshot's codes.
 
 The frame must keep the codes of the snapshot too. -/
 private theorem hasCodes_rollback {snapshot after : TransactionState} {evm : Evm fork Meter}
@@ -272,15 +268,31 @@ That holds for the accounts of the state and for those before the transaction, a
 Valid pending code hashes stay valid.
 
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_hasCodes [LawfulGasMeter Meter] (n : Nat) :
+theorem processMessage_hasCodes [LawfulGasMeter Meter]
+    -- The gas of the message, at any fork.
+    (n : Nat) :
+    -- The first part covers every call, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The call succeeds and ends with `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The end state keeps the block, the codes of the accounts and valid pending code hashes.
         CodesKept fork state ended.val.state) ∧
+    -- The second part covers every creation, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The creation succeeds and ends with `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The end state keeps the block, the codes of the accounts and valid pending code hashes.
         CodesKept fork state ended.val.state) :=
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
+  --
   -- Every step keeps the code of each account available, and so does a run of a frame.
   (stepRules_hasCodes (fork := fork) (Meter := Meter)).processMessage_of_approve
     codesKept_approveStep
@@ -288,7 +300,7 @@ theorem processMessage_hasCodes [LawfulGasMeter Meter] (n : Nat) :
     (fun {message state _ _ _ _ ended} hentry hrun => by
       obtain ⟨codes, preCodes, valid⟩ := hasCodes_entered hentry
       have entered : CodesKept fork state _ :=
-        (codesKept_of (parent_entered hentry) codes preCodes valid).trans hrun
+        (codesKept_of (blockState_entered hentry) codes preCodes valid).trans hrun
       refine hasCodes_rollback ?_ entered
       rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
       · exact .inl rfl
@@ -296,17 +308,17 @@ theorem processMessage_hasCodes [LawfulGasMeter Meter] (n : Nat) :
     (fun {message state _ _ _ _ _} hp hm hd => by
       obtain ⟨codes, preCodes, valid⟩ := hasCodes_prepareCreation hp
       have ran : CodesKept fork state _ :=
-        (codesKept_of (parent_prepareCreation hp) codes preCodes valid).trans hm
+        (codesKept_of (blockState_prepareCreation hp) codes preCodes valid).trans hm
       rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, hpending, hs⟩
       · exact hasCodes_rollback (.inl hs) ran
       · exact hasCodes_rollback (.inr hs) ran
       -- A creation stores its code under the hash that the account receives.
-      · exact ran.trans (codesKept_of (TransactionState.parent_setCode hs) (hasCodes_setCode hs)
+      · exact ran.trans (codesKept_of (TransactionState.blockState_setCode hs) (hasCodes_setCode hs)
           (hasPreCodes_setCode hs) (pendingCodesValid_setCode hs))
       -- An indicator that is pending is stored, and clearing it keeps the others valid.
       · rw [hs]
         obtain ⟨hf, hp⟩ := pendingIndicator_eq_some hpending
-        exact ran.trans ⟨TransactionState.parent_adoptCode _ _ _,
+        exact ran.trans ⟨TransactionState.blockState_adoptCode _ _ _,
           fun codes valid => hasCodes_adoptCode codes ((valid hf) _ _ hp).2,
           hasPreCodes_adoptCode,
           fun valid => pendingCodesValid_clearPendingCode _ (pendingCodesValid_adoptCode valid)⟩)

@@ -93,7 +93,8 @@ local macro "errkept_tac" : tactic => `(tactic| (
     stopStep, jumpStep, jumpiStep, jumpdestStep, mloadStep, mstoreStep, mstore8Step, mcopyStep,
     calldataloadStep, copyToMemory, returndatacopyStep, haltWithOutput, returnStep, revertStep,
     blockhashStep, blobhashStep, balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep,
-    accessAddress, accessStorageKey, accountCode, sloadStep, tloadStep, tstoreStep,
+    accessAddress, accessStorageKey, TransactionState.getAccountCode, sloadStep, tloadStep,
+    tstoreStep,
     logStep, selfdestructStep, finishSelfdestruct, checkGas, txparamStep, framedataloadStep,
     frameCopy, frameparamStep, hasclaimStep,
     approveStep, available, setselfdelegateStep,
@@ -255,28 +256,17 @@ private theorem errKept_instruction {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) {evm after : Evm fork Meter}
     (h : run evm = .ok after) : ErrKept evm after := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · exact errKept_stackOnly hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_controlFlow hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_memoryData hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_returnOp hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_environment hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_account hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_storage hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_transient hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_log hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact errKept_selfdestruct hf h
-  rcases orElse_eq_some hrun with hf | hf
   · exact errKept_frame hf h
   · exact errKept_setselfdelegate hf h
 
@@ -317,7 +307,7 @@ private theorem error_popCallOperands {kind : CallKind} {evm : Evm fork Meter}
 private theorem error_accessDelegation {evm : Evm fork Meter} {address : Base.Address}
     {known : Nat} {r : Callee × Evm fork Meter} (h : accessDelegation evm address known = .ok r) :
     r.2.error = evm.error := by
-  simp only [accessDelegation, bindDelegation, accessAddress, accountCode,
+  simp only [accessDelegation, bindDelegation, accessAddress, TransactionState.getAccountCode,
     checkGas, recordAccountRead] at h
   repeat' (first | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h) | split at h)
   all_goals first | (cases h; done) | (cases h; rfl)
@@ -592,14 +582,22 @@ private theorem noAbort_depositCode [LawfulGasMeter Meter] {snapshot : Transacti
   exact start
 
 /-- Every call and creation that returns a frame records no error that aborts. -/
-private theorem processMessage_noAbort [LawfulGasMeter Meter] (n : Nat) :
+private theorem processMessage_noAbort [LawfulGasMeter Meter]
+    -- The gas that the messages below carry.
+    (n : Nat) :
+    -- Take a call message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call runs and ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The end frame records no error that aborts.
         NoAbort ended.val) ∧
+    -- Take a creation message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation runs and ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The end frame records no error that aborts.
         NoAbort ended.val) :=
   processMessage_frame_byKind (F := fun a b => NoAbort a → NoAbort b)
     (Mcall := fun _ _ _ _ ended => NoAbort ended) (Mcreate := fun _ _ _ _ ended => NoAbort ended)

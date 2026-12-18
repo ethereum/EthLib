@@ -82,21 +82,20 @@ theorem checkBlockSigning_eq_ok_iff {blocks : List SignedBlockRecord} {slot : Sl
         minimum < slot ∨ isRepeatBlock blocks slot signingRoot = true := by
   rw [checkBlockSigning, bind_unit_ok_iff, ensure_ok_iff, checkBlockSlot_eq_ok_iff]
 
-/-- A vote may be signed exactly when it meets the last three conditions.
-
-No recorded vote is slashable with it, as a record sees it.
-
-Its source epoch is at least the least recorded one.
-
-Its target epoch is after the least one, or some record has its epochs and signing root. -/
+/-- A vote may be signed exactly when it meets the last three conditions. -/
 theorem checkAttestationSigning_eq_ok_iff {attestations : List SignedAttestationRecord}
     {sourceEpoch targetEpoch : Epoch} {signingRoot : Root} :
+    -- The signing check of the vote against the records passes.
     checkAttestationSigning attestations sourceEpoch targetEpoch signingRoot = .ok () ↔
+      -- No recorded vote is slashable with it, as a record sees it.
       (∀ attestation ∈ attestations,
         attestation.isSlashableWith sourceEpoch targetEpoch signingRoot = false) ∧
+      -- Its source epoch is at least the least recorded one.
       (∀ minimum, minSourceEpoch attestations = some minimum → minimum ≤ sourceEpoch) ∧
+      -- Its target epoch is after the least recorded one.
       ∀ minimum, minTargetEpoch attestations = some minimum →
         minimum < targetEpoch ∨
+          -- Or some record has its epochs and signing root.
           isRepeatAttestation attestations sourceEpoch targetEpoch signingRoot = true := by
   rw [checkAttestationSigning, bind_unit_ok_iff, ensure_ok_iff, bind_unit_ok_iff,
     checkSourceEpoch_eq_ok_iff, checkTargetEpoch_eq_ok_iff]
@@ -235,22 +234,21 @@ theorem checkBlock_eq_ok_iff {interchange : Interchange} {pubkey : BLSPubkey}
       simp only [Bool.and_eq_true, beq_iff_eq]
       exact ⟨equal, kept.resolve_left fun h => h equal⟩
 
-/-- A vote passes exactly when no record is slashable with it and it meets both epoch bounds.
-
-Its source epoch is at least some recorded source epoch.
-
-Its target epoch is after some recorded target epoch, or the vote is a repeat.
-
-A key without a recorded vote meets both bounds. -/
+/-- A vote passes exactly when no record is slashable with it and it meets both epoch bounds. -/
 theorem checkAttestation_eq_ok_iff {interchange : Interchange} {pubkey : BLSPubkey}
     {source target : Epoch} {root : Root} :
+    -- The check of the vote for the key passes.
     interchange.checkAttestation pubkey source target root = .ok () ↔
+      -- No record of the key is slashable with the vote.
       (∀ att ∈ interchange.attestationsOf pubkey,
         att.isSlashableWith source target root = false) ∧
+      -- The key has no recorded vote, or the source epoch is at least some recorded source epoch.
       (interchange.attestationsOf pubkey = [] ∨
         ∃ att ∈ interchange.attestationsOf pubkey, att.sourceEpoch ≤ source) ∧
+      -- The key has no recorded vote, or the target epoch is after some recorded target epoch.
       (interchange.attestationsOf pubkey = [] ∨
         (∃ att ∈ interchange.attestationsOf pubkey, att.targetEpoch < target) ∨
+        -- Or the vote is a repeat of a recorded vote.
         isRepeatAttestation (interchange.attestationsOf pubkey) source target root = true) := by
   rw [Interchange.checkAttestation, checkAttestationSigning_eq_ok_iff]
   refine and_congr_right fun _ => and_congr ?_ ?_
@@ -260,17 +258,21 @@ theorem checkAttestation_eq_ok_iff {interchange : Interchange} {pubkey : BLSPubk
   · exact forall_min?_map_iff SignedAttestationRecord.targetEpoch
       fun below above => UInt64.lt_of_le_of_lt below above
 
-/-- The block check fails with the error of the first condition the block fails.
-
-A failed slot bound means a slot below every recorded slot. -/
+/-- The block check fails with the error of the first condition the block fails. -/
 theorem checkBlock_eq_error_iff {interchange : Interchange} {pubkey : BLSPubkey}
     {slot : Slot} {root : Root} {e : SlashingProtectionError} :
+    -- The check of the block for the key fails with `e`.
     interchange.checkBlock pubkey slot root = .error e ↔
+      -- Either `e` reports a slashable block, and a record of the key conflicts with it.
       (e = .slashableBlock slot ∧
         ∃ block ∈ interchange.blocksOf pubkey, block.conflictsWith slot root = true) ∨
+      -- Or `e` reports a low slot against a least recorded slot `minimum`.
       (∃ minimum, e = .blockSlotTooLow slot minimum ∧
+        -- Some record of the key has the slot `minimum`.
         (∃ block ∈ interchange.blocksOf pubkey, block.slot = minimum) ∧
+        -- Every record of the key has its slot at least `minimum`.
         (∀ block ∈ interchange.blocksOf pubkey, minimum ≤ block.slot) ∧
+        -- The slot of the block is below `minimum`.
         slot < minimum) := by
   rw [Interchange.checkBlock, checkBlockSigning, bind_eq_error_iff, ensure_eq_error_iff]
   simp only [ensure_ok_iff, checkBlockSlot_eq_error_iff, minBlockSlot, min?_map_eq_some_iff,
@@ -297,30 +299,40 @@ theorem checkBlock_eq_error_iff {interchange : Interchange} {pubkey : BLSPubkey}
     · simp [SignedBlockRecord.conflictsWith, absent block member]
     · simpa [isRepeatBlock] using fun block member same _ => absent block member same
 
-/-- The vote check fails with the error of the first condition the vote fails.
-
-A failed source bound means a source epoch below every recorded source epoch.
-
-A failed target bound means a target at most the least recorded target, and no repeat. -/
+/-- The vote check fails with the error of the first condition the vote fails. -/
 theorem checkAttestation_eq_error_iff {interchange : Interchange} {pubkey : BLSPubkey}
     {source target : Epoch} {root : Root} {e : SlashingProtectionError} :
+    -- The check of the vote for the key fails with `e`.
     interchange.checkAttestation pubkey source target root = .error e ↔
+      -- Either `e` reports a slashable vote, and a record of the key is slashable with it.
       (e = .slashableAttestation source target ∧
         ∃ att ∈ interchange.attestationsOf pubkey,
           att.isSlashableWith source target root = true) ∨
+      -- Or `e` reports a low source epoch against a least recorded source epoch `minimum`.
       (∃ minimum, e = .sourceEpochTooLow source minimum ∧
+        -- No record of the key is slashable with the vote.
         (∀ att ∈ interchange.attestationsOf pubkey,
           att.isSlashableWith source target root = false) ∧
+        -- Some record of the key has the source epoch `minimum`.
         (∃ att ∈ interchange.attestationsOf pubkey, att.sourceEpoch = minimum) ∧
+        -- Every record of the key has its source epoch at least `minimum`.
         (∀ att ∈ interchange.attestationsOf pubkey, minimum ≤ att.sourceEpoch) ∧
+        -- The source epoch of the vote is below `minimum`.
         source < minimum) ∨
+      -- Or `e` reports a low target epoch against a least recorded target epoch `minimum`.
       (∃ minimum, e = .targetEpochTooLow target minimum ∧
+        -- No record of the key is slashable with the vote.
         (∀ att ∈ interchange.attestationsOf pubkey,
           att.isSlashableWith source target root = false) ∧
+        -- Some record of the key has its source epoch at most that of the vote.
         (∃ att ∈ interchange.attestationsOf pubkey, att.sourceEpoch ≤ source) ∧
+        -- Some record of the key has the target epoch `minimum`.
         (∃ att ∈ interchange.attestationsOf pubkey, att.targetEpoch = minimum) ∧
+        -- Every record of the key has its target epoch at least `minimum`.
         (∀ att ∈ interchange.attestationsOf pubkey, minimum ≤ att.targetEpoch) ∧
+        -- The target epoch of the vote is at most `minimum`.
         target ≤ minimum ∧
+        -- The vote is not a repeat of a recorded vote.
         isRepeatAttestation (interchange.attestationsOf pubkey) source target root = false) := by
   rw [Interchange.checkAttestation, checkAttestationSigning, bind_eq_error_iff,
     ensure_eq_error_iff]
@@ -827,17 +839,17 @@ theorem checked_of_signBlocks {signingRootOf : BeaconBlockHeader → Root} {pubk
       rw [blocksOf_recordBlock]
       exact List.mem_append_left _ kept
 
-/-- Two votes slashable either way round have one root, if the record check passed.
-
-The check compares the record of the earlier vote, with its root, with the later vote and its root.
--/
+/-- Two votes slashable either way round have one root, if the record check passed. -/
 theorem root_eq_of_isSlashableWith_eq_false {earlier later : AttestationData}
     {earlierRoot laterRoot : Root}
+    -- The record of the earlier vote, with its root, is not slashable with the later vote.
     (passed : (⟨earlier.source.epoch, earlier.target.epoch, some earlierRoot⟩ :
       SignedAttestationRecord).isSlashableWith later.source.epoch later.target.epoch
         laterRoot = false)
+    -- The two votes are slashable, in one order or the other.
     (slashable : isSlashableAttestationData earlier later = true ∨
       isSlashableAttestationData later earlier = true) :
+    -- The two roots are equal.
     earlierRoot = laterRoot := by
   apply Classical.byContradiction
   intro distinct
@@ -851,16 +863,17 @@ theorem root_eq_of_isSlashableWith_eq_false {earlier later : AttestationData}
   · simp [same, distinct] at double
   · simp [below, above] at around
 
-/-- Two votes slashable either way round have one signing root, if the record check passed.
-
-The check compares the record of the earlier vote with the later vote. -/
+/-- Two votes slashable either way round have one signing root, if the record check passed. -/
 theorem signingRoot_eq_of_isSlashableWith_eq_false {signingRootOf : AttestationData → Root}
     {earlier later : AttestationData}
+    -- The record of the earlier vote is not slashable with the later vote.
     (passed : (⟨earlier.source.epoch, earlier.target.epoch, some (signingRootOf earlier)⟩ :
       SignedAttestationRecord).isSlashableWith later.source.epoch later.target.epoch
         (signingRootOf later) = false)
+    -- The two votes are slashable, in one order or the other.
     (slashable : isSlashableAttestationData earlier later = true ∨
       isSlashableAttestationData later earlier = true) :
+    -- The two votes have one signing root.
     signingRootOf earlier = signingRootOf later :=
   root_eq_of_isSlashableWith_eq_false passed slashable
 
@@ -1562,13 +1575,19 @@ So the pair is a collision of the signing root. -/
 theorem signingRoot_eq_of_importAndSignBlocks_of_processProposerSlashing
     {signingRootOf : BeaconBlockHeader → Root} {pubkey : BLSPubkey}
     {start finish : Interchange} {steps : List BlockSignerStep}
+    -- The signer of the key runs the steps, imports and signatures, from `start` to `finish`.
     (signed : importAndSignBlocks signingRootOf pubkey start steps = .ok finish)
     {config : Config} {checks : SignatureChecks} {state after : BeaconState preset fork}
     {slashing : ProposerSlashing _}
+    -- The proposer slashing is valid in `state`.
     (valid : processProposerSlashing config checks state slashing = .ok after)
+    -- The signer signed the first header of the slashing.
     (member1 : .signBlock slashing.signedHeader1.message ∈ steps)
+    -- The signer signed the second header of the slashing.
     (member2 : .signBlock slashing.signedHeader2.message ∈ steps) :
+    -- The two headers differ.
     slashing.signedHeader1.message ≠ slashing.signedHeader2.message ∧
+      -- The two headers have one signing root.
       signingRootOf slashing.signedHeader1.message =
         signingRootOf slashing.signedHeader2.message := by
   obtain ⟨run, -⟩ := processProposerSlashing_steps valid
@@ -1607,23 +1626,23 @@ theorem lt_slot_of_importAndSignBlocks {signingRootOf : BeaconBlockHeader → Ro
         · exact older block kept
         · exact after
 
-/-- No valid proposer slashing pairs a signed header with an older header.
-
-An older header is before each block of the starting file.
-
-The starting file holds one or more blocks of the key.
-
-The signed header may be the first or the second header of the slashing. -/
+/-- No valid proposer slashing pairs a signed header with an older header. -/
 theorem processProposerSlashing_ne_ok_of_importAndSignBlocks
     {signingRootOf : BeaconBlockHeader → Root} {pubkey : BLSPubkey}
     {start finish : Interchange} {steps : List BlockSignerStep}
+    -- The signer of the key runs the steps, imports and signatures, from `start` to `finish`.
     (signed : importAndSignBlocks signingRootOf pubkey start steps = .ok finish)
+    -- The starting file holds one or more blocks of the key.
     (nonempty : start.blocksOf pubkey ≠ []) {old : BeaconBlockHeader}
+    -- The older header has its slot before each block of the key in the starting file.
     (older : ∀ block ∈ start.blocksOf pubkey, old.slot < block.slot) {header : BeaconBlockHeader}
+    -- The signer signed the header in one of its steps.
     (member : .signBlock header ∈ steps) {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slashing : ProposerSlashing _}
+    -- The slashing pairs the older header with the signed one, in either order.
     (pair : slashing.signedHeader1.message = old ∧ slashing.signedHeader2.message = header ∨
       slashing.signedHeader1.message = header ∧ slashing.signedHeader2.message = old) :
+    -- The proposer slashing fails in every state.
     processProposerSlashing config checks state slashing ≠ .ok after := by
   intro valid
   -- The two headers of a valid proposer slashing have one slot.
@@ -1741,13 +1760,19 @@ theorem signingRoot_eq_of_signBlocks {signingRootOf : BeaconBlockHeader → Root
 So the pair is a collision of the signing root. -/
 theorem signingRoot_eq_of_processProposerSlashing {signingRootOf : BeaconBlockHeader → Root}
     {pubkey : BLSPubkey} {start finish : Interchange} {headers : List BeaconBlockHeader}
+    -- The signer of the key signs the headers from the file `start` and ends with `finish`.
     (signed : signBlocks signingRootOf pubkey start headers = .ok finish) {config : Config}
     {checks : SignatureChecks} {state after : BeaconState preset fork}
     {slashing : ProposerSlashing _}
+    -- The proposer slashing is valid in `state`.
     (valid : processProposerSlashing config checks state slashing = .ok after)
+    -- The signer signed the first header of the slashing.
     (member1 : slashing.signedHeader1.message ∈ headers)
+    -- The signer signed the second header of the slashing.
     (member2 : slashing.signedHeader2.message ∈ headers) :
+    -- The two headers differ.
     slashing.signedHeader1.message ≠ slashing.signedHeader2.message ∧
+      -- The two headers have one signing root.
       signingRootOf slashing.signedHeader1.message =
         signingRootOf slashing.signedHeader2.message :=
   signingRoot_eq_of_importAndSignBlocks_of_processProposerSlashing
@@ -1766,22 +1791,22 @@ theorem lt_slot_of_signBlocks {signingRootOf : BeaconBlockHeader → Root} {pubk
   lt_slot_of_importAndSignBlocks ((importAndSignBlocks_map_signBlock ..).trans signed) nonempty
     older (List.mem_map_of_mem member)
 
-/-- No valid proposer slashing pairs a signed header with a header before each block of the file.
-
-The file holds one or more blocks of the key.
-
-The signed header may be the first or the second header of the slashing.
-
-The two headers of a valid proposer slashing have one slot. -/
+/-- No valid proposer slashing pairs a signed header with a header before each block of the file. -/
 theorem processProposerSlashing_ne_ok_of_signBlocks {signingRootOf : BeaconBlockHeader → Root}
     {pubkey : BLSPubkey} {start finish : Interchange} {headers : List BeaconBlockHeader}
+    -- The signer of the key signs the headers from the file `start` and ends with `finish`.
     (signed : signBlocks signingRootOf pubkey start headers = .ok finish)
+    -- The file holds one or more blocks of the key.
     (nonempty : start.blocksOf pubkey ≠ []) {old : BeaconBlockHeader}
+    -- The older header has its slot before each block of the key in the file.
     (older : ∀ block ∈ start.blocksOf pubkey, old.slot < block.slot) {header : BeaconBlockHeader}
+    -- The signer signed the header.
     (member : header ∈ headers) {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slashing : ProposerSlashing _}
+    -- The slashing pairs the older header with the signed one, in either order.
     (pair : slashing.signedHeader1.message = old ∧ slashing.signedHeader2.message = header ∨
       slashing.signedHeader1.message = header ∧ slashing.signedHeader2.message = old) :
+    -- The proposer slashing fails.
     processProposerSlashing config checks state slashing ≠ .ok after :=
   processProposerSlashing_ne_ok_of_importAndSignBlocks
     ((importAndSignBlocks_map_signBlock ..).trans signed) nonempty older
@@ -1994,15 +2019,17 @@ theorem checkAttestationSigning_of_importAndSignAttestations
         rw [attestationsOf_recordAttestation] at passed
         exact checkAttestationSigning_of_append checked passed
 
-/-- Each vote that the signer signs is not slashable with a vote of its starting file.
-
-The comparison is the one the record allows: by epochs, and by signing root for a double vote. -/
+/-- Each vote that the signer signs is not slashable with a vote of its starting file. -/
 theorem isSlashableWith_eq_false_of_importAndSignAttestations
     {signingRootOf : AttestationData → Root} {pubkey : BLSPubkey}
     {start finish : Interchange} {steps : List AttestationSignerStep}
+    -- The signer of the key runs the steps, imports and signatures, from `start` to `finish`.
     (signed : importAndSignAttestations signingRootOf pubkey start steps = .ok finish)
+    -- The record is a vote of the key in the starting file.
     {attestation : SignedAttestationRecord} (imported : attestation ∈ start.attestationsOf pubkey)
+    -- The signer signed the vote `data` in one of its steps.
     {data : AttestationData} (member : .signAttestation data ∈ steps) :
+    -- The record is not slashable with the vote, by epochs and, for a double vote, signing root.
     attestation.isSlashableWith data.source.epoch data.target.epoch (signingRootOf data) =
       false :=
   (checkAttestationSigning_eq_ok_iff.mp
@@ -2076,19 +2103,20 @@ theorem lt_targetEpoch_of_importAndSignAttestations {signingRootOf : Attestation
     bind_unit_ok_iff.mp (checkAttestationSigning_of_importAndSignAttestations signed member)
   exact lt_targetEpoch_of_checkTargetEpoch nonempty older (bind_unit_ok_iff.mp epochsChecked).2
 
-/-- No vote that the signer signs is slashable with an older vote, in either order.
-
-An older vote has a source at most, and a target before, those of each vote of the starting file.
-
-The starting file holds one or more votes of the key. -/
+/-- No vote that the signer signs is slashable with an older vote, in either order. -/
 theorem isSlashableAttestationData_eq_false_of_importAndSignAttestations
     {signingRootOf : AttestationData → Root} {pubkey : BLSPubkey}
     {start finish : Interchange} {steps : List AttestationSignerStep}
+    -- The signer of the key runs the steps, imports and signatures, from `start` to `finish`.
     (signed : importAndSignAttestations signingRootOf pubkey start steps = .ok finish)
+    -- The starting file holds one or more votes of the key.
     (nonempty : start.attestationsOf pubkey ≠ []) {old : AttestationData}
+    -- The older vote has a source at most, and a target before, those of each vote of the file.
     (older : ∀ attestation ∈ start.attestationsOf pubkey,
       old.source.epoch ≤ attestation.sourceEpoch ∧ old.target.epoch < attestation.targetEpoch)
+    -- The signer signed the vote `data` in one of its steps.
     {data : AttestationData} (member : .signAttestation data ∈ steps) :
+    -- The two votes are slashable in neither order.
     isSlashableAttestationData old data = false ∧ isSlashableAttestationData data old = false :=
   isSlashableAttestationData_eq_false_of_le_of_lt
     (le_sourceEpoch_of_importAndSignAttestations signed nonempty
@@ -2096,16 +2124,18 @@ theorem isSlashableAttestationData_eq_false_of_importAndSignAttestations
     (lt_targetEpoch_of_importAndSignAttestations signed nonempty
       (fun attestation kept => (older attestation kept).2) member)
 
-/-- A vote signed after an import is after each vote of the file and of the starting file.
-
-Its source is at least, and its target after, those of each such vote. -/
+/-- A vote signed after an import is after each vote of the file and of the starting file. -/
 private theorem epochs_of_importAndSignAttestations_of_importFile
     {signingRootOf : AttestationData → Root} {pubkey : BLSPubkey}
     {start finish : Interchange} {steps : List AttestationSignerStep}
+    -- The signer of the key runs the steps, imports and signatures, from `start` to `finish`.
     (signed : importAndSignAttestations signingRootOf pubkey start steps = .ok finish)
     {file : Interchange} {data : AttestationData}
+    -- The steps import the file before they sign the vote.
     (order : List.Sublist [.importFile file, .signAttestation data] steps) :
+    -- Each vote of the key in the starting file or the imported file is earlier.
     ∀ old ∈ start.attestationsOf pubkey ++ file.attestationsOf pubkey,
+      -- Its source is at most that of the vote, and its target is before that of the vote.
       old.sourceEpoch ≤ data.source.epoch ∧ old.targetEpoch < data.target.epoch := by
   induction steps generalizing start with
   | nil => simp at order
@@ -2133,28 +2163,30 @@ private theorem epochs_of_importAndSignAttestations_of_importFile
       exact epochs_of_underEpochLimit (start := start.importFile file) signed
         (underEpochLimit_importFile member) (List.singleton_sublist.mp inTail)
 
-/-- A vote signed after an import has a source at least that of each vote of the imported file.
-
-The same holds for each vote of the starting file. -/
+/-- A vote signed after an import has a source at least that of each vote of the imported file. -/
 theorem le_sourceEpoch_of_importAndSignAttestations_of_importFile
     {signingRootOf : AttestationData → Root} {pubkey : BLSPubkey}
     {start finish : Interchange} {steps : List AttestationSignerStep}
+    -- The signer of the key runs the steps, imports and signatures, from `start` to `finish`.
     (signed : importAndSignAttestations signingRootOf pubkey start steps = .ok finish)
     {file : Interchange} {data : AttestationData}
+    -- The steps import the file before they sign the vote.
     (order : List.Sublist [.importFile file, .signAttestation data] steps) :
+    -- Each vote of the key in the two files has a source at most that of the vote.
     ∀ old ∈ start.attestationsOf pubkey ++ file.attestationsOf pubkey,
       old.sourceEpoch ≤ data.source.epoch :=
   fun old member => (epochs_of_importAndSignAttestations_of_importFile signed order old member).1
 
-/-- A vote signed after an import has a target after that of each vote of the imported file.
-
-The same holds for each vote of the starting file. -/
+/-- A vote signed after an import has a target after that of each vote of the imported file. -/
 theorem lt_targetEpoch_of_importAndSignAttestations_of_importFile
     {signingRootOf : AttestationData → Root} {pubkey : BLSPubkey}
     {start finish : Interchange} {steps : List AttestationSignerStep}
+    -- The signer of the key runs the steps, imports and signatures, from `start` to `finish`.
     (signed : importAndSignAttestations signingRootOf pubkey start steps = .ok finish)
     {file : Interchange} {data : AttestationData}
+    -- The steps import the file before they sign the vote.
     (order : List.Sublist [.importFile file, .signAttestation data] steps) :
+    -- Each vote of the key in the starting file or the imported file has an earlier target.
     ∀ old ∈ start.attestationsOf pubkey ++ file.attestationsOf pubkey,
       old.targetEpoch < data.target.epoch :=
   fun old member => (epochs_of_importAndSignAttestations_of_importFile signed order old member).2
@@ -2163,9 +2195,12 @@ theorem lt_targetEpoch_of_importAndSignAttestations_of_importFile
 theorem checkAttestationSigning_of_importAndSignAttestations_of_importFile
     {signingRootOf : AttestationData → Root} {pubkey : BLSPubkey}
     {start finish : Interchange} {steps : List AttestationSignerStep}
+    -- The signer of the key runs the steps, imports and signatures, from `start` to `finish`.
     (signed : importAndSignAttestations signingRootOf pubkey start steps = .ok finish)
     {file : Interchange} {data : AttestationData}
+    -- The steps import the file before they sign the vote.
     (order : List.Sublist [.importFile file, .signAttestation data] steps) :
+    -- The signing check of the vote against the votes of the key in the file passes.
     checkAttestationSigning (file.attestationsOf pubkey) data.source.epoch data.target.epoch
       (signingRootOf data) = .ok () :=
   checkAttestationSigning_of_all
@@ -2213,19 +2248,20 @@ theorem isSlashableWith_eq_false_of_signAttestations {signingRootOf : Attestatio
     ((importAndSignAttestations_map_signAttestation ..).trans signed) imported
     (List.mem_map_of_mem member)
 
-/-- No vote that a signer signs is slashable with a vote older than each vote of its starting file.
-
-The file holds one or more votes of the key.
-
-An older vote has a source at most, and a target before, those of each vote of the file. -/
+/-- No vote that a signer signs is slashable with a vote older than each vote of its file. -/
 theorem isSlashableAttestationData_eq_false_of_signAttestations
     {signingRootOf : AttestationData → Root} {pubkey : BLSPubkey} {start finish : Interchange}
     {votes : List AttestationData}
+    -- The signer of the key signs the votes from the file `start` and ends with `finish`.
     (signed : signAttestations signingRootOf pubkey start votes = .ok finish)
+    -- The file holds one or more votes of the key.
     (nonempty : start.attestationsOf pubkey ≠ []) {old : AttestationData}
+    -- The older vote has a source at most, and a target before, those of each vote of the file.
     (older : ∀ attestation ∈ start.attestationsOf pubkey,
       old.source.epoch ≤ attestation.sourceEpoch ∧ old.target.epoch < attestation.targetEpoch)
+    -- The signer signed the vote `data`.
     {data : AttestationData} (member : data ∈ votes) :
+    -- The two votes are slashable in neither order.
     isSlashableAttestationData old data = false ∧ isSlashableAttestationData data old = false :=
   isSlashableAttestationData_eq_false_of_importAndSignAttestations
     ((importAndSignAttestations_map_signAttestation ..).trans signed) nonempty older

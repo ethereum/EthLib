@@ -67,14 +67,20 @@ theorem msg_of_mem_support_multiDepHash {p : G1Sub × D}
   rfl
 
 /-- One query of the game adds its message signing request to the signed list. -/
-theorem signed_of_mem_support_query (a : Fin n → Scalar)
+theorem signed_of_mem_support_query
+    -- The secret scalars `a` of the honest keys `a j g1`.
+    (a : Fin n → Scalar)
+    -- A query `t` of the byte game, a cache `c` of the byte layer and a state `st` of the game.
     (t : (Deposit.MultiByteSpec n D).Domain) (c : List ((ByteArray × D) × Scalar))
     (st : Deposit.MultiState n Scalar G1Sub D ByteArray)
+    -- An answer with a cache and a state.
     {w : ((Deposit.MultiByteSpec n D).Range t × List ((ByteArray × D) × Scalar)) ×
       Deposit.MultiState n Scalar G1Sub D ByteArray}
+    -- `w` is a possible outcome of `t` through the byte layer and the group game.
     (hw : w ∈ support ((simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
       ((simulateQ (Deposit.multiEncodingImpl n D)
         (query (spec := Deposit.MultiByteSpec n D) t)).run c)).run st)) :
+    -- The signed list gains the message signing request of `t`, if `t` is one.
     w.2.msg.signed = st.msg.signed ++ MultiByteSpec.signRequests [⟨t, w.1.1⟩] := by
   rcases t with k | (m | p) | ⟨j, m | d⟩
   · simp only [add_apply_inl, HasQuery.instOfMonadLift_query, simulateQ_query,
@@ -149,15 +155,22 @@ theorem signed_of_mem_support_query (a : Fin n → Scalar)
       msg_of_mem_support_multiDepHash hz]
 
 /-- A logged run of the game adds the logged message signing requests to the signed list. -/
-theorem signed_of_mem_support_withQueryLog (a : Fin n → Scalar) {α : Type}
+theorem signed_of_mem_support_withQueryLog
+    -- The secret scalars `a` of the honest keys `a j g1`, and a result type.
+    (a : Fin n → Scalar) {α : Type}
+    -- A computation `oa` of the byte game.
     (oa : OracleComp (Deposit.MultiByteSpec n D) α)
+    -- A cache `c` of the byte layer and a state `st` of the game.
     (c : List ((ByteArray × D) × Scalar))
     (st : Deposit.MultiState n Scalar G1Sub D ByteArray)
+    -- A result with its query log, a cache and a state.
     {z : ((α × QueryLog (Deposit.MultiByteSpec n D)) ×
       List ((ByteArray × D) × Scalar)) ×
         Deposit.MultiState n Scalar G1Sub D ByteArray}
+    -- `z` is a possible outcome of the logged run of `oa` through both layers.
     (hz : z ∈ support ((simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
       ((simulateQ (Deposit.multiEncodingImpl n D) oa.withQueryLog).run c)).run st)) :
+    -- The signed list gains the message signing requests of the log, in order.
     z.2.msg.signed = st.msg.signed ++ MultiByteSpec.signRequests z.1.1.2 :=
   -- The run through both layers is a run on the cache and the state together.
   list_of_mem_support_run_withQueryLog
@@ -175,12 +188,18 @@ theorem signed_of_mem_support_withQueryLog (a : Fin n → Scalar) {α : Type}
     oa (c, st) (z := (z.1.1, (z.1.2, z.2))) (by rw [support_map]; exact ⟨z, hz, rfl⟩)
 
 /-- Logging the queries leaves the game's outputs, cache and states as they were. -/
-theorem map_run_withQueryLog (a : Fin n → Scalar) {α : Type}
+theorem map_run_withQueryLog
+    -- The secret scalars `a` of the honest keys `a j g1`, and a result type.
+    (a : Fin n → Scalar) {α : Type}
+    -- A computation `oa` of the byte game, and a cache `c` of the byte layer.
     (oa : OracleComp (Deposit.MultiByteSpec n D) α) (c : List ((ByteArray × D) × Scalar))
+    -- A state `st` of the game.
     (st : Deposit.MultiState n Scalar G1Sub D ByteArray) :
+    -- The logged run of `oa` through both layers, with its log dropped.
     (fun z => ((z.1.1.1, z.1.2), z.2)) <$>
         (simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
           ((simulateQ (Deposit.multiEncodingImpl n D) oa.withQueryLog).run c)).run st =
+      -- It is the run of `oa` without the log.
       (simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
         ((simulateQ (Deposit.multiEncodingImpl n D) oa).run c)).run st := by
   conv_rhs => rw [← loggingOracle.fst_map_run_simulateQ oa]
@@ -188,11 +207,15 @@ theorem map_run_withQueryLog (a : Fin n → Scalar) {α : Type}
   rfl
 
 /-- A byte deposit hash call of an encoded key passes to the group game and keeps the cache. -/
-theorem run_simulateQ_depQuery (P : G1Sub) (d : D)
+theorem run_simulateQ_depQuery
+    -- A key `P` of the subgroup, an extra payload `d`, and a cache `c` of the byte layer.
+    (P : G1Sub) (d : D)
     (c : List ((ByteArray × D) × Scalar)) :
+    -- The byte deposit hash of the encoding of `P` with `d`, from `c`, is the following.
     (simulateQ (Deposit.multiEncodingImpl n D)
         (query (spec := Deposit.MultiByteSpec n D)
           (.inr (.inl (.inr (G1Sub.encode P, d)))))).run c =
+      -- It is the group deposit hash of `(P, d)`, with the answer encoded and `c` kept.
       (fun σ => (G2Sub.encode σ, c)) <$>
         (query (spec := Deposit.MultiGroupSpec n D) (.inr (.inl (.inr (P, d)))) :
           OracleComp (Deposit.MultiGroupSpec n D) G2Sub) := by
@@ -236,17 +259,26 @@ theorem run_simulateQ_msgQuery (m : ByteArray)
   change StateT.run (StateT.lift _) c = _
   rw [StateT.run_lift, bind_pure_comp, monadLift_self, Functor.map_map]
 
-/-- A message hash call of the group game answers its table entry and adds one message call.
-
-It leaves the signed list and the deposit part of the state alone. -/
-theorem mem_support_msgQuery (a : Fin n → Scalar) (m : ByteArray)
+/-- A message hash call of the group game answers its table entry and adds one message call. -/
+theorem mem_support_msgQuery
+    -- The secret scalars `a` of the honest keys `a j g1`, and a message `m`.
+    (a : Fin n → Scalar) (m : ByteArray)
+    -- A state `st` of the game, and an answer `w` with a state.
     (st : Deposit.MultiState n Scalar G1Sub D ByteArray)
     {w : G2Sub × Deposit.MultiState n Scalar G1Sub D ByteArray}
+    -- `w` is a possible outcome of the message hash of `m` from `st`.
     (hw : w ∈ support ((simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
       (query (spec := Deposit.MultiGroupSpec n D) (.inr (.inl (.inl m))))).run st)) :
+    -- The new message table has an entry `(i, s)` for `m`, and the answer is `s g2`.
     (∃ i s, lookup m w.2.msg.table = some (i, s) ∧ w.1 = s • g2) ∧
-      (∃ r, w.2.msg.table = st.msg.table ++ r) ∧ w.2.msg.signed = st.msg.signed ∧
-      w.2.msg.calls = st.msg.calls + 1 ∧ w.2.dep = st.dep := by
+      -- The message table only grows at its end.
+      (∃ r, w.2.msg.table = st.msg.table ++ r) ∧
+      -- The signed list stays.
+      w.2.msg.signed = st.msg.signed ∧
+      -- The count of message calls goes up by one.
+      w.2.msg.calls = st.msg.calls + 1 ∧
+      -- The deposit part of the state stays.
+      w.2.dep = st.dep := by
   rw [simulateQ_HasQuery_query, Deposit.multiImpl.eq_2] at hw
   change w ∈ support ((fun z => (z.1, { st with msg := z.2 })) <$>
     ((fun z => (z.1, { st.msg with table := z.2.table, calls := z.2.calls })) <$>
@@ -261,15 +293,26 @@ theorem mem_support_msgQuery (a : Fin n → Scalar) (m : ByteArray)
 
 /-- The deposit hash calls of the group game answer their table entries and keep the message part.
 -/
-theorem mem_support_depQueries (a : Fin n → Scalar)
+theorem mem_support_depQueries
+    -- The secret scalars `a` of the honest keys `a j g1`.
+    (a : Fin n → Scalar)
+    -- A list `l` of keys with payloads and signatures.
     (l : List (G1Sub × D × G2Sub))
+    -- A state `st` of the game, and answers `p` with a state.
     (st : Deposit.MultiState n Scalar G1Sub D ByteArray)
     {p : List G2Sub × Deposit.MultiState n Scalar G1Sub D ByteArray}
+    -- `p` is a possible outcome of the deposit hashes of the pairs of `l` from `st`.
     (hp : p ∈ support ((simulateQ (Deposit.multiImpl g2 a fun j => a j • g1)
       (depQueries l)).run st)) :
+    -- Each answer is the scalar of its pair in the new deposit table, times `g2`.
     p.1 = l.map (fun k => scalarLookup (k.1, k.2.1) p.2.dep.table • g2) ∧
+      -- Every pair of `l` has an entry in the new deposit table.
       (∀ k ∈ l, ∃ i s, lookup (k.1, k.2.1) p.2.dep.table = some (i, s)) ∧
-      (∃ r, p.2.dep.table = st.dep.table ++ r) ∧ p.2.msg = st.msg ∧
+      -- The deposit table only grows at its end.
+      (∃ r, p.2.dep.table = st.dep.table ++ r) ∧
+      -- The message part of the state stays.
+      p.2.msg = st.msg ∧
+      -- The count of deposit calls goes up by the length of `l`.
       p.2.dep.calls = st.dep.calls + l.length :=
   mem_support_mapM_hash (Deposit.multiImpl g2 a fun j => a j • g1)
     (fun k : G1Sub × D × G2Sub =>

@@ -27,15 +27,13 @@ open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Transactions
 open EthLib.Serialization.JsonRpc (RpcError)
 
-/-- A transaction in its raw form: a transaction, or the network form of one that carries blobs.
+/-- A transaction in its raw form: a transaction, or the network form of a blob transaction.
 
-The raw form of a transaction with blobs is its network form: blobs, commitments and proofs.
-
-A blob transaction, and from Hegotá a frame transaction with versioned hashes, carries blobs. -/
+The raw form of a blob transaction is its network form, with its blobs, commitments and proofs. -/
 inductive RawTransaction where
-  /-- A transaction without blobs, in the form of a block. -/
+  /-- A transaction that is not a blob transaction, in the form of a block. -/
   | plain (tx : Transaction)
-  /-- A transaction with its blobs, commitments and proofs. -/
+  /-- A blob transaction with its blobs, commitments and proofs. -/
   | network (w : NetworkBlobTransaction)
 
 /-- The transaction of a raw form, without blobs, commitments or proofs. -/
@@ -248,7 +246,12 @@ def sendRawTransaction (v : ChainView) (bytes : ByteArray) : Except RpcError Has
   if let .network w := raw then
     (validateNetwork v.kzgSetup fork w).mapError invalid
   -- The state of the head, with no transaction before this one.
-  let head := TransactionState.ofBlock ⟨v.head.state, ∅, ∅, ∅, ∅⟩
+  let head := TransactionState.ofBlock
+      { preState := v.head.postState
+        accountWrites := ∅
+        storageWrites := ∅
+        codeWrites := ∅
+        storageClears := ∅ }
   -- Which transactions a pool keeps is the choice of the node, and the source does not fix it.
   --
   -- EthLib keeps each transaction that the next block could include, a future nonce allowed.
@@ -262,7 +265,8 @@ def sendRawTransaction (v : ChainView) (bytes : ByteArray) : Except RpcError Has
     | throw (internalError.toRpcError
         (some "next block: the excess blob gas is 2^64 or more"))
   -- The inclusion checks in the next block, with no gas used before, else their code.
-  discard <| (checkInclusion v.config.chainId env ⟨0, 0, 0⟩ state raw.tx).mapError submitError
+  discard <| (checkInclusion v.config.chainId env { execution := 0, state := 0, blob := 0 }
+      state raw.tx).mapError submitError
   -- EIP-4844: the hash of the transaction alone, without its blobs, commitments and proofs.
   (transactionHash raw.tx).mapError fun _ =>
     internalError.toRpcError (some "transaction hash: the transaction has no RLP encoding")

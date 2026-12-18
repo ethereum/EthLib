@@ -144,6 +144,127 @@ def serve(
     return _native.rpc_serve(view, list(pruned_access_lists), requests)
 
 
+def serve_testing(
+    config: dict[str, Any],
+    state: bytes,
+    blocks: Sequence[ChainBlock],
+    forkchoice: tuple[bytes, bytes, bytes],
+    network_id: int,
+    requests: list[str] | tuple[str, ...],
+    *,
+    check_seal: bool = True,
+    pruned_access_lists: Collection[int] = (),
+) -> list[str | None]:
+    """
+    Answer requests from a chain as serve does, with the testing methods.
+
+    Each request sees the chain that the requests before it left, so a commit moves the head.
+    """
+    view = (config, state, list(blocks), forkchoice, network_id, check_seal)
+    return _native.rpc_serve_testing(view, list(pruned_access_lists), requests)
+
+
+def serve_pool(
+    config: dict[str, Any],
+    state: bytes,
+    blocks: Sequence[ChainBlock],
+    forkchoice: tuple[bytes, bytes, bytes],
+    network_id: int,
+    pool: Sequence[str],
+    requests: list[str] | tuple[str, ...],
+    *,
+    check_seal: bool = True,
+) -> list[str | None]:
+    """
+    Answer the texts of JSON-RPC requests as serve does, with the txpool methods over a pool.
+
+    Each entry of pool is the JSON text of a signed transaction object, in the order of the pool.
+    The chain and the errors are those of serve, without pruned access lists.
+    A pool entry that does not read, or has no sender or no hash, raises RpcError with code 32602.
+    """
+    view = (config, state, list(blocks), forkchoice, network_id, check_seal)
+    return _native.rpc_serve_pool(view, list(pool), requests)
+
+
+@dataclass(frozen=True, slots=True)
+class FilterStep:
+    """A step of a node that keeps filters: its chain, the pool arrivals in order, its requests."""
+
+    blocks: Sequence[ChainBlock]
+    forkchoice: tuple[bytes, bytes, bytes]
+    arrivals: Sequence[bytes]
+    requests: Sequence[str]
+
+
+def serve_filters(
+    config: dict[str, Any],
+    state: bytes,
+    network_id: int,
+    steps: Sequence[FilterStep],
+    *,
+    check_seal: bool = True,
+) -> list[list[str | None]]:
+    """
+    Answer the requests of each step from a node that keeps filters, as serve does for one chain.
+
+    The filters start empty, and each request sees those that the requests before it left.
+    Each step builds its chain from config, state and its blocks, as serve does.
+    The arrivals of a step must extend those of the step before it.
+    """
+    return _native.rpc_serve_filters(
+        [
+            (
+                (config, state, list(step.blocks), step.forkchoice, network_id, check_seal),
+                list(step.arrivals),
+                list(step.requests),
+            )
+            for step in steps
+        ]
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SubscriptionStep:
+    """A step of a node with subscriptions: its chain, its pool arrivals as texts, its requests."""
+
+    blocks: Sequence[ChainBlock]
+    forkchoice: tuple[bytes, bytes, bytes]
+    arrivals: Sequence[str]
+    requests: Sequence[str]
+
+
+def serve_subscriptions(
+    config: dict[str, Any],
+    state: bytes,
+    network_id: int,
+    steps: Sequence[SubscriptionStep],
+    *,
+    check_seal: bool = True,
+) -> list[tuple[list[str], list[str | None]]]:
+    """
+    Answer the requests of each step from a node with subscriptions, after its notifications.
+
+    A step first notifies the changes since the step before, so the first step notifies nothing.
+    A request without an id, or a batch of only such requests, gets None.
+    The subscriptions start empty, and each request sees those that the requests before it left.
+    Each step builds its chain from config, state and its blocks, as serve does.
+    An arrival is the JSON text of a signed transaction object.
+    Arrivals that do not extend those of the step before raise RpcError with code 32602.
+    An arrival that does not read, or has no sender or no hash, raises RpcError with code 32602.
+    A subscription whose notifications fail makes the call raise RpcError.
+    """
+    return _native.rpc_serve_subscriptions(
+        [
+            (
+                (config, state, list(step.blocks), step.forkchoice, network_id, check_seal),
+                list(step.arrivals),
+                list(step.requests),
+            )
+            for step in steps
+        ]
+    )
+
+
 def encode_block_access_list(value: object) -> bytes:
     """
     Encode a block access-list JSON value as its EIP-7928 RLP bytes.
@@ -176,13 +297,19 @@ __all__ = [
     "ChainBlock",
     "ErrorCode",
     "ErrorGroup",
+    "FilterStep",
     "NumberSchema",
     "RpcError",
     "Schema",
+    "SubscriptionStep",
     "apply_overrides",
     "encode_block_access_list",
     "error_groups",
     "pruned_history_unavailable",
     "read_param",
     "serve",
+    "serve_filters",
+    "serve_pool",
+    "serve_subscriptions",
+    "serve_testing",
 ]

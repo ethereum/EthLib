@@ -6,6 +6,7 @@ import re
 import tempfile
 import unittest
 import urllib.error
+from email.message import Message
 from pathlib import Path
 from unittest import mock
 
@@ -49,6 +50,93 @@ class Newer(unittest.TestCase):
         message = "the pinned release tests@v20.0.0 is not among the published releases"
         with self.assertRaisesRegex(LookupError, rf"\A{re.escape(message)}\Z"):
             check.newer("tests@v20.0.0", EXECUTION)
+
+
+def listed(
+    tag: str, published: str | None = "2026-10-26T16:29:51Z", *, draft: bool = False
+) -> dict[str, object]:
+    """One entry of the release list as the API answers it, a stable release by default."""
+    return {"tag_name": tag, "published_at": published, "prerelease": False, "draft": draft}
+
+
+def page(number: int, repository: str = "ethereum/execution-specs") -> str:
+    """The API path of one page of the release list."""
+    return f"repos/{repository}/releases?per_page=100&page={number}"
+
+
+# The error of a release list that the API cuts off before its last release.
+PARTIAL = (
+    "ethereum/execution-specs: every page of releases that the API serves is full, "
+    "so older releases may be missing"
+)
+
+
+class Releases(unittest.TestCase):
+    def test_a_pin_after_the_first_page_remains_visible(self):
+        # The first page is full before the filter, though the filter drops two of its entries.
+        first = [listed(f"tests@v21.0.{index}") for index in range(1, 99)]
+        first += [listed("tests@draft", draft=True), listed("tests@unpublished", None)]
+        second = [listed("tests@v21.0.0", "2026-10-08T14:23:12Z"), listed("tests@d", draft=True)]
+        with mock.patch.object(check, "_get", side_effect=[first, second]) as get:
+            releases = check.releases("ethereum/execution-specs")
+        self.assertEqual(get.call_args_list, [mock.call(page(1)), mock.call(page(2))])
+        later = [
+            Release(f"tests@v21.0.{index}", "2026-10-26T16:29:51Z", False) for index in range(1, 99)
+        ]
+        pin = Release("tests@v21.0.0", "2026-10-08T14:23:12Z", False)
+        self.assertEqual(releases, [*later, pin])
+        self.assertEqual(len(check.newer("tests@v21.0.0", releases)), 98)
+
+    def test_an_empty_first_page_ends_the_scan(self):
+        with mock.patch.object(check, "_get", return_value=[]) as get:
+            self.assertEqual(check.releases("ethereum/consensus-specs"), [])
+        self.assertEqual(get.call_args_list, [mock.call(page(1, "ethereum/consensus-specs"))])
+
+    def test_a_short_first_page_ends_the_scan(self):
+        entries = [listed(f"tests@v21.0.{index}") for index in range(50)]
+        with mock.patch.object(check, "_get", side_effect=[entries]) as get:
+            self.assertEqual(len(check.releases("ethereum/execution-specs")), 50)
+        self.assertEqual(get.call_args_list, [mock.call(page(1))])
+
+    def test_a_full_page_followed_by_an_empty_page_ends_the_scan(self):
+        entries = [listed(f"tests@v21.0.{index}") for index in range(100)]
+        with mock.patch.object(check, "_get", side_effect=[entries, []]) as get:
+            releases = check.releases("ethereum/execution-specs")
+        self.assertEqual(
+            [release.tag for release in releases], [entry["tag_name"] for entry in entries]
+        )
+        self.assertEqual(get.call_args_list, [mock.call(page(1)), mock.call(page(2))])
+
+    def test_a_full_last_page_refuses_a_partial_history(self):
+        entries = [listed(f"tests@v21.0.{index}") for index in range(100)]
+        with (
+            mock.patch.object(check, "_get", return_value=entries) as get,
+            self.assertRaisesRegex(LookupError, rf"\A{re.escape(PARTIAL)}\Z"),
+        ):
+            check.releases("ethereum/execution-specs")
+        self.assertEqual(get.call_args_list, [mock.call(page(number)) for number in range(1, 101)])
+
+    def test_a_page_past_the_listed_results_refuses_a_partial_history(self):
+        entries = [listed(f"tests@v21.0.{index}") for index in range(100)]
+        refused = urllib.error.HTTPError(page(2), 422, "Unprocessable Entity", Message(), None)
+        with (
+            mock.patch.object(check, "_get", side_effect=[entries, refused]) as get,
+            self.assertRaisesRegex(LookupError, rf"\A{re.escape(PARTIAL)}\Z"),
+        ):
+            check.releases("ethereum/execution-specs")
+        self.assertEqual(get.call_args_list, [mock.call(page(1)), mock.call(page(2))])
+
+    def test_a_refused_first_page_or_another_error_propagates(self):
+        entries = [listed(f"tests@v21.0.{index}") for index in range(100)]
+        for name, before, code in (("first page", [], 422), ("rate limit", [entries], 403)):
+            refused = urllib.error.HTTPError(page(1), code, "refused", Message(), None)
+            with (
+                self.subTest(name),
+                mock.patch.object(check, "_get", side_effect=[*before, refused]),
+                self.assertRaises(urllib.error.HTTPError) as caught,
+            ):
+                check.releases("ethereum/execution-specs")
+            self.assertEqual(caught.exception.code, code)
 
 
 class Pins(unittest.TestCase):

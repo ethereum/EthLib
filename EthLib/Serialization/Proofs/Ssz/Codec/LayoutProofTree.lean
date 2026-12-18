@@ -12,11 +12,19 @@ namespace EthLib.Serialization.Ssz
 /-- A bounded layout hashes its materialized leaves, then its optional mixing word. -/
 theorem hashTreeRoot_bounded_layout {shape : Desc} {value : Value} {layout : MerkleLayout}
     {chunks : Array Bytes} {capacity : Nat}
+    -- The value has the Merkle layout `layout`.
     (laid : merkleLayout shape value = .ok layout)
+    -- With a budget one less than the nesting of the type, the leaves of the layout are `chunks`.
     (materialized : layoutChunksAt (shape.nesting - 1) layout = .ok chunks)
-    (bounded : layout.limit = some capacity) (fits : chunks.size ≤ capacity) :
+    -- The layout is a bounded tree of `capacity` leaves.
+    (bounded : layout.limit = some capacity)
+    -- There are at most `capacity` leaves.
+    (fits : chunks.size ≤ capacity) :
+    -- The root of the value is the node below, which depends on whether the layout mixes in a word.
     hashTreeRoot shape value = .ok (match layout.mixin with
+      -- With no word, the root is that of the tree of the leaves, of the height for `capacity`.
       | none => subtreeAt chunks (depthFor capacity) 0
+      -- With a word, the root combines the root of that tree with the word.
       | some word => combine (subtreeAt chunks (depthFor capacity) 0) word) := by
   -- The type's positive nesting depth leaves one budget unit for its own layout.
   have positive := shape.nesting_pos
@@ -33,11 +41,23 @@ theorem hashTreeRoot_bounded_layout {shape : Desc} {value : Value} {layout : Mer
 /-- Every top-level node in an unmixed bounded layout is its corresponding binary subtree. -/
 theorem nodeRoot_bounded_layout {shape : Desc} {value : Value} {layout : MerkleLayout}
     {chunks : Array Bytes} {capacity : Nat}
+    -- The value has the Merkle layout `layout`.
     (laid : merkleLayout shape value = .ok layout)
+    -- With a budget one less than the nesting of the type, the leaves of the layout are `chunks`.
     (materialized : layoutChunksAt (shape.nesting - 1) layout = .ok chunks)
-    (bounded : layout.limit = some capacity) (unmixed : layout.mixin = none)
-    (fits : chunks.size ≤ capacity) (index : Nat) (named : 1 ≤ index)
+    -- The layout is a bounded tree of `capacity` leaves.
+    (bounded : layout.limit = some capacity)
+    -- The layout mixes in no word.
+    (unmixed : layout.mixin = none)
+    -- There are at most `capacity` leaves.
+    (fits : chunks.size ≤ capacity)
+    -- `index` is the generalized index of a node.
+    (index : Nat)
+    -- The index is at least 1.
+    (named : 1 ≤ index)
+    -- The depth of the index is at most the height of the tree for `capacity`.
     (inside : Nat.log2 index ≤ depthFor capacity) :
+    -- The node at the index is the node at that index in the tree of the leaves.
     nodeRoot shape value index = .ok (boundedReading chunks (depthFor capacity) index) := by
   -- A sufficient walk budget can be replaced by the exact budget used to materialize the leaves.
   by_cases root : index = 1
@@ -65,13 +85,27 @@ theorem nodeRoot_bounded_layout {shape : Desc} {value : Value} {layout : MerkleL
 /-- Every top-level node of a bounded mixed layout is its contents or its single mixing word. -/
 theorem nodeRoot_mixed_layout {shape : Desc} {value : Value} {layout : MerkleLayout}
     {chunks : Array Bytes} {capacity : Nat} {word : Bytes}
+    -- The value has the Merkle layout `layout`.
     (laid : merkleLayout shape value = .ok layout)
+    -- With a budget one less than the nesting of the type, the leaves of the layout are `chunks`.
     (materialized : layoutChunksAt (shape.nesting - 1) layout = .ok chunks)
-    (bounded : layout.limit = some capacity) (mixed : layout.mixin = some word)
-    (fits : chunks.size ≤ capacity) (index : Nat)
+    -- The layout is a bounded tree of `capacity` leaves.
+    (bounded : layout.limit = some capacity)
+    -- The layout mixes in the word `word`.
+    (mixed : layout.mixin = some word)
+    -- There are at most `capacity` leaves.
+    (fits : chunks.size ≤ capacity)
+    -- `index` is the generalized index of a node.
+    (index : Nat)
+    -- The index is the root, the mixed-in word, or the left child of the root or a node below it.
     (readable : index = 1 ∨ index = 3 ∨
-      (2 ≤ index ∧ gindexBit index (Nat.log2 index - 1) = false ∧
+      -- The index is at least 2, so it is not the root.
+      (2 ≤ index ∧
+        -- Its first turn below the root goes left.
+        gindexBit index (Nat.log2 index - 1) = false ∧
+        -- Its depth below the left child is at most the height of the tree for `capacity`.
         Nat.log2 index - 1 ≤ depthFor capacity)) :
+    -- The node at the index is the node at that index in the tree with the word mixed in.
     nodeRoot shape value index = .ok (mixedReading chunks (depthFor capacity) word index) := by
   -- Mixed words end at depth one, while contents continue through their bounded intervals.
   rcases readable with root | wordIndex | ⟨named, leftSide, inside⟩

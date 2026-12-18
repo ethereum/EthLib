@@ -33,19 +33,22 @@ open Base Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork}
 
-/-- A fork that the schedule gives at an epoch has started by that epoch.
-
-This holds for Capella, Deneb and Gloas, on a schedule in fork order. -/
+/-- A fork that the fork schedule gives at an epoch has started by that epoch. -/
 theorem consensusForkAtEpoch_started {config : Config} {epoch : Epoch}
+    -- The fork schedule gives the fork at the epoch.
     (scheduled : config.consensusForkAtEpoch epoch = fork)
+    -- The fork schedule puts the epochs of the forks from Capella to Heze in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
       config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
       config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH ∧
       config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH) :
+    -- From Gloas, the epoch is at or after the epoch of Gloas.
     (.glamsterdam ≤ fork → config.GLOAS_FORK_EPOCH ≤ epoch) ∧
+      -- From Deneb, the epoch is at or after the epoch of Deneb.
       (.dencun ≤ fork → config.DENEB_FORK_EPOCH ≤ epoch) ∧
+      -- From Capella, the epoch is at or after the epoch of Capella.
       (.shapella ≤ fork → config.CAPELLA_FORK_EPOCH ≤ epoch) := by
   unfold Config.consensusForkAtEpoch at scheduled
   have order : ∀ a b : Fork, (a ≤ b) = (a.ctorIdx ≤ b.ctorIdx) := fun _ _ => rfl
@@ -59,23 +62,28 @@ theorem hashTreeRoot_rooted {α : Type} [SszType α] (rooted : Rooted α) :
   simp only [SszType.hashTreeRoot]
   rw [show SszType.root rooted = SszType.root rooted.value from rooted.built]
 
-/-- The header of a block is valid for the fork of its slot, when the schedule gives that fork.
-
-The fork must be from Altair, and the schedule must put the forks from Capella to Heze in order. -/
+/-- The header of a block is valid for the fork of its slot, when the fork schedule gives it. -/
 theorem blockToLightClientHeader_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    -- The sizes of the preset that the block holds are nonzero.
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
     {config : Config} {block : SignedBeaconBlock preset fork}
-    {header : LightClientHeader preset fork} (altair : .altair ≤ fork)
+    {header : LightClientHeader preset fork}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The block gives the header.
     (made : blockToLightClientHeader config block = .ok header)
+    -- The fork schedule gives the fork of the block at the epoch of its slot.
     (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.message.slot) = fork)
+    -- The fork schedule puts the epochs of the forks from Capella to Heze in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
       config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
       config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH ∧
       config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH) :
+    -- The header passes the check of a light client header.
     isValidLightClientHeader config header = .ok true := by
   obtain ⟨gloasStarted, denebStarted, capellaStarted⟩ := consensusForkAtEpoch_started
     scheduled ordered
@@ -188,7 +196,7 @@ theorem blockToLightClientHeader_beacon {config : Config} {block : SignedBeaconB
     | (obtain ⟨_, -, _, -, rfl⟩ := rest; rfl)
     | (obtain ⟨_, -, _, -, _, -, rfl⟩ := rest; rfl)
 
-/-- A block of any fork has a light client header, under any schedule.
+/-- A block of any fork has a light client header, under any fork schedule.
 
 It needs the sizes of the preset in the block to be nonzero.
 
@@ -239,15 +247,13 @@ theorem blockToLightClientHeader_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNa
     · simp [gloas, capella, bodyRooted,
         LightClientError.liftRoot, Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- A state gives the bootstrap of a block when it passes the checks of the bootstrap on that block.
-
-It needs the state type to be a lawful projection.
-
-It needs the sizes of the preset in the block to be nonzero. -/
+/-- A state gives the bootstrap of a block when it passes the checks of the bootstrap on it. -/
 theorem createLightClientBootstrap_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    -- It needs the sizes of the preset in the block to be nonzero.
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
+    -- It needs the state type to be lawful.
     [LawfulSszProjection (BeaconState preset fork)] {config : Config}
     {state : BeaconState preset fork}
     {block : SignedBeaconBlock preset fork} {header : BeaconBlockHeader}
@@ -257,12 +263,14 @@ theorem createLightClientBootstrap_exists [NeZero preset.BYTES_PER_LOGS_BLOOM.to
     (fromAltair : config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot)
     -- It needs the state to sit at the slot of its latest block header.
     (atBlock : state.slot = state.latestBlockHeader.slot)
-    -- It needs that header, with the root of the state, to have the root of the block.
+    -- It needs the latest block header, with the root of the state, to be `header`.
     (headed : state.blockHeader = .ok header)
+    -- It needs that header to have the root of the block.
     (ofBlock : SszType.hashTreeRoot header = SszType.hashTreeRoot block.message)
     -- It needs the index of the current sync committee, at the slot of the state, to be the fork's.
     (layout : currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
       state.slot = .ok (currentSyncCommitteeGindex fork)) :
+    -- The state gives a bootstrap of the block.
     ∃ bootstrap, createLightClientBootstrap config state block = .ok bootstrap := by
   -- A header holds no list, so it has a root, and so does the block with the same root.
   obtain ⟨blockRoot, headerRooted⟩ := SszType.hashTreeRoot_total (SszType.AlwaysSized.sized header)
@@ -306,39 +314,39 @@ theorem currentSyncCommitteeGindex_eq_of_log2 {a b : Fork}
   unfold currentSyncCommitteeGindex at *
   split_ifs at * <;> simp_all
 
-/-- A bootstrap that the node serves for a block starts a light client that trusts that block.
-
-The store holds the block under its root, and the post state under the same root.
-
-The block gives the root of that state, as the store checks when it takes the block.
-
-The state type is a lawful projection.
-
-The sizes of the preset in the block and state are nonzero. -/
+/-- A bootstrap that the node serves for a block starts a light client that trusts that block. -/
 theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    -- The sizes of the preset that the block and state hold are nonzero.
     [NeZero preset.MAX_COMMITTEES_PER_SLOT_PQ.toNat]
     [NeZero preset.PTC_SIZE.toNat]
+    -- The state type is lawful.
     [LawfulSszProjection (BeaconState preset fork)] {config : Config}
     {store : Store preset} {root : Root} {block : BeaconBlock preset fork}
     {state : BeaconState preset fork} {bootstrap : LightClientBootstrap preset fork}
+    -- The store holds the block under the root `root`.
     (held : store.blocks[root]? = some ⟨fork, block⟩)
+    -- The store holds the post state `state` under the same root.
     (heldState : store.blockStates[root]? = some ⟨fork, state⟩)
+    -- The root of the block is `root`.
     (rooted : SszType.hashTreeRoot block = .ok root)
+    -- The block gives the root of that state, as the store checks when it takes the block.
     (stated : SszType.hashTreeRoot state = .ok block.stateRoot)
-    -- The schedule puts the forks from Capella to Heze in order.
+    -- The fork schedule puts the forks from Capella to Heze in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
       config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
       config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH ∧
       config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH)
+    -- The node serves the bootstrap `bootstrap` for the root.
     (served : bootstrapFor config fork store root = .ok bootstrap) :
+    -- A light client store that trusts the root starts from that bootstrap.
     ∃ lightClient, initializeLightClientStore config root bootstrap = .ok lightClient := by
   unfold bootstrapFor at served
   have heldState' := Store.blockState?_eq_some_iff.mpr heldState
   simp only [held, heldState', ForkedBeaconBlock.slot_mk, Forked.get?_self] at served
-  -- The node serves only a block of the fork that the schedule gives at its slot.
+  -- The node serves only a block of the fork that the fork schedule gives at its slot.
   have scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork := by
     by_contra other
     simp [other] at served
@@ -473,7 +481,7 @@ It needs the store to hold that state under the root.
 
 It needs the epoch of that state to be before the Altair fork epoch.
 
-It holds whatever the fork of the rule, and under any schedule. -/
+It holds for a store of any fork and under any fork schedule. -/
 theorem bootstrapFor_of_lt_altair {config : Config} {store : Store preset}
     {root : Root} {state : BeaconState preset fork}
     (heldState : store.blockStates[root]? = some ⟨fork, state⟩)
@@ -522,5 +530,56 @@ theorem apiSszOr500_bootstrapFor_eq_error_iff (presets : preset = .mainnet ∨ p
   rcases presets with rfl | rfl <;>
     exact apiSszOr500_bind_eq_error_iff fun bootstrap _ =>
       Serialization.Ssz.SszType.serialize_exists_ok_of_maxSize bootstrap largest small
+
+/-- A sync committee takes 48 bytes for each key, and 48 for the aggregate key. -/
+private theorem fixedSize_syncCommittee (preset : Preset) :
+    (SszType.desc (SyncCommittee preset)).fixedSize =
+      some (48 * preset.SYNC_COMMITTEE_SIZE.toNat + 48) := by
+  show some (48 * preset.SYNC_COMMITTEE_SIZE.toNat + (48 + 0)) = _
+  rfl
+
+/-- A sync committee of 89478485 keys or more, so of `2^32` bytes or more, has no SSZ encoding. -/
+private theorem serialize_syncCommittee_ne_ok (large : 89478485 ≤ preset.SYNC_COMMITTEE_SIZE.toNat)
+    (committee : SyncCommittee preset) (data : ByteArray) :
+    SszType.serialize committee ≠ .ok data := by
+  have : NeZero preset.SYNC_COMMITTEE_SIZE.toNat := ⟨by omega⟩
+  intro wrote
+  -- An encoding has the width of the type, and a container refuses one of `2^32` bytes or more.
+  have sized := SszType.serialize_size (fixedSize_syncCommittee preset) wrote
+  rw [SszType.serialize_ok_iff] at wrote
+  obtain ⟨parts, -, assembled⟩ := checksPassed (step := serializeFields _ _) wrote
+  have small := assemble_nameable _ _ _ assembled
+  rw [← assemble_size _ _ _ assembled] at small
+  have four : 2 ^ (8 * bytesPerOffset) = 2 ^ 32 := rfl
+  omega
+
+/-- With a sync committee of 89478485 keys or more, every bootstrap gets code 500 in SSZ.
+
+Its keys and aggregate key then take `2^32` bytes or more, wider than an SSZ container can be.
+
+The bound is not tight: the header and the branch make a slightly smaller committee fail too.
+
+So the preset hypothesis of the SSZ bootstrap equivalence above cannot be dropped. -/
+theorem apiSszOr500_bootstrap_of_large [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    -- A sync committee holds 89478485 keys or more, of 48 bytes each.
+    (large : 89478485 ≤ preset.SYNC_COMMITTEE_SIZE.toNat)
+    -- Any bootstrap of the preset, at any fork.
+    (bootstrap : LightClientBootstrap preset fork) :
+    -- Its SSZ answer is the error with code 500.
+    apiSszOr500 bootstrap = .error (internalError "no SSZ of a value") := by
+  have : NeZero preset.SYNC_COMMITTEE_SIZE.toNat := ⟨by omega⟩
+  cases wrote : SszType.serialize bootstrap with
+  | error fault =>
+    have encoded : SszType.encode bootstrap = .error fault := wrote
+    simp [apiSszOr500, toApiSsz, encoded, Except.mapError]
+  | ok data =>
+    exfalso
+    rw [SszType.serialize_ok_iff] at wrote
+    -- The header comes first, then the committee, whose encoding would have to succeed.
+    obtain ⟨parts, fields, -⟩ := checksPassed (step := serializeFields _ _) wrote
+    obtain ⟨headerBytes, -, rest⟩ := checksPassed fields
+    obtain ⟨committeeBytes, committee, -⟩ := checksPassed rest
+    exact serialize_syncCommittee_ne_ok large bootstrap.currentSyncCommittee committeeBytes
+      (SszType.serialize_ok_iff.mpr committee)
 
 end EthLib.Consensus.BeaconApi

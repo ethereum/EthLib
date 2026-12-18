@@ -120,8 +120,8 @@ theorem sameOutside (h : before.ReadsMore after) : SameOutside [] before after :
   rw [h.rest]
   exact sameOutside_withReadsOf before after
 
-/-- Adding reads keeps the block. -/
-theorem parent (h : before.ReadsMore after) : after.parent = before.parent := by
+/-- Adding reads keeps the block state. -/
+theorem blockState (h : before.ReadsMore after) : after.blockState = before.blockState := by
   rw [h.rest]; rfl
 
 /-- Adding reads keeps the created accounts. -/
@@ -231,10 +231,10 @@ theorem StaticStep.state {a b : Evm fork Meter} (h : StaticStep a b) : StateKept
   h.tracker.sameOutside
 
 omit [GasMeter Meter] in
-/-- A static step keeps the block of its state. -/
-theorem StaticStep.parent {a b : Evm fork Meter} (h : StaticStep a b) :
-    b.state.parent = a.state.parent :=
-  h.tracker.parent
+/-- A static step keeps the block state of its state. -/
+theorem StaticStep.blockState {a b : Evm fork Meter} (h : StaticStep a b) :
+    b.state.blockState = a.state.blockState :=
+  h.tracker.blockState
 
 omit [GasMeter Meter] in
 /-- A static step keeps the created accounts of its state. -/
@@ -643,28 +643,17 @@ theorem staticStep_instruction_of_isStatic {op : Op}
     (hp : fork < .hegota ∨ NoPayment evm.message.txEnv) (h : run evm = .ok after) :
     StaticStep evm after := by
   -- The instructions that give the next frame fall in twelve groups, tried in turn.
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · exact StaticStep.of_sameContext (stackOnlyStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact StaticStep.of_sameContext (controlFlowStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact StaticStep.of_sameContext (memoryDataStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_returnOpStep hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact StaticStep.of_sameContext (environmentStep_sameContext hf h)
-  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_accountStep hf h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_storageStep_of_isStatic hf static h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_transientStorageStep_of_isStatic hf static h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_logOpStep_of_isStatic hf static h
-  rcases orElse_eq_some hrun with hf | hrun
   · exact staticStep_selfdestructOpStep_of_isStatic hf static h
-  rcases orElse_eq_some hrun with hf | hf
   · by_cases hop : op = .approve
     · -- APPROVE without payment keeps the state.
       subst hop

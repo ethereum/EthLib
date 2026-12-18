@@ -21,6 +21,11 @@ eth_tx_hash(
 );
 
 extern lean_object*
+eth_personal_digest(
+  lean_object* message
+);
+
+extern lean_object*
 eth_tx_network_check(
   lean_object* fork,
   lean_object* network
@@ -132,6 +137,20 @@ py_tx_hash(
   lean_object *fork, *tx;
   if (!parse_args(args, &fork, &tx)) return NULL;
   return except_into_pybytes(eth_tx_hash(fork, tx), TRANSACTION_ERROR);
+}
+
+PyObject*
+py_personal_digest(
+  PyObject* self,
+  PyObject* args
+) {
+  PyObject* message_obj;
+  if (!PyArg_ParseTuple(args, "O", &message_obj)) return NULL;
+  lean_object* message;
+  if (parse_bytes(message_obj, "message", &message)) return NULL;
+  /* The export is total, and returns the digest itself.
+   * The helper copies the digest into `bytes` and frees it. */
+  return pybytes_of_bytearray(eth_personal_digest(message));
 }
 
 PyObject*

@@ -94,7 +94,7 @@ private theorem WeightedPaymentsFunded.processBuilderPendingPayments
     exact absurd weighted (UInt64.lt_irrefl 0)
 
 /-- The payment of the parent and its requests keep each payment, or empty it. -/
-private theorem paymentAt_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
+theorem paymentAt_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
     (computed : processParentExecutionPayload config checks state gloas body = .ok after)
     (position : Nat) :

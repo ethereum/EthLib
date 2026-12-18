@@ -331,15 +331,15 @@ theorem ValidatorsResponseEntry.ofApiJson_toApiJson {entry : ValidatorsResponseE
     BeaconApi.ofApiJson ValidatorsResponseEntry document = .ok entry :=
   BeaconApi.ofApiJson_toApiJson wrote
 
-/-- An entry is in the list of a schedule exactly when it lies in its slots and names its proposer.
+/-- An entry is in the list of a proposer schedule exactly when it lies in its range of slots.
 
-Its registration must also be the one kept for the key of that proposer. -/
-theorem mem_scheduledEntries {schedule : Slot → Option ValidatorIndex}
+It must also name the proposer of its slot, with the registration kept for that proposer's key. -/
+theorem mem_scheduledEntries {proposerSchedule : Slot → Option ValidatorIndex}
     {keyOf : ValidatorIndex → Option BLSPubkey} {registry : Registry} {first count : Nat}
     {entry : ValidatorsResponseEntry} :
-    entry ∈ scheduledEntries schedule keyOf registry first count ↔
+    entry ∈ scheduledEntries proposerSchedule keyOf registry first count ↔
       first ≤ entry.slot.toNat ∧ entry.slot.toNat < first + count ∧
-        schedule entry.slot = some entry.validatorIndex ∧
+        proposerSchedule entry.slot = some entry.validatorIndex ∧
         ∃ key, keyOf entry.validatorIndex = some key ∧ registry.find? key = some entry.entry := by
   unfold scheduledEntries
   rw [List.mem_filterMap]
@@ -361,17 +361,17 @@ theorem mem_scheduledEntries {schedule : Slot → Option ValidatorIndex}
     simp only [fits, ↓reduceDIte, same, scheduled, keyed, found, Option.bind_eq_bind,
       Option.bind_some]
 
-/-- The slots of the entries of a schedule are distinct. -/
-theorem scheduledEntries_slots_nodup (schedule : Slot → Option ValidatorIndex)
+/-- The slots of the entries of a proposer schedule are distinct. -/
+theorem scheduledEntries_slots_nodup (proposerSchedule : Slot → Option ValidatorIndex)
     (keyOf : ValidatorIndex → Option BLSPubkey) (registry : Registry) (first count : Nat) :
-    ((scheduledEntries schedule keyOf registry first count).map (·.slot)).Nodup := by
+    ((scheduledEntries proposerSchedule keyOf registry first count).map (·.slot)).Nodup := by
   unfold scheduledEntries
   rw [List.map_filterMap]
   refine List.Pairwise.filterMap _ ?_ List.nodup_range
   have slotOf : ∀ offset slot, (fun offset => Option.map (·.slot) (if fits :
       first + offset < 2 ^ 64 then do
         let slot : Slot := ⟨⟨first + offset, fits⟩⟩
-        let index ← schedule slot
+        let index ← proposerSchedule slot
         let key ← keyOf index
         let entry ← registry.find? key
         some (⟨slot, index, entry⟩ : ValidatorsResponseEntry)
@@ -389,11 +389,11 @@ theorem scheduledEntries_slots_nodup (schedule : Slot → Option ValidatorIndex)
   subst same
   omega
 
-/-- For any schedule, its entries over an epoch and the next are what a relay serves. -/
-theorem scheduledEntries_sound (schedule : Slot → Option ValidatorIndex)
+/-- For any proposer schedule, its entries over an epoch and the next are what a relay serves. -/
+theorem scheduledEntries_sound (proposerSchedule : Slot → Option ValidatorIndex)
     (keyOf : ValidatorIndex → Option BLSPubkey) (registry : Registry) (epoch : Epoch) :
-    ValidatorsResponse.Sound preset schedule keyOf registry epoch
-      (scheduledEntries schedule keyOf registry (epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    ValidatorsResponse.Sound preset proposerSchedule keyOf registry epoch
+      (scheduledEntries proposerSchedule keyOf registry (epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
         (2 * preset.SLOTS_PER_EPOCH.toNat)) := by
   constructor
   · intro entry member
@@ -401,11 +401,12 @@ theorem scheduledEntries_sound (schedule : Slot → Option ValidatorIndex)
     exact ⟨⟨low, by rw [Nat.add_mul]; omega⟩, scheduled, registered⟩
   · intro slot index key signed within scheduled keyed found
     have member : (⟨slot, index, signed⟩ : ValidatorsResponseEntry) ∈
-        scheduledEntries schedule keyOf registry (epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
+        scheduledEntries proposerSchedule keyOf registry
+          (epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
           (2 * preset.SLOTS_PER_EPOCH.toNat) :=
       mem_scheduledEntries.mpr ⟨within.1, by have := within.2; rw [Nat.add_mul] at this; omega,
         scheduled, key, keyed, found⟩
-    have counted := (scheduledEntries_slots_nodup schedule keyOf registry _ _).count_of_mem
+    have counted := (scheduledEntries_slots_nodup proposerSchedule keyOf registry _ _).count_of_mem
       (List.mem_map_of_mem (f := (·.slot)) member)
     rw [List.count, List.countP_map] at counted
     refine Eq.trans (List.countP_congr fun x _ => ?_) counted
@@ -451,8 +452,7 @@ theorem validatorsResponse_proposer {config : Config} {checks : SignatureChecks}
   obtain ⟨nonzero, low, found⟩ := lookahead_of_mem listed
   obtain ⟨-, reached⟩ := processSlots_slot advanced
   have shifted : ProposerLookaheadShifted ⟨fork, state⟩ ⟨fork, after⟩ := by
-    simp only [processSlots, bind_ok_iff, ensure_ok_iff] at advanced
-    obtain ⟨_, _, run⟩ := advanced
+    obtain ⟨_, run⟩ := processSlots_ok_iff.mp advanced
     exact proposerLookaheadShifted_advanceSlots _ run
   have inside : entry.slot.toNat - currentEpochStart state <
       (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat := by
@@ -503,16 +503,20 @@ theorem getValidatorRegistration_insert_toHex (registry : Registry)
         (some (Serialization.Ssz.toHex ⟨signed.message.pubkey.bytes.toArray⟩)) = .found signed :=
   getValidatorRegistration_insert registry signed (Serialization.Ssz.parseHexBytes_toHex _)
 
-/-- After a registration passes and is kept, a request for its key gets 200 with it.
-
-Its timestamp is at least that of the registration that the relay held before for the key. -/
+/-- After a registration passes and is kept, a request for its key gets 200 with it. -/
 theorem getValidatorRegistration_insert_monotone {preset : Preset} {fork : Fork} {config : Config}
+    -- Signature checks, a state, the relay registry, a new and a held registration, a time, a text.
     {checks : SignatureChecks} {state : BeaconState preset fork} {registry : Registry}
     {signed previous : SignedValidatorRegistrationV1} {now : UInt64} {text : String}
+    -- The relay accepts the registration `signed` at time `now`.
     (kept : processRegistration config checks state registry signed now = .ok ())
+    -- Before, the relay held the registration `previous` for the same key.
     (before : registry.find? signed.message.pubkey = some previous)
+    -- The text reads as the 48 bytes of the key of `signed`.
     (spells : Serialization.Ssz.parseHexBytes 48 text = some signed.message.pubkey.bytes) :
+    -- Once the relay keeps `signed`, a request with the text gets 200 with `signed`.
     getValidatorRegistration (registry.insert signed) (some text) = .found signed ∧
+      -- The timestamp of `signed` is at least that of `previous`.
       previous.message.timestamp ≤ signed.message.timestamp :=
   ⟨getValidatorRegistration_insert registry signed spells,
     (processRegistration_monotone kept before).2⟩

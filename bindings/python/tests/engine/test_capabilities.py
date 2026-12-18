@@ -3,7 +3,7 @@
 # Rules of the two methods.
 #
 # Repository: ethereum/execution-apis
-# Commit: ea956d3f4e433b6896d5d7b23fd0e6f96aef424c
+# Commit: 074c220c6a19b89f5c75642c23a44e036c35a60c
 # Files: src/engine/common.md, src/engine/identification.md
 
 import json

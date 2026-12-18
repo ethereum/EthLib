@@ -590,30 +590,38 @@ private theorem prEvent_bind_congr_prop {m : Type → Type} [Monad m] [LawfulMon
   (prEvent_bind_congr mx f g p (fun e => e) fun x => by simpa using h x).trans (by simp)
 
 omit [SampleableType A] in
-/-- **A fork at index `s` is no likelier than two completions of the run stopped at `s`.**
-
-Take the event that the fork succeeds, its first output has fork index `s`, and `D` holds.
-
-Stop the run before its query to the outside oracle that follows `s` earlier ones.
-
-Complete that query twice, independently.
-
-The event is at most as likely as both completions having fork index `s` with `D`. -/
+/-- **A fork at index `s` is no likelier than two completions of the run stopped at `s`.** -/
 theorem prEvent_contextFork_le_splitAt {α : Type}
+    -- A run with the outside oracle, and a budget of queries for each oracle.
     (main : OracleComp (OutsideSpec A) α) (qb : ℕ ⊕ Unit → ℕ)
+    -- The fork index that an output picks, if any, and an index `s` within the budget.
     (cf : α → Option (Fin (qb (.inr ()) + 1))) (s : Fin (qb (.inr ()) + 1))
+    -- An event on two outputs.
     (D : α → α → Prop)
+    -- A test on the run stopped before its query to the outside oracle after `s` earlier ones.
     (cont : PFunctor.FreeM.Cursor.Split (P := (OutsideSpec A).toPFunctor) (.inr ()) main s →
       OracleComp (OutsideSpec A) Prop)
+    -- The test fails when the run makes no such query.
     (hk₁ : ∀ path, cont (.missing path) = pure False)
+    -- Otherwise it completes the stopped query twice, independently, and checks both outputs.
     (hk₂ : ∀ occ, cont (.found occ) = do
       let c₁ ← occ.complete
       let c₂ ← occ.complete
+      -- The test checks that the first output has fork index `s`.
       pure (cf (PFunctor.FreeM.output main c₁.path) = some s ∧
+        -- The test checks that the second output has fork index `s`.
         cf (PFunctor.FreeM.output main c₂.path) = some s ∧
+        -- The test checks that `D` holds on the two outputs.
         D (PFunctor.FreeM.output main c₁.path) (PFunctor.FreeM.output main c₂.path))) :
+    -- The left side is the chance that the fork of the run meets the three conditions below.
     Pr{let r ← contextFork main qb (.inr ()) cf}[
-      ∃ x₁ x₂, r = some (x₁, x₂) ∧ cf x₁ = some s ∧ D x₁ x₂] ≤
+      -- The fork succeeds with two outputs `x₁` and `x₂`.
+      ∃ x₁ x₂, r = some (x₁, x₂) ∧
+        -- The first output has fork index `s`.
+        cf x₁ = some s ∧
+        -- The event `D` holds on the two outputs.
+        D x₁ x₂] ≤
+    -- That is at most as likely as the test passing on the stopped run.
     prEvent (PFunctor.FreeM.Cursor.splitAt (P := (OutsideSpec A).toPFunctor) (.inr ()) main s >>=
       cont) := by
   classical
@@ -712,25 +720,34 @@ theorem prEvent_contextFork_le_splitAt {α : Type}
 omit [FinEnum A] in
 /-- An event of two completions of the run stopped at `n` keeps its chance with sampled oracles. -/
 theorem prEvent_splitAt_eq_sample {α : Type}
+    -- A run with the outside oracle, an index `n`, and an event on two outputs.
     (main : OracleComp (OutsideSpec A) α) (n : ℕ) (P : α → α → Prop)
+    -- A test on the run stopped before its query to the outside oracle after `n` earlier ones.
     (k : PFunctor.FreeM.Cursor.Split (P := (OutsideSpec A).toPFunctor) (.inr ()) main n →
       OracleComp (OutsideSpec A) Prop)
+    -- The test fails when the run makes no such query.
     (hk₁ : ∀ path, k (.missing path) = pure False)
+    -- Otherwise it completes the stopped query twice with the oracles, and checks `P`.
     (hk₂ : ∀ occ, k (.found occ) = do
       let c₁ ← occ.complete
       let c₂ ← occ.complete
       pure (P (PFunctor.FreeM.output main c₁.path) (PFunctor.FreeM.output main c₂.path)))
+    -- The same test with sampled oracles.
     (k' : PFunctor.FreeM.Cursor.Split (P := (OutsideSpec A).toPFunctor) (.inr ()) main n →
       ProbComp Prop)
+    -- It fails when the run makes no such query.
     (hk'₁ : ∀ path, k' (.missing path) = pure False)
+    -- Otherwise it completes the stopped query twice, each with a uniform answer, and checks `P`.
     (hk'₂ : ∀ occ, k' (.found occ) = do
       let a₁ ← $ᵗ A
       let c₁ ← simulateQ outsideSample (occ.completeWith a₁)
       let a₂ ← $ᵗ A
       let c₂ ← simulateQ outsideSample (occ.completeWith a₂)
       pure (P (PFunctor.FreeM.output main c₁.path) (PFunctor.FreeM.output main c₂.path))) :
+    -- The test passes on the stopped run with the outside oracles.
     prEvent (PFunctor.FreeM.Cursor.splitAt (P := (OutsideSpec A).toPFunctor) (.inr ()) main n >>=
       k) =
+    -- It has the chance of the sampled test on the stopped run with coins and uniform answers.
     prEvent (simulateQ outsideSample
       (PFunctor.FreeM.Cursor.splitAt (P := (OutsideSpec A).toPFunctor) (.inr ()) main n) >>=
       k') := by

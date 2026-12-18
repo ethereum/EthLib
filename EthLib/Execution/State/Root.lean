@@ -54,7 +54,8 @@ The hash may answer inside a monad, as for the root of a trie. -/
 def storageRootM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32)
     (storage : Std.ExtTreeMap Bytes32 U256) : ExceptT TrieError m Hash32 := do
   -- Yellow Paper §4.1: `sigma[a]_s = TRIE(L_I*(S))`, for the storage `S` of `a`.
-  rootM hash ⟨true, ← ((storageEntries storage).mapError .rlp : Except TrieError _)⟩
+  rootM hash
+      { secured := true, data := ← ((storageEntries storage).mapError .rlp : Except TrieError _) }
 
 /-- The storage root with a plain hash: Keccak-256 in Ethereum. -/
 def storageRoot (hash : ByteArray → Hash32) (storage : Std.ExtTreeMap Bytes32 U256) :
@@ -89,7 +90,7 @@ The hash may answer inside a monad, as for the root of a trie. -/
 def stateRootM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) (state : State) :
     ExceptT TrieError m Hash32 := do
   -- Yellow Paper §4.1: `TRIE(L_S(sigma))`, with `L_S(sigma) = {p(a) : sigma[a] ≠ ∅}`.
-  rootM hash ⟨true, ← stateEntriesM hash state⟩
+  rootM hash { secured := true, data := ← stateEntriesM hash state }
 
 /-- The state root with a plain hash: Keccak-256 in Ethereum. -/
 def stateRoot (hash : ByteArray → Hash32) (state : State) : Except TrieError Hash32 :=

@@ -28,15 +28,17 @@ open Base
 
 variable {preset : Preset} {fork : Fork} {state : BeaconState preset fork} {config : Config}
 
-/-- A checked run over deltas moves a balance by the rewards minus the penalties.
-
-The balance must cover the penalties of all the deltas, so no step stops at zero. -/
+/-- A checked run over deltas moves a balance by the rewards minus the penalties. -/
 private theorem foldlM_toNat (i : Nat) :
+    -- The deltas, the balance at the start and the balance at the end.
     ∀ (deltas : List (Array Gwei × Array Gwei)) (balance result : Gwei),
+      -- Each step adds the reward at `i` without overflow, then takes the penalty at `i` off.
       deltas.foldlM (fun balance delta => (Uint64.addChecked balance (delta.1.getD i 0)).map
           fun raised => Uint64.saturatingSub raised (delta.2.getD i 0)) balance =
         Except.ok result →
+      -- The balance covers the penalties of all the deltas, so no step stops at zero.
       (deltas.map fun delta => (delta.2.getD i 0).toNat).sum ≤ balance.toNat →
+      -- The end balance is the start balance plus the rewards minus the penalties.
       (result.toNat : Int) = balance.toNat +
         (deltas.map fun delta => (delta.1.getD i 0).toNat).sum -
           (deltas.map fun delta => (delta.2.getD i 0).toNat).sum := by
@@ -111,23 +113,30 @@ Each part is the reward minus the penalty of the deltas of its kind.
 Before Altair the inclusion part is the attester's own part of the inclusion deltas.
 -/
 
-/-- From Altair, each part of the rewards of a validator is the net delta of its kind.
-
-The source, target and head parts are those of the three flags, in the order of the transition.
-
-The inactivity part is that of the inactivity deltas, and there is no inclusion part. -/
-theorem attestationRewards_parts_of_altair {config : Config} (altair : .altair ≤ fork)
+/-- From Altair, each part of the rewards of a validator is the net delta of its kind. -/
+theorem attestationRewards_parts_of_altair {config : Config}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
     {ids : List ValidatorId} {entries : List AttestationRewards}
     {flags : List (Array Gwei × Array Gwei)} {inactivity : Array Gwei × Array Gwei}
+    -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
+    -- The deltas of the three flags are `flags`, in the order of the transition.
     (flagged : (List.finRange PARTICIPATION_FLAG_WEIGHTS.length).mapM
       (getFlagIndexDeltas state altair) = .ok flags)
+    -- The inactivity deltas are `inactivity`.
     (penalized : getInactivityPenaltyDeltas config state = .ok inactivity)
+    -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries) :
+    -- The source part is the net delta of the first flag, the source flag.
     netDelta (flags.getD 0 (#[], #[])) entry.validatorIndex.toNat = .ok entry.source ∧
+      -- The target part is the net delta of the second flag, the target flag.
       netDelta (flags.getD 1 (#[], #[])) entry.validatorIndex.toNat = .ok entry.target ∧
+      -- The head part is the net delta of the third flag, the head flag.
       netDelta (flags.getD 2 (#[], #[])) entry.validatorIndex.toNat = .ok entry.head ∧
+      -- There is no inclusion part.
       entry.inclusionDelay = none ∧
+      -- The inactivity part is the net delta of the inactivity deltas.
       netDelta inactivity entry.validatorIndex.toNat = .ok entry.inactivity := by
   simp only [attestationRewards, altair, ↓reduceDIte, bind_ok_iff] at answered
   obtain ⟨inactivity', inactivityOk, flags', flagsOk, mapped⟩ := answered
@@ -144,23 +153,35 @@ theorem attestationRewards_parts_of_altair {config : Config} (altair : .altair �
   obtain ⟨_, headOk, _, targetOk, _, sourceOk, _, inactivityOk, rfl⟩ := row
   exact ⟨sourceOk, targetOk, headOk, rfl, inactivityOk⟩
 
-/-- Before Altair, each part of the rewards of a validator is the net delta of its kind.
-
-The inclusion part is the attester's own inclusion reward. -/
-theorem attestationRewards_parts_of_lt_altair {config : Config} (before : fork < .altair)
+/-- Before Altair, each part of the rewards of a validator is the net delta of its kind. -/
+theorem attestationRewards_parts_of_lt_altair {config : Config}
+    -- The fork is before Altair.
+    (before : fork < .altair)
     {ids : List ValidatorId} {entries : List AttestationRewards}
     {source target head inactivity : Array Gwei × Array Gwei} {inclusion : Array Gwei}
+    -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
+    -- The source deltas are `source`.
     (sourced : getSourceDeltas config state before = .ok source)
+    -- The target deltas are `target`.
     (targeted : getTargetDeltas config state before = .ok target)
+    -- The head deltas are `head`.
     (headed : getHeadDeltas config state before = .ok head)
+    -- The attesters' own parts of the inclusion deltas are `inclusion`.
     (included : attesterInclusionRewards config state before = .ok inclusion)
+    -- The inactivity deltas are `inactivity`.
     (penalized : getInactivityPenaltyDeltas config state = .ok inactivity)
+    -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries) :
+    -- The source part is the net delta of the source deltas.
     netDelta source entry.validatorIndex.toNat = .ok entry.source ∧
+      -- The target part is the net delta of the target deltas.
       netDelta target entry.validatorIndex.toNat = .ok entry.target ∧
+      -- The head part is the net delta of the head deltas.
       netDelta head entry.validatorIndex.toNat = .ok entry.head ∧
+      -- The inclusion part is the attester's own inclusion reward.
       entry.inclusionDelay = some (inclusion.getD entry.validatorIndex.toNat 0) ∧
+      -- The inactivity part is the net delta of the inactivity deltas.
       netDelta inactivity entry.validatorIndex.toNat = .ok entry.inactivity := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff] at answered
@@ -197,31 +218,42 @@ private theorem foldlM_getD_sum {α : Type} {step : Array Gwei → ValidatorInde
       added item List.mem_cons_self start middle stepped j, List.map_cons, List.sum_cons,
       Nat.add_assoc]
 
-/-- Before Altair, the inclusion deltas are the attesters' own parts plus the proposer shares.
-
-Each unslashed signer of the matching source attestations has an earliest inclusion.
-
-The signer earns its base reward less the proposer share, divided by the inclusion delay.
-
-The proposer of that inclusion earns the proposer share of the signer's base reward. -/
-theorem attesterInclusionRewards_split (before : fork < .altair)
+/-- Before Altair, the inclusion deltas are the attesters' own parts plus the proposer shares. -/
+theorem attesterInclusionRewards_split
+    -- The fork is before Altair.
+    (before : fork < .altair)
     {rewards penalties parts : Array Gwei}
+    -- The inclusion deltas are `rewards` and `penalties`.
     (inclusion : getInclusionDelayDeltas config state before = .ok (rewards, penalties))
+    -- The attesters' own parts of the inclusion deltas are `parts`.
     (own : attesterInclusionRewards config state before = .ok parts) :
+    -- Some attestations, their signers, the attesters among them and a total balance exist.
     ∃ attestations signers attesters total,
+      -- The attestations are the matching source attestations of the previous epoch.
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations ∧
+      -- The signers are the attesting validators of each of them.
       attestations.toList.mapM (getPendingAttestingIndices config state) = .ok signers ∧
+      -- The attesters are the unslashed signers.
       unslashedAmong state signers = .ok attesters ∧
+      -- The total is the total active balance.
       getTotalActiveBalance state = .ok total ∧
+      -- Each attester has a share: its index, an attestation and a base reward.
       ∃ shares : List (ValidatorIndex × PendingAttestation preset × Gwei),
+        -- The shares name the attesters, in their order.
         shares.map (·.1) = attesters ∧
+        -- The attestation of a share is the earliest inclusion of its attester.
         (∀ share ∈ shares, (earliestInclusions state.validators.data.size
             (attestations.zip signers.toArray)).getD share.1.toNat none = some share.2.1 ∧
-          getBaseReward state total share.1 = .ok share.2.2 ∧ share.2.1.inclusionDelay ≠ 0) ∧
+          -- The base reward of a share is that of its attester.
+          getBaseReward state total share.1 = .ok share.2.2 ∧
+          -- The inclusion delay of that attestation is not zero.
+          share.2.1.inclusionDelay ≠ 0) ∧
+        -- The attester earns its base reward less the proposer share, divided by the delay.
         ∀ j, (parts.getD j 0).toNat = (shares.map fun share =>
             if share.1.toNat = j then
               (share.2.2.toNat - share.2.2.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat) /
                 share.2.1.inclusionDelay.toNat else 0).sum ∧
+          -- The proposer of that inclusion earns the proposer share of the attester's base reward.
           (rewards.getD j 0).toNat = (parts.getD j 0).toNat + (shares.map fun share =>
             if share.2.1.proposerIndex.toNat = j then
               share.2.2.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat else 0).sum := by
@@ -241,6 +273,8 @@ theorem attesterInclusionRewards_split (before : fork < .altair)
           share.2.1.inclusionDelay.toNat else 0) shares _ parts
     (fun share member rewards next stepped j => by
       obtain ⟨found, based, nonzero⟩ := facts share member
+      simp only [Array.getD_eq_getD_getElem?, Option.getD_eq_iff, getElem?_eq_none_iff, not_lt,
+        reduceCtorEq, and_false, or_false] at found
       simp only [found, based, liftAccessor_ok, bind_ok_iff, Except.ok.injEq,
         exists_eq_left'] at stepped
       obtain ⟨reward, rewardOk, added⟩ := stepped
@@ -258,12 +292,17 @@ theorem attesterInclusionRewards_split (before : fork < .altair)
 
 /-- Before Altair, the inclusion part of a validator is at most its inclusion deltas. -/
 theorem attestationRewards_inclusionDelay_le_of_lt_altair {config : Config}
+    -- The fork is before Altair.
     (before : fork < .altair) {ids : List ValidatorId} {entries : List AttestationRewards}
     {inclusionRewards inclusionPenalties : Array Gwei}
+    -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
+    -- The inclusion deltas are `inclusionRewards` and `inclusionPenalties`.
     (included : getInclusionDelayDeltas config state before = .ok (inclusionRewards,
       inclusionPenalties))
+    -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries) :
+    -- Its inclusion part is at most its reward in the inclusion deltas.
     (entry.inclusionDelay.getD 0).toNat ≤
       (inclusionRewards.getD entry.validatorIndex.toNat 0).toNat := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
@@ -346,19 +385,31 @@ theorem idealAttestationRewards_sorted {ideal : List IdealAttestationRewards}
   omega
 
 /-- From Altair, the flag reward of an eligible validator that set the flag. -/
-private theorem getFlagIndexDeltas_reward_of_eligible {altair : .altair ≤ fork}
+private theorem getFlagIndexDeltas_reward_of_eligible
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
+    -- The deltas of the flag are `rewards` and `penalties`.
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
+    -- The validators eligible for rewards are `eligible`.
     {eligible : List ValidatorIndex} (listed : getEligibleValidatorIndices state = .ok eligible)
+    -- The validator `index` is one of them.
     {index : ValidatorIndex} (eligibleMember : index ∈ eligible)
+    -- The validator is in the registry.
     (inside : index.toNat < state.validators.data.size) :
+    -- The participating validators, their balance and the total active balance exist.
     ∃ participating participatingBalance total,
+      -- The participating validators are the unslashed ones that set the flag in the last epoch.
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
         (getPreviousEpoch state) = .ok participating ∧
+      -- Their total balance is `participatingBalance`.
       getTotalBalance state participating = .ok participatingBalance ∧
+      -- The total active balance is `total`.
       getTotalActiveBalance state = .ok total ∧
+      -- If the validator set the flag, its base reward and the leak status exist.
       (index ∈ participating → ∃ base leak, getBaseReward state total index = .ok base ∧
         isInInactivityLeak state = .ok leak ∧
+        -- Its reward is zero in a leak, and otherwise its weighted share of the base reward.
         (rewards.getD index.toNat 0).toNat = if leak then 0 else
           base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat *
             (participatingBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat /
@@ -386,16 +437,28 @@ private theorem getFlagIndexDeltas_reward_of_eligible {altair : .altair ≤ fork
     UInt64.toNat_zero, Nat.zero_add]
 
 /-- From Altair, the ideal reward of one flag, at a validator of the registry. -/
-private theorem idealFlagReward_eq {altair : .altair ≤ fork}
+private theorem idealFlagReward_eq
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {index : ValidatorIndex} {reward : Gwei}
+    -- The ideal reward of the flag, read at the validator, is `reward`.
     (computed : idealFlagReward state altair flagIndex index = .ok reward)
+    -- The validator is in the registry.
     (inside : index.toNat < state.validators.data.size) :
+    -- The participating validators, the balances, the base reward and the leak status exist.
     ∃ participating participatingBalance total base leak,
+      -- The participating validators are the unslashed ones that set the flag in the last epoch.
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
         (getPreviousEpoch state) = .ok participating ∧
+      -- Their total balance is `participatingBalance`.
       getTotalBalance state participating = .ok participatingBalance ∧
+      -- The total active balance is `total`.
       getTotalActiveBalance state = .ok total ∧
-      getBaseReward state total index = .ok base ∧ isInInactivityLeak state = .ok leak ∧
+      -- The base reward of the validator is `base`.
+      getBaseReward state total index = .ok base ∧
+      -- Whether the chain is in an inactivity leak is `leak`.
+      isInInactivityLeak state = .ok leak ∧
+      -- The reward is zero in a leak, and otherwise the weighted share of the base reward.
       reward.toNat = if leak then 0 else
           base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat *
             (participatingBalance / preset.EFFECTIVE_BALANCE_INCREMENT).toNat /
@@ -450,12 +513,19 @@ private theorem idealBalances_named {balances : List (Gwei × ValidatorIndex)}
 
 /-- The effective balance of each eligible validator is listed, with a validator that has it. -/
 private theorem idealBalances_mem {balances : List (Gwei × ValidatorIndex)}
+    -- The listed balances, each with a validator, are `balances`.
     (computed : idealBalances state = .ok balances) {eligible : List ValidatorIndex}
+    -- The validators eligible for rewards are `eligible`.
     (listed : getEligibleValidatorIndices state = .ok eligible) {index : ValidatorIndex}
+    -- The validator `index` is one of them.
     (member : index ∈ eligible) {validator : Validator}
+    -- The record of the validator is `validator`.
     (read : getValidator state index = .ok validator) :
+    -- Its effective balance is listed with a validator `first`.
     ∃ first firstValidator, (validator.effectiveBalance, first) ∈ balances ∧
+      -- The validator `first` is in the registry.
       getValidator state first = .ok firstValidator ∧
+      -- It has the same effective balance.
       firstValidator.effectiveBalance = validator.effectiveBalance := by
   have named := idealBalances_named computed
   simp only [idealBalances, bind_ok_iff, pure, Except.pure] at computed
@@ -508,21 +578,30 @@ theorem idealAttestationRewards_mem {ideal : List IdealAttestationRewards}
   obtain ⟨validator, read, same⟩ := idealBalances_named balanced _ pairMember
   exact ⟨balance, index, validator, read, same, computed⟩
 
-/-- From Altair, an eligible validator that set a flag earns the ideal reward of its balance for it.
-
-The ideal reward may be read at any validator of the registry with the same effective balance. -/
-private theorem idealFlagReward_eq_netDelta {altair : .altair ≤ fork}
+/-- From Altair, an eligible validator that set a flag earns the ideal reward of its balance. -/
+private theorem idealFlagReward_eq_netDelta
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : Array Gwei × Array Gwei}
+    -- The deltas of the flag are `deltas`.
     (computed : getFlagIndexDeltas state altair flagIndex = .ok deltas)
+    -- The validators eligible for rewards are `eligible`.
     {eligible : List ValidatorIndex} (listed : getEligibleValidatorIndices state = .ok eligible)
+    -- The validator `index` is one of them.
     {index first : ValidatorIndex} (eligibleMember : index ∈ eligible)
+    -- The record of `index` is `validator`.
     {validator firstValidator : Validator} (read : getValidator state index = .ok validator)
+    -- The record of `first` is `firstValidator`.
     (firstRead : getValidator state first = .ok firstValidator)
+    -- The validator `first` has the effective balance of `index`.
     (same : firstValidator.effectiveBalance = validator.effectiveBalance)
+    -- The participating validators of the flag include `index`.
     (present : ∀ participating, getUnslashedParticipatingIndices state altair
       flagIndex.val.toUInt64 (getPreviousEpoch state) = .ok participating →
         index ∈ participating)
+    -- The ideal reward of the flag, read at `first`, is `reward`.
     {reward : Gwei} (idealed : idealFlagReward state altair flagIndex first = .ok reward) :
+    -- The ideal reward is the reward minus the penalty of `index` in the deltas of the flag.
     (reward.toNat : Int) =
       (deltas.1.getD index.toNat 0).toNat - ((deltas.2.getD index.toNat 0).toNat : Int) := by
   obtain ⟨rewards, penalties⟩ := deltas
@@ -544,24 +623,32 @@ private theorem idealFlagReward_eq_netDelta {altair : .altair ≤ fork}
   simp only [penalty, UInt64.toNat_zero, Int.natCast_zero, Int.sub_zero]
   rw [idealSum, rewardSum]
 
-/-- From Altair, a validator that set every flag earns the ideal rewards of its effective balance.
-
-It must be eligible, and the participating validators of each flag must include it. -/
-theorem attestationRewards_ideal_of_altair {config : Config} (altair : .altair ≤ fork)
+/-- From Altair, a validator that set all flags earns the ideal rewards of its effective balance. -/
+theorem attestationRewards_ideal_of_altair {config : Config}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
     {ids : List ValidatorId} {entries : List AttestationRewards}
     {ideal : List IdealAttestationRewards} {eligible : List ValidatorIndex}
+    -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
+    -- The ideal rewards are `ideal`.
     (idealed : idealAttestationRewards config state = .ok ideal)
+    -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries)
+    -- The validators eligible for rewards are `eligible`.
     (listed : getEligibleValidatorIndices state = .ok eligible)
+    -- The validator of the entry is one of them.
     (eligibleMember : entry.validatorIndex ∈ eligible)
+    -- The participating validators of each flag include it.
     (full : ∀ (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length) participating,
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
           (getPreviousEpoch state) = .ok participating →
         entry.validatorIndex ∈ participating) :
+    -- Some ideal entry has the effective balance of the validator.
     ∃ rates ∈ ideal, (state.validators.data[entry.validatorIndex.toNat]?.map
         (·.effectiveBalance)) = some rates.effectiveBalance ∧
       rates.head = entry.head ∧ rates.target = entry.target ∧ rates.source = entry.source ∧
+      -- Its inactivity part is that of the entry.
       rates.inactivity = entry.inactivity := by
   have answered' := answered
   simp only [attestationRewards, altair, ↓reduceDIte, bind_ok_iff] at answered'
@@ -608,18 +695,22 @@ theorem attestationRewards_ideal_of_altair {config : Config} (altair : .altair �
   · rw [netDelta_value inactive]
     simp [noPenalty, noReward]
 
-/-- Before Altair, the attester part of the inclusion rewards of each validator.
-
-An unslashed signer's part is its base reward less the proposer share.
-
-That difference is divided by the delay of its earliest inclusion, rounding down. -/
-private theorem attesterInclusionRewards_getD (before : fork < .altair) {parts : Array Gwei}
+/-- Before Altair, the attester part of the inclusion rewards of each validator. -/
+private theorem attesterInclusionRewards_getD
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    {parts : Array Gwei}
+    -- The attester parts of the inclusion rewards are `parts`.
     (own : attesterInclusionRewards config state before = .ok parts) :
+    -- The attestations, their signers, the unslashed signers and the total balance exist.
     ∃ attestations signers attesters total,
       -- The matching source attestations are those of the previous epoch.
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations ∧
+      -- The signers of each of them are listed in `signers`.
       attestations.toList.mapM (getPendingAttestingIndices config state) = .ok signers ∧
+      -- The unslashed signers are `attesters`.
       unslashedAmong state signers = .ok attesters ∧
+      -- The total active balance is `total`.
       getTotalActiveBalance state = .ok total ∧
       -- A validator that is not an unslashed signer has no part.
       ∀ index : ValidatorIndex, (index ∉ attesters → parts.getD index.toNat 0 = 0) ∧
@@ -627,7 +718,11 @@ private theorem attesterInclusionRewards_getD (before : fork < .altair) {parts :
         (index ∈ attesters → ∃ earliest base,
           (earliestInclusions state.validators.data.size
             (attestations.zip signers.toArray)).getD index.toNat none = some earliest ∧
-          getBaseReward state total index = .ok base ∧ earliest.inclusionDelay ≠ 0 ∧
+          -- Its base reward is `base`.
+          getBaseReward state total index = .ok base ∧
+          -- The delay of its earliest inclusion is nonzero.
+          earliest.inclusionDelay ≠ 0 ∧
+          -- Its part is the base reward less the proposer share, over that delay, rounded down.
           (parts.getD index.toNat 0).toNat =
             (base.toNat - base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat) /
               earliest.inclusionDelay.toNat) := by
@@ -656,28 +751,37 @@ private theorem attesterInclusionRewards_getD (before : fork < .altair) {parts :
       obtain ⟨nonzero, rfl⟩ := inclusionAttesterReward_ok_iff.mp rewardOk
       have shareLe : (proposerReward preset base).toNat ≤ base.toNat := by
         rw [proposerReward, UInt64.toNat_div]; exact Nat.div_le_self _ _
-      refine ⟨earliest, base, found, baseOk, nonzero, ?_⟩
+      refine ⟨earliest, base, by rw [Array.getD_eq_getD_getElem?, found]; rfl, baseOk, nonzero,
+        ?_⟩
       rw [result, addDelta_getD_self added, start, replicate_getD_zero, UInt64.toNat_zero,
         Nat.zero_add, UInt64.toNat_div,
         UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr shareLe), proposerReward,
         UInt64.toNat_div]
     · cases stepped
 
-/-- Before Altair, an eligible validator whose vote matched earns the ideal reward of its balance.
-
-The ideal reward may be read at any validator of the registry with the same effective balance. -/
+/-- Before Altair, an eligible validator whose vote matched gets the ideal reward of its balance. -/
 private theorem idealComponentReward_eq_netDelta
     {attestations : Array (PendingAttestation preset)} {deltas : Array Gwei × Array Gwei}
+    -- The registry holds at most the number of validators that the preset allows.
     (within : state.RegistryWithinLimit)
+    -- The deltas of the votes that `attestations` match are `deltas`.
     (computed : getAttestationComponentDeltas config state attestations = .ok deltas)
+    -- The validators eligible for rewards are `eligible`.
     {eligible : List ValidatorIndex} (listed : getEligibleValidatorIndices state = .ok eligible)
+    -- The validator `index` is one of them.
     {index first : ValidatorIndex} (eligibleMember : index ∈ eligible)
+    -- The record of `index` is `validator`.
     {validator firstValidator : Validator} (read : getValidator state index = .ok validator)
+    -- The record of `first` is `firstValidator`.
     (firstRead : getValidator state first = .ok firstValidator)
+    -- The validator `first` has the effective balance of `index`.
     (same : firstValidator.effectiveBalance = validator.effectiveBalance)
+    -- The unslashed signers of `attestations` include `index`.
     (present : ∀ attesters, getUnslashedAttestingIndices config state attestations = .ok attesters →
       index ∈ attesters)
+    -- The ideal reward of the vote, read at `first`, is `reward`.
     {reward : Gwei} (idealed : idealComponentReward config state attestations first = .ok reward) :
+    -- The ideal reward is the reward minus the penalty of `index` in the deltas.
     (reward.toNat : Int) =
       (deltas.1.getD index.toNat 0).toNat - ((deltas.2.getD index.toNat 0).toNat : Int) := by
   obtain ⟨rewards, penalties⟩ := deltas
@@ -707,21 +811,31 @@ private theorem idealComponentReward_eq_netDelta
   simp only [penaltyZero, UInt64.toNat_zero, Int.natCast_zero, Int.sub_zero]
   rw [value, rewardSum]
 
-/-- Before Altair, an eligible validator with a timely target pays the ideal inactivity penalty.
-
-The ideal penalty may be read at any validator of the registry with the same effective balance. -/
-private theorem idealInactivityPenalty_eq_netDelta {config : Config} (before : fork < .altair)
+/-- Before Altair, an eligible validator with a timely target pays the ideal inactivity penalty. -/
+private theorem idealInactivityPenalty_eq_netDelta {config : Config}
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The registry holds at most the number of validators that the preset allows.
     (within : state.RegistryWithinLimit) {deltas : Array Gwei × Array Gwei}
+    -- The inactivity deltas are `deltas`.
     (penalized : getInactivityPenaltyDeltas config state = .ok deltas)
+    -- The validators eligible for rewards are `eligible`.
     {eligible : List ValidatorIndex} (listed : getEligibleValidatorIndices state = .ok eligible)
+    -- The validator `index` is one of them.
     {index first : ValidatorIndex} (eligibleMember : index ∈ eligible)
+    -- The record of `index` is `validator`.
     {validator firstValidator : Validator} (read : getValidator state index = .ok validator)
+    -- The record of `first` is `firstValidator`.
     (firstRead : getValidator state first = .ok firstValidator)
+    -- The validator `first` has the effective balance of `index`.
     (same : firstValidator.effectiveBalance = validator.effectiveBalance)
+    -- The unslashed signers of the matching target attestations of the last epoch include `index`.
     (present : ∀ attestations attesters,
       getMatchingTargetAttestations state before (getPreviousEpoch state) = .ok attestations →
       getUnslashedAttestingIndices config state attestations = .ok attesters → index ∈ attesters)
+    -- The ideal inactivity penalty, read at `first`, is `penalty`.
     {penalty : Gwei} (idealed : idealInactivityPenalty state first = .ok penalty) :
+    -- The negated penalty is the reward minus the penalty of `index` in the inactivity deltas.
     -(penalty.toNat : Int) =
       (deltas.1.getD index.toNat 0).toNat - ((deltas.2.getD index.toNat 0).toNat : Int) := by
   obtain ⟨rewards, penalties⟩ := deltas
@@ -762,35 +876,44 @@ private theorem idealInactivityPenalty_eq_netDelta {config : Config} (before : f
     simp only [noReward, UInt64.toNat_zero, Int.natCast_zero, Int.zero_sub, value]
 
 /-- Before Altair, the ideal rewards read at a validator, from its base reward. -/
-theorem idealRewardsOf_parts_of_lt_altair (before : fork < .altair) {balance : Gwei}
-    {index : ValidatorIndex} {rates : IdealAttestationRewards}
+theorem idealRewardsOf_parts_of_lt_altair
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    {balance : Gwei} {index : ValidatorIndex} {rates : IdealAttestationRewards}
+    -- The ideal rewards of the balance, read at the validator `index`, are `rates`.
     (computed : idealRewardsOf config state balance index = .ok rates) :
-    ∃ total base leak, getTotalActiveBalance state = .ok total ∧
-      getBaseReward state total index = .ok base ∧ isInInactivityLeak state = .ok leak ∧
+    -- The total active balance, the base reward and the leak status exist.
+    ∃ total base leak,
+      -- The total active balance is `total`.
+      getTotalActiveBalance state = .ok total ∧
+      -- The base reward of the validator is `base`.
+      getBaseReward state total index = .ok base ∧
+      -- The leak status is `leak`.
+      isInInactivityLeak state = .ok leak ∧
       -- The balance is only copied into the entry.
       rates.effectiveBalance = balance ∧
       -- Each vote earns the reward of a validator whose vote matched.
       (∀ vote ∈ [(getMatchingSourceAttestations state before, rates.source),
           (getMatchingTargetAttestations state before, rates.target),
           (getMatchingHeadAttestations state before, rates.head)],
+        -- The matching attestations of the vote in the previous epoch are `attestations`.
         ∃ attestations matched, vote.1 (getPreviousEpoch state) = .ok attestations ∧
+          -- Their unslashed attesting balance is `matched`.
           getAttestingBalance config state attestations = .ok matched ∧
-          -- In a leak that is the base reward of the validator.
-          --
-          -- Otherwise it is the base reward times the increments of the matched unslashed balance.
-          --
-          -- That product is divided by the active increments, rounding down.
+          -- In a leak the reward of the vote is the base reward of the validator.
           vote.2 = ((if leak then base.toNat else
+            -- Otherwise it is the base reward times the increments of the matched balance.
             base.toNat * (matched.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) /
+              -- That product is divided by the active increments, rounding down.
               (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) : Nat) : Int)) ∧
       -- The inclusion earns the base reward less the proposer share.
       rates.inclusionDelay.map UInt64.toNat =
         some (base.toNat - base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat) ∧
       -- In a leak the validator pays four base rewards less the proposer share.
-      --
-      -- Otherwise it pays nothing.
       rates.inactivity = -((if leak then BASE_REWARDS_PER_EPOCH.toNat * base.toNat -
-        base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat else 0 : Nat) : Int) := by
+        base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat
+        -- Otherwise it pays nothing.
+        else 0 : Nat) : Int) := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   simp only [idealRewardsOf, notAltair, ↓reduceDIte, bind_ok_iff, liftAccessor_ok, pure,
     Except.pure, Except.ok.injEq] at computed
@@ -803,6 +926,7 @@ theorem idealRewardsOf_parts_of_lt_altair (before : fork < .altair) {balance : G
     simp only [getBaseReward, bind_ok_iff] at read
     obtain ⟨validator, read, -⟩ := read
     exact (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp read)).1
+  -- The leak status is `leak`.
   obtain ⟨leak, leakOk⟩ : ∃ leak, isInInactivityLeak state = .ok leak := by
     simp only [idealInactivityPenalty, bind_ok_iff] at penaltyIdeal
     obtain ⟨leak, leakOk, -⟩ := penaltyIdeal
@@ -861,35 +985,40 @@ theorem idealRewardsOf_parts_of_lt_altair (before : fork < .altair) {balance : G
       rw [timely set, replicate_getD_zero, UInt64.toNat_zero, Nat.zero_add]
       simp
 
-/-- Before Altair, a validator that voted right and in time earns the ideal rewards of its balance.
-
-It must be eligible.
-
-The unslashed signers of each of the matching source, target and head attestations include it.
-
-The earliest inclusion of its vote comes one slot after the vote. -/
-theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork < .altair)
+/-- Before Altair, a validator with right and timely votes gets the ideal rewards of its balance. -/
+theorem attestationRewards_ideal_of_lt_altair {config : Config}
+    -- The fork is before Altair.
+    (before : fork < .altair)
     {ids : List ValidatorId} {entries : List AttestationRewards}
     {ideal : List IdealAttestationRewards} {eligible : List ValidatorIndex}
+    -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
+    -- The ideal rewards are `ideal`.
     (idealed : idealAttestationRewards config state = .ok ideal)
+    -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries)
+    -- The validators eligible for rewards are `eligible`.
     (listed : getEligibleValidatorIndices state = .ok eligible)
+    -- The validator of the entry is one of them.
     (eligibleMember : entry.validatorIndex ∈ eligible)
+    -- The unslashed signers of the matching source, target and head attestations include it.
     (matched : ∀ matching ∈ [getMatchingSourceAttestations state before,
         getMatchingTargetAttestations state before, getMatchingHeadAttestations state before],
       ∀ attestations attesters, matching (getPreviousEpoch state) = .ok attestations →
         getUnslashedAttestingIndices config state attestations = .ok attesters →
         entry.validatorIndex ∈ attesters)
+    -- The earliest inclusion of its vote comes one slot after the vote.
     (prompt : ∀ attestations signers earliest,
       getMatchingSourceAttestations state before (getPreviousEpoch state) = .ok attestations →
       attestations.toList.mapM (getPendingAttestingIndices config state) = .ok signers →
       (earliestInclusions state.validators.data.size (attestations.zip signers.toArray)).getD
         entry.validatorIndex.toNat none = some earliest →
       earliest.inclusionDelay = 1) :
+    -- Some ideal entry has the effective balance of the validator.
     ∃ rates ∈ ideal, (state.validators.data[entry.validatorIndex.toNat]?.map
         (·.effectiveBalance)) = some rates.effectiveBalance ∧
       rates.head = entry.head ∧ rates.target = entry.target ∧ rates.source = entry.source ∧
+      -- Its inclusion part is that of the entry.
       rates.inclusionDelay = entry.inclusionDelay ∧ rates.inactivity = entry.inactivity := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   -- Before Gloas the type of the registry keeps it within its limit.
@@ -971,21 +1100,22 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config} (before : fork <
 The parts add up to what the epoch transition applies to the balance, with the proposer shares.
 -/
 
-/-- Before Altair, four parts of a validator and its inclusion deltas add up to its net deltas.
-
-The four parts are those of the head, target, source and inactivity.
-
-The sum is its reward minus its penalty in the deltas that the epoch transition applies.
-
-The inclusion deltas hold its own inclusion part and its proposer shares, as the split shows. -/
-theorem attestationRewards_sum_of_lt_altair {config : Config} (before : fork < .altair)
+/-- Before Altair, four parts of a validator and its inclusion deltas add up to its net deltas. -/
+theorem attestationRewards_sum_of_lt_altair {config : Config}
+    -- The fork is before Altair.
+    (before : fork < .altair)
     {ids : List ValidatorId} {entries : List AttestationRewards}
     {rewards penalties inclusionRewards inclusionPenalties : Array Gwei}
+    -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
+    -- The deltas that the epoch transition applies are `rewards` and `penalties`.
     (deltas : getAttestationDeltas config state before = .ok (rewards, penalties))
+    -- The inclusion deltas are `inclusionRewards` and `inclusionPenalties`.
     (included : getInclusionDelayDeltas config state before = .ok (inclusionRewards,
       inclusionPenalties))
+    -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries) :
+    -- The four parts plus the inclusion reward, proposer shares included, are the net delta.
     entry.head + entry.target + entry.source + entry.inactivity +
         ((inclusionRewards.getD entry.validatorIndex.toNat 0).toNat : Int) =
       (rewards.getD entry.validatorIndex.toNat 0).toNat -
@@ -1009,20 +1139,27 @@ theorem attestationRewards_sum_of_lt_altair {config : Config} (before : fork < .
   simp only [noReward, UInt64.toNat_zero] at rewardSum penaltySum ⊢
   omega
 
-/-- From Altair, the parts of the rewards of a validator add up to its deltas for the epoch.
-
-They are those of each flag, then of inactivity, as the epoch transition applies them in turn. -/
-theorem attestationRewards_sum_of_altair {config : Config} (altair : .altair ≤ fork)
+/-- From Altair, the parts of the rewards of a validator add up to its deltas for the epoch. -/
+theorem attestationRewards_sum_of_altair {config : Config}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
     {ids : List ValidatorId} {entries : List AttestationRewards}
     {flags : List (Array Gwei × Array Gwei)} {inactivity : Array Gwei × Array Gwei}
+    -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
+    -- The deltas of the three flags are `flags`, in the order of the transition.
     (flagged : (List.finRange PARTICIPATION_FLAG_WEIGHTS.length).mapM
       (getFlagIndexDeltas state altair) = .ok flags)
+    -- The inactivity deltas are `inactivity`.
     (penalized : getInactivityPenaltyDeltas config state = .ok inactivity)
+    -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries) :
+    -- The head, target, source and inactivity parts add up to the following.
     entry.head + entry.target + entry.source + entry.inactivity =
+      -- The rewards of each flag, then of inactivity, as the epoch transition applies them in turn.
       (((flags ++ [inactivity]).map fun d => (d.1.getD entry.validatorIndex.toNat 0).toNat).sum :
         Nat) -
+      -- The penalties of the same deltas are taken off.
       (((flags ++ [inactivity]).map fun d => (d.2.getD entry.validatorIndex.toNat 0).toNat).sum :
         Nat) := by
   have length : flags.length = 3 := by
@@ -1044,28 +1181,33 @@ theorem attestationRewards_sum_of_altair {config : Config} (altair : .altair ≤
 When the penalties do not exhaust the balance, the balance moves by exactly the sum of the parts.
 -/
 
-/-- Before Altair, the rewards and penalties step moves a balance by its parts and inclusion deltas.
-
-The inclusion deltas take the place of the inclusion part, since they also hold the proposer shares.
-
-This holds when the step succeeds after the first epoch.
-
-The balance plus the reward must cover the penalty. -/
-theorem attestationRewards_balance_of_lt_altair {config : Config} (before : fork < .altair)
+/-- Before Altair, the rewards step moves a balance by the parts and the inclusion deltas. -/
+theorem attestationRewards_balance_of_lt_altair {config : Config}
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The current epoch is past the first.
     (later : getCurrentEpoch state ≠ GENESIS_EPOCH) {after : BeaconState preset fork}
+    -- The rewards and penalties step succeeds with the state `after`.
     (applied : processRewardsAndPenalties config state = .ok after)
     {ids : List ValidatorId} {entries : List AttestationRewards}
+    -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
     {inclusionRewards inclusionPenalties : Array Gwei}
+    -- The inclusion deltas are `inclusionRewards` and `inclusionPenalties`.
     (included : getInclusionDelayDeltas config state before = .ok (inclusionRewards,
       inclusionPenalties))
+    -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries) {balance : Gwei}
+    -- Its validator holds `balance`.
     (held : state.balances.data[entry.validatorIndex.toNat]? = some balance)
+    -- The balance plus the reward covers the penalty.
     (covered : ∀ rewards penalties,
       getAttestationDeltas config state before = .ok (rewards, penalties) →
         (penalties.getD entry.validatorIndex.toNat 0).toNat ≤
           balance.toNat + (rewards.getD entry.validatorIndex.toNat 0).toNat) :
+    -- After the step the validator holds a balance `raised`.
     ∃ raised, after.balances.data[entry.validatorIndex.toNat]? = some raised ∧
+      -- It moves by the four parts and the inclusion reward, which holds the proposer shares too.
       (raised.toNat : Int) = balance.toNat + entry.head + entry.target + entry.source +
         entry.inactivity + ((inclusionRewards.getD entry.validatorIndex.toNat 0).toNat : Int) := by
   obtain ⟨rewards, penalties, deltas, steps⟩ :=
@@ -1084,25 +1226,31 @@ theorem attestationRewards_balance_of_lt_altair {config : Config} (before : fork
   rw [Uint64.toNat_saturatingSub, added]
   omega
 
-/-- From Altair, the rewards and penalties step moves a balance by the parts of its rewards.
-
-This holds when the step succeeds after the first epoch.
-
-The penalties of the epoch must not exceed the balance, so that no step stops at zero. -/
-theorem attestationRewards_balance_of_altair {config : Config} (altair : .altair ≤ fork)
+/-- From Altair, the rewards and penalties step moves a balance by the parts of its rewards. -/
+theorem attestationRewards_balance_of_altair {config : Config}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The current epoch is past the first.
     (later : getCurrentEpoch state ≠ GENESIS_EPOCH) {after : BeaconState preset fork}
+    -- The rewards and penalties step succeeds with the state `after`.
     (applied : processRewardsAndPenalties config state = .ok after)
     {ids : List ValidatorId} {entries : List AttestationRewards}
+    -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
+    -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries) {balance : Gwei}
+    -- Its validator holds `balance`.
     (held : state.balances.data[entry.validatorIndex.toNat]? = some balance)
+    -- The penalties of the epoch do not exceed the balance, so that no step stops at zero.
     (covered : ∀ flags inactivity,
       (List.finRange PARTICIPATION_FLAG_WEIGHTS.length).mapM
           (getFlagIndexDeltas state altair) = .ok flags →
         getInactivityPenaltyDeltas config state = .ok inactivity →
         ((flags ++ [inactivity]).map fun deltas =>
           (deltas.2.getD entry.validatorIndex.toNat 0).toNat).sum ≤ balance.toNat) :
+    -- After the step the validator holds a balance `raised`.
     ∃ raised, after.balances.data[entry.validatorIndex.toNat]? = some raised ∧
+      -- It moves by the head, target, source and inactivity parts.
       (raised.toNat : Int) = balance.toNat + entry.head + entry.target + entry.source +
         entry.inactivity := by
   obtain ⟨flags, inactivity, flagged, penalized, steps⟩ :=
@@ -1134,13 +1282,21 @@ private theorem lt_size_of_addDelta {deltas result : Array Gwei} {index : Valida
 /-- A fold succeeds from entries below those of a fold that succeeds, when each step does so. -/
 private theorem foldlM_exists_ok_of_le
     {step other : Array Gwei → ValidatorIndex → Except TransitionError (Array Gwei)}
+    -- From entries of the same size and below, `step` succeeds where `other` does, and stays so.
     (stepped : ∀ low high index next, low.size = high.size →
       (∀ j, (low.getD j 0).toNat ≤ (high.getD j 0).toNat) → other high index = .ok next →
       ∃ lower, step low index = .ok lower ∧ lower.size = next.size ∧
         ∀ j, (lower.getD j 0).toNat ≤ (next.getD j 0).toNat) :
-    ∀ (indices : List ValidatorIndex) (low high result : Array Gwei), low.size = high.size →
+    -- The indices, the low and high entries at the start, and the result of `other`.
+    ∀ (indices : List ValidatorIndex) (low high result : Array Gwei),
+      -- The low entries have the size of the high ones.
+      low.size = high.size →
+      -- Each low entry is at most the high entry at its position.
       (∀ j, (low.getD j 0).toNat ≤ (high.getD j 0).toNat) →
-      indices.foldlM other high = .ok result → ∃ lower, indices.foldlM step low = .ok lower
+      -- The fold of `other` from the high entries succeeds.
+      indices.foldlM other high = .ok result →
+      -- Then the fold of `step` from the low entries succeeds too.
+      ∃ lower, indices.foldlM step low = .ok lower
   | [], low, _, _, _, _, _ => ⟨low, rfl⟩
   | index :: rest, low, high, result, sized, below, computed => by
     rw [List.foldlM_cons, bind_ok_iff] at computed
@@ -1282,20 +1438,24 @@ theorem processEpoch_stateBeforeRewards {config : Config} {checks : SignatureChe
     simp only [stateBeforeRewards, altair, ↓reduceDIte, justifiedOk, bind, Except.bind, pure,
       Except.pure]
 
-/-- An answer comes from a state at the last slot of an epoch past the first, for the epoch before.
-
-Its total rewards and its ideal rewards are read from the state that the rewards step reads.
-
-Each of their signed amounts fits 64 bits, as the response types require. -/
+/-- An answer reads a state at the end of an epoch past the first, for the epoch before. -/
 theorem attestationRewardsResponse_ok {config : Config} {epoch : Epoch}
     {ids : List ValidatorId} {envelope : ApiEnvelope}
+    -- The endpoint answers `envelope` for the epoch and the identifiers.
     (answered : attestationRewardsResponse config state epoch ids = .ok envelope) :
+    -- The current epoch is past the first.
     getCurrentEpoch state ≠ GENESIS_EPOCH ∧ getPreviousEpoch state = epoch ∧
+      -- The state is at the last slot of its epoch.
       (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+      -- The state that the rewards step reads is `rewarded`.
       ∃ rewarded ideal entries, stateBeforeRewards config state = .ok rewarded ∧
+        -- The ideal rewards are read from it.
         idealAttestationRewards config rewarded = .ok ideal ∧
+        -- The total rewards are read from it.
         attestationRewards config rewarded ids = .ok entries ∧
+        -- Each signed amount of both fits 64 bits, as the response types require.
         ideal.all (·.fitsInt64) = true ∧ entries.all (·.fitsInt64) = true ∧
+        -- The answer holds the ideal rewards, then the total rewards.
         envelope = { data := .mkObj [("ideal_rewards", .arr (ideal.map (·.toJson)).toArray),
           ("total_rewards", .arr (entries.map (·.toJson)).toArray)] } := by
   unfold attestationRewardsResponse at answered
@@ -1313,19 +1473,22 @@ theorem attestationRewardsResponse_ok {config : Config} {epoch : Epoch}
     exact ⟨unknown.1, unknown.2.1, unknown.2.2, rewarded, ideal, entries, rewardedOk, idealOk,
       entriesOk, fit.1, fit.2, rfl⟩
 
-/-- The answer gets the error of an amount out of range, code 500, exactly when:
-
-- the state is at the last slot of an epoch past the first, for the epoch before,
-- the ideal and the total rewards compute on the state that the rewards step reads,
-- and an amount of one of them does not fit the signed 64-bit range. -/
+/-- The answer gets the error of an amount out of range, code 500, exactly in these cases. -/
 theorem attestationRewardsResponse_eq_rewardOutOfRange_iff {config : Config} {epoch : Epoch}
     {ids : List ValidatorId} :
+    -- The endpoint fails with the error of an amount out of range.
     attestationRewardsResponse config state epoch ids = .error rewardOutOfRange ↔
+      -- The current epoch is past the first.
       getCurrentEpoch state ≠ GENESIS_EPOCH ∧ getPreviousEpoch state = epoch ∧
+        -- The state is at the last slot of its epoch.
         (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+        -- The state that the rewards step reads is `rewarded`.
         ∃ rewarded ideal entries, stateBeforeRewards config state = .ok rewarded ∧
+          -- The ideal rewards compute on it.
           idealAttestationRewards config rewarded = .ok ideal ∧
+          -- The total rewards compute on it.
           attestationRewards config rewarded ids = .ok entries ∧
+          -- An amount of one of them does not fit the signed 64-bit range.
           (ideal.all (·.fitsInt64) = false ∨ entries.all (·.fitsInt64) = false) := by
   unfold attestationRewardsResponse
   by_cases unknown : getCurrentEpoch state = GENESIS_EPOCH ∨ getPreviousEpoch state ≠ epoch ∨
@@ -1509,21 +1672,22 @@ private theorem seatsReward_cons (reward : Gwei) (member index : ValidatorIndex)
   unfold seatsReward
   by_cases same : member = index <;> simp [same]
 
-/-- The sync aggregate steps move one balance by the net rewards of the seats it holds.
-
-The balance must cover the participant reward once per seat that the member holds.
-
-Then no penalty stops at zero.
-
-The proposer share is paid once per signed seat, and only when the proposer is the member. -/
-private theorem foldl_seats_balance (reward : Gwei) (proposerReward : Nat)
+/-- The sync aggregate steps move one balance by the net rewards of the seats it holds. -/
+private theorem foldl_seats_balance
+    -- The participant reward and the proposer share of one signature.
+    (reward : Gwei) (proposerReward : Nat)
+    -- The proposer `chosen`, the validator `index`, the seats and the balance of `index`.
     (chosen index : ValidatorIndex) (seats : List (ValidatorIndex × Bool)) (balance : Nat)
+    -- The balance covers the participant reward once per seat it holds, so no penalty stops at 0.
     (covered : (seats.filter (·.1 == index)).length * reward.toNat ≤ balance) :
+    -- A signed seat pays its member and `chosen`, and an unsigned seat charges its member.
     ((seats.foldl (fun balance member =>
       if member.2 then balance + (if member.1.toNat = index.toNat then reward.toNat else 0) +
         (if chosen.toNat = index.toNat then proposerReward else 0)
       else if member.1.toNat = index.toNat then balance - reward.toNat else balance)
+        -- The run moves the balance by the net rewards of the seats of `index`.
         balance : Nat) : Int) = balance + seatsReward reward seats index +
+      -- The proposer share counts once per signed seat, and only when `index` is the proposer.
       (if chosen = index then (seats.filter (·.2)).length * proposerReward else 0 : Nat) := by
   have chosenIff : chosen.toNat = index.toNat ↔ chosen = index := UInt64.toNat_inj
   induction seats generalizing balance with
@@ -1591,14 +1755,21 @@ theorem syncCommitteeRewards_reward {altair : .altair ≤ fork ∧ fork < .pq}
     obtain ⟨index, _, rfl⟩ := member <;> rfl
 
 /-- A member of the answer has the reward of its seats, at the participant reward of the step. -/
-private theorem entry_reward_eq {altair : .altair ≤ fork ∧ fork < .pq}
+private theorem entry_reward_eq
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
     {ids : List ValidatorId} {entries : List SyncCommitteeReward}
     {seats : List (ValidatorIndex × Bool)} {reward : Gwei}
+    -- The sync committee rewards answer `entries`.
     (answered : syncCommitteeRewards state altair aggregate ids = .ok entries)
+    -- The entry is one of them.
     {entry : SyncCommitteeReward} (member : entry ∈ entries)
+    -- The seats of the committee are `seats`.
     (seated : syncRewardSeats state altair aggregate = .ok seats)
+    -- The participant reward of the step is `reward`.
     (rewarded : syncParticipantReward state = .ok reward) :
+    -- The reward of the entry is the sum of the net rewards of its seats.
     entry.reward = seatsReward reward seats entry.validatorIndex := by
   obtain ⟨seats', reward', seatsOk, rewardOk, entryReward⟩ :=
     syncCommitteeRewards_reward answered member
@@ -1607,22 +1778,28 @@ private theorem entry_reward_eq {altair : .altair ≤ fork ∧ fork < .pq}
   subst seatsOk rewardOk
   exact entryReward
 
-/-- The sync aggregate step moves the balance of a member by its seats and its proposer shares.
-
-The proposer shares count once per signed seat, when the proposer is the member.
-
-The balance must cover the participant reward once per seat that the member holds. -/
+/-- The sync aggregate step moves the balance of a member by its seats and its proposer shares. -/
 private theorem syncAggregate_member_balance {config : Config} {checks : SignatureChecks}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork ∧ fork < .pq} {aggregate : SyncAggregate preset}
     {seats : List (ValidatorIndex × Bool)} {reward balance : Gwei} {index : ValidatorIndex}
+    -- The sync aggregate step succeeds with the state `after`.
     (applied : processSyncAggregate config checks state altair aggregate = .ok after)
+    -- The seats of the committee are `seats`.
     (seated : syncRewardSeats state altair aggregate = .ok seats)
+    -- The participant reward of the step is `reward`.
     (rewarded : syncParticipantReward state = .ok reward)
+    -- The validator holds `balance`.
     (found : state.balances.data[index.toNat]? = some balance)
+    -- The balance covers the participant reward once per seat that the validator holds.
     (covered : (seats.filter (·.1 == index)).length * reward.toNat ≤ balance.toNat) :
+    -- After the step the validator holds `final`, and `chosen` stands for the proposer.
     ∃ final chosen, after.balances.data[index.toNat]? = some final ∧
+      -- When some seat signed, `chosen` is the proposer of the slot.
       ((∃ seat ∈ seats, seat.2 = true) → getBeaconProposerIndex state = .ok chosen) ∧
+      -- The balance moves by the net rewards of its seats.
       (final.toNat : Int) = balance.toNat + seatsReward reward seats index +
+        -- The proposer share counts once per signed seat, when the proposer is the validator.
         (if chosen = index then (seats.filter (·.2)).length *
           (reward.toNat * PROPOSER_WEIGHT.toNat /
             (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat)) else 0 : Nat) := by
@@ -1641,28 +1818,33 @@ private theorem syncAggregate_member_balance {config : Config} {checks : Signatu
   rw [finalValue, shareEq]
   exact foldl_seats_balance _ _ chosen index seats _ covered
 
-/-- The sync aggregate step moves the balance of a member by exactly its reward in the answer.
-
-The member must not be the proposer of the slot, which also earns a share for each signature.
-
-Its balance must cover the participant reward once per seat that it holds.
-
-Then no penalty stops at zero. -/
+/-- The sync aggregate step moves the balance of a member by exactly its reward in the answer. -/
 theorem syncCommitteeRewards_balance {config : Config} {checks : SignatureChecks}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset} {ids : List ValidatorId}
     {entries : List SyncCommitteeReward} {seats : List (ValidatorIndex × Bool)}
     {reward balance : Gwei}
+    -- The sync aggregate step succeeds with the state `after`.
     (applied : processSyncAggregate config checks state altair aggregate = .ok after)
+    -- The sync committee rewards answer `entries`.
     (answered : syncCommitteeRewards state altair aggregate ids = .ok entries)
+    -- The entry is one of them.
     {entry : SyncCommitteeReward} (member : entry ∈ entries)
+    -- The member is not the proposer of the slot, which also earns a share for each signature.
     (notProposer : getBeaconProposerIndex state ≠ .ok entry.validatorIndex)
+    -- The seats of the committee are `seats`.
     (seated : syncRewardSeats state altair aggregate = .ok seats)
+    -- The participant reward of the step is `reward`.
     (rewarded : syncParticipantReward state = .ok reward)
+    -- The member holds `balance`.
     (found : state.balances.data[entry.validatorIndex.toNat]? = some balance)
+    -- The balance covers the participant reward once per seat, so no penalty stops at zero.
     (covered : (seats.filter (·.1 == entry.validatorIndex)).length * reward.toNat ≤
       balance.toNat) :
+    -- After the step the member holds `final`.
     ∃ final, after.balances.data[entry.validatorIndex.toNat]? = some final ∧
+      -- It is the balance plus the reward of the entry.
       (final.toNat : Int) = balance.toNat + entry.reward := by
   obtain ⟨final, chosen, finalOk, chosenOk, finalValue⟩ :=
     syncAggregate_member_balance applied seated rewarded found covered
@@ -1679,30 +1861,37 @@ theorem syncCommitteeRewards_balance {config : Config} {checks : SignatureChecks
     simp [differs]
   · simp [none signed]
 
-/-- The proposer of the slot, when it holds seats, moves by its reward and a share per signature.
-
-That share is the participant reward times the proposer weight, over the denominator less it.
-
-It rounds down, and the proposer earns it for every seat that signed, its own or not.
-
-Its balance must cover the participant reward once per seat that it holds. -/
+/-- The proposer of the slot, when it holds seats, moves by its reward and a share per signature. -/
 theorem syncCommitteeRewards_balance_of_proposer {config : Config} {checks : SignatureChecks}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset} {ids : List ValidatorId}
     {entries : List SyncCommitteeReward} {seats : List (ValidatorIndex × Bool)}
     {reward balance : Gwei}
+    -- The sync aggregate step succeeds with the state `after`.
     (applied : processSyncAggregate config checks state altair aggregate = .ok after)
+    -- The sync committee rewards answer `entries`.
     (answered : syncCommitteeRewards state altair aggregate ids = .ok entries)
+    -- The entry is one of them.
     {entry : SyncCommitteeReward} (member : entry ∈ entries)
+    -- The member is the proposer of the slot.
     (proposer : getBeaconProposerIndex state = .ok entry.validatorIndex)
+    -- The seats of the committee are `seats`.
     (seated : syncRewardSeats state altair aggregate = .ok seats)
+    -- The participant reward of the step is `reward`.
     (rewarded : syncParticipantReward state = .ok reward)
+    -- The member holds `balance`.
     (found : state.balances.data[entry.validatorIndex.toNat]? = some balance)
+    -- The balance covers the participant reward once per seat that it holds.
     (covered : (seats.filter (·.1 == entry.validatorIndex)).length * reward.toNat ≤
       balance.toNat) :
+    -- After the step the member holds `final`.
     ∃ final, after.balances.data[entry.validatorIndex.toNat]? = some final ∧
+      -- It is the balance plus the reward, plus a share per signed seat, its own or not.
       (final.toNat : Int) = balance.toNat + entry.reward +
+        -- Each share is the reward times the proposer weight, over the denominator below.
         ((seats.filter (·.2)).length * (reward.toNat * PROPOSER_WEIGHT.toNat /
+          -- The divisor is the weight denominator less the proposer weight, and it rounds down.
           (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat)) : Nat) := by
   obtain ⟨final, chosen, finalOk, chosenOk, finalValue⟩ :=
     syncAggregate_member_balance applied seated rewarded found covered
@@ -1857,10 +2046,14 @@ theorem stateBeforeOperations_ok_iff {config : Config} {checks : SignatureChecks
 theorem processBlock_stateBeforeOperations {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {after : BeaconState preset fork}
+    -- The block applies to the state, which gives `after`.
     (applied : processBlock config checks engine state block = .ok after) :
+    -- The steps before the operations give the state `start` that the block rewards start from.
     ∃ start operated, stateBeforeOperations config checks engine state block = .ok start ∧
+      -- The operations of the block run on `start` and give `operated`.
       processOperations config checks start block.body state.latestBlockHeader.slot =
         .ok operated ∧
+      -- From Altair the sync aggregate step then gives `after`; before, `operated` is `after`.
       (if altair : .altair ≤ fork ∧ fork < .pq then
           processSyncAggregate config checks operated altair (block.body.syncAggregate altair)
         else pure operated) = .ok after := by
@@ -2046,26 +2239,35 @@ private theorem foldlM_attesterSlashingIndexReward_ok_or {indices : List Validat
         rw [(Uint64.addChecked_error_iff.mp added).1]
     · exact more (fun index member => found index (List.mem_cons_of_mem _ member)) earned
 
-/-- The steps of an attester slashing raise the balance of the proposer of the slot by its sum.
-
-The slashing spares the proposer, and its steps read the validators of the state before it.
-
-The mixes must span more than the seed lookahead plus two epochs. -/
+/-- The steps of an attester slashing raise the balance of the proposer of the slot by its sum. -/
 private theorem balance_foldlM_slashIfSlashable {config : Config}
     {origin : BeaconState preset fork} {proposer : ValidatorIndex}
+    -- The mixes span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- For any validators, start state `first`, flag, result `last` and sums, the parts below hold.
     ∀ {indices : List ValidatorIndex} {first : BeaconState preset fork} {flag : Bool}
       {last : BeaconState preset fork × Bool} {earned total balance : Gwei},
+      -- The validators are distinct.
       indices.Nodup →
+      -- The states `first` and `origin` give each listed validator the same record.
       (∀ index ∈ indices, getValidator first index = getValidator origin index) →
+      -- The state `first` is at the slot of `origin`.
       first.slot = origin.slot →
+      -- The proposer of the slot in `first` is `proposer`.
       getBeaconProposerIndex first = .ok proposer →
+      -- No validator of the list is the proposer, so the slashing spares it.
       (∀ index ∈ indices, index.toNat ≠ proposer.toNat) →
+      -- The steps of the slashing, from `first` and the flag, give `last`.
       indices.foldlM (slashIfSlashable config) (first, flag) = .ok last →
+      -- The rewards for the validators, read in `origin` and added to `earned`, sum to `total`.
       indices.foldlM (attesterSlashingIndexReward origin) earned = .ok total →
+      -- The proposer holds `balance` in `first`.
       first.balances.data[proposer.toNat]? = some balance →
+      -- After the steps the proposer holds `paid`.
       ∃ paid, last.1.balances.data[proposer.toNat]? = some paid ∧
+        -- The proposer gains what the rewards add to `earned`.
         paid.toNat + earned.toNat = balance.toNat + total.toNat ∧
+        -- The proposer of the slot is still `proposer`.
         getBeaconProposerIndex last.1 = .ok proposer
   | [], _, _, _, _, _, balance, _, _, _, read, _, slashedOk, summed, held => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at slashedOk summed
@@ -2120,19 +2322,25 @@ private theorem balance_foldlM_slashIfSlashable {config : Config}
         othersRest slashedOk summed held
       exact ⟨final, finalAt, by omega, finalRead⟩
 
-/-- A proposer slashing of another validator raises the balance of the proposer by its sum.
-
-It keeps that proposer, when the mixes span more than the seed lookahead plus two epochs. -/
+/-- A proposer slashing of another validator raises the balance of the proposer by its sum. -/
 private theorem balance_proposerSlashingReward {config : Config} {checks : SignatureChecks}
     {after : BeaconState preset fork} {earned total balance : Gwei}
     {slashing : ProposerSlashing fork} {proposer : ValidatorIndex}
+    -- The mixes span more than the seed lookahead plus two epochs, so the proposer stays.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The slashing gives the state `after`, and raises the sum `earned` to `total`.
     (computed : proposerSlashingReward config checks (state, earned) slashing = .ok (after, total))
+    -- The proposer of the slot is `proposer`.
     (read : getBeaconProposerIndex state = .ok proposer)
+    -- The slashed validator is another one.
     (other : slashing.signedHeader1.message.proposerIndex.toNat ≠ proposer.toNat)
+    -- The proposer holds `balance`.
     (held : state.balances.data[proposer.toNat]? = some balance) :
+    -- After the slashing the proposer holds `paid`.
     ∃ paid, after.balances.data[proposer.toNat]? = some paid ∧
+      -- Its balance rises by what the slashing adds to the sum.
       paid.toNat + earned.toNat = balance.toNat + total.toNat ∧
+      -- The proposer of the slot stays the same.
       getBeaconProposerIndex after = .ok proposer := by
   obtain ⟨validator, processed, found, -, value⟩ := proposerSlashingReward_eq_ok_iff.mp computed
   have slashed := slashValidator_of_processProposerSlashing processed
@@ -2141,19 +2349,25 @@ private theorem balance_proposerSlashingReward {config : Config} {checks : Signa
   refine ⟨paid, paidAt, ?_, (slashValidator_slot_proposer apart slashed).2.trans read⟩
   omega
 
-/-- An attester slashing that spares the proposer of the slot raises its balance by its sum.
-
-It keeps that proposer, when the mixes span more than the seed lookahead plus two epochs. -/
+/-- An attester slashing that spares the proposer of the slot raises its balance by its sum. -/
 private theorem balance_attesterSlashingReward {config : Config} {checks : SignatureChecks}
     {after : BeaconState preset fork} {earned total balance : Gwei}
     {slashing : AttesterSlashing preset fork} {proposer : ValidatorIndex}
+    -- The mixes span more than the seed lookahead plus two epochs, so the proposer stays.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The slashing gives the state `after`, and raises the sum `earned` to `total`.
     (computed : attesterSlashingReward config checks (state, earned) slashing = .ok (after, total))
+    -- The proposer of the slot is `proposer`.
     (read : getBeaconProposerIndex state = .ok proposer)
+    -- No validator in both attestations of the slashing is the proposer.
     (other : ∀ index ∈ slashingIndices slashing, index.toNat ≠ proposer.toNat)
+    -- The proposer holds `balance`.
     (held : state.balances.data[proposer.toNat]? = some balance) :
+    -- After the slashing the proposer holds `paid`.
     ∃ paid, after.balances.data[proposer.toNat]? = some paid ∧
+      -- Its balance rises by what the slashing adds to the sum.
       paid.toNat + earned.toNat = balance.toNat + total.toNat ∧
+      -- The proposer of the slot stays the same.
       getBeaconProposerIndex after = .ok proposer := by
   obtain ⟨processed, summed⟩ := attesterSlashingReward_eq_ok_iff.mp computed
   exact balance_foldlM_slashIfSlashable apart (slashingIndices_nodup slashing) (fun _ _ => rfl) rfl
@@ -2162,16 +2376,25 @@ private theorem balance_attesterSlashingReward {config : Config} {checks : Signa
 /-- The proposer slashings that spare the proposer of the slot raise its balance by their sum. -/
 private theorem balance_foldlM_proposerSlashingReward {config : Config} {checks : SignatureChecks}
     {proposer : ValidatorIndex}
+    -- The mixes span more than the seed lookahead plus two epochs, so the proposer stays.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- The slashings, the states and the sums before and after them, and a balance.
     ∀ {slashings : List (ProposerSlashing fork)} {first last : BeaconState preset fork}
       {earned total balance : Gwei},
+      -- The slashings, in turn, give the state `last` and raise the sum `earned` to `total`.
       slashings.foldlM (proposerSlashingReward config checks) (first, earned) = .ok (last, total) →
+      -- The proposer of the slot is `proposer`.
       getBeaconProposerIndex first = .ok proposer →
+      -- Each slashing slashes another validator.
       (∀ slashing ∈ slashings,
         slashing.signedHeader1.message.proposerIndex.toNat ≠ proposer.toNat) →
+      -- The proposer holds `balance`.
       first.balances.data[proposer.toNat]? = some balance →
+      -- After the slashings the proposer holds `paid`.
       ∃ paid, last.balances.data[proposer.toNat]? = some paid ∧
+        -- Its balance rises by what the slashings add to the sum.
         paid.toNat + earned.toNat = balance.toNat + total.toNat ∧
+        -- The proposer of the slot stays the same.
         getBeaconProposerIndex last = .ok proposer
   | [], _, _, _, _, balance, computed, read, _, held => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
@@ -2189,15 +2412,24 @@ private theorem balance_foldlM_proposerSlashingReward {config : Config} {checks 
 /-- The attester slashings that spare the proposer of the slot raise its balance by their sum. -/
 private theorem balance_foldlM_attesterSlashingReward {config : Config} {checks : SignatureChecks}
     {proposer : ValidatorIndex}
+    -- The mixes span more than the seed lookahead plus two epochs, so the proposer stays.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- The slashings, the states and the sums before and after them, and a balance.
     ∀ {slashings : List (AttesterSlashing preset fork)} {first last : BeaconState preset fork}
       {earned total balance : Gwei},
+      -- The slashings, in turn, give the state `last` and raise the sum `earned` to `total`.
       slashings.foldlM (attesterSlashingReward config checks) (first, earned) = .ok (last, total) →
+      -- The proposer of the slot is `proposer`.
       getBeaconProposerIndex first = .ok proposer →
+      -- No slashing has the proposer in both of its attestations.
       (∀ slashing ∈ slashings, ∀ index ∈ slashingIndices slashing, index.toNat ≠ proposer.toNat) →
+      -- The proposer holds `balance`.
       first.balances.data[proposer.toNat]? = some balance →
+      -- After the slashings the proposer holds `paid`.
       ∃ paid, last.balances.data[proposer.toNat]? = some paid ∧
+        -- Its balance rises by what the slashings add to the sum.
         paid.toNat + earned.toNat = balance.toNat + total.toNat ∧
+        -- The proposer of the slot stays the same.
         getBeaconProposerIndex last = .ok proposer
   | [], _, _, _, _, balance, computed, read, _, held => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at computed
@@ -2218,16 +2450,23 @@ private theorem balance_foldlM_attesterSlashingReward {config : Config} {checks 
 private theorem blockRewards_ok {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {rewards : BlockRewards}
+    -- The block rewards are `rewards`.
     (answered : blockRewards config checks engine state block = .ok rewards) :
+    -- The states between the steps, and the parts that the steps give.
     ∃ start slashed caught attested proposerPart attesterPart sync rise total,
+      -- The steps before the operations give the state `start`.
       stateBeforeOperations config checks engine state block = .ok start ∧
+      -- The proposer slashings give the state `slashed` and their part.
       block.body.proposerSlashings.data.foldlM (proposerSlashingReward config checks) (start, 0) =
         .ok (slashed, proposerPart) ∧
+      -- The attester slashings give the state `caught` and their part.
       block.body.attesterSlashings.data.foldlM (attesterSlashingReward config checks)
         (slashed, 0) = .ok (caught, attesterPart) ∧
+      -- The attestations give the state `attested`.
       block.body.attestations.data.foldlM
         (processAttestation config checks · state.latestBlockHeader.slot ·) caught =
         .ok attested ∧
+      -- From Altair the sync part is the proposer share times the signatures; before, it is 0.
       (if altair : .altair ≤ fork ∧ fork < .pq then do
           let operated ← processOperations config checks start block.body
             state.latestBlockHeader.slot
@@ -2235,11 +2474,14 @@ private theorem blockRewards_ok {config : Config} {checks : SignatureChecks}
           let signed := (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray.countP id
           liftAccessor (liftArith (Uint64.mulChecked share signed.toUInt64))
         else pure (0 : Gwei)) = .ok sync ∧
+      -- The attestation part is the rise of the proposer's balance over the attestations.
       balanceRise block.proposerIndex caught attested = .ok rise ∧
+      -- The total is the sum of the four parts, with no overflow.
       (∃ first second,
         Uint64.addChecked rise sync = .ok first ∧
         Uint64.addChecked first proposerPart = .ok second ∧
         Uint64.addChecked second attesterPart = .ok total) ∧
+      -- The rewards name the proposer of the block, the total and the four parts.
       rewards = ⟨block.proposerIndex, total, rise, sync, proposerPart, attesterPart⟩ := by
   simp only [blockRewards, bind_ok_iff] at answered
   obtain ⟨start, startOk, ⟨slashed, proposerPart⟩, slashedOk, answered⟩ := answered
@@ -2262,33 +2504,37 @@ private theorem blockRewards_ok {config : Config} {checks : SignatureChecks}
     exact ⟨0, rise, total, startOk, slashedOk, caughtOk, attestedOk, rfl, riseOk,
       ⟨first, second, firstOk, secondOk, totalOk⟩, rfl⟩
 
-/-- The slashing parts of the block rewards are the sums that the slashings of the block add.
-
-The proposer slashings start from the state before the operations, and the attester ones follow.
--/
+/-- The slashing parts of the block rewards are the sums that the slashings of the block add. -/
 theorem blockRewards_slashings {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {rewards : BlockRewards}
+    -- The block rewards are `rewards`.
     (answered : blockRewards config checks engine state block = .ok rewards) :
+    -- The steps before the operations give the state `start`.
     ∃ start slashed caught, stateBeforeOperations config checks engine state block = .ok start ∧
+      -- The proposer slashings start from it, and add up to their part.
       block.body.proposerSlashings.data.foldlM (proposerSlashingReward config checks) (start, 0) =
         .ok (slashed, rewards.proposerSlashings) ∧
+      -- The attester slashings follow, and add up to their part.
       block.body.attesterSlashings.data.foldlM (attesterSlashingReward config checks)
         (slashed, 0) = .ok (caught, rewards.attesterSlashings) := by
   obtain ⟨start, slashed, caught, _, _, _, _, _, _, startOk, slashedOk, caughtOk, -, -, -, -,
     rfl⟩ := blockRewards_ok answered
   exact ⟨start, slashed, caught, startOk, slashedOk, caughtOk⟩
 
-/-- The proposer slashings part of a block with one proposer slashing is the reward of it.
-
-That is the whole whistleblower reward of the slashed validator, also when it is the proposer. -/
+/-- The proposer slashings part of a block with one proposer slashing is the reward of it. -/
 theorem blockRewards_proposerSlashings_of_single {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {rewards : BlockRewards} {slashing : ProposerSlashing fork}
+    -- The block holds one proposer slashing.
     (single : block.body.proposerSlashings.data = #[slashing])
+    -- The block rewards are `rewards`.
     (answered : blockRewards config checks engine state block = .ok rewards) :
+    -- The steps before the operations give the state `start`.
     ∃ start validator, stateBeforeOperations config checks engine state block = .ok start ∧
+      -- The slashed validator has the record `validator` there.
       getValidator start slashing.signedHeader1.message.proposerIndex = .ok validator ∧
+      -- The part is its whole whistleblower reward, also when it is the proposer.
       rewards.proposerSlashings = whistleblowerReward preset fork validator := by
   obtain ⟨start, slashed, -, startOk, slashedOk, -⟩ := blockRewards_slashings answered
   rw [single, ← Array.foldlM_toList] at slashedOk
@@ -2314,18 +2560,24 @@ theorem blockRewards_total {config : Config} {checks : SignatureChecks}
   dsimp only
   omega
 
-/-- From Altair to Heze the sync part is the share of the sync aggregate step, once per signature.
-
-The step reads the state after the operations, and computes the share from its reward. -/
+/-- From Altair the sync part is the share of the sync aggregate step, once per signature. -/
 theorem blockRewards_syncAggregate {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
-    {rewards : BlockRewards} (altair : .altair ≤ fork ∧ fork < .pq)
+    {rewards : BlockRewards}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork ∧ fork < .pq)
+    -- The block rewards are `rewards`.
     (answered : blockRewards config checks engine state block = .ok rewards) :
+    -- The states before and after the operations, the participant reward and the share.
     ∃ start operated reward share,
+      -- The steps before the operations give the state `start`.
       stateBeforeOperations config checks engine state block = .ok start ∧
+      -- The operations give the state `operated`, which the sync aggregate step reads.
       processOperations config checks start block.body state.latestBlockHeader.slot =
         .ok operated ∧
+      -- The participant reward is read from that state.
       syncParticipantReward operated = .ok reward ∧ syncProposerReward reward = .ok share ∧
+      -- The sync part is the share times the number of signatures.
       rewards.syncAggregate.toNat = share.toNat *
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray.countP id := by
   obtain ⟨start, _, _, _, _, _, sync, _, _, startOk, -, -, -, syncOk, -, -, rfl⟩ :=
@@ -2429,14 +2681,18 @@ theorem blockRewards_balance {config : Config} {checks : SignatureChecks}
     {rewards : BlockRewards} {after : BeaconState preset fork} {validator : Validator}
     -- The mixes must span more than the seed lookahead plus two epochs, as on mainnet and minimal.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The block processing of `block` on `state` gives the state `after`.
     (applied : processBlock config checks engine state block = .ok after)
+    -- The block rewards endpoint answers `rewards` for the block.
     (answered : blockRewards config checks engine state block = .ok rewards)
+    -- The record of the proposer of the block is `validator`.
     (found : state.validators.data[block.proposerIndex.toNat]? = some validator)
     -- The proposer must have a balance.
     (held : block.proposerIndex.toNat < state.balances.data.size)
-    -- The block must not slash the proposer.
+    -- No proposer slashing of the block slashes the proposer.
     (unslashedByProposers : ∀ slashing ∈ block.body.proposerSlashings.data,
       slashing.signedHeader1.message.proposerIndex ≠ block.proposerIndex)
+    -- No attester slashing of the block names the proposer in both attestations.
     (unslashedByAttesters : ∀ slashing ∈ block.body.attesterSlashings.data,
       block.proposerIndex ∉ slashingIndices slashing)
     -- Before Electra, no deposit of the block may carry its key.
@@ -2450,9 +2706,13 @@ theorem blockRewards_balance {config : Config} {checks : SignatureChecks}
     -- From Altair, its key must hold no seat in the sync committee.
     (unseated : ∀ altair : .altair ≤ fork ∧ fork < .pq,
       validator.pubkey ∉ (state.currentSyncCommittee altair).value.pubkeys.toList) :
+    -- The state that the operations of the block read is `start`.
     ∃ start balance final, stateBeforeOperations config checks engine state block = .ok start ∧
+      -- The proposer holds `balance` in `start`.
       start.balances.data[block.proposerIndex.toNat]? = some balance ∧
+      -- The proposer holds `final` in `after`.
       after.balances.data[block.proposerIndex.toNat]? = some final ∧
+      -- That is `balance` plus the total of the rewards.
       final.toNat = balance.toNat + rewards.total.toNat := by
   obtain ⟨start, operated, startOk, operatedOk, synced⟩ :=
     processBlock_stateBeforeOperations applied
@@ -2594,17 +2854,17 @@ private theorem balanceRise_error {index : ValidatorIndex} {first second : Beaco
       Except.bind, Except.mapError, Except.error.injEq] at failed
     exact failed.symm
 
-/-- Where a block applies, its rewards fail only on overflow or a missing proposer balance.
-
-The block header finds the proposer in the registry, but the balances can be shorter.
-
-The steps that the rewards rerun succeed, as the block ran them. -/
+/-- Where a block applies, its rewards fail only on overflow or a missing proposer balance. -/
 theorem blockRewards_error_of_processBlock {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {after : BeaconState preset fork} {error : TransitionError}
+    -- The block applies, so the steps that the rewards rerun succeed.
     (applied : processBlock config checks engine state block = .ok after)
+    -- The block rewards fail with `error`.
     (failed : blockRewards config checks engine state block = .error error) :
+    -- The error is an overflow.
     error = .accessor (.arith .overflow) ∨
+      -- Or the balances stop before the proposer, whom the block header found in the registry.
       state.balances.data.size ≤ block.proposerIndex.toNat ∧
         error = .accessor (.indexOutOfRange block.proposerIndex) := by
   obtain ⟨start, operated, startOk, operatedOk, synced⟩ :=
@@ -2689,24 +2949,34 @@ theorem blockRewards_error_of_processBlock {config : Config} {checks : Signature
   · rw [proposersError] at failed
     exact .inl ((Except.error.inj failed).symm.trans overflow)
 
-/-- The rewards of an imported block fail only on overflow or a missing proposer balance.
-
-They read the state of the parent, advanced to the slot of the block.
-
-They run with the checks and the engine of the transition that gave the state of the block. -/
+/-- The rewards of an imported block fail only on overflow or a missing proposer balance. -/
 theorem blockRewards_error_of_fromParents {config : Config}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset} {allowed : SignatureChecks → Prop}
+    -- Each block but the anchor has the state that a transition from its parent's state gave.
     (imports : store.BlockStatesFromParents config allowed anchorState anchorBlock) {root : Root}
-    {block : BeaconBlock preset fork}
-    (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :
+    -- The store holds `block` at `root`.
+    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some ⟨fork, block⟩)
+    -- That block is not the anchor block.
+    (imported : block ≠ anchorBlock) :
+    -- The parent state, the advanced state, the block state, the checks, the engine and the block.
     ∃ parentState checks engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
-      allowed checks ∧ signed.message = block ∧ store.blockStates[root]? = some ⟨fork, state⟩ ∧
+      -- The checks are allowed ones.
+      allowed checks ∧
+      -- The signed block carries the block.
+      signed.message = block ∧
+      -- The store holds `state` for the block.
+      store.blockStates[root]? = some ⟨fork, state⟩ ∧
+      -- The store holds `parentState` for its parent.
       store.blockStates[block.parentRoot]? = some ⟨fork, parentState⟩ ∧
+      -- The transition with these checks and this engine gives `state` from `parentState`.
       stateTransition config checks engine parentState signed true = .ok state ∧
+      -- The state of the parent, advanced to the slot of the block, is `advanced`.
       processSlots config checks parentState block.slot = .ok advanced ∧
+      -- Any failure of the block rewards on `advanced` is an overflow.
       ∀ error, blockRewards config checks engine advanced block = .error error →
         error = .accessor (.arith .overflow) ∨
+          -- Or it is a missing index, when the balances stop before the proposer.
           advanced.balances.data.size ≤ block.proposerIndex.toNat ∧
             error = .accessor (.indexOutOfRange block.proposerIndex) := by
   -- The store took the block by a transition from the state of its parent.
@@ -2719,43 +2989,64 @@ theorem blockRewards_error_of_fromParents {config : Config}
     parentFound, transition, run.advancedOk,
     fun _ failed => blockRewards_error_of_processBlock run.block.processedOk failed⟩
 
-/-- The same two possible errors for a block that a reachable store imported.
-
-They run with the checks and the engine of the transition that gave the state of the block. -/
+/-- The same two possible errors for a block that a reachable store imported. -/
 theorem blockRewards_error_of_reachable {config : Config} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset}
+    -- The handlers built the store from the anchor.
     (reachable : Store.ReachableAt config anchorState anchorBlock store) {root : Root}
-    {block : BeaconBlock preset fork}
-    (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :
+    -- The store holds `block` at `root`.
+    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some ⟨fork, block⟩)
+    -- That block is not the anchor block.
+    (imported : block ≠ anchorBlock) :
+    -- The parent state, the advanced state, the block state, the checks, the engine and the block.
     ∃ parentState checks engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
-      signed.message = block ∧ store.blockStates[root]? = some ⟨fork, state⟩ ∧
+      -- The signed block carries the block.
+      signed.message = block ∧
+      -- The store holds `state` for the block.
+      store.blockStates[root]? = some ⟨fork, state⟩ ∧
+      -- The store holds `parentState` for its parent.
       store.blockStates[block.parentRoot]? = some ⟨fork, parentState⟩ ∧
+      -- The transition with these checks and this engine gives `state` from `parentState`.
       stateTransition config checks engine parentState signed true = .ok state ∧
+      -- The state of the parent, advanced to the slot of the block, is `advanced`.
       processSlots config checks parentState block.slot = .ok advanced ∧
+      -- Any failure of the block rewards on `advanced` is an overflow.
       ∀ error, blockRewards config checks engine advanced block = .error error →
         error = .accessor (.arith .overflow) ∨
+          -- Or it is a missing index, when the balances stop before the proposer.
           advanced.balances.data.size ≤ block.proposerIndex.toNat ∧
             error = .accessor (.indexOutOfRange block.proposerIndex) := by
   obtain ⟨parentState, checks, engine, advanced, state, signed, -, rest⟩ :=
     blockRewards_error_of_fromParents reachable.blockStatesFromParents found imported
   exact ⟨parentState, checks, engine, advanced, state, signed, rest⟩
 
-/-- The block rewards of a block that a store built with one setting of the checks imported.
-
-Only overflow or a missing proposer balance can fail under those checks and that engine. -/
+/-- The block rewards of a block that a store built with one setting of the checks imported. -/
 theorem blockRewards_error_of_forwardReachableWith {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset}
+    -- The handlers built the store from the anchor, all with the checks `checks`.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     {root : Root} {block : BeaconBlock preset fork}
-    (found : store.blocks[root]? = some ⟨fork, block⟩) (imported : block ≠ anchorBlock) :
+    -- The store holds `block` at `root`.
+    (found : store.blocks[root]? = some ⟨fork, block⟩)
+    -- That block is not the anchor block.
+    (imported : block ≠ anchorBlock) :
+    -- The parent state, the advanced state, the block state, the engine and the signed block.
     ∃ parentState engine advanced state, ∃ signed : SignedBeaconBlock preset fork,
-      signed.message = block ∧ store.blockStates[root]? = some ⟨fork, state⟩ ∧
+      -- The signed block carries the block.
+      signed.message = block ∧
+      -- The store holds `state` for the block.
+      store.blockStates[root]? = some ⟨fork, state⟩ ∧
+      -- The store holds `parentState` for its parent.
       store.blockStates[block.parentRoot]? = some ⟨fork, parentState⟩ ∧
+      -- The transition with these checks and this engine gives `state` from `parentState`.
       stateTransition config checks engine parentState signed true = .ok state ∧
+      -- The state of the parent, advanced to the slot of the block, is `advanced`.
       processSlots config checks parentState block.slot = .ok advanced ∧
+      -- Any failure of the block rewards on `advanced` is an overflow.
       ∀ error, blockRewards config checks engine advanced block = .error error →
         error = .accessor (.arith .overflow) ∨
+          -- Or it is a missing index, when the balances stop before the proposer.
           advanced.balances.data.size ≤ block.proposerIndex.toNat ∧
             error = .accessor (.indexOutOfRange block.proposerIndex) := by
   obtain ⟨parentState, used, engine, advanced, state, signed, same, rest⟩ :=

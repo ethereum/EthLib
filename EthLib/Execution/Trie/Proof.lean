@@ -49,25 +49,7 @@ inductive ProofError where
   | emptyExtension
   /-- The proof holds `count` nodes that the path does not reach. -/
   | unusedNodes (count : Nat)
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def proofErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Trie.ProofError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each hash in hex. -/
-def ProofError.reprPrec : ProofError → Nat → Std.Format
-  | .missingNode hash, p => proofErrorFormat "missingNode" [namedArg "hash" hash] p
-  | .hashMismatch expected actual, p =>
-    proofErrorFormat "hashMismatch" [namedArg "expected" expected, namedArg "actual" actual] p
-  | .rlp error, p => proofErrorFormat "rlp" [reprArg error] p
-  | .hexPrefix error, p => proofErrorFormat "hexPrefix" [reprArg error] p
-  | .invalidNode, p => proofErrorFormat "invalidNode" [] p
-  | .invalidReference size, p => proofErrorFormat "invalidReference" [namedArg "size" size] p
-  | .emptyExtension, p => proofErrorFormat "emptyExtension" [] p
-  | .unusedNodes count, p => proofErrorFormat "unusedNodes" [namedArg "count" count] p
-
-instance : Repr ProofError := ⟨ProofError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor, for the C exports.
 
@@ -93,11 +75,11 @@ def decodeNode : Item → Except ProofError InternalNode
     match compactToNibbleList compact, second with
     | .error error, _ => .error (.hexPrefix error)
     -- `(HP(x, 1), I_1)`: a leaf, whose value is bytes.
-    | .ok (path, true), .bytes value => .ok (.leaf path value)
-    | .ok (_, true), .list _ => .error .invalidNode
+    | .ok { path, isLeaf := true }, .bytes value => .ok (.leaf path value)
+    | .ok { isLeaf := true, .. }, .list _ => .error .invalidNode
     -- `(HP(x, 0), n(I, j))` with `i ≠ j`: an extension consumes at least one nibble.
-    | .ok ([], false), _ => .error .emptyExtension
-    | .ok (path, false), child => .ok (.extension path child)
+    | .ok { path := [], isLeaf := false }, _ => .error .emptyExtension
+    | .ok { path, isLeaf := false }, child => .ok (.extension path child)
   -- A branch: 16 children, then its value.
   | .list items =>
     -- `(u(0), ..., u(15), v)`: 17 items, with the value `v` as bytes.
@@ -264,10 +246,11 @@ def ProofNode.ofChildren (children : Vector (Option ByteArray × ProofNode) 16) 
 
 /-- The node composition with its proof nodes, with a budget of `fuel` levels of nested calls. -/
 def proofTreeAuxM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) :
-    Nat → List (List Nibble × ByteArray) → Nat →
+    (fuel : Nat) → (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT RlpError m (Option InternalNode × ProofNode)
   -- As in the node composition, a nested call past the budget gives no node.
-  | 0 => composeStepM hash .terminal .extension .ofChildren fun _ _ => pure (none, .terminal)
+  | 0 =>
+    composeStepM hash .terminal .extension .ofChildren fun _obj _level => pure (none, .terminal)
   | fuel + 1 => composeStepM hash .terminal .extension .ofChildren (proofTreeAuxM hash fuel)
 
 /-- A trie ready for the proofs of its keys: its root encoding and its proof nodes. -/
@@ -286,7 +269,7 @@ def prepareProofM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) 
   -- EIP-1186: each proof starts with `RLP(c(I, 0))`, the root node.
   let (rootNode, tree) ← (proofTreeAuxM hash (longestPath obj + 1) obj 0).adapt .rlp
   let encoded ← ((encode (unencoded rootNode)).mapError .rlp : Except TrieError ByteArray)
-  return ⟨trie.secured, tree, encoded⟩
+  return { secured := trie.secured, tree, encodedRoot := encoded }
 
 /-- A trie ready for the proofs of its keys, with a plain hash. -/
 def prepareProof (hash : ByteArray → Hash32) (trie : Trie) : Except TrieError ProofTrie :=

@@ -37,37 +37,43 @@ variable {signing : XmssSigning}
 
 /-! ## The previous epoch along a run -/
 
-/-- From PQ, a state of a run from `x` reads its previous epoch as a state of that epoch did.
-
-The previous epoch is not the current one, and is that of `x` or later.
-
-Each state of such a run up to four epochs on meets the conditions of the continuation.
-
-Then the previous epoch fits the shuffle in 64 bits.
-
-The committees of one of its slots also have values. -/
+/-- From PQ, a state of a run from `x` reads its previous epoch as a state of that epoch did. -/
 private theorem previousEpoch_of_run
+    -- The mixes must span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The run starts at `x`, at PQ or later.
     {x w : ForkedBeaconState preset} (pq : .pq ≤ x.fork)
+    -- The honest validators, their votes on payloads, keys and seeds, and the late and block slots.
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
     {late : Slot → Prop} {proposals : Set Slot}
     {gap : Nat}
+    -- Each state of such a run up to four epochs on meets the conditions of the continuation.
     (continuation : ∀ (u : ForkedBeaconState preset) (run : Run config checks x u),
       run.HonestRecent config honest payloadVote late key vrfSeed signing → run.BlocksAt proposals →
       (getCurrentEpoch u.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4 →
         PqLateContinuationConditions config checks honest payloadVote key vrfSeed signing late
           proposals gap u)
+    -- A run leads from `x` to `w`.
     (run : Run config checks x w)
+    -- Its steps are honest, with votes of the current epoch or of `late` slots.
     (honestRun : run.HonestRecent config honest payloadVote late key vrfSeed signing)
+    -- The run applies blocks only at the slots of the proposals.
     (blocksRun : run.BlocksAt proposals)
+    -- The state `w` is at most four epochs after `x`.
     (high : (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch x.state).toNat + 4)
+    -- The previous epoch of `w` is that of `x` or later.
     (low : (getCurrentEpoch x.state).toNat ≤ (getPreviousEpoch w.state).toNat)
+    -- The previous epoch of `w` is not its current one.
     (started : getPreviousEpoch w.state ≠ getCurrentEpoch w.state) :
+    -- The previous epoch fits the shuffle in 64 bits.
     (getActiveValidatorIndices w.state (getPreviousEpoch w.state)).length *
         ((getCommitteeCountPerSlot config w.state (getPreviousEpoch w.state)).toNat *
           preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 ∧
+      -- One of its slots is the last of the epoch.
       ∃ slot : Slot, computeEpochAtSlot preset slot = getPreviousEpoch w.state ∧
+        (slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+        -- The committees of that slot have values.
         ∃ committees : List (Array ValidatorIndex), (List.range
             (getCommitteeCountPerSlot config w.state (getPreviousEpoch w.state)).toNat).mapM
           (fun position => getBeaconCommittee config w.state slot position.toUInt64) =
@@ -85,6 +91,20 @@ private theorem previousEpoch_of_run
     Nat.le_of_not_lt before
   have above : (getPreviousEpoch w.state).toNat < (getCurrentEpoch n.state).toNat := entered
   have stepNat := step.chainStep.epoch_le_succ
+  -- The step that enters the epoch is a slot step from the last slot of the epoch before.
+  have lastM : (m.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
+    have crossing : getCurrentEpoch m.state < getCurrentEpoch n.state :=
+      UInt64.lt_iff_toNat_lt.mpr (by omega)
+    obtain ⟨ok, -⟩ := step.eq_slot_of_crossing crossing
+    obtain ⟨-, moved⟩ := headerSlot_of_advanceSlotAcross ok
+    have epochM := getCurrentEpoch_toNat m.state
+    have epochN := getCurrentEpoch_toNat n.state
+    rw [moved] at epochN
+    rw [Nat.succ_div] at epochN
+    split at epochN
+    · rename_i divides
+      exact Nat.mod_eq_zero_of_dvd divides
+    · omega
   have later := UInt64.le_iff_toNat_le.mp
     (currentEpoch_le_of_chainSteps ((Run.nil.snoc step).append post).chainSteps)
   have epochM : (getCurrentEpoch w.state).toNat = (getCurrentEpoch m.state).toNat + 1 := by
@@ -103,14 +123,14 @@ private theorem previousEpoch_of_run
   have forkW := fork_eq_of_chainSteps_of_pq steps (forkM ▸ pq)
   obtain ⟨mFork, u⟩ := m
   obtain ⟨wFork, v⟩ := w
-  dsimp only at forkW epochM conditions steps previousNat startedNat ⊢
+  dsimp only at forkW epochM conditions steps previousNat startedNat lastM ⊢
   subst forkW
   obtain ⟨room, -⟩ := previousCommittees_of_chainSteps apart steps epochM conditions.shuffleRoom
     conditions.committeeSizes
   obtain ⟨kept, count, -⟩ := committeesKept_of_chainSteps apart steps epochM
   have previousEq := getPreviousEpoch_eq_of_next epochM
   obtain ⟨committees, committeesOk⟩ := conditions.committees u.slot rfl
-  refine ⟨room, u.slot, previousEq.symm, committees, ?_⟩
+  refine ⟨room, u.slot, previousEq.symm, lastM, committees, ?_⟩
   rw [previousEq, count, ← committeesOk]
   congr 1
   funext position
@@ -303,14 +323,14 @@ private theorem counted_quorumPqLate (valid : config.CommitteeCountsValid preset
   have started : getPreviousEpoch z.state ≠ getCurrentEpoch z.state := fun equal => by
     have := congrArg UInt64.toNat equal
     omega
-  obtain ⟨room, slot, slotEpoch, committees, committeesOk⟩ :=
+  obtain ⟨room, slot, slotEpoch, lastSlot, committees, committeesOk⟩ :=
     previousEpoch_of_run parameters.lookahead pq continuation run honestRun blocksRun high
       (by omega) started
   have altair : .altair ≤ z.fork :=
     Nat.le_trans (by decide) (Nat.le_trans pq (fork_le_of_chainSteps run.chainSteps))
   refine ⟨targetIndices_previous_of_gathered valid altair last started room gathered
     (fun i member => activeZ i member _ (by omega) (getPreviousEpoch_le _)) unslashedZ slotEpoch
-    committeesOk, ?_⟩
+    lastSlot committeesOk, ?_⟩
   -- The a priori drift of the run carries two thirds from `x` to `z`.
   exact quorum_of_stakeMarginWith shared run genesis parameters caps aligned twoSlots true
     (fun flag => absurd flag Bool.noConfusion) (.of_pq_le pq) keys (fun _ => delays)

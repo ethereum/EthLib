@@ -56,6 +56,14 @@ def test_fake_exponential(factor: int, numerator: int, denominator: int, expecte
     assert fake_exponential(factor, numerator, denominator) == expected
 
 
+@pytest.mark.parametrize("factor, numerator", [(1, 0), (1, 5007716), (0, 0)])
+def test_fake_exponential_zero_denominator(factor: int, numerator: int) -> None:
+    # EIP-4844 divides by the denominator, so a denominator of 0 fails.
+    with raises(FeesError, "the denominator is 0") as info:
+        fake_exponential(factor, numerator, 0)
+    assert info.value.code == 0
+
+
 @pytest.mark.parametrize(
     "fork, excess, expected",
     [
@@ -106,7 +114,7 @@ def test_excess_blob_gas_dencun(excess: int, used: int, expected: int) -> None:
     ],
 )
 def test_excess_blob_gas_fusaka(excess: int, used: int, base_fee: int, expected: int) -> None:
-    # Fusaka keeps the schedule of Pectra: target 6, maximum 9.
+    # Fusaka keeps the blob schedule of Pectra: target 6, maximum 9.
     assert calc_excess_blob_gas("fusaka", excess, used, base_fee) == expected
 
 

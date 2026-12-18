@@ -201,15 +201,20 @@ private theorem funding_slot_upgrades {s t : ForkedBeaconState preset}
 
 /-- Bounds for caching, epochs and upgrades give the funding bound of a slot. -/
 theorem funding_slot_of {x y : ForkedBeaconState preset}
+    -- The potential, any measure of a state, and a cap on what one epoch adds to it.
     (potential : ForkedBeaconState preset → Nat) {cap : Nat}
+    -- The caching of the slot keeps the potential.
     (cachedBound : ∀ {cached}, processSlot x.state = .ok cached →
       potential ⟨x.fork, cached⟩ = potential x)
+    -- Moving the slot of a state forward does not raise the potential.
     (incrementBound : ∀ (s : BeaconState preset x.fork) next,
       s.slot.toNat ≤ next.toNat →
       potential ⟨x.fork, { s with slot := next }⟩ ≤ potential ⟨x.fork, s⟩)
+    -- The upgrades due at the slot reached do not raise the potential.
     (upgradeBound : ∀ {advanced},
       processUpgrades config checks ⟨x.fork, advanced⟩ = .ok y →
       potential y ≤ potential ⟨x.fork, advanced⟩)
+    -- At a boundary, the epoch raises the potential plus the carry by at most `cap` and credits.
     (epochBound : ∀ {cached epoched}, processSlot x.state = .ok cached →
       (getCurrentEpoch y.state).toNat = (getCurrentEpoch cached).toNat + 1 →
       processEpoch config checks cached = .ok epoched →
@@ -218,11 +223,19 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
         potential ⟨x.fork, epoched⟩ + fundingCarry ⟨x.fork, epoched⟩ ≤
           potential ⟨x.fork, cached⟩ + fundingCarry ⟨x.fork, cached⟩ +
             cap + (added.map fundingCredit).sum)
+    -- The slot, with the upgrades due at the slot it reaches, takes `x` to `y`.
     (ok : advanceSlotAcross config checks x = .ok y)
+    -- The balance events that the replay of the slot records.
     (events : List (BalanceEvent preset))
+    -- The replay of the slot records those events.
     (replayed : (Step.slot ok).balanceEvents = .ok events) :
-    potential y + fundingCarry y ≤ potential x + fundingCarry x +
+    -- The potential plus the deposit carry at `y`.
+    potential y + fundingCarry y ≤
+      -- The bound is the same sum at `x`.
+      potential x + fundingCarry x +
+      -- It adds `cap` times the number of epochs from `x` to `y`.
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) * cap +
+      -- It also adds the funding credits of the events.
       (events.map fundingCredit).sum := by
   obtain ⟨advanced, advanceOk, upgrades⟩ := bind_ok_iff.mp ok
   obtain ⟨crossings, crossingOk, _⟩ := upgradeBalanceReplay_bounded upgrades
@@ -264,9 +277,9 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
       simp only [getCurrentEpoch_toNat, cachedSlot]
       exact epochs
     have bound := epochBound run.cachedOk epochNext epochOk middle added replay
-    simp only [Step.balanceEvents, run.cachedOk,
-      nextOk, last, ↓reduceIte, replay, advanceOk, crossingOk, bind, Except.bind, pure,
-      Except.pure, Except.ok.injEq] at replayed
+    simp only [Step.balanceEvents, run.cachedOk, nextOk, last, ↓reduceIte,
+      replay, advanceOk, crossingOk, bind, Except.bind, pure, Except.pure,
+      Except.ok.injEq] at replayed
     subst events
     have epochDiff : (getCurrentEpoch y.state).toNat -
         (getCurrentEpoch x.state).toNat = 1 := by
@@ -281,24 +294,35 @@ theorem funding_slot_of {x y : ForkedBeaconState preset}
   · rw [same, cachedFund, cachedCarry]
     omega
 
-/-- One slot conserves funding up to epoch churn and recorded source credits.
-
-The churn is at most the deposit cap, whose flag must be set from Gloas on.
-
-The slot does not cross into PQ. -/
+/-- One slot conserves funding up to epoch churn and recorded source credits. -/
 theorem funding_slot {x y : ForkedBeaconState preset}
-    (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
+    -- The flag that picks the deposit cap.
+    (gloas : Bool)
+    -- The flag must be set when `y` is at Gloas or later.
+    (flag : gloas = false → y.fork < .glamsterdam)
     (within : PqUncrossed x.fork y.fork)
+    -- Each position of the registry fits a 64-bit validator index.
     (indexable : x.state.RegistryIndexable)
+    -- The withdrawability delay is at least 2 epochs.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (matched : BalancesMatch x.state) (ordered : ExitsOrdered x.state)
+    -- The state `x` has one balance for each validator.
+    (matched : BalancesMatch x.state)
+    -- Each validator may withdraw no earlier than it exits.
+    (ordered : ExitsOrdered x.state)
+    -- From Electra, pending sources are distinct, activated, with a set exit and withdrawal delay.
     (pending : PendingConsolidationInvariant config x.state)
+    -- The slot, with the upgrades due at the slot it reaches, takes `x` to `y`.
     (ok : advanceSlotAcross config checks x = .ok y)
+    -- The balance events that the replay of the slot records.
     (events : List (BalanceEvent preset))
+    -- The replay of the slot records those events.
     (replayed : (Step.slot ok).balanceEvents = .ok events) :
+    -- The funded stake plus the deposit carry at `y`.
     fundedStake y + fundingCarry y ≤ fundedStake x + fundingCarry x +
+      -- It adds the deposit cap, which bounds the churn, once for each epoch from `x` to `y`.
       ((getCurrentEpoch y.state).toNat - (getCurrentEpoch x.state).toNat) *
         Apriori.depositCapFor config gloas +
+      -- It also adds the funding credits of the events.
       (events.map fundingCredit).sum := by
   apply funding_slot_of fundedStake
     (fun cachedOk => by obtain ⟨_, eq⟩ := processSlot_ok cachedOk; rw [eq]; rfl)

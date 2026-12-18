@@ -55,13 +55,19 @@ theorem merkleizeBoundedUnchecked_eq (chunks : Array Bytes) (limit : Option Nat)
       rfl
 
 /-- With any hasher in the identity monad, the bounded root checks the capacity first. -/
-theorem merkleizeBoundedUncheckedM_id_eq (hasher : Hasher Id) (chunks : Array Bytes)
+theorem merkleizeBoundedUncheckedM_id_eq
+    -- Fix the hasher in the identity monad, the chunks and the optional capacity.
+    (hasher : Hasher Id) (chunks : Array Bytes)
     (limit : Option Nat) :
+    -- The bounded root with that hasher is the computation below.
     (merkleizeBoundedUncheckedM hasher chunks limit).run = (do
       match limit with
+      -- With a capacity, more chunks than the capacity are refused.
       | some capacity =>
         if capacity < chunks.size then throw (.merkleizeLimit chunks.size capacity)
+        -- Otherwise the root is that of the smallest perfect tree that holds the capacity.
         return (subtreeAtM hasher chunks (depthFor capacity) 0).run
+      -- With no capacity, the root is that of the smallest perfect tree that holds the chunks.
       | none => return (subtreeAtM hasher chunks (depthFor chunks.size) 0).run
         : Except Err Bytes) := by
   unfold merkleizeBoundedUncheckedM
@@ -74,17 +80,23 @@ theorem merkleizeBoundedUncheckedM_id_eq (hasher : Hasher Id) (chunks : Array By
     · simp only [over, ↓reduceIte]
       rfl
 
-/-- The progressive root, in any lawful monad, closes an empty suffix with a zero node.
-
-Otherwise it roots one level, then the rest, then hashes the two. -/
-theorem merkleizeProgressiveUncheckedM_unfold {m : Type → Type} [Monad m] [LawfulMonad m]
+/-- The progressive root, in any lawful monad, unfolds by one level of the spine. -/
+theorem merkleizeProgressiveUncheckedM_unfold
+    -- `m` is a lawful monad.
+    {m : Type → Type} [Monad m] [LawfulMonad m]
+    -- The hasher runs in that monad, and `level` is the level of the first subtree of `chunks`.
     (hasher : Hasher m) (chunks : List Bytes) (level : Nat) :
+    -- The progressive root of `chunks` from `level` is the computation below.
     merkleizeProgressiveUncheckedM hasher chunks level =
+      -- An empty suffix gives the zero chunk.
       if chunks.isEmpty then pure zeroChunk
       else
+        -- Otherwise at most `4 ^ level` chunks from the front are rooted in a perfect tree first.
         subtreeAtM hasher (chunks.take (4 ^ level)).toArray (depthFor (4 ^ level)) 0
           >>= fun here =>
+            -- Then the rest is rooted from the next level.
             merkleizeProgressiveUncheckedM hasher (chunks.drop (4 ^ level)) (level + 1)
+              -- Last, the two roots are hashed, the first one on the left.
               >>= fun rest => combineM hasher.hash here rest := by
   unfold merkleizeProgressiveUncheckedM
   rw [progressiveWindows]

@@ -83,7 +83,11 @@ def peerAction : InclusionError → PeerAction
   -- A type that no fork defines: the peer should be disconnected.
   --
   -- A type that a later fork defines keeps the peer, as any other invalid transaction does.
-  | .transaction (.unsupportedType type) => if typeFork type = none then .disconnect else .discard
+  | .transaction (.unsupportedType type) =>
+    match TxType.ofByte? type with
+    -- A legacy transaction has no type byte, so no fork defines the type 0.
+    | some .legacy | none => .disconnect
+    | some _ => .discard
   -- Any other invalid transaction: the node keeps the peer.
   | _ => .discard
 

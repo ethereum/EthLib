@@ -140,8 +140,8 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
   rw [processCreateMessage_unfold] at h
   obtain ⟨prepared, hp, h⟩ := bind_ok_iff.mp h
   obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-  have hparent : evm.state.parent = state.parent :=
-    (parent_processMessage hrun).trans (parent_prepareCreation hp)
+  have hblockState : evm.state.blockState = state.blockState :=
+    (blockState_processMessage hrun).trans (blockState_prepareCreation hp)
   dsimp only at h
   split at h
   · cases h
@@ -153,7 +153,7 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
   -- Each way the deposit fails rolls back to the snapshot, code included.
   --
   -- The one way that writes the code ends with no error.
-  have restored := State.TransactionState.readsAs_restoreTxState hparent
+  have restored := State.TransactionState.readsAs_restoreTxState hblockState
   split at hdeposit
   · cases hdeposit
     exact restored
@@ -319,19 +319,17 @@ theorem runTransaction_sameOutside_of_error {Meter : Type} [GasMeter Meter]
     (State.TransactionState.sameOutside_destroyTouchedEmptyAccounts fork settled [])).mono
     (by simp)
 
-/-- A transaction whose message fails changes only its sender, its beneficiary and its authorities.
-
-The authorities are the addresses that the signatures of its authorizations name.
-
-The state after it reads as the state before it at every other address. -/
+/-- A transaction whose message fails changes only its sender, beneficiary and authorities. -/
 theorem processTransaction_sameOutside_of_error {env : BlockEnvironment fork}
+    -- The block state, the included transaction and its output.
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
-    -- The theorem holds at every fork up to Glamsterdam.
-    --
-    -- The message may fail in its first frame or before that frame starts.
-    (h : processTransaction env block included tx = .ok out) (failed : out.error.isSome) :
+    -- The transaction is processed with output `out`, so the fork is Glamsterdam or earlier.
+    (h : processTransaction env block included tx = .ok out)
+    -- Its message fails, in its first frame or before that frame starts.
+    (failed : out.error.isSome) :
     -- Each other address keeps its account and every word of its storage and transient storage.
     State.TransactionState.SameOutside
+      -- The authorities are the addresses that the signatures of its authorizations name.
       (included.sender :: env.coinbase :: tx.authorizations.filterMap recoverAuthority)
       (State.TransactionState.ofBlock block) out.state := by
   rw [processTransaction_unfold] at h
@@ -375,21 +373,25 @@ theorem buyGas_keeps {env : BlockEnvironment fork} {state state' : State.Transac
       getStorage_modifyState hnonce, ite_eq_right_iff.mpr (fun h => absurd h.2 hbumped)]
   · rw [getCode_modifyState hfee, getCode_modifyState hnonce]
 
-/-- A credit adds the amount to one balance.
-
-It changes no nonce, no code hash and no code.
-
-From Paris, a credit of 0 to an empty account deletes it, and with it its storage.
-
-Every other word of storage stays. -/
+/-- A credit adds the amount to one balance. -/
 private theorem creditEther_values {state state' : State.TransactionState} {target : Address}
-    {amount : Nat} (h : creditEther fork state target amount = .ok state') (address : Address) :
+    -- The amount credited.
+    {amount : Nat}
+    -- The credit of `amount` to `target` succeeds with `state'`.
+    (h : creditEther fork state target amount = .ok state')
+    -- The address read.
+    (address : Address) :
+    -- No nonce changes.
     (state'.getAccount address).nonce = (state.getAccount address).nonce ∧
+      -- No code hash changes.
       (state'.getAccount address).codeHash = (state.getAccount address).codeHash ∧
+      -- The balance of the target grows by the amount, and every other balance stays.
       (state'.getAccount address).balance.toNat =
         (state.getAccount address).balance.toNat + (if target = address then amount else 0) ∧
+      -- From Paris, a credit of 0 deletes an empty target with its storage; other storage stays.
       (∀ key, address ≠ target ∨ state'.getAccountOptional target ≠ none →
         state'.getStorage address key = state.getStorage address key) ∧
+      -- No code changes.
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) := by
   obtain ⟨-, hbal⟩ := creditEther_balance h address
   replace h := (creditEther_eq_ok h).2
@@ -403,22 +405,21 @@ private theorem creditEther_values {state state' : State.TransactionState} {targ
     · exact absurd rfl hne
     · exact absurd hnone hlive
 
-/-- Paying the beneficiary adds the priority fee to its balance.
-
-No other balance changes.
-
-From Spurious Dragon, a fee of 0 paid to an empty beneficiary deletes it.
-
-Its balance then stays 0. -/
+/-- Paying the beneficiary adds the priority fee to its balance. -/
 private theorem payBeneficiary_values {state state' : State.TransactionState}
-    {coinbase : Address} {fee : Nat} (h : payBeneficiary fork state coinbase fee = .ok state')
+    -- The beneficiary and the fee.
+    {coinbase : Address} {fee : Nat}
+    -- Paying `fee` to the beneficiary `coinbase` succeeds with `state'`.
+    (h : payBeneficiary fork state coinbase fee = .ok state')
+    -- The address read.
     (address : Address) :
     -- No nonce or code hash changes.
     (state'.getAccount address).nonce = (state.getAccount address).nonce ∧
       (state'.getAccount address).codeHash = (state.getAccount address).codeHash ∧
+      -- The fee adds to the beneficiary's balance, which stays 0 if deleted; no other one changes.
       (state'.getAccount address).balance.toNat =
         (state.getAccount address).balance.toNat + (if coinbase = address then fee else 0) ∧
-      -- Storage changes only at a deleted beneficiary.
+      -- Storage stays except at a beneficiary that a fee of 0 deletes, from Spurious Dragon.
       (∀ key, address ≠ coinbase ∨ state'.getAccountOptional coinbase ≠ none →
         state'.getStorage address key = state.getStorage address key) ∧
       -- No code changes.
@@ -452,25 +453,31 @@ private theorem payBeneficiary_values {state state' : State.TransactionState}
   · obtain ⟨hnonce, hcode, hbal, hstorage, hget⟩ := creditEther_values h address
     exact ⟨hnonce, hcode, hbal, hstorage, hget⟩
 
-/-- The settlement reports the gas used, refunds the sender and pays the beneficiary.
-
-No nonce, no code hash and no code changes.
-
-Storage stays at the sender when its nonce is not 0, and at the beneficiary unless it is deleted.
--/
+/-- The settlement reports the gas used, refunds the sender and pays the beneficiary. -/
 theorem settleGas_accounts {env : BlockEnvironment fork} {state state' : State.TransactionState}
+    -- The sender, the gas left, the refund counter and the gas used.
     {sender : Address} {gasLeft refund used : Nat}
-    (h : settleGas env state sender tx gasLeft refund = .ok (state', used)) (address : Address) :
+    -- The settlement of gas succeeds with `state'` and the gas used `used`.
+    (h : settleGas env state sender tx gasLeft refund = .ok (state', used))
+    -- The address read.
+    (address : Address) :
+    -- The payments `s` of the settlement.
     let s := settlement fork (baseFeeOf env) sender tx gasLeft refund
+    -- The settlement reports the gas used.
     used = s.gasUsed ∧
+      -- No nonce changes.
       (state'.getAccount address).nonce = (state.getAccount address).nonce ∧
+      -- No code hash changes.
       (state'.getAccount address).codeHash = (state.getAccount address).codeHash ∧
+      -- The sender gets its refund and the beneficiary the priority fee; other balances stay.
       (state'.getAccount address).balance.toNat = (state.getAccount address).balance.toNat +
         (if sender = address then s.senderRefund else 0) +
         (if env.coinbase = address then s.priorityFee else 0) ∧
+      -- Storage stays at the sender if its nonce is not 0, and at the beneficiary unless deleted.
       (∀ key, (address ≠ sender ∨ (state.getAccount sender).nonce ≠ 0) →
         (address ≠ env.coinbase ∨ state'.getAccountOptional env.coinbase ≠ none) →
         state'.getStorage address key = state.getStorage address key) ∧
+      -- No code changes.
       (∀ codeHash, state'.getCode codeHash = state.getCode codeHash) := by
   obtain ⟨refunded, hrefund, hpay, rfl⟩ := settleGas_eq_ok_iff.mp h
   rw [paidBaseFee_empty] at hrefund hpay
@@ -501,22 +508,31 @@ section Meter
 
 variable {Meter : Type} [GasMeter Meter]
 
-/-- A failed message either halts before its first frame or rolls back to the state of that frame.
-
-On a halt, every account, storage word, transient word and code reads as before the message.
-
-On a failed frame, every one of them reads as at the start of the first frame. -/
+/-- A failed message halts before its first frame or rolls back to the state of that frame. -/
 theorem processMessageCall_reads_of_error [LawfulGasMeter Meter] {chainId : Nat}
+    -- The message, its state, its substate, the authorizations, the paid writes and the output.
     {message : Message fork} {state : State.TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    -- The message call succeeds with `output`.
     (hout : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output)
+    -- The output carries an error.
     (herr : output.error.isSome = true) :
-    output.logs = #[] ∧ output.accountsToDelete = ∅ ∧ output.touchedAccounts = ∅ ∧
+    -- The output has no log.
+    output.logs = #[] ∧
+      -- It has no account to delete.
+      output.accountsToDelete = ∅ ∧
+      -- It has no touched account.
+      output.touchedAccounts = ∅ ∧
+      -- On a halt before the first frame, the state reads as before, with the reads it made.
       ((∃ e read, prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
           .error (e, read) ∧ output.state = state.withReadsOf read) ∨
+        -- On a failed frame, the preparation of the first frame succeeds with `first`.
         ∃ first, prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
-          .ok first ∧ SameOutside [] first.state output.state ∧
+          .ok first ∧
+          -- Every account, word and transient word reads as at the start of the first frame.
+          SameOutside [] first.state output.state ∧
+          -- Every code reads as at the start of the first frame.
           ∀ codeHash, output.state.getCode codeHash = first.state.getCode codeHash) := by
   rw [processMessageCall_unfold] at hout
   split at hout
@@ -538,21 +554,29 @@ theorem processMessageCall_reads_of_error [LawfulGasMeter Meter] {chainId : Nat}
       rw [ofFrame_of_error herr]
       exact ⟨rfl, rfl, rfl, .inr ⟨first, hfirst, processMessage_reads_of_error hrun herr⟩⟩
 
-/-- The first frame of a creation reads as the state before it, at every address and code hash.
-
-The first frame of a call reads as the state that its authorizations leave. -/
+/-- The first frame of a message reads as the state before it, or as its authorizations leave it. -/
 theorem prepareFirstFrame_reads {chainId : Nat} {message : Message fork}
+    -- The state, the substate, the authorizations, the paid writes and the first frame.
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
+    -- The result depends on whether the message creates a contract or calls an address.
     match message.target with
+    -- For a creation, every address reads as in the state before the frame.
     | none => SameOutside [] state first.state ∧
+        -- Every code reads as before too.
         ∀ codeHash, first.state.getCode codeHash = state.getCode codeHash
+    -- For a call, the authorizations succeed with a result `done`.
     | some _ => ∃ done : Delegations Meter,
         applyAuthorizations fork chainId state substate.accessedAddresses
         (GasMeter.start message.gas message.reservoir) paid auths = .ok done ∧
-        first.refund = done.refund ∧ SameOutside [] done.state first.state ∧
+        -- The frame takes the refund of the authorizations.
+        first.refund = done.refund ∧
+        -- Every address reads as the authorizations leave it.
+        SameOutside [] done.state first.state ∧
+        -- Every code reads as the authorizations leave it.
         ∀ codeHash, first.state.getCode codeHash = done.state.getCode codeHash := by
   cases htarget : message.target with
   | none =>
@@ -844,32 +868,41 @@ private theorem buyGas_authority {state bought : State.TransactionState} {sender
   · rw [(sameOutside_buyGas hbought).getAccount_eq (by simpa using hs)]
     simp [hs]
 
-/-- In a failed run, the settlement changes no nonce or code hash of an authority.
-
-It changes the balance only of the sender and the beneficiary. -/
+/-- In a failed run, the settlement changes no nonce or code hash of an authority. -/
 private theorem failedRun_settled {authority : Address} {gasLeft refund : Nat}
+    -- The state before the settlement.
     {base : State.TransactionState}
+    -- The settlement leaves the accounts of `out` from `base`.
     (hsettled : SettledAccounts tx env included out base gasLeft refund) :
+    -- The nonce of the authority stays.
     (out.state.getAccount authority).nonce = (base.getAccount authority).nonce ∧
+      -- Its code hash stays.
       (out.state.getAccount authority).codeHash = (base.getAccount authority).codeHash ∧
+      -- Unless the authority is the sender or the beneficiary, its balance stays.
       (authority ≠ included.sender → authority ≠ env.coinbase →
         (out.state.getAccount authority).balance.toNat =
           (base.getAccount authority).balance.toNat) := by
   obtain ⟨hnonce, hhash, hbal, -⟩ := hsettled authority
   exact ⟨hnonce, hhash, fun hs hc => by simp [hbal, Ne.symm hs, Ne.symm hc]⟩
 
-/-- A failed run whose first frame halts leaves every authority as the gas purchase left it.
-
-That holds for its nonce, its code hash, and its balance unless it is the sender or the beneficiary.
--/
+/-- A failed run whose first frame halts leaves every authority as the gas purchase left it. -/
 private theorem failedRun_authority_of_halts {Meter : Type} [GasMeter Meter]
+    -- The block state before the transaction.
     [LawfulGasMeter Meter] {block : State.BlockState}
+    -- The run of the transaction fails and leaves `out`.
     (hrun : FailedRun Meter tx env block included out)
-    (hhalt : FirstFrameHalts Meter tx env block included) (authority : Address) :
+    -- The preparation of its first frame halts.
+    (hhalt : FirstFrameHalts Meter tx env block included)
+    -- The authority read.
+    (authority : Address) :
+    -- The state `pre` before the transaction.
     let pre := State.TransactionState.ofBlock block
+    -- The nonce of the authority grows by one if it is the sender, and stays otherwise.
     (out.state.getAccount authority).nonce =
         (pre.getAccount authority).nonce + (if authority = included.sender then 1 else 0) ∧
+      -- Its code hash stays.
       (out.state.getAccount authority).codeHash = (pre.getAccount authority).codeHash ∧
+      -- Unless the authority is the sender or the beneficiary, its balance stays.
       (authority ≠ included.sender → authority ≠ env.coinbase →
         (out.state.getAccount authority).balance.toNat =
           (pre.getAccount authority).balance.toNat) := by
@@ -895,23 +928,33 @@ private theorem failedRun_authority_of_halts {Meter : Type} [GasMeter Meter]
   refine ⟨by rw [hnonce, hbase, hb_nonce], by rw [hhash, hbase, hb_hash], fun hs hc => ?_⟩
   rw [hbal hs hc, hbase, hb_bal hs]
 
-/-- A failed run whose first frame starts, or that runs up to BPO5, keeps the authorizations.
-
-The authority must have code that is empty or a delegation indicator. -/
+/-- A failed run whose first frame starts, or that runs before Glamsterdam, keeps authorizations. -/
 private theorem failedRun_authority_of_starts {Meter : Type} [GasMeter Meter]
+    -- The block state before the transaction.
     [LawfulGasMeter Meter] {block : State.BlockState}
+    -- The run of the transaction fails and leaves `out`.
     (hrun : FailedRun Meter tx env block included out)
+    -- The fork is before Glamsterdam, or the preparation of the first frame does not halt.
     (hstarts : fork < .glamsterdam ∨ ¬FirstFrameHalts Meter tx env block included)
+    -- The authority and its code before the transaction.
     {authority : Address} {code : ByteArray}
+    -- The code of the authority before the transaction is `code`.
     (hcode : (State.TransactionState.ofBlock block).getCode
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash = .ok code)
+    -- That code is empty or a delegation indicator.
     (hdelegable : (code.size = 0 || isValidDelegation code) = true) :
+    -- The state `pre` before the transaction.
     let pre := State.TransactionState.ofBlock block
+    -- The nonce `start` of the authority after the gas purchase.
     let start := (pre.getAccount authority).nonce + if authority = included.sender then 1 else 0
+    -- The authorizations that the authority accepts from that nonce.
     let accepted := acceptedBy env.chainId.toNat authority start tx.authorizations
+    -- The nonce grows by one for each accepted authorization.
     (out.state.getAccount authority).nonce = start + accepted.length ∧
+      -- The code hash is that of the last accepted one's code, or stays if none is accepted.
       (out.state.getAccount authority).codeHash =
         delegatedCodeHash accepted (pre.getAccount authority).codeHash ∧
+      -- Unless the authority is the sender or the beneficiary, its balance stays.
       (authority ≠ included.sender → authority ≠ env.coinbase →
         (out.state.getAccount authority).balance.toNat =
           (pre.getAccount authority).balance.toNat) := by
@@ -959,28 +1002,36 @@ private theorem failedRun_authority_of_starts {Meter : Type} [GasMeter Meter]
       simp only [hb_nonce, hb_hash, accepted, start, pre]
     · rw [hbal hs hc, hbase, hb_bal hs]
 
-/-- A failed run keeps the account and storage of an authority with real code.
-
-Real code is neither empty nor a delegation indicator, so the authority refuses every authorization.
-
-No authorization may set a code whose hash is the code hash of the authority, an assumption.
-
-Storage stays unless the payment to the beneficiary deletes it. -/
+/-- A failed run keeps the account and storage of an authority with real code. -/
 private theorem failedRun_authority_keeps {Meter : Type} [GasMeter Meter]
+    -- The block state before the transaction.
     [LawfulGasMeter Meter] {block : State.BlockState}
-    (hrun : FailedRun Meter tx env block included out) {authority : Address} {code : ByteArray}
+    -- The run of the transaction fails and leaves `out`.
+    (hrun : FailedRun Meter tx env block included out)
+    -- The authority and its code before the transaction.
+    {authority : Address} {code : ByteArray}
+    -- The code of the authority before the transaction is `code`.
     (hcode : (State.TransactionState.ofBlock block).getCode
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash = .ok code)
-    (hsize : code.size ≠ 0) (hindicator : isValidDelegation code = false)
+    -- That code is not empty.
+    (hsize : code.size ≠ 0)
+    -- It is not a delegation indicator either, so the authority refuses every authorization.
+    (hindicator : isValidDelegation code = false)
+    -- By assumption, no authorization sets a code whose hash is the code hash of the authority.
     (hhash : ∀ auth ∈ tx.authorizations, Cryptography.Hash.Keccak.keccak256 (delegationCode auth) ≠
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash) :
+    -- The state `pre` before the transaction.
     let pre := State.TransactionState.ofBlock block
+    -- The nonce of the authority grows by one if it is the sender, and stays otherwise.
     (out.state.getAccount authority).nonce =
         (pre.getAccount authority).nonce + (if authority = included.sender then 1 else 0) ∧
+      -- Its code hash stays.
       (out.state.getAccount authority).codeHash = (pre.getAccount authority).codeHash ∧
+      -- Unless the authority is the sender or the beneficiary, its balance stays.
       (authority ≠ included.sender → authority ≠ env.coinbase →
         (out.state.getAccount authority).balance.toNat =
           (pre.getAccount authority).balance.toNat) ∧
+      -- Its storage stays unless the payment to the beneficiary deletes it.
       (∀ key, (authority ≠ env.coinbase ∨ out.state.getAccountOptional env.coinbase ≠ none) →
         out.state.getStorage authority key = pre.getStorage authority key) := by
   intro pre
@@ -1011,37 +1062,32 @@ private theorem failedRun_authority_keeps {Meter : Type} [GasMeter Meter]
     fun hs hc => by rw [hbal hs hc, hkeep.1, hb_bal hs], fun key hcoinbase => ?_⟩
   rw [hstore key hcoinbase, hkeep.2 key, hb_store key]
 
-/-- A transaction whose message fails leaves each authority what it accepts.
-
-So a failed call keeps its authorizations, as [EIP-7702][e7702] asks.
+/-- Before Hegotá, a failed message leaves each authority what it accepts, by [EIP-7702][e7702].
 
 [e7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 theorem processTransaction_authority_of_error {block : State.BlockState}
-    (h : processTransaction env block included tx = .ok out) (failed : out.error.isSome = true)
-    -- From Glamsterdam, the first frame of the call must start.
-    --
-    -- Up to BPO5, a call halts before its first frame starts only when a code is missing.
-    --
-    -- That error aborts the whole run, so up to BPO5 no condition on the first frame is needed.
+    -- The transaction is processed with output `out`.
+    (h : processTransaction env block included tx = .ok out)
+    -- Its message fails.
+    (failed : out.error.isSome = true)
+    -- From Glamsterdam, the first frame of the call starts.
     (hstarts : .glamsterdam ≤ fork → ¬FirstFrameHalts StateGasMeter tx env block included)
+    -- The authority and its code before the transaction.
     {authority : Address} {code : ByteArray}
-    -- The code of the authority before the transaction is empty or a delegation indicator.
+    -- The code of the authority before the transaction is `code`.
     (hcode : (State.TransactionState.ofBlock block).getCode
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash = .ok code)
+    -- That code is empty or a delegation indicator.
     (hdelegable : (code.size = 0 || isValidDelegation code) = true) :
+    -- The state `pre` before the transaction.
     let pre := State.TransactionState.ofBlock block
-    -- Its nonce starts at its nonce before the transaction.
-    --
-    -- When the authority is the sender, who buys the gas, its nonce starts one higher.
+    -- Its nonce starts at its nonce before, or one higher for the sender, who buys the gas.
     let start := (pre.getAccount authority).nonce + if authority = included.sender then 1 else 0
+    -- The authorizations that the authority accepts from that nonce.
     let accepted := acceptedBy env.chainId.toNat authority start tx.authorizations
     -- From Pectra, each authorization that the authority accepts adds one to its nonce.
     (out.state.getAccount authority).nonce = start + accepted.length ∧
-      -- Its code hash is that of the code that the last accepted authorization sets.
-      --
-      -- That code is a delegation indicator, or no code.
-      --
-      -- The code hash stays when the authority accepts no authorization.
+      -- The code hash is that of the last accepted one's code, or stays if none is accepted.
       (out.state.getAccount authority).codeHash =
         delegatedCodeHash accepted (pre.getAccount authority).codeHash ∧
       -- Its balance stays unless it is the sender or the beneficiary.
@@ -1049,24 +1095,27 @@ theorem processTransaction_authority_of_error {block : State.BlockState}
         (out.state.getAccount authority).balance.toNat =
           (pre.getAccount authority).balance.toNat) := by
   rcases processTransaction_values_of_error h failed with ⟨hlt, hrun⟩ | ⟨hglam, hrun⟩
+  -- Before Glamsterdam, a call halts before its first frame only on a missing code, which aborts.
   · exact failedRun_authority_of_starts hrun (.inl hlt) hcode hdelegable
   · exact failedRun_authority_of_starts hrun (.inr (hstarts hglam)) hcode hdelegable
 
-/-- From Glamsterdam, a transaction whose first frame halts undoes every authorization.
-
-That is what [EIP-8037][e8037] asks of a failure before the top frame.
-
-That holds whatever the code of the authority.
+/-- From Glamsterdam, a first frame that halts undoes every authorization, by [EIP-8037][e8037].
 
 [e8037]: https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-halts-and-reverts -/
 theorem processTransaction_authority_of_firstFrameHalts {block : State.BlockState}
-    (h : processTransaction env block included tx = .ok out) (failed : out.error.isSome = true)
+    -- The transaction is processed with output `out`.
+    (h : processTransaction env block included tx = .ok out)
+    -- Its message fails.
+    (failed : out.error.isSome = true)
+    -- The fork is Glamsterdam or later.
     (hglam : .glamsterdam ≤ fork)
-    (hhalt : FirstFrameHalts StateGasMeter tx env block included) (authority : Address) :
+    -- The preparation of the first frame halts, a failure before the top frame.
+    (hhalt : FirstFrameHalts StateGasMeter tx env block included)
+    -- The authority read, whatever its code.
+    (authority : Address) :
+    -- The state `pre` before the transaction.
     let pre := State.TransactionState.ofBlock block
-    -- Each authority keeps its nonce from before the transaction.
-    --
-    -- The sender has one more nonce, from the gas purchase.
+    -- Each authority keeps its nonce, and the sender has one more from the gas purchase.
     (out.state.getAccount authority).nonce =
         (pre.getAccount authority).nonce + (if authority = included.sender then 1 else 0) ∧
       -- Each authority keeps its code hash.
@@ -1079,24 +1128,25 @@ theorem processTransaction_authority_of_firstFrameHalts {block : State.BlockStat
   · exact absurd hglam (Nat.not_le_of_lt hlt)
   · exact failedRun_authority_of_halts hrun hhalt authority
 
-/-- A transaction whose message fails keeps an authority with real code.
-
-Real code is neither empty nor a delegation indicator.
-
-So the authority refuses every authorization. -/
+/-- Before Hegotá, a transaction whose message fails keeps an authority with real code. -/
 theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
-    (h : processTransaction env block included tx = .ok out) (failed : out.error.isSome = true)
+    -- The transaction is processed with output `out`.
+    (h : processTransaction env block included tx = .ok out)
+    -- Its message fails.
+    (failed : out.error.isSome = true)
+    -- The authority and its code before the transaction.
     {authority : Address} {code : ByteArray}
+    -- The code of the authority before the transaction is `code`.
     (hcode : (State.TransactionState.ofBlock block).getCode
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash = .ok code)
-    (hsize : code.size ≠ 0) (hindicator : isValidDelegation code = false)
-    -- No authorization may set a code whose hash is the code hash of the authority.
-    --
-    -- That is an assumption.
-    --
-    -- When each code sits under its own hash, only a collision of Keccak-256 breaks it.
+    -- That code is not empty.
+    (hsize : code.size ≠ 0)
+    -- It is not a delegation indicator either, so the authority refuses every authorization.
+    (hindicator : isValidDelegation code = false)
+    -- By assumption, no authorization sets a code whose hash is the code hash of the authority.
     (hhash : ∀ auth ∈ tx.authorizations, Cryptography.Hash.Keccak.keccak256 (delegationCode auth) ≠
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash) :
+    -- The state `pre` before the transaction.
     let pre := State.TransactionState.ofBlock block
     -- The authority keeps its nonce, plus one for the sender.
     (out.state.getAccount authority).nonce =
@@ -1110,6 +1160,7 @@ theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
       -- Its storage stays unless the payment to the beneficiary deletes it.
       (∀ key, (authority ≠ env.coinbase ∨ out.state.getAccountOptional env.coinbase ≠ none) →
         out.state.getStorage authority key = pre.getStorage authority key) := by
+  -- When each code sits under its own hash, only a collision of Keccak-256 breaks the assumption.
   rcases processTransaction_values_of_error h failed with ⟨-, hrun⟩ | ⟨-, hrun⟩
   · exact failedRun_authority_keeps hrun hcode hsize hindicator hhash
   · exact failedRun_authority_keeps hrun hcode hsize hindicator hhash
@@ -1117,29 +1168,34 @@ theorem processTransaction_authority_keeps_of_error {block : State.BlockState}
 /-- A failed run keeps the storage of an authority whose code is empty or a delegation indicator.
 -/
 private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
+    -- The block state before the transaction.
     [LawfulGasMeter Meter] {block : State.BlockState}
-    (hrun : FailedRun Meter tx env block included out) {authority : Address} {code : ByteArray}
+    -- The run of the transaction fails and leaves `out`.
+    (hrun : FailedRun Meter tx env block included out)
+    -- The authority and its code before the transaction.
+    {authority : Address} {code : ByteArray}
+    -- The code of the authority before the transaction is `code`.
     (hcode : (State.TransactionState.ofBlock block).getCode
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash = .ok code)
+    -- That code is empty or a delegation indicator.
     (hdelegable : (code.size = 0 || isValidDelegation code) = true)
-    -- From Paris, the first authorization that the authority accepts can delete it.
-    --
-    -- It does so when it leaves the account empty.
+    -- The fork is before Paris, or the first accepted authorization does not empty the account.
     (hkeep : fork < .paris ∨
-      -- The deletion needs an authority other than the sender.
-      --
-      -- It also needs a nonce of 0 and a balance of 0 before the transaction.
+      -- The deletion needs an authority other than the sender, with a nonce of 0 before.
       ((State.TransactionState.ofBlock block).getAccount authority).nonce +
         (if authority = included.sender then 1 else 0) ≠ 0 ∨
+      -- It also needs a balance of 0 before the transaction.
       ((State.TransactionState.ofBlock block).getAccount authority).balance ≠ 0 ∨
       -- It also needs a code set with the empty code hash.
       ∀ first ∈ (acceptedBy env.chainId.toNat authority
           (((State.TransactionState.ofBlock block).getAccount authority).nonce +
             (if authority = included.sender then 1 else 0)) tx.authorizations).head?,
         Cryptography.Hash.Keccak.keccak256 (delegationCode first) ≠ State.EMPTY_CODE_HASH)
+    -- A key of the storage of the authority.
     (key : Bytes32)
     -- Storage stays unless the payment to the beneficiary deletes it.
     (hcoinbase : authority ≠ env.coinbase ∨ out.state.getAccountOptional env.coinbase ≠ none) :
+    -- The word at that key reads as before the transaction.
     out.state.getStorage authority key =
       (State.TransactionState.ofBlock block).getStorage authority key := by
   obtain ⟨target, bought, message, output, base, gasLeft, refund, -, hbought, -, -,
@@ -1163,46 +1219,42 @@ private theorem failedRun_authority_storage {Meter : Type} [GasMeter Meter]
       · exact .inr (.inr (.inr (by rw [hb_nonce]; exact hf)))
   rw [hstore key hcoinbase, hkept, (buyGas_keeps hbought).2.1 authority key]
 
-/-- A transaction whose message fails keeps the storage of a delegable authority.
-
-An authorization to the zero address sets the empty code, by [EIP-7702][e7702].
+/-- Before Hegotá, a failed message keeps the storage of a delegable authority ([EIP-7702][e7702]).
 
 [e7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 theorem processTransaction_authority_storage_of_error {block : State.BlockState}
-    (h : processTransaction env block included tx = .ok out) (failed : out.error.isSome = true)
+    -- The transaction is processed with output `out`.
+    (h : processTransaction env block included tx = .ok out)
+    -- Its message fails.
+    (failed : out.error.isSome = true)
+    -- The authority and its code before the transaction.
     {authority : Address} {code : ByteArray}
-    -- Its code before the transaction is empty or a delegation indicator.
+    -- The code of the authority before the transaction is `code`.
     (hcode : (State.TransactionState.ofBlock block).getCode
       ((State.TransactionState.ofBlock block).getAccount authority).codeHash = .ok code)
+    -- That code is empty or a delegation indicator.
     (hdelegable : (code.size = 0 || isValidDelegation code) = true)
-    -- From Paris, a write that leaves an account empty deletes it, with its storage.
+    -- The fork is before Paris, or the first accepted authorization does not empty the account.
     (hkeep : fork < .paris ∨
-      -- So the first authorization the authority accepts deletes its storage if it leaves it empty.
-      --
-      -- The deletion needs an authority other than the sender.
-      --
-      -- It also needs a nonce of 0 and a balance of 0 before the transaction.
+      -- The deletion needs an authority other than the sender, with a nonce of 0 before.
       ((State.TransactionState.ofBlock block).getAccount authority).nonce +
         (if authority = included.sender then 1 else 0) ≠ 0 ∨
+      -- It also needs a balance of 0 before the transaction.
       ((State.TransactionState.ofBlock block).getAccount authority).balance ≠ 0 ∨
-      -- It also needs a code set with the empty code hash.
-      --
-      -- An authorization to another address sets a delegation indicator.
-      --
-      -- Its hash differs unless Keccak-256 collides.
-      --
-      -- That is not proved here, so the hypothesis names the hash.
-      --
-      -- The nonce then grows, so no later authorization deletes the account.
+      -- It also needs the empty code, which an authorization to the zero address sets.
       ∀ first ∈ (acceptedBy env.chainId.toNat authority
           (((State.TransactionState.ofBlock block).getAccount authority).nonce +
             (if authority = included.sender then 1 else 0)) tx.authorizations).head?,
+        -- Another target's indicator has another hash unless Keccak-256 collides, unproved here.
         Cryptography.Hash.Keccak.keccak256 (delegationCode first) ≠ State.EMPTY_CODE_HASH)
+    -- A key of the storage of the authority.
     (key : Bytes32)
     -- The storage also stays unless the payment to the beneficiary deletes it.
     (hcoinbase : authority ≠ env.coinbase ∨ out.state.getAccountOptional env.coinbase ≠ none) :
+    -- The word at that key reads as before the transaction.
     out.state.getStorage authority key =
       (State.TransactionState.ofBlock block).getStorage authority key := by
+  -- After the first accepted authorization the nonce grows, so no later one deletes the account.
   rcases processTransaction_values_of_error h failed with ⟨-, hrun⟩ | ⟨-, hrun⟩
   · exact failedRun_authority_storage hrun hcode hdelegable hkeep key hcoinbase
   · exact failedRun_authority_storage hrun hcode hdelegable hkeep key hcoinbase
@@ -1211,53 +1263,59 @@ end Values
 
 /-! ## The block -/
 
-/-- The block after a transaction reads as the state that the transaction leaves.
-
-That holds for each account, each word of storage and each code.
-
-The transient storage of the next transaction is empty. -/
-theorem block_of_output (out : TransactionOutput) (address : Address) (key : Bytes32)
-    (codeHash : Hash32) :
+/-- The block after a transaction reads as the state that the transaction leaves. -/
+theorem block_of_output
+    -- Fix the output, the address, the key and the code hash that is read.
+    (out : TransactionOutput) (address : Address) (key : Bytes32) (codeHash : Hash32) :
+    -- The next transaction starts with the account that the transaction leaves.
     (State.TransactionState.ofBlock out.block).getAccountOptional address =
       out.state.getAccountOptional address ∧
+    -- It starts with each word of storage that the transaction leaves.
     (State.TransactionState.ofBlock out.block).getStorage address key =
       out.state.getStorage address key ∧
+    -- It starts with each code that the transaction leaves.
     (State.TransactionState.ofBlock out.block).getCode codeHash = out.state.getCode codeHash ∧
+    -- Its transient storage is empty.
     (State.TransactionState.ofBlock out.block).getTransientStorage address key = 0 ∧
+    -- The block with its changes applied holds the account that the transaction leaves.
     out.block.applyChanges.getAccountOptional address = out.state.getAccountOptional address ∧
+    -- It holds each word of storage that the transaction leaves.
     out.block.applyChanges.getStorage address key = out.state.getStorage address key ∧
+    -- It holds each code that the transaction leaves.
     out.block.applyChanges.getCode codeHash = out.state.getCode codeHash := by
-  have hparent : State.TransactionState.ofBlock out.block = out.state.incorporateTxIntoBlock := rfl
+  have hblockState : State.TransactionState.ofBlock out.block = out.state.incorporateTxIntoBlock :=
+    rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hparent, getAccountOptional_incorporateTxIntoBlock]
-  · rw [hparent, getStorage_incorporateTxIntoBlock]
-  · rw [hparent, getCode_incorporateTxIntoBlock]
-  · rw [hparent, getTransientStorage_incorporateTxIntoBlock]
-  · rw [State.BlockState.getAccountOptional_applyChanges, hparent,
+  · rw [hblockState, getAccountOptional_incorporateTxIntoBlock]
+  · rw [hblockState, getStorage_incorporateTxIntoBlock]
+  · rw [hblockState, getCode_incorporateTxIntoBlock]
+  · rw [hblockState, getTransientStorage_incorporateTxIntoBlock]
+  · rw [State.BlockState.getAccountOptional_applyChanges, hblockState,
       getAccountOptional_incorporateTxIntoBlock]
-  · rw [State.BlockState.getStorage_applyChanges, hparent, getStorage_incorporateTxIntoBlock]
-  · rw [State.BlockState.getCode_applyChanges, hparent, getCode_incorporateTxIntoBlock]
+  · rw [State.BlockState.getStorage_applyChanges, hblockState, getStorage_incorporateTxIntoBlock]
+  · rw [State.BlockState.getCode_applyChanges, hblockState, getCode_incorporateTxIntoBlock]
 
-/-- A transaction whose message fails changes the block only at a few addresses.
-
-The block after it reads as the block before it at every other address. -/
+/-- A transaction whose message fails changes the block only at a few addresses. -/
 theorem processTransaction_block_sameOutside_of_error {env : BlockEnvironment fork}
+    -- The block state, the included transaction and its output.
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
-    (h : processTransaction env block included tx = .ok out) (failed : out.error.isSome = true) :
-    -- Each other address keeps its account and every word of its storage and transient storage.
+    -- The transaction is processed with output `out`.
+    (h : processTransaction env block included tx = .ok out)
+    -- Its message fails.
+    (failed : out.error.isSome = true) :
+    -- In the block, each other address keeps its account, storage and transient storage.
     State.TransactionState.SameOutside
-      -- The few addresses are its sender, its beneficiary and its authorities.
-      --
-      -- The authorities are the addresses that the signatures of its authorizations name.
+      -- The few addresses are the sender, the beneficiary and the authorities that signatures name.
       (included.sender :: env.coinbase :: tx.authorizations.filterMap recoverAuthority)
       (State.TransactionState.ofBlock block) (State.TransactionState.ofBlock out.block) := by
   intro address hnot
   obtain ⟨haccount, hstorage, -⟩ := processTransaction_sameOutside_of_error h failed address hnot
-  have hparent : State.TransactionState.ofBlock out.block = out.state.incorporateTxIntoBlock := rfl
+  have hblockState : State.TransactionState.ofBlock out.block = out.state.incorporateTxIntoBlock :=
+    rfl
   refine ⟨?_, fun key => ?_, fun key => ?_⟩
-  · rw [hparent, getAccountOptional_incorporateTxIntoBlock, haccount]
-  · rw [hparent, getStorage_incorporateTxIntoBlock, hstorage key]
-  · rw [hparent, getTransientStorage_incorporateTxIntoBlock]
+  · rw [hblockState, getAccountOptional_incorporateTxIntoBlock, haccount]
+  · rw [hblockState, getStorage_incorporateTxIntoBlock, hstorage key]
+  · rw [hblockState, getTransientStorage_incorporateTxIntoBlock]
     rfl
 
 end EthLib.Execution.Transactions

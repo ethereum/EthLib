@@ -75,7 +75,7 @@ def extract (shape : Desc) (first second : Value) : OracleComp HashOracle Outcom
     let _ ← rehash firstTree
     let _ ← rehash secondTree
   | _, _ => pure ()
-  return ⟨first, second, firstRoot, secondRoot⟩
+  return { first, second, firstRoot, secondRoot }
 
 /-- The experiment: the adversary picks two values of the type, then the extraction runs. -/
 def experiment (shape : Desc) (adversary : OracleComp (unifSpec + HashOracle) (Value × Value)) :
@@ -414,14 +414,18 @@ private theorem length_of_ok_mem_support_mapM {β γ : Type}
         subst out
         simp [length_of_ok_mem_support_mapM g entries roots restMember]
 
-/-- The positions of a layout make at most the counts of their types in oracle calls.
-
-It assumes that the type of each nested value has a count. -/
-private theorem mapM_slots_queryBound (budget : Nat)
+/-- The positions of a layout make at most the counts of their types in oracle calls. -/
+private theorem mapM_slots_queryBound
+    -- `budget` is the budget of nesting for the rooting.
+    (budget : Nat)
+    -- At this budget, the root of a value makes at most the count of its type in oracle calls.
     (ih : ∀ (shape : Desc) (value : Value) (calls : Nat), shape.hashBound = some calls →
       IsQueryBoundP (hashTreeRootAtM oracleHasher budget shape value).run (fun _ => True) calls) :
+    -- Take any positions of a layout, each empty or holding a value with its type.
     ∀ (slots : List (Option (Desc × Value))),
+      -- The type of each value held in a position has a count.
       (∀ child inner, some (child, inner) ∈ slots → child.hashBound.isSome) →
+      -- Rooting the positions, with a zero chunk for an empty one, calls at most the sum of counts.
       IsQueryBoundP (slots.mapM fun slot => match slot with
           | none => pure zeroChunk
           | some (shape, value) => hashTreeRootAtM oracleHasher budget shape value).run
@@ -445,19 +449,22 @@ private theorem mapM_slots_queryBound (budget : Nat)
       isQueryBoundP_exceptT_bind rest fun _ _ => isQueryBoundP_pure _ _ 0).mono
       (by simp [Nat.add_comm])
 
-/-- The leaves of a layout make at most the counts of their nested types in oracle calls.
-
-A layout that succeeds gives one node per leaf.
-
-It assumes that the type of each nested value has a count. -/
-private theorem layoutChunksAtM_queryBound (budget : Nat)
+/-- The leaves of a layout make at most the counts of their nested types in oracle calls. -/
+private theorem layoutChunksAtM_queryBound
+    -- `budget` is the budget of nesting for the rooting.
+    (budget : Nat)
+    -- At this budget, the root of a value makes at most the count of its type in oracle calls.
     (ih : ∀ (shape : Desc) (value : Value) (calls : Nat), shape.hashBound = some calls →
       IsQueryBoundP (hashTreeRootAtM oracleHasher budget shape value).run (fun _ => True) calls)
+    -- `layout` is any layout.
     (layout : MerkleLayout)
+    -- If the leaves are nested values, the type of each value held in a position has a count.
     (each : ∀ slots, layout.leaves = .nested slots →
       ∀ child inner, some (child, inner) ∈ slots → child.hashBound.isSome) :
+    -- The chunks of the leaves take at most the counts of the nested values in oracle calls.
     IsQueryBoundP (layoutChunksAtM oracleHasher budget layout).run (fun _ => True)
         layout.leaves.nestedCalls ∧
+      -- Chunks that the computation can succeed with hold one node per leaf.
       ∀ chunks, Except.ok chunks ∈ support (layoutChunksAtM oracleHasher budget layout).run →
         chunks.size = layout.leaves.count := by
   obtain ⟨leaves, limit, mixin⟩ := layout
@@ -645,9 +652,15 @@ theorem collision_or_eq_of_queryHash {cache : HashOracle.QueryCache}
 The roots are computed with that table, and the rehash of each computation is dropped. -/
 theorem evalWithAnswerFn_extract (f : QueryImpl HashOracle Id) (shape : Desc)
     (first second : Value) :
+    -- The extraction run against the table `f` gives this outcome.
     evalWithAnswerFn f (extract shape first second) =
-      ⟨first, second, (hashTreeRootM (Hasher.ofHash (m := Id) (tableHash f)) shape first).run,
-        (hashTreeRootM (Hasher.ofHash (m := Id) (tableHash f)) shape second).run⟩ := by
+      -- It reports both values.
+      { first
+        second
+        -- It reports the root of each value, computed with the table.
+        firstRoot := (hashTreeRootM (Hasher.ofHash (m := Id) (tableHash f)) shape first).run
+        secondRoot :=
+          (hashTreeRootM (Hasher.ofHash (m := Id) (tableHash f)) shape second).run } := by
   simp only [extract, evalWithAnswerFn_bind, evalWithAnswerFn_hashTreeRootM]
   split <;> simp only [evalWithAnswerFn_bind, evalWithAnswerFn_pure]
 
@@ -717,26 +730,20 @@ theorem collision_of_extract {cache : HashOracle.QueryCache} {shape : Desc} {fir
     obtain ⟨tree₂, htree₂, -⟩ := valueTree_of_hashTreeRootM (tableHash f) shape second root hroot₂
     exact (hnot tree₁ tree₂ htree₁ htree₂).elim
 
-/-- Two different values of one type with one root, at probability at most `Q^2 / N`.
-
-`N` is the number of digests.
-
-`Q` bounds the oracle calls of the whole experiment, repeats included.
-
-The oracle cache starts empty, and the adversary's private sampling is not counted. -/
-theorem prEvent_wins_le [SampleableType Hash32] (shape : Desc)
-    (adversary : OracleComp (unifSpec + HashOracle) (Value × Value)) {Q : Nat}
-    -- The extraction alone hashes every node of the padded tree of each value.
-    --
-    -- So for a list type, `Q` grows with the capacity of the type.
-    --
-    -- It does not grow with the length of the values.
+/-- Two different values of one type with one root, at probability at most `Q^2 / N`. -/
+theorem prEvent_wins_le [SampleableType Hash32]
+    -- Fix a type, an adversary that picks two values, and a bound `Q`.
+    (shape : Desc) (adversary : OracleComp (unifSpec + HashOracle) (Value × Value)) {Q : Nat}
+    -- The experiment makes at most `Q` hash oracle calls, repeats included, sampling not counted.
     (hQ : IsQueryBoundP (experiment shape adversary) (fun t => t.isRight = true) Q) :
+    -- From an empty oracle cache, a win has probability at most `Q^2 / N`, with `N` digests.
     Pr{let z ← (simulateQ HashOracle.romImpl (experiment shape adversary)).run ∅}[Wins shape z.1] ≤
       Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, found by the binding search.
   --
   -- So the birthday bound of the oracle bounds the probability of a win.
+  --
+  -- The extraction hashes whole padded trees, so `Q` grows with list capacity, not value lengths.
   prEvent_experimentWith_le (fun pair : Value × Value => extract shape pair.1 pair.2) (Wins shape)
     (fun {_} {claim} {_} hrun hwins =>
       collision_of_extract (first := claim.1) (second := claim.2) hrun hwins) adversary hQ

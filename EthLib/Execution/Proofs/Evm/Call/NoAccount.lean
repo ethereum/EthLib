@@ -79,21 +79,21 @@ private theorem step_eq_child_hosts {evm caller : Evm fork Meter} {message : Mes
     exact r.1 _ (hosts hev)
   · exact r.1 _ (settled_of_getAccount (.inr (hstatic hsize)))
 
-/-- A run of a frame at a settled address never fails for no account.
-
-Each call that the runner runs with code only at a settled address must never fail that way.
-
-So must each creation that it runs.
-
-Each message that the runner completes must keep every settled account. -/
+/-- A run of a frame that runs at a settled address never fails for no account. -/
 private theorem runFrame_ne_noAccount [LawfulGasMeter Meter] {bound : Nat}
+    -- The runner of the messages that the frame sends.
     {runChild : MessageRunner fork Meter bound}
+    -- Each creation, and each call with code only at a settled address, never fails for no account.
     (never : ∀ caller message lt, (message.target ≠ none → Hosts fork message caller.state) →
       ∀ address, runChild caller message lt ≠ .error (.state (.noAccount address)))
+    -- Each message that the runner completes keeps every settled account.
     (keeps : ∀ caller message lt ended, runChild caller message lt = .ok ended →
       SettledLe fork caller.state ended.val.state)
+    -- The frame holds at most `bound` gas.
     {evm : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
+    -- A frame with code runs at an address settled in its state, and `address` is any address.
     (hosts : FrameHosts evm) (address : Address) :
+    -- The run of the frame does not fail for no account at `address`.
     runFrame (step fork) (step_decreases fork) bound runChild evm within ≠
       .error (.state (.noAccount address)) := by
   -- Every step, call and creation keeps the settled accounts, so the frame keeps its account.
@@ -153,12 +153,18 @@ A call must run with code only at a settled address.
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
 theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, which has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call runs with code only at an address settled in the state.
       Hosts fork message state →
+      -- The call does not fail for no account, at any address.
       ∀ address, processMessage fork message state substate meter held ≠
         .error (.state (.noAccount address))) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, which has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation does not fail for no account, at any address.
       ∀ address, processCreateMessage fork message state substate meter held ≠
         .error (.state (.noAccount address))) := by
   induction n using Nat.strongRecOn with
@@ -232,9 +238,7 @@ theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
     refine ⟨fun message state substate meter held hn hosts address => call message state
       substate meter held hn (fun hs => settledLe_startState message state _ (hosts hs))
       address, fun message state substate meter held hn address h => ?_⟩
-    rw [processCreateMessage_unfold] at h
-    rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · exact absurd hp prepareCreation_ne_error
+    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     -- A creation runs at its new address, which has an account once the creation starts.
     have ready : Hosts fork message (startState fork message prepared) := fun _ => by
       rcases startState_cases message prepared with ⟨hlt, hs⟩ | ⟨hge, hs⟩ <;> rw [hs]
@@ -248,26 +252,7 @@ theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter] (n : Nat) :
       -- Its nonce is at least 1 from Spurious Dragon, so it still has an account.
       · exact settled_of_getAccount (.inl (nonce_ne_zero_prepareCreation hprep
           (Nat.le_trans (by decide) hge)))
-    rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
-    · exact call message prepared substate meter held hn ready address hm
-    split at h
-    split at h
-    · rename_i hdep
-      cases h
-      unfold depositCode at hdep
-      dsimp only at hdep
-      repeat' split at hdep
-      all_goals first
-        | (cases hdep; done)
-        | (rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
-           · exact mapError_ne_of_isOk (State.TransactionState.setCode_isOk _ _ _ _) _ hs
-           · cases hs)
-        | (rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
-           · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error_iff.mp hs
-             cases hee
-             cases State.TransactionState.error_getCode he
-           · cases hs)
-    · cases h
+    exact call message prepared substate meter held hn ready address hm
 
 /-- A call with code only at a settled address never fails for no account.
 

@@ -20,6 +20,13 @@ SOURCES = "tests/sources.toml"
 # The seconds that one socket operation may wait, so that a stalled API fails the check.
 TIMEOUT: Final = 30
 
+# The most releases that one page of the API lists.
+PER_PAGE: Final = 100
+
+# The pages that the API serves to a token: it lists the first 10000 results, or 1000 without one.
+# A full last page may hide older releases, so the check fails rather than report on them.
+MAX_RELEASE_PAGES: Final = 10000 // PER_PAGE
+
 # The repositories whose releases the parity suites follow.
 WATCHED = ("ethereum/consensus-specs", "ethereum/execution-specs")
 
@@ -112,13 +119,29 @@ def unplaced(found: Mapping[tuple[str, str], Iterable[str]], known: Set[str]) ->
 
 
 def releases(repository: str) -> list[Release]:
-    """The published releases of a repository on GitHub, newest first, at most 100."""
-    entries = _get(f"repos/{repository}/releases?per_page=100")
-    return [
-        Release(entry["tag_name"], entry["published_at"], entry["prerelease"])
-        for entry in entries
-        if not entry["draft"] and entry["published_at"]
-    ]
+    """The published releases of a repository on GitHub, in API order."""
+    published: list[Release] = []
+    for page in range(1, MAX_RELEASE_PAGES + 1):
+        # The path is built here, not read from the Link header, so the token reaches only the API.
+        try:
+            entries = _get(f"repos/{repository}/releases?per_page={PER_PAGE}&page={page}")
+        except urllib.error.HTTPError as error:
+            # The API answers 422 for a page past the results that it lists.
+            if error.code != 422 or page == 1:
+                raise
+            break
+        published.extend(
+            Release(entry["tag_name"], entry["published_at"], entry["prerelease"])
+            for entry in entries
+            if not entry["draft"] and entry["published_at"]
+        )
+        # A short page is the last one; it counts the entries before the filter drops any.
+        if len(entries) < PER_PAGE:
+            return published
+    raise LookupError(
+        f"{repository}: every page of releases that the API serves is full, "
+        "so older releases may be missing"
+    )
 
 
 def newer(pinned: str, published: list[Release]) -> list[Release]:

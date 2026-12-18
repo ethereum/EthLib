@@ -20,6 +20,7 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork U256 toAddressMasked)
 open EthLib.Execution.State (EMPTY_CODE_HASH)
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -98,7 +99,7 @@ theorem accessDelegation_codeHash_ne {evm after : Evm fork Meter} {address : Add
   unfold accessDelegation at h
   obtain ⟨code, hc, h⟩ := Base.bind_ok_iff.mp h
   have hcode : code = ByteArray.empty := by
-    unfold accountCode at hc
+    unfold TransactionState.getAccountCode at hc
     rw [hh] at hc
     simp [State.TransactionState.getCode, Except.mapError] at hc
     exact hc.symm

@@ -153,7 +153,8 @@ structure Vars where
   (A B C D E : UInt32)
 
 /-- The variables of a line at its start: the five words of the chaining variable, in order. -/
-@[inline] def Vars.ofChain (h : Vector UInt32 5) : Vars := ⟨h[0], h[1], h[2], h[3], h[4]⟩
+@[inline] def Vars.ofChain (h : Vector UInt32 5) : Vars :=
+  { A := h[0], B := h[1], C := h[2], D := h[3], E := h[4] }
 
 /-- One step of a line on the variables (A, B, C, D, E). -/
 @[inline] def step (group : Fin 5) (v : Vars) (word constant amount : UInt32) : Vars :=
@@ -162,7 +163,7 @@ structure Vars where
   -- `A := E; E := D; D := rol_10(C); C := B; B := T`.
   --
   -- The right line runs the same step with `s'`, `f(79-j)`, `r'` and `K'`.
-  ⟨v.E, T, v.B, rol v.C 10, v.D⟩
+  { A := v.E, B := T, C := v.B, D := rol v.C 10, E := v.D }
 
 /--
 One line of eighty steps.

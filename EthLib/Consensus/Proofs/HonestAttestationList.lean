@@ -138,38 +138,34 @@ private theorem withinBudget_withPayments {budget scoreBound : Nat}
   ⟨holds.within, holds.matched, holds.capped, holds.funded, holds.slashed, holds.scored,
     holds.carried⟩
 
-/-- From Altair, a list of attestations keeps each target flag. -/
-private theorem foldlM_processAttestation_targetFlag {checks : SignatureChecks}
-    {parentSlot : Slot} (altair : .altair ≤ fork) (current : Bool) (position : Nat)
-    {attestations : List (Attestation preset fork)} {first last : BeaconState preset fork}
-    (computed :
-      attestations.foldlM (processAttestation config checks · parentSlot ·) first = .ok last)
-    (flagged : TargetFlagAt (recentParticipation first altair current) position) :
-    TargetFlagAt (recentParticipation last altair current) position :=
-  targetFlagAt_iff.mpr (foldlM_ok_invariant
-    (fun now : BeaconState preset fork => hasFlag
-      (((recentParticipation now altair current).data[position]?).getD 0)
-      (⟨1, by decide⟩ : Fin PARTICIPATION_FLAG_WEIGHTS.length).val.toUInt64 = true)
-    (fun _ _ _ held ok => processAttestation_keepsFlag ok altair current position _ held)
-    (targetFlagAt_iff.mp flagged) computed)
-
-/-- From Altair an attestation step writes flags and raises one balance.
-
-From Gloas it then writes only the pending payments. -/
+/-- From Altair an attestation step writes flags and raises one balance. -/
 private theorem processAttestation_raise {budget scoreBound : Nat} {checks : SignatureChecks}
+    -- The state `after`, attestation `attestation` and parent slot `parentSlot`.
     {after : BeaconState preset fork} {attestation : Attestation preset fork} {parentSlot : Slot}
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
+    -- The increment of effective balance is not 0.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The state is within the budget and the bound on inactivity scores.
     (holds : WithinBudget budget scoreBound state)
+    -- The lists of flags have one entry for each validator.
     (participation : ParticipationMatches state)
+    -- The bound on a base reward fits in 64 bits.
     (fits : preset.baseRewardCeiling < 2 ^ 64)
+    -- The budget plus 64 such bounds per validator fits in 64 bits.
     (room : budget + state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
+    -- The attestation step takes the state to `after`.
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
+    -- Writing the flags `updated` of one epoch, then raising one balance, gives `raised`.
     ∃ current updated proposer reward raised,
       increaseBalance (setEpochParticipation state current updated) proposer reward = .ok raised ∧
+      -- The state after is `raised`, but for the pending payments it writes from Gloas.
       after = { raised with builderPendingPayments := after.builderPendingPayments } ∧
+      -- The flags written have one entry for each validator.
       updated.data.size = state.validators.data.size ∧
+      -- The raise is at most one reward share, 64 base reward bounds per validator over 448.
       reward.toNat ≤ state.validators.data.size * (64 * preset.baseRewardCeiling) / 448 := by
   rw [processAttestation_of_altair altair] at computed
   -- The proposer reward comes last but for the payments.
@@ -203,30 +199,40 @@ private theorem processAttestation_raise {budget scoreBound : Nat} {checks : Sig
     rw [UInt64.toNat_div, denominator]
     exact Nat.div_le_div_right (by simp only [UInt64.toNat_zero] at numeratorLe; omega)
 
-/-- One attestation step of a list, from Altair, spends one reward share of the budget.
-
-The state it reaches keeps the registry, the flag sizes and the budget with one more share.
-
-If the state before differs from the first only in balances, flags and payments, so does the next.
-
-The budget must leave room for the shares of the rest of the list. -/
+/-- One attestation step of a list, from Altair, spends one reward share of the budget. -/
 private theorem processAttestation_budgetStep {budget scoreBound spent rest : Nat}
+    -- The checks `checks`, parent slot `parentSlot` and attestation `attestation`.
     {checks : SignatureChecks} {parentSlot : Slot} {attestation : Attestation preset fork}
+    -- The states `first` and `middle`, and the fork is Altair or later.
     {first middle : BeaconState preset fork} (altair : .altair ≤ fork)
+    -- The increment of effective balance is not 0.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (positive : 0 < state.validators.data.size) (validators : first.validators = state.validators)
+    -- The registry is not empty.
+    (positive : 0 < state.validators.data.size)
+    -- The state before the step has the registry of `state`.
+    (validators : first.validators = state.validators)
+    -- It is within the budget plus `spent` reward shares of 64 bounds per validator over 448.
     (holds : WithinBudget (budget + spent * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448)) scoreBound first)
+    -- Its lists of flags have one entry for each validator.
     (participation : ParticipationMatches first)
+    -- The budget, `spent + rest + 1` shares and 64 reward bounds per validator fit in 64 bits.
     (room : budget + (spent + (rest + 1)) * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
+    -- The attestation step takes the state before to `middle`.
     (processed : processAttestation config checks first parentSlot attestation = .ok middle) :
+    -- The state after keeps the registry.
     middle.validators = state.validators ∧
+      -- It is within the budget plus one more share.
       WithinBudget (budget + (spent + 1) * (state.validators.data.size *
         (64 * preset.baseRewardCeiling) / 448)) scoreBound middle ∧
-      ParticipationMatches middle ∧ (Shaped state first → Shaped state middle) := by
+      -- Its lists of flags have one entry for each validator.
+      ParticipationMatches middle ∧
+      -- If `first` differs from `state` only in balances, flags and payments, so does `middle`.
+      (Shaped state first → Shaped state middle) := by
   have ceilingLe : 64 * preset.baseRewardCeiling ≤
       state.validators.data.size * (64 * preset.baseRewardCeiling) :=
     Nat.le_mul_of_pos_left _ positive
@@ -258,40 +264,56 @@ private theorem processAttestation_budgetStep {budget scoreBound spent rest : Na
   · rw [final]
     exact raisedParticipation
 
-/-- The attestation steps from a state that differs from the first in balances, flags, payments.
-
-Each attestation of the list passes on every such state within a budget with room for one reward.
-
-From Gloas each payment of that state must also have room for the validators that may weigh it.
-
-It then flags the validators that it marks, in the flags of its epoch.
-
-Each step of the list may spend one reward share of the budget. -/
+/-- The attestation steps from a state that differs from the first in balances, flags, payments. -/
 private theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : Nat}
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
+    -- The increment of effective balance is not 0.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The registry is not empty.
     (positive : 0 < state.validators.data.size)
+    -- An epoch has a slot.
     (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    (slotsFit : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64) {parentSlot : Slot} {ι : Type}
+    -- Twice the number of slots of an epoch is at most `2 ^ 64`.
+    (slotsFit : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+    -- The parent slot `parentSlot` and a type `ι` of items.
+    {parentSlot : Slot} {ι : Type}
+    -- Each item marks some validators, and names the current or the previous epoch.
     (marked : ι → ValidatorIndex → Prop) (isCurrent : ι → Bool)
+    -- The items `items` and attestations `attestations`.
     {items : List ι} {attestations : List (Attestation preset fork)}
+    -- Each attestation, in order with the items, passes on each state of this shape.
     (accepted : List.Forall₂ (fun item attestation =>
+      -- For any `funds`, the state `first` differs from `state` only in balances, flags, payments.
       ∀ (funds : Nat) (first : BeaconState preset fork), Shaped state first →
+        -- It is within `funds`, its flags match the registry, and from Gloas its payments fit.
         WithinBudget funds scoreBound first → ParticipationMatches first → PaymentRoom first →
+        -- The funds leave room for one reward of each validator.
         funds + state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64 →
+        -- The attestation step then succeeds.
         ∃ middle, processAttestation config .bls first parentSlot attestation = .ok middle ∧
+          -- It flags each validator that the item marks, in the flags of its epoch.
           ∀ index, marked item index →
             TargetFlagAt (recentParticipation middle altair (isCurrent item)) index.toNat)
       items attestations)
+    -- A first state of that shape, and the reward shares already spent.
     (first : BeaconState preset fork) (spent : Nat) (shaped : Shaped state first)
+    -- It is within the budget plus `spent` reward shares.
     (holds : WithinBudget (budget + spent * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448)) scoreBound first)
-    (participation : ParticipationMatches first) (paid : PaymentRoom first)
+    -- From Altair, its two lists of flags have one entry for each validator.
+    (participation : ParticipationMatches first)
+    -- From Gloas, each of its payments has room.
+    (paid : PaymentRoom first)
+    -- The budget, `spent` plus one share per step and 64 reward bounds per validator fit 64 bits.
     (room : budget + (spent + items.length) * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64) :
+    -- The attestation steps of the list succeed from the first state.
     ∃ after, attestations.foldlM (processAttestation config .bls · parentSlot ·) first = .ok after ∧
+      -- The state after flags each validator that an item marks, in the flags of its epoch.
       ∀ item ∈ items, ∀ index, marked item index →
         TargetFlagAt (recentParticipation after altair (isCurrent item)) index.toNat := by
   induction accepted generalizing first spent with
@@ -319,80 +341,95 @@ private theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : 
       exact foldlM_processAttestation_targetFlag altair _ _ folded (flagged index chosen)
     · exact rest other member index chosen
 
-/-- From Altair, the attestation steps accept the honest attestations of committees.
-
-Each vote names its data and its committee, and its attestation is built from the state.
-
-The data and the state meet the checks of the attestation step, and the state is within a budget.
-
-The budget must leave room for the rewards of the proposer, one for each attestation of the list.
-
-From Gloas the index of each vote is its payload vote, 0 for a vote at its own slot.
-
-From Gloas each pending payment plus the budget fits, and the buffer of roots reaches two epochs.
-
-From PQ each vote also comes at least the least inclusion delay of PQ after its slot.
-
-Each honest member of each committee then holds the timely target flag of its target epoch.
-
-That needs the state to hold the target root for the first slot of that epoch. -/
+/-- From Altair, the attestation steps accept the honest attestations of committees. -/
 theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
+    -- The honest set `honest` and the secret key `key` of each validator index.
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
     {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
+    -- The parent slot `parentSlot`, and the buffer of block roots reaches the previous epoch.
     (parentSlot : Slot) (roots : preset.RootsReachPreviousEpoch)
+    -- From Gloas the buffer of block roots reaches two epochs back.
     (gloasRoots : .glamsterdam ≤ fork →
       2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The slot of the state plus the length of the buffer fits in 64 bits.
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- The increment of effective balance is not 0.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The state is within the budget and the bound on inactivity scores.
     (holds : WithinBudget budget scoreBound state)
+    -- Its lists of flags have one entry for each validator.
     (participation : ParticipationMatches state)
+    -- From Gloas the weight of each pending payment plus the budget fits in 64 bits.
     (paymentRoom : ∀ gloas : .glamsterdam ≤ fork,
       ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
         payment.weight.toNat + budget < 2 ^ 64)
+    -- Each vote `votes` names its data and its committee index.
     {votes : List (AttestationData × CommitteeIndex)}
-    -- Each reward is at most 64 base reward ceilings for each validator of the registry, over 448.
-    --
-    -- The budget must also leave room for that bound before the division.
+    -- The budget, a proposer reward share per vote and 64 reward bounds per validator fit 64 bits.
     (room : budget + votes.length * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
+    -- The target epoch of each vote is the previous or the current epoch.
     (recent : ∀ vote ∈ votes, vote.1.target.epoch = getPreviousEpoch state ∨
       vote.1.target.epoch = getCurrentEpoch state)
+    -- The target epoch of each vote is the epoch of the slot of its data.
     (slotEpoch : ∀ vote ∈ votes, vote.1.target.epoch = computeEpochAtSlot preset vote.1.slot)
+    -- The slot of each vote is before the slot of the state.
     (past : ∀ vote ∈ votes, vote.1.slot.toNat < state.slot.toNat)
+    -- Before PQ, the least inclusion delay has passed since the slot of each vote.
     (early : ∀ vote ∈ votes, fork < .pq →
       vote.1.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
+    -- From PQ, the least inclusion delay of PQ has passed since the slot of each vote.
     (earlyPq : ∀ vote ∈ votes, .pq ≤ fork →
       vote.1.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ state.slot.toNat)
+    -- Before Deneb, the slot of the state is at most one epoch after the slot of each vote.
     (deadline : ∀ vote ∈ votes, fork < .dencun →
       state.slot.toNat ≤ vote.1.slot.toNat + preset.SLOTS_PER_EPOCH.toNat)
+    -- The index of the data of each vote follows the rule of its fork.
     (indexed : ∀ vote ∈ votes, if .glamsterdam ≤ fork then
+        -- From Gloas a vote at its own slot has index 0.
         vote.1.index < 2 ∧ (isAttestationSameSlot state vote.1 = .ok true → vote.1.index = 0)
+      -- Before Gloas the index is 0 from Electra, and the committee index before Electra.
       else vote.1.index = if .pectra ≤ fork then 0 else vote.2)
+    -- The committee index of each vote is below the count of committees of a slot.
     (below : ∀ vote ∈ votes, vote.2 < getCommitteeCountPerSlot config state vote.1.target.epoch)
+    -- The source of each vote is the justified checkpoint of the epoch of its target.
     (source : ∀ vote ∈ votes, vote.1.source =
       if vote.1.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
+    -- The registry holds each honest validator, with the public key of its secret key.
     (registered : ∀ index ∈ honest, ∃ validator,
+      -- The registry holds a validator `validator` at that index.
       getValidator state index = .ok validator ∧
+        -- The public key of `validator` is that of the secret key of that index.
         (fork < .pq → validator.pubkey = Signatures.skToPk (key index)))
+    -- The secret keys of the honest members of the committee of each vote do not sum to zero.
     (sum : ∀ vote ∈ votes, ∀ committee,
       getBeaconCommittee config state vote.1.slot vote.2 = .ok committee → fork < .pq →
         (((honestSigners honest committee).map key).map (·.val)).sum ≠ 0)
+    -- The state has a proposer, inside the registry.
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size)
+    -- The attestations `attestations`.
     {attestations : List (Attestation preset fork)}
+    -- In order, each attestation is the honest attestation of its vote, built from the state.
     (built : List.Forall₂ (fun vote attestation =>
       honestAttestation config state honest key prover xmssKey xmssLeaf vote.1 vote.2
         = .ok attestation)
         votes attestations) :
+    -- The attestation steps of the list succeed from the state.
     ∃ after, attestations.foldlM (processAttestation config .bls · parentSlot ·) state = .ok after ∧
+      -- If the state holds the target root of a vote for its first slot, the flags below hold.
       ∀ vote ∈ votes, getBlockRoot state vote.1.target.epoch = .ok vote.1.target.root →
+        -- Take the committee `committee` of the vote.
         ∀ committee, getBeaconCommittee config state vote.1.slot vote.2 = .ok committee →
+          -- Each honest member then holds the timely target flag of the target epoch.
           ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after altair
             (vote.1.target.epoch == getCurrentEpoch state)) index.toNat := by
   -- The registry has a validator, so the ceiling of a base reward fits.
@@ -404,9 +441,7 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
   have reach := roots.reach
   have fitsRoots := preset.SLOTS_PER_HISTORICAL_ROOT.toNat_lt
   -- A block runs its attestations one after the other, each on the state that the one before left.
-  --
   -- Each attestation pays the proposer a reward, which the budget must leave room for.
-  --
   -- Each attestation passes on every state like the first, which has spent no budget.
   obtain ⟨after, folded, flagged⟩ := foldlM_processAttestation_of_accepted_from altair
     increment scaled positive (by omega) (by omega)
@@ -443,11 +478,9 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
           rw [indexed] at found
           exact ⟨committee, mapError_ok_iff.mp found⟩
       -- An attestation changes only the flags of its attesters and the balance of the proposer.
-      --
       -- So the next attestation reads the same committees, checkpoints, roots and keys.
       obtain ⟨balances, previous, current, payments, rfl⟩ := shaped
       -- Its honest attestation is the same on each such state, since it reads only those values.
-      --
       -- The step reads only what the first state holds, so the honest attestation is accepted.
       obtain ⟨middle, processed, flagged⟩ := processAttestation_honestAttestation
         (state := { state with
@@ -470,88 +503,102 @@ theorem foldlM_processAttestation_honestAttestation {budget scoreBound : Nat}
   exact ⟨after, folded, fun vote member rooted committee committeeOk index inside honestIndex =>
     flagged vote member index ⟨rooted, committee, committeeOk, inside, honestIndex⟩⟩
 
-/-- From Electra, the attestation steps accept the honest aggregates of slots.
-
-Each aggregate covers the committees of the slot of its data that have an honest member.
-
-The data and the state meet the checks of the attestation step, and the state is within a budget.
-
-The budget must leave room for the rewards of the proposer, one for each aggregate of the list.
-
-The secret keys of the honest members of the committees of each slot must not sum to zero.
-
-The active validators times the committees of each epoch must fit in 64 bits.
-
-From Gloas the index of each aggregate is its payload vote, 0 for a vote at its own slot.
-
-From Gloas each pending payment plus the budget fits, and the buffer of roots reaches two epochs.
-
-From PQ each vote also comes at least the least inclusion delay of PQ after its slot.
-
-Each honest member of each committee of each slot then holds the timely target flag.
-
-That needs the state to hold the target root for the first slot of the target epoch. -/
+/-- From Electra, the attestation steps accept the honest aggregates of slots. -/
 theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
+    -- The honest set `honest` and the secret key `key` of each validator index.
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
     {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
+    -- The parent slot `parentSlot`, and the buffer of block roots reaches the previous epoch.
     (parentSlot : Slot) (roots : preset.RootsReachPreviousEpoch)
+    -- From Gloas the buffer of block roots reaches two epochs back.
     (gloasRoots : .glamsterdam ≤ fork →
       2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The slot of the state plus the length of the buffer fits in 64 bits.
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- The increment of effective balance is not 0.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The state is within the budget and the bound on inactivity scores.
     (holds : WithinBudget budget scoreBound state)
+    -- Its lists of flags have one entry for each validator.
     (participation : ParticipationMatches state)
+    -- From Gloas the weight of each pending payment plus the budget fits in 64 bits.
     (paymentRoom : ∀ gloas : .glamsterdam ≤ fork,
       ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
         payment.weight.toNat + budget < 2 ^ 64)
+    -- The data `datas` of the aggregates.
     {datas : List AttestationData}
-    -- Each reward is at most 64 base reward ceilings for each validator of the registry, over 448.
-    --
-    -- The budget must also leave room for that bound before the division.
+    -- The budget, a proposer reward share per data and 64 reward bounds per validator fit 64 bits.
     (room : budget + datas.length * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
+    -- The target epoch of each data is the previous or the current epoch.
     (recent : ∀ data ∈ datas, data.target.epoch = getPreviousEpoch state ∨
       data.target.epoch = getCurrentEpoch state)
+    -- The target epoch of each data is the epoch of its slot.
     (slotEpoch : ∀ data ∈ datas, data.target.epoch = computeEpochAtSlot preset data.slot)
+    -- The slot of each data is before the slot of the state.
     (past : ∀ data ∈ datas, data.slot.toNat < state.slot.toNat)
+    -- Before PQ, the least inclusion delay has passed since the slot of each data.
     (early : ∀ data ∈ datas, fork < .pq →
       data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
+    -- From PQ, the least inclusion delay of PQ has passed since the slot of each data.
     (earlyPq : ∀ data ∈ datas, .pq ≤ fork →
       data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ state.slot.toNat)
+    -- The index of each data follows the rule of its fork.
     (indexed : ∀ data ∈ datas, if .glamsterdam ≤ fork then
-        data.index < 2 ∧ (isAttestationSameSlot state data = .ok true → data.index = 0)
+        -- From Gloas the index is the payload vote, below 2.
+        data.index < 2 ∧
+          -- From Gloas a vote at its own slot has index 0.
+          (isAttestationSameSlot state data = .ok true → data.index = 0)
+        -- Before Gloas the index is 0.
       else data.index = 0)
+    -- The active validators times the committees of the target epoch fit in 64 bits.
     (shuffleRoom : ∀ data ∈ datas, (getActiveValidatorIndices state data.target.epoch).length *
       ((getCommitteeCountPerSlot config state data.target.epoch).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    -- The source of each data is the justified checkpoint of the epoch of its target.
     (source : ∀ data ∈ datas, data.source =
       if data.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
+    -- The registry holds each honest validator, with the public key of its secret key.
     (registered : ∀ index ∈ honest, ∃ validator,
+      -- The registry holds a validator `validator` at that index.
       getValidator state index = .ok validator ∧
+        -- The public key of `validator` is that of the secret key of that index.
         (fork < .pq → validator.pubkey = Signatures.skToPk (key index)))
+    -- The secret keys of the honest members of the committees of each slot do not sum to zero.
     (sum : ∀ data ∈ datas, ∀ committees, (List.range
         (getCommitteeCountPerSlot config state data.target.epoch).toNat).mapM
       (fun position => getBeaconCommittee config state data.slot position.toUInt64) =
         .ok committees → fork < .pq →
         (((committees.flatMap (honestSigners honest)).map key).map (·.val)).sum ≠ 0)
+    -- The state has a proposer, inside the registry.
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size)
+    -- The attestations `attestations`.
     {attestations : List (Attestation preset fork)}
+    -- Each, in order, aggregates the committees of the slot of its data with an honest member.
     (built : List.Forall₂ (fun data attestation =>
       honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
         = .ok attestation)
         datas attestations) :
+    -- The attestation steps of the list succeed from the state.
     ∃ after, attestations.foldlM (processAttestation config .bls · parentSlot ·) state = .ok after ∧
+      -- If the state holds the target root of a data for its first slot, the flags below hold.
       ∀ data ∈ datas, getBlockRoot state data.target.epoch = .ok data.target.root →
+        -- Take a committee index `committeeIndex` and a committee `committee`.
         ∀ committeeIndex committee,
+          -- The committee index is below the count of committees of a slot.
           committeeIndex < getCommitteeCountPerSlot config state data.target.epoch →
+          -- The index names `committee` at the slot of the data.
           getBeaconCommittee config state data.slot committeeIndex = .ok committee →
+            -- Each honest member then holds the timely target flag of the target epoch.
             ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after
               (Nat.le_trans (by decide) electra) (data.target.epoch == getCurrentEpoch state))
                 index.toNat := by
@@ -608,31 +655,39 @@ theorem foldlM_processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     inside honestIndex => flagged data member index
       ⟨rooted, committeeIndex, committee, below, committeeOk, inside, honestIndex⟩⟩
 
-/-- From Altair, the attestation steps keep a budget that grows with each step.
-
-Each step may raise it by one reward share, the bound of the reward of the proposer.
-
-The registry must not be empty, and the budget must leave room for every share and the ceiling.
-
-The flags keep one entry for each validator. -/
+/-- From Altair, the attestation steps keep a budget that grows with each step. -/
 theorem foldlM_processAttestation_withinBudget {budget scoreBound : Nat}
+    -- The checks `checks` and parent slot `parentSlot`, and the fork is Altair or later.
     {checks : SignatureChecks} {parentSlot : Slot} (altair : .altair ≤ fork)
+    -- The increment of effective balance is not 0.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The registry is not empty.
     (positive : 0 < state.validators.data.size) :
+    -- For every list of attestations, and a first state after `spent` reward shares.
     ∀ {attestations : List (Attestation preset fork)} {after : BeaconState preset fork}
       {spent : Nat} {first : BeaconState preset fork},
+      -- The first state has the registry of `state`.
       first.validators = state.validators →
+      -- It is within the budget plus `spent` shares, a share bounding the reward of the proposer.
       WithinBudget (budget + spent * (state.validators.data.size *
         (64 * preset.baseRewardCeiling) / 448)) scoreBound first →
+      -- Its lists of flags have one entry for each validator.
       ParticipationMatches first →
+      -- The budget, `spent` plus one share per step and 64 reward bounds per validator fit 64 bits.
       budget + (spent + attestations.length) * (state.validators.data.size *
         (64 * preset.baseRewardCeiling) / 448) +
           state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64 →
+      -- The attestation steps of the list take the first state to `after`.
       attestations.foldlM (processAttestation config checks · parentSlot ·) first = .ok after →
+      -- The state after keeps the registry.
       after.validators = state.validators ∧
+        -- It is within the budget plus one more share for each step.
         WithinBudget (budget + (spent + attestations.length) * (state.validators.data.size *
-          (64 * preset.baseRewardCeiling) / 448)) scoreBound after ∧ ParticipationMatches after
+          (64 * preset.baseRewardCeiling) / 448)) scoreBound after ∧
+        -- Its lists of flags keep one entry for each validator.
+        ParticipationMatches after
   | [], after, spent, first, validators, holds, participation, _, computed => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
     subst computed

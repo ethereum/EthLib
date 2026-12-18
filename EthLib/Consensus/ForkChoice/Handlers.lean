@@ -270,9 +270,9 @@ def setPtcVotes (root : Root) (votes : Array (Option Bool)) (value : Bool) :
 
 A state at or after that slot is kept as it is. -/
 def lookaheadState (config : Config) (checks : SignatureChecks) (state : BeaconState preset fork)
-    (start : Slot) : Except ForkChoiceError (BeaconState preset fork) :=
+    (firstSlot : Slot) : Except ForkChoiceError (BeaconState preset fork) :=
   -- A state before the first slot of the lookahead advances to it.
-  if state.slot < start then (processSlots config checks state start).mapError .transition
+  if state.slot < firstSlot then (processSlots config checks state firstSlot).mapError .transition
   else pure state
 
 /-- The state of a block at the fork of a rule, for a later slot of that fork.
@@ -681,9 +681,10 @@ def validatePtcMessage {stateFork : Fork} (checks : SignatureChecks)
     if stateBefore : stateFork < .pq then
       -- Its signature is valid as an indexed vote with the validator as its only signer.
       let indexed : IndexedPayloadAttestation preset :=
-        ⟨⟨#[message.validatorIndex], by
-            simpa [ptcSize_of_lt_pq stateBefore] using Nat.succ_le_of_lt bound⟩, message.data,
-          message.signature before⟩
+        { attestingIndices := ⟨#[message.validatorIndex], by
+            simpa [ptcSize_of_lt_pq stateBefore] using Nat.succ_le_of_lt bound⟩
+          data := message.data
+          signature := message.signature before }
       (isValidIndexedPayloadAttestation config checks state indexed).mapError .transition
     else throw (.blockStateOfOtherFork message.data.beaconBlockRoot stateFork)
   else do
@@ -761,12 +762,10 @@ def onPayloadAttestationMessage (checks : SignatureChecks) (_gloas : .glamsterda
 
 Each signer of each aggregate votes in turn, as a vote from a block.
 
-The state is the one after the block, and nothing changes at slot 0. -/
+The state is the one after the block. -/
 def notifyPtcMessages (checks : SignatureChecks) (gloas : .glamsterdam ≤ fork)
     (state : BeaconState preset fork) (attestations : List (PayloadAttestation preset)) :
     Except ForkChoiceError (Store preset) := do
-  -- Nothing changes at slot 0.
-  if state.slot = 0 then return store
   -- Each signer of each aggregate votes in turn, as a vote from a block.
   --
   -- A vote from a block is not checked again, so its signature is all zero bytes.
@@ -774,8 +773,10 @@ def notifyPtcMessages (checks : SignatureChecks) (gloas : .glamsterdam ≤ fork)
     let indexed ← (getIndexedPayloadAttestation config state gloas attestation).mapError .accessor
     indexed.attestingIndices.data.toList.foldlM (init := store) fun store index =>
       store.onPayloadAttestationMessage config checks gloas
-        ⟨index, attestation.data, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩
-        true
+        { validatorIndex := index, data := attestation.data
+          signature := fun _ => Vector.replicate 96 0
+          xmssSignature := fun _ => Vector.replicate _ 0 }
+          true
 
 /-- The store with whether a block arrived in its own slot, before the attestations are due.
 

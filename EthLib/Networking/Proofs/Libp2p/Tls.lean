@@ -7,6 +7,7 @@ public import EthLib.Networking.Proofs.Libp2p.PeerId
 public import EthLib.Serialization.Proofs.Der
 import EthLib.Cryptography.Proofs.Secp256r1.Encoding
 public import EthLib.Base.Except
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Certificate authentication checks
@@ -46,21 +47,33 @@ theorem authenticate_ok_iff {policy : Policy} {now : Nat} {chain : List ByteArra
     | nil => simp [authenticate, bind_ok_iff]
     | cons second tail => simp [authenticate]
 
-/-- Authentication succeeds exactly when every check passes.
-
-The checks are validity, unique identifiers, algorithm, self-signature and host key. -/
-theorem authenticateCertificate_ok_iff {policy : Policy} {now : Nat}
+/-- Authentication succeeds exactly when every check passes. -/
+theorem authenticateCertificate_ok_iff
+    -- The policy, the certificate and the peer are any, and `now` is the current time.
+    {policy : Policy} {now : Nat}
     {certificate : Certificate} {peer : AuthenticatedPeer} :
+    -- Authentication of the certificate at time `now` returns `peer`.
     authenticateCertificate policy now certificate = .ok peer ↔
-    certificate.notBefore ≤ Int.ofNat now ∧ Int.ofNat now ≤ certificate.notAfter ∧
+    -- The time is at or after the start of the validity period.
+    certificate.notBefore ≤ Int.ofNat now ∧
+    -- The time is at or before the end of the validity period.
+    Int.ofNat now ≤ certificate.notAfter ∧
+    -- The policy accepts unique identifiers, or the certificate holds neither of them.
     (policy.rejectUniqueIds = false ∨
       (certificate.issuerUniqueId = false ∧ certificate.subjectUniqueId = false)) ∧
+    -- The policy enables P-256 with SHA-256 for the self-signature.
     (.p256Sha256 ∈ policy.certificateAlgorithms ∧
+      -- The signature algorithm is ecdsa-with-SHA256.
       certificate.signatureAlgorithm = ecdsaSha256Oid ∧
+      -- The signature algorithm has no parameters.
       certificate.signatureParameters.isEmpty = true) ∧
+    -- The self-signature over the signed part verifies under the certificate's own P-256 key.
     verifyP256 certificate.spki certificate.tbs certificate.signature = true ∧
+    -- Only the libp2p extension may be critical, and exactly one gives a host key and a signature.
     ∃ key signature id, signedKey certificate = .ok (key, signature) ∧
+      -- The host check of that key and signature over the public key info gives the ID `id`.
       authenticateHost policy certificate.spki key signature = .ok id ∧
+      -- The peer is that ID with the certificate.
       ⟨id, certificate⟩ = peer := by
   simp [authenticateCertificate, bind_ok_iff, ensure_ok_iff, pure, Except.pure,
     and_assoc]
@@ -175,19 +188,36 @@ theorem authenticateHost_ok {policy : Policy} {spki key signature id : ByteArray
     · simpa [pure, Except.pure] using same.symm
   all_goals simp [throw, throwThe, MonadExceptOf.throw] at success
 
-/-- Authentication returns the peer ID of the host key in the certificate's libp2p extension.
-
-That host key signed the handshake prefix and the certificate's exact encoded SPKI. -/
-theorem authenticate_peerId {policy : Policy} {now : Nat} {chain : List ByteArray}
-    {peer : AuthenticatedPeer} (success : authenticate policy now chain = .ok peer) :
+/-- Authentication returns the peer ID of the host key in the certificate's libp2p extension. -/
+theorem authenticate_peerId
+    -- The policy, the chain and the peer are any, and `now` is the current time.
+    {policy : Policy} {now : Nat} {chain : List ByteArray}
+    {peer : AuthenticatedPeer}
+    -- Authentication of the chain at time `now` returns `peer`.
+    (success : authenticate policy now chain = .ok peer) :
+    -- Some certificate bytes, a host key and a signature satisfy the facts below.
     ∃ bytes key signature,
-      chain = [bytes] ∧ readCertificate bytes = .ok peer.certificate ∧
+      -- The chain is exactly those bytes.
+      chain = [bytes] ∧
+      -- The bytes read as the certificate of the peer.
+      readCertificate bytes = .ok peer.certificate ∧
+      -- The libp2p extension of that certificate gives the host key and the signature.
       signedKey peer.certificate = .ok (key, signature) ∧
-      ((.secp256k1 ∈ policy.hostAlgorithms ∧ ∃ point, key = Libp2p.encodePublicKey point ∧
+      -- The policy enables secp256k1 host keys.
+      ((.secp256k1 ∈ policy.hostAlgorithms ∧
+        -- The host key is the encoding of a secp256k1 point.
+        ∃ point, key = Libp2p.encodePublicKey point ∧
+        -- The host key signed the handshake prefix, then the certificate's encoded key info.
         Libp2p.verify key (hostMessage peer.certificate.spki) signature = true ∧
+        -- The peer ID is the ID of that point.
         peer.peerId = Libp2p.peerId point) ∨
-      (.p256 ∈ policy.hostAlgorithms ∧ ∃ hostSpki, key = ⟨#[8, 3, 18, 91]⟩ ++ hostSpki ∧
+      -- Or the policy enables P-256 host keys.
+      (.p256 ∈ policy.hostAlgorithms ∧
+        -- The host key is the protobuf header of a 91-byte ECDSA key, then a host key info.
+        ∃ hostSpki, key = ⟨#[8, 3, 18, 91]⟩ ++ hostSpki ∧
+        -- That key signed the handshake prefix, then the certificate's encoded key info.
         verifyP256 hostSpki (hostMessage peer.certificate.spki) signature = true ∧
+        -- The peer ID is the SHA-256 multihash of the encoded host key.
         peer.peerId = ⟨#[0x12, 0x20]⟩ ++ EthLib.Cryptography.Hash.Sha256.hash key)) := by
   obtain ⟨bytes, certificate, singleton, parsed, checked⟩ := authenticate_ok_iff.mp success
   obtain ⟨_, _, _, _, _, key, signature, id, extension, identity, same⟩ :=
@@ -342,20 +372,42 @@ def timeBytes (month day hour minute second : Nat) : List UInt8 :=
 def dayNumber (year month day : Nat) : Int :=
   yearStart year + (((monthLengths year).take (month - 1)).sum : Int) + day - 1
 
-/-- The fields of a time read as numbers exactly when the bytes are their digits and `Z`.
-
-Each number then fits in its digits. -/
-private theorem timeFields_iff {width : Nat} {bytes : List UInt8}
+/-- The fields of a time read as numbers exactly when the bytes are their digits and `Z`. -/
+private theorem timeFields_iff
+    -- `width` is the width of the year, and `bytes` are the bytes of the time.
+    {width : Nat} {bytes : List UInt8}
+    -- The bytes hold `width` year bytes and 11 more.
     (length : bytes.length = width + 11)
+    -- `raw` is the year as read, and the others are the month, day, hour, minute and second.
     {raw month day hour minute second : Nat} :
-    (bytes.getLast? = some 90 ∧ decimal (bytes.take width) = .ok raw ∧
+    -- The last byte is `Z` (byte 90).
+    (bytes.getLast? = some 90 ∧
+      -- The first `width` bytes read as the decimal number `raw`.
+      decimal (bytes.take width) = .ok raw ∧
+      -- The next two bytes read as the month.
       decimal ((bytes.drop width).take 2) = .ok month ∧
+      -- The two bytes after them read as the day.
       decimal (((bytes.drop width).drop 2).take 2) = .ok day ∧
+      -- The next two bytes read as the hour.
       decimal (((bytes.drop width).drop 4).take 2) = .ok hour ∧
+      -- The next two bytes read as the minute.
       decimal (((bytes.drop width).drop 6).take 2) = .ok minute ∧
+      -- The next two bytes read as the second.
       decimal (((bytes.drop width).drop 8).take 2) = .ok second) ↔
-    bytes = decimalBytes width raw ++ timeBytes month day hour minute second ∧ raw < 10 ^ width ∧
-      month < 100 ∧ day < 100 ∧ hour < 100 ∧ minute < 100 ∧ second < 100 := by
+    -- The bytes are the `width` digits of `raw`, then the digits of the time and `Z`.
+    bytes = decimalBytes width raw ++ timeBytes month day hour minute second ∧
+      -- The year fits in its `width` digits.
+      raw < 10 ^ width ∧
+      -- The month fits in its two digits.
+      month < 100 ∧
+      -- The day fits in its two digits.
+      day < 100 ∧
+      -- The hour fits in its two digits.
+      hour < 100 ∧
+      -- The minute fits in its two digits.
+      minute < 100 ∧
+      -- The second fits in its two digits.
+      second < 100 := by
   obtain ⟨A, R, rfl, hA, hR⟩ : ∃ A R, bytes = A ++ R ∧ A.length = width ∧ R.length = 11 :=
     ⟨bytes.take width, bytes.drop width, (List.take_append_drop _ _).symm,
       by simp [length], by simp [length]⟩
@@ -423,28 +475,35 @@ private theorem monthDays_le (year month : Nat) : monthDays year month ≤ 31 :=
   · split <;> omega
   · split <;> omega
 
-/-- A certificate time reads as `t` exactly when it writes a valid date and time in a fixed form.
-
-The forms are those of [RFC 5280 §4.1.2.5](https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5).
-
-The reader takes seconds below 60, so no leap second, which RFC 5280 leaves open.
-
-It also takes a GeneralizedTime before 2050, which issuers must write as UTCTime. -/
+/-- A certificate time reads as `t` exactly when it writes a valid date in a form of RFC 5280. -/
 theorem readTime_eq_ok_iff {value : Der.Value} {t : Int} :
+    -- Reading the value returns `t`, for some date and time of day.
     readTime value = .ok t ↔ ∃ year month day hour minute second,
-      -- Both forms end in `Z` (byte 90).
-      --
-      -- A UTCTime (tag 23) writes a year from 1950 to 2049 as its last two digits.
-      ((value.tag = 0x17 ∧ 1950 ≤ year ∧ year < 2050 ∧ value.content.data.toList =
-          decimalBytes 2 (year % 100) ++ timeBytes month day hour minute second) ∨
-        -- A GeneralizedTime (tag 24) writes a year from 1 to 9999 as four digits.
-        (value.tag = 0x18 ∧ 0 < year ∧ year < 10000 ∧ value.content.data.toList =
-          decimalBytes 4 year ++ timeBytes month day hour minute second)) ∧
-      1 ≤ month ∧ month ≤ 12 ∧ 1 ≤ day ∧ day ≤ (monthLengths year).getD (month - 1) 0 ∧
-      hour < 24 ∧ minute < 60 ∧ second < 60 ∧
-      -- `t` counts 86400 seconds for each day from 1970-01-01, negative before it, plus the time.
-      --
-      -- Its days are those of the proleptic Gregorian calendar, before 1970 too.
+      -- The value has the tag 23 of a UTCTime (RFC 5280 §4.1.2.5.1).
+      ((value.tag = 0x17 ∧
+          -- Its year is from 1950 to 2049.
+          1950 ≤ year ∧ year < 2050 ∧
+          -- Its content is the last two digits of the year, the time digits and `Z` (byte 90).
+          value.content.data.toList =
+            decimalBytes 2 (year % 100) ++ timeBytes month day hour minute second) ∨
+        -- Or the value has the tag 24 of a GeneralizedTime (RFC 5280 §4.1.2.5.2).
+        (value.tag = 0x18 ∧
+          -- Its year is from 1 to 9999, so years before 2050, which need UTCTime, are taken too.
+          0 < year ∧ year < 10000 ∧
+          -- Its content is the four digits of the year, the time digits and `Z` (byte 90).
+          value.content.data.toList =
+            decimalBytes 4 year ++ timeBytes month day hour minute second)) ∧
+      -- The month is from 1 to 12.
+      1 ≤ month ∧ month ≤ 12 ∧
+      -- The day is from 1 to the length of that month in that year.
+      1 ≤ day ∧ day ≤ (monthLengths year).getD (month - 1) 0 ∧
+      -- The hour is less than 24.
+      hour < 24 ∧
+      -- The minute is less than 60.
+      minute < 60 ∧
+      -- The second is less than 60, so no leap second, which RFC 5280 leaves open.
+      second < 60 ∧
+      -- `t` is 86400 times the signed proleptic Gregorian day count from 1970-01-01, plus the time.
       t = 86400 * dayNumber year month day + 3600 * hour + 60 * minute + second := by
   by_cases h17 : value.tag = 0x17
   · simp only [readTime, h17, bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq,
@@ -541,22 +600,26 @@ private theorem liftDerError_ok_iff {α : Type} {x : Except Der.Error α} {a : �
     liftDerError x = .ok a ↔ x = .ok a :=
   mapError_ok_iff
 
-/-- An extension reads exactly when it is a SEQUENCE of an OID, optional TRUE and OCTET STRING.
-
-The fields are those of RFC 5280 §4.1, where the critical flag is a BOOLEAN DEFAULT FALSE.
-
-It reads as the OID content, a critical flag set when TRUE is present, and the string octets. -/
+/-- An extension reads exactly when it is a SEQUENCE of an OID, optional TRUE and OCTET STRING. -/
 theorem readExtension_eq_ok_iff {value : Der.Value} {ext : Extension} :
-    readExtension value = .ok ext ↔ ∃ oid data, Der.oid oid = .ok ext.oid ∧ data.tag = 4 ∧
+    -- Reading the value returns `ext`, and the OID value reads as the OID content of `ext`.
+    readExtension value = .ok ext ↔ ∃ oid data, Der.oid oid = .ok ext.oid ∧
+      -- The data value is an OCTET STRING (tag 4).
+      data.tag = 4 ∧
+      -- Its content octets are the value of `ext`.
       data.content = ext.value ∧
-      ((fields 0x30 value = .ok [oid, data] ∧ ext.critical = false) ∨
-        ∃ critical, fields 0x30 value = .ok [oid, critical, data] ∧ critical.tag = 1 ∧
-          -- TRUE is the BOOLEAN with the one octet FF (X.690 §11.1).
-          --
-          -- DER omits a value equal to its default (X.690 §11.5).
-          --
-          -- So an explicit FALSE is rejected.
-          critical.content.data.toList = [0xFF] ∧ ext.critical = true) := by
+      -- The value is a SEQUENCE of the OID and the data (RFC 5280 §4.1).
+      ((fields 0x30 value = .ok [oid, data] ∧
+        -- The critical flag of `ext` is then clear, its default FALSE.
+        ext.critical = false) ∨
+        -- Or the value is a SEQUENCE of the OID, a critical value and the data.
+        ∃ critical, fields 0x30 value = .ok [oid, critical, data] ∧
+          -- The critical value is a BOOLEAN (tag 1).
+          critical.tag = 1 ∧
+          -- It is TRUE, the one octet FF (X.690 §11.1), since DER omits FALSE (X.690 §11.5).
+          critical.content.data.toList = [0xFF] ∧
+          -- The critical flag of `ext` is set.
+          ext.critical = true) := by
   unfold readExtension
   rw [bind_ok_iff]
   constructor
@@ -627,36 +690,72 @@ theorem readName_eq_ok_iff {value : Der.Value} :
     refine ⟨[oid, v], hc, ?_⟩
     simp [ho, hw, liftDerError, Except.mapError, bind, Except.bind]
 
-/-- A certificate reads exactly when each of its fields reads, in their order in RFC 5280 §4.1.
-
-The version is present only as v2 or v3, since DER omits a value equal to its default v1.
-
-The algorithm in the signed part has the encoding of the algorithm outside it.
-
-The result keeps the encodings of the signed part, the public key info and the names. -/
+/-- A certificate reads exactly when each of its fields reads, in their order in RFC 5280 §4.1. -/
 theorem readCertificate_eq_ok_iff {input : ByteArray} {certificate : Certificate} :
+    -- Reading the input returns `certificate`.
     readCertificate input = .ok certificate ↔
+      -- Some DER values of the certificate and its version satisfy the facts below.
       ∃ outer tbs algorithm signature values version rest serial innerAlgorithm issuer validity
         subject spki tail keyAlgorithm key,
-        Der.exact 0x30 input = .ok outer ∧ fields 0x30 outer = .ok [tbs, algorithm, signature] ∧
+        -- The input is exactly one SEQUENCE `outer`, with no byte after it.
+        Der.exact 0x30 input = .ok outer ∧
+        -- That SEQUENCE holds the signed part, the signature algorithm and the signature.
+        fields 0x30 outer = .ok [tbs, algorithm, signature] ∧
+        -- The algorithm reads as the signature algorithm and parameters of `certificate`.
         readAlgorithm algorithm =
           .ok (certificate.signatureAlgorithm, certificate.signatureParameters) ∧
-        Der.bitString signature = .ok certificate.signature ∧ fields 0x30 tbs = .ok values ∧
+        -- The signature is a BIT STRING that holds the signature of `certificate`.
+        Der.bitString signature = .ok certificate.signature ∧
+        -- The signed part is a SEQUENCE of the values `values`.
+        fields 0x30 tbs = .ok values ∧
+        -- The values have a first value.
         (∃ first others, values = first :: others ∧
-          (first.tag = 0xa0 ∧ (∃ integer, Der.exact 2 first.content = .ok integer ∧
-            Der.natural integer = .ok version) ∧ (version = 1 ∨ version = 2) ∧ rest = others ∨
-          first.tag ≠ 0xa0 ∧ version = 0 ∧ rest = values)) ∧
+          -- The first value has the explicit tag 0 of the version.
+          (first.tag = 0xa0 ∧
+          -- It holds exactly one INTEGER, which reads as the natural number `version`.
+          (∃ integer, Der.exact 2 first.content = .ok integer ∧
+            Der.natural integer = .ok version) ∧
+          -- The version is v2 or v3, since DER omits a value equal to its default v1.
+          (version = 1 ∨ version = 2) ∧
+          -- The fields after the version are the other values.
+          rest = others ∨
+          -- Or the first value has another tag.
+          first.tag ≠ 0xa0 ∧
+          -- Then the version is v1, whose value is 0.
+          version = 0 ∧
+          -- And the fields after the version are all the values.
+          rest = values)) ∧
+        -- The fields after the version are the six fixed fields, then a tail.
         rest = serial :: innerAlgorithm :: issuer :: validity :: subject :: spki :: tail ∧
-        (∃ n, Der.integer serial = .ok n) ∧ (∃ a, readAlgorithm innerAlgorithm = .ok a) ∧
+        -- The serial number is an INTEGER.
+        (∃ n, Der.integer serial = .ok n) ∧
+        -- The inner algorithm reads as an algorithm identifier.
+        (∃ a, readAlgorithm innerAlgorithm = .ok a) ∧
+        -- The algorithm in the signed part has the encoding of the algorithm outside it.
         innerAlgorithm.encoded = algorithm.encoded ∧
-        readName issuer = .ok () ∧ readName subject = .ok () ∧
+        -- The issuer reads as a Name.
+        readName issuer = .ok () ∧
+        -- The subject reads as a Name.
+        readName subject = .ok () ∧
+        -- The validity reads as the two endpoints of the validity period of `certificate`.
         readValidity validity = .ok (certificate.notBefore, certificate.notAfter) ∧
-        fields 0x30 spki = .ok [keyAlgorithm, key] ∧ (∃ a, readAlgorithm keyAlgorithm = .ok a) ∧
+        -- The public key info is a SEQUENCE of a key algorithm and a key.
+        fields 0x30 spki = .ok [keyAlgorithm, key] ∧
+        -- The key algorithm reads as an algorithm identifier.
+        (∃ a, readAlgorithm keyAlgorithm = .ok a) ∧
+        -- The key is a BIT STRING.
         (∃ bits, Der.bitString key = .ok bits) ∧
+        -- The tail reads as the unique identifier flags and the extensions of `certificate`.
         readTail version tail =
           .ok (certificate.issuerUniqueId, certificate.subjectUniqueId, certificate.extensions) ∧
-        certificate.tbs = tbs.encoded ∧ certificate.spki = spki.encoded ∧
-        certificate.issuer = issuer.encoded ∧ certificate.subject = subject.encoded := by
+        -- The result keeps the encoding of the signed part.
+        certificate.tbs = tbs.encoded ∧
+        -- The result keeps the encoding of the public key info.
+        certificate.spki = spki.encoded ∧
+        -- The result keeps the encoding of the issuer.
+        certificate.issuer = issuer.encoded ∧
+        -- The result keeps the encoding of the subject.
+        certificate.subject = subject.encoded := by
   constructor
   · intro parsed
     unfold readCertificate at parsed
@@ -793,25 +892,54 @@ private theorem exists_eq_ok_unit {ε : Type} {x : Except ε Unit} :
     (∃ u, x = .ok u) ↔ x = .ok () :=
   ⟨fun ⟨_, h⟩ => h, fun h => ⟨(), h⟩⟩
 
-/-- The fields after the public key read exactly when in order and under their version rules.
-
-Each unique identifier is optional, a valid BIT STRING under its own tag, and needs v2 or later.
-
-The extensions are optional, a nonempty SEQUENCE in the explicit tag 3, and need v3.
-
-Their OIDs never repeat. -/
-theorem readTail_eq_ok_iff {version : Nat} {tail : List Der.Value} {issuer subject : Bool}
+/-- The fields after the public key read exactly when in order and under their version rules. -/
+theorem readTail_eq_ok_iff
+    -- `tail` holds the fields after the public key, `version` is a version, and the flags are any.
+    {version : Nat} {tail : List Der.Value} {issuer subject : Bool}
+    -- `extensions` is any list of extensions.
     {extensions : List Extension} :
+    -- Reading the tail under `version` returns the two flags and the extensions.
     readTail version tail = .ok (issuer, subject, extensions) ↔
+      -- The tail is a part for each unique identifier, then a part for the extensions.
       ∃ first second last, tail = first ++ second ++ last ∧
-        (first = [] ∧ issuer = false ∨ ∃ id, first = [id] ∧ issuer = true ∧ id.tag = 0x81 ∧
-          1 ≤ version ∧ Der.validBits id.content = .ok ()) ∧
-        (second = [] ∧ subject = false ∨ ∃ id, second = [id] ∧ subject = true ∧ id.tag = 0x82 ∧
-          1 ≤ version ∧ Der.validBits id.content = .ok ()) ∧
-        (last = [] ∧ extensions = [] ∨ ∃ wrapper sequence values, last = [wrapper] ∧
-          version = 2 ∧ wrapper.tag = 0xa3 ∧ Der.exact 0x30 wrapper.content = .ok sequence ∧
-          fields 0x30 sequence = .ok values ∧ values ≠ [] ∧
-          values.mapM readExtension = .ok extensions ∧ (extensions.map (·.oid)).Nodup) := by
+        -- The issuer identifier is absent and its flag is clear.
+        (first = [] ∧ issuer = false ∨
+          -- Or it is one value and its flag is set.
+          ∃ id, first = [id] ∧ issuer = true ∧
+          -- That value has the tag 0x81.
+          id.tag = 0x81 ∧
+          -- The version is v2 or later.
+          1 ≤ version ∧
+          -- Its content is a valid BIT STRING content.
+          Der.validBits id.content = .ok ()) ∧
+        -- The subject identifier is absent and its flag is clear.
+        (second = [] ∧ subject = false ∨
+          -- Or it is one value and its flag is set.
+          ∃ id, second = [id] ∧ subject = true ∧
+          -- That value has the tag 0x82.
+          id.tag = 0x82 ∧
+          -- The version is v2 or later.
+          1 ≤ version ∧
+          -- Its content is a valid BIT STRING content.
+          Der.validBits id.content = .ok ()) ∧
+        -- The extensions are absent and the list is empty.
+        (last = [] ∧ extensions = [] ∨
+          -- Or they are one wrapper value, with a SEQUENCE and its values.
+          ∃ wrapper sequence values, last = [wrapper] ∧
+          -- The version is v3, whose value is 2.
+          version = 2 ∧
+          -- The wrapper has the explicit tag 3.
+          wrapper.tag = 0xa3 ∧
+          -- Its content is exactly one SEQUENCE.
+          Der.exact 0x30 wrapper.content = .ok sequence ∧
+          -- That SEQUENCE holds the values.
+          fields 0x30 sequence = .ok values ∧
+          -- There is at least one value.
+          values ≠ [] ∧
+          -- The values read in order as the extensions.
+          values.mapM readExtension = .ok extensions ∧
+          -- No two extensions have the same OID.
+          (extensions.map (·.oid)).Nodup) := by
   constructor
   · intro h
     -- At most three fields follow the key, so the shorter tails are the cases to read.
@@ -985,25 +1113,22 @@ private abbrev p256Algorithm : List UInt8 :=
   [0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
     0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]
 
-/-- A P-256 key reads from an SPKI exactly when the SPKI is 26 fixed octets, then its encoding.
-
-Every other key type, curve, parameter form and length form is rejected.
-
-So is an unused bit or a trailing octet. -/
+/-- A P-256 key reads from an SPKI exactly when the SPKI is 26 fixed octets, then its encoding. -/
 theorem readP256_eq_ok_iff {spki : ByteArray} {point : Cryptography.Secp256r1.Point} :
+    -- Reading the public key info returns `point`.
     readP256 spki = .ok point ↔
+      -- Some bytes are the uncompressed encoding of `point` (RFC 5480 §2.2).
       ∃ key, Cryptography.Secp256r1.Point.decodeUncompressed key = some point ∧
-      -- The 26 octets start with a SEQUENCE header and the DER of id-ecPublicKey with secp256r1.
-      --
-      -- They end with a BIT STRING header.
-      --
-      -- The key type OID is `1.2.840.10045.2.1` of RFC 5480 §2.1.1.
-      --
-      -- The curve OID is `1.2.840.10045.3.1.7` of RFC 5480 §2.1.1.1.
-      --
-      -- The BIT STRING has no unused bits and holds an uncompressed point (RFC 5480 §2.2).
-      spki.data.toList = [0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02,
-        0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00] ++
+      -- The info is these 26 octets, then those bytes, so every other form is rejected.
+      spki.data.toList = [
+        -- Two SEQUENCE headers come first, of 89 octets and of the 19-octet algorithm.
+        0x30, 0x59, 0x30, 0x13,
+        -- Then comes the key type OID `1.2.840.10045.2.1`, id-ecPublicKey of RFC 5480 §2.1.1.
+        0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
+        -- Then comes the curve OID `1.2.840.10045.3.1.7`, secp256r1 of RFC 5480 §2.1.1.1.
+        0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07,
+        -- A BIT STRING header of 66 octets with no unused bits comes last.
+        0x03, 0x42, 0x00] ++
           key.data.toList := by
   constructor
   · intro h
@@ -1143,5 +1268,12 @@ theorem size_of_readP256_eq_ok {spki : ByteArray} {point : Cryptography.Secp256r
   obtain ⟨key, hdec, hspki⟩ := readP256_eq_ok_iff.mp h
   rw [size_eq_length, hspki, List.length_append, length_of_decodeUncompressed hdec]
   rfl
+
+/-! ## Error codes -/
+
+/-- Two errors with one code come from one constructor. -/
+theorem _root_.EthLib.Networking.Libp2p.Tls.TlsCertError.code_injective (e₁ e₂ : TlsCertError)
+    (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective TlsCertError.code
 
 end EthLib.Networking.Proofs.Libp2p.Tls

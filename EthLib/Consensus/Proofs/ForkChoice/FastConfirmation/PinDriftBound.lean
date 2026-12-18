@@ -24,24 +24,28 @@ variable {g : ForkedBeaconState preset} {split fin pulled anc counted : BeaconSt
   {V : Finset ValidatorIndex}
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- The shared run to the split has a state `b` at the start of the split's epoch.
-
-The run from `b` to the split, `pre`, is the end of the shared run.
-
-The state `b` comes after the finalized state, or before it in its epoch.
-
-No step of the run to `b` starts in the epoch of `b`, so no block of that epoch precedes it. -/
-private theorem split_epoch_start (toFin : Run config checks g ⟨fork, fin⟩)
+/-- The shared run to the split has a state `b` at the start of the split's epoch. -/
+private theorem split_epoch_start
+    -- A run leads from `g` to the finalized state `fin`.
+    (toFin : Run config checks g ⟨fork, fin⟩)
+    -- A run leads from `fin` to the split state `split`.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩) :
+    -- There are a state `b`, a run `toB` from `g` to it and a run `pre` from it to the split.
     ∃ (b : BeaconState preset fork) (toB : Run config checks g ⟨fork, b⟩)
       (pre : Run config checks ⟨fork, b⟩ ⟨fork, split⟩),
+      -- The split is in the epoch of `b`.
       getCurrentEpoch split = getCurrentEpoch b ∧
+      -- The state `b` comes after `fin`, as a run leads from `fin` to `b`.
       (Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, b⟩) ∨
+        -- Or `b` comes before `fin` in the epoch of `fin`.
         ∃ _ : Run config checks ⟨fork, b⟩ ⟨fork, fin⟩,
           getCurrentEpoch fin = getCurrentEpoch b) ∧
+      -- Each step of `toB` starts in an epoch before that of `b`, so none starts in it.
       (∀ {u w : ForkedBeaconState preset} (step : Step config checks u w), toB.Contains step →
         (getCurrentEpoch u.state).toNat < (getCurrentEpoch b).toNat) ∧
+      -- The run from `fin` to the split is a run from `fin` to `b`, then `pre`.
       ((∃ fromB : Run config checks ⟨fork, fin⟩ ⟨fork, b⟩, fromFin = fromB.append pre) ∨
+        -- Or `pre` is a run from `b` to `fin`, then the run from `fin` to the split.
         ∃ toFinB : Run config checks ⟨fork, b⟩ ⟨fork, fin⟩, pre = toFinB.append fromFin) := by
   have finSplit : (getCurrentEpoch fin).toNat ≤ (getCurrentEpoch split).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
@@ -103,17 +107,31 @@ private theorem split_epoch_start (toFin : Run config checks g ⟨fork, fin⟩)
         omega
 
 /-- The weighted drift, key by key: exact per-key algebra, no reserve term. -/
-private theorem drift_le_costs (h : Setting config checks g split fin pulled anc counted V) :
+private theorem drift_le_costs
+    -- The states and the set `V` form a setting of the pin, with `counted` as C and `pulled` as R.
+    (h : Setting config checks g split fin pulled anc counted V) :
+    -- The drift adds three times the stake at C of the keys counted in C's quorum.
     3 * (∑ v ∈ Internal.countedQuorum counted, (Internal.countedBalance counted v : ℤ)) +
+        -- It adds three times the stake at R of the keys of `V`.
         3 * (∑ v ∈ V, (Internal.pulledBalance pulled v : ℤ)) -
+        -- It takes off twice the stake at C of the keys active at C.
         2 * (∑ v ∈ Internal.countedActiveVoters counted, (Internal.countedBalance counted v : ℤ)) -
+        -- It takes off the stake at R of the keys active at R.
         (∑ v ∈ Internal.pulledActiveVoters pulled, (Internal.pulledBalance pulled v : ℤ)) -
+        -- It takes off three times the stake at C of the keys of `V` counted in C's quorum.
         3 * (∑ v ∈ (Internal.countedQuorum counted).filter (· ∈ V),
           (Internal.countedBalance counted v : ℤ)) ≤
+      -- The drift is at most a bound: twice the fall from R to C of the keys of `V` active at C.
       2 * Internal.voterFallCost pulled counted V +
+        -- The bound adds twice the stake at R of the keys of `V` not active at C.
         2 * Internal.inactiveVoterCost pulled counted V +
-        Internal.stayingRiseCost pulled counted V + 3 * Internal.previousOnlyCost pulled counted V +
+        -- It adds the rise from R to C of the keys outside `V` active at both and in C's quorum.
+        Internal.stayingRiseCost pulled counted V +
+        -- It adds three times the stake at C of the keys outside `V` in C's quorum, inactive at C.
+        3 * Internal.previousOnlyCost pulled counted V +
+        -- It adds the costs of the joined keys and of the active keys outside C's quorum.
         Internal.joinedCost pulled counted + Internal.outsideQuorumCost pulled counted +
+        -- It adds the cost of the departed keys.
         Internal.departedCost pulled counted V := by
   have hAR : ∀ v ∈ V, v ∈ Internal.pulledActiveVoters pulled := fun v m => (h.voting v m).1
   have hQ := Internal.glue_quorum h
@@ -156,13 +174,14 @@ private theorem stake_le_total {state : BeaconState preset fork} {total : Gwei}
   rw [value]
   exact le_max_right _ _
 
-/-- The quorum drifts from a call's pulled-up state to a counting state by at most the pin reserve.
-
-The bound holds under the drift setting, from Altair at every fork before PQ.
-
-From Gloas the setting also asks for the registry's room. -/
-theorem le_pinReserve (h : Setting config checks g split fin pulled anc counted V)
-    {total pulledTotal : Gwei} (totalOk : getTotalActiveBalance counted = .ok total)
+/-- The quorum drifts from a call's pulled-up state to a counting state within the pin reserve. -/
+theorem le_pinReserve
+    -- The drift setting holds; it needs Altair or later, and from Gloas finalized registry room.
+    (h : Setting config checks g split fin pulled anc counted V)
+    {total pulledTotal : Gwei}
+    -- The total active balance of the counting state is `total`.
+    (totalOk : getTotalActiveBalance counted = .ok total)
+    -- The total active balance of the pulled-up state is `pulledTotal`.
     (pulledOk : getTotalActiveBalance pulled = .ok pulledTotal) :
     -- The quorum at the counting state and `V` at the pulled-up state weigh three each.
     3 * stake (fun v => balanceAt counted v.toNat) (quorumVoters counted) +

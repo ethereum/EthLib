@@ -27,7 +27,7 @@ structure ProposerSlashing (fork : Fork) where
 instance {fork : Fork} : SszType (ProposerSlashing fork) :=
   .container ["signed_header_1", "signed_header_2"]
     (fun s => (s.signedHeader1, s.signedHeader2))
-    (fun (signedHeader1, signedHeader2) => ⟨signedHeader1, signedHeader2⟩)
+    (fun (signedHeader1, signedHeader2) => { signedHeader1, signedHeader2 })
 
 /-- A deposit, with its Merkle proof against the deposit root that the state holds. -/
 structure Deposit where
@@ -43,7 +43,7 @@ structure Deposit where
 
 instance : SszType Deposit :=
   .container ["proof", "data"] (fun d => (d.proof, d.data))
-    (fun (proof, data) => ⟨proof, data⟩)
+    (fun (proof, data) => { proof, data })
 
 /-- A request of a validator to stop validating, from an epoch on. -/
 structure VoluntaryExit where
@@ -55,7 +55,7 @@ structure VoluntaryExit where
 
 instance : SszType VoluntaryExit :=
   .container ["epoch", "validator_index"] (fun e => (e.epoch, e.validatorIndex))
-    (fun (epoch, validatorIndex) => ⟨epoch, validatorIndex⟩)
+    (fun (epoch, validatorIndex) => { epoch, validatorIndex })
 
 /-- A voluntary exit with the signature of the validator that exits. -/
 structure SignedVoluntaryExit where
@@ -67,7 +67,7 @@ structure SignedVoluntaryExit where
 
 instance : SszType SignedVoluntaryExit :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 /-- From Capella: a request to replace the BLS withdrawal credentials of a validator by an address.
 
@@ -85,7 +85,7 @@ instance : SszType BLSToExecutionChange :=
   .container ["validator_index", "from_bls_pubkey", "to_execution_address"]
     (fun c => (c.validatorIndex, c.fromBlsPubkey, c.toExecutionAddress))
     (fun (validatorIndex, fromBlsPubkey, toExecutionAddress) =>
-      ⟨validatorIndex, fromBlsPubkey, toExecutionAddress⟩)
+      { validatorIndex, fromBlsPubkey, toExecutionAddress })
 
 /-- From Capella: a change of credentials with the signature of the BLS key it names. -/
 structure SignedBLSToExecutionChange where
@@ -97,6 +97,6 @@ structure SignedBLSToExecutionChange where
 
 instance : SszType SignedBLSToExecutionChange :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 end EthLib.Consensus

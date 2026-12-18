@@ -35,25 +35,30 @@ theorem instruction_log (n : Fin 5) :
     environmentStep, accountStep, storageStep, transientStorageStep, logOpStep,
     HOrElse.hOrElse, OrElse.orElse, Option.orElse]
 
-/-- LOGn appends a log of the current address, with the `n` words below the range as its topics.
-
-The data of the log is the range of memory from `start`, after memory grows to hold it.
-
-It pays the price of the log and the growth of memory, in a frame that may change the state.
-
-It holds over the steps from frames that are monotone in gas and never abort with less gas. -/
+/-- LOGn appends a log of the current address, with the `n` words below the range as its topics. -/
 theorem logGA {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List U256}
-    (hlen : words.length = n.val) (hlt : pc < code.size) (hbyte : code[pc] = byte)
+    -- The list `words` holds `n` words, the topics of the log.
+    (hlen : words.length = n.val)
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to LOGn.
+    (decoded : Op.decode byte = some (.log n))
     -- The frame may change the state, since LOGn fails in a static frame.
-    (decoded : Op.decode byte = some (.log n)) (hstatic : message.isStatic = false)
+    (hstatic : message.isStatic = false)
     -- It pays 375, 8 for each byte of data, 375 for each topic, and the growth of memory.
     (hgas : logCost n.val size + (extendMemory memory.size [(start, size)]).cost ≤ gas) :
+    -- The frame starts at `pc` with the start, the size, the `n` topics and `rest` on its stack.
     HoareGA fork (At code message pc (start :: size :: (words ++ rest)) memory gas state substate
         returnData)
+      -- The frame moves to the next instruction with `rest` on its stack and the same return data.
       (At code message (pc + 1) rest
+        -- Memory grows to hold the range from `start`.
         (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
+        -- It pays the price of the log and the growth of memory, and keeps the state.
         (gas - (logCost n.val size + (extendMemory memory.size [(start, size)]).cost)) state
-        -- The log holds the current address, `n` topics, and a range of memory as its data.
+        -- The log holds the current address, the `n` topics, and the range from `start` as data.
         { substate with
           logs := substate.logs.push
             { address := message.currentTarget
@@ -61,6 +66,7 @@ theorem logGA {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List 
               data := memoryReadBytes
                 (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
                 start.toNat size.toNat }
+          -- The same log is appended to the simulated logs.
           simulatedLogs := substate.simulatedLogs.push
             { address := message.currentTarget
               topics := words.map U256.toBeBytes
@@ -78,25 +84,32 @@ theorem logGA {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List 
   exact ⟨_, rfl, hcode, hj, rfl, by simp [hpc], rfl, rfl, rfl, hrun, herr, hout, rfl,
     rfl, hrd⟩
 
-/-- LOGn appends a log of the current address, with the `n` words below the range as its topics.
-
-The data of the log is the range of memory from `start`, after memory grows to hold it.
-
-It pays the price of the log and the growth of memory, in a frame that may change the state.
-
-It holds over the steps from frames that are monotone in gas. -/
+/-- LOGn appends a log of the current address, with the `n` words below the range as its topics. -/
 theorem logG {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List U256}
-    (hlen : words.length = n.val) (hlt : pc < code.size) (hbyte : code[pc] = byte)
+    -- The list `words` holds `n` words, the topics of the log.
+    (hlen : words.length = n.val)
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to LOGn.
+    (decoded : Op.decode byte = some (.log n))
     -- The frame may change the state, since LOGn fails in a static frame.
-    (decoded : Op.decode byte = some (.log n)) (hstatic : message.isStatic = false)
+    (hstatic : message.isStatic = false)
     -- It pays 375, 8 for each byte of data, 375 for each topic, and the growth of memory.
     (hgas : logCost n.val size + (extendMemory memory.size [(start, size)]).cost ≤ gas) :
-    HoareG fork (At code message pc (start :: size :: (words ++ rest)) memory gas state substate
+    -- The rule holds over the steps from frames that are monotone in gas.
+    HoareG fork
+      -- The frame starts at `pc` with the start, the size, the `n` topics and `rest` on its stack.
+      (At code message pc (start :: size :: (words ++ rest)) memory gas state substate
         returnData)
+      -- The frame moves to the next instruction with `rest` on its stack and the same return data.
       (At code message (pc + 1) rest
+        -- Memory grows to hold the range from `start`.
         (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
+        -- It pays the price of the log and the growth of memory, and keeps the state.
         (gas - (logCost n.val size + (extendMemory memory.size [(start, size)]).cost)) state
-        -- The log holds the current address, `n` topics, and a range of memory as its data.
+        -- The log holds the current address, the `n` topics, and the range from `start` as data.
         { substate with
           logs := substate.logs.push
             { address := message.currentTarget
@@ -104,6 +117,7 @@ theorem logG {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List U
               data := memoryReadBytes
                 (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
                 start.toNat size.toNat }
+          -- The same log is appended to the simulated logs.
           simulatedLogs := substate.simulatedLogs.push
             { address := message.currentTarget
               topics := words.map U256.toBeBytes
@@ -115,23 +129,32 @@ theorem logG {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List U
   -- That form gives the rule over the steps from frames that are monotone in gas.
   (logGA hlen hlt hbyte decoded hstatic hgas).toG
 
-/-- LOGn appends a log of the current address, with the `n` words below the range as its topics.
-
-The data of the log is the range of memory from `start`, after memory grows to hold it.
-
-It pays the price of the log and the growth of memory, in a frame that may change the state. -/
+/-- LOGn appends a log of the current address, with the `n` words below the range as its topics. -/
 theorem log {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List U256}
-    (hlen : words.length = n.val) (hlt : pc < code.size) (hbyte : code[pc] = byte)
+    -- The list `words` holds `n` words, the topics of the log.
+    (hlen : words.length = n.val)
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The code holds `byte` at the program counter.
+    (hbyte : code[pc] = byte)
+    -- The byte decodes to LOGn.
+    (decoded : Op.decode byte = some (.log n))
     -- The frame may change the state, since LOGn fails in a static frame.
-    (decoded : Op.decode byte = some (.log n)) (hstatic : message.isStatic = false)
+    (hstatic : message.isStatic = false)
     -- It pays 375, 8 for each byte of data, 375 for each topic, and the growth of memory.
     (hgas : logCost n.val size + (extendMemory memory.size [(start, size)]).cost ≤ gas) :
-    Hoare fork (At code message pc (start :: size :: (words ++ rest)) memory gas state substate
+    -- The rule holds over every step of the frame.
+    Hoare fork
+      -- The frame starts at `pc` with the start, the size, the `n` topics and `rest` on its stack.
+      (At code message pc (start :: size :: (words ++ rest)) memory gas state substate
         returnData)
+      -- The frame moves to the next instruction with `rest` on its stack and the same return data.
       (At code message (pc + 1) rest
+        -- Memory grows to hold the range from `start`.
         (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
+        -- It pays the price of the log and the growth of memory, and keeps the state.
         (gas - (logCost n.val size + (extendMemory memory.size [(start, size)]).cost)) state
-        -- The log holds the current address, `n` topics, and a range of memory as its data.
+        -- The log holds the current address, the `n` topics, and the range from `start` as data.
         { substate with
           logs := substate.logs.push
             { address := message.currentTarget
@@ -139,6 +162,7 @@ theorem log {n : Fin 5} {byte : UInt8} {start size : U256} {words rest : List U2
               data := memoryReadBytes
                 (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
                 start.toNat size.toNat }
+          -- The same log is appended to the simulated logs.
           simulatedLogs := substate.simulatedLogs.push
             { address := message.currentTarget
               topics := words.map U256.toBeBytes

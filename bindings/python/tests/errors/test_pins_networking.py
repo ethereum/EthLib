@@ -15,6 +15,7 @@ from ethlib.errors import (
     GossipError,
     Libp2pIdentityError,
     MplexError,
+    MultiaddrError,
     MultistreamError,
     NoiseError,
     QuicError,
@@ -48,7 +49,7 @@ from ethlib.networking import (
     varint,
 )
 from ethlib.networking.gossip import rpc
-from ethlib.networking.libp2p import identity, mplex, multistream, tls, yamux
+from ethlib.networking.libp2p import identity, mplex, multiaddr, multistream, tls, yamux
 from ethlib.networking.quic import handshake, tls as quic_tls
 from ethlib.serialization import rlp
 from raising import raises
@@ -233,7 +234,7 @@ GENERATOR_XY = bytes.fromhex(
             ForkIdError,
             0,
             "remote is not an RLP fork identifier",
-            lambda: forkid.validate(forkid.schedule(bytes(32), 0, []), 0, 0, bytes(10)),
+            lambda: forkid.validate(forkid.fork_schedule(bytes(32), 0, []), 0, 0, bytes(10)),
             id="forkid",
         ),
         # 0xff starts a length that the input ends inside.
@@ -403,6 +404,31 @@ GENERATOR_XY = bytes.fromhex(
             lambda: identity.public_key(bytes(31)),
             id="libp2p-identity-argument",
         ),
+        # The empty text starts with no prefix of a peer ID.
+        pytest.param(
+            Libp2pIdentityError,
+            101,
+            "libp2p peer ID text rejected: EthLib.Networking.Libp2p.PeerIdTextError.unknownPrefix",
+            lambda: identity.decode_peer_id_text(""),
+            id="libp2p-peer-id-text",
+        ),
+        # A multiaddr holds at least one component.
+        pytest.param(
+            MultiaddrError,
+            1,
+            "libp2p multiaddr rejected: EthLib.Networking.Libp2p.Multiaddr.MultiaddrError.empty",
+            lambda: multiaddr.from_text(""),
+            id="libp2p-multiaddr-from-text",
+        ),
+        # The code 6 of tcp needs a 2-byte port.
+        pytest.param(
+            MultiaddrError,
+            4,
+            "libp2p multiaddr rejected: "
+            "EthLib.Networking.Libp2p.Multiaddr.MultiaddrError.truncated 0",
+            lambda: multiaddr.to_text(b"\x06"),
+            id="libp2p-multiaddr-to-text",
+        ),
         # No fork has the name nofork.
         pytest.param(
             GossipError,
@@ -505,6 +531,14 @@ GENERATOR_XY = bytes.fromhex(
             "the 0x6970 entry is not an address of its size",
             lambda: enr.endpoints(enr.make_record_v4(SECRET, 1, rlp.encode([b"ip", b"\x01"]))),
             id="enr-endpoints",
+        ),
+        # A record without a secp256k1 key has no peer ID.
+        pytest.param(
+            EnrError,
+            15,
+            "secp256k1 value is not a valid compressed public key",
+            lambda: enr.multiaddrs(rlp.encode([bytes(64), b"\x01", b"id", b"v4"])),
+            id="enr-multiaddrs",
         ),
         # Two bytes that are not one RLP item.
         pytest.param(
@@ -638,17 +672,17 @@ GENERATOR_XY = bytes.fromhex(
         pytest.param(
             ForkIdError,
             0,
-            "schedule is not one RLP item",
+            "fork schedule is not one RLP item",
             lambda: forkid.fork_id(b"", 0, 0),
-            id="forkid-schedule-rlp",
+            id="forkid-fork-schedule-rlp",
         ),
-        # A schedule has four items, not none.
+        # A fork schedule has four items, not none.
         pytest.param(
             ForkIdError,
             0,
-            "schedule is not [genesis-hash, genesis-time, merge-fork, forks]",
+            "fork schedule is not [genesis-hash, genesis-time, merge-fork, forks]",
             lambda: forkid.fork_id(rlp.encode([]), 0, 0),
-            id="forkid-schedule-shape",
+            id="forkid-fork-schedule-shape",
         ),
         # The remote announces a fork hash that the chain never had.
         pytest.param(
@@ -656,7 +690,7 @@ GENERATOR_XY = bytes.fromhex(
             2,
             "chains are incompatible, or the local node is stale",
             lambda: forkid.validate(
-                forkid.schedule(bytes(32), 0, []), 0, 0, forkid.encode(b"\xff" * 4, 0)
+                forkid.fork_schedule(bytes(32), 0, []), 0, 0, forkid.encode(b"\xff" * 4, 0)
             ),
             id="forkid-refused",
         ),

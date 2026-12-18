@@ -45,12 +45,10 @@ theorem cappedFloor_mono {cap low high : Gwei} (le : min low cap ≤ min high ca
     cappedFloor preset cap low ≤ cappedFloor preset cap high :=
   rounded_mono _ (UInt64.le_iff_toNat_le.mp le)
 
-/-- A run of a leak keeps the effective balance of a voter above a bound read at the start.
-
-This holds from Altair.
-
-Each epoch transition starts in a leak, with the voter unslashed and voting when eligible. -/
-theorem effectiveBalance_ge_of_voterRun (altair : .altair ≤ fork)
+/-- From Altair, a leak run keeps a voter's effective balance at or above a start bound. -/
+theorem effectiveBalance_ge_of_voterRun
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
     -- The run visits a state before each of its epoch transitions.
     {states slotted : Nat → BeaconState preset fork} {epochs index : Nat}
     {key : Cryptography.Bls.BLSPubkey}
@@ -71,12 +69,12 @@ theorem effectiveBalance_ge_of_voterRun (altair : .altair ≤ fork)
     -- At each visited state the voter is unslashed.
     (unslashed : ∀ t < epochs, ∀ validator,
       (states t).validators.data[index]? = some validator → validator.slashed = false)
-    -- Suppose it is eligible at a visited state.
-    --
-    -- Then its flags of the previous epoch there have the timely source and target.
+    -- At each visited state the voter votes when it is eligible.
     (voted : ∀ t < epochs, ∀ validator,
       (states t).validators.data[index]? = some validator →
+        -- Suppose it is eligible at a visited state.
         isEligibleValidator (getPreviousEpoch (states t)) validator = .ok true →
+        -- Then its flags of the previous epoch there have the timely source and target.
         ∃ flags, ((states t).previousEpochParticipation altair).data[index]? = some flags ∧
           hasFlag flags TIMELY_SOURCE_FLAG_INDEX = true ∧
           hasFlag flags TIMELY_TARGET_FLAG_INDEX = true)
@@ -84,19 +82,20 @@ theorem effectiveBalance_ge_of_voterRun (altair : .altair ≤ fork)
     (unsourced : ∀ t < epochs, ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ ((states t).pendingConsolidations electra).data,
         consolidation.sourceIndex.toNat ≠ index)
+    -- At the start of the run, the registry holds `validator` at `index`.
     {validator : Validator} (found : (states 0).validators.data[index]? = some validator)
     -- The key is that of the voter at the start of the run.
     (keyed : validator.pubkey = key)
+    -- At the start, its balance is `balance`.
     {balance : Gwei} (held : (states 0).balances.data[index]? = some balance) :
     -- Then at the end of the run the voter keeps its position.
     ∃ now, (states epochs).validators.data[index]? = some now ∧
-      -- The capped balance is the lesser of the balance and the largest effective balance.
-      --
       -- Its effective balance is at least its starting one or its starting rounded capped balance.
-      --
-      -- The cap there is its largest effective balance at the start.
       min validator.effectiveBalance.toNat
-        (cappedFloor preset (maxEffectiveBalanceAtFork preset fork validator) balance) ≤
+        -- The capped balance is the lesser of balance and cap, rounded down to an increment.
+        (cappedFloor preset
+          -- The cap there is its largest effective balance at the start.
+          (maxEffectiveBalanceAtFork preset fork validator) balance) ≤
         now.effectiveBalance.toNat := by
   -- The stake of a voter is its effective balance, so it changes only at the epoch transitions.
   --
@@ -151,51 +150,74 @@ theorem effectiveBalance_ge_of_voterRun (altair : .altair ≤ fork)
   obtain ⟨current, -, atCurrent, -, -, -, -, low⟩ := kept epochs (Nat.le_refl _)
   exact ⟨current, atCurrent, low⟩
 
-/-- A leak returns two thirds of the active stake to the voters, with stakes read at the start.
-
-This holds from Altair, under the hypotheses on the constants and the absent validators.
-
-Those are the hypotheses of the bound with the stake of the voters read at the end. -/
-theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
+/-- A leak run stops leaking, raises finality, or leaves the voters two thirds of the stake. -/
+theorem twoThirds_of_leakRun_start
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The mixes must span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The increment must be positive and at most the upward band, as on mainnet.
     (bands : preset.IncrementWithinUpwardBand)
+    -- The score bias must be positive.
     (biasPos : 0 < config.INACTIVITY_SCORE_BIAS.toNat)
+    -- The penalty quotient must be positive.
     (quotientPos : 0 < (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
+    -- The activation balance is at most the compounding cap, in the mainnet and minimal presets.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The activation balance and caps are multiples of the increment, as in mainnet and minimal.
     (aligned : MaxEffectiveBalancesAligned preset)
-    {states slotted : Nat → BeaconState preset fork} {epochs threshold start : Nat}
+    -- The visited states and the states after their epoch slots all belong to one fork.
+    {states slotted : Nat → BeaconState preset fork}
+    -- The run lasts `epochs` epochs; `threshold` and `start` bound the absent validators.
+    {epochs threshold start : Nat}
+    -- The voters and the absent validators are lists of indices, and `keys` gives absent keys.
     {voters : List ValidatorIndex} {absents : List Nat}
     {keys : Nat → Cryptography.Bls.BLSPubkey}
+    -- Each voter has a given key and a starting stake.
     {voterKeys : ValidatorIndex → Cryptography.Bls.BLSPubkey} {stake : ValidatorIndex → Nat}
     {total voterTotal : Gwei}
+    -- The run visits a state before each epoch transition, and the slot leaving it ends an epoch.
     (ends : ∀ t < epochs, ((states t).slot + 1) % preset.SLOTS_PER_EPOCH = 0)
+    -- That slot runs the epoch transition, and leads to a second state.
     (epochSlot : ∀ t < epochs, advanceSlot config checks (states t) = .ok (slotted t))
+    -- Steps that credit nothing to any absent validator then lead to the next visited state.
     (quiet : ∀ j ∈ absents, ∀ t < epochs,
       Relation.ReflTransGen (QuietStep config checks j (keys j)) (slotted t) (states (t + 1)))
+    -- The registry stays within its limit, up to the final state.
     (within : ∀ t ≤ epochs, (states t).RegistryWithinLimit)
+    -- From Electra, no pending deposit of a visited state carries the key of an absent validator.
     (unnamed : ∀ j ∈ absents, ∀ t < epochs, ∀ electra : .pectra ≤ fork,
       ∀ deposit ∈ ((states t).pendingDeposits electra).data,
         depositRegistryKey fork deposit.pubkey ≠ keys j)
+    -- From Electra, no pending consolidation of a visited state targets an absent validator.
     (untargeted : ∀ t < epochs, ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ ((states t).pendingConsolidations electra).data,
         consolidation.targetIndex.toNat ∉ absents)
-    -- On mainnet a validator that exits is no longer eligible.
-    --
-    -- So the threshold must be at least the effective balance of an absent validator when it exits.
+    -- An absent validator is eligible above the threshold, so on mainnet it exits at or below it.
     (absent : ∀ j ∈ absents, ∀ t < epochs, ∀ validator,
       (states t).validators.data[j]? = some validator →
         threshold < validator.effectiveBalance.toNat →
         isEligibleValidator (getPreviousEpoch (states t)) validator = .ok true ∧
+          -- The validator then misses the target in its flags of the previous epoch.
           ∀ flags, ((states t).previousEpochParticipation altair).data[j]? = some flags →
             hasFlag flags TIMELY_TARGET_FLAG_INDEX = false)
+    -- Each absent validator has a validator record and a balance at the start.
     (started : ∀ j ∈ absents, ∃ validator balance,
+      -- It is in the registry at the start, with its key.
       (states 0).validators.data[j]? = some validator ∧ validator.pubkey = keys j ∧
+      -- Its balance at the start is `balance`.
       (states 0).balances.data[j]? = some balance ∧
+      -- At the start its effective balance is a whole number of increments.
       validator.effectiveBalance % preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∧
+      -- At the start its balance is at most its effective balance plus the upward band.
       (balance.toNat ≤ validator.effectiveBalance.toNat + preset.upwardBand ∨
+        -- Otherwise its effective balance is at least its cap.
         maxEffectiveBalanceAtFork preset fork validator ≤ validator.effectiveBalance) ∧
+      -- Its balance at the start is at most the common limit `start`.
       balance.toNat ≤ start)
+    -- The threshold is a whole number of increments.
     (thresholdAligned : threshold % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The threshold plus one increment exceeds the downward band.
     (wide : preset.downwardBand < threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The voters are distinct.
     (distinct : voters.Nodup)
@@ -206,12 +228,12 @@ theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
     -- At each visited state each voter is unslashed.
     (unslashed : ∀ v ∈ voters, ∀ t < epochs, ∀ validator,
       (states t).validators.data[v.toNat]? = some validator → validator.slashed = false)
-    -- Suppose a voter is eligible at a visited state.
-    --
-    -- Then its flags of the previous epoch there have the timely source and target.
+    -- At each visited state each voter votes when it is eligible.
     (voted : ∀ v ∈ voters, ∀ t < epochs, ∀ validator,
       (states t).validators.data[v.toNat]? = some validator →
+        -- Suppose a voter is eligible at a visited state.
         isEligibleValidator (getPreviousEpoch (states t)) validator = .ok true →
+        -- Then its flags of the previous epoch there have the timely source and target.
         ∃ flags, ((states t).previousEpochParticipation altair).data[v.toNat]? = some flags ∧
           hasFlag flags TIMELY_SOURCE_FLAG_INDEX = true ∧
           hasFlag flags TIMELY_TARGET_FLAG_INDEX = true)
@@ -219,42 +241,41 @@ theorem twoThirds_of_leakRun_start (altair : .altair ≤ fork)
     (unsourced : ∀ t < epochs, ∀ electra : .pectra ≤ fork,
       ∀ consolidation ∈ ((states t).pendingConsolidations electra).data,
         consolidation.sourceIndex ∉ voters)
-    -- Each voter has a given key at the start.
-    --
-    -- Each one is in the registry at the start, with its key and a balance.
-    --
-    -- Its starting stake is at most its effective balance and its rounded capped balance there.
+    -- Each voter has a validator record and a balance at the start.
     (voterStarted : ∀ v ∈ voters, ∃ validator balance,
+      -- Each one is in the registry at the start, with its given key.
       (states 0).validators.data[v.toNat]? = some validator ∧ validator.pubkey = voterKeys v ∧
+      -- Its balance at the start is `balance`.
       (states 0).balances.data[v.toNat]? = some balance ∧
+      -- Its starting stake is at most its effective balance and its rounded capped balance there.
       stake v ≤ min validator.effectiveBalance.toNat
         (cappedFloor preset (maxEffectiveBalanceAtFork preset fork validator) balance))
-    -- The starting stake of the voters is at least twice the threshold per absent validator.
+    -- The voters' stake at the start, not the end, is at least twice the threshold per absent one.
     (strong : 2 * absents.length * threshold ≤ (voters.map stake).sum)
-    -- In the final state, these two only name the totals.
+    -- In the final state, `total` only names the total active balance.
     (active : getTotalActiveBalance (states epochs) = .ok total)
+    -- In the final state, `voterTotal` only names the total balance of the voters.
     (voting : getTotalBalance (states epochs) voters = .ok voterTotal)
-    -- In the final state, each active validator is a voter or an absent validator.
-    --
-    -- That is the only assumption on the final state.
+    -- Each active validator of the final state is a voter or an absent validator.
     (covered : ∀ j (inside : j < (states epochs).validators.data.size),
       isActiveValidator (states epochs).validators.data[j] (getCurrentEpoch (states epochs)) =
         true → j.toUInt64 ∈ voters ∨ j ∈ absents)
     -- The run lasts at least the number of epochs of the trace bound.
-    --
-    -- That number depends only on the threshold, the starting absent balances and the constants.
     (long : leakEpochs (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+      -- The bias is the score bias; the count depends only on the threshold, `start` and constants.
       config.INACTIVITY_SCORE_BIAS.toNat
+      -- Its divisor is the score bias times the penalty quotient.
       (config.INACTIVITY_SCORE_BIAS.toNat *
         (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
+      -- The amount to take is the common limit plus the downward band plus one.
       (start + preset.downwardBand + 1 -
+        -- The threshold plus an increment, the floor of the bound, is subtracted from it.
         (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ epochs) :
-    -- Either some visited state does not leak or sees finality rise in the slot that leaves it.
+    -- Either some visited state does not leak.
     (∃ t < epochs, isInInactivityLeak (states t) ≠ .ok true ∨
+      -- Or the slot that leaves that state raises the finalized epoch.
       (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch) ∨
-      -- Otherwise, take twice the active balance in the final state.
-      --
-      -- It is at most three times the balance of the voters.
+      -- Otherwise twice the active balance in the final state is at most three times the voters'.
       2 * total.toNat ≤ 3 * voterTotal.toNat := by
   by_cases stopped : ∃ t < epochs, isInInactivityLeak (states t) ≠ .ok true ∨
       (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch

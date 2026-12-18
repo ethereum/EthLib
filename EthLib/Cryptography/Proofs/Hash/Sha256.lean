@@ -193,11 +193,11 @@ theorem big32_toBitVec (b : ByteArray) (off : Nat) :
 
 /-! ## The message schedule -/
 
-/-- The schedule words of the model, as machine words. -/
-private def scheduleWord (input : Vector Spec.Word 16) (t : Nat) : UInt32 :=
+/-- The message schedule words of the model, as machine words. -/
+private def messageScheduleWord (input : Vector Spec.Word 16) (t : Nat) : UInt32 :=
   UInt32.ofBitVec (Spec.messageWord input t)
 
-/-- The schedule one word later: the window drops `W_t` and gains `W_(t+16)`. -/
+/-- The message schedule one word later: the window drops `W_t` and gains `W_(t+16)`. -/
 private def shift (w : Window) : Window :=
   ⟨w.w1, w.w2, w.w3, w.w4, w.w5, w.w6, w.w7, w.w8, w.w9, w.w10, w.w11, w.w12, w.w13, w.w14, w.w15,
     w.w0 + smallSigma0 w.w1 + w.w9 + smallSigma1 w.w14⟩
@@ -217,14 +217,14 @@ private theorem windowOf_w0 (f : Nat → UInt32) : (windowOf f).w0 = f 0 := rfl
 /-- The first window holds the words of the block, FIPS 180-4 §6.2.2, step 1. -/
 private theorem ofBlock_block (block : ByteArray) (start : Nat) (whole : start + 64 ≤ block.size) :
     Window.ofBlock block start whole
-      = windowOf fun i => scheduleWord (Spec.inputWords block start) (0 + i) := by
+      = windowOf fun i => messageScheduleWord (Spec.inputWords block start) (0 + i) := by
   -- Each of the sixteen words reads four bytes of the block.
   have word (i : Nat) (input : i < 16) :
       big32 (block[start + 4 * i]'(by omega)) (block[start + 4 * i + 1]'(by omega))
           (block[start + 4 * i + 2]'(by omega)) (block[start + 4 * i + 3]'(by omega))
-        = scheduleWord (Spec.inputWords block start) (0 + i) := by
+        = messageScheduleWord (Spec.inputWords block start) (0 + i) := by
     apply UInt32.toBitVec_inj.mp
-    rw [scheduleWord, UInt32.toBitVec_ofBitVec, Nat.zero_add, Spec.messageWord]
+    rw [messageScheduleWord, UInt32.toBitVec_ofBitVec, Nat.zero_add, Spec.messageWord]
     simp only [input, ↓reduceDIte, Spec.inputWords, Vector.getElem_ofFn]
     have read := big32_toBitVec block (start + 4 * i)
     simp (disch := omega) only [getElem!_pos] at read
@@ -233,15 +233,15 @@ private theorem ofBlock_block (block : ByteArray) (start : Nat) (whole : start +
   -- The window numbers its words in `Fin 16`, whose values `0` to `15` are those numbers.
   rfl
 
-/-- Each move of the window is one more word of the schedule, by the recurrence. -/
+/-- Each move of the window is one more word of the message schedule, by the recurrence. -/
 private theorem next_windowOf (input : Vector Spec.Word 16) (t : Nat) :
-    shift (windowOf fun i => scheduleWord input (t + i))
-      = windowOf fun i => scheduleWord input (t + 1 + i) := by
-  have last : scheduleWord input (t + 16) = scheduleWord input t +
-      smallSigma0 (scheduleWord input (t + 1)) + scheduleWord input (t + 9) +
-      smallSigma1 (scheduleWord input (t + 14)) := by
+    shift (windowOf fun i => messageScheduleWord input (t + i))
+      = windowOf fun i => messageScheduleWord input (t + 1 + i) := by
+  have last : messageScheduleWord input (t + 16) = messageScheduleWord input t +
+      smallSigma0 (messageScheduleWord input (t + 1)) + messageScheduleWord input (t + 9) +
+      smallSigma1 (messageScheduleWord input (t + 14)) := by
     apply UInt32.toBitVec_inj.mp
-    simp only [scheduleWord, UInt32.toBitVec_add, smallSigma0_toBitVec, smallSigma1_toBitVec,
+    simp only [messageScheduleWord, UInt32.toBitVec_add, smallSigma0_toBitVec, smallSigma1_toBitVec,
       UInt32.toBitVec_ofBitVec]
     rw [Spec.messageWord]
     simp only [show ¬ t + 16 < 16 by omega, ↓reduceDIte, show t + 16 - 16 = t by omega,
@@ -267,7 +267,8 @@ theorem round_toState (s : State) (constant word : UInt32) :
 /-- The rounds from any round on finish the model's rounds. -/
 private theorem rounds_toState (input : Vector Spec.Word 16) (initial : Spec.State) :
     ∀ m n, m + n = 64 → ∀ s, interpret s = Spec.rounds input initial n →
-      interpret (roundsList (K.toList.drop n) (windowOf fun i => scheduleWord input (n + i)) s)
+      interpret
+          (roundsList (K.toList.drop n) (windowOf fun i => messageScheduleWord input (n + i)) s)
         = Spec.rounds input initial 64 := by
   intro m
   induction m with
@@ -281,7 +282,7 @@ private theorem rounds_toState (input : Vector Spec.Word 16) (initial : Spec.Sta
     -- Round `n` takes constant `K_n` and the first word of the window, `W_n`.
     rw [List.drop_eq_getElem_cons (by simp; omega), roundsList, next_windowOf]
     apply ih (n + 1) (by omega)
-    rw [windowOf_w0, round_toState, hs, Spec.rounds, Nat.add_zero, scheduleWord,
+    rw [windowOf_w0, round_toState, hs, Spec.rounds, Nat.add_zero, messageScheduleWord,
       UInt32.toBitVec_ofBitVec, Vector.getElem_toList, getElem!_pos K n (by omega)]
 
 /-- The constants as a list are the constants in order. -/
@@ -293,11 +294,17 @@ private theorem K_toList : K.toList =
       K[53], K[54], K[55], K[56], K[57], K[58], K[59], K[60], K[61], K[62], K[63]] := rfl
 
 /-- Sixteen rounds one word at a time end on the window sixteen words later. -/
-private theorem roundsList_sixteen (c0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 : UInt32)
+private theorem roundsList_sixteen
+    -- The values `c0` to `c15` are sixteen round constants.
+    (c0 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 : UInt32)
+    -- The list `rest` holds the other constants, `w` is a window of words and `s` is a state.
     (rest : List UInt32) (w : Window) (s : State) :
+    -- On the left, the rounds run over the sixteen constants and the rest, from `w` and `s`.
     roundsList (c0 :: c1 :: c2 :: c3 :: c4 :: c5 :: c6 :: c7 :: c8 :: c9 :: c10 :: c11 :: c12 ::
         c13 :: c14 :: c15 :: rest) w s =
+      -- On the right, the rest runs from the window sixteen words later.
       roundsList rest w.next
+        -- Its state is that of sixteen rounds, round `k` on the constant `c_k` and word `k` of `w`.
         (round (round (round (round (round (round (round (round (round (round (round (round
           (round (round (round (round s c0 w.w0) c1 w.w1) c2 w.w2) c3 w.w3) c4 w.w4) c5 w.w5)
           c6 w.w6) c7 w.w7) c8 w.w8) c9 w.w9) c10 w.w10) c11 w.w11) c12 w.w12) c13 w.w13)
@@ -391,15 +398,19 @@ theorem pad_eq_spec (message : ByteArray) (admitted : message.size < 2 ^ 61) :
 /-! ## The hash -/
 
 /-- The digest is the 32 bytes of the eight words, each most significant byte first. -/
-theorem digest_eq_bytes (H : State) : digest H =
-    ⟨#[byteAt H.a 24, byteAt H.a 16, byteAt H.a 8, byteAt H.a 0,
-      byteAt H.b 24, byteAt H.b 16, byteAt H.b 8, byteAt H.b 0,
-      byteAt H.c 24, byteAt H.c 16, byteAt H.c 8, byteAt H.c 0,
-      byteAt H.d 24, byteAt H.d 16, byteAt H.d 8, byteAt H.d 0,
-      byteAt H.e 24, byteAt H.e 16, byteAt H.e 8, byteAt H.e 0,
-      byteAt H.f 24, byteAt H.f 16, byteAt H.f 8, byteAt H.f 0,
-      byteAt H.g 24, byteAt H.g 16, byteAt H.g 8, byteAt H.g 0,
-      byteAt H.h 24, byteAt H.h 16, byteAt H.h 8, byteAt H.h 0]⟩ := by
+theorem digest_eq_bytes
+    -- A hash value of eight words.
+    (H : State) :
+    -- The digest lists the words from `a` to `h`, each from its most significant byte down.
+    digest H =
+      ⟨#[byteAt H.a 24, byteAt H.a 16, byteAt H.a 8, byteAt H.a 0,
+        byteAt H.b 24, byteAt H.b 16, byteAt H.b 8, byteAt H.b 0,
+        byteAt H.c 24, byteAt H.c 16, byteAt H.c 8, byteAt H.c 0,
+        byteAt H.d 24, byteAt H.d 16, byteAt H.d 8, byteAt H.d 0,
+        byteAt H.e 24, byteAt H.e 16, byteAt H.e 8, byteAt H.e 0,
+        byteAt H.f 24, byteAt H.f 16, byteAt H.f 8, byteAt H.f 0,
+        byteAt H.g 24, byteAt H.g 16, byteAt H.g 8, byteAt H.g 0,
+        byteAt H.h 24, byteAt H.h 16, byteAt H.h 8, byteAt H.h 0]⟩ := by
   apply ByteArray.ext
   apply Array.toList_inj.mp
   simp [digest, ByteArray.push, ByteArray.emptyWithCapacity]
@@ -431,6 +442,7 @@ theorem chain_toState (block : ByteArray) (initial : Spec.State) :
   | succ count ih =>
     intro first start s whole hstart hs
     -- One block, then the rest from the next block on.
+    --
     -- A block is 64 bytes.
     have blocks : start + 64 * (count + 1) ≤ block.size := whole
     unfold BLOCK_SIZE_BYTES at hstart

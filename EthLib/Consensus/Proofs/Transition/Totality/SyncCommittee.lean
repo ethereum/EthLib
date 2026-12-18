@@ -52,19 +52,26 @@ theorem syncCommitteeSize_ne_zero_presets :
     Preset.mainnet.SYNC_COMMITTEE_SIZE ≠ 0 ∧ Preset.minimal.SYNC_COMMITTEE_SIZE ≠ 0 := by
   decide
 
-/-- The search succeeds while this draw or a later one reads the capped position in time.
-
-That draw must leave one pass of draw numbers for each member still to draw after it. -/
-private theorem balanceWeightedSearch_ok_of_next {indices : Array ValidatorIndex}
+/-- The search succeeds while this draw or a later one reads the capped position in time. -/
+private theorem balanceWeightedSearch_ok_of_next
+    -- The candidates, their balances, the order of the positions, the seed and the size.
+    {indices : Array ValidatorIndex}
     {balances : Array Gwei} {order : Nat → Nat} {seed : Bytes32} {size : Nat}
+    -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
     (fits : DrawFits preset fork)
+    -- Each balance that the order reads is at most the cap of the draw.
     (capped : ∀ j < indices.size, (balances.getD (order j) 0).toNat ≤ drawCap preset fork)
+    -- A position `j` below the number of candidates.
     {j : Nat} (jLt : j < indices.size)
+    -- The balance that the order reads at `j` is the cap.
     (atCap : (balances.getD (order j) 0).toNat = drawCap preset fork) :
+    -- For each selection so far and draw number `i`, with `left` the numbers from `i` to `2^64`.
     ∀ left, ∀ {selected : Array ValidatorIndex} {bound : selected.size ≤ size} {i : Nat}
       {random : { random // random = drawHash fork seed i }}, left = 2 ^ 64 - i →
+      -- The selection is full, or a draw reads `j` and leaves a pass per member still to draw.
       (selected.size = size ∨ ∃ m, (i + m) % indices.size = j ∧
         i + m + 1 + (size - selected.size - 1) * indices.size < 2 ^ 64) →
+      -- The search succeeds.
       ∃ out, balanceWeightedSearch preset fork indices balances order seed size selected bound i
         random = .ok out := by
   intro left
@@ -109,25 +116,32 @@ private theorem balanceWeightedSearch_ok_of_next {indices : Array ValidatorIndex
       · exact .inl last
       exact .inr ⟨m, by rw [← reaches]; congr 1; omega, by omega⟩
 
-/-- The search succeeds when one position of the order holds a candidate at the cap.
-
-Each read balance must be at most the cap, so that no draw fails.
-
-Each pass over the candidates then accepts at least one.
-
-The draw numbers left must cover one pass for each member still to draw. -/
-theorem balanceWeightedSearch_ok {indices : Array ValidatorIndex} {balances : Array Gwei}
+/-- The search succeeds when one position of the order holds a candidate at the cap. -/
+theorem balanceWeightedSearch_ok
+    -- The candidates, their balances, the order, the seed, the size and the selection so far.
+    {indices : Array ValidatorIndex} {balances : Array Gwei}
     {order : Nat → Nat} {seed : Bytes32} {size : Nat} {selected : Array ValidatorIndex}
-    {bound : selected.size ≤ size} {i : Nat} {random : { random // random = drawHash fork seed i }}
+    -- The selection holds at most `size` members.
+    {bound : selected.size ≤ size}
+    -- The next draw number is `i`, and `random` is its hash.
+    {i : Nat} {random : { random // random = drawHash fork seed i }}
+    -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
     (fits : DrawFits preset fork)
+    -- Each balance that the order reads is at most the cap, so that no draw fails.
     (capped : ∀ j < indices.size, (balances.getD (order j) 0).toNat ≤ drawCap preset fork)
+    -- A position `j` below the number of candidates.
     {j : Nat} (jLt : j < indices.size)
-    -- A candidate at the largest effective balance of the draw is always accepted.
+    -- The balance that the order reads at `j` is the cap.
     (atCap : (balances.getD (order j) 0).toNat = drawCap preset fork)
-    -- With a candidate at the cap, the draw fails only if it first runs out of 64-bit draw numbers.
+    -- The draw numbers left cover one pass for each member still to draw.
     (room : i + (size - selected.size) * indices.size < 2 ^ 64) :
+    -- The search succeeds.
     ∃ out, balanceWeightedSearch preset fork indices balances order seed size selected bound i
       random = .ok out := by
+  -- A candidate at the largest effective balance of the draw is always accepted.
+  --
+  -- With such a candidate, the draw fails only if it first runs out of 64-bit draw numbers.
+  --
   -- The order visits every candidate once in each pass over them.
   --
   -- So each pass accepts at least one candidate.
@@ -148,23 +162,24 @@ theorem balanceWeightedSearch_ok {indices : Array ValidatorIndex} {balances : Ar
     rw [split, Nat.succ_mul] at room
     omega
 
-/-- A weighted selection succeeds when a candidate is at the cap and the draws suffice.
-
-Each candidate must name a validator whose effective balance is at most the cap.
-
-At most `2^40` candidates keep the shuffle in range; the bound is asked without a shuffle too.
-
-The members times the candidates must stay below `2^64`, one pass for each member. -/
-theorem computeBalanceWeightedSelection_ok {state : BeaconState preset fork}
+/-- A weighted selection succeeds when a candidate is at the cap and the draws suffice. -/
+theorem computeBalanceWeightedSelection_ok
+    -- A state, the candidates, the seed, the size, and whether the candidates are shuffled.
+    {state : BeaconState preset fork}
     {indices : Array ValidatorIndex} {seed : Bytes32} {size : UInt64} {shuffleIndices : Bool}
     -- The draw bounds hold; their bound of 256 rounds is asked even without a shuffle.
     (fits : DrawFits preset fork)
+    -- Each candidate names a validator whose effective balance is at most the cap.
     (known : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
+    -- Some candidate names a validator whose effective balance is the cap.
     (full : ∃ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
       validator.effectiveBalance.toNat = drawCap preset fork)
+    -- At most `2^40` candidates keep the shuffle in range; it is asked without a shuffle too.
     (few : indices.size ≤ 2 ^ 40)
+    -- The members times the candidates stay below `2^64`, one pass for each member.
     (room : size.toNat * indices.size < 2 ^ 64) :
+    -- The selection succeeds.
     ∃ out, computeBalanceWeightedSelection state indices seed size shuffleIndices = .ok out := by
   obtain ⟨index, member, validator, found, atCap⟩ := full
   have nonempty : indices.size ≠ 0 := by
@@ -222,15 +237,21 @@ theorem proposerDrawAccepts_eq_of_electra_iff {fork' : Base.Fork}
   funext seed i balance
   simp only [proposerDrawAccepts, drawHash, drawsPerHash, drawAccepts, electra]
 
-/-- The search of a balance-weighted selection is the same at two forks.
-
-The two forks must be on the same side of Electra. -/
-private theorem balanceWeightedSearch_eq_of_electra_iff {fork' : Base.Fork}
-    (electra : .pectra ≤ fork' ↔ .pectra ≤ fork) (indices : Array ValidatorIndex)
+/-- The search of a balance-weighted selection is the same at two forks. -/
+private theorem balanceWeightedSearch_eq_of_electra_iff
+    -- A second fork.
+    {fork' : Base.Fork}
+    -- The two forks are on the same side of Electra.
+    (electra : .pectra ≤ fork' ↔ .pectra ≤ fork)
+    -- The candidates, their balances, the order of the positions, the seed and the size.
+    (indices : Array ValidatorIndex)
     (balances : Array Gwei) (order : Nat → Nat) (seed : Bytes32) (size : Nat) :
+    -- For each selection so far and draw number `i`, with `left` the numbers from `i` to `2^64`.
     ∀ left, ∀ {selected : Array ValidatorIndex} {bound : selected.size ≤ size} {i : Nat}
+      -- The hash of draw `i` at each fork.
       (random' : { random // random = drawHash fork' seed i })
       (random : { random // random = drawHash fork seed i }), left = 2 ^ 64 - i →
+      -- The search gives the same result at both forks.
       balanceWeightedSearch preset fork' indices balances order seed size selected bound i
           random' =
         balanceWeightedSearch preset fork indices balances order seed size selected bound i
@@ -359,21 +380,23 @@ def SyncDrawEnds (state : BeaconState preset fork) (epoch : Epoch) : Prop :=
       (getActiveValidatorIndices state epoch).toArray seed preset.SYNC_COMMITTEE_SIZE true =
         .ok indices
 
-/-- The draw of a sync committee ends when a validator active in its epoch is at the cap.
-
-No effective balance is above the cap, and the registry holds at most `2^40` validators.
-
-The committee size times the number of validators is below `2^64`.
-
-The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
-theorem SyncDrawEnds.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
+/-- The draw of a sync committee ends when a validator active in its epoch is at the cap. -/
+theorem SyncDrawEnds.of_atCap
+    -- A state and an epoch.
+    {state : BeaconState preset fork} {epoch : Epoch}
+    -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
     (fits : DrawFits preset fork)
+    -- No effective balance is above the cap.
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
+    -- A validator active in the epoch is at the cap.
     (full : ∃ validator ∈ state.validators.data, isActiveValidator validator epoch ∧
       validator.effectiveBalance.toNat = drawCap preset fork)
+    -- The registry holds at most `2^40` validators.
     (few : state.validators.data.size ≤ 2 ^ 40)
+    -- The committee size times the number of validators is below `2^64`.
     (room : preset.SYNC_COMMITTEE_SIZE.toNat * state.validators.data.size < 2 ^ 64) :
+    -- The draw of the sync committee for the epoch ends.
     SyncDrawEnds state epoch := by
   intro seed _
   have checked := getActiveValidatorIndicesChecked_of_size_le (state := state) (by omega) epoch
@@ -461,21 +484,25 @@ private theorem aggregatePubkeys_ok {pubkeys : Array Cryptography.Bls.BLSPubkey}
     Cryptography.Bls.Signatures.aggregatePubkeyPoint, notEmpty, folded, Bool.false_eq_true,
     ↓reduceIte, bind, Except.bind, pure, Except.pure, Except.mapError]
 
-/-- The next sync committee is drawn and aggregated under the bounds of the draw.
-
-It also needs valid keys, and its draw must end.
-
-Those are assumptions, not bounds. -/
-theorem getNextSyncCommittee_ok {state : BeaconState preset fork}
+/-- The next sync committee is drawn and aggregated under the bounds of the draw. -/
+theorem getNextSyncCommittee_ok
+    -- A state.
+    {state : BeaconState preset fork}
+    -- The epoch after the current one, plus the length of the history of mixes, is below `2^64`.
     (epochRoom : (getCurrentEpoch state).toNat + 1 + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat <
       2 ^ 64)
+    -- The seed lookahead is shorter than the history of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The committee aggregates the keys of its members, which must all be valid.
     (keys : ∀ validator ∈ state.validators.data,
       ∃ point, Cryptography.Bls.G1.keyValidatePoint validator.pubkey.bytes = .ok point)
+    -- The registry holds at most `2^40` validators.
     (few : state.validators.data.size ≤ 2 ^ 40)
+    -- The draw for the next epoch ends: an assumption, not a bound.
     (ends : SyncDrawEnds state (getCurrentEpoch state + 1))
+    -- The committee is not empty.
     (members : preset.SYNC_COMMITTEE_SIZE ≠ 0) :
+    -- The next sync committee is computed.
     ∃ committee, getNextSyncCommittee state = .ok committee := by
   obtain ⟨indices, drawn⟩ := getNextSyncCommitteeIndices_ok epochRoom lookahead few ends
   have checked := getActiveValidatorIndicesChecked_of_size_le (state := state) (by omega)
@@ -524,22 +551,21 @@ structure SyncDrawable (state : BeaconState preset fork) : Prop where
   /-- The draw for the next epoch ends. -/
   ends : SyncDrawEnds state (getCurrentEpoch state + 1)
 
-/-- From Altair, the sync committee update succeeds under bounds on the state.
-
-The state must allow the draw only when the next epoch starts a period, the only time it draws. -/
+/-- From Altair, the sync committee update succeeds under bounds on the state. -/
 theorem processSyncCommitteeUpdates_ok
+    -- The fork is Altair or later, and a state.
     (altair : .altair ≤ fork ∧ fork < .pq) {state : BeaconState preset fork}
-    -- The epoch after the current one, plus the length of the history of mixes, stays below `2^64`.
-    --
-    -- That room is asked at every epoch, though only a draw reads the history.
+    -- The next epoch plus the length of the history of mixes is below `2^64`, even without a draw.
     (epochRoom : (getCurrentEpoch state).toNat + 1 + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat <
       2 ^ 64)
     -- The seed lookahead is shorter than that history.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The committee is not empty, since the keys of an empty one have no aggregate.
     (members : preset.SYNC_COMMITTEE_SIZE ≠ 0)
+    -- When the next epoch starts a period, the only time it draws, the state allows the draw.
     (drawable : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 →
       SyncDrawable state) :
+    -- The update succeeds.
     ∃ after, processSyncCommitteeUpdates state altair = .ok after := by
   have sumFits : (getCurrentEpoch state).toNat + (1 : UInt64).toNat < 2 ^ 64 := by
     change _ + 1 < _

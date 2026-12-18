@@ -33,7 +33,7 @@ private theorem byteArray_beq_iff (a b : ByteArray) : (a == b) = true ↔ a = b 
   rw [beq_iff_eq, ByteArray.ext_iff]
 
 /-- Before the peer's Status, every message other than Status is rejected. -/
-theorem receiveEth_beforeStatus (s : Schedule) (number timestamp : Nat) (fork : Fork)
+theorem receiveEth_beforeStatus (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session : EthSession)
     (m : Message) (h : session.remoteStatus = none) (hm : ∀ st, m ≠ .status st) :
     receiveEth s number timestamp fork session m = .error (.beforeStatus m.id) := by
@@ -42,7 +42,7 @@ theorem receiveEth_beforeStatus (s : Schedule) (number timestamp : Nat) (fork : 
 /-- Before the peer's Status, a Status is accepted exactly when it passes the checks of Status.
 
 It then records the Status and changes nothing else. -/
-theorem receiveEth_status_iff (s : Schedule) (number timestamp : Nat) (fork : Fork)
+theorem receiveEth_status_iff (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session : EthSession)
     (st : Status) (h : session.remoteStatus = none) (next : EthSession) (v : EthVerdict) :
     receiveEth s number timestamp fork session (.status st) = .ok (next, v) ↔
@@ -56,25 +56,31 @@ theorem receiveEth_status_iff (s : Schedule) (number timestamp : Nat) (fork : Fo
   | ok u => cases u; simp [pure, Except.pure, eq_comm]
 
 /-- In an active session, a response either answers a pending request or is unsolicited. -/
-private theorem receiveEth_active_response (s : Schedule) (number timestamp : Nat) (fork : Fork)
+private theorem receiveEth_active_response (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
+    -- Take the session, the Status of the peer, the message and its request ID.
     (session : EthSession) (st : Status) (m : Message) (i : UInt64)
-    (hs : session.remoteStatus = some st) (hi : m.responseId? = some i) :
+    -- The peer's Status has arrived.
+    (hs : session.remoteStatus = some st)
+    -- The message is a response with the request ID `i`.
+    (hi : m.responseId? = some i) :
+    -- The session receives the message as follows.
     receiveEth s number timestamp fork session m =
-      if session.pending.any (Message.answers · m) = true then
+      -- If it answers a pending request, the oldest one goes and the message's hashes are recorded.
+      if session.pendingRequests.any (Message.answers · m) = true then
         .ok ({ session with
-              pending := session.pending.eraseP (Message.answers · m)
+              pendingRequests := session.pendingRequests.eraseP (Message.answers · m)
               receivedTxs := session.receivedTxs ++ m.transactionHashes fork
               announcedTxs := session.announcedTxs ++ m.announcedHashes }, .accept)
+      -- Otherwise it is rejected as unsolicited.
       else .error (.unsolicited i) := by
   cases m <;> simp_all [receiveEth, Message.responseId?] <;> split <;> rfl
 
 /-- An accepted response removes exactly one pending request, the oldest one it answers. -/
-theorem receiveEth_response (s : Schedule) (number timestamp : Nat) (fork : Fork)
-    (session next : EthSession)
-    (v : EthVerdict) (m : Message) (hr : m.responseId?.isSome)
+theorem receiveEth_response (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
+    (session next : EthSession) (v : EthVerdict) (m : Message) (hr : m.responseId?.isSome)
     (h : receiveEth s number timestamp fork session m = .ok (next, v)) :
-    ∃ before q after, session.pending = before ++ q :: after ∧
-      next.pending = before ++ after ∧ Message.answers q m = true ∧
+    ∃ before q after, session.pendingRequests = before ++ q :: after ∧
+      next.pendingRequests = before ++ after ∧ Message.answers q m = true ∧
       ∀ q' ∈ before, Message.answers q' m = false := by
   obtain ⟨st, hs⟩ : ∃ st, session.remoteStatus = some st := by
     cases hs : session.remoteStatus with
@@ -97,10 +103,11 @@ theorem receiveEth_response (s : Schedule) (number timestamp : Nat) (fork : Fork
   · simp at h
 
 /-- In an active session, a response that answers no pending request is rejected. -/
-theorem receiveEth_unsolicited (s : Schedule) (number timestamp : Nat) (fork : Fork)
+theorem receiveEth_unsolicited (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session : EthSession)
     (st : Status) (m : Message) (i : UInt64) (h : session.remoteStatus = some st)
-    (hr : m.responseId? = some i) (hn : ∀ q ∈ session.pending, Message.answers q m = false) :
+    (hr : m.responseId? = some i)
+    (hn : ∀ q ∈ session.pendingRequests, Message.answers q m = false) :
     receiveEth s number timestamp fork session m = .error (.unsolicited i) := by
   rw [receiveEth_active_response s number timestamp fork session st m i h hr]
   split
@@ -113,9 +120,8 @@ theorem receiveEth_unsolicited (s : Schedule) (number timestamp : Nat) (fork : F
 /-- One receive leaves the hashes sent alone and appends those of the message received.
 
 It appends the hashes that the message announces too. -/
-private theorem receiveEth_txs (s : Schedule) (number timestamp : Nat) (fork : Fork)
-    (session next : EthSession)
-    (v : EthVerdict) (m : Message)
+private theorem receiveEth_txs (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
+    (session next : EthSession) (v : EthVerdict) (m : Message)
     (h : receiveEth s number timestamp fork session m = .ok (next, v)) :
     next.sentTxs = session.sentTxs ∧
       next.receivedTxs = session.receivedTxs ++ m.transactionHashes fork ∧
@@ -149,7 +155,7 @@ private theorem receiveEth_txs (s : Schedule) (number timestamp : Nat) (fork : F
         (obtain ⟨rfl, -⟩ := h; simp)
 
 /-- A received message leaves the hashes sent alone. -/
-theorem receiveEth_sentTxs (s : Schedule) (number timestamp : Nat) (fork : Fork)
+theorem receiveEth_sentTxs (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session next : EthSession)
     (v : EthVerdict) (m : Message)
     (h : receiveEth s number timestamp fork session m = .ok (next, v)) :
@@ -158,23 +164,24 @@ theorem receiveEth_sentTxs (s : Schedule) (number timestamp : Nat) (fork : Fork)
 
 /-- A received message appends to the hashes received exactly those of the transactions it holds.
 -/
-theorem receiveEth_receivedTxs (s : Schedule) (number timestamp : Nat) (fork : Fork)
+theorem receiveEth_receivedTxs (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session next : EthSession) (v : EthVerdict) (m : Message)
     (h : receiveEth s number timestamp fork session m = .ok (next, v)) :
     next.receivedTxs = session.receivedTxs ++ m.transactionHashes fork :=
   (receiveEth_txs s number timestamp fork session next v m h).2.1
 
 /-- A received message appends to the hashes announced exactly those that it announces. -/
-theorem receiveEth_announcedTxs (s : Schedule) (number timestamp : Nat) (fork : Fork)
+theorem receiveEth_announcedTxs (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session next : EthSession) (v : EthVerdict) (m : Message)
     (h : receiveEth s number timestamp fork session m = .ok (next, v)) :
     next.announcedTxs = session.announcedTxs ++ m.announcedHashes :=
   (receiveEth_txs s number timestamp fork session next v m h).2.2
 
 /-- A sent message adds itself to the pending requests exactly when it is a request. -/
-theorem sendEth_pending (fork : Fork) (session next : EthSession) (m : Message)
+theorem sendEth_pendingRequests (fork : Fork) (session next : EthSession) (m : Message)
     (h : sendEth fork session m = some next) :
-    next.pending = if m.isRequest then session.pending ++ [m] else session.pending := by
+    next.pendingRequests =
+      if m.isRequest then session.pendingRequests ++ [m] else session.pendingRequests := by
   cases m <;> cases hb : session.statusSent && session.remoteStatus.isSome <;>
     simp [sendEth, hb, Message.isRequest, Message.transactionHashes] at h ⊢
   all_goals first | (obtain ⟨_, _, _, rfl⟩ := h; rfl) | (subst h; rfl)
@@ -240,15 +247,22 @@ theorem sendEth_announced (fork : Fork) (session : EthSession) {txs : List Encod
     exact absurd hann
       ((sendEth_transactions fork session next txs h).2.2 _ (List.mem_map_of_mem hmem)).2.2
 
-/-- Once both Status messages have passed, this node sends a Transactions message of new hashes.
-
-Its hashes then count as sent, and nothing else changes. -/
+/-- Once both Status messages have passed, this node sends a Transactions message of new hashes. -/
 theorem sendEth_transactions_of_fresh (fork : Fork) (session : EthSession) (txs : List Encoded)
-    (sent : session.statusSent = true) (active : session.remoteStatus.isSome = true)
-    (hne : txs ≠ []) (hnd : (txs.map (wireHash fork)).Nodup)
+    -- This node has sent its Status.
+    (sent : session.statusSent = true)
+    -- The peer's Status has arrived.
+    (active : session.remoteStatus.isSome = true)
+    -- The message holds at least one transaction.
+    (hne : txs ≠ [])
+    -- No hash appears twice.
+    (hnd : (txs.map (wireHash fork)).Nodup)
+    -- No hash was sent to the peer, received from it, or announced by it.
     (hfresh : ∀ x ∈ txs.map (wireHash fork),
       x ∉ session.sentTxs ∧ x ∉ session.receivedTxs ∧ x ∉ session.announcedTxs)
+    -- Each transaction may be sent whole, so none is a blob transaction.
     (hblob : ∀ tx ∈ txs, mayBroadcastWire fork tx = true) :
+    -- The send goes through, its hashes count as sent, and nothing else changes.
     sendEth fork session (.transactions txs) =
       some { session with sentTxs := session.sentTxs ++ txs.map (wireHash fork) } := by
   -- No hash is in the search tree of the known hashes.
@@ -297,7 +311,7 @@ theorem sendEth_beforeOwnStatus (fork : Fork) (session : EthSession) (m : Messag
   cases m <;> simp_all [sendEth]
 
 /-- In an active session, NewBlockHashes and NewBlock are discarded and change nothing. -/
-theorem receiveEth_discard (s : Schedule) (number timestamp : Nat) (fork : Fork)
+theorem receiveEth_discard (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session : EthSession)
     (st : Status) (m : Message) (h : session.remoteStatus = some st)
     (hm : (∃ blocks, m = .newBlockHashes blocks) ∨ ∃ block td, m = .newBlock block td) :
@@ -307,16 +321,15 @@ theorem receiveEth_discard (s : Schedule) (number timestamp : Nat) (fork : Fork)
 /-- In an active session, a BlockRangeUpdate is rejected exactly when its range is out of order.
 
 A range in order is accepted and changes nothing, however far it reaches. -/
-theorem receiveEth_blockRangeUpdate (s : Schedule) (number timestamp : Nat) (fork : Fork)
-    (session : EthSession)
-    (st : Status) (r : BlockRange) (h : session.remoteStatus = some st) :
+theorem receiveEth_blockRangeUpdate (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
+    (session : EthSession) (st : Status) (r : BlockRange) (h : session.remoteStatus = some st) :
     receiveEth s number timestamp fork session (.blockRangeUpdate r) =
       if r.Valid then .ok (session, .accept) else .error (.badRange r.earliest r.latest) := by
   simp only [receiveEth, h]
   split <;> rfl
 
 /-- In an active session, a second Status is rejected. -/
-theorem receiveEth_secondStatus (s : Schedule) (number timestamp : Nat) (fork : Fork)
+theorem receiveEth_secondStatus (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session : EthSession)
     (st st' : Status) (h : session.remoteStatus = some st) :
     receiveEth s number timestamp fork session (.status st') = .error .secondStatus := by
@@ -324,7 +337,7 @@ theorem receiveEth_secondStatus (s : Schedule) (number timestamp : Nat) (fork : 
   rfl
 
 /-- One event moves a session to the next one, which a run chains. -/
-private def EthSession.step (s : Schedule) (number timestamp : Nat) (fork : Fork)
+private def EthSession.step (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session : EthSession)
     (event : EthEvent) : Option EthSession :=
   match event with
@@ -332,7 +345,7 @@ private def EthSession.step (s : Schedule) (number timestamp : Nat) (fork : Fork
   | .received m => ((receiveEth s number timestamp fork session m).toOption).map (·.1)
 
 /-- A run on an event followed by more events runs the rest from the session after the event. -/
-private theorem run_cons (s : Schedule) (number timestamp : Nat) (fork : Fork)
+private theorem run_cons (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session : EthSession)
     (e : EthEvent) (es : List EthEvent) :
     session.run s number timestamp fork (e :: es) =
@@ -342,7 +355,7 @@ private theorem run_cons (s : Schedule) (number timestamp : Nat) (fork : Fork)
   rfl
 
 /-- A run on two lists of events runs the second from the session after the first. -/
-private theorem run_append (s : Schedule) (number timestamp : Nat) (fork : Fork)
+private theorem run_append (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session : EthSession)
     (a b : List EthEvent) :
     session.run s number timestamp fork (a ++ b) =
@@ -351,7 +364,7 @@ private theorem run_append (s : Schedule) (number timestamp : Nat) (fork : Fork)
   rfl
 
 /-- One event records the hashes it sends, and appends the hashes it receives and announces. -/
-private theorem step_tracks (s : Schedule) (number timestamp : Nat) (fork : Fork)
+private theorem step_tracks (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session next : EthSession)
     (event : EthEvent) (h : EthSession.step s number timestamp fork session event = some next) :
     next.sentTxs = session.sentTxs ++ event.sentHashes fork ∧
@@ -373,12 +386,11 @@ private theorem step_tracks (s : Schedule) (number timestamp : Nat) (fork : Fork
       simp [EthEvent.sentHashes, EthEvent.receivedHashes, EthEvent.announcedHashes, hs, hr2, ha]
 
 /-- A run records the hashes of its events, in order. -/
-private theorem run_tracks (s : Schedule) (number timestamp : Nat) (fork : Fork)
+private theorem run_tracks (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (events : List EthEvent) :
     ∀ (session next : EthSession), session.run s number timestamp fork events = some next →
       next.sentTxs = session.sentTxs ++ events.flatMap (EthEvent.sentHashes fork) ∧
-        next.receivedTxs =
-          session.receivedTxs ++ events.flatMap (EthEvent.receivedHashes fork) ∧
+        next.receivedTxs = session.receivedTxs ++ events.flatMap (EthEvent.receivedHashes fork) ∧
         next.announcedTxs = session.announcedTxs ++ events.flatMap EthEvent.announcedHashes := by
   induction events with
   | nil =>
@@ -396,34 +408,46 @@ private theorem run_tracks (s : Schedule) (number timestamp : Nat) (fork : Fork)
 
 /-- A run appends to the hashes sent those of each Transactions and PooledTransactions it sends.
 -/
-theorem run_sentTxs (s : Schedule) (number timestamp : Nat) (fork : Fork)
+theorem run_sentTxs (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session next : EthSession)
     (events : List EthEvent) (h : session.run s number timestamp fork events = some next) :
     next.sentTxs = session.sentTxs ++ events.flatMap (EthEvent.sentHashes fork) :=
   (run_tracks s number timestamp fork events session next h).1
 
 /-- A run appends to the hashes announced those of each NewPooledTransactionHashes it receives. -/
-theorem run_announcedTxs (s : Schedule) (number timestamp : Nat) (fork : Fork)
+theorem run_announcedTxs (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session next : EthSession)
     (events : List EthEvent) (h : session.run s number timestamp fork events = some next) :
     next.announcedTxs = session.announcedTxs ++ events.flatMap EthEvent.announcedHashes :=
   (run_tracks s number timestamp fork events session next h).2.2
 
-/-- Each Transactions message of a run holds at least one transaction, and none twice.
-
-None of its transactions went to the peer before, in the run or before the run.
-
-None came from the peer or was announced by it before, in the run or before the run. -/
-theorem run_no_resend (s : Schedule) (number timestamp : Nat) (fork : Fork)
+/-- Each Transactions message of a run holds new transactions, at least one and none twice. -/
+theorem run_no_resend (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session next : EthSession)
+    -- Take the events of the run, split around one Transactions message `txs` that this node sends.
     (events before after : List EthEvent) (txs : List Encoded)
+    -- The run of the events goes through, from `session` to `next`.
     (h : session.run s number timestamp fork events = some next)
+    -- The events are `before`, then the send of `txs`, then `after`.
     (hev : events = before ++ .sent (.transactions txs) :: after) :
-    (txs.map (wireHash fork)) ≠ [] ∧ (txs.map (wireHash fork)).Nodup ∧
-      ∀ x ∈ txs.map (wireHash fork), x ∉ session.sentTxs ∧
-        x ∉ before.flatMap (EthEvent.sentHashes fork) ∧ x ∉ session.receivedTxs ∧
+    -- The message holds at least one transaction.
+    (txs.map (wireHash fork)) ≠ [] ∧
+      -- No hash appears twice.
+      (txs.map (wireHash fork)).Nodup ∧
+      -- Each of its hashes meets the six conditions below.
+      ∀ x ∈ txs.map (wireHash fork),
+        -- It was not sent to the peer before the run.
+        x ∉ session.sentTxs ∧
+        -- It was not sent to the peer earlier in the run.
+        x ∉ before.flatMap (EthEvent.sentHashes fork) ∧
+        -- It was not received from the peer before the run.
+        x ∉ session.receivedTxs ∧
+        -- It was not received from the peer earlier in the run.
         x ∉ before.flatMap (EthEvent.receivedHashes fork) ∧
-        x ∉ session.announcedTxs ∧ x ∉ before.flatMap EthEvent.announcedHashes := by
+        -- It was not announced by the peer before the run.
+        x ∉ session.announcedTxs ∧
+        -- It was not announced by the peer earlier in the run.
+        x ∉ before.flatMap EthEvent.announcedHashes := by
   subst hev
   rw [run_append] at h
   obtain ⟨s1, hr, h2⟩ := Option.bind_eq_some_iff.mp h
@@ -441,7 +465,7 @@ theorem run_no_resend (s : Schedule) (number timestamp : Nat) (fork : Fork)
   exact ⟨c1.1, c1.2, c2.1, c2.2, c3.1, c3.2⟩
 
 /-- Each transaction of each Transactions message of a run is one that may go whole. -/
-theorem run_no_blob (s : Schedule) (number timestamp : Nat) (fork : Fork)
+theorem run_no_blob (s : ForkSchedule) (number timestamp : Nat) (fork : Fork)
     (session next : EthSession)
     (events before after : List EthEvent) (txs : List Encoded)
     (h : session.run s number timestamp fork events = some next)

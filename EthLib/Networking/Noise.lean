@@ -51,7 +51,7 @@ inductive NoiseError where
   /-- The operation does not belong to the current phase of the handshake.
 
   The fields hold the role, initiator or not, and the number of messages already handled. -/
-  | wrongPhase (initiator : Bool) (step : Nat)
+  | wrongPhase (initiator : Bool) (messageIndex : Nat)
   /-- A remote public key that the message pattern needs has not been received. -/
   | missingKey
   /-- A message or frame is shorter than its fixed fields, or a decrypted key is not 32 bytes.
@@ -130,7 +130,7 @@ structure CipherState where
 /-- Install a key and reset the nonce, Noise §5.1. -/
 def initializeKey (key : Option ChaCha20Poly1305.Key) : CipherState :=
   -- `InitializeKey(key)`: sets `k = key` and `n = 0`.
-  ⟨key, 0⟩
+  { key, nonce := 0 }
 
 /-- Encrypt, appending the tag and advancing only a keyed nonce, Noise §5.1. -/
 def encryptWithAd (s : CipherState) (aad plaintext : ByteArray) :
@@ -152,7 +152,7 @@ def encryptWithAd (s : CipherState) (aad plaintext : ByteArray) :
     let (ciphertext, tag) ← (ChaCha20Poly1305.encrypt key (cipherNonce s.nonce)
       aad plaintext).mapError NoiseError.cipher
     -- The ciphertext with its 16-byte tag appended, and `n` incremented.
-    return (⟨s.key, s.nonce + 1⟩, ciphertext ++ bytesOfVector tag)
+    return ({ key := s.key, nonce := s.nonce + 1 }, ciphertext ++ bytesOfVector tag)
 
 /-- Authenticate before advancing the nonce or returning plaintext, Noise §5.1. -/
 def decryptWithAd (s : CipherState) (aad ciphertext : ByteArray) :
@@ -174,7 +174,7 @@ def decryptWithAd (s : CipherState) (aad ciphertext : ByteArray) :
       -- On an authentication failure, the error leaves `n` unchanged, as §5.1 asks.
       let plaintext ← (ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad
         (ciphertext.extract 0 (ciphertext.size - 16)) tag).mapError NoiseError.cipher
-      return (⟨s.key, s.nonce + 1⟩, plaintext)
+      return ({ key := s.key, nonce := s.nonce + 1 }, plaintext)
     else throw (.truncated 16 ciphertext.size)
 
 /-- The two outputs of `HKDF(chaining_key, input_key_material, 2)`, Noise §4.3. -/
@@ -205,7 +205,7 @@ def initializeSymmetric : SymmetricState :=
         if hi : i.val < protocolName.size then protocolName[i.val] else 0
     else Hash.Sha256.hash32 protocolName
   -- Step 2: `ck = h`; step 3: `InitializeKey(empty)`.
-  ⟨⟨hash⟩, ⟨hash⟩, initializeKey none⟩
+  { chainingKey := ⟨hash⟩, hash := ⟨hash⟩, cipher := initializeKey none }
 
 /-- Hash the old transcript hash and the supplied bytes, Noise §5.2. -/
 def mixHash (s : SymmetricState) (bytes : ByteArray) : SymmetricState :=
@@ -219,7 +219,7 @@ def mixKey (s : SymmetricState) (input : Key) : SymmetricState :=
   -- Step 2 truncates only for a `HASHLEN` of 64, so SHA-256 skips it.
   let (chainingKey, key) := hkdf2 s.chainingKey (bytesOfVector input)
   -- Step 3: `InitializeKey(temp_k)`.
-  ⟨⟨chainingKey⟩, s.hash, initializeKey (some key)⟩
+  { chainingKey := ⟨chainingKey⟩, hash := s.hash, cipher := initializeKey (some key) }
 
 /-- Encrypt with the transcript as AAD, then hash the ciphertext, Noise §5.2. -/
 def encryptAndHash (s : SymmetricState) (plaintext : ByteArray) :
@@ -251,7 +251,8 @@ structure HandshakeState where
   ephemeralKey : Key
   remoteStatic : Option Key
   remoteEphemeral : Option Key
-  step : Nat
+  /-- The number of messages already written or read, the index of the next message pattern. -/
+  messageIndex : Nat
   symmetric : SymmetricState
 
 /-- Initialize XX and hash the prologue, with no pre-messages, Noise §§5.3 and 7.5. -/
@@ -270,7 +271,13 @@ def initializeHandshake (initiator : Bool) (staticKey ephemeralKey : Key) (prolo
   -- Step 4 hashes no pre-message key.
   --
   -- Step 5: EthLib keeps a message counter, whose 0 stands for the three patterns of XX.
-  ⟨initiator, staticKey, ephemeralKey, none, none, 0, mixHash initializeSymmetric prologue⟩
+  { initiator
+    staticKey
+    ephemeralKey
+    remoteStatic := none
+    remoteEphemeral := none
+    messageIndex := 0
+    symmetric := mixHash initializeSymmetric prologue }
 
 /-- Read a required remote coordinate instead of substituting one, Noise §5.3. -/
 def requireKey : Option Key → Except NoiseError Key
@@ -287,7 +294,7 @@ def readKey (bytes : ByteArray) : Except NoiseError Key :=
 def writeMessage (s : HandshakeState) (payload : ByteArray) :
     Except NoiseError (HandshakeState × ByteArray) := do
   -- `WriteMessage`: fetch the next message pattern of XX, then process its tokens in order.
-  let (symmetric, header) ← (match s.initiator, s.step with
+  let (symmetric, header) ← (match s.initiator, s.messageIndex with
     -- Message 1, `-> e`, written by the initiator.
     | true, 0 => do
       -- §3: the 32-byte key and the unencrypted payload fit in 65535 bytes.
@@ -324,12 +331,13 @@ def writeMessage (s : HandshakeState) (payload : ByteArray) :
       -- Token `se`, for the initiator: `MixKey(DH(s, re))`.
       return (mixKey symmetric (X25519.x25519 s.staticKey remote), static)
     -- No message pattern is left, or the next one is the other party's to write.
-    | _, _ => throw (.wrongPhase s.initiator s.step)
+    | _, _ => throw (.wrongPhase s.initiator s.messageIndex)
     : Except NoiseError (SymmetricState × ByteArray))
   -- Append `EncryptAndHash(payload)`.
   let (symmetric, ciphertext) ← encryptAndHash symmetric payload
   -- The pattern is consumed; after message 3, the transport step calls `Split()`.
-  return ({ s with symmetric := symmetric, step := s.step + 1 }, header ++ ciphertext)
+  return ({ s with symmetric := symmetric, messageIndex := s.messageIndex + 1 },
+    header ++ ciphertext)
 
 /-- The next XX incoming message; each static key comes from its decrypted token, Noise §5.3. -/
 def readMessage (s : HandshakeState) (message : ByteArray) :
@@ -337,7 +345,7 @@ def readMessage (s : HandshakeState) (message : ByteArray) :
   -- §3: a handshake message has at most 65535 bytes.
   if message.size > 65535 then throw (.messageTooLong message.size)
   -- `ReadMessage`: fetch the next message pattern of XX, then process its tokens in order.
-  let (s, remaining) ← (match s.initiator, s.step with
+  let (s, remaining) ← (match s.initiator, s.messageIndex with
     -- Message 1, `-> e`, read by the responder.
     | false, 0 => do
       -- EthLib checks the 32 key bytes first, since §5.3 states no length check of its own.
@@ -385,24 +393,24 @@ def readMessage (s : HandshakeState) (message : ByteArray) :
           message.extract 48 message.size)
       else throw (.truncated 64 message.size)
     -- No message pattern is left, or the next one is the other party's to read.
-    | _, _ => throw (.wrongPhase s.initiator s.step)
+    | _, _ => throw (.wrongPhase s.initiator s.messageIndex)
     : Except NoiseError (HandshakeState × ByteArray))
   -- `DecryptAndHash()` on the remaining bytes of the message gives the payload.
   let (symmetric, payload) ← decryptAndHash s.symmetric remaining
   -- The pattern is consumed; after message 3, the transport step calls `Split()`.
-  return ({ s with symmetric := symmetric, step := s.step + 1 }, payload)
+  return ({ s with symmetric := symmetric, messageIndex := s.messageIndex + 1 }, payload)
 
 /-- Return send and receive ciphers only after all three messages, Noise §§5.2 and 5.3. -/
 def transport (s : HandshakeState) : Except NoiseError (CipherState × CipherState) :=
   -- §5.3: with no message pattern left, `Split()` returns the two transport ciphers.
   --
   -- EthLib calls it here, apart from the read or write of message 3.
-  if s.step = 3 then
+  if s.messageIndex = 3 then
     -- §5: `c1` encrypts from initiator to responder, and `c2` the other way.
     let (forward, backward) := split s.symmetric
     -- So the initiator sends with `c1` and receives with `c2`, and the responder the reverse.
     .ok (if s.initiator then (forward, backward) else (backward, forward))
-  else .error (.wrongPhase s.initiator s.step)
+  else .error (.wrongPhase s.initiator s.messageIndex)
 
 /-- Prefix a message with its 16-bit big-endian length, by the Wire Format of noise-libp2p. -/
 def frame (message : ByteArray) : Except NoiseError ByteArray :=

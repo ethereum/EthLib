@@ -34,26 +34,48 @@ It assumes that no two different keys of the run to the anchor derive one legacy
 Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 private theorem counted_stake_large {anchor : Store preset} {g : ForkedBeaconState preset}
     {horizon : Epoch} {last : Nat}
+    -- The fork-choice store built from the anchor state and block is `anchor`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Every honest store starts as the same store `anchor`.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
+    -- A run leads from the state `g` to the anchor state.
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
-    (absent : AnchorParentAbsent (e := e) last) (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
+    -- Through `last`, honest stores do not hold the parent of the anchor block.
+    (absent : AnchorParentAbsent (e := e) last)
+    -- Through `last`, every held honest state is before the next fork.
+    (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
+    -- Through `last`, every run to a held honest state meets the stake floor of direct safety.
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
+    -- Through `last`, eligible held states have more than 3/2 of one increment in active stake.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
-    {w : ValidatorIndex} (honest : w ∈ J) {k : ℕ} (bound : (e.world k).time ≤ last)
+    {w : ValidatorIndex}
+    -- The validator `w` is honest.
+    (honest : w ∈ J) {k : ℕ}
+    -- The time of event `k` is at most `last`.
+    (bound : (e.world k).time ≤ last)
     {root : Root} {base counted : BeaconState preset fork}
+    -- At event `k`, the store of `w` holds the state `base` for `root`.
     (held : ((e.world k).state w).blockStates[root]? = some ⟨fork, base⟩)
+    -- The counted state is `base`, or a state counted on the way to a held child of `root`.
     (shape : counted = base ∨
       ∃ (state : BeaconState preset fork) (childRoot : Root) (child : ForkedBeaconBlock preset),
+        -- The store holds a child of `root`, at a slot after the slot of `state`.
         ((e.world k).state w).blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
         state.slot < child.slot ∧
+        -- The state `state` is `base`, or `base` advanced through slots.
         (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
+        -- The slot of `state` is the last of its epoch, and caching its roots gives `counted`.
         (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
         processSlot state = .ok counted)
     -- The count is after the first two epochs.
     (later : GENESIS_EPOCH + 1 < getCurrentEpoch counted)
+    -- The epoch of `counted` is at most one after the horizon.
     (upper : (getCurrentEpoch counted).toNat ≤ horizon.toNat + 1) :
+    -- Three times `EFFECTIVE_BALANCE_INCREMENT` is less than twice the active stake of `counted`.
     3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt counted index.toNat)
         (getActiveValidatorIndices counted (getCurrentEpoch counted)).toFinset := by
@@ -92,52 +114,84 @@ It assumes that no two different keys of the run to the anchor derive one legacy
 Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store preset}
     {g : ForkedBeaconState preset} {epoch horizon : Epoch} {last : Nat}
+    -- The fork-choice store built from the anchor state and block is `anchor`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- The anchor's latest header must be the anchor block's, with a zero state root.
+    -- Every honest store starts as the same store `anchor`.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor state's latest header has the slot, proposer, parent and body of the anchor block.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
       anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
+    -- The state root of that header is zero.
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
-    (slots : 0 < config.SLOT_DURATION_MS) (parameters : DirectSafety.Parameters preset)
+    -- A slot has a positive duration.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The preset meets the parameters of direct safety.
+    (parameters : DirectSafety.Parameters preset)
+    -- The least inclusion delay of an attestation is at least one slot.
     (delay : preset.InclusionDelayPositive)
+    -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
+    -- A run leads from the state `g` to the anchor state.
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
-    (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
+    -- Through `last`, honest stores hold only blocks with nonzero state roots.
+    (roots : HeldBlockStateRootsNonzero (e := e) last)
+    -- Through `last`, honest stores do not hold the parent of the anchor block.
+    (absent : AnchorParentAbsent (e := e) last)
+    -- Through `last`, every held honest state is before the next fork.
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
+    -- Through `last`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    -- Through `last`, every run to a held honest state meets the stake floor of direct safety.
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
+    -- Through `last`, eligible held states have more than 3/2 of one increment in active stake.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
+    -- The epoch `epoch` is at or after the anchor state's epoch.
     (afterAnchor : getCurrentEpoch anchorState ≤ epoch)
-    {w : ValidatorIndex} (honest : w ∈ J) {k : ℕ} {slot : Slot}
+    {w : ValidatorIndex}
+    -- The validator `w` is honest.
+    (honest : w ∈ J) {k : ℕ} {slot : Slot}
+    -- The time of event `k` is at most `last`.
     (high : (e.world k).time ≤ last)
+    -- The current slot of the store of `w` at event `k` is `slot`.
     (slotOk : ((e.world k).state w).getCurrentSlot config = .ok slot)
+    -- The store's justified epoch is after `epoch`.
     (later : epoch < ((e.world k).state w).justifiedCheckpoint.epoch)
+    -- Take a decidable set `p` of validators.
     (p : ValidatorIndex → Prop) [DecidablePred p]
-    -- The set misses the count when the quorum voters outside it hold less than two thirds.
-    --
-    -- Those two thirds are of the total active balance.
-    --
-    -- That bound must hold for each state that the store counts in.
+    -- In each state the store may count in, the quorum voters outside `p` hold under two thirds.
     (fewCounted : ∀ (root : Root) (base state : BeaconState preset fork) (total : Gwei),
+      -- The store holds the state `base` for `root`.
       ((e.world k).state w).blockStates[root]? = some ⟨fork, base⟩ →
+      -- The state is `base`, or `base` advanced to a slot at most that of a held child of `root`.
       (state = base ∨ ∃ (slot : Slot) (childRoot : Root) (child : ForkedBeaconBlock preset),
         ((e.world k).state w).blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
         slot ≤ child.slot ∧ processSlots config checks base slot = .ok state) →
+      -- The checkpoint block of `root` at the justified epoch is the justified root.
       ((e.world k).state w).getCheckpointBlock fork root
         ((e.world k).state w).justifiedCheckpoint.epoch =
           .ok ((e.world k).state w).justifiedCheckpoint.root →
+      -- The epoch of the state is after `epoch`.
       epoch < getCurrentEpoch state →
+      -- The epoch of the state is the justified epoch or the epoch after it.
       ((e.world k).state w).justifiedCheckpoint.epoch ≤ getCurrentEpoch state →
       (getCurrentEpoch state).toNat ≤
         ((e.world k).state w).justifiedCheckpoint.epoch.toNat + 1 →
+      -- The epoch of the state is at most the horizon.
       (getCurrentEpoch state).toNat ≤ horizon.toNat →
+      -- The total active balance of the state is `total`.
       getTotalActiveBalance state = .ok total →
+      -- Three times the stake of the quorum voters outside `p` is less than twice `total`.
       3 * stake (fun v => balanceAt state v.toNat) {v ∈ quorumVoters state | ¬p v} <
         2 * total.toNat) :
+    -- Some event `i` is no later than event `k`.
     ∃ v, p v ∧ ∃ i, (e.world i).time ≤ (e.world k).time ∧ ∃ m ∈ (e.world i).sent, ∃ data,
+      -- The message `m` signs the vote `data` of `v`.
       (v, data) ∈ statements config checks anchorState anchorBlock m ∧
+      -- The target of the vote is the store's justified checkpoint.
       data.target = ((e.world k).state w).justifiedCheckpoint ∧ data.slot < slot := by
   have reached := e.forwardReachableWith
     (fun u hu => (start u hu) ▸ Store.ForwardReachableWith.anchor anchored) k w honest
@@ -291,6 +345,7 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
           (.inr ⟨reachedSlot, childRoot, child, childFound, parent, slotLe, slotsOk⟩) walk
           epochLt justifiedLe countedEpoch.1 ?_ totalOk
         have epochLe : getCurrentEpoch state ≤ getCurrentEpoch childState := by
+          -- The slot of the vote is before the store's current slot.
           have : state.slot ≤ childState.slot := by
             rw [childSlot, (processSlots_slot slotsOk).2]
             exact slotLe
@@ -298,13 +353,11 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
           exact Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp this)
         exact Nat.le_trans (UInt64.le_iff_toNat_le.mp epochLe) (insideHeld childStored)
   -- The count reads the active stake above the floor of one increment, from the stake floors.
-  --
   -- The count's active stake is above one and a half increments.
   have large := counted_stake_large anchored start anchorSlot genesis pre keys absent
     heldEarly enough
     terminal honest high held shape countedLater upper
   -- The count passed, so a validator among the quorum voters of that set voted for the checkpoint.
-  --
   -- So an honest quorum voter voted for the checkpoint.
   obtain ⟨current, vote, member, voter, link, target⟩ :=
     processJustificationAndFinalization_exists_voter p backed.1 backed.2 large few pulledOk
@@ -320,11 +373,8 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
     rw [target]
     exact walk
   -- The vote was cast in a block that the store holds, below the counting state.
-  --
   -- The store reads it with a valid signature, and the block was sent.
-  --
   -- So the vote is a statement of a sent message, which the network model ties to its signer.
-  --
   -- The vote is a statement of a message sent by now, of a slot before the store's slot.
   obtain ⟨m, sent, signed, before⟩ := e.exists_sent_of_votesBelow anchored start anchorSlot slots
     positive apart delay honest (absent w honest k high) (heldEarly w honest k high) below
@@ -338,45 +388,53 @@ It assumes that no two different keys of the run to the anchor derive one legacy
 Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
 theorem Execution.justifiedHonestlySigned [DecidablePred (· ∈ J)] {anchor : Store preset}
     {g : ForkedBeaconState preset} {epoch horizon : Epoch} {first last : Nat}
+    -- The fork-choice store built from the anchor state and block is `anchor`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- The anchor's latest header must be the anchor block's, with a zero state root.
-    --
-    -- The genesis state has one, since its latest header is that of the genesis block.
-    --
-    -- So has the state after the anchor block, since block processing stores a zero state root.
-    --
-    -- The anchor store checks neither, and without them a justified root may be one no store holds.
+    -- Every honest store starts as the same store `anchor`.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor state's latest header has the slot, proposer, parent and body of the anchor block.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
+      -- That header has a zero state root, as at genesis and after the processing of a block.
       anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
+    -- The anchor store checks neither header fact; without both, a justified root may go unheld.
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
-    (slots : 0 < config.SLOT_DURATION_MS) (parameters : DirectSafety.Parameters preset)
+    -- A slot has a positive duration.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The preset meets the parameters of direct safety.
+    (parameters : DirectSafety.Parameters preset)
+    -- The least inclusion delay of an attestation is at least one slot.
     (delay : preset.InclusionDelayPositive)
-    -- The anchor state ends a run from a deposited genesis.
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g)
+    -- A run leads from the state `g` to the anchor state.
     (pre : Run config checks g ⟨fork, anchorState⟩) (keys : ¬ LegacyKeyCollision pre.legacyKeys)
-    (roots : HeldBlockStateRootsNonzero (e := e) last) (absent : AnchorParentAbsent (e := e) last)
+    -- Through `last`, honest stores hold only blocks with nonzero state roots.
+    (roots : HeldBlockStateRootsNonzero (e := e) last)
+    -- Through `last`, honest stores do not hold the parent of the anchor block.
+    (absent : AnchorParentAbsent (e := e) last)
+    -- Through `last`, every held honest state is before the next fork.
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
+    -- Through `last`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
-    -- The stake floors bound the active stake.
+    -- Through `last`, every run to a held honest state meets the stake floor of direct safety.
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
+    -- Through `last`, eligible held states have more than 3/2 of one increment in active stake.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
     -- The epoch is at or after the anchor's.
     (afterAnchor : getCurrentEpoch anchorState ≤ epoch)
     -- Byzantine stake is below two thirds wherever an honest store counts votes for a later target.
     (byzantine : ByzantineCountedStake (e := e) epoch first last) :
+    -- In the window, an up-to-date honest store's later justified checkpoint has an honest signer.
     JustifiedHonestlySigned (e := e) epoch first last := by
   intro w honest k slot low high upToDate slotOk later
   -- The checkpoint was set by one count of votes.
-  --
   -- The count ran in a state the store holds, or on the way from one.
-  --
   -- The count passed, so an honest validator among the quorum voters voted for the checkpoint.
-  --
   -- Its vote was cast in a block the store holds, below the counting state.
-  --
   -- The store reads that block's attestation with a valid signature, and the block was sent.
   exact Execution.justifiedSigned_at anchored start anchorSlot anchorHeader anchorZero slots
     parameters delay genesis pre keys roots absent heldEarly bounded enough terminal

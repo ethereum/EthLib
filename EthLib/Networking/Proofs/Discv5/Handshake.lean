@@ -110,20 +110,24 @@ theorem isOnCurve_and_ne_infinity_of_ecdh_eq_ok {sk : Fn} {q : Point} {secret : 
   rename_i hinf hon
   exact ⟨by simpa using hon, hinf⟩
 
-/-- Step 4 gives node B the keys `keys` exactly when three things hold.
-
-The ID signature verifies under the public key of node A.
-
-The ephemeral public key is the 33-byte compressed encoding of a point `q`.
-
-The agreement of node B's static key with `q` gives a secret, and the keys derive from it. -/
+/-- Step 4 gives node B the keys `keys` exactly when four things hold. -/
 theorem acceptHandshake_eq_ok_iff {sk : Fn} {challengeData : ByteArray}
+    -- The node IDs, node A's public key, the ephemeral public key and the ID signature.
     {nodeIdA nodeIdB : NodeId} {srcPubkey : Point} {ephemeralPubkey idSignature : ByteArray}
+    -- The session keys.
     {keys : SessionKeys} :
+    -- Step 4, with node B's static key `sk`, gives the keys `keys`.
     acceptHandshake sk challengeData nodeIdA nodeIdB srcPubkey ephemeralPubkey idSignature =
         .ok keys ↔
+      -- Exactly when the ID signature verifies under the public key of node A.
       idVerify srcPubkey challengeData ephemeralPubkey nodeIdB idSignature = true ∧
-        ∃ q secret, ephemeralPubkey = q.encodeCompressed ∧ Discv5.ecdh sk q = .ok secret ∧
+        -- And some point `q` and secret satisfy the facts below.
+        ∃ q secret,
+          -- The ephemeral public key is the 33-byte compressed encoding of `q`.
+          ephemeralPubkey = q.encodeCompressed ∧
+          -- The agreement of node B's static key with `q` gives the secret.
+          Discv5.ecdh sk q = .ok secret ∧
+          -- The keys derive from the secret.
           deriveKeys secret challengeData nodeIdA nodeIdB = .ok keys := by
   by_cases hv : idVerify srcPubkey challengeData ephemeralPubkey nodeIdB idSignature = true
   · by_cases hs : ephemeralPubkey.size = 33
@@ -149,25 +153,25 @@ theorem acceptHandshake_eq_ok_iff {sk : Fn} {challengeData : ByteArray}
       | affine x y => exact hs (size_encodeCompressed x y)
   · simp [acceptHandshake, hv, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
-/-- Node B reads `r` from a handshake message packet exactly when five things hold.
-
-The bytes decode, at node B's ID, to a handshake message packet from `r`'s source ID and record.
-
-Its ID signature verifies under the public key of node A.
-
-Its ephemeral public key is the 33-byte compressed encoding of a point `q`.
-
-The agreement of node B's static key with `q` gives a secret, and `r`'s keys derive from it.
-
-The initiator key of `r` opens the message of the packet to `r`'s plaintext. -/
+/-- Node B reads `r` from a handshake message packet exactly when six things hold. -/
 theorem openHandshake_eq_ok_iff {sk : Fn} {challengeData : ByteArray} {nodeIdB : NodeId}
+    -- Node A's public key, the bytes of the packet, and what node B reads from them.
     {srcPubkey : Point} {bytes : ByteArray} {r : HandshakeReceived} :
+    -- Node B, with its static key `sk`, reads `r` from the bytes.
     openHandshake sk challengeData nodeIdB srcPubkey bytes = .ok r ↔
-      ∃ packet idSignature q secret, Packet.decode nodeIdB bytes = .ok packet ∧
+      -- Exactly when some packet, ID signature, ephemeral key `q` and secret satisfy the six facts.
+      ∃ packet idSignature q secret,
+        -- The bytes decode, at node B's ID, to the packet.
+        Packet.decode nodeIdB bytes = .ok packet ∧
+        -- The authdata holds the ID and record of `r`, the ID signature, and `q` compressed.
         packet.header.authdata = .handshake r.srcId idSignature q.encodeCompressed r.record ∧
+        -- The ID signature verifies under the public key of node A.
         idVerify srcPubkey challengeData q.encodeCompressed nodeIdB idSignature = true ∧
+        -- The agreement of node B's static key with `q` gives the secret.
         Discv5.ecdh sk q = .ok secret ∧
+        -- The keys of `r` derive from the secret.
         deriveKeys secret challengeData r.srcId nodeIdB = .ok r.keys ∧
+        -- The initiator key of `r` opens the message of the packet to the plaintext of `r`.
         openPacket HandshakeError.packet HandshakeError.decryption (sessionKey r.keys.initiatorKey)
           packet = .ok r.message := by
   constructor
@@ -224,7 +228,7 @@ theorem openHandshake_sealHandshake {e a b : Fn} {challengeData : ByteArray}
     (h : sealHandshake e a challengeData nodeIdA nodeIdB (mul b generator) maskingIv nonce record
       plaintext = .ok (bytes, keys)) :
     openHandshake b challengeData nodeIdB (mul a generator) bytes =
-      .ok ⟨nodeIdA, record, plaintext, keys⟩ := by
+      .ok { srcId := nodeIdA, record, message := plaintext, keys } := by
   unfold sealHandshake at h
   cases hi : initiateHandshake e a challengeData nodeIdA nodeIdB (mul b generator) with
   | error err => simp [hi, bind, Except.bind] at h

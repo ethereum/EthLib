@@ -46,19 +46,19 @@ private def Decodes (node : Node) : Prop :=
         b.full = ⟨checked.fork, checked.block⟩
 
 /-- Recording a block that is not accepted, or the block of its request, keeps the property. -/
-private theorem Decodes.record {hash : Hash32} {b : KnownBlock} (hd : node.Decodes)
+private theorem Decodes.recordBlock {hash : Hash32} {b : KnownBlock} (hd : node.Decodes)
     (hb : ∀ version params, b.validity = .accepted version params →
       ∃ checked : CheckedBlock version,
         checkNewPayload node.config version params = .ok (.ok checked) ∧
           b.full = ⟨checked.fork, checked.block⟩) :
-    (node.record hash b).Decodes := by
+    (node.recordBlock hash b).Decodes := by
   intro x c version params hc hval
   by_cases hx : x = hash
   · subst hx
-    simp only [Node.record, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hc
+    simp only [Node.recordBlock, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hc
     subst hc
     exact hb version params hval
-  · rw [record_lookup_of_ne _ _ hx] at hc
+  · rw [recordBlock_lookup_of_ne _ _ hx] at hc
     exact hd x c version params hc hval
 
 /-- A run keeps the property. -/
@@ -71,9 +71,9 @@ private theorem Decodes.executeOn {hash : Hash32}
   · exact hd
   · simp only [recordExecution]
     split
-    · exact hd.record fun _ _ h => by cases h
+    · exact hd.recordBlock fun _ _ h => by cases h
     · split
-      · exact hd.record fun _ _ h => by cases h
+      · exact hd.recordBlock fun _ _ h => by cases h
       · exact hd
 
 /-- The answer by the parent to the block of a request keeps the property. -/
@@ -85,9 +85,9 @@ private theorem Decodes.newPayloadOnParent {hash : Hash32} {version : Nat} {para
   split
   · split
     · exact hd.executeOn
-    · exact hd.record fun v p h => by cases h; exact ⟨checked, hC, rfl⟩
-  · exact hd.record fun v p h => by cases h; exact ⟨checked, hC, rfl⟩
-  · exact hd.record fun _ _ h => by cases h
+    · exact hd.recordBlock fun v p h => by cases h; exact ⟨checked, hC, rfl⟩
+  · exact hd.recordBlock fun v p h => by cases h; exact ⟨checked, hC, rfl⟩
+  · exact hd.recordBlock fun _ _ h => by cases h
   · exact hd
 
 /-- A step of `engine_newPayload` keeps the property. -/
@@ -118,7 +118,7 @@ private theorem Decodes.validateChain (hd : node.Decodes) (fuel : Nat) (hash : H
       have hd' := ih hd block.2.header.parentHash
       split
       · exact hd'.executeOn
-      · exact hd'.record fun _ _ h => by cases h
+      · exact hd'.recordBlock fun _ _ h => by cases h
       · exact hd'
     · exact hd
 
@@ -170,33 +170,39 @@ private theorem Runs.mono {later : Node} {root : Hash32} (hR : node.Runs root)
 /-- Recording a block over a new or accepted hash keeps the property.
 
 A valid recorded block must run on the chain of its parent, or have no transaction. -/
-private theorem Runs.record {root hash : Hash32} {b : KnownBlock} (hR : node.Runs root)
+private theorem Runs.recordBlock {root hash : Hash32} {b : KnownBlock} (hR : node.Runs root)
     (hv : node.ValidParents root)
     (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
-    (hRoot : (node.record hash b).blocks[root]? = none)
+    (hRoot : (node.recordBlock hash b).blocks[root]? = none)
     (hb : ∀ post, b.validity = .valid post → node.RunsAt root b) :
-    (node.record hash b).Runs root := by
+    (node.recordBlock hash b).Runs root := by
   intro x c post hc hval
-  refine RunsAt.keeps hv (keeps_record hFresh) hRoot ?_
+  refine RunsAt.keeps hv (keeps_recordBlock hFresh) hRoot ?_
   by_cases hx : x = hash
   · subst hx
-    simp only [Node.record, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hc
+    simp only [Node.recordBlock, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hc
     subst hc
     exact hb post hval
-  · rw [record_lookup_of_ne _ _ hx] at hc
+  · rw [recordBlock_lookup_of_ne _ _ hx] at hc
     exact hR x c post hc hval
 
-/-- A run of the block of its request, on a valid parent, over a new or accepted hash, keeps it.
-
-The block that runs is the block that the node records. -/
+/-- A run of the block of its request, on a valid parent, over a new or accepted hash, keeps it. -/
 private theorem Runs.executeOn {root hash : Hash32} {version : Nat} {params : Lean.Json}
-    {checked : CheckedBlock version} {post : Execution.State.State} (hR : node.Runs root)
+    {checked : CheckedBlock version} {post : Execution.State.State}
+    -- Each valid block runs on its valid parent's chain, or sits on the root with no transaction.
+    (hR : node.Runs root)
+    -- Each valid block of the node sits on a known valid parent, or on the root hash.
     (hv : node.ValidParents root)
+    -- The hash is new or that of an accepted block.
     (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
+    -- The request passes the checks, as the block `checked`, the one that runs and is recorded.
     (hC : checkNewPayload node.config version params = .ok (.ok checked))
+    -- The node knows the parent as valid, with the state `post` after it.
     (hp : node.validPostState checked.block.header.parentHash = some post) :
+    -- Suppose the node after the run knows no block under the root hash.
     (node.executeOn hash ⟨checked.fork, checked.block⟩ post version params).2.blocks[root]? =
       none →
+      -- Then each valid block of that node runs on its parent's chain, or sits empty on the root.
       (node.executeOn hash ⟨checked.fork, checked.block⟩ post version params).2.Runs root := by
   simp only [Node.executeOn]
   cases hN : newPayloadOnChain node.transition
@@ -209,7 +215,7 @@ private theorem Runs.executeOn {root hash : Hash32} {version : Nat} {params : Le
     | none =>
       simp only [recordExecution]
       split
-      · exact fun hRoot => hR.record hv hFresh hRoot fun _ h => by cases h
+      · exact fun hRoot => hR.recordBlock hv hFresh hRoot fun _ h => by cases h
       · exact fun _ => hR
     | some p =>
       obtain ⟨blk, post'⟩ := p
@@ -219,7 +225,8 @@ private theorem Runs.executeOn {root hash : Hash32} {version : Nat} {params : Le
         hC] at hC'
       cases hC'
       intro hRoot
-      exact hR.record hv hFresh hRoot fun _ _ => .inl ⟨post, hp, runBody_of_stateTransition hST⟩
+      exact hR.recordBlock hv hFresh hRoot fun _ _ =>
+        .inl ⟨post, hp, runBody_of_stateTransition hST⟩
 
 /-- The answer by the parent to the block of a request, over a new or accepted hash, keeps it. -/
 private theorem Runs.newPayloadOnParent {root hash : Hash32} {version : Nat} {params : Lean.Json}
@@ -234,9 +241,9 @@ private theorem Runs.newPayloadOnParent {root hash : Hash32} {version : Nat} {pa
   · rename_i blk pow post hp
     split
     · exact hR.executeOn hv hFresh hC (validPostState_eq_some_iff.mpr ⟨_, hp, rfl⟩)
-    · exact fun hRoot => hR.record hv hFresh hRoot fun _ h => by cases h
-  · exact fun hRoot => hR.record hv hFresh hRoot fun _ h => by cases h
-  · exact fun hRoot => hR.record hv hFresh hRoot fun _ h => by cases h
+    · exact fun hRoot => hR.recordBlock hv hFresh hRoot fun _ h => by cases h
+  · exact fun hRoot => hR.recordBlock hv hFresh hRoot fun _ h => by cases h
+  · exact fun hRoot => hR.recordBlock hv hFresh hRoot fun _ h => by cases h
   · exact fun _ => hR
 
 /-- A step of `engine_newPayload` keeps the property. -/
@@ -300,8 +307,8 @@ private theorem Runs.validateChain {root : Hash32} (hR : node.Runs root)
         exact (ih hR hv hd checked.block.header.parentHash hRootM).executeOn hv' hFresh hC'
           (validPostState_eq_some_iff.mpr ⟨_, hp, rfl⟩) hRoot
       · intro hRoot
-        have hRootM := (keeps_record hFresh).lookup_eq_none hRoot
-        exact (ih hR hv hd checked.block.header.parentHash hRootM).record hv' hFresh hRoot
+        have hRootM := (keeps_recordBlock hFresh).lookup_eq_none hRoot
+        exact (ih hR hv hd checked.block.header.parentHash hRootM).recordBlock hv' hFresh hRoot
           fun _ h => by cases h
       · exact ih hR hv hd _
     · exact fun _ => hR

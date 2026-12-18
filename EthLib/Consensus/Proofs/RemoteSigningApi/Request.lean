@@ -150,16 +150,21 @@ theorem BlockV2Body.ofJson_toJson {preset : Preset} [NeZero preset.BYTES_PER_LOG
 
 /-! ## The whole request -/
 
-/-- What a document that the writer built for a request with a shared part holds.
-
-Its `type` holds the name, its body key holds the body, and its shared part reads back. -/
+/-- What a document that the writer built for a request with a shared part holds. -/
 private theorem signingDocument {name key : String} {body forkInfo : Json} {signing : Signing}
+    -- The fork information of the shared part is written as `forkInfo`.
     (wrote : toApiJson signing.forkInfo = .ok forkInfo)
+    -- The field name `key` of the body differs from the names of the other fields.
     (fresh : key ≠ "type" ∧ key ≠ "fork_info" ∧ key ≠ "signingRoot") :
+    -- The document holds the name, the body, the fork information and the signing root.
     let document := Json.mkObj
       (("type", .str name) :: (key, body) :: ("fork_info", forkInfo) ::
         signingRootFields signing.signingRoot)
-    document.getObjVal? "type" = .ok (.str name) ∧ document.getObjVal? key = .ok body ∧
+    -- Its field `type` holds the name.
+    document.getObjVal? "type" = .ok (.str name) ∧
+      -- Its field `key` holds the body.
+      document.getObjVal? key = .ok body ∧
+      -- Its shared part reads back.
       readSigning document = .ok signing := by
   obtain ⟨info, signingRoot⟩ := signing
   obtain ⟨t, f, s⟩ := fresh
@@ -219,19 +224,20 @@ theorem BlockV2Body.toJson_isObj {preset : Preset} {body : BlockV2Body preset} {
 
 variable {preset : Preset}
 
-/-- A request with a shared part reads back, when its body reads back from what was written.
-
-The body is written under its key.
-
-The reader must give the request back from any object whose tags and parts read as written. -/
+/-- A request with a shared part reads back, when its body reads back from what was written. -/
 private theorem ofJson_of_signing {request : SigningRequest preset} {key : String}
     {write : Except Err Json} {signing : Signing} {document : Json}
+    -- The fields of the request are its body, written under the name `key`, and its shared part.
     (hfields : request.fields = (do return (key, ← write) :: (← signingFields signing)))
+    -- The name `key` differs from the names of the other fields.
     (fresh : key ≠ "type" ∧ key ≠ "fork_info" ∧ key ≠ "signingRoot")
+    -- The writer gives the document `document` for the request.
     (wrote : request.toJson = .ok document)
+    -- The reader gives the request back from any object whose parts read back as written.
     (reads : ∀ m j, write = .ok j → readRequestType (.obj m) = .ok request.type →
       readSigning (.obj m) = .ok signing → (Json.obj m).getObjVal? key = .ok j →
       SigningRequest.ofJson preset (.obj m) = .ok request) :
+    -- The reader gives the request back from the document.
     SigningRequest.ofJson preset document = .ok request := by
   obtain ⟨f, hf⟩ := toApiJson_total signing.forkInfo
   cases hw : write with
@@ -247,17 +253,20 @@ private theorem ofJson_of_signing {request : SigningRequest preset} {key : Strin
     rw [hm] at ht hb hs ⊢
     exact reads m j hw (readRequestType_eq_ok_of_getObjVal? ht) hs hb
 
-/-- A request without a shared part reads back, when its body reads back from what was written.
-
-The body is written under its key, beside the signing root of the request. -/
+/-- A request without a shared part reads back, when its body reads back from what was written. -/
 private theorem ofJson_of_plain {request : SigningRequest preset} {key : String}
     {write : Except Err Json} {signingRoot : Option Root} {document : Json}
+    -- The fields of the request are its body, written under the name `key`, and its signing root.
     (hfields : request.fields = (do return (key, ← write) :: signingRootFields signingRoot))
+    -- The name `key` differs from the names of the other fields.
     (fresh : key ≠ "type" ∧ key ≠ "signingRoot")
+    -- The writer gives the document `document` for the request.
     (wrote : request.toJson = .ok document)
+    -- The reader gives the request back from any object whose parts read back as written.
     (reads : ∀ m j, write = .ok j → readRequestType (.obj m) = .ok request.type →
       readSigningRoot (.obj m) = .ok signingRoot → (Json.obj m).getObjVal? key = .ok j →
       SigningRequest.ofJson preset (.obj m) = .ok request) :
+    -- The reader gives the request back from the document.
     SigningRequest.ofJson preset document = .ok request := by
   cases hw : write with
   | error e => simp [SigningRequest.toJson, hfields, hw, bind, Except.bind] at wrote
@@ -590,15 +599,20 @@ theorem ofJson_emptyAuthData {m : Std.TreeMap.Raw String Json compare}
   simp [SigningRequest.ofJson, type, root, auth, empty, bind, Except.bind, throw, throwThe,
     MonadExceptOf.throw]
 
-/-- Authentication data whose hex holds more than 4096 bytes does not read.
-
-The reader refuses it with the limit and the size, and never cuts it down. -/
+/-- Authentication data whose hex holds more than 4096 bytes does not read. -/
 theorem ofApiJson_builderRequestAuth_long {document : Json}
     {m : Std.TreeMap.Raw String Json compare} {text : String} {data : Bytes}
+    -- The document is an object.
     (object : document = .obj m)
+    -- Its only fields are `data` and `slot`.
     (names : ∀ name ∈ objectNames document, name = "data" ∨ name = "slot")
-    (hexField : document.getObjVal? "data" = .ok (.str text)) (hex : ofHex text = .ok data)
+    -- Its field `data` holds the text `text`.
+    (hexField : document.getObjVal? "data" = .ok (.str text))
+    -- The text reads as hex for the bytes `data`.
+    (hex : ofHex text = .ok data)
+    -- There are more than 4096 bytes.
     (long : MAX_BUILDER_AUTH_DATA_SIZE < data.size) :
+    -- The reader refuses them with the limit and the size, and never cuts them down.
     ofApiJson BuilderRequestAuth document =
       .error (.documentOverLimit MAX_BUILDER_AUTH_DATA_SIZE data.size) := by
   subst object
@@ -626,20 +640,31 @@ theorem ofApiJson_builderRequestAuth_long {document : Json}
   rw [valueOfFields]
   simp [hexField, inner, Spelling.part, Spelling.unmarked, Except.toOption, bind, Except.bind]
 
-/-- A document whose authentication data holds more than 4096 bytes is refused.
-
-The refusal names the key of the data, the limit and the size. -/
+/-- A document whose authentication data holds more than 4096 bytes is refused. -/
 theorem ofJson_longAuthData {m : Std.TreeMap.Raw String Json compare}
     {signingRoot : Option Root} {body auth : Json} {n : Std.TreeMap.Raw String Json compare}
     {text : String} {data : Bytes}
+    -- The document names the kind of a builder request authentication.
     (type : readRequestType (.obj m) = .ok .builderRequestAuth)
+    -- Its signing root reads.
     (root : readSigningRoot (.obj m) = .ok signingRoot)
+    -- Its field `builder_request_auth` holds the object `body`.
     (object : readObject (.obj m) "builder_request_auth" = .ok body)
+    -- The version of `body` reads as Gloas.
     (version : readVersion body "builder_request_auth" = .ok .gloas)
-    (dataField : body.getObjVal? "data" = .ok auth) (authObject : auth = .obj n)
+    -- The field `data` of `body` holds the authentication `auth`.
+    (dataField : body.getObjVal? "data" = .ok auth)
+    -- The authentication is an object.
+    (authObject : auth = .obj n)
+    -- Its only fields are `data` and `slot`.
     (names : ∀ name ∈ objectNames auth, name = "data" ∨ name = "slot")
-    (hexField : auth.getObjVal? "data" = .ok (.str text)) (hex : ofHex text = .ok data)
+    -- Its field `data` holds the text `text`.
+    (hexField : auth.getObjVal? "data" = .ok (.str text))
+    -- The text reads as hex for the bytes `data`.
+    (hex : ofHex text = .ok data)
+    -- There are more than 4096 bytes.
     (long : MAX_BUILDER_AUTH_DATA_SIZE < data.size) :
+    -- The refusal names the field `data`, the limit and the size.
     SigningRequest.ofJson preset (.obj m) =
       .error (.badField "data" (.documentOverLimit MAX_BUILDER_AUTH_DATA_SIZE data.size)) := by
   have refused := ofApiJson_builderRequestAuth_long authObject names hexField hex long

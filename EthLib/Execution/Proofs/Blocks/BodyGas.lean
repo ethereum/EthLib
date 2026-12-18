@@ -35,7 +35,6 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.Transactions
-open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 
 variable {fork : Fork}
 
@@ -231,6 +230,43 @@ theorem applyTransactions_gas_le {env : BlockEnvironment fork} {body : BodyState
     · rw [applyTransactions_state_of_lt (Nat.lt_of_not_le hGlam) h]
       exact Nat.zero_le _
 
+/-- The execution gas and the state gas of a body that runs are each at most 5/4 of its gas.
+
+That gas is the gas used of the receipts, counted after the refunds. -/
+theorem applyTransactions_gas_le_cumulativeGasUsed {env : BlockEnvironment fork}
+    {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
+    (h : applyTransactions env body transactions = .ok output) :
+    4 * output.gas.execution ≤ 5 * output.cumulativeGasUsed ∧
+      4 * output.gas.state ≤ 5 * output.cumulativeGasUsed := by
+  by_cases hGlam : .glamsterdam ≤ fork
+  · refine foldlM_ok_invariant (fun before : BodyOutput fork =>
+      4 * before.gas.execution ≤ 5 * before.cumulativeGasUsed ∧
+        4 * before.gas.state ≤ 5 * before.cumulativeGasUsed) ?_ ⟨Nat.le_refl _, Nat.le_refl _⟩ h
+    rintro before ⟨tx, index⟩ after hBefore hStep
+    rcases applyBodyTransaction_cases hStep with ⟨-, hStep⟩ | ⟨frame, rfl, -, hStep⟩
+    · obtain ⟨txRun, rfl⟩ := applyTransaction_steps hStep
+      have hTx := processTransaction_blockGas_le_gasUsed_of_glamsterdam hGlam txRun.outOk
+      -- The gas counts and the gas used after the run grow by those of the run.
+      dsimp only [ApplyTransactionRun.result]
+      rw [BlockGas.add]
+      dsimp only
+      omega
+    · -- A frame transaction settles at most 5/4 of the gas it uses, whatever its refund.
+      obtain ⟨included, out, -, hOut, -, hGas, hUsed, -⟩ := applyFrameTransaction_eq_ok hStep
+      obtain ⟨unused, refund, hs⟩ := processFrameTransaction_settlement hOut
+      have hState := processFrameTransaction_stateGas hOut
+      have hFloor := processFrameTransaction_calldataFloor_le_gasUsed hOut
+      rw [hGas, BlockGas.add]
+      dsimp only
+      rw [hUsed, hs]
+      rw [hs] at hFloor
+      simp only [settleFrameGas] at hFloor ⊢
+      omega
+  · -- Before Glamsterdam, the execution gas is the gas used and the state gas is 0.
+    have hlt := Nat.lt_of_not_le hGlam
+    rw [applyTransactions_execution_of_lt hlt h, applyTransactions_state_of_lt hlt h]
+    omega
+
 /-! ## The gas that the receipts record -/
 
 /-- Each transaction of a body that runs is a frame transaction from Hegotá, or passes the check.
@@ -281,25 +317,25 @@ theorem applyTransactions_txGas_le_of_fusaka {env : BlockEnvironment fork} {body
   exact validateTransaction_gas_le_of_fusaka hFork (checkInclusion_validateTransaction hIncluded)
 
 /-- Each transaction of a body that runs has a type that exists at the fork of its block. -/
-theorem applyTransactions_typeAddedAt_le {env : BlockEnvironment fork} {body : BodyState}
+theorem applyTransactions_type_since_le {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork}
     (h : applyTransactions env body transactions = .ok output) :
-    ∀ tx ∈ transactions, tx.typeAddedAt ≤ fork := by
+    ∀ tx ∈ transactions, tx.type.since ≤ fork := by
   intro tx htx
   rcases applyTransactions_checkInclusion h tx htx with
     ⟨frame, rfl, hle⟩ | ⟨_, _, included, hIncluded⟩
   · -- EIP-8141 adds the frame transaction at Hegotá.
     exact hle
-  exact checkInclusion_typeAddedAt_le hIncluded
+  exact checkInclusion_type_since_le hIncluded
 
 /-- Each transaction of a block that passes its transition has a type that exists at its fork. -/
-theorem stateTransition_typeAddedAt_le {chain : BlockChain} {block : Block fork Transaction}
+theorem stateTransition_type_since_le {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State} (h : stateTransition chain block checkSeal = .ok post) :
-    ∀ tx ∈ block.transactions, tx.typeAddedAt ≤ fork := by
+    ∀ tx ∈ block.transactions, tx.type.since ≤ fork := by
   obtain ⟨run, -⟩ := stateTransition_steps h
   obtain ⟨_, -, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk
   obtain ⟨state, body, txs, -, -, hTxs, -⟩ := applyBody_receipts hApply
-  exact applyTransactions_typeAddedAt_le hTxs
+  exact applyTransactions_type_since_le hTxs
 
 /-- A block that passes its transition with no transaction uses no gas, at every fork.
 
@@ -471,14 +507,14 @@ theorem applyFrameTransaction_gas_eq_receipts {env : BlockEnvironment fork} {ind
         r.gasUsed.execution ≤ f.limits.execution.toNat ∧
           r.gasUsed.state ≤ f.limits.state.toNat) receipts tx.frames ∧
       after.receipts = before.receipts ++
-        [(FrameTransactions.FRAME_TX_TYPE,
+        [(.frame,
           .frame included.since after.cumulativeGasUsed payer receipts)] ∧
       -- The execution gas is the intrinsic gas plus the receipts, held to the calldata floor.
       after.gas = before.gas.add
         ⟨max (included.validation.intrinsic.execution +
           (receipts.map (·.gasUsed.execution)).sum) included.validation.intrinsic.calldataFloor,
          (receipts.map (·.gasUsed.state)).sum,
-         Fees.BlobBaseFee.calculateTotalBlobGas (.frame tx)⟩ := by
+         Transactions.calculateTotalBlobGas (.frame tx)⟩ := by
   obtain ⟨included, out, hi, ho, _, hg, _, hr, _, _⟩ := applyFrameTransaction_eq_ok h
   have he := processFrameTransaction_executionGas (checkFrameInclusion_ok hi).1 rfl ho
   have hs := processFrameTransaction_stateGas ho
@@ -546,20 +582,24 @@ theorem stateTransition_gasLimit_mul_lt {chain : BlockChain} {block : Block fork
 
 /-- Up to BPO5, a block that passes its transition records its gas in 64 bits. -/
 theorem stateTransition_gas_lt_of_lt {chain : BlockChain} {block : Block fork Transaction}
-    {checkSeal : Bool} {post : State.State} (hlt : fork < .glamsterdam)
+    {checkSeal : Bool} {post : State.State}
+    -- The fork is before Glamsterdam.
+    (hlt : fork < .glamsterdam)
+    -- The block passes its transition on the chain, with the post-state `post`.
     (h : stateTransition chain block checkSeal = .ok post)
-    -- It needs the gas limit of the parent, the last recent block, below `2^63`.
-    --
-    -- That is the gas limit of the parent that the rule reads, doubled at the first London block.
+    -- The parent, the last recent block, has a gas limit below `2^63` as the rule reads it.
     (hParent : ∀ parent, chain.recent.getLast? = some parent →
+      -- The rule reads the gas limit of the parent, doubled at the first London block.
       Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit < 2 ^ 63) :
-    -- Each of its transactions has a gas limit below `2^64`.
+    -- Each transaction of the block has a gas limit below `2^64`.
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
+      -- The recent blocks of the chain give the block hashes `hashes`.
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
+        -- The body of the block applies on the state of the chain, with the output `output`.
         applyBody chain.config (blockEnvironment chain.config hashes block.header
             none chain.verifiers) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-        -- Each receipt that its body gives has a cumulative gas below `2^64`.
+        -- Each receipt of that output has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
   obtain ⟨run, -⟩ := stateTransition_steps h
   obtain ⟨hashes, hHashes, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk
@@ -641,7 +681,8 @@ private theorem stateTransition_gas_lt_of_framesPaid {chain : BlockChain}
   have hBound : block.transactions.length * frameGasBound < 2 ^ 64 := by
     have := Nat.mul_le_mul_right frameGasBound hCount
     simp only [frameGasBound, frameStateRatio_eq, frameStateAllowance, frameApprovalAllowance,
-      MAX_RLP_BLOCK_SIZE, GasCosts.TX_MAX_GAS_LIMIT, FrameTransactions.MAX_FRAMES,
+      MAX_RLP_BLOCK_SIZE, MAX_BLOCK_SIZE, SAFETY_MARGIN, GasCosts.TX_MAX_GAS_LIMIT,
+      FrameTransactions.MAX_FRAMES,
       GasCosts.NEW_ACCOUNT_STATE_GAS, GasCosts.STATE_BYTES_PER_NEW_ACCOUNT, GasCosts.CPSB] at this ⊢
     omega
   refine ⟨fun tx htx => ?_, hashes, run.body.output, hHashes, hApply, fun p hp => ?_⟩
@@ -651,19 +692,22 @@ private theorem stateTransition_gas_lt_of_framesPaid {chain : BlockChain}
     have hReceipt := applyTransactions_cumulativeGasUsed_le_weights hTxs p hp
     omega
 
-/-- From Fusaka, a block that passes its transition records its gas in 64 bits.
-
-It holds for a parent of any gas limit, frame transactions included. -/
+/-- From Fusaka, a block that passes its transition records its gas in 64 bits, for any parent. -/
 theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block fork Transaction}
-    {checkSeal : Bool} {post : State.State} (hFork : .fusaka ≤ fork)
+    {checkSeal : Bool} {post : State.State}
+    -- The fork is Fusaka or later.
+    (hFork : .fusaka ≤ fork)
+    -- The block passes its transition, with the post-state `post`, after a parent of any gas limit.
     (h : stateTransition chain block checkSeal = .ok post) :
-    -- Each of its transactions has a gas limit below `2^64`.
+    -- Each transaction of the block has a gas limit below `2^64`.
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
+      -- The recent blocks of the chain give the block hashes `hashes`.
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
+        -- The body of the block applies on the state of the chain, with the output `output`.
         applyBody chain.config (blockEnvironment chain.config hashes block.header
             none chain.verifiers) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-        -- Each receipt that its body gives has a cumulative gas below `2^64`.
+        -- Each receipt of that output has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 :=
   -- A frame transaction has no gas limit of its own, and the cap of `2^32 - 1` does not apply.
   --
@@ -675,19 +719,21 @@ theorem stateTransition_gas_lt_of_fusaka {chain : BlockChain} {block : Block for
 It holds for frame transactions too. -/
 theorem stateTransition_gas_lt {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State.State}
+    -- The block passes its transition on the chain, with the post-state `post`.
     (h : stateTransition chain block checkSeal = .ok post)
-    -- It needs the gas limit of the parent, the last recent block, below `2^62`.
-    --
-    -- That is the gas limit of the parent that the rule reads, doubled at the first London block.
+    -- The parent, the last recent block, has a gas limit below `2^62` as the rule reads it.
     (hParent : ∀ parent, chain.recent.getLast? = some parent →
+      -- The rule reads the gas limit of the parent, doubled at the first London block.
       Fees.GasLimit.parentGasLimitForCheck parent.fork fork parent.header.gasLimit < 2 ^ 62) :
-    -- Each of its transactions has a gas limit below `2^64`.
+    -- Each transaction of the block has a gas limit below `2^64`.
     (∀ tx ∈ block.transactions, tx.gas.toNat < 2 ^ 64) ∧
+      -- The recent blocks of the chain give the block hashes `hashes`.
       ∃ hashes output, recentHashes chain.recent = .ok hashes ∧
+        -- The body of the block applies on the state of the chain, with the output `output`.
         applyBody chain.config (blockEnvironment chain.config hashes block.header
             none chain.verifiers) block
           ⟨chain.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-        -- Each receipt that its body gives has a cumulative gas below `2^64`.
+        -- Each receipt of that output has a cumulative gas below `2^64`.
         ∀ p ∈ output.receipts, p.2.cumulativeGasUsed < 2 ^ 64 := by
   -- The gas limit rule keeps the gas limit of the block below `2^63`.
   obtain ⟨parent, hLast, hRule⟩ := stateTransition_gasLimit_mul_lt h

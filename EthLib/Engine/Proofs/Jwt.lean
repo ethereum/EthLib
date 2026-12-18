@@ -5,9 +5,11 @@ public import EthLib.Base.Proofs.Base64
 public import EthLib.Base.Proofs.Json.Document
 public import EthLib.Base.Proofs.Toolchain.JsonBasic
 public import EthLib.Base.Proofs.Json.Number
+import EthLib.Base.Proofs.Bytes
 import Mathlib.Tactic.ByContra
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Engine JWT construction, refusal and acceptance
@@ -44,7 +46,7 @@ theorem dot_not_mem_encode (bytes : ByteArray) : '.' ∉ (Base64.encode bytes).t
 /-- Splitting a compact form recovers its parts when none contains a separator. -/
 theorem parts_compact (header claims mac : String)
     (hh : '.' ∉ header.toList) (hc : '.' ∉ claims.toList) (hm : '.' ∉ mac.toList) :
-    parts (compact header claims mac) = some ⟨header, claims, mac⟩ := by
+    parts (compact header claims mac) = some { header, claims, signature := mac } := by
   simp only [parts, compact, String.toList_append, show ".".toList = ['.'] by rfl,
     List.append_assoc, List.cons_append, List.nil_append]
   rw [List.splitOn_append_cons_self_of_not_mem hh,
@@ -53,7 +55,7 @@ theorem parts_compact (header claims mac : String)
 
 private theorem objectFields_encode (text : String) :
     objectFields (Base64.encode text.toUTF8) = Json.fields text := by
-  simp [objectFields, Base64.decode_encode, String.fromUTF8?, String.fromUTF8, text.isValidUTF8]
+  simp [objectFields, Base64.decode_encode, fromUTF8?_toByteArray]
 
 /-- The builder's header names HS256 and no critical extension. -/
 theorem algorithm_headerPart : algorithm headerPart = .ok "HS256" := by
@@ -67,7 +69,7 @@ theorem algorithm_headerPart : algorithm headerPart = .ok "HS256" := by
 
 /-- The builder's claims read back as its integral issued-at time. -/
 theorem issuedAt_claimsPart (time : Nat) :
-    issuedAt headerPart (claimsPart time) = .ok ⟨time, 0⟩ := by
+    issuedAt headerPart (claimsPart time) = .ok { mantissa := time, exponent := 0 } := by
   have value : Base.Json.toValue (.mkObj [("iat", .num ⟨time, 0⟩)]) =
       .obj [("iat", .num ⟨time, 0⟩)] := by
     rw [Toolchain.Json.mkObj_eq]
@@ -99,7 +101,7 @@ theorem authenticate_compact {secret : ByteArray} (hs : secret.size = 32)
 /-- Every successful string build authenticates, with the issued-at time it was given. -/
 theorem authenticate_build {secret : ByteArray} {time : Nat} {token : String}
     (hb : build secret time = .ok token) :
-    authenticate secret token = .ok ⟨time, 0⟩ := by
+    authenticate secret token = .ok { mantissa := time, exponent := 0 } := by
   have hs : secret.size = 32 := by
     by_contra hs
     simp [build, hs] at hb
@@ -249,7 +251,8 @@ theorem issuedAtWithinWindow_eq_true_iff_of_neg {time : Json.Number} (he : time.
 
 /-- Integral NumericDates pass exactly within 60 seconds of the integral clock. -/
 theorem issuedAtWithinWindow_nat_iff (time clock : Nat) :
-    Json.issuedAtWithinWindow ⟨time, 0⟩ clock = true ↔ clock ≤ time + 60 ∧ time ≤ clock + 60 := by
+    Json.issuedAtWithinWindow { mantissa := time, exponent := 0 } clock = true ↔
+      clock ≤ time + 60 ∧ time ≤ clock + 60 := by
   rw [issuedAtWithinWindow_eq_true_iff_of_nonneg (time := ⟨time, 0⟩) (Int.le_refl 0)]
   simp only [Int.toNat_zero, pow_zero, Int.ofNat_one, mul_one]
   omega
@@ -424,5 +427,12 @@ theorem compact_signature_of_acceptsToken {secret : ByteArray} {token : String} 
     token = compact p.header p.claims (signature secret p.header p.claims) := by
   obtain ⟨time, ha, -⟩ := exists_authenticate_of_acceptsToken h
   exact compact_signature_of_authenticate hp ha
+
+/-! ## Error codes -/
+
+/-- Two errors with one code come from one constructor. -/
+theorem JwtError.code_injective (e₁ e₂ : JwtError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective JwtError.code
 
 end EthLib.Engine.Jwt

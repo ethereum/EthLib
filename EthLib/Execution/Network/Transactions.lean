@@ -5,6 +5,7 @@ public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Execution.FrameTransactions.Codec
 public import EthLib.Execution.Network.Protocol
 public import EthLib.Execution.Transactions.Envelope
+public import EthLib.Execution.Transactions.Types
 public import EthLib.Serialization.Rlp.Decode
 public import EthLib.Serialization.Rlp.Codec
 
@@ -22,6 +23,7 @@ namespace EthLib.Execution.Network
 
 open EthLib.Base
 open EthLib.Serialization.Rlp
+open EthLib.Execution.Transactions (TxType)
 
 /-- The message ID of Transactions, which sends whole transactions. -/
 def TRANSACTIONS_ID : Nat := 0x02
@@ -88,8 +90,8 @@ def ofItem (version : EthVersion) (item : Item) : Except RlpError Announcement :
 
 end Announcement
 
-/-- The transaction type of a blob transaction, from EIP-4844. -/
-def BLOB_TX_TYPE : UInt8 := 0x03
+/-- The byte of the type of a blob transaction, `0x03` of EIP-4844. -/
+def BLOB_TX_TYPE : UInt8 := TxType.blob.toByte
 
 /-- The transaction type of a frame transaction, `0x06`, from EIP-8141. -/
 def FRAME_TX_TYPE : UInt8 := FrameTransactions.FRAME_TX_TYPE
@@ -189,8 +191,8 @@ def wireHash (fork : Fork) (tx : Encoded) : Hash32 :=
 They only announce it, and a peer requests it with GetPooledTransactions.
 
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking -/
-def mayBroadcastType (type : UInt8) : Bool :=
-  type != BLOB_TX_TYPE
+def mayBroadcastType (type : TxType) : Bool :=
+  type != .blob
 
 /-- Whether a node may send a frame transaction whole, from the payload after its type.
 
@@ -220,9 +222,10 @@ def mayBroadcastWire (fork : Fork) (tx : Encoded) : Bool :=
   -- EIP-8141 holds from Hegotá, and from then the payload after the type 6 is read for its blobs.
   | .bytes b =>
     match b.data[0]? with
-    | some type =>
-      if Fork.hegota ≤ fork ∧ type = FRAME_TX_TYPE then mayBroadcastFrame (b.extract 1 b.size)
-      else mayBroadcastType type
+    | some byte =>
+      if Fork.hegota ≤ fork ∧ byte = FRAME_TX_TYPE then mayBroadcastFrame (b.extract 1 b.size)
+      -- A byte of no type marks no blob transaction either.
+      else (TxType.ofByte? byte).all mayBroadcastType
     -- An empty byte array has no type byte, so nothing marks it as a blob transaction.
     | none => true
   -- EIP-2976: a legacy transaction is an RLP list, with no type byte.

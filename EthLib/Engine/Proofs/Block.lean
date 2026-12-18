@@ -140,30 +140,41 @@ theorem ofBlock_toBlock (hParis : .paris ≤ fork)
   cases p
   simp [pure]
 
-/-- A block comes back from its payload when it has the shape that a payload gives.
-
-It has no ommers, and the ommers hash, the difficulty and the nonce of EIP-3675.
-
-Its fork has the kind of each transaction.
-
-Its roots are those of its lists, and its requests hash is that of the request lists given.
-
-From Glamsterdam, its access list hash is that of the bytes given, and so is its slot number. -/
-theorem toBlock_ofBlock (hParis : .paris ≤ fork)
+/-- A block comes back from its payload when it has the shape that a payload gives. -/
+theorem toBlock_ofBlock
+    -- The fork is Paris or later.
+    (hParis : .paris ≤ fork)
+    -- The block and its payload.
     {b : Block fork Transaction} {p : ExecutionPayload fork}
+    -- From Pectra, the request lists given.
     (requests : Since .pectra fork (List ByteArray))
+    -- From Glamsterdam, the bytes of the block access list and the slot number given.
     (accessList : Since .glamsterdam fork ByteArray) (slot : Since .glamsterdam fork UInt64)
+    -- The payload of the block is `p`.
     (h : ofBlock hParis b = some p)
-    (hOmmers : b.ommers = []) (hOmmersHash : b.header.ommersHash = EMPTY_OMMER_HASH)
-    (hDifficulty : b.header.difficulty = 0) (hNonce : b.header.nonce = Vector.replicate 8 0)
+    -- The block has no ommers.
+    (hOmmers : b.ommers = [])
+    -- Its ommers hash is the one of EIP-3675.
+    (hOmmersHash : b.header.ommersHash = EMPTY_OMMER_HASH)
+    -- Its difficulty is 0, as EIP-3675 sets it.
+    (hDifficulty : b.header.difficulty = 0)
+    -- Its nonce is eight zero bytes, as EIP-3675 sets it.
+    (hNonce : b.header.nonce = Vector.replicate 8 0)
+    -- The fork has the kind of each transaction.
     (hForks : ∀ tx ∈ b.transactions, tx.typeAddedAt ≤ fork)
+    -- Its transactions root is that of its transactions.
     (hTransactionsRoot : transactionsRoot b.transactions = .ok b.header.transactionsRoot)
+    -- From Shapella, its withdrawals root is that of its withdrawals.
     (hWithdrawalsRoot :
       ∀ hf, withdrawalsRoot (b.withdrawals hf) = .ok (b.header.withdrawalsRoot hf))
+    -- From Pectra, its requests hash is that of the request lists given.
     (hRequests : ∀ hf, b.header.requestsHash hf = requestsHash (requests hf))
+    -- From Glamsterdam, its access list hash is that of the bytes given.
     (hAccessList :
       ∀ hf, blockAccessListHashOf (accessList hf) = .ok (b.header.blockAccessListHash hf))
+    -- From Glamsterdam, its slot number is the one given.
     (hSlot : ∀ hf, slot hf = b.header.slotNumber hf) :
+    -- The block of the payload, with the parent beacon block root of `b`, is `b`.
     p.toBlock b.header.parentBeaconBlockRoot requests accessList slot = .ok b := by
   simp only [ofBlock, Except.toOption, Option.bind_eq_bind] at h
   cases hBytes : b.transactions.mapM encodeTransaction with

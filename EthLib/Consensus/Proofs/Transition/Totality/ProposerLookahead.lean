@@ -33,21 +33,21 @@ private theorem size_proposerCandidates_le (state : BeaconState preset fork)
   · exact Array.size_filter_le
   · exact Nat.le_refl _
 
-/-- The proposer of a slot is drawn when a candidate is at the cap of the draw.
-
-Each candidate must name a validator whose effective balance is at most that cap.
-
-The products of the draw must fit in 64 bits, and the shuffle must have at most 256 rounds.
-
-At most `2^40` candidates keep the shuffle in range. -/
+/-- The proposer of a slot is drawn when a candidate is at the cap of the draw. -/
 theorem computeSlotProposer_ok {state : BeaconState preset fork}
+    -- The candidates, and the seed of the slot.
     {indices : Array ValidatorIndex} {seed : Bytes32}
+    -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
     (fits : DrawFits preset fork)
+    -- Each candidate names a validator whose effective balance is at most the cap of the draw.
     (known : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
+    -- Some candidate names a validator whose effective balance is at the cap.
     (full : ∃ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
       validator.effectiveBalance.toNat = drawCap preset fork)
+    -- There are at most `2^40` candidates, which keeps the shuffle in range.
     (few : indices.size ≤ 2 ^ 40) :
+    -- The draw of the proposer succeeds.
     ∃ proposer, computeSlotProposer state indices seed = .ok proposer := by
   unfold computeSlotProposer
   have room : (1 : UInt64).toNat * indices.size < 2 ^ 64 := by
@@ -77,21 +77,20 @@ def ProposersDrawEnd (state : BeaconState preset fork) (epoch : Epoch) : Prop :=
         (proposerCandidates state (getActiveValidatorIndices state epoch).toArray)
         (proposerSlotSeed seed slot) = .ok proposer
 
-/-- The draws of the proposers of an epoch end when an active validator is at the cap.
-
-From Gloas that validator is not slashed, since a slashed one is no candidate.
-
-No effective balance is above the cap, and the registry holds at most `2^40` validators.
-
-The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
+/-- The draws of the proposers of an epoch end when an active validator is at the cap. -/
 theorem ProposersDrawEnd.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
+    -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
     (fits : DrawFits preset fork)
+    -- No effective balance is above the cap of the draw.
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
+    -- A validator active at the epoch is at the cap, and from Gloas it is not slashed.
     (full : ∃ validator ∈ state.validators.data, isActiveValidator validator epoch ∧
       (.glamsterdam ≤ fork → validator.slashed = false) ∧
       validator.effectiveBalance.toNat = drawCap preset fork)
+    -- The registry holds at most `2^40` validators.
     (few : state.validators.data.size ≤ 2 ^ 40) :
+    -- The draws of the proposers of the epoch end.
     ProposersDrawEnd state epoch := by
   intro seed _ slot _
   have checked := getActiveValidatorIndicesChecked_of_size_le (state := state) (by omega) epoch
@@ -124,6 +123,7 @@ theorem ProposersDrawEnd.of_atCap {state : BeaconState preset fork} {epoch : Epo
         ((mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mpr ⟨_, read, active⟩)
     refine ⟨UInt64.ofNat position, ?_, _, by unfold getValidator; rw [read], atCap⟩
     unfold proposerCandidates
+    -- From Gloas the candidates leave out slashed validators, and this one is not slashed.
     split
     · next gloas =>
       refine Array.mem_filter.mpr ⟨listed, ?_⟩
@@ -177,6 +177,20 @@ private theorem proposerCandidates_eq_of_eq {fork' : Fork}
     (gloas : .glamsterdam ≤ fork' ↔ .glamsterdam ≤ fork) (active : Array ValidatorIndex) :
     proposerCandidates other active = proposerCandidates state active := by
   simp only [proposerCandidates, gloas, validators]
+
+/-- The proposers of an epoch depend only on the validators and RANDAO mixes, across two forks.
+
+The two forks must be on the same side of Electra, and on the same side of Gloas. -/
+theorem getBeaconProposerIndices_eq_of_eq_of_fork {fork' : Fork}
+    {state : BeaconState preset fork} {other : BeaconState preset fork'} (epoch : Epoch)
+    (validators : other.validators.data = state.validators.data)
+    (mixes : other.randaoMixes.elements = state.randaoMixes.elements)
+    (electra : .pectra ≤ fork' ↔ .pectra ≤ fork)
+    (gloas : .glamsterdam ≤ fork' ↔ .glamsterdam ≤ fork) :
+    getBeaconProposerIndices other epoch = getBeaconProposerIndices state epoch := by
+  simp only [getBeaconProposerIndices, getActiveValidatorIndicesChecked, validators,
+    getSeed_eq_of_eq mixes, computeProposerIndices, proposerCandidates_eq_of_eq validators gloas,
+    computeSlotProposer_eq_of_eq validators electra gloas]
 
 /-- The draws of the proposers still end on a state with the same validators and mixes.
 
@@ -291,20 +305,24 @@ theorem getBeaconProposerIndices_ok {state : BeaconState preset fork} {epoch : E
   exact ⟨proposers, by
     simp only [getBeaconProposerIndices, checked, seedOk, drawn, bind, Except.bind]⟩
 
-/-- From Fulu, the move of the proposer lookahead succeeds under bounds on the state.
-
-The epoch it draws is the one after the seed lookahead, and it must be drawable.
-
-The step changes only the lookahead. -/
-theorem processProposerLookahead_ok (fulu : .fusaka ≤ fork) {state : BeaconState preset fork}
+/-- From Fulu, the move of the proposer lookahead succeeds under bounds on the state. -/
+theorem processProposerLookahead_ok
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork) {state : BeaconState preset fork}
+    -- The epoch after the seed lookahead plus the length of the history of mixes is below `2^64`.
     (seedRoom : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    -- The seed lookahead is shorter than the history of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The first slot of the epoch after the drawn one is at most `2^64`.
     (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
       preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+    -- The epoch after the seed lookahead, which the step draws, is drawable.
     (drawable :
       ProposersDrawable state (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)) :
+    -- The move succeeds with some `after`.
     ∃ after, processProposerLookahead state fulu = .ok after ∧
+      -- The step changes only the lookahead.
       after = { state with proposerLookahead := fun _ => after.proposerLookahead fulu } := by
   have one : (1 : UInt64).toNat = 1 := rfl
   have firstFits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 := by
@@ -328,19 +346,20 @@ theorem processProposerLookahead_ok (fulu : .fusaka ≤ fork) {state : BeaconSta
     bind, Except.bind, Except.mapError, drawn]
   exact ⟨_, rfl, rfl⟩
 
-/-- The first lookahead of proposers succeeds under bounds; the upgrade to Fulu computes it.
-
-It covers the current epoch and each epoch of the seed lookahead after it.
-
-Each of these epochs must be drawable. -/
+/-- The first lookahead of proposers succeeds under bounds; the upgrade to Fulu computes it. -/
 theorem initializeProposerLookahead_ok {state : BeaconState preset fork}
+    -- The last epoch of the seed lookahead plus the length of the history of mixes is below `2^64`.
     (seedRoom : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    -- The seed lookahead is shorter than the history of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The first slot of the epoch after the lookahead is at most `2^64`.
     (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
       preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+    -- The current epoch and each epoch of the seed lookahead after it are drawable.
     (drawable : ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
       ProposersDrawable state (getCurrentEpoch state + offset.toUInt64)) :
+    -- The first lookahead succeeds.
     ∃ proposers, initializeProposerLookahead state = .ok proposers := by
   have each : ∀ offset ∈ (Vector.range (preset.MIN_SEED_LOOKAHEAD.toNat + 1)).toList, ∃ y,
       (do

@@ -232,7 +232,7 @@ structure Pair where
   let hi := mulHigh a b
   let s := lo+w
   let t := s+cin
-  ⟨t, hi + yes (s < lo) + yes (t < s)⟩
+  { lo := t, hi := hi + yes (s < lo) + yes (t < s) }
 
 /-- The wide MAC represents the integer product and both added words. -/
 theorem mac_spec (a b w cin : UInt64) :
@@ -281,12 +281,12 @@ theorem sub_split (a b : UInt64) :
 @[inline] def addWithCarry (a b carry : UInt64) : Pair :=
   let s := a+b
   let t := s+carry
-  ⟨t, yes (s < a) + yes (t < s)⟩
+  { lo := t, hi := yes (s < a) + yes (t < s) }
 
 /-- `a - b - borrow`, and the borrow out. -/
 @[inline] def subWithBorrow (a b borrow : UInt64) : Pair :=
   let s := a-b
-  ⟨s-borrow, yes (a < b) + yes (s < borrow)⟩
+  { lo := s-borrow, hi := yes (a < b) + yes (s < borrow) }
 
 /-- A flag is at most one. -/
 theorem yes_le_one (b : Bool) : (yes b).toNat ≤ 1 := by

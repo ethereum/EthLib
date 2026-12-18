@@ -159,7 +159,7 @@ structure CState (Dg E C Msg : Type) where
 
 /-- The first state of the combined game. -/
 def CState.init (iv : SpongeState Dg E C) : CState Dg E C Msg :=
-  ⟨[], SimState.init iv, [], false, false⟩
+  { all := [], sim := SimState.init iv, hashed := [], diff := false, bad := false }
 
 /-- The walk of the full view along the sponge path of a list of blocks. -/
 noncomputable def allWalk (P : Padding Msg (Dg × E)) (used : List (Dg × E) → Bool) :
@@ -204,8 +204,12 @@ def fwdOut (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C) (cs : CState Dg
   let all' := match old with
     | some _ => cs.all
     | none => (x, aR) :: cs.all
-  ((aR, r.1), ⟨all', r.2.1, cs.hashed, cs.diff || decide (aR ≠ r.1),
-    cs.bad || hitsKnown iv cs.sim (cs.sim.edges.lookup x).isNone r.1.2⟩)
+  ((aR, r.1),
+      { all := all'
+        sim := r.2.1
+        hashed := cs.hashed
+        diff := cs.diff || decide (aR ≠ r.1)
+        bad := cs.bad || hitsKnown iv cs.sim (cs.sim.edges.lookup x).isNone r.1.2 })
 
 /-- The combined forward step: the real and the ideal answer, from one uniform draw. -/
 noncomputable def combFwd (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C)
@@ -227,8 +231,12 @@ def invOut (iv : SpongeState Dg E C) (cs : CState Dg E C Msg) (y u : SpongeState
   let all' := match old with
     | some _ => cs.all
     | none => (u, y) :: cs.all
-  ((aR, r.1), ⟨all', r.2, cs.hashed, cs.diff || decide (aR ≠ r.1),
-    cs.bad || hitsKnown iv cs.sim ((cs.sim.edges.map Prod.swap).lookup y).isNone u.2⟩)
+  ((aR, r.1),
+      { all := all'
+        sim := r.2
+        hashed := cs.hashed
+        diff := cs.diff || decide (aR ≠ r.1)
+        bad := cs.bad || hitsKnown iv cs.sim ((cs.sim.edges.map Prod.swap).lookup y).isNone u.2 })
 
 /-- The combined inverse step at `y`: the real and the ideal answer, from one uniform draw. -/
 noncomputable def combInverse (iv : SpongeState Dg E C) (y : SpongeState Dg E C) :
@@ -241,7 +249,12 @@ noncomputable def combInverse (iv : SpongeState Dg E C) (y : SpongeState Dg E C)
 def hashOut (cs : CState Dg E C Msg) (m : Msg)
     (w : SpongeState Dg E C × PermCache (SpongeState Dg E C)) (d : Dg) :
     (Dg × Dg) × CState Dg E C Msg :=
-  ((w.1.1.1, d), ⟨w.2, cs.sim, m :: cs.hashed, cs.diff || decide (w.1.1.1 ≠ d), cs.bad⟩)
+  ((w.1.1.1, d),
+      { all := w.2
+        sim := cs.sim
+        hashed := m :: cs.hashed
+        diff := cs.diff || decide (w.1.1.1 ≠ d)
+        bad := cs.bad })
 
 /-- The combined hash step: the digest at the end of the walk, and the hash. -/
 noncomputable def combHash (P : Padding Msg (Dg × E)) (iv : SpongeState Dg E C) (m : Msg) :

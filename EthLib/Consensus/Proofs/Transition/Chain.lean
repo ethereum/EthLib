@@ -46,15 +46,8 @@ inductive ChainStep (config : Config) (checks : SignatureChecks) :
 theorem advanceSlotsAcross_chainSteps :
     ∀ {count : Nat} {forked advanced : ForkedBeaconState preset},
       advanceSlotsAcross config checks count forked = .ok advanced →
-      Relation.ReflTransGen (ChainStep config checks) forked advanced
-  | 0, forked, advanced, computed => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact Relation.ReflTransGen.refl
-  | count + 1, forked, advanced, computed => by
-    simp only [advanceSlotsAcross, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact Relation.ReflTransGen.head (ChainStep.slot nextOk) (advanceSlotsAcross_chainSteps rest)
+      Relation.ReflTransGen (ChainStep config checks) forked advanced :=
+  relation_of_advanceSlotsAcross _ (fun _ => .refl) .trans (fun ok => .single (.slot ok))
 
 /-- A block that the state transition accepts is a run of steps of a chain. -/
 theorem stateTransitionAcross_chainSteps {fork : Fork} {engine : ExecutionEngine preset fork}
@@ -64,24 +57,23 @@ theorem stateTransitionAcross_chainSteps {fork : Fork} {engine : ExecutionEngine
       stateTransitionAcross config checks engine forked signed validateResult = .ok after) :
     Relation.ReflTransGen (ChainStep config checks) forked ⟨fork, after⟩ := by
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
-  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, _, slotsOk⟩ := slotsOk
-  exact (advanceSlotsAcross_chainSteps slotsOk).tail
+  exact (advanceSlotsAcross_chainSteps (processSlotsAcross_ok_iff.mp slotsOk).2).tail
     (ChainStep.block engine signed validateResult applied)
 
-/-- A run of steps of a chain, each of which meets a property, is a run of steps with it.
-
-The property need hold only for the steps between the first and the last state.
-
-That is every such step on any run, not only the steps of one run.
-
-Each such step is reached from the first state, and reaches the last one. -/
+/-- A run of steps of a chain, each of which meets a property, is a run of steps with it. -/
 theorem chainSteps_and {property : ForkedBeaconState preset → ForkedBeaconState preset → Prop}
     {first last : ForkedBeaconState preset}
+    -- Some steps of the chain lead from `first` to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
-    (meets : ∀ forked after, Relation.ReflTransGen (ChainStep config checks) first forked →
+    -- Each step on any run from `first` to `last` meets the property.
+    (meets : ∀ forked after,
+      -- The state `forked` is reached from `first`.
+      Relation.ReflTransGen (ChainStep config checks) first forked →
+      -- One step leads from `forked` to `after`.
       ChainStep config checks forked after →
+      -- The state `after` reaches `last`.
       Relation.ReflTransGen (ChainStep config checks) after last → property forked after) :
+    -- Some steps of the chain that each meet the property lead from `first` to `last`.
     Relation.ReflTransGen
       (fun forked after => ChainStep config checks forked after ∧ property forked after)
       first last := by

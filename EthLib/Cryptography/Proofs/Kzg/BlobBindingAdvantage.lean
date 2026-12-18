@@ -49,40 +49,25 @@ noncomputable def blobBindingAdvantage (n : Nat)
   Pr{let τ ← $ᵗ Fr; let result ← run (boundedExperiment n (adversary (setupPowers τ)))}[
     BindingWins n τ result]
 
-/-- Blob-batch binding reduces to fresh challenge roots or recovery of the setup secret.
-
-The root bound is `(qBlob + n) 4095 / r + (qBatch + 1) (n - 1) / r`, where `r` is the order of `Fr`.
-
-The advantage is at most that bound plus the success probability of a named reduction.
-
-That reduction recovers the setup secret.
-
-Recovery is measured from the full public setup powers.
-
-The adversary is algebraic: each point that decodes carries a representation correct at the secret.
-
-This hypothesis stands for the algebraic group model, an assumption.
-
-Nothing restricts how the adversary computes its representations.
-
-The adversary makes at most `qBlob` individual queries.
-
-It makes at most `qBatch` batch queries.
-
-The individual and batch budgets count the adversary's queries, including repeated inputs.
-
-The verifier adds at most `n` individual queries and one batch query.
-
-The reduction searches roots of explicit polynomials.
-
-Its running time is not formalized. -/
-theorem blobBindingAdvantage_le (n qBlob qBatch : Nat)
+/-- Blob-batch binding reduces to fresh challenge roots or recovery of the setup secret. -/
+theorem blobBindingAdvantage_le
+    -- The largest number `n` of blobs in a batch, and the query budgets of the adversary.
+    (n qBlob qBatch : Nat)
+    -- An adversary that receives the public setup powers and outputs blob openings.
     (adversary : SetupPowers → OracleComp Spec (List BlobOpening))
+    -- Assumed (AGM): each decoded point has a representation correct at the secret, however made.
     (halgebraic : AlgebraicAdversary n adversary)
+    -- It makes at most `qBlob` individual queries, repeated inputs included.
     (hblob : ∀ pw, IsQueryBoundP (adversary pw) (fun q => isBlobQuery q = true) qBlob)
+    -- It makes at most `qBatch` batch queries, repeated inputs included.
     (hbatch : ∀ pw, IsQueryBoundP (adversary pw) (fun q => isBatchQuery q = true) qBatch) :
+    -- The binding advantage is at most the sum below.
     blobBindingAdvantage n adversary ≤
-      (qBlob + n : Nat) * blobRootWeight + (qBatch + 1 : Nat) * batchRootWeight n +
+      -- `(qBlob + n) 4095 / r` for `r = |Fr|`, with the at most `n` blob queries of the verifier.
+      (qBlob + n : Nat) * blobRootWeight +
+        -- Plus `(qBatch + 1) (n - 1) / r`, with the one batch query of the verifier.
+        (qBatch + 1 : Nat) * batchRootWeight n +
+        -- Plus the chance that a root-search reduction, of unformalized time, recovers the secret.
         setupSecretAdvantage (setupSecretReduction n adversary) := by
   let _ : MeasurableSpace Fr := ⊤
   have _ : DiscreteMeasurableSpace Fr := ⟨fun _ => trivial⟩

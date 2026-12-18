@@ -5,11 +5,11 @@ public import EthLib.Base.ChainConfig.BlobSchedule
 /-!
 # Proofs: building a blob schedule from three numbers
 
-Three numbers build a schedule exactly when they meet its bounds.
+Three numbers build a blob schedule exactly when they meet its bounds.
 
 Otherwise the error names the first bound that they break.
 
-A built schedule holds the three numbers, and the numbers of a schedule build it back.
+A built blob schedule holds the three numbers, and the numbers of a blob schedule build it back.
 -/
 
 @[expose] public section
@@ -18,7 +18,7 @@ namespace EthLib.Base
 
 namespace BlobSchedule
 
-/-- Three numbers build a schedule exactly when they meet its four bounds. -/
+/-- Three numbers build a blob schedule exactly when they meet its four bounds. -/
 theorem ofNat_isOk_iff (target max fraction : Nat) :
     (ofNat target max fraction).isOk ↔
       target ≤ max ∧ 0 < max ∧ GAS_PER_BLOB * max < 2 ^ 64 ∧ 0 < fraction := by
@@ -60,12 +60,12 @@ theorem ofNat_eq_fractionZero_iff (target max fraction : Nat) :
   all_goals simp_all
   all_goals omega
 
-/-- The numbers of a built schedule, each below `2^64` by the bound on the maximum's blob gas. -/
+/-- The numbers of a built blob schedule, below `2^64` by the bound on the maximum's blob gas. -/
 private theorem ofNat_numbers {target max fraction : Nat} {s : BlobSchedule}
     (h : ofNat target max fraction = .ok s) :
     s.target.toNat = target ∧ s.max.toNat = max ∧ s.baseFeeUpdateFraction = fraction := by
   unfold ofNat at h
-  -- Only the branch where all four bounds hold builds a schedule.
+  -- Only the branch where all four bounds hold builds a blob schedule.
   repeat' split at h
   all_goals try cases h
   next h₁ _ h₃ _ =>
@@ -75,25 +75,25 @@ private theorem ofNat_numbers {target max fraction : Nat} {s : BlobSchedule}
   exact ⟨UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt (Nat.le_of_not_lt h₁) hmax),
     UInt64.toNat_ofNat_of_lt' hmax, rfl⟩
 
-/-- A schedule built from three numbers has the first as its target. -/
+/-- A blob schedule built from three numbers has the first as its target. -/
 theorem target_toNat_of_ofNat {target max fraction : Nat} {s : BlobSchedule}
     (h : ofNat target max fraction = .ok s) : s.target.toNat = target :=
   (ofNat_numbers h).1
 
-/-- A schedule built from three numbers has the second as its maximum. -/
+/-- A blob schedule built from three numbers has the second as its maximum. -/
 theorem max_toNat_of_ofNat {target max fraction : Nat} {s : BlobSchedule}
     (h : ofNat target max fraction = .ok s) : s.max.toNat = max :=
   (ofNat_numbers h).2.1
 
-/-- A schedule built from three numbers has the third as its update fraction. -/
+/-- A blob schedule built from three numbers has the third as its update fraction. -/
 theorem baseFeeUpdateFraction_of_ofNat {target max fraction : Nat} {s : BlobSchedule}
     (h : ofNat target max fraction = .ok s) : s.baseFeeUpdateFraction = fraction :=
   (ofNat_numbers h).2.2
 
-/-- The numbers of a schedule build that schedule back. -/
+/-- The numbers of a blob schedule build that blob schedule back. -/
 theorem ofNat_toNat (s : BlobSchedule) :
     ofNat s.target.toNat s.max.toNat s.baseFeeUpdateFraction = .ok s := by
-  -- No guard refuses the numbers of a schedule, since each bound is a field.
+  -- No guard refuses the numbers of a blob schedule, since each bound is a field.
   have h₁ : ¬ s.max.toNat < s.target.toNat :=
     Nat.not_lt.mpr (UInt64.le_iff_toNat_le.mp s.target_le_max)
   have h₂ : s.max.toNat ≠ 0 := Nat.pos_iff_ne_zero.mp (UInt64.lt_iff_toNat_lt.mp s.max_pos)

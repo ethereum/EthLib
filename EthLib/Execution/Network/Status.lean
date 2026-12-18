@@ -62,7 +62,8 @@ instance : Codec BlockRange where
   toItem r := .list r.items
   ofItem item := do
     match ← item.fields 3 with
-    | [e, l, h] => return ⟨← e.field 0, ← l.field 1, ← h.field 2⟩
+    | [e, l, h] =>
+      return { earliest := ← e.field 0, latest := ← l.field 1, latestHash := ← h.field 2 }
     | items => throw (.wrongFieldCount 3 items.length)
 
 /-- A range is valid when its earliest block is not after its latest block.
@@ -120,7 +121,7 @@ def ofItem (version : EthVersion) (item : Item) : Except RlpError Status :=
     match ← item.fields 7 with
     | [v, n, g, id, e, l, h] =>
       return eth69 (← v.field 0) (← n.field 1) (← g.field 2) (← id.field 3)
-        ⟨← e.field 4, ← l.field 5, ← h.field 6⟩
+        { earliest := ← e.field 4, latest := ← l.field 5, latestHash := ← h.field 6 }
     | items => throw (.wrongFieldCount 7 items.length)
 
 end Status
@@ -148,7 +149,7 @@ def StatusError.code : StatusError → UInt32
 /--
 Whether a node accepts the Status of a peer, on the negotiated version `version`.
 
-The node has the schedule `s`, and its head has a block number and a timestamp.
+The node has the fork schedule `s`, and its head has a block number and a timestamp.
 
 - The announced version must be the negotiated one.
 - The fork identifier must pass the rules of EIP-2124.
@@ -158,7 +159,7 @@ The network ID and the genesis hash are left to the node.
 
 No rule of the specification reads them.
 -/
-def checkStatus (version : EthVersion) (s : Schedule) (number timestamp : Nat)
+def checkStatus (version : EthVersion) (s : ForkSchedule) (number timestamp : Nat)
     (status : Status) : Except StatusError Unit := do
   -- eth.md, Status: the version is the current protocol version, so it must be the negotiated one.
   if status.version ≠ version.number then throw (.version status.version)

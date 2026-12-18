@@ -74,15 +74,18 @@ def TargetSetsMatch (V U : Models.Ffg.Checkpoint β → Finset ValidatorIndex)
   -- Its validator set must still be one set in both states, which no theorem shows yet.
   ∀ root, getBlockRoot state epoch = .ok root →
     -- Its validator set is the active set of the epoch.
-    V ⟨block root, epoch.toNat⟩ = (getActiveValidatorIndices state epoch).toFinset ∧
+    V { block := block root, epoch := epoch.toNat } =
+        (getActiveValidatorIndices state epoch).toFinset ∧
       -- Its set of weights holds the effective balances of the state.
-      (fun index => balanceAt state index.toNat) ∈ W ⟨block root, epoch.toNat⟩ ∧
+      (fun index => balanceAt state index.toNat) ∈
+        W { block := block root, epoch := epoch.toNat } ∧
       -- Each of its validators in its second set is active in the current epoch.
       --
       -- For the current epoch that always holds.
       --
       -- As the second set, the active set of the next epoch meets it for both recent epochs.
-      V ⟨block root, epoch.toNat⟩ ∩ U ⟨block root, epoch.toNat⟩ ⊆
+      V { block := block root, epoch := epoch.toNat } ∩
+          U { block := block root, epoch := epoch.toNat } ⊆
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset
 
 /-- The bound of a link up to churn gives a slack link of the model.
@@ -92,10 +95,10 @@ The sets of the model must match the state for the checkpoint of the epoch.
 The source must come before the target, in epoch and in the chain of the target. -/
 theorem LinkWithChurn.slackLink {block : Root → β} {epoch : Epoch} {root : Root}
     {s : Models.Ffg.Checkpoint β}
-    (link : LinkWithChurn state votes epoch s ⟨block root, epoch.toNat⟩)
+    (link : LinkWithChurn state votes epoch s { block := block root, epoch := epoch.toNat })
     (sets : TargetSetsMatch V U W block state epoch) (rootOk : getBlockRoot state epoch = .ok root)
     (epochs : s.epoch < epoch.toNat) (chain : s.block ≤ block root) :
-    SlackLink V U W votes s ⟨block root, epoch.toNat⟩ := by
+    SlackLink V U W votes s { block := block root, epoch := epoch.toNat } := by
   classical
   obtain ⟨set, weights, later⟩ := sets root rootOk
   set t : Models.Ffg.Checkpoint β := ⟨block root, epoch.toNat⟩
@@ -111,50 +114,41 @@ theorem LinkWithChurn.slackLink {block : Root → β} {epoch : Epoch} {root : Ro
   rw [← set] at link
   convert link.trans (Nat.add_le_add_left (Nat.mul_le_mul_left 2 slack) _)
 
-/-- Justification keeps the two justified checkpoints slack-justified in the model.
-
-The hypotheses on the votes and the stake are those of the bound of a link up to churn.
-
-The sets of the model must match the state for the epoch of a new current justified checkpoint.
-
-The source of the link of each recent epoch must be in the chain of the block of that epoch. -/
+/-- Justification keeps the two justified checkpoints slack-justified in the model. -/
 theorem processJustificationAndFinalization_slackJustifiedCheckpoints
+    -- From Altair each target flag must come from a vote of `attested` for the link of its epoch.
     (flagsVoted : TargetFlagsVoted attested state)
+    -- Before Altair each recent pending attestation must be a vote of `attested` for its link.
     (pendingVoted : PendingVoted config attested state)
+    -- For links with churn, the current active stake must be more than one and a half increments.
     (large : 3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
       2 * stake (fun index => balanceAt state index.toNat)
         (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
+    -- The map `block` sends each root to a block of the model.
     (block : Root → β)
+    -- As for a link up to churn, the votes of the model must hold those that `attested` casts.
     (contains : ffgVotes block attested ⊆ votes)
     -- The current justified epoch must be at most the previous epoch.
     (settled : JustifiedSettled state)
     -- Once justification runs, the previous justified epoch must be below the previous epoch.
     (separated : JustifiedSeparated state)
-    -- The step may make the checkpoint of the previous or the current epoch the current one.
-    --
-    -- If that changes the current justified checkpoint, the sets and weights must match.
-    --
-    -- They must match the state for the epoch of the new checkpoint.
-    --
-    -- Otherwise they need not match.
+    -- Only if the step changes the current justified checkpoint must the sets and weights match.
     (sets : after.currentJustifiedCheckpoint ≠ state.currentJustifiedCheckpoint →
+      -- They must match the state for the epoch of the new checkpoint, the previous or current one.
       TargetSetsMatch V U W block state after.currentJustifiedCheckpoint.epoch)
-    -- Take each of the two recent epochs and the source of its link.
-    --
-    -- The block of that source must be in the chain of the block of the epoch.
-    --
-    -- That block is the block of the root that the state records for the start of the epoch.
-    --
-    -- For the genesis state, choose the block of the zero root as the genesis block of the model.
-    --
-    -- The hypothesis on the chain then needs that block below the block of each recent epoch.
+    -- Each recent link source lies in its epoch block's chain, with the zero-root block as genesis.
     (chain : ∀ (current : Bool) (root : Root),
+      -- The state records `root` at the start of the current epoch if `current`, else the previous.
       getBlockRoot state (if current then getCurrentEpoch state else getPreviousEpoch state) =
           .ok root →
+        -- The block of the justified checkpoint of that epoch is below that of `root`, or equal.
         block (if current then state.currentJustifiedCheckpoint
           else state.previousJustifiedCheckpoint).root ≤ block root)
+    -- The two justified checkpoints must be slack-justified.
     (holds : SlackJustifiedCheckpoints V U W genesis votes block state)
+    -- Justification and finalization succeed on `state` with the state `after`.
     (computed : processJustificationAndFinalization config state = .ok after) :
+    -- The two justified checkpoints after the step are slack-justified.
     SlackJustifiedCheckpoints V U W genesis votes block after := by
   -- This is the step of an induction over the epochs of a chain, from the genesis checkpoint.
   by_cases early : getCurrentEpoch state ≤ GENESIS_EPOCH + 1
@@ -180,7 +174,6 @@ theorem processJustificationAndFinalization_slackJustifiedCheckpoints
   rw [epoch] at rootOk targetSets
   have before := chain current _ rootOk
   -- In both cases the source epoch of the link is below its target epoch.
-  --
   -- For the link of the previous epoch, that needs the previous justified epoch below it.
   have below := UInt64.lt_iff_toNat_lt.mp (separated.source_lt settled
     (UInt64.lt_iff_toNat_lt.mpr (by rw [one]; exact late)) current)
@@ -208,21 +201,22 @@ theorem slotsPerEpoch_pos_of_mod {slot next : Slot} (sum : next.toNat = slot.toN
   simp only [UInt64.toNat_zero] at mod
   omega
 
-/-- One slot that changes the current justified checkpoint makes it that of a recent epoch.
-
-A recent epoch is the previous or the current epoch of the state before.
-
-The root of the new checkpoint is the root that the state before records for the epoch.
-
-The buffer of roots must cover two epochs. -/
+/-- One slot that changes the current justified checkpoint makes it that of a recent epoch. -/
 theorem advanceSlot_getBlockRoot_currentJustified_of_ne
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- One slot takes `state` to `after`.
     (computed : advanceSlot config checks state = .ok after)
+    -- The slot changes the current justified checkpoint.
     (changed : after.currentJustifiedCheckpoint ≠ state.currentJustifiedCheckpoint) :
+    -- The new checkpoint has the previous epoch of `state`.
     (after.currentJustifiedCheckpoint.epoch = getPreviousEpoch state ∨
+        -- Or it has the current epoch of `state`.
         after.currentJustifiedCheckpoint.epoch = getCurrentEpoch state) ∧
+      -- Its root is the block root that `state` records for its epoch.
       getBlockRoot state after.currentJustifiedCheckpoint.epoch =
         .ok after.currentJustifiedCheckpoint.root ∧
+      -- The slot of `state` is the last of an epoch.
       (state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have cachedFrame := frame_processSlot run.cachedOk
@@ -253,42 +247,45 @@ theorem advanceSlot_getBlockRoot_currentJustified_of_ne
   · rw [unchanged] at changed
     exact absurd cachedFrame.currentJustified changed
 
-/-- One slot keeps the two justified checkpoints slack-justified in the model.
-
-When the slot ends an epoch, justification runs at the state after the caching of the slot.
-
-That caching keeps the roots of the recent epochs, the flags, the checkpoints and the stakes.
-
-So the hypotheses of justification are asked of the state before the slot.
-
-The bound on the active stake and the chain are asked only when the slot ends an epoch.
-
-The buffer of roots must cover two epochs, as both presets do. -/
+/-- One slot keeps the two justified checkpoints slack-justified in the model. -/
 theorem advanceSlot_slackJustifiedCheckpoints
+    -- The buffer of roots must cover two epochs, as both presets do.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- From Altair each target flag must come from a vote of `attested` for the link of its epoch.
     (flagsVoted : TargetFlagsVoted attested state)
+    -- Before Altair each recent pending attestation must be a vote of `attested` for its link.
     (pendingVoted : PendingVoted config attested state)
+    -- The stake bound is asked of the state before the slot, and only if the slot ends an epoch.
     (large : (state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 →
+      -- The current active stake must then be more than one and a half increments.
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * stake (fun index => balanceAt state index.toNat)
           (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset)
+    -- The map `block` sends each root to a block of the model.
     (block : Root → β)
+    -- The votes of the model must hold those that `attested` casts.
     (contains : ffgVotes block attested ⊆ votes)
+    -- The current justified epoch must be at most the previous epoch.
+    (settled : JustifiedSettled state)
     -- The previous justified epoch must be below the previous epoch once justification runs.
-    (settled : JustifiedSettled state) (separated : JustifiedSeparated state)
+    (separated : JustifiedSeparated state)
     -- If the slot changes the current justified checkpoint, the sets and weights must match.
-    --
-    -- They must match the state before the slot for the epoch of the new checkpoint.
     (sets : after.currentJustifiedCheckpoint ≠ state.currentJustifiedCheckpoint →
+      -- They must match the state before the slot for the epoch of the new checkpoint.
       TargetSetsMatch V U W block state after.currentJustifiedCheckpoint.epoch)
-    -- The chain hypothesis also reads the roots of the state before the slot.
+    -- The chain hypothesis is asked of the state before the slot, only if the slot ends an epoch.
     (chain : (state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 → ∀ (current : Bool) (root : Root),
+      -- The state records `root` at the start of the current epoch if `current`, else the previous.
       getBlockRoot state (if current then getCurrentEpoch state else getPreviousEpoch state) =
           .ok root →
+        -- The block of the justified checkpoint of that epoch is below that of `root`, or equal.
         block (if current then state.currentJustifiedCheckpoint
           else state.previousJustifiedCheckpoint).root ≤ block root)
+    -- The two justified checkpoints must be slack-justified.
     (holds : SlackJustifiedCheckpoints V U W genesis votes block state)
+    -- The slot step succeeds on `state` with the state `after`.
     (computed : advanceSlot config checks state = .ok after) :
+    -- The two justified checkpoints after the slot are slack-justified.
     SlackJustifiedCheckpoints V U W genesis votes block after := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   have cachedFrame := frame_processSlot run.cachedOk
@@ -302,13 +299,9 @@ theorem advanceSlot_slackJustifiedCheckpoints
   obtain ⟨boundary, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
   · have positive := slotsPerEpoch_pos_of_mod run.next_toNat boundary
     -- When the slot ends an epoch, justification runs at the state after the caching of the slot.
-    --
     -- That caching keeps the roots of the recent epochs, the flags, the checkpoints and the stakes.
-    --
     -- So the hypotheses of justification are asked of the state before the slot.
-    --
     -- The caching writes the root of that slot only.
-    --
     -- So the roots of both recent epochs stay when the buffer of roots covers two epochs.
     have roots : ∀ current : Bool,
         getBlockRoot run.cached
@@ -357,7 +350,6 @@ theorem advanceSlot_slackJustifiedCheckpoints
       rw [cachedFrame.currentJustified, previousEq]
       exact settled
     -- One slot keeps the separation, given the two invariants on the justified checkpoints.
-    --
     -- The blocks and the upgrades keep it too.
     · exact separated.of_frame cachedFrame
     · intro changed

@@ -359,26 +359,30 @@ theorem retainedFundingPotential_cutoff_mono {fork : Fork}
         · exact .inr ⟨cohort, UInt64.lt_of_le_of_lt later retained⟩
       simp only [prior, ↓reduceIte, Nat.le_refl]
     · exact Nat.zero_le _
-/-- Take two states `z` and `s`.
-
-Suppose each eligible key at `z` is supported at `s` with at least its weight there.
-
-Then the eligible stake of keys at `z` is at most the retained potential at `s`. -/
+/-- The eligible stake of some keys at one state is at most the retained potential at another. -/
 theorem retainedFundingPotential_eligible_le {fork' fork : Fork}
+    -- The start `x` of the branch, and two states `z` and `s`.
     (x : ForkedBeaconState preset) (z : BeaconState preset fork') (s : BeaconState preset fork)
+    -- A consolidation queue, a cutoff epoch and a set `S` of indices.
     (queue : List PendingConsolidation) (cutoff : Epoch) (S : Finset Nat)
+    -- Each index of `S` is inside the registry at `s`.
     (inside : ∀ i ∈ S, i < s.validators.data.size)
+    -- Each key of `S` eligible at `z` is supported at `s`, with at least its weight there.
     (support : ∀ i ∈ S, ∀ w, z.validators.data[i]? = some w →
       isEligibleValidator (getPreviousEpoch z) w = .ok true →
       ∃ v, s.validators.data[i]? = some v ∧
+        -- It is active, waits for activation, or is a source in `queue`.
         (isActiveValidator v (getCurrentEpoch s) ||
           (decide (getCurrentEpoch s < v.activationEpoch) &&
             decide (getCurrentEpoch s < v.exitEpoch)) ||
           queue.any (fun c => c.sourceIndex.toNat == i) ||
+          -- Or it was active and unslashed at `x`, and is withdrawable only after `cutoff`.
           ((x.state.validators.data[i]?).any (fun old =>
             isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) &&
               decide (cutoff < v.withdrawableEpoch))) = true ∧
+        -- Its effective balance at `z` is at most its effective balance at `s`.
         w.effectiveBalance.toNat ≤ effectiveAt ⟨fork, s⟩ i) :
+    -- The eligible stake of `S` at `z` is at most the retained potential at `s`.
     (∑ i ∈ S, eligibleWeight z i) ≤ retainedFundingPotential x s queue cutoff := by
   apply (Finset.sum_le_sum fun i member => ?_).trans
     (Finset.sum_le_sum_of_subset_of_nonneg
@@ -421,12 +425,18 @@ private theorem eligible_withdrawable_future {fork : Fork}
       omega
     · exact False.elim (Bool.noConfusion (Except.ok.inj eligible))
 theorem eligible_active_or_withdrawable {fork : Fork}
+    -- A state `s` and a validator `v`.
     {s : BeaconState preset fork} {v : Validator}
+    -- The current epoch of `s` is below the far-future epoch.
     (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Once its exit is set, `v` becomes withdrawable at least two epochs after it.
     (ordered : v.exitEpoch ≠ FAR_FUTURE_EPOCH →
       v.exitEpoch.toNat + 2 ≤ v.withdrawableEpoch.toNat)
+    -- The validator `v` is eligible for the rewards of the previous epoch of `s`.
     (eligible : isEligibleValidator (getPreviousEpoch s) v = .ok true) :
+    -- The validator `v` is active in the current epoch of `s`.
     isActiveValidator v (getCurrentEpoch s) = true ∨
+      -- Or its withdrawable epoch is after the current epoch.
       getCurrentEpoch s < v.withdrawableEpoch := by
   by_cases assigned : v.exitEpoch = FAR_FUTURE_EPOCH
   · by_cases active : isActiveValidator v (getPreviousEpoch s) = true
@@ -473,10 +483,15 @@ theorem retainedFundingPotential_balance_change {fork : Fork}
     rw [effective]
     split <;> omega
 theorem retainedFundingPotential_change {fork : Fork}
+    -- The start `x` of the branch, and two states `s` and `t` at the same fork.
     (x : ForkedBeaconState preset) {s t : BeaconState preset fork}
+    -- The consolidation queues and the cutoff epochs read at `t` and at `s`.
     (queue beforeQueue : List PendingConsolidation) (cutoff beforeCutoff : Epoch)
+    -- A credit for each index.
     (credits : Nat → Nat)
+    -- The registries at `s` and `t` have the same size.
     (size : t.validators.data.size = s.validators.data.size)
+    -- A key retained at `t` was retained at `s`, each with its own queue and cutoff.
     (support : ∀ i v w, s.validators.data[i]? = some v →
       t.validators.data[i]? = some w →
       (isActiveValidator w (getCurrentEpoch t) ||
@@ -493,8 +508,10 @@ theorem retainedFundingPotential_change {fork : Fork}
         ((x.state.validators.data[i]?).any (fun old =>
           isActiveValidator old (getCurrentEpoch x.state) && !old.slashed) &&
             decide (beforeCutoff < v.withdrawableEpoch))) = true)
+    -- The larger of the effective balance and the balance of a key grows by at most its credit.
     (funding : ∀ i, max (effectiveAt ⟨fork, t⟩ i) (actualBalanceAt ⟨fork, t⟩ i) ≤
       max (effectiveAt ⟨fork, s⟩ i) (actualBalanceAt ⟨fork, s⟩ i) + credits i) :
+    -- The retained potential at `t` is at most the one at `s`, plus the credits of the registry.
     retainedFundingPotential x t queue cutoff ≤
       retainedFundingPotential x s beforeQueue beforeCutoff +
         ∑ i ∈ Finset.range s.validators.data.size, credits i := by
@@ -550,26 +567,35 @@ theorem total_le_ceiling_of_read
       effectiveAt u i.toNat) ≤ stakeCeilingAt config x high t) :
     total.toNat ≤ stakeCeilingAt config x high t :=
   total_le_of_read read unit stake
-/-- The debits of the new cohort fit the partials, the slack, the penalties and the rounding.
-
-The penalties of the branch must fit the envelope of the Gloas flag `gloas`. -/
+/-- The debits of the new cohort fit the partials, the slack, the penalties and the rounding. -/
 theorem NewCohortCuts.debit_budget_of_penaltiesWith {gloas : Bool}
+    -- The branch runs from the genesis `g` to `x`, then on to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (supported : SupportedWith gloas shared tail high) (ledger : RoundLedgerWith gloas tail high)
+    -- The branch is supported with the Gloas flag `gloas`.
+    (supported : SupportedWith gloas shared tail high)
+    -- `ledger` is a round ledger of the tail, with the budgets of the flag.
+    (ledger : RoundLedgerWith gloas tail high)
+    -- `cohort` splits the new cohort into supported and departed keys, and marks boundary keys.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
+    -- The tail replays to the balance events `events`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The penalty debits of the unslashed active keys at `x` fit the flag's envelope up to `y`.
     (penalties : (events.map fun e => ((getActiveValidatorIndices x.state
       (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
         else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (ix x y + 1))
+    -- An event list `parts i` for each key `i`.
     (parts : Nat → List (BalanceEvent preset))
+    -- The head run of each key in the ledger replays to its list.
     (reads : ∀ i, (ledger.headRun i).balanceEvents high = .ok (parts i)) :
+    -- Over the cohort, the slack, penalties, partials and falling increments are at most a bound.
     (∑ i ∈ cohort.cohort,
       ((effectiveAt x i - actualBalanceAt x i) +
         ((parts i).map (floorPenaltyDebit i)).sum +
         ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum +
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0))) ≤
+      -- The bound is the partial debits, the slack `Lambda`, the window penalties and the rounding.
       (∑ i ∈ cohort.cohort,
         ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) + startSlack x +
         windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) +
@@ -605,20 +631,32 @@ theorem NewCohortCuts.debit_budget_of_penaltiesWith {gloas : Bool}
   rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_add_distrib]
   omega
 theorem NewCohortCuts.debit_budget_of_penaltyProducer
+    -- On each supported branch, the penalty debits of unslashed active keys at `x` fit the window.
     (producer : PenaltyProducer (config := config) (checks := checks)
       (g := g) (x := x) (y := y))
+    -- The branch runs from the genesis `g` to `x`, then on to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (supported : Supported shared tail high) (ledger : RoundLedger tail high)
+    -- The branch is supported, so it ends before Gloas.
+    (supported : Supported shared tail high)
+    -- `ledger` is a round ledger of the tail, with the budgets read without Gloas.
+    (ledger : RoundLedger tail high)
+    -- `cohort` splits the new cohort into supported and departed keys, and marks boundary keys.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The tail replays to the balance events `events`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- An event list `parts i` for each key `i`.
     (parts : Nat → List (BalanceEvent preset))
+    -- The head run of each key in the ledger replays to its list.
     (reads : ∀ i, (ledger.headRun i).balanceEvents high = .ok (parts i)) :
+    -- Over the cohort, the slack, penalties, partials and falling increments are at most a bound.
     (∑ i ∈ cohort.cohort,
       ((effectiveAt x i - actualBalanceAt x i) +
         ((parts i).map (floorPenaltyDebit i)).sum +
         ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum +
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0))) ≤
+      -- The bound is the partial debits, the slack `Lambda`, the window penalties and the rounding.
       (∑ i ∈ cohort.cohort,
         ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) + startSlack x +
         windowPenalties (config := config) x high (driftHorizon x high + 1) +
@@ -626,36 +664,56 @@ theorem NewCohortCuts.debit_budget_of_penaltyProducer
   cohort.debit_budget_of_penaltiesWith shared tail supported.toWith ledger replayed
     (producer shared tail high supported twoSlots events replayed) parts reads
 private theorem NewCohortCuts.allocation_of_replay {gloas : Bool}
+    -- The branch runs from the genesis `g` to `x`, then on to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (supported : SupportedWith gloas shared tail high) (ledger : RoundLedgerWith gloas tail high)
+    -- The branch is supported with the Gloas flag `gloas`.
+    (supported : SupportedWith gloas shared tail high)
+    -- `ledger` is a round ledger of the tail, with the budgets of the flag.
+    (ledger : RoundLedgerWith gloas tail high)
+    -- `cohort` splits the new cohort into supported and departed keys, and marks boundary keys.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
+    -- The tail replays to the balance events `events`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The penalty debits of the unslashed active keys at `x` fit the flag's envelope up to `y`.
     (penalties : (events.map fun e => ((getActiveValidatorIndices x.state
       (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
         else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (ix x y + 1))
+    -- An event list `parts i` for each key `i`.
     (parts : Nat → List (BalanceEvent preset))
+    -- The head run of each key in the ledger replays to its list.
     (reads : ∀ i, (ledger.headRun i).balanceEvents high = .ok (parts i))
+    -- The charges of the stopped keys and the partial debits fit the queues and the due partials.
     (joint : (∑ i ∈ cohort.boundary ∪ cohort.departed, cohort.charge i) +
       (∑ i ∈ cohort.cohort,
         ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) ≤
           departureBudgetAtWith (config := config) gloas x high +
               duePartialWithdrawals x (driftHorizon x high))
+    -- `owned` assigns tokens to keys, and `tokens` gives a set of tokens to each public key.
     (owned : Ownership) (tokens : BLSPubkey → Finset TokenOrigin) :
+    -- The debit of a key is its slack, penalties and partials, and an increment if it falls.
     let debit := fun i => (effectiveAt x i - actualBalanceAt x i) +
       ((parts i).map (floorPenaltyDebit i)).sum +
       ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum +
       (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)
+    -- Suppose the effective balance at `x` of each stopped key is at most its charge and debit.
     (∀ i ∈ cohort.boundary ∪ cohort.departed,
       effectiveAt x i ≤ cohort.charge i + debit i) →
+    -- Suppose each retained key loses at most its debit of effective balance from `x` to `y`.
     (∀ i ∈ cohort.cohort, i ∈ cohort.supported → i ∉ cohort.boundary →
       effectiveAt x i ≤ effectiveAt y i + debit i) →
+    -- Suppose each boundary key holds endpoint tokens, one per unit of effective balance it gained.
     (∀ i ∈ cohort.boundary, ∃ v, y.state.validators.data[i]? = some v ∧
       tokens v.pubkey ⊆ held owned i ∩ owned.endpoint ∧
       (tokens v.pubkey).card = effectiveAt y i - effectiveAt x i) →
+    -- Then an allocation of the new cohort exists, with the budgets of the flag.
     ∃ allocation : NewCohortAllocationWith gloas tail high ledger owned tokens,
-      allocation.toNewCohortCuts = cohort ∧ allocation.debit = debit ∧
+      -- It extends the cuts `cohort`.
+      allocation.toNewCohortCuts = cohort ∧
+      -- Its debit is `debit`.
+      allocation.debit = debit ∧
+      -- The partial debit of a key is the sum of its partial withdrawal debits.
       (∀ i, allocation.partialDebit i =
         ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) := by
   dsimp only
@@ -697,34 +755,54 @@ private theorem NewCohortCuts.allocation_of_replay {gloas : Bool}
       penalties parts reads }
   exact ⟨allocation, rfl, rfl, fun _ => rfl⟩
 private theorem NewCohortCuts.allocation_electra_of_replay {gloas : Bool}
+    -- The branch runs from the genesis `g` to `x`, then on to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (supported : SupportedWith gloas shared tail high) (ledger : RoundLedgerWith gloas tail high)
+    -- The branch is supported with the Gloas flag `gloas`.
+    (supported : SupportedWith gloas shared tail high)
+    -- `ledger` is a round ledger of the tail, with the budgets of the flag.
+    (ledger : RoundLedgerWith gloas tail high)
+    -- `cohort` splits the new cohort into supported and departed keys, and marks boundary keys.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (unique : PubkeysDistinct y.state) (electra : .pectra ≤ x.fork)
+    -- No two keys of the registry at `y` share a public key.
+    (unique : PubkeysDistinct y.state)
+    -- The state `x` is at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The tail replays to the balance events `events`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The penalty debits of the unslashed active keys at `x` fit the flag's envelope up to `y`.
     (penalties : (events.map fun e => ((getActiveValidatorIndices x.state
       (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
         else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (ix x y + 1))
+    -- An event list `parts i` for each key `i`.
     (parts : Nat → List (BalanceEvent preset))
+    -- The head run of each key in the ledger replays to its list.
     (reads : ∀ i, (ledger.headRun i).balanceEvents high = .ok (parts i))
+    -- The charges of the stopped keys and the partial debits fit the queues and the due partials.
     (joint : (∑ i ∈ cohort.boundary ∪ cohort.departed, cohort.charge i) +
       (∑ i ∈ cohort.cohort,
         ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) ≤
           departureBudgetAtWith (config := config) gloas x high +
               duePartialWithdrawals x (driftHorizon x high))
+    -- `owned` assigns tokens to keys, and `tokens` gives a set of tokens to each public key.
     (owned : Ownership) (tokens : BLSPubkey → Finset TokenOrigin)
+    -- Each boundary key holds endpoint tokens, one for each unit of effective balance it gained.
     (selected : ∀ i ∈ cohort.boundary, ∃ v, y.state.validators.data[i]? = some v ∧
       tokens v.pubkey ⊆ held owned i ∩ owned.endpoint ∧
       (tokens v.pubkey).card = effectiveAt y i - effectiveAt x i) :
+    -- An allocation of the new cohort exists, with the budgets of the flag.
     ∃ allocation : NewCohortAllocationWith gloas tail high ledger owned tokens,
+      -- It extends the cuts `cohort`.
       allocation.toNewCohortCuts = cohort ∧
+      -- The debit of a key is its slack, penalties and partials, and an increment if it falls.
       allocation.debit = (fun i => (effectiveAt x i - actualBalanceAt x i) +
         ((parts i).map (floorPenaltyDebit i)).sum +
         ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum +
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) ∧
+      -- The partial debit of a key is the sum of its partial withdrawal debits.
       (∀ i, allocation.partialDebit i =
         ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) := by
   apply cohort.allocation_of_replay shared tail supported ledger replayed penalties parts reads
@@ -736,49 +814,69 @@ private theorem NewCohortCuts.allocation_electra_of_replay {gloas : Bool}
     exact cohort.retained_debit_regimeWith shared supported unique (.inl electra) member retained
       notBoundary (reads i)
   · exact selected
-/-- From Electra, the new cohort of a branch has an allocation with the budgets of the flag `gloas`.
-
-The flag must be set if the branch reaches Gloas.
-
-The penalties of the branch must fit the envelope of the flag. -/
+/-- From Electra, a branch's new cohort has an allocation with the budgets of the flag `gloas`. -/
 theorem NewCohortCuts.allocation_electra_of_ceilingWith {gloas : Bool}
+    -- The branch runs from the genesis `g` to `x`, then on to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (supported : SupportedWith gloas shared tail high) (ledger : RoundLedgerWith gloas tail high)
+    -- The branch is supported with the flag, which must be set if the branch reaches Gloas.
+    (supported : SupportedWith gloas shared tail high)
+    -- `ledger` is a round ledger of the tail, with the budgets of the flag.
+    (ledger : RoundLedgerWith gloas tail high)
+    -- `cohort` splits the new cohort into supported and departed keys, and marks boundary keys.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (unique : PubkeysDistinct y.state) (electra : .pectra ≤ x.fork)
+    -- No two keys of the registry at `y` share a public key.
+    (unique : PubkeysDistinct y.state)
+    -- The state `x` is at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The first ceiling `T_plus_0` holds at least one increment of effective balance.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    -- Rewards and sync aside, a run from `x` that ends by epoch `high + 1` credits at most `Omega`.
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
       (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
+        -- With the flag off, the run ends before Gloas.
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
         ∀ found, head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
             (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
             (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    -- A state between `x` and `y`, before the epoch of `y`, has active balance at least `T_minus`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
+      -- With the flag off, the state is before Gloas.
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    -- The tail replays to the balance events `events`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The penalty debits of the unslashed active keys at `x` fit the flag's envelope up to `y`.
     (penalties : (events.map fun e => ((getActiveValidatorIndices x.state
       (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
         else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (ix x y + 1))
+    -- `owned` assigns tokens to keys, and `tokens` gives a set of tokens to each public key.
     (owned : Ownership) (tokens : BLSPubkey → Finset TokenOrigin)
+    -- Each boundary key holds endpoint tokens, one for each unit of effective balance it gained.
     (selected : ∀ i ∈ cohort.boundary, ∃ v, y.state.validators.data[i]? = some v ∧
       tokens v.pubkey ⊆ held owned i ∩ owned.endpoint ∧
       (tokens v.pubkey).card = effectiveAt y i - effectiveAt x i) :
+    -- There are event lists `parts`, one for each key.
     ∃ parts : Nat → List (BalanceEvent preset),
+      -- The head run of each key in the ledger replays to its list.
       (∀ i, (ledger.headRun i).balanceEvents high = .ok (parts i)) ∧
+      -- An allocation of the new cohort exists, with the budgets of the flag.
       ∃ allocation : NewCohortAllocationWith gloas tail high ledger owned tokens,
+        -- It extends the cuts `cohort`.
         allocation.toNewCohortCuts = cohort ∧
+        -- The debit of a key is its slack, penalties and partials, and an increment if it falls.
         allocation.debit = (fun i => (effectiveAt x i - actualBalanceAt x i) +
           ((parts i).map (floorPenaltyDebit i)).sum +
           ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum +
           (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) ∧
+        -- The partial debit of a key is the sum of its partial withdrawal debits.
         (∀ i, allocation.partialDebit i =
           ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) := by
   have support := supported
@@ -790,38 +888,60 @@ theorem NewCohortCuts.allocation_electra_of_ceilingWith {gloas : Bool}
       selected
   exact ⟨parts, reads, allocation, same, debit, partials⟩
 theorem NewCohortCuts.allocation_electra_of_ceiling
+    -- On each supported branch, the penalty debits of unslashed active keys at `x` fit the window.
     (producer : PenaltyProducer (config := config) (checks := checks)
       (g := g) (x := x) (y := y))
+    -- The branch runs from the genesis `g` to `x`, then on to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (supported : Supported shared tail high) (ledger : RoundLedger tail high)
+    -- The branch is supported, so it ends before Gloas.
+    (supported : Supported shared tail high)
+    -- `ledger` is a round ledger of the tail, with the budgets read without Gloas.
+    (ledger : RoundLedger tail high)
+    -- `cohort` splits the new cohort into supported and departed keys, and marks boundary keys.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (unique : PubkeysDistinct y.state) (electra : .pectra ≤ x.fork)
+    -- No two keys of the registry at `y` share a public key.
+    (unique : PubkeysDistinct y.state)
+    -- The state `x` is at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The first ceiling `T_plus_0` holds at least one increment of effective balance.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high 0)
+    -- A pre-Gloas run from `x` by epoch `high + 1` credits at most `Omega` beyond rewards and sync.
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
       u.fork < .glamsterdam → (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ found,
         head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowance preset config (referenceCount x) (scheduledActivationCount x)
             (unassignedPreStake x) (fundingCarry x) (exitedSlashableCount x)
             (driftHorizon x high) (preElectraEpochs config x high))
+    -- A pre-Gloas state from `x`, before the epoch of `y`, has active balance at least `T_minus`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → u.fork < .glamsterdam →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAt config x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    -- The tail replays to the balance events `events`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- `owned` assigns tokens to keys, and `tokens` gives a set of tokens to each public key.
     (owned : Ownership) (tokens : BLSPubkey → Finset TokenOrigin)
+    -- Each boundary key holds endpoint tokens, one for each unit of effective balance it gained.
     (selected : ∀ i ∈ cohort.boundary, ∃ v, y.state.validators.data[i]? = some v ∧
       tokens v.pubkey ⊆ held owned i ∩ owned.endpoint ∧
       (tokens v.pubkey).card = effectiveAt y i - effectiveAt x i) :
+    -- There are event lists `parts`, one for each key.
     ∃ parts : Nat → List (BalanceEvent preset),
+      -- The head run of each key in the ledger replays to its list.
       (∀ i, (ledger.headRun i).balanceEvents high = .ok (parts i)) ∧
+      -- An allocation of the new cohort exists, with the budgets read without Gloas.
       ∃ allocation : NewCohortAllocation tail high ledger owned tokens,
+        -- It extends the cuts `cohort`.
         allocation.toNewCohortCuts = cohort ∧
+        -- The debit of a key is its slack, penalties and partials, and an increment if it falls.
         allocation.debit = (fun i => (effectiveAt x i - actualBalanceAt x i) +
           ((parts i).map (floorPenaltyDebit i)).sum +
           ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum +
           (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) ∧
+        -- The partial debit of a key is the sum of its partial withdrawal debits.
         (∀ i, allocation.partialDebit i =
           ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) := by
   obtain ⟨parts, reads, allocation, same, debit, partials⟩ :=
@@ -994,33 +1114,41 @@ private theorem penaltyParts_le {first sync factor weight root : Nat}
     Nat.mul_div_mul_left _ _ (by decide : 0 < 16)] at joined
   exact joined
 
-/-- The penalties of one rewards pass and the sync debits of its epoch fit `lambda_t`.
-
-It holds with or without Gloas. -/
-theorem epoch_penalty_envelopeWith {gloas : Bool}
+/-- The penalties of one rewards pass and the sync debits of its epoch fit `lambda_t`. -/
+theorem epoch_penalty_envelopeWith
+    -- The flag `gloas` selects the ceiling and the floor with or without Gloas.
+    {gloas : Bool}
     {fork : Fork} {state : BeaconState preset fork} {total : Gwei} {x : ForkedBeaconState preset}
-    {high t : Nat} (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+    {high t : Nat}
+    -- The fork of `state` is Altair or later.
+    (altair : .altair ≤ fork)
+    -- Each position of the registry of `state` fits a 64-bit validator index.
+    (indexable : state.RegistryIndexable)
     {rewarded : BalanceReplay preset fork}
-    -- The pass is replayed from `state`, after the update of the scores, over a set `S` of keys.
+    -- The rewards pass, replayed from `state` after the update of the scores, gives `rewarded`.
     (replayed : replayRewards (config := config) (state, []) = .ok rewarded)
+    -- The total active balance of `state` is `total`, and `S` is a set of keys.
     (active : getTotalActiveBalance state = .ok total) (S : Finset Nat)
+    -- Each key of `S` is in the registry of `state`.
     (inside : ∀ j ∈ S, j < state.validators.data.size)
     -- Each score of `S` is at most `sigma + bias * (t + 1)`.
     (scores : ∀ j ∈ S, ∀ score : UInt64,
       (state.inactivityScores altair).data[j]? = some score →
         score.toNat ≤ startInactivityScore config x + config.INACTIVITY_SCORE_BIAS.toNat * (t + 1))
-    -- The eligible stake of `S` is at most `W_t`.
-    --
-    -- `W_t` is the ceiling `T_plus_t` plus `Y`.
+    -- The eligible stake of `S` is at most `W_t`, the ceiling `T_plus_t` plus `Y`.
     (weight : (∑ j ∈ S, eligibleWeight state j) ≤
       stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
-    -- The total active balance `T` lies between `T_minus_t` and `W_t`.
+    -- The total active balance `T` is at least the floor `T_minus_t`.
     (floor : stakeFloorAtWith config gloas x high t ≤ total.toNat)
+    -- It is at most `W_t`.
     (totalLe : total.toNat ≤ stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
+    -- The floor `T_minus_t` is positive.
     (positive : 0 < stakeFloorAtWith config gloas x high t)
+    -- The score bias times the least inactivity penalty quotient is positive.
     (divisor : 0 < inactivityPenaltyDivisor preset config)
     -- The sync debits of the epoch, times `28`, are at most the issuance envelope of `T`.
     {sync : Nat} (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat) :
+    -- The pass penalties on `S`, plus `sync`, are at most `lambda_t` of `W_t` and `T_minus_t`.
     (∑ j ∈ S, (rewarded.2.map (penaltyDebit j)).sum) + sync ≤
       epochPenalty preset config (startInactivityScore config x)
         (stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
@@ -1063,28 +1191,36 @@ theorem epoch_penalty_envelopeWith {gloas : Bool}
 /-- The penalties of one rewards pass and the sync debits of its epoch fit `lambda_t`. -/
 theorem epoch_penalty_envelope
     {fork : Fork} {state : BeaconState preset fork} {total : Gwei} {x : ForkedBeaconState preset}
-    {high t : Nat} (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+    {high t : Nat}
+    -- The fork of `state` is Altair or later.
+    (altair : .altair ≤ fork)
+    -- Each position of the registry of `state` fits a 64-bit validator index.
+    (indexable : state.RegistryIndexable)
     {rewarded : BalanceReplay preset fork}
-    -- The pass is replayed from `state`, after the update of the scores, over a set `S` of keys.
+    -- The rewards pass, replayed from `state` after the update of the scores, gives `rewarded`.
     (replayed : replayRewards (config := config) (state, []) = .ok rewarded)
+    -- The total active balance of `state` is `total`, and `S` is a set of keys.
     (active : getTotalActiveBalance state = .ok total) (S : Finset Nat)
+    -- Each key of `S` is in the registry of `state`.
     (inside : ∀ j ∈ S, j < state.validators.data.size)
     -- Each score of `S` is at most `sigma + bias * (t + 1)`.
     (scores : ∀ j ∈ S, ∀ score : UInt64,
       (state.inactivityScores altair).data[j]? = some score →
         score.toNat ≤ startInactivityScore config x + config.INACTIVITY_SCORE_BIAS.toNat * (t + 1))
-    -- The eligible stake of `S` is at most `W_t`.
-    --
-    -- `W_t` is the ceiling `T_plus_t` plus `Y`.
+    -- The eligible stake of `S` is at most `W_t`, the ceiling `T_plus_t` plus `Y`.
     (weight : (∑ j ∈ S, eligibleWeight state j) ≤
       stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
-    -- The total active balance `T` lies between `T_minus_t` and `W_t`.
+    -- The total active balance `T` is at least the floor `T_minus_t`.
     (floor : stakeFloorAt config x high t ≤ total.toNat)
+    -- It is at most `W_t`.
     (totalLe : total.toNat ≤ stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
+    -- The floor `T_minus_t` is positive.
     (positive : 0 < stakeFloorAt config x high t)
+    -- The score bias times the least inactivity penalty quotient is positive.
     (divisor : 0 < inactivityPenaltyDivisor preset config)
     -- The sync debits of the epoch, times `28`, are at most the issuance envelope of `T`.
     {sync : Nat} (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total.toNat) :
+    -- The pass penalties on `S`, plus `sync`, are at most `lambda_t` of `W_t` and `T_minus_t`.
     (∑ j ∈ S, (rewarded.2.map (penaltyDebit j)).sum) + sync ≤
       epochPenalty preset config (startInactivityScore config x)
         (stakeCeilingAt config x high t + slashedUnwithdrawnStake x) (stakeFloorAt config x high t)
@@ -1092,23 +1228,27 @@ theorem epoch_penalty_envelope
   epoch_penalty_envelopeWith altair indexable replayed active S inside scores weight floor totalLe
     positive divisor syncLe
 
-/-- The sync debits of an epoch with no rewards pass fit `lambda_t` alone, with or without Gloas.
-
-The total active balance `T` is at most `W_t`, and so is the floor `T_minus_t`.
-
-No lower bound of `T` is needed: `sqrt T * sqrt L` is at most the larger of `T` and `L`. -/
+/-- The sync debits of an epoch with no rewards pass fit `lambda_t` alone, with or without Gloas. -/
 theorem sync_penalty_envelopeWith {gloas : Bool} {x : ForkedBeaconState preset}
     {high t total sync : Nat}
+    -- The sync debits `sync`, times `28`, are at most the issuance envelope of `total`.
     (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total)
+    -- The total active balance `total` is at most `W_t`, the ceiling `T_plus_t` plus `Y`.
     (totalLe : total ≤ stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
+    -- The floor `T_minus_t` is at most `W_t` too.
     (lowerLe : stakeFloorAtWith config gloas x high t ≤ stakeCeilingAtWith config gloas x high t +
           slashedUnwithdrawnStake x)
+    -- The floor `T_minus_t` is positive.
     (positive : 0 < stakeFloorAtWith config gloas x high t) :
+    -- The sync debits are at most `lambda_t` over the stake `W_t`, at the floor `T_minus_t`.
     sync ≤ epochPenalty preset config (startInactivityScore config x)
       (stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x)
       (stakeFloorAtWith config gloas x high t) t := by
   generalize stakeCeilingAtWith config gloas x high t + slashedUnwithdrawnStake x = cap at *
   generalize stakeFloorAtWith config gloas x high t = lower at *
+  -- No lower bound of `total` is needed.
+  --
+  -- `sqrt total * sqrt lower` is at most the larger of `total` and `lower`, so at most `cap`.
   have product : total.sqrt * lower.sqrt ≤ cap := by
     rcases Nat.le_total total lower with low | low
     · exact (Nat.mul_le_mul_right _ (Nat.sqrt_le_sqrt low)).trans ((Nat.sqrt_le _).trans lowerLe)
@@ -1122,11 +1262,16 @@ theorem sync_penalty_envelopeWith {gloas : Bool} {x : ForkedBeaconState preset}
 
 /-- The sync debits of an epoch with no rewards pass fit `lambda_t` alone. -/
 theorem sync_penalty_envelope {x : ForkedBeaconState preset} {high t total sync : Nat}
+    -- The sync debits `sync`, times `28`, are at most the issuance envelope of `total`.
     (syncLe : sync * 28 ≤ preset.epochIssuanceBeforeAltair total)
+    -- The total active balance `total` is at most `W_t`, the ceiling `T_plus_t` plus `Y`.
     (totalLe : total ≤ stakeCeilingAt config x high t + slashedUnwithdrawnStake x)
+    -- The floor `T_minus_t` is at most `W_t` too.
     (lowerLe : stakeFloorAt config x high t ≤ stakeCeilingAt config x high t +
           slashedUnwithdrawnStake x)
+    -- The floor `T_minus_t` is positive.
     (positive : 0 < stakeFloorAt config x high t) :
+    -- The sync debits are at most `lambda_t` over the stake `W_t`, at the floor `T_minus_t`.
     sync ≤ epochPenalty preset config (startInactivityScore config x)
       (stakeCeilingAt config x high t + slashedUnwithdrawnStake x) (stakeFloorAt config x high t)
           t :=

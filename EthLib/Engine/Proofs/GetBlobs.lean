@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Engine.GetBlobs
 public import EthLib.Engine.Proofs.Json
+public import EthLib.Execution.Network.Cells
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 import EthLib.Execution.Proofs.Rpc.Json
 
@@ -43,6 +44,23 @@ theorem selectedCells_sorted (bits : CellBitarray) :
     (selectedCells bits).Pairwise (· < ·) := by
   unfold selectedCells
   exact (List.pairwise_lt_finRange CELLS_PER_EXT_BLOB).filter _
+
+/-- The cells that a bitarray selects are the indices it marks, read as an eth/72 cell bitmap. -/
+theorem map_val_selectedCells (bits : CellBitarray) :
+    (selectedCells bits).map (·.val) = Execution.Network.CellMask.indices bits := by
+  have hr : (List.finRange CELLS_PER_EXT_BLOB).map (·.val) = List.range CELLS_PER_EXT_BLOB :=
+    List.ext_getElem (by simp) fun i _ _ => by simp
+  unfold selectedCells Execution.Network.CellMask.indices
+  rw [show Execution.Network.CELL_INDICES = CELLS_PER_EXT_BLOB from rfl, ← hr, List.filter_map,
+    List.map_inj_left.mpr (fun _ _ => rfl)]
+  congr 1
+  apply List.filter_congr
+  intro i _
+  have hi : i.val / 8 < 16 := by have := i.isLt; change i.val < 128 at this; omega
+  have hb : i.val / 8 < CELL_BITARRAY_BYTES := hi
+  simp [Serialization.Ssz.unpackBits, Execution.Network.CellMask.has, hi, Nat.toUInt8,
+    Vector.getElem?_eq_getElem hb]
+  rfl
 
 /-! ## The request limit -/
 
@@ -567,21 +585,20 @@ theorem getBlobsV4_congr {pool pool' : BlobPool} {hashes hashes' : List Versione
 
 /-! ## The parameters as JSON -/
 
-/-- A JSON value reads as the parameters of a version exactly when it is the array below.
-
-Its first item is the array of the versioned hashes in order, each `0x` and 64 lowercase hex digits.
-
-Before version 4 it has no other item.
-
-From version 4 its second and last item is the bitarray, `0x` and 32 lowercase hex digits.
-
-The bitarray is returned exactly from version 4. -/
+/-- A JSON value reads as the parameters of a version exactly when it is the array below. -/
 theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : List VersionedHash}
+    -- A bitarray of cell indices, or none.
     {bits : Option CellBitarray} :
-    getBlobsParams version params = .ok (hashes, bits) ↔
+    -- The value reads as `hashes` and `bits` exactly when the parts below hold.
+    getBlobsParams version params =
+      .ok { versionedHashes := hashes, indicesBitarray := bits } ↔
+      -- The version is less than 4, and no bitarray is returned.
       version < 4 ∧ bits = none ∧
+          -- The value holds one item: the hashes in order, each `0x` and 64 lowercase hex digits.
           params = .arr #[.arr (hashes.map fun h => .str (hexString h.bytes.toList)).toArray] ∨
+        -- Or the version is at least 4, and a bitarray `b` is returned.
         4 ≤ version ∧ ∃ b, bits = some b ∧
+          -- The value holds that array of hashes, then `b` as `0x` and 32 lowercase hex digits.
           params = .arr #[.arr (hashes.map fun h => .str (hexString h.bytes.toList)).toArray,
             .str (hexString b.toList)] := by
   have count : decide (getBlobsParamCount version = 2) = decide (4 ≤ version) := by
@@ -626,7 +643,8 @@ theorem getBlobsParams_eq_ok_iff {version : Nat} {params : Lean.Json} {hashes : 
 A bitarray is given exactly from version 4. -/
 theorem getBlobsParams_json {version : Nat} (hashes : List VersionedHash)
     (bits : Option CellBitarray) (four : bits.isSome ↔ 4 ≤ version) :
-    getBlobsParams version (getBlobsParamsJson hashes bits) = .ok (hashes, bits) := by
+    getBlobsParams version (getBlobsParamsJson hashes bits) =
+      .ok { versionedHashes := hashes, indicesBitarray := bits } := by
   apply getBlobsParams_eq_ok_iff.mpr
   cases bits <;> simp at four <;>
     simp [four, getBlobsParamsJson, Serialization.JsonRpc.listJson,

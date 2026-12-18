@@ -57,7 +57,7 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome) :
     outcome.run.state.supply + escrowOf env.maxCost outcome.run.st =
         run.state.supply + escrowOf env.maxCost run.st ∧
-      outcome.run.state.parent = run.state.parent := by
+      outcome.run.state.blockState = run.state.blockState := by
   unfold Transactions.executeFrame at h
   dsimp only at h
   generalize env.tx.resolveTarget frame = target at h
@@ -65,7 +65,7 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
   -- The frame reads its target, then its caller when it sends value.
   generalize hs2 : (if frame.value ≠ 0 then (run.state.recordAccountRead target).recordAccountRead
     origin else run.state.recordAccountRead target) = s2 at h
-  have v2 : s2.supply = run.state.supply ∧ s2.parent = run.state.parent := by
+  have v2 : s2.supply = run.state.supply ∧ s2.blockState = run.state.blockState := by
     subst hs2
     split <;> exact ⟨rfl, rfl⟩
   -- A proof frame only reads, and keeps the approval context of the loop.
@@ -84,12 +84,12 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
       cases h
       obtain ⟨scope, ha⟩ := defaultVerifyCode_approved hd
       have h1 := attemptApproval_escrow ha
-      have h2 := rel_of_approved (P := fun a b => b.parent = a.parent)
-        (fun _ => rfl) (fun hab hbc => hbc.trans hab) TransactionState.parent_incrementNonce
-        TransactionState.parent_setAccountBalance ha
+      have h2 := rel_of_approved (P := fun a b => b.blockState = a.blockState)
+        (fun _ => rfl) (fun hab hbc => hbc.trans hab) TransactionState.blockState_incrementNonce
+        TransactionState.blockState_setAccountBalance ha
       dsimp only at h1 h2 ⊢
       rw [TransactionState.supply_recordAccountRead] at h1
-      rw [TransactionState.parent_recordAccountRead] at h2
+      rw [TransactionState.blockState_recordAccountRead] at h2
       exact ⟨h1, h2⟩
     all_goals cases h
     all_goals exact ⟨rfl, rfl⟩
@@ -104,9 +104,10 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
   · rename_i first hprep
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     -- The first frame only records reads, from the approval context of the loop.
-    have hrel := framePrepare_rel (R := fun a b => b.supply = a.supply ∧ b.parent = a.parent)
-      (fun _ => ⟨rfl, rfl⟩) (fun hab hbc => ⟨hbc.1.trans hab.1, hbc.2.trans hab.2⟩)
-      (fun _ _ => ⟨rfl, rfl⟩) hprep
+    have hrel :=
+      framePrepare_rel (R := fun a b => b.supply = a.supply ∧ b.blockState = a.blockState)
+        (fun _ => ⟨rfl, rfl⟩) (fun hab hbc => ⟨hbc.1.trans hab.1, hbc.2.trans hab.2⟩)
+        (fun _ _ => ⟨rfl, rfl⟩) hprep
     obtain ⟨hst, hview⟩ := framePrepare_frame hprep
     have hk := escrowKept_processMessage hfork hrun (cost := env.maxCost) (by
       intro view hv
@@ -119,7 +120,7 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
     · rename_i hnone
       have h1 := hok (Option.isNone_iff_eq_none.mp hnone)
       simp only at hpar
-      have hp : evm.state.parent = s2.parent := hpar.trans hrel.2
+      have hp : evm.state.blockState = s2.blockState := hpar.trans hrel.2
       split at h
       -- The set-delegate operation rolls back to `s2`, or writes code, which keeps the supply.
       · split at h
@@ -132,15 +133,15 @@ theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame
           cases h
           obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
           refine ⟨?_, by
-            rw [TransactionState.parent_setCode hset, TransactionState.parent_writePendingCode,
-              hp, v2.2]⟩
+            rw [TransactionState.blockState_setCode hset,
+              TransactionState.blockState_writePendingCode, hp, v2.2]⟩
           dsimp only at h1 hst ⊢
           rw [TransactionState.supply_setCode hset, TransactionState.supply_writePendingCode, h1,
             hrel.1, hst, v2.1]
       cases h
       refine ⟨?_, by
         simp only
-        rw [TransactionState.parent_writePendingCode, hp, v2.2]⟩
+        rw [TransactionState.blockState_writePendingCode, hp, v2.2]⟩
       dsimp only at h1 hst ⊢
       rw [TransactionState.supply_writePendingCode, h1, hrel.1, hst, v2.1]
     -- A frame that fails keeps the approval context of the loop.
@@ -160,7 +161,7 @@ def LoopEscrow (cost v : Nat) (loop : FrameLoop) : Prop :=
   loop.run.state.supply + escrowOf cost loop.run.st = v ∧
     (∀ point, loop.batch = some point →
       point.run.state.supply + escrowOf cost point.run.st = v ∧
-        point.run.state.parent = loop.run.state.parent)
+        point.run.state.blockState = loop.run.state.blockState)
 
 variable {cost v : Nat}
 
@@ -189,16 +190,16 @@ private theorem LoopEscrow.skip {loop : FrameLoop} (valid : LoopEscrow cost v lo
 /-- A new loop state with the sum and the block of the old one keeps the sum of the loop. -/
 private theorem LoopEscrow.step {loop : FrameLoop} (valid : LoopEscrow cost v loop)
     {run : FrameRun} (vrun : run.state.supply + escrowOf cost run.st = v)
-    (hpar : run.state.parent = loop.run.state.parent) :
+    (hpar : run.state.blockState = loop.run.state.blockState) :
     LoopEscrow cost v { loop with run } :=
   ⟨vrun, fun point hp => ⟨(valid.2 point hp).1, (valid.2 point hp).2.trans hpar.symm⟩⟩
 
 /-- A rollback to a point with the sum and the block of the loop state keeps them. -/
 private theorem rollback_escrow {run : FrameRun} {point : FrameCheckpoint}
     (vpoint : point.run.state.supply + escrowOf cost point.run.st = v ∧
-      point.run.state.parent = run.state.parent) :
+      point.run.state.blockState = run.state.blockState) :
     (run.rollback point).state.supply + escrowOf cost (run.rollback point).st = v ∧
-      (run.rollback point).state.parent = run.state.parent := by
+      (run.rollback point).state.blockState = run.state.blockState := by
   refine ⟨?_, rfl⟩
   show (run.state.restoreTxState point.run.state).supply + escrowOf cost point.run.st = v
   rw [TransactionState.supply_restoreTxState vpoint.2.symm]
@@ -207,11 +208,19 @@ private theorem rollback_escrow {run : FrameRun} {point : FrameCheckpoint}
 /-- The loop after a frame keeps the sum of the loop.
 
 This holds when the run of the frame has the sum and the block of the loop state. -/
-private theorem LoopEscrow.after {loop : FrameLoop} (valid : LoopEscrow cost v loop)
+private theorem LoopEscrow.after {loop : FrameLoop}
+    -- The loop state and its rollback point have the sum `v`.
+    (valid : LoopEscrow cost v loop)
+    -- The run after the frame has the sum `v`.
     {run : FrameRun} (vrun : run.state.supply + escrowOf cost run.st = v)
-    (hpar : run.state.parent = loop.run.state.parent) (failed ends : Prop)
+    -- It has the block of the loop state.
+    (hpar : run.state.blockState = loop.run.state.blockState)
+    -- Whether the frame failed, and whether its batch ends.
+    (failed ends : Prop)
     [Decidable failed] [Decidable ends] :
+    -- The loop takes the run after the frame.
     let l1 : FrameLoop := { loop with run }
+    -- In a batch, a failed frame rolls back to its start, and the batch may end.
     let l2 : FrameLoop := match l1.batch with
       | some point =>
         if failed then
@@ -219,6 +228,7 @@ private theorem LoopEscrow.after {loop : FrameLoop} (valid : LoopEscrow cost v l
           else { l1 with run := run.rollback point, skip := true }
         else if ends then { l1 with batch := none } else l1
       | none => l1
+    -- The loop after the frame has the sum `v`.
     LoopEscrow cost v l2 := by
   intro l1 l2
   have w1 : LoopEscrow cost v l1 := valid.step vrun hpar
@@ -267,7 +277,7 @@ theorem runFrames_escrow (hfork : .glamsterdam ≤ fork) :
     have v2 : r2.state.supply + escrowOf env.maxCost r2.st = v := by
       rw [← v1.1]
       exact vout
-    have p2 : r2.state.parent = loop.run.state.parent := pout
+    have p2 : r2.state.blockState = loop.run.state.blockState := pout
     split at h
     · cases h
     change (if _ then _ else _) = _ at h

@@ -43,33 +43,39 @@ theorem getElem_shiftPayments_late (payments : BuilderPendingPayments preset) {p
   change (shiftPayments payments).elements[position] = _
   simp [shiftPayments, Nat.not_lt.mpr late]
 
-/-- The step appends the released withdrawals to the queue and moves the payments by one epoch.
-
-The released withdrawals are those of the payments of the first epoch that reach the quorum. -/
+/-- The step appends the released withdrawals to the queue and moves the payments by one epoch. -/
 theorem processBuilderPendingPayments_spec {state after : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
+    -- The step on the pending payments takes `state` to `after`.
     (computed : processBuilderPendingPayments state gloas = .ok after) :
+    -- The quorum of `state` is some `quorum`.
     ∃ quorum, getBuilderPaymentQuorumThreshold state = .ok quorum ∧
+      -- The queue gains the withdrawals of the payments of the first epoch that reach the quorum.
       (after.builderPendingWithdrawals gloas).data.toList =
         (state.builderPendingWithdrawals gloas).data.toList ++
           releasedPayments (state.builderPendingPayments gloas).elements.toList
             preset.SLOTS_PER_EPOCH.toNat quorum ∧
+      -- The payments move by one epoch.
       after.builderPendingPayments gloas = shiftPayments (state.builderPendingPayments gloas) := by
   unfold processBuilderPendingPayments at computed
   obtain ⟨quorum, found, rest⟩ := bind_ok_iff.mp computed
   cases rest
   exact ⟨quorum, found, by simp, rfl⟩
 
-/-- With a quorum, the step appends the released withdrawals and moves the payments by one epoch.
-
-Every other field of the state stays. -/
+/-- With a quorum, the step appends the released withdrawals and moves the payments by one epoch. -/
 theorem processBuilderPendingPayments_eq_ok_of_quorum {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {quorum : Gwei}
+    -- The quorum of `state` is `quorum`.
     (computed : getBuilderPaymentQuorumThreshold state = .ok quorum) :
+    -- The step succeeds, and every field of the state but the two below stays.
     processBuilderPendingPayments state gloas = .ok { state with
+      -- The queue gains the withdrawals of the payments of the first epoch that reach the quorum.
       builderPendingWithdrawals := fun _ => ⟨(state.builderPendingWithdrawals gloas).data ++
         (releasedPayments (state.builderPendingPayments gloas).elements.toList
           preset.SLOTS_PER_EPOCH.toNat quorum).toArray⟩
+      -- The payments move by one epoch.
       builderPendingPayments := fun _ => shiftPayments (state.builderPendingPayments gloas) } := by
   simp [processBuilderPendingPayments, computed, bind, Except.bind, pure, Except.pure]
 
@@ -163,19 +169,23 @@ theorem shiftPayments_eq_self_of_empty {payments : BuilderPendingPayments preset
   congr 1
   omega
 
-/-- At the next step, the queue gains the payments of the old second epoch that reach the quorum.
-
-That holds when nothing in between changes the payments, as in an epoch with no block.
-
-The quorum is the one of the state at the next step. -/
+/-- At the next step, the queue gains the payments of the old second epoch that reach the quorum. -/
 theorem builderPendingWithdrawals_of_processBuilderPendingPayments_twice
-    {state after mid next : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+    {state after mid next : BeaconState preset fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The first step on the pending payments takes `state` to `after`.
     (first : processBuilderPendingPayments state gloas = .ok after)
+    -- The payments of `mid` are those of `after`, as in an epoch with no block.
     (kept : mid.builderPendingPayments gloas = after.builderPendingPayments gloas)
+    -- The next step takes `mid` to `next`.
     (step : processBuilderPendingPayments mid gloas = .ok next) {quorum : Gwei}
+    -- The quorum of `mid`, the state at the next step, is `quorum`.
     (found : getBuilderPaymentQuorumThreshold mid = .ok quorum) :
+    -- The queue of `next` is that of `mid`, then the withdrawals released below.
     (next.builderPendingWithdrawals gloas).data.toList =
       (mid.builderPendingWithdrawals gloas).data.toList ++
+        -- They are of the payments of the second epoch of `state` that reach the quorum.
         releasedPayments
           ((state.builderPendingPayments gloas).elements.toList.drop
             preset.SLOTS_PER_EPOCH.toNat)

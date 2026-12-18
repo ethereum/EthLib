@@ -195,7 +195,7 @@ theorem writesRegistry_slashValidator {slashedIndex : ValidatorIndex}
     (writesRegistry_setValidator run.markedOk).trans <| marked.trans <|
     (writesRegistry_decreaseBalance run.loweredOk).trans <|
     (writesRegistry_increaseBalance run.raisedOk).trans <|
-    (writesRegistry_increaseBalance run.lastOk).trans .of_eq
+    (writesRegistry_increaseBalance run.whistleblowerPaidOk).trans .of_eq
 
 theorem writesRegistry_addPendingDeposit {electra : .pectra ≤ fork} {deposit : PendingDeposit}
     (computed : addPendingDeposit state electra deposit = .ok after) :

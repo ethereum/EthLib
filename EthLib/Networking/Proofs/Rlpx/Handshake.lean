@@ -244,11 +244,19 @@ theorem AckMessage.ofItem_append {fields : List Item} (extra : List Item)
 
 /-- An `auth` that the initiator made: its signature, its body and its packet. -/
 theorem makeAuth_eq_ok {keys : Keys} {recipient : Point} {sealing : Sealing} {auth : ByteArray}
+    -- The initiator makes the packet `auth`.
     (h : makeAuth keys recipient sealing = .ok auth) :
+    -- The static key and the recipient's key give the shared secret,
     ∃ shared sig body, ecdh keys.staticKey recipient = .ok shared ∧
+      -- the ephemeral key signs the shared secret XOR the nonce,
       Ecdsa.sign keys.ephemeralKey (xorBytes shared keys.nonce) = .ok sig ∧
-      Codec.encode (⟨signatureBytes sig, encodePublicKey (mul keys.staticKey generator), keys.nonce,
-        HANDSHAKE_VERSION⟩ : AuthMessage) = .ok body ∧
+      -- the signature, the static public key, the nonce and the version encode to `body`,
+      Codec.encode
+          ({ signature := signatureBytes sig
+             initiatorPubkey := encodePublicKey (mul keys.staticKey generator)
+             initiatorNonce := keys.nonce
+             version := HANDSHAKE_VERSION } : AuthMessage) = .ok body ∧
+      -- and sealing `body` for the recipient gives the packet.
       sealPacket recipient sealing.r sealing.iv body sealing.padding = .ok auth := by
   unfold makeAuth at h
   cases hs : ecdh keys.staticKey recipient with
@@ -267,8 +275,10 @@ theorem makeAuth_eq_ok {keys : Keys} {recipient : Point} {sealing : Sealing} {au
 /-- An `ack` that the recipient made: its body and its packet. -/
 theorem makeAck_eq_ok {keys : Keys} {initiator : Point} {sealing : Sealing} {ack : ByteArray}
     (h : makeAck keys initiator sealing = .ok ack) :
-    ∃ body, Codec.encode (⟨encodePublicKey (mul keys.ephemeralKey generator), keys.nonce,
-        HANDSHAKE_VERSION⟩ : AckMessage) = .ok body ∧
+    ∃ body, Codec.encode
+        ({ ephemeralPubkey := encodePublicKey (mul keys.ephemeralKey generator)
+           recipientNonce := keys.nonce
+           version := HANDSHAKE_VERSION } : AckMessage) = .ok body ∧
       sealPacket initiator sealing.r sealing.iv body sealing.padding = .ok ack := by
   unfold makeAck at h
   cases hb : Codec.encode (⟨encodePublicKey (mul keys.ephemeralKey generator), keys.nonce,
@@ -286,7 +296,10 @@ It learns the initiator's static key, and the ephemeral key that the signature n
 theorem readAuth_makeAuth {keys : Keys} {staticKey : Fn} {sealing : Sealing} {auth : ByteArray}
     (h : makeAuth keys (mul staticKey generator) sealing = .ok auth) :
     ∃ msg, msg.initiatorNonce = keys.nonce ∧ readAuth staticKey auth =
-      .ok (msg, mul keys.staticKey generator, mul keys.ephemeralKey generator) := by
+      .ok {
+        message := msg
+        initiatorStaticKey := mul keys.staticKey generator
+        initiatorEphemeralKey := mul keys.ephemeralKey generator } := by
   obtain ⟨shared, sig, body, hs, hg, hb, hp⟩ := makeAuth_eq_ok h
   have hG := isOnCurve_generator
   refine ⟨⟨signatureBytes sig, encodePublicKey (mul keys.staticKey generator), keys.nonce,
@@ -312,7 +325,8 @@ So each side's egress MAC state is the other side's ingress MAC state.
 theorem finish_respond {initiator recipient : Keys} {sealingI sealingR : Sealing}
     {auth ack : ByteArray} {remote : Point} {secrets : Secrets}
     (hauth : makeAuth initiator (mul recipient.staticKey generator) sealingI = .ok auth)
-    (hresp : respond recipient sealingR auth = .ok (ack, remote, secrets)) :
+    (hresp : respond recipient sealingR auth =
+      .ok { ack, initiatorStaticKey := remote, secrets }) :
     finish initiator auth ack =
       .ok { secrets with egressMac := secrets.ingressMac, ingressMac := secrets.egressMac } := by
   have hG := isOnCurve_generator
@@ -326,7 +340,8 @@ theorem finish_respond {initiator recipient : Keys} {sealingI sealingR : Sealing
   cases he : ecdh recipient.ephemeralKey (mul initiator.ephemeralKey generator) with
   | error e => simp [hk, he, Except.mapError] at hresp
   | ok shared =>
-  simp only [hk, he, Except.mapError, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hresp
+  simp only [hk, he, Except.mapError, pure, Except.pure, Except.ok.injEq, AuthAnswer.mk.injEq]
+    at hresp
   obtain ⟨rfl, -, rfl⟩ := hresp
   obtain ⟨body, hb, hp⟩ := makeAck_eq_ok hk
   unfold finish readAck
@@ -345,7 +360,8 @@ theorem finish_respond {initiator recipient : Keys} {sealingI sealingR : Sealing
 theorem remote_of_respond {initiator recipient : Keys} {sealingI sealingR : Sealing}
     {auth ack : ByteArray} {remote : Point} {secrets : Secrets}
     (hauth : makeAuth initiator (mul recipient.staticKey generator) sealingI = .ok auth)
-    (hresp : respond recipient sealingR auth = .ok (ack, remote, secrets)) :
+    (hresp : respond recipient sealingR auth =
+      .ok { ack, initiatorStaticKey := remote, secrets }) :
     remote = mul initiator.staticKey generator := by
   obtain ⟨msg, -, hread⟩ := readAuth_makeAuth hauth
   unfold respond at hresp
@@ -357,15 +373,19 @@ theorem remote_of_respond {initiator recipient : Keys} {sealingI sealingR : Seal
   cases he : ecdh recipient.ephemeralKey (mul initiator.ephemeralKey generator) with
   | error e => simp [hk, he, Except.mapError] at hresp
   | ok shared =>
-  simp only [hk, he, Except.mapError, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hresp
-  exact hresp.2.1.symm
+  simp only [hk, he, Except.mapError, pure, Except.pure, Except.ok.injEq, AuthAnswer.mk.injEq]
+    at hresp
+  obtain ⟨-, rfl, -⟩ := hresp
+  rfl
 
 /-- Reading `auth` returns the initiator's static and ephemeral keys, both on the curve, not `O`.
 
 The key agreement checks this again, but a reader rejects a key off the curve before it runs. -/
 theorem readAuth_valid {staticKey : Fn} {packet : ByteArray}
     {auth : AuthMessage} {remoteStatic remoteEphemeral : Point}
-    (h : readAuth staticKey packet = .ok (auth, remoteStatic, remoteEphemeral)) :
+    (h : readAuth staticKey packet = .ok
+      { message := auth, initiatorStaticKey := remoteStatic,
+        initiatorEphemeralKey := remoteEphemeral }) :
     remoteStatic.isOnCurve = true ∧ remoteStatic ≠ .infinity ∧
       remoteEphemeral.isOnCurve = true ∧ remoteEphemeral ≠ .infinity := by
   unfold readAuth at h
@@ -385,7 +405,7 @@ theorem readAuth_valid {staticKey : Fn} {packet : ByteArray}
   | error e => simp [ho, hb, hk, hs, hr, Except.mapError, bind, Except.bind] at h
   | ok ephPt =>
   simp only [ho, hb, hk, hs, hr, Except.mapError, bind, Except.bind, pure, Except.pure,
-    Except.ok.injEq, Prod.mk.injEq] at h
+    Except.ok.injEq, ReceivedAuth.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
   obtain ⟨hsOn, hsInf, -⟩ := decodePublicKey_eq_ok_iff.mp hk
   obtain ⟨heOn, heInf⟩ := recoverSigner_valid hr
@@ -394,7 +414,8 @@ theorem readAuth_valid {staticKey : Fn} {packet : ByteArray}
 /-- Reading `ack` returns the recipient's ephemeral key, which lies on the curve and is not `O`. -/
 theorem readAck_valid {staticKey : Fn} {packet : ByteArray}
     {ack : AckMessage} {remoteEphemeral : Point}
-    (h : readAck staticKey packet = .ok (ack, remoteEphemeral)) :
+    (h : readAck staticKey packet =
+      .ok { message := ack, recipientEphemeralKey := remoteEphemeral }) :
     remoteEphemeral.isOnCurve = true ∧ remoteEphemeral ≠ .infinity := by
   unfold readAck at h
   cases ho : openPacket staticKey packet with
@@ -407,7 +428,7 @@ theorem readAck_valid {staticKey : Fn} {packet : ByteArray}
   | error e => simp [ho, hb, hk, bind, Except.bind] at h
   | ok ephPt =>
   simp only [ho, hb, hk, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
-    Prod.mk.injEq] at h
+    ReceivedAck.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
   obtain ⟨heOn, heInf, -⟩ := decodePublicKey_eq_ok_iff.mp hk
   exact ⟨heOn, heInf⟩
@@ -415,7 +436,9 @@ theorem readAck_valid {staticKey : Fn} {packet : ByteArray}
 /-- The static key that reading `auth` returns is the key that its `initiator-pubk` encodes. -/
 theorem encodePublicKey_readAuth {staticKey : Fn} {packet : ByteArray}
     {auth : AuthMessage} {remoteStatic remoteEphemeral : Point}
-    (h : readAuth staticKey packet = .ok (auth, remoteStatic, remoteEphemeral)) :
+    (h : readAuth staticKey packet = .ok
+      { message := auth, initiatorStaticKey := remoteStatic,
+        initiatorEphemeralKey := remoteEphemeral }) :
     encodePublicKey remoteStatic = auth.initiatorPubkey := by
   unfold readAuth at h
   cases ho : openPacket staticKey packet with
@@ -434,26 +457,40 @@ theorem encodePublicKey_readAuth {staticKey : Fn} {packet : ByteArray}
   | error e => simp [ho, hb, hk, hs, hr, Except.mapError, bind, Except.bind] at h
   | ok ephPt =>
   simp only [ho, hb, hk, hs, hr, Except.mapError, bind, Except.bind, pure, Except.pure,
-    Except.ok.injEq, Prod.mk.injEq] at h
+    Except.ok.injEq, ReceivedAuth.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
   exact (decodePublicKey_eq_ok_iff.mp hk).2.2
 
-/-- A recipient that answers `auth` returns the static key that `auth` names.
-
-It has read both initiator keys on the curve, not `O`. -/
-theorem exists_readAuth_of_respond {keys : Keys} {sealing : Sealing} {auth ack : ByteArray}
+/-- A recipient that answers `auth` returns the static key that `auth` names. -/
+theorem exists_readAuth_of_respond
+    -- `keys` are the recipient's keys, `sealing` seals its answer, and `auth`, `ack` are packets.
+    {keys : Keys} {sealing : Sealing} {auth ack : ByteArray}
+    -- `remote` is the key and `secrets` the secrets that the recipient returns.
     {remote : Point} {secrets : Secrets}
-    (h : respond keys sealing auth = .ok (ack, remote, secrets)) :
+    -- The recipient answers `auth` with `ack`, the key `remote` and the secrets.
+    (h : respond keys sealing auth = .ok { ack, initiatorStaticKey := remote, secrets }) :
+    -- Reading `auth` gives a message, the key `remote` and an ephemeral key.
     ∃ msg remoteEphemeral,
-      readAuth keys.staticKey auth = .ok (msg, remote, remoteEphemeral) ∧
+      readAuth keys.staticKey auth =
+        .ok {
+          message := msg
+          initiatorStaticKey := remote
+          initiatorEphemeralKey := remoteEphemeral } ∧
+      -- The key `remote` is the key that the field `initiator-pubk` of the message encodes.
       encodePublicKey remote = msg.initiatorPubkey ∧
-      remote.isOnCurve = true ∧ remote ≠ .infinity ∧
-      remoteEphemeral.isOnCurve = true ∧ remoteEphemeral ≠ .infinity := by
+      -- The key `remote` lies on the curve.
+      remote.isOnCurve = true ∧
+      -- The key `remote` is not `O`.
+      remote ≠ .infinity ∧
+      -- The ephemeral key lies on the curve.
+      remoteEphemeral.isOnCurve = true ∧
+      -- The ephemeral key is not `O`.
+      remoteEphemeral ≠ .infinity := by
   unfold respond at h
   cases hr : readAuth keys.staticKey auth with
   | error e => simp [hr, bind, Except.bind] at h
-  | ok triple =>
-    rcases triple with ⟨msg, rs, re⟩
+  | ok received =>
+    rcases received with ⟨msg, rs, re⟩
     simp only [hr, bind, Except.bind] at h
     cases hk : makeAck keys rs sealing with
     | error e => simp [hk] at h
@@ -461,7 +498,8 @@ theorem exists_readAuth_of_respond {keys : Keys} {sealing : Sealing} {auth ack :
     cases he : ecdh keys.ephemeralKey re with
     | error e => simp [hk, he, Except.mapError] at h
     | ok s =>
-    simp only [hk, he, Except.mapError, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    simp only [hk, he, Except.mapError, pure, Except.pure, Except.ok.injEq, AuthAnswer.mk.injEq]
+      at h
     obtain ⟨-, rfl, -⟩ := h
     obtain ⟨hsOn, hsInf, heOn, heInf⟩ := readAuth_valid hr
     exact ⟨msg, re, rfl, encodePublicKey_readAuth hr, hsOn, hsInf, heOn, heInf⟩
@@ -470,13 +508,14 @@ theorem exists_readAuth_of_respond {keys : Keys} {sealing : Sealing} {auth ack :
 theorem exists_readAck_of_finish {keys : Keys} {auth ack : ByteArray} {secrets : Secrets}
     (h : finish keys auth ack = .ok secrets) :
     ∃ msg remoteEphemeral,
-      readAck keys.staticKey ack = .ok (msg, remoteEphemeral) ∧
+      readAck keys.staticKey ack =
+        .ok { message := msg, recipientEphemeralKey := remoteEphemeral } ∧
       remoteEphemeral.isOnCurve = true ∧ remoteEphemeral ≠ .infinity := by
   unfold finish at h
   cases hr : readAck keys.staticKey ack with
   | error e => simp [hr, bind, Except.bind] at h
-  | ok pair =>
-    rcases pair with ⟨msg, remoteEphemeral⟩
+  | ok received =>
+    rcases received with ⟨msg, remoteEphemeral⟩
     obtain ⟨heOn, heInf⟩ := readAck_valid hr
     exact ⟨msg, remoteEphemeral, rfl, heOn, heInf⟩
 

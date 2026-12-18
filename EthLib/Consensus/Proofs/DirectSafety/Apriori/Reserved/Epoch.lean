@@ -101,22 +101,23 @@ private theorem RetiredActivated.transfer {p : Payment preset}
   rw [transfer.source_retirement.2]
   exact (prior.insert p.source v found assigned).lifecycle life
 
-/-- An owned transfer keeps the future cover when its source is not guarded.
-
-The registry stays, so every effective balance stays.
-
-The target gains the whole payment at its endpoint, and every other key keeps its endpoint tokens.
-
-The source loses its tokens, so `sourceGone` excludes it from the guard. -/
+/-- An owned transfer keeps the future cover when its source is not guarded. -/
 private theorem futureCover_transfer {x u v : ForkedBeaconState preset} {position : Nat}
     {p : Payment preset} {allocation : OwnedRelease} {before after : Ownership}
+    -- The payment `p` moves the ownership from `before` to `after`.
     (transfer : OwnedTransfer position p allocation before after)
+    -- The source differs from the target.
     (apart : p.source ≠ p.target)
+    -- The registry stays, so every effective balance stays.
     (registry : v.state.validators.data = u.state.validators.data)
+    -- The current epoch stays.
     (epochs : getCurrentEpoch v.state = getCurrentEpoch u.state)
+    -- The source is no unslashed validator still to activate whose exit is after the window start.
     (sourceGone : ∀ w, u.state.validators.data[p.source]? = some w →
       getCurrentEpoch u.state < w.exitEpoch → False)
+    -- The future cover holds at `u` for `before`.
     (cover : FutureEffectiveCover x u before) :
+    -- The future cover holds at `v` for `after`.
     FutureEffectiveCover x v after := by
   have targetEndpoint := (ownedTransfer_held transfer apart).2.1
   intro i w found later ahead clean notExited
@@ -126,40 +127,53 @@ private theorem futureCover_transfer {x u v : ForkedBeaconState preset} {positio
   have was := cover i w foundU laterU aheadU clean notExited
   have effective : effectiveAt v i = effectiveAt u i := by simp only [effectiveAt, registry]
   rw [effective]
+  -- The source loses its tokens, so the hypothesis on it excludes it from the guard.
   by_cases source : i = p.source
   · subst source
     exact (sourceGone w foundU aheadU).elim
+  -- The target gains the whole payment at its endpoint.
   by_cases target : i = p.target
   · subst target
     omega
+  -- Every other key keeps its endpoint tokens.
   · rw [ownedTransfer_endpoint_other transfer apart source target]
     exact was
 
-/-- A paid pending consolidation keeps the future cover.
-
-A due source has an assigned exit before the current epoch.
-
-So it is not still to activate.
-
-The same arithmetic that excludes it from the endpoint cover applies. -/
+/-- A paid pending consolidation keeps the future cover. -/
 private theorem futureCover_pendingTransfer {x : ForkedBeaconState preset} {fork : Fork}
     {u d t : BeaconState preset fork} {c : PendingConsolidation} {w : Validator}
     {b : Gwei} {next : Epoch} {position : Nat} {allocation : OwnedRelease}
     {before after : Ownership}
+    -- The source of `c` in `u` is the validator `w`.
     (found : getValidator u c.sourceIndex = .ok w)
+    -- The source loses the lesser of `b` and its effective balance, from `u` to `d`.
     (debited : decreaseBalance u c.sourceIndex (min b w.effectiveBalance) = .ok d)
+    -- The target gains the same amount, from `d` to `t`.
     (credited : increaseBalance d c.targetIndex (min b w.effectiveBalance) = .ok t)
+    -- This payment moves the ownership from `before` to `after`.
     (transfer : OwnedTransfer position
-      ⟨c.sourceIndex.toNat, c.targetIndex.toNat, (min b w.effectiveBalance).toNat, next.toNat,
-        ⟨fork, u⟩, ⟨fork, t⟩⟩ allocation before after)
+      { source := c.sourceIndex.toNat
+        target := c.targetIndex.toNat
+        amount := (min b w.effectiveBalance).toNat
+        epoch := next.toNat
+        before := ⟨fork, u⟩
+        after := ⟨fork, t⟩ } allocation before after)
+    -- The source differs from the target.
     (apart : c.sourceIndex ≠ c.targetIndex)
+    -- The epoch `next` is the current epoch of `u` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch u) 1 = .ok next)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each validator of `u` withdraws no earlier than it exits.
     (exits : ExitsOrdered u)
+    -- Each assigned exit of `u` is at least two epochs before its withdrawal.
     (delay : ∀ (i : Nat) (v : Validator), u.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.exitEpoch.toNat + 2 ≤ v.withdrawableEpoch.toNat)
+    -- The source can withdraw at `next`.
     (due : w.withdrawableEpoch ≤ next)
+    -- The future cover holds at `u` for `before`.
     (cover : FutureEffectiveCover x ⟨fork, u⟩ before) :
+    -- The future cover holds at `t` for `after`.
     FutureEffectiveCover x ⟨fork, t⟩ after := by
   have foundU := getValidator_eq_ok_iff.mp found
   have apartNat : c.sourceIndex.toNat ≠ c.targetIndex.toNat :=
@@ -174,15 +188,20 @@ private theorem futureCover_pendingTransfer {x : ForkedBeaconState preset} {fork
   exact consolidation_sourceGone twoSlots nextOk (exits w (Array.mem_of_getElem? foundU))
     (delay _ w foundU) due (UInt64.le_of_lt ahead)
 
-/-- The effective-balance updates change only effective balances.
-
-Each new value is the old value, or at most the balance and the largest effective balance. -/
+/-- The effective-balance updates change only effective balances. -/
 private theorem processEffectiveBalanceUpdates_lookup {fork : Fork}
-    {u v : BeaconState preset fork} (ok : processEffectiveBalanceUpdates u = .ok v)
+    {u v : BeaconState preset fork}
+    -- The effective-balance updates take `u` to `v`.
+    (ok : processEffectiveBalanceUpdates u = .ok v)
+    -- The registry and the balances of `u` have one entry for each validator.
     (matched : BalancesMatch u) :
+    -- Take the validator `w` at an index of `v`.
     ∀ (i : Nat) (w : Validator), v.validators.data[i]? = some w → ∃ w₀ balance effective,
+      -- The same index of `u` holds a validator `w₀` and a balance.
       u.validators.data[i]? = some w₀ ∧ u.balances.data[i]? = some balance ∧
+        -- The validator `w` is `w₀` with a new effective balance.
         w = { w₀ with effectiveBalance := effective } ∧
+        -- The new value is the old one, or at most the balance and the largest effective balance.
         (effective = w₀.effectiveBalance ∨
           effective ≤ balance ∧ effective ≤ maxEffectiveBalanceAtFork preset fork w₀) := by
   have sizes := (sameSizes_processEffectiveBalanceUpdates ok).1
@@ -227,13 +246,15 @@ private theorem endpointCover_effective {x : ForkedBeaconState preset} {fork : F
 /-- The effective-balance updates keep the future cover, given the endpoint cover before them. -/
 private theorem futureCover_effective {x : ForkedBeaconState preset} {fork : Fork}
     {u v : BeaconState preset fork} {o : Ownership}
-    (ok : processEffectiveBalanceUpdates u = .ok v) (matched : BalancesMatch u)
-    -- The endpoint cover bounds a new effective balance, which is at most the balance and the cap.
+    -- The effective-balance updates take `u` to `v`.
+    (ok : processEffectiveBalanceUpdates u = .ok v)
+    -- The registry and the balances of `u` have one entry for each validator.
+    (matched : BalancesMatch u)
+    -- The endpoint cover holds at `u` for `o`; it bounds each new effective balance.
     (endpoint : EndpointCoverAll x ⟨fork, u⟩ o)
+    -- The future cover holds at `u` for `o`.
     (cover : FutureEffectiveCover x ⟨fork, u⟩ o) : FutureEffectiveCover x ⟨fork, v⟩ o := by
   -- An effective balance that stays is covered as before.
-  --
-  -- A new one is at most the balance and the largest effective balance.
   have frame := processEffectiveBalanceUpdates_frame ok
   have epoch : getCurrentEpoch v = getCurrentEpoch u := by
     rw [frame]
@@ -244,6 +265,7 @@ private theorem futureCover_effective {x : ForkedBeaconState preset} {fork : For
   have effective : effectiveAt (⟨fork, v⟩ : ForkedBeaconState preset) i = e.toNat := by
     simp [effectiveAt, found]
   have laterU : getCurrentEpoch u < w₀.activationEpoch := epoch ▸ later
+  -- A validator still to activate has not reached its exit, since it activates no later.
   have aheadU : getCurrentEpoch u < w₀.exitEpoch := epoch ▸ ahead
   rw [effective]
   rcases cases with same | ⟨lowBalance, lowCap⟩
@@ -253,6 +275,7 @@ private theorem futureCover_effective {x : ForkedBeaconState preset} {fork : For
     rw [same]
     dsimp only
     omega
+  -- A new effective balance is at most the balance and the largest effective balance.
   · have bound := endpoint i w₀ foundU clean notExited (UInt64.le_of_lt aheadU)
     have actual : actualBalanceAt (⟨fork, u⟩ : ForkedBeaconState preset) i = balance.toNat := by
       simp [actualBalanceAt, owned]
@@ -263,46 +286,76 @@ private theorem futureCover_effective {x : ForkedBeaconState preset} {fork : For
     dsimp only
     omega
 
-/-- A successful pending-consolidation pass over a tagged queue is a tagged pass.
-
-Its payments carry the reserve cut, the ownership and both covers. -/
+/-- A successful pending-consolidation pass over a tagged queue is a tagged pass. -/
 private theorem TaggedPass.reserved_of_pass {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} {next : Epoch} {eventPosition position : Nat}
     {s : BeaconState preset fork} {queue : List TaggedEntry}
     {result : BeaconState preset fork × Nat} {before : Ownership}
+    -- The pass at `next` over the entries of the tagged queue succeeds with `result`.
     (passed : passPendingConsolidations next s (queue.map (·.entry)) = .ok result)
+    -- The reserve cut holds at `s` for the demand epoch `next`, the queue and `before`.
     (reserve : ReserveCut x high ⟨fork, s⟩ next (queue.map (·.entry)) before)
+    -- The assignment cut holds for the tagged queue and `before`.
     (assignment : AssignmentCut rounding queue before)
+    -- Each token of `before` was issued before the event and the payment the pass starts at.
     (counters : OwnershipBefore eventPosition position before)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- The epoch `next` is before the far future.
     (finite : next < FAR_FUTURE_EPOCH)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each validator of `s` withdraws no earlier than it exits.
     (exits : ExitsOrdered s)
+    -- Each assigned exit of `s` is at least two epochs before its withdrawal.
     (delay : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch.toNat + 2 ≤ w.withdrawableEpoch.toNat)
+    -- Each effective balance of `s` is at most the validator's largest effective balance.
     (caps : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
+    -- The sources of the tagged queue are distinct.
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
+    -- Each queued source differs from its target.
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
+    -- The source of each initial tag has no original stake in `before`.
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
       before.original tag.entry.sourceIndex.toNat = 0)
+    -- The endpoint cover holds at `s` for `before`.
     (cover : EndpointCoverAll x ⟨fork, s⟩ before)
+    -- The future cover holds at `s` for `before`.
     (future : FutureEffectiveCover x ⟨fork, s⟩ before)
+    -- Each retired source of `before` has an assigned activation at `s`.
     (retired : RetiredActivated s before.retired)
+    -- Each queued source is in the registry of `s`, with an assigned activation.
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
       w.activationEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- The tagged pass at `next` takes `s` to the result and leaves the queue `suffix`.
     ∃ suffix consumed payments allocations after,
-      TaggedPass next s queue result.1 suffix consumed payments ∧ consumed.length = result.2 ∧
+      TaggedPass next s queue result.1 suffix consumed payments ∧
+      -- It consumes as many entries as the pass counts.
+      consumed.length = result.2 ∧
+      -- Its payments carry the reserved history from `before` to `after`.
       ReservedPayments x high rounding next position s queue result.1 suffix payments allocations
         before after ∧
+      -- The reserve cut holds at the result for `next`, the suffix and `after`.
       ReserveCut x high ⟨fork, result.1⟩ next (suffix.map (·.entry)) after ∧
+      -- The assignment cut holds for the suffix and `after`.
       AssignmentCut rounding suffix after ∧
+      -- Each token of `after` was issued before the event and the payment the pass ends at.
       OwnershipBefore eventPosition (position + payments.length) after ∧
-      EndpointCoverAll x ⟨fork, result.1⟩ after ∧ RetiredActivated result.1 after.retired ∧
+      -- The endpoint cover holds at the result for `after`.
+      EndpointCoverAll x ⟨fork, result.1⟩ after ∧
+      -- Each retired source of `after` has an assigned activation at the result.
+      RetiredActivated result.1 after.retired ∧
+      -- The payments move the ownership from `before` to `after` by the allocations.
       OwnedPayments position (payments.map Prod.snd) allocations before after ∧
+      -- A payment from an initial tag releases no baseline.
       List.Forall₂ (fun pair allocation => match pair.1.tag with
         | .initial _ => allocation.baseline = 0
-        | .fresh _ => True) payments allocations ∧ result.1.slot = s.slot ∧
+        | .fresh _ => True) payments allocations ∧
+      -- The slot stays.
+      result.1.slot = s.slot ∧
+      -- The future cover holds at the result for `after`.
       FutureEffectiveCover x ⟨fork, result.1⟩ after := by
   -- It follows the pass one queue entry at a time.
   --
@@ -459,76 +512,106 @@ private theorem reserveCut_records {x : ForkedBeaconState preset} {high : Nat} {
   simpa only [ReserveCut, potential, FundingRelevant, effectiveAt, actualBalanceAt, validators,
     balances] using reserve
 
-/-- The pending consolidations leave exactly the suffix of the tagged pass as the actual queue.
-
-The step's queue is the actual queue without its longest front of certain sources.
-
-These sources are slashed or can withdraw at the next epoch, read in the state before the step.
-
-The tagged pass at that same next epoch leaves the same front off the tagged queue. -/
+/-- The pending consolidations leave exactly the suffix of the tagged pass as the actual queue. -/
 private theorem processPendingConsolidations_erasure {fork : Fork}
-    {s t u : BeaconState preset fork} {electra : .pectra ≤ fork} {next : Epoch}
+    {s t u : BeaconState preset fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork} {next : Epoch}
     {queue suffix consumed : List TaggedEntry} {payments : List (TaggedEntry × Payment preset)}
+    -- The pending consolidations take `s` to `t`.
     (ok : processPendingConsolidations s electra = .ok t)
+    -- The tagged pass at `next` takes `s` to `u` and leaves the queue `suffix`.
     (pass : TaggedPass next s queue u suffix consumed payments)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- The tagged queue erases to the actual queue of `s`.
     (incoming : QueueErasure queue (pendingQueue ⟨fork, s⟩)) :
+    -- The suffix erases to the actual queue of `t`.
     QueueErasure suffix (pendingQueue ⟨fork, t⟩) := by
   -- The checked next epoch is the step's wrapping sum.
   have sum := Uint64.addChecked_ok_iff.mp nextOk
   have nextEq : next = getCurrentEpoch s + 1 :=
     UInt64.toNat_inj.mp (sum.2.trans (Uint64.toNat_add_of_lt sum.1).symm)
+  -- The tagged pass leaves the same front off the tagged queue, at the same next epoch.
   have drop := pass.suffix_drop.2.2
   unfold QueueErasure at incoming ⊢
+  -- The queue of `t` is that of `s` without its longest front of certain sources.
   simp only [pendingQueue, fundingSources, electra, ↓reduceDIte] at incoming ⊢
+  -- Those sources are slashed or can withdraw at the next epoch, read in `s`.
   rw [processPendingConsolidations_queue ok, drop, incoming, nextEq]
 
-/-- A successful step of the pending consolidations over an erased tagged queue is a tagged pass.
-
-Its end state has the step's validators and balances.
-
-Its suffix erases the step's queue. -/
+/-- A successful step of the pending consolidations over an erased tagged queue is a tagged pass. -/
 private theorem processPendingConsolidations_reserved {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} {next : Epoch} {eventPosition position : Nat}
-    {s t : BeaconState preset fork} {electra : .pectra ≤ fork} {queue : List TaggedEntry}
+    {s t : BeaconState preset fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork} {queue : List TaggedEntry}
     {before : Ownership}
+    -- The pending consolidations take `s` to `t`.
     (ok : processPendingConsolidations s electra = .ok t)
-    -- The tagged queue erases that queue.
+    -- The tagged queue erases to the actual queue of `s`.
     (incoming : QueueErasure queue (pendingQueue ⟨fork, s⟩))
+    -- The reserve cut holds at `s` for the demand epoch `next`, the queue and `before`.
     (reserve : ReserveCut x high ⟨fork, s⟩ next (queue.map (·.entry)) before)
+    -- The assignment cut holds for the tagged queue and `before`.
     (assignment : AssignmentCut rounding queue before)
+    -- Each token of `before` was issued before the event and the payment the pass starts at.
     (counters : OwnershipBefore eventPosition position before)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- The epoch `next` is before the far future.
     (finite : next < FAR_FUTURE_EPOCH)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each validator of `s` withdraws no earlier than it exits.
     (exits : ExitsOrdered s)
+    -- Each assigned exit of `s` is at least two epochs before its withdrawal.
     (delay : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch.toNat + 2 ≤ w.withdrawableEpoch.toNat)
+    -- Each effective balance of `s` is at most the validator's largest effective balance.
     (caps : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
+    -- The sources of the tagged queue are distinct.
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
+    -- Each queued source differs from its target.
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
+    -- The source of each initial tag has no original stake in `before`.
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
       before.original tag.entry.sourceIndex.toNat = 0)
+    -- The endpoint cover holds at `s` for `before`.
     (cover : EndpointCoverAll x ⟨fork, s⟩ before)
+    -- The future cover holds at `s` for `before`.
     (future : FutureEffectiveCover x ⟨fork, s⟩ before)
+    -- Each retired source of `before` has an assigned activation at `s`.
     (retired : RetiredActivated s before.retired)
+    -- Each queued source is in the registry of `s`, with an assigned activation.
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
       w.activationEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- The tagged pass at `next` takes `s` to `u` and leaves the queue `suffix`.
     ∃ u suffix consumed payments allocations after,
       TaggedPass next s queue u suffix consumed payments ∧
+      -- The step ends with the registry and the balances of `u`.
       t.validators = u.validators ∧ t.balances = u.balances ∧
+      -- The suffix erases to the actual queue of `t`.
       QueueErasure suffix (pendingQueue ⟨fork, t⟩) ∧
+      -- The payments carry the reserved history from `before` to `after`.
       ReservedPayments x high rounding next position s queue u suffix payments allocations
         before after ∧
+      -- The reserve cut holds at `u` for `next`, the suffix and `after`.
       ReserveCut x high ⟨fork, u⟩ next (suffix.map (·.entry)) after ∧
+      -- The assignment cut holds for the suffix and `after`.
       AssignmentCut rounding suffix after ∧
+      -- Each token of `after` was issued before the event and the payment the pass ends at.
       OwnershipBefore eventPosition (position + payments.length) after ∧
+      -- The endpoint cover holds at `u` for `after`.
       EndpointCoverAll x ⟨fork, u⟩ after ∧ RetiredActivated u after.retired ∧
+      -- The payments move the ownership from `before` to `after` by the allocations.
       OwnedPayments position (payments.map Prod.snd) allocations before after ∧
+      -- A payment from an initial tag releases no baseline.
       List.Forall₂ (fun pair allocation => match pair.1.tag with
         | .initial _ => allocation.baseline = 0
         | .fresh _ => True) payments allocations ∧ u.slot = s.slot ∧
+      -- The future cover holds at `u` for `after`.
       FutureEffectiveCover x ⟨fork, u⟩ after := by
   -- The step runs one pass at the checked next epoch over the actual queue.
   --
@@ -552,60 +635,99 @@ private theorem processPendingConsolidations_reserved {x : ForkedBeaconState pre
 
 private theorem tagEvent_consolidations {fork : Fork} {s t u : BeaconState preset fork}
     {queue suffix consumed : List TaggedEntry} {payments : List (TaggedEntry × Payment preset)}
-    (electra : .pectra ≤ fork) (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
+    (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- The pending consolidations take `s` to `t`.
     (ok : processPendingConsolidations s electra = .ok t)
+    -- The tagged pass at `next` takes `s` to `u` and leaves the queue `suffix`.
     (pass : TaggedPass next s queue u suffix consumed payments)
-    (validators : t.validators = u.validators) (balances : t.balances = u.balances)
+    -- The step ends with the registry of `u`.
+    (validators : t.validators = u.validators)
+    -- The step ends with the balances of `u`.
+    (balances : t.balances = u.balances)
+    -- The tagged queue erases to the actual queue of `s`.
     (incoming : QueueErasure queue (pendingQueue ⟨fork, s⟩)) :
-    TagEvent (config := config) ⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩
+    -- The step, recorded with the limits `0` and `0`, is a tagged event with no departure call.
+    TagEvent (config := config) { source := .consolidations
+                                  before := ⟨fork, s⟩
+                                  after := ⟨fork, t⟩
+                                  creditLimit := 0
+                                  debitLimit := 0 }
       position queue suffix consumed payments [] :=
   ⟨incoming, processPendingConsolidations_erasure ok pass nextOk incoming,
     Or.inr (Or.inr ⟨fork, s, t, u, electra, next, rfl, rfl, rfl,
     nextOk, ok, pass, validators, balances, rfl⟩)⟩
 
-/-- The pending consolidations over an erased tagged queue are a reserved consolidation event.
-
-The single pass construction gives several results for the same witnesses.
-
-They are the actual tagged pass, its end state with the step's records, and the outgoing erasure.
-
-They also include the event's ownership, cuts and covers. -/
+/-- The pending consolidations over an erased tagged queue are a reserved consolidation event. -/
 private theorem reservedEvent_consolidations {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} {next : Epoch} {eventPosition position : Nat}
     {s t : BeaconState preset fork} {queue : List TaggedEntry} {before : Ownership}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
+    -- The pending consolidations take `s` to `t`.
     (ok : processPendingConsolidations s electra = .ok t)
+    -- The tagged queue erases to the actual queue of `s`.
     (incoming : QueueErasure queue (pendingQueue ⟨fork, s⟩))
+    -- The reserve cut holds at `s` for the demand epoch `next`, the queue and `before`.
     (reserve : ReserveCut x high ⟨fork, s⟩ next (queue.map (·.entry)) before)
+    -- The assignment cut holds for the tagged queue and `before`.
     (assignment : AssignmentCut rounding queue before)
+    -- Each token of `before` was issued before the event and the payment the step starts at.
     (counters : OwnershipBefore eventPosition position before)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each validator of `s` withdraws no earlier than it exits.
     (exits : ExitsOrdered s)
+    -- Each assigned exit of `s` is at least two epochs before its withdrawal.
     (delay : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch.toNat + 2 ≤ w.withdrawableEpoch.toNat)
+    -- Each effective balance of `s` is at most the validator's largest effective balance.
     (caps : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
+    -- The sources of the tagged queue are distinct.
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
+    -- Each queued source differs from its target.
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
+    -- The source of each initial tag has no original stake in `before`.
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
       before.original tag.entry.sourceIndex.toNat = 0)
+    -- The endpoint cover holds at `s` for `before`.
     (cover : EndpointCoverAll x ⟨fork, s⟩ before)
+    -- The future cover holds at `s` for `before`.
     (future : FutureEffectiveCover x ⟨fork, s⟩ before)
+    -- Each retired source of `before` has an assigned activation at `s`.
     (retired : RetiredActivated s before.retired)
+    -- Each queued source is in the registry of `s`, with an assigned activation.
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
       w.activationEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- The tagged pass at `next` takes `s` to `u` and leaves the queue `suffix`.
     ∃ u suffix consumed payments allocations after,
       TaggedPass next s queue u suffix consumed payments ∧
+      -- The step ends with the registry and the balances of `u`.
       t.validators = u.validators ∧ t.balances = u.balances ∧
+      -- The suffix erases to the actual queue of `t`.
       QueueErasure suffix (pendingQueue ⟨fork, t⟩) ∧
+      -- The step is a reserved consolidation event from `before` to `after`.
       ReservedEvent x high eventPosition position rounding
-        ⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ queue suffix payments allocations before after
+        { source := .consolidations
+          before := ⟨fork, s⟩
+          after := ⟨fork, t⟩
+          creditLimit := 0
+          debitLimit := 0 } queue suffix payments allocations before after
             ∧
+      -- Each token of `after` was issued before the event and the payment the step ends at.
       OwnershipBefore eventPosition (position + payments.length) after ∧
+      -- The reserve cut holds at `t` for `next`, the suffix and `after`.
       ReserveCut x high ⟨fork, t⟩ next (suffix.map (·.entry)) after ∧
+      -- The endpoint cover holds at `t` for `after`.
       EndpointCoverAll x ⟨fork, t⟩ after ∧ RetiredActivated t after.retired ∧
+      -- The future cover holds at `t` for `after`.
       FutureEffectiveCover x ⟨fork, t⟩ after := by
+  -- The single pass construction gives several results for the same witnesses.
   obtain ⟨u, suffix, consumed, payments, allocations, after, pass, validators, balances,
       outgoing, history, cut, assigned, counted, covered, activated, owned, baselines, slot,
       finalFuture⟩ :=
@@ -613,6 +735,7 @@ private theorem reservedEvent_consolidations {x : ForkedBeaconState preset} {hig
       assignment counters nextOk (nextEpoch_lt_farFuture twoSlots nextOk) twoSlots exits
       delay caps unique apart initialZero cover future retired sources
   have slotEq : t.slot = u.slot := (frame_processPendingConsolidations ok).slot.trans slot.symm
+  -- Each retired source of `after` has an assigned activation at `t`.
   have retiredT : RetiredActivated t after.retired := by
     simpa only [RetiredActivated, validators] using activated
   refine ⟨u, suffix, consumed, payments, allocations, after, pass, validators, balances,
@@ -633,11 +756,15 @@ private theorem reservedEvent_consolidations_payload {x : ForkedBeaconState pres
     {before after : ForkedBeaconState preset} {credit debit credit' debit' : Nat}
     {queue suffix : List TaggedEntry} {tagged : List (TaggedEntry × Payment preset)}
     {allocations : List OwnedRelease} {owned owned' : Ownership} :
+    -- Take the reserved accounting of the event with the limits `credit` and `debit`.
     ReservedEvent x high eventPosition paymentPosition rounding
-        ⟨.consolidations, before, after, credit, debit⟩ queue suffix tagged allocations
+        { source := .consolidations, before, after, creditLimit := credit, debitLimit := debit }
+            queue suffix tagged allocations
         owned owned' ↔
+      -- It holds exactly when it holds with the limits `credit'` and `debit'`.
       ReservedEvent x high eventPosition paymentPosition rounding
-        ⟨.consolidations, before, after, credit', debit'⟩ queue suffix tagged allocations
+        { source := .consolidations, before, after, creditLimit := credit', debitLimit := debit' }
+            queue suffix tagged allocations
         owned owned' := by
   -- The epoch replay records the pending consolidations.
   --
@@ -665,9 +792,13 @@ private theorem tagEvent_consolidations_payload {before after : ForkedBeaconStat
     {credit debit credit' debit' position : Nat} {queue suffix consumed : List TaggedEntry}
     {payments : List (TaggedEntry × Payment preset)}
     {calls : List (IndexedDepartureCall preset config)} :
-    TagEvent (config := config) ⟨.consolidations, before, after, credit, debit⟩
+    -- Take the tag of the event with the limits `credit` and `debit`.
+    TagEvent (config := config)
+        { source := .consolidations, before, after, creditLimit := credit, debitLimit := debit }
         position queue suffix consumed payments calls ↔
-      TagEvent (config := config) ⟨.consolidations, before, after, credit', debit'⟩
+      -- It holds exactly when it holds with the limits `credit'` and `debit'`.
+      TagEvent (config := config)
+          { source := .consolidations, before, after, creditLimit := credit', debitLimit := debit' }
         position queue suffix consumed payments calls :=
   Iff.rfl
 
@@ -675,22 +806,41 @@ private theorem tagEvent_consolidations_payload {before after : ForkedBeaconStat
 private theorem reservedReplay_consolidations_cons_payload {fork : Fork}
     {s t u : BeaconState preset fork} {queue middle consumed : List TaggedEntry}
     {tagged : List (TaggedEntry × Payment preset)} {credit debit : Nat}
-    (electra : .pectra ≤ fork) (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
+    (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- The pending consolidations take `s` to `t`.
     (ok : processPendingConsolidations s electra = .ok t)
+    -- The tagged pass at `next` takes `s` to `u` and leaves the queue `middle`.
     (pass : TaggedPass next s queue u middle consumed tagged)
-    (validators : t.validators = u.validators) (balances : t.balances = u.balances)
+    -- The step ends with the registry of `u`.
+    (validators : t.validators = u.validators)
+    -- The step ends with the balances of `u`.
+    (balances : t.balances = u.balances)
+    -- A reserved frame runs from `start` to `s`, ending with `eventOwned`.
     (frame : ReservedFrame (config := config) (checks := checks) x high rounding
       start ⟨fork, s⟩ startEpoch (getCurrentEpoch s) queue before eventOwned)
     -- The reserved event is the one the readers construct, with limits `0` and `0`.
     (event : ReservedEvent x high eventPosition paymentPosition rounding
-      ⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ queue middle tagged allocations
+      { source := .consolidations
+        before := ⟨fork, s⟩
+        after := ⟨fork, t⟩
+        creditLimit := 0
+        debitLimit := 0 } queue middle tagged allocations
       eventOwned midOwned)
+    -- The reserved replay of `events` runs from `t` at `next`, from `midOwned` to `after`.
     (rest : ReservedReplay (config := config) (checks := checks) x high rounding
       ⟨fork, t⟩ next finish finishEpoch (eventPosition + 1) (paymentPosition + tagged.length)
       callPosition events middle final payments restAllocations restCalls midOwned after) :
+    -- The replay of the step with any limits, then `events`, runs from `before` to `after`.
     ReservedReplay (config := config) (checks := checks) x high rounding
       start startEpoch finish finishEpoch eventPosition paymentPosition callPosition
-      (⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ :: events) queue final
+      ({ source := .consolidations
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit } :: events) queue final
       (tagged ++ payments) (allocations ++ restAllocations) restCalls before after := by
   -- The replay records the event with the limits the caller needs.
   --
@@ -713,12 +863,22 @@ private theorem reservedReplay_consolidations_cons_payload {fork : Fork}
   simpa only [List.length_nil, Nat.add_zero, List.nil_append] using replay
 
 private theorem nonreference_before_unset_exit {x u : ForkedBeaconState preset} {i : Nat}
-    {v : Validator} (life : RegistryLifecycle x.state u.state)
+    {v : Validator}
+    -- The registry of `u` extends that of `x`, with each assigned epoch kept.
+    (life : RegistryLifecycle x.state u.state)
+    -- Each key slashed at `x` is still slashed at `u`.
     (flags : SlashedPersistence x.state u.state)
+    -- The index `i` of `u` holds the validator `v`.
     (found : u.state.validators.data[i]? = some v)
-    (unset : v.exitEpoch = FAR_FUTURE_EPOCH) (clean : v.slashed = false)
+    -- Its exit is unset.
+    (unset : v.exitEpoch = FAR_FUTURE_EPOCH)
+    -- It is unslashed.
+    (clean : v.slashed = false)
+    -- The current epoch of `x` is before the far future.
     (finite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
+    -- At `x`, the index `i` holds no active unslashed key with an unset exit.
     (notReference : ¬ NewReference x i) :
+    -- At `x`, the index `i` holds no key active at the current or the previous epoch.
     (x.state.validators.data[i]?).all (fun initial =>
       !isActiveValidator initial (getCurrentEpoch x.state) &&
         !isActiveValidator initial (getPreviousEpoch x.state)) = true := by
@@ -757,18 +917,24 @@ theorem OwnedFrame.refl {owned : Ownership} (valid : OwnershipValid owned) :
     OwnedFrame owned owned :=
   ⟨valid, valid, rfl, fun _ => Or.inl rfl, Finset.Subset.refl _, rfl, fun _ => Nat.le_refl _⟩
 
-/-- Take a silent epoch stage that keeps the validators, the balances and the queue.
-
-It is a reserved frame. -/
+/-- A silent epoch stage that keeps the records is a reserved frame. -/
 private theorem reservedFrame_records_stage {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} {s t : BeaconState preset fork} {epoch : Epoch}
     {queue : List TaggedEntry} {owned : Ownership} {stage : EpochStage}
-    (silent : SilentStage stage) (ok : EpochStage.action config checks stage s = .ok t)
+    -- The stage is silent, so a reserved frame may take it.
+    (silent : SilentStage stage)
+    -- The stage takes `s` to `t`.
+    (ok : EpochStage.action config checks stage s = .ok t)
+    -- The stage is none of the six that change the validators, the balances or the queue.
     (other : stage ≠ .rewards ∧ stage ≠ .registry ∧ stage ≠ .slashings ∧
       stage ≠ .pendingDeposits ∧ stage ≠ .pendingConsolidations ∧ stage ≠ .effectiveBalances)
+    -- The reserve cut holds at `s` for `epoch`, the queued entries and `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch (queue.map (·.entry)) owned)
+    -- The assignment cut holds for the tagged queue and `owned`.
     (assignment : AssignmentCut rounding queue owned)
+    -- The tagged queue erases to the actual queue of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩)) :
+    -- The stage is a reserved frame at `epoch` that keeps `owned`.
     ReservedFrame (config := config) (checks := checks) x high rounding
       ⟨fork, s⟩ ⟨fork, t⟩ epoch epoch queue owned owned := by
   obtain ⟨validators, balances, sameQueue, _, _⟩ := (EpochStage.action_cases.mp ok).records other
@@ -777,23 +943,23 @@ private theorem reservedFrame_records_stage {x : ForkedBeaconState preset} {high
   exact ⟨.cons (.epoch silent ok) .nil, UInt64.le_refl _, OwnedFrame.refl reserve.1, assignment,
     assignment, erasure, queueEq ▸ erasure, reserve, reserveCut_records validators balances reserve⟩
 
-/-- Let each supported validator's capped balance be covered at the endpoint.
-
-Then the effective-balance update keeps the reserve cut. -/
+/-- Under the endpoint balance cover, the effective-balance update keeps the reserve cut. -/
 private theorem reserveCut_effective {x : ForkedBeaconState preset} {high : Nat} {fork : Fork}
     {s t : BeaconState preset fork} {epoch : Epoch} {suffix : List PendingConsolidation}
-    {owned : Ownership} (ok : processEffectiveBalanceUpdates s = .ok t)
-    -- The endpoint clause bounds only the effective balance, so this hypothesis covers a raise.
+    {owned : Ownership}
+    -- The effective-balance updates take `s` to `t`.
+    (ok : processEffectiveBalanceUpdates s = .ok t)
+    -- Take a validator of `s` supported at `epoch`, not active only at the epoch before `x`.
     (endpointBalance : ∀ i v, s.validators.data[i]? = some v → SupportedAt epoch v →
       v.pubkey ∉ previousOnly x →
+      -- Its capped balance is at most its support at `x` plus its endpoint tokens.
       min (actualBalanceAt ⟨fork, s⟩ i) (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
           (held owned i ∩ owned.endpoint).card)
+    -- The reserve cut holds at `s` for `epoch`, `suffix` and `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch suffix owned) :
+    -- The reserve cut holds at `t` for `epoch`, `suffix` and `owned`.
     ReserveCut x high ⟨fork, t⟩ epoch suffix owned := by
-  -- The update keeps each effective balance or sets it to at most the capped balance.
-  --
-  -- Every clause but the endpoint one already bounds the capped balance.
   have balancesEq := processEffectiveBalanceUpdates_balances ok
   have capS : ∀ v,
       maxEffectiveBalanceAtFork preset (⟨fork, s⟩ : ForkedBeaconState preset).fork v =
@@ -802,9 +968,7 @@ private theorem reserveCut_effective {x : ForkedBeaconState preset} {high : Nat}
       actualBalanceAt ⟨fork, s⟩ i := by
     intro i
     simp only [actualBalanceAt, balancesEq]
-  -- Each validator after the update is the one before with a new effective balance.
-  --
-  -- That balance is the old one or at most the capped balance.
+  -- The update keeps each effective balance or sets it to at most the capped balance.
   have lookup : ∀ i w, t.validators.data[i]? = some w → ∃ v e,
       s.validators.data[i]? = some v ∧ w = { v with effectiveBalance := e } ∧
       (e.toNat = v.effectiveBalance.toNat ∨
@@ -839,6 +1003,7 @@ private theorem reserveCut_effective {x : ForkedBeaconState preset} {high : Nat}
     rintro i ⟨w, found, rest⟩
     obtain ⟨v, e, foundS, rfl, _⟩ := lookup i w found
     exact ⟨v, foundS, rest⟩
+  -- Every clause but the endpoint one already bounds the capped balance.
   obtain ⟨valid, wasRetired, wasOriginal, reference, scheduled, pending, due, idle,
     activePending, endpoint⟩ := reserve
   refine ⟨valid, ?_, wasOriginal, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -887,6 +1052,7 @@ private theorem reserveCut_effective {x : ForkedBeaconState preset} {high : Nat}
   · intro i w found support notPrevious
     obtain ⟨v, e, foundS, rfl, bound⟩ := lookup i w found
     have old := endpoint i v foundS support notPrevious
+    -- The endpoint clause bounds only the effective balance, so the cover premise covers a raise.
     have raised := endpointBalance i v foundS support notPrevious
     rw [effectiveT i v e found]
     rw [effectiveS i v foundS] at old
@@ -897,12 +1063,18 @@ private theorem reserveCut_effective {x : ForkedBeaconState preset} {high : Nat}
 /-- A step that keeps the validators and the balances keeps the endpoint balance cover. -/
 private theorem endpointCover_records {x : ForkedBeaconState preset} {fork : Fork}
     {s t : BeaconState preset fork} {epoch : Epoch} {owned : Ownership}
-    (validators : t.validators = s.validators) (balances : t.balances = s.balances)
+    -- The step keeps the validators.
+    (validators : t.validators = s.validators)
+    -- It keeps the balances.
+    (balances : t.balances = s.balances)
+    -- Take a validator of `s` supported at `epoch`, not active only at the epoch before `x`.
     (cover : ∀ i v, s.validators.data[i]? = some v → SupportedAt epoch v →
       v.pubkey ∉ previousOnly x →
+      -- Its capped balance is at most its support at `x` plus its endpoint tokens.
       min (actualBalanceAt ⟨fork, s⟩ i) (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
           (held owned i ∩ owned.endpoint).card) :
+    -- The same bound holds at `t`.
     ∀ i v, t.validators.data[i]? = some v → SupportedAt epoch v →
       v.pubkey ∉ previousOnly x →
       min (actualBalanceAt ⟨fork, t⟩ i) (maxEffectiveBalanceAtFork preset fork v).toNat ≤
@@ -916,15 +1088,22 @@ private theorem endpointCover_records {x : ForkedBeaconState preset} {fork : For
 private theorem reservedFrame_effective {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} {s t : BeaconState preset fork} {epoch : Epoch}
     {queue : List TaggedEntry} {owned : Ownership}
+    -- The effective-balance stage takes `s` to `t`.
     (ok : EpochStage.action config checks .effectiveBalances s = .ok t)
+    -- Take a validator of `s` supported at `epoch`, not active only at the epoch before `x`.
     (endpointBalance : ∀ i v, s.validators.data[i]? = some v → SupportedAt epoch v →
       v.pubkey ∉ previousOnly x →
+      -- Its capped balance is at most its support at `x` plus its endpoint tokens.
       min (actualBalanceAt ⟨fork, s⟩ i) (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
           (held owned i ∩ owned.endpoint).card)
+    -- The reserve cut holds at `s` for `epoch`, the queued entries and `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch (queue.map (·.entry)) owned)
+    -- The assignment cut holds for the tagged queue and `owned`.
     (assignment : AssignmentCut rounding queue owned)
+    -- The tagged queue erases to the actual queue of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩)) :
+    -- The stage is a reserved frame at `epoch` that keeps `owned`.
     ReservedFrame (config := config) (checks := checks) x high rounding
       ⟨fork, s⟩ ⟨fork, t⟩ epoch epoch queue owned owned := by
   have edge := EpochStage.action_cases.mp ok
@@ -951,40 +1130,42 @@ private theorem covers_records_stage {x : ForkedBeaconState preset} {fork : Fork
   exact ⟨endpointCoverAll_records validators balances slot,
     futureCover_records validators (by simp only [getCurrentEpoch, slot]; exact UInt64.le_refl _)⟩
 
-/-- The silent suffix of an epoch after the pending consolidations is a reserved frame.
-
-It keeps the endpoint cover and the future cover at the same ownership. -/
+/-- The silent suffix of an epoch after the pending consolidations is a reserved frame. -/
 private theorem reservedFrame_epochSuffix_lifecycle {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} {s t : BeaconState preset fork} {epoch : Epoch}
     {queue : List TaggedEntry} {owned : Ownership}
+    -- The stages after the pending consolidations take `s` to `t`.
     (trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.middleStages ++ EpochStage.tailStages) s t)
-    -- That update needs the endpoint balance cover at the start, which the payments stage keeps.
+    -- Take a validator of `s` supported at `epoch`, not active only at the epoch before `x`.
     (endpointBalance : ∀ i v, s.validators.data[i]? = some v → SupportedAt epoch v →
       v.pubkey ∉ previousOnly x →
+      -- Its capped balance is at most its support at `x` plus its endpoint tokens.
       min (actualBalanceAt ⟨fork, s⟩ i) (maxEffectiveBalanceAtFork preset fork v).toNat ≤
         Models.supported (unslashedKeys x.state) (effectiveWeight x.state) v.pubkey +
           (held owned i ∩ owned.endpoint).card)
+    -- The reserve cut holds at `s` for `epoch`, the queued entries and `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ epoch (queue.map (·.entry)) owned)
+    -- The assignment cut holds for the tagged queue and `owned`.
     (assignment : AssignmentCut rounding queue owned)
+    -- The tagged queue erases to the actual queue of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩)) :
+    -- The stages are a reserved frame at `epoch` that keeps `owned`.
     ReservedFrame (config := config) (checks := checks) x high rounding
         ⟨fork, s⟩ ⟨fork, t⟩ epoch epoch queue owned owned ∧
+      -- With matching balances at `s`, the endpoint cover carries from `s` to `t`.
       (BalancesMatch s → EndpointCoverAll x ⟨fork, s⟩ owned → EndpointCoverAll x ⟨fork, t⟩ owned) ∧
+      -- With matching balances at `s`, the future cover carries from `s` to `t` too.
       (BalancesMatch s → EndpointCoverAll x ⟨fork, s⟩ owned →
+        -- Then the endpoint cover and the future cover at `s` give the future cover at `t`.
         FutureEffectiveCover x ⟨fork, s⟩ owned → FutureEffectiveCover x ⟨fork, t⟩ owned) ∧
+      -- The registry of `t` extends that of `s`, with each assigned epoch kept.
       RegistryLifecycle s t := by
-  -- Its stages keep the validators, the balances, the queue and the slot.
+  -- The stages keep the validators, balances, queue and slot; the update moves effective balances.
   --
-  -- The exception is the effective-balance update, which moves effective balances only.
+  -- The future cover through that update also needs matching balances.
   --
-  -- The future cover through that update also needs two facts.
-  --
-  -- The first is matching balances.
-  --
-  -- The second is the endpoint cover at the input of that update.
-  --
-  -- The payments stage keeps that endpoint cover from the start.
+  -- It also needs the endpoint cover at the input of that update, which the payments stage keeps.
   change EpochTrace _ (EpochStage.stagesAfter .pendingConsolidations) _ _ at trace
   -- The payments come right after the consolidations, and the update right after the payments.
   obtain ⟨_, _, empty, paid, trace⟩ := trace.cut_after (last := .payments) (by decide)
@@ -998,6 +1179,7 @@ private theorem reservedFrame_epochSuffix_lifecycle {x : ForkedBeaconState prese
   -- The payments stage keeps the validators and the balances, so the cover still holds.
   obtain ⟨validators, balances, _, _, _⟩ :=
     (EpochStage.action_cases.mp paid).records ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
+  -- The effective-balance update needs the endpoint balance cover, which the payments stage keeps.
   have two := reservedFrame_effective (config := config) (checks := checks) updated
     (endpointCover_records validators balances endpointBalance)
     one.2.2.2.2.2.2.2.2 one.2.2.2.2.1 one.2.2.2.2.2.2.1
@@ -1023,7 +1205,6 @@ private theorem reservedFrame_epochSuffix_lifecycle {x : ForkedBeaconState prese
           frame.2.2.2.2.2.2.1),
         covers.1, covers.2, (EpochStage.action_cases.mp step).registryLifecycle⟩
   -- The payments stage keeps the records.
-  --
   -- The update keeps both covers from the endpoint cover at its input.
   have c0 := covers_records_stage (x := x) (owned := owned) paid
     ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩
@@ -1040,7 +1221,9 @@ private theorem reservedFrame_epochSuffix_lifecycle {x : ForkedBeaconState prese
       (EpochStage.action_cases.mp updated).registryLifecycle).trans later.2.2.2
   refine ⟨later.1 (one.trans two), fun matched endpoint => ?_,
     fun matched endpoint future => ?_, life⟩
+  -- The payments stage keeps the endpoint cover from the start.
   · exact later.2.1 (endpointCover_effective updatedOk (matchedPaid matched) (c0.1 endpoint))
+  -- The future cover through the update needs matching balances and activation no later than exit.
   · exact later.2.2.1 (futureCover_effective updatedOk (matchedPaid matched) (c0.1 endpoint)
       (c0.2 future))
 
@@ -1066,43 +1249,76 @@ private theorem reservedEvent_consolidations_suffix_retired {x : ForkedBeaconSta
     {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} {next : Epoch} {eventPosition position : Nat}
     {s t z : BeaconState preset fork} {queue : List TaggedEntry} {before : Ownership}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
+    -- The pending consolidations take `s` to `t`.
     (ok : processPendingConsolidations s electra = .ok t)
+    -- The reserve cut holds at `s` for the demand epoch `next`, the queue and `before`.
     (reserve : ReserveCut x high ⟨fork, s⟩ next (queue.map (·.entry)) before)
+    -- The assignment cut holds for the tagged queue and `before`.
     (assignment : AssignmentCut rounding queue before)
+    -- Each token of `before` was issued before the event and the payment the step starts at.
     (counters : OwnershipBefore eventPosition position before)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each validator of `s` withdraws no earlier than it exits.
     (exits : ExitsOrdered s)
+    -- Each assigned exit of `s` is at least two epochs before its withdrawal.
     (delay : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch.toNat + 2 ≤ w.withdrawableEpoch.toNat)
+    -- Each effective balance of `s` is at most the validator's largest effective balance.
     (caps : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
+    -- The sources of the tagged queue are distinct.
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
+    -- Each queued source differs from its target.
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
+    -- The source of each initial tag has no original stake in `before`.
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
       before.original tag.entry.sourceIndex.toNat = 0)
+    -- The endpoint cover holds at `s` for `before`.
     (cover : EndpointCoverAll x ⟨fork, s⟩ before)
+    -- The future cover holds at `s` for `before`.
     (future : FutureEffectiveCover x ⟨fork, s⟩ before)
+    -- Each retired source of `before` has an assigned activation at `s`.
     (retired : RetiredActivated s before.retired)
+    -- Each queued source is in the registry of `s`, with an assigned activation.
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
       w.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The registry and the balances of `s` have one entry for each validator.
     (matched : BalancesMatch s)
+    -- The current epoch of `x` is at most that of `s`.
     (start : getCurrentEpoch x.state ≤ getCurrentEpoch s)
+    -- The tagged queue erases to the actual queue of `s`.
     (incoming : QueueErasure queue (pendingQueue ⟨fork, s⟩))
+    -- The stages after the pending consolidations take `t` to `z`.
     (trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.middleStages ++ EpochStage.tailStages) t z) :
+    -- The tagged pass at `next` takes `s` to `u` and leaves the queue `suffix`.
     ∃ u suffix consumed payments allocations after,
       TaggedPass next s queue u suffix consumed payments ∧
+      -- The step ends with the registry and the balances of `u`.
       t.validators = u.validators ∧ t.balances = u.balances ∧
+      -- The step is a reserved consolidation event from `before` to `after`.
       ReservedEvent x high eventPosition position rounding
-        ⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, 0, 0⟩ queue suffix payments allocations before after
+        { source := .consolidations
+          before := ⟨fork, s⟩
+          after := ⟨fork, t⟩
+          creditLimit := 0
+          debitLimit := 0 } queue suffix payments allocations before after
             ∧
+      -- Each token of `after` was issued before the event and the payment the step ends at.
       OwnershipBefore eventPosition (position + payments.length) after ∧
+      -- Each retired source of `after` has an assigned activation at `t`.
       RetiredActivated t after.retired ∧
+      -- The rest of the epoch is a reserved frame at `next` for the suffix and `after`.
       ReservedFrame (config := config) (checks := checks) x high rounding
         ⟨fork, t⟩ ⟨fork, z⟩ next next suffix after after ∧
+      -- The endpoint cover holds at `z` for `after`.
       EndpointCoverAll x ⟨fork, z⟩ after ∧ FutureEffectiveCover x ⟨fork, z⟩ after ∧
+      -- Each retired source of `after` has an assigned activation at `z`.
       RetiredActivated z after.retired := by
   -- The consolidation event gives its ownership `after` and the reserve cut at `next`.
   --
@@ -1153,54 +1369,84 @@ private theorem reservedEvent_consolidations_suffix_retired {x : ForkedBeaconSta
     counted, retiredT, frame, endpointT matchedT covered,
     futureW matchedT covered futureT, retiredT.lifecycle life⟩
 
-/-- The epoch prefix up to the pending consolidations, as one reserved replay.
-
-```text
-    s --justification, inactivity--> scored --rewards--> rewarded
-      -- registry--> registered --slashings--> slashed --eth1 reset--> reset pending deposits--> t
-```
-
-These are the stages before the payments, in the order of the epoch schedule. -/
+/-- The epoch prefix up to the pending consolidations, as one reserved replay. -/
 private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
     {s reset t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The registry of `s` has at most 2 ^ 64 entries.
+    (indexable : s.RegistryIndexable)
     (positive : config.WithdrawalDelayPositive)
+    -- The registry and the balances of `s` have one entry for each validator.
     (matched : BalancesMatch s)
+    -- The six stages from justification to the eth1 reset take `s` to `reset`, rewards replayed.
     (epoch : ReplayedPrefix config checks s reset)
+    -- The pending deposits then take `reset` to `t`.
     (deposits : processPendingDeposits config checks reset electra = .ok t)
+    -- The reserve cut holds at `s` for its current epoch, the queued entries and `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) (queue.map (·.entry)) owned)
+    -- The assignment cut holds for the tagged queue and `owned`.
     (assignment : AssignmentCut rounding queue owned)
+    -- The tagged queue erases to the actual queue of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩))
+    -- Each token of `owned` was issued before the event and the payment the replay starts at.
     (prior : OwnershipBefore eventPosition paymentPosition owned)
+    -- Each retired source of `owned` has an assigned activation at `s`.
     (retired : RetiredActivated s owned.retired)
+    -- The registry of `s` extends that of `x`, with each assigned epoch kept.
     (startLife : RegistryLifecycle x.state s)
+    -- The current epoch of `x` is before the far future.
     (startFinite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
+    -- The queue of `s` is well formed and ordered, and no source can withdraw by its epoch.
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
-    (exits : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each validator of `s` withdraws no earlier than it exits.
+    (exits : ExitsOrdered s)
+    -- The current epoch of `s` is before the far future.
+    (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each assigned exit of `s` is at least the withdrawal delay before its withdrawal.
     (delayed : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
         v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
           v.withdrawableEpoch.toNat)
+    -- The withdrawal delay is at least two epochs.
     (delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- The stages through the pending deposits are a reserved replay from `owned` to `after`.
     ∃ after, ReservedReplay (config := config) (checks := checks) x high rounding
       ⟨fork, s⟩ (getCurrentEpoch s) ⟨fork, t⟩ (getCurrentEpoch t)
       eventPosition paymentPosition callPosition
+      -- Its events are the rewards, the slashings and the deposits, in the order of the stages.
       (epoch.recorded ++
-        [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩,
-        ⟨.deposits, ⟨fork, reset⟩, ⟨fork, t⟩, consumedDeposits reset t electra, 0⟩])
+        [{ source := .slashings
+           before := ⟨fork, epoch.registered⟩
+           after := ⟨fork, epoch.slashed⟩
+           creditLimit := 0
+           debitLimit := epoch.limit },
+        { source := .deposits
+          before := ⟨fork, reset⟩
+          after := ⟨fork, t⟩
+          creditLimit := consumedDeposits reset t electra
+          debitLimit := 0 }])
       queue queue [] [] [] owned after ∧
+      -- At `t`, the empty frame holds the cuts and the queue erasure for `after`.
       ReservedFrame (config := config) (checks := checks) x high rounding
         ⟨fork, t⟩ ⟨fork, t⟩ (getCurrentEpoch t) (getCurrentEpoch t) queue after after ∧
+      -- The tagged queue erases to the actual queue of `t`.
       QueueErasure queue (pendingQueue ⟨fork, t⟩) ∧
+      -- Each token of `after` was issued before the event and the payment the prefix ends at.
       OwnershipBefore (eventPosition + (epoch.recorded.length + 2)) paymentPosition after ∧
+      -- Each retired source of `after` has an assigned activation at `t`.
       BalancesMatch t ∧ RetiredActivated t after.retired ∧
+      -- The endpoint cover moves from `s` and `owned` to `t` and `after`.
       (EndpointCoverAll x ⟨fork, s⟩ owned → EndpointCoverAll x ⟨fork, t⟩ after) ∧
+      -- The future cover moves from `s` and `owned` to `t` and `after`.
       (FutureEffectiveCover x ⟨fork, s⟩ owned → FutureEffectiveCover x ⟨fork, t⟩ after) ∧
       t.slot = s.slot ∧ RegistryLifecycle s t ∧ ExitsOrdered t ∧
+      -- Each assigned exit of `t` is at least the withdrawal delay before its withdrawal.
       (∀ (i : Nat) (v : Validator), t.validators.data[i]? = some v →
         v.exitEpoch ≠ FAR_FUTURE_EPOCH →
           v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
             v.withdrawableEpoch.toNat) ∧
+      -- The original stakes stay.
       after.original = owned.original := by
   -- Each step hands its own output frame to the next.
   --
@@ -1273,6 +1519,7 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
       (by simp) slashedFrame.2.2.2.2.2.2.2.2 slashedFrame.2.2.2.2.1 slashedFrame.2.2.2.2.2.2.1
   have resetMatched : BalancesMatch reset :=
     epoch.resetOk.balancesMatch_of_not_justification (by simp) slashedMatched
+  -- The registry of `t` extends that of `s`, with each assigned epoch kept.
   have resetLife : RegistryLifecycle s reset :=
     ((rewardedLife.trans (registryLifecycle_processRegistryUpdates epoch.registeredOk)).trans
       slashingsEdge.registryLifecycle).trans epoch.resetOk.registryLifecycle
@@ -1319,40 +1566,76 @@ private theorem reservedReplay_epochPrefixDeposits_owned {fork : Fork}
 
 theorem reservedReplay_epochPrefixDeposits_facts {fork : Fork}
     {s reset t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The registry of `s` has at most 2 ^ 64 entries.
+    (indexable : s.RegistryIndexable)
     (positive : config.WithdrawalDelayPositive)
+    -- The registry and the balances of `s` have one entry for each validator.
     (matched : BalancesMatch s)
+    -- The six stages from justification to the eth1 reset take `s` to `reset`, rewards replayed.
     (epoch : ReplayedPrefix config checks s reset)
+    -- The pending deposits then take `reset` to `t`.
     (deposits : processPendingDeposits config checks reset electra = .ok t)
+    -- The reserve cut holds at `s` for its current epoch, the queued entries and `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) (queue.map (·.entry)) owned)
+    -- The assignment cut holds for the tagged queue and `owned`.
     (assignment : AssignmentCut rounding queue owned)
+    -- The tagged queue erases to the actual queue of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩))
+    -- Each token of `owned` was issued before the event and the payment the replay starts at.
     (prior : OwnershipBefore eventPosition paymentPosition owned)
+    -- Each retired source of `owned` has an assigned activation at `s`.
     (retired : RetiredActivated s owned.retired)
+    -- The registry of `s` extends that of `x`, with each assigned epoch kept.
     (startLife : RegistryLifecycle x.state s)
+    -- The current epoch of `x` is before the far future.
     (startFinite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
+    -- The queue of `s` is well formed and ordered, and no source can withdraw by its epoch.
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
-    (exits : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each validator of `s` withdraws no earlier than it exits.
+    (exits : ExitsOrdered s)
+    -- The current epoch of `s` is before the far future.
+    (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each assigned exit of `s` is at least the withdrawal delay before its withdrawal.
     (delayed : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
         v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
           v.withdrawableEpoch.toNat)
+    -- The withdrawal delay is at least two epochs.
     (delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- The stages through the pending deposits are a reserved replay from `owned` to `after`.
     ∃ after, ReservedReplay (config := config) (checks := checks) x high rounding
       ⟨fork, s⟩ (getCurrentEpoch s) ⟨fork, t⟩ (getCurrentEpoch t)
       eventPosition paymentPosition callPosition
+      -- Its events are the rewards, the slashings and the deposits, in the order of the stages.
       (epoch.recorded ++
-        [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩,
-        ⟨.deposits, ⟨fork, reset⟩, ⟨fork, t⟩, consumedDeposits reset t electra, 0⟩])
+        [{ source := .slashings
+           before := ⟨fork, epoch.registered⟩
+           after := ⟨fork, epoch.slashed⟩
+           creditLimit := 0
+           debitLimit := epoch.limit },
+        { source := .deposits
+          before := ⟨fork, reset⟩
+          after := ⟨fork, t⟩
+          creditLimit := consumedDeposits reset t electra
+          debitLimit := 0 }])
       queue queue [] [] [] owned after ∧
+      -- At `t`, the empty frame holds the cuts and the queue erasure for `after`.
       ReservedFrame (config := config) (checks := checks) x high rounding
         ⟨fork, t⟩ ⟨fork, t⟩ (getCurrentEpoch t) (getCurrentEpoch t) queue after after ∧
+      -- The tagged queue erases to the actual queue of `t`.
       QueueErasure queue (pendingQueue ⟨fork, t⟩) ∧
+      -- Each token of `after` was issued before the event and the payment the prefix ends at.
       OwnershipBefore (eventPosition + (epoch.recorded.length + 2)) paymentPosition after ∧
+      -- Each retired source of `after` has an assigned activation at `t`.
       BalancesMatch t ∧ RetiredActivated t after.retired ∧
+      -- The endpoint cover moves from `s` and `owned` to `t` and `after`.
       (EndpointCoverAll x ⟨fork, s⟩ owned → EndpointCoverAll x ⟨fork, t⟩ after) ∧
+      -- The future cover moves from `s` and `owned` to `t` and `after`.
       (FutureEffectiveCover x ⟨fork, s⟩ owned → FutureEffectiveCover x ⟨fork, t⟩ after) ∧
       t.slot = s.slot ∧ RegistryLifecycle s t ∧ ExitsOrdered t ∧
+      -- Each assigned exit of `t` is at least the withdrawal delay before its withdrawal.
       (∀ (i : Nat) (v : Validator), t.validators.data[i]? = some v →
         v.exitEpoch ≠ FAR_FUTURE_EPOCH →
           v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
@@ -1365,74 +1648,90 @@ theorem reservedReplay_epochPrefixDeposits_facts {fork : Fork}
   exact ⟨after, history, frame, erasureT, counters, matchedT, retiredT, cover, future, slotT, lifeT,
     exitsT, delayT⟩
 
-/-- The pending consolidations and the silent suffix of the epoch, as one reserved replay.
-
-```text
-    start ==frame==> s --pending consolidations--> t ==silent suffix==> z
-``` -/
+/-- The pending consolidations and the silent suffix of the epoch, as one reserved replay. -/
 private theorem reservedReplay_consolidations_suffix {x : ForkedBeaconState preset} {high : Nat}
     {rounding : Nat → Nat} {fork : Fork} {next : Epoch}
     {eventPosition position callPosition : Nat} {credit debit : Nat}
     {start : ForkedBeaconState preset} {startEpoch : Epoch}
     {s t z : BeaconState preset fork} {queue : List TaggedEntry} {owned before : Ownership}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
+    -- The pending consolidations take `s` to `t`.
     (ok : processPendingConsolidations s electra = .ok t)
-    -- The frame into `s` supplies the incoming queue erasure and the assignment cut.
-    --
-    -- So the event reads no separate erasure hypothesis.
+    -- A reserved frame runs from `start` to `s`, from `owned` to `before`.
     (frame : ReservedFrame (config := config) (checks := checks) x high rounding
       start ⟨fork, s⟩ startEpoch (getCurrentEpoch s) queue owned before)
+    -- The reserve cut holds at `s` for the demand epoch `next`, the queue and `before`.
     (reserve : ReserveCut x high ⟨fork, s⟩ next (queue.map (·.entry)) before)
+    -- Each token of `owned` was issued before the event and the payment the replay starts at.
     (counters : OwnershipBefore eventPosition position owned)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each validator of `s` withdraws no earlier than it exits.
     (exits : ExitsOrdered s)
+    -- Each assigned exit of `s` is at least two epochs before its withdrawal.
     (delay : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.exitEpoch ≠ FAR_FUTURE_EPOCH → w.exitEpoch.toNat + 2 ≤ w.withdrawableEpoch.toNat)
+    -- Each effective balance of `s` is at most the validator's largest effective balance.
     (caps : ∀ (i : Nat) (w : Validator), s.validators.data[i]? = some w →
       w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
+    -- The sources of the tagged queue are distinct.
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
+    -- Each queued source differs from its target.
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
+    -- The source of each initial tag has no original stake in `before`.
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
       before.original tag.entry.sourceIndex.toNat = 0)
+    -- The endpoint cover holds at `s` for `before`.
     (cover : EndpointCoverAll x ⟨fork, s⟩ before)
+    -- The future cover holds at `s` for `before`.
     (future : FutureEffectiveCover x ⟨fork, s⟩ before)
+    -- Each retired source of `before` has an assigned activation at `s`.
     (retired : RetiredActivated s before.retired)
+    -- Each queued source is in the registry of `s`, with an assigned activation.
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
       w.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The registry and the balances of `s` have one entry for each validator.
     (matched : BalancesMatch s)
+    -- The current epoch of `x` is at most that of `s`.
     (startCurrent : getCurrentEpoch x.state ≤ getCurrentEpoch s)
+    -- The stages after the pending consolidations take `t` to `z`.
     (trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.middleStages ++ EpochStage.tailStages) t z) :
+    -- The tagged pass at `next` takes `s` to `u` and leaves the queue `suffix`.
     ∃ u suffix consumed payments allocations after,
       TaggedPass next s queue u suffix consumed payments ∧
+      -- The step ends with the registry and the balances of `u`.
       t.validators = u.validators ∧ t.balances = u.balances ∧
+      -- The replay of the step with any limits runs from `start` to `z`, from `owned` to `after`.
       ReservedReplay (config := config) (checks := checks) x high rounding
         start startEpoch ⟨fork, z⟩ next eventPosition position callPosition
-        [⟨.consolidations, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] queue suffix payments
+        [{ source := .consolidations
+           before := ⟨fork, s⟩
+           after := ⟨fork, t⟩
+           creditLimit := credit
+           debitLimit := debit }] queue suffix payments
         allocations [] owned after ∧
+      -- A reserved frame at `next` runs from `t` to `z` for the suffix and keeps `after`.
       ReservedFrame (config := config) (checks := checks) x high rounding
         ⟨fork, t⟩ ⟨fork, z⟩ next next suffix after after ∧
+      -- Each token of `after` was issued before the next event and the payment the pass ends at.
       OwnershipBefore (eventPosition + 1) (position + payments.length) after ∧
+      -- Each retired source of `after` has an assigned activation at `z`.
       RetiredActivated z after.retired ∧
+      -- The endpoint cover holds at `z` for `after`.
       EndpointCoverAll x ⟨fork, z⟩ after ∧ FutureEffectiveCover x ⟨fork, z⟩ after := by
   -- The event is the one pass construction of the pending consolidations with the silent suffix.
-  --
-  -- The replay records it with the limits the caller needs.
-  --
-  -- An example is the consumed balance that the epoch replay records.
-  --
   -- It ends in the suffix frame at the event's ownership `after`.
-  --
-  -- The retired sources stay activated at `z`.
-  --
-  -- That holds since every suffix stage keeps the registry lifecycle.
-  --
   -- The reserve cut at `next` stays a premise.
   obtain ⟨u, suffix, consumed, payments, allocations, after, pass, validators, balances, event,
       counted, _, suffixFrame, endpointZ, futureZ, retiredZ⟩ :=
     reservedEvent_consolidations_suffix_retired electra ok reserve frame.2.2.2.2.1
+      -- The frame into `s` gives the queue erasure and assignment cut: no separate erasure premise.
       (counters.frame frame.2.2.1)
+      -- The retired sources stay activated at `z`, since each suffix stage keeps the lifecycle.
       nextOk twoSlots exits delay caps unique apart initialZero cover future
       retired sources matched startCurrent frame.2.2.2.2.2.2.1 trace
   -- The event's own suffix frame closes the replay.
@@ -1440,6 +1739,7 @@ private theorem reservedReplay_consolidations_suffix {x : ForkedBeaconState pres
     (credit := credit) (debit := debit) (events := []) electra nextOk ok pass validators balances
     frame event (.nil suffixFrame)
   have countedZ := replay.counters counters
+  -- The replay records the event with the limits the caller needs, such as the consumed balance.
   refine ⟨u, suffix, consumed, payments, allocations, after, pass, validators, balances,
     by simpa only [List.append_nil] using replay, suffixFrame, ?_, retiredZ, endpointZ, futureZ⟩
   simpa only [List.length_singleton, List.length_append, List.length_nil, Nat.add_zero]
@@ -1449,79 +1749,143 @@ private theorem reservedReplay_consolidations_suffix {x : ForkedBeaconState pres
 private theorem reservedReplay_epoch_facts {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The registry of `s` has at most 2 ^ 64 entries.
+    (indexable : s.RegistryIndexable)
     (positive : config.WithdrawalDelayPositive)
+    -- The registry and the balances of `s` have one entry for each validator.
     (matched : BalancesMatch s)
+    -- The stages before the pending deposits take `s` to `reset`, with the rewards replayed.
     (epoch : ReplayedPrefix config checks s reset)
+    -- The pending deposits take `reset` to `deposited`.
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
+    -- The pending consolidations take `deposited` to `consolidated`.
     (consolidationsOk : EpochStage.Edge config checks .pendingConsolidations deposited consolidated)
+    -- The stages after the pending consolidations take `consolidated` to `z`.
     (trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.middleStages ++ EpochStage.tailStages) consolidated z)
+    -- The reserve cut holds at `s` for its current epoch, the queued entries and `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) (queue.map (·.entry)) owned)
+    -- The assignment cut holds for the tagged queue and `owned`.
     (assignment : AssignmentCut rounding queue owned)
+    -- The tagged queue erases to the actual queue of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩))
+    -- Each token of `owned` was issued before the event and the payment the replay starts at.
     (prior : OwnershipBefore eventPosition paymentPosition owned)
+    -- Each retired source of `owned` has an assigned activation at `s`.
     (retired : RetiredActivated s owned.retired)
+    -- The endpoint cover holds at `s` for `owned`.
     (startCover : EndpointCoverAll x ⟨fork, s⟩ owned)
+    -- The future cover holds at `s` for `owned`.
     (startFuture : FutureEffectiveCover x ⟨fork, s⟩ owned)
+    -- The registry of `s` extends that of `x`, with each assigned epoch kept.
     (startLife : RegistryLifecycle x.state s)
+    -- The current epoch of `x` is before the far future.
     (startFinite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
+    -- The current epoch of `x` is at most that of `s`.
     (startCurrent : getCurrentEpoch x.state ≤ getCurrentEpoch s)
+    -- The queue of `s` is well formed and ordered, and no source can withdraw by its epoch.
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
-    (exits : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each validator of `s` withdraws no earlier than it exits.
+    (exits : ExitsOrdered s)
+    -- The current epoch of `s` is before the far future.
+    (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each assigned exit of `s` is at least the withdrawal delay before its withdrawal.
     (delayed : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
         v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
           v.withdrawableEpoch.toNat)
+    -- The withdrawal delay is at least two epochs.
     (delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each effective balance of `deposited` is at most the validator's largest effective balance.
     (caps : ∀ (i : Nat) (w : Validator), deposited.validators.data[i]? = some w →
       w.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork w)
+    -- The sources of the tagged queue are distinct.
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
+    -- Each queued source differs from its target.
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
+    -- Each queued source is in the registry of `s`, with an assigned activation.
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
       w.activationEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- The stages through the pending deposits are a reserved replay from `owned` to `after`.
     ∃ after, ReservedReplay (config := config) (checks := checks) x high rounding
       ⟨fork, s⟩ (getCurrentEpoch s) ⟨fork, deposited⟩ (getCurrentEpoch deposited)
       eventPosition paymentPosition callPosition
+      -- Its events are the rewards, the slashings, the deposits and the consolidations.
       (epoch.recorded ++
-        [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩,
-        ⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩, consumedDeposits reset deposited electra, 0⟩])
+        [{ source := .slashings
+           before := ⟨fork, epoch.registered⟩
+           after := ⟨fork, epoch.slashed⟩
+           creditLimit := 0
+           debitLimit := epoch.limit },
+        { source := .deposits
+          before := ⟨fork, reset⟩
+          after := ⟨fork, deposited⟩
+          creditLimit := consumedDeposits reset deposited electra
+          debitLimit := 0 }])
       queue queue [] [] [] owned after ∧
+      -- Each token of `after` was issued before the event and the payment the prefix ends at.
       OwnershipBefore (eventPosition + (epoch.recorded.length + 2)) paymentPosition after ∧
+      -- The original stakes stay.
       after.original = owned.original ∧
+      -- The reserve cut holds at `deposited` for its current epoch and `after`.
       ReserveCut x high ⟨fork, deposited⟩ (getCurrentEpoch deposited) (queue.map (·.entry)) after ∧
+      -- The future cover holds at `deposited` for `after`.
       FutureEffectiveCover x ⟨fork, deposited⟩ after ∧ ExitsOrdered deposited ∧
+      -- The slot stays.
       deposited.slot = s.slot ∧ RegistryLifecycle s deposited ∧
+      -- Each assigned exit of `deposited` is at least the delay before its withdrawal.
       (∀ (i : Nat) (w : Validator), deposited.validators.data[i]? = some w →
         w.exitEpoch ≠ FAR_FUTURE_EPOCH →
           w.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
             w.withdrawableEpoch.toNat) ∧
+      -- Take the reserve cut at `deposited` for the next epoch and `after`.
       (ReserveCut x high ⟨fork, deposited⟩ next (queue.map (·.entry)) after →
+        -- Take also that the source of each initial tag has no original stake in `after`.
         (∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
           after.original tag.entry.sourceIndex.toNat = 0) →
+        -- The tagged pass at `next` takes `deposited` to `u` and leaves the queue `suffix`.
         ∃ u suffix consumed payments allocations final,
           TaggedPass next deposited queue u suffix consumed payments ∧
+          -- The pending consolidations leave the registry and the balances of `u`.
           consolidated.validators = u.validators ∧ consolidated.balances = u.balances ∧
+          -- The reserved replay runs from `s` to `z`, from `owned` to `final`.
           ReservedReplay (config := config) (checks := checks) x high rounding
             ⟨fork, s⟩ (getCurrentEpoch s) ⟨fork, z⟩ next eventPosition paymentPosition
             callPosition
             (epoch.recorded ++
-              [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩] ++
+              [{ source := .slashings
+                 before := ⟨fork, epoch.registered⟩
+                 after := ⟨fork, epoch.slashed⟩
+                 creditLimit := 0
+                 debitLimit := epoch.limit }] ++
               if electra : .pectra ≤ fork then
-                [⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩,
-                  consumedDeposits reset deposited electra, 0⟩,
-                ⟨.consolidations, ⟨fork, deposited⟩, ⟨fork, consolidated⟩,
-                  consumedConsolidations deposited consolidated electra,
-                  consumedConsolidations deposited consolidated electra⟩]
+                [{ source := .deposits
+                   before := ⟨fork, reset⟩
+                   after := ⟨fork, deposited⟩
+                   creditLimit := consumedDeposits reset deposited electra
+                   debitLimit := 0 },
+                { source := .consolidations
+                  before := ⟨fork, deposited⟩
+                  after := ⟨fork, consolidated⟩
+                  creditLimit := consumedConsolidations deposited consolidated electra
+                  debitLimit := consumedConsolidations deposited consolidated electra }]
               else [])
             queue suffix payments allocations [] owned final ∧
+          -- The rest of the epoch is a reserved frame at `next` for the suffix and `final`.
           ReservedFrame (config := config) (checks := checks) x high rounding
             ⟨fork, consolidated⟩ ⟨fork, z⟩ next next suffix final final ∧
+          -- Each token of `final` was issued before the event and the payment the replay ends at.
           OwnershipBefore (eventPosition + (epoch.recorded.length + 3))
             (paymentPosition + payments.length) final ∧
+          -- Each retired source of `final` has an assigned activation at `z`.
           RetiredActivated z final.retired ∧
+          -- The endpoint cover holds at `z` for `final`.
           EndpointCoverAll x ⟨fork, z⟩ final ∧ FutureEffectiveCover x ⟨fork, z⟩ final) := by
   have deposits : processPendingDeposits config checks reset electra = .ok deposited := by
     simpa only [EpochStage.Edge, electra, ↓reduceDIte] using depositsOk
@@ -1581,108 +1945,166 @@ private theorem reservedReplay_epoch_facts {fork : Fork}
 private theorem reservedReplay_epochReserved {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The registry of `s` has at most 2 ^ 64 entries.
+    (indexable : s.RegistryIndexable)
     (positive : config.WithdrawalDelayPositive)
+    -- The registry and the balances of `s` have one entry for each validator.
     (matched : BalancesMatch s)
+    -- The six stages from justification to the eth1 reset take `s` to `reset`, rewards replayed.
     (epoch : ReplayedPrefix config checks s reset)
+    -- The pending deposits take `reset` to `deposited`.
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
+    -- The pending consolidations take `deposited` to `consolidated`.
     (consolidationsOk : EpochStage.Edge config checks .pendingConsolidations deposited consolidated)
+    -- The stages after the pending consolidations take `consolidated` to `z`.
     (trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.middleStages ++ EpochStage.tailStages) consolidated z)
+    -- The reserve cut holds at `s` for its current epoch, the queued entries and `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) (queue.map (·.entry)) owned)
+    -- The assignment cut holds for the tagged queue and `owned`.
     (assignment : AssignmentCut rounding queue owned)
+    -- The tagged queue erases to the actual queue of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩))
+    -- Each token of `owned` was issued before the event and the payment the replay starts at.
     (prior : OwnershipBefore eventPosition paymentPosition owned)
+    -- Each retired source of `owned` has an assigned activation at `s`.
     (retired : RetiredActivated s owned.retired)
+    -- The endpoint cover holds at `s` for `owned`.
     (startCover : EndpointCoverAll x ⟨fork, s⟩ owned)
+    -- The future cover holds at `s` for `owned`.
     (startFuture : FutureEffectiveCover x ⟨fork, s⟩ owned)
+    -- The registry of `s` extends that of `x`, with each assigned epoch kept.
     (startLife : RegistryLifecycle x.state s)
+    -- The current epoch of `x` is before the far future.
     (startFinite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
+    -- The current epoch of `x` is at most that of `s`.
     (startCurrent : getCurrentEpoch x.state ≤ getCurrentEpoch s)
+    -- The queue of `s` is well formed and ordered, and no source can withdraw by its epoch.
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
-    (exits : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each validator of `s` withdraws no earlier than it exits.
+    (exits : ExitsOrdered s)
+    -- The current epoch of `s` is before the far future.
+    (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each assigned exit of `s` is at least the withdrawal delay before its withdrawal.
     (delayed : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
         v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
           v.withdrawableEpoch.toNat)
+    -- The withdrawal delay is at least two epochs.
     (delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each effective balance of `s` is at most the validator's largest effective balance.
     (caps : ∀ v ∈ s.validators.data,
       v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v)
+    -- The sources of the tagged queue are distinct.
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
+    -- Each queued source differs from its target.
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
+    -- Each queued source is in the registry of `s`, with an assigned activation.
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
       w.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The source of each initial tag has no original stake in `owned`.
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
       owned.original tag.entry.sourceIndex.toNat = 0)
-    -- The slashed sources' withdrawability from `x` to the consolidation input is a premise.
-    --
-    -- It is returned unchanged for the reserve.
+    -- Take a key slashed at `x` with an assigned exit, and its entry `w` at `deposited`.
     (slashedSpan : ∀ (i : Nat) (v w : Validator), x.state.validators.data[i]? = some v →
       deposited.validators.data[i]? = some w → v.slashed = true →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
+        -- Then `w` is slashed, with an assigned exit and a withdrawable epoch no earlier.
         w.slashed = true ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
           v.withdrawableEpoch ≤ w.withdrawableEpoch) :
+    -- The stages through the pending deposits are a reserved replay from `owned` to `after`.
     ∃ after, ReservedReplay (config := config) (checks := checks) x high rounding
       ⟨fork, s⟩ (getCurrentEpoch s) ⟨fork, deposited⟩ (getCurrentEpoch deposited)
       eventPosition paymentPosition callPosition
+      -- Its events are the rewards, the slashings and the deposits, in the order of the stages.
       (epoch.recorded ++
-        [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩,
-        ⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩, consumedDeposits reset deposited electra, 0⟩])
+        [{ source := .slashings
+           before := ⟨fork, epoch.registered⟩
+           after := ⟨fork, epoch.slashed⟩
+           creditLimit := 0
+           debitLimit := epoch.limit },
+        { source := .deposits
+          before := ⟨fork, reset⟩
+          after := ⟨fork, deposited⟩
+          creditLimit := consumedDeposits reset deposited electra
+          debitLimit := 0 }])
       queue queue [] [] [] owned after ∧
+      -- Each token of `after` was issued before the event and the payment the prefix ends at.
       OwnershipBefore (eventPosition + (epoch.recorded.length + 2)) paymentPosition after ∧
+      -- The reserve cut holds at `deposited` for its current epoch and `after`.
       ReserveCut x high ⟨fork, deposited⟩ (getCurrentEpoch deposited) (queue.map (·.entry)) after ∧
-      FutureEffectiveCover x ⟨fork, deposited⟩ after ∧ ExitsOrdered deposited ∧
-      deposited.slot = s.slot ∧ RegistryLifecycle x.state deposited ∧
+      -- The future cover holds at `deposited` for `after`.
+      FutureEffectiveCover x ⟨fork, deposited⟩ after ∧
+      -- Each validator of `deposited` withdraws no earlier than it exits.
+      ExitsOrdered deposited ∧
+      -- The slot stays.
+      deposited.slot = s.slot ∧
+      -- The registry of `deposited` extends that of `x`, with each assigned epoch kept.
+      RegistryLifecycle x.state deposited ∧
+      -- Each assigned exit of `deposited` is at least the delay before its withdrawal.
       (∀ (i : Nat) (w : Validator), deposited.validators.data[i]? = some w →
         w.exitEpoch ≠ FAR_FUTURE_EPOCH →
           w.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
             w.withdrawableEpoch.toNat) ∧
+      -- Take a key slashed at `x` with an assigned exit, and its entry `w` at `deposited`.
       (∀ (i : Nat) (v w : Validator), x.state.validators.data[i]? = some v →
         deposited.validators.data[i]? = some w → v.slashed = true →
         v.exitEpoch ≠ FAR_FUTURE_EPOCH →
+          -- Then `w` is slashed, with an assigned exit and a withdrawable epoch no earlier.
           w.slashed = true ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
             v.withdrawableEpoch ≤ w.withdrawableEpoch) ∧
+      -- Take the reserve cut at `deposited` for the next epoch and `after`.
       (ReserveCut x high ⟨fork, deposited⟩ next (queue.map (·.entry)) after →
+        -- The tagged pass at `next` takes `deposited` to `u` and leaves the queue `suffix`.
         ∃ u suffix consumed payments allocations final,
           TaggedPass next deposited queue u suffix consumed payments ∧
+          -- The pending consolidations leave the registry and the balances of `u`.
           consolidated.validators = u.validators ∧ consolidated.balances = u.balances ∧
+          -- The reserved replay runs from `s` to `z`, from `owned` to `final`.
           ReservedReplay (config := config) (checks := checks) x high rounding
             ⟨fork, s⟩ (getCurrentEpoch s) ⟨fork, z⟩ next eventPosition paymentPosition
             callPosition
+            -- Its events are the rewards, the slashings, the deposits and the consolidations.
             (epoch.recorded ++
-              [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩] ++
+              [{ source := .slashings
+                 before := ⟨fork, epoch.registered⟩
+                 after := ⟨fork, epoch.slashed⟩
+                 creditLimit := 0
+                 debitLimit := epoch.limit }] ++
               if electra : .pectra ≤ fork then
-                [⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩,
-                  consumedDeposits reset deposited electra, 0⟩,
-                ⟨.consolidations, ⟨fork, deposited⟩, ⟨fork, consolidated⟩,
-                  consumedConsolidations deposited consolidated electra,
-                  consumedConsolidations deposited consolidated electra⟩]
+                [{ source := .deposits
+                   before := ⟨fork, reset⟩
+                   after := ⟨fork, deposited⟩
+                   creditLimit := consumedDeposits reset deposited electra
+                   debitLimit := 0 },
+                { source := .consolidations
+                  before := ⟨fork, deposited⟩
+                  after := ⟨fork, consolidated⟩
+                  creditLimit := consumedConsolidations deposited consolidated electra
+                  debitLimit := consumedConsolidations deposited consolidated electra }]
               else [])
             queue suffix payments allocations [] owned final ∧
+          -- The rest of the epoch is a reserved frame at `next` for the suffix and `final`.
           ReservedFrame (config := config) (checks := checks) x high rounding
             ⟨fork, consolidated⟩ ⟨fork, z⟩ next next suffix final final ∧
+          -- Each token of `final` was issued before the event and the payment the replay ends at.
           OwnershipBefore (eventPosition + (epoch.recorded.length + 3))
             (paymentPosition + payments.length) final ∧
+          -- Each retired source of `final` has an assigned activation at `z`.
           RetiredActivated z final.retired ∧
-          EndpointCoverAll x ⟨fork, z⟩ final ∧ FutureEffectiveCover x ⟨fork, z⟩ final) := by
-  -- Every prefix step keeps the original balances.
-  --
-  -- So the ownership at the consolidation input has the start's baselines.
-  --
-  -- The prefix also gives the current reserve cut and the future cover at that input.
-  --
-  -- It gives the exit order, the slot, the lifecycle and the exit delay there too.
-  --
-  -- The caps at the consolidation input come from the caps at `s`.
-  --
-  -- The steps before the payments keep them.
-  --
-  -- The pending consolidations keep the registry.
-  --
-  -- The reserve cut at the next epoch stays the caller's, for that ownership.
+          -- The endpoint cover holds at `z` for `final`.
+          EndpointCoverAll x ⟨fork, z⟩ final ∧
+          -- The future cover holds at `z` for `final`.
+          FutureEffectiveCover x ⟨fork, z⟩ final) := by
+  -- The caps at the consolidation input come from those at `s`, kept by the steps before payments.
   have before := epoch.epochBeforePayments depositsOk consolidationsOk
+  -- The pending consolidations keep the registry.
   have kept : consolidated.validators = deposited.validators :=
     (processPendingConsolidations_kept
       (by simpa only [EpochStage.Edge, electra, ↓reduceDIte] using consolidationsOk)).1
@@ -1692,7 +2114,9 @@ private theorem reservedReplay_epochReserved {fork : Fork}
     apply capped_epochBeforePayments before caps
     rw [kept]
     exact Array.mem_of_getElem? found
+  -- The prefix gives the current reserve cut and the future cover at the consolidation input.
   obtain ⟨after, history, counters, originalSame, current, futureD, exitsD, slotD, lifeD,
+      -- It gives the exit order, the slot, the lifecycle and the exit delay there too.
       delayedD, rest⟩ :=
     reservedReplay_epoch_facts (callPosition := callPosition) electra indexable positive matched
       epoch
@@ -1700,28 +2124,36 @@ private theorem reservedReplay_epochReserved {fork : Fork}
       trace reserve assignment erasure prior retired startCover startFuture startLife startFinite
       startCurrent ordered exits finite delayed delayTwo nextOk twoSlots capsD
       unique apart sources
+  -- The slashed span from `x` to the consolidation input is a premise, returned unchanged.
   refine ⟨after, history, counters, current, futureD, exitsD, slotD, startLife.trans lifeD,
     delayedD, slashedSpan, fun reserveNext => ?_⟩
+  -- The reserve cut at the next epoch stays the caller's, for that ownership.
   exact rest reserveNext (fun tag member n tagged => by
+    -- Every prefix step keeps the original balances, so that ownership has the start's baselines.
     rw [originalSame]
     exact initialZero tag member n tagged)
 
-/-- The slashed sources' withdrawability from `x` to the consolidation input.
-
-A slashed withdrawable epoch cannot decrease along the run, the cache step and these stages.
-
-This is the slashed-span premise of the reserved replay of the epoch. -/
+/-- The slashed sources' withdrawability from `x` to the consolidation input. -/
 theorem epochPrefix_slashedSpan {x outer : ForkedBeaconState preset}
-    {s reset deposited : BeaconState preset outer.fork} (run : Run config checks x outer)
+    {s reset deposited : BeaconState preset outer.fork}
+    -- A run goes from `x` to `outer`.
+    (run : Run config checks x outer)
+    -- The effective-balance caps of the preset are in order.
     (caps : CapOrder preset)
+    -- The slot cache step takes the state of `outer` to `s`.
     (cached : processSlot outer.state = .ok s)
+    -- The stages before the pending deposits take `s` to `reset`.
     (epoch : EpochPrefix config checks s reset)
+    -- The pending deposits take `reset` to `deposited`.
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited) :
+    -- Take a key slashed at `x` with an assigned exit, and its entry `w` at `deposited`.
     ∀ (i : Nat) (v w : Validator), x.state.validators.data[i]? = some v →
       deposited.validators.data[i]? = some w → v.slashed = true →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
+        -- Then `w` is slashed, with an assigned exit and a withdrawable epoch no earlier.
         w.slashed = true ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
           v.withdrawableEpoch ≤ w.withdrawableEpoch :=
+  -- This is the slashed-span premise of the reserved replay of the epoch.
   Run.slashed_withdrawableEpoch_mono_epoch run caps cached
     (epoch.depositTrace depositsOk)
 
@@ -1767,51 +2199,44 @@ private theorem fundingRelevant_next {fork : Fork} {s : BeaconState preset fork}
     exact ⟨v, found, Or.inr (Or.inl (UInt64.lt_iff_toNat_lt.mpr (by omega)))⟩
   · exact ⟨v, found, Or.inr (Or.inr queued)⟩
 
-/-- The reserve cut at the current epoch gives the cut at the next epoch.
-
-It needs two provenance facts for sources that become due, and the future cover. -/
+/-- The reserve cut at the current epoch gives the cut at the next epoch. -/
 private theorem reserveCut_next {x : ForkedBeaconState preset} {fork : Fork}
     {s : BeaconState preset fork} {high : Nat} {next : Epoch}
     {suffix : List PendingConsolidation} {owned : Ownership}
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- Each validator of `s` withdraws no earlier than it exits.
     (exits : ExitsOrdered s)
+    -- The current epoch of `x` is at most that of `s`.
     (start : getCurrentEpoch x.state ≤ getCurrentEpoch s)
-    -- A source of the start's queue due by the next epoch is initially pending.
-    --
-    -- So the pending clause bounds it.
+    -- A source of `suffix` queued at `x` that can withdraw by `next` is initially pending.
     (initialDue : ∀ q ∈ suffix,
       (∃ p ∈ pendingQueue x, p.sourceIndex.toNat = q.sourceIndex.toNat) →
       ∀ v, s.validators.data[q.sourceIndex.toNat]? = some v → v.withdrawableEpoch ≤ next →
         InitialPending x high q.sourceIndex.toNat)
-    -- Take a source queued later, due by the next epoch and no new reference.
-    --
-    -- It was inactive at the start, so the idle clause bounds it.
+    -- Take a source of `suffix` not queued at `x` nor a new reference, that can withdraw by `next`.
     (freshDue : ∀ q ∈ suffix,
       (¬ ∃ p ∈ pendingQueue x, p.sourceIndex.toNat = q.sourceIndex.toNat) →
       ¬ NewReference x q.sourceIndex.toNat →
       ∀ v, s.validators.data[q.sourceIndex.toNat]? = some v → v.withdrawableEpoch ≤ next →
+        -- If it is in the registry of `x`, it was active there at neither of the two epochs.
         (x.state.validators.data[q.sourceIndex.toNat]?).all (fun initial =>
           !isActiveValidator initial (getCurrentEpoch x.state) &&
             !isActiveValidator initial (getPreviousEpoch x.state)))
-    -- Take a validator that activates at the next epoch.
-    --
-    -- Its effective balance is covered at the endpoint.
-    --
-    -- The endpoint clause needs this, and no clause at the current epoch gives it.
+    -- The future cover holds at `s` for `owned`.
     (future : FutureEffectiveCover x ⟨fork, s⟩ owned)
+    -- The reserve cut holds at `s` for its current epoch, `suffix` and `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) suffix owned) :
+    -- The reserve cut holds at `s` for `next`, `suffix` and `owned`.
     ReserveCut x high ⟨fork, s⟩ next suffix owned := by
-  -- Every other clause reads the demand epoch only through three things.
-  --
-  -- They are support, funding relevance and an activation or exit after it.
-  --
-  -- Each of them moves from the next epoch back to the current one.
   have step : next.toNat = (getCurrentEpoch s).toNat + 1 := by
     simpa only [UInt64.reduceToNat] using (Uint64.addChecked_ok_iff.mp nextOk).2
   have earlier : getCurrentEpoch s ≤ next := UInt64.le_iff_toNat_le.mpr (by omega)
   have startNat := UInt64.le_iff_toNat_le.mp start
+  -- Other clauses read the demand epoch via support, funding relevance or later activation or exit.
   obtain ⟨valid, wasRetired, original, reference, scheduled, pending, _, idle,
     activePending, endpoint⟩ := reserve
+  -- Each of those three moves from the next epoch back to the current one.
   refine ⟨valid, ?_, original, fun i ref notRetired support =>
     reference i ref notRetired (fundingRelevant_next step exits support), ?_,
     fun i initial notRetired support =>
@@ -1828,10 +2253,12 @@ private theorem reserveCut_next {x : ForkedBeaconState preset} {fork : Fork}
   -- A queued source that is due is bounded by the pending clause or by the idle clause.
   · intro q member v found ready notRef
     by_cases queuedAtStart : ∃ p ∈ pendingQueue x, p.sourceIndex.toNat = q.sourceIndex.toNat
+    -- The pending clause bounds an initially pending source that becomes due.
     · have initial := initialDue q member queuedAtStart v found ready
       have notRetired : q.sourceIndex.toNat ∉ owned.retired := fun retired =>
         (wasRetired _ retired v found).2 ⟨q, member, rfl⟩
       exact pending _ initial notRetired ⟨v, found, Or.inr (Or.inr ⟨q, member, rfl⟩)⟩ v found
+    -- The idle clause bounds a later source that becomes due, since it was inactive at `x`.
     · have quiet := freshDue q member queuedAtStart notRef v found ready
       exact Nat.le_trans (Nat.le_max_right _ _)
         (idle _ v found notRef queuedAtStart quiet (Or.inr (Or.inr ⟨⟨q, member, rfl⟩,
@@ -1841,6 +2268,7 @@ private theorem reserveCut_next {x : ForkedBeaconState preset} {fork : Fork}
     rcases support with supported | ⟨waiting, notExited⟩ | queued
     · rcases supportedAt_next step supported with old | ⟨_, activates, notExited⟩
       · exact Or.inl old
+      -- The endpoint clause needs this, since no clause at the current epoch gives it.
       · have exitNat := UInt64.lt_iff_toNat_lt.mp notExited
         exact Or.inr (Or.inl ⟨activates, UInt64.lt_iff_toNat_lt.mpr (by omega)⟩)
     · have waitNat := UInt64.lt_iff_toNat_lt.mp waiting
@@ -1854,34 +2282,43 @@ private theorem reserveCut_next {x : ForkedBeaconState preset} {fork : Fork}
     · exact endpoint i v found old notPrevious
     · have exitNat := UInt64.lt_iff_toNat_lt.mp notExited
       have ahead : getCurrentEpoch s < v.exitEpoch := UInt64.lt_iff_toNat_lt.mpr (by omega)
+      -- The future cover covers at the endpoint the effective balance of this validator.
       exact future i v found activates ahead clean (UInt64.lt_iff_toNat_lt.mpr (by omega))
 
-/-- The reserve cut at the next epoch, at the pending-consolidation input `u` of an epoch.
-
-Let every queued source that becomes due be bounded.
-
-Then the cut at the current epoch moves to the next one.
-
-The move of the cut to the next epoch asks for this bound in two cases. -/
+/-- The reserve cut at the next epoch, at the pending-consolidation input `u` of an epoch. -/
 private theorem reserveCut_next_of_provenance {x : ForkedBeaconState preset} {fork : Fork}
     {u : BeaconState preset fork} {high : Nat} {next : Epoch} {queue : List TaggedEntry}
     {owned : Ownership}
+    -- The epoch `next` is the current epoch of `u` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch u) 1 = .ok next)
+    -- The next epoch is within the window.
     (horizon : next.toNat ≤ horizonEnd x high)
+    -- Each validator of `u` withdraws no earlier than it exits.
     (exits : ExitsOrdered u)
+    -- The current epoch of `x` is at most that of `u`.
     (start : getCurrentEpoch x.state ≤ getCurrentEpoch u)
+    -- The current epoch of `x` is before the far future.
     (finite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
+    -- The queue of `x` is well formed and ordered, and no source can withdraw by its epoch.
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state)
+    -- Each slashed key of `x` has an assigned exit.
     (slashedExit : ∀ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v →
       v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH)
     (assignedLater : .pectra ≤ x.fork → ∀ (i : Nat) (v w : Validator),
       x.state.validators.data[i]? = some v → u.validators.data[i]? = some w →
         v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.withdrawableEpoch ≤ w.withdrawableEpoch)
+    -- Each queued entry was queued at `x`, or its source had no assigned exit at `x`.
     (provenance : ∀ c ∈ queue.map (·.entry), c ∈ pendingQueue x ∨
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH))
+    -- The future cover holds at `u` for `owned`.
     (future : FutureEffectiveCover x ⟨fork, u⟩ owned)
+    -- The reserve cut holds at `u` for its current epoch, the queued entries and `owned`.
     (reserve : ReserveCut x high ⟨fork, u⟩ (getCurrentEpoch u) (queue.map (·.entry)) owned) :
+    -- The reserve cut holds at `u` for the next epoch, the queued entries and `owned`.
     ReserveCut x high ⟨fork, u⟩ next (queue.map (·.entry)) owned := by
+  -- Every queued source that becomes due is bounded, so the cut moves to the next epoch.
+  --
+  -- The move asks for this bound in two cases: a source queued at `x`, and any other.
   refine reserveCut_next nextOk exits start ?_ ?_ future reserve
   -- The first case is a source of the start's queue, which has its exit assigned at `x`.
   --
@@ -1937,76 +2374,130 @@ private theorem reserveCut_next_of_provenance {x : ForkedBeaconState preset} {fo
 theorem reservedReplay_epochNext {fork : Fork}
     {s reset deposited consolidated z : BeaconState preset fork}
     {next : Epoch}
-    (electra : .pectra ≤ fork) (indexable : s.RegistryIndexable)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The registry of `s` has at most 2 ^ 64 entries.
+    (indexable : s.RegistryIndexable)
     (positive : config.WithdrawalDelayPositive)
+    -- The registry and the balances of `s` have one entry for each validator.
     (matched : BalancesMatch s)
+    -- The stages before the pending deposits take `s` to `reset`, with the rewards replayed.
     (epoch : ReplayedPrefix config checks s reset)
+    -- The pending deposits take `reset` to `deposited`.
     (depositsOk : EpochStage.Edge config checks .pendingDeposits reset deposited)
+    -- The pending consolidations take `deposited` to `consolidated`.
     (consolidationsOk : EpochStage.Edge config checks .pendingConsolidations deposited consolidated)
+    -- The stages after the pending consolidations take `consolidated` to `z`.
     (trace : EpochTrace (EpochStage.action config checks)
       (EpochStage.middleStages ++ EpochStage.tailStages) consolidated z)
+    -- The reserve cut holds at `s` for its current epoch, the queued entries and `owned`.
     (reserve : ReserveCut x high ⟨fork, s⟩ (getCurrentEpoch s) (queue.map (·.entry)) owned)
+    -- The assignment cut holds for the tagged queue and `owned`.
     (assignment : AssignmentCut rounding queue owned)
+    -- The tagged queue erases to the actual queue of `s`.
     (erasure : QueueErasure queue (pendingQueue ⟨fork, s⟩))
+    -- Each token of `owned` was issued before the event and the payment the replay starts at.
     (prior : OwnershipBefore eventPosition paymentPosition owned)
+    -- Each retired source of `owned` has an assigned activation at `s`.
     (retired : RetiredActivated s owned.retired)
+    -- The endpoint cover holds at `s` for `owned`.
     (startCover : EndpointCoverAll x ⟨fork, s⟩ owned)
+    -- The future cover holds at `s` for `owned`.
     (startFuture : FutureEffectiveCover x ⟨fork, s⟩ owned)
+    -- The registry of `s` extends that of `x`, with each assigned epoch kept.
     (startLife : RegistryLifecycle x.state s)
+    -- The current epoch of `x` is before the far future.
     (startFinite : getCurrentEpoch x.state < FAR_FUTURE_EPOCH)
+    -- The current epoch of `x` is at most that of `s`.
     (startCurrent : getCurrentEpoch x.state ≤ getCurrentEpoch s)
+    -- The queue of `s` is well formed and ordered, and no source can withdraw by its epoch.
     (ordered : PendingConsolidationsOrdered config (getCurrentEpoch s).toNat s)
-    (exits : ExitsOrdered s) (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each validator of `s` withdraws no earlier than it exits.
+    (exits : ExitsOrdered s)
+    -- The current epoch of `s` is before the far future.
+    (finite : getCurrentEpoch s < FAR_FUTURE_EPOCH)
+    -- Each assigned exit of `s` is at least the withdrawal delay before its withdrawal.
     (delayed : ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
         v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
           v.withdrawableEpoch.toNat)
+    -- The withdrawal delay is at least two epochs.
     (delayTwo : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The epoch `next` is the current epoch of `s` plus one, without overflow.
     (nextOk : Uint64.addChecked (getCurrentEpoch s) 1 = .ok next)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Each effective balance of `s` is at most the validator's largest effective balance.
     (caps : ∀ v ∈ s.validators.data,
       v.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork v)
+    -- The sources of the tagged queue are distinct.
     (unique : (queue.map (fun tag => tag.entry.sourceIndex)).Nodup)
+    -- Each queued source differs from its target.
     (apart : ∀ tag ∈ queue, tag.entry.sourceIndex ≠ tag.entry.targetIndex)
+    -- Each queued source is in the registry of `s`, with an assigned activation.
     (sources : ∀ tag ∈ queue, ∃ w, s.validators.data[tag.entry.sourceIndex.toNat]? = some w ∧
       w.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The source of each initial tag has no original stake in `owned`.
     (initialZero : ∀ tag ∈ queue, ∀ n, tag.tag = .initial n →
       owned.original tag.entry.sourceIndex.toNat = 0)
+    -- Take a key slashed at `x` with an assigned exit, and its entry `w` at `deposited`.
     (slashedSpan : ∀ (i : Nat) (v w : Validator), x.state.validators.data[i]? = some v →
       deposited.validators.data[i]? = some w → v.slashed = true →
       v.exitEpoch ≠ FAR_FUTURE_EPOCH →
+        -- Then `w` is slashed, with an assigned exit and a withdrawable epoch no earlier.
         w.slashed = true ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
           v.withdrawableEpoch ≤ w.withdrawableEpoch)
+    -- The next epoch is within the window.
     (horizon : next.toNat ≤ horizonEnd x high)
+    -- The queue of `x` is well formed and ordered, and no source can withdraw by its epoch.
     (orderedX : PendingConsolidationsOrdered config (getCurrentEpoch x.state).toNat x.state)
+    -- Each slashed key of `x` has an assigned exit.
     (slashedExit : ∀ (i : Nat) (v : Validator), x.state.validators.data[i]? = some v →
       v.slashed = true → v.exitEpoch ≠ FAR_FUTURE_EPOCH)
     (assignedSpan : .pectra ≤ x.fork → ∀ (i : Nat) (v w : Validator),
       x.state.validators.data[i]? = some v → deposited.validators.data[i]? = some w →
         v.exitEpoch ≠ FAR_FUTURE_EPOCH → v.withdrawableEpoch ≤ w.withdrawableEpoch)
+    -- Each queued entry was queued at `x`, or its source had no assigned exit at `x`.
     (provenance : ∀ c ∈ queue.map (·.entry), c ∈ pendingQueue x ∨
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH)) :
+        -- The tagged pass at `next` takes `deposited` to `u` and leaves the queue `suffix`.
         ∃ u suffix consumed payments allocations final,
           TaggedPass next deposited queue u suffix consumed payments ∧
+          -- The pending consolidations leave the registry and the balances of `u`.
           consolidated.validators = u.validators ∧ consolidated.balances = u.balances ∧
+          -- The reserved replay runs from `s` to `z`, from `owned` to `final`.
           ReservedReplay (config := config) (checks := checks) x high rounding
             ⟨fork, s⟩ (getCurrentEpoch s) ⟨fork, z⟩ next eventPosition paymentPosition
             callPosition
+            -- Its events are the rewards, the slashings, the deposits and the consolidations.
             (epoch.recorded ++
-              [⟨.slashings, ⟨fork, epoch.registered⟩, ⟨fork, epoch.slashed⟩, 0, epoch.limit⟩] ++
+              [{ source := .slashings
+                 before := ⟨fork, epoch.registered⟩
+                 after := ⟨fork, epoch.slashed⟩
+                 creditLimit := 0
+                 debitLimit := epoch.limit }] ++
               if electra : .pectra ≤ fork then
-                [⟨.deposits, ⟨fork, reset⟩, ⟨fork, deposited⟩,
-                  consumedDeposits reset deposited electra, 0⟩,
-                ⟨.consolidations, ⟨fork, deposited⟩, ⟨fork, consolidated⟩,
-                  consumedConsolidations deposited consolidated electra,
-                  consumedConsolidations deposited consolidated electra⟩]
+                [{ source := .deposits
+                   before := ⟨fork, reset⟩
+                   after := ⟨fork, deposited⟩
+                   creditLimit := consumedDeposits reset deposited electra
+                   debitLimit := 0 },
+                { source := .consolidations
+                  before := ⟨fork, deposited⟩
+                  after := ⟨fork, consolidated⟩
+                  creditLimit := consumedConsolidations deposited consolidated electra
+                  debitLimit := consumedConsolidations deposited consolidated electra }]
               else [])
             queue suffix payments allocations [] owned final ∧
+          -- The rest of the epoch is a reserved frame at `next` for the suffix and `final`.
           ReservedFrame (config := config) (checks := checks) x high rounding
             ⟨fork, consolidated⟩ ⟨fork, z⟩ next next suffix final final ∧
+          -- Each token of `final` was issued before the event and the payment the replay ends at.
           OwnershipBefore (eventPosition + (epoch.recorded.length + 3))
             (paymentPosition + payments.length) final ∧
+          -- Each retired source of `final` has an assigned activation at `z`.
           RetiredActivated z final.retired ∧
+          -- The endpoint cover holds at `z` for `final`.
           EndpointCoverAll x ⟨fork, z⟩ final ∧ FutureEffectiveCover x ⟨fork, z⟩ final := by
   -- The composition gives several facts at the consolidation input and for its own ownership.
   --
@@ -2033,28 +2524,34 @@ theorem reservedReplay_epochNext {fork : Fork}
     (by rw [epochD]; exact startCurrent) startFinite orderedX slashedExit assignedSpan
     provenance futureD current)
 
-/-- The queue provenance at the end of the run's replay history from `x`.
-
-The history starts from the initial tags of `x`'s queue, whose entries are that queue.
-
-Each recorded event of the run has the registry lifecycle from `x` to its state.
-
-So each event keeps the provenance. -/
+/-- The queue provenance at the end of the run's replay history from `x`. -/
 theorem run_queue_provenance_any_fork {g x outer : ForkedBeaconState preset}
+    -- A run goes from `g` to `x`, and another goes on from `x` to `outer`.
     (shared : Run config checks g x) (pre : Run config checks x outer)
     -- The run does not cross the upgrade to PQ.
     (within : PqUncrossed x.fork outer.fork)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The run ends by the epoch `high + 1`.
     (endEpoch : (getCurrentEpoch outer.state).toNat ≤ high + 1)
+    -- The run from `x` records its balance events, for the bound `high`, as `events`.
     {events : List (BalanceEvent preset)} (replayed : pre.balanceEvents high = .ok events)
+    -- The fork of `x` is Electra or later.
     (electraX : .pectra ≤ x.fork)
+    -- The reserved replay of these events runs from `before` to `after`, ending with `queue`.
     (history : ReservedReplay (config := config) (checks := checks) x high rounding
       start startEpoch finish finishEpoch eventPosition paymentPosition callPosition events
+      -- It starts from the initial tags of the queue of `x`, whose entries are that queue.
       (initialTags (x.state.pendingConsolidations electraX).data.toList) queue
       payments allocations calls before after)
+    -- Each token of `before` was issued before the event and the payment the replay starts at.
     (prior : OwnershipBefore eventPosition paymentPosition before) :
+    -- Each entry of the final queue was queued at `x`, or its source had no assigned exit at `x`.
     ∀ c ∈ queue.map (·.entry), c ∈ pendingQueue x ∨
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH) := by
+  -- Each recorded event of the run has the registry lifecycle from `x` to its state.
+  --
+  -- So each event keeps this provenance.
   refine (history.counters_provenance prior).2
     (fun e member =>
       (replay_event_provenance_any_fork shared pre genesis within high endEpoch events
@@ -2068,25 +2565,29 @@ theorem run_queue_provenance_any_fork {g x outer : ForkedBeaconState preset}
     (by simpa [Function.comp_def] using member : c ∈
           (x.state.pendingConsolidations electraX).data.toList)
 
-/-- The queue provenance at the end of the run's replay history from `x`.
-
-The history starts from the initial tags of `x`'s queue, whose entries are that queue.
-
-Each recorded event of the run has the registry lifecycle from `x` to its state.
-
-So each event keeps the provenance. -/
+/-- The queue provenance at the end of the run's replay history from `x`. -/
 theorem run_queue_provenance {g x outer : ForkedBeaconState preset}
+    -- A run goes from `g` to `x`, and another goes on from `x` to `outer`.
     (shared : Run config checks g x) (pre : Run config checks x outer)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
+    -- The run ends before Gloas, which the proof does not read.
     (_early : outer.fork < .glamsterdam)
+    -- The run ends by the epoch `high + 1`.
     (endEpoch : (getCurrentEpoch outer.state).toNat ≤ high + 1)
+    -- The run from `x` records its balance events, for the bound `high`, as `events`.
     {events : List (BalanceEvent preset)} (replayed : pre.balanceEvents high = .ok events)
+    -- The fork of `x` is Electra or later.
     (electraX : .pectra ≤ x.fork)
+    -- The reserved replay of these events runs from `before` to `after`, ending with `queue`.
     (history : ReservedReplay (config := config) (checks := checks) x high rounding
       start startEpoch finish finishEpoch eventPosition paymentPosition callPosition events
+      -- It starts from the initial tags of the queue of `x`, whose entries are that queue.
       (initialTags (x.state.pendingConsolidations electraX).data.toList) queue
       payments allocations calls before after)
+    -- Each token of `before` was issued before the event and the payment the replay starts at.
     (prior : OwnershipBefore eventPosition paymentPosition before) :
+    -- Each entry of the final queue was queued at `x`, or its source had no assigned exit at `x`.
     ∀ c ∈ queue.map (·.entry), c ∈ pendingQueue x ∨
       (x.state.validators.data[c.sourceIndex.toNat]?).all (·.exitEpoch == FAR_FUTURE_EPOCH) :=
   run_queue_provenance_any_fork shared pre (.inl (Nat.lt_trans _early (by decide))) genesis

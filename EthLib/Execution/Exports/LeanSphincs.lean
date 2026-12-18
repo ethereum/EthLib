@@ -168,4 +168,51 @@ Any other bad input has code 0. -/
 def serveExport (args : PyValue) : Result PyValue :=
   pyExport (serveOf Evm.Exports.leanSphincsChecks) args
 
+/-- Answer requests from a node that keeps filters, over a sequence of chains.
+
+Each step is a chain as the stateless export takes it, the pool arrivals, and its requests.
+
+A step must only append to the arrivals before it; nothing checks this. -/
+@[export eth_rpc_serve_filters]
+def serveFiltersExport (args : PyValue) : Result PyValue :=
+  -- The arrivals are the hashes of the transactions that entered the pool, in order.
+  --
+  -- It returns the text of each response of each step, or none for a notification.
+  --
+  -- The errors of a chain are those of the stateless export.
+  pyExport (serveFiltersOf Evm.Exports.leanSphincsChecks) args
+
+/-- Answer requests from a node with subscriptions, over a sequence of chains and pool arrivals.
+
+Each step is a chain as the stateless export takes it, the pool arrivals, and its requests. -/
+@[export eth_rpc_serve_subscriptions]
+def serveSubscriptionsExport (args : PyValue) : Result PyValue :=
+  -- A pool transaction is the text of a signed transaction object.
+  --
+  -- One that does not read, or has no sender or no hash, has code 32602: invalid parameters.
+  --
+  -- The arrivals of a step must extend those of the step before it, or the step has code 32602.
+  --
+  -- Each step returns the notifications since the step before, then each response or none.
+  --
+  -- The errors of a chain are those of the stateless export.
+  pyExport (serveSubscriptionsOf Evm.Exports.leanSphincsChecks) args
+
+/-- Answer requests from the chain that the arguments build, with the methods of a pool.
+
+The arguments are those of the export that answers the other methods, without pruned lists.
+
+Then come the transactions of the pool, each as the text of a signed transaction object.
+
+A block that does not decode or fails its transition has the code of its block error.
+
+A pool transaction that does not read, or has no sender or no hash, has code 32602.
+
+That is the code of invalid parameters, without the sign.
+
+Any other bad input has code 0. -/
+@[export eth_rpc_serve_pool]
+def servePoolExport (args : PyValue) : Result PyValue :=
+  pyExport (servePoolOf Evm.Exports.leanSphincsChecks) args
+
 end EthLib.Execution.Rpc.Exports

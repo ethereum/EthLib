@@ -1,9 +1,16 @@
 """The active fork of Hoodi at the boundaries that its genesis file and the meta EIPs give."""
 
+import json
+
 import pytest
 
+import archives
 from ethlib.chain import ChainError, hoodi_active_fork
+from ethlib.cryptography.keccak import keccak256
+from ethlib.execution import blocks
+from ethlib.serialization import rlp
 from raising import raises
+from rlp_items import as_list
 
 # The genesis file activates every fork up to London at block 0.
 # It activates Shapella and Dencun at time 0, so Hoodi starts at Dencun.
@@ -66,3 +73,19 @@ def test_timestamp_out_of_range() -> None:
     with raises(ChainError, f"expected an int below {2**64}, got {2**64}") as error:
         hoodi_active_fork(0, 2**64)
     assert error.value.code == 0
+
+
+# The genesis file of Hoodi, and the genesis hash that the network publishes.
+#
+# Files: metadata/genesis.json, README.md
+# Repository: eth-clients/hoodi
+# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
+FILES = archives.REPO / "tests" / "execution" / "hoodi"
+GENESIS = json.loads((FILES / "genesis.json").read_text())
+PUBLISHED_GENESIS_HASH = "bbe312868b376a3001692a646dd2d7d1e4406380dfd86b98aa8a34d1557c971b"
+
+
+def test_genesis_hash_is_the_published_one() -> None:
+    # Hoodi starts at Dencun, so its genesis header has the fields of Shapella and Dencun.
+    block = blocks.genesis_block_of_file("dencun", GENESIS)
+    assert keccak256(rlp.encode(as_list(rlp.decode(block))[0])).hex() == PUBLISHED_GENESIS_HASH

@@ -36,18 +36,23 @@ The remote is the one that the read of message 2 or 3 authenticated. -/
 abbrev Libp2pValue := StateValue × Option RemoteValue
 
 def cipherToValue (s : CipherState) : CipherValue := (s.key, s.nonce)
-def cipherOfValue (s : CipherValue) : CipherState := ⟨s.1, s.2⟩
+def cipherOfValue (s : CipherValue) : CipherState := { key := s.1, nonce := s.2 }
 
 def stateToValue (s : HandshakeState) : StateValue :=
-  (s.initiator, s.staticKey, s.ephemeralKey, s.remoteStatic, s.remoteEphemeral, s.step,
+  (s.initiator, s.staticKey, s.ephemeralKey, s.remoteStatic, s.remoteEphemeral, s.messageIndex,
     s.symmetric.chainingKey.bytes, s.symmetric.hash.bytes, s.symmetric.cipher.key,
     s.symmetric.cipher.nonce)
 
 def stateOfValue (v : StateValue) : HandshakeState :=
   let (initiator, staticKey, ephemeralKey, remoteStatic, remoteEphemeral,
-    step, ck, h, key, nonce) := v
-  ⟨initiator, staticKey, ephemeralKey, remoteStatic, remoteEphemeral, step,
-    ⟨⟨ck⟩, ⟨h⟩, ⟨key, nonce⟩⟩⟩
+    messageIndex, ck, h, key, nonce) := v
+  { initiator
+    staticKey
+    ephemeralKey
+    remoteStatic
+    remoteEphemeral
+    messageIndex
+    symmetric := { chainingKey := ⟨ck⟩, hash := ⟨h⟩, cipher := { key, nonce } } }
 
 def remoteToValue (r : Remote) : RemoteValue :=
   (r.staticKey, r.publicKey, r.signature, r.extensions)
@@ -58,7 +63,7 @@ Only its key protobuf is decoded; its signature is not checked again. -/
 def remoteOfValue (v : RemoteValue) : Except NoiseError Remote := do
   let (staticKey, publicKey, signature, extensions) := v
   let key ← (Libp2p.decodePublicKey publicKey).mapError fun _ => .savedRemote
-  return ⟨staticKey, key, signature, extensions⟩
+  return { staticKey, identityKey := key, signature, extensions }
 
 def libp2pToValue (s : Libp2pState) : Libp2pValue :=
   (stateToValue s.handshake, s.remote.map remoteToValue)
@@ -67,7 +72,7 @@ def libp2pOfValue (v : Libp2pValue) : Except NoiseError Libp2pState := do
   let remote ← match v.2 with
     | none => pure none
     | some r => some <$> remoteOfValue r
-  return ⟨stateOfValue v.1, remote⟩
+  return { handshake := stateOfValue v.1, remote }
 
 /-- A Noise error reaches Python with its code, and its message is the printed error.
 
@@ -174,7 +179,7 @@ def completeExport (args : PyValue) : Result PyValue :=
     let state ← libp2pOfValue value
     let (remote, send, receive) ← complete state
     return (remote.staticKey,
-      (remote.publicKey, Libp2p.peerId remote.key, remote.signature, remote.extensions),
+      (remote.publicKey, Libp2p.peerId remote.identityKey, remote.signature, remote.extensions),
       cipherToValue send, cipherToValue receive, state.handshake.symmetric.hash.bytes))) args
 
 end EthLib.Networking.Noise.Exports

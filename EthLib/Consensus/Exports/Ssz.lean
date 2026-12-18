@@ -252,6 +252,8 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
     if .glamsterdam ≤ fork then some ⟨BuilderPreferencesRequest⟩ else none
   | "BuilderEntry", _, fork => if .glamsterdam ≤ fork then some ⟨BuilderEntry⟩ else none
   | "BuilderConfig", _, fork => if .glamsterdam ≤ fork then some ⟨BuilderConfig⟩ else none
+  | "BuilderPreferencesEntry", _, fork =>
+    if .glamsterdam ≤ fork then some ⟨BuilderPreferencesEntry⟩ else none
   | "BidTrace", _, fork => if HasBuilderApi fork then some ⟨BidTrace⟩ else none
   | "SubmitBlockRequest", preset, fork =>
     if HasBuilderApi fork then some ⟨SubmitBlockRequest preset fork⟩ else none
@@ -264,7 +266,7 @@ def containerOf (preset : Preset) (fork : Fork) (name : String) : Option BeaconC
 Gloas, Heze and PQ change some containers, and EthLib holds those forms only as specified. -/
 def specifiedFromGlamsterdam : List String := [
   "BuilderRequestAuth", "SignedBuilderRequestAuth", "BuilderPreferences",
-  "BuilderPreferencesRequest", "BuilderEntry", "BuilderConfig",
+  "BuilderPreferencesRequest", "BuilderEntry", "BuilderConfig", "BuilderPreferencesEntry",
   "Fork", "ForkData", "SigningData", "Checkpoint", "Validator", "AttestationData", "Eth1Data",
   "DepositMessage", "DepositData", "BeaconBlockHeader", "SignedBeaconBlockHeader", "Eth1Block",
   "ProposerSlashing", "Deposit", "VoluntaryExit", "SignedVoluntaryExit", "SingleAttestation",

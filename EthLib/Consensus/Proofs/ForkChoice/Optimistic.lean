@@ -231,16 +231,18 @@ theorem removeDescendants_eq {first : Root} {after : Store preset}
   · simp only [known, Bool.not_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at removed
     exact .inl ⟨Bool.eq_false_iff.mpr known, removed.symm⟩
 
-/-- The descent check from every known block to a known node can be read on well-formed chains.
-
-Each known parent must sit below its child.
-
-Each known block whose parent is unknown must sit at or below the block of the node. -/
-private theorem keys_filterMapM_isAncestor_ok (lower : store.ParentsBelow) {node : ForkChoiceNode}
-    {block : ForkedBeaconBlock preset} (found : store.blocks[node.root]? = some block)
+/-- The descent check from every known block to a known node can be read on well-formed chains. -/
+private theorem keys_filterMapM_isAncestor_ok
+    -- Each known parent sits at a lower slot than its child.
+    (lower : store.ParentsBelow) {node : ForkChoiceNode}
+    {block : ForkedBeaconBlock preset}
+    -- The block of the node is known.
+    (found : store.blocks[node.root]? = some block)
+    -- Each known block whose parent is unknown sits at or below the slot of that block.
     (orphansLe : ∀ (root : Root) (orphan : ForkedBeaconBlock preset),
       store.blocks[root]? = some orphan → store.blocks[orphan.parentRoot]? = none →
       orphan.slot ≤ block.slot) :
+    -- The check whether each known block descends from the node succeeds on every key.
     ∃ out, store.blocks.keys.filterMapM (fun known => do
       return if ← store.isAncestor fork ⟨known, .pending⟩ node then some known else none) =
         Except.ok (ε := ForkChoiceError) out :=
@@ -340,20 +342,24 @@ private theorem isAncestor_full_self {root : Root} {block : ForkedBeaconBlock pr
     getAncestor_of_le (node := ⟨root, .pending⟩) found (UInt64.le_refl _), gloas, bind,
     Except.bind, pure, Except.pure]
 
-/-- The blocks that a removal from Gloas drops are those built on the payload of its root.
-
-They are the known blocks that descend from the root with its payload.
-
-The root itself is never among them, and it loses its payload, with every dropped block.
-
-An unknown root leaves the store as it was. -/
-theorem removeFullDescendants_eq (gloas : .glamsterdam ≤ fork) {first : Root}
-    {after : Store preset} (removed : store.removeFullDescendants fork first = .ok after) :
+/-- The blocks that a removal from Gloas drops are those built on the payload of its root. -/
+theorem removeFullDescendants_eq
+    -- The fork is Gloas or later, the root is `first` and the store after is `after`.
+    (gloas : .glamsterdam ≤ fork) {first : Root}
+    -- In that case the store stays as it was.
+    {after : Store preset}
+    -- The removal from Gloas of the payload of the root gives `after`.
+    (removed : store.removeFullDescendants fork first = .ok after) :
+    -- In the first case the root is unknown.
     (store.blocks.contains first = false ∧ after = store) ∨
+      -- In the second case some roots are dropped, and the root is known.
       ∃ roots, store.blocks.contains first ∧
+        -- The dropped roots are the known blocks that descend from the root with its payload.
         (∀ root, root ∈ roots ↔ store.blocks.contains root ∧
           store.isAncestor fork ⟨root, .pending⟩ ⟨first, .full⟩ = .ok true) ∧
+        -- The root itself is not dropped.
         first ∉ roots ∧
+        -- The store drops those blocks, the votes for the root with its payload, and its payload.
         after = { store.removeBlocks roots with
           latestMessages := (store.removeBlocks roots).latestMessages.filter fun _ message =>
             !(message.root == first && message.payloadPresent)
@@ -692,20 +698,28 @@ theorem onInvalidPayload_of_gloas_parent {hash : Hash32} {block : BeaconBlock pr
     firstInvalidPayload_of_named (by rw [ForkedBeaconBlock.bidParentBlockHash_mk _ gloas, named])]
   rfl
 
-/-- From Gloas, the payload of the parent is the first invalid one when the block builds on it.
-
-That needs the parent known at a lower slot and built on the latest valid payload.
-
-The block itself must not build on that payload, and the hash must not name its own. -/
-theorem onInvalidPayload_of_gloas_full_parent {hash : Hash32}
+/-- From Gloas, the payload of the parent is the first invalid one when the block builds on it. -/
+theorem onInvalidPayload_of_gloas_full_parent
+    -- The latest valid hash, the block, its parent and the root of the block.
+    {hash : Hash32}
     {block : BeaconBlock preset fork} {parent : ForkedBeaconBlock preset} {root : Root}
-    (gloas : .glamsterdam ≤ fork) (rooted : SszType.hashTreeRoot block = .ok root)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The block has the root `root`.
+    (rooted : SszType.hashTreeRoot block = .ok root)
+    -- The hash does not name the payload of the block itself.
     (unnamed : (block.body.signedExecutionPayloadBid gloas).message.blockHash ≠ hash)
+    -- The block does not build on the payload with that hash.
     (notParent : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠ hash)
+    -- The parent of the block is known.
     (parentFound : store.blocks[block.parentRoot]? = some parent)
+    -- The parent sits at a lower slot than the block.
     (parentLower : parent.slot < block.slot)
+    -- The block builds on the parent with its payload.
     (full : parentPayloadStatus fork ⟨fork, block⟩ parent = .full)
+    -- The parent builds on the payload with that hash.
     (named : parent.bidParentBlockHash = some hash) :
+    -- The store drops the payload of the parent, the blocks built on it and their descendants.
     store.onInvalidPayload block (some hash) =
       store.removeFullDescendants fork block.parentRoot := by
   rw [onInvalidPayload_of_gloas_unnamed gloas rooted unnamed,
@@ -851,18 +865,21 @@ theorem blocks_of_removeDescendants {first : Root} {after : Store preset}
   · exact found
   · exact blocks_of_removeBlocks found
 
-/-- Removing roots closed under descent keeps the known parent of each block that stays.
-
-The roots are the known blocks that descend from one node.
-
-Each known parent must sit below its child. -/
-private theorem parent_of_removeBlocks {roots : List Root} {node : ForkChoiceNode}
+/-- Removing roots closed under descent keeps the known parent of each block that stays. -/
+private theorem parent_of_removeBlocks
+    -- The roots to remove and a node.
+    {roots : List Root} {node : ForkChoiceNode}
+    -- Each known parent sits at a lower slot than its child.
     (below : store.ParentsBelow)
+    -- The roots are the known blocks that descend from the node.
     (members : ∀ root, root ∈ roots ↔ store.blocks.contains root ∧
       store.isAncestor fork ⟨root, .pending⟩ node = .ok true)
     {root : Root} {block parent : ForkedBeaconBlock preset}
+    -- The block stays after the removal.
     (found : (store.removeBlocks roots).blocks[root]? = some block)
+    -- The parent of the block is known before the removal.
     (parentFound : store.blocks[block.parentRoot]? = some parent) :
+    -- The parent stays after the removal.
     (store.removeBlocks roots).blocks[block.parentRoot]? = some parent := by
   have known := blocks_of_removeBlocks found
   rw [removeBlocks_blocks] at found ⊢
@@ -935,46 +952,63 @@ theorem LinkedBids.onInvalidPayload {block : BeaconBlock preset fork}
     · exact same ▸ found
     · simp [gone] at found
 
-/-- Before Gloas and without a boost, an invalid payload leaves the head of LMD-GHOST.
-
-The store must be linked before the payload.
-
-The model starts at the justified block, over the view of the viable nodes that stay. -/
-theorem Linked.getHead_eq_ghost_of_onInvalidPayload {config : Config} {orphanParent : Root}
+/-- Before Gloas and without a boost, an invalid payload leaves the head of LMD-GHOST. -/
+theorem Linked.getHead_eq_ghost_of_onInvalidPayload
+    -- The configuration, the parent root of the orphan blocks, the block and the latest valid hash.
+    {config : Config} {orphanParent : Root}
     {block : BeaconBlock preset fork} {latestValidHash : Option Hash32}
+    -- The store after the payload, the justified state, the viable nodes and the head.
     {after : Store preset} {stateFork : Fork} {state : BeaconState preset stateFork}
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
+    -- The store is linked before the payload.
     (linked : store.Linked fork orphanParent)
+    -- The store after the execution layer finds the payload of the block invalid is `after`.
     (invalidated : store.onInvalidPayload block latestValidHash = .ok after)
-    (before : fork < .glamsterdam) (noBoost : after.proposerBoostRoot = Vector.replicate 32 0)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The store after boosts no block.
+    (noBoost : after.proposerBoostRoot = Vector.replicate 32 0)
+    -- The justified checkpoint of the store after has the state `state`.
     (justifiedState : after.checkpointState after.justifiedCheckpoint = .ok ⟨stateFork, state⟩)
+    -- The nodes from the justified block that lead to a viable leaf are `nodes`.
     (tree : after.getFilteredNodeTree config fork = .ok nodes)
+    -- The head of the store after is `head`.
     (found : after.getHead config fork = .ok head) :
+    -- The voters are the validators that count in the justified state, with their stakes.
     Models.ForkChoice.ghost (voters state) (balanceAt state)
+      -- The view holds the viable nodes that stay, and a tie goes to the greater root.
       (view (linked.onInvalidPayload invalidated).parentsBelow nodes) rootValue
+      -- The model starts at the justified block and gives the root of the head.
       (some after.justifiedCheckpoint.root) = some head.root :=
   Store.getHead_eq_ghost _ before noBoost justifiedState tree found
 
-/-- Before Gloas, an invalid payload leaves the head of LMD-GHOST with the boost.
-
-The store must be linked before the payload.
-
-The model starts at the justified block, over the view of the viable nodes that stay.
-
-The boost is one more vote, for the boosted block, and its stake is the score of the boost. -/
-theorem Linked.getHead_eq_ghost_withBoost_of_onInvalidPayload {config : Config}
+/-- Before Gloas, an invalid payload leaves the head of LMD-GHOST with the boost. -/
+theorem Linked.getHead_eq_ghost_withBoost_of_onInvalidPayload
+    -- The configuration, the parent root of the orphan blocks, the block and the latest valid hash.
+    {config : Config}
     {orphanParent : Root} {block : BeaconBlock preset fork} {latestValidHash : Option Hash32}
+    -- The store after the payload, the justified state, the viable nodes and the head.
     {after : Store preset} {stateFork : Fork} {state : BeaconState preset stateFork}
     {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
+    -- The store is linked before the payload.
     (linked : store.Linked fork orphanParent)
+    -- The store after the execution layer finds the payload of the block invalid is `after`.
     (invalidated : store.onInvalidPayload block latestValidHash = .ok after)
+    -- The fork is before Gloas.
     (before : fork < .glamsterdam)
+    -- The justified checkpoint of the store after has the state `state`.
     (justifiedState : after.checkpointState after.justifiedCheckpoint = .ok ⟨stateFork, state⟩)
+    -- The nodes from the justified block that lead to a viable leaf are `nodes`.
     (tree : after.getFilteredNodeTree config fork = .ok nodes)
+    -- The head of the store after is `head`.
     (found : after.getHead config fork = .ok head) :
+    -- The voters are the validators that count in the justified state, and one more for the boost.
     Models.ForkChoice.ghost (voters state).insertNone
+      -- The stake of a validator is its balance, and the stake of the boost is its score.
       (Models.ForkChoice.boostStake (balanceAt state) (after.boostScore config))
+      -- The view holds the viable nodes that stay, and the boost votes for the boosted block.
       ((view (linked.onInvalidPayload invalidated).parentsBelow nodes).withBoost after.boostedRoot)
+      -- A tie goes to the greater root, and the model goes from the justified block to the head.
       rootValue (some after.justifiedCheckpoint.root) = some head.root :=
   Store.getHead_eq_ghost_withBoost _ before justifiedState tree found
 
@@ -1106,21 +1140,28 @@ theorem firstInvalidBlock_of_absent {hash : Hash32} {child root : Root}
   | case5 child root block found unnamed parent parentFound notLower =>
     exact absurd (lower root block parent found parentFound) notLower
 
-/-- The walk finds the child on the chain of the nearest block that the hash names.
-
-No block from that child to the start of the walk may be named.
-
-That needs each known parent at a lower slot. -/
-theorem firstInvalidBlock_of_chain {hash : Hash32} {child root first : Root}
-    {firstBlock namedBlock : ForkedBeaconBlock preset} (lower : store.ParentsBelow)
+/-- The walk finds the child on the chain of the nearest block that the hash names. -/
+theorem firstInvalidBlock_of_chain
+    -- The latest valid hash, the child and the root where the walk starts, and a root `first`.
+    {hash : Hash32} {child root first : Root}
+    -- The blocks of `first` and of its parent.
+    {firstBlock namedBlock : ForkedBeaconBlock preset}
+    -- Each known parent sits at a lower slot than its child.
+    (lower : store.ParentsBelow)
+    -- The block of `first` is known.
     (firstFound : store.blocks[first]? = some firstBlock)
+    -- The parent of that block is known.
     (namedFound : store.blocks[firstBlock.parentRoot]? = some namedBlock)
+    -- The hash names the payload of that parent as the latest valid one.
     (names : marksLatestValid hash namedBlock.value = true)
+    -- The root `first` is the root where the walk starts, or one of its ancestors.
     (descends : (blockTree lower).Ancestor (some first) (some root))
+    -- The hash names no known block on the chain from `first` up to the root where the walk starts.
     (between : ∀ x block, store.blocks[x]? = some block →
       (blockTree lower).Ancestor (some first) (some x) →
       (blockTree lower).Ancestor (some x) (some root) →
         marksLatestValid hash block.value = false) :
+    -- The walk finds `first` as the first invalid block.
     store.firstInvalidBlock hash child root = .ok (some first) := by
   induction child, root using firstInvalidBlock.induct (store := store)
     (latestValidHash := hash) with
@@ -1186,17 +1227,19 @@ theorem firstInvalidPayload_of_absent {gloas : .glamsterdam ≤ fork} {hash : Ha
   | case5 candidate child unnamed parent parentFound notLower =>
     exact absurd (lower root child parent found parentFound) notLower
 
-/-- The walk from Gloas keeps its candidate when its chain builds on no payload newer than the hash.
--/
-theorem firstInvalidPayload_of_chain_empty {gloas : .glamsterdam ≤ fork} {hash : Hash32}
+/-- The Gloas walk keeps its candidate when its chain builds on no payload newer than the hash. -/
+theorem firstInvalidPayload_of_chain_empty
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {hash : Hash32}
     {candidate root named : Root} {child namedBlock : ForkedBeaconBlock preset}
     -- Each known parent must be at a lower slot.
-    --
     -- The walk starts at a block that the store holds.
     (lower : store.ParentsBelow) (found : store.blocks[root]? = some child)
+    -- The store holds the named block at the root `named`.
     (namedFound : store.blocks[named]? = some namedBlock)
     -- The named block builds on the hash.
     (names : namedBlock.bidParentBlockHash = some hash)
+    -- The start of the walk is the named block or descends from it.
     (descends : (blockTree lower).Ancestor (some named) (some root))
     -- It is the nearest block of the chain that builds on the hash.
     (between : ∀ x block, store.blocks[x]? = some block →
@@ -1209,6 +1252,7 @@ theorem firstInvalidPayload_of_chain_empty {gloas : .glamsterdam ≤ fork} {hash
       (blockTree lower).Ancestor (some named) (some block.parentRoot) →
       (blockTree lower).Ancestor (some x) (some root) →
         parentPayloadStatus fork block parent ≠ .full) :
+    -- The walk returns its candidate.
     store.firstInvalidPayload gloas hash candidate child = .ok (some candidate) := by
   induction candidate, child using firstInvalidPayload.induct (store := store) (fork := fork)
     (latestValidHash := hash) generalizing root with
@@ -1251,16 +1295,16 @@ theorem firstInvalidPayload_of_chain_empty {gloas : .glamsterdam ≤ fork} {hash
   | case5 candidate child unnamed parent parentFound notLower =>
     exact absurd (lower root child parent found parentFound) notLower
 
-/-- The walk from Gloas finds the block of its chain with the earliest payload newer than the hash.
-
-The payload of the found block is then the first on the chain after the latest valid payload. -/
-theorem firstInvalidPayload_of_chain_full {gloas : .glamsterdam ≤ fork} {hash : Hash32}
+/-- The Gloas walk finds the chain's block with the earliest payload newer than the hash. -/
+theorem firstInvalidPayload_of_chain_full
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {hash : Hash32}
     {candidate root named first link : Root}
     {child namedBlock firstBlock linkBlock : ForkedBeaconBlock preset}
     -- Each known parent must be at a lower slot.
-    --
     -- The walk starts at a block that the store holds.
     (lower : store.ParentsBelow) (found : store.blocks[root]? = some child)
+    -- The store holds the named block at the root `named`.
     (namedFound : store.blocks[named]? = some namedBlock)
     -- The named block builds on the hash.
     (names : namedBlock.bidParentBlockHash = some hash)
@@ -1269,10 +1313,15 @@ theorem firstInvalidPayload_of_chain_full {gloas : .glamsterdam ≤ fork} {hash 
       (blockTree lower).Ancestor (some named) (some x) →
       (blockTree lower).Ancestor (some x) (some root) → x ≠ named →
       block.bidParentBlockHash ≠ some hash)
+    -- The store holds the found block at the root `first`.
     (firstFound : store.blocks[first]? = some firstBlock)
     -- The found block is the named block or descends from it.
     (reaches : (blockTree lower).Ancestor (some named) (some first))
-    (linkFound : store.blocks[link]? = some linkBlock) (linked : linkBlock.parentRoot = first)
+    -- The store holds a block at the root `link`.
+    (linkFound : store.blocks[link]? = some linkBlock)
+    -- The parent of that block is the found block.
+    (linked : linkBlock.parentRoot = first)
+    -- The start of the walk is that block or descends from it.
     (descends : (blockTree lower).Ancestor (some link) (some root))
     -- The child of the found block on the chain builds on its payload.
     (full : parentPayloadStatus fork linkBlock firstBlock = .full)
@@ -1282,6 +1331,7 @@ theorem firstInvalidPayload_of_chain_full {gloas : .glamsterdam ≤ fork} {hash 
       (blockTree lower).Ancestor (some named) (some block.parentRoot) →
       (blockTree lower).Ancestor (some x) (some first) →
         parentPayloadStatus fork block parent ≠ .full) :
+    -- The walk returns the found block, whose payload is the first after the latest valid one.
     store.firstInvalidPayload gloas hash candidate child = .ok (some first) := by
   -- The named block is an ancestor of the parent of the link, so never the link or a descendant.
   have below : ∀ {x : Root}, (blockTree lower).Ancestor (some link) (some x) → x ≠ named := by
@@ -1386,18 +1436,23 @@ theorem onInvalidPayload_of_unnamed {hash : Hash32} {block : BeaconBlock preset 
     simp [onInvalidPayload, later, rooted, unnamed, walk, bind, Except.bind, Except.mapError, pure,
       Except.pure]
 
-/-- Before Gloas, the block is the first invalid one when the hash names no block of its chain.
-
-The chain here holds the block and its known ancestors.
-
-That needs each known parent at a lower slot, or the walk can fail. -/
-theorem onInvalidPayload_of_absent {hash : Hash32} {block : BeaconBlock preset fork} {root : Root}
-    (before : fork < .glamsterdam) (lower : store.ParentsBelow)
+/-- Before Gloas, the block is the first invalid one when the hash names no block of its chain. -/
+theorem onInvalidPayload_of_absent
+    -- The latest valid hash, the block and its root.
+    {hash : Hash32} {block : BeaconBlock preset fork} {root : Root}
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- Each known parent sits at a lower slot than its child, or the walk can fail.
+    (lower : store.ParentsBelow)
+    -- The block has the root `root`.
     (rooted : SszType.hashTreeRoot block = .ok root)
+    -- The hash does not name the payload of the block itself.
     (unnamed : marksLatestValid hash block = false)
+    -- The hash names no known block among the parent of the block and its ancestors.
     (absent : ∀ x found, store.blocks[x]? = some found →
       (blockTree lower).Ancestor (some x) (some block.parentRoot) →
         marksLatestValid hash found.value = false) :
+    -- The store drops the block and every known block that descends from it.
     store.onInvalidPayload block (some hash) = store.removeDescendants fork root := by
   rw [onInvalidPayload_of_unnamed before rooted unnamed, firstInvalidBlock_of_absent lower absent]
   rfl
@@ -1414,25 +1469,35 @@ theorem onInvalidPayload_of_parent {hash : Hash32} {block : BeaconBlock preset f
     firstInvalidBlock_of_named parentFound names]
   rfl
 
-/-- Before Gloas, if the hash names an older block, its child on the chain is the first invalid one.
-
-No block from that child to the block itself may be named.
-
-That needs each known parent at a lower slot. -/
-theorem onInvalidPayload_of_chain {hash : Hash32}
+/-- Before Gloas, if the hash names an older block, its child on the chain is first invalid. -/
+theorem onInvalidPayload_of_chain
+    -- The latest valid hash, the block, the block of `first` and its parent.
+    {hash : Hash32}
     {block : BeaconBlock preset fork} {firstBlock namedBlock : ForkedBeaconBlock preset}
+    -- The root of the block and a root `first`.
     {root first : Root}
-    (before : fork < .glamsterdam) (lower : store.ParentsBelow)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- Each known parent sits at a lower slot than its child.
+    (lower : store.ParentsBelow)
+    -- The block has the root `root`.
     (rooted : SszType.hashTreeRoot block = .ok root)
+    -- The hash does not name the payload of the block itself.
     (unnamed : marksLatestValid hash block = false)
+    -- The block of `first` is known.
     (firstFound : store.blocks[first]? = some firstBlock)
+    -- The parent of that block is known.
     (namedFound : store.blocks[firstBlock.parentRoot]? = some namedBlock)
+    -- The hash names the payload of that parent as the latest valid one.
     (names : marksLatestValid hash namedBlock.value = true)
+    -- The root `first` is the parent of the block, or one of its ancestors.
     (descends : (blockTree lower).Ancestor (some first) (some block.parentRoot))
+    -- The hash names no known block on the chain from `first` up to the parent of the block.
     (between : ∀ x found, store.blocks[x]? = some found →
       (blockTree lower).Ancestor (some first) (some x) →
       (blockTree lower).Ancestor (some x) (some block.parentRoot) →
       marksLatestValid hash found.value = false) :
+    -- The store drops the block of `first` and every known block that descends from it.
     store.onInvalidPayload block (some hash) = store.removeDescendants fork first := by
   rw [onInvalidPayload_of_unnamed before rooted unnamed,
     firstInvalidBlock_of_chain lower firstFound namedFound names descends between]

@@ -57,10 +57,14 @@ This holds before PQ, while attestations carry a BLS signature. -/
 private theorem isValidIndexedAttestation_single {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {attestation : IndexedAttestation preset fork}
     {index : ValidatorIndex} {validator : Validator} (before : fork < .pq)
+    -- The attestation has the one attester `index`.
     (single : attestation.attestingIndices.data.toList = [index])
+    -- The validator at `index` is `validator`.
     (found : getValidator state index = .ok validator)
+    -- Its key signs the data of the attestation with the signature of the attestation.
     (signs : SignsAttestationAt config checks state validator.pubkey attestation.data
       (attestation.signature before)) :
+    -- The attestation is valid.
     isValidIndexedAttestation config checks state attestation = .ok true := by
   obtain ⟨domain, root, domained, rooted, verifies⟩ := signs
   have passes : ¬ ([index] = [] ∨ [index] ≠ sortedSet [index]) := by
@@ -119,35 +123,21 @@ theorem processAttesterSlashing_eq_slashValidator_of_valid_single {config : Conf
     simp [processAttesterSlashing, conflict, valid1, valid2, indices, folded, ensure, bind,
       Except.bind, pure, Except.pure, liftAccessor, Except.mapError]
 
-/-- An attester slashing of one validator by its two signatures does what slashing it does.
-
-The conditions are these:
-
-- Each attestation names the validator alone, and the two data are a double or surround vote.
-- Each signature verifies in the attester domain that the state reads at its target epoch.
-- The validator is slashable at the epoch of the state.
-  It is active, not slashed and not yet withdrawable.
-
-Then the state accepts the slashing exactly when it can slash the validator.
-
-Both then give the same result.
-
-This holds before PQ, while attestations carry a BLS signature. -/
+/-- An attester slashing of one validator by its two signatures does what slashing it does. -/
 theorem processAttesterSlashing_eq_slashValidator_of_single {config : Config}
     {checks : SignatureChecks}
     {state : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
     {index : ValidatorIndex} {validator : Validator} (before : fork < .pq)
     -- The first attestation names the validator alone, so it carries the signature of that key.
     (first : slashing.attestation1.attestingIndices.data.toList = [index])
-    -- The second attestation names the validator alone too.
+    -- The second names the validator alone too, so from Gloas the attester limit is at least one.
     (second : slashing.attestation2.attestingIndices.data.toList = [index])
     -- The two data are a double or surround vote.
     (conflict :
       isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true)
+    -- The validator at `index` is `validator`.
     (found : getValidator state index = .ok validator)
-    -- The validator is slashable at the epoch of the state.
-    --
-    -- So it is not slashed, it is activated, and it is not yet withdrawable.
+    -- The validator is slashable at the current epoch: not slashed, activated, not withdrawable.
     (slashable : isSlashableValidator validator (getCurrentEpoch state) = true)
     -- The first signature verifies in the attester domain that the state reads at its target epoch.
     (signedFirst : SignsAttestationAt config checks state validator.pubkey
@@ -155,6 +145,7 @@ theorem processAttesterSlashing_eq_slashValidator_of_single {config : Config}
     -- The second signature verifies in the same way, at the target epoch of its own data.
     (signedSecond : SignsAttestationAt config checks state validator.pubkey
       slashing.attestation2.data (slashing.attestation2.signature before)) :
+    -- The step accepts the slashing exactly when it can slash the validator, with the same result.
     processAttesterSlashing config checks state slashing =
       liftAccessor (slashValidator config state index) := by
   exact processAttesterSlashing_eq_slashValidator_of_valid_single first second conflict
@@ -292,16 +283,19 @@ private theorem foldlM_slashIfSlashable_slashed {config : Config}
         simp [slashable] at quiet
       · exact ih restOk ((List.mem_cons.mp member).resolve_left same) found slashable
 
-/-- An accepted attester slashing slashes every validator in both that was slashable before it.
-
-The validator is slashable at the epoch of the state before the slashing. -/
+/-- An accepted attester slashing slashes every validator in both that was slashable before it. -/
 theorem processAttesterSlashing_slashed_of_slashable {config : Config}
     {checks : SignatureChecks} {state after : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
+    -- The attester slashing takes `state` to `after`.
     (computed : processAttesterSlashing config checks state slashing = .ok after)
+    -- The validator is in both attestations of the slashing.
     {index : ValidatorIndex} (member : index ∈ slashingIndices slashing) {validator : Validator}
+    -- The validator at `index` is `validator`.
     (found : getValidator state index = .ok validator)
+    -- It is slashable at the epoch of the state before the slashing.
     (slashable : isSlashableValidator validator (getCurrentEpoch state) = true) :
+    -- It is slashed after the slashing.
     slashedFlag after index = .ok true :=
   foldlM_slashIfSlashable_slashed (foldlM_slashIfSlashable_of_processAttesterSlashing computed)
     member found slashable
@@ -339,37 +333,38 @@ private theorem foldlM_slashIfSlashable_slashed_or_slashable {config : Config}
       · exact .inl before
       · exact .inr ⟨List.mem_cons_of_mem _ member, rest⟩
 
-/-- **An accepted attester slashing slashes only validators that were slashable before it.**
-
-Each validator slashed afterwards was slashed before, or is in both attestations.
-
-In the second case it was slashable at the epoch of the state before the slashing. -/
+/-- **An accepted attester slashing slashes only validators that were slashable before it.** -/
 theorem processAttesterSlashing_slashed_or_slashable {config : Config}
     {checks : SignatureChecks} {state after : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
+    -- The attester slashing takes `state` to `after`.
     (computed : processAttesterSlashing config checks state slashing = .ok after)
+    -- The validator is slashed after it.
     {index : ValidatorIndex} (slashed : slashedFlag after index = .ok true) :
-    slashedFlag state index = .ok true ∨ index ∈ slashingIndices slashing ∧ ∃ validator,
-      getValidator state index = .ok validator ∧
-        isSlashableValidator validator (getCurrentEpoch state) = true :=
+    -- Either the validator was slashed before.
+    slashedFlag state index = .ok true ∨
+      -- Or it is in both attestations of the slashing.
+      index ∈ slashingIndices slashing ∧
+        -- And it was slashable at the epoch of the state before the slashing.
+        ∃ validator, getValidator state index = .ok validator ∧
+          isSlashableValidator validator (getCurrentEpoch state) = true :=
   foldlM_slashIfSlashable_slashed_or_slashable
     (foldlM_slashIfSlashable_of_processAttesterSlashing computed) slashed
 
-/-- A slashing of two conflicting valid attestations fails its last check exactly in one case.
-
-That case is that no validator in both attestations is slashable at the epoch of the state.
-
-That error counts the validators in both. -/
+/-- A slashing of two conflicting valid attestations fails its last check exactly in one case. -/
 theorem processAttesterSlashing_eq_noneSlashed_iff {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
     -- The two data are a double or surround vote.
     (conflict :
       isSlashableAttestationData slashing.attestation1.data slashing.attestation2.data = true)
-    -- Both indexed attestations are valid in the state.
+    -- The first indexed attestation is valid in the state.
     (valid1 : isValidIndexedAttestation config checks state slashing.attestation1 = .ok true)
+    -- The second indexed attestation is valid in the state.
     (valid2 : isValidIndexedAttestation config checks state slashing.attestation2 = .ok true) :
+    -- The step fails with the error that no validator is slashed, which counts the ones in both.
     processAttesterSlashing config checks state slashing =
         .error (.noneSlashed (slashingIndices slashing).length) ↔
+      -- No validator in both attestations is slashable at the epoch of the state.
       ∀ index ∈ slashingIndices slashing, ∀ validator, getValidator state index = .ok validator →
         isSlashableValidator validator (getCurrentEpoch state) = false := by
   -- The result is the steps over the validators in both, then the check of the flag.

@@ -38,17 +38,24 @@ termination_by 2 ^ 64 - i
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- The proposer search is the search on the verdicts of its draws.
-
-Each candidate must name a validator, whose effective balance the draw weighs. -/
-theorem proposerSearch_eq_proposerOfVerdicts {validators : Array Validator}
-    {indices : Array ValidatorIndex} {balances : Array Gwei} {order : Nat → Nat}
-    {seed : Bytes32} (nonempty : 0 < indices.size)
+/-- The proposer search is the search on the verdicts of its draws. -/
+theorem proposerSearch_eq_proposerOfVerdicts
+    -- The registry, the candidates, their balances, the order of the search and the seed.
+    {validators : Array Validator} {indices : Array ValidatorIndex} {balances : Array Gwei}
+    {order : Nat → Nat} {seed : Bytes32}
+    -- There is at least one candidate.
+    (nonempty : 0 < indices.size)
+    -- The order sends each position to a position of a candidate.
     (positions : ∀ place < indices.size, order place < indices.size)
+    -- Each candidate names a validator, and its balance is that validator's effective balance.
     (weights : ∀ k (lt : k < indices.size), ∃ validator,
       validators[indices[k].toNat]? = some validator ∧
-        balances.getD k 0 = validator.effectiveBalance) (i : Nat) :
+        balances.getD k 0 = validator.effectiveBalance)
+    -- The draw number `i` where the search starts.
+    (i : Nat) :
+    -- The search from draw `i` is the search on the verdicts of the draws.
     proposerSearch preset fork validators indices order seed i =
+      -- Draw `j` weighs the balance at position `order (j mod n)`, for `n` candidates.
       proposerOfVerdicts (fun j => proposerDrawAccepts preset fork seed j
         (balances.getD (order (j % indices.size)) 0)) indices order i := by
   obtain ⟨left, leftEq⟩ : ∃ left, left = 2 ^ 64 - i := ⟨_, rfl⟩
@@ -137,16 +144,20 @@ def queryProposerSearch (preset : Preset) (fork : Base.Fork) (indices : Array Va
   (fun draws => proposerOfVerdicts (fun i => draws.getD i (.ok false)) indices order 0) <$>
     queryDraws preset fork seed (fun i => balances.getD (order (i % indices.size)) 0) (2 ^ 64)
 
-/-- Answering the exposed hash calls with SHA-256 gives the specified proposer search.
-
-Each candidate must name a validator, whose effective balance the draw weighs. -/
-theorem evalWithAnswerFn_queryProposerSearch {validators : Array Validator}
-    {indices : Array ValidatorIndex} {balances : Array Gwei} {order : Nat → Nat}
-    (seed : Bytes32) (nonempty : 0 < indices.size)
+/-- Answering the exposed hash calls with SHA-256 gives the specified proposer search. -/
+theorem evalWithAnswerFn_queryProposerSearch
+    -- The registry, the candidates, their balances, the order of the search and the seed.
+    {validators : Array Validator} {indices : Array ValidatorIndex} {balances : Array Gwei}
+    {order : Nat → Nat} (seed : Bytes32)
+    -- There is at least one candidate.
+    (nonempty : 0 < indices.size)
+    -- The order sends each position to a position of a candidate.
     (positions : ∀ place < indices.size, order place < indices.size)
+    -- Each candidate names a validator, and its balance is that validator's effective balance.
     (weights : ∀ k (lt : k < indices.size), ∃ validator,
       validators[indices[k].toNat]? = some validator ∧
         balances.getD k 0 = validator.effectiveBalance) :
+    -- With SHA-256 as the oracle, the exposed search is the search from draw 0.
     evalWithAnswerFn (QueryImpl.ofFn Cryptography.Hash.Sha256.hash32)
       (queryProposerSearch preset fork indices balances order seed) =
       proposerSearch preset fork validators indices order seed 0 := by
@@ -157,21 +168,24 @@ theorem evalWithAnswerFn_queryProposerSearch {validators : Array Validator}
   exact proposerOfVerdicts_congr _ rfl (Nat.two_pow_pos 64) fun j _ small =>
     getD_map_range _ _ small
 
-/-- The proposer draw is the proposer search on the shuffled order.
-
-Before Gloas it gives the proposer of a slot.
-
-It needs at least one candidate, at most `2^40` of them, and each must name a validator.
-
-The shuffle must have at most 256 rounds. -/
-theorem computeProposerIndex_eq_evalWithAnswerFn {state : BeaconState preset fork}
-    {indices : Array ValidatorIndex} {balances : Array Gwei} {seed : Bytes32}
-    (nonempty : 0 < indices.size) (few : indices.size ≤ 2 ^ 40)
+/-- The proposer draw is the proposer search on the shuffled order. -/
+theorem computeProposerIndex_eq_evalWithAnswerFn
+    -- The state, the candidates, their balances and the seed.
+    {state : BeaconState preset fork} {indices : Array ValidatorIndex} {balances : Array Gwei}
+    {seed : Bytes32}
+    -- There is at least one candidate.
+    (nonempty : 0 < indices.size)
+    -- There are at most `2^40` candidates.
+    (few : indices.size ≤ 2 ^ 40)
+    -- The shuffle has at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
+    -- Each candidate names a validator, and its balance is that validator's effective balance.
     (weights : ∀ k (lt : k < indices.size), ∃ validator,
       state.validators.data[indices[k].toNat]? = some validator ∧
         balances.getD k 0 = validator.effectiveBalance) :
+    -- The proposer draw, which picks the proposer of a slot before Gloas, from these candidates.
     computeProposerIndex state indices seed =
+      -- It is the exposed search on the shuffled order, with SHA-256 as the oracle.
       evalWithAnswerFn (QueryImpl.ofFn Cryptography.Hash.Sha256.hash32)
         (queryProposerSearch preset fork indices balances
           (Shuffle.shuffledIndexBy
@@ -188,21 +202,15 @@ theorem computeProposerIndex_eq_evalWithAnswerFn {state : BeaconState preset for
     show ¬(preset.SHUFFLE_ROUND_COUNT ≠ 0 ∧ 2 ^ 40 < indices.size) by omega,
     Nat.not_lt.mpr rounds, ↓reduceIte]
 
-/-- The proposer search fails with probability at most `(1 - 2^-b)^(2^64 - 1)`.
-
-Here `b` is the number of random bits that a draw reads.
-
-It fails only when a balance-weighted search of one member fails, so that bound applies.
-
-The seed, the candidates, their balances and their order are fixed before the draws are answered.
-
-The bound holds for every order, so the shuffle that gives it is not modelled. -/
+/-- The proposer search fails with probability at most `(1 - 2^-b)^(2^64 - 1)`. -/
 theorem prEvent_queryProposerSearch_fails_le (preset : Preset) (fork : Base.Fork)
-    -- The products of a draw must fit in 64 bits, and the cap must be positive.
-    --
-    -- The draw bounds also bound the rounds of the shuffle, which this theorem does not use.
-    (fits : DrawFits preset fork) (positive : 0 < drawCap preset fork)
+    -- The products of a draw fit in 64 bits, and the shuffle has at most 256 rounds, unused here.
+    (fits : DrawFits preset fork)
+    -- The cap must be positive.
+    (positive : 0 < drawCap preset fork)
+    -- The candidates, their balances and their order are any, so the shuffle is not modelled.
     (indices : Array ValidatorIndex) (balances : Array Gwei) (order : Nat → Nat)
+    -- The seed and the cache are given; all of these are fixed before the draws are answered.
     (seed : Bytes32) (cache : (ByteArray →ₒ Bytes32).QueryCache)
     -- There must be at least one candidate.
     (nonempty : 0 < indices.size)
@@ -210,9 +218,12 @@ theorem prEvent_queryProposerSearch_fails_le (preset : Preset) (fork : Base.Fork
     (capped : ∀ j < indices.size, (balances.getD (order j) 0).toNat ≤ drawCap preset fork)
     -- The cache must hold no draw input of the seed.
     (fresh : ∀ i < 2 ^ 64, cache (drawInput seed (i / drawsPerHash fork)) = none) :
+    -- The left side is the chance that the proposer search fails, from that cache.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryProposerSearch preset fork indices balances order seed)).run' cache}[z.isOk = false] ≤
+      -- That chance is at most `(1 - 2^-b)^(2^64 - 1)`, where a draw reads `b` random bits.
       (1 - (2 ^ drawBits fork : ℝ≥0∞)⁻¹) ^ (2 ^ 64 - 1) := by
+  -- It fails only when a balance-weighted search of one member fails, so that bound applies.
   calc _ ≤ Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
         (querySearch preset fork indices balances order seed 1)).run' cache}[z.isOk = false] := by
         rw [queryProposerSearch, querySearch, simulateQ_map, simulateQ_map, StateT.run'_map',

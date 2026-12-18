@@ -53,30 +53,39 @@ theorem runKzgWithSetup_eq_ofHex {α : Type} (act : TrustedSetup → Except KzgE
     runKzgWithSetup act = toResult none (TrustedSetup.ofHex >>= act) := by
   rw [runKzgWithSetup, embeddedSetup_eq_ofHex]
 
-/-- Up to its bound checks, the batch challenge export runs when its earlier checks pass.
-
-The first conjunct is the check of the commitment indices, and the second that of the cell indices.
--/
+/-- Up to its bound checks, the batch challenge export runs when its earlier checks pass. -/
 private theorem computeVerifyCellKzgProofBatchChallengeExport_boundChecks
+    -- The commitments, the two index buffers, the coset evaluations, the proofs and the indices.
     {commitments : Array ByteArray} {commitmentIndicesBE cellIndicesBE : ByteArray}
     {cosetsEvals proofs : Array ByteArray} {commitmentIndices cellIndices : Array Nat}
+    -- The commitment index buffer encodes its indices, each below `2^64`, as 8 big-endian bytes.
     (hcommitmentIndices : (∀ x ∈ commitmentIndices, x < 2 ^ 64) ∧
       commitmentIndicesBE.data.toList =
         commitmentIndices.toList.flatMap fun x => (Base.ByteOrder.toBE 8 x).toList)
+    -- The cell index buffer encodes its indices, each below `2^64`, as 8 big-endian bytes.
     (hcellIndices : (∀ x ∈ cellIndices, x < 2 ^ 64) ∧
       cellIndicesBE.data.toList =
         cellIndices.toList.flatMap fun x => (Base.ByteOrder.toBE 8 x).toList)
+    -- There are as many cell indices as commitment indices.
     (hcidx : cellIndices.size = commitmentIndices.size)
+    -- There are as many coset evaluations as commitment indices.
     (hcosets : cosetsEvals.size = commitmentIndices.size)
+    -- There are as many proofs as commitment indices.
     (hproofs : proofs.size = commitmentIndices.size)
+    -- Each commitment has its byte length and decodes as a point.
     (hcommitments : ∀ b ∈ commitments, ∃ c, (parseCommitment b >>= bytesToKzgCommitment) = .ok c) :
+    -- Some commitment index is past the last commitment.
     (commitmentIndices.any (· ≥ commitments.size) = true →
+      -- The export then names the first such index and the number of commitments.
       computeVerifyCellKzgProofBatchChallengeExport commitments commitmentIndicesBE cellIndicesBE
           cosetsEvals proofs
         = toResult none (.error (KzgError.commitmentIndexOutOfBounds
             ((commitmentIndices.find? (· ≥ commitments.size)).getD 0) commitments.size))) ∧
+    -- No commitment index is past the last commitment.
     (commitmentIndices.any (· ≥ commitments.size) = false →
+      -- Some cell index is 128 or more.
       cellIndices.any (· ≥ CELLS_PER_EXT_BLOB) = true →
+      -- The export then names the first such cell index.
       computeVerifyCellKzgProofBatchChallengeExport commitments commitmentIndicesBE cellIndicesBE
           cosetsEvals proofs
         = toResult none (.error (KzgError.cellIndexOutOfBounds
@@ -101,28 +110,32 @@ private theorem computeVerifyCellKzgProofBatchChallengeExport_boundChecks
       simp only [hdecoded, hpass, hany, Bool.false_eq_true, ↓reduceIte, throw, throwThe,
         MonadExceptOf.throw]
 
-/-- The batch challenge export names the first commitment index past the last commitment, code 11.
-
-Both index buffers must hold the 8-byte big-endian encodings of their indices, each below `2^64`.
-
-The two lists of indices, the coset evaluations and the proofs must have one length.
-
-Each commitment must have its byte length and decode as a point. -/
+/-- The batch challenge export names the first commitment index out of range, code 11. -/
 theorem computeVerifyCellKzgProofBatchChallengeExport_commitmentIndexOutOfBounds
+    -- The commitments, the two index buffers, the coset evaluations, the proofs and the indices.
     {commitments : Array ByteArray} {commitmentIndicesBE cellIndicesBE : ByteArray}
     {cosetsEvals proofs : Array ByteArray} {commitmentIndices cellIndices : Array Nat}
+    -- The index that the export names.
     {index : Nat}
+    -- The commitment index buffer encodes its indices, each below `2^64`, as 8 big-endian bytes.
     (hcommitmentIndices : (∀ x ∈ commitmentIndices, x < 2 ^ 64) ∧
       commitmentIndicesBE.data.toList =
         commitmentIndices.toList.flatMap fun x => (Base.ByteOrder.toBE 8 x).toList)
+    -- The cell index buffer encodes its indices, each below `2^64`, as 8 big-endian bytes.
     (hcellIndices : (∀ x ∈ cellIndices, x < 2 ^ 64) ∧
       cellIndicesBE.data.toList =
         cellIndices.toList.flatMap fun x => (Base.ByteOrder.toBE 8 x).toList)
+    -- There are as many cell indices as commitment indices.
     (hcidx : cellIndices.size = commitmentIndices.size)
+    -- There are as many coset evaluations as commitment indices.
     (hcosets : cosetsEvals.size = commitmentIndices.size)
+    -- There are as many proofs as commitment indices.
     (hproofs : proofs.size = commitmentIndices.size)
+    -- Each commitment has its byte length and decodes as a point.
     (hcommitments : ∀ b ∈ commitments, ∃ c, (parseCommitment b >>= bytesToKzgCommitment) = .ok c)
+    -- The first commitment index past the last commitment is `index`.
     (found : commitmentIndices.find? (· ≥ commitments.size) = some index) :
+    -- The export fails with that index and the number of commitments.
     computeVerifyCellKzgProofBatchChallengeExport commitments commitmentIndicesBE cellIndicesBE
         cosetsEvals proofs
       = toResult none (.error (KzgError.commitmentIndexOutOfBounds index commitments.size)) := by
@@ -130,31 +143,34 @@ theorem computeVerifyCellKzgProofBatchChallengeExport_commitmentIndexOutOfBounds
     hcellIndices hcidx hcosets hproofs hcommitments).1 (Base.any_eq_true_of_find?_eq_some found)
   rw [checked, found, Option.getD_some]
 
-/-- The batch challenge export names the first cell index of 128 or more, code 12.
-
-Both index buffers must hold the 8-byte big-endian encodings of their indices, each below `2^64`.
-
-The two lists of indices, the coset evaluations and the proofs must have one length.
-
-Each commitment must have its byte length and decode as a point.
-
-Each commitment index must name a commitment. -/
+/-- The batch challenge export names the first cell index of 128 or more, code 12. -/
 theorem computeVerifyCellKzgProofBatchChallengeExport_cellIndexOutOfBounds
+    -- The commitments, the two index buffers, the coset evaluations, the proofs and the indices.
     {commitments : Array ByteArray} {commitmentIndicesBE cellIndicesBE : ByteArray}
     {cosetsEvals proofs : Array ByteArray} {commitmentIndices cellIndices : Array Nat}
+    -- The index that the export names.
     {index : Nat}
+    -- The commitment index buffer encodes its indices, each below `2^64`, as 8 big-endian bytes.
     (hcommitmentIndices : (∀ x ∈ commitmentIndices, x < 2 ^ 64) ∧
       commitmentIndicesBE.data.toList =
         commitmentIndices.toList.flatMap fun x => (Base.ByteOrder.toBE 8 x).toList)
+    -- The cell index buffer encodes its indices, each below `2^64`, as 8 big-endian bytes.
     (hcellIndices : (∀ x ∈ cellIndices, x < 2 ^ 64) ∧
       cellIndicesBE.data.toList =
         cellIndices.toList.flatMap fun x => (Base.ByteOrder.toBE 8 x).toList)
+    -- There are as many cell indices as commitment indices.
     (hcidx : cellIndices.size = commitmentIndices.size)
+    -- There are as many coset evaluations as commitment indices.
     (hcosets : cosetsEvals.size = commitmentIndices.size)
+    -- There are as many proofs as commitment indices.
     (hproofs : proofs.size = commitmentIndices.size)
+    -- Each commitment has its byte length and decodes as a point.
     (hcommitments : ∀ b ∈ commitments, ∃ c, (parseCommitment b >>= bytesToKzgCommitment) = .ok c)
+    -- Each commitment index names a commitment.
     (hbound : ∀ x ∈ commitmentIndices, x < commitments.size)
+    -- The first cell index of 128 or more is `index`.
     (found : cellIndices.find? (· ≥ CELLS_PER_EXT_BLOB) = some index) :
+    -- The export fails with that index.
     computeVerifyCellKzgProofBatchChallengeExport commitments commitmentIndicesBE cellIndicesBE
         cosetsEvals proofs
       = toResult none (.error (KzgError.cellIndexOutOfBounds index)) := by
@@ -165,28 +181,30 @@ theorem computeVerifyCellKzgProofBatchChallengeExport_cellIndexOutOfBounds
     (Base.any_eq_true_of_find?_eq_some found)
   rw [checked, found, Option.getD_some]
 
-/-- The cell verification export names the first cell index of 128 or more, code 12.
-
-It first gives the error of the embedded setup, if the setup fails to decode.
-
-There must be one cell, one proof and one index per commitment.
-
-Each commitment and proof must have 48 bytes, and each cell 2048.
-
-The index buffer must hold the 8-byte big-endian encodings of the indices, each below `2^64`. -/
+/-- The cell verification export names the first cell index of 128 or more, code 12. -/
 theorem verifyCellKzgProofBatchExport_cellIndexOutOfBounds
+    -- The commitments, the index buffer, the cells, the proofs, the indices, and an index.
     {commitments : Array ByteArray} {cellIndicesBE : ByteArray} {cells proofs : Array ByteArray}
     {cellIndices : Array Nat} {index : Nat}
+    -- The cell index buffer encodes its indices, each below `2^64`, as 8 big-endian bytes.
     (hcellIndices : (∀ x ∈ cellIndices, x < 2 ^ 64) ∧
       cellIndicesBE.data.toList =
         cellIndices.toList.flatMap fun x => (Base.ByteOrder.toBE 8 x).toList)
+    -- Each commitment has 48 bytes.
     (hcommitmentBytes : ∀ b ∈ commitments, b.size = BYTES_PER_COMMITMENT)
+    -- Each cell has 2048 bytes.
     (hcellBytes : ∀ b ∈ cells, b.size = BYTES_PER_CELL)
+    -- Each proof has 48 bytes.
     (hproofBytes : ∀ b ∈ proofs, b.size = BYTES_PER_PROOF)
+    -- There is one cell per commitment.
     (hcells : cells.size = commitments.size)
+    -- There is one proof per commitment.
     (hproofs : proofs.size = commitments.size)
+    -- There is one index per commitment.
     (hcidx : cellIndices.size = commitments.size)
+    -- The first cell index of 128 or more is `index`.
     (found : cellIndices.find? (· ≥ CELLS_PER_EXT_BLOB) = some index) :
+    -- The export gives the error of the embedded setup if it fails to decode, else that index.
     verifyCellKzgProofBatchExport commitments cellIndicesBE cells proofs
       = toResult none (TrustedSetup.ofHex >>= fun _ =>
           (.error (KzgError.cellIndexOutOfBounds index) : Except KzgError UInt8)) := by
@@ -210,25 +228,25 @@ theorem verifyCellKzgProofBatchExport_cellIndexOutOfBounds
       Base.ok_bind]
     rfl
 
-/-- The recovery export names the first cell index of 128 or more, code 12.
-
-It first gives the error of the embedded setup, if the setup fails to decode.
-
-There must be one cell of 2048 bytes per index.
-
-The index buffer must hold the 8-byte big-endian encodings of the indices, each below `2^64`.
-
-There must be at least half of the cells of an extended blob, and at most all of them. -/
+/-- The recovery export names the first cell index of 128 or more, code 12. -/
 theorem recoverCellsAndKzgProofsExport_cellIndexOutOfBounds
+    -- The index buffer, the cells, the indices, and an index.
     {cellIndicesBE : ByteArray} {cells : Array ByteArray} {cellIndices : Array Nat} {index : Nat}
+    -- The cell index buffer encodes its indices, each below `2^64`, as 8 big-endian bytes.
     (hcellIndices : (∀ x ∈ cellIndices, x < 2 ^ 64) ∧
       cellIndicesBE.data.toList =
         cellIndices.toList.flatMap fun x => (Base.ByteOrder.toBE 8 x).toList)
+    -- Each cell has 2048 bytes.
     (hcellBytes : ∀ b ∈ cells, b.size = BYTES_PER_CELL)
+    -- There is one cell per index.
     (hlen : cells.size = cellIndices.size)
+    -- There are at least half of the cells of an extended blob.
     (hmin : ¬cellIndices.size < CELLS_PER_EXT_BLOB / 2)
+    -- There are at most all the cells of an extended blob.
     (hmax : ¬cellIndices.size > CELLS_PER_EXT_BLOB)
+    -- The first cell index of 128 or more is `index`.
     (found : cellIndices.find? (· ≥ CELLS_PER_EXT_BLOB) = some index) :
+    -- The export gives the error of the embedded setup if it fails to decode, else that index.
     recoverCellsAndKzgProofsExport cellIndicesBE cells
       = toResult none (TrustedSetup.ofHex >>= fun _ =>
           (.error (KzgError.cellIndexOutOfBounds index) : Except KzgError ByteArray)) := by

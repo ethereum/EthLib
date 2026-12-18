@@ -40,9 +40,9 @@ theorem layoutsAgree_congr {budget budget' : Nat} (leftActive rightActive : List
   congr 1; funext x; congr 1; funext y
   rw [layoutPairAgree.eq_def, layoutPairAgree.eq_def]
   -- Only a shared position compares fields, and those fields are the left layout's.
-  cases g : leftFields[x.2.2]? with
+  cases g : leftFields[x.ordinal]? with
   | none => simp
-  | some f => cases rightFields[y.2.2]? <;> simp [same f (List.mem_of_getElem? g)]
+  | some f => cases rightFields[y.ordinal]? <;> simp [same f (List.mem_of_getElem? g)]
 
 /-- Compatibility answers alike at any two budgets at least the left type's nesting. -/
 theorem compatibleAt_stable : ∀ (budget budget' : Nat) (left right : Desc),

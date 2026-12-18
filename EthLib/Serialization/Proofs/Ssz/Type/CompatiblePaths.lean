@@ -150,14 +150,31 @@ theorem resolveStep_container_inv {names : List String} {fields : List Desc} {st
         exact ⟨ordinal, child, rfl, picked, resolved.1.symm, resolved.2.symm⟩
 
 /-- A progressive container resolves a step that names a placed field, or its layout. -/
-theorem resolveStep_progressiveContainer_inv {active : List Bool} {names : List String}
+theorem resolveStep_progressiveContainer_inv
+    -- Fix the active positions, field names and field types of a container, a step and its result.
+    {active : List Bool} {names : List String}
     {fields : List Desc} {step : PathStep} {index : Nat} {target : Option Desc}
+    -- The container resolves the step to the node `index` and the child type `target`.
     (resolved : (Desc.progressiveContainer active names fields).resolveStep step
       = .ok (index, target)) :
-    (∃ ordinal position child, fieldOrdinal names step = .ok ordinal ∧
-      fields[ordinal]? = some child ∧ layoutPosition active ordinal = .ok position ∧
-      index = progressiveChunkGindex position ∧ target = some child) ∨
-      step = .activeFields ∧ index = 3 ∧ target = none := by
+    -- Either the step names a field, with a number, a layout position and a type.
+    (∃ ordinal position child,
+      -- The step names field `ordinal`.
+      fieldOrdinal names step = .ok ordinal ∧
+      -- That field has the type `child`.
+      fields[ordinal]? = some child ∧
+      -- The layout places that field at `position`.
+      layoutPosition active ordinal = .ok position ∧
+      -- The node is the one of that position in the progressive tree.
+      index = progressiveChunkGindex position ∧
+      -- The child type is the field type.
+      target = some child) ∨
+      -- Or the step names the active positions of the layout.
+      step = .activeFields ∧
+      -- Its node is node 3.
+      index = 3 ∧
+      -- It has no child type.
+      target = none := by
   -- A step that names no field, or a word other than the layout, is refused.
   cases step <;> simp only [Desc.resolveStep, Desc.resolveChild, Desc.chunkPosition,
     Desc.elementType, fieldType, Desc.mixesIn, throw, throwThe, MonadExceptOf.throw, Bind.bind,

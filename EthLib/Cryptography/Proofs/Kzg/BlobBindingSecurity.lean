@@ -136,13 +136,23 @@ theorem Matches.validated {out : List BlobOpening} {openings : List Opening}
       · exact ih h.2.2.2 (fun p hp => hv p (by simp [hp])) o ho
 
 /-- Repeated batch inputs have the same symbolic polynomial unless representations conflict. -/
-theorem batchError_eq_of_data_eq {out : List BlobOpening} {s : State}
-    (hc : Consistent out s) {left right : List Opening}
+theorem batchError_eq_of_data_eq
+    -- The final output of the adversary and the state of the oracle.
+    {out : List BlobOpening} {s : State}
+    -- Representations of a valid encoding agree across the transcript and the output.
+    (hc : Consistent out s)
+    -- Two batches of openings.
+    {left right : List Opening}
+    -- Each point of the first batch is in the transcript or the output.
     (hl : ∀ p ∈ Request.points (.batch left), p ∈ allPoints out s)
+    -- Each point of the second batch is in the transcript or the output.
     (hr : ∀ p ∈ Request.points (.batch right), p ∈ allPoints out s)
+    -- Each commitment and proof of the second batch is a valid encoding.
     (hv : ∀ o ∈ right, validateKzgG1 o.commitment.bytes = true ∧
       validateKzgG1 o.proof.bytes = true)
+    -- The two batches have the same protocol data.
     (heq : left.map Opening.data = right.map Opening.data) :
+    -- The two batches have the same symbolic error polynomial.
     batchError left = batchError right := by
   induction left generalizing right with
   | nil => cases right <;> simp_all
@@ -196,12 +206,20 @@ theorem eval_blobError_eq_zero {o : BlobOpening} {opening : Opening} {values : P
 
 /-- A submitted blob and its matching opening have the same logged individual challenge. -/
 theorem Matches.exists_queried_opening {out : List BlobOpening} {openings : List Opening}
-    {s : State} (hm : Matches out openings) (hq : QueriedBlobs s out openings)
+    -- The openings match the blobs.
+    {s : State} (hm : Matches out openings)
+    -- The history logs the challenge of each blob.
+    (hq : QueriedBlobs s out openings)
+    -- The blob `o` is one of the blobs.
     {o : BlobOpening} (ho : o ∈ out) :
+    -- Some opening has the commitment of `o`.
     ∃ opening ∈ openings, opening.commitment = o.commitment ∧
+      -- Its value is the polynomial of the blob, evaluated at its point.
       (∃ values, blobToPolynomial o.blob = .ok values ∧
         opening.y = (interpolant values).eval opening.z) ∧
-      ∃ fresh, ⟨.blob o.blob o.commitment, opening.z, fresh⟩ ∈ s.history := by
+      -- The history logs the query of the blob and its commitment, answered with that point.
+      ∃ fresh,
+        { request := .blob o.blob o.commitment, answer := opening.z, fresh } ∈ s.history := by
   induction out generalizing openings with
   | nil => cases ho
   | cons a out ih =>
@@ -217,7 +235,7 @@ theorem Matches.exists_queried_opening {out : List BlobOpening} {openings : List
 theorem badBlob_of_queried_root {out : List BlobOpening} {s : State}
     (hs : s.Coherent) (hc : Consistent out s) {o : BlobOpening} (ho : o ∈ out)
     (hv : validateKzgG1 o.commitment.bytes = true) {z : Fr} {fresh : Bool}
-    (hq : ⟨.blob o.blob o.commitment, z, fresh⟩ ∈ s.history)
+    (hq : { request := .blob o.blob o.commitment, answer := z, fresh } ∈ s.history)
     (hne : blobError o.blob o.commitment ≠ 0)
     (hroot : (blobError o.blob o.commitment).eval z = 0) : s.BadBlob := by
   obtain ⟨first, hf, hfresh, hkey, hans⟩ := State.fresh_reply hs hq
@@ -244,7 +262,7 @@ theorem badBlob_of_queried_root {out : List BlobOpening} {s : State}
 theorem badBatch_of_queried_root {n : Nat} {out : List BlobOpening} {s : State}
     (hs : s.Coherent) (hc : Consistent out s) {openings : List Opening} {r : Fr}
     (hm : Matches out openings) (hv : Validated out) (hlen : openings.length ≤ n)
-    {fresh : Bool} (hq : ⟨.batch openings, r, fresh⟩ ∈ s.history)
+    {fresh : Bool} (hq : { request := .batch openings, answer := r, fresh } ∈ s.history)
     (hne : batchError openings ≠ 0) (hroot : batchErrorAt openings r = 0) :
     s.BadBatch n := by
   obtain ⟨first, hf, hfresh, hkey, hans⟩ := State.fresh_reply hs hq

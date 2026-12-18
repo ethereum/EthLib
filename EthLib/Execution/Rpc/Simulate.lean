@@ -13,9 +13,14 @@ The method runs calls in a sequence of blocks on top of a base block, `latest` b
 
 The [schemas][schema], the [notes][notes] and the fixtures fix the request and its codes.
 
+The rule of at least one block follows a later commit of the schema, `074c220`.
+
+The rule of 64 bits on a computed number or time follows [the notes][bounds] at that commit.
+
 [method]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml
 [schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml
 [notes]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx
+[bounds]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L103
 -/
 
 @[expose] public section
@@ -27,7 +32,7 @@ open EthLib.Base
 open EthLib.Serialization.JsonRpc
 open EthLib.Execution.Blocks (Withdrawal)
 open EthLib.Execution.State (State Account EMPTY_ACCOUNT)
-open EthLib.Execution.Transactions (precompileAddresses)
+open EthLib.Execution.Transactions (precompileAddresses TxType)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-! ## The request -/
@@ -171,13 +176,19 @@ def blockStateCall (j : Json) : Read BlockStateCall := do
     stateOverrides := ← ((fs.lookup "stateOverrides").mapM stateOverrides).map (·.getD [])
     calls := ← ((fs.lookup "calls").mapM (array "calls" genericTransaction)).map (·.getD []) }
 
-/-- The first parameter of the method, with each flag `false` when absent. -/
+/-- The first parameter of the method, with each flag `false` when absent.
+
+The block list is nonempty, as [the schema][block-list] requires.
+
+[block-list]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L29-L33
+-/
 def simulatePayload (j : Json) : Read SimulatePayload := do
   let fs ← fields "payload" j
   let flag (name : String) : Read Bool := ((fs.lookup name).mapM (bool name)).map (·.getD false)
+  let blocks ← array "blockStateCalls" blockStateCall (← field "payload" fs "blockStateCalls")
+  if blocks.isEmpty then reject "blockStateCalls: empty array"
   return {
-    blockStateCalls := ← array "blockStateCalls" blockStateCall (← field "payload" fs
-      "blockStateCalls")
+    blockStateCalls := blocks
     traceTransfers := ← flag "traceTransfers"
     validation := ← flag "validation"
     returnFullTransactions := ← flag "returnFullTransactions" }
@@ -186,25 +197,16 @@ def simulatePayload (j : Json) : Read SimulatePayload := do
 
 namespace GenericTransaction
 
-/-- The type of a call of a simulation: its own, else type 2, as the notes say. -/
-def simulateType (tx : GenericTransaction) : UInt8 :=
-  match tx.type with
-  -- The type of the call, when it has one.
-  | some t => t
-  -- Without one, this replaces the kind that a call infers from its fields.
-  --
-  -- That kind reads a blob fee cap as type 3.
-  | none =>
-    -- The source is silent on the kinds that type 2 cannot carry.
-    --
-    -- EthLib's choice: authorizations make type 4.
-    if tx.authorizationList.any (!·.isEmpty) then 4
-    -- Blob hashes make type 3, as the fixtures show, and a blob fee cap alone does not.
-    else if tx.blobVersionedHashes.any (!·.isEmpty) then 3
-    -- EthLib's choice: a gas price makes type 0, or type 1 with an access list.
-    else if tx.gasPrice.isSome then if tx.accessList.isSome then 1 else 0
-    -- Else type 2, as the notes say.
-    else 2
+/-- The type of a call of a simulation that names none, in place of the kind its fields imply. -/
+def simulateKind (tx : GenericTransaction) : TxType :=
+  -- The source is silent on the kinds that type 2 cannot carry: EthLib makes authorizations type 4.
+  if tx.authorizationList.any (!·.isEmpty) then .setCode
+  -- Blob hashes make type 3, as the fixtures show, and a blob fee cap alone does not.
+  else if tx.blobVersionedHashes.any (!·.isEmpty) then .blob
+  -- EthLib's choice: a gas price makes type 0, or type 1 with an access list.
+  else if tx.gasPrice.isSome then if tx.accessList.isSome then .accessList else .legacy
+  -- Else type 2, as the notes say.
+  else .feeMarket
 
 /-- A call of a simulation with its defaults filled in. -/
 def withDefaults (tx : GenericTransaction) (nonce gas : Nat) : GenericTransaction :=
@@ -212,8 +214,8 @@ def withDefaults (tx : GenericTransaction) (nonce gas : Nat) : GenericTransactio
   --
   -- The other fields keep their defaults of a call: no value, no data and no fee.
   { tx with
-    -- The type of a call of a simulation.
-    type := some tx.simulateType
+    -- The type of the call, else that of a simulation, as the byte of the field.
+    type := some (tx.type.getD tx.simulateKind.toByte)
     -- The nonce of the sender, its default included, after the earlier calls.
     nonce := some (tx.nonce.getD nonce)
     -- The gas that the block has left.
@@ -304,7 +306,7 @@ def checkOrder (blockTime number time : Nat) : List PlannedBlock → Except RpcE
     -- The number increases, else code -38020.
     ensure (number < b.number)
       (blockNumberOrder.toRpcError (some s!"{b.number} <= {number}"))
-    -- EthLib's choice: a block number at or above `2^64` fails with code -38020 too.
+    -- A block number at or above `2^64` fails with code -38020 too, as the notes require.
     --
     -- An override holds 64 bits, so no number of an override follows `2^64 - 1`.
     ensure (b.number < 2 ^ 64)
@@ -312,7 +314,7 @@ def checkOrder (blockTime number time : Nat) : List PlannedBlock → Except RpcE
     -- The time is past that of the block before, the last gap block if any, else code -38021.
     let before := time + blockTime * b.gap
     ensure (before < b.time) (blockTimeOrder.toRpcError (some s!"{b.time} <= {before}"))
-    -- EthLib's choice: a time at or above `2^64`, as a default time can be, fails with -38021.
+    -- A time at or above `2^64`, as a default time can be, fails with -38021, as the notes require.
     --
     -- An override holds 64 bits, so no time of an override follows `2^64 - 1`.
     ensure (b.time < 2 ^ 64) (blockTimeOrder.toRpcError (some s!"{b.time} >= {2 ^ 64}"))

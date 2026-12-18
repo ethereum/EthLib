@@ -7,8 +7,9 @@ public import Mathlib.Algebra.Order.Field.Rat
 /-!
 # Proofs: the counters of the gossipsub score along the events of the router
 
-- Each event changes exactly the counter that gossipsub v1.1 names, for its peer alone.
-- A GRAFT within the backoff raises the behaviour penalty of its sender by at least one.
+- Each event changes exactly the counter that gossipsub v1.1 or v1.3 names, for its peer alone.
+- A GRAFT within the backoff, late extensions or unrequested partial data raise the penalty `P₇`.
+- A partial delivery that the application reports counts as a first or an invalid delivery.
 - A promise past its deadline raises the behaviour penalty of its peer by at least one.
 - The peers on the IP address of a peer come from the table of the score.
 - A peer that reconnects within `RetainScore` gets its counters back, and one after it none.
@@ -22,23 +23,6 @@ namespace EthLib.Networking.Proofs.Gossip.Scoring
 
 open EthLib.Networking.Gossip
 
-/-- Looking a key up after the entries of another key are filtered out. -/
-theorem lookup_filter_ne {α β : Type} [BEq α] [LawfulBEq α] (l : List (α × β)) {k k' : α}
-    (h : k' ≠ k) : (l.filter (·.1 != k)).lookup k' = l.lookup k' := by
-  induction l with
-  | nil => rfl
-  | cons x l ih =>
-    obtain ⟨a, b⟩ := x
-    by_cases ha : a = k
-    · subst ha
-      have : (k' == a) = false := by simpa using h
-      simp [List.lookup, List.filter, ih, this]
-    · have h1 : (a != k) = true := by simpa using ha
-      by_cases hk : k' = a
-      · subst hk; simp [List.lookup, List.filter, h1]
-      · have : (k' == a) = false := by simpa using hk
-        simp [List.lookup, List.filter, h1, ih, this]
-
 /-- The entry of a peer after the entry of one peer is replaced. -/
 theorem entry_setEntry (st : ScoreState) (q q' : PeerId) (e : PeerEntry) :
     (st.setEntry q e).entry q' = if q' = q then e else st.entry q' := by
@@ -46,7 +30,7 @@ theorem entry_setEntry (st : ScoreState) (q q' : PeerId) (e : PeerEntry) :
   by_cases h : q' = q
   · subst h; simp [List.lookup]
   · have : (q' == q) = false := by simpa using h
-    simp [List.lookup, this, h, lookup_filter_ne _ h]
+    simp [List.lookup, this, h, List.lookup_filter_bne_of_ne _ h]
 
 /-- The entry of a peer after the counters of one peer change. -/
 theorem entry_modify (st : ScoreState) (q q' : PeerId) (f : PeerCounters → PeerCounters) :
@@ -91,7 +75,7 @@ theorem apply_entry_ne (ev : ScoreEvent) {q' : PeerId} (h : q' ≠ q) :
   cases ev with
   | graft t => exact entry_modify_ne _ h _
   | prune t => exact entry_modify_ne _ h _
-  | first t id r =>
+  | firstDelivery t id r =>
     cases r with
     | accept => simp only [ScoreState.apply]; rw [entry_modify_ne _ h]; exact hs _ rfl
     | ignore r => exact hs _ rfl
@@ -104,6 +88,13 @@ theorem apply_entry_ne (ev : ScoreEvent) {q' : PeerId} (h : q' ≠ q) :
       · rfl
     · rfl
   | graftInBackoff t => exact entry_modify_ne _ h _
+  | extensionsAfterFirst => exact entry_modify_ne _ h _
+  | unrequestedPartial => exact entry_modify_ne _ h _
+  | partialDelivery t r =>
+    cases r with
+    | accept => exact entry_modify_ne _ h _
+    | ignore r => rfl
+    | reject r => exact entry_modify_ne _ h _
 
 /-- `P₁`: a GRAFT records the time when the peer joins the mesh of the topic, and nothing else. -/
 theorem apply_graft :
@@ -120,24 +111,24 @@ theorem apply_prune {tp : TopicScoreParams} (h : params.topics.lookup t = some t
   simp [ScoreState.apply, entry_modify, h, TopicScoreParams.prune]
 
 /-- `P₂`, and `P₃` for a mesh peer: a first delivery of a valid message in a configured topic. -/
-theorem apply_first_accept {tp : TopicScoreParams} (h : params.topics.lookup t = some tp)
+theorem apply_firstDelivery_accept {tp : TopicScoreParams} (h : params.topics.lookup t = some tp)
     (id : MessageId) :
-    ((st.apply params now (q, .first t id .accept)).entry q).counters =
+    ((st.apply params now (q, .firstDelivery t id .accept)).entry q).counters =
       (st.entry q).counters.updateTopic t tp.firstDelivery := by
   simp only [ScoreState.apply, entry_modify, ↓reduceIte, onTopic_of_lookup h]
   rfl
 
 /-- `P₄`: a message that fails validation adds one to the invalid messages of its topic. -/
-theorem apply_first_reject (id : MessageId) (reason : String) :
-    ((st.apply params now (q, .first t id (.reject reason))).entry q).counters =
+theorem apply_firstDelivery_reject (id : MessageId) (reason : String) :
+    ((st.apply params now (q, .firstDelivery t id (.reject reason))).entry q).counters =
       (st.entry q).counters.updateTopic t fun tc =>
         { tc with invalidMessageDeliveries := tc.invalidMessageDeliveries + 1 } := by
   simp only [ScoreState.apply, entry_modify, ↓reduceIte]
   simp [ScoreState.entry, TopicCounters.invalidDelivery]
 
 /-- An ignored message changes no counter. -/
-theorem apply_first_ignore (id : MessageId) (reason : String) (q' : PeerId) :
-    (st.apply params now (q, .first t id (.ignore reason))).entry q' = st.entry q' := by
+theorem apply_firstDelivery_ignore (id : MessageId) (reason : String) (q' : PeerId) :
+    (st.apply params now (q, .firstDelivery t id (.ignore reason))).entry q' = st.entry q' := by
   simp [ScoreState.apply, ScoreState.entry]
 
 /-- `P₃`: a near-first delivery by a mesh peer in a configured topic counts once. -/
@@ -166,6 +157,43 @@ theorem apply_graftInBackoff :
         behaviourPenalty := (st.entry q).counters.behaviourPenalty + 1 } := by
   simp [ScoreState.apply, entry_modify, PeerCounters.penalize]
 
+/-- `P₇`: extensions after the first RPC add one to the behaviour penalty, and nothing else. -/
+theorem apply_extensionsAfterFirst :
+    ((st.apply params now (q, .extensionsAfterFirst)).entry q).counters =
+      { (st.entry q).counters with
+        behaviourPenalty := (st.entry q).counters.behaviourPenalty + 1 } := by
+  simp [ScoreState.apply, entry_modify, PeerCounters.penalize]
+
+/-- `P₇`: unrequested partial message data adds one to the behaviour penalty, and nothing else. -/
+theorem apply_unrequestedPartial :
+    ((st.apply params now (q, .unrequestedPartial)).entry q).counters =
+      { (st.entry q).counters with
+        behaviourPenalty := (st.entry q).counters.behaviourPenalty + 1 } := by
+  simp [ScoreState.apply, entry_modify, PeerCounters.penalize]
+
+/-- Accepted parts of a topic change the counters of every peer as a first delivery there does. -/
+theorem apply_partialDelivery_accept (id : MessageId) (q' : PeerId) :
+    ((st.apply params now (q, .partialDelivery t .accept)).entry q').counters =
+      ((st.apply params now (q, .firstDelivery t id .accept)).entry q').counters := by
+  by_cases h : q' = q
+  · subst h
+    simp only [ScoreState.apply, entry_modify, ↓reduceIte]
+    rfl
+  · rw [apply_entry_ne params now st q _ h, apply_entry_ne params now st q _ h]
+
+/-- `P₄`: rejected parts of a topic add one to the invalid messages of that topic. -/
+theorem apply_partialDelivery_reject (reason : String) :
+    ((st.apply params now (q, .partialDelivery t (.reject reason))).entry q).counters =
+      (st.entry q).counters.updateTopic t fun tc =>
+        { tc with invalidMessageDeliveries := tc.invalidMessageDeliveries + 1 } := by
+  simp only [ScoreState.apply, entry_modify, ↓reduceIte]
+  simp [ScoreState.entry, TopicCounters.invalidDelivery]
+
+/-- Ignored parts change no counter. -/
+theorem apply_partialDelivery_ignore (reason : String) (q' : PeerId) :
+    (st.apply params now (q, .partialDelivery t (.ignore reason))).entry q' = st.entry q' := by
+  simp [ScoreState.apply, ScoreState.entry]
+
 /-- No event lowers the behaviour penalty of any peer. -/
 theorem apply_behaviourPenalty_le (ev : PeerId × ScoreEvent) (q' : PeerId) :
     (st.entry q').counters.behaviourPenalty ≤
@@ -180,13 +208,13 @@ theorem apply_behaviourPenalty_le (ev : PeerId × ScoreEvent) (q' : PeerId) :
     | prune t =>
       simp only [ScoreState.apply, entry_modify, ↓reduceIte]
       exact le_refl _
-    | first t id r =>
+    | firstDelivery t id r =>
       cases r with
       | accept =>
         simp only [ScoreState.apply, entry_modify, ↓reduceIte]
         rw [hs _ rfl]; exact le_refl _
-      | ignore r => rw [apply_first_ignore]
-      | reject r => rw [apply_first_reject]; exact le_refl _
+      | ignore r => rw [apply_firstDelivery_ignore]
+      | reject r => rw [apply_firstDelivery_reject]; exact le_refl _
     | duplicate t id =>
       simp only [ScoreState.apply]
       split
@@ -198,6 +226,17 @@ theorem apply_behaviourPenalty_le (ev : PeerId × ScoreEvent) (q' : PeerId) :
     | graftInBackoff t =>
       rw [apply_graftInBackoff]
       exact le_add_of_nonneg_right zero_le_one
+    | extensionsAfterFirst =>
+      rw [apply_extensionsAfterFirst]
+      exact le_add_of_nonneg_right zero_le_one
+    | unrequestedPartial =>
+      rw [apply_unrequestedPartial]
+      exact le_add_of_nonneg_right zero_le_one
+    | partialDelivery t r =>
+      cases r with
+      | accept => simp only [ScoreState.apply, entry_modify, ↓reduceIte]; exact le_refl _
+      | ignore r => exact le_refl _
+      | reject r => simp only [ScoreState.apply, entry_modify, ↓reduceIte]; exact le_refl _
   · rw [apply_entry_ne params now st q ev h]
 
 end Events
@@ -211,32 +250,55 @@ theorem foldl_behaviourPenalty_le (params : ScoreParams) (now : Nat)
   | nil => exact le_refl _
   | cons e evs ih => exact le_trans (apply_behaviourPenalty_le params now st e q) (ih _)
 
-/-- An early GRAFT among events adds at least one to the behaviour penalty of its peer. -/
-theorem foldl_graftInBackoff (params : ScoreParams) (now : Nat)
-    {evs : List (PeerId × ScoreEvent)} {q : PeerId} {t : String}
-    (h : (q, .graftInBackoff t) ∈ evs) (st : ScoreState) :
+/-- An event that adds one to the behaviour penalty of its peer adds at least one among events. -/
+private theorem foldl_penalty (params : ScoreParams) (now : Nat)
+    {evs : List (PeerId × ScoreEvent)} {q : PeerId} {ev : ScoreEvent} (h : (q, ev) ∈ evs)
+    (hev : ∀ st : ScoreState, ((st.apply params now (q, ev)).entry q).counters.behaviourPenalty =
+      (st.entry q).counters.behaviourPenalty + 1)
+    (st : ScoreState) :
     (st.entry q).counters.behaviourPenalty + 1 ≤
       ((evs.foldl (·.apply params now) st).entry q).counters.behaviourPenalty := by
   obtain ⟨l1, l2, rfl⟩ := List.mem_iff_append.1 h
   rw [List.foldl_append, List.foldl_cons]
   refine le_trans ?_ (foldl_behaviourPenalty_le params now l2 _ q)
-  rw [apply_graftInBackoff]
+  rw [hev]
   exact add_le_add_left (foldl_behaviourPenalty_le params now l1 st q) 1
+
+/-- An early GRAFT among events adds at least one to the behaviour penalty of its peer. -/
+theorem foldl_graftInBackoff (params : ScoreParams) (now : Nat)
+    {evs : List (PeerId × ScoreEvent)} {q : PeerId} {t : String}
+    (h : (q, .graftInBackoff t) ∈ evs) (st : ScoreState) :
+    (st.entry q).counters.behaviourPenalty + 1 ≤
+      ((evs.foldl (·.apply params now) st).entry q).counters.behaviourPenalty :=
+  foldl_penalty params now h (fun st => by rw [apply_graftInBackoff]) st
 
 /-- The promises of a step change no counter. -/
 theorem promise_entry (c : ScoringChoices) (pick : PromisePick) (now : Nat) (out : RouterOutput)
     (st : ScoreState) (q : PeerId) : (st.promise c pick now out).entry q = st.entry q := rfl
 
-/-- `P₇`: the score of an RPC with an early GRAFT adds at least one to the sender's penalty.
-
-The GRAFT is for a joined topic, from a sender neither explicit nor graylisted. -/
-theorem afterStep_receiveRpc_graft_penalty (c : ScoringChoices) (pick : PromisePick)
+/-- `P₇`: the score of an RPC with an early GRAFT adds at least one to the sender's penalty. -/
+theorem afterStep_receiveRpc_graft_penalty
+    -- The choices of the score, and the promises that it tracks.
+    (c : ScoringChoices) (pick : PromisePick)
+    -- The parameters and choices of the router, and its two backoffs in milliseconds.
     (p : GossipsubParameters) (cc : ClientChoices) (backoffMs pruneBackoffMs : Nat)
+    -- The standing of each peer, the message ID and the validation.
     (standing : PeerId → Standing) (msgId : Message → MessageId)
-    (validate : Message → ValidationResult) (now : Nat) (src : PeerId) (rpc : Rpc)
-    (s : RouterState) (st : ScoreState) {g : Graft} (hg : g ∈ rpc.control.graft)
-    (hl : (standing src).belowGraylist = false) (hx : src ∉ s.explicit)
-    (ht : g.topicId ∈ s.topics) (hb : now < backoffEnd s.backoff g.topicId src) :
+    (validate : Message → ValidationResult)
+    -- The time, the sender, its RPC, and the states of the router and of the score.
+    (now : Nat) (src : PeerId) (rpc : Rpc)
+    (s : RouterState) (st : ScoreState)
+    -- The RPC carries a GRAFT `g`.
+    {g : Graft} (hg : g ∈ rpc.control.graft)
+    -- The sender is not below the graylist threshold.
+    (hl : (standing src).belowGraylist = false)
+    -- The sender is not an explicit peer.
+    (hx : src ∉ s.explicit)
+    -- The node has joined the topic of the GRAFT.
+    (ht : g.topicId ∈ s.topics)
+    -- The backoff of the sender on that topic ends after `now`.
+    (hb : now < backoffEnd s.backoff g.topicId src) :
+    -- The behaviour penalty of the sender grows by at least one.
     (st.entry src).counters.behaviourPenalty + 1 ≤
       ((st.afterStep c pick now
         (receiveRpc p cc backoffMs pruneBackoffMs standing msgId validate now src rpc
@@ -245,6 +307,77 @@ theorem afterStep_receiveRpc_graft_penalty (c : ScoringChoices) (pick : PromiseP
   rw [promise_entry]
   exact foldl_graftInBackoff c.scoreParams now (Router.receiveRpc_graft_penalty p cc backoffMs
     pruneBackoffMs standing msgId validate now src rpc s hg hl hx ht hb) st
+
+/-- `P₇`: the score of an RPC with extensions after the first adds at least one to the penalty. -/
+theorem afterStep_receiveRpc_extensions_penalty
+    -- The choices of the score, and the promises that it tracks.
+    (c : ScoringChoices) (pick : PromisePick)
+    -- The parameters and choices of the router, and its two backoffs in milliseconds.
+    (p : GossipsubParameters) (cc : ClientChoices) (backoffMs pruneBackoffMs : Nat)
+    -- The standing of each peer, the message ID and the validation.
+    (standing : PeerId → Standing) (msgId : Message → MessageId)
+    (validate : Message → ValidationResult)
+    -- The time, the sender, its RPC, and the states of the router and of the score.
+    (now : Nat) (src : PeerId) (rpc : Rpc) (s : RouterState) (st : ScoreState)
+    -- The router reads the RPC: the sender is explicit or not graylisted.
+    (hn : ¬((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+    -- The first RPC of the sender came before.
+    (hk : (s.peerExtensions.lookup src).isSome)
+    -- The RPC carries extensions.
+    (he : rpc.control.extensions.isSome) :
+    -- The behaviour penalty of the sender grows by at least one.
+    (st.entry src).counters.behaviourPenalty + 1 ≤
+      ((st.afterStep c pick now
+        (receiveRpc p cc backoffMs pruneBackoffMs standing msgId validate now src rpc
+          s).2).entry src).counters.behaviourPenalty := by
+  unfold ScoreState.afterStep
+  rw [promise_entry]
+  have h := Router.receiveRpc_filter_extensionsAfterFirst p cc backoffMs pruneBackoffMs standing
+    msgId validate now src rpc s
+  simp only [hn, hk, he, not_false_eq_true, and_self, ↓reduceIte] at h
+  have hm : (src, ScoreEvent.extensionsAfterFirst) ∈
+      (receiveRpc p cc backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.events :=
+    (List.mem_filter.1 (h ▸ List.mem_singleton_self _)).1
+  exact foldl_penalty c.scoreParams now hm
+    (fun st => by rw [apply_extensionsAfterFirst]) st
+
+/-- `P₇`: the score of an RPC with unrequested partial message data adds one to the penalty. -/
+theorem afterStep_receiveRpc_partial_penalty
+    -- The choices of the score, and the promises that it tracks.
+    (c : ScoringChoices) (pick : PromisePick)
+    -- The parameters and choices of the router, and its two backoffs in milliseconds.
+    (p : GossipsubParameters) (cc : ClientChoices) (backoffMs pruneBackoffMs : Nat)
+    -- The standing of each peer, the message ID and the validation.
+    (standing : PeerId → Standing) (msgId : Message → MessageId)
+    (validate : Message → ValidationResult)
+    -- The time, the sender, its RPC, and the states of the router and of the score.
+    (now : Nat) (src : PeerId) (rpc : Rpc) (s : RouterState) (st : ScoreState)
+    -- The router reads the RPC: the sender is explicit or not graylisted.
+    (hn : ¬((standing src).belowGraylist = true ∧ src ∉ s.explicit))
+    -- The first RPC of the sender, this one or an earlier one, advertised the extension.
+    (ha : ∃ e, (receiveRpc p cc backoffMs pruneBackoffMs standing msgId validate now src rpc
+      s).1.peerExtensions.lookup src = some (some e) ∧ e.partialMessages = true)
+    -- The RPC carries a partial message.
+    {x : PartialMessagesExtension} (hx : rpc.partialMessage = some x)
+    -- That partial message holds encoded data, not only metadata.
+    (hd : x.partialMessage.isSome = true)
+    -- This node neither asks for partial messages on its topic nor keeps it in grace.
+    (hr : ∀ t, x.topic? = some t → t ∉ cc.partialRequests ∧ t ∉ cc.partialGrace) :
+    -- The behaviour penalty of the sender grows by at least one.
+    (st.entry src).counters.behaviourPenalty + 1 ≤
+      ((st.afterStep c pick now
+        (receiveRpc p cc backoffMs pruneBackoffMs standing msgId validate now src rpc
+          s).2).entry src).counters.behaviourPenalty := by
+  unfold ScoreState.afterStep
+  rw [promise_entry]
+  have h := Router.receiveRpc_filter_unrequestedPartial p cc backoffMs pruneBackoffMs standing
+    msgId validate now src rpc s
+  rw [ite_eq_left ⟨hn, ha, x, hx, hd, hr⟩] at h
+  have hm : (src, ScoreEvent.unrequestedPartial) ∈
+      (receiveRpc p cc backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.events :=
+    (List.mem_filter.1 (h ▸ List.mem_singleton_self _)).1
+  exact foldl_penalty c.scoreParams now hm
+    (fun st => by rw [apply_unrequestedPartial]) st
 
 /-- A broken promise never lowers the behaviour penalty of any peer. -/
 theorem breakPromises_le (now : Nat) (st : ScoreState) (q : PeerId) :
@@ -340,9 +473,9 @@ theorem promise_mem (c : ScoringChoices) {pick : PromisePick} (hp : pick.Lawful)
   exact Or.inr ⟨(q, ctl), hc, w, hw, by simp [hid]⟩
 
 /-- A first delivery of an ID fulfils every promise of that ID. -/
-theorem apply_first_promises (params : ScoreParams) (now : Nat) (st : ScoreState) (q : PeerId)
-    (t : String) (id : MessageId) (r : ValidationResult) :
-    ∀ e ∈ (st.apply params now (q, .first t id r)).promises, e.2.1 ≠ id := by
+theorem apply_firstDelivery_promises (params : ScoreParams) (now : Nat) (st : ScoreState)
+    (q : PeerId) (t : String) (id : MessageId) (r : ValidationResult) :
+    ∀ e ∈ (st.apply params now (q, .firstDelivery t id r)).promises, e.2.1 ≠ id := by
   intro e he
   cases r <;> simp [ScoreState.apply, ScoreState.modify, ScoreState.setEntry] at he <;>
     exact fun h => by simp_all
@@ -469,18 +602,27 @@ theorem decay_expired (c : ScoringChoices) (now : Nat) (st : ScoreState) {q : Pe
     rw [hq, hk] at he'
     exact Bool.false_ne_true he'.2
 
-/-- `P₇`: in the scored router, an early GRAFT raises the behaviour penalty of its sender.
-
-The GRAFT is for a joined topic, and the sender is not explicit.
-
-Its score is at least the graylist threshold, so the router reads its RPC. -/
-theorem scored_receiveRpc_graft_penalty (p : GossipsubParameters) (cc : ClientChoices)
+/-- `P₇`: in the scored router, an early GRAFT raises the behaviour penalty of its sender. -/
+theorem scored_receiveRpc_graft_penalty
+    -- The parameters and choices of the router.
+    (p : GossipsubParameters) (cc : ClientChoices)
+    -- The choices of the score, the promises that it tracks, and the two backoffs of the router.
     (c : ScoringChoices) (pick : PromisePick) (backoffMs pruneBackoffMs : Nat)
+    -- The message ID, the validation and the time.
     (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
-    (src : PeerId) (rpc : Rpc) (r : ScoredRouter) {g : Graft} (hg : g ∈ rpc.control.graft)
-    (hl : c.thresholds.graylist ≤ c.scoreOf now r.scoreState src) (hx : src ∉ r.router.explicit)
+    -- The sender, its RPC, and the scored router.
+    (src : PeerId) (rpc : Rpc) (r : ScoredRouter)
+    -- The RPC carries a GRAFT `g`.
+    {g : Graft} (hg : g ∈ rpc.control.graft)
+    -- The sender scores at least the graylist threshold, so the router reads its RPC.
+    (hl : c.thresholds.graylist ≤ c.scoreOf now r.scoreState src)
+    -- The sender is not an explicit peer.
+    (hx : src ∉ r.router.explicit)
+    -- The node has joined the topic of the GRAFT.
     (ht : g.topicId ∈ r.router.topics)
+    -- The backoff of the sender on that topic ends after `now`.
     (hb : now < backoffEnd r.router.backoff g.topicId src) :
+    -- The behaviour penalty of the sender grows by at least one.
     (r.scoreState.entry src).counters.behaviourPenalty + 1 ≤
       ((r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src
         rpc).1.scoreState.entry src).counters.behaviourPenalty := by
@@ -489,17 +631,84 @@ theorem scored_receiveRpc_graft_penalty (p : GossipsubParameters) (cc : ClientCh
   exact afterStep_receiveRpc_graft_penalty c pick p cc backoffMs pruneBackoffMs _ msgId validate
     now src rpc r.router r.scoreState hg hs hx ht hb
 
-/-- The scored heartbeat runs the heartbeat with the order and standing of the score.
+/-- `P₇`: in the scored router, extensions after the first RPC raise the penalty of the sender. -/
+theorem scored_receiveRpc_extensions_penalty
+    -- The parameters and choices of the router.
+    (p : GossipsubParameters) (cc : ClientChoices)
+    -- The choices of the score, the promises that it tracks, and the two backoffs of the router.
+    (c : ScoringChoices) (pick : PromisePick) (backoffMs pruneBackoffMs : Nat)
+    -- The message ID, the validation and the time.
+    (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
+    -- The sender, its RPC, and the scored router.
+    (src : PeerId) (rpc : Rpc) (r : ScoredRouter)
+    -- The router reads the RPC: the sender scores at least the graylist threshold, or is explicit.
+    (hl : c.thresholds.graylist ≤ c.scoreOf now r.scoreState src ∨ src ∈ r.router.explicit)
+    -- The first RPC of the sender came before.
+    (hk : (r.router.peerExtensions.lookup src).isSome)
+    -- The RPC carries extensions.
+    (he : rpc.control.extensions.isSome) :
+    -- The behaviour penalty of the sender grows by at least one.
+    (r.scoreState.entry src).counters.behaviourPenalty + 1 ≤
+      ((r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src
+        rpc).1.scoreState.entry src).counters.behaviourPenalty := by
+  have hn : ¬((c.standing now r.scoreState src).belowGraylist = true ∧
+      src ∉ r.router.explicit) := by
+    rcases hl with hl | hl
+    · simp [ScoringChoices.standing, ScoreThresholds.standing, hl]
+    · simp [hl]
+  exact afterStep_receiveRpc_extensions_penalty c pick p cc backoffMs pruneBackoffMs _ msgId
+    validate now src rpc r.router r.scoreState hn hk he
 
-It then applies the events, and breaks the promises past their deadline. -/
-theorem scored_heartbeat_eq (p : GossipsubParameters) (cc : ClientChoices) (c : ScoringChoices)
+/-- `P₇`: in the scored router, unrequested partial message data raises the sender's penalty. -/
+theorem scored_receiveRpc_partial_penalty
+    -- The parameters and choices of the router.
+    (p : GossipsubParameters) (cc : ClientChoices)
+    -- The choices of the score, the promises that it tracks, and the two backoffs of the router.
+    (c : ScoringChoices) (pick : PromisePick) (backoffMs pruneBackoffMs : Nat)
+    -- The message ID, the validation and the time.
+    (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
+    -- The sender, its RPC, and the scored router.
+    (src : PeerId) (rpc : Rpc) (r : ScoredRouter)
+    -- The router reads the RPC: the sender scores at least the graylist threshold, or is explicit.
+    (hl : c.thresholds.graylist ≤ c.scoreOf now r.scoreState src ∨ src ∈ r.router.explicit)
+    -- The first RPC of the sender, this one or an earlier one, advertised the extension.
+    (ha : ∃ e, (receiveRpc p cc backoffMs pruneBackoffMs (c.standing now r.scoreState) msgId
+      validate now src rpc r.router).1.peerExtensions.lookup src = some (some e) ∧
+        e.partialMessages = true)
+    -- The RPC carries a partial message.
+    {x : PartialMessagesExtension} (hx : rpc.partialMessage = some x)
+    -- That partial message holds encoded data, not only metadata.
+    (hd : x.partialMessage.isSome = true)
+    -- This node neither asks for partial messages on its topic nor keeps it in grace.
+    (hr : ∀ t, x.topic? = some t → t ∉ cc.partialRequests ∧ t ∉ cc.partialGrace) :
+    -- The behaviour penalty of the sender grows by at least one.
+    (r.scoreState.entry src).counters.behaviourPenalty + 1 ≤
+      ((r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src
+        rpc).1.scoreState.entry src).counters.behaviourPenalty := by
+  have hn : ¬((c.standing now r.scoreState src).belowGraylist = true ∧
+      src ∉ r.router.explicit) := by
+    rcases hl with hl | hl
+    · simp [ScoringChoices.standing, ScoreThresholds.standing, hl]
+    · simp [hl]
+  exact afterStep_receiveRpc_partial_penalty c pick p cc backoffMs pruneBackoffMs _ msgId
+    validate now src rpc r.router r.scoreState hn ha hx hd hr
+
+/-- The scored heartbeat runs the heartbeat with the order and standing of the score. -/
+theorem scored_heartbeat_eq
+    -- The parameters and choices of the router and of the score.
+    (p : GossipsubParameters) (cc : ClientChoices) (c : ScoringChoices)
+    -- The promises that the score tracks, the choice of peers, the time and the scored router.
     (pick : PromisePick) (sel : Select) (now : Nat) (r : ScoredRouter) :
+    -- The scored heartbeat gives the state and the output below.
     r.heartbeat p cc c pick sel now =
+      -- The router is the one after a heartbeat with the order and standing of the score.
       ({ router := (heartbeat p cc sel (c.rank now r.scoreState) (c.standing now r.scoreState) now
             r.router).1
+         -- The score applies the events of that heartbeat, then breaks the overdue promises.
          scoreState := (r.scoreState.afterStep c pick now
            (heartbeat p cc sel (c.rank now r.scoreState)
             (c.standing now r.scoreState) now r.router).2).breakPromises now },
+        -- The output is the one of that heartbeat.
         (heartbeat p cc sel (c.rank now r.scoreState)
           (c.standing now r.scoreState) now r.router).2) :=
   rfl
@@ -515,14 +724,21 @@ theorem scored_join_publish_eq (p : GossipsubParameters) (cc : ClientChoices)
   ⟨rfl, rfl⟩
 
 /-- The scored router reads, for each peer, the standing of its score. -/
-theorem scored_receiveRpc_eq (p : GossipsubParameters) (cc : ClientChoices)
+theorem scored_receiveRpc_eq
+    -- The parameters and choices of the router.
+    (p : GossipsubParameters) (cc : ClientChoices)
+    -- The choices of the score, the promises that it tracks, and the two backoffs of the router.
     (c : ScoringChoices) (pick : PromisePick) (backoffMs pruneBackoffMs : Nat)
+    -- The message ID, the validation and the time.
     (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
+    -- The sender, its RPC, and the scored router.
     (src : PeerId) (rpc : Rpc) (r : ScoredRouter) :
+    -- The router after the RPC is the one that the router reaches with the standing of the score.
     (r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src rpc).1.router =
         (receiveRpc p cc backoffMs pruneBackoffMs
           (c.standing now r.scoreState) msgId validate now src
           rpc r.router).1 ∧
+      -- The output is the one of the unscored router with the standing of the score.
       (r.receiveRpc p cc c pick backoffMs pruneBackoffMs msgId validate now src rpc).2 =
         (receiveRpc p cc backoffMs pruneBackoffMs
           (c.standing now r.scoreState) msgId validate now src

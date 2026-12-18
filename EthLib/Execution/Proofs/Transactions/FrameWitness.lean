@@ -258,9 +258,9 @@ theorem checkFrameInclusion_replaceProofData {fork : Fork} (chainId : UInt64)
   have hnonce (s : EthLib.Execution.State.TransactionState) :
       checkFrameNonce s { tx with frames := tx.frames.map (replaceProofData data) } =
         checkFrameNonce s tx := rfl
-  have hblobs : EthLib.Execution.Fees.BlobBaseFee.calculateTotalBlobGas
+  have hblobs : EthLib.Execution.Transactions.calculateTotalBlobGas
       (.frame { tx with frames := tx.frames.map (replaceProofData data) }) =
-      EthLib.Execution.Fees.BlobBaseFee.calculateTotalBlobGas (.frame tx) := rfl
+      EthLib.Execution.Transactions.calculateTotalBlobGas (.frame tx) := rfl
   unfold checkFrameInclusion frameReservations
   rw [checkFrameTransaction_replaceProofData fork chainId hshape]
   simp only [hexec, hstate, hfees, hnonce, hblobs]

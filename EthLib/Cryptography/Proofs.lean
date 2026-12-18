@@ -11,6 +11,7 @@ public import EthLib.Cryptography.Proofs.Sec1
 public import EthLib.Cryptography.Proofs.Ecdsa.Encoding
 public import EthLib.Cryptography.Proofs.Unicode
 public import EthLib.Cryptography.Proofs.EvalDistEq
+public import EthLib.Cryptography.Proofs.ModReduction
 public import EthLib.Cryptography.Proofs.ChargeBound
 public import EthLib.Cryptography.Proofs.UniformReads
 public import EthLib.Cryptography.Proofs.RandomOracleTable
@@ -26,6 +27,8 @@ public import EthLib.Cryptography.Proofs.IndependentAnswers
 public import EthLib.Cryptography.Proofs.IndependentOutside
 public import EthLib.Cryptography.Proofs.OneCallPermutation
 public import EthLib.Cryptography.Proofs.Indifferentiability
+public import EthLib.Cryptography.Proofs.AdmissibleEncoding
+public import EthLib.Cryptography.Proofs.AdmissibleHash
 public import EthLib.Cryptography.Proofs.Sponge.Graph
 public import EthLib.Cryptography.Proofs.Sponge.Simulator
 public import EthLib.Cryptography.Proofs.Sponge.Absorb

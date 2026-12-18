@@ -201,7 +201,9 @@ def validateGloasBeaconBlock (config : Config) (checks : SignatureChecks) (seen 
     "finalized checkpoint is not an ancestor of block").andThenM fun _ =>
   -- REJECT unless the bid commits to at most the most blobs per block of the blob schedule.
   --
-  -- The schedule is read at the epoch of the block.
+  -- REJECT unless the bid commits to at most the most blobs per block of the blob schedule.
+  --
+  -- The blob schedule is read at the epoch of the block.
   (rejectUnless (bid.blobKzgCommitments.data.size ≤
       (config.getBlobParameters (computeEpochAtSlot preset block.slot)).maxBlobsPerBlock.toNat)
     "too many blob kzg commitments").andThenM fun _ =>

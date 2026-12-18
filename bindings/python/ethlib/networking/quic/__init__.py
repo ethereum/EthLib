@@ -58,7 +58,7 @@ def tls_key_schedule(
     shared_secret: bytes, hello_transcript: bytes, server_transcript: bytes
 ) -> KeySchedule:
     """
-    Derive the no-PSK SHA-256 schedule of TLS 1.3 from a shared secret and two transcripts.
+    Derive the no-PSK SHA-256 key schedule of TLS 1.3 from a shared secret and two transcripts.
 
     The hello transcript runs from ClientHello through ServerHello.
     The server transcript runs from ClientHello through the server's Finished message.

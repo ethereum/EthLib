@@ -2,6 +2,7 @@ module
 
 public import EthLib.Networking.Rlpx.Frame
 public import EthLib.Networking.Proofs.Rlpx.Handshake
+public import EthLib.Cryptography.Hash.Collision
 public import EthLib.Cryptography.Proofs.Hash.Keccak.Hasher
 import EthLib.Base.Proofs.ByteOrder
 import EthLib.Base.Proofs.CodeInjective
@@ -24,6 +25,7 @@ That collision is two Keccak-256 inputs whose digests agree on their first 16 by
 namespace EthLib.Networking.Rlpx
 
 open EthLib.Cryptography
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Cryptography.Hash.Keccak
 open EthLib.Cryptography.Secp256k1.Point
 
@@ -55,31 +57,51 @@ theorem le_paddedSize (size : Nat) : size ≤ paddedSize size := by
 /-- The reader in its form on the list of the input's bytes.
 
 Each part of the frame is cut from that list, and the bytes after the frame are the rest of it. -/
-theorem readFrame_eq (st : FrameState) (input : ByteArray) :
+theorem readFrame_eq
+    -- `st` is the state of the receiving direction, and `input` is the input.
+    (st : FrameState) (input : ByteArray) :
+    -- The reader gives the result below, computed on the list of the input's bytes.
     readFrame st input =
+      -- `bytes` is the list of the input's bytes.
       let bytes := input.data.toList
+      -- An input of fewer than two blocks is too short.
       if bytes.length < 2 * BLOCK_SIZE then .error (.tooShort (2 * BLOCK_SIZE) bytes.length)
       else
+        -- The header ciphertext is the first block.
         let headerCt := bytes.take BLOCK_SIZE
+        -- `h1` is the MAC state after the seed of the header ciphertext.
         let h1 := macStep st.macKey st.mac headerCt
+        -- A second block other than the MAC of `h1` is a header MAC mismatch.
         if (bytes.drop BLOCK_SIZE).take BLOCK_SIZE ≠ (macDigest h1).toList then
           .error .headerMacMismatch
         else
+          -- The frame size is the big-endian number in the first 3 bytes of the decrypted header.
           let size := readSize (crypt st.aesKey st.counter ⟨headerCt.toArray⟩).data.toList
+          -- `n` is that size rounded up to a multiple of 16.
           let n := paddedSize size
+          -- The frame takes two blocks, then `n` bytes, then one block.
           let needed := 2 * BLOCK_SIZE + n + BLOCK_SIZE
+          -- An input of fewer bytes than that is too short.
           if bytes.length < needed then .error (.tooShort needed bytes.length)
           else
+            -- The frame ciphertext is the `n` bytes after the first two blocks.
             let frameCt : ByteArray := ⟨((bytes.drop (2 * BLOCK_SIZE)).take n).toArray⟩
+            -- `h2` is the MAC state after the frame ciphertext and the seed of its digest.
             let h2 := frameMacStep st.macKey h1 frameCt
+            -- A block after the frame ciphertext other than the MAC of `h2` is a mismatch.
             if (bytes.drop (2 * BLOCK_SIZE + n)).take BLOCK_SIZE ≠ (macDigest h2).toList then
               .error .frameMacMismatch
             else
+              -- The frame ciphertext starts one counter block after the header.
               let counter := advance 1 st.counter
+              -- The data is the first `size` bytes of the decrypted frame ciphertext.
               let data := (crypt st.aesKey counter frameCt).data.toList.take size
-              .ok (⟨data.toArray⟩,
-                { st with counter := advance (n / BLOCK_SIZE) counter, mac := h2 },
-                ⟨(bytes.drop needed).toArray⟩) := by
+              -- The reader returns the data, the new state and the bytes after the frame.
+              .ok {
+                data := ⟨data.toArray⟩
+                -- The counter moves by the `n / 16` blocks of the frame, and the MAC is `h2`.
+                state := { st with counter := advance (n / BLOCK_SIZE) counter, mac := h2 }
+                rest := ⟨(bytes.drop needed).toArray⟩ } := by
   -- The input's size is the length of its list of bytes.
   have hsize : input.size = input.data.toList.length := by
     simp only [ByteArray.size, Array.length_toList]
@@ -128,7 +150,9 @@ It ends at the offset where those bytes end, less the bytes after the frame. -/
 theorem readFrameAt_eq (st : FrameState) (input : ByteArray) (pos : Nat) :
     readFrameAt st input pos =
       (readFrame st (input.extract pos input.size)).map
-        fun (data, st', rest) => (data, st', input.size - rest.size) := by
+        fun frame =>
+          { data := frame.data, state := frame.state,
+            nextOffset := input.size - frame.rest.size } := by
   -- The bytes from the offset are as many as the input has left there.
   have hB : (input.extract pos input.size).size = input.size - pos := by simp
   -- Both sides then compare the same sizes and cut the same parts.
@@ -140,13 +164,26 @@ theorem readFrameAt_eq (st : FrameState) (input : ByteArray) (pos : Nat) :
   omega
 
 /-- The five parts of a frame and the bytes after it, cut at their sizes. -/
-theorem split_frame {α : Type} (a b c d e : List α) (ha : a.length = BLOCK_SIZE)
-    (hb : b.length = BLOCK_SIZE) (hd : d.length = BLOCK_SIZE) :
+theorem split_frame
+    -- `a`, `b`, `c`, `d` and `e` are five lists of elements of any type.
+    {α : Type} (a b c d e : List α)
+    -- The first part is one block long.
+    (ha : a.length = BLOCK_SIZE)
+    -- The second part is one block long.
+    (hb : b.length = BLOCK_SIZE)
+    -- The fourth part is one block long.
+    (hd : d.length = BLOCK_SIZE) :
+    -- The first block of the joined list is `a`.
     (a ++ b ++ c ++ d ++ e).take BLOCK_SIZE = a ∧
+      -- The next block is `b`.
       ((a ++ b ++ c ++ d ++ e).drop BLOCK_SIZE).take BLOCK_SIZE = b ∧
+      -- After two blocks, the next elements, as many as in `c`, are `c`.
       ((a ++ b ++ c ++ d ++ e).drop (2 * BLOCK_SIZE)).take c.length = c ∧
+      -- The block after `c` is `d`.
       ((a ++ b ++ c ++ d ++ e).drop (2 * BLOCK_SIZE + c.length)).take BLOCK_SIZE = d ∧
+      -- The elements after `d` are `e`.
       (a ++ b ++ c ++ d ++ e).drop (2 * BLOCK_SIZE + c.length + BLOCK_SIZE) = e ∧
+      -- The joined list is three blocks long, plus the lengths of `c` and `e`.
       (a ++ b ++ c ++ d ++ e).length = 2 * BLOCK_SIZE + c.length + BLOCK_SIZE + e.length := by
   simp only [BLOCK_SIZE] at *
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -166,7 +203,7 @@ Any bytes after the frame come back untouched.
 -/
 theorem readFrame_writeFrame {st st' : FrameState} {frameData frame : ByteArray}
     (h : writeFrame st frameData = .ok (frame, st')) (rest : ByteArray) :
-    readFrame st (frame ++ rest) = .ok (frameData, st', rest) := by
+    readFrame st (frame ++ rest) = .ok { data := frameData, state := st', rest } := by
   unfold writeFrame at h
   by_cases hsize : 16777216 ≤ frameData.size
   · simp [hsize] at h
@@ -211,7 +248,7 @@ theorem readFrame_writeFrame {st st' : FrameState} {frameData frame : ByteArray}
   simp only [c1, c2, c3, c4, ite_false]
   -- The frame data is the first bytes of the padded data.
   rw [hF, crypt_crypt, hP]
-  simp only [ByteArray.data_append, Array.toList_append, Except.ok.injEq, Prod.mk.injEq]
+  simp only [ByteArray.data_append, Array.toList_append, Except.ok.injEq, FrameRead.mk.injEq]
   refine ⟨?_, ?_, trivial⟩
   · simp
   · rfl
@@ -219,15 +256,26 @@ theorem readFrame_writeFrame {st st' : FrameState} {frameData frame : ByteArray}
 /-! ## A changed frame -/
 
 /-- A frame that the reader accepts has both MACs right, and the input is long enough. -/
-theorem readFrame_eq_ok {st : FrameState} {input : ByteArray}
-    {out : ByteArray × FrameState × ByteArray} (h : readFrame st input = .ok out) :
+theorem readFrame_eq_ok
+    -- `st` is the state of the receiving direction, `input` the input, and `out` the result.
+    {st : FrameState} {input : ByteArray} {out : FrameRead}
+    -- The reader accepts the input.
+    (h : readFrame st input = .ok out) :
+    -- `b` is the list of the input's bytes.
     let b := input.data.toList
+    -- `h1` is the MAC state after the seed of the first block, the header ciphertext.
     let h1 := macStep st.macKey st.mac (b.take BLOCK_SIZE)
+    -- `header` is the decrypted header.
     let header := crypt st.aesKey st.counter ⟨(b.take BLOCK_SIZE).toArray⟩
+    -- `n` is the frame size of the header, rounded up to a multiple of 16.
     let n := paddedSize (readSize header.data.toList)
+    -- The frame ciphertext is the `n` bytes after the first two blocks.
     let frameCt : ByteArray := ⟨((b.drop (2 * BLOCK_SIZE)).take n).toArray⟩
+    -- The second block is the MAC of `h1`.
     (b.drop BLOCK_SIZE).take BLOCK_SIZE = (macDigest h1).toList ∧
+      -- The input holds at least two blocks, `n` bytes and one more block.
       2 * BLOCK_SIZE + n + BLOCK_SIZE ≤ b.length ∧
+      -- The block after the frame ciphertext is the MAC of the state after it.
       (b.drop (2 * BLOCK_SIZE + n)).take BLOCK_SIZE =
         (macDigest (frameMacStep st.macKey h1 frameCt)).toList := by
   rw [readFrame_eq] at h
@@ -272,10 +320,6 @@ theorem writeFrame_eq_ok {st st' : FrameState} {frameData frame : ByteArray}
 /-- The first 16 bytes of a Keccak-256 digest: the part an RLPx MAC keeps. -/
 def macOf (input : ByteArray) : List UInt8 := (keccak256 input).toList.take BLOCK_SIZE
 
-/-- Two different inputs whose Keccak-256 digests agree on their first 16 bytes. -/
-def IsMacCollision (pair : ByteArray × ByteArray) : Prop :=
-  pair.1 ≠ pair.2 ∧ macOf pair.1 = macOf pair.2
-
 /--
 The bytes that the header MAC of the frame `f` hashes, after the bytes `t`.
 
@@ -309,7 +353,7 @@ def findMacCollision (macKey : Aes.Key .aes256) (t f f' : ByteArray) :
 /-- Every pair that the search returns is a MAC collision. -/
 theorem findMacCollision_valid {macKey : Aes.Key .aes256} {t f f' : ByteArray}
     {pair : ByteArray × ByteArray} (h : findMacCollision macKey t f f' = some pair) :
-    IsMacCollision pair := by
+    IsCollision macOf pair := by
   unfold findMacCollision at h
   dsimp only at h
   split at h
@@ -376,24 +420,31 @@ theorem eq_frame_parts {α : Type} (l : List α) (n : Nat) :
   conv => lhs; rhs; rhs; rw [← List.take_append_drop n ((l.drop 16).drop 16)]
   simp [List.drop_drop, List.append_assoc]
 
-/--
-A frame that differs from an honest frame outside its MACs is rejected, or the search finds it.
-
-The search names a collision of the first 16 bytes of Keccak-256.
-
-The MAC state of the direction is the state after the bytes `t`.
-
-The changed frame keeps the length and the two MACs of the honest frame.
--/
-theorem readFrame_changed {st st' : FrameState} {frameData f : ByteArray}
-    (hw : writeFrame st frameData = .ok (f, st')) {t : ByteArray}
-    (ht : st.mac = Hasher256.empty.absorb t) {f' rest : ByteArray}
-    {out : ByteArray × FrameState × ByteArray} (hsize : f'.size = f.size)
+/-- A frame changed outside its MACs is rejected, or the search finds a MAC collision. -/
+theorem readFrame_changed
+    -- `st` and `st'` are the states before and after, `frameData` the data, `f` the honest frame.
+    {st st' : FrameState} {frameData f : ByteArray}
+    -- The writer turns the frame data into the honest frame `f`.
+    (hw : writeFrame st frameData = .ok (f, st'))
+    -- `t` holds the bytes that the MAC state has absorbed.
+    {t : ByteArray}
+    -- The MAC state of the direction is the state after the bytes `t`.
+    (ht : st.mac = Hasher256.empty.absorb t)
+    -- `f'` is the changed frame, `rest` the bytes after it, and `out` the result of the reader.
+    {f' rest : ByteArray} {out : FrameRead}
+    -- The changed frame has the length of the honest frame.
+    (hsize : f'.size = f.size)
+    -- The changed frame keeps the header MAC of the honest frame, its second block.
     (hmac1 : (f'.data.toList.drop BLOCK_SIZE).take BLOCK_SIZE =
       (f.data.toList.drop BLOCK_SIZE).take BLOCK_SIZE)
+    -- The changed frame keeps the frame MAC of the honest frame, its last block.
     (hmac2 : f'.data.toList.drop (f.size - BLOCK_SIZE) = f.data.toList.drop (f.size - BLOCK_SIZE))
+    -- The reader accepts the changed frame followed by the other bytes.
     (hread : readFrame st (f' ++ rest) = .ok out) :
-    f' = f ∨ ∃ pair, findMacCollision st.macKey t f f' = some pair ∧ IsMacCollision pair := by
+    -- The changed frame is the honest frame.
+    f' = f ∨
+      -- Otherwise the search names a collision of the first 16 bytes of Keccak-256.
+      ∃ pair, findMacCollision st.macKey t f f' = some pair ∧ IsCollision macOf pair := by
   obtain ⟨H, F, hH, hF, hsz, rfl⟩ := writeFrame_eq_ok hw
   set h1 := macStep st.macKey st.mac H.data.toList with hh1
   set h2 := frameMacStep st.macKey h1 F with hh2
@@ -510,7 +561,7 @@ The initiator's receiving state is the recipient's sending state.
 theorem egress_ingress_of_respond {initiator recipient : Keys} {sealingI sealingR : Sealing}
     {auth ack : ByteArray} {remote : Secp256k1.Point} {secrets : Secrets}
     (hauth : makeAuth initiator (mul recipient.staticKey generator) sealingI = .ok auth)
-    (hresp : respond recipient sealingR auth = .ok (ack, remote, secrets)) :
+    (hresp : respond recipient sealingR auth = .ok { ack, initiatorStaticKey := remote, secrets }) :
     ∃ mine, finish initiator auth ack = .ok mine ∧ mine.egress = secrets.ingress ∧
       mine.ingress = secrets.egress :=
   ⟨_, finish_respond hauth hresp, rfl, rfl⟩

@@ -29,7 +29,7 @@ open OracleComp OracleSpec ENNReal LazyPermutation Indifferentiability Indiff
 
 On paper it is at least the exact term of Lemma 5 of Bertoni et al., which no theorem here states.
 
-For Keccak-256, it is at most their equation (6).
+At rate 1088 and capacity 512, as for Keccak-256 and SHAKE256/320, it is at most their equation (6).
 
 There are `cardS` states, `cardC` capacities, and `cardEC` pairs of a rate rest and a capacity. -/
 noncomputable def spongeTightBound (cardS cardC cardEC N : ℕ) : ℝ≥0∞ :=

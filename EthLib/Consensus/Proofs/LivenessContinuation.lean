@@ -526,27 +526,36 @@ private theorem succ_div_cases {a p : Nat} :
   · have apart : ¬ p ∣ a + 1 := fun divides => inside (Nat.mod_eq_zero_of_dvd divides)
     simp only [apart, ↓reduceIte, Nat.add_zero]
 
-/-- Honest empty slot steps from a state of an epoch reach the first slot of the next epoch.
-
-The induction counts the slots left before that first slot. -/
+/-- Honest empty slot steps from a state of an epoch reach the first slot of the next epoch. -/
 private theorem exists_slotsWalk {s : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32}
+    -- An epoch has a slot at least.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- Each slot step succeeds from a state of the epoch of `s` that slot steps alone reach.
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
       run.blockCount = 0 → getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next) (n : Nat) :
+    -- Take a state `w` and a run from `s` to it.
     ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
+      -- The run is honest.
       run.Honest config honest payloadVote key vrfSeed signing → run.blockCount = 0 →
+      -- The state `w` is in the epoch of `s`.
       getCurrentEpoch w.state = getCurrentEpoch s.state →
+      -- The latest block header of `w` is at its slot or before.
       w.state.latestBlockHeader.slot ≤ w.state.slot →
+      -- The state `w` is `n` slots before the first slot of the next epoch.
       ((getCurrentEpoch s.state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat -
         w.state.slot.toNat = n →
+    -- A run leads from `s` to a state `z`.
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
       run.Honest config honest payloadVote key vrfSeed signing ∧ run.blockCount = 0 ∧
+      -- The state `z` is in the next epoch.
       (getCurrentEpoch z.state).toNat = (getCurrentEpoch s.state).toNat + 1 ∧
+      -- The state `z` is at the first slot of its epoch.
       z.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+      -- The slot of `z` is after its latest block header.
       z.state.latestBlockHeader.slot < z.state.slot := by
   induction n with
   | zero =>
@@ -596,21 +605,25 @@ private theorem lt_succ_of_same_epoch {p v k : Nat} (positive : 0 < k) (same : p
 
 /-! ## Walks through one epoch -/
 
-/-- A slot step that stays in its epoch runs no epoch step and no upgrade.
-
-It keeps the fork, both lists of flags, the justified checkpoint and the bits of justification.
-
-It keeps the slot of the latest block header, moves the slot on by one, and is a run step. -/
+/-- A slot step that stays in its epoch runs no epoch step and no upgrade. -/
 private theorem slotStep_inside {fork : Fork} {w : BeaconState preset fork}
     {next : ForkedBeaconState preset}
+    -- The slot step, upgrades included, takes `w` to `next`.
     (ok : advanceSlotAcross config checks ⟨fork, w⟩ = .ok next)
+    -- The slot after the slot of `w` is in the same epoch.
     (inside : (w.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0) :
+    -- The state `next` is a state `after` of the same fork.
     ∃ after : BeaconState preset fork, next = ⟨fork, after⟩ ∧
+      -- The slot moves on by one.
       after.slot.toNat = w.slot.toNat + 1 ∧ RunKept w after ∧
+      -- The current flags stay.
       after.currentEpochParticipation = w.currentEpochParticipation ∧
       after.previousEpochParticipation = w.previousEpochParticipation ∧
+      -- The justified checkpoint stays.
       after.currentJustifiedCheckpoint = w.currentJustifiedCheckpoint ∧
+      -- The bits of justification stay.
       after.justificationBits = w.justificationBits ∧
+      -- The slot of the latest block header stays.
       after.latestBlockHeader.slot = w.latestBlockHeader.slot := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
   have runKept := runKept_advanceSlot advancedOk
@@ -721,21 +734,19 @@ private theorem getPreviousEpoch_eq_of_same {fork fork' : Fork} {start : BeaconS
     getPreviousEpoch w = getPreviousEpoch start :=
   UInt64.toNat_inj.mp (by rw [getPreviousEpoch_toNat, getPreviousEpoch_toNat, same])
 
-/-- At a slot of the epoch, the block of a proposal, if there is one, keeps the walk.
-
-The block is one that meets the property of steps of the walk.
-
-The state it reaches is at the same slot, with the latest block header at or before it.
-
-The flags then cover each proposal up to that slot. -/
+/-- At a slot of the epoch, the honest block of a proposal, if there is one, keeps the walk. -/
 private theorem exists_blockPhase {fork : Fork}
     {start u : BeaconState preset fork}
     {good : ∀ {before after : ForkedBeaconState preset}, Step config checks before after → Prop}
     {honest : Finset ValidatorIndex} {late : Slot → Prop}
     {proposals : Set Slot} {delay gap : Nat}
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
+    -- At each proposal of the epoch, an honest block passes and gathers the votes of the gap.
     (propose : ∀ {fork' : Fork} (w : BeaconState preset fork')
+      -- A run leads from `start` to `u`.
       (run : Run config checks ⟨fork, start⟩ ⟨fork', w⟩),
       run.Meets good → run.BlocksAt proposals →
       getCurrentEpoch w = getCurrentEpoch start →
@@ -748,13 +759,20 @@ private theorem exists_blockPhase {fork : Fork}
           GathersLateVotes config honest late delay gap w after)
     (run : Run config checks ⟨fork, start⟩ ⟨fork, u⟩)
     (goodRun : run.Meets good)
+    -- The run applies blocks only at the slots of the proposals.
     (blocksRun : run.BlocksAt proposals)
+    -- The walk keeps its facts up to `u`, for the proposals before the slot of `u`.
     (kept : EpochKept config honest late delay gap proposals altair start u u.slot.toNat)
+    -- The slot of `u` is after its latest block header.
     (fresh : u.latestBlockHeader.slot < u.slot) :
+    -- A run leads from `start` to a state `v`.
     ∃ (v : BeaconState preset fork) (walked : Run config checks ⟨fork, start⟩ ⟨fork, v⟩),
       walked.Meets good ∧ walked.BlocksAt proposals ∧
+        -- The state `v` is at the slot of `u`.
         v.slot = u.slot ∧
+      -- The latest block header of `v` is at its slot or before.
       v.latestBlockHeader.slot ≤ v.slot ∧
+      -- The walk keeps its facts up to `v`, for the proposals up to the slot of `u`.
       EpochKept config honest late delay gap proposals altair start v (u.slot.toNat + 1) := by
   obtain ⟨same, runKept, justified, bits, flags, previousKept, lateFlags⟩ := kept
   by_cases proposed : u.slot ∈ proposals
@@ -836,23 +854,26 @@ private theorem exists_blockPhase {fork : Fork}
       exact lateFlags slot epoch notCurrent lateSlot ⟨proposal, member, after', delayed, inEpoch,
         earlier proposal member below, within⟩
 
-/-- At the last slot of the epoch, the walk has gathered the votes of the slots that it covers.
-
-Each such slot has a proposal at least the delay after it in the epoch.
-
-That proposal is before the end of the walk. -/
+/-- At the last slot of the epoch, the walk has gathered the votes of every other slot. -/
 private theorem votesGathered_of_last {fork : Fork} {start v : BeaconState preset fork}
     {honest : Finset ValidatorIndex} {late : Slot → Prop} {proposals : Set Slot} {delay gap : Nat}
+    -- An epoch has a slot at least.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
+    -- Each slot of the epoch but the last has a proposal after it in the epoch, within the gap.
     (covered : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch start →
       slot.toNat % preset.SLOTS_PER_EPOCH.toNat + delay < preset.SLOTS_PER_EPOCH.toNat →
       ∃ proposal ∈ proposals, slot < proposal ∧ slot.toNat + delay ≤ proposal.toNat ∧
         computeEpochAtSlot preset proposal = getCurrentEpoch start ∧
         proposal.toNat ≤ slot.toNat + gap)
+    -- The walk keeps its facts up to `v`, for the proposals up to the slot of `v`.
     (kept : EpochKept config honest late delay gap proposals altair start v (v.slot.toNat + 1))
+    -- The slot of `v` is the last of its epoch.
     (last : (v.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0) :
+    -- The honest members of the committees of every other slot of the epoch hold the target flag.
     VotesGatheredWith config honest delay v := by
   obtain ⟨same, runKept, -, -, flags, -, -⟩ := kept
   obtain ⟨committees, count⟩ := committees_of_runKept apart runKept same
@@ -954,36 +975,39 @@ private theorem EpochKept.walked {fork : Fork} {start v : BeaconState preset for
     votesGathered_of_last positive apart altair covered kept last, kept.2.2.2.2.2.1,
     lateVotesGathered_of_last positive apart altair kept last⟩
 
-/-- Blocks and slot steps walk from a state of the epoch to its last slot.
-
-At each slot the walk applies the block of a proposal, if there is one.
-
-It then takes a slot step, unless the slot is the last of the epoch.
-
-The induction counts the slots left after the current one in the epoch. -/
+/-- Honest blocks and slot steps walk from a state of the epoch to its last slot. -/
 private theorem exists_epochWalk {fork : Fork}
     {start : BeaconState preset fork}
     {good : ∀ {before after : ForkedBeaconState preset}, Step config checks before after → Prop}
     {honest : Finset ValidatorIndex} {late : Slot → Prop}
     {proposals : Set Slot} {delay gap : Nat}
+    -- An epoch has a slot at least.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
     (slotGood : ∀ {before after : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok after), good (Step.slot ok))
+    -- A slot step passes on states of the epoch that honest runs with blocks at proposals reach.
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks ⟨fork, start⟩ w),
+      -- The run applies blocks only at the slots of the proposals.
       run.Meets good → run.BlocksAt proposals →
       getCurrentEpoch w.state = getCurrentEpoch start →
         ∃ next, advanceSlotAcross config checks w = .ok next)
+    -- Each slot of the epoch but the last has a proposal after it in the epoch, within the gap.
     (covered : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch start →
       slot.toNat % preset.SLOTS_PER_EPOCH.toNat + delay < preset.SLOTS_PER_EPOCH.toNat →
       ∃ proposal ∈ proposals, slot < proposal ∧ slot.toNat + delay ≤ proposal.toNat ∧
         computeEpochAtSlot preset proposal = getCurrentEpoch start ∧
         proposal.toNat ≤ slot.toNat + gap)
+    -- At each proposal of the epoch, an honest block passes and gathers the votes of the gap.
     (propose : ∀ {fork' : Fork} (w : BeaconState preset fork')
       (run : Run config checks ⟨fork, start⟩ ⟨fork', w⟩),
       run.Meets good → run.BlocksAt proposals →
+      -- The state `v` is in the epoch of `start`.
       getCurrentEpoch w = getCurrentEpoch start →
+      -- The latest block header of `v` is at its slot or before.
       w.slot ∈ proposals → w.latestBlockHeader.slot < w.slot →
       ∃ (after : BeaconState preset fork') (engine : ExecutionEngine preset fork')
         (signed : SignedBeaconBlock preset fork') (due : upgradeDue config ⟨fork', w⟩ = false)
@@ -991,12 +1015,17 @@ private theorem exists_epochWalk {fork : Fork}
         good (Step.block engine signed due ok) ∧
           GathersVotesWith config honest delay gap w after ∧
           GathersLateVotes config honest late delay gap w after) (n : Nat) :
+    -- Take a state `u` and a run from `start` to it.
     ∀ (u : BeaconState preset fork) (run : Run config checks ⟨fork, start⟩ ⟨fork, u⟩),
       run.Meets good → run.BlocksAt proposals →
+      -- The walk keeps its facts up to `u`, for the proposals before the slot of `u`.
       EpochKept config honest late delay gap proposals altair start u u.slot.toNat →
+      -- The slot of `u` is after its latest block header.
       u.latestBlockHeader.slot < u.slot →
+      -- The epoch has `n` slots left after the slot of `u`.
       preset.SLOTS_PER_EPOCH.toNat * ((getCurrentEpoch start).toNat + 1) -
         (u.slot.toNat + 1) = n →
+      -- A run leads from `start` to a state `v`.
       ∃ (v : BeaconState preset fork) (walked : Run config checks ⟨fork, start⟩ ⟨fork, v⟩),
         walked.Meets good ∧ walked.BlocksAt proposals ∧
         EpochWalked config honest late delay gap proposals altair start v := by
@@ -1011,6 +1040,7 @@ private theorem exists_epochWalk {fork : Fork}
     rw [getCurrentEpoch_toNat] at epochNat
     have below := Nat.lt_mul_div_succ v.slot.toNat positive
     rw [epochNat] at below
+    -- The state `v` is at the last slot of its epoch.
     have last : (v.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
       rw [show v.slot.toNat + 1 =
           preset.SLOTS_PER_EPOCH.toNat * ((getCurrentEpoch start).toNat + 1) by omega,
@@ -1054,28 +1084,28 @@ private theorem exists_epochWalk {fork : Fork}
 
 /-! ## The continuation -/
 
-/-- Honest slot steps lead from a state to the first slot of the next epoch.
-
-The latest block header of the first state must be at its slot or before.
-
-The run has no block, so it is honest for any honest set.
-
-The state it reaches has a slot after its latest block header.
-
-Each slot step from a state of the epoch, reached by slot steps only, must succeed. -/
+/-- Honest slot steps lead from a state to the first slot of the next epoch. -/
 theorem exists_slotsContinuation {s : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32}
+    -- An epoch has a slot at least.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The latest block header of `s` is at its slot or before.
     (behind : s.state.latestBlockHeader.slot ≤ s.state.slot)
+    -- Each slot step succeeds from a state of the epoch of `s` that slot steps alone reach.
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
       run.blockCount = 0 → getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next) :
+    -- A run leads from `s` to a state `z`.
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
+      -- The run is honest.
       run.Honest config honest payloadVote key vrfSeed signing ∧ run.blockCount = 0 ∧
+      -- The state `z` is in the next epoch.
       (getCurrentEpoch z.state).toNat = (getCurrentEpoch s.state).toNat + 1 ∧
+      -- The state `z` is at the first slot of its epoch.
       z.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+      -- The slot of `z` is after its latest block header.
       z.state.latestBlockHeader.slot < z.state.slot :=
   exists_slotsWalk positive slots _ s .nil Run.Honest.nil rfl rfl behind rfl
 
@@ -1275,53 +1305,34 @@ theorem exists_epochContinuationWith {s : ForkedBeaconState preset}
   exact ⟨⟨s.fork, v⟩, run, honestRun, blocksRun, rfl, same, last, behind, justified, bits,
     gathered⟩
 
-/-- An honest continuation through an epoch gathers the target votes of all its slots but the last.
-
-The continuation starts at the first slot of the epoch, from Altair.
-
-The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
-
-Its first state has a slot after its latest block header.
-
-The conditions below read the states that honest runs from the first state reach in the epoch.
-
-Those runs apply blocks only at the slots of the proposals.
-
-Each slot step from such a state must succeed, also the step out of the last slot.
-
-Each slot of the epoch but the last must have a slot of a proposal after it in the epoch.
-
-That slot must be within the gap.
-
-At each slot of a proposal, an honest block must pass from such a state.
-
-That block must gather the votes of the slots shortly before it.
-
-The run then reaches the last slot of the epoch, at the same fork, with those votes gathered.
-
-Its latest block header is at that slot or before.
-
-It keeps the current justified checkpoint and the bits of justification. -/
+/-- An honest continuation through an epoch gathers the target votes of its slots but the last. -/
 theorem exists_epochContinuation {s : ForkedBeaconState preset}
     {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey}
     {vrfSeed : ValidatorIndex → Bytes32}
     {proposals : Set Slot} {gap : Nat}
+    -- An epoch has a slot at least.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The fork of `s` is Altair or later.
     (altair : .altair ≤ s.fork)
+    -- The state `s` is at the first slot of its epoch.
     (first : s.state.slot.toNat % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- The slot of `s` is after its latest block header.
     (fresh : s.state.latestBlockHeader.slot < s.state.slot)
+    -- A slot step passes on states of the epoch that honest runs with blocks at proposals reach.
     (slots : ∀ (w : ForkedBeaconState preset) (run : Run config checks s w),
       run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       getCurrentEpoch w.state = getCurrentEpoch s.state →
         ∃ next, advanceSlotAcross config checks w = .ok next)
-    -- With two slots or more in an epoch, this makes the last slot a slot of a proposal.
+    -- Each slot of the epoch but the last has a proposal after it in the epoch, within the gap.
     (covered : ∀ slot : Slot, computeEpochAtSlot preset slot = getCurrentEpoch s.state →
       (slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0 →
       ∃ proposal ∈ proposals, slot < proposal ∧
         computeEpochAtSlot preset proposal = getCurrentEpoch s.state ∧
         proposal.toNat ≤ slot.toNat + gap)
+    -- At each proposal of the epoch, an honest block passes and gathers the votes of the gap.
     (propose : ∀ {fork : Fork} (w : BeaconState preset fork) (run : Run config checks s ⟨fork, w⟩),
       run.Honest config honest payloadVote key vrfSeed signing → run.BlocksAt proposals →
       getCurrentEpoch w = getCurrentEpoch s.state →
@@ -1331,14 +1342,23 @@ theorem exists_epochContinuation {s : ForkedBeaconState preset}
         (ok : applySignedBlock config checks engine w signed true = .ok after),
         (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed signing ∧
           GathersVotes config honest gap w after) :
+    -- A run leads from `s` to a state `z`.
     ∃ (z : ForkedBeaconState preset) (run : Run config checks s z),
+      -- The run is honest.
       run.Honest config honest payloadVote key vrfSeed signing ∧ run.BlocksAt proposals ∧
+      -- The state `z` has the fork of `s`.
       z.fork = s.fork ∧
+      -- The state `z` is in the epoch of `s`.
       getCurrentEpoch z.state = getCurrentEpoch s.state ∧
+      -- The state `z` is at the last slot of its epoch.
       (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+      -- The latest block header of `z` is at its slot or before.
       z.state.latestBlockHeader.slot ≤ z.state.slot ∧
+      -- The current justified checkpoint stays.
       z.state.currentJustifiedCheckpoint = s.state.currentJustifiedCheckpoint ∧
+      -- The bits of justification stay.
       z.state.justificationBits = s.state.justificationBits ∧
+      -- The votes of every slot of the epoch but the last are gathered.
       VotesGathered config honest z.state := by
   obtain ⟨z, run, honestRun, blocksRun, forkEq, same, last, behind, justified, bits, gathered⟩ :=
     exists_epochContinuationWith (delay := 1) positive apart altair first fresh slots

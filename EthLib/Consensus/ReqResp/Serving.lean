@@ -151,12 +151,13 @@ def backfillBlock {blockFork : Base.Fork} (config : Config) (checks : SignatureC
 The result lists the blocks in increasing order of slot. -/
 def backfillBlocks (config : Config) (checks : SignatureChecks)
     (anchorState : BeaconState preset fork) :
-    Root → Slot → List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork) →
+    (expectedRoot : Root) → (childSlot : Slot) →
+      (blocks : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)) →
       Except BackfillError (List ResponseBlock)
   | _, _, [] => pure []
-  | expected, childSlot, ⟨_, signed⟩ :: older => do
+  | expectedRoot, childSlot, ⟨_, signed⟩ :: older => do
     -- The newest block is the parent of the block above, and the next one is its own parent.
-    let block ← backfillBlock config checks anchorState expected childSlot signed
+    let block ← backfillBlock config checks anchorState expectedRoot childSlot signed
     let earlier ← backfillBlocks config checks anchorState block.parentRoot block.slot older
     return earlier ++ [block]
 

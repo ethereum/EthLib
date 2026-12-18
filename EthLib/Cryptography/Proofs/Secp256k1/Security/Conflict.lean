@@ -48,15 +48,20 @@ section
 
 variable [Field F] [DecidableEq F] [AddCommGroup G] [Module F G]
 
-/-- The run with its check asks `Π` or its inverse at most once more than the adversary.
-
-It asks for signatures as often as the adversary. -/
-private theorem isQueryBound_runWithCheck [DecidableEq G] (scheme : Scheme F G A M)
+/-- The run with its check asks `Π` or its inverse at most once more than the adversary. -/
+private theorem isQueryBound_runWithCheck [DecidableEq G]
+    -- The scheme, the adversary, the key `X`, and two query bounds.
+    (scheme : Scheme F G A M)
     (adversary : Adversary F G A M) (X : G) {qPerm qSign : ℕ}
+    -- On `X`, the adversary asks for `Π` or its inverse at most `q_Π` times.
     (hPerm : IsQueryBoundP (adversary.main X) (isPermQuery · = true) qPerm)
+    -- On `X`, it asks for signatures at most `q_S` times.
     (hSign : IsQueryBoundP (adversary.main X) (isSignQuery · = true) qSign) :
+    -- The run with its check fits the budgets `q_Π + 1` for `Π` and `q_S` for signatures.
     IsQueryBound (runWithCheck scheme adversary X) (qPerm + 1, qSign)
+      -- A query of `Π` needs a positive first budget, and a signing query a positive second one.
       (fun t b => (¬isPermQuery t = true ∨ 0 < b.1) ∧ (¬isSignQuery t = true ∨ 0 < b.2))
+      -- Each such query spends one from its budget, and other queries spend nothing.
       (fun t b => (if isPermQuery t = true then b.1 - 1 else b.1,
         if isSignQuery t = true then b.2 - 1 else b.2)) := by
   refine IsQueryBoundP.and_isQueryBound_pair ?_ ?_
@@ -92,15 +97,22 @@ private theorem overlayLazyOracle_budget_step {σ : Type} (sc : σ) (q : (PermSp
     simp only [List.length_cons, true_and]
     omega
 
-/-- A query to the overlay, within the budgets, makes a conflict with a bounded chance.
-
-The bound is `fuel · q_S` over `|A| - N`, with `N = q_Π + 1 + fuel · q_S`. -/
-private theorem prEvent_overlayLazyOracle_budget_le {σ : Type} (sc : σ)
+/-- A query to the overlay, within the budgets, makes a conflict with a bounded chance. -/
+private theorem prEvent_overlayLazyOracle_budget_le
+    -- A state `sc` carried beside the caches.
+    {σ : Type} (sc : σ)
+    -- A query of `Π` or its inverse, the budgets, the counts `p` and `k` left, and the cache.
     (q : (PermSpec A).Domain) {fuel qPerm qSign p k : ℕ} {c : ProgrammedCache A}
-    (hc : ¬c.Conflict) (hR : c.relayed.length + (p + 1) ≤ qPerm + 1)
+    -- The cache has no conflict.
+    (hc : ¬c.Conflict)
+    -- The relayed pairs and `p + 1` more queries of `Π` fit in `q_Π + 1`.
+    (hR : c.relayed.length + (p + 1) ≤ qPerm + 1)
+    -- The pairs and `fuel` for each of `k` signing queries fit in `fuel q_S` plus the relayed ones.
     (hP : c.length + fuel * k ≤ fuel * qSign + c.relayed.length) :
+    -- From the cache and its relayed pairs, the query makes a conflict with this probability.
     Pr{let z ← (fun z => (z.1, (sc, z.2))) <$> (overlayLazyOracle q).run (c, c.relayed)}[
         z.2.2.1.Conflict] ≤
+      -- It is at most `fuel q_S / (|A| - N)`, with `N = q_Π + 1 + fuel q_S`.
       ((fuel * qSign : ℕ) : ℝ≥0∞) /
         ((FinEnum.card A - (qPerm + 1 + fuel * qSign) : ℕ) : ℝ≥0∞) := by
   have hlen := c.length_eq_length_relayed_add
@@ -140,13 +152,20 @@ private theorem state_of_mem_support_programPermImpl {α : Type} {oa : PermComp 
 variable [SampleableType F]
 
 /-- Signing with one more nonce tries a nonce, and stops or signs with the others. -/
-private theorem simulateQ_programPermImpl_signFreshQ_succ_run (scheme : Scheme F G A M) (x : F)
+private theorem simulateQ_programPermImpl_signFreshQ_succ_run
+    -- The scheme, the key `x`, the message `m`, the count `n` of nonces and the state.
+    (scheme : Scheme F G A M) (x : F)
     (m : M) (n : ℕ) (s : ProgrammedCache A × PermCache A) :
+    -- Signing with `n + 1` nonces from `s`, with `Π` programmed, is as follows.
     (simulateQ programPermImpl (signFreshQ scheme x m (n + 1))).run s =
+      -- Draw a nonce `k` and run it.
       (($ᵗ F : ProbComp F) >>= fun k =>
         (simulateQ programPermImpl (signNonceQ scheme x m k)).run s) >>= fun z =>
+        -- The search branches on the outcome of that nonce.
         match z.1 with
+        -- A signature stops the search, with the new state.
         | some σ => pure (some σ, z.2)
+        -- A failure goes on with `n` nonces from the new state.
         | none => (simulateQ programPermImpl (signFreshQ scheme x m n)).run z.2 := by
   simp only [signFreshQ, simulateQ_bind, StateT.run_bind, simulateQ_passthrough_add_liftM_run,
     bind_map_left, bind_assoc]

@@ -227,12 +227,12 @@ theorem BeaconState.nodeRoot_finalizedCheckpoint_root
           (LawfulSszProjection.fits state) whole rfl rfl rfl checkpoint
   exact selected.nodeRoot_eq (lightClientGindices_eq altair).1
 
-/-- From Capella to the forks before Gloas, the execution payload is field 9 of a body. -/
-theorem BeaconBlockBody.idxOf?_executionPayload (capella : .shapella ≤ fork)
+/-- From the Merge to the forks before Gloas, the execution payload is field 9 of a body. -/
+theorem BeaconBlockBody.idxOf?_executionPayload (merged : .paris ≤ fork)
     (beforeGloas : fork < .glamsterdam) :
     (BeaconBlockBody.names fork).idxOf? "execution_payload" = some 9 := by
   cases fork <;>
-    first | exact absurd capella (by decide) | exact absurd beforeGloas (by decide) | decide
+    first | exact absurd merged (by decide) | exact absurd beforeGloas (by decide) | decide
 
 /-- The block hash is field 12 of an execution payload header. -/
 theorem ExecutionPayloadHeader.idxOf?_blockHash :
@@ -244,31 +244,36 @@ theorem ExecutionPayload.idxOf?_blockHash :
     (ExecutionPayload.names fork).idxOf? "block_hash" = some 12 := by
   cases fork <;> decide
 
-/-- From Capella to the forks before Gloas, a body has 11 to 13 fields, so 16 leaves.
+/-- From the Merge to the forks before Gloas, a body has 10 to 13 fields, so 16 leaves.
 
 The execution payload is field 9. -/
-theorem BeaconBlockBody.desc_executionPayload (capella : .shapella ≤ fork)
+theorem BeaconBlockBody.desc_executionPayload (merged : .paris ≤ fork)
     (beforeGloas : fork < .glamsterdam) :
     ∃ fields, SszType.desc (BeaconBlockBody preset fork) =
         .container (BeaconBlockBody.names fork) fields ∧ nextPow2 fields.length = 16 ∧
       fields[9]? = some (SszType.desc (ExecutionPayload preset fork)) := by
   have counted : ∃ fields, SszType.desc (BeaconBlockBody preset fork) =
         .container (BeaconBlockBody.names fork) fields ∧
-      (fields.length = 11 ∨ fields.length = 12 ∨ fields.length = 13) ∧
+      (fields.length = 10 ∨ fields.length = 11 ∨ fields.length = 12 ∨ fields.length = 13) ∧
       fields[9]? = some (SszType.desc (ExecutionPayload preset fork)) := by
     cases fork <;> first
-      | exact absurd capella (by decide)
+      | exact absurd merged (by decide)
       | exact absurd beforeGloas (by decide)
-      | exact ⟨_, rfl, by first | exact .inl rfl | exact .inr (.inl rfl) | exact .inr (.inr rfl),
+      | exact ⟨_, rfl, by
+          first
+            | exact .inl rfl
+            | exact .inr (.inl rfl)
+            | exact .inr (.inr (.inl rfl))
+            | exact .inr (.inr (.inr rfl)),
           rfl⟩
   obtain ⟨fields, desc, count, chosen⟩ := counted
   refine ⟨fields, desc, ?_, chosen⟩
-  rcases count with count | count | count <;> rw [count] <;> simp [nextPow2, depthFor]
+  rcases count with count | count | count | count <;> rw [count] <;> simp [nextPow2, depthFor]
 
-/-- From Capella to the forks before Gloas, the block hash is field 12 of an execution payload.
+/-- From the Merge to the forks before Gloas, the block hash is field 12 of an execution payload.
 
-The payload has 15 fields at Capella, so 16 leaves, and 17 from Deneb, so 32 leaves. -/
-theorem ExecutionPayload.desc_blockHash (capella : .shapella ≤ fork)
+The payload has 14 or 15 fields until Deneb, so 16 leaves, and 17 from Deneb, so 32 leaves. -/
+theorem ExecutionPayload.desc_blockHash (merged : .paris ≤ fork)
     (beforeGloas : fork < .glamsterdam) :
     ∃ names fields, SszType.desc (ExecutionPayload preset fork) = .container names fields ∧
       names.idxOf? "block_hash" = some 12 ∧
@@ -276,50 +281,51 @@ theorem ExecutionPayload.desc_blockHash (capella : .shapella ≤ fork)
       fields[12]? = some (SszType.desc Hash32) := by
   have counted : ∃ fields, SszType.desc (ExecutionPayload preset fork) =
         .container (ExecutionPayload.names fork) fields ∧
-      fields.length = (if .dencun ≤ fork then 17 else 15) ∧
+      fields.length = (if .dencun ≤ fork then 17 else if .shapella ≤ fork then 15 else 14) ∧
       fields[12]? = some (SszType.desc Hash32) := by
     cases fork <;> first
-      | exact absurd capella (by decide)
+      | exact absurd merged (by decide)
       | exact absurd beforeGloas (by decide)
       | exact ⟨_, rfl, rfl, rfl⟩
   obtain ⟨fields, desc, count, chosen⟩ := counted
   refine ⟨_, fields, desc, ExecutionPayload.idxOf?_blockHash, ?_, chosen⟩
   rw [count]
-  split <;> simp [nextPow2, depthFor]
+  split <;> try split
+  all_goals simp [nextPow2, depthFor]
 
-/-- From Capella to the forks before Gloas, field 9 of a body is node 25 of its tree.
+/-- From the Merge to the forks before Gloas, field 9 of a body is node 25 of its tree.
 
 This holds at every preset. -/
-theorem executionPayloadGindex_eq_of_lt (capella : .shapella ≤ fork)
+theorem executionPayloadGindex_eq_of_lt (merged : .paris ≤ fork)
     (beforeGloas : fork < .glamsterdam) :
     getGeneralizedIndex (SszType.desc (BeaconBlockBody preset fork)) [.field "execution_payload"] =
       .ok EXECUTION_PAYLOAD_GINDEX := by
   obtain ⟨fields, desc, filled, chosen⟩ :=
-    BeaconBlockBody.desc_executionPayload (preset := preset) capella beforeGloas
+    BeaconBlockBody.desc_executionPayload (preset := preset) merged beforeGloas
   rw [desc]
   exact getGeneralizedIndex_step (filled ▸ resolveStep_container _ _ _ _ _
-      (BeaconBlockBody.idxOf?_executionPayload capella beforeGloas) chosen)
+      (BeaconBlockBody.idxOf?_executionPayload merged beforeGloas) chosen)
     (getGeneralizedIndex_nil _) (gindexConcat_root_right (by decide))
 
-/-- From Capella to the forks before Gloas, the block hash of the payload of a body is node 412.
+/-- From the Merge to the forks before Gloas, the block hash of the payload of a body is node 412.
 
 From Deneb the payload has 32 leaves, so the node is 812.
 
 This holds at every preset. -/
-theorem executionBlockHashGindex_eq_of_lt (capella : .shapella ≤ fork)
+theorem executionBlockHashGindex_eq_of_lt (merged : .paris ≤ fork)
     (beforeGloas : fork < .glamsterdam) :
     getGeneralizedIndex (SszType.desc (BeaconBlockBody preset fork))
       [.field "execution_payload", .field "block_hash"] =
       .ok (if .dencun ≤ fork then EXECUTION_BLOCK_HASH_GINDEX_DENEB
         else EXECUTION_BLOCK_HASH_GINDEX) := by
   obtain ⟨fields, desc, filled, chosen⟩ :=
-    BeaconBlockBody.desc_executionPayload (preset := preset) capella beforeGloas
+    BeaconBlockBody.desc_executionPayload (preset := preset) merged beforeGloas
   obtain ⟨names, payloadFields, payloadDesc, hashNamed, payloadFilled, hashChosen⟩ :=
-    ExecutionPayload.desc_blockHash (preset := preset) capella beforeGloas
-  have named := BeaconBlockBody.idxOf?_executionPayload capella beforeGloas
+    ExecutionPayload.desc_blockHash (preset := preset) merged beforeGloas
+  have named := BeaconBlockBody.idxOf?_executionPayload merged beforeGloas
   rw [desc]
   rw [payloadDesc] at chosen
-  -- The payload has 16 leaves at Capella and 32 from Deneb, and the hash is leaf 12.
+  -- The payload has 16 leaves until Deneb and 32 from Deneb, and the hash is leaf 12.
   by_cases deneb : Fork.dencun ≤ fork <;> simp only [deneb, ↓reduceIte] at payloadFilled ⊢
   · exact getGeneralizedIndex_step (filled ▸ resolveStep_container _ _ _ _ _ named chosen)
       (getGeneralizedIndex_step
@@ -483,7 +489,8 @@ theorem executionPayloadGindex_eq {preset : Preset} {fork : Fork} (capella : .sh
     (SszType.getGeneralizedIndex (BeaconBlockBody preset fork)
         [.field "execution_payload"]).toOption =
       some EXECUTION_PAYLOAD_GINDEX := by
-  simp [SszType.getGeneralizedIndex, executionPayloadGindex_eq_of_lt (preset := preset) capella
+  have merged : .paris ≤ fork := Nat.le_trans (by decide) capella
+  simp [SszType.getGeneralizedIndex, executionPayloadGindex_eq_of_lt (preset := preset) merged
     beforeGloas, Except.toOption]
 
 /-- The block hash sits at the index that the type of an execution payload header gives.
@@ -520,7 +527,8 @@ theorem executionBlockHashGindex_eq {preset : Preset} {fork : Fork}
         [.field "execution_payload", .field "block_hash"]).toOption =
       some (if .dencun ≤ fork then EXECUTION_BLOCK_HASH_GINDEX_DENEB
         else EXECUTION_BLOCK_HASH_GINDEX) := by
-  simp [SszType.getGeneralizedIndex, executionBlockHashGindex_eq_of_lt (preset := preset) capella
+  have merged : .paris ≤ fork := Nat.le_trans (by decide) capella
+  simp [SszType.getGeneralizedIndex, executionBlockHashGindex_eq_of_lt (preset := preset) merged
     beforeGloas, Except.toOption]
 
 /-- From Deneb, the payload node joined with the block hash of a payload header is node 812. -/
@@ -539,16 +547,29 @@ theorem gindexConcat_payloadHeaderBlockHash_capella :
   simp +decide [gindexConcat, gindexDepth, payloadHeaderBlockHashGindex, EXECUTION_PAYLOAD_GINDEX,
     EXECUTION_BLOCK_HASH_GINDEX, capella, bind, Except.bind, pure, Except.pure]
 
-/-- A node at the depth of the leaves of a container is the root of the field there.
-
-The type and the value need the same number of fields, and nothing else of the other fields. -/
-private theorem nodeRoot_containerLeaf {names : List String} {fields : List Desc}
+/-- A node at the depth of the leaves of a container is the root of the field there. -/
+private theorem nodeRoot_containerLeaf
+    -- The field names and types of a container, its field values, and a field at a position.
+    {names : List String} {fields : List Desc}
     {values : List Value} {count index ordinal : Nat} {child : Desc} {inner : Value}
-    {root : Bytes} (counted : fields.length = count) (paired : fields.length = values.length)
-    (named : 2 ≤ index) (depth : Nat.log2 index = depthFor count)
+    {root : Bytes}
+    -- The container has `count` fields.
+    (counted : fields.length = count)
+    -- The value has as many fields as the type.
+    (paired : fields.length = values.length)
+    -- The index names a node below the root.
+    (named : 2 ≤ index)
+    -- The node is at the depth of the leaves of the container.
+    (depth : Nat.log2 index = depthFor count)
+    -- At that depth, the node is the leaf at position `ordinal`.
     (placed : gindexBelow index (depthFor count) = ordinal)
-    (selectedType : fields[ordinal]? = some child) (selectedValue : values[ordinal]? = some inner)
+    -- The type of the field at that position is `child`.
+    (selectedType : fields[ordinal]? = some child)
+    -- The value of the field at that position is `inner`.
+    (selectedValue : values[ordinal]? = some inner)
+    -- That field has the root `root`.
     (rooted : hashTreeRoot child inner = .ok root) :
+    -- The node of the container value at the index is that root.
     nodeRoot (.container names fields) (.seq values) index = .ok root := by
   have laid : merkleLayout (.container names fields) (.seq values) =
       .ok (.nesting ((fields.zip values).map some) (some fields.length)) := by

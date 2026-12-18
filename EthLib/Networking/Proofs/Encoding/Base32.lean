@@ -271,4 +271,42 @@ theorem encodeList_of_decodeList {start : Nat} {cs : List Char} {bytes : List UI
     rw [encodeList_of_length_le small, encodeGroup_of_decodeGroup h]
 termination_by cs.length
 
+/-! ## Letter case -/
+
+/-- Every character of a number is the character of a value below 32. -/
+private theorem mem_digits {c : Char} {count n : Nat} (h : c ∈ digits count n) :
+    ∃ v : Fin 32, encodeQuint v = c := by
+  induction count generalizing n with
+  | zero => simp [digits] at h
+  | succ count ih =>
+    simp only [digits, List.mem_cons] at h
+    rcases h with rfl | h
+    · exact ⟨⟨n / 32 ^ count % 32, Nat.mod_lt _ (by omega)⟩, rfl⟩
+    · exact ih h
+
+/-- Every character of an encoding is the character of a value below 32. -/
+private theorem mem_encodeList {c : Char} (bytes : List UInt8) (h : c ∈ encodeList bytes) :
+    ∃ v : Fin 32, encodeQuint v = c := by
+  match bytes, h with
+  | _ :: _ :: _ :: _ :: _ :: rest, h =>
+    simp only [encodeList, List.mem_append] at h
+    rcases h with h | h
+    · exact mem_digits h
+    · exact mem_encodeList rest h
+  | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h =>
+    simp only [encodeList, encodeGroup] at h
+    exact mem_digits h
+
+/-- The character of a value is an uppercase letter or a digit. -/
+private theorem toUpper_encodeQuint :
+    ∀ v : Fin 32, (encodeQuint v).toUpper = encodeQuint v ∧
+      (encodeQuint v).toLower.toUpper = encodeQuint v := by
+  decide
+
+/-- Every character of an encoding is already uppercase, and raises back from lowercase. -/
+theorem toUpper_of_mem_encodeList {c : Char} {bytes : List UInt8} (h : c ∈ encodeList bytes) :
+    c.toUpper = c ∧ c.toLower.toUpper = c := by
+  obtain ⟨v, rfl⟩ := mem_encodeList bytes h
+  exact toUpper_encodeQuint v
+
 end EthLib.Networking.Encoding.Base32

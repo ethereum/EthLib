@@ -130,6 +130,13 @@ theorem exchangeItems_isSome {stack : Stack} {i j : Nat} :
     intro hi hj
     exact hne _ _ (List.getElem?_eq_getElem hi) (List.getElem?_eq_getElem hj)
 
+/-- With the item `a` at depth `i` and `b` at depth `j`, the exchange succeeds and swaps them. -/
+theorem exchangeItems_of_getElem? {stack : Stack} {i j : Nat} {a b : U256}
+    (ha : stack.val[i]? = some a) (hb : stack.val[j]? = some b) :
+    exchangeItems stack i j =
+      some ⟨(stack.val.set i b).set j a, by simpa using stack.property⟩ := by
+  simp [exchangeItems, ha, hb]
+
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-- Successful SWAPN exchanges stack items, updates gas and advances the PC by two. -/
@@ -235,6 +242,39 @@ theorem memory_exchangeStep {evm after : Evm fork Meter} (h : exchangeStep evm =
   obtain ⟨_, _, _, _, -, rfl⟩ := exchangeStep_eq_ok h
   rfl
 
+/-! ## The steps that pass their checks -/
+
+/-- DUPN at depth `n`, with the item `x` at that depth and room for a word: pay, then push `x`. -/
+theorem dupnStep_of_getElem? {evm : Evm fork Meter} {n : Nat} {x : U256}
+    (hn : decodeSingle (immediateByte evm.code evm.pc) = some n)
+    (hx : evm.stack.val[n - 1]? = some x) (room : evm.stack.val.length < STACK_LIMIT) :
+    dupnStep evm = (GasMeter.charge evm.gas OPCODE_DUPN).map fun gas =>
+      { evm with stack := ⟨x :: evm.stack.val, room⟩, gas, pc := evm.pc + 2 } := by
+  have full : ¬evm.stack.val.length = STACK_LIMIT := Nat.ne_of_lt room
+  rcases hc : GasMeter.charge evm.gas OPCODE_DUPN with _ | _ <;>
+    simp [hc, dupnStep, chargeGas, bind, Except.bind, pure, Except.pure, Except.map, hn, hx,
+      pushWord, Stack.push, full, advance]
+
+/-- SWAPN at depth `n`, whose exchange gives `stack`: pay, then take that stack. -/
+theorem swapnStep_of_exchangeItems {evm : Evm fork Meter} {n : Nat} {stack : Stack}
+    (hn : decodeSingle (immediateByte evm.code evm.pc) = some n)
+    (hs : exchangeItems evm.stack 0 n = some stack) :
+    swapnStep evm = (GasMeter.charge evm.gas OPCODE_SWAPN).map fun gas =>
+      { evm with stack, gas, pc := evm.pc + 2 } := by
+  rcases hc : GasMeter.charge evm.gas OPCODE_SWAPN with _ | _ <;>
+    simp [hc, swapnStep, chargeGas, bind, Except.bind, pure, Except.pure, Except.map, hn, hs,
+      advance]
+
+/-- EXCHANGE at depths `n` and `m`, whose exchange gives `stack`: pay, then take that stack. -/
+theorem exchangeStep_of_exchangeItems {evm : Evm fork Meter} {n m : Nat} {stack : Stack}
+    (hnm : decodePair (immediateByte evm.code evm.pc) = some (n, m))
+    (hs : exchangeItems evm.stack n m = some stack) :
+    exchangeStep evm = (GasMeter.charge evm.gas OPCODE_EXCHANGE).map fun gas =>
+      { evm with stack, gas, pc := evm.pc + 2 } := by
+  rcases hc : GasMeter.charge evm.gas OPCODE_EXCHANGE with _ | _ <;>
+    simp [hc, exchangeStep, chargeGas, bind, Except.bind, pure, Except.pure, Except.map, hnm, hs,
+      advance]
+
 /-! ## The order of the failures -/
 
 /-- DUPN fails first when the meter cannot pay its 3 gas, whatever its immediate byte and stack.
@@ -258,21 +298,27 @@ theorem exchangeStep_of_charge_eq_error {evm : Evm fork Meter} {e : EvmError}
     (hc : GasMeter.charge evm.gas OPCODE_EXCHANGE = .error e) : exchangeStep evm = .error e := by
   simp [exchangeStep, chargeGas, hc, bind, Except.bind]
 
-/-- After DUPN pays its gas, it fails in exactly three cases, which it checks in this order.
-
-Its immediate byte encodes no depth, and the error is an invalid parameter.
-
-Or the byte encodes a depth `n`, and the stack has fewer than `n` items, so it underflows.
-
-Or the stack has at least `n` items but is full, so the push overflows it. -/
+/-- After DUPN pays its gas, it fails in exactly three cases, which it checks in this order. -/
 theorem dupnStep_eq_error_iff {evm : Evm fork Meter} {g : Meter} {e : EvmError}
+    -- The frame pays the 3 gas of DUPN and keeps `g`.
     (hc : GasMeter.charge evm.gas OPCODE_DUPN = .ok g) :
+    -- DUPN fails with `e` exactly in one of the three cases below.
     dupnStep evm = .error e ↔
+      -- In the first case, its immediate byte encodes no depth.
       (decodeSingle (immediateByte evm.code evm.pc) = none ∧
+        -- The error is then an invalid parameter.
         e = .invalidParameter (immediateByte evm.code evm.pc)) ∨
+      -- Otherwise the byte encodes a depth `n`, and one of the two other cases holds.
       ∃ n, decodeSingle (immediateByte evm.code evm.pc) = some n ∧
-        ((evm.stack.val.length < n ∧ e = .stackUnderflow) ∨
-          (n ≤ evm.stack.val.length ∧ evm.stack.val.length = STACK_LIMIT ∧
+        -- In the second case, the stack has fewer than `n` items.
+        ((evm.stack.val.length < n ∧
+            -- The error is then a stack underflow.
+            e = .stackUnderflow) ∨
+          -- In the third case, the stack has at least `n` items.
+          (n ≤ evm.stack.val.length ∧
+            -- The stack is full.
+            evm.stack.val.length = STACK_LIMIT ∧
+            -- The error is then a stack overflow, as the push does not fit.
             e = .stackOverflow)) := by
   simp only [dupnStep, chargeGas, hc, bind, Except.bind, pure, Except.pure]
   cases hd : decodeSingle (immediateByte evm.code evm.pc) with

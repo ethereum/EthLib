@@ -43,14 +43,26 @@ theorem data_deleteKeys_singleton (active : old.isActive pubkey = true)
 
 /-- After a move, the new client accepts a block of the key only if the old client accepted it. -/
 theorem checkBlock_of_move {slot : Slot} {root : Root}
-    (active : old.isActive pubkey = true) (notReadonly : old.isReadonly pubkey = false)
+    -- The old client holds the key locally.
+    (active : old.isActive pubkey = true)
+    -- The key is not read-only there.
+    (notReadonly : old.isReadonly pubkey = false)
+    -- The key is not a remote key there.
     (notRemote : old.isRemote pubkey = false)
+    -- A request to delete that key alone answers `response` and leaves the state `old'`.
     (deleted : deleteKeys old ⟨[pubkey]⟩ = (response, old'))
+    -- The new client imports the keystore with the slashing protection data of that answer.
     (imported : importKeystores text limits new
       ⟨[keystore], [password], some (.ok response.slashingProtection)⟩ = .ok (statuses, new'))
+    -- The keystore gets the status imported.
     (status : statuses = [.imported])
-    (decoded : decodeKeystore text limits keystore password = .ok key) (same : key.pubkey = pubkey)
+    -- The keystore decodes, with its password, to the key `key`.
+    (decoded : decodeKeystore text limits keystore password = .ok key)
+    -- That key is the moved key.
+    (same : key.pubkey = pubkey)
+    -- After the import, the new client accepts a block of the key at `slot` with root `root`.
     (passed : new'.slashingProtection.checkBlock pubkey slot root = .ok ()) :
+    -- The old client accepted that block.
     old.slashingProtection.checkBlock pubkey slot root = .ok () := by
   subst same
   have signed := checkBlockSigning_of_importKeystores (i := 0) imported rfl rfl
@@ -60,14 +72,26 @@ theorem checkBlock_of_move {slot : Slot} {root : Root}
 
 /-- After a move, the new client accepts a vote of the key only if the old client accepted it. -/
 theorem checkAttestation_of_move {source target : Epoch} {root : Root}
-    (active : old.isActive pubkey = true) (notReadonly : old.isReadonly pubkey = false)
+    -- The old client holds the key locally.
+    (active : old.isActive pubkey = true)
+    -- The key is not read-only there.
+    (notReadonly : old.isReadonly pubkey = false)
+    -- The key is not a remote key there.
     (notRemote : old.isRemote pubkey = false)
+    -- A request to delete that key alone answers `response` and leaves the state `old'`.
     (deleted : deleteKeys old ⟨[pubkey]⟩ = (response, old'))
+    -- The new client imports the keystore with the slashing protection data of that answer.
     (imported : importKeystores text limits new
       ⟨[keystore], [password], some (.ok response.slashingProtection)⟩ = .ok (statuses, new'))
+    -- The keystore gets the status imported.
     (status : statuses = [.imported])
-    (decoded : decodeKeystore text limits keystore password = .ok key) (same : key.pubkey = pubkey)
+    -- The keystore decodes, with its password, to the key `key`.
+    (decoded : decodeKeystore text limits keystore password = .ok key)
+    -- That key is the moved key.
+    (same : key.pubkey = pubkey)
+    -- After the import, the new client accepts a vote of the key from `source` to `target`.
     (passed : new'.slashingProtection.checkAttestation pubkey source target root = .ok ()) :
+    -- The old client accepted that vote.
     old.slashingProtection.checkAttestation pubkey source target root = .ok () := by
   subst same
   have signed := checkAttestationSigning_of_importKeystores (i := 0) imported rfl rfl

@@ -13,6 +13,7 @@ public import EthLib.Execution.Proofs.Rpc.Methods
 public import EthLib.Execution.Proofs.Rpc.Raw
 public import EthLib.Execution.Proofs.Rpc.Account
 public import EthLib.Execution.Proofs.Rpc.Call
+public import EthLib.Execution.Proofs.Rpc.Capabilities
 public import EthLib.Execution.Proofs.Rpc.Estimate
 public import EthLib.Execution.Proofs.Rpc.Simulate
 public import EthLib.Execution.Proofs.Rpc.SimulateBlocks
@@ -21,6 +22,8 @@ public import EthLib.Execution.Proofs.Rpc.Proof
 public import EthLib.Execution.Proofs.Rpc.AccessList
 public import EthLib.Execution.Proofs.Rpc.Receipt
 public import EthLib.Execution.Proofs.Rpc.Filter
+public import EthLib.Execution.Proofs.Rpc.FilterChanges
+public import EthLib.Execution.Proofs.Rpc.Subscribe
 public import EthLib.Execution.Proofs.Rpc.Fees
 public import EthLib.Execution.Proofs.Rpc.Submit
 public import EthLib.Execution.Proofs.Rpc.CallTracer
@@ -29,6 +32,7 @@ public import EthLib.Execution.Proofs.Rpc.TraceGas
 public import EthLib.Execution.Proofs.Rpc.Eip3155
 public import EthLib.Execution.Proofs.Rpc.Transaction
 public import EthLib.Execution.Proofs.Rpc.TransactionInfo
+public import EthLib.Execution.Proofs.Rpc.TxPool
 
 /-!
 # `EthLib.Execution.Proofs.Rpc`

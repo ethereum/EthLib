@@ -64,12 +64,12 @@ theorem Internal.sbb_spec {x y b : UInt64} (hx : x.toNat < 2 ^ 32) (hy : y.toNat
 /-! ## Numbers written in words -/
 
 /-- The integer that the words `f k` to `f (k + n - 1)` write in base `2 ^ 32`, the lowest first. -/
-def num : Nat → (Nat → UInt64) → Nat → Nat
+def num : (n : Nat) → (f : Nat → UInt64) → (k : Nat) → Nat
   | 0, _, _ => 0
   | n + 1, f, k => (f k).toNat + 2 ^ 32 * num n f (k + 1)
 
 /-- The words `f k` to `f (k + n - 1)` are below `2 ^ 32`. -/
-def Fits : Nat → (Nat → UInt64) → Nat → Prop
+def Fits : (n : Nat) → (f : Nat → UInt64) → (k : Nat) → Prop
   | 0, _, _ => True
   | n + 1, f, k => (f k).toNat < 2 ^ 32 ∧ Fits n f (k + 1)
 
@@ -78,7 +78,7 @@ def Fits : Nat → (Nat → UInt64) → Nat → Prop
   if k = 0 then h else w (k - 1)
 
 /-- `n` steps of `f`, on the indices from `k`. -/
-def loop {σ : Type} : Nat → (Nat → σ → σ) → Nat → σ → σ
+def loop {σ : Type} : (n : Nat) → (f : Nat → σ → σ) → (k : Nat) → (s : σ) → σ
   | 0, _, _, s => s
   | n + 1, f, k, s => loop n f (k + 1) (f k s)
 
@@ -215,28 +215,29 @@ class Words (n : Nat) where
   /-- The words. -/
   W : Type
   /-- The word at an index, and `0` past the last. -/
-  word : W → Nat → UInt64
+  word : (t : W) → (i : Nat) → UInt64
   /-- The words of `0`. -/
   zero : W
   -- Each operation reads its inputs through a function of the limb index.
   --
   -- So a modulus given by a match on the index folds to immediate constants.
   /-- The words `a k` to `a (k + n - 1)`. -/
-  load : (Nat → UInt64) → Nat → W
+  load : (a : Nat → UInt64) → (k : Nat) → W
   /-- `t + a b + c`, for the words `a` from `k`: the low words and the carry out. -/
-  mac : W → (Nat → UInt64) → UInt64 → UInt64 → Nat → W × UInt64
+  mac : (t : W) → (a : Nat → UInt64) → (b c : UInt64) → (k : Nat) → W × UInt64
   /-- `t + m p + c` with the word `top` above `t`, for the words `p` from `k`.
 
   It gives `n + 1` low words, the top one first, and the carry out. -/
-  sh : W → (Nat → UInt64) → UInt64 → UInt64 → Nat → UInt64 → (UInt64 × W) × UInt64
+  sh : (t : W) → (p : Nat → UInt64) → (m c : UInt64) → (k : Nat) → (top : UInt64) →
+    (UInt64 × W) × UInt64
   /-- `(t + m p + R top) / 2 ^ 32`, when the low word of the sum is `0`, with `R = 2 ^ (32 n)`.
 
   It gives the low words and the word above them. -/
-  red : W → (Nat → UInt64) → UInt64 → UInt64 → W × UInt64
+  red : (t : W) → (p : Nat → UInt64) → (m top : UInt64) → W × UInt64
   /-- `t - p - br`, for the words `p` from `k`: the low words and the borrow out. -/
-  subb : W → (Nat → UInt64) → UInt64 → Nat → W × UInt64
+  subb : (t : W) → (p : Nat → UInt64) → (br : UInt64) → (k : Nat) → W × UInt64
   /-- `n` steps of `f`, from the index `k`. -/
-  fold {σ : Type} : (Nat → σ → σ) → Nat → σ → σ
+  fold {σ : Type} : (f : Nat → σ → σ) → (k : Nat) → (s : σ) → σ
   /-- The words of zero are `0`. -/
   word_zero : ∀ i, word zero i = 0
   /-- The loaded words are the words read. -/
@@ -382,11 +383,25 @@ theorem Internal.macS_spec (t : UInt64 × inst.W) (a : Nat → UInt64) (b c : UI
   omega
 
 /-- The words of `t + m p + c` with `top` above write the sum. -/
-theorem Internal.shS_spec (t : UInt64 × inst.W) (p : Nat → UInt64) (m c : UInt64) (k : Nat)
-    (top : UInt64) (ht : Fits (n + 1) (wordS t) 0) (hp : Fits (n + 1) p k)
-    (hm : m.toNat < 2 ^ 32) (hc : c.toNat < 2 ^ 32) (htop : top.toNat < 2 ^ 33) :
+theorem Internal.shS_spec
+    -- The words `t`, the words `p` from `k`, the multiplier `m`, the carry `c` and the word `top`.
+    (t : UInt64 × inst.W) (p : Nat → UInt64) (m c : UInt64) (k : Nat)
+    (top : UInt64)
+    -- The words of `t` are below `2 ^ 32`.
+    (ht : Fits (n + 1) (wordS t) 0)
+    -- The `n + 1` words of `p` from `k` are below `2 ^ 32`.
+    (hp : Fits (n + 1) p k)
+    -- The multiplier is below `2 ^ 32`.
+    (hm : m.toNat < 2 ^ 32)
+    -- The carry is below `2 ^ 32`.
+    (hc : c.toNat < 2 ^ 32)
+    -- The top word is below `2 ^ 33`.
+    (htop : top.toNat < 2 ^ 33) :
+    -- The `n + 2` low words of the result are below `2 ^ 32`.
     Fits (n + 1 + 1) (cons (shS t p m c k top).1.1 (wordS (shS t p m c k top).1.2)) 0 ∧
+      -- The carry out is below `2 ^ 32`.
       (shS t p m c k top).2.toNat < 2 ^ 32 ∧
+      -- The low words and the carry out write `t + m p + c`, with `top` above `t`.
       num (n + 1 + 1) (cons (shS t p m c k top).1.1 (wordS (shS t p m c k top).1.2)) 0 +
           2 ^ (32 * (n + 1 + 1)) * (shS t p m c k top).2.toNat =
         num (n + 1) (wordS t) 0 + m.toNat * num (n + 1) p k + c.toNat +
@@ -409,12 +424,25 @@ theorem Internal.shS_spec (t : UInt64 × inst.W) (p : Nat → UInt64) (m c : UIn
   omega
 
 /-- The words of the reduction row write the sum divided by `2 ^ 32`. -/
-theorem Internal.redS_spec (t : UInt64 × inst.W) (p : Nat → UInt64) (m top : UInt64)
-    (ht : Fits (n + 1) (wordS t) 0) (hp : Fits (n + 1) p 0) (hm : m.toNat < 2 ^ 32)
+theorem Internal.redS_spec
+    -- The words `t`, the modulus `p`, the multiplier `m` and the word `top` above `t`.
+    (t : UInt64 × inst.W) (p : Nat → UInt64) (m top : UInt64)
+    -- The words of `t` are below `2 ^ 32`.
+    (ht : Fits (n + 1) (wordS t) 0)
+    -- The words of `p` are below `2 ^ 32`.
+    (hp : Fits (n + 1) p 0)
+    -- The multiplier is below `2 ^ 32`.
+    (hm : m.toNat < 2 ^ 32)
+    -- The top word is below `2 ^ 33`.
     (htop : top.toNat < 2 ^ 33)
+    -- The low word of the sum `t + m p + R top` is `0`, with `R = 2 ^ (32 (n + 1))`.
     (h : (num (n + 1) (wordS t) 0 + m.toNat * num (n + 1) p 0 +
       2 ^ (32 * (n + 1)) * top.toNat) % 2 ^ 32 = 0) :
-    Fits (n + 1) (wordS (redS t p m top).1) 0 ∧ (redS t p m top).2.toNat < 2 ^ 32 ∧
+    -- The low words of the result are below `2 ^ 32`.
+    Fits (n + 1) (wordS (redS t p m top).1) 0 ∧
+      -- The word above them is below `2 ^ 32`.
+      (redS t p m top).2.toNat < 2 ^ 32 ∧
+      -- The result times `2 ^ 32` is the sum.
       2 ^ 32 * (num (n + 1) (wordS (redS t p m top).1) 0 +
           2 ^ (32 * (n + 1)) * (redS t p m top).2.toNat) =
         num (n + 1) (wordS t) 0 + m.toNat * num (n + 1) p 0 +

@@ -22,18 +22,20 @@ namespace EthLib.Cryptography.Merkle
 
 section Monad
 
-variable {m : Type → Type} [Monad m] {α : Type} (hash : Position → α → α → m α)
+variable {m : Type → Type} [Monad m] {α : Type}
+  (hash : (position : Position) → (left right : α) → m α)
 
 /-- A node on level 0 is a leaf. -/
-theorem node_zero (leaves : Nat → m α) (j : Nat) : node hash leaves ⟨0, j⟩ = leaves j :=
+theorem node_zero (leaves : Nat → m α) (j : Nat) :
+    node hash leaves { level := 0, index := j } = leaves j :=
   rfl
 
 /-- A node above level 0 hashes its two children at its own position, the left subtree first. -/
 theorem node_succ (leaves : Nat → m α) (level j : Nat) :
-    node hash leaves ⟨level + 1, j⟩ = (do
-      let left ← node hash leaves ⟨level, 2 * j⟩
-      let right ← node hash leaves ⟨level, 2 * j + 1⟩
-      hash ⟨level + 1, j⟩ left right) :=
+    node hash leaves { level := level + 1, index := j } = (do
+      let left ← node hash leaves { level, index := 2 * j }
+      let right ← node hash leaves { level, index := 2 * j + 1 }
+      hash { level := level + 1, index := j } left right) :=
   rfl
 
 /-- At any position above level 0, a node hashes its left child, then its right child.
@@ -102,10 +104,12 @@ theorem ordered_cross {p q : Position} (hleft : p.isLeft ≠ q.isLeft) {c s c' s
 
 The bit `n` of the leaf index says whether the held node is the right child. -/
 theorem climb_ofFn_succ [LawfulMonad m] (j : Nat) (path : Nat → α) (n : Nat) (value : α) :
-    climb hash ⟨0, j⟩ value (List.ofFn fun level : Fin (n + 1) => path level.val) = (do
-      let current ← climb hash ⟨0, j⟩ value (List.ofFn fun level : Fin n => path level.val)
-      if j.testBit n then hash ⟨n + 1, j / 2 ^ (n + 1)⟩ (path n) current
-      else hash ⟨n + 1, j / 2 ^ (n + 1)⟩ current (path n)) := by
+    climb hash { level := 0, index := j } value
+        (List.ofFn fun level : Fin (n + 1) => path level.val) = (do
+      let current ← climb hash { level := 0, index := j } value
+          (List.ofFn fun level : Fin n => path level.val)
+      if j.testBit n then hash { level := n + 1, index := j / 2 ^ (n + 1) } (path n) current
+      else hash { level := n + 1, index := j / 2 ^ (n + 1) } current (path n)) := by
   rw [List.ofFn_succ_last, climb_append, List.length_ofFn]
   refine bind_congr fun current => ?_
   -- The last step hashes at the ancestor's parent, in the order its parity gives.
@@ -117,10 +121,12 @@ theorem climb_ofFn_succ [LawfulMonad m] (j : Nat) (path : Nat → α) (n : Nat) 
 
 That step holds the node `n` levels above the leaf and hashes it with entry `n` into its parent. -/
 theorem climb_ofFn_succ_ordered [LawfulMonad m] (j : Nat) (path : Nat → α) (n : Nat) (value : α) :
-    climb hash ⟨0, j⟩ value (List.ofFn fun level : Fin (n + 1) => path level.val) = (do
-      let current ← climb hash ⟨0, j⟩ value (List.ofFn fun level : Fin n => path level.val)
-      let children := ordered ((⟨0, j⟩ : Position).ancestor n) current (path n)
-      hash ((⟨0, j⟩ : Position).ancestor n).parent children.1 children.2) := by
+    climb hash { level := 0, index := j } value
+        (List.ofFn fun level : Fin (n + 1) => path level.val) = (do
+      let current ← climb hash { level := 0, index := j } value
+          (List.ofFn fun level : Fin n => path level.val)
+      let children := ordered (({ level := 0, index := j } : Position).ancestor n) current (path n)
+      hash (({ level := 0, index := j } : Position).ancestor n).parent children.1 children.2) := by
   rw [List.ofFn_succ_last, climb_append, List.length_ofFn]
   simp only [climb, bind_pure, Fin.val_last, Fin.val_castSucc]
 
@@ -136,7 +142,8 @@ theorem ordered_map {β : Type} (f : α → β) (p : Position) (current sibling 
 /-- A map that commutes with the node hash at the ancestors a climb hashes at commutes with it.
 
 For example, a node hash may agree with another only on the positions inside a tree. -/
-theorem climb_map_ancestors [LawfulMonad m] {β : Type} (hash' : Position → β → β → m β)
+theorem climb_map_ancestors [LawfulMonad m] {β : Type}
+    (hash' : (position : Position) → (left right : β) → m β)
     (f : α → β) :
     ∀ (siblings : List α) (p : Position) (current : α),
       (∀ k, 1 ≤ k → k ≤ siblings.length → ∀ left right,
@@ -158,7 +165,8 @@ theorem climb_map_ancestors [LawfulMonad m] {β : Type} (hash' : Position → β
 /-- A map that commutes with the node hash commutes with the climb.
 
 For example, the map can encode nodes as bytes, for a hash defined on bytes. -/
-theorem climb_map [LawfulMonad m] {β : Type} (hash' : Position → β → β → m β) (f : α → β)
+theorem climb_map [LawfulMonad m] {β : Type}
+    (hash' : (position : Position) → (left right : β) → m β) (f : α → β)
     (commute : ∀ p left right, hash' p (f left) (f right) = f <$> hash p left right)
     (siblings : List α) (p : Position) (current : α) :
     climb hash' p (f current) (siblings.map f) = f <$> climb hash p current siblings :=
@@ -174,7 +182,8 @@ Which levels a node, a path or a climb hashes at, so a hash can be changed elsew
 So two node hashes that agree there give the same node.
 
 A proof can then replace the hash at the levels a node never reaches. -/
-theorem node_congr (hash' : Position → α → α → m α) (leaves : Nat → m α) (p : Position)
+theorem node_congr (hash' : (position : Position) → (left right : α) → m α)
+    (leaves : Nat → m α) (p : Position)
     (agree : ∀ q : Position, 1 ≤ q.level → q.level ≤ p.level → hash q = hash' q) :
     node hash leaves p = node hash' leaves p := by
   obtain ⟨level, j⟩ := p
@@ -190,7 +199,8 @@ theorem node_congr (hash' : Position → α → α → m α) (leaves : Nat → m
 /-- The `n` siblings from a node at level `l` up hash only at levels 1 to `l + n - 1`.
 
 So two node hashes that agree there give the same siblings. -/
-theorem siblings_congr (hash' : Position → α → α → m α) (leaves : Nat → m α) :
+theorem siblings_congr (hash' : (position : Position) → (left right : α) → m α)
+    (leaves : Nat → m α) :
     ∀ (n : Nat) (p : Position),
       (∀ q : Position, 1 ≤ q.level → q.level < p.level + n → hash q = hash' q) →
       siblings hash leaves p n = siblings hash' leaves p n
@@ -205,7 +215,8 @@ theorem siblings_congr (hash' : Position → α → α → m α) (leaves : Nat �
 /-- The path in a tree of height `h` hashes only at levels 1 to `h - 1`.
 
 It never computes the root, so the hash at level `h` does not matter. -/
-theorem path_congr (hash' : Position → α → α → m α) (leaves : Nat → m α) (h j : Nat)
+theorem path_congr (hash' : (position : Position) → (left right : α) → m α)
+    (leaves : Nat → m α) (h j : Nat)
     (agree : ∀ q : Position, 1 ≤ q.level → q.level < h → hash q = hash' q) :
     path hash leaves h j = path hash' leaves h j :=
   siblings_congr hash hash' leaves h ⟨0, j⟩ (by simpa using agree)
@@ -213,7 +224,7 @@ theorem path_congr (hash' : Position → α → α → m α) (leaves : Nat → m
 /-- A climb from a node over `n` siblings hashes only at the `n` levels above the node.
 
 So two node hashes that agree there give the same climb. -/
-theorem climb_congr (hash' : Position → α → α → m α) :
+theorem climb_congr (hash' : (position : Position) → (left right : α) → m α) :
     ∀ (siblings : List α) (p : Position) (current : α),
       (∀ q : Position, p.level < q.level → q.level ≤ p.level + siblings.length →
         hash q = hash' q) →
@@ -229,8 +240,9 @@ theorem climb_congr (hash' : Position → α → α → m α) :
 
 For example, leaves indexed by a type with `N` values read a natural index modulo `N`. -/
 theorem node_mod (leaves : Nat → m α) (N : Nat) (hleaves : ∀ j, leaves j = leaves (j % N))
-    (hhash : ∀ level j, hash ⟨level, j⟩ = hash ⟨level, j % N⟩) :
-    ∀ level j, node hash leaves ⟨level, j⟩ = node hash leaves ⟨level, j % N⟩ := by
+    (hhash : ∀ level j, hash { level, index := j } = hash { level, index := j % N }) :
+    ∀ level j, node hash leaves { level, index := j } =
+        node hash leaves { level, index := j % N } := by
   -- Two indices equal modulo `N` have children equal modulo `N`.
   suffices h : ∀ level j j', j % N = j' % N →
       node hash leaves ⟨level, j⟩ = node hash leaves ⟨level, j'⟩
@@ -335,15 +347,15 @@ end Monad
 
 /-! ## Unfolding, in the identity monad -/
 
-variable {α : Type} (hash : Position → α → α → Id α)
+variable {α : Type} (hash : (position : Position) → (left right : α) → Id α)
 
 /-- A node at level `level + 1` is the hash of its two children, at its own position.
 
 It holds by definition. -/
 theorem node_succ_run (leaves : Nat → Id α) (level j : Nat) :
-    (node hash leaves ⟨level + 1, j⟩).run
-      = (hash ⟨level + 1, j⟩ (node hash leaves ⟨level, 2 * j⟩).run
-          (node hash leaves ⟨level, 2 * j + 1⟩).run).run :=
+    (node hash leaves { level := level + 1, index := j }).run
+      = (hash { level := level + 1, index := j } (node hash leaves { level, index := 2 * j }).run
+          (node hash leaves { level, index := 2 * j + 1 }).run).run :=
   rfl
 
 /-- A node at any position above the leaves is the hash of its two children, at that position. -/
@@ -447,8 +459,8 @@ theorem climb_siblings (leaves : Nat → Id α) :
 
 That ancestor is the root only when `j < 2^h`. -/
 theorem climb_path (leaves : Nat → Id α) (h j : Nat) :
-    (climb hash ⟨0, j⟩ (leaves j).run (path hash leaves h j).run.toList).run
-      = (node hash leaves ⟨h, j / 2 ^ h⟩).run := by
+    (climb hash { level := 0, index := j } (leaves j).run (path hash leaves h j).run.toList).run
+      = (node hash leaves { level := h, index := j / 2 ^ h }).run := by
   -- A path is the siblings of the leaf, so this is the climb along the siblings.
   have := climb_siblings hash leaves h ⟨0, j⟩
   rwa [Position.ancestor_mk_zero] at this
@@ -456,12 +468,18 @@ theorem climb_path (leaves : Nat → Id α) (h j : Nat) :
 /-- The last step of a climb along a path of height `n + 1` hashes the children of the top node.
 
 The top node is the leaf's ancestor on level `n + 1`, the root when the leaf is in the tree. -/
-theorem ordered_climb_path_last (leaves : Nat → Id α) {h n : Nat} (hn : h = n + 1) (j : Nat) :
-    ordered ((⟨0, j⟩ : Position).ancestor n)
-        (climb hash ⟨0, j⟩ (leaves j).run ((path hash leaves h j).run.toList.take n)).run
+theorem ordered_climb_path_last (leaves : Nat → Id α) {h n : Nat}
+    -- The tree has height `n + 1`, and `j` is the index of the leaf.
+    (hn : h = n + 1) (j : Nat) :
+    -- The climb along the first `n` nodes of the path, and the last node, put in order,
+    ordered (({ level := 0, index := j } : Position).ancestor n)
+        (climb hash { level := 0, index := j } (leaves j).run
+            ((path hash leaves h j).run.toList.take n)).run
         ((path hash leaves h j).run[n]'(by omega))
-      = ((node hash leaves ((⟨0, j⟩ : Position).ancestor (n + 1)).left).run,
-          (node hash leaves ((⟨0, j⟩ : Position).ancestor (n + 1)).right).run) := by
+      -- are the two children of the ancestor of the leaf on level `n + 1`.
+      = ((node hash leaves (({ level := 0, index := j } : Position).ancestor (n + 1)).left).run,
+          (node hash leaves
+              (({ level := 0, index := j } : Position).ancestor (n + 1)).right).run) := by
   subst hn
   -- The path is the `n` siblings below level `n`, then the other node on level `n`.
   --
@@ -483,7 +501,7 @@ theorem ordered_climb_path_last (leaves : Nat → Id α) {h n : Nat} (hn : h = n
 
 So an honest path always verifies. -/
 theorem climb_path_root (leaves : Nat → Id α) {h j : Nat} (hj : j < 2 ^ h) :
-    (climb hash ⟨0, j⟩ (leaves j).run (path hash leaves h j).run.toList).run
+    (climb hash { level := 0, index := j } (leaves j).run (path hash leaves h j).run.toList).run
       = (root hash leaves h).run := by
   -- The ancestor on level `h` has index `j / 2^h = 0`, which is the root.
   rw [climb_path, Nat.div_eq_of_lt hj]
@@ -503,8 +521,9 @@ This fails when the hash reads the position, since the subtree's positions start
 So a tree such as SSZ's can be computed one subtree at a time. -/
 theorem node_const_shift (combine : α → α → Id α) :
     ∀ (level : Nat) (leaves : Nat → Id α) (j : Nat),
-      (node (fun _ => combine) leaves ⟨level, j⟩).run
-        = (node (fun _ => combine) (fun t => leaves (j * 2 ^ level + t)) ⟨level, 0⟩).run := by
+      (node (fun _ => combine) leaves { level, index := j }).run
+        = (node (fun _ => combine) (fun t => leaves (j * 2 ^ level + t))
+            { level, index := 0 }).run := by
   intro level
   induction level with
   | zero => intro leaves j; simp [node_zero]

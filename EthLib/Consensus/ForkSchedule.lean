@@ -141,9 +141,9 @@ structure BlobParameters where
   maxBlobsPerBlock : UInt64
   deriving DecidableEq, Repr
 
-/-- The entry of a schedule with the latest first epoch at or before an epoch.
+/-- The entry of a list with the latest first epoch at or before an epoch.
 
-Among entries with that same first epoch, the first in the schedule wins. -/
+Among entries with that same first epoch, the first in the list wins. -/
 def latestStarted {α : Type} (first : α → Epoch) (entries : List α) (epoch : Epoch) :
     Option α :=
   -- The merge sort is stable, so entries with equal epochs keep their order.
@@ -153,42 +153,43 @@ namespace Config
 
 /-- From Fulu: the blob limit at an epoch.
 
-It is the limit of the schedule entry with the latest first epoch at or before the epoch.
+It is the limit of the blob schedule entry with the latest first epoch at or before the epoch.
 
-Among entries with that same first epoch, the first in the schedule wins.
+Among entries with that same first epoch, the first in the blob schedule wins.
 
 With no such entry, the limit of Electra holds, from the first epoch of Electra.
 
-[EIP-7892] adds the schedule.
+[EIP-7892] adds the blob schedule.
 
 [EIP-7892]: https://eips.ethereum.org/EIPS/eip-7892#consensus-layer-configuration
 -/
 def getBlobParameters (config : Config) (epoch : Epoch) : BlobParameters :=
   -- The entry with the latest first epoch at or before the epoch, as EIP-7892 specifies.
   match latestStarted (·.EPOCH) config.BLOB_SCHEDULE epoch with
-  | some entry => ⟨entry.EPOCH, entry.MAX_BLOBS_PER_BLOCK⟩
+  | some entry => { epoch := entry.EPOCH, maxBlobsPerBlock := entry.MAX_BLOBS_PER_BLOCK }
   -- Else the limit of Electra, from the first epoch of Electra.
-  | none => ⟨config.ELECTRA_FORK_EPOCH, config.MAX_BLOBS_PER_BLOCK_ELECTRA⟩
+  | none =>
+    { epoch := config.ELECTRA_FORK_EPOCH, maxBlobsPerBlock := config.MAX_BLOBS_PER_BLOCK_ELECTRA }
 
-/-- The largest blob limit, among the limit of Electra and the limits of the schedule.
+/-- The largest blob limit, among the limit of Electra and the limits of the blob schedule.
 
 It need not be the limit at the current epoch. -/
 def largestBlobLimit (config : Config) : UInt64 :=
-  -- The maximum of `MAX_BLOBS_PER_BLOCK_ELECTRA` and every limit of the schedule.
+  -- The maximum of `MAX_BLOBS_PER_BLOCK_ELECTRA` and every limit of the blob schedule.
   config.BLOB_SCHEDULE.foldl (fun largest entry => max largest entry.MAX_BLOBS_PER_BLOCK)
     config.MAX_BLOBS_PER_BLOCK_ELECTRA
 
 /-- From Fulu: whether the blob schedule of a configuration meets the rules of Fulu.
 
-[EIP-7892] adds the schedule, with entries after Electra.
+[EIP-7892] adds the blob schedule, with entries after Electra.
 
 The Fulu configuration states the rules.
 
 [EIP-7892]: https://eips.ethereum.org/EIPS/eip-7892#consensus-layer-configuration -/
 def blobScheduleValid (preset : Preset) (config : Config) : Bool :=
-  -- A schedule that breaks one of these rules makes the configuration invalid.
+  -- A blob schedule that breaks one of these rules makes the configuration invalid.
   --
-  -- The schedule may be empty.
+  -- The blob schedule may be empty.
   --
   -- Increasing order of epoch is only recommended, so any order passes.
   --
@@ -220,17 +221,17 @@ def committeeCountsValid (preset : Preset) (config : Config) : Bool :=
       -- Each count `c` is from one up to the most, and `c & (c - 1) = 0`.
       1 ≤ count && count ≤ config.X_MAX_COMMITTEE_COUNT_PER_SLOT && count &&& (count - 1) == 0
 
-/-- From Gloas: the gas limit that the schedule recommends at an epoch, if any.
+/-- From Gloas: the gas limit that the gas limit schedule recommends at an epoch, if any.
 
 It is the limit of the entry with the latest first epoch at or before the epoch.
 
-With no such entry, the schedule recommends nothing.
+With no such entry, the gas limit schedule recommends nothing.
 
-[EIP-8261] adds the schedule, which changes no validity rule.
+[EIP-8261] adds the gas limit schedule, which changes no validity rule.
 
-The EIP also has clients ignore the schedule for duties before the first epoch of Gloas.
+The EIP also has clients ignore the gas limit schedule for duties before the first epoch of Gloas.
 
-Every entry starts at or after that epoch, so the schedule recommends nothing before it anyway.
+Every entry starts at or after that epoch, so it recommends nothing before that epoch anyway.
 
 [EIP-8261]: https://eips.ethereum.org/EIPS/eip-8261#gas-limit-schedule
 -/
@@ -240,15 +241,15 @@ def getScheduledGasLimit (config : Config) (epoch : Epoch) : Option UInt64 :=
 
 /-- From Gloas: whether the gas limit schedule of a configuration meets the rules of Gloas.
 
-[EIP-8261] adds the schedule and ignores it before Gloas.
+[EIP-8261] adds the gas limit schedule and ignores it before Gloas.
 
 The Gloas configuration states the rules.
 
 [EIP-8261]: https://eips.ethereum.org/EIPS/eip-8261#gas-limit-schedule -/
 def gasLimitScheduleValid (config : Config) : Bool :=
-  -- A schedule that breaks one of these rules makes the configuration invalid.
+  -- A gas limit schedule that breaks one of these rules makes the configuration invalid.
   --
-  -- The schedule may be empty.
+  -- The gas limit schedule may be empty.
   --
   -- Increasing order of epoch is only recommended, so any order passes.
   --

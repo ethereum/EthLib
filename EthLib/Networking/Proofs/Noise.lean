@@ -57,15 +57,15 @@ theorem NoiseError.code_injective (e₁ e₂ : NoiseError) (h : e₁.code = e₂
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective NoiseError.code
 
-/-- Writing keeps the role and the remote static key, and advances the step by one.
+/-- Writing keeps the role and the remote static key, and advances the message index by one.
 
 XX writes only message 1 or 3 as initiator, and message 2 as responder, Noise revision 34, §7.5. -/
 theorem writeMessage_ok {s next : HandshakeState} {payload message : ByteArray}
     (h : writeMessage s payload = .ok (next, message)) :
-    next.initiator = s.initiator ∧ next.step = s.step + 1 ∧
+    next.initiator = s.initiator ∧ next.messageIndex = s.messageIndex + 1 ∧
       next.remoteStatic = s.remoteStatic ∧
-      (s.initiator = true ∧ s.step = 0 ∨ s.initiator = false ∧ s.step = 1 ∨
-        s.initiator = true ∧ s.step = 2) := by
+      (s.initiator = true ∧ s.messageIndex = 0 ∨ s.initiator = false ∧ s.messageIndex = 1 ∨
+        s.initiator = true ∧ s.messageIndex = 2) := by
   dsimp only [writeMessage, Bind.bind, Pure.pure, Except.bind, Except.pure, throw, throwThe,
     MonadExceptOf.throw] at h
   split at h
@@ -81,14 +81,14 @@ theorem writeMessage_ok {s next : HandshakeState} {payload message : ByteArray}
   next _ _ hi hs => exact .inr (.inr ⟨hi, hs⟩)
   next => cases hv
 
-/-- Reading keeps the role and advances the step by one.
+/-- Reading keeps the role and advances the message index by one.
 
 XX reads only message 1 or 3 as responder, and message 2 as initiator, Noise revision 34, §7.5. -/
 theorem readMessage_ok {s next : HandshakeState} {message payload : ByteArray}
     (h : readMessage s message = .ok (next, payload)) :
-    next.initiator = s.initiator ∧ next.step = s.step + 1 ∧
-      (s.initiator = false ∧ s.step = 0 ∨ s.initiator = true ∧ s.step = 1 ∨
-        s.initiator = false ∧ s.step = 2) := by
+    next.initiator = s.initiator ∧ next.messageIndex = s.messageIndex + 1 ∧
+      (s.initiator = false ∧ s.messageIndex = 0 ∨ s.initiator = true ∧ s.messageIndex = 1 ∨
+        s.initiator = false ∧ s.messageIndex = 2) := by
   dsimp only [readMessage, Bind.bind, Pure.pure, Except.bind, Except.pure, throw, throwThe,
     MonadExceptOf.throw] at h
   split at h
@@ -142,10 +142,12 @@ theorem keys_of_readMessage {s next : HandshakeState} {message payload : ByteArr
 
 This is the token `e` of Noise revision 34, §5.3.
 
-The responder reads message 1 at step 0, and the initiator reads message 2 at step 1. -/
+The responder reads message 1 at message index 0.
+
+The initiator reads message 2 at message index 1. -/
 theorem remoteEphemeral_readMessage {s next : HandshakeState}
     {message payload : ByteArray} (h : readMessage s message = .ok (next, payload))
-    (hs : s.step = 0 ∨ s.step = 1) :
+    (hs : s.messageIndex = 0 ∨ s.messageIndex = 1) :
     ∃ hm : 32 ≤ message.size, next.remoteEphemeral = some (readBytes message 0 32 hm) := by
   rcases hs with hs | hs <;> simp only [readMessage, hs] at h <;>
     split at h <;> try contradiction
@@ -239,7 +241,7 @@ theorem encryptWithAd_eq_ok_of_encrypt {s : CipherState} {aad plaintext cipherte
     (he : ChaCha20Poly1305.encrypt key (cipherNonce s.nonce) aad plaintext =
       .ok (ciphertext, tag)) :
     encryptWithAd s aad plaintext =
-      .ok (⟨some key, s.nonce + 1⟩, ciphertext ++ bytesOfVector tag) := by
+      .ok ({ key := some key, nonce := s.nonce + 1 }, ciphertext ++ bytesOfVector tag) := by
   simp [encryptWithAd, hk, hs, hn, he, Except.mapError, Functor.map, Except.map]
 
 /-- A ciphertext above 65535 bytes is refused, with or without a key. -/
@@ -274,7 +276,7 @@ theorem decryptWithAd_eq_ok_of_decrypt {s : CipherState} {aad ciphertext plainte
     (hs : ¬(ciphertext ++ bytesOfVector tag).size > 65535) (hn : ¬s.nonce = 2 ^ 64 - 1)
     (hd : ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad ciphertext tag = .ok plaintext) :
     decryptWithAd s aad (ciphertext ++ bytesOfVector tag) =
-      .ok (⟨some key, s.nonce + 1⟩, plaintext) := by
+      .ok ({ key := some key, nonce := s.nonce + 1 }, plaintext) := by
   have h16 : 16 ≤ (ciphertext ++ bytesOfVector tag).size := by rw [size_append_tag]; omega
   have hcut : (ciphertext ++ bytesOfVector tag).size - 16 = ciphertext.size := by
     rw [size_append_tag]; omega
@@ -300,17 +302,24 @@ theorem decryptWithAd_eq_error_of_decrypt {s : CipherState} {aad ciphertext : By
     throw, throwThe, MonadExceptOf.throw]
   simp
 
-/-- A keyed decryption that succeeds ran the AEAD on all but the last 16 bytes, with those as tag.
-
-The AEAD returned the plaintext, and the nonce advanced by one, Noise §5.1. -/
-theorem decrypt_of_decryptWithAd_eq_ok {s next : CipherState} {aad ciphertext plaintext : ByteArray}
+/-- A successful keyed decryption ran the AEAD on all but the last 16 bytes, which are the tag. -/
+theorem decrypt_of_decryptWithAd_eq_ok
+    -- `s` and `next` are cipher states, and `aad`, `ciphertext` and `plaintext` are byte arrays.
+    {s next : CipherState} {aad ciphertext plaintext : ByteArray}
+    -- The cipher state has the key `key`.
     {key : ChaCha20Poly1305.Key} (hk : s.key = some key)
+    -- Decryption succeeds with the next cipher state `next` and the plaintext.
     (h : decryptWithAd s aad ciphertext = .ok (next, plaintext)) :
+    -- The ciphertext holds at least 16 bytes.
     ∃ h16 : 16 ≤ ciphertext.size,
+      -- The AEAD under the key, the nonce of the state and the associated data decrypts.
       ChaCha20Poly1305.decrypt key (cipherNonce s.nonce) aad
+        -- Its ciphertext is all but the last 16 bytes.
         (ciphertext.extract 0 (ciphertext.size - 16))
+        -- Its tag is the last 16 bytes, and it returns the plaintext.
         (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) = .ok plaintext ∧
-      next = ⟨some key, s.nonce + 1⟩ := by
+      -- The key stays, and the nonce advances by one (Noise §5.1).
+      next = { key := some key, nonce := s.nonce + 1 } := by
   by_cases hs : ciphertext.size > 65535
   · rw [decryptWithAd_eq_error_of_size hs] at h
     cases h
@@ -390,17 +399,26 @@ theorem decryptAndHash_encryptAndHash {s next : SymmetricState} {plaintext messa
 A successful encryption or decryption and hash reads back its output and next state.
 -/
 
-/-- A keyed decryption and hash that succeeds ran the AEAD with the handshake hash as AAD.
-
-The nonce advanced by one, and the ciphertext is then mixed into that hash, Noise §§5.1 and 5.2. -/
-theorem decrypt_of_decryptAndHash_eq_ok {s next : SymmetricState}
-    {ciphertext plaintext : ByteArray} {key : ChaCha20Poly1305.Key} (hk : s.cipher.key = some key)
+/-- A keyed decryption and hash that succeeds ran the AEAD with the handshake hash as AAD. -/
+theorem decrypt_of_decryptAndHash_eq_ok
+    -- `s` and `next` are symmetric states, and the ciphertext, the plaintext and the key are any.
+    {s next : SymmetricState}
+    {ciphertext plaintext : ByteArray} {key : ChaCha20Poly1305.Key}
+    -- The cipher state has the key `key`.
+    (hk : s.cipher.key = some key)
+    -- Decryption and hash succeed with the next symmetric state `next` and the plaintext.
     (h : decryptAndHash s ciphertext = .ok (next, plaintext)) :
+    -- The ciphertext holds at least 16 bytes.
     ∃ h16 : 16 ≤ ciphertext.size,
+      -- The AEAD under the key and the nonce, with the handshake hash as AAD, decrypts.
       ChaCha20Poly1305.decrypt key (cipherNonce s.cipher.nonce) (bytesOfVector s.hash.bytes)
+        -- Its ciphertext is all but the last 16 bytes.
         (ciphertext.extract 0 (ciphertext.size - 16))
+        -- Its tag is the last 16 bytes, and it returns the plaintext.
         (readBytes ciphertext (ciphertext.size - 16) 16 (by omega)) = .ok plaintext ∧
-      next = mixHash { s with cipher := ⟨some key, s.cipher.nonce + 1⟩ } ciphertext := by
+      -- The nonce advances by one, then the ciphertext is mixed into the hash (Noise §§5.1, 5.2).
+      next = mixHash { s with cipher := { key := some key, nonce := s.cipher.nonce + 1 } }
+          ciphertext := by
   unfold decryptAndHash at h
   obtain ⟨⟨cipher, p⟩, hd, result⟩ := bind_ok_iff.mp h
   cases result
@@ -438,7 +456,8 @@ It mixes them into the hash and advances the nonce by one, Noise §§5.1 and 5.2
 theorem mixHash_of_encryptAndHash_eq_ok_of_key_eq_some {s next : SymmetricState}
     {plaintext ciphertext : ByteArray} {key : ChaCha20Poly1305.Key} (hk : s.cipher.key = some key)
     (h : encryptAndHash s plaintext = .ok (next, ciphertext)) :
-    next = mixHash { s with cipher := ⟨some key, s.cipher.nonce + 1⟩ } ciphertext ∧
+    next =
+        mixHash { s with cipher := { key := some key, nonce := s.cipher.nonce + 1 } } ciphertext ∧
       ciphertext.size = plaintext.size + 16 := by
   by_cases hs : plaintext.size + 16 > 65535
   · simp [encryptAndHash, encryptWithAd_eq_error_of_size hk hs, bind, Except.bind] at h
@@ -460,7 +479,7 @@ theorem mixHash_of_encryptAndHash_eq_ok_of_key_eq_some {s next : SymmetricState}
 
 The chaining key starts as the protocol name, and each key mix of Noise revision 34, §5.2 is HKDF.
 
-At step 3, the transport ciphers are the two HKDF outputs of the chaining key.
+At message index 3, the transport ciphers are the two HKDF outputs of the chaining key.
 -/
 
 /-- The first chaining key is the protocol name itself, Noise revision 34, §5.2.
@@ -480,9 +499,10 @@ theorem chainingKey_mixKey (s : SymmetricState) (input : Key) :
 
 This is `MixKey` of Noise revision 34, §5.2. -/
 theorem mixKey_cipher (s : SymmetricState) (input : Key) :
-    (mixKey s input).cipher = ⟨some (hkdf2 s.chainingKey (bytesOfVector input)).2, 0⟩ := rfl
+    (mixKey s input).cipher =
+        { key := some (hkdf2 s.chainingKey (bytesOfVector input)).2, nonce := 0 } := rfl
 
-/-- The transport succeeds exactly at step 3, with the two HKDF outputs at nonce 0.
+/-- The transport succeeds exactly at message index 3, with the two HKDF outputs at nonce 0.
 
 They are the outputs of the chaining key and empty input, by `Split` of §5.2.
 
@@ -490,14 +510,14 @@ By §5, the initiator sends with the first and receives with the second.
 
 The responder does the reverse. -/
 theorem transport_eq_ok_iff {s : HandshakeState} {send receive : CipherState} :
-    transport s = .ok (send, receive) ↔ s.step = 3 ∧
+    transport s = .ok (send, receive) ↔ s.messageIndex = 3 ∧
       (send, receive) = (if s.initiator then
-        (⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩,
-          ⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩)
-      else (⟨some (hkdf2 s.symmetric.chainingKey .empty).2, 0⟩,
-          ⟨some (hkdf2 s.symmetric.chainingKey .empty).1, 0⟩)) := by
+        ({ key := some (hkdf2 s.symmetric.chainingKey .empty).1, nonce := 0 },
+          { key := some (hkdf2 s.symmetric.chainingKey .empty).2, nonce := 0 })
+      else ({ key := some (hkdf2 s.symmetric.chainingKey .empty).2, nonce := 0 },
+          { key := some (hkdf2 s.symmetric.chainingKey .empty).1, nonce := 0 })) := by
   unfold transport split
-  by_cases hs : s.step = 3
+  by_cases hs : s.messageIndex = 3
   · simp only [hs, ↓reduceIte, Except.ok.injEq, true_and]
     cases s.initiator <;> exact eq_comm
   · simp [hs]

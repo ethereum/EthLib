@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Hash32
+public import EthLib.Base.RequestType
 public import EthLib.Base.U256
 public import EthLib.Cryptography.Kzg.VersionedHash
 public import EthLib.Consensus.Types
@@ -188,17 +189,23 @@ def FULL_EXIT_REQUEST_AMOUNT : Gwei := 0
 def COMPOUNDING_WITHDRAWAL_PREFIX : Vector UInt8 1 := #v[0x02]
 
 /-- From Electra: the type of a deposit request. -/
-def DEPOSIT_REQUEST_TYPE : Vector UInt8 1 := #v[0x00]
+def DEPOSIT_REQUEST_TYPE : Vector UInt8 1 :=
+  -- The byte 0x00.
+  #v[Base.RequestType.deposit.toByte]
 
 /-- From Electra: the type of a withdrawal request.
 
 [EIP-7002](https://eips.ethereum.org/EIPS/eip-7002#configuration) defines it. -/
-def WITHDRAWAL_REQUEST_TYPE : Vector UInt8 1 := #v[0x01]
+def WITHDRAWAL_REQUEST_TYPE : Vector UInt8 1 :=
+  -- The byte 0x01.
+  #v[Base.RequestType.withdrawal.toByte]
 
 /-- From Electra: the type of a consolidation request.
 
 [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#execution-layer) defines it. -/
-def CONSOLIDATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x02]
+def CONSOLIDATION_REQUEST_TYPE : Vector UInt8 1 :=
+  -- The byte 0x02.
+  #v[Base.RequestType.consolidation.toByte]
 
 /-- From Fulu: the largest 256-bit unsigned integer, `2^256 - 1`. -/
 def UINT256_MAX : Base.U256 := BitVec.allOnes 256
@@ -250,26 +257,34 @@ def PAYLOAD_BUILDER_VERSION : UInt8 := 0
 /-- From Gloas: the type of a builder deposit request.
 
 [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#constants) defines it. -/
-def BUILDER_DEPOSIT_REQUEST_TYPE : Vector UInt8 1 := #v[0x03]
+def BUILDER_DEPOSIT_REQUEST_TYPE : Vector UInt8 1 :=
+  -- The byte 0x03.
+  #v[Base.RequestType.builderDeposit.toByte]
 
 /-- From Gloas: the type of a builder exit request.
 
 [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#constants) defines it. -/
-def BUILDER_EXIT_REQUEST_TYPE : Vector UInt8 1 := #v[0x04]
+def BUILDER_EXIT_REQUEST_TYPE : Vector UInt8 1 :=
+  -- The byte 0x04.
+  #v[Base.RequestType.builderExit.toByte]
 
 /-- From Heze: the type of a validator PQ registration request.
 
 [EIP-8483] takes `0x05`, the value that Heze fixes.
 
 [EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#consensus-layer -/
-def VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x05]
+def VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 :=
+  -- The byte 0x05.
+  #v[Base.RequestType.validatorPqRegistration.toByte]
 
 /-- From Heze: the type of a builder PQ registration request.
 
 [EIP-8483] takes `0x06`, the value that Heze fixes.
 
 [EIP-8483]: https://github.com/ethereum/EIPs/blob/f34250ba80bf6779e66a9784fde3b0782b5b5b31/EIPS/eip-8483.md#consensus-layer -/
-def BUILDER_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x06]
+def BUILDER_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 :=
+  -- The byte 0x06.
+  #v[Base.RequestType.builderPqRegistration.toByte]
 
 /-- From PQ: the type of a voluntary exit request.
 

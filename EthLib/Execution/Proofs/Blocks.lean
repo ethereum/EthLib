@@ -22,11 +22,13 @@ public import EthLib.Execution.Proofs.Blocks.CodeRules
 public import EthLib.Execution.Proofs.Blocks.Codes
 public import EthLib.Execution.Proofs.Blocks.DaoFork
 public import EthLib.Execution.Proofs.Blocks.Difficulty
+public import EthLib.Execution.Proofs.Blocks.Errors
 public import EthLib.Execution.Proofs.Blocks.Failures
 public import EthLib.Execution.Proofs.Blocks.FrameFeeBalances
 public import EthLib.Execution.Proofs.Blocks.FrameSuffixReplay
 public import EthLib.Execution.Proofs.Blocks.Funded
 public import EthLib.Execution.Proofs.Blocks.Genesis
+public import EthLib.Execution.Proofs.Blocks.GenesisFile
 public import EthLib.Execution.Proofs.Blocks.Halts
 public import EthLib.Execution.Proofs.Blocks.IndicatorsKept
 public import EthLib.Execution.Proofs.Blocks.KeepsNonceOrCode
@@ -47,6 +49,7 @@ public import EthLib.Execution.Proofs.Blocks.Requests
 public import EthLib.Execution.Proofs.Blocks.Roots
 public import EthLib.Execution.Proofs.Blocks.RootsRandomOracle
 public import EthLib.Execution.Proofs.Blocks.SimulatedLogs
+public import EthLib.Execution.Proofs.Blocks.Size
 public import EthLib.Execution.Proofs.Blocks.StateAborts
 public import EthLib.Execution.Proofs.Blocks.StorageAt
 public import EthLib.Execution.Proofs.Blocks.StorageInvariant
@@ -54,7 +57,11 @@ public import EthLib.Execution.Proofs.Blocks.Supply
 public import EthLib.Execution.Proofs.Blocks.SystemCall
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AddCost
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AddPath
+public import EthLib.Execution.Proofs.Blocks.SystemCall.AmountBytes
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BeaconRoots
+public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderDeposits
+public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderExits
+public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderQueue
 public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueStart
 public import EthLib.Execution.Proofs.Blocks.SystemCall.DequeueTail
@@ -70,7 +77,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCallFollow
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Blocks.TypedRoots
 public import EthLib.Execution.Proofs.Blocks.Unfold
-public import EthLib.Execution.Proofs.Blocks.Validate
+public import EthLib.Execution.Proofs.Blocks.Validity
 public import EthLib.Execution.Proofs.Blocks.Withdrawal
 public import EthLib.Execution.Proofs.Blocks.WithdrawalCodec
 public import EthLib.Execution.Proofs.Blocks.WithdrawalFollow

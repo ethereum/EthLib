@@ -57,7 +57,7 @@ theorem withdrawalsRoot_eq_ok_iff {withdrawals : List Withdrawal} {root' : Hash3
   withdrawalsRootM_eq_ok_iff Cryptography.Hash.Keccak.keccak256
 
 /-- A list of receipts has a root exactly when the list of their bytes has that root. -/
-theorem receiptsRoot_eq_ok_iff {fork : Fork} {receipts : List (UInt8 × Receipt fork)}
+theorem receiptsRoot_eq_ok_iff {fork : Fork} {receipts : List (TxType × Receipt fork)}
     {root' : Hash32} :
     receiptsRoot receipts = .ok root' ↔
       ∃ values, receipts.mapM (fun (type, r) => encodeReceipt (fork := fork) type r) = .ok values ∧

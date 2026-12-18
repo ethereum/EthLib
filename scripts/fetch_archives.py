@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import sys
 import tarfile
 import urllib.error
@@ -201,6 +202,24 @@ def _read_names(path: Path) -> list[str]:
     return names
 
 
+def _write_names(path: Path, names: list[str], *, indent: int | None = None) -> None:
+    """Replace a cache index only once the new list has been written and closed."""
+    # The caller holds the archive's lock, so no other process writes this staging file.
+    # A file that a killed run left is removed first, so the new one takes the umask's mode.
+    part = path.with_name(f"{path.name}.part")
+    part.unlink(missing_ok=True)
+    try:
+        with part.open("x", encoding="utf-8") as out:
+            json.dump(names, out, indent=indent)
+        # The old in-place write kept the mode of an existing index, so the copy keeps it too.
+        if path.exists():
+            part.chmod(stat.S_IMODE(path.stat().st_mode))
+        part.replace(path)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+
+
 def members(archive: Archive, cache: Path) -> list[str]:
     """The paths of the archive's regular files, listed once and then kept in the cache."""
     listing = cache / f"{archive.sha256}.members.json"
@@ -210,7 +229,7 @@ def members(archive: Archive, cache: Path) -> list[str]:
         source = _download(archive, cache)
         paths = (_member_path(name) for name, kind, _ in _entries(archive, source) if kind == FILE)
         names = sorted(path.as_posix() for path in paths if path is not None)
-        listing.write_text(json.dumps(names), encoding="utf-8")
+        _write_names(listing, names)
     return names
 
 
@@ -282,9 +301,7 @@ def unpack(archive: Archive, cache: Path, paths: list[str]) -> Path:
                 raise ArchiveError(f"{archive.name}: {name} is not a file or a directory")
         # The pass read the whole archive, so each matched path is complete even when another fails.
         target.mkdir(parents=True, exist_ok=True)
-        record.write_text(
-            json.dumps(sorted(done | {p.as_posix() for p in matched}), indent=1), encoding="utf-8"
-        )
+        _write_names(record, sorted(done | {p.as_posix() for p in matched}), indent=1)
         if unmatched := sorted(p.as_posix() for p in missing - matched):
             raise ArchiveError(f"{archive.name}: no member under {', '.join(unmatched)}")
     return target

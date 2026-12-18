@@ -177,12 +177,12 @@ omit [GasMeter Meter] in
 From Paris, it changes by no touch. -/
 theorem touchesOnly_startState (message : Message fork) (state : TransactionState) :
     ∃ touched, TouchesOnly touched state (startState fork message state) ∧
-      (startState fork message state).parent = state.parent ∧
+      (startState fork message state).blockState = state.blockState ∧
       ∀ address ∈ touched, fork < .paris ∧ address = message.currentTarget := by
   rcases startState_cases message state with ⟨hlt, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
   · -- Before Paris, a call touches its target, which gives an absent target the empty account.
     refine ⟨_, touchesOnly_touchAccount state message.currentTarget,
-      TransactionState.parent_touchAccount state message.currentTarget, ?_⟩
+      TransactionState.blockState_touchAccount state message.currentTarget, ?_⟩
     intro address hmem
     split at hmem
     · cases hmem
@@ -233,8 +233,8 @@ structure StaticTouchStep (touched : List Address) (before after : Evm fork Mete
   message : after.message = before.message
   /-- The step keeps the code. -/
   code : after.code = before.code
-  /-- The step keeps the block. -/
-  parent : after.state.parent = before.state.parent
+  /-- The step keeps the block state. -/
+  blockState : after.state.blockState = before.state.blockState
   /-- The step keeps the touched accounts of the first frame. -/
   substate : TouchedSubset before.substate.touchedAccounts after.substate.touchedAccounts
   /-- Each touch happens before Paris, and from Spurious Dragon it is recorded. -/
@@ -252,7 +252,7 @@ theorem StaticTouchStep.trans {t1 t2 : List Address} {a b c : Evm fork Meter}
     (hab : StaticTouchStep t1 a b) (hbc : StaticTouchStep t2 b c) :
     StaticTouchStep (t1 ++ t2.filter fun addr => decide (addr ∉ t1)) a c := by
   refine ⟨TouchesOnly.trans hab.state hbc.state, hbc.message.trans hab.message,
-    hbc.code.trans hab.code, hbc.parent.trans hab.parent,
+    hbc.code.trans hab.code, hbc.blockState.trans hab.blockState,
     hab.substate.trans hbc.substate, fun addr hmem => ?_⟩
   rcases List.mem_append.mp hmem with h1 | hex
   · obtain ⟨hlt, hrec⟩ := hab.recorded addr h1
@@ -270,7 +270,7 @@ omit [GasMeter Meter] in
 /-- A static step is a static touch step, with no touch. -/
 theorem StaticTouchStep.of_staticStep {a b : Evm fork Meter} (h : StaticStep a b) :
     StaticTouchStep [] a b :=
-  ⟨TouchesOnly.of_sameOutside h.state, h.message, h.code, h.parent,
+  ⟨TouchesOnly.of_sameOutside h.state, h.message, h.code, h.blockState,
     fun addr ha => by rw [h.touched]; exact ha, by simp⟩
 
 omit [GasMeter Meter] in
@@ -345,13 +345,20 @@ theorem accountExistsAndIsEmpty_iff_eq_some (state : TransactionState) (address 
 
 /-- A caller that resumes after a static child changes by the touches of that child. -/
 theorem staticTouchStep_resumeCall {caller child after : Evm fork Meter} {touched : List Address}
+    -- The state gas of a new account, and the output range in memory of the caller.
     {newAccount : Nat} {outputStart outputSize : U256}
+    -- The caller resumes after the child and gives the frame `after`.
     (h : resumeCall fork caller newAccount outputStart outputSize child = .ok after)
+    -- The state of the child differs from that of the caller only by touches of `touched`.
     (kept : TouchesOnly touched caller.state child.state)
-    (parent : child.state.parent = caller.state.parent)
+    -- The child keeps the block state of the caller.
+    (sameBlockState : child.state.blockState = caller.state.blockState)
+    -- For a touched address, the child ends without error and the fork is before Paris.
     (hrec : ∀ address ∈ touched, child.error = none ∧ fork < .paris ∧
+      -- From Spurious Dragon the child records it as touched, or it is the account of the child.
       ((.spuriousDragon ≤ fork → address ∈ child.substate.touchedAccounts) ∨
         address = child.message.currentTarget)) :
+    -- The caller and `after` are related by a static touch step of `touched`.
     StaticTouchStep touched caller after := by
   obtain ⟨e, h1, h⟩ := Base.bind_ok_iff.mp h
   cases h
@@ -368,8 +375,8 @@ theorem staticTouchStep_resumeCall {caller child after : Evm fork Meter} {touche
   refine ⟨?_, hm, hc, ?_, ?_, ?_⟩
   · show TouchesOnly touched caller.state e.state
     rw [hs]; exact kept
-  · show e.state.parent = caller.state.parent
-    rw [hs]; exact parent
+  · show e.state.blockState = caller.state.blockState
+    rw [hs]; exact sameBlockState
   · intro address ha
     show address ∈ e.substate.touchedAccounts
     rw [htouch]
@@ -405,7 +412,7 @@ def StaticTouchChild (evm caller : Evm fork Meter) (message : Message fork)
   StaticStep evm caller ∧ StaticMessage caller.state message ∧
     message.txEnv.frame = evm.message.txEnv.frame ∧
     ∀ touched child after, resume child = .ok after → TouchesOnly touched caller.state child.state →
-      child.state.parent = caller.state.parent →
+      child.state.blockState = caller.state.blockState →
       (∀ address ∈ touched, child.error = none ∧ fork < .paris ∧
         ((.spuriousDragon ≤ fork → address ∈ child.substate.touchedAccounts) ∨
           address = child.message.currentTarget)) →
@@ -425,8 +432,9 @@ theorem StaticTouchResult.lift {evm evm' : Evm fork Meter} {result : StepResult 
   | next after => exact h.trans r
   | child caller message resume =>
     obtain ⟨c, m, f, m4⟩ := r
-    refine ⟨h.trans c, m, by rw [f, h.message], fun touched child after hres kept parent hrec =>
-      h.trans_touchStep (m4 touched child after hres kept parent hrec)⟩
+    refine ⟨h.trans c, m, by rw [f, h.message],
+      fun touched child after hres kept sameBlockState hrec =>
+        h.trans_touchStep (m4 touched child after hres kept sameBlockState hrec)⟩
 
 /-- A call that has paid gives a step that keeps state, or a static touch child. -/
 theorem staticTouchResult_genericCall {evm : Evm fork Meter} {message : Message fork}
@@ -448,24 +456,27 @@ theorem staticTouchResult_genericCall {evm : Evm fork Meter} {message : Message 
         (staticStep_skipCall hs)
   · cases h
     refine ⟨⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩, hmsg, hframe, ?_⟩
-    intro touched child after hres kept parent hrec
+    intro touched child after hres kept sameBlockState hrec
     have pre : StaticStep evm evm :=
       ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
-    exact pre.trans_touchStep (staticTouchStep_resumeCall hres kept parent hrec)
+    exact pre.trans_touchStep (staticTouchStep_resumeCall hres kept sameBlockState hrec)
 
-/-- A paid call in a static frame gives a static step, or a static touch child.
-
-The frame must hold code at its own account.
-
-The callee must hold code at the account called when it has code. -/
+/-- A paid call in a static frame gives a static step, or a static touch child. -/
 theorem staticTouchResult_finishCall {kind : CallKind} {call : CallOperands} {callee : Callee}
+    -- The gas granted, the state gas of a new account, the growth of memory, the frame, the result.
     {subCall newAccount expandBy : Nat} {evm : Evm fork Meter} {result : StepResult fork Meter}
+    -- The frame is static.
     (static : evm.message.isStatic = true)
+    -- A kind of call that sends no value has a value of 0.
     (hv : kind.sendsValue = false → call.value = 0)
+    -- The frame holds code at its own account.
     (self : (evm.state.getAccount evm.message.currentTarget).codeHash ≠ EMPTY_CODE_HASH)
+    -- When the callee has code, the account called holds code.
     (hcallee : callee.code.size ≠ 0 →
       (evm.state.getAccount call.address).codeHash ≠ EMPTY_CODE_HASH)
+    -- The paid call finishes with the result `result`.
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
+    -- The result is a static step, or a static touch child, of the frame.
     StaticTouchResult evm result := by
   unfold finishCall finishCallUsing at h
   split at h
@@ -605,32 +616,43 @@ The frame of the transaction must satisfy `P`, which the run and its messages ke
 
 The step and the runner may assume it. -/
 theorem staticTouchStep_runFrame [LawfulGasMeter Meter] {P : Option FrameView → Prop}
+    -- From a static frame, a step that goes on in the frame must be a static step.
     (next : ∀ {evm after : Evm fork Meter}, StaticFrame evm →
       P evm.message.txEnv.frame →
       step evm = .ok (.next after) → StaticStep evm after)
+    -- From a static frame, a step that sends a message must give a static touch child.
     (child : ∀ {evm caller : Evm fork Meter} {message : Message fork}
       {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}, StaticFrame evm →
       P evm.message.txEnv.frame →
       step evm = .ok (.child caller message resume) →
       StaticTouchChild evm caller message resume)
+    -- Each static message of a static caller that the runner ends in a frame `c` meets the rest.
     (runs : ∀ {caller : Evm fork Meter} {message : Message fork} {lt : message.gas < bound}
       {c : Evm fork Meter} {used : GasMeter.gasHeld c.gas ≤ message.gas},
       StaticMessage caller.state message → P message.txEnv.frame →
       runChild caller message lt = .ok ⟨c, used⟩ →
+      -- The state of `c` must differ from that of the caller only by touches of `touched`.
       ∃ touched, TouchesOnly touched caller.state c.state ∧
-        c.state.parent = caller.state.parent ∧
+        -- The frame `c` must keep the block state of the caller.
+        c.state.blockState = caller.state.blockState ∧
+        -- For a touched address, `c` must end without error and the fork must be before Paris.
         ∀ address ∈ touched, c.error = none ∧ fork < .paris ∧
+          -- From Spurious Dragon `c` must record it as touched, or it must be the account of `c`.
           ((.spuriousDragon ≤ fork → address ∈ c.substate.touchedAccounts) ∨
             address = c.message.currentTarget))
+    -- The frame, whose gas is within the bound of the runner, and the frame at the end of its run.
     {evm after : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
+    -- The frame is a static frame.
     (hf : StaticFrame evm) (hp : P evm.message.txEnv.frame)
+    -- The run of the frame ends in `after`.
     (h : runFrame step decreases bound runChild evm within = .ok after) :
+    -- The frame and `after` are related by a static touch step of some list of addresses.
     ∃ touched, StaticTouchStep touched evm after := by
   refine rel_runFrame (R := fun a b => ∃ touched, StaticTouchStep touched a b)
     (C := fun caller message c => StaticMessage caller.state message →
       P message.txEnv.frame →
       ∃ touched, TouchesOnly touched caller.state c.state ∧
-        c.state.parent = caller.state.parent ∧
+        c.state.blockState = caller.state.blockState ∧
         ∀ address ∈ touched, c.error = none ∧ fork < .paris ∧
           ((.spuriousDragon ≤ fork → address ∈ c.substate.touchedAccounts) ∨
             address = c.message.currentTarget))
@@ -646,33 +668,31 @@ theorem staticTouchStep_runFrame [LawfulGasMeter Meter] {P : Option FrameView �
   | child caller message resume =>
     obtain ⟨c0, hmsg, hframe, hres⟩ := child hf'.1 hf'.2 hstep
     refine ⟨⟨[], .of_staticStep c0⟩, fun c after' hresumed hc => ?_⟩
-    obtain ⟨tc, kept, parent, hrec⟩ := hc hmsg (hframe ▸ hf'.2)
-    exact ⟨_, hres tc c after' hresumed kept parent hrec⟩
+    obtain ⟨tc, kept, sameBlockState, hrec⟩ := hc hmsg (hframe ▸ hf'.2)
+    exact ⟨_, hres tc c after' hresumed kept sameBlockState hrec⟩
 
 end TouchLoop
 
-/-- A static message changes the state by touches, and keeps the block and the message.
-
-It touches only when it succeeds before Paris.
-
-The fork must be before Hegotá, or its frame must not approve payment.
-
-An APPROVE with payment consumes the nonce of the sender and debits the payer, by EIP-8141.
-
-It does so even in a static VERIFY frame.
-
-An approval without payment writes neither, and APPROVE is no instruction before Hegotá.
+/-- A static message changes the state by touches, and keeps the block state and the message.
 
 It is the induction on the gas of the message behind the theorems below. -/
 theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
+    -- A gas `n`, a message, a state, a substate, and a meter that holds at most the message gas.
     ∀ (n : Nat) (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has gas `n` and is a static message of the state.
       message.gas = n → StaticMessage state message → fork < .hegota ∨ NoPayment message.txEnv →
+      -- The message runs to the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+      -- The state of `ended` differs from the state only by touches of `touched`.
       ∃ touched, TouchesOnly touched state ended.val.state ∧
-        ended.val.state.parent = state.parent ∧
+        -- The frame `ended` keeps the block state.
+        ended.val.state.blockState = state.blockState ∧
+        -- The frame `ended` keeps the message.
         ended.val.message = message ∧
+        -- For a touched address, `ended` ends without error and the fork is before Paris.
         ∀ address ∈ touched, ended.val.error = none ∧ fork < .paris ∧
+          -- From Spurious Dragon the frame records it as touched, or the message runs at it.
           ((.spuriousDragon ≤ fork → address ∈ ended.val.substate.touchedAccounts) ∨
             address = message.currentTarget) := by
   intro n
@@ -686,15 +706,15 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
     have hmsg0 : StaticMessage (startState fork message state) message :=
       StaticMessage.of_touchesOnly ht0 hmsg
     have stepCore : ∀ {state1 : TransactionState} {substate1 : Substate} {t2 : List Address},
-        TouchesOnly t0 state state1 → state1.parent = state.parent →
+        TouchesOnly t0 state state1 → state1.blockState = state.blockState →
         StaticTouchStep t2 (startFrame message state1 substate1 meter) ended0.val →
-        ∃ t, TouchesOnly t state ended0.val.state ∧ ended0.val.state.parent = state.parent ∧
+        ∃ t, TouchesOnly t state ended0.val.state ∧ ended0.val.state.blockState = state.blockState ∧
           ended0.val.message = message ∧
           ∀ address ∈ t, fork < .paris ∧
             ((.spuriousDragon ≤ fork → address ∈ ended0.val.substate.touchedAccounts) ∨
               address = message.currentTarget) := by
       intro state1 substate1 t2 h1 hp1 ht2
-      refine ⟨_, h1.trans ht2.state, ht2.parent.trans hp1, ht2.message, ?_⟩
+      refine ⟨_, h1.trans ht2.state, ht2.blockState.trans hp1, ht2.message, ?_⟩
       intro address hmem
       rcases List.mem_append.mp hmem with hm0 | hm2
       · obtain ⟨hlt, htarget⟩ := hrec0 address hm0
@@ -702,7 +722,7 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
       · obtain ⟨hlt, hsub⟩ := ht2.recorded address (List.mem_filter.mp hm2).1
         exact ⟨hlt, Or.inl hsub⟩
     have core : ∃ t, TouchesOnly t state ended0.val.state ∧
-        ended0.val.state.parent = state.parent ∧ ended0.val.message = message ∧
+        ended0.val.state.blockState = state.blockState ∧ ended0.val.message = message ∧
         ∀ address ∈ t, fork < .paris ∧
           ((.spuriousDragon ≤ fork → address ∈ ended0.val.substate.touchedAccounts) ∨
             address = message.currentTarget) := by
@@ -711,7 +731,7 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
       all_goals obtain ⟨state1, hm, hdo⟩ := Base.bind_ok_iff.mp hdo
       all_goals
         have hS1 : TouchesOnly t0 state state1 ∧
-            state1.parent = state.parent ∧ StaticMessage state1 message := by
+            state1.blockState = state.blockState ∧ StaticMessage state1 message := by
           first
           | (have ht := ‹message.shouldTransferValue = true ∧ message.value ≠ 0›
              have hm' := Base.mapError_ok_iff.mp hm
@@ -721,7 +741,7 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
              have kto := TouchesOnly.of_sameOutside so
              have comb := ht0.trans kto
              simp only [List.filter_nil, List.append_nil] at comb
-             exact ⟨comb, (TransactionState.parent_moveEther hm').trans hpar0,
+             exact ⟨comb, (TransactionState.blockState_moveEther hm').trans hpar0,
                StaticMessage.of_sameOutside so hmsg0⟩)
           | (cases hm
              exact ⟨ht0, hpar0, hmsg0⟩)
@@ -789,7 +809,7 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
 
 /-- A message in a static frame leaves the state as it was, up to the records of its reads.
 
-It also keeps the block of the state.
+It also keeps the block state.
 
 It is the induction on the gas of the message that the theorem below states for one message. -/
 theorem processMessage_static [LawfulGasMeter Meter] (hfork : .paris ≤ fork) :
@@ -798,29 +818,27 @@ theorem processMessage_static [LawfulGasMeter Meter] (hfork : .paris ≤ fork) :
       message.gas = n → StaticMessage state message → fork < .hegota ∨ NoPayment message.txEnv →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
         State.TransactionState.SameOutside [] state ended.val.state ∧
-          ended.val.state.parent = state.parent := by
+          ended.val.state.blockState = state.blockState := by
   intro n message state substate meter held hn hmsg hp ended h
   obtain ⟨touched, hto, hpar, -, hrec⟩ :=
     processMessage_touchesOnly_static n message state substate meter held hn hmsg hp ended h
   exact ⟨fun address _ => hto.1 address fun ha => absurd (hrec address ha).2.1
     (Nat.not_lt.mpr hfork), hpar⟩
 
-/-- A static message that is a call changes no address of the state, up to the records of reads.
-
-Before Paris a call touches the account that it calls, so the statement does not cover it. -/
-theorem processMessage_sameOutside_static [LawfulGasMeter Meter] (hfork : .paris ≤ fork)
+/-- A static message that is a call changes no address of the state, up to the records of reads. -/
+theorem processMessage_sameOutside_static [LawfulGasMeter Meter]
+    -- The fork is Paris or later: before Paris a call touches the account that it calls.
+    (hfork : .paris ≤ fork)
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork} {state : State.TransactionState} {substate : Substate}
-    {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
-    -- The message must be static and be a call, not a creation.
-    --
-    -- Its code, when it has any, runs at an account that holds code.
-    --
-    -- A value that it sends goes to its own sender, whose account holds code.
-    --
-    -- A message with no value, as STATICCALL sends, meets the last condition without a premise.
-    --
+    {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The message is a static message of the state.
+    (hmsg : StaticMessage state message)
     -- From Hegotá, its frame may not approve payment: that writes the state even when static.
-    (hmsg : StaticMessage state message) (hp : fork < .hegota ∨ NoPayment message.txEnv) {ended}
+    (hp : fork < .hegota ∨ NoPayment message.txEnv) {ended}
+    -- The message runs to the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended) :
     -- From Paris, the account, storage and transient storage of every address read as before.
     State.TransactionState.SameOutside [] state ended.val.state :=
@@ -828,18 +846,25 @@ theorem processMessage_sameOutside_static [LawfulGasMeter Meter] (hfork : .paris
   (processMessage_static hfork message.gas message state substate meter held rfl hmsg hp ended
     h).1
 
-/-- From Byzantium, a static message changes the state by touches of absent accounts.
-
-The storage and the transient storage of every address stay as they were. -/
-theorem processMessage_touches_static [LawfulGasMeter Meter] (hfork : .byzantium ≤ fork)
+/-- From Byzantium, a static message changes the state by touches of absent accounts. -/
+theorem processMessage_touches_static [LawfulGasMeter Meter]
+    -- The fork is Byzantium or later.
+    (hfork : .byzantium ≤ fork)
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork} {state : TransactionState} {substate : Substate}
-    {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The message is a static message of the state.
+    (hmsg : StaticMessage state message)
     -- From Hegotá, its frame may not approve payment: that writes the state even when static.
-    (hmsg : StaticMessage state message) (hp : fork < .hegota ∨ NoPayment message.txEnv) {ended}
+    (hp : fork < .hegota ∨ NoPayment message.txEnv) {ended}
+    -- The message runs to the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended) :
-    -- Each touched address had no account, and holds the empty account after.
+    -- Only touches change the state, from no account to empty; storage and transient storage stay.
     ∃ touched, TouchesOnly touched state ended.val.state ∧
-      ended.val.state.parent = state.parent ∧
+      -- The block stays as it was.
+      ended.val.state.blockState = state.blockState ∧
       -- When the message fails, or from Paris, no address is touched.
       ∀ address ∈ touched, ended.val.error = none ∧ fork < .paris ∧
         -- Each touched address is in the touched accounts of the substate, or is the target.
@@ -853,19 +878,26 @@ theorem processMessage_touches_static [LawfulGasMeter Meter] (hfork : .byzantium
   exact ⟨herr, hlt, hmem.imp_left fun f => f hsd⟩
 
 omit [GasMeter Meter] in
-/-- From Spurious Dragon, the deletion removes each listed address that holds the empty account.
-
-Every other address keeps its account and its storage, and all transient storage stays. -/
-theorem destroyTouchedEmptyAccounts_at (hfork : .spuriousDragon ≤ fork)
+/-- From Spurious Dragon, the deletion removes each listed address that holds the empty account. -/
+theorem destroyTouchedEmptyAccounts_at
+    -- The fork is Spurious Dragon or later.
+    (hfork : .spuriousDragon ≤ fork)
+    -- The state, the list of addresses to delete, and the address looked at.
     (state : TransactionState) (toDelete : List Address) (address : Address) :
+    -- In the first case, the address is listed and holds the empty account.
     (if address ∈ toDelete ∧ state.getAccountOptional address = some EMPTY_ACCOUNT then
+      -- Then it has no account after the deletion.
       (state.destroyTouchedEmptyAccounts fork toDelete).getAccountOptional address = none ∧
+        -- Its storage then reads 0 at every key.
         ∀ key, (state.destroyTouchedEmptyAccounts fork toDelete).getStorage address key = 0
     else
+      -- Otherwise it keeps its account, or its absence.
       (state.destroyTouchedEmptyAccounts fork toDelete).getAccountOptional address =
         state.getAccountOptional address ∧
+      -- Otherwise it keeps its storage.
       ∀ key, (state.destroyTouchedEmptyAccounts fork toDelete).getStorage address key =
         state.getStorage address key) ∧
+    -- In both cases its transient storage stays.
     ∀ key, (state.destroyTouchedEmptyAccounts fork toDelete).getTransientStorage address key =
       state.getTransientStorage address key := by
   unfold TransactionState.destroyTouchedEmptyAccounts
@@ -917,17 +949,22 @@ theorem destroyTouchedEmptyAccounts_at (hfork : .spuriousDragon ≤ fork)
       · simp only [he, Bool.false_eq_true, ↓reduceIte]
         exact ih state
 
-/-- From Byzantium, deleting touched empty accounts after a static message only deletes them.
-
-STATICCALL comes from [EIP-214](https://eips.ethereum.org/EIPS/eip-214#specification), at Byzantium.
-
-The deletion is that of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification). -/
+/-- From Byzantium, deleting touched empty accounts after a static message only deletes them. -/
 theorem destroyTouchedEmptyAccounts_processMessage_static [LawfulGasMeter Meter]
-    (hfork : .byzantium ≤ fork) {message : Message fork} {state : TransactionState}
-    {substate : Substate} {meter : Meter} {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The fork is Byzantium or later, which brings STATICCALL of [EIP-214][e214].
+    (hfork : .byzantium ≤ fork)
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
+    {message : Message fork} {state : TransactionState}
+    {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The message is a static message of the state.
+    (hmsg : StaticMessage state message)
     -- From Hegotá, its frame may not approve payment: that writes the state even when static.
-    (hmsg : StaticMessage state message) (hp : fork < .hegota ∨ NoPayment message.txEnv) {ended}
+    (hp : fork < .hegota ∨ NoPayment message.txEnv) {ended}
+    -- The message runs to the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended)
+    -- `toDelete` lists the addresses whose empty accounts are deleted, by [EIP-161][e161].
     {toDelete : List Address}
     -- If the message succeeds before Paris, the list must hold the substate's touched accounts.
     (hcover : ended.val.error = none → fork < .paris →
@@ -939,21 +976,17 @@ theorem destroyTouchedEmptyAccounts_processMessage_static [LawfulGasMeter Meter]
     TransactionState.SameOutside toDelete state
       (ended.val.state.destroyTouchedEmptyAccounts fork toDelete) ∧
       -- The block stays as it was.
-      (ended.val.state.destroyTouchedEmptyAccounts fork toDelete).parent = state.parent ∧
+      (ended.val.state.destroyTouchedEmptyAccounts fork toDelete).blockState = state.blockState ∧
       -- All transient storage stays as it was.
       (∀ address key,
         (ended.val.state.destroyTouchedEmptyAccounts fork toDelete).getTransientStorage
           address key = state.getTransientStorage address key) ∧
-      -- Each listed address that held the empty account before is deleted.
-      --
-      -- Every other address keeps its account, or its absence, even one that the call touched.
+      -- A listed address that held the empty account at the start loses it; others keep theirs.
       (∀ address,
         (ended.val.state.destroyTouchedEmptyAccounts fork toDelete).getAccountOptional address =
           if address ∈ toDelete ∧ state.getAccountOptional address = some EMPTY_ACCOUNT then none
           else state.getAccountOptional address) ∧
-      -- The storage of a listed address that is empty when the message ends is zero.
-      --
-      -- All other storage is unchanged.
+      -- A listed address empty when the message ends has storage 0; all other storage stays.
       ∀ address key,
         (ended.val.state.destroyTouchedEmptyAccounts fork toDelete).getStorage address key =
           if address ∈ toDelete ∧
@@ -968,7 +1001,7 @@ theorem destroyTouchedEmptyAccounts_processMessage_static [LawfulGasMeter Meter]
     rcases hmem with hs | rfl
     · exact hsub0 address hs
     · exact htarget0 ((accountExistsAndIsEmpty_iff_eq_some _ _).mpr (hto.2.2.2 _ ha).2)
-  refine ⟨?_, (TransactionState.parent_destroyTouchedEmptyAccounts fork ended.val.state
+  refine ⟨?_, (TransactionState.blockState_destroyTouchedEmptyAccounts fork ended.val.state
     toDelete).trans hpar, ?_, ?_, ?_⟩
   · intro address hnot
     have hnot_t : address ∉ touched := fun ht => hnot (hsub address ht)

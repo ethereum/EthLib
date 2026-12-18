@@ -69,21 +69,25 @@ private theorem weightOf_ofFrame (p : LogPrice) {Meter : Type} [GasMeter Meter]
   · simp [LogPrice.weightOf]
   · exact Nat.le_refl _
 
-/-- The message of a transaction writes logs of at most its gas, at a price, plus one transfer log.
-
-It must start with no logs, and its meter must hold no more gas after a commit.
-
-Both meters of the forks meet that, and a message that fails keeps no log. -/
+/-- A message writes logs of at most its gas, at a price, plus one transfer log. -/
 private theorem processMessageCall_weightOf (p : LogPrice) {Meter : Type} [GasMeter Meter]
+    -- The meter obeys the laws of a gas meter.
     [LawfulGasMeter Meter]
+    -- The meter holds no more gas after a commit, as both meters of the forks do.
     (hcommit : ∀ meter : Meter, GasMeter.gasHeld (GasMeter.commit meter) ≤ GasMeter.gasHeld meter)
+    -- The inputs of the message call and its output.
     {chainId : Nat} {message : Message fork} {state : State.TransactionState}
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
-    {output : CallOutput} (hempty : substate.logs = #[])
+    {output : CallOutput}
+    -- The message starts with no logs.
+    (hempty : substate.logs = #[])
+    -- The message call succeeds with `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
+    -- The factor of the price times the weight of the logs is at most the gas plus the allowance.
     p.factor * p.weightOf output.logs.toList ≤ message.gas + p.allowance fork := by
   rw [processMessageCall_unfold] at h
+  -- A message that fails keeps no log.
   split at h
   · split at h
     · cases h
@@ -114,20 +118,24 @@ private theorem processMessageCall_weightOf (p : LogPrice) {Meter : Type} [GasMe
     rw [hlogs, Nat.mul_zero] at hbound
     omega
 
-/-- The message of a transaction writes logs of at most a quarter of its gas, plus one transfer log.
-
-It must start with no logs, and its meter must hold no more gas after a commit.
-
-Both meters of the forks meet that, and a message that fails keeps no log. -/
+/-- A message writes logs of at most a quarter of its gas, plus one transfer log. -/
 theorem processMessageCall_logsWeight {Meter : Type} [GasMeter Meter]
+    -- The meter obeys the laws of a gas meter.
     [LawfulGasMeter Meter]
+    -- The meter holds no more gas after a commit, as both meters of the forks do.
     (hcommit : ∀ meter : Meter, GasMeter.gasHeld (GasMeter.commit meter) ≤ GasMeter.gasHeld meter)
+    -- The inputs of the message call and its output.
     {chainId : Nat} {message : Message fork} {state : State.TransactionState}
     {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
-    {output : CallOutput} (hempty : substate.logs = #[])
+    {output : CallOutput}
+    -- The message starts with no logs.
+    (hempty : substate.logs = #[])
+    -- The message call succeeds with `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
+    -- Four times the weight of the logs is at most the gas of the message plus the allowance.
     4 * logsWeight output.logs.toList ≤ message.gas + transferAllowance fork :=
+  -- A message that fails keeps no log.
   processMessageCall_weightOf LogPrice.four hcommit hempty h
 
 /-- A transaction that runs writes logs of at most its gas beyond its intrinsic gas, at a price.
@@ -211,7 +219,7 @@ private theorem encode_bytes_short (d : ByteArray) (n : Nat) (hd : d.size ≤ n)
 open EthLib.Serialization EthLib.Execution.Blocks in
 /-- A receipt encodes when its cumulative gas is below `2^64` and its logs weigh at most `2^63`. -/
 theorem encode_makeReceipt (outcome : Outcome fork) (cumulativeGasUsed : Nat) (logs : List Log)
-    (hgas : cumulativeGasUsed < 2 ^ 64) (hlogs : logsWeight logs ≤ 2 ^ 63) (type : UInt8) :
+    (hgas : cumulativeGasUsed < 2 ^ 64) (hlogs : logsWeight logs ≤ 2 ^ 63) (type : TxType) :
     ∃ e, encodeReceipt type (makeReceipt outcome cumulativeGasUsed logs) = .ok e := by
   -- The logs.
   obtain ⟨pl, hpl, hpls⟩ := joinEncodings_logs logs (by omega)
@@ -252,10 +260,9 @@ theorem encode_makeReceipt (outcome : Outcome fork) (cumulativeGasUsed : Nat) (l
     have : (ByteArray.empty).size = 0 := rfl
     omega)
   have hr : Codec.encode (makeReceipt outcome cumulativeGasUsed logs) = .ok e := he
-  unfold encodeReceipt
-  split
+  cases type
   · exact ⟨e, hr⟩
-  · exact ⟨_, by rw [hr]; rfl⟩
+  all_goals exact ⟨_, by simp only [encodeReceipt, hr]; rfl⟩
 
 /-- The receipt of a transaction that runs encodes.
 
@@ -268,7 +275,7 @@ theorem encode_makeReceipt_processTransaction {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {out : TransactionOutput}
     (h : processTransaction env block included tx = .ok out) (hgas : tx.gas.toNat < 2 ^ 64)
     (outcome : Outcome fork) (cumulativeGasUsed : Nat) (hcum : cumulativeGasUsed < 2 ^ 64)
-    (type : UInt8) :
+    (type : TxType) :
     ∃ e, encodeReceipt type (makeReceipt outcome cumulativeGasUsed out.logs.toList) = .ok e :=
   encode_makeReceipt outcome cumulativeGasUsed out.logs.toList hcum
     (by

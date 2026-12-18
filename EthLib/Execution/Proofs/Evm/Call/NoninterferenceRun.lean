@@ -338,14 +338,22 @@ private theorem step_keptStep {evm : Evm fork Meter} {result : StepResult fork M
       exact r.1.2.1
 
 /-- By induction on gas, every call and creation ends with its own message. -/
-private theorem processMessage_message [LawfulGasMeter Meter] (n : Nat) :
+private theorem processMessage_message [LawfulGasMeter Meter]
+    -- The gas of the messages.
+    (n : Nat) :
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call succeeds with a frame `ended` that ends it.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- That frame carries the message of the call.
         ended.val.message = message) ∧
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation succeeds with a frame `ended` that ends it.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- That frame carries the message of the creation.
         ended.val.message = message) := by
   have T := stepRules_messageCode (fork := fork) (Meter := Meter)
   refine processMessage_rel_byKind
@@ -562,12 +570,25 @@ private theorem runFrame_of_next (running : evm.running = true) {after : Evm for
   rfl
 
 /-- A run whose step sends a message goes on from the frame that resumes after it. -/
-private theorem runFrame_of_child (running : evm.running = true) {caller after : Evm fork Meter}
+private theorem runFrame_of_child
+    -- The frame is running.
+    (running : evm.running = true)
+    -- The calling frame, the frame after the resume, the message and the resume.
+    {caller after : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : step evm = .ok (.child caller message resume)) (lt : message.gas < bound)
+    -- The step sends the message from the caller, with that resume.
+    (hstep : step evm = .ok (.child caller message resume))
+    -- The message has less gas than `bound`.
+    (lt : message.gas < bound)
+    -- The frame that ends the message, with at most its gas.
     {ended : { child : Evm fork Meter // GasMeter.gasHeld child.gas ≤ message.gas }}
-    (hran : runChild caller message lt = .ok ended) (resumed : resume ended.val = .ok after)
+    -- The runner of messages ends the message with `ended`.
+    (hran : runChild caller message lt = .ok ended)
+    -- The caller resumes from `ended` as the frame `after`.
+    (resumed : resume ended.val = .ok after)
+    -- The frame `after` holds at most the gas `bound`.
     (within' : GasMeter.gasHeld after.gas ≤ bound) :
+    -- The run of the frame is the run from `after`.
     runFrame step decreases bound runChild evm within =
       runFrame step decreases bound runChild after within' := by
   rw [runFrame_unfold, dite_eq_left_of_eq_true (eq_true running)]
@@ -607,18 +628,25 @@ private theorem runFrame_agrees [LawfulGasMeter Meter] {block : BlockState}
       runChild)
     (sim : ∀ c1 c2 message lt ended, FrameReadsIn account message.txEnv →
       FrameAgrees account slot code c1 c2 →
+      -- The first caller has code from the block or writes, and has read the target.
       CodeOrigin fork block c1.state → message.currentTarget ∈ c1.state.accountReads →
       runChild c1 message lt = .ok ended →
       ReadsIn account slot ended.val.state →
       ∃ ended', runChild c2 message lt = .ok ended' ∧
         FrameAgrees account slot code ended.val ended'.val)
+    -- The first frame, the frame that ends its run, and the bound on its gas.
     {e1 after : Evm fork Meter} {within : GasMeter.gasHeld e1.gas ≤ bound}
+    -- The run from `e1` ends with `after`.
     (h : runFrame (step fork) (step_decreases fork) bound runChild e1 within = .ok after)
     (hframe : FrameReadsIn account e1.message.txEnv) :
     ∀ e2 (within' : GasMeter.gasHeld e2.gas ≤ bound),
+      -- The frames agree, and `e1` has code from the block or writes and has read its account.
       FrameAgrees account slot code e1 e2 → Fit block e1 →
+      -- The reads of `after` are in the sets.
       ReadsIn account slot after.state →
+      -- Then the run from `e2` ends with a frame `after'`.
       ∃ after', runFrame (step fork) (step_decreases fork) bound runChild e2 within' = .ok after' ∧
+        -- The frames `after` and `after'` agree.
         FrameAgrees account slot code after after' := by
   -- Each step of the first run reads only what it records, and a run never drops a read.
   --
@@ -936,7 +964,8 @@ private theorem checkSignerCode_agrees {signer : Address} {b1 b2 : Evm fork Mete
     have hpaid : paid.state = b1.state := (chargeGas_sameContext hc).state.trans hstate
     -- The frame that ends records the read of the account, so the sets hold it.
     have hsigner : account signer := by
-      cases hk : accountCode (recordAccountRead paid signer) signer with
+      cases hk : ((recordAccountRead paid signer).state.getAccountCode signer).mapError
+          EvmError.state with
       | error e => simp [hk, bind, Except.bind] at h
       | ok bytes =>
         simp only [hk, bind, Except.bind] at h
@@ -948,15 +977,17 @@ private theorem checkSignerCode_agrees {signer : Address} {b1 b2 : Evm fork Mete
           exact hreads signer hmem
         · split at h <;> cases h <;> exact hreads signer hmem
     -- The code of the account is the same in both states, since the sets hold it.
-    have hcode : accountCode (recordAccountRead { paid with state := s } signer) signer =
-        accountCode (recordAccountRead paid signer) signer := by
-      simp only [accountCode, recordAccountRead,
+    have hcode : ((recordAccountRead { paid with state := s } signer).state.getAccountCode
+          signer).mapError EvmError.state =
+        ((recordAccountRead paid signer).state.getAccountCode signer).mapError EvmError.state := by
+      simp only [State.TransactionState.getAccountCode, recordAccountRead,
         State.TransactionState.getAccount_recordAccountRead,
         State.TransactionState.getCode_recordAccountRead, hpaid]
       rw [hrel.state.getAccount_eq (.inr hsigner), hrel.state.getCode_eq (hcodes _ hsigner)]
     simp only [Functor.map, Except.map]
     rw [hcode]
-    cases hk : accountCode (recordAccountRead paid signer) signer with
+    cases hk : ((recordAccountRead paid signer).state.getAccountCode signer).mapError
+        EvmError.state with
     | error e =>
       simp [hk, bind, Except.bind] at h
     | ok bytes =>
@@ -967,7 +998,7 @@ private theorem checkSignerCode_agrees {signer : Address} {b1 b2 : Evm fork Mete
         exact hrel.state.recordAccountRead signer
       -- Both states hold the same transient storage, so the vouch reads the same word.
       have hvouch := hagree.getTransientStorage_eq signer
-        (Precompiles.Ecrecover.vouchSlot b1.message.data)
+        (Precompiles.Ecrecover.vouchSlot b1.message.calldata)
       split at h
       · rename_i hd
         cases h
@@ -988,14 +1019,14 @@ private theorem runPrecompile_none_withState {address : Nat} {g : Evm fork Meter
   unfold runPrecompile at h ⊢
   dsimp only at h ⊢
   revert h
-  cases Precompiles.run fork address g.message.data (GasMeter.gasLeft g.gas) with
+  cases Precompiles.run fork address g.message.calldata (GasMeter.gasLeft g.gas) with
   | none => intro _; rfl
   | some r =>
     cases r with
     | error _ => intro h; cases h
     | ok output =>
       dsimp only
-      cases GasMeter.charge g.gas ((Precompiles.price fork address g.message.data).getD 0) with
+      cases GasMeter.charge g.gas ((Precompiles.price fork address g.message.calldata).getD 0) with
       | error _ => intro h; cases h
       | ok gas =>
         dsimp only
@@ -1021,7 +1052,7 @@ private theorem runPrecompile_agrees {block : BlockState} (covers : CoversBlock 
   unfold runPrecompile at h ⊢
   dsimp only at h ⊢
   revert h
-  cases Precompiles.run fork address g1.message.data (GasMeter.gasLeft g1.gas) with
+  cases Precompiles.run fork address g1.message.calldata (GasMeter.gasLeft g1.gas) with
   | none => intro h; cases h
   | some r =>
     cases r with
@@ -1031,7 +1062,8 @@ private theorem runPrecompile_agrees {block : BlockState} (covers : CoversBlock 
       exact ⟨_, rfl, ⟨rfl, hrel.state⟩⟩
     | ok output =>
       dsimp only
-      cases GasMeter.charge g1.gas ((Precompiles.price fork address g1.message.data).getD 0) with
+      cases GasMeter.charge g1.gas
+          ((Precompiles.price fork address g1.message.calldata).getD 0) with
       | error _ =>
         intro h
         cases h
@@ -1071,15 +1103,25 @@ private theorem runBody_agrees [LawfulGasMeter Meter] {block : BlockState}
     (hframe : FrameReadsIn account message.txEnv)
     (sim : ∀ c1 c2 m lt ended, FrameReadsIn account m.txEnv →
       FrameAgrees account slot code c1 c2 → CodeOrigin fork block c1.state →
+      -- The first caller has code from the block or writes, and has read the target.
       m.currentTarget ∈ c1.state.accountReads →
       runner (Meter := Meter) fork message.gas c1 m lt = .ok ended →
+      -- The reads of `ended` are in the sets.
       ReadsIn account slot ended.val.state →
+      -- Then the runner from `c2` ends with a frame `ended'`.
       ∃ ended', runner (Meter := Meter) fork message.gas c2 m lt = .ok ended' ∧
+        -- The frames `ended` and `ended'` agree.
         FrameAgrees account slot code ended.val ended'.val)
-    {state other : TransactionState} (hagree : AgreesOn account slot code state other)
+    -- The two states.
+    {state other : TransactionState}
+    -- The states `state` and `other` agree on the three sets.
+    (hagree : AgreesOn account slot code state other)
+    -- The first frame from `state` has code from the block or writes, and has read its account.
     (hfit : Fit block (startFrame message state (enterSubstate fork message substate) meter))
+    -- The body from `state` ends with `ended`.
     {ended} (h : runBody fork message substate meter held state = .ok ended)
     (hreads : ReadsIn account slot ended.val.state) :
+    -- Then the body from `other` ends with a frame `ended'`.
     ∃ ended', runBody fork message substate meter held other = .ok ended' ∧
       FrameAgrees account slot code ended.val ended'.val := by
   unfold runBody at h ⊢
@@ -1268,54 +1310,58 @@ private theorem agrees_induction [LawfulGasMeter Meter] {block : BlockState}
 
 end Parts
 
-/-- A call that ends with its reads in the sets gives agreeing frames on agreeing states.
-
-The sets must cover the block.
-
-The first state must have read the account that the message runs at.
-
-Its code hashes must come from the block or from writes.
-
-In a frame transaction, the sets must hold what APPROVE reads. -/
-theorem processMessage_agrees [LawfulGasMeter Meter] {block : BlockState}
+/-- A call that ends with its reads in the sets gives agreeing frames on agreeing states. -/
+theorem processMessage_agrees [LawfulGasMeter Meter]
+    -- The block state and the sets of addresses, slots and code hashes.
+    {block : BlockState}
     {account : Address → Prop} {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
-    (covers : CoversBlock block account code) {message : Message fork}
+    -- The sets must cover the block: they hold the code hash in the block of each set account.
+    (covers : CoversBlock block account code)
+    -- The message `message` runs from `state` or from `other`, with `substate` and `meter`.
+    {message : Message fork}
     {state other : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} (hframe : FrameReadsIn account message.txEnv)
     (hagree : AgreesOn account slot code state other)
+    -- The code hashes of `state` must come from the block or from writes.
     (horigin : CodeOrigin fork block state)
+    -- The first state must have read the account that the message runs at.
     (hcurrent : message.currentTarget ∈ state.accountReads)
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
-    -- A first run that fails with an error that aborts the execution is not covered.
+    -- The first call succeeds, so a first run that aborts the execution is not covered.
     (h : processMessage fork message state substate meter held = .ok ended)
+    -- The reads of `ended` are in the sets.
     (hreads : ReadsIn account slot ended.val.state) :
+    -- Then the call from `other` ends with a frame `ended'`.
     ∃ ended', processMessage fork message other substate meter held = .ok ended' ∧
+      -- The frames `ended` and `ended'` agree.
       FrameAgrees account slot code ended.val ended'.val :=
   (agrees_induction covers message.gas).1 message state other substate meter held rfl hframe hagree
     horigin hcurrent ended h hreads
 
-/-- A creation that ends with its reads in the sets gives agreeing frames on agreeing states.
-
-The sets must cover the block.
-
-The first state must have read the address of the creation.
-
-Its code hashes must come from the block or from writes.
-
-In a frame transaction, the sets must hold what APPROVE reads. -/
-theorem processCreateMessage_agrees [LawfulGasMeter Meter] {block : BlockState}
+/-- A creation that ends with its reads in the sets gives agreeing frames on agreeing states. -/
+theorem processCreateMessage_agrees [LawfulGasMeter Meter]
+    -- The block state and the sets of addresses, slots and code hashes.
+    {block : BlockState}
     {account : Address → Prop} {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
-    (covers : CoversBlock block account code) {message : Message fork}
+    -- The sets must cover the block: they hold the code hash in the block of each set account.
+    (covers : CoversBlock block account code)
+    -- The message `message` runs from `state` or from `other`, with `substate` and `meter`.
+    {message : Message fork}
     {state other : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} (hframe : FrameReadsIn account message.txEnv)
     (hagree : AgreesOn account slot code state other)
+    -- The code hashes of `state` must come from the block or from writes.
     (horigin : CodeOrigin fork block state)
+    -- The first state must have read the address of the creation.
     (hcurrent : message.currentTarget ∈ state.accountReads)
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
-    -- A first run that fails with an error that aborts the execution is not covered.
+    -- The first creation succeeds, so a first run that aborts the execution is not covered.
     (h : processCreateMessage fork message state substate meter held = .ok ended)
+    -- The reads of `ended` are in the sets.
     (hreads : ReadsIn account slot ended.val.state) :
+    -- Then the creation from `other` ends with a frame `ended'`.
     ∃ ended', processCreateMessage fork message other substate meter held = .ok ended' ∧
+      -- The frames `ended` and `ended'` agree.
       FrameAgrees account slot code ended.val ended'.val :=
   (agrees_induction covers message.gas).2 message state other substate meter held rfl hframe hagree
     horigin hcurrent ended h hreads

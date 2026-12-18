@@ -133,22 +133,25 @@ def messageTarget (sender : Address) (nonce : Nat) (tx : Transaction) :
 
 /-- The message of a transaction from `sender` to `target`, with `gas` gas, at `fork`.
 
-A call passes the data and starts with no code, and a creation runs the data as init code. -/
+A call passes the data as calldata and starts with no code.
+
+A creation has empty calldata, and runs the data as init code. -/
 def transactionMessage {fork : Fork} (env : BlockEnvironment fork)
     (txEnv : TransactionEnvironment fork) (sender target : Address) (gas : Nat)
     (tx : Transaction) : Except EvmError (Message fork) :=
-  let start (data : ByteArray) (codeAddress : Option Address) (code : ByteArray) : Message fork :=
+  let start (calldata : ByteArray) (codeAddress : Option Address) (code : ByteArray) :
+      Message fork :=
     { blockEnv := env, txEnv, caller := sender, target := tx.to, currentTarget := target, gas,
-      value := tx.value, data, codeAddress, code, depth := 0, shouldTransferValue := true,
+      value := tx.value, calldata, codeAddress, code, depth := 0, shouldTransferValue := true,
       isStatic := false, disablePrecompiles := false, creating := tx.to.isNone }
   match tx.to with
-  -- A call passes the data of the transaction, and its code address is its recipient.
+  -- A call: the data of the transaction is the calldata, and its code address is its recipient.
   --
   -- It starts with no code: its first frame reads the code of the recipient.
   --
   -- That read comes after the authorizations, and it is recorded.
   | some to => .ok (start tx.data (some to) .empty)
-  -- A creation passes no data, runs the data of the transaction as code, and has no code address.
+  -- A creation: the calldata is empty, and the data of the transaction is the init code it runs.
   | none => .ok (start .empty none tx.data)
 
 /-! ## The message -/
@@ -323,7 +326,7 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
     --
     -- The resolution of a delegation reads the code of the recipient.
     let state := state.recordAccountRead target
-    let code ← (state.getCode (state.getAccount target).codeHash).mapError (.state ·, state)
+    let code ← (state.getAccountCode target).mapError (.state ·, state)
     -- From Pectra, a code that is a delegation indicator names a delegate.
     --
     -- From Hegotá, an indicator at a protocol verifier names none, by EIP-8141.
@@ -339,7 +342,7 @@ def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
         else pure meter
       -- The message runs the code of the delegate.
       let state := state.recordAccountRead delegate
-      let code ← (state.getCode (state.getAccount delegate).codeHash).mapError (.state ·, state)
+      let code ← (state.getAccountCode delegate).mapError (.state ·, state)
       -- Its code address is the delegate, and it runs no precompile.
       let message := { message with code, codeAddress := some delegate, disablePrecompiles := true }
       -- The delegate joins the accessed addresses.
@@ -447,7 +450,7 @@ structure TransactionOutput where
 
 /-- The block state, with the writes of the transaction. -/
 def TransactionOutput.block (output : TransactionOutput) : BlockState :=
-  output.state.incorporateTxIntoBlock.parent
+  output.state.incorporateTxIntoBlock.blockState
 
 /-- The state after the accounts that SELFDESTRUCT marked, `marked`, are deleted at `fork`.
 
@@ -599,7 +602,9 @@ def processTransactionWith {fork : Fork} {M : Type → Type} [Monad M] [MonadExc
 
 /-- Run a transaction that may enter its block, on the block state `block` at `fork`.
 
-It is the run with no observer, in the monad of errors. -/
+It is the run with no observer, in the monad of errors.
+
+From Hegotá it fails, since the rules of that fork are not yet specified here. -/
 def processTransaction {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) (precompiles : Address → Option Address := some)
     (lifted : LiftedRules := {}) : Except EvmError TransactionOutput :=

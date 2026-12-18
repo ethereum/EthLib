@@ -67,10 +67,11 @@ def consensusOnlyEngine (engine : ExecutionEngine preset fork) :
   -- From Deneb, the check of the versioned hashes is kept.
   isValidVersionedHashes := engine.isValidVersionedHashes
   -- The source leaves out the transactions of the payload, so their execution always passes.
-  notifyNewPayload _ _ _ := true
+  notifyNewPayload _payload _parentBeaconBlockRoot _executionRequests := true
   -- Its answer: no empty transaction, and both checks above pass.
   verifyAndNotifyNewPayload :=
-    verifyAndNotify engine.isValidBlockHash engine.isValidVersionedHashes fun _ _ _ => true
+    verifyAndNotify engine.isValidBlockHash engine.isValidVersionedHashes
+      fun _payload _parentBeaconBlockRoot _executionRequests => true
 
 /-- Whether the store holds a rival of a block: another root with the same slot and proposer. -/
 def hasRival (store : Store preset) (root : Root) (block : ForkedBeaconBlock preset) : Bool :=

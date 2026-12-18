@@ -192,7 +192,11 @@ def Root.parseFields (rest : List Char) : Except DnsError Root := do
   let tail := rest.length - (5 + SIGNATURE_TEXT_SIZE)
   let some sig := List.isPrefixOf? " sig=".toList (rest.drop tail) | throw .rootFields
   -- `seq=<sequence-number>` is what lies between.
-  return ⟨enrRoot, linkRoot, ← parseSeq (rest.take tail), ← parseSignature sig⟩
+  return {
+    enrRoot
+    linkRoot
+    seq := ← parseSeq (rest.take tail)
+    signature := ← parseSignature sig }
 
 /-- The Keccak-256 hash that a root signs. -/
 def signingHash (enrRoot linkRoot : Hash) (seq : Nat) : Vector UInt8 32 :=
@@ -216,7 +220,7 @@ def Root.sign (sk : Fn) (enrRoot linkRoot : Hash) (seq : Nat) : Except DnsError 
   --
   -- Not in the source: the nonce is that of RFC 6979, and `s` is low.
   let sig ← (Ecdsa.sign sk (signingHash enrRoot linkRoot seq)).mapError fun _ => .signing
-  return ⟨enrRoot, linkRoot, seq, Rlpx.signatureBytes sig⟩
+  return { enrRoot, linkRoot, seq, signature := Rlpx.signatureBytes sig }
 
 /-! ## Links and URLs -/
 
@@ -247,7 +251,7 @@ def Url.parseFields (rest : List Char) : Except DnsError Url := do
   unless (Point.decode ⟨key.toArray⟩).toBool do throw .publicKey
   -- Then `@<fqdn>`: the domain is the rest of the text.
   let '@' :: domain := rest.drop KEY_TEXT_SIZE | throw .linkFields
-  return ⟨key, String.ofList domain⟩
+  return { key, domain := String.ofList domain }
 
 /-! ## Branches -/
 
@@ -361,7 +365,8 @@ The lookup is the DNS: any function from a name to the text of its TXT record.
 
 Each text must have the hash of its name, so a resolver cannot change it unseen. -/
 def walk (lookup : String → Option String) (domain : String) :
-    Nat → List (Subtree × Hash) → List (Subtree × Hash) → Found → Except DnsError Found
+    (budget : Nat) → (pending visited : List (Subtree × Hash)) → (found : Found) →
+      Except DnsError Found
   | _, [], _, found => return found
   -- Not in the source: a budget bounds the hashes taken, since a lookup can make an endless tree.
   --
@@ -426,14 +431,10 @@ def resolve (lookup : String → Option String) (key : Vector UInt8 33) (seenSeq
   --
   -- Not in the source: both trees are read at once, where it advises reading entries when needed.
   let found ← walk lookup domain budget [(.records, root.enrRoot), (.links, root.linkRoot)] []
-    ⟨[], []⟩
+    { records := [], links := [] }
   return (root.seq, found)
 
 /-! ## Two lookups that disagree -/
-
-/-- Two texts that differ and have one hash: a collision of the truncated Keccak-256. -/
-def IsCollision (pair : String × String) : Prop :=
-  pair.1 ≠ pair.2 ∧ hashOf pair.1 = hashOf pair.2
 
 /-- The first place where two lookups give two different texts with one hash, at the name of a hash.
 
@@ -445,7 +446,7 @@ It also finds nothing when the first two texts that differ have different hashes
 
 It tracks each hash with its subtree, as the walk does. -/
 def walkCollision (lookup1 lookup2 : String → Option String) (domain : String) :
-    Nat → List (Subtree × Hash) → List (Subtree × Hash) → Option (String × String)
+    (budget : Nat) → (pending visited : List (Subtree × Hash)) → Option (String × String)
   | _, [], _ => none
   | 0, _ :: _, _ => none
   | budget + 1, (tree, hash) :: pending, visited =>

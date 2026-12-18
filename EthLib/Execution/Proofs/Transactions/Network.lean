@@ -35,11 +35,19 @@ theorem hasNetworkForm_iff (fork : Fork) (type : UInt8) :
   unfold hasNetworkForm
   by_cases h3 : type = 3
   · subst h3
-    simp [typeFork, FrameTransactions.FRAME_TX_TYPE]
+    simp [TxType.ofByte?, TxType.toByte, TxType.since, FrameTransactions.FRAME_TX_TYPE]
+    exact decide_eq_true_iff
   · by_cases h6 : type = FrameTransactions.FRAME_TX_TYPE
     · subst h6
-      simp [typeFork, FrameTransactions.FRAME_TX_TYPE]
-    · simp [h3, h6]
+      simp [TxType.ofByte?, TxType.toByte, TxType.since, FrameTransactions.FRAME_TX_TYPE]
+      exact decide_eq_true_iff
+    · simp only [h3, h6, false_and, or_self, iff_false, Bool.not_eq_true]
+      rcases hf : TxType.ofByte? type with _ | t
+      · simp
+      · have ht : t.toByte = type := by simpa using List.find?_some hf
+        subst ht
+        clear hf
+        cases t <;> simp_all [TxType.toByte, FrameTransactions.FRAME_TX_TYPE]
 
 /-- A transaction with blobs has a network form at each fork that has the transaction. -/
 theorem BlobCarrier.hasNetworkForm_of_fork_le {fork : Fork} {c : BlobCarrier}
@@ -48,7 +56,7 @@ theorem BlobCarrier.hasNetworkForm_of_fork_le {fork : Fork} {c : BlobCarrier}
   cases c with
   | blob tx => exact .inl ⟨rfl, h⟩
   | frame tx => exact .inr ⟨rfl, by
-      simpa [BlobCarrier.toTransaction, Transaction.typeAddedAt, Transaction.type, typeFork,
+      simpa [BlobCarrier.toTransaction, Transaction.typeAddedAt, Transaction.type, TxType.since,
         FrameTransactions.FRAME_TX_TYPE] using h⟩
 
 /-- The payload body of a transaction with blobs reads back from its RLP list, under its type.
@@ -154,8 +162,9 @@ theorem decodeNetwork_encodeNetwork {fork : Fork} {w : NetworkBlobTransaction} {
   · exact nomatch h
   rename_i payload hPayload
   cases h
-  have hList : (typedBytes w.tx.type payload).data.toList = w.tx.type :: payload.data.toList := by
-    simp [typedBytes]
+  have hList : (⟨#[w.tx.type]⟩ ++ payload : ByteArray).data.toList =
+      w.tx.type :: payload.data.toList := by
+    simp
   unfold decodeNetwork
   rw [hList]
   simp only [BlobCarrier.hasNetworkForm_of_fork_le hFork, ↓reduceIte, Array.toArray_toList]
@@ -181,7 +190,7 @@ theorem encodeNetwork_of_decodeNetwork {fork : Fork} {bytes : ByteArray}
       Except.map, Except.ok.injEq]
     apply ByteArray.ext
     rw [← Array.toList_inj, hbytes]
-    simp [typedBytes]
+    simp
   · exact nomatch h
 
 /-- Bytes that decode to a network form are at a fork where its type has one. -/
@@ -214,7 +223,7 @@ theorem fork_le_of_decodeNetwork {fork : Fork} {bytes : ByteArray}
     rw [hw] at hn
     rcases hn with ⟨h3, -⟩ | ⟨-, hh⟩
     · simp [BlobCarrier.type, FrameTransactions.FRAME_TX_TYPE] at h3
-    · simpa [BlobCarrier.toTransaction, Transaction.typeAddedAt, Transaction.type, typeFork,
+    · simpa [BlobCarrier.toTransaction, Transaction.typeAddedAt, Transaction.type, TxType.since,
         FrameTransactions.FRAME_TX_TYPE] using hh
 
 /-- Bytes decode to a network form exactly when they encode it, at a fork that has its transaction.
@@ -231,7 +240,7 @@ theorem getElem?_zero_of_decodeNetwork {fork : Fork} {bytes : ByteArray}
     {w : NetworkBlobTransaction} (h : decodeNetwork fork bytes = .ok w) :
     bytes.data[0]? = some w.tx.type := by
   obtain ⟨payload, -, rfl⟩ := map_ok_iff.mp (encodeNetwork_of_decodeNetwork h)
-  simp only [typedBytes, ByteArray.data_append]
+  simp only [ByteArray.data_append]
   exact Array.getElem?_append_left (by simp)
 
 /--
@@ -266,17 +275,21 @@ theorem firstHashMismatch_eq_none_iff {hashes : List VersionedHash}
     firstHashMismatch hashes commitments = none ↔ hashesMatch hashes commitments = true := by
   simp [hashesMatch]
 
-/--
-A mismatch that the search finds is real, and it is the first one.
-
-The two hashes are those of the commitment and of the versioned hash at that index.
--/
+/-- A mismatch that the search finds is real, and it is the first one. -/
 theorem firstHashMismatch_eq_some {hashes : List VersionedHash}
+    -- The commitments, an index and two versioned hashes.
     {commitments : List KZGCommitment} {index : Nat} {expected actual : VersionedHash}
+    -- The search finds a mismatch at `index`, with the hashes `expected` and `actual`.
     (h : firstHashMismatch hashes commitments = some (index, expected, actual)) :
+    -- The index is less than the length of each list.
     ∃ (hh : index < hashes.length) (hc : index < commitments.length),
-      expected = kzgCommitmentToVersionedHash commitments[index] ∧ actual = hashes[index] ∧
+      -- The hash `expected` is that of the commitment at the index.
+      expected = kzgCommitmentToVersionedHash commitments[index] ∧
+      -- The hash `actual` is the versioned hash at the index.
+      actual = hashes[index] ∧
+        -- The two hashes differ.
         expected ≠ actual ∧
+        -- Each commitment before the index hashes to the versioned hash at its position.
         ∀ (j : Nat) (hj : j < index),
           kzgCommitmentToVersionedHash (commitments[j]'(by omega)) = hashes[j]'(by omega) := by
   induction hashes generalizing commitments index with
@@ -495,7 +508,7 @@ theorem TransactionError.code_le (e : TransactionError) : e.code ≤ 22 := by
 /-- Two errors with the same code come from the same constructor. -/
 theorem NetworkError.code_injective (e₁ e₂ : NetworkError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
-  -- A transaction error has a code of at most 22, and the other codes start at 101.
+  -- A transaction error has a code of at most 16, and the other codes start at 101.
   cases e₁ <;> cases e₂ <;> simp only [NetworkError.code] at h <;>
     first
     | rfl

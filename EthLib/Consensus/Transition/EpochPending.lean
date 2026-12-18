@@ -87,11 +87,12 @@ def passPendingDeposits (config : Config) (checks : SignatureChecks)
     (deposits : List PendingDeposit) →
       Except TransitionError { pass : PendingDepositsPass preset fork //
         pass.rest.length + pass.postponed.size ≤ deposits.length + postponed.size }
-  | [] => return ⟨⟨state, [], postponed, processed, false⟩, by simp⟩
+  | [] => return ⟨{ state, rest := [], postponed, processed, churnReached := false }, by simp⟩
   | deposit :: rest => do
     -- The pass stops at a deposit that waits, or once `MAX_PENDING_DEPOSITS_PER_EPOCH` are read.
     if stop deposit || preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ≤ count then
-      return ⟨⟨state, deposit :: rest, postponed, processed, false⟩, Nat.le_refl _⟩
+      return ⟨{ state, rest := deposit :: rest, postponed, processed, churnReached := false },
+        Nat.le_refl _⟩
     let (exited, withdrawn) ← liftAccessor (depositTargetStatus state nextEpoch deposit.pubkey)
     -- A deposit to a withdrawn validator never becomes active: it is credited outside the churn.
     if withdrawn then
@@ -108,7 +109,8 @@ def passPendingDeposits (config : Config) (checks : SignatureChecks)
       -- Any other deposit that does not fit in the churn left stops the pass: the churn is reached.
       let total ← liftAccessor (liftArith (addChecked processed deposit.amount))
       if available < total then
-        return ⟨⟨state, deposit :: rest, postponed, processed, true⟩, Nat.le_refl _⟩
+        return ⟨{ state, rest := deposit :: rest, postponed, processed, churnReached := true },
+          Nat.le_refl _⟩
       -- Else it takes its amount of churn and is credited.
       let state ← applyPendingDeposit config checks state deposit
       let pass ← passPendingDeposits config checks stop nextEpoch available state total

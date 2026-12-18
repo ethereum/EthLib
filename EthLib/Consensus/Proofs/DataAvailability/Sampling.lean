@@ -55,11 +55,18 @@ theorem custodyColumns_subset_samplingColumns {preset : Preset} {nodeId : NodeID
 /-- A column is sampled exactly when a sampled group has it. -/
 theorem mem_getSamplingColumns {preset : Preset} {nodeId : NodeID} {custodyGroupCount : UInt64}
     {fuel : Nat} {sampled : List ColumnIndex} {groups : List CustodyIndex}
+    -- The node samples the columns `sampled`.
     (sampling : getSamplingColumns config preset nodeId custodyGroupCount fuel = .ok sampled)
+    -- With the same fuel, it finds the groups `groups`, as many as its sampling size.
     (chosen : getCustodyGroups config nodeId (samplingSize config custodyGroupCount) fuel =
-      .ok groups) (column : ColumnIndex) :
+      .ok groups)
+    -- The claim holds for each column.
+    (column : ColumnIndex) :
+    -- The column is sampled exactly when some group of `groups` has it.
     column ∈ sampled ↔ ∃ group ∈ groups, ∃ groupColumns,
+      -- The columns of that group, `groupColumns`, are computed without error.
       computeColumnsForCustodyGroup config preset group = .ok groupColumns ∧
+        -- They hold the column.
         column ∈ groupColumns :=
   mem_getCustodyColumns sampling chosen column
 

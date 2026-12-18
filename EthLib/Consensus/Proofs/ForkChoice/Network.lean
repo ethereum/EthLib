@@ -196,10 +196,14 @@ theorem Execution.blocks_of_le {ν κ : Type*} [DecidableEq ν] {checks : Signat
 theorem Execution.getBlockEpoch_of_le {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
+    -- An execution `e` of the fork choice, with the set `J` of honest validators.
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
+    -- A validator `u`, and a count `k` of events at least the count `n`.
     {u : ν} {n k : ℕ} (later : n ≤ k)
     {root : Root} {epoch : Epoch}
+    -- After the first `n` events, the store of `u` reads `epoch` as the epoch of the block `root`.
     (read : ((e.world n).state u).getBlockEpoch root = .ok epoch) :
+    -- After the first `k` events, it reads the same epoch.
     ((e.world k).state u).getBlockEpoch root = .ok epoch := by
   unfold Store.getBlockEpoch at read ⊢
   simp only [bind_ok_iff] at read
@@ -291,8 +295,11 @@ theorem Execution.unrealizedJustified_epoch_le_of_le {ν κ : Type*} [DecidableE
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
+    -- An execution `e` of the fork choice, with the set `J` of honest validators.
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
+    -- A validator `u`, and a count `k` of events at least the count `n`.
     (u : ν) {n k : ℕ} (later : n ≤ k) :
+    -- After the first `n` events, the unrealized justified epoch of `u` is at most that after `k`.
     ((e.world n).state u).unrealizedJustifiedCheckpoint.epoch ≤
       ((e.world k).state u).unrealizedJustifiedCheckpoint.epoch := by
   induction k, later using Nat.le_induction with
@@ -307,24 +314,35 @@ theorem Execution.anchor_unrealized_le {ν κ : Type*} [DecidableEq ν]
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
+    -- An execution `e` of the fork choice, with the set `J` of honest validators.
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
-    {anchor : Store preset} (start : ∀ w ∈ J, e.start w = anchor) {u : ν} (honest : u ∈ J)
+    -- Each honest store starts as the store `anchor`.
+    {anchor : Store preset} (start : ∀ w ∈ J, e.start w = anchor)
+    -- The validator `u` is honest.
+    {u : ν} (honest : u ∈ J)
+    -- A count of events.
     (k : ℕ) :
+    -- The unrealized justified epoch of `anchor` is at most that of `u` after the first `k` events.
     anchor.unrealizedJustifiedCheckpoint.epoch ≤
       ((e.world k).state u).unrealizedJustifiedCheckpoint.epoch := by
   have later := e.unrealizedJustified_epoch_le_of_le u (Nat.zero_le k)
   simpa [Execution.world_zero, World.initial, start u honest] using later
 
-/-- Store clocks stay between the initial clock and the maximum of it and network time.
-
-Non-honest local states are frozen by this network model. -/
+/-- Store clocks stay between the initial clock and the maximum of it and network time. -/
 theorem Execution.clock_bounds {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
+    -- An execution `e` of the fork choice, with the set `J` of honest validators.
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
-    (v : ν) (i : ℕ) :
+    -- Any validator `v`, honest or not, since the model never moves a store that is not honest.
+    (v : ν)
+    -- A count of events.
+    (i : ℕ) :
+    -- After the first `i` events, the store of `v` keeps its time of genesis.
     ((e.world i).state v).genesisTimeMs = (e.start v).genesisTimeMs ∧
+      -- Its clock is at least its clock at the start.
       (e.start v).timeMs ≤ ((e.world i).state v).timeMs ∧
+      -- Its clock is at most the larger of its clock at the start and the time of the world.
       ((e.world i).state v).timeMs.toNat ≤ max (e.start v).timeMs.toNat (e.world i).time := by
   have bounds {time : ℕ} {view} {s t : Store preset}
       (h : Handles config checks sources time view s t) :
@@ -369,13 +387,23 @@ theorem Execution.exists_validated_of_blocks {ν κ : Type*} [DecidableEq ν]
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
+    -- An execution `e` of the fork choice, with the set `J` of honest validators.
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
+    -- A validator `v`, a count `n` of events, a root `r` and a block `b`.
     {v : ν} {n : ℕ} {r : Root} {b : ForkedBeaconBlock preset}
+    -- After the first `n` events, the store of `v` holds `b` under `r`.
     (found : ((e.world n).state v).blocks[r]? = some b) :
+    -- The store of `v` at the start holds `b` under `r`.
     (e.start v).blocks[r]? = some b ∨
+      -- Or some count `i` of events is less than `n`, with a signed block `sb`.
       ∃ i, i < n ∧ ∃ sb post,
-        .block sb ∈ (e.world i).view v ∧ ⟨fork, sb.message⟩ = b ∧
+        -- After the first `i` events, the view of `v` holds the signed block.
+        .block sb ∈ (e.world i).view v ∧ ⟨fork,
+        -- Its message is `b`.
+        sb.message⟩ = b ∧
+        -- Its message has the root `r`.
         SszType.hashTreeRoot sb.message = .ok r ∧
+        -- The checks of the block pass on the store of `v` there, with the state `post`.
         ((e.world i).state v).validateOnBlock config checks sources sb r = .ok post := by
   induction n with
   | zero => exact .inl found
@@ -406,22 +434,13 @@ theorem Execution.exists_validated_of_blocks {ν κ : Type*} [DecidableEq ν]
       exact False.elim (frames (Store.onExecutionPayloadEnvelope_frame h).2.1 rfl rfl)
     | @block sb mem blockOk =>
       have bf := found
-      rcases Store.onBlock_same_or_insert blockOk with same | ⟨q, hash, fresh, maps, rest⟩
+      rcases Store.onBlock_cases blockOk with same | ⟨q, hash, -, -, ⟨run⟩⟩
       · exact False.elim (held (same ▸ bf))
-      rw [maps, getElem?_insert_root] at bf
+      rw [run.blocks, getElem?_insert_root] at bf
       by_cases eq : q = r
       · subst q
         simp only [↓reduceIte, Option.some.injEq] at bf
-        right
-        refine ⟨n, Nat.lt_succ_self n, sb, ?_⟩
-        unfold Store.onBlock at blockOk
-        simp only [hash, Except.mapError, bind, Except.bind,
-          Std.TreeMap.contains_eq_isSome_getElem?, fresh, Option.isSome_none,
-          Bool.false_eq_true, ↓reduceIte] at blockOk
-        unfold Store.addBlock at blockOk
-        simp only [bind_ok_iff] at blockOk
-        obtain ⟨post, valid, _⟩ := blockOk
-        exact ⟨post, mem, bf, hash, valid⟩
+        exact .inr ⟨n, Nat.lt_succ_self n, sb, run.state, mem, bf, hash, run.validOk⟩
       · simp only [eq, ↓reduceIte] at bf
         exact False.elim (held bf)
 
@@ -430,9 +449,15 @@ theorem Execution.reachable_of_start {ν κ : Type*} [DecidableEq ν] {config : 
     {checks : SignatureChecks} {sources : BlockSources preset fork}
     {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
+    -- An execution `e` of the fork choice, with the set `J` of honest validators.
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
+    -- The anchor state, the anchor block and a validator `v`.
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork} {v : ν}
-    (start : Store.ReachableAt config anchorState anchorBlock (e.start v)) (i : ℕ) :
+    -- The handlers build the store of `v` at the start from the anchor.
+    (start : Store.ReachableAt config anchorState anchorBlock (e.start v))
+    -- A count of events.
+    (i : ℕ) :
+    -- After the first `i` events, the handlers build the store of `v` from the anchor.
     Store.ReachableAt config anchorState anchorBlock ((e.world i).state v) := by
   induction i with
   | zero => exact start
@@ -504,15 +529,17 @@ theorem Handles.forwardReachableWith {checks : SignatureChecks}
   | payloadAttestation _ voted => exact reached.payloadAttestation voted
   | envelope _ accepted => exact reached.envelope accepted
 
-/-- Along an execution, each honest store stays built with the setting of the checks of the model.
-
-The stores of the honest validators must be built that way at the start. -/
+/-- Along an execution, each honest store stays built with the setting of checks of the model. -/
 theorem Execution.forwardReachableWith {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
+    -- An execution `e` of the fork choice, with the set `J` of honest validators.
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
+    -- At the start, honest stores are built from the anchor with those checks and forward clocks.
     (start : ∀ v ∈ J, Store.ForwardReachableWith config checks anchorState anchorBlock (e.start v))
+    -- A count of events.
     (n : ℕ) :
+    -- After the first `n` events, each honest store is still built that way.
     ∀ v ∈ J, Store.ForwardReachableWith config checks anchorState anchorBlock
       ((e.world n).state v) :=
   e.state_induction start (fun _ _ _ _ _ _ reached moved => moved.forwardReachableWith reached) n
@@ -593,31 +620,28 @@ theorem Handles.tick_anchor {checks : SignatureChecks} {sources : BlockSources p
   rw [round]
   exact onTick_timeMs (getCurrentSlot_getForkchoiceStore positive anchored)
 
-/-- Honest validators that run the fork choice have an execution where a block reaches all.
-
-No message carries a signed statement here, so unforgeability asks nothing. -/
+/-- Honest validators that run the fork choice have an execution where a block reaches all. -/
 theorem exists_forkChoice_execution {ν κ : Type*} [DecidableEq ν] (checks : SignatureChecks)
     (sources : BlockSources preset fork) {store : Store preset}
+    -- A slot has a positive duration.
     (slots : 0 < config.SLOT_DURATION_MS)
+    -- The store `store` is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
+    -- The validator `v` is honest, and `signed` is any signed block.
     {J : Set ν} {v : ν} (honest : v ∈ J) (signed : SignedBeaconBlock preset fork) {Δ : ℕ}
+    -- The delay `Δ` is positive.
     (positive : 0 < Δ) :
+    -- Some execution has no message with a signed statement, so unforgeability asks nothing.
     ∃ e : Execution (forkChoice config checks sources (fun _ => (∅ : Set (ν × κ)))
+        -- In it, an honest validator may send only the block `signed`.
         fun _ _ _ _ m => m = .block signed) J,
-      -- Each validator starts from a store built from an anchor.
-      --
-      -- The clock starts at the time of that store.
+      -- The clock starts at the time of the store built from the anchor.
       e.startTime = store.timeMs.toNat ∧ e.start = (fun _ => store) ∧
-      -- An honest validator sends a block from an empty view, as the protocol allows.
-      --
-      -- Two events later every validator has the block.
-      --
-      -- The clock and the stores are then as at the start.
+      -- An honest validator sends the block from an empty view, as the protocol allows.
       e.events 0 = .send v (.block signed) ∧ (e.world 2).time = store.timeMs.toNat ∧
+      -- The stores are then as at the start.
       (e.world 2).state = (fun _ => store) ∧ (∀ u, .block signed ∈ (e.world 2).view u) ∧
-      -- There the honest validator may also move to its own store.
-      --
-      -- That holds when slots last a positive time.
+      -- There the honest validator may also move to its own store, as slots last a positive time.
       Allowed (forkChoice config checks sources (fun _ => (∅ : Set (ν × κ)))
         fun _ _ _ _ m => m = .block signed) J (e.world 2) (.move v store) ∧
       -- The execution is partially synchronous for every GST and every positive delay.
@@ -632,6 +656,7 @@ theorem exists_forkChoice_execution {ν κ : Type*} [DecidableEq ν] (checks : S
   refine ⟨e, startTime, start, sends, time, states, delivered, ⟨honest, ?_⟩, sync,
     e.reachable fun u _ => ?_⟩
   · show Handles config checks sources (e.world 2).time ((e.world 2).view v)
+      -- Two events later, the clock is as at the start.
       ((e.world 2).state v) store
     rw [time, states]
     exact Handles.tick_anchor slots anchored _

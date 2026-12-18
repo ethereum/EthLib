@@ -74,17 +74,25 @@ theorem counted_indices_recent {fork : Fork} {state : BeaconState preset fork}
     obtain ⟨v, found, fresh⟩ := passes
     exact ⟨v, found, by simpa using fresh⟩
 
-/-- The keys counted for a link are recent at the state that counts them.
-
-Only the pending votes of the state and distinct keys are inputs. -/
-private theorem counted_recent {fork : Fork} {state : BeaconState preset fork}
+/-- The keys counted for a link are recent at the state that counts them. -/
+private theorem counted_recent
+    -- The state that counts the votes.
+    {fork : Fork} {state : BeaconState preset fork}
+    -- Two facts are inputs: first, before Altair its pending attestations are votes of `votes`.
     {votes : Set (ValidatorIndex × AttestationData)} (pending : PendingVoted config votes state)
+    -- Second, no two validators of the state share a key.
     (unique : PubkeysDistinct state)
-    (later : GENESIS_EPOCH + 1 < getCurrentEpoch state) (current : Bool) (target : Checkpoint)
+    -- The state is more than one epoch past genesis.
+    (later : GENESIS_EPOCH + 1 < getCurrentEpoch state)
+    -- The flag `current` selects the current epoch when true, and the previous epoch when false.
+    (current : Bool) (target : Checkpoint)
+    -- The target is a checkpoint at the epoch that `current` selects.
     (targetEpoch : target.epoch =
       if current then getCurrentEpoch state else getPreviousEpoch state)
+    -- The indices counted for the target epoch are `indices`.
     {indices : List ValidatorIndex} (counted : targetIndices config state target.epoch =
       .ok indices) :
+    -- Their keys are recent: unslashed and active at the current or at the previous epoch.
     keysAt state indices ⊆ recentKeys state := by
   classical
   have facts := counted_indices_recent pending later current target targetEpoch counted
@@ -95,6 +103,7 @@ private theorem counted_recent {fork : Fork} {state : BeaconState preset fork}
   have at_ := getValidator_eq_ok_iff.mp validator
   rw [at_, Option.map_some, Option.some.injEq] at found
   subst found
+  -- Participation flags and pending votes pick unslashed validators active at the target epoch.
   have present : v.pubkey ∈ keysAt state (getActiveValidatorIndices state
       (if current then getCurrentEpoch state else getPreviousEpoch state)) := by
     simp only [keysAt, List.mem_toFinset, List.mem_filterMap]

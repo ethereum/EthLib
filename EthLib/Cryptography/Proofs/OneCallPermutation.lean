@@ -213,16 +213,27 @@ theorem sum_range_div_le (G : ℕ → ℕ) (N Q : ℕ) :
   have := Finset.mem_range.1 hi
   exact_mod_cast Nat.sub_le_sub_left this.le N
 
-/-- A run from no cache that leaves at most `Q` pairs ends with the property rarely.
-
-Its chance is at most a sum over `k < Q` of `F k + K k`, divided by `|A| - Q`. -/
-theorem prEvent_bad_lazy_le {α : Type} {oa : PermComp A α} {Q : ℕ}
+/-- A run from no cache that leaves at most `Q` pairs ends with the property rarely. -/
+theorem prEvent_bad_lazy_le {α : Type}
+    -- A computation with uniform draws and queries to a permutation and its inverse.
+    {oa : PermComp A α}
+    -- A bound on the size of the final cache.
+    {Q : ℕ}
+    -- Each lazy run from no cache ends with at most `Q` pairs in its cache.
     (hQ : ∀ z ∈ support ((simulateQ lazyPermImpl oa).run []), z.2.length ≤ Q)
+    -- A property of caches that the empty cache lacks.
     {bad : PermCache A → Prop} (hbad : ¬bad [])
+    -- The maps `out` and `inp` give two sets of points for each cache.
     (out inp : PermCache A → Finset A)
-    (hnew : ∀ c a b, ¬bad c → bad ((a, b) :: c) → b ∈ out c ∧ a ∈ inp c) {F K : ℕ → ℕ}
-    (hout : ∀ c, (out c).card ≤ F c.length) (hinp : ∀ c, (inp c).card ≤ K c.length) :
+    -- A new pair that gives a cache the property has its answer in `out` and its query in `inp`.
+    (hnew : ∀ c a b, ¬bad c → bad ((a, b) :: c) → b ∈ out c ∧ a ∈ inp c)
+    -- For a cache of `k` pairs, `out` has at most `F k` points.
+    {F K : ℕ → ℕ} (hout : ∀ c, (out c).card ≤ F c.length)
+    -- For a cache of `k` pairs, `inp` has at most `K k` points.
+    (hinp : ∀ c, (inp c).card ≤ K c.length) :
+    -- The lazy run from no cache ends with the property with probability at most the bound below.
     Pr{let z ← (simulateQ lazyPermImpl oa).run []}[bad z.2] ≤
+      -- The bound is the sum of `F k + K k` over `k` less than `Q`, divided by `|A| - Q`.
       ((∑ i ∈ Finset.range Q, (F i + K i) : ℕ) : ℝ≥0∞) / ((FinEnum.card A - Q : ℕ) : ℝ≥0∞) := by
   refine ((badOnGrowthBy_lazyPermImpl out inp hnew hout hinp).prEvent_bad_le oa [] hbad
     hQ).trans ?_
@@ -304,26 +315,25 @@ theorem length_le_of_mem_support_collisionRun (encode : M → A) {adversary : Pe
   simp only at *
   omega
 
-/-- **Collisions of one call to a random permutation.**
-
-The encoding is injective, into a set `Z` of at most `K` points.
-
-Each output is shared by at most `F` points, and `|A| = N`.
-
-An adversary with at most `q` calls to the permutation and its inverse finds a collision.
-
-Its chance is at most `(Q (Q - 1) / 2 * F + Q K) / (N - Q)`, with `Q = q + 2`.
-
-The two calls that hash its messages count in `Q`.
-
-For `Q ≥ N` the denominator is zero, and the bound is trivial. -/
-theorem collisionAdvantage_le [DecidableEq D] (encode : M → A) (henc : Function.Injective encode)
-    (hZ : ∀ m, encode m ∈ Z) {K : ℕ} (hK : Z.card ≤ K) {F : ℕ}
-    (hF : ∀ y, (Finset.univ.filter fun x => output x = output y).card ≤ F)
+/-- **Collisions of one call to a random permutation.** -/
+theorem collisionAdvantage_le [DecidableEq D]
+    -- An injective encoding of the messages into points.
+    (encode : M → A) (henc : Function.Injective encode)
+    -- Each encoding lies in the set `Z`.
+    (hZ : ∀ m, encode m ∈ Z)
+    -- The set `Z` has at most `K` points.
+    {K : ℕ} (hK : Z.card ≤ K)
+    -- Each output is shared by at most `F` points.
+    {F : ℕ} (hF : ∀ y, (Finset.univ.filter fun x => output x = output y).card ≤ F)
+    -- An adversary, and a budget `q`.
     (adversary : PermComp A (M × M)) {q : ℕ}
+    -- The adversary makes at most `q` calls to the permutation and its inverse.
     (hq : IsQueryBoundP adversary (·.isRight = true) q) :
+    -- The adversary finds a collision with chance at most the bound below, with `Q = q + 2`.
     collisionAdvantage encode output adversary ≤
+      -- The numerator is `Q (Q - 1) / 2 * F + Q K`, where `Q` also covers the two hashing calls.
       (((q + 2).choose 2 * F + (q + 2) * K : ℕ) : ℝ≥0∞) /
+        -- The denominator is `N - Q` for `N = |A|`, zero when `Q` is at least `N`, a trivial bound.
         ((FinEnum.card A - (q + 2) : ℕ) : ℝ≥0∞) := by
   -- The run with the permutation drawn up front has the law of the lazy run from no cache.
   rw [collisionAdvantage_eq_lazy, StateT.run'_eq, prEvent_map]

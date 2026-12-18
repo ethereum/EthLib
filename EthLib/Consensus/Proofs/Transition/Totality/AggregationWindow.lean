@@ -93,6 +93,7 @@ theorem computeAggregationCommittees_ok (valid : config.CommitteeCountsValid pre
         (active := (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).toArray)
         (shuffled := shuffled) epochPos countFits
         (by simpa only [List.size_toArray] using activeFits) (Base.Uint64.toUInt64_lt_of_lt lt)
+        (inBounds_of_attesterShuffle shuffleOk)
       obtain ⟨aggregation, drawn⟩ := ends seed seedOk shuffled shuffleOk slot rfl index lt
         committee cutOk
       refine ⟨aggregation, ?_⟩

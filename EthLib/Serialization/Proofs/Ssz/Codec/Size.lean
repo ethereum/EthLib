@@ -179,12 +179,19 @@ private theorem collect_fields (sizes : Desc → Value → Nat) :
 
 /-- An admissible struct assembles when its child encodings and its total layout fit their bounds. -/
 private theorem struct_complete (fields : List Desc) (values : List Value)
-    (sizes : Desc → Value → Nat) (paired : fields.length = values.length)
+    -- `sizes` gives a byte count for each field type and value.
+    (sizes : Desc → Value → Nat)
+    -- There are as many values as fields.
+    (paired : fields.length = values.length)
+    -- Each field encodes its value to bytes whose length is the count of that pair.
     (each : ∀ pair ∈ fields.zip values, ∃ bytes,
       serialize pair.1 pair.2 = .ok bytes ∧ bytes.size = sizes pair.1 pair.2)
+    -- The counts, plus four offset bytes per variable-size field, sum to less than 2^32.
     (bounded : ((fields.zip values).map fun (field, value) =>
       fieldSize field (sizes field value)).sum < 2 ^ 32) :
+    -- The struct encodes to some bytes.
     ∃ bytes, serializeStruct fields values = .ok bytes ∧
+      -- Their length is the sum of the counts and the offset bytes.
       bytes.size = ((fields.zip values).map fun (field, value) =>
         fieldSize field (sizes field value)).sum := by
   -- Collect every field payload with the exact sum predicted by the structural witness.
@@ -247,13 +254,21 @@ private theorem sequence_representable (element : Desc) (values : List Value) (b
     simpa only [measured, bytesPerOffset] using bounded
 
 /-- Successful field collection supplies representable children and their exact total contribution. -/
-private theorem fields_representable (sizes : Desc → Value → Nat)
+private theorem fields_representable
+    -- `sizes` gives a byte count for each field type and value.
+    (sizes : Desc → Value → Nat)
+    -- Every successful encoding of a value has the length its count gives.
     (measure : ∀ field value bytes, serialize field value = .ok bytes → bytes.size = sizes field value) :
+    -- The statement holds for any field types, values and encoded parts.
     ∀ fields values parts,
+      -- Each pair that encodes is representable at the length of its encoding.
       (∀ pair ∈ fields.zip values, ∀ bytes,
         serialize pair.1 pair.2 = .ok bytes → Representable pair.1 pair.2 bytes.size) →
+      -- The fields encode one by one to the parts.
       serializeFields fields values = .ok parts →
+      -- Then each pair is representable at its count.
       (∀ pair ∈ fields.zip values, Representable pair.1 pair.2 (sizes pair.1 pair.2)) ∧
+      -- The part lengths with their offset bytes sum to the counts with their offset bytes.
       ((fields.zip parts).map fun (field, part) => fieldSize field part.size).sum =
         ((fields.zip values).map fun (field, value) => fieldSize field (sizes field value)).sum := by
   intro fields
@@ -279,12 +294,18 @@ private theorem fields_representable (sizes : Desc → Value → Nat)
 
 /-- A successful struct encoding supplies bounded mathematical sizes for all its fields. -/
 private theorem struct_representable (fields : List Desc) (values : List Value) (bytes : Bytes)
+    -- Each pair that encodes is representable at the length of its encoding.
     (reflect : ∀ pair ∈ fields.zip values, ∀ bytes,
       serialize pair.1 pair.2 = .ok bytes → Representable pair.1 pair.2 bytes.size)
+    -- The struct encodes to `bytes`.
     (wrote : serializeStruct fields values = .ok bytes) :
+    -- There is a byte count for each field type and value.
     ∃ sizes : Desc → Value → Nat,
+      -- Each pair is representable at its count.
       (∀ pair ∈ fields.zip values, Representable pair.1 pair.2 (sizes pair.1 pair.2)) ∧
+      -- The length of `bytes` is the sum of the counts and the offset bytes.
       bytes.size = ((fields.zip values).map fun (field, value) => fieldSize field (sizes field value)).sum ∧
+      -- That sum is less than 2^32.
       ((fields.zip values).map fun (field, value) => fieldSize field (sizes field value)).sum < 2 ^ 32 := by
   -- Use successful output widths as witnesses without making the structural relation depend on execution.
   let sizes := fun field value => match serialize field value with

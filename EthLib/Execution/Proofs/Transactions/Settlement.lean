@@ -18,13 +18,16 @@ They also describe its payments, the gas that a block counts for it, and the pur
 namespace EthLib.Execution.Transactions
 
 open EthLib.Base
-open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 
 /-! ## The base fee paid -/
 
 /-- With no rule lifted, a transaction pays at the base fee of its block. -/
 @[simp] theorem paidBaseFee_empty {fork : Fork} (env : Evm.BlockEnvironment fork)
     (tx : Transaction) : paidBaseFee env tx = baseFeeOf env := rfl
+
+/-- Without lifted rules, blob gas costs the price of the block. -/
+@[simp] theorem paidBlobGasPrice_empty {fork : Fork} (env : Evm.BlockEnvironment fork)
+    (tx : Transaction) : paidBlobGasPrice env tx = blobGasPriceOf env := rfl
 
 /-! ## The refund -/
 
@@ -221,22 +224,22 @@ theorem creditEther_eq_ok {fork : Fork} {state state' : TransactionState} {addre
   · exact ⟨‹_›, h⟩
   · cases h
 
-/-- The payment of the beneficiary succeeds in one of two ways.
-
-From Spurious Dragon until Paris, with a balance and a fee of 0, it deletes an empty beneficiary.
-
-In that case, a beneficiary that is absent or not empty leaves the state as it is.
-
-In every other case, the payment succeeds exactly when the credit of the fee does. -/
+/-- The payment of the beneficiary succeeds in one of two ways. -/
 theorem payBeneficiary_eq_ok_iff {fork : Fork} {state state' : TransactionState}
     {coinbase : Address} {fee : Nat} :
+    -- The payment of the fee to the beneficiary gives `state'` exactly in one of two cases.
     payBeneficiary fork state coinbase fee = .ok state' ↔
+      -- Either the fork is Spurious Dragon or later, and before Paris.
       (fork ≥ .spuriousDragon ∧ fork < .paris ∧
+          -- The balance of the beneficiary and the fee are both 0.
           (state.getAccount coinbase).balance.toNat + fee = 0 ∧
+          -- An empty beneficiary is deleted, and one that is absent or not empty stays as it is.
           state' = if state.accountExistsAndIsEmpty coinbase then state.destroyAccount coinbase
             else state) ∨
+        -- Or those conditions on the fork, the balance and the fee do not all hold.
         (¬(fork ≥ .spuriousDragon ∧ fork < .paris ∧
             (state.getAccount coinbase).balance.toNat + fee = 0) ∧
+          -- Then the credit of the fee to the beneficiary succeeds with `state'`.
           creditEther fork state coinbase fee = .ok state') := by
   unfold payBeneficiary
   split
@@ -254,16 +257,19 @@ theorem payBeneficiary_of_paris {fork : Fork} (hfork : .paris ≤ fork) (state :
   unfold payBeneficiary
   exact ite_eq_right_of_eq_false _ _ (eq_false fun h => absurd h.2.1 (Nat.not_lt.mpr hfork))
 
-/-- The settlement of gas succeeds exactly when the refund and the priority fee are paid.
-
-It then reports the gas used of the settlement. -/
+/-- The settlement of gas succeeds exactly when the refund and the priority fee are paid. -/
 theorem settleGas_eq_ok_iff {fork : Fork} {env : BlockEnvironment fork}
     {state state' : TransactionState} {sender : Address} {tx : Transaction}
     {gasLeft refundCounter used : Nat} {lifted : LiftedRules} :
+    -- The settlement gives `state'` and the gas used `used` exactly when the facts below hold.
     settleGas env state sender tx gasLeft refundCounter lifted = .ok (state', used) ↔
+      -- The amounts `s` are those of the settlement, with the base fee that the transaction pays.
       let s := settlement fork (paidBaseFee env tx lifted) sender tx gasLeft refundCounter
+      -- The credit of the refund to the sender succeeds with a state `refunded`.
       ∃ refunded, creditEther fork state sender s.senderRefund = .ok refunded ∧
+        -- The payment of the priority fee to the beneficiary then gives `state'`.
         payBeneficiary fork refunded env.coinbase s.priorityFee = .ok state' ∧
+        -- The reported gas used is the gas used of the settlement.
         used = s.gasUsed := by
   simp only [settleGas, bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq]
   exact exists_congr fun _ => and_congr_right fun _ =>
@@ -545,20 +551,23 @@ theorem settleGas_gasUsed {fork : Fork} {env : Evm.BlockEnvironment fork}
   obtain ⟨-, -, -, rfl⟩ := settleGas_eq_ok_iff.mp h
   rfl
 
-/-- Buying the gas adds one to the nonce of the sender and takes exactly the fee from its balance.
-
-The sender holds the fee. -/
+/-- Buying the gas adds one to the nonce of the sender and takes just the fee from its balance. -/
 theorem buyGas_sender {fork : Fork} {env : Evm.BlockEnvironment fork}
     {state state' : TransactionState} {sender : Address} {tx : Transaction} {fee : Nat}
+    -- The fee is the gas limit at the effective gas price, plus the blob gas at its price.
     (hfee : fee = tx.gas.toNat * effectiveGasPrice (baseFeeOf env) tx +
       calculateTotalBlobGas tx * blobGasPriceOf env)
+    -- The sender buys the gas, which gives `state'`.
     (h : buyGas env state sender tx = .ok state') :
+    -- The sender holds the fee before the purchase.
     fee ≤ (state.getAccount sender).balance.toNat ∧
+      -- Its balance after the purchase is its balance before, less the fee.
       (state'.getAccount sender).balance.toNat = (state.getAccount sender).balance.toNat - fee ∧
+      -- Its nonce goes up by one.
       (state'.getAccount sender).nonce = (state.getAccount sender).nonce + 1 := by
   subst hfee
   unfold buyGas at h
-  rw [paidBaseFee_empty] at h
+  rw [paidBaseFee_empty, paidBlobGasPrice_empty] at h
   obtain ⟨mid, hmid⟩ := TransactionState.incrementNonce_isOk fork state sender
   simp only [hmid, bind, Except.bind] at h
   obtain ⟨hself, -⟩ := TransactionState.getAccount_incrementNonce hmid
@@ -595,7 +604,7 @@ theorem buyGas_of_lt {fork : Fork} {env : Evm.BlockEnvironment fork}
         calculateTotalBlobGas tx * blobGasPriceOf env) :
     buyGas env state sender tx = .error (.insufficientBalance sender) := by
   unfold buyGas
-  rw [paidBaseFee_empty]
+  rw [paidBaseFee_empty, paidBlobGasPrice_empty]
   obtain ⟨mid, hmid⟩ := TransactionState.incrementNonce_isOk fork state sender
   obtain ⟨hself, -⟩ := TransactionState.getAccount_incrementNonce hmid
   have hbal : (mid.getAccount sender).balance = (state.getAccount sender).balance := by

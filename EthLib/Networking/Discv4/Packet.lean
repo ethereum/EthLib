@@ -98,7 +98,8 @@ def Endpoint.ofItem (item : Item) : Except RlpError Endpoint := do
   --
   -- EthLib ignores them only in `packet-data`, as Wire Protocol writes, and refuses a fourth item.
   match ← item.fields 3 with
-  | [ip, u, t] => return ⟨← Codec.ofItem ip, ← Codec.ofItem u, ← Codec.ofItem t⟩
+  | [ip, u, t] =>
+    return { ip := ← Codec.ofItem ip, udpPort := ← Codec.ofItem u, tcpPort := ← Codec.ofItem t }
   | items => throw (.wrongFieldCount 3 items.length)
 
 instance : Codec Endpoint := ⟨Endpoint.toItem, Endpoint.ofItem⟩
@@ -122,7 +123,12 @@ def Node.ofItem (item : Item) : Except RlpError Node := do
   -- Exactly the four items `[ip, udp-port, tcp-port, node-id]`, with a 64-byte `node-id`.
   match ← item.fields 4 with
   | [ip, u, t, id] =>
-    return ⟨⟨← Codec.ofItem ip, ← Codec.ofItem u, ← Codec.ofItem t⟩, ← Codec.ofItem id⟩
+    return {
+      endpoint :=
+        { ip := ← Codec.ofItem ip
+          udpPort := ← Codec.ofItem u
+          tcpPort := ← Codec.ofItem t }
+      id := ← Codec.ofItem id }
   | items => throw (.wrongFieldCount 4 items.length)
 
 instance : Codec Node := ⟨Node.toItem, Node.ofItem⟩
@@ -308,7 +314,7 @@ def readBody (hash : Vector UInt8 32) (sig : Vector UInt8 65) (type : UInt8)
   let (item, _) ← (decodeItem ⟨data.toArray⟩ 0 data.length (by simp [ByteArray.size])).mapError .rlp
   -- That value is an RLP list, whose items take the form of the packet type.
   let p ← Packet.ofItems type (← item.toItems.mapError .rlp)
-  return ⟨p, sender, hash⟩
+  return { packet := p, sender, hash }
 
 /--
 The packet in the bytes `packet`, with its sender and its hash.

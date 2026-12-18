@@ -35,7 +35,7 @@ def storageKey (what : String) (j : Json) : Read StorageKey := do
   let slot ← bytesMax32 what j
   -- The method: a key of 63 or 64 digits comes back as 32 bytes, and any other as a number.
   let digits ← hexDigits what j
-  return ⟨slot, 63 ≤ digits.size⟩
+  return { slot, asBytes := 63 ≤ digits.size }
 
 /-- The key of a slot of an answer: 32 bytes, or a quantity, as the schema of the answer allows.
 
@@ -44,9 +44,9 @@ def answerKey (what : String) (j : Json) : Read StorageKey := do
   let slot ← bytesMax32 what j
   let digits ← hexDigits what j
   -- The schema: 32 bytes for 64 digits, else a quantity without leading zeros.
-  if digits.size = 64 then return ⟨slot, true⟩
+  if digits.size = 64 then return { slot, asBytes := true }
   let _ ← quantity what 256 j
-  return ⟨slot, false⟩
+  return { slot, asBytes := false }
 
 /-- The JSON of a storage key, in the form in which the request gave it. -/
 def storageKeyJson (key : StorageKey) : Json :=
@@ -68,9 +68,9 @@ def storageProofOfJson (j : Json) : Read StorageProof := do
   -- The `StorageProof` schema: `key`, `value` and `proof`, and no other property.
   onlyKeys "slot" storageProofKeys j
   let fs ← fields "slot" j
-  return ⟨← answerKey "key" (← field "slot" fs "key"),
-    BitVec.ofNat 256 (← quantity "value" 256 (← field "slot" fs "value")),
-    ← proofNodes "proof" (← field "slot" fs "proof")⟩
+  return { key := ← answerKey "key" (← field "slot" fs "key")
+           value := BitVec.ofNat 256 (← quantity "value" 256 (← field "slot" fs "value"))
+           proof := ← proofNodes "proof" (← field "slot" fs "proof") }
 
 /-- An answer of `eth_getProof`, from the value of its JSON.
 
@@ -173,7 +173,7 @@ def accountProof (v : ChainView) (a : Address) (keys : List StorageKey) (p : Blo
   else
   -- EthLib's choice: a trie of the state that the node cannot encode gets code -32603.
   v.ofBlock p fun r =>
-    (AccountProof.ofState Cryptography.Hash.Keccak.keccak256 r.state a keys).mapError fun _ =>
+    (AccountProof.ofState Cryptography.Hash.Keccak.keccak256 r.postState a keys).mapError fun _ =>
       internalError.toRpcError (some "proof: the state has no proof")
 
 end ChainView

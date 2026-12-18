@@ -11,7 +11,7 @@ It writes C constructor tags and docstrings, the contract as JSON and the extens
 
 It also writes the modules of the Python type aliases and records, which the stub imports.
 
-With `--check`, it writes nothing, and fails when a file differs from what it would write.
+With `--check`, it writes nothing, rejects stale files and checks C readers against export types.
 -/
 
 open Lean Meta
@@ -316,6 +316,73 @@ def constructorTags (type : Expr) (stem : String) (cases : List (Name × Array E
     text := text ++ s!"  {stem}_{short.toString.toUpper} = {layout.cidx},\n"
   return text ++ "};\n\n"
 
+/-- The error code and message that C reads from every failed result. -/
+def failureType : Expr := mkApp2 (mkConst ``Prod [0, 0]) (mkConst ``UInt32) (mkConst ``String)
+
+/-- A fallible result whose success holds the given type. -/
+def resultType (value : Expr) : Expr := mkApp2 (mkConst ``Except [0, 0]) failureType value
+
+/-- Check the result type of a Lean export against the C function that reads it. -/
+def checkReader (symbol reader : String) (actual : Expr) : MetaM Unit := do
+  let result (value : Name) := resultType (mkConst value)
+  let expected := match reader with
+    | "except_into_pybytes" | "except_into_buffer" => [result ``ByteArray]
+    | "except_into_pyint" => [result ``UInt64]
+    -- Except boxes a Bool and a UInt8 alike, so lean_unbox reads either as a byte.
+    | "except_into_pybool" | "except_into_flag" => [result ``Bool, result ``UInt8]
+    | "except_into_pyitem" => [result `EthLib.Serialization.Rlp.Item]
+    | "except_into_pyvalue" | "call_pyvalue_export" | "call_pyvalue_export_pq" =>
+      [result `EthLib.Exports.PyValue]
+    -- These read the value of a total export directly.
+    | "pybytes_of_bytearray" | "lean_sarray_cptr" | "lean_sarray_size" => [mkConst ``ByteArray]
+    | "lean_string_cstr" => [mkConst ``String]
+    | _ => []
+  if expected.isEmpty then
+    -- An unknown use of a fallible export fails, and one of a total export is not followed.
+    if (← whnf actual).isAppOf ``Except then
+      let use := if reader.isEmpty then "a use the check cannot follow" else reader
+      throwError "{symbol} returns {actual}, but C passes it to {use}, no known C result reader"
+    return
+  unless ← expected.anyM (isDefEq actual) do
+    let choices := MessageData.joinSep (expected.map toMessageData) " or "
+    throwError "{symbol} returns {actual}, but {reader} expects {choices}"
+
+/-- Check each use of a C symbol against the declaration that exports it. -/
+def checkReaders (uses : List (String × String)) : MetaM Unit := do
+  let env ← getEnv
+  -- A binding's operation gives its docstring and need not be the export.
+  let mut symbols : Std.HashMap String Name := {}
+  for (name, _) in env.constants.toList do
+    if let some symbol := getExportNameFor? env name then
+      if symbol.toString.startsWith "eth_" then
+        if symbols.contains symbol.toString then
+          throwError "more than one Lean export for C symbol {symbol}"
+        symbols := symbols.insert symbol.toString name
+  if uses.isEmpty then throwError "no uses of Lean exports found in C"
+  for (symbol, reader) in uses do
+    let some name := symbols[symbol]? | throwError "no Lean export for C symbol {symbol}"
+    let info ← getConstInfo name
+    forallTelescope info.type fun params actual => do
+      -- The generic converter calls the export on one Python value.
+      if reader == "call_pyvalue_export" then
+        let value := mkConst `EthLib.Exports.PyValue
+        unless params.size == 1 && (← isDefEq (← inferType params[0]!) value) do
+          throwError "{symbol} has type {info.type}, but {reader} passes one {value}"
+      -- The caller of the PQ exports passes the proof check, then one Python value.
+      if reader == "call_pyvalue_export_pq" then
+        let value := mkConst `EthLib.Exports.PyValue
+        let check ← mkArrow value (mkConst ``Bool)
+        unless params.size == 2 && (← isDefEq (← inferType params[0]!) check) &&
+            (← isDefEq (← inferType params[1]!) value) do
+          throwError "{symbol} has type {info.type}, but {reader} passes a check and one {value}"
+      checkReader symbol reader actual
+
+/-- Read each C use of an `eth_` name, with comments, literals and `extern` declarations removed. -/
+def readCReaders : IO (List (String × String)) := do
+  let text ← IO.Process.run { cmd := "uv", args := #["run", "--no-project", "--python", "3.12",
+    "python", "scripts/binding_readers.py"] }
+  IO.ofExcept (Json.parse text >>= fromJson?)
+
 /-- The constructor tags of the values that the Python extension builds or inspects. -/
 def constructorTagsText : MetaM String := do
   let value := mkConst `EthLib.Exports.PyValue
@@ -325,9 +392,9 @@ def constructorTagsText : MetaM String := do
   let array := mkApp (mkConst ``Array [0])
   let pair := mkApp2 (mkConst ``Prod [0, 0])
   let entry := pair string value
-  let failure := pair (mkConst ``UInt32) string
+  let failure := failureType
   let items := mkApp (mkConst ``List [0]) item
-  let result := mkApp2 (mkConst ``Except [0, 0]) failure value
+  let result := resultType value
   unless ← isDefEq (mkApp (mkConst `EthLib.Exports.Result) value) result do
     throwError "C expects an export error to hold its code and then its message"
   let mut out := "/* Generated by `lake exe gen-bindings` from Lean. Do not edit. */\n"
@@ -615,6 +682,9 @@ unsafe def run (args : List String) : IO UInt32 := do
   let env ← importModules #[{ module := `EthLib.Exports },
     { module := `EthLib.Engine.Exports.LeanVM }, { module := `EthLib.Engine.Exports.PyspecStark }]
     {} (loadExts := true)
+  if check then
+    let ctx : Core.Context := { fileName := "<gen-bindings>", fileMap := default }
+    let _ ← ((checkReaders (← readCReaders)).run' {}).toIO ctx { env }
   let files ← outputs env
   let mut stale := false
   -- Every `_types.py` of the package is generated, so each must be one that it writes.

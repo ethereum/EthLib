@@ -125,16 +125,23 @@ private theorem getBuilderWithdrawals_loop_ok {prior : Array Withdrawal} {limit 
     rw [liftAccessor_ok.mpr (appendWithdrawal_eq (by omega)), ok_bind]
     exact getBuilderWithdrawals_loop_ok rest _ _ _ (by simp; omega)
 
-/-- The loop of the queued partial withdrawals passes while the balances cover the withdrawals.
-
-Each queued entry must name a validator of the registry, and the indices must have room. -/
-private theorem getPendingPartialWithdrawals_loop_ok {prior : Array Withdrawal} {epoch : Epoch}
-    {limit : Nat} (balancesMatch : BalancesMatch state) :
+/-- The loop of the queued partial withdrawals passes while the balances cover the withdrawals. -/
+private theorem getPendingPartialWithdrawals_loop_ok
+    -- The prior withdrawals, the epoch and the limit of the loop.
+    {prior : Array Withdrawal} {epoch : Epoch}
+    {limit : Nat}
+    -- The registry and the balances have one entry for each validator.
+    (balancesMatch : BalancesMatch state) :
+    -- The rest of the queue, the withdrawals so far, the next withdrawal index and the count.
     ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat),
+    -- Each entry of the rest names a validator of the registry.
     (∀ pending ∈ queue, pending.validatorIndex.toNat < state.validators.data.size) →
+    -- The withdrawal indices left up to the limit stay below `2^64`.
     next.toNat + limit < 2 ^ 64 + prior.size + withdrawals.size →
+    -- The withdrawals so far take from each validator at most its balance.
     ValidatorsCovered state (prior ++ withdrawals) →
+    -- The loop succeeds.
     ∃ result, getPendingPartialWithdrawals.loop state prior epoch limit queue withdrawals next
       processed = .ok result
   | [], _, _, _, _, _, _ => ⟨_, rfl⟩
@@ -179,30 +186,36 @@ private theorem toNat_mod_toUInt64 {n count : Nat} (positive : 0 < count)
   rw [Nat.mod_eq_of_lt (by omega)]
   exact this
 
-/-- The next index after one below 2^40 passes. -/
-private theorem addChecked_one_ok {index : UInt64} (small : index.toNat < 2 ^ 40) :
-    liftAccessor (liftArith (Uint64.addChecked index 1)) = .ok (index + 1) := by
-  have one : (1 : UInt64).toNat = 1 := rfl
-  simp only [liftAccessor, liftArith, Uint64.addChecked, one,
-    show index.toNat + 1 < 2 ^ 64 by omega, ↓reduceIte, Except.mapError]
-
 /-- The next index after one below the last passes, as an accessor step. -/
 private theorem addChecked_one_ok' {index : UInt64} (room : index.toNat + 1 < 2 ^ 64) :
     liftArith (Uint64.addChecked index 1) = .ok (index + 1) := by
-  have one : (1 : UInt64).toNat = 1 := rfl
-  simp only [liftArith, Uint64.addChecked, one, room, ↓reduceIte, Except.mapError]
+  rw [Uint64.addChecked_of_lt (by simpa using room)]
+  rfl
 
 /-- A withdrawal of at most what a builder has left keeps each builder covered. -/
-private theorem BuildersCovered.push {gloas : .glamsterdam ≤ fork}
+private theorem BuildersCovered.push
+    -- From Gloas, some withdrawals, a builder index and a builder.
+    {gloas : .glamsterdam ≤ fork}
     {withdrawals : Array Withdrawal} {index : BuilderIndex} {builder : Builder}
+    -- The registry of builders has at most `2^40` entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
+    -- The withdrawals take from each builder at most its balance.
     (covered : BuildersCovered state gloas withdrawals)
-    (found : (state.builders gloas).data[index.toNat]? = some builder) {next : WithdrawalIndex}
+    -- The registry holds `builder` at `index`.
+    (found : (state.builders gloas).data[index.toNat]? = some builder)
+    -- A withdrawal index, an address and an amount.
+    {next : WithdrawalIndex}
     {address : ExecutionAddress} {amount : Gwei}
+    -- The amount is at most the balance of the builder less what the withdrawals take from it.
     (small : amount.toNat ≤
       builder.balance.toNat - withdrawnFrom withdrawals (convertBuilderIndexToValidatorIndex index))
+    -- With a withdrawal of the amount to that builder appended, each builder stays covered.
     : BuildersCovered state gloas
-      (withdrawals.push ⟨next, convertBuilderIndexToValidatorIndex index, address, amount⟩) := by
+      (withdrawals.push
+        { index := next
+          validatorIndex := convertBuilderIndexToValidatorIndex index
+          address
+          amount }) := by
   intro other otherBuilder otherFound
   rw [withdrawnFrom_push]
   have before := covered other otherBuilder otherFound
@@ -219,17 +232,23 @@ private theorem BuildersCovered.push {gloas : .glamsterdam ≤ fork}
     omega
   · omega
 
-/-- The loop of the sweep of builders passes while the balances cover the withdrawals.
-
-The current builder must be inside the registry, and the indices must have room. -/
-private theorem getBuildersSweepWithdrawals_loop_ok {gloas : .glamsterdam ≤ fork}
+/-- The loop of the sweep of builders passes while the balances cover the withdrawals. -/
+private theorem getBuildersSweepWithdrawals_loop_ok
+    -- From Gloas, the prior withdrawals, the epoch and the limit of the loop.
+    {gloas : .glamsterdam ≤ fork}
     {prior : Array Withdrawal} {epoch : Epoch} {limit : UInt64}
+    -- The registry of builders has at most `2^40` entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40) :
+    -- The visits left, the withdrawals so far, the next withdrawal index, the builder, the count.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
       (index : BuilderIndex) (processed : Nat),
+    -- No visit is left, or the current builder is inside the registry.
     (visits = 0 ∨ index.toNat < (state.builders gloas).data.size) →
+    -- The withdrawal indices left up to the limit stay below `2^64`.
     next.toNat + limit.toNat < 2 ^ 64 + prior.size + withdrawals.size →
+    -- The withdrawals so far take from each builder at most its balance.
     BuildersCovered state gloas (prior ++ withdrawals) →
+    -- The loop succeeds.
     ∃ result, getBuildersSweepWithdrawals.loop state gloas prior epoch
       (state.builders gloas).data.size limit visits withdrawals next index processed = .ok result
   | 0, _, _, _, _, _, _, _ => ⟨_, rfl⟩
@@ -250,14 +269,15 @@ private theorem getBuildersSweepWithdrawals_loop_ok {gloas : .glamsterdam ≤ fo
       have appended := appendWithdrawal_eq (withdrawals := withdrawals) (next := next)
         (index := convertBuilderIndexToValidatorIndex index) (address := builder.executionAddress)
         (amount := left) (by omega)
-      rw [liftAccessor_ok.mpr appended, ok_bind, addChecked_one_ok (by omega), ok_bind]
+      rw [liftAccessor_ok.mpr appended, ok_bind,
+        liftAccessor_liftArith_addChecked_one_ok (by omega), ok_bind]
       refine getBuildersSweepWithdrawals_loop_ok buildersFit visits _ _ _ _ (.inr wrapped)
         (by simp; omega) ?_
       rw [Array.append_push]
       exact covered.push buildersFit found (Nat.le_of_eq leftValue)
     · rw [ite_eq_right paid]
       simp only [pure, Except.pure]
-      rw [ok_bind, addChecked_one_ok (by omega), ok_bind]
+      rw [ok_bind, liftAccessor_liftArith_addChecked_one_ok (by omega), ok_bind]
       exact getBuildersSweepWithdrawals_loop_ok buildersFit visits _ _ _ _ (.inr wrapped) room
         covered
 
@@ -272,23 +292,31 @@ private theorem push_inside {withdrawals : Array Withdrawal} {count : Nat} {with
   · exact named other member
   · exact here
 
-/-- The loop of the sweep of validators passes while the balances cover the withdrawals.
-
-The current validator must be inside the registry, and the indices must have room.
-
-Each withdrawal then names a validator of the registry. -/
-private theorem getValidatorsSweepWithdrawals_loop_ok {prior : Array Withdrawal} {epoch : Epoch}
-    {limit : Nat} (balancesMatch : BalancesMatch state)
+/-- The loop of the sweep of validators passes while the balances cover the withdrawals. -/
+private theorem getValidatorsSweepWithdrawals_loop_ok
+    -- The prior withdrawals, the epoch and the limit of the loop.
+    {prior : Array Withdrawal} {epoch : Epoch}
+    {limit : Nat}
+    -- The registry and the balances have one entry for each validator.
+    (balancesMatch : BalancesMatch state)
+    -- The registry has at most `2^40` entries.
     (validatorsFit : state.validators.data.size ≤ 2 ^ 40) :
+    -- The visits left, the withdrawals so far, the next withdrawal index, the validator, the count.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
       (index : ValidatorIndex) (processed : Nat),
+    -- No visit is left, or the current validator is inside the registry.
     (visits = 0 ∨ index.toNat < state.validators.data.size) →
+    -- The withdrawal indices left up to the limit stay below `2^64`.
     next.toNat + limit < 2 ^ 64 + prior.size + withdrawals.size →
+    -- The withdrawals so far take from each validator at most its balance.
     ValidatorsCovered state (prior ++ withdrawals) →
+    -- Each withdrawal of the loop so far names a validator of the registry.
     (∀ other ∈ withdrawals.toList, other.validatorIndex.toNat < state.validators.data.size) →
+    -- The loop succeeds.
     ∃ result, getValidatorsSweepWithdrawals.loop state prior epoch state.validators.data.size
       limit visits withdrawals next index processed = .ok result ∧
-      ∀ other ∈ result.1.toList, other.validatorIndex.toNat < state.validators.data.size
+      -- Each withdrawal of the result names a validator of the registry.
+      ∀ other ∈ result.withdrawals.toList, other.validatorIndex.toNat < state.validators.data.size
   | 0, _, _, _, _, _, _, _, named => ⟨_, rfl, named⟩
   | visits + 1, withdrawals, next, index, processed, inside, room, covered, named => by
     have inside := inside.resolve_left (Nat.succ_ne_zero _)
@@ -307,7 +335,8 @@ private theorem getValidatorsSweepWithdrawals_loop_ok {prior : Array Withdrawal}
       have appended := appendWithdrawal_eq (withdrawals := withdrawals) (next := next)
         (index := index) (address := credentialAddress validator.withdrawalCredentials)
         (amount := left) (by omega)
-      rw [liftAccessor_ok.mpr appended, ok_bind, addChecked_one_ok (by omega), ok_bind]
+      rw [liftAccessor_ok.mpr appended, ok_bind,
+        liftAccessor_liftArith_addChecked_one_ok (by omega), ok_bind]
       exact getValidatorsSweepWithdrawals_loop_ok balancesMatch validatorsFit visits _ _ _ _
         (.inr wrapped) (by simp; omega) (fun other balance otherFound =>
           appendWithdrawal_withdrawnFrom otherFound (covered other balance otherFound) leftOk
@@ -319,14 +348,15 @@ private theorem getValidatorsSweepWithdrawals_loop_ok {prior : Array Withdrawal}
       have appended := appendWithdrawal_eq (withdrawals := withdrawals) (next := next)
         (index := index) (address := credentialAddress validator.withdrawalCredentials)
         (amount := left - maxEffectiveBalanceAtFork preset fork validator) (by omega)
-      rw [liftAccessor_ok.mpr appended, ok_bind, addChecked_one_ok (by omega), ok_bind]
+      rw [liftAccessor_ok.mpr appended, ok_bind,
+        liftAccessor_liftArith_addChecked_one_ok (by omega), ok_bind]
       exact getValidatorsSweepWithdrawals_loop_ok balancesMatch validatorsFit visits _ _ _ _
         (.inr wrapped) (by simp; omega) (fun other balance otherFound =>
           appendWithdrawal_withdrawnFrom otherFound (covered other balance otherFound) leftOk
             (toNat_sub_le_self (UInt64.le_of_lt excess.2)) appended) (push_inside named inside)
     rw [ite_eq_right excess]
     simp only [pure, Except.pure]
-    rw [ok_bind, addChecked_one_ok (by omega), ok_bind]
+    rw [ok_bind, liftAccessor_liftArith_addChecked_one_ok (by omega), ok_bind]
     exact getValidatorsSweepWithdrawals_loop_ok balancesMatch validatorsFit visits _ _ _ _
       (.inr wrapped) room covered named
 
@@ -350,8 +380,8 @@ private theorem getBuilderWithdrawals_ok {gloas : .glamsterdam ≤ fork}
     (payloadRoom : 0 < preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat) {start : WithdrawalIndex}
     (room : start.toNat + preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat < 2 ^ 64) :
     ∃ result, getBuilderWithdrawals state gloas start #[] = .ok result ∧
-      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) #[] start.toNat result.1
-        result.2.1 := by
+      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) #[] start.toNat result.withdrawals
+        result.withdrawalIndex := by
   have limit := room_of_subChecked (subChecked_one_ok payloadRoom)
   unfold getBuilderWithdrawals
   rw [subChecked_one_ok payloadRoom, ok_bind, ensure_of (by simp), ok_bind]
@@ -363,20 +393,31 @@ private theorem getBuilderWithdrawals_ok {gloas : .glamsterdam ≤ fork}
   rwa [show (preset.MAX_WITHDRAWALS_PER_PAYLOAD - 1).toNat =
     preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 by omega] at run
 
-/-- The queued partial withdrawals pass after prior withdrawals within the balances.
-
-They then leave a place in the payload, count up from the start, and stay within the balances. -/
-private theorem getPendingPartialWithdrawals_ok {electra : .pectra ≤ fork}
+/-- The queued partial withdrawals pass after prior withdrawals within the balances. -/
+private theorem getPendingPartialWithdrawals_ok
+    -- From Electra.
+    {electra : .pectra ≤ fork}
+    -- A payload has room for at least one withdrawal.
     (payloadRoom : 0 < preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
-    (balancesMatch : BalancesMatch state) (partialsInside : PartialWithdrawalsInside state)
+    -- The registry and the balances have one entry for each validator.
+    (balancesMatch : BalancesMatch state)
+    -- Each queued partial withdrawal names a validator of the registry.
+    (partialsInside : PartialWithdrawalsInside state)
+    -- A first withdrawal index and the prior withdrawals.
     {start : WithdrawalIndex} {prior : Array Withdrawal}
+    -- The prior withdrawals leave a place in the payload.
     (within : prior.size < preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
+    -- The withdrawal indices left up to the limit, one below the payload size, stay below `2^64`.
     (room : start.toNat + preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat < 2 ^ 64 + prior.size + 1)
+    -- The prior withdrawals take from each validator at most its balance.
     (covered : ValidatorsCovered state prior) :
+    -- The queued partial withdrawals succeed with `result`.
     ∃ result, getPendingPartialWithdrawals state electra start prior = .ok result ∧
-      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) prior start.toNat result.1
-        result.2.1 ∧
-      ValidatorsCovered state (prior ++ result.1) := by
+      -- They leave a place in the payload and count up from the start.
+      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) prior start.toNat result.withdrawals
+        result.withdrawalIndex ∧
+      -- With them, the withdrawals stay within the balances.
+      ValidatorsCovered state (prior ++ result.withdrawals) := by
   have limit := room_of_subChecked (subChecked_one_ok payloadRoom)
   unfold getPendingPartialWithdrawals
   rw [subChecked_one_ok payloadRoom, ok_bind]
@@ -394,19 +435,30 @@ private theorem getPendingPartialWithdrawals_ok {electra : .pectra ≤ fork}
   exact (getPendingPartialWithdrawals_loop_run _ _ _ _ (loopRun_start (by omega)) loopOk).weaken
     (by omega)
 
-/-- The sweep of builders passes after prior withdrawals within the balances of builders.
-
-It then leaves a place in the payload, and its indices count up from the start. -/
-private theorem getBuildersSweepWithdrawals_ok {gloas : .glamsterdam ≤ fork}
+/-- The sweep of builders passes after prior withdrawals within the balances of builders. -/
+private theorem getBuildersSweepWithdrawals_ok
+    -- From Gloas.
+    {gloas : .glamsterdam ≤ fork}
+    -- A payload has room for at least one withdrawal.
     (payloadRoom : 0 < preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
+    -- The registry of builders has at most `2^40` entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
-    (builderSweepStartInside : BuilderSweepStartInside state) {start : WithdrawalIndex}
-    {prior : Array Withdrawal} (within : prior.size < preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
+    -- The next sweep of builders starts at a builder of the registry, or at zero.
+    (builderSweepStartInside : BuilderSweepStartInside state)
+    -- A first withdrawal index and the prior withdrawals.
+    {start : WithdrawalIndex}
+    {prior : Array Withdrawal}
+    -- The prior withdrawals leave a place in the payload.
+    (within : prior.size < preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
+    -- The withdrawal indices left up to the limit, one below the payload size, stay below `2^64`.
     (room : start.toNat + preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat < 2 ^ 64 + prior.size + 1)
+    -- The prior withdrawals take from each builder at most its balance.
     (covered : BuildersCovered state gloas prior) :
+    -- The sweep of builders succeeds with `result`.
     ∃ result, getBuildersSweepWithdrawals state gloas start prior = .ok result ∧
-      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) prior start.toNat result.1
-        result.2.1 := by
+      -- It leaves a place in the payload, and its indices count up from the start.
+      LoopRun (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1) prior start.toNat result.withdrawals
+        result.withdrawalIndex := by
   have limit := room_of_subChecked (subChecked_one_ok payloadRoom)
   unfold getBuildersSweepWithdrawals
   dsimp only
@@ -427,22 +479,35 @@ private theorem getBuildersSweepWithdrawals_ok {gloas : .glamsterdam ≤ fork}
   rwa [show (preset.MAX_WITHDRAWALS_PER_PAYLOAD - 1).toNat =
     preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 by omega] at run
 
-/-- The sweep of validators passes after prior withdrawals within the balances.
-
-The registry must not be empty, and the prior withdrawals must leave a place in the payload.
-
-Its withdrawals then fit the payload, count up from the start, and name validators of the registry.
--/
-private theorem getValidatorsSweepWithdrawals_ok {capella : .shapella ≤ fork}
+/-- The sweep of validators passes after prior withdrawals within the balances. -/
+private theorem getValidatorsSweepWithdrawals_ok
+    -- From Capella.
+    {capella : .shapella ≤ fork}
+    -- The registry is not empty.
     (nonempty : 0 < state.validators.data.size)
-    (validatorsFit : state.validators.data.size ≤ 2 ^ 40) (balancesMatch : BalancesMatch state)
-    (sweepStartInside : SweepStartInside state) {start : WithdrawalIndex}
-    {prior : Array Withdrawal} (within : prior.size < preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
+    -- The registry has at most `2^40` entries.
+    (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- The registry and the balances have one entry for each validator.
+    (balancesMatch : BalancesMatch state)
+    -- The next sweep starts at a validator of the registry, or at zero.
+    (sweepStartInside : SweepStartInside state)
+    -- A first withdrawal index and the prior withdrawals.
+    {start : WithdrawalIndex}
+    {prior : Array Withdrawal}
+    -- The prior withdrawals leave a place in the payload.
+    (within : prior.size < preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
+    -- The withdrawal indices left up to the payload size stay below `2^64`.
     (room : start.toNat + preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat < 2 ^ 64 + prior.size)
+    -- The prior withdrawals take from each validator at most its balance.
     (covered : ValidatorsCovered state prior) :
+    -- The sweep succeeds with `result`.
     ∃ result, getValidatorsSweepWithdrawals state capella start prior = .ok result ∧
-      LoopRun preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat prior start.toNat result.1 result.2.1 ∧
-      ∀ other ∈ result.1.toList, other.validatorIndex.toNat < state.validators.data.size := by
+      -- Its withdrawals fit the payload and count up from the start.
+      LoopRun preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat prior start.toNat result.withdrawals
+        result.withdrawalIndex ∧
+      -- Each of them names a validator of the registry.
+      ∀ other ∈ result.withdrawals.toList,
+        other.validatorIndex.toNat < state.validators.data.size := by
   unfold getValidatorsSweepWithdrawals
   dsimp only
   rw [ensure_of within, ok_bind]
@@ -453,17 +518,22 @@ private theorem getValidatorsSweepWithdrawals_ok {capella : .shapella ≤ fork}
   exact ⟨result, loopOk,
     getValidatorsSweepWithdrawals_loop_run _ _ _ _ _ (loopRun_start (by omega)) loopOk, named⟩
 
-/-- The loop of the queued builder withdrawals takes from a builder at most what the queue owes.
-
-Each queued entry and the builder must have an index below 2^40. -/
-private theorem getBuilderWithdrawals_loop_owed {prior : Array Withdrawal} {limit : UInt64}
+/-- The loop of the queued builder withdrawals takes from a builder at most what the queue owes. -/
+private theorem getBuilderWithdrawals_loop_owed
+    -- The prior withdrawals and the limit of the loop.
+    {prior : Array Withdrawal} {limit : UInt64}
+    -- The builder has an index below `2^40`.
     {index : BuilderIndex} (small : index.toNat < 2 ^ 40) :
+    -- The rest of the queue, the withdrawals so far, the next withdrawal index and the count.
     ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
+    -- Each entry of the rest names a builder index below `2^40`.
     (∀ pending ∈ queue, pending.builderIndex.toNat < 2 ^ 40) →
+    -- The loop gives `result`.
     getBuilderWithdrawals.loop prior limit queue withdrawals next processed = .ok result →
-    withdrawnFrom result.1 (convertBuilderIndexToValidatorIndex index) ≤
+    -- The result takes from the builder at most the withdrawals so far plus what the rest owes.
+    withdrawnFrom result.withdrawals (convertBuilderIndexToValidatorIndex index) ≤
       withdrawnFrom withdrawals (convertBuilderIndexToValidatorIndex index) + owedBy index queue
   | [], _, _, _, _, _, computed => by
     simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
@@ -499,9 +569,9 @@ private theorem getBuilderWithdrawals_loop_owed {prior : Array Withdrawal} {limi
 private theorem getBuilderWithdrawals_loop_count {prior : Array Withdrawal} {limit : UInt64} :
     ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     getBuilderWithdrawals.loop prior limit queue withdrawals next processed = .ok result →
-    result.2.2 + withdrawals.size = processed + result.1.size
+    result.processedCount + withdrawals.size = processed + result.withdrawals.size
   | [], _, _, _, _, computed => by
     simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -750,16 +820,23 @@ private theorem applyWithdrawal_starts {withdrawal : Withdrawal} {after : Beacon
   · obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp lowered
     exact ⟨rfl, rfl⟩
 
-/-- Withdrawals that each name an entry of the registries apply.
-
-They keep the sizes and the starts of both sweeps. -/
-private theorem foldlM_applyWithdrawal_ok {gloas : .glamsterdam ≤ fork} :
+/-- Withdrawals that each name an entry of the registries apply. -/
+private theorem foldlM_applyWithdrawal_ok
+    -- From Gloas.
+    {gloas : .glamsterdam ≤ fork} :
+    -- Some withdrawals and a state.
     ∀ (withdrawals : List Withdrawal) (state : BeaconState preset fork),
+    -- Each withdrawal names a builder or a validator of the registries of `state`.
     (∀ withdrawal ∈ withdrawals, NamesInside state gloas withdrawal) →
+    -- The withdrawals, one after the other, take `state` to a state `after`.
     ∃ after, withdrawals.foldlM applyWithdrawal state = .ok after ∧
+      -- The registry of builders keeps its size.
       (after.builders gloas).data.size = (state.builders gloas).data.size ∧
+      -- The registry and the balances keep their sizes.
       SameSizes state after ∧
+      -- The start of the sweep of validators stays.
       after.nextWithdrawalValidatorIndex = state.nextWithdrawalValidatorIndex ∧
+      -- The start of the sweep of builders stays.
       after.nextWithdrawalBuilderIndex = state.nextWithdrawalBuilderIndex
   | [], state, _ => ⟨state, rfl, rfl, SameSizes.refl state, rfl, rfl⟩
   | withdrawal :: rest, state, named => by
@@ -807,17 +884,23 @@ private theorem updateNextWithdrawalIndex_exists {withdrawals : Array Withdrawal
     exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
   · exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The start of the next sweep of builders passes from a start inside the registry.
-
-The count of builders visited must stay within the registry. -/
-private theorem updateNextWithdrawalBuilderIndex_exists {gloas : .glamsterdam ≤ fork}
+/-- The start of the next sweep of builders passes from a start inside the registry. -/
+private theorem updateNextWithdrawalBuilderIndex_exists
+    -- From Gloas, the count of builders visited.
+    {gloas : .glamsterdam ≤ fork}
     {count : UInt64}
+    -- The next sweep of builders starts at a builder of the registry, or at zero.
     (inside : (state.nextWithdrawalBuilderIndex gloas).toNat < (state.builders gloas).data.size ∨
       state.nextWithdrawalBuilderIndex gloas = 0)
+    -- The count of builders visited stays within the registry.
     (fits : count.toNat ≤ (state.builders gloas).data.size)
+    -- The registry of builders has at most `2^40` entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40) :
+    -- Moving the start of the sweep of builders succeeds with a state `after`.
     ∃ after, updateNextWithdrawalBuilderIndex state gloas count = .ok after ∧
+      -- The registry of validators stays.
       after.validators = state.validators ∧
+      -- The start of the sweep of validators stays.
       after.nextWithdrawalValidatorIndex = state.nextWithdrawalValidatorIndex := by
   unfold updateNextWithdrawalBuilderIndex
   dsimp only
@@ -988,15 +1071,26 @@ structure WithdrawalsReady (state : BeaconState preset fork) (gloas : .glamsterd
     (state.pendingPartialWithdrawals (Nat.le_trans (by decide) gloas)).data.size < 2 ^ 64
 
 /-- The invariant of the transition gives the conditions before a block, with six more. -/
-theorem Invariant.withdrawalsReady {gloas : .glamsterdam ≤ fork} (holds : Invariant state)
+theorem Invariant.withdrawalsReady
+    -- From Gloas.
+    {gloas : .glamsterdam ≤ fork}
+    -- The state meets the invariant of the transition.
+    (holds : Invariant state)
+    -- The registry has at most `2^40` entries.
     (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders has at most `2^40` entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
+    -- Each queued builder withdrawal has a positive amount.
     (queued : QueuedWithdrawalsFunded state gloas)
+    -- The balance of each builder covers what it owes and what the late path may add.
     (debtCovered : BuilderDebtCovered state gloas)
+    -- The next withdrawal index leaves room for one payload of withdrawals below `2^64`.
     (indexRoom : (state.nextWithdrawalIndex (Nat.le_trans (by decide) gloas)).toNat +
       preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat < 2 ^ 64)
+    -- The queue of partial withdrawals has fewer than `2^64` entries.
     (partialsFit :
       (state.pendingPartialWithdrawals (Nat.le_trans (by decide) gloas)).data.size < 2 ^ 64) :
+    -- The state meets the conditions before a block.
     WithdrawalsReady state gloas :=
   ⟨validatorsFit, buildersFit, holds.balancesMatch, holds.sweepStartInside,
     holds.builderSweepStartInside, holds.partialWithdrawalsInside,
@@ -1035,18 +1129,30 @@ private theorem settleParentPayment_queue {gloas : .glamsterdam ≤ fork}
     · cases computed
       exact .inl member
 
-/-- With no request, the parent payload keeps the fields that the withdrawals read.
-
-It may only queue builder withdrawals of positive amounts. -/
-private theorem processParentExecutionPayload_fields {gloas : .glamsterdam ≤ fork}
+/-- With no request, the parent payload keeps the fields that the withdrawals read. -/
+private theorem processParentExecutionPayload_fields
+    -- From Gloas, a block body and the state after the parent payload.
+    {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork} {after : BeaconState preset fork}
+    -- The parent payload carries no request.
     (empty : (body.parentExecutionRequests gloas).isEmpty gloas = true)
+    -- The parent payload takes `state` to `after`.
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
-    after.validators = state.validators ∧ after.balances = state.balances ∧
-      after.builders = state.builders ∧ after.nextWithdrawalIndex = state.nextWithdrawalIndex ∧
+    -- The registry stays.
+    after.validators = state.validators ∧
+      -- The balances stay.
+      after.balances = state.balances ∧
+      -- The builders stay.
+      after.builders = state.builders ∧
+      -- The next withdrawal index stays.
+      after.nextWithdrawalIndex = state.nextWithdrawalIndex ∧
+      -- The start of the sweep of validators stays.
       after.nextWithdrawalValidatorIndex = state.nextWithdrawalValidatorIndex ∧
+      -- The start of the sweep of builders stays.
       after.nextWithdrawalBuilderIndex = state.nextWithdrawalBuilderIndex ∧
+      -- The queue of partial withdrawals stays.
       after.pendingPartialWithdrawals = state.pendingPartialWithdrawals ∧
+      -- Each queued builder withdrawal was queued before, or has a positive amount.
       ∀ entry ∈ (after.builderPendingWithdrawals gloas).data.toList,
         entry ∈ (state.builderPendingWithdrawals gloas).data.toList ∨ 0 < entry.amount := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
@@ -1081,18 +1187,24 @@ private theorem processParentExecutionPayload_fields {gloas : .glamsterdam ≤ f
     rw [settleParentPayment_eq settledOk] at queue ⊢
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, queue⟩
 
-/-- From Gloas, the conditions before a block hold after its parent payload and its header.
-
-The registry must not be empty.
-
-The parent payload must carry no request, a restriction of the model of an honest block. -/
-theorem WithdrawalsReady.headed {gloas : .glamsterdam ≤ fork}
+/-- From Gloas, the conditions before a block hold after its parent payload and its header. -/
+theorem WithdrawalsReady.headed
+    -- From Gloas.
+    {gloas : .glamsterdam ≤ fork}
+    -- The state meets the conditions before a block.
     (ready : WithdrawalsReady state gloas)
-    (nonempty : 0 < state.validators.data.size) {block : BeaconBlock preset fork}
+    -- The registry is not empty.
+    (nonempty : 0 < state.validators.data.size)
+    -- A block, and the states after its parent payload and after its header.
+    {block : BeaconBlock preset fork}
     {parented headed : BeaconState preset fork}
+    -- The parent payload carries no request, a restriction of the model of an honest block.
     (empty : (block.body.parentExecutionRequests gloas).isEmpty gloas = true)
+    -- The parent payload takes `state` to `parented`.
     (parentOk : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The header takes `parented` to `headed`.
     (headedOk : processBlockHeader parented block = .ok headed) :
+    -- The state `headed` meets the conditions under which its withdrawal step passes.
     WithdrawalsPass headed gloas := by
   obtain ⟨settled, -, -⟩ := ready.debtCovered.headed parentOk headedOk
   obtain ⟨validators, balances, builders, index, sweep, builderSweep, partials, queue⟩ :=
@@ -1142,44 +1254,53 @@ theorem WithdrawalsReady.headed {gloas : .glamsterdam ≤ fork}
     rw [partials]
     exact ready.partialsFit
 
-/-- From Gloas, the withdrawals after the parent payload and the header do work only in two cases.
-
-The block builds on the payload of its parent, or the state already reads its parent as full. -/
-theorem isParentBlockFull_of_headed {gloas : .glamsterdam ≤ fork}
+/-- From Gloas, the withdrawals after the parent payload and header do work only in two cases. -/
+theorem isParentBlockFull_of_headed
+    -- From Gloas, a block, and the states after its parent payload and after its header.
+    {gloas : .glamsterdam ≤ fork}
     {block : BeaconBlock preset fork} {parented headed : BeaconState preset fork}
+    -- The parent payload takes `state` to `parented`.
     (parentOk : processParentExecutionPayload config checks state gloas block.body = .ok parented)
+    -- The header takes `parented` to `headed`.
     (headedOk : processBlockHeader parented block = .ok headed)
+    -- The state `headed` reads its parent as full, so the withdrawals do work.
     (full : isParentBlockFull headed gloas = true) :
+    -- The bid of the block builds on the block hash of the latest bid of `state`.
     (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
         (state.latestExecutionPayloadBid gloas).blockHash ∨
+      -- Or `state` already reads its parent as full.
       isParentBlockFull state gloas = true := by
   obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headedOk
   rcases processParentExecutionPayload_ok parentOk with ⟨-, -, rfl⟩ | ⟨same, -⟩
   · exact .inr full
   · exact .inl same
 
-/-- From Gloas, the withdrawals of a block pass after its parent payload and its header.
-
-This is the assumption of the honest block on its withdrawals, from conditions on the state.
-
-The preset must meet the bounds of the withdrawals, and the registry must not be empty.
-
-The parent payload must carry no request.
-
-After a full parent the state must meet the conditions before a block. -/
-theorem withdraws_of_ready (fits : preset.WithdrawalsFit) {block : BeaconBlock preset fork}
+/-- From Gloas, conditions on the state discharge the honest block's assumption on withdrawals. -/
+theorem withdraws_of_ready
+    -- The preset meets the bounds of the withdrawals.
+    (fits : preset.WithdrawalsFit)
+    -- A block.
+    {block : BeaconBlock preset fork}
+    -- The registry is not empty.
     (nonempty : 0 < state.validators.data.size)
+    -- From Gloas, the parent payload carries no request.
     (empty : ∀ gloas : .glamsterdam ≤ fork,
       (block.body.parentExecutionRequests gloas).isEmpty gloas = true)
+    -- From Gloas, after a full parent, the state meets the conditions before a block.
     (ready : ∀ gloas : .glamsterdam ≤ fork,
+      -- The parent is full: the bid builds on the latest bid, or the state reads it as full.
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
           (state.latestExecutionPayloadBid gloas).blockHash ∨
         isParentBlockFull state gloas = true →
       WithdrawalsReady state gloas) :
+    -- From Gloas, for the states after the parent payload and after the header.
     ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
+      -- The parent payload takes `state` to `parented`.
       processParentExecutionPayload config checks state gloas block.body = .ok parented →
-      processBlockHeader parented block = .ok headed → ∃ withdrawn,
-        processWithdrawals headed (Nat.le_trans (by decide) gloas)
+      -- The header takes `parented` to `headed`.
+      processBlockHeader parented block = .ok headed →
+        -- The withdrawal step on `headed` succeeds.
+        ∃ withdrawn, processWithdrawals headed (Nat.le_trans (by decide) gloas)
           (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn := by
   intro gloas parented headed parentOk headedOk
   cases full : isParentBlockFull headed gloas

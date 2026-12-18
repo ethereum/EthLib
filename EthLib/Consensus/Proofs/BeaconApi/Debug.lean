@@ -394,23 +394,24 @@ private theorem chainHeads_leaves {heads : List ChainHead}
   obtain ⟨_, -, _, -, rfl⟩ := step
   rfl
 
-/-- When some leaf below the justified block is viable, the head is a chain head.
-
-That chain head has the root of the head and the status that the API names for the head.
-
-The store must be before Gloas, or the head block from Gloas, or a block that no block builds on.
-
-Otherwise the head can be the empty node of a block before Gloas that a block builds on full. -/
+/-- When some leaf below the justified block is viable, the head is a chain head. -/
 theorem chainHeads_head {head : ForkChoiceNode} {heads : List ChainHead}
+    -- The head computation of the store gives the node `head`.
     (found : store.getHead config fork = .ok head)
+    -- The read of the filtered tree does not give the empty list.
     (viable : store.getFilteredNodeTree config fork ≠ .ok [])
-    -- The shown tree has a leaf for the head's block.
+    -- One of three cases holds, so the shown tree has a leaf for the head's block.
     (shape : fork < .glamsterdam ∨ isGloasBlock store config fork head.root = true ∨
+      -- No held block has the head block as its parent.
       ∀ (root : Root) (block : ForkedBeaconBlock preset), store.blocks[root]? = some block →
         block.parentRoot ≠ head.root)
+    -- The chain heads of the store are `heads`.
     (listed : chainHeads config store optimistic = .ok heads) :
+    -- Some chain head of `heads` has the root of the head.
     ∃ chainHead ∈ heads, chainHead.root = head.root ∧
+      -- Its status is the one that the API names for the head.
       chainHead.payloadStatus = viewStatus store config fork head := by
+  -- Without one of the three cases, the head can be an empty node that a full block builds on.
   obtain ⟨nodes, children, tree, childrenOk, leaf⟩ := Store.getHead_leaf found
   have nonempty : nodes ≠ [] := fun nil => viable (nil ▸ tree)
   -- The head is one of the viable nodes.
@@ -437,6 +438,7 @@ theorem chainHeads_head {head : ForkChoiceNode} {heads : List ChainHead}
       viewStatus store config fork node = viewStatus store config fork head ∧
       isTreeNode store fork node = true ∧
       isViewNode store config fork node = true ∧ isViewLeaf store config fork node = .ok true := by
+    -- The store and the head block are from Gloas.
     by_cases gloasBlock : isGloasBlock store config fork head.root = true
     · exact ⟨head, rfl, rfl, headTree, by simp [isViewNode, gloasBlock],
         by simp [isViewLeaf, gloasBlock, childrenOk, bind, Except.bind, pure, Except.pure]⟩
@@ -699,8 +701,9 @@ theorem nodeViews_gloas_block (gloas : .glamsterdam ≤ fork) {views : List Fork
 /-- A view gives the three counts of the payload committee for its block. -/
 theorem nodeView_ptcCounts {tally : Except ForkChoiceError VoteTally} {node : ForkChoiceNode}
     {view : ForkChoiceNodeView} (made : nodeView config store optimistic tally node = .ok view) :
-    (view.payloadAttesterCount, view.payloadAvailabilityYesCount,
-      view.payloadDataAvailabilityYesCount) =
+    { attesterCount := view.payloadAttesterCount
+      availabilityYesCount := view.payloadAvailabilityYesCount
+      dataAvailabilityYesCount := view.payloadDataAvailabilityYesCount } =
         ptcCounts store config fork node.root := by
   simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
   obtain ⟨_, -, _, -, _, -, _, -, rfl⟩ := made
@@ -710,9 +713,11 @@ theorem nodeView_ptcCounts {tally : Except ForkChoiceError VoteTally} {node : Fo
 
 The votes for on time are among the recorded votes. -/
 theorem ptcCounts_le (sized : store.VotesSized fork) (root : Root) :
-    (ptcCounts store config fork root).1.toNat ≤ (ptcSize preset fork).toNat ∧
-      (ptcCounts store config fork root).2.1 ≤ (ptcCounts store config fork root).1 ∧
-      (ptcCounts store config fork root).2.2.toNat ≤ (ptcSize preset fork).toNat := by
+    (ptcCounts store config fork root).attesterCount.toNat ≤ (ptcSize preset fork).toNat ∧
+      (ptcCounts store config fork root).availabilityYesCount ≤
+        (ptcCounts store config fork root).attesterCount ∧
+      (ptcCounts store config fork root).dataAvailabilityYesCount.toNat ≤
+        (ptcSize preset fork).toNat := by
   by_cases gloas : .glamsterdam ≤ fork
   · by_cases gloasBlock : isGloasBlock store config fork root = true
     · simp only [ptcCounts, gloas, ↓reduceIte, gloasBlock, ↓reduceIte]
@@ -750,22 +755,30 @@ theorem ptcCounts_le (sized : store.VotesSized fork) (root : Root) :
 /-- In a reachable store each count is at most the size of the committee. -/
 theorem ptcCounts_le_of_reachable {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork}
+    -- The handlers built the store from the anchor.
     (reachable : Store.ReachableAt config anchorState anchorBlock store) (root : Root) :
-    (ptcCounts store config fork root).1.toNat ≤ (ptcSize preset fork).toNat ∧
-      (ptcCounts store config fork root).2.1 ≤ (ptcCounts store config fork root).1 ∧
-      (ptcCounts store config fork root).2.2.toNat ≤ (ptcSize preset fork).toNat :=
+    -- The count of positions with a recorded vote is at most the size of the committee.
+    (ptcCounts store config fork root).attesterCount.toNat ≤ (ptcSize preset fork).toNat ∧
+      -- The count of votes that the payload came on time is at most that count.
+      (ptcCounts store config fork root).availabilityYesCount ≤
+        (ptcCounts store config fork root).attesterCount ∧
+      -- The count of votes that the blob data is available is at most the size of the committee.
+      (ptcCounts store config fork root).dataAvailabilityYesCount.toNat ≤
+        (ptcSize preset fork).toNat :=
   ptcCounts_le reachable.votesSized root
 
 /-- Under a rule before Gloas the three counts are zero. -/
 theorem ptcCounts_preGloas (before : fork < .glamsterdam) (root : Root) :
-    ptcCounts store config fork root = (0, 0, 0) := by
+    ptcCounts store config fork root =
+      { attesterCount := 0, availabilityYesCount := 0, dataAvailabilityYesCount := 0 } := by
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   simp [ptcCounts, later]
 
 /-- The three counts of a block before Gloas are zero, whatever the fork of the rule. -/
 theorem ptcCounts_preGloas_block {root : Root} {block : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block) (early : blockFork config block < .glamsterdam) :
-    ptcCounts store config fork root = (0, 0, 0) := by
+    ptcCounts store config fork root =
+      { attesterCount := 0, availabilityYesCount := 0, dataAvailabilityYesCount := 0 } := by
   have below : ¬ .glamsterdam ≤ blockFork config block := Nat.not_le.mpr early
   simp [ptcCounts, isGloasBlock, found, below]
 

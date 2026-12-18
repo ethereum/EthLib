@@ -45,7 +45,7 @@ structure ForkVersions where
 instance : SszType ForkVersions :=
   .container ["previous_version", "current_version", "epoch"]
     (fun f => (f.previousVersion, f.currentVersion, f.epoch))
-    (fun (previousVersion, currentVersion, epoch) => ⟨previousVersion, currentVersion, epoch⟩)
+    (fun (previousVersion, currentVersion, epoch) => { previousVersion, currentVersion, epoch })
 
 /-- The fork version of an epoch: the previous version before the fork, the current one after. -/
 def ForkVersions.versionAt (versions : ForkVersions) (epoch : Epoch) : Version :=
@@ -61,7 +61,7 @@ structure Checkpoint where
 
 instance : SszType Checkpoint :=
   .container ["epoch", "root"] (fun c => (c.epoch, c.root))
-    (fun (epoch, root) => ⟨epoch, root⟩)
+    (fun (epoch, root) => { epoch, root })
 
 /-- A validator; the fork picks its layout, which omits some fields: see `KeysAt` below. -/
 structure Validator where
@@ -178,7 +178,7 @@ instance : SszType AttestationData :=
   .container ["slot", "index", "beacon_block_root", "source", "target"]
     (fun a => (a.slot, a.index, a.beaconBlockRoot, a.source, a.target))
     (fun (slot, index, beaconBlockRoot, source, target) =>
-      ⟨slot, index, beaconBlockRoot, source, target⟩)
+      { slot, index, beaconBlockRoot, source, target })
 
 /-- Before Altair: an attestation that a block included, kept until the epoch ends. -/
 structure PendingAttestation (preset : Preset) where
@@ -196,7 +196,7 @@ instance {preset : Preset} : SszType (PendingAttestation preset) :=
   .container ["aggregation_bits", "data", "inclusion_delay", "proposer_index"]
     (fun a => (a.aggregationBits, a.data, a.inclusionDelay, a.proposerIndex))
     (fun (aggregationBits, data, inclusionDelay, proposerIndex) =>
-      ⟨aggregationBits, data, inclusionDelay, proposerIndex⟩)
+      { aggregationBits, data, inclusionDelay, proposerIndex })
 
 /-- A vote on the state of the deposit contract of the execution layer. -/
 structure Eth1Data where
@@ -211,7 +211,7 @@ structure Eth1Data where
 instance : SszType Eth1Data :=
   .container ["deposit_root", "deposit_count", "block_hash"]
     (fun d => (d.depositRoot, d.depositCount, d.blockHash))
-    (fun (depositRoot, depositCount, blockHash) => ⟨depositRoot, depositCount, blockHash⟩)
+    (fun (depositRoot, depositCount, blockHash) => { depositRoot, depositCount, blockHash })
 
 /-- The block roots and state roots of one span of slots, as the history keeps them. -/
 structure HistoricalBatch (preset : Preset) where
@@ -223,7 +223,7 @@ structure HistoricalBatch (preset : Preset) where
 
 instance {preset : Preset} : SszType (HistoricalBatch preset) :=
   .container ["block_roots", "state_roots"] (fun b => (b.blockRoots, b.stateRoots))
-    (fun (blockRoots, stateRoots) => ⟨blockRoots, stateRoots⟩)
+    (fun (blockRoots, stateRoots) => { blockRoots, stateRoots })
 
 /-- The part of a deposit that the depositor signs. -/
 structure DepositMessage where
@@ -238,7 +238,7 @@ structure DepositMessage where
 instance : SszType DepositMessage :=
   .container ["pubkey", "withdrawal_credentials", "amount"]
     (fun d => (d.pubkey, d.withdrawalCredentials, d.amount))
-    (fun (pubkey, withdrawalCredentials, amount) => ⟨pubkey, withdrawalCredentials, amount⟩)
+    (fun (pubkey, withdrawalCredentials, amount) => { pubkey, withdrawalCredentials, amount })
 
 /-- A deposit as the deposit contract records it: the message and its signature. -/
 structure DepositData where
@@ -256,7 +256,7 @@ instance : SszType DepositData :=
   .container ["pubkey", "withdrawal_credentials", "amount", "signature"]
     (fun d => (d.pubkey, d.withdrawalCredentials, d.amount, d.signature))
     (fun (pubkey, withdrawalCredentials, amount, signature) =>
-      ⟨pubkey, withdrawalCredentials, amount, signature⟩)
+      { pubkey, withdrawalCredentials, amount, signature })
 
 /-- A beacon block with its body replaced by the root of the body. -/
 structure BeaconBlockHeader where
@@ -276,7 +276,7 @@ instance : SszType BeaconBlockHeader :=
   .container ["slot", "proposer_index", "parent_root", "state_root", "body_root"]
     (fun h => (h.slot, h.proposerIndex, h.parentRoot, h.stateRoot, h.bodyRoot))
     (fun (slot, proposerIndex, parentRoot, stateRoot, bodyRoot) =>
-      ⟨slot, proposerIndex, parentRoot, stateRoot, bodyRoot⟩)
+      { slot, proposerIndex, parentRoot, stateRoot, bodyRoot })
 
 /-- A block header with the signature of its proposer.
 
@@ -296,9 +296,8 @@ structure SignedBeaconBlockHeader (fork : Fork) where
   deriving DecidableEq
 
 instance {fork : Fork} : SszType (SignedBeaconBlockHeader fork) :=
-  .container ["message", "signature"]
-    (fun s => (s.message, s.signature, s.xmssSignature))
-    (fun (message, signature, xmssSignature) => ⟨message, signature, xmssSignature⟩)
+  .container ["message", "signature"] (fun s => (s.message, s.signature, s.xmssSignature))
+    (fun (message, signature, xmssSignature) => { message, signature, xmssSignature })
 
 /-- A signed header of one fork, read at another fork on the same side of PQ.
 
@@ -338,7 +337,7 @@ structure Eth1Block where
 instance : SszType Eth1Block :=
   .container ["timestamp", "deposit_root", "deposit_count"]
     (fun b => (b.timestamp, b.depositRoot, b.depositCount))
-    (fun (timestamp, depositRoot, depositCount) => ⟨timestamp, depositRoot, depositCount⟩)
+    (fun (timestamp, depositRoot, depositCount) => { timestamp, depositRoot, depositCount })
 
 /-- From Capella: the roots of the block roots and the state roots of one span of slots. -/
 structure HistoricalSummary where
@@ -351,6 +350,6 @@ structure HistoricalSummary where
 instance : SszType HistoricalSummary :=
   .container ["block_summary_root", "state_summary_root"]
     (fun s => (s.blockSummaryRoot, s.stateSummaryRoot))
-    (fun (blockSummaryRoot, stateSummaryRoot) => ⟨blockSummaryRoot, stateSummaryRoot⟩)
+    (fun (blockSummaryRoot, stateSummaryRoot) => { blockSummaryRoot, stateSummaryRoot })
 
 end EthLib.Consensus

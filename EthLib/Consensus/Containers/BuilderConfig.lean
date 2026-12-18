@@ -16,7 +16,10 @@ A bid's terms say which builders may sign it, and set its floor, its cap and its
 
 The [Beacon API] defines these containers, which never reach a builder.
 
+It also holds the [builder preferences entry], which a validator client submits for one builder.
+
 [Beacon API]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/gloas/builder_entry.yaml
+[builder preferences entry]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/gloas/builder_preferences_entry.yaml
 -/
 
 @[expose] public section
@@ -56,7 +59,7 @@ instance : SszType BuilderEntry :=
     (fun e => (e.url, e.auth, e.builderPubkeys, e.maxExecutionPayment, e.minBid,
       e.builderBoostFactor))
     (fun (url, auth, builderPubkeys, maxExecutionPayment, minBid, builderBoostFactor) =>
-      ⟨url, auth, builderPubkeys, maxExecutionPayment, minBid, builderBoostFactor⟩)
+      { url, auth, builderPubkeys, maxExecutionPayment, minBid, builderBoostFactor })
 
 /-- From Gloas: the builders to ask for bids, and the terms of the bids received on gossip. -/
 structure BuilderConfig where
@@ -70,7 +73,35 @@ structure BuilderConfig where
 instance : SszType BuilderConfig :=
   .container ["min_bid", "builder_boost_factor", "builders"]
     (fun c => (c.minBid, c.builderBoostFactor, c.builders))
-    (fun (minBid, builderBoostFactor, builders) => ⟨minBid, builderBoostFactor, builders⟩)
+    (fun (minBid, builderBoostFactor, builders) => { minBid, builderBoostFactor, builders })
+
+/-- From Gloas: preferences that a validator client asks its node to submit to one builder.
+
+The [Beacon API][entry] defines this container, which never reaches a builder.
+
+[entry]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/gloas/builder_preferences_entry.yaml
+-/
+structure BuilderPreferencesEntry where
+  /-- The proposer that the preferences belong to. -/
+  proposerPubkey : BLSPubkey
+  /-- Where the preferences go: a URL, held in SSZ as its UTF-8 bytes. -/
+  url : SszString MAX_BUILDER_URL_SIZE
+  /-- The proposer's authentication of the submission, which the node forwards unchanged. -/
+  auth : SignedBuilderRequestAuth
+  /-- The largest execution payment counted in the value of a bid, in Gwei. -/
+  maxExecutionPayment : Gwei
+
+instance : SszType BuilderPreferencesEntry :=
+  .container ["proposer_pubkey", "url", "auth", "max_execution_payment"]
+    (fun e => (e.proposerPubkey, e.url, e.auth, e.maxExecutionPayment))
+    (fun (proposerPubkey, url, auth, maxExecutionPayment) =>
+      { proposerPubkey, url, auth, maxExecutionPayment })
+
+/-- The most entries in one submission of builder preferences.
+
+The source allows the builder entries of each slot from the current epoch through the lookahead. -/
+def maxBuilderPreferencesEntries (preset : Preset) : Nat :=
+  MAX_BUILDER_ENTRIES * (preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat
 
 /-- Whether a builder entry serves a request for a slot.
 
@@ -79,7 +110,7 @@ Its URL and its [authentication data] must not be empty, and its authentication 
 [authentication data]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/gloas/request_auth.yaml
 -/
 def BuilderEntry.serves (entry : BuilderEntry) (slot : Slot) : Bool :=
-  !entry.url.text.isEmpty && entry.auth.message.data.data.size != 0 &&
+  !entry.url.text.isEmpty && !entry.auth.message.data.data.isEmpty &&
     entry.auth.message.slot == slot
 
 /-- Whether two builder entries share their URL and their authentication data. -/
@@ -102,10 +133,20 @@ structure BidTerms where
   builderBoostFactor : UInt64
   deriving DecidableEq
 
+/-- The request that a builder receives for a builder preferences entry.
+
+It holds the execution payment cap and the authentication of the entry. -/
+def BuilderPreferencesEntry.request (entry : BuilderPreferencesEntry) :
+    BuilderPreferencesRequest :=
+  -- The source: the node forwards the authentication byte for byte, so its signature verifies.
+  { preferences := ⟨entry.maxExecutionPayment⟩, auth := entry.auth }
+
 /-- The terms of a bid that a builder entry asked for. -/
 def BuilderEntry.terms (entry : BuilderEntry) : BidTerms :=
-  ⟨entry.builderPubkeys.data.toList, entry.maxExecutionPayment, entry.minBid,
-    entry.builderBoostFactor⟩
+  { builderPubkeys := entry.builderPubkeys.data.toList
+    maxExecutionPayment := entry.maxExecutionPayment
+    minBid := entry.minBid
+    builderBoostFactor := entry.builderBoostFactor }
 
 /-- The terms of the bids that a configuration asks for in a request for a slot, in order.
 
@@ -124,6 +165,9 @@ def BuilderConfig.entryTerms (config : BuilderConfig) (slot : Slot) : List BidTe
 
 They accept any builder, and count the whole execution payment. -/
 def BuilderConfig.gossipTerms (config : BuilderConfig) : BidTerms :=
-  ⟨[], MAX_EXECUTION_PAYMENT, config.minBid, config.builderBoostFactor⟩
+  { builderPubkeys := []
+    maxExecutionPayment := MAX_EXECUTION_PAYMENT
+    minBid := config.minBid
+    builderBoostFactor := config.builderBoostFactor }
 
 end EthLib.Consensus

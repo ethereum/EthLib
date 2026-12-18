@@ -31,7 +31,7 @@ Every frame at `address` runs from a state that has read the account. -/
 theorem keptOrRead_systemCall {env : BlockEnvironment fork} {block : State.BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (h : systemCall env block target data = .ok out) :
-    KeptOrRead address (.ofBlock block) out.state := by
+    KeptOrRead address (.ofBlock block) out.postState := by
   -- The message of the call runs at its target.
   have recipient : ∀ to, (systemMessage env target data).target = some to →
       to = (systemMessage env target data).currentTarget := fun _ hto => (Option.some.inj hto).symm
@@ -55,15 +55,20 @@ From Hegotá, no indicator of EIP-7851 may have the hash of the empty code.
 
 It runs with the gas meter of its fork. -/
 theorem keptOrWipedEmpty_systemCall_of_away {env : BlockEnvironment fork}
+    -- The block state, the target and data of the call, and its output.
     {block : State.BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput}
+    -- The system call from the block state succeeds with the output `out`.
     (h : systemCall env block target data = .ok out)
+    -- Before Glamsterdam, no frame of the message runs at `address`, with the meter of those forks.
     (away : fork < .glamsterdam → Transactions.CallAway (Meter := Nat) address env.chainId.toNat
       (systemMessage env target data) (.ofBlock block) (systemSubstate env target) [] ∅)
+    -- From Glamsterdam, no frame of the message runs at `address`, with the meter of state gas.
     (awayState : .glamsterdam ≤ fork → Transactions.CallAway (Meter := StateGasMeter) address
       env.chainId.toNat (systemMessage env target data) (.ofBlock block) (systemSubstate env target)
       [] ∅)
     (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty) :
-    KeptOrWipedEmpty address (.ofBlock block) out.state := by
+    -- The account keeps its storage or was empty and is wiped, and ends empty only if it was empty.
+    KeptOrWipedEmpty address (.ofBlock block) out.postState := by
   -- The message of the call moves no value, creates nothing and has no authorization.
   have funded : SenderHasNonce address (systemMessage env target data) (.ofBlock block) :=
     fun _ hv _ => absurd (by simp [systemMessage]) hv

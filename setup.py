@@ -321,6 +321,7 @@ def _make_extension() -> Extension:
             "bindings/python/era1.c",
             "bindings/python/e2hs.c",
             "bindings/python/ere.c",
+            "bindings/python/header_proof.c",
             "bindings/python/era.c",
             "bindings/python/snappy.c",
             "bindings/python/libp2p.c",

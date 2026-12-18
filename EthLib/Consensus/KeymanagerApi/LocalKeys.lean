@@ -229,6 +229,6 @@ def postKeystores (text : JsonText) (limits : Keystore.KdfLimits) (state : KeySt
     | .error (.slashingProtection _) =>
       (badRequest "the slashing protection data does not read", state)
     -- Flow, step 5: after step 3, the response is HTTP 200 with the batch results.
-    | .ok (statuses, state) => (⟨200, importResponseJson statuses⟩, state)
+    | .ok (statuses, state) => ({ status := 200, body := importResponseJson statuses }, state)
 
 end EthLib.Consensus.KeymanagerApi

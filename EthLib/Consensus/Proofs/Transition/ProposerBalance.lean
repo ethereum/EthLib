@@ -155,13 +155,23 @@ private theorem Stay.foldlM {index : Nat} {α ε : Type}
     (fun u x v member held ok => held.trans (each u x v member held ok)) held computed
 
 /-- The requests of the execution layer keep the balance of a validator that sends no switch. -/
-private theorem stay_processExecutionRequests {body : BeaconBlockBody preset fork}
-    {electra : .pectra ≤ fork ∧ fork < .glamsterdam} {index : Nat} {validator : Validator}
+private theorem stay_processExecutionRequests
+    {body : BeaconBlockBody preset fork}
+    -- The fork of the block body is Electra or later, and before Gloas.
+    {electra : .pectra ≤ fork ∧ fork < .glamsterdam}
+    -- The statement fixes a registry position, a validator and an earlier state.
+    {index : Nat} {validator : Validator}
     {start : BeaconState preset fork}
+    -- The execution requests of the body take `state` to `after`.
     (computed : processExecutionRequests config state body electra = .ok after)
-    (held : Stay index start state) (found : start.validators.data[index]? = some validator)
+    -- From `start` to `state`, the balance at the position stays and the keys grow as a prefix.
+    (held : Stay index start state)
+    -- The position of `start` holds `validator`.
+    (found : start.validators.data[index]? = some validator)
+    -- No consolidation request of the body has its key as source.
     (unswitched : ∀ request ∈ (body.executionRequests electra).consolidations.data,
       request.sourcePubkey ≠ validator.pubkey) :
+    -- From `start` to `after`, the balance at the position stays and the keys grow as a prefix.
     Stay index start after := by
   simp only [processExecutionRequests, bind_ok_iff, ← Array.foldlM_toList] at computed
   obtain ⟨_, depositsOk, _, withdrawalsOk, consolidationsOk⟩ := computed
@@ -179,20 +189,13 @@ private theorem stay_processExecutionRequests {body : BeaconBlockBody preset for
 
 /-! ## The operations -/
 
-/-- The balance of a validator through the operations of a block.
-
-The proposer slashings, the attester slashings and the attestations each keep it from falling.
-
-The operations after them keep it.
-
-It needs three conditions.
-
-- The slashings spare it.
-- Before Electra, no deposit of the block carries its key.
-- From Electra to Fulu, no consolidation request comes from its key. -/
+/-- Under three conditions, the operations of a block do not lower the balance of a validator. -/
 theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSlot : Slot}
+    -- The operations of the block body take `state` to `after`.
     (computed : processOperations config checks state body parentSlot = .ok after) {index : Nat}
-    {validator : Validator} (found : state.validators.data[index]? = some validator)
+    {validator : Validator}
+    -- The registry position `index` of `state` holds `validator`.
+    (found : state.validators.data[index]? = some validator)
     -- The proposer slashings must spare it.
     (unslashedByProposers : ∀ slashing ∈ body.proposerSlashings.data,
       slashing.signedHeader1.message.proposerIndex.toNat ≠ index)
@@ -200,25 +203,28 @@ theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSl
     (unslashedByAttesters : ∀ slashing ∈ body.attesterSlashings.data,
       ∀ slashed ∈ slashingIndices slashing, slashed.toNat ≠ index)
     -- Before Electra, no deposit of the block may carry its key.
-    --
-    -- Only a deposit to its key, before Electra, raises its balance at once.
     (undeposited : ∀ before : fork < .pectra,
+      -- Each deposit carries another key; only a deposit to its key raises its balance at once.
       ∀ deposit ∈ (body.deposits (Nat.lt_trans before (by decide))).data,
         deposit.data.pubkey ≠ validator.pubkey)
     -- From Electra to Fulu, no consolidation request may come from its key either.
-    --
-    -- Only a request to switch it to compounding credentials, from Electra, lowers it at once.
     (unswitched : ∀ electra : .pectra ≤ fork ∧ fork < .glamsterdam,
+      -- Each request is from another key; only a switch to compounding lowers its balance at once.
       ∀ request ∈ (body.executionRequests electra).consolidations.data,
         request.sourcePubkey ≠ validator.pubkey) :
+    -- The operations go through the states `slashed`, `caught` and `attested`.
     ∃ slashed caught attested,
+      -- The proposer slashings of the body take `state` to `slashed`.
       body.proposerSlashings.data.foldlM (processProposerSlashing config checks) state =
         .ok slashed ∧
+      -- The attester slashings of the body then take `slashed` to `caught`.
       body.attesterSlashings.data.foldlM (processAttesterSlashing config checks) slashed =
         .ok caught ∧
+      -- The attestations of the body then take `caught` to `attested`.
       body.attestations.data.foldlM (processAttestation config checks · parentSlot ·) caught =
         .ok attested ∧
       BalanceRises index state slashed ∧ BalanceRises index slashed caught ∧
+      -- It does not fall through the attestations.
       BalanceRises index caught attested ∧ BalanceStays index attested after := by
   have exits {u v : BeaconState preset fork} {signed : List SignedVoluntaryExit}
       {start : BeaconState preset fork} (held : Stay index start u)
@@ -247,10 +253,12 @@ theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSl
     refine ⟨foldlM_ok_invariant_of_mem (BalanceRises index state)
         (fun u slashing v member held ok => held.trans (balanceRises_processProposerSlashing ok
           (unslashedByProposers slashing (Array.mem_toList_iff.mp member))))
+        -- The balance at the position does not fall through the proposer slashings.
         (BalanceRises.refl index state) proposersOk,
       foldlM_ok_invariant_of_mem (BalanceRises index slashed)
         (fun u slashing v member held ok => held.trans (balanceRises_processAttesterSlashing ok
           (unslashedByAttesters slashing (Array.mem_toList_iff.mp member))))
+        -- It does not fall through the attester slashings.
         (BalanceRises.refl index slashed) attestersOk,
       BalanceRises.foldlM (fun _ _ _ ok => balanceRises_processAttestation ok index) attestedOk, ?_⟩
     have frame := (foldlM_ok_rel Frame Frame.refl Frame.trans
@@ -294,6 +302,7 @@ theorem processOperations_balance {body : BeaconBlockBody preset fork} {parentSl
     exact undeposited (Nat.lt_of_not_le electra) deposit (Array.mem_toList_iff.mp member))
     (Stay.refl index attested)
     depositedOk
+  -- The operations after the attestations keep it.
   have changed : Stay index attested changed := by
     unfold processBlsToExecutionChanges at changesOk
     rw [← Array.foldlM_toList] at changesOk
@@ -319,18 +328,23 @@ private theorem countP_zip_snd {α : Type} :
   | [], _ :: _, same => by simp at same
   | _ :: _, [], same => by simp at same
 
-/-- The sync rewards at the position of a proposer that holds no seat.
-
-Each member that signs adds the proposer share, and no other step touches the position. -/
-private theorem syncRewards_proposer {reward proposerReward index : Nat}
+/-- The sync rewards at the position of a proposer that holds no seat. -/
+private theorem syncRewards_proposer
+    -- The participant reward, the proposer reward, the position, and the chosen proposer.
+    {reward proposerReward index : Nat}
     {chosen : ValidatorIndex} :
+    -- The members, each with whether it signs, and a starting balance.
     ∀ (members : List (ValidatorIndex × Bool)) (balance : Nat),
+      -- No member sits at the position.
       (∀ member ∈ members, member.1.toNat ≠ index) →
+      -- When a member signs, the chosen proposer sits at the position.
       (∀ member ∈ members, member.2 = true → chosen.toNat = index) →
+      -- At the position, the fold adds signer rewards and proposer shares, and debits silent ones.
       members.foldl (fun balance member =>
         if member.2 then balance + (if member.1.toNat = index then reward else 0) +
           (if chosen.toNat = index then proposerReward else 0)
         else if member.1.toNat = index then balance - reward else balance) balance =
+        -- At the position, only the proposer share of each signing member is added.
         balance + proposerReward * members.countP (·.2)
   | [], _, _, _ => by simp
   | member :: members, balance, apart, paid => by
@@ -344,23 +358,30 @@ private theorem syncRewards_proposer {reward proposerReward index : Nat}
       omega
     · simp only [signed, Bool.false_eq_true, ↓reduceIte, head, Nat.add_zero]
 
-/-- The sync aggregate pays a proposer without a seat its share once per signature.
-
-That share is the participant reward times the proposer weight, over the denominator less it.
-
-It rounds down. -/
-theorem processSyncAggregate_proposer {altair : .altair ≤ fork ∧ fork < .pq}
+/-- The sync aggregate pays a proposer without a seat its share once per signature. -/
+theorem processSyncAggregate_proposer
+    -- From Altair, a sync aggregate, the proposer, its validator and its balance.
+    {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset} {proposer : ValidatorIndex} {validator : Validator}
     {balance : Gwei}
+    -- The sync aggregate takes `state` to `after`.
     (computed : processSyncAggregate config checks state altair aggregate = .ok after)
+    -- The proposer of the slot is `proposer`.
     (read : getBeaconProposerIndex state = .ok proposer)
+    -- The registry holds `validator` at the proposer index.
     (found : state.validators.data[proposer.toNat]? = some validator)
+    -- Its key is not in the current sync committee.
     (unseated : validator.pubkey ∉ (state.currentSyncCommittee altair).value.pubkeys.toList)
+    -- Its balance is `balance`.
     (held : state.balances.data[proposer.toNat]? = some balance) :
+    -- The participant reward is `reward`.
     ∃ reward proposerReward final : Gwei, syncParticipantReward state = .ok reward ∧
+      -- The share is reward * weight / (denominator - weight), rounded down.
       proposerReward.toNat =
         reward.toNat * PROPOSER_WEIGHT.toNat / (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) ∧
+      -- The balance of the proposer after is `final`.
       after.balances.data[proposer.toNat]? = some final ∧
+      -- It is the balance before plus the share once per set bit of the aggregate.
       final.toNat = balance.toNat +
         proposerReward.toNat * aggregate.syncCommitteeBits.bits.toArray.countP id := by
   obtain ⟨reward, proposerReward, members, chosen, rewardOk, share, membersOk, chosenOk,

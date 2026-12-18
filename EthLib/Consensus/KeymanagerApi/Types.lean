@@ -157,7 +157,7 @@ structure JsonText where
   print : Json → String
 
 /-- The total JSON reader and the printer of this library, the instance that the exports use. -/
-def jsonText : JsonText := ⟨Base.Json.ofText, Base.Json.toText⟩
+def jsonText : JsonText := { parse := Base.Json.ofText, print := Base.Json.toText }
 
 /-- A JSON document held as text in a string, read by a reader of the document. -/
 def readEmbedded {α : Type} (text : JsonText) (path : String)
@@ -394,6 +394,6 @@ structure Response where
 /-- A response with HTTP 400 and the body of an error. -/
 def badRequest (message : String) : Response :=
   -- The source: a request that was malformed and could not be processed, with an error body.
-  ⟨400, errorResponseJson ⟨message⟩⟩
+  { status := 400, body := errorResponseJson ⟨message⟩ }
 
 end EthLib.Consensus.KeymanagerApi

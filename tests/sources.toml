@@ -83,7 +83,8 @@ directories = ["tests/cryptography/bls"]
 commit = "c0cfeee0654850a5f407628a00381e6e685227cd"
 directories = [
   "bindings/python/tests/aes/wycheproof", "bindings/python/tests/bls/wycheproof",
-  "bindings/python/tests/hmac_kdf/wycheproof",
+  "bindings/python/tests/chacha20_poly1305/wycheproof", "bindings/python/tests/hmac_kdf/wycheproof",
+  "bindings/python/tests/x25519/wycheproof",
   "tests/cryptography/secp256k1", "tests/cryptography/secp256r1",
 ]
 
@@ -113,9 +114,13 @@ commit = "09453d5c20b769042492a7a19bca9d73ada3d5ad"
 commit = "9a2eb4d5b9f652063eb28e55753fb877a311e07d"
 
 # A mainnet block after Shapella, which the check of a received body reads.
+# Headers of mainnet with their proofs, which the check of header proofs reads.
 [repositories."ethereum/portal-spec-tests"]
 commit = "938744a83d4f85dcdcf9bac12b798e15f2eac2b1"
-directories = ["bindings/python/tests/eth/portal_block_data"]
+directories = [
+  "bindings/python/tests/eth/portal_block_data",
+  "bindings/python/tests/history/header_proofs",
+]
 
 [repositories."bitcoinjs/tiny-secp256k1"]
 commit = "e1fd7a77bb0ca87fb4726fb1fd4f424f30a04db9"
@@ -125,6 +130,7 @@ directories = ["bindings/python/tests/secp256k1/tiny_secp256k1"]
 commit = "d44d2fd4d748a6b5620529e377349d865e9fc7f0"
 directories = [
   "bindings/python/tests/consensus/deposit_tree",
+  "bindings/python/tests/history/eip7643",
   "bindings/python/tests/precompile/eips",
   "bindings/python/tests/state/dao",
 ]
@@ -196,7 +202,7 @@ commit = "f4c156194260dc4c7cf5545a7bde16e99e9701d4"
 directories = ["bindings/python/tests/ethash/spec"]
 
 [repositories."ethereum/execution-apis"]
-commit = "ea956d3f4e433b6896d5d7b23fd0e6f96aef424c"
+commit = "074c220c6a19b89f5c75642c23a44e036c35a60c"
 directories = ["bindings/python/tests/rpc/fixtures", "tests/engine"]
 
 [repositories."ethereum/yellowpaper"]
@@ -214,6 +220,7 @@ directories = [
 
 [repositories."eth-clients/hoodi"]
 commit = "615af5e5c734f1515f1ee1b9f935220bb2601b50"
+directories = ["tests/consensus/hoodi", "tests/execution/hoodi"]
 
 [repositories."eth-clients/mainnet"]
 commit = "8cad4805e9cb5aa5e8e74d30e3f5029a7f133372"
@@ -231,13 +238,19 @@ directories = ["tests/serialization/ssz"]
 commit = "bb7900688eecd287d8723154faac6addb5e63336"
 release = "v5.3.0"
 
-# The libp2p tests read the hex examples and the key vector of these documents.
+# The libp2p tests read the examples and the key vector of these documents.
 # The mplex and yamux tests also read their frame layouts.
 [repositories."multiformats/unsigned-varint"]
 commit = "dd184f1ce89c81808503bb719b5fcb13844d08f3"
 
 [repositories."multiformats/multistream-select"]
 commit = "9a1fbe8edadebea223f47102f1913b8026c23a1c"
+
+[repositories."multiformats/multibase"]
+commit = "d7406cdea189b82a0b3937f5737b440f5fa92f92"
+
+[repositories."multiformats/multiaddr"]
+commit = "7a0710a4a2a425f9280a148561a3ff5af80aa2f5"
 
 [repositories."libp2p/specs"]
 commit = "5f432e114507f910297e3c1093c0b9e0eed9a1f6"

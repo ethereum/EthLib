@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Consensus.Containers.Operations
+public import EthLib.Consensus.Proofs.Containers.DepositData
 public import EthLib.Serialization.Proofs.Ssz.BranchRandomOracle
 import EthLib.Consensus.Proofs.Containers.Misc
 
@@ -63,10 +63,14 @@ def extractDeposits {m : Type → Type} [Monad m] (hash : ByteArray → m ByteAr
   let climbs ← (match firstRoot >>= toChunk, secondRoot >>= toChunk with
     | .ok firstLeaf, .ok secondLeaf => do
       let climbs ← extractBranches hash (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-        ⟨claim.index, firstLeaf, claim.first.proof.toList, secondLeaf, claim.second.proof.toList⟩
+        { index := claim.index
+          firstLeaf
+          firstBranch := claim.first.proof.toList
+          secondLeaf
+          secondBranch := claim.second.proof.toList }
       pure (some climbs)
     | _, _ => pure none)
-  return ⟨claim, climbs⟩
+  return { claim, climbs }
 
 /-- The adversary wins: two deposits with different data, whose proofs climb to the claimed root.
 
@@ -75,58 +79,6 @@ def DepositWins (outcome : DepositOutcome) : Prop :=
   outcome.claim.first.data ≠ outcome.claim.second.data ∧
     ∃ climbs, outcome.climbs = some climbs ∧
       climbs.firstRoot = .ok outcome.claim.root ∧ climbs.secondRoot = .ok outcome.claim.root
-
-/-- The root of deposit data is seven hashes.
-
-It holds for a hash in any lawful monad. -/
-theorem hashTreeRootM_depositData {m : Type → Type} [Monad m] [LawfulMonad m]
-    (hash : ByteArray → m ByteArray) (data : DepositData) :
-    (hashTreeRootM (Hasher.ofHash hash) (SszType.desc DepositData)
-      (SszType.toValue data)).run = (do
-      -- The public key takes one hash.
-      let pubkey ← hash ⟨data.pubkey.bytes.toArray ++ Array.replicate 16 0⟩
-      -- The signature takes three.
-      let low ← hash ⟨data.signature.toArray.extract 0 64⟩
-      let high ← hash ⟨data.signature.toArray.extract 64 96 ++ Array.replicate 32 0⟩
-      let signature ← hash (low ++ high)
-      -- Three more hashes join the four field roots.
-      --
-      -- The withdrawal credentials are their own node.
-      let left ← hash (pubkey ++ ⟨data.withdrawalCredentials.toArray⟩)
-      -- The amount is its 8 bytes and 24 zero bytes.
-      let right ← hash (uintBytes 8 data.amount.toNat ++ ⟨Array.replicate 24 0⟩ ++ signature)
-      let root ← hash (left ++ right)
-      return .ok root) := by
-  -- The roots of the four fields, each stated for its SSZ shape.
-  have pubkey : (hashTreeRootAtM (Hasher.ofHash hash) 1 (.byteVector 48)
-      (.bytes ⟨data.pubkey.bytes.toArray⟩)).run = (do
-        return .ok (← hash ⟨data.pubkey.bytes.toArray ++ Array.replicate 16 0⟩)) :=
-    hashTreeRootM_bytes48 (Hasher.ofHash hash) data.pubkey.bytes
-  have credentials : (hashTreeRootAtM (Hasher.ofHash hash) 1 (.byteVector 32)
-      (.bytes ⟨data.withdrawalCredentials.toArray⟩)).run = _ :=
-    hashTreeRootM_bytes32 (Hasher.ofHash hash) data.withdrawalCredentials
-  have amount : (hashTreeRootAtM (Hasher.ofHash hash) 1 (.uint 8)
-      (.uint data.amount.toNat)).run = _ :=
-    hashTreeRootM_uint64 (Hasher.ofHash hash) data.amount
-  have signature : (hashTreeRootAtM (Hasher.ofHash hash) 1 (.byteVector 96)
-      (.bytes ⟨data.signature.toArray⟩)).run = _ :=
-    hashTreeRootM_bytes96 hash data.signature
-  show (hashTreeRootAtM (Hasher.ofHash hash) 2 (.container ["pubkey", "withdrawal_credentials",
-    "amount", "signature"] [.byteVector 48, .byteVector 32, .uint 8, .byteVector 96])
-    (.seq [.bytes ⟨data.pubkey.bytes.toArray⟩, .bytes ⟨data.withdrawalCredentials.toArray⟩,
-      .uint data.amount.toNat, .bytes ⟨data.signature.toArray⟩])).run = _
-  unfold hashTreeRootAtM
-  simp only [merkleLayout, List.length_cons, List.length_nil, bne_self_eq_false,
-    Bool.false_eq_true, ↓reduceIte, liftM_pure, pure_bind, List.zip_cons_cons, List.zip_nil_left,
-    List.map_cons, List.map_nil, MerkleLayout.nesting, layoutChunksWithM, Leaves.count,
-    Option.getD_none, List.drop_zero, Nat.sub_zero, List.take_succ_cons, List.take_zero,
-    List.mapM_cons, List.mapM_nil]
-  simp only [ExceptT.run_bind, ExceptT.run_pure, bind_assoc, pubkey, credentials, amount,
-    signature, pure_bind]
-  simp only [merkleizeBoundedUncheckedM, List.size_toArray, List.length_cons, List.length_nil,
-    Nat.zero_add, Nat.reduceAdd, Nat.lt_irrefl, ↓reduceIte, ExceptT.run_lift,
-    show depthFor 4 = 2 from depthFor_pow 2]
-  simp [subtreeAtM_ofHash_four hash, combineM, padded]
 
 /-- Two replayed equal roots of deposit data come from equal data, or the cache has a collision.
 
@@ -314,32 +266,42 @@ theorem prEvent_depositWins_le_of_adversary
 
 /-- With SHA-256, the extraction roots the data of each deposit as the spec does. -/
 theorem extractDeposits_sha256 (claim : DepositClaim) :
+    -- Run with SHA-256, the extraction reports the claim and the climbs below.
     (extractDeposits (m := Id) Cryptography.Hash.Sha256.hash claim).run =
-      ⟨claim, match SszType.hashTreeRoot claim.first.data,
-          SszType.hashTreeRoot claim.second.data with
-        | .ok firstLeaf, .ok secondLeaf =>
-          some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
-            (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
-            ⟨claim.index, firstLeaf, claim.first.proof.toList, secondLeaf,
-              claim.second.proof.toList⟩).run
-        | _, _ => none⟩ := by
+      { claim
+        -- The climbs depend on the SSZ roots of the data of the two deposits.
+        climbs :=
+          match SszType.hashTreeRoot claim.first.data, SszType.hashTreeRoot claim.second.data with
+          -- When both data have a root, both proofs climb from those roots with SHA-256.
+          | .ok firstLeaf, .ok secondLeaf =>
+            some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
+              -- Each climb reads 33 nodes: 32 for the tree, then 1 for the deposit count.
+              (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
+              -- Both climbs start at the claimed index.
+              { index := claim.index
+                firstLeaf
+                firstBranch := claim.first.proof.toList
+                secondLeaf
+                secondBranch := claim.second.proof.toList }).run
+          -- Otherwise there are no climbs.
+          | _, _ => none } := by
   simp only [extractDeposits, ofHash_sha256, SszType.hashTreeRoot_eq]
   rfl
 
-/-- With SHA-256 as the node hash, a win is two deposits that the deposit check accepts.
-
-The two deposits have different data, and both checks read the claimed index and root.
-
-The roots of the outcome are then computed with SHA-256, not with the oracle.
-
-The step from SHA-256 to the oracle is the idealisation of the model, not a theorem. -/
+/-- With SHA-256 as the node hash, a win is two deposits that the deposit check accepts. -/
 theorem depositWins_sha256_iff {claim : DepositClaim} :
+    -- With SHA-256 as the idealised oracle, the extraction wins exactly when the facts below hold.
     DepositWins (extractDeposits (m := Id) Cryptography.Hash.Sha256.hash claim).run ↔
+      -- The two deposits have different data.
       claim.first.data ≠ claim.second.data ∧
+        -- The data of the first deposit has an SSZ root `leaf`.
         (∃ leaf, SszType.hashTreeRoot claim.first.data = .ok leaf ∧
+          -- Its proof of 33 nodes climbs from `leaf` at the claimed index to the claimed root.
           isValidMerkleBranch leaf claim.first.proof.toList
             (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1) claim.index claim.root = true) ∧
+        -- The data of the second deposit has an SSZ root `leaf`.
         ∃ leaf, SszType.hashTreeRoot claim.second.data = .ok leaf ∧
+          -- Its proof of 33 nodes climbs from `leaf` at the same index to the same root.
           isValidMerkleBranch leaf claim.second.proof.toList
             (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1) claim.index claim.root = true := by
   rw [extractDeposits_sha256]

@@ -44,26 +44,20 @@ theorem transitionConfigurationOfJson_json (c : TransitionConfiguration) :
     fixedBytes_dataJson, uint64_toDigits, Json.liftM_ok, bind, Except.bind, ite_true, pure,
     Except.pure, BitVec.ofNat_toNat, BitVec.setWidth_eq]
 
-/-- A JSON value reads as a configuration exactly when it is an object of the form below.
-
-A member whose value is `null` counts as absent.
-
-Its other members are `terminalTotalDifficulty`, `terminalBlockHash` and `terminalBlockNumber`.
-
-Each of the three occurs once, and no other member occurs.
-
-The total difficulty is `0x` and its lowercase hex digits without leading zeros.
-
-So is the block number.
-
-The block hash is `0x` and 64 lowercase hex digits, two for each of its 32 bytes. -/
+/-- A JSON value reads as a configuration exactly when it is an object of the form below. -/
 theorem transitionConfigurationOfJson_eq_ok_iff {j : Lean.Json} {c : TransitionConfiguration} :
+    -- The value reads as the configuration `c`.
     transitionConfigurationOfJson j = .ok c ↔
+      -- It is an object, whose members other than those with value `null` are `fs`.
       ∃ fs, fields "transitionConfiguration" j = .ok fs ∧
+        -- Those members are the three below, each once, and no other member occurs.
         hasExactly fs ["terminalTotalDifficulty", "terminalBlockHash", "terminalBlockNumber"] =
           true ∧
+        -- The total difficulty is `0x` and its lowercase hex digits without leading zeros.
         fs.lookup "terminalTotalDifficulty" = some (quantityJson c.terminalTotalDifficulty.toNat) ∧
+        -- The block hash is `0x` and 64 lowercase hex digits, two for each of its 32 bytes.
         fs.lookup "terminalBlockHash" = some (.str (hexString c.terminalBlockHash.toList)) ∧
+        -- The block number is `0x` and its lowercase hex digits without leading zeros.
         fs.lookup "terminalBlockNumber" = some (quantityJson c.terminalBlockNumber.toNat) := by
   unfold transitionConfigurationOfJson transitionConfigurationFields
   simp only [bind_ok_iff, Json.liftM_eq_ok_iff]

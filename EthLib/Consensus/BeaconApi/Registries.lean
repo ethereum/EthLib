@@ -134,7 +134,7 @@ structure ValidatorBalanceResponse where
 
 instance : SszType ValidatorBalanceResponse :=
   .container ["index", "balance"] (fun r => (r.index, r.balance))
-    (fun (index, balance) => ⟨index, balance⟩)
+    (fun (index, balance) => { index, balance })
 
 instance : ApiSpelling ValidatorBalanceResponse := .unmarked
 
@@ -157,7 +157,7 @@ namespace ValidatorIdentityResponse
   .container ["index", "pubkey", "activation_epoch"]
     (fun r => (r.index, r.pubkey, r.activationEpoch))
     (fun (index, pubkey, activationEpoch) =>
-      ⟨index, pubkey, Validator.zeroXmssPubkey, activationEpoch⟩)
+      { index, pubkey, xmssPubkey := Validator.zeroXmssPubkey, activationEpoch })
 
 /-- From PQ: the index, the leanXMSS key and the epoch, as the PQ identity schema has them.
 
@@ -166,7 +166,7 @@ The 48-byte key reads back as the request form of the leanXMSS key. -/
   .container ["index", "pubkey", "activation_epoch"]
     (fun r => (r.index, r.xmssPubkey, r.activationEpoch))
     (fun (index, xmssPubkey, activationEpoch) =>
-      ⟨index, requestPubkey xmssPubkey, xmssPubkey, activationEpoch⟩)
+      { index, pubkey := requestPubkey xmssPubkey, xmssPubkey, activationEpoch })
 
 /-- The layout of an entry of the identities answer: the PQ one from PQ, the first one before. -/
 @[instance_reducible] def sszAt (fork : Fork) : SszType ValidatorIdentityResponse :=

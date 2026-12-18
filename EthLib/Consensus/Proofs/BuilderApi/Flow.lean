@@ -40,22 +40,20 @@ theorem BlindedBeaconBlockBody.executionPayload_unblind
       exact ⟨rfl, by rw [computed, same]⟩
     · simp at made
 
-/-- From Bellatrix to Fulu, a body built from an accepted bid names the checked fee recipient.
-
-The proposer builds the blinded body from the header of the bid.
-
-It unblinds that body with the payload that the builder reveals.
-
-The check takes the fee recipient that the proposer registered last, so the payload names that one.
--/
+/-- From Bellatrix to Fulu, a body built from an accepted bid names the checked fee recipient. -/
 theorem feeRecipient_unblind_of_processBid {config : Config} {checks : SignatureChecks}
+    -- The proposer's state, the signed bid, the blinded body, the payload and the full body.
     {state : BeaconState preset fork} {range : HasBuilderApi fork}
     {signed : SignedBuilderBid preset fork} {feeRecipient : ExecutionAddress}
     {body : BlindedBeaconBlockBody preset fork} {payload : ExecutionPayload preset fork}
     {full : BeaconBlockBody preset fork}
+    -- The proposer accepts the bid, checked against the fee recipient it registered last.
     (accepted : processBid config checks state range signed feeRecipient = .ok ())
+    -- The proposer builds the blinded body from the header of the bid.
     (fromBid : body.executionPayloadHeader range = signed.message.header)
+    -- It unblinds that body with the payload that the builder reveals.
     (made : body.unblind range payload = .ok full) :
+    -- The payload of the full body names that fee recipient.
     (full.executionPayload range).feeRecipient = feeRecipient := by
   -- The proposer accepts a bid only when the header of the bid names its fee recipient.
   obtain ⟨-, pays, -⟩ := processBid_ok_iff.mp accepted

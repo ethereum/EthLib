@@ -278,7 +278,7 @@ theorem proveClaim_of_isProtocolVerifier
 /-- A claim only reads: it keeps the writes of the state, its block and its created accounts. -/
 theorem proveClaim_sameWrites {holds : Bool} {state : State.TransactionState}
     (h : proveClaim fork blockEnv env gasPrice precompiles index frame run = .ok (holds, state)) :
-    SameWrites state run.state ∧ state.parent = run.state.parent ∧
+    SameWrites state run.state ∧ state.blockState = run.state.blockState ∧
       state.createdAccounts = run.state.createdAccounts := by
   unfold proveClaim at h
   simp only [bind, Except.bind, pure, Except.pure] at h
@@ -518,40 +518,62 @@ It keeps the receipts, the journal and the writes of the state.
 
 The frame succeeds exactly when the call ends with no error. -/
 theorem executeFrame_contract_proofFrame_isolation_of_frame {code : ByteArray}
+    -- The frame in which the verifier call ends, with no more gas than its message.
     {ended : { evm : Evm fork FrameGasMeter //
       GasMeter.gasHeld evm.gas ≤
         (proofMessage fork blockEnv env gasPrice precompiles index frame run code).gas }}
+    -- The fork is Hegotá or later.
     (hfork : .hegota ≤ fork)
+    -- The frame is a proof frame.
     (hmode : frame.mode = .proof)
+    -- It is the frame of the transaction at `index`.
     (hframe : env.tx.frames[index]? = some frame)
+    -- Its resolved target is no protocol verifier.
     (hnotProto : isProtocolVerifier fork (env.tx.resolveTarget frame) = false)
+    -- That target is no precompile.
     (hnotPre : env.tx.resolveTarget frame ∉ precompileAddresses fork)
+    -- The execution limit of the frame pays the access to the target.
     (hbudget : accountAccessCost fork
       (env.tx.resolveTarget frame ∉ proofFrameWarm fork) ≤
         frame.limits.execution.toNat)
+    -- The account at the target has code, not the empty code.
     (hnonempty : (run.state.getAccount (env.tx.resolveTarget frame)).codeHash ≠
       State.EMPTY_CODE_HASH)
+    -- Its code is `code`.
     (hcode : run.state.getCode (run.state.getAccount (env.tx.resolveTarget frame)).codeHash =
       .ok code)
+    -- That code is no delegation indicator.
     (hnotDel : isDelegation fork code = false)
+    -- The verifier call runs, after the read of the target, and ends in `ended`.
     (hmsg : processMessage (Meter := FrameGasMeter) fork
       (proofMessage fork blockEnv env gasPrice precompiles index frame run code)
       (run.state.recordAccountRead (env.tx.resolveTarget frame))
       (proofSubstate fork env frame run) = .ok ended) :
+    -- The message of the call is pure.
     (proofMessage fork blockEnv env gasPrice precompiles index frame run code).txEnv.pure =
       true ∧
+      -- It is static.
       (proofMessage fork blockEnv env gasPrice precompiles index frame run code).isStatic =
         true ∧
-      (proofMessage fork blockEnv env gasPrice precompiles index frame run code).data =
+      -- Its data is the resolved claim of the frame, then its proof.
+      (proofMessage fork blockEnv env gasPrice precompiles index frame run code).calldata =
         verifierInput env frame ∧
+      -- The frame runs and gives some outcome `outcome`.
       ∃ outcome : FrameOutcome,
         executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome ∧
+        -- The outcome has no refund.
         outcome.refund = 0 ∧
+        -- The receipt charges the whole execution limit, and no state gas.
         outcome.receipt.gasUsed = ⟨frame.limits.execution.toNat, 0⟩ ∧
+        -- The receipt has no logs.
         outcome.receipt.logs = [] ∧
+        -- The run keeps the receipts so far.
         outcome.run.receipts = run.receipts ∧
+        -- It keeps the journal.
         outcome.run.journal = run.journal ∧
+        -- Its state has the writes of the state before.
         SameWrites outcome.run.state run.state ∧
+        -- The frame succeeds exactly when the call ends with no error.
         (outcome.receipt.status = .success ↔ ended.val.error = none) := by
   -- The pure context reads the frame at the index of the message, which is the frame that runs.
   have hpure :

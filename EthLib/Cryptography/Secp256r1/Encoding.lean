@@ -18,7 +18,8 @@ A public key is decoded by SEC 1 v2 §2.3.4, then validated by §3.2.2.1, which 
 namespace EthLib.Cryptography.Secp256r1
 
 /-- What SEC 1 reads from `Fp`: an element takes 32 octets, and its root for `p = 3 mod 4`. -/
-def sec1 : Sec1.Params Fp.modulus := ⟨32, by decide, by decide, by decide, Sec1.sqrt3Mod4⟩
+def sec1 : Sec1.Params Fp.modulus :=
+  { mlen := 32, fits := by decide, minimal := by decide, odd := by decide, sqrt? := Sec1.sqrt3Mod4 }
 
 /-- A coordinate as 32 bytes, by SEC 1 v2 §2.3.5. -/
 abbrev Fp.toBytes (x : Fp) : ByteArray := Sec1.fieldToBytes sec1 x

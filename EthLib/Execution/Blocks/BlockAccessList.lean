@@ -27,10 +27,13 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
+/-- A position in the body of a block, a 32-bit number in EIP-7928. -/
+abbrev BlockAccessIndex := UInt32
+
 /-- The new value of a storage slot at a position in the block. -/
 structure StorageChange where
   /-- The position in the block. -/
-  index : UInt32
+  blockAccessIndex : BlockAccessIndex
   /-- The value of the slot after that position. -/
   value : U256
   deriving DecidableEq, Repr
@@ -38,7 +41,7 @@ structure StorageChange where
 /-- The balance of an account after a position in the block. -/
 structure BalanceChange where
   /-- The position in the block. -/
-  index : UInt32
+  blockAccessIndex : BlockAccessIndex
   /-- The balance after that position, in wei. -/
   balance : U256
   deriving DecidableEq, Repr
@@ -46,7 +49,7 @@ structure BalanceChange where
 /-- The nonce of an account after a position in the block. -/
 structure NonceChange where
   /-- The position in the block. -/
-  index : UInt32
+  blockAccessIndex : BlockAccessIndex
   /-- The nonce after that position. -/
   nonce : UInt64
   deriving DecidableEq, Repr
@@ -54,7 +57,7 @@ structure NonceChange where
 /-- The code of an account after a position in the block. -/
 structure CodeChange where
   /-- The position in the block. -/
-  index : UInt32
+  blockAccessIndex : BlockAccessIndex
   /-- The code after that position. -/
   code : ByteArray
   deriving DecidableEq
@@ -103,15 +106,16 @@ Each number in the RLP form is a scalar with no leading zero byte, as in a heade
 
 namespace StorageChange
 
-/-- The item `[index, value]`. -/
-def toItem (c : StorageChange) : Item := .list [Codec.toItem c.index, Codec.toItem c.value]
+/-- The item `[blockAccessIndex, value]`. -/
+def toItem (c : StorageChange) : Item :=
+  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.value]
 
-/-- The change that an item `[index, value]` holds. -/
+/-- The change that an item `[blockAccessIndex, value]` holds. -/
 def ofItem (item : Item) : Except RlpError StorageChange := do
   let items ← item.fields 2
-  let (index, items) ← Item.readField (α := UInt32) 2 items
+  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
   let (value, _) ← Item.readField (α := U256) 2 items
-  return ⟨index, value⟩
+  return ⟨blockAccessIndex, value⟩
 
 end StorageChange
 
@@ -119,15 +123,16 @@ instance : Codec StorageChange := ⟨StorageChange.toItem, StorageChange.ofItem�
 
 namespace BalanceChange
 
-/-- The item `[index, balance]`. -/
-def toItem (c : BalanceChange) : Item := .list [Codec.toItem c.index, Codec.toItem c.balance]
+/-- The item `[blockAccessIndex, balance]`. -/
+def toItem (c : BalanceChange) : Item :=
+  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.balance]
 
-/-- The change that an item `[index, balance]` holds. -/
+/-- The change that an item `[blockAccessIndex, balance]` holds. -/
 def ofItem (item : Item) : Except RlpError BalanceChange := do
   let items ← item.fields 2
-  let (index, items) ← Item.readField (α := UInt32) 2 items
+  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
   let (balance, _) ← Item.readField (α := U256) 2 items
-  return ⟨index, balance⟩
+  return ⟨blockAccessIndex, balance⟩
 
 end BalanceChange
 
@@ -135,15 +140,16 @@ instance : Codec BalanceChange := ⟨BalanceChange.toItem, BalanceChange.ofItem�
 
 namespace NonceChange
 
-/-- The item `[index, nonce]`. -/
-def toItem (c : NonceChange) : Item := .list [Codec.toItem c.index, Codec.toItem c.nonce]
+/-- The item `[blockAccessIndex, nonce]`. -/
+def toItem (c : NonceChange) : Item :=
+  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.nonce]
 
-/-- The change that an item `[index, nonce]` holds. -/
+/-- The change that an item `[blockAccessIndex, nonce]` holds. -/
 def ofItem (item : Item) : Except RlpError NonceChange := do
   let items ← item.fields 2
-  let (index, items) ← Item.readField (α := UInt32) 2 items
+  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
   let (nonce, _) ← Item.readField (α := UInt64) 2 items
-  return ⟨index, nonce⟩
+  return ⟨blockAccessIndex, nonce⟩
 
 end NonceChange
 
@@ -151,15 +157,16 @@ instance : Codec NonceChange := ⟨NonceChange.toItem, NonceChange.ofItem⟩
 
 namespace CodeChange
 
-/-- The item `[index, code]`. -/
-def toItem (c : CodeChange) : Item := .list [Codec.toItem c.index, Codec.toItem c.code]
+/-- The item `[blockAccessIndex, code]`. -/
+def toItem (c : CodeChange) : Item :=
+  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.code]
 
-/-- The change that an item `[index, code]` holds. -/
+/-- The change that an item `[blockAccessIndex, code]` holds. -/
 def ofItem (item : Item) : Except RlpError CodeChange := do
   let items ← item.fields 2
-  let (index, items) ← Item.readField (α := UInt32) 2 items
+  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
   let (code, _) ← Item.readField (α := ByteArray) 2 items
-  return ⟨index, code⟩
+  return ⟨blockAccessIndex, code⟩
 
 end CodeChange
 
@@ -293,7 +300,8 @@ def checkAccount (a : AccountChanges) : Except Error Unit := do
     -- The changes of each slot hold at least one change.
     ensure (!s.changes.isEmpty) (.slotWithoutChange address s.slot)
     -- Within each slot, the changes come by strictly ascending block access index.
-    ensure (ascending (s.changes.map (·.index.toNat))) (.storageChangesNotAscending address s.slot)
+    ensure (ascending (s.changes.map (·.blockAccessIndex.toNat)))
+      (.storageChangesNotAscending address s.slot)
   -- The storage reads come by strictly ascending storage key.
   ensure (ascending (a.storageReads.map (·.toNat))) (.readsNotAscending address)
   -- A storage key never appears both among the storage changes and among the storage reads.
@@ -301,9 +309,12 @@ def checkAccount (a : AccountChanges) : Except Error Unit := do
   -- The balance, nonce and code changes come by strictly ascending block access index.
   --
   -- So each block access index appears at most once in each list of changes.
-  ensure (ascending (a.balanceChanges.map (·.index.toNat))) (.balanceChangesNotAscending address)
-  ensure (ascending (a.nonceChanges.map (·.index.toNat))) (.nonceChangesNotAscending address)
-  ensure (ascending (a.codeChanges.map (·.index.toNat))) (.codeChangesNotAscending address)
+  ensure (ascending (a.balanceChanges.map (·.blockAccessIndex.toNat)))
+    (.balanceChangesNotAscending address)
+  ensure (ascending (a.nonceChanges.map (·.blockAccessIndex.toNat)))
+    (.nonceChangesNotAscending address)
+  ensure (ascending (a.codeChanges.map (·.blockAccessIndex.toNat)))
+    (.codeChangesNotAscending address)
 
 /-- Check that each account comes after the one before it, by address.
 

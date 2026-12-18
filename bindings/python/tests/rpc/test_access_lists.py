@@ -118,7 +118,7 @@ def _account(entry: dict[str, Any]) -> dict[str, Any]:
 
 @pytest.mark.parametrize("number", range(57, 61))
 def test_pinned_access_lists(number: int, answers: dict[str, dict[str, Any]]) -> None:
-    # Source: execution-apis ea956d3f, tools/chain/bal/block-000NN.json, copied byte for byte.
+    # Source: execution-apis 074c220c, tools/chain/bal/block-000NN.json, copied byte for byte.
     pinned = json.loads((FIXTURES / "bal" / f"block-{number:05d}.json").read_text())
     decoded = answers[_request(METHODS[0], [hex(number)])]["result"]
     raw = bytes.fromhex(answers[_request(METHODS[1], [hex(number)])]["result"][2:])
@@ -224,7 +224,7 @@ def test_forged_access_list_commitment() -> None:
     assert error.value.code == 256
 
 
-def test_future_schedule_keeps_past_answers(answers: dict[str, dict[str, Any]]) -> None:
+def test_future_fork_keeps_past_answers(answers: dict[str, dict[str, Any]]) -> None:
     """A fork after the head cannot change the access list of a block already executed."""
     chain = replay_chain()
     chain = replace(
@@ -350,7 +350,7 @@ CODE_CHANGE: dict[str, object] = {
 
 def test_code_change_encoding() -> None:
     # Source: ethereum/EIPs d44d2fd4d748a6b5620529e377349d865e9fc7f0, EIP-7928, RLP Encoding.
-    # One account changes only its code to 0x6000 at index 0.
+    # One account changes only its code to 0x6000 at block access index 0.
     # The change is c4 80 82 60 00; its list is c5 ..., the account df ..., the outer list e0 ... .
     expected = bytes.fromhex("e0df94" + "00" * 20 + "c0c0c0c0c5c480826000")
     assert rpc.encode_block_access_list([CODE_CHANGE]) == expected
@@ -358,7 +358,8 @@ def test_code_change_encoding() -> None:
 
 def test_scalar_limits_and_bytecode_encoding() -> None:
     # EIP-7928 at EIPs d44d2fd4, RLP Encoding: integers are minimal; bytecode keeps its bytes.
-    # One account changes slot 1 to zero and reads slot 2; indexes, balance and nonce are maximal.
+    # One account changes slot 1 to zero and reads slot 2.
+    # Its block access indices, balance and nonce are maximal.
     # Account contents are 101 bytes (f8 65); the outer contents are 103 bytes (f8 67).
     account = {
         "address": ADDRESS,

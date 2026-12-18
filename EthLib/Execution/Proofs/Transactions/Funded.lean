@@ -22,7 +22,6 @@ namespace EthLib.Execution.Transactions
 open EthLib.Base (Address Fork Hash32)
 open EthLib.Execution.Evm
 open EthLib.Execution.State (BlockState TransactionState)
-open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 
 section
 
@@ -45,7 +44,7 @@ private theorem buyGas_ok {env : BlockEnvironment fork} {state : TransactionStat
   | error e =>
     exfalso
     unfold buyGas at hb
-    rw [paidBaseFee_empty] at hb
+    rw [paidBaseFee_empty, paidBlobGasPrice_empty] at hb
     obtain ⟨mid, hmid⟩ := State.TransactionState.incrementNonce_isOk fork state sender
     simp only [hmid, bind, Except.bind] at hb
     have hf := State.TransactionState.modifyState_eq_error.mp hb
@@ -156,15 +155,17 @@ theorem processMessageCall_ne_insufficientBalance [LawfulGasMeter Meter]
       · exact processMessage_ne_insufficientBalance ready address h
       · cases h
 
-/-- A run of a transaction never fails for a short balance.
-
-Its sender holds its fee and its value. -/
+/-- A run of a transaction never fails for a short balance. -/
 private theorem runTransaction_ne_insufficientBalance [LawfulGasMeter Meter]
+    -- The block environment, the block state, what the checks give and the transaction.
     {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}
+    -- The fee for the gas and the blob gas, plus the value, is at most the balance of the sender.
     (funds : tx.gas.toNat * effectiveGasPrice (baseFeeOf env) tx +
       calculateTotalBlobGas tx * blobGasPriceOf env + tx.value.toNat ≤
         ((TransactionState.ofBlock block).getAccount included.sender).balance.toNat)
+    -- Any account.
     (address : Address) :
+    -- The run does not fail with the error of a short balance at `address`.
     runTransaction Meter env block included tx ≠
       .error (.state (.insufficientBalance address)) := by
   intro h

@@ -125,9 +125,9 @@ private theorem nonceLe_startState_rev (message : Message fork) (state : Transac
       exact Nat.le_refl _
   · exact NonceLe.refl _
 
-/-- A rollback to a snapshot of the same block raises no nonce of the snapshot. -/
+/-- A rollback to a snapshot on the same block state raises no nonce of the snapshot. -/
 private theorem nonceLe_restoreTxState_rev {tx snapshot : TransactionState}
-    (h : tx.parent = snapshot.parent) : NonceLe (tx.restoreTxState snapshot) snapshot :=
+    (h : tx.blockState = snapshot.blockState) : NonceLe (tx.restoreTxState snapshot) snapshot :=
   NonceLe.of_getAccountOptional fun address =>
     (TransactionState.getAccountOptional_restoreTxState h address).symm
 
@@ -218,17 +218,17 @@ theorem step_eq_child_create_nonce_le {evm caller : Evm fork Meter} {message : M
         · cases h
   · simp [stopStep, Functor.map, Except.map] at h
 
-/-- A call keeps every nonce within the bound, and the block of its state, after its rollback.
+/-- A call keeps every nonce within the bound, and its block state, after its rollback.
 
 Its frame must do so from the state it enters. -/
 private theorem noncesFit_rollbackOnError {message : Message fork}
     {state entry : TransactionState} {substate entrySubstate : Substate} {ended : Evm fork Meter}
     (hentry : Entered fork message state substate entry entrySubstate)
-    (hrun : (entry.NoncesFit → ended.state.NoncesFit) ∧ ended.state.parent = entry.parent) :
+    (hrun : (entry.NoncesFit → ended.state.NoncesFit) ∧ ended.state.blockState = entry.blockState) :
     (state.NoncesFit → (rollbackOnError state ended).state.NoncesFit) ∧
-      (rollbackOnError state ended).state.parent = state.parent := by
-  have hp : ended.state.parent = state.parent := hrun.2.trans (parent_entered hentry)
-  refine ⟨fun hfit => ?_, (parent_rollbackOnError state ended).trans hp⟩
+      (rollbackOnError state ended).state.blockState = state.blockState := by
+  have hp : ended.state.blockState = state.blockState := hrun.2.trans (blockState_entered hentry)
+  refine ⟨fun hfit => ?_, (blockState_rollbackOnError state ended).trans hp⟩
   rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   -- A frame that fails rolls back to its snapshot.
   · exact NoncesFit.of_nonceLe (nonceLe_restoreTxState_rev hp) hfit
@@ -238,18 +238,18 @@ private theorem noncesFit_rollbackOnError {message : Message fork}
     · exact NoncesFit.of_nonceLe ((nonceLe_moveEther_rev hm).trans
         (nonceLe_startState_rev message state)) hfit
 
-/-- A creation keeps every nonce within the bound, and the block of its state, after its deposit.
+/-- A creation keeps every nonce within the bound, and its block state, after its deposit.
 
 Its address must start with a nonce below the greatest, and its init code must keep both. -/
 private theorem noncesFit_prepareCreation_depositCode {state prepared : TransactionState}
     {address : Address} {evm after : Evm fork Meter}
     (hp : prepareCreation fork state address = .ok prepared)
-    (hm : (prepared.NoncesFit → evm.state.NoncesFit) ∧ evm.state.parent = prepared.parent)
+    (hm : (prepared.NoncesFit → evm.state.NoncesFit) ∧ evm.state.blockState = prepared.blockState)
     (hd : depositCode fork state evm = .ok after) :
     (state.NoncesFit → (state.getAccount address).nonce < MAX_NONCE → after.state.NoncesFit) ∧
-      after.state.parent = state.parent := by
-  have hpar : evm.state.parent = state.parent := hm.2.trans (parent_prepareCreation hp)
-  refine ⟨fun hfit hlt => ?_, (parent_depositCode hd).trans hpar⟩
+      after.state.blockState = state.blockState := by
+  have hpar : evm.state.blockState = state.blockState := hm.2.trans (blockState_prepareCreation hp)
+  refine ⟨fun hfit hlt => ?_, (blockState_depositCode hd).trans hpar⟩
   have hprep : prepared.NoncesFit := by
     have h0 : ((state.destroyStorage address).markAccountCreated address).NoncesFit :=
       NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl) hfit
@@ -290,36 +290,44 @@ theorem noncesFit_approveStep {evm after : Evm fork Meter} (h : approveStep evm 
     exact hfit
   exact noncesFit_attemptApproval ha hfit
 
-/-- Every call and creation that returns a frame keeps every nonce within the bound.
-
-A creation must start at an address whose nonce is below the greatest.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-theorem processMessage_noncesFit_induction [LawfulGasMeter Meter] (n : Nat) :
+/-- Every call and creation that returns a frame keeps every nonce within the bound. -/
+theorem processMessage_noncesFit_induction [LawfulGasMeter Meter]
+    -- The gas of the messages, for a strong induction on calls and creations together.
+    (n : Nat) :
+    -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call returns the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- If every nonce of the state is at most `2^64 - 1`, so is every nonce of `ended`.
         state.NoncesFit → ended.val.state.NoncesFit) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation returns the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- Every nonce of the state is at most `2^64 - 1`, and that of the new address is less.
         state.NoncesFit → (state.getAccount message.currentTarget).nonce < MAX_NONCE →
+        -- Then every nonce of `ended` is at most `2^64 - 1`.
         ended.val.state.NoncesFit) := by
-  have T := (stepRules_noncesFit (fork := fork) (Meter := Meter)).and stepRules_parent
+  have T := (stepRules_noncesFit (fork := fork) (Meter := Meter)).and stepRules_blockState
   have steps : ∀ {evm : Evm fork Meter} {result : StepResult fork Meter}, True →
       step fork evm = .ok result →
       StepResult.Keeps
-        (fun a b => (a.state.NoncesFit → b.state.NoncesFit) ∧ b.state.parent = a.state.parent)
+        (fun a b =>
+          (a.state.NoncesFit → b.state.NoncesFit) ∧ b.state.blockState = a.state.blockState)
         (ChildRelByKind
           (fun _ state _ _ ended =>
-            (state.NoncesFit → ended.state.NoncesFit) ∧ ended.state.parent = state.parent)
+            (state.NoncesFit → ended.state.NoncesFit) ∧ ended.state.blockState = state.blockState)
           (fun message state _ _ ended =>
             (state.NoncesFit → (state.getAccount message.currentTarget).nonce < MAX_NONCE →
-              ended.state.NoncesFit) ∧ ended.state.parent = state.parent))
+              ended.state.NoncesFit) ∧ ended.state.blockState = state.blockState))
         evm result := by
     intro evm result _ h
     have r := T.step_of_approve
-      (fun _ ha => ⟨fun hfit => noncesFit_approveStep ha hfit, parent_approveStep ha⟩) h
+      (fun _ ha => ⟨fun hfit => noncesFit_approveStep ha hfit, blockState_approveStep ha⟩) h
     cases result with
     | next after => exact r
     | child caller message resume =>
@@ -336,13 +344,14 @@ theorem processMessage_noncesFit_induction [LawfulGasMeter Meter] (n : Nat) :
       · simp only [ht] at hc
         exact ⟨fun hfit => hc.1 (r.1.1 hfit), hc.2.trans r.1.2⟩
   have both := processMessage_rel_byKind (fork := fork) (Meter := Meter)
-    (R := fun a b => (a.state.NoncesFit → b.state.NoncesFit) ∧ b.state.parent = a.state.parent)
+    (R := fun a b =>
+      (a.state.NoncesFit → b.state.NoncesFit) ∧ b.state.blockState = a.state.blockState)
     (Inv := fun _ => True)
     (Mcall := fun _ state _ _ ended =>
-      (state.NoncesFit → ended.state.NoncesFit) ∧ ended.state.parent = state.parent)
+      (state.NoncesFit → ended.state.NoncesFit) ∧ ended.state.blockState = state.blockState)
     (Mcreate := fun message state _ _ ended =>
       (state.NoncesFit → (state.getAccount message.currentTarget).nonce < MAX_NONCE →
-        ended.state.NoncesFit) ∧ ended.state.parent = state.parent)
+        ended.state.NoncesFit) ∧ ended.state.blockState = state.blockState)
     T.refl T.trans (fun _ _ => trivial)
     (fun evm error _ => T.static (staticStep_exceptionalHalt evm error))
     steps

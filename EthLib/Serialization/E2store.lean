@@ -53,6 +53,10 @@ inductive E2storeError where
   | versionData (index : Nat)
   /-- The data of an index record, of `size` bytes, is not 16 bytes plus 8 for each entry. -/
   | indexSize (size : Nat)
+  /-- The first number of an index is `start`, `2^64` or more, which its 8 bytes cannot write.
+
+  Only the writers of era1, e2hs and ere files raise it, before they write the index. -/
+  | startTooLarge (start : Nat)
   deriving Repr, DecidableEq
 
 /-- The stable code of an error, one per constructor.
@@ -66,6 +70,7 @@ def E2storeError.code : E2storeError → UInt32
   | .noVersion _ => 5
   | .versionData _ => 6
   | .indexSize _ => 7
+  | .startTooLarge _ => 8
 
 /-- The header of a record of the type `type` whose data has `length` bytes.
 
@@ -92,6 +97,10 @@ def encode (records : List Record) : Except E2storeError ByteArray :=
     else
       .error (.dataTooLong record.data.size)
 
+/-- The number of bytes that the records take: an 8-byte header and the data of each. -/
+def encodedSize (records : List Record) : Nat :=
+  (records.map fun record => 8 + record.data.size).sum
+
 /-- What a header says: the type of its record and the length of its data. -/
 structure Header where
   /-- The type of the record. -/
@@ -115,8 +124,8 @@ def readHeader (bytes : ByteArray) (offset : Nat) : Except E2storeError Header :
       .error (.reservedNotZero (byte 6) (byte 7))
     else
       -- Bytes 0 and 1 are the type, in order, and bytes 2 to 5 the length, little-endian.
-      .ok ⟨UInt16.ofNat (ByteOrder.ofBE [byte 0, byte 1]),
-        ByteOrder.ofLE #v[byte 2, byte 3, byte 4, byte 5]⟩
+      .ok { type := UInt16.ofNat (ByteOrder.ofBE [byte 0, byte 1])
+            length := ByteOrder.ofLE #v[byte 2, byte 3, byte 4, byte 5] }
 
 /-- The records of `bytes` from the position `offset`, after the records `acc`. -/
 def decodeFrom (bytes : ByteArray) (offset : Nat) (acc : Array Record) :
@@ -132,7 +141,7 @@ def decodeFrom (bytes : ByteArray) (offset : Nat) (acc : Array Record) :
       else
         let data := bytes.extract (offset + 8) (offset + 8 + header.length)
         -- The next record starts right after the data.
-        decodeFrom bytes (offset + 8 + header.length) (acc.push ⟨header.type, data⟩)
+        decodeFrom bytes (offset + 8 + header.length) (acc.push { type := header.type, data })
   -- The bytes end where a record ends.
   else
     .ok acc.toList
@@ -197,7 +206,7 @@ def splitLast (records : List Record) : Option (List Record × Record) :=
 An offset counts bytes from the start of the index record, so it may be negative. -/
 structure Index where
   /-- The number of the first entry, such as a block number or a slot. -/
-  start : Nat
+  startingNumber : Nat
   /-- The offset of each entry from the start of the index record, in order. -/
   offsets : List Int
   deriving Repr, DecidableEq
@@ -233,6 +242,29 @@ def readIndex (data : ByteArray) : Except E2storeError Index :=
       -- The record starts with its 8-byte header.
       --
       -- So entry `i`, counted from 0, is at `8 + 8 i` of the data.
-      .ok ⟨Ssz.readUint data 0 8, (List.range count).map fun i => readInt64 data (8 + 8 * i)⟩
+      .ok { startingNumber := Ssz.readUint data 0 8
+            offsets := (List.range count).map fun i => readInt64 data (8 + 8 * i) }
+
+/-- The position of the first record of each group, for groups written one after the other.
+
+The first group starts at the position `pos`. -/
+def groupStarts (pos : Nat) : List (List Record) → List Nat
+  | [] => []
+  -- The next group starts after the 8-byte header and the data of each record of this one.
+  | group :: rest => pos :: groupStarts (pos + encodedSize group) rest
+
+/-- The 8 little-endian bytes of a number, which keep its value modulo `2^64`. -/
+def uint64Bytes (n : Nat) : List UInt8 :=
+  (ByteOrder.toLE 8 n).toList
+
+/-- The 8 little-endian bytes of an integer as its two's complement, its value modulo `2^64`. -/
+def int64Bytes (x : Int) : List UInt8 :=
+  uint64Bytes (x % 2 ^ 64).toNat
+
+/-- The data of an index record: its first number, its offsets and their count, 8 bytes each. -/
+def encodeIndex (index : Index) : ByteArray :=
+  -- BlockIndex: `starting-number | index | index | index ... | count`, the layout of SlotIndex.
+  ⟨(uint64Bytes index.startingNumber ++ index.offsets.flatMap int64Bytes ++
+    uint64Bytes index.offsets.length).toArray⟩
 
 end EthLib.Serialization.E2store

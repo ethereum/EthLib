@@ -30,10 +30,10 @@ open EthLib.Execution.Transactions (Transaction)
 variable {fork : Fork}
 
 /-- Joining a state with a nonce or code at an address gives a body with it there. -/
-private theorem hasNonceOrCode_join {body body' : BodyState} {tx : TransactionState}
-    (h : body.join tx = .ok body') {address : Address} (hnc : HasNonceOrCode tx address) :
-    HasNonceOrCode (.ofBlock body'.block) address :=
-  (HasNonceOrCode.congr (BodyState.getAccount_join h address)).mpr hnc
+private theorem hasNonceOrCode_joinCall {body body' : BodyState} {tx : TransactionState}
+    (h : body.joinCall tx = .ok body') {address : Address} (hnc : HasNonceOrCode tx address) :
+    HasNonceOrCode (.ofBlock body'.blockState) address :=
+  (HasNonceOrCode.congr (BodyState.getAccount_joinCall h address)).mpr hnc
 
 /-- From Spurious Dragon, a system call keeps a nonce or code at every address. -/
 private theorem systemCall_hasNonceOrCode (hfork : .spuriousDragon ≤ fork)
@@ -41,7 +41,7 @@ private theorem systemCall_hasNonceOrCode (hfork : .spuriousDragon ≤ fork)
     {out : SystemCallOutput} (h : systemCall env block target data = .ok out)
     (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock block) address) :
-    HasNonceOrCode out.state address := by
+    HasNonceOrCode out.postState address := by
   simp only [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
@@ -73,21 +73,21 @@ theorem startSystemCalls_hasNonceOrCode
     {env : BlockEnvironment fork} {parentHash : Hash32} {body body' : BodyState}
     (h : startSystemCalls env parentHash body = .ok body')
     (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty) {address : Address}
-    (hnc : HasNonceOrCode (.ofBlock body.block) address) :
-    HasNonceOrCode (.ofBlock body'.block) address := by
+    (hnc : HasNonceOrCode (.ofBlock body.blockState) address) :
+    HasNonceOrCode (.ofBlock body'.blockState) address := by
   obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
   -- From Dencun, the beacon roots contract runs.
-  have first : HasNonceOrCode (.ofBlock mid.block) address := by
+  have first : HasNonceOrCode (.ofBlock mid.blockState) address := by
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
-      exact hasNonceOrCode_join hjoin
+      exact hasNonceOrCode_joinCall hjoin
         (systemCall_hasNonceOrCode (Nat.le_trans (by decide) hd) hout nonempty hnc)
     · rw [hNoFirst hd]
       exact hnc
   -- From Pectra, the history storage contract runs.
   by_cases hp : .pectra ≤ fork
   · obtain ⟨out, hout, hjoin⟩ := hSecond hp
-    exact hasNonceOrCode_join hjoin
+    exact hasNonceOrCode_joinCall hjoin
       (systemCall_hasNonceOrCode (Nat.le_trans (by decide) hp) hout nonempty first)
   · rw [hNoSecond hp]
     exact first
@@ -102,7 +102,7 @@ theorem applyTransaction_hasNonceOrCode (hfork : .provisional ≤ fork)
     {address : Address} (hnc : HasNonceOrCode (.ofBlock before.block) address) :
     HasNonceOrCode (.ofBlock after.block) address := by
   obtain ⟨run, rfl⟩ := applyTransaction_steps h
-  exact hasNonceOrCode_join run.bodyOk
+  exact hasNonceOrCode_joinCall run.bodyOk
     (Transactions.processTransaction_hasNonceOrCode hfork run.outOk nonempty hnc)
 
 /-- A frame transaction that enters the body keeps a nonce or code.
@@ -116,7 +116,7 @@ theorem applyFrameTransaction_hasNonceOrCode
     {address : Address} (hnc : HasNonceOrCode (.ofBlock before.block) address) :
     HasNonceOrCode (.ofBlock after.block) address := by
   obtain ⟨included, out, hcheck, hout, hjoin, -⟩ := applyFrameTransaction_eq_ok h
-  exact hasNonceOrCode_join hjoin
+  exact hasNonceOrCode_joinCall hjoin
     (Transactions.processFrameTransaction_hasNonceOrCode hnc (nonempty included.since) hcheck hout)
 
 end EthLib.Execution.Blocks

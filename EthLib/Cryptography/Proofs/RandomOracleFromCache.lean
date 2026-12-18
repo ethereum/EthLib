@@ -44,15 +44,24 @@ theorem enncard_le_of_mem_support_run_romImpl
     · rw [QueryImpl.withCaching_run_some _ hc] at hw
       simp_all
 
-/-- A bad event fires with probability at most `q * ε` on runs that add at most `q` entries.
-
-It must fail at the start, and each fresh answer must fire it with probability at most `ε`. -/
-theorem prEvent_run_and_enncard_le_of_fresh_bound_from (P : spec.QueryCache → Prop)
-    (ε : ℝ≥0∞) (hε : ε ≠ ⊤)
+/-- A bad event fires with probability at most `q * ε` on runs that add at most `q` entries. -/
+theorem prEvent_run_and_enncard_le_of_fresh_bound_from
+    -- The bad event `P` is a property of the cache.
+    (P : spec.QueryCache → Prop)
+    -- The value `ε` serves as the bound per fresh answer.
+    (ε : ℝ≥0∞)
+    -- The bound `ε` is finite.
+    (hε : ε ≠ ⊤)
+    -- From a cache without the event, a fresh answer fires it with probability at most `ε`.
     (hfresh : ∀ (t : spec.Domain) (c : spec.QueryCache), ¬ P c → c t = none →
       Pr{let u ← $ᵗ spec.Range t}[P (c.cacheQuery t u)] ≤ ε)
+    -- The computation `oa`, a number `q` of entries, and the starting cache `c₀` are given.
     (oa : OracleComp (unifSpec + spec) α) (q : Nat) (c₀ : spec.QueryCache)
-    (hc₀ : ¬ P c₀) (hfin : QueryCache.enncard c₀ ≠ ⊤) :
+    -- The event fails on the starting cache.
+    (hc₀ : ¬ P c₀)
+    -- The starting cache is finite.
+    (hfin : QueryCache.enncard c₀ ≠ ⊤) :
+    -- The run ends with the event and at most `q` new entries with probability at most `q * ε`.
     Pr{let z ← (simulateQ spec.romImpl oa).run c₀}[
       P z.2 ∧ QueryCache.enncard z.2 ≤ QueryCache.enncard c₀ + q] ≤ q * ε := by
   -- The potential is `ε` per cache entry.
@@ -80,16 +89,26 @@ theorem prEvent_run_and_enncard_le_of_fresh_bound_from (P : spec.QueryCache → 
         fun u => by rw [QueryCache.enncard_cacheQuery c t u h, add_mul, one_mul, add_comm]⟩
     · exact Or.inl ⟨u, c, QueryImpl.withCaching_run_some _ h, hc⟩
 
-/-- A run of at most `q` oracle calls fires a bad event with probability at most `q * ε`.
-
-It must fail at the start, and each fresh answer must fire it with probability at most `ε`. -/
-theorem prEvent_run_le_of_fresh_bound_from (P : spec.QueryCache → Prop) (ε : ℝ≥0∞)
+/-- A run of at most `q` oracle calls fires a bad event with probability at most `q * ε`. -/
+theorem prEvent_run_le_of_fresh_bound_from
+    -- The bad event `P` is a property of the cache.
+    (P : spec.QueryCache → Prop)
+    -- The value `ε` serves as the bound per fresh answer.
+    (ε : ℝ≥0∞)
+    -- The bound `ε` is finite.
     (hε : ε ≠ ⊤)
+    -- From a cache without the event, a fresh answer fires it with probability at most `ε`.
     (hfresh : ∀ (t : spec.Domain) (c : spec.QueryCache), ¬ P c → c t = none →
       Pr{let u ← $ᵗ spec.Range t}[P (c.cacheQuery t u)] ≤ ε)
+    -- The computation `oa` draws uniform values and calls the oracle.
     (oa : OracleComp (unifSpec + spec) α) {q : Nat}
-    (hq : IsQueryBoundP oa (fun t => t.isRight = true) q) (c₀ : spec.QueryCache)
-    (hc₀ : ¬ P c₀) (hfin : QueryCache.enncard c₀ ≠ ⊤) :
+    -- The computation makes at most `q` calls to the oracle.
+    (hq : IsQueryBoundP oa (fun t => t.isRight = true) q)
+    -- The event fails on the starting cache `c₀`.
+    (c₀ : spec.QueryCache) (hc₀ : ¬ P c₀)
+    -- The starting cache is finite.
+    (hfin : QueryCache.enncard c₀ ≠ ⊤) :
+    -- The final cache has the event with probability at most `q * ε`.
     Pr{let z ← (simulateQ spec.romImpl oa).run c₀}[P z.2] ≤ q * ε :=
   le_trans (prEvent_mono_of_support _ _ _ fun _ hz hPz =>
       ⟨hPz, enncard_le_of_mem_support_run_romImpl hq hz⟩)

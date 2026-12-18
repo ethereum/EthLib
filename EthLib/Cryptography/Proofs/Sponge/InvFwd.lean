@@ -84,9 +84,9 @@ theorem visCons_cons {σ : SimState Dg E C} (hV : VisCons σ) {x y : SpongeState
     {VC : List (SpongeState Dg E C × List (Dg × E))}
     (hx : x ∉ σ.edges.map Prod.fst) (hy : y ∉ σ.edges.map Prod.snd)
     (hVC : VC = σ.chains ∨ ∃ β, VC = (y, β) :: σ.chains ∧ y.2 ∉ σ.chains.map fun p => p.1.2)
-    (hnew : RootedEdge ⟨(x, y) :: σ.edges, VC⟩ (x, y) ∨ ∀ p ∈ VC, p.1.2 ≠ x.2)
+    (hnew : RootedEdge { edges := (x, y) :: σ.edges, chains := VC } (x, y) ∨ ∀ p ∈ VC, p.1.2 ≠ x.2)
     (hold : ∀ e ∈ σ.edges, ∀ p ∈ VC, p ∉ σ.chains → p.1.2 ≠ e.1.2) :
-    VisCons ⟨(x, y) :: σ.edges, VC⟩ := by
+    VisCons { edges := (x, y) :: σ.edges, chains := VC } := by
   have hsub : ∀ p ∈ σ.chains, p ∈ VC := by
     rcases hVC with rfl | ⟨β, rfl, -⟩
     · exact fun p hp => hp
@@ -377,19 +377,30 @@ theorem combStruct_fwd_rooted {cs : CState Dg E C Msg} {c c' : ACache Msg Dg E C
     rw [cachedPathValue_mono P hcc hw]
     simp
 
-/-- **A new rooted query keeps the facts that need no collision**, if they held before it.
-
-The path of the query was not rooted, and the simulator is consistent after the step.
-
-No hidden collision at a used capacity happened before the step. -/
-theorem combCons_fwd_rooted {cs : CState Dg E C Msg} {c c' : ACache Msg Dg E C}
-    (hS : CombStruct P iv cs c) (hC : CombCons P iv cs c) (hEC : ¬ UsedCollision P cs.vis c)
+/-- **A new rooted query keeps the facts that need no collision**, if they held before it. -/
+theorem combCons_fwd_rooted
+    -- The combined state, and the caches before and after the step.
+    {cs : CState Dg E C Msg} {c c' : ACache Msg Dg E C}
+    -- The facts of the combined game that hold on every run hold before the step.
+    (hS : CombStruct P iv cs c)
+    -- The facts that need no collision hold before the step.
+    (hC : CombCons P iv cs c)
+    -- No hidden collision at a used capacity happened before the step.
+    (hEC : ¬ UsedCollision P cs.vis c)
+    -- The query `x`, the rooted state `s` with its path `β`, and the value `v`.
     {x s v : SpongeState Dg E C} {β : List (Dg × E)}
-    (hy : cs.sim.edges.lookup x = none) (hch : chainOf cs.sim.chains x = some (s, β))
+    -- The simulator has no pair at `x`.
+    (hy : cs.sim.edges.lookup x = none)
+    -- The first rooted state with the capacity of `x` is `s`, with the path `β`.
+    (hch : chainOf cs.sim.chains x = some (s, β))
+    -- The value of the path `β` then the block from `s` to `x` can be `v`, with the cache `c'`.
     (hv : (v, c') ∈ support ((simulateQ (ASpec Msg Dg E C).romImpl
       (pathValue P (β ++ [blockTo s x]))).run c))
+    -- That path is not a rooted path of the simulator.
     (hnotV : β ++ [blockTo s x] ∉ vPaths cs.sim)
+    -- The simulator is consistent after it records the rooted pair `(x, v)`.
     (hVis' : VisCons (cs.sim.recordRooted x v (β ++ [blockTo s x]))) :
+    -- The facts that need no collision hold after the step, with the cache `c'`.
     CombCons P iv (fwdOut P iv cs x u (v,
       cs.sim.recordRooted x v (β ++ [blockTo s x]), some (β ++ [blockTo s x], v))).2 c' := by
   have hsβ := mem_of_chainOf_eq_some hch

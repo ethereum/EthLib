@@ -75,19 +75,24 @@ private theorem effectiveAt_le_drawCap {g x y : ForkedBeaconState preset}
     unfold drawCap
     split <;> simp_all [effectiveAt]
 
-/-- Within the seed lookahead of `x`, the rise of the stake active and slashed at `y` fits the room.
-
-The run comes from genesis, and `x` and `y` share the regime of Electra. -/
+/-- Within the seed lookahead of `x`, the rise of the slashed active stake at `y` fits the room. -/
 theorem slashedRiseCorrection_le_budget {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a tail from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Either `x` is from Electra, or `y` is before Electra.
     (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
     -- The run does not cross into PQ.
     (within : PqUncrossed x.fork y.fork) {high : Nat}
-    -- The run ends by epoch `high + 1`, and within the seed lookahead of `x`.
+    -- The epoch of `y` is at most `high + 1`.
     (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The epoch of `y` is at most the epoch of `x` plus the seed lookahead.
     (fixed : (getCurrentEpoch y.state).toNat ≤
       (getCurrentEpoch x.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat) :
+    -- The rise of the stake active and slashed at `y` is at most the room at `x` up to `high + 1`.
     slashedRiseCorrection x y ≤ slashedRiseBudget x high := by
   classical
   have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
@@ -135,20 +140,28 @@ theorem slashedRiseCorrection_le_budget {g x y : ForkedBeaconState preset}
         exact nonzero (by simp [room, absent])
     _ = slashedRiseBudget x high := rfl
 
-/-- Under the guard, within the seed lookahead, the rise of the slashed stake fits the room.
-
-The premises are those of the unslashed rise without the slot count, plus the lookahead bound.
-
-The guard serves only to put `x` and `y` in the same regime of Electra. -/
+/-- Under the guard, within the seed lookahead, the rise of the slashed stake fits the room. -/
 theorem slashedRiseCorrection_le_budget_of_guard {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a tail from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
-    (genesis : Genesis (config := config) (checks := checks) g) (parameters : Parameters preset)
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    -- The run ends before Gloas, within the window and within the seed lookahead of `x`.
-    (early : y.fork < .glamsterdam) (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The run ends before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- The epoch of `y` is at most `high + 1`.
+    (endEpoch : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The epoch of `y` is at most the epoch of `x` plus the seed lookahead.
     (fixed : (getCurrentEpoch y.state).toNat ≤
       (getCurrentEpoch x.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The guard of the window through `high + 1` holds at `x`; it only fixes the regime of Electra.
     (guard : aprioriGuardAt config x high) :
+    -- The rise of the stake active and slashed at `y` is at most the room at `x` up to `high + 1`.
     slashedRiseCorrection x y ≤ slashedRiseBudget x high :=
   slashedRiseCorrection_le_budget shared tail genesis caps
     (regime_of_supported shared tail ⟨genesis, parameters, caps, aligned, early, endEpoch, guard⟩)

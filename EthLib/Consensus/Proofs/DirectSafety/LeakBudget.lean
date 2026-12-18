@@ -60,21 +60,31 @@ private theorem unslashedPenaltyDebit_eq {x : ForkedBeaconState preset} {n : Nat
   funext e
   simp [unslashedPenaltyDebit, found, unslashed]
 
-/-- The charge of an active key: a multiple of its slack and debits, plus its debits.
-
-An escape inside the downward band pays its increment from the debits. -/
+/-- The charge of an active key: a multiple of its slack and debits, plus its debits. -/
 private theorem keyLoss_le_debits {gloas : Bool} {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a tail from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, with the Gloas flag `gloas`.
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (bands : preset.IncrementWithinUpwardBand)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The increment is positive and at most the upward band.
+    (bands : preset.IncrementWithinUpwardBand)
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- The index `i` holds the validator `v` at `x`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- That validator is active at the current epoch of `x`.
     (active : isActiveValidator v (getCurrentEpoch x.state) = true) :
+    -- The loss of the key over the events is at most the sum of two terms.
     keyLoss x i events ≤
+      -- The first term has the increment over the downward band, plus 2, as its multiplier.
       (preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand + 2) *
+          -- It multiplies the slack of the key at `x`, its penalty and partial withdrawal debits.
           ((effectiveAt x i - actualBalanceAt x i) +
             (events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
             (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum) +
+        -- The second term is those debits: an escape inside the band pays its increment from them.
         ((events.map (Apriori.Internal.floorPenaltyDebit i)).sum +
           (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i))).sum) := by
   obtain ⟨-, -, -, -, -, -, guard, -⟩ := id supported
@@ -112,25 +122,32 @@ private theorem keyLoss_le_debits {gloas : Bool} {g x y : ForkedBeaconState pres
         exact Nat.mul_le_mul_left _ (by omega)
       omega
 
-/-- With the Gloas flag, the losses of the unslashed keys active at `x` fit bounds on their sums.
-
-A factor multiplies the slack and the two bounds, and the two bounds count once more. -/
+/-- With the Gloas flag, the losses of the unslashed keys active at `x` fit bounds on their sums. -/
 theorem lossCorrection_le_of_activeWith {gloas : Bool} {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, with the Gloas flag `gloas`.
     (supported : Apriori.Internal.SupportedWith gloas shared tail high)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (bands : preset.IncrementWithinUpwardBand)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The increment of the preset is positive and at most its upward band.
+    (bands : preset.IncrementWithinUpwardBand)
+    {events : List (BalanceEvent preset)}
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
+    (replayed : tail.balanceEvents high = .ok events)
     {penaltyBound partialBound : Nat}
-    -- The penalties of the unslashed keys active at `x`.
+    -- The penalties of the unslashed keys active at `x` sum to at most `penaltyBound`.
     (penalties : ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
       (events.map (unslashedPenaltyDebit x i.toNat)).sum).sum ≤ penaltyBound)
-    -- The pending partials of the keys active at `x`.
+    -- The pending partials paid to the keys active at `x` sum to at most `partialBound`.
     (partials : ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
       (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i.toNat))).sum).sum ≤
         partialBound) :
+    -- The losses charged to the unslashed keys active at `x` are at most the sum below.
     lossCorrection x events ≤
+      -- A factor multiplies the slack at `x` and the two bounds.
       (preset.EFFECTIVE_BALANCE_INCREMENT.toNat / preset.downwardBand + 2) *
           (Apriori.startSlack x + penaltyBound + partialBound) +
+        -- The two bounds count once more.
         (penaltyBound + partialBound) := by
   obtain ⟨genesis, -, -, -, -, -, -, -⟩ := id supported
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
@@ -169,12 +186,18 @@ open EthLib.Consensus.DirectSafety.Internal
 
 /-- On a supported branch, the penalties of the unslashed keys active at `x` fit the window. -/
 private theorem active_penalties_le {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a tail from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, so its end is before Gloas.
     (supported : Apriori.Internal.Supported shared tail high)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Sum the penalty debits of the events over the keys active and unslashed at `x`.
     ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
       (events.map (unslashedPenaltyDebit x i.toNat)).sum).sum ≤
+      -- That sum is at most the penalties of the window over the drift horizon plus one epoch.
       Apriori.windowPenalties (config := config) x high (driftHorizon x high + 1) := by
   obtain ⟨-, -, -, -, -, endEpoch, -⟩ := id supported
   rw [sum_map_sum_comm _ events fun (i : ValidatorIndex) => unslashedPenaltyDebit x i.toNat]
@@ -186,12 +209,18 @@ private theorem active_penalties_le {g x y : ForkedBeaconState preset}
 
 /-- On a supported branch, the pending partials of the keys active at `x` fit the budget. -/
 private theorem active_partials_le {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, and a tail from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, so its end is before Gloas.
     (supported : Apriori.Internal.Supported shared tail high)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Sum the pending partial withdrawal debits of the events over the keys active at `x`.
     ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
       (events.map (Apriori.Internal.floorPartialDebit (UInt64.ofNat i.toNat))).sum).sum ≤
+      -- That sum is at most the withdrawal budget of the window.
       Apriori.withdrawalBudget (config := config) x high := by
   obtain ⟨genesis, -, -, -, early, endEpoch, -⟩ := id supported
   have xIndexable := (run_justified_separated shared genesis).1.registryIndexable
@@ -255,17 +284,19 @@ def lossBudget (x : ForkedBeaconState preset) (high : Nat) : Nat :=
     (Apriori.windowPenalties (config := config) x high (driftHorizon x high + 1) +
       Apriori.withdrawalBudget (config := config) x high)
 
-/-- On a supported branch, the losses charged to the unslashed keys active at `x` fit the budget.
-
-The budget reads only `x` and the window. -/
+/-- On a supported branch, the losses charged to the unslashed keys active at `x` fit the budget. -/
 theorem lossCorrection_le_lossBudget {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
+    -- The branch is supported up to `high`, so its end is before Gloas.
     (supported : Apriori.Internal.Supported shared tail high)
     -- An epoch has at least two slots, so no epoch of the window reaches the far future.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The preset keeps one increment within the upward band of hysteresis.
+    -- The increment of the preset is positive and at most its upward band.
     (bands : preset.IncrementWithinUpwardBand)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    {events : List (BalanceEvent preset)}
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
+    (replayed : tail.balanceEvents high = .ok events) :
+    -- The charged losses are at most the budget, which reads only `x` and the window.
     lossCorrection x events ≤ lossBudget (config := config) x high := by
   unfold lossBudget
   exact lossCorrection_le_of_activeWith shared tail supported.toWith twoSlots bands replayed
@@ -275,15 +306,28 @@ theorem lossCorrection_le_lossBudget {g x y : ForkedBeaconState preset}
 /-- Under the guard through `high + 2`, the losses read up to `high` fit the budget there. -/
 theorem lossCorrection_le_lossBudget_of_guard {g x y : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x y) {high : Nat}
-    (genesis : Genesis (config := config) (checks := checks) g) (parameters : Parameters preset)
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    -- The run ends before Gloas and starts by epoch `high + 1`.
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The run ends before Gloas.
     (early : y.fork < .glamsterdam)
+    -- The run starts by epoch `high + 1`.
     (startEpoch : (getCurrentEpoch x.state).toNat ≤ high + 1)
     -- The guard of the window, one epoch longer than the events read.
     (guard : Apriori.aprioriGuardAt config x (high + 1))
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (bands : preset.IncrementWithinUpwardBand)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The increment of the preset is positive and at most its upward band.
+    (bands : preset.IncrementWithinUpwardBand)
+    {events : List (BalanceEvent preset)}
+    -- The tail records `events` for its steps that start by the epoch `high + 1`.
+    (replayed : tail.balanceEvents high = .ok events) :
+    -- The charged losses are at most the budget of the window through `high + 2`.
     lossCorrection x events ≤ lossBudget (config := config) x (high + 1) := by
   -- Cut the run after its last step that starts by epoch `high + 1`.
   obtain ⟨m, pre, forkLe, endEpoch, same⟩ := tail.exists_cut_balanceEvents high startEpoch

@@ -120,31 +120,24 @@ theorem byzantine_support_add_le {W S I : Finset ν} (supportIn : S ⊆ W) (equi
   · intro v member
     exact Finset.mem_filter.mpr ⟨equivocatorsIn member, dishonest v member⟩
 
-/-- The support of a block, less an adversary, is at most its honest support.
-
-Each set stands for its stake, and the difference is zero when the adversary is larger.
-
-This is the honest lower bound of arXiv 2405.00549v4, Definition 5, under Assumption 2. -/
+/-- The support of a block, less an adversary, is at most its honest support, each set by stake. -/
 theorem sub_le_honest_support {W S I : Finset ν} {adversary num den : ℕ}
-    -- The committees of a range of slots form a set `W`.
-    --
-    -- The Byzantine validators hold at most the fraction `β = num / den` of the stake of `W`.
-    --
-    -- That bound is Assumption 2 of the paper, taken as a hypothesis.
-    --
+    -- By Assumption 2 of the paper, Byzantine validators hold at most `β = num / den` of `W`.
+    (bound : ByzantineStakeAtMost w W J num den)
     -- The validators of `W` that support a block form a set `S`.
-    --
+    (supportIn : S ⊆ W)
     -- The validators of `W` known to have equivocated form a set `I`.
-    (bound : ByzantineStakeAtMost w W J num den) (supportIn : S ⊆ W) (equivocatorsIn : I ⊆ W)
-    -- The supporters `S` and the equivocators `I` are disjoint parts of `W`.
-    --
+    (equivocatorsIn : I ⊆ W)
+    -- The supporters `S` and the equivocators `I` are disjoint.
+    (apart : Disjoint S I)
     -- No equivocator is honest.
-    (apart : Disjoint S I) (dishonest : ∀ v ∈ I, v ∉ J)
-    -- The adversary and the equivocators must cover the Byzantine share `β W`.
-    --
-    -- So the adversary covers `β W - I`.
+    (dishonest : ∀ v ∈ I, v ∉ J)
+    -- Assume the adversary and the equivocators cover `β W`, so the adversary covers `β W - I`.
     (covered : num * stake w W ≤ den * (adversary + stake w I)) :
-    stake w S - adversary ≤ stake w {v ∈ S | v ∈ J} := by
+    -- The support less the adversary, zero if the adversary is larger, is at most the bound below.
+    stake w S - adversary ≤
+      -- The honest support is the lower bound of arXiv 2405.00549v4, Definition 5, by Assumption 2.
+      stake w {v ∈ S | v ∈ J} := by
   obtain ⟨positiveDen, byzantineBound⟩ := bound
   -- The support splits into honest and Byzantine validators.
   have split : stake w {v ∈ S | v ∈ J} + stake w {v ∈ S | v ∉ J} = stake w S :=
@@ -155,17 +148,19 @@ theorem sub_le_honest_support {W S I : Finset ν} {adversary num den : ℕ}
     Nat.le_of_mul_le_mul_left (byzantineBound.trans covered) positiveDen
   omega
 
-/-- Lemma 4: the observed support of a block bounds its honest ratio from below.
-
-Each set stands for its stake. -/
+/-- Lemma 4: by stake, the observed support of a block bounds its honest ratio from below. -/
 theorem honest_ratio_of_support {W S I : Finset ν} {Φ num den : ℕ}
-    -- The supporters `S` and the equivocators `I` are disjoint parts of `W`.
-    (bound : ByzantineStakeAtMost w W J num den) (supportIn : S ⊆ W) (equivocatorsIn : I ⊆ W)
+    -- Byzantine validators hold at most the fraction `β = num / den` of the stake of `W`.
+    (bound : ByzantineStakeAtMost w W J num den)
+    -- The supporters `S` lie in `W`.
+    (supportIn : S ⊆ W)
+    -- The equivocators `I` lie in `W`.
+    (equivocatorsIn : I ⊆ W)
+    -- The supporters and the equivocators are disjoint.
+    (apart : Disjoint S I)
     -- No equivocator is honest.
-    (apart : Disjoint S I) (dishonest : ∀ v ∈ I, v ∉ J)
-    -- The observed condition is `S > Φ / 2 + β W - I`.
-    --
-    -- The indicators of support of the paper are its Definitions 2 and 3, in §3.2.
+    (dishonest : ∀ v ∈ I, v ∉ J)
+    -- The observed condition `S > Φ / 2 + β W - I` holds, by Definitions 2 and 3 of §3.2.
     (observed : den * Φ + 2 * num * stake w W < 2 * den * (stake w S + stake w I)) :
     -- The conclusion is `H / (W ∩ J) > Φ / (2 (1 - β) W)`, with `H` the honest part of `S`.
     den * Φ * stake w {v ∈ W | v ∈ J} <
@@ -248,24 +243,18 @@ theorem honest_support_hypotheses :
   simp only [ByzantineStakeAtMost, stake]
   decide
 
-/-- Lemmas 1 and 3 after Lemma 4: an honest ratio at one slot gives honest support at a later one.
-
-Both slots weigh validators by the same stake. -/
+/-- Lemmas 1 and 3 after Lemma 4: an honest ratio at one slot gives honest support later on. -/
 theorem lt_two_mul_honest_support_later [DecidableEq ν] {W W' H K N H' : Finset ν}
     {Φ Φ' num den : ℕ}
-    -- The honest ratio at the first slot is that of Lemma 4.
-    --
-    -- It is for the committees `W` and the threshold `Φ`.
+    -- The honest ratio at the first slot is that of Lemma 4, for committees `W` and threshold `Φ`.
     (ratio : den * Φ * stake w K < 2 * (den - num) * stake w W * stake w H)
     -- At the first slot the honest committee set `K` holds the honest supporters `H`.
-    --
-    -- The honest validators `N` that join the committees all support the block.
-    --
-    -- The later honest supporters `H'` hold both `H` and `N`: no honest supporter changes its vote.
-    --
-    -- Later, each honest validator of the committees `W'` is in `K` or in `N`.
-    (supportIn : H ⊆ K) (later : H ∪ N ⊆ H') (honestLater : {v ∈ W' | v ∈ J} ⊆ K ∪ N)
-    -- The Byzantine validators hold at most the fraction `num / den` of the stake of `W'`.
+    (supportIn : H ⊆ K)
+    -- The later honest supporters `H'` hold `H` and `N`: no honest supporter changes its vote.
+    (later : H ∪ N ⊆ H')
+    -- Later, each honest validator of the committees `W'` is in `K` or in the joining `N`.
+    (honestLater : {v ∈ W' | v ∈ J} ⊆ K ∪ N)
+    -- By the same stake, Byzantine validators hold at most `num / den` of the stake of `W'`.
     (bound : ByzantineStakeAtMost w W' J num den)
     -- The later threshold `Φ'` grows at most as the committees do: `Φ' / W' ≤ Φ / W`.
     (thresholds : Φ' * stake w W ≤ Φ * stake w W') :
@@ -297,24 +286,25 @@ theorem lt_two_mul_honest_support_later [DecidableEq ν] {W W' H K N H' : Finset
           Nat.mul_lt_mul_of_pos_left carried positive'
       _ = stake w W * (2 * (den - num) * stake w W' * stake w H') := by ring
 
-/-- The same, for thresholds that add an amount to the stake of the committees.
-
-It serves the discount for empty slots of the specification.
-
-So this form does not apply when the discount exceeds the boost.
-
-The rule does not ensure that the amount never grows between the two slots. -/
+/-- The same, for thresholds that add an amount to the stake of the committees. -/
 theorem lt_two_mul_honest_support_later_of_add [DecidableEq ν] {W W' H K N H' : Finset ν}
+    -- Each amount is the boost less the empty-slot discount; a larger discount breaks this form.
     {c c' num den : ℕ}
-    -- The thresholds are `W + c` and `W' + c'`.
-    --
-    -- For the rule, the amount is the proposer boost less the discount for empty slots.
+    -- The honest ratio of Lemma 4 holds at the first slot, for the threshold `W + c`.
     (ratio : den * (stake w W + c) * stake w K < 2 * (den - num) * stake w W * stake w H)
-    (supportIn : H ⊆ K) (later : H ∪ N ⊆ H') (honestLater : {v ∈ W' | v ∈ J} ⊆ K ∪ N)
+    -- At the first slot the honest committee set `K` holds the honest supporters `H`.
+    (supportIn : H ⊆ K)
+    -- The later honest supporters `H'` hold `H` and `N`: no honest supporter changes its vote.
+    (later : H ∪ N ⊆ H')
+    -- Later, each honest validator of the committees `W'` is in `K` or in the joining `N`.
+    (honestLater : {v ∈ W' | v ∈ J} ⊆ K ∪ N)
+    -- Byzantine validators hold at most `num / den` of the stake of `W'`.
+    (bound : ByzantineStakeAtMost w W' J num den)
     -- The committees only grow.
-    (bound : ByzantineStakeAtMost w W' J num den) (grows : stake w W ≤ stake w W')
-    -- The amount never grows.
+    (grows : stake w W ≤ stake w W')
+    -- The amount never grows, which the rule does not ensure between the two slots.
     (shrinks : c' ≤ c) :
+    -- Then the honest support `H'` is above half the later threshold `W' + c'`.
     stake w W' + c' < 2 * stake w H' := by
   refine lt_two_mul_honest_support_later ratio supportIn later honestLater bound ?_
   calc (stake w W' + c') * stake w W ≤ (stake w W' + c) * stake w W :=
@@ -330,19 +320,23 @@ theorem honest_support_later_hypotheses :
     let w := fun _ : Fin 12 => 1
     -- At the first slot the committees hold the first six validators and the two Byzantine ones.
     let W : Finset (Fin 12) := {0, 1, 2, 3, 4, 5, 10, 11}
+    -- The honest members of those committees are the first six validators.
     let K : Finset (Fin 12) := {0, 1, 2, 3, 4, 5}
     -- Five honest ones support the block.
     let H : Finset (Fin 12) := {0, 1, 2, 3, 4}
     -- Later every validator sits in the committees, and the four new honest ones support the block.
     let N : Finset (Fin 12) := {6, 7, 8, 9}
+    -- The later honest supporters are the first five validators and those four new ones.
     let H' : Finset (Fin 12) := {0, 1, 2, 3, 4, 6, 7, 8, 9}
     -- The last two validators are Byzantine.
     let J : Set (Fin 12) := {v | v.val < 10}
-    -- The fraction is `1 / 4`.
-    --
-    -- At the first slot the amount is `1`, and so the threshold is `9`.
-    4 * (stake w W + 1) * stake w K < 2 * (4 - 1) * stake w W * stake w H ∧ H ⊆ K ∧
-      H ∪ N ⊆ H' ∧ {v ∈ (Finset.univ : Finset (Fin 12)) | v ∈ J} ⊆ K ∪ N ∧
+    -- With the fraction `1 / 4` and the first amount `1`, the threshold `9` meets the honest ratio.
+    4 * (stake w W + 1) * stake w K < 2 * (4 - 1) * stake w W * stake w H ∧
+      -- The set `K` holds the supporters `H`, and the later supporters `H'` hold `H` and `N`.
+      H ⊆ K ∧ H ∪ N ⊆ H' ∧
+      -- Later, each honest validator is in `K` or in `N`.
+      {v ∈ (Finset.univ : Finset (Fin 12)) | v ∈ J} ⊆ K ∪ N ∧
+      -- The Byzantine validators hold at most a quarter of all stake, and the committees grow.
       ByzantineStakeAtMost w Finset.univ J 1 4 ∧ stake w W ≤ stake w Finset.univ ∧
       -- The amount stays `1`, so the threshold is then `13`.
       13 * stake w W ≤ 9 * stake w Finset.univ := by

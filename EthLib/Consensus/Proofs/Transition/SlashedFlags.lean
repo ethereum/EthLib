@@ -91,7 +91,7 @@ private theorem slashFlags_epochLaws :
   ptcWindow _ _ := slashFlags_of_validators
   aggregationWindow _ _ := slashFlags_of_validators
 
-/-- Every stage in the shared epoch schedule preserves the default-false slashing flag. -/
+/-- Every stage in the shared stage schedule preserves the default-false slashing flag. -/
 private theorem slashFlags_processEpoch {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork}
     (run : processEpoch config checks state = .ok after) :
@@ -173,17 +173,9 @@ A position past the end of the registry reads as not slashed. -/
 theorem slashedFlagAt_processSlots {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork} {slot : Slot}
     (run : processSlots config checks state slot = .ok after) :
-    ∀ i, (slashedFlagAt after i).getD false = (slashedFlagAt state i).getD false := by
-  have steps {count : Nat} {s t : BeaconState preset fork}
-      (ok : advanceSlots config checks count s = .ok t) :
-      ∀ i, (slashedFlagAt t i).getD false = (slashedFlagAt s i).getD false := by
-    induction count generalizing s with
-    | zero => cases ok; exact fun _ => rfl
-    | succ count ih =>
-      obtain ⟨_, first, rest⟩ := bind_ok_iff.mp ok
-      exact fun i => (ih rest i).trans (slashedFlagAt_advanceSlot first i)
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at run
-  obtain ⟨_, _, advanced⟩ := run
-  exact steps advanced
+    ∀ i, (slashedFlagAt after i).getD false = (slashedFlagAt state i).getD false :=
+  relation_of_processSlots
+    (fun s t => ∀ i, (slashedFlagAt t i).getD false = (slashedFlagAt s i).getD false)
+    (fun _ _ => rfl) (fun one two i => (two i).trans (one i)) slashedFlagAt_advanceSlot run
 
 end EthLib.Consensus

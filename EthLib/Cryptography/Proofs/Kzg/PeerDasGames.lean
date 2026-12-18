@@ -213,25 +213,23 @@ theorem eval_ne_zero_of_natDegree_le_zero {P : Fr[X]} (h0 : P ≠ 0) (hd : P.nat
   intro h
   exact h0 ((eq_C_of_natDegree_le_zero hd).trans (by rw [h]; exact C_0))
 
-/-- **An accepted cell is valid.**
-
-Assume a well-formed setup of the secret `τ`.
-
-Let the verifier accept one opening for a commitment.
-
-Then the cell index is below 128, and the cell decodes to values `e`.
-
-The commitment and the proof decode to points that represent scalars `c` and `w`.
-
-Let `I` interpolate `e` on the coset of the cell, and let `h` be its shift.
-
-These satisfy `c - I(τ) = w (τ^64 - h^64)`. -/
-theorem CellOpening.Verifies.valid {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {commitment : Bytes48} {o : CellOpening}
+/-- **An accepted cell is valid.** -/
+theorem CellOpening.Verifies.valid
+    -- A setup that is well formed for the secret `τ`.
+    {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
+    -- A commitment and one opening.
+    {commitment : Bytes48} {o : CellOpening}
+    -- The verifier accepts the opening for the commitment.
     (h : o.Verifies s commitment) :
-    o.cellIndex < CELLS_PER_EXT_BLOB ∧ ∃ e C c P w, cellToCosetEvals o.cell = .ok e ∧
-      uncompressG1 commitment = .ok C ∧ G1.Represents C c ∧ uncompressG1 o.proof = .ok P ∧
-      G1.Represents P w ∧
+    -- The cell index is below 128.
+    o.cellIndex < CELLS_PER_EXT_BLOB ∧
+      -- The cell decodes to values `e`.
+      ∃ e C c P w, cellToCosetEvals o.cell = .ok e ∧
+      -- The commitment decodes to a point `C` that represents a scalar `c`.
+      uncompressG1 commitment = .ok C ∧ G1.Represents C c ∧
+      -- The proof decodes to a point `P` that represents a scalar `w`.
+      uncompressG1 o.proof = .ok P ∧ G1.Represents P w ∧
+      -- Then `c - I(τ) = w (τ^64 - h^64)`, with `I` the coset interpolant of `e` and `h` the shift.
       c - (cellInterpolant o.cellIndex e).eval τ =
         w * (τ ^ FIELD_ELEMENTS_PER_CELL - cellShift o.cellIndex ^ FIELD_ELEMENTS_PER_CELL) := by
   obtain ⟨hvc, hvp⟩ := validateKzgG1_of_verifyCellKzgProofBatch h
@@ -303,18 +301,31 @@ def decodePoint (b : Bytes48) : G1 :=
   | .ok P => P
   | .error _ => G1.zero
 
-/-- Two accepted openings for one commitment have scalars that one equation relates.
-
-Their commitment scalars are equal, since the commitment decodes to one point. -/
-theorem CellOpening.Verifies.valid₂ {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {commitment : Bytes48} {C : G1} {c : Fr}
-    (hC : uncompressG1 commitment = .ok C) (hc : G1.Represents C c) {o : CellOpening}
-    (h : o.Verifies s commitment) :
-    o.cellIndex < CELLS_PER_EXT_BLOB ∧ ∃ e w, cellToCosetEvals o.cell = .ok e ∧
-      decodeCell o.cell = e ∧ G1.Represents (decodePoint o.proof) w ∧
+/-- An accepted opening of a commitment that represents `c` satisfies the cell equation with `c`. -/
+theorem CellOpening.Verifies.valid₂
+    -- A setup that is well formed for the secret `τ`.
+    {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
+    -- A commitment, a point `C` and a scalar `c`.
+    {commitment : Bytes48} {C : G1} {c : Fr}
+    -- The commitment decodes to `C`.
+    (hC : uncompressG1 commitment = .ok C)
+    -- The point `C` represents `c`.
+    (hc : G1.Represents C c)
+    -- An opening that the verifier accepts for the commitment.
+    {o : CellOpening} (h : o.Verifies s commitment) :
+    -- The cell index is below 128.
+    o.cellIndex < CELLS_PER_EXT_BLOB ∧
+      -- The cell decodes to values `e`.
+      ∃ e w, cellToCosetEvals o.cell = .ok e ∧
+      -- The values of the cell, empty if it does not decode, are `e`.
+      decodeCell o.cell = e ∧
+      -- The point of the proof, zero if it does not decode, represents a scalar `w`.
+      G1.Represents (decodePoint o.proof) w ∧
+      -- Then `c - I(τ) = w (τ^64 - h^64)`, with `I` the coset interpolant of `e` and `h` the shift.
       c - (cellInterpolant o.cellIndex e).eval τ =
         w * (τ ^ FIELD_ELEMENTS_PER_CELL - cellShift o.cellIndex ^ FIELD_ELEMENTS_PER_CELL) := by
   obtain ⟨hci, e, C', c', P, w, he, hC', hc', hP, hw, hv⟩ := h.valid hs
+  -- The commitment decodes to one point, so its scalar is `c` for every opening.
   rw [hC] at hC'
   cases hC'
   rw [hc.unique hc'] at ⊢

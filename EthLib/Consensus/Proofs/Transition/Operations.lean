@@ -133,16 +133,20 @@ theorem balanceSum_decreaseBalance {index : ValidatorIndex} {delta balance : Gwe
     omega
   · cases found
 
-/-- Withdrawals that the balances of validators cover lower their sum by the amounts.
-
-From Gloas a withdrawal of a builder counts zero, as it lowers the balance of its builder. -/
+/-- Withdrawals that the balances of validators cover lower their sum by the amounts. -/
 private theorem balanceSum_foldlM_applyWithdrawal :
+    -- For any withdrawals and two states.
     ∀ (withdrawals : List Withdrawal) (state after : BeaconState preset fork),
+    -- The withdrawals, applied in order, take `state` to `after`.
     withdrawals.foldlM applyWithdrawal state = .ok after →
+    -- Before Gloas, or for an index that names no builder, the withdrawals from it are covered.
     (∀ (index : ValidatorIndex), (fork < .glamsterdam ∨ isBuilderIndex index = false) →
+      -- The total that the withdrawals take from the index is at most its balance in `state`.
       ∀ (balance : Gwei), state.balances.data[index.toNat]? = some balance →
       withdrawnFrom withdrawals.toArray index ≤ balance.toNat) →
+    -- The sum of the balances of `after`, plus the amounts of the withdrawals, is that of `state`.
     balanceSum after + (withdrawals.map fun withdrawal =>
+      -- From Gloas, a withdrawal of a builder counts zero.
       if .glamsterdam ≤ fork ∧ isBuilderIndex withdrawal.validatorIndex = true then 0
       else withdrawal.amount.toNat).sum = balanceSum state
   | [], state, after, computed, _ => by
@@ -211,18 +215,24 @@ theorem balanceSum_applyExpectedWithdrawals {state after : BeaconState preset fo
 
 /-! ## Attestations -/
 
-/-- Recording a pending attestation appends it to the list of its epoch, and changes nothing else.
--/
-theorem recordPendingAttestation_ok {before : fork < .altair} {current : Bool}
+/-- Recording a pending attestation appends it to its epoch's list, and changes nothing else. -/
+theorem recordPendingAttestation_ok
+    -- The fork is before Altair.
+    {before : fork < .altair} {current : Bool}
     {pending : PendingAttestation preset}
+    -- Recording the pending attestation in the current epoch, or the previous, gives `after`.
     (computed : recordPendingAttestation state before current pending = .ok after) :
+    -- For the current epoch, its list of pending attestations gets the attestation at its end.
     if current then
       (after.currentEpochAttestations before).data =
           (state.currentEpochAttestations before).data.push pending ∧
+        -- Apart from that list, `after` is `state`.
         { after with currentEpochAttestations := state.currentEpochAttestations } = state
     else
+      -- For the previous epoch, its list gets the attestation at its end.
       (after.previousEpochAttestations before).data =
           (state.previousEpochAttestations before).data.push pending ∧
+        -- Apart from that list, `after` is `state`.
         { after with previousEpochAttestations := state.previousEpochAttestations } = state := by
   cases current <;>
     simp only [recordPendingAttestation, Bool.false_eq_true, ↓reduceIte] at computed ⊢ <;>
@@ -238,7 +248,9 @@ theorem sameSizes_recordPendingAttestation {before : fork < .altair} {current : 
 
 /-- Before Altair, what a valid attestation satisfies. -/
 theorem processAttestation_checks {attestation : Attestation preset fork}
+    -- The fork is before Altair.
     (before : fork < .altair)
+    -- The attestation, read with the parent slot `parentSlot`, takes `state` to `after`.
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
       -- Its target is the current or the previous epoch.
       (attestation.data.target.epoch = getPreviousEpoch state ∨
@@ -280,23 +292,29 @@ theorem processAttestation_checks {attestation : Attestation preset fork}
     exact UInt64.le_iff_toNat_le.mp late
   · simpa [beq_iff_eq] using source
 
-/-- Before Altair, a valid attestation joins the pending attestations of its target epoch.
-
-The pending attestation holds its bits and data, its inclusion delay and the current proposer.
-
-The signature of the attestation is valid on the state that holds it. -/
+/-- Before Altair, a valid attestation joins the pending attestations of its target epoch. -/
 theorem processAttestation_records {attestation : Attestation preset fork}
+    -- The fork is before Altair.
     (before : fork < .altair)
+    -- The attestation, read with the parent slot, takes `state` to `after`.
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
+    -- A pending attestation exists.
     ∃ pending : PendingAttestation preset,
+      -- The pending attestation holds the aggregation bits of the attestation.
       pending.aggregationBits.bits = attestation.aggregationBits.bits ∧
+      -- The pending attestation holds the data of the attestation.
       pending.data = attestation.data ∧
+      -- The inclusion delay is the slot of `state` minus the slot of the attestation.
       pending.inclusionDelay = state.slot - attestation.data.slot ∧
+      -- The proposer that it records is the current proposer of `state`.
       getBeaconProposerIndex state = .ok pending.proposerIndex ∧
+      -- Recording it in the list of the target epoch, current or previous, gives `after`.
       recordPendingAttestation state before
           (attestation.data.target.epoch == getCurrentEpoch state) pending = .ok after ∧
+      -- The attestation has an indexed form on `after`.
       ∃ indexed, getIndexedAttestation config after attestation
           (.absent (Nat.lt_trans before (by decide))) = .ok indexed ∧
+        -- The indexed form is valid on `after`, the state that holds it.
         isValidIndexedAttestation config checks after indexed = .ok true := by
   unfold processAttestation at computed
   split at computed
@@ -312,15 +330,19 @@ theorem processAttestation_records {attestation : Attestation preset fork}
   subst validTrue
   exact ⟨_, rfl, rfl, rfl, proposerOk, recorded, indexed, indexedOk, validOk⟩
 
-/-- Writing the flags of an epoch changes only the flags of that epoch, the current or the previous.
-
-The field of the epoch written gets the new flags, and the other field keeps its flags. -/
-theorem setEpochParticipation_eq (state : BeaconState preset fork) (current : Bool)
+/-- Writing the flags of an epoch changes only the flags of that epoch, current or previous. -/
+theorem setEpochParticipation_eq
+    -- A state, and whether the current epoch is written rather than the previous one.
+    (state : BeaconState preset fork) (current : Bool)
+    -- The new flags.
     (participation : EpochParticipation preset fork) :
+    -- Writing the flags gives `state` with two fields set.
     setEpochParticipation state current participation =
       { state with
+        -- The flags of the current epoch are the new ones when it is written, else they stay.
         currentEpochParticipation :=
           if current then fun _ => participation else state.currentEpochParticipation
+        -- The flags of the previous epoch stay when the current one is written, else are new.
         previousEpochParticipation :=
           if current then state.previousEpochParticipation else fun _ => participation } := by
   cases current <;> rfl
@@ -359,23 +381,23 @@ theorem checkInclusionDeadline_of_dencun {slot : Slot} (dencun : .dencun ≤ for
   simp only [checkInclusionDeadline, notBefore, ↓reduceIte]
   rfl
 
-/-- From Electra: with a shuffle that has a value, the committees are checked on that shuffle.
-
-Each index is checked against the count of committees per slot of the target epoch.
-
-Each committee is cut with the count of committees per slot of the epoch of the slot.
-
-The committees of an attestation, cut from one shuffle, are checked each in turn. -/
+/-- From Electra: with a shuffle that has a value, the committees are checked on that shuffle. -/
 theorem attestationCommitteesSize_of_attesterShuffle {rulesFork : Base.Fork}
     {data : AttestationData}
     {active : Array ValidatorIndex} {shuffled : Array UInt64}
+    -- The shuffle of the epoch of the slot of the data is `(active, shuffled)`.
     (shuffleOk :
+      -- Each committee is cut with the count per slot of the epoch of the slot.
       attesterShuffle state (computeEpochAtSlot preset data.slot) = .ok (active, shuffled))
+    -- The checked count of committees per slot of the target epoch gives the plain count.
     (countOk : getCommitteeCountPerSlotChecked config state data.target.epoch rulesFork =
       .ok (getCommitteeCountPerSlot config state data.target.epoch rulesFork))
+    -- Any bits, list of committee indices and offset.
     (bits : Array Bool) (committees : List CommitteeIndex) (offset : Nat) :
+    -- The walk over the committees of the attestation equals the walk on that shuffle.
     attestationCommitteesSize config state data bits rulesFork committees offset =
       attestationCommitteesSizeOf preset data.slot bits
+        -- Each index is checked against the count per slot of the target epoch.
         (getCommitteeCountPerSlot config state data.target.epoch rulesFork)
         (getCommitteeCountPerSlot config state
           (computeEpochAtSlot preset data.slot) rulesFork) active shuffled
@@ -397,20 +419,26 @@ theorem attestationCommitteesSize_nil {rulesFork : Base.Fork} (data : Attestatio
     attestationCommitteesSize config state data bits rulesFork [] offset = .ok offset :=
   rfl
 
-/-- From Electra: the total size of a list of committees adds the first committee, then the rest.
-
-The committees share one shuffle, and the first committee alone passes the same checks.
-
-The two sides fail with the same error too. -/
-theorem attestationCommitteesSize_cons {rulesFork : Base.Fork} (data : AttestationData)
-    (bits : Array Bool) (index : CommitteeIndex) (rest : List CommitteeIndex) (offset : Nat) :
+/-- From Electra: the total size of a list of committees adds the first committee, then the rest. -/
+theorem attestationCommitteesSize_cons {rulesFork : Base.Fork}
+    -- The data and the aggregation bits of an attestation.
+    (data : AttestationData) (bits : Array Bool)
+    -- The first committee index, the other indices and the offset into the bits.
+    (index : CommitteeIndex) (rest : List CommitteeIndex) (offset : Nat) :
+    -- On both sides the same checks run in the same order, and fail with the same error.
     attestationCommitteesSize config state data bits rulesFork (index :: rest) offset = (do
+      -- The count of committees per slot of the target epoch is read.
       let count ←
         liftAccessor (getCommitteeCountPerSlotChecked config state data.target.epoch rulesFork)
+      -- The first index is below that count.
       ensure (index < count) (.committeeIndexOutOfRange index count)
+      -- The first committee is read at the slot of the data.
       let committee ← liftAccessor (getBeaconCommittee config state data.slot index rulesFork)
+      -- The attesters of the first committee are read from the bits at the offset.
       let attesters ← liftAccessor (committeeAttesters bits offset committee)
+      -- The first committee has at least one attester.
       ensure (attesters ≠ []) (.noCommitteeAttester index)
+      -- The walk goes on over the rest, past the size of the first committee.
       attestationCommitteesSize config state data bits rulesFork rest
         (offset + committee.size)) := by
   cases countOk : getCommitteeCountPerSlotChecked config state data.target.epoch rulesFork with
@@ -419,14 +447,14 @@ theorem attestationCommitteesSize_cons {rulesFork : Base.Fork} (data : Attestati
   | ok count =>
     have same := getCommitteeCountPerSlotChecked_ok countOk
     subst count
-    rw [getBeaconCommittee_eq]
-    -- A committee reads the shuffle after its index is checked, so both sides fail in one order.
+    -- Without the shuffle, the left side cuts each committee alone, as the right side does.
     cases shuffleOk : attesterShuffle state (computeEpochAtSlot preset data.slot) with
     | error e =>
       simp only [attestationCommitteesSize, countOk, shuffleOk, liftAccessor, Except.mapError, bind,
         Except.bind]
     | ok pair =>
       obtain ⟨active, shuffled⟩ := pair
+      rw [getBeaconCommittee_eq_of_attesterShuffle shuffleOk]
       simp only [attestationCommitteesSize_of_attesterShuffle shuffleOk countOk,
         attestationCommitteesSizeOf, liftAccessor, Except.mapError, bind, Except.bind]
 
@@ -464,17 +492,18 @@ theorem attestationCommitteesSize_blocks {rulesFork : Base.Fork} {data : Attesta
     simp only [bind, Except.bind] at countOk belowOk committeeOk hereOk someOk ⊢
     simp only [countOk, belowOk, committeeOk, inBits, hereOk, someOk, rest']
 
-/-- From Electra, an attestation passes the committee check exactly when two checks pass.
-
-Its data index is 0 before Gloas and 0 or 1 from Gloas.
-
-The walk over its committees reaches its bit count. -/
+/-- From Electra, an attestation passes the committee check exactly when two checks pass. -/
 theorem checkAttestationCommittees_eq_ok_iff_of_electra
     {stateFork : Base.Fork} {state : BeaconState preset stateFork}
-    {attestation : Attestation preset fork} (electra : .pectra ≤ fork) :
+    {attestation : Attestation preset fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork) :
+    -- The committee check passes exactly when the following two hold.
     checkAttestationCommittees config state attestation = .ok () ↔
+      -- The data index is 0 or 1 from Gloas, and 0 before.
       (if .glamsterdam ≤ fork then attestation.data.index < 2
         else attestation.data.index = 0) ∧
+      -- The walk over the committees of the attestation reaches its number of bits.
       attestationCommitteesSize config state attestation.data attestation.aggregationBits.bits
           fork (getCommitteeIndices (attestation.committeeBits electra)) 0 =
         .ok attestation.aggregationBits.bits.size := by
@@ -529,21 +558,24 @@ theorem lt_getCommitteeCountPerSlot_of_checkAttestationCommittees
     rw [getCommitteeCountPerSlotChecked_ok (liftAccessor_ok.mp countOk)] at checked
     exact ensure_ok_iff.mp (bind_unit_ok_iff.mp checked).1
 
-/-- An attester of an attestation that passes the committee check sits in one of its committees.
-
-That committee is one of the slot of the attestation.
-
-Its index is below the count of committees in each slot of the target epoch. -/
+/-- An attester of an attestation that passes the committee check sits in one of its committees. -/
 theorem exists_mem_getBeaconCommittee_of_checkAttestationCommittees
     {stateFork : Base.Fork} {state : BeaconState preset stateFork}
     {attestation : Attestation preset fork} {indexed : IndexedAttestation preset fork}
     {validator : ValidatorIndex} {proof : Since .pq fork (AttestationProof preset)}
+    -- The attestation passes the committee check.
     (checked : checkAttestationCommittees config state attestation = .ok ())
+    -- The indexed form of the attestation is `indexed`.
     (indexedOk : getIndexedAttestation config state attestation proof = .ok indexed)
+    -- The validator index is among the attesters of the indexed form.
     (attests : validator ∈ indexed.attestingIndices.data.toList) :
+    -- A committee index and a committee exist.
     ∃ index committee,
+      -- The index is below the count of committees per slot of the target epoch.
       index < getCommitteeCountPerSlot config state attestation.data.target.epoch fork ∧
+      -- The committee is the one at that index of the slot of the attestation.
       getBeaconCommittee config state attestation.data.slot index fork = .ok committee ∧
+      -- The validator index is in the committee.
       validator ∈ committee := by
   obtain ⟨attesters, attestersOk, data⟩ := getAttestingIndices_of_getIndexedAttestation indexedOk
   rw [data] at attests
@@ -612,19 +644,22 @@ theorem recordPaymentWeight_other {gloas : .glamsterdam ≤ fork} {data : Attest
   obtain ⟨_, _, _, _, rfl⟩ := computed
   simp [Ne.symm other]
 
-/-- From Gloas, a payment gains no weight unless the vote is for the block of its own slot.
-
-It also gains none when the payment is of no amount.
-
-The state is then unchanged. -/
-theorem recordPaymentWeight_of_noWeight {gloas : .glamsterdam ≤ fork} {data : AttestationData}
+/-- From Gloas, a payment gains no weight unless the vote is for the block of its own slot. -/
+theorem recordPaymentWeight_of_noWeight
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {data : AttestationData}
+    -- The epoch of the vote, current or previous, the flags before and after it, and the attesters.
     {current : Bool} {before updated : EpochParticipation preset fork}
     {attesters : List ValidatorIndex}
+    -- Weighing the payment of the slot of the data takes `state` to `after`.
     (computed : recordPaymentWeight state gloas data current before updated attesters = .ok after)
+    -- The vote is not for the block of its own slot.
     (noWeight : isAttestationSameSlot state data = .ok false ∨
+      -- Or the payment at the position of the slot is of no amount.
       ∀ payment, (state.builderPendingPayments gloas)[
         attestationPaymentPosition preset current data.slot]? = some payment →
           payment.withdrawal.amount = 0) :
+    -- The state is unchanged.
     after = state := by
   unfold recordPaymentWeight at computed
   dsimp only at computed
@@ -674,18 +709,17 @@ theorem recordPaymentWeight_of_noWeight {gloas : .glamsterdam ≤ fork} {data : 
 /-- From Gloas, the weight of a payment after one attester. -/
 theorem addPaymentWeight_eq_ok_iff {before updated : EpochParticipation preset fork}
     {weight result : Gwei} {index : ValidatorIndex} :
+    -- Adding the attester at `index` to `weight` gives `result` exactly in the cases below.
     addPaymentWeight state before updated weight index = .ok result ↔
-      -- The attester must have an entry in both participation lists.
-      --
-      -- Without either entry, the index is out of range.
+      -- The attester has an entry in both participation lists, else the index is out of range.
       ∃ old new, before.data[index.toNat]? = some old ∧ updated.data[index.toNat]? = some new ∧
         -- It adds its effective balance exactly when it had no flag before and has one after.
         if old = 0 ∧ new ≠ 0 then
-          -- It must then be in the registry.
-          --
-          -- The sum must be below `2^64`, else it is an overflow.
+          -- The attester is then a validator of the registry.
           ∃ validator, state.validators.data[index.toNat]? = some validator ∧
+            -- The weight plus its effective balance is less than `2^64`, else it is an overflow.
             weight.toNat + validator.effectiveBalance.toNat < 2 ^ 64 ∧
+            -- The result is that sum.
             result.toNat = weight.toNat + validator.effectiveBalance.toNat
         -- An attester that had a flag before, or has none after, leaves the weight as it was.
         else result = weight := by
@@ -799,25 +833,31 @@ theorem foldlM_addPaymentWeight_exists {before updated : EpochParticipation pres
       (fun other member => inside other (List.mem_cons_of_mem _ member)) nextFits
     exact ⟨result, by rw [List.foldlM_cons, step]; exact folded⟩
 
-/-- From Gloas, an attestation weighs the payment of its slot by the balances of its new attesters.
-
-A new attester had no flag in the epoch before the attestation and has one after it.
-
-Only a vote for the block of its own slot weighs, and only a payment of a positive amount.
-
-Only the weight of the payment changes. -/
-theorem recordPaymentWeight_weight {gloas : .glamsterdam ≤ fork} {data : AttestationData}
+/-- From Gloas, an attestation weighs the payment of its slot by the balances of new attesters. -/
+theorem recordPaymentWeight_weight
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {data : AttestationData}
+    -- The epoch of the vote, current or previous, and the flags before and after it.
     {current : Bool} {before updated : EpochParticipation preset fork}
+    -- The attesters, whether the vote is for the block of its own slot, and a payment.
     {attesters : List ValidatorIndex} {sameSlot : Bool} {payment : BuilderPendingPayment}
+    -- Weighing the payment of the slot of the data takes `state` to `after`.
     (computed : recordPaymentWeight state gloas data current before updated attesters = .ok after)
+    -- Whether the vote is for the block of its own slot is `sameSlot`.
     (same : isAttestationSameSlot state data = .ok sameSlot)
+    -- The payment at the position of the slot is `payment`.
     (found : (state.builderPendingPayments gloas)[
       attestationPaymentPosition preset current data.slot]? = some payment) :
+    -- In `after`, the payment at that position is `payment` with a new weight `weight`.
     ∃ weight : Gwei, (after.builderPendingPayments gloas)[
         attestationPaymentPosition preset current data.slot]? = some { payment with weight } ∧
+      -- The new weight is the old weight plus an amount.
       weight.toNat = payment.weight.toNat +
+        -- The amount is zero unless the vote is for its own slot and the payment is positive.
         if sameSlot = true ∧ 0 < payment.withdrawal.amount then
+          -- The amount is then the sum of the effective balances of the new attesters.
           (attesters.map fun index =>
+            -- A new attester had no flag before the attestation and has one after it.
             if before.data[index.toNat]? = some 0 ∧ updated.data[index.toNat]? ≠ some 0 then
               ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0
             else 0).sum
@@ -1025,14 +1065,20 @@ theorem AttestationAltairRun.result_writes {attestation : Attestation preset for
 
 /-- The last step of a run gives its result: the weighing from Gloas, a plain return before. -/
 theorem AttestationAltairRun.weigh_ok {attestation : Attestation preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork}
+    -- A run of the attestation from `state`, with its states and results.
     (run : AttestationAltairRun config checks state attestation altair parentSlot) :
+    -- From Gloas, weighing the payment of the slot from the raised state gives the result.
     (if gloas : .glamsterdam ≤ fork then
       recordPaymentWeight run.raised gloas attestation.data
+        -- The vote is for the current epoch when the target is the current epoch.
         (attestation.data.target.epoch == getCurrentEpoch state)
+        -- The flags before are those of the target epoch, current or previous.
         (if attestation.data.target.epoch == getCurrentEpoch state then
           state.currentEpochParticipation altair
         else state.previousEpochParticipation altair) run.updated run.attesters
+    -- Before Gloas, the result is the raised state.
     else pure run.raised) = .ok run.result := by
   split
   · exact run.weighedOk _
@@ -1120,21 +1166,16 @@ theorem processAttestationAltair_eq_result {attestation : Attestation preset for
       run.proposerOk, run.raised, run.raisedOk, run.weigh_ok⟩
     exact UInt64.le_iff_toNat_le.mpr (by rw [toNat_add_of_lt fits]; exact run.delayOk)
 
-/-- From Altair, an attestation passes exactly when its checks pass and each step succeeds.
-
-It writes the flags of its target epoch, then raises the balance of the proposer.
-
-From Gloas it then weighs a builder payment.
-
-Before PQ its indexed form passes the signature check, and from PQ it carries no signature. -/
+/-- From Altair, an attestation passes exactly when its checks pass and each step succeeds. -/
 theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} :
+    -- With the parent slot, the attestation takes `state` to `after` exactly when all below hold.
     processAttestationAltair config checks state attestation altair parentSlot = .ok after ↔
-      -- The checks are one conjunct, so a new check moves none of the reads after them.
-      --
-      -- Its target is the previous or the current epoch, and the epoch of its slot.
+      -- Its target is the previous or the current epoch.
       ((attestation.data.target.epoch = getPreviousEpoch state ∨
           attestation.data.target.epoch = getCurrentEpoch state) ∧
+        -- Its target is the epoch of its slot.
         attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
         -- It is included at least the least inclusion delay after its slot.
         attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤
@@ -1142,37 +1183,42 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
         -- It meets the inclusion deadline, and its bits fit its committees.
         checkInclusionDeadline state attestation.data.slot = .ok () ∧
         checkAttestationCommittees config state attestation = .ok ()) ∧
+      -- The reads follow the checks, which form one conjunct so that a new check moves no read.
       ∃ earned total attesters updated numerator proposer raised,
+        -- It earns the flags `earned`, from its inclusion delay and the parent slot.
         getAttestationParticipationFlagIndices state attestation.data
           (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
         -- Before PQ its indexed form passes the signature check.
         (∀ before : fork < .pq, ∃ indexed,
+          -- Its indexed form is valid: nonempty, strictly increasing indices and a valid signature.
           getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
           isValidIndexedAttestation config checks state indexed = .ok true) ∧
+        -- The total active balance is `total`.
         getTotalActiveBalance state = .ok total ∧
+        -- Its attesters are `attesters`.
         getAttestingIndices config state attestation = .ok attesters ∧
         -- Each attester gets the flags it earned in the epoch of the target.
-        --
-        -- The numerator sums the rewards of the new flags.
         attesters.foldlM (addAttesterFlags state total earned)
+          -- The numerator starts at zero and sums the rewards of the new flags.
           ((if attestation.data.target.epoch == getCurrentEpoch state then
             state.currentEpochParticipation altair
           else state.previousEpochParticipation altair), 0) = .ok (updated, numerator) ∧
-        -- The proposer earns the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.
+        -- The proposer of the slot is `proposer`.
         getBeaconProposerIndex state = .ok proposer ∧
+        -- The new flags are written, and the proposer reward then gives `raised`.
         increaseBalance (setEpochParticipation state
             (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
+          -- The reward is the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.
           (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
             PROPOSER_WEIGHT)) = .ok raised ∧
-        -- From Gloas the new attesters weigh a builder payment.
-        --
-        -- Before Gloas the step ends with the proposer reward.
+        -- From Gloas the new attesters weigh a builder payment, which takes `raised` to `after`.
         if gloas : .glamsterdam ≤ fork then
           recordPaymentWeight raised gloas attestation.data
             (attestation.data.target.epoch == getCurrentEpoch state)
             (if attestation.data.target.epoch == getCurrentEpoch state then
               state.currentEpochParticipation altair
             else state.previousEpochParticipation altair) updated attesters = .ok after
+        -- Before Gloas the step ends with the proposer reward, so `after` is `raised`.
         else raised = after := by
   constructor
   · intro computed
@@ -1199,39 +1245,51 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
       simp only [notGloas, ↓reduceDIte] at final
       exact final.symm
 
-/-- From Altair, an attestation that passes meets its checks, and each of its reads succeeds.
-
-After the proposer reward it writes only the pending payments of the builders. -/
+/-- From Altair, an attestation that passes meets its checks, and each of its reads succeeds. -/
 theorem processAttestationAltair_reads {attestation : Attestation preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork}
+    -- The attestation, read with the parent slot, takes `state` to `after`.
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after) :
-    -- The checks and the reads are those of the equivalence, in the same order.
+    -- Its target is the previous or the current epoch.
     ((attestation.data.target.epoch = getPreviousEpoch state ∨
         attestation.data.target.epoch = getCurrentEpoch state) ∧
+      -- Its target is the epoch of its slot.
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
       attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤
         state.slot.toNat ∧
+      -- It meets the inclusion deadline, and its bits fit its committees.
       checkInclusionDeadline state attestation.data.slot = .ok () ∧
       checkAttestationCommittees config state attestation = .ok ()) ∧
+    -- The reads follow the checks, in the order of the equivalence.
     ∃ earned total attesters updated numerator proposer raised,
+      -- It earns the flags `earned`, from its inclusion delay and the parent slot.
       getAttestationParticipationFlagIndices state attestation.data
         (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
       (∀ before : fork < .pq, ∃ indexed,
+        -- Its indexed form is valid: nonempty, strictly increasing indices and a valid signature.
         getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
         isValidIndexedAttestation config checks state indexed = .ok true) ∧
+      -- The total active balance is `total`.
       getTotalActiveBalance state = .ok total ∧
+      -- Its attesters are `attesters`.
       getAttestingIndices config state attestation = .ok attesters ∧
+      -- Each attester gets the flags it earned in the epoch of the target.
       attesters.foldlM (addAttesterFlags state total earned)
+        -- The numerator starts at zero and sums the rewards of the new flags.
         ((if attestation.data.target.epoch == getCurrentEpoch state then
           state.currentEpochParticipation altair
         else state.previousEpochParticipation altair), 0) = .ok (updated, numerator) ∧
+      -- The proposer of the slot is `proposer`.
       getBeaconProposerIndex state = .ok proposer ∧
+      -- The new flags are written, and the proposer reward then gives `raised`.
       increaseBalance (setEpochParticipation state
           (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
+        -- The reward is the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.
         (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
           PROPOSER_WEIGHT)) = .ok raised ∧
-      -- The steps after the proposer reward write only the pending payments.
+      -- The steps after the proposer reward write only the pending payments of the builders.
       after = { raised with builderPendingPayments := after.builderPendingPayments } := by
   obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
   exact ⟨⟨run.recentOk, run.slotEpochOk, run.delayOk, run.deadlineOk, run.committeesOk⟩,
@@ -1239,52 +1297,69 @@ theorem processAttestationAltair_reads {attestation : Attestation preset fork}
     run.raised, run.earnedOk, run.signedOk, run.totalOk, run.attestersOk, run.foldedOk,
     run.proposerOk, run.raisedOk, run.result_writes⟩
 
-/-- From Altair, an attestation writes the flags of its target epoch and raises one balance.
-
-From Gloas it then writes the pending payments of the builders, and nothing else. -/
+/-- From Altair, an attestation writes the flags of its target epoch and raises one balance. -/
 theorem processAttestationAltair_writes {attestation : Attestation preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork}
+    -- The attestation, read with the parent slot, takes `state` to `after`.
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after) :
+    -- New flags, a proposer, a reward and a raised state exist.
     ∃ updated proposer reward raised,
+      -- Writing the flags of the target epoch, then the reward to the proposer, gives `raised`.
       increaseBalance (setEpochParticipation state
           (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer reward =
         .ok raised ∧
+      -- Apart from the pending payments of the builders, `after` is `raised`.
       after = { raised with builderPendingPayments := after.builderPendingPayments } := by
   obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
   exact ⟨run.updated, run.proposer, _, run.raised, run.raisedOk, run.result_writes⟩
 
-/-- Before Gloas, an attestation that passes meets its checks, and each of its reads succeeds.
-
-It ends with the proposer reward, so a step that a later fork adds leaves this statement true. -/
+/-- Before Gloas, an attestation that passes meets its checks, and each of its reads succeeds. -/
 theorem processAttestationAltair_reads_of_lt_gloas {attestation : Attestation preset fork}
-    {altair : .altair ≤ fork} (early : fork < .glamsterdam)
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
+    -- The attestation, read with the parent slot, takes `state` to `after`.
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after) :
-    -- The checks and the reads are those of the equivalence, in the same order.
+    -- Its target is the previous or the current epoch.
     ((attestation.data.target.epoch = getPreviousEpoch state ∨
         attestation.data.target.epoch = getCurrentEpoch state) ∧
+      -- Its target is the epoch of its slot.
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
+      -- It is included at least the least inclusion delay after its slot.
       attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
         state.slot.toNat ∧
+      -- It meets the inclusion deadline, and its bits fit its committees.
       checkInclusionDeadline state attestation.data.slot = .ok () ∧
       checkAttestationCommittees config state attestation = .ok ()) ∧
+    -- The reads follow the checks, in the order of the equivalence.
     ∃ earned total attesters updated numerator proposer,
+      -- It earns the flags `earned`, from its inclusion delay and the parent slot.
       getAttestationParticipationFlagIndices state attestation.data
         (state.slot - attestation.data.slot) parentSlot = .ok earned ∧
       (∀ before : fork < .pq, ∃ indexed,
+        -- Its indexed form is valid: nonempty, strictly increasing indices and a valid signature.
         getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
         isValidIndexedAttestation config checks state indexed = .ok true) ∧
+      -- The total active balance is `total`.
       getTotalActiveBalance state = .ok total ∧
+      -- Its attesters are `attesters`.
       getAttestingIndices config state attestation = .ok attesters ∧
+      -- Each attester gets the flags it earned in the epoch of the target.
       attesters.foldlM (addAttesterFlags state total earned)
+        -- The numerator starts at zero and sums the rewards of the new flags.
         ((if attestation.data.target.epoch == getCurrentEpoch state then
           state.currentEpochParticipation altair
         else state.previousEpochParticipation altair), 0) = .ok (updated, numerator) ∧
+      -- The proposer of the slot is `proposer`.
       getBeaconProposerIndex state = .ok proposer ∧
-      -- The proposer reward is the last step.
+      -- The new flags are written, and the proposer reward, the last step, gives `after`.
       increaseBalance (setEpochParticipation state
           (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
+        -- The reward is the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.
         (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
           PROPOSER_WEIGHT)) = .ok after := by
   obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
@@ -1910,14 +1985,22 @@ theorem addValidatorToRegistry_eth1 {pubkey : BLSPubkey} {withdrawalCredentials 
 /-- Before Altair, a deposit to a new key with a valid signature adds a validator and its balance.
 -/
 theorem applyDeposit_new_valid {pubkey : BLSPubkey} {withdrawalCredentials : Bytes32}
-    {amount : Gwei} {signature : BLSSignature} (before : fork < .altair)
+    -- The amount and the signature of the deposit.
+    {amount : Gwei} {signature : BLSSignature}
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- No validator has the public key.
     (new : state.validators.data.findIdx? (·.pubkey == pubkey) = none)
+    -- The signature of the deposit is valid.
     (valid : isValidDepositSignature config checks pubkey withdrawalCredentials amount signature =
       .ok true)
+    -- The deposit takes `state` to `after`.
     (computed :
       applyDeposit config checks state pubkey withdrawalCredentials amount signature = .ok after) :
+    -- The registry gets the validator of the deposit at its end.
     after.validators.data = state.validators.data.push
         (getValidatorFromDeposit preset fork pubkey withdrawalCredentials amount) ∧
+      -- The balances get the amount at their end.
       after.balances.data = state.balances.data.push amount := by
   have notElectra : ¬Fork.pectra ≤ fork := fun le =>
     Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (Nat.lt_trans before (by decide)) le)
@@ -1964,18 +2047,16 @@ theorem addValidatorToRegistry_validator {pubkey : BLSPubkey} {withdrawalCredent
 
 /-- A pending deposit changes nothing, raises a balance, or adds a fresh key. -/
 theorem applyPendingDeposit_cases {deposit : PendingDeposit}
+    -- The pending deposit takes `state` to `after`.
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
-    -- The first case covers a deposit to a new key with an invalid signature.
-    --
-    -- From Heze it also covers a new key with BLS withdrawal credentials.
+    -- The first case covers a new key with an invalid signature or, from Heze, BLS credentials.
     after = state ∨
     -- The second case is a deposit to a known key.
     (∃ index : ValidatorIndex, increaseBalance state index deposit.amount = .ok after) ∨
-    -- The third case adds a validator at the end of the registry.
-    --
     -- No other validator has its key in the form of the registry, and the deposit is accepted.
     ((depositRegistryKey fork deposit.pubkey ∉ validatorKeys state ∧
         depositSignatureAccepted config checks fork deposit = .ok true) ∧
+      -- The deposit check accepts the deposit.
       addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials deposit.amount
         (depositExtras config state deposit) = .ok after) := by
   unfold applyPendingDeposit at computed
@@ -2123,38 +2204,41 @@ theorem balanceSum_applyPendingDeposit_le {deposit : PendingDeposit}
   · exact Nat.le_of_eq (balanceSum_increaseBalance raised)
   · exact balanceSum_addValidatorToRegistry_le added
 
-/-- A valid deposit to a new key adds its validator and its amount at the ends of their lists.
-
-From Heze that needs withdrawal credentials other than BLS.
-
-It also needs one balance for each validator. -/
+/-- A valid deposit to a new key adds its validator and its amount at the ends of their lists. -/
 theorem applyPendingDeposit_new_valid {deposit : PendingDeposit}
+    -- No validator has the public key of the deposit.
     (new : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey) =
       none)
+    -- From Heze, the withdrawal credentials are not BLS credentials.
     (notBls : ¬(.hegota ≤ fork ∧ deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0]))
+    -- The signature of the deposit is valid.
     (valid : depositSignatureAccepted config checks fork deposit = .ok true)
+    -- The pending deposit takes `state` to `after`.
     (computed : applyPendingDeposit config checks state deposit = .ok after)
+    -- The registry and the balances have one entry for each validator.
     (holds : BalancesMatch state) :
+    -- The registry gets the validator of the deposit at its end.
     after.validators.data = state.validators.data.push (getValidatorFromDeposit preset fork
         deposit.pubkey deposit.withdrawalCredentials deposit.amount
         (depositExtras config state deposit)) ∧
+      -- The balances get the amount at their end.
       after.balances.data = state.balances.data.push deposit.amount := by
   simp only [applyPendingDeposit, new, notBls, ↓reduceIte, bind, Except.bind, valid] at computed
   split at computed
   · cases computed
   · exact addValidatorToRegistry_push computed holds
 
-/-- A successful deposit to a key that no validator has changes nothing, or adds a validator.
-
-The key is read in the form of the registry.
-
-It adds one at the end of the registry only when the deposit is accepted. -/
+/-- A successful deposit to a key that no validator has changes nothing, or adds a validator. -/
 theorem applyPendingDeposit_new_cases {deposit : PendingDeposit}
+    -- No validator has the public key of the deposit.
     (new : state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork deposit.pubkey) =
       none)
+    -- The pending deposit takes `state` to `after`.
     (computed : applyPendingDeposit config checks state deposit = .ok after) :
+    -- The state is unchanged.
     after = state ∨
       depositSignatureAccepted config checks fork deposit = .ok true ∧
+        -- Or the signature of the deposit is valid.
         addValidatorToRegistry state deposit.pubkey deposit.withdrawalCredentials deposit.amount
           (depositExtras config state deposit) = .ok after := by
   simp only [applyPendingDeposit, new] at computed
@@ -2170,28 +2254,34 @@ theorem applyPendingDeposit_new_cases {deposit : PendingDeposit}
   · cases computed
     exact .inl rfl
 
-/-- A block deposit changes nothing, queues a pending deposit, or applies at once.
-
-The first case covers a new key with an invalid signature.
-
-The second case is from Electra: it queues the deposit, after it adds a new key with no balance.
-
-It adds the key only when the deposit check accepts the deposit.
-
-The third case is before Electra: the deposit applies as a pending deposit. -/
+/-- A block deposit changes nothing, queues a pending deposit, or applies at once. -/
 theorem applyDeposit_cases {pubkey : BLSPubkey} {credentials : Bytes32} {amount : Gwei}
+    -- The signature of the deposit.
     {signature : BLSSignature}
+    -- The deposit takes `state` to `after`.
     (computed : applyDeposit config checks state pubkey credentials amount signature = .ok after) :
+    -- The state is unchanged.
     after = state ∨
+    -- Or, from Electra, the deposit is queued from a state `middle`.
     (∃ electra : .pectra ≤ fork, ∃ middle pending,
+      -- The state `middle` is `state`.
       (middle = state ∨
+        -- Or the signature is valid.
         isValidDepositSignature config checks pubkey credentials amount signature = .ok true ∧
+          -- Then `middle` adds the key to the registry with a balance of zero.
           addValidatorToRegistry state pubkey credentials 0 = .ok middle) ∧
+        -- The queue `pending` is that of `middle` with the deposit appended, at the genesis slot.
         pending.data = (middle.pendingDeposits electra).data.push
-          ⟨pubkey, credentials, amount, signature, GENESIS_SLOT⟩ ∧
+          { pubkey, withdrawalCredentials := credentials, amount, signature,
+            slot := GENESIS_SLOT } ∧
+        -- The state `after` is `middle` with the queue `pending`.
         after = { middle with pendingDeposits := fun _ => pending }) ∨
-    (fork < .pectra ∧ applyPendingDeposit config checks state
-      ⟨pubkey, credentials, amount, signature, GENESIS_SLOT⟩ = .ok after) := by
+    -- Or the fork is before Electra.
+    (fork < .pectra ∧
+      -- Then the deposit applies at once as a pending deposit at the genesis slot.
+      applyPendingDeposit config checks state
+        { pubkey, withdrawalCredentials := credentials, amount, signature, slot := GENESIS_SLOT } =
+            .ok after) := by
   unfold applyDeposit at computed
   split at computed
   · rename_i electra
@@ -2277,18 +2367,21 @@ theorem applyPendingDeposit_known_balances {deposit : PendingDeposit} {index : N
     simp [BeaconState.putBalance, same, inside]
   · cases found
 
-/-- Applying deposits in order adds the amounts of some of them to the balances.
-
-The others are droppable at the start, and the sum of the balances rises by the amounts added.
-
-That needs one balance for each validator. -/
+/-- Applying deposits in order adds the amounts of some of them to the balances. -/
 theorem foldlM_applyPendingDeposit_partition :
+    -- For any deposits and two states.
     ∀ {deposits : List PendingDeposit} {state after : BeaconState preset fork},
+      -- The deposits, applied in order, take `state` to `after`.
       deposits.foldlM (applyPendingDeposit config checks) state = .ok after →
+      -- The registry and the balances of `state` have one entry for each validator.
       BalancesMatch state →
+      -- The deposits split into those added and those dropped.
       ∃ added dropped : List PendingDeposit,
+        -- The two lists together are a permutation of the deposits.
         (added ++ dropped).Perm deposits ∧
+          -- Each dropped deposit is droppable at `state`.
           (∀ deposit ∈ dropped, DepositDroppable config checks state deposit) ∧
+          -- The sum of the balances rises by the amounts of the added deposits.
           balanceSum after = balanceSum state + pendingAmount added
   | [], _, _, computed, _ => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
@@ -2390,29 +2483,35 @@ theorem recordDepositRequestsStart_of_fusaka (fulu : .fusaka ≤ fork) {index : 
   rw [dite_eq_right fun electra => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le electra.2 fulu)]
 
 /-- From Fulu, a deposit request only joins the queue, at the current slot. -/
-theorem processDepositRequest_of_fusaka {electra : .pectra ≤ fork} (fulu : .fusaka ≤ fork)
-    {request : DepositRequest} :
+theorem processDepositRequest_of_fusaka {electra : .pectra ≤ fork}
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork) {request : DepositRequest} :
+    -- The request adds its deposit, with the slot of the state, to the pending deposits.
     processDepositRequest state electra request =
-      liftAccessor (addPendingDeposit state electra ⟨request.pubkey,
-        request.withdrawalCredentials, request.amount, request.signature, state.slot⟩) := by
+      liftAccessor (addPendingDeposit state electra
+        { pubkey := request.pubkey
+          withdrawalCredentials := request.withdrawalCredentials
+          amount := request.amount
+          signature := request.signature
+          slot := state.slot }) := by
   rw [processDepositRequest, recordDepositRequestsStart_of_fusaka fulu]
 
 /-- From Electra: the values of a successful deposit request, each value with its fact.
 
-Before Fulu the request may record the start index, then its deposit joins the pending deposits.
--/
+Before Fulu the request may record the start index, then its deposit joins the pending deposits. -/
 structure DepositRequestRun (state : BeaconState preset fork) (electra : .pectra ≤ fork)
     (request : DepositRequest) where
   /-- The start index of the deposit requests after the request, from Electra to Gloas. -/
-  start : During .pectra .hegota fork UInt64
+  depositRequestsStartIndex : During .pectra .hegota fork UInt64
   /-- Before Fulu, an unset start index becomes the index of the request, and a set one stays. -/
-  startBefore : fork < .fusaka → ∀ during,
-    start during =
+  depositRequestsStartIndexBefore : fork < .fusaka → ∀ during,
+    depositRequestsStartIndex during =
       if state.depositRequestsStartIndex during = UNSET_DEPOSIT_REQUESTS_START_INDEX then
         request.index
       else state.depositRequestsStartIndex during
   /-- From Fulu, the start index stays. -/
-  startOk : .fusaka ≤ fork → start = state.depositRequestsStartIndex
+  depositRequestsStartIndexOk : .fusaka ≤ fork →
+    depositRequestsStartIndex = state.depositRequestsStartIndex
   /-- The pending deposits after the request. -/
   pending : PendingDeposits preset fork
   /-- The deposit of the request joins the end of the pending deposits, at the current slot. -/
@@ -2425,7 +2524,7 @@ abbrev DepositRequestRun.result {electra : .pectra ≤ fork} {request : DepositR
     (run : DepositRequestRun state electra request) : BeaconState preset fork :=
   -- The start index exists from Electra to Gloas, and the pending deposits from Electra.
   { state with
-    depositRequestsStartIndex := run.start
+    depositRequestsStartIndex := run.depositRequestsStartIndex
     pendingDeposits := fun _ => run.pending }
 
 /-- From Electra, a deposit request gives a run whose result is the state it returns. -/
@@ -2517,7 +2616,7 @@ theorem depositRequestsStartIndex_processDepositRequest_of_fusaka {electra : .pe
     (computed : processDepositRequest state electra request = .ok after) :
     after.depositRequestsStartIndex = state.depositRequestsStartIndex := by
   obtain ⟨run, rfl⟩ := processDepositRequest_ok computed
-  exact run.startOk fulu
+  exact run.depositRequestsStartIndexOk fulu
 
 /-- A deposit request joins the end of the pending deposits, at the current slot. -/
 theorem processDepositRequest_pendingDeposits {electra : .pectra ≤ fork}
@@ -2529,33 +2628,42 @@ theorem processDepositRequest_pendingDeposits {electra : .pectra ≤ fork}
   obtain ⟨run, rfl⟩ := processDepositRequest_ok computed
   exact run.pendingOk
 
-/-- A deposit succeeds exactly when its data has a root and its Merkle branch checks.
-
-The deposit index must then grow by one without overflow.
-
-The deposit must then apply to the state with the new index. -/
-theorem processDeposit_eq_ok_iff {before : fork < .hegota} {deposit : Deposit} :
+/-- A deposit succeeds exactly when its data has a root and its Merkle branch checks. -/
+theorem processDeposit_eq_ok_iff
+    -- The fork is before Heze.
+    {before : fork < .hegota} {deposit : Deposit} :
+    -- Before Heze, the deposit takes `state` to `after` exactly when the following holds.
     processDeposit config checks before state deposit = .ok after ↔
+    -- The root of the deposit data is `leaf`.
     ∃ leaf next, hashTreeRoot deposit.data = .ok leaf ∧
+      -- The branch proves `leaf` at the deposit index under the deposit root of `state`.
       isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
         (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = true ∧
+      -- The deposit index grows by one, to `next`, without overflow.
       addChecked (state.eth1DepositIndex before) 1 = .ok next ∧
+      -- The deposit applies to `state` with the index `next`, and gives `after`.
       applyDeposit config checks { state with eth1DepositIndex := fun _ => next }
         deposit.data.pubkey deposit.data.withdrawalCredentials deposit.data.amount
         deposit.data.signature = .ok after := by
   simp only [processDeposit, bind_ok_iff, ensure_ok_iff, liftSsz_ok, liftAccessor_ok, liftArith,
     mapError_ok_iff, exists_const, exists_and_left]
 
-/-- A valid deposit lies in the deposit tree, at the next deposit index.
-
-The next deposit index then grows by one, and the deposit applies. -/
-theorem processDeposit_ok {before : fork < .hegota} {deposit : Deposit}
+/-- A valid deposit lies in the deposit tree, at the next deposit index. -/
+theorem processDeposit_ok
+    -- The fork is before Heze.
+    {before : fork < .hegota} {deposit : Deposit}
+    -- Before Heze, the deposit takes `state` to `after`.
     (computed : processDeposit config checks before state deposit = .ok after) :
+    -- The root of the deposit data is `leaf`.
     (∃ leaf, hashTreeRoot deposit.data = .ok leaf ∧
+      -- The branch proves `leaf` at the deposit index under the deposit root of `state`.
       isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
         (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = true) ∧
+      -- The deposit index grows by one.
       (after.eth1DepositIndex before).toNat = (state.eth1DepositIndex before).toNat + 1 ∧
+      -- The index plus one is some index `next`.
       ∃ next, (state.eth1DepositIndex before).toNat + 1 = next.toNat ∧
+        -- The deposit applies to `state` with the index `next`, and gives `after`.
         applyDeposit config checks { state with eth1DepositIndex := fun _ => next }
           deposit.data.pubkey deposit.data.withdrawalCredentials deposit.data.amount
           deposit.data.signature = .ok after := by
@@ -2572,26 +2680,42 @@ theorem balancesMatch_processDeposit {before : fork < .hegota} {deposit : Deposi
   obtain ⟨_, _, _, _, applied⟩ := processDeposit_ok computed
   exact balancesMatch_applyDeposit applied holds
 
-/-- A deposit fails exactly when one step fails after the earlier steps pass.
-
-The error is the error of that step, and the index overflows only at the largest index. -/
-theorem processDeposit_eq_error_iff {before : fork < .hegota} {deposit : Deposit}
+/-- A deposit fails exactly when one step fails after the earlier steps pass. -/
+theorem processDeposit_eq_error_iff
+    -- The fork is before Heze.
+    {before : fork < .hegota} {deposit : Deposit}
     {e : TransitionError} :
+    -- Before Heze, the deposit fails with `e` exactly when one of four cases holds.
     processDeposit config checks before state deposit = .error e ↔
-    (∃ se, hashTreeRoot deposit.data = .error se ∧ e = .ssz se) ∨
+    -- The root of the deposit data fails with `se`.
+    (∃ se, hashTreeRoot deposit.data = .error se ∧
+      -- Then `e` is that error.
+      e = .ssz se) ∨
+    -- Or the root of the deposit data is `leaf`.
     (∃ leaf, hashTreeRoot deposit.data = .ok leaf ∧
+      -- The branch does not prove `leaf` at the deposit index under the deposit root.
       isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
         (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = false ∧
+      -- Then `e` names the deposit index, `leaf` and the deposit root.
       e = .invalidDepositProof (state.eth1DepositIndex before) leaf
         (state.eth1Data before).depositRoot) ∨
+    -- Or the root of the deposit data is `leaf`.
     (∃ leaf, hashTreeRoot deposit.data = .ok leaf ∧
+      -- The branch proves `leaf` at the deposit index under the deposit root.
       isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
         (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = true ∧
-      (state.eth1DepositIndex before).toNat = 2 ^ 64 - 1 ∧ e = .accessor (.arith .overflow)) ∨
+      -- The deposit index is the largest, `2^64 - 1`.
+      (state.eth1DepositIndex before).toNat = 2 ^ 64 - 1 ∧
+      -- Then `e` is an arithmetic overflow.
+      e = .accessor (.arith .overflow)) ∨
+    -- Or the root of the deposit data is `leaf`.
     (∃ leaf next, hashTreeRoot deposit.data = .ok leaf ∧
+      -- The branch proves `leaf` at the deposit index under the deposit root.
       isValidMerkleBranch leaf deposit.proof.toList (DEPOSIT_CONTRACT_TREE_DEPTH.toNat + 1)
         (state.eth1DepositIndex before).toNat (state.eth1Data before).depositRoot = true ∧
+      -- The deposit index grows by one, to `next`.
       addChecked (state.eth1DepositIndex before) 1 = .ok next ∧
+      -- The deposit then fails to apply with the index `next`, with the error `e`.
       applyDeposit config checks { state with eth1DepositIndex := fun _ => next }
         deposit.data.pubkey deposit.data.withdrawalCredentials deposit.data.amount
         deposit.data.signature = .error e) := by
@@ -2689,25 +2813,30 @@ theorem voluntaryExitDomain_of_dencun {epoch : Epoch} (dencun : .dencun ≤ fork
         state.genesisValidatorsRoot) := by
   simp only [voluntaryExitDomain, dencun, ↓reduceIte]
 
-/-- A valid voluntary exit is from an active validator that has not started to exit.
-
-The exit is not for a later epoch, and the validator has been active for long enough.
-
-From Electra the validator has no pending partial withdrawal.
-
-The validator signs the exit, under the domain of a voluntary exit. -/
+/-- A valid voluntary exit is from an active validator that has not started to exit. -/
 theorem processVoluntaryExit_checks {signed : SignedVoluntaryExit}
+    -- The voluntary exit takes `state` to `after`.
     (computed : processVoluntaryExit config checks state signed = .ok after) :
+    -- The exit names the validator `validator`.
     ∃ validator, getValidator state signed.message.validatorIndex = .ok validator ∧
+      -- The validator is active in the current epoch.
       isActiveValidator validator (getCurrentEpoch state) = true ∧
+      -- The exit epoch of the validator is the far future.
       validator.exitEpoch = FAR_FUTURE_EPOCH ∧
+      -- The exit is not for a later epoch than the current one.
       signed.message.epoch ≤ getCurrentEpoch state ∧
+      -- The validator has been active for at least the shard committee period.
       validator.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat ≤
         (getCurrentEpoch state).toNat ∧
+      -- The validator has no pending partial withdrawal.
       checkNoPendingWithdrawal state signed.message.validatorIndex = .ok () ∧
+      -- A domain and a signing root exist.
       ∃ domain signingRoot,
+        -- The domain is the domain of a voluntary exit at the epoch of the exit.
         voluntaryExitDomain config state signed.message.epoch = .ok domain ∧
+        -- The signing root is that of the exit under the domain.
         computeSigningRoot signed.message domain = .ok signingRoot ∧
+        -- The signature of the exit verifies under the public key of the validator.
         checks.verify validator.pubkey (bytesOfVector signingRoot) signed.signature = true := by
   unfold processVoluntaryExit at computed
   simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok, liftSsz_ok, liftArith, mapError_ok_iff,
@@ -2759,11 +2888,17 @@ theorem sameSizes_processVoluntaryExit {signed : SignedVoluntaryExit}
 /-! ## All the operations of a block -/
 
 /-- Before Electra, a valid block holds every outstanding deposit, up to the most per block. -/
-theorem processOperations_deposits (beforeElectra : fork < .pectra)
+theorem processOperations_deposits
+    -- The fork is before Electra.
+    (beforeElectra : fork < .pectra)
     {body : BeaconBlockBody preset fork}
+    -- The operations of the body take `state` to `after`.
     (computed : processOperations config checks state body parentSlot = .ok after) :
+    -- The fork is then before Heze.
     ∀ before : fork < .hegota,
+      -- The deposit index is at most the deposit count of the eth1 data.
       (state.eth1DepositIndex before).toNat ≤ (state.eth1Data before).depositCount.toNat ∧
+      -- The body holds `min(MAX_DEPOSITS, count - index)` deposits.
       (body.deposits before).data.size =
         min preset.MAX_DEPOSITS.toNat
           ((state.eth1Data before).depositCount.toNat - (state.eth1DepositIndex before).toNat) := by

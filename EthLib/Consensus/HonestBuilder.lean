@@ -75,7 +75,9 @@ def getSelfBuiltExecutionPayloadBid (state : BeaconState preset fork)
   -- Its signature is empty: before PQ the point at infinity, as EIP-7732 specifies.
   --
   -- From PQ the leanXMSS signature of zero bytes only.
-  return ⟨bid, fun _ => Signatures.G2_POINT_AT_INFINITY, fun _ => Vector.replicate _ 0⟩
+  return { message := bid
+           signature := fun _ => Signatures.G2_POINT_AT_INFINITY
+           xmssSignature := fun _ => Vector.replicate _ 0 }
 
 /-- From Gloas: the envelope that reveals a payload and its requests, after the block of its bid.
 
@@ -93,9 +95,7 @@ def getExecutionPayloadEnvelope (block : BeaconBlock preset fork) (gloas : .glam
     beaconBlockRoot := beaconBlockRoot
     parentBeaconBlockRoot := block.parentRoot }
 
-/-- An error of a builder that signs a message.
-
-A leanXMSS signature fails only when its root does. -/
+/-- An error of a builder that signs a message. -/
 inductive BuilderSigningError where
   /-- The domain or the root of the message has no value. -/
   | root (error : TransitionError)
@@ -113,9 +113,7 @@ def executionPayloadBidSigningRoot {stateFork : Base.Fork} (config : Config)
   -- The signing root of the bid under that domain.
   computeSigningRoot bid domain
 
-/-- Before PQ: the signature of a bid by a builder with a BLS secret key, on the chain of a state.
-
-From PQ the bid carries a leanXMSS signature, which a BLS key does not make. -/
+/-- The signature of a bid by a builder with a secret key, on the chain of a state of any fork. -/
 def getExecutionPayloadBidSignature {stateFork : Base.Fork} (config : Config)
     (state : BeaconState preset stateFork) (bid : ExecutionPayloadBid preset fork)
     (key : Signatures.SecretKey) : Except BuilderSigningError BLSSignature := do
@@ -124,9 +122,7 @@ def getExecutionPayloadBidSignature {stateFork : Base.Fork} (config : Config)
   -- The BLS signature of that root with the key.
   (Signatures.sign key (bytesOfVector root)).mapError .bls
 
-/-- Before PQ: the signature of an envelope by a builder with a BLS secret key.
-
-From PQ the envelope carries a leanXMSS signature, which a BLS key does not make. -/
+/-- The signature of an envelope by a builder with a secret key. -/
 def getExecutionPayloadEnvelopeSignature (config : Config) (state : BeaconState preset fork)
     (envelope : ExecutionPayloadEnvelope preset fork) (key : Signatures.SecretKey) :
     Except BuilderSigningError BLSSignature := do

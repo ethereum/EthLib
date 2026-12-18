@@ -242,28 +242,48 @@ private theorem stake_le_add_fall (before after : ValidatorIndex → ℕ)
         exact Finset.sum_le_sum fun v _ => by omega
     _ ≤ _ := Nat.add_le_add_left (stake_mono sub) _
 
-/-- A reserve over the runs from a call's source gives the drift bound, or two stores collide.
-
-The horizon bounds every honest store's epoch through the deadline, and precedes the next fork. -/
+/-- A reserve over the runs from a call's source gives the drift bound, or two stores collide. -/
 theorem Execution.windowMarginDriftNear_of_runDriftReserve {anchor : Store preset}
+    -- The fork-choice store built from the anchor state and block is `anchor`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (sound : Invariant anchorState) (slots : 0 < config.SLOT_DURATION_MS)
+    -- Every honest store starts as the same store `anchor`.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- A slot has a positive duration.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of historical roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    {last : ℕ} (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    {last : ℕ}
+    -- Up to `last`, honest stores hold only blocks with nonzero state roots.
+    (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- Up to `last`, no honest validator is slashed in a counted state.
     (unslashed : HonestCountedStatesUnslashed (e := e) last) {horizon : Epoch}
+    -- Up to `last`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon last)
+    -- The horizon is before the first epoch of the next consensus fork, if there is one.
     (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
-    {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ last)
+    {u : ValidatorIndex}
+    -- The caller `u` is honest.
+    (caller : u ∈ J) {n : ℕ}
+    -- The call happens after `n` events, by the time `last`.
+    (callTime : (e.world n).time ≤ last)
     -- The call's source is a checkpoint on the parent's chain, recent for the parent.
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
     {parent : ForkedBeaconBlock preset}
+    -- The caller's store holds `source` as the state of the checkpoint.
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint parentRoot parent)
     {shift : ℕ}
+    -- A reserve, with the shift `shift`, covers the drift of the runs from the source.
     (reserve : RunDriftReserve (config := config) (checks := checks) (J := J) source shift) :
+    -- The drift bound holds for the windows after the parent, up to `last`.
     WindowMarginDriftNear (e := e) parentRoot parent n last checkpoint source shift ∨
+      -- Or two honest stores collide on a root by `last`.
       HonestCollision (e := e) last := by
   by_cases collision : HonestCollision (e := e) last
   · exact .inr collision
@@ -447,18 +467,18 @@ private theorem score_sub_le {before after : BeaconState preset fork} {score sou
     exact Nat.mul_le_mul_right _ quotientLe
   omega
 
-/-- Separate bounds on the honest fall and the active rise give the drift reserve.
-
-The proposer score's rise follows from the active rise.
-
-Each position of each registry that the runs reach within four epochs fits a 64-bit index. -/
+/-- Separate bounds on the honest fall and the active rise give the drift reserve. -/
 theorem runDriftReserve_of_within {source : BeaconState preset fork} {fall rise : ℕ}
+    -- Each position of each registry that the runs reach within four epochs fits a 64-bit index.
     (indexable : ∀ state : BeaconState preset fork,
       Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
       (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
       state.RegistryIndexable)
+    -- Within four epochs, the honest validators lose at most `fall` of unslashed active stake.
     (falls : RunFallWithin (config := config) (checks := checks) (J := J) source fall)
+    -- Within four epochs, the active stake rises by at most `rise`.
     (rises : RunRiseWithin (config := config) (checks := checks) (J := J) source rise) :
+    -- The drift reserve is three falls, the rise and the rise of the proposer score it allows.
     RunDriftReserve (config := config) (checks := checks) (J := J) source
       (3 * fall + rise + scoreRiseBound preset config rise) := by
   intro state score sourceScore run gap clean scoreOk sourceScoreOk p honest
@@ -703,25 +723,31 @@ theorem runRiseWithin_of_balanceRise {source : BeaconState preset fork} {rise sl
     exact Nat.add_le_add (rises state run gap clean) (slashedRises state run gap clean)
   omega
 
-/-- With a seed lookahead of at least four, bounds on the effective balances give the reserve.
-
-The scheduled exits and activations are read from the source.
-
-Each position of each registry that the runs reach within four epochs fits a 64-bit index. -/
+/-- With a seed lookahead of at least four, bounds on the effective balances give the reserve. -/
 theorem runDriftReserve_of_balances {source : BeaconState preset fork}
+    -- The bounds on the fall, on the unslashed rise and on the slashed rise.
     {fall rise slashedRise : ℕ}
+    -- The seed lookahead is at least four epochs.
     (lookahead : 4 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- Each position of each registry that the runs reach within four epochs fits a 64-bit index.
     (indexable : ∀ state : BeaconState preset fork,
       Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩) →
       (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 →
       state.RegistryIndexable)
+    -- Within four epochs, the honest validators active later lose at most `fall`.
     (falls : RunBalanceFallWithin (config := config) (checks := checks) (J := J) source fall)
+    -- Within four epochs, the positions unslashed later rise by at most `rise`.
     (rises : RunBalanceRiseWithin (config := config) (checks := checks) (J := J) source rise)
+    -- Within four epochs, the positions slashed later rise by at most `slashedRise`.
     (slashedRises : RunSlashedRiseWithin (config := config) (checks := checks) (J := J) source
       slashedRise) :
+    -- The runs keep a drift reserve made of three parts.
     RunDriftReserve (config := config) (checks := checks) (J := J) source
+      -- Three times the sum of the source's active stake due to exit in four epochs and the fall.
       (3 * (exitReserveWithin source 4 + fall) +
+        -- The stake of the source's activations due within four epochs, plus both rises.
         (activationReserveWithin source 4 + (rise + slashedRise)) +
+        -- The rise of the proposer score that this rise allows.
         scoreRiseBound preset config (activationReserveWithin source 4 + (rise + slashedRise))) :=
   runDriftReserve_of_within indexable
     (runFallWithin_of_balanceFall lookahead (indexable source ⟨.nil⟩ (Nat.le_add_right _ _)) falls)

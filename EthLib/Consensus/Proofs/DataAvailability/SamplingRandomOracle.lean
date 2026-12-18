@@ -260,13 +260,19 @@ private theorem prEvent_bind_le_split {α β : Type} (mx : ProbComp α) (f : α 
 
 /-- One step of the search runs the hash call of its ID, then the rest of the search. -/
 private theorem run'_queryCollectGroups_succ (config : Config) (count fuel : Nat) (id : NodeID)
+    -- The groups found so far, and the cache of the random oracle.
     (groups : List CustodyIndex) (cache : (ByteArray →ₒ Bytes32).QueryCache)
+    -- Fewer than `count` groups are found so far, so the search goes on.
     (short : ¬ count ≤ groups.length) :
+    -- The search with one more unit of fuel runs with the random oracle from `cache`.
     (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryCollectGroups config count (fuel + 1) id groups)).run' cache =
+      -- It first draws the group of `id` from the oracle, which may extend the cache.
       (simulateQ (ByteArray →ₒ Bytes32).randomOracle (queryGroupOfId config id)).run cache >>=
+        -- Then it runs the rest of the search from the next ID, with that cache.
         fun z => (simulateQ (ByteArray →ₒ Bytes32).randomOracle
           (queryCollectGroups config count fuel (id + 1)
+            -- The drawn group joins the list when the list lacks it.
             (if z.1 ∈ groups then groups else groups ++ [z.1]))).run' z.2 := by
   rw [queryCollectGroups, ite_eq_right short]
   simp only [simulateQ_bind, StateT.run'_eq, StateT.run_bind, map_bind]
@@ -422,29 +428,31 @@ private theorem prEvent_queryCollectGroups_eq_zero (config : Config) (good : Cus
       · exact member
       · exact List.mem_append_left _ member
 
-/-- A search from `j` accepted groups accepts with chance at most `C(a-j, k-j) / C(G-j, k-j)`.
-
-Here `G` counts the groups, `a` the accepted ones and `k < G` the groups that the search wants.
--/
+/-- A search from `j` accepted groups accepts with chance at most `C(a-j, k-j) / C(G-j, k-j)`. -/
 private theorem prEvent_queryCollectGroups_le (config : Config) (good : CustodyIndex → Bool)
+    -- The count `G` of groups divides `2^64`.
     (divides : config.NUMBER_OF_CUSTODY_GROUPS.toNat ∣ 2 ^ 64) (count : Nat)
+    -- The search wants `k` groups, fewer than `G`.
     (below : count < config.NUMBER_OF_CUSTODY_GROUPS.toNat) (fuel : Nat) (id : NodeID)
     (groups : List CustodyIndex) (cache : (ByteArray →ₒ Bytes32).QueryCache)
     -- The `j` groups are distinct.
     (distinct : groups.Nodup)
+    -- Each of the `j` groups is less than `G`.
     (inRange : ∀ g ∈ groups, g.toNat < config.NUMBER_OF_CUSTODY_GROUPS.toNat)
+    -- Each of the `j` groups is accepted.
     (accepted : ∀ g ∈ groups, good g = true)
     -- Every digest in the cache gives a group that the search already holds.
-    --
-    -- So a repeated ID gives nothing new, and each fresh ID gives a uniform group.
     (known : ∀ x v, cache x = some v → firstUInt64 v % config.NUMBER_OF_CUSTODY_GROUPS ∈ groups) :
+    -- The search runs on the random oracle from `cache`, and its chance to accept is bounded.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryCollectGroups config count fuel id groups)).run' cache}[
         -- The search accepts when it returns only accepted groups.
         ∃ out, z = .ok out ∧ ∀ g ∈ out, good g = true] ≤
+      -- The bound is `C(a-j, k-j) / C(G-j, k-j)`, where `a` counts the accepted groups.
       searchBound ((Finset.range config.NUMBER_OF_CUSTODY_GROUPS.toNat).filter
         fun r => good (UInt64.ofNat r) = true).card
         config.NUMBER_OF_CUSTODY_GROUPS.toNat count groups.length := by
+  -- By the cache hypothesis, a repeated ID gives nothing new, and a fresh ID a uniform group.
   set accepts := ((Finset.range config.NUMBER_OF_CUSTODY_GROUPS.toNat).filter
     fun r => good (UInt64.ofNat r) = true).card with accepts_def
   have stop (j : Nat) (done : count ≤ j) :
@@ -536,21 +544,19 @@ private theorem prEvent_queryCollectGroups_le (config : Config) (good : CustodyI
               · exact_mod_cast Nat.le_sub_of_add_le fresh
           _ = _ := searchBound_average _ _ _ _ (by omega) below
 
-/-- A node accepts its sample with probability at most `C(a, k) / C(G, k)`.
-
-Here `G` counts the groups, `a` the served groups and `k` the groups that the node asks for.
-
-The oracle starts with an empty cache, and the served columns are fixed before it answers. -/
+/-- A node accepts its sample with probability at most `C(a, k) / C(G, k)`. -/
 theorem prEvent_queryCustodyGroups_served_le (config : Config) (preset : Preset)
     (nodeId : NodeID) (count : UInt64) (fuel : Nat)
     -- It needs `G` to divide `2^64`, so that a fresh digest gives every group the chance `1 / G`.
     (divides : config.NUMBER_OF_CUSTODY_GROUPS.toNat ∣ 2 ^ 64) (served : ColumnIndex → Bool) :
+    -- The oracle starts with an empty cache, and the served columns are fixed before it answers.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryCustodyGroups config nodeId count fuel)).run' ∅}[
-        -- A node accepts when every group that its search returns is served.
-        --
-        -- An error, such as a search out of fuel or more groups than exist, is a rejection.
-        ∃ groups, z = .ok groups ∧ ∀ group ∈ groups, groupServed config preset served group] ≤
+        -- The search succeeds: an error, such as no fuel left or more groups than exist, rejects.
+        ∃ groups, z = .ok groups ∧
+          -- Every group that the search returns is served.
+          ∀ group ∈ groups, groupServed config preset served group] ≤
+      -- The bound is `C(a, k) / C(G, k)`, for `a` served groups of `G`, and `k` groups asked.
       ((servedGroupCount config preset served).choose count.toNat : ℝ≥0∞) /
         (config.NUMBER_OF_CUSTODY_GROUPS.toNat.choose count.toNat : ℝ≥0∞) := by
   -- The served groups, counted as a finite set.
@@ -609,18 +615,20 @@ theorem prEvent_queryCustodyGroups_served_le (config : Config) (preset : Preset)
         rw [searchBound, ← counted]
         simp
 
-/-- On mainnet, take a network that serves at most 63 of the 128 columns.
-
-Fewer than half of the columns cannot rebuild the data, so this is the case of withheld data.
-
-A node that asks for `k` groups accepts with probability at most `C(63, k) / C(128, k)`. -/
+/-- On mainnet, a bound on the chance that a node accepts data that a network withholds. -/
 theorem prEvent_queryCustodyGroups_served_le_mainnet (nodeId : NodeID) (count : UInt64)
+    -- The search has some fuel, and the network serves the columns where `served` holds.
     (fuel : Nat) (served : ColumnIndex → Bool)
+    -- It serves at most 63 of the 128 columns, fewer than half, which cannot rebuild the data.
     (withheld : ((List.range 128).filter fun column => served (UInt64.ofNat column)).length ≤ 63) :
+    -- The node asks the random oracle, from an empty cache, for `count` groups.
     Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
       (queryCustodyGroups Config.mainnet nodeId count fuel)).run' ∅}[
+        -- The search succeeds.
         ∃ groups, z = .ok groups ∧
+          -- The network serves every column of each group that the search returns.
           ∀ group ∈ groups, groupServed Config.mainnet Preset.mainnet served group] ≤
+      -- With `k` the count of groups, it accepts with probability at most `C(63, k) / C(128, k)`.
       ((Nat.choose 63 count.toNat : Nat) : ℝ≥0∞) / (Nat.choose 128 count.toNat : Nat) := by
   have groups : Config.mainnet.NUMBER_OF_CUSTODY_GROUPS.toNat = 128 := rfl
   -- Each mainnet group holds the one column of its own index.

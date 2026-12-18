@@ -62,19 +62,23 @@ theorem toDeleteLe_approveStep {evm after : Evm fork Meter} (h : approveStep evm
   rw [(approveStep_writes h).1]
   exact hx
 
-/-- Every call and creation that returns a frame keeps the accounts to delete of its start.
-
-That holds whether or not the message ends with an error.
-
-The gas `n` of the message is a parameter, so that the proof can go by strong induction on it. -/
-theorem toDeleteLe_processMessage_induction [LawfulGasMeter Meter] (n : Nat) :
+/-- Every call and creation that returns a frame keeps the accounts to delete of its start. -/
+theorem toDeleteLe_processMessage_induction [LawfulGasMeter Meter]
+    -- The gas of the message, a parameter so that the proof can go by strong induction on it.
+    (n : Nat) :
+    -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and the message has `n` gas.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call returns the frame `ended`, whether or not it ends with an error.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- Every account to delete in the starting substate is one in the substate of `ended`.
         ∀ address ∈ substate.accountsToDelete,
           address ∈ ended.val.substate.accountsToDelete) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation returns the frame `ended`, whether or not it ends with an error.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         ∀ address ∈ substate.accountsToDelete,
           address ∈ ended.val.substate.accountsToDelete) :=

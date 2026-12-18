@@ -620,11 +620,11 @@ def FrameOutputsApart (blockEnv : BlockEnvironment fork) (env : FrameTxEnv) (gas
 
 /-- The indicators are stored, in a state of the block `parent`. -/
 private def FrameStored (parent : BlockState) (state : TransactionState) : Prop :=
-  IndicatorsStored state ∧ state.parent = parent
+  IndicatorsStored state ∧ state.blockState = parent
 
 /-- A state with the same writes and the same block keeps the indicators stored. -/
 private theorem FrameStored.of_sameWrites {parent : BlockState} {state state' : TransactionState}
-    (h : SameWrites state' state) (hp : state'.parent = state.parent)
+    (h : SameWrites state' state) (hp : state'.blockState = state.blockState)
     (stored : FrameStored parent state) : FrameStored parent state' :=
   ⟨indicatorsStored_of_getCode (h.getCode hp) stored.1, hp.trans stored.2⟩
 
@@ -639,9 +639,9 @@ private theorem FrameStored.attemptApproval {parent : BlockState}
         (fun _ _ => rfl) (fun hab hbc codeHash => (hbc codeHash).trans (hab codeHash))
         (fun h => congrFun (TransactionState.getCode_modifyState h))
         (fun h => congrFun (TransactionState.getCode_modifyState h)) h) stored.1,
-    (rel_of_approved (P := fun a b => b.parent = a.parent) (fun _ => rfl)
-      (fun hab hbc => hbc.trans hab) TransactionState.parent_incrementNonce
-      TransactionState.parent_setAccountBalance h).trans
+    (rel_of_approved (P := fun a b => b.blockState = a.blockState) (fun _ => rfl)
+      (fun hab hbc => hbc.trans hab) TransactionState.blockState_incrementNonce
+      TransactionState.blockState_setAccountBalance h).trans
       stored.2⟩
 
 /-- A call with no authorization that runs at its target keeps the indicators stored.
@@ -658,17 +658,17 @@ private theorem FrameStored.call {parent : BlockState} {chainId : Nat} {message 
     (stored : FrameStored parent state) : FrameStored parent evm.state := by
   have stored1 := indicatorsStored_prepareFirstFrame hprep
     (fun _ hmem => absurd hmem List.not_mem_nil) stored.1
-  have parent1 : first.state.parent = state.parent :=
-    rel_prepareFirstFrame (R := fun a b => b.parent = a.parent) (fun _ => rfl)
-      (fun hab hbc => hbc.trans hab) (fun _ _ => rfl) TransactionState.parent_modifyState
-      TransactionState.parent_setCode hprep
+  have parent1 : first.state.blockState = state.blockState :=
+    rel_prepareFirstFrame (R := fun a b => b.blockState = a.blockState) (fun _ => rfl)
+      (fun hab hbc => hbc.trans hab) (fun _ _ => rfl) TransactionState.blockState_modifyState
+      TransactionState.blockState_setCode hprep
   -- The run starts as a call.
   have far : OutputsApart (.call first.message first.state first.substate first.meter) := by
     unfold FirstFrame.start at apart
     rw [(substate_prepareFirstFrame hprep).2.2.1, htarget] at apart
     exact apart
   exact ⟨indicatorsStored_processMessage hrun far stored1,
-    (parent_processMessage hrun).trans (parent1.trans stored.2)⟩
+    (blockState_processMessage hrun).trans (parent1.trans stored.2)⟩
 
 /-- A write of an indicator as code keeps each code under the hash of an indicator an indicator. -/
 private theorem indicatorsStored_setCode {tx tx' : TransactionState} {address delegate : Address}
@@ -762,7 +762,7 @@ private theorem executeFrame_frameStored {blockEnv : BlockEnvironment fork} {env
     · -- A frame that succeeds writes the pending code hashes, which keeps every code.
       have g4 : FrameStored parent (evm.state.writePendingCode fork) :=
         ⟨indicatorsStored_of_getCode (getCode_writePendingCode _) g3.1,
-          (TransactionState.parent_writePendingCode fork _).trans g3.2⟩
+          (TransactionState.blockState_writePendingCode fork _).trans g3.2⟩
       split at h
       -- The set-delegate operation rolls back to `s2`, or stores one more indicator.
       · split at h
@@ -777,7 +777,7 @@ private theorem executeFrame_frameStored {blockEnv : BlockEnvironment fork} {env
           cases h
           obtain ⟨_, -, -, -, -, -, -, hset⟩ := setDelegateOperation_eq_written hw
           exact ⟨indicatorsStored_setCode hset g4.1,
-            (TransactionState.parent_setCode hset).trans g4.2⟩
+            (TransactionState.blockState_setCode hset).trans g4.2⟩
       · cases h
         exact g4
     · cases h
@@ -902,7 +902,7 @@ theorem processFrameTransaction_indicatorsStored {blockEnv : BlockEnvironment fo
     IndicatorsStored out.state := by
   obtain ⟨run, hrun, -, hpaid⟩ := processFrameTransaction_eq_ok h
   -- The loop starts with no batch.
-  have vrun := runFrames_frameStored (parent := state.parent) _ _ _ run apart
+  have vrun := runFrames_frameStored (parent := state.blockState) _ _ _ run apart
     ⟨⟨stored, rfl⟩, fun _ hp => nomatch hp⟩ hrun
   -- The two credits keep every code.
   obtain ⟨mid, hmid, hpaid⟩ := hpaid

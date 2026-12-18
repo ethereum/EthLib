@@ -216,24 +216,31 @@ theorem sum_coeff_mul_pow {p : Fr[X]} (hp : p.natDegree < FIELD_ELEMENTS_PER_CEL
   refine Eq.trans ?_ (Finset.mul_sum _ _ _).symm
   exact Finset.sum_congr rfl fun k _ => mul_right_comm_pow _ _ _ _
 
-/-- **Two valid cells with different values give a bilinear strong Diffie–Hellman solution.**
-
-Take a model of the target group and a well-formed setup of the secret `τ`.
-
-Let two cells at one cell index have 64 values each, and let their values differ.
-
-Let their proofs represent `w` and `w'`, and let both cells be valid for one commitment `c`.
-
-Then the search on the two cells returns a solution for `τ`. -/
-theorem findBsdh_valid {GT : Type} [CommMonoid GT] (M : TargetGroup GT) {s : TrustedSetup}
-    {τ : Fr} (hs : s.WellFormed τ) {cellIndex : CellIndex} (hci : cellIndex < CELLS_PER_EXT_BLOB)
+/-- **Two valid cells with different values give a bilinear strong Diffie–Hellman solution.** -/
+theorem findBsdh_valid
+    -- A model `M` of the target group.
+    {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+    -- A trusted setup of a secret `τ`, well formed for `τ`.
+    {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
+    -- A cell index below 128.
+    {cellIndex : CellIndex} (hci : cellIndex < CELLS_PER_EXT_BLOB)
+    -- Two cells at that index, the first with 64 values.
     {evals evals' : CosetEvals} (hsz : evals.size = FIELD_ELEMENTS_PER_CELL)
-    (hsz' : evals'.size = FIELD_ELEMENTS_PER_CELL) (hne : evals ≠ evals') {c w w' : Fr}
-    {P P' : G1} (hP : G1.Represents P w) (hP' : G1.Represents P' w')
+    -- The second cell has 64 values.
+    (hsz' : evals'.size = FIELD_ELEMENTS_PER_CELL)
+    -- The values of the two cells differ, and a commitment `c` with two proof scalars.
+    (hne : evals ≠ evals') {c w w' : Fr}
+    -- The proof point `P` represents `w`.
+    {P P' : G1} (hP : G1.Represents P w)
+    -- The proof point `P'` represents `w'`.
+    (hP' : G1.Represents P' w')
+    -- The first cell is valid for `c`, with the proof `w`.
     (hv : c - (cellInterpolant cellIndex evals).eval τ =
       w * (τ ^ FIELD_ELEMENTS_PER_CELL - cellShift cellIndex ^ FIELD_ELEMENTS_PER_CELL))
+    -- The second cell is valid for `c`, with the proof `w'`.
     (hv' : c - (cellInterpolant cellIndex evals').eval τ =
       w' * (τ ^ FIELD_ELEMENTS_PER_CELL - cellShift cellIndex ^ FIELD_ELEMENTS_PER_CELL)) :
+    -- The search on the two cells returns a solution for `τ`.
     ∃ sol, findBsdh M s cellIndex evals evals' P P' = some sol ∧ IsBsdhSolution M τ sol := by
   -- Let their values first differ at the point `x` of the coset, by `δ ≠ 0`.
   obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp (firstDiff_isSome hsz hsz' hne)
@@ -319,39 +326,50 @@ theorem proofs_size_of_verifyCellKzgProofBatchImpl {s : TrustedSetup}
   simp only [ne_eq, Decidable.not_not] at h₁ h₃
   rw [h₁, h₃]
 
-/-- **Binding of the batch check of cells.**
-
-Take a model of the target group and a well-formed setup of the secret `τ`.
-
-Let an accepted batch hold two cells of 64 values at one cell index below 128.
-
-Let their commitments represent one scalar.
-
-Then one of three cases holds.
-
-- The two cells have the same values.
-- The search on the two cells returns a bilinear strong Diffie–Hellman solution for `τ`.
-- The challenge is a root of the error polynomial of the cells, which is not zero. -/
-theorem verifyCellKzgProofBatchImpl_binding {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+/-- **Binding of the batch check of cells.** -/
+theorem verifyCellKzgProofBatchImpl_binding
+    -- A model `M` of the target group.
+    {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+    -- A trusted setup of a secret `τ`, well formed for `τ`.
     {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
+    -- The commitments, and for each cell a commitment index, a cell index, values and a proof.
     {commitments : Array KZGCommitment} {commitmentIndices : Array CommitmentIndex}
     {cellIndices : Array CellIndex} {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof}
+    -- The decoded points, and the scalars `c` of the commitments and `w` of the proofs.
     {commitmentsG1 proofsG1 : Array G1} {c w : Nat → Fr}
+    -- The commitments decode to the points `commitmentsG1`.
     (hCd : commitments.mapM (uncompressG1 ·.bytes) = .ok commitmentsG1)
+    -- The proofs decode to the points `proofsG1`.
     (hPd : proofs.mapM (uncompressG1 ·.bytes) = .ok proofsG1)
+    -- Each point of commitment `i` represents `c i`.
     (hC : ∀ i < commitmentsG1.size, G1.Represents commitmentsG1[i]! (c i))
+    -- Each point of proof `k` represents `w k`.
     (hP : ∀ k < proofsG1.size, G1.Represents proofsG1[k]! (w k))
+    -- The batch check accepts.
     (h : verifyCellKzgProofBatchImpl s commitments commitmentIndices cellIndices cosetsEvals
       proofs = .ok true)
-    {k k' : Nat} (hk : k < cellIndices.size) (hk' : k' < cellIndices.size)
+    -- The index `k` is a cell of the batch.
+    {k k' : Nat} (hk : k < cellIndices.size)
+    -- The index `k'` is a cell of the batch.
+    (hk' : k' < cellIndices.size)
+    -- Their commitments represent one scalar.
     (hc : c commitmentIndices[k]! = c commitmentIndices[k']!)
-    (hj : cellIndices[k]! = cellIndices[k']!) (hci : cellIndices[k]! < CELLS_PER_EXT_BLOB)
+    -- They have one cell index.
+    (hj : cellIndices[k]! = cellIndices[k']!)
+    -- That cell index is below 128.
+    (hci : cellIndices[k]! < CELLS_PER_EXT_BLOB)
+    -- Cell `k` has 64 values.
     (hsz : cosetsEvals[k]!.size = FIELD_ELEMENTS_PER_CELL)
+    -- Cell `k'` has 64 values.
     (hsz' : cosetsEvals[k']!.size = FIELD_ELEMENTS_PER_CELL) :
+    -- Either the two cells have the same values.
     cosetsEvals[k]! = cosetsEvals[k']! ∨
+      -- Or the search on the two cells returns a bilinear strong Diffie-Hellman solution for `τ`.
       (∃ sol, findBsdh M s cellIndices[k]! cosetsEvals[k]! cosetsEvals[k']! proofsG1[k]!
         proofsG1[k']! = some sol ∧ IsBsdhSolution M τ sol) ∨
+      -- Or the error polynomial of the cells is not zero.
       (cellErrorPoly τ c w commitmentIndices cellIndices cosetsEvals ≠ 0 ∧
+        -- And the challenge is one of its roots.
         (cellErrorPoly τ c w commitmentIndices cellIndices cosetsEvals).eval
           (computeVerifyCellKzgProofBatchChallenge commitments commitmentIndices cellIndices
             cosetsEvals proofs) = 0) := by

@@ -26,7 +26,6 @@ namespace EthLib.Execution.Transactions
 
 open EthLib.Base
 open EthLib.Execution.Evm (BlockEnvironment)
-open EthLib.Execution.Fees.BlobBaseFee (calculateTotalBlobGas)
 open EthLib.Execution.FrameTransactions
 open EthLib.Execution.State (TransactionState)
 

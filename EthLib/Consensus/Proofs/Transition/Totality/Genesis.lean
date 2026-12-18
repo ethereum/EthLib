@@ -34,19 +34,28 @@ private theorem not_pectra_of_lt_altair {fork : Base.Fork} (before : fork < .alt
     ¬Fork.pectra ≤ fork := fun le =>
   Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (Nat.lt_trans before (by decide)) le)
 
-/-- A deposit at genesis keeps one balance for each validator and the slashed balances.
-
-It raises the sum of the balances by at most its amount. -/
+/-- A deposit at genesis keeps one balance for each validator, and the slashed balances. -/
 private theorem balanceSum_genesisDeposit_le {state after : BeaconState preset fork}
-    (before : fork < .altair) {leaves : Array DepositData} {entry : Deposit × Nat}
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The deposit data of the tree, and a deposit with its index.
+    {leaves : Array DepositData} {entry : Deposit × Nat}
+    -- The state has one balance for each validator.
     (holds : BalancesMatch state)
+    -- The deposit at genesis takes `state` to `after`.
     (computed : genesisDeposit config checks (Nat.lt_trans before (by decide)) leaves state entry =
       .ok after) :
-    BalancesMatch after ∧ after.slashings = state.slashings ∧
+    -- There is still one balance for each validator.
+    BalancesMatch after ∧
+      -- The slashed balances stay.
+      after.slashings = state.slashings ∧
+      -- The sum of the balances rises by at most the amount of the deposit.
       balanceSum after ≤ balanceSum state + entry.1.data.amount.toNat ∧
+      -- Suppose each validator of `state` is unslashed, with far future eligibility and activation.
       ((∀ v ∈ state.validators.data,
           v.activationEligibilityEpoch = FAR_FUTURE_EPOCH ∧ v.slashed = false ∧
             v.activationEpoch = FAR_FUTURE_EPOCH) →
+        -- Then each validator of `after` is too.
         ∀ v ∈ after.validators.data,
           v.activationEligibilityEpoch = FAR_FUTURE_EPOCH ∧ v.slashed = false ∧
             v.activationEpoch = FAR_FUTURE_EPOCH) := by
@@ -81,25 +90,30 @@ private theorem balanceSum_genesisDeposit_le {state after : BeaconState preset f
       · exact ⟨rfl, rfl, rfl⟩
   exact copy _ _ (by rfl) (by rfl) applied
 
-/-- Activation at genesis replaces one validator, keeping the other fields.
-
-Its effective balance is the balance rounded down to an increment, capped at the largest one. -/
+/-- Activation at genesis replaces one validator, keeping the other fields. -/
 private theorem activateAtGenesis_eq {state after : BeaconState preset fork} {index : Nat}
+    -- The activation at genesis of the validator at `index` takes `state` to `after`.
     (computed : activateAtGenesis state index = .ok after) :
+    -- The state `after` is `state` with a new validator at `index`.
     ∃ inside validator balance, after = state.putValidator index inside validator ∧
+      -- The balance at `index` is read.
       state.balances.data[index]? = some balance ∧
+      -- The effective balance is that balance rounded down to an increment, capped at the largest.
       validator.effectiveBalance =
         min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT)
           preset.MAX_EFFECTIVE_BALANCE ∧
+      -- With no activation epoch, the old validator had none, and eligibility and slashing stay.
       (validator.activationEpoch = FAR_FUTURE_EPOCH →
         ∃ original, state.validators.data[index]? = some original ∧
           original.activationEpoch = FAR_FUTURE_EPOCH ∧
           validator.activationEligibilityEpoch = original.activationEligibilityEpoch ∧
           validator.slashed = original.slashed) ∧
+      -- An activation epoch that was far future or genesis stays far future or genesis.
       (∀ original, state.validators.data[index]? = some original →
         original.activationEpoch = FAR_FUTURE_EPOCH ∨ original.activationEpoch = GENESIS_EPOCH →
         validator.activationEpoch = FAR_FUTURE_EPOCH ∨
           validator.activationEpoch = GENESIS_EPOCH) ∧
+      -- The slashed flag stays.
       (∀ original, state.validators.data[index]? = some original →
         validator.slashed = original.slashed) := by
   simp only [activateAtGenesis, bind_ok_iff, liftAccessor_ok] at computed
@@ -146,29 +160,37 @@ private theorem min_sub_mod_le (value step cap : UInt64) :
   have kept : value % step ≤ value := Base.Uint64.mod_le _ _
   exact ⟨Std.min_le_right, UInt64.le_trans Std.min_le_left (UInt64.sub_le kept)⟩
 
-/-- Before Gloas, the activation at genesis keeps the balances, the slashed balances and the size.
-
-Each effective balance is then its balance rounded down to an increment, capped at the largest. -/
+/-- Before Gloas, activation at genesis keeps the balances, the slashed balances and the size. -/
 private theorem foldlM_activateAtGenesis_decomposition {state after : BeaconState preset fork}
+    -- The fork is before Gloas.
     (_before : fork < .glamsterdam)
+    -- The activation at genesis of each position of the registry takes `state` to `after`.
     (computed : (List.range state.validators.data.size).foldlM activateAtGenesis state =
       .ok after) :
-    after.balances = state.balances ∧ after.slashings = state.slashings ∧
+    -- The balances stay.
+    after.balances = state.balances ∧
+      -- The slashed balances stay.
+      after.slashings = state.slashings ∧
+      -- The size of the registry stays.
       after.validators.data.size = state.validators.data.size ∧
+      -- Each effective balance is its balance rounded down to an increment, capped at the largest.
       (∀ i < state.validators.data.size, (after.validators.data[i]?).map (·.effectiveBalance) =
         (state.balances.data[i]?).map fun balance =>
           min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT)
             preset.MAX_EFFECTIVE_BALANCE) ∧
+      -- With no activation epoch, the old validator had none, and eligibility and slashing stay.
       (∀ (i : Nat) (v : Validator), after.validators.data[i]? = some v →
         v.activationEpoch = FAR_FUTURE_EPOCH →
         ∃ original, state.validators.data[i]? = some original ∧
           original.activationEpoch = FAR_FUTURE_EPOCH ∧
           v.activationEligibilityEpoch = original.activationEligibilityEpoch ∧
           v.slashed = original.slashed) ∧
+      -- If each activation epoch was far future or genesis, each one stays far future or genesis.
       ((∀ v ∈ state.validators.data,
           v.activationEpoch = FAR_FUTURE_EPOCH ∨ v.activationEpoch = GENESIS_EPOCH) →
         ∀ v ∈ after.validators.data,
           v.activationEpoch = FAR_FUTURE_EPOCH ∨ v.activationEpoch = GENESIS_EPOCH) ∧
+      -- Each validator keeps its slashed flag.
       (∀ (i : Nat) (v : Validator), after.validators.data[i]? = some v →
         ∃ original, state.validators.data[i]? = some original ∧
           v.slashed = original.slashed) := by
@@ -275,15 +297,20 @@ private theorem foldlM_activateAtGenesis_decomposition {state after : BeaconStat
   exact ⟨balances, slashings, size,
     (fun i inside => (run i).2.2 i (List.mem_range.mpr inside) rfl), metadata, classified, flags⟩
 
-/-- Before Gloas, genesis activation keeps balances, slashings and registry size.
-
-Each effective balance is its balance rounded down to an increment and capped. -/
+/-- Before Gloas, genesis activation keeps balances, slashings and registry size. -/
 private theorem foldlM_activateAtGenesis {state after : BeaconState preset fork}
+    -- The fork is before Gloas.
     (_before : fork < .glamsterdam)
+    -- The activation at genesis of each position of the registry takes `state` to `after`.
     (computed : (List.range state.validators.data.size).foldlM activateAtGenesis state =
       .ok after) :
-    after.balances = state.balances ∧ after.slashings = state.slashings ∧
+    -- The balances stay.
+    after.balances = state.balances ∧
+      -- The slashed balances stay.
+      after.slashings = state.slashings ∧
+      -- The size of the registry stays.
       after.validators.data.size = state.validators.data.size ∧
+      -- Each effective balance is its balance rounded down to an increment and capped.
       ∀ i < state.validators.data.size, (after.validators.data[i]?).map (·.effectiveBalance) =
         (state.balances.data[i]?).map fun balance =>
           min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT)
@@ -294,28 +321,43 @@ private theorem foldlM_activateAtGenesis {state after : BeaconState preset fork}
 
 /-- A validator left unassigned by genesis activation keeps its input eligibility epoch. -/
 private theorem foldlM_activateAtGenesis_unassigned {state after : BeaconState preset fork}
+    -- The fork is before Gloas.
     (before : fork < .glamsterdam)
+    -- The activation at genesis of each position of the registry takes `state` to `after`.
     (computed : (List.range state.validators.data.size).foldlM activateAtGenesis state =
-      .ok after) (i : Nat) (v : Validator) (found : after.validators.data[i]? = some v)
+      .ok after)
+    -- The validator `v` is at position `i` of `after`.
+    (i : Nat) (v : Validator) (found : after.validators.data[i]? = some v)
+    -- It has no activation epoch.
     (unassigned : v.activationEpoch = FAR_FUTURE_EPOCH) :
+    -- The validator at position `i` of `state` had none either.
     ∃ original, state.validators.data[i]? = some original ∧
       original.activationEpoch = FAR_FUTURE_EPOCH ∧
+      -- The eligibility epoch and the slashed flag stay.
       v.activationEligibilityEpoch = original.activationEligibilityEpoch ∧
       v.slashed = original.slashed :=
   (foldlM_activateAtGenesis_decomposition before computed).2.2.2.2.1 i v found unassigned
 
-private theorem genesisDeposits_summary (before : fork < .altair)
+private theorem genesisDeposits_summary
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The genesis time, the Eth1 block hash, the deposits, the body root and the deposit data.
     (genesisTime : UInt64) (eth1BlockHash : Hash32) (deposits : Array Deposit)
     (bodyRoot : Root) (leaves : Array DepositData) {deposited : BeaconState preset fork}
+    -- Applying the deposits in turn to the empty genesis state gives `deposited`.
     (computed : deposits.toList.zipIdx.foldlM
       (genesisDeposit config checks (Nat.lt_trans before (by decide)) leaves)
       (emptyGenesisState config before genesisTime eth1BlockHash deposits.size.toUInt64 bodyRoot) =
         .ok deposited) :
+    -- There is one balance for each validator.
     BalancesMatch deposited ∧
+      -- The slashed balances are those of the empty genesis state.
       deposited.slashings = (emptyGenesisState (preset := preset) config before genesisTime
         eth1BlockHash deposits.size.toUInt64 bodyRoot).slashings ∧
+      -- The sum of the balances is at most the sum of the amounts of the deposits.
       balanceSum deposited ≤
         (deposits.toList.zipIdx.map fun entry : Deposit × Nat => entry.1.data.amount.toNat).sum ∧
+      -- Each validator is unslashed, with far future eligibility and activation epochs.
       ∀ v ∈ deposited.validators.data,
         v.activationEligibilityEpoch = FAR_FUTURE_EPOCH ∧ v.slashed = false ∧
           v.activationEpoch = FAR_FUTURE_EPOCH := by
@@ -336,14 +378,23 @@ private theorem genesisDeposits_summary (before : fork < .altair)
       by simp [balanceSum, emptyGenesisState], by simp [emptyGenesisState]⟩ computed
 
 /-- An unassigned validator at genesis is funded and not yet eligible for activation. -/
-theorem initializeBeaconStateFromEth1_unassigned_eligibility {eth1BlockHash : Hash32}
+theorem initializeBeaconStateFromEth1_unassigned_eligibility
+    -- The Eth1 block hash, its timestamp and the deposits.
+    {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {after : BeaconState preset fork}
+    -- The fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- The genesis from Eth1 gives `after`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
-        .ok after) (i : Nat) (v : Validator) (found : after.validators.data[i]? = some v)
+        .ok after)
+    -- The validator `v` is at position `i` of `after`.
+    (i : Nat) (v : Validator) (found : after.validators.data[i]? = some v)
+    -- It has no activation epoch.
     (unassigned : v.activationEpoch = FAR_FUTURE_EPOCH) :
+    -- Its balance is at least its effective balance.
     (∃ balance, after.balances.data[i]? = some balance ∧ v.effectiveBalance ≤ balance) ∧
+      -- It has no eligibility epoch, and it is not slashed.
       v.activationEligibilityEpoch = FAR_FUTURE_EPOCH ∧ v.slashed = false := by
   have before := lt_altair_of_phase0 phase0
   obtain ⟨time, root, deposited, activated, _, depositedOk, activatedOk, stateEq⟩ :=
@@ -377,12 +428,17 @@ theorem initializeBeaconStateFromEth1_unassigned_eligibility {eth1BlockHash : Ha
   exact ⟨same.1.trans eligibility, same.2.trans unslashed.1⟩
 
 /-- Genesis assigns only the genesis activation epoch; all other keys remain unassigned. -/
-theorem initializeBeaconStateFromEth1_activation_epochs {eth1BlockHash : Hash32}
+theorem initializeBeaconStateFromEth1_activation_epochs
+    -- The Eth1 block hash, its timestamp and the deposits.
+    {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {after : BeaconState preset fork}
+    -- The fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- The genesis from Eth1 gives `after`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok after) :
+    -- Each activation epoch is far future or the genesis epoch.
     ∀ v ∈ after.validators.data,
       v.activationEpoch = FAR_FUTURE_EPOCH ∨ v.activationEpoch = GENESIS_EPOCH := by
   have before := lt_altair_of_phase0 phase0
@@ -415,17 +471,22 @@ theorem initializeBeaconStateFromEth1_unslashed {eth1BlockHash : Hash32}
     ((genesisDeposits_summary before time eth1BlockHash deposits root _ depositedOk).2.2.2
       original (Array.mem_of_getElem? read)).2.1
 
-/-- A candidate genesis state is within every budget that covers the amounts of its deposits.
-
-The bound on the inactivity scores can be any number, as this genesis is at Phase 0. -/
-theorem initializeBeaconStateFromEth1_withinBudget {eth1BlockHash : Hash32}
+/-- A candidate genesis state is within every budget that covers the amounts of its deposits. -/
+theorem initializeBeaconStateFromEth1_withinBudget
+    -- The Eth1 block hash, its timestamp and the deposits.
+    {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {after : BeaconState preset fork}
+    -- A budget, and a bound on the inactivity scores that can be any number at Phase 0.
     {budget : Nat} (scoreBound : Nat)
+    -- The budget covers the sum of the amounts of the deposits.
     (funded : (deposits.toList.map (·.data.amount.toNat)).sum ≤ budget)
+    -- The fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- The genesis from Eth1 gives `after`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok after) :
+    -- The state `after` is within the budget, at that bound on the scores.
     WithinBudget budget scoreBound after := by
   have before := lt_altair_of_phase0 phase0
   have matched := (initializeBeaconStateFromEth1_invariant computed).balancesMatch

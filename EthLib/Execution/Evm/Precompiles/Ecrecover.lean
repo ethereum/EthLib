@@ -34,18 +34,7 @@ open EthLib.Base (Fork byteAtOrZero)
 inductive EcrecoverError where
   /-- The gas given was below the price. -/
   | outOfGas (cost gas : Nat)
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def ecrecoverErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Evm.Precompiles.Ecrecover.EcrecoverError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named. -/
-def EcrecoverError.reprPrec : EcrecoverError → Nat → Std.Format
-  | .outOfGas cost gas, p =>
-    ecrecoverErrorFormat "outOfGas" [namedArg "cost" cost, namedArg "gas" gas] p
-
-instance : Repr EcrecoverError := ⟨EcrecoverError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor.
 
@@ -55,7 +44,7 @@ A new constructor takes a new code, so that each code keeps its meaning. -/
 def EcrecoverError.code : EcrecoverError → UInt32
   | .outOfGas .. => 1
 
-/-- The price of a call in Appendix E of the Yellow Paper, and the price of a signature recovery. -/
+/-- The gas of a call, from Appendix E of the Yellow Paper. -/
 def GAS_ECRECOVER : Nat := 3000
 
 /-- The gas that a call charges before the recovery: 3000, and 2800 from Hegotá.

@@ -55,14 +55,21 @@ theorem experimentWith_queryBound {γ β : Type} {extraction : γ → OracleComp
 
 omit [DecidableEq D] in
 /-- A climb that a partial table replays to the end meets `P` on every pair it hashes. -/
-theorem climbPairs_of_replay {ι : Type} {spec : OracleSpec ι} {impl : QueryImpl spec Option}
-    {hash : Position → α → α → OracleComp spec α} {table : Position → α → α → Id α}
+theorem climbPairs_of_replay {ι : Type} {spec : OracleSpec ι}
+    -- A partial table that answers each oracle call or fails.
+    {impl : QueryImpl spec Option}
+    -- A node hash that calls the oracle, and a full table of node hashes.
+    {hash : (position : Position) → (left right : α) → OracleComp spec α}
+    {table : (position : Position) → (left right : α) → Id α}
+    -- A property of pairs of children.
     {P : α → α → Prop}
     -- Each replayed node hash meets `P` on its children and returns the node of a full table.
     (hstep : ∀ p a b v, simulateQ impl (hash p a b) = some v → P a b ∧ v = (table p a b).run) :
-    -- The pairs are those of the climb with the full table.
+    -- The partial table replays a climb from `p` and `b`, with siblings `t`, to the end at `top`.
     ∀ (t : List α) (p : Position) (b : α) {top : α},
-      simulateQ impl (climb hash p b t) = some top → ∀ x ∈ climbPairs table p b t, P x.1 x.2
+      simulateQ impl (climb hash p b t) = some top →
+      -- Every pair that the climb with the full table hashes meets `P`.
+      ∀ x ∈ climbPairs table p b t, P x.1 x.2
   | [], _, _, _, _, x, hx => by simp [climbPairs] at hx
   | _ :: t, p, _, _, hrun, x, hx => by
     simp only [climb, simulateQ_bind] at hrun
@@ -202,16 +209,18 @@ theorem evalWithAnswerFn_node (g : NodeInput R → R) (leaves : Nat → R) : ∀
       evalWithAnswerFn_liftM_query, QueryImpl.ofFn_apply]
     rfl
 
-/-- A parent computed by a replay from a cache has its final call in that cache.
-
-The call hashes the parent's two honest children, at the parent's position.
-
-The cache must agree with a complete table, which gives the honest children. -/
-theorem cached_parent_of_partial_node (g : NodeInput R → R)
+/-- A parent computed by a replay from a cache has its final call in that cache. -/
+theorem cached_parent_of_partial_node
+    -- A complete table of the oracle.
+    (g : NodeInput R → R)
+    -- A cache that agrees with the table, which gives the honest children.
     (c : (NodeInput R →ₒ R).QueryCache) (hf : c.AgreesWithFn (QueryImpl.ofFn g))
+    -- The leaves, a position `p`, and a value `a`.
     (leaves : Nat → R) (p : Position) (a : R)
+    -- The replay of the parent of `p` from the cache gives `a`.
     (ha : simulateQ c.toPartialImpl
       (node queryNode (fun j => pure (leaves j)) p.parent) = some a) :
+    -- The cache answers `a` on the call that hashes the two honest children, at the parent.
     c (p.parent,
       (node (nodeHash g) (fun j => pure (leaves j)) p.parent.left).run,
       (node (nodeHash g) (fun j => pure (leaves j)) p.parent.right).run) = some a := by

@@ -14,6 +14,7 @@ public import EthLib.Execution.Transactions.Inclusion
 public import EthLib.Execution.Transactions.Network
 public import EthLib.Execution.Transactions.Process
 public import EthLib.Execution.Transactions.Settlement
+public import EthLib.Execution.Transactions.SignedData
 public import EthLib.Execution.Transactions.Validity
 
 /-!
@@ -67,7 +68,7 @@ def decodeAt (readFork : ByteArray → Result Fork) (fork bytes : ByteArray) :
 @[export eth_tx_type]
 def typeExport (fork bytes : ByteArray) : Result UInt64 := do
   -- The type holds up to Hegotá, which adds the frame transaction, and at the provisional fork.
-  return (← decodeAt executionForkOfName fork bytes).2.type.toUInt64
+  return (← decodeAt executionForkOfName fork bytes).2.type.toByte.toUInt64
 
 /-- The 32-byte hash of a transaction. -/
 @[export eth_tx_hash]
@@ -75,6 +76,12 @@ def hashExport (fork bytes : ByteArray) : Result ByteArray := do
   -- The hash holds up to Hegotá and at the provisional fork.
   let (_, tx) ← decodeAt executionForkOfName fork bytes
   return ⟨(← toResult none ((transactionHash tx).mapError TransactionError.encoding)).toArray⟩
+
+/-- The 32-byte digest of a personal message, which `eth_sign` signs. -/
+@[export eth_personal_digest]
+def personalDigestExport (message : ByteArray) : ByteArray :=
+  -- The digest is total, so the export has no error path.
+  ⟨(personalDigest message).toArray⟩
 
 /-- The 20-byte address of the sender of a transaction. -/
 @[export eth_tx_recover_sender]
@@ -349,7 +356,7 @@ def runFrame {fork : Fork} (chainId : UInt64) (env : Evm.BlockEnvironment fork)
     -- An error that aborts the run has the code of its state error, or 0.
     | .error (.aborted e) => toResult none (.error e : Except Evm.EvmError _)
   -- The receipt counts the gas that the payer paid, and names the payer.
-  return { block := out.state.incorporateTxIntoBlock.parent, logs := out.logs
+  return { block := out.state.incorporateTxIntoBlock.blockState, logs := out.logs
            gasUsed := out.settlement.gasUsed, succeeded := none
            receipt := fun _ => .frame inc.since out.settlement.gasUsed out.payer out.receipts }
 

@@ -376,42 +376,39 @@ theorem view_conflicting_quorum_pair {g a b : ForkedBeaconState preset}
   exact pair between (UInt64.toNat_inj.mp (by rw [betweenEpoch]; omega))
     (by rw [betweenEpoch]; omega)
 
-/-- A finalized field of the left view conflicts with a right field at its epoch or later.
-
-Then two quorums between the two epochs have slashable common voters, or there is hash evidence.
-
-Both of the two votes of each common voter target the left finalized epoch or later.
-
-Both runs are settled on one side of PQ from the finalized epoch of the left view.
-
-The upgrade to PQ rewrites the key of every validator. -/
+/-- Conflicting checkpoint fields of two views give slashable common voters, or hash evidence. -/
 theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
-    -- The runs start at one genesis built from deposits, and the preset meets the parameters.
+    -- Two runs from `g`, to `a` and to `b`.
     (left : Run config checks g a) (right : Run config checks g b)
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The runs start at one genesis built from deposits.
+    (genesis : Genesis config checks g)
     -- A view is the last state of a run, or one justification step on it.
     (va : TerminalView config a) (vb : TerminalView config b) (j : Checkpoint)
-    -- The field of the right view is justified or finalized.
+    -- The field `j` of the right view is justified or finalized.
     (field : j = vb.state.previousJustifiedCheckpoint ∨ j = vb.state.currentJustifiedCheckpoint ∨
       j = vb.state.finalizedCheckpoint)
+    -- The epoch of the finalized field of the left view is at most the epoch of `j`.
     (ordered : va.state.finalizedCheckpoint.epoch ≤ j.epoch)
+    -- The block headers of the runs differ up to the first slot of the earlier of the two epochs.
     (conflict : Conflict left right va.state.finalizedCheckpoint j)
     (settledA : PqSettledFrom left va.state.finalizedCheckpoint.epoch.toNat)
     (settledB : PqSettledFrom right va.state.finalizedCheckpoint.epoch.toNat) :
-    -- Two quorums, one of each run, have target epochs between the two epochs.
-    --
-    -- Each quorum is a quorum call of its run, or the test of the step of its view.
+    -- There are two quorums, each a quorum call of its run or the test of the step of its view.
     (∃ (one : ViewQuorum left va) (two : ViewQuorum right vb),
+      -- The target epoch of `one` is at least the epoch of the left finalized field.
       va.state.finalizedCheckpoint.epoch.toNat ≤ one.target.epoch.toNat ∧
+      -- The target epoch of `one` is at most the epoch of `j`.
       one.target.epoch.toNat ≤ j.epoch.toNat ∧
+      -- The target epoch of `two` is at least the epoch of the left finalized field.
       va.state.finalizedCheckpoint.epoch.toNat ≤ two.target.epoch.toNat ∧
+      -- The target epoch of `two` is at most the epoch of `j`.
       two.target.epoch.toNat ≤ j.epoch.toNat ∧
       -- The common voters of the two quorums are slashable by votes from the finalized epoch on.
       ∀ key ∈ one.voters ∩ two.voters,
         SlashableFrom left right va.state.finalizedCheckpoint.epoch.toNat key) ∨
-      -- Otherwise SHA-256 collides in the root of a header of the runs, or a root is zero.
-      --
-      -- That root is the root of a header or a state.
+      -- Or SHA-256 collides in the root of a header or a state of the runs, or such a root is zero.
       HashEvidence (left.hashObjects ++ right.hashObjects) :=
   (view_conflicting_quorum_pair left right parameters genesis va vb j field ordered
     conflict).imp_left
@@ -466,36 +463,31 @@ theorem view_conflicting_fields_quorum_indices {g a b : ForkedBeaconState preset
         view_overlap_slashableAtFrom left right parameters genesis one two links lowerOne
           lowerTwo⟩
 
-/-- A finalized field of the left run conflicts with a field of the right run at its epoch or later.
-
-Then two quorum calls between the two epochs have slashable common voters.
-
-Otherwise the hashes of the runs show evidence.
-
-Both runs are settled on one side of PQ from the finalized epoch of the left run.
-
-The upgrade to PQ rewrites the key of every validator. -/
+/-- Conflicting checkpoint fields of two runs give slashable common voters, or hash evidence. -/
 theorem conflicting_fields_quorums {g a b : ForkedBeaconState preset}
-    -- The runs start at one genesis built from deposits, and the preset meets the parameters.
+    -- Two runs from `g`, to `a` and to `b`.
     (left : Run config checks g a) (right : Run config checks g b)
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The runs start at one genesis built from deposits.
+    (genesis : Genesis config checks g)
     (j : Checkpoint)
-    -- The field of the right run is justified or finalized.
+    -- The field `j` of the right run is justified or finalized.
     (field : j = b.state.previousJustifiedCheckpoint ∨ j = b.state.currentJustifiedCheckpoint ∨
       j = b.state.finalizedCheckpoint)
+    -- The epoch of the finalized field of the left run is at most the epoch of `j`.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ j.epoch)
+    -- The block headers of the runs differ up to the first slot of the earlier of the two epochs.
     (conflict : Conflict left right a.state.finalizedCheckpoint j)
     (settledA : PqSettledFrom left a.state.finalizedCheckpoint.epoch.toNat)
     (settledB : PqSettledFrom right a.state.finalizedCheckpoint.epoch.toNat) :
-    -- Two quorum calls of the runs have target epochs between the two epochs.
+    -- Two quorum calls of the runs have target epochs between the two epochs, both included.
     (∃ one two : EitherCall left right,
       a.state.finalizedCheckpoint.epoch.toNat ≤ one.targetEpoch ∧ one.targetEpoch ≤ j.epoch.toNat ∧
       a.state.finalizedCheckpoint.epoch.toNat ≤ two.targetEpoch ∧ two.targetEpoch ≤ j.epoch.toNat ∧
       -- The common voters of the two calls are slashable.
       ∀ key ∈ one.voters ∩ two.voters, Slashable left right key) ∨
-      -- Otherwise SHA-256 collides in the root of a header of the runs, or a root is zero.
-      --
-      -- That root is the root of a header or a state.
+      -- Or SHA-256 collides in the root of a header or a state of the runs, or such a root is zero.
       HashEvidence (left.hashObjects ++ right.hashObjects) := by
   rcases view_conflicting_fields_quorums left right parameters genesis .realized .realized j field
       ordered conflict settledA settledB with ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo,

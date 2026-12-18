@@ -30,27 +30,32 @@ theorem liftExcept_except {ε α : Type} (x : Except ε α) :
     (liftExcept x : Except ε α) = x := by
   cases x <;> rfl
 
-/-- The message of a transaction with no observer unfolds to its run in the monad of errors.
-
-It prepares the first frame, then runs a creation or a call. -/
-theorem processMessageCall_unfold {fork : Fork} [LawfulGasMeter Meter] (chainId : Nat)
+/-- The message of a transaction with no observer unfolds to its run in the monad of errors. -/
+theorem processMessageCall_unfold
+    -- Take a lawful gas meter, the chain, the message, its states and the authorizations.
+    {fork : Fork} [LawfulGasMeter Meter] (chainId : Nat)
     (message : Message fork) (state : TransactionState) (substate : Substate)
     (auths : List Authorization) (paidWrites : Std.ExtTreeSet Address) :
+    -- The message first prepares its first frame.
     processMessageCall (Meter := Meter) chainId message state substate auths paidWrites =
       match prepareFirstFrame (Meter := Meter) chainId message state substate auths
           paidWrites with
+      -- A halt there fails if it aborts, and otherwise keeps the state with the reads it made.
       | .error (e, read) =>
         if e.aborts then .error e else .ok (.ofHalt (state.withReadsOf read) message.reservoir e)
       | .ok first =>
         match message.target with
+        -- A creation runs its first frame, with no refund.
         | none => do
           let ⟨evm, _⟩ ← processCreateMessage fork first.message first.state first.substate
             first.meter first.held
           return .ofFrame evm 0 evm.substate.touchedAccounts
+        -- A call runs its first frame, with the refund of the authorizations.
         | some target => do
           let ⟨evm, _⟩ ← processMessage fork first.message first.state first.substate
             first.meter first.held
           let touched := evm.substate.touchedAccounts
+          -- From Spurious Dragon and before Paris, an existing empty recipient counts as touched.
           let touched := if fork ≥ .spuriousDragon ∧ fork < .paris ∧
             evm.state.accountExistsAndIsEmpty target then touched.insert target else touched
           return .ofFrame evm first.refund touched := by
@@ -60,46 +65,66 @@ theorem processMessageCall_unfold {fork : Fork} [LawfulGasMeter Meter] (chainId 
   · rfl
   · cases message.target <;> rfl
 
-/-- A transaction with no observer unfolds to its run in the monad of errors.
-
-It buys the gas, runs its message, settles the gas and deletes the accounts. -/
-theorem runTransaction_unfold {fork : Fork} [LawfulGasMeter Meter]
+/-- A transaction with no observer unfolds to its run in the monad of errors. -/
+theorem runTransaction_unfold
+    -- Take a lawful gas meter, the block, what the inclusion check gives and the transaction.
+    {fork : Fork} [LawfulGasMeter Meter]
     (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
+    -- Take the precompile of each code address, and the rules that a simulation lifts.
     (precompiles : Address → Option Address) (lifted : LiftedRules) :
+    -- The run starts from the block state, with the sender that inclusion gives.
     runTransaction Meter env block included tx precompiles lifted = (do
       let state := TransactionState.ofBlock block
       let sender := included.sender
+      -- It finds the target, then the sender buys the gas.
       let target ← messageTarget sender (state.getAccount sender).nonce tx
       let state ← (buyGas env state sender tx lifted).mapError .state
+      -- It builds the message of the transaction, with its execution gas.
       let txEnv : TransactionEnvironment fork :=
         { origin := sender, gasPrice := included.gasPrice,
           blobVersionedHashes := fun _ => tx.blobHashes, precompiles }
       let gas := allocateGas fork tx included.intrinsicGas lifted
       let message ← transactionMessage env txEnv sender target gas.execution tx
+      -- It runs the message, with the reservoir of state gas.
       let output ← processMessageCall (Meter := Meter) env.chainId.toNat
         { message with reservoir := gas.reservoir } state
         (startSubstate fork env.coinbase sender target tx) tx.authorizations
         (paidWrites sender target tx)
+      -- It counts the gas left, the gas of the block and the gas used before the refund.
       let gasLeft := output.gasLeft + output.reservoir
       let blockGas := transactionBlockGas fork sender tx gasLeft output.refund output.stateGasUsed
       let gasBeforeRefund := gasUsed fork sender tx gasLeft 0
+      -- It settles the gas, then deletes the accounts to delete.
       let (state, gasUsed) ←
         (settleGas env output.state sender tx gasLeft output.refund lifted).mapError .state
       let state ← (deleteAccounts fork state output).mapError .state
-      return ⟨state, gasUsed, blockGas, output.logs, output.simulatedLogs, output.error,
-        output.output, gasBeforeRefund,
-        refundOf fork (tx.gas.toNat - gasLeft) output.refund⟩) := by
+      -- It returns the state, the gas counts, the logs, the error, the output and the refund.
+      return { state
+               gasUsed
+               blockGas
+               logs := output.logs
+               simulatedLogs := output.simulatedLogs
+               error := output.error
+               messageOutput := output.output
+               gasBeforeRefund
+               refund := refundOf fork (tx.gas.toNat - gasLeft) output.refund }) := by
   rw [runTransaction, runTransactionWith]
   simp only [liftExcept_except]
   rfl
 
 /-- A transaction with no observer unfolds to its run at the meter of its fork. -/
-theorem processTransaction_unfold {fork : Fork} (env : BlockEnvironment fork)
+theorem processTransaction_unfold
+    -- Take the block, what the inclusion check gives and the transaction.
+    {fork : Fork} (env : BlockEnvironment fork)
     (block : BlockState) (included : Included) (tx : Transaction)
+    -- Take the precompile of each code address, and the rules that a simulation lifts.
     (precompiles : Address → Option Address) (lifted : LiftedRules) :
+    -- From Hegotá the transaction fails, since that fork is not yet specified.
     processTransaction env block included tx precompiles lifted =
+      -- From Glamsterdam it runs with the gas meter of state gas.
       if fork ≥ .glamsterdam then
         runTransaction StateGasMeter env block included tx precompiles lifted
+      -- Before Glamsterdam it runs with the plain gas meter, a count of gas.
       else runTransaction Nat env block included tx precompiles lifted := by
   rfl
 
@@ -110,13 +135,19 @@ The first message of a transaction splits on whether the transaction has a recip
 Only the data and the code are conditional: the target and the code address are the recipient. -/
 
 /-- The first message of a transaction is one record, for a call and a creation alike. -/
-theorem transactionMessage_eq {fork : Fork} {env : BlockEnvironment fork}
+theorem transactionMessage_eq
+    -- Take the block, the transaction and its environment, the sender, the target and the gas.
+    {fork : Fork} {env : BlockEnvironment fork}
     {txEnv : TransactionEnvironment fork} {sender target : Address} {gas : Nat}
     {tx : Transaction} :
+    -- The message comes from the sender, with the recipient of the transaction as its target.
     transactionMessage env txEnv sender target gas tx =
       .ok { blockEnv := env, txEnv, caller := sender, target := tx.to, currentTarget := target,
-            gas, value := tx.value, data := if tx.to.isSome then tx.data else .empty,
+            -- It carries the value, and the data of the transaction as calldata only for a call.
+            gas, value := tx.value, calldata := if tx.to.isSome then tx.data else .empty,
+            -- It runs the data of the transaction as code only for a creation, at depth 0.
             codeAddress := tx.to, code := if tx.to.isSome then .empty else tx.data, depth := 0,
+            -- It moves its value, is not static and keeps the precompiles.
             shouldTransferValue := true, isStatic := false, disablePrecompiles := false,
             creating := tx.to.isNone } := by
   unfold transactionMessage
@@ -161,11 +192,23 @@ theorem error_ofFrame {fork : Fork} (evm : Evm fork Meter) (refund : Nat)
 
 /-- The output of a frame that fails keeps only its state, gas, earlier refund, error and output.
 -/
-theorem ofFrame_of_error {fork : Fork} {evm : Evm fork Meter} (failed : evm.error.isSome = true)
+theorem ofFrame_of_error {fork : Fork} {evm : Evm fork Meter}
+    -- The frame failed.
+    (failed : evm.error.isSome = true)
     (refund : Nat) (touched : Std.ExtTreeSet Address) :
+    -- Its output has the earlier refund, no logs, no accounts to delete or touched, and the error.
     CallOutput.ofFrame evm refund touched =
-      ⟨evm.state, GasMeter.gasLeft evm.gas, GasMeter.reservoir evm.gas, refund, #[], #[], ∅, ∅,
-        evm.error, evm.output, GasMeter.stateGasUsed evm.gas⟩ := by
+      { state := evm.state
+        gasLeft := GasMeter.gasLeft evm.gas
+        reservoir := GasMeter.reservoir evm.gas
+        refund
+        logs := #[]
+        simulatedLogs := #[]
+        accountsToDelete := ∅
+        touchedAccounts := ∅
+        error := evm.error
+        output := evm.output
+        stateGasUsed := GasMeter.stateGasUsed evm.gas } := by
   simp only [CallOutput.ofFrame, failed, ↓reduceIte]
 
 /-- The output of a frame that succeeds adds its refund counter, cut at zero, and keeps its logs.
@@ -173,13 +216,23 @@ theorem ofFrame_of_error {fork : Fork} {evm : Evm fork Meter} (failed : evm.erro
 It also keeps its accounts to delete, and takes the given touched accounts.
 
 Its state writes its pending code hashes first. -/
-theorem ofFrame_of_ok {fork : Fork} {evm : Evm fork Meter} (ok : evm.error = none)
+theorem ofFrame_of_ok {fork : Fork} {evm : Evm fork Meter}
+    -- The frame succeeded.
+    (ok : evm.error = none)
     (refund : Nat) (touched : Std.ExtTreeSet Address) :
+    -- Its output adds the refund counter, keeps logs and accounts to delete, and takes `touched`.
     CallOutput.ofFrame evm refund touched =
-      ⟨evm.state.writePendingCode fork, GasMeter.gasLeft evm.gas, GasMeter.reservoir evm.gas,
-        refund + evm.substate.refundCounter.toNat, evm.substate.logs, evm.substate.simulatedLogs,
-        evm.substate.accountsToDelete, touched, none, evm.output,
-        GasMeter.stateGasUsed evm.gas⟩ := by
+      { state := evm.state.writePendingCode fork
+        gasLeft := GasMeter.gasLeft evm.gas
+        reservoir := GasMeter.reservoir evm.gas
+        refund := refund + evm.substate.refundCounter.toNat
+        logs := evm.substate.logs
+        simulatedLogs := evm.substate.simulatedLogs
+        accountsToDelete := evm.substate.accountsToDelete
+        touchedAccounts := touched
+        error := none
+        output := evm.output
+        stateGasUsed := GasMeter.stateGasUsed evm.gas } := by
   simp only [CallOutput.ofFrame, ok, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
 
 end EthLib.Execution.Transactions

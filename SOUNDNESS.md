@@ -51,7 +51,7 @@ Gap D asks whether the use of EthLib holds together.
 | D1 | A client misuses an operation | Docstrings in Lean | R B |
 | D2 | A dependency changes | Pinned in `lake-manifest.json` | P R B |
 | D3 | The KZG trusted setup is not what it should be | `bindings/python/tests/kzg/test_trusted_setup.py` checks that the bytes match the pinned consensus-specs setup file | P R B V |
-| D4 | The vectors are wrong | They match their pinned upstream sources, and CI checks their pinned digests | V |
+| D4 | The vectors are wrong | They match their pinned upstream sources, and CI checks their pinned digests. `tests/generators.toml` names the program that computed each set, where a record names one | V |
 
 The sections after the next one explain each row.
 
@@ -88,16 +88,16 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1617 | 147 |
-| altair | 1637 | 150 |
-| bellatrix | 1647 | 151 |
-| shapella | 1656 | 150 |
-| dencun | 1671 | 151 |
-| pectra | 1696 | 151 |
-| fusaka | 1702 | 151 |
-| glamsterdam | 1820 | 159 |
-| hegota | 1817 | 164 |
-| pq | 1813 | 175 |
+| phase0 | 1647 | 156 |
+| altair | 1667 | 159 |
+| bellatrix | 1677 | 160 |
+| shapella | 1686 | 159 |
+| dencun | 1701 | 160 |
+| pectra | 1726 | 160 |
+| fusaka | 1732 | 160 |
+| glamsterdam | 1849 | 168 |
+| hegota | 1846 | 173 |
+| pq | 1842 | 184 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
@@ -241,7 +241,9 @@ From Gloas the beacon state and the beacon block body hold such lists, so their 
 The bound on the root holds for every value, also one that does not fit the type.
 `extract_queryBound` then bounds the calls of the extraction by four times the count.
 `prEvent_wins_le_of_adversary` states the bound with `Q = q + 4 * n` and `N = 2^256`, for a type of count `n` and an adversary of `q` queries.
-For the Electra beacon state on the mainnet preset, `n` is 10516278374516, about `2^43.3`, so `4 * n` is about `2^45.3`; no theorem states this value.
+For the Electra beacon state on the mainnet preset, `n` is 10516278374516, about `2^43.3`, so `4 * n` is about `2^45.3`.
+At Fulu the proposer lookahead adds 15, so `n` is 10516278374531, the largest count of a fork before Gloas.
+`prEvent_wins_beaconState_le_mainnet` (`Consensus/Proofs/StateRandomOracle.lean`) states the bound with this value, at every fork before Gloas.
 With `Q` about `2^45.3`, the bound is about `2^-165.5`.
 The count is loose in two ways: the rehash repeats the inputs of the root, and a nested type counts at every position up to the limit, also an empty one.
 So the figure at `Q = 2^42` above needs a smaller bound on the calls of the experiment, which no theorem gives.
@@ -311,7 +313,7 @@ So the extraction reads no subtree index and climbs neither proof, and `not_blob
 `prEvent_blobWins_eq_zero` then gives a win probability of zero through `prEvent_experimentWith_eq_zero`, at every preset and every fork before Deneb or from Gloas, for any adversary.
 
 `collision_of_extractBlobSidecars` shows that every win leaves two different cached inputs with one answer.
-By `hashTreeRootM_bytes48` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`), the root of a commitment is one hash of its 48 bytes and 16 zero bytes.
+By `hashTreeRootM_bytes48` (`Serialization/Proofs/Ssz/Typed/FieldRoots.lean`), the root of a commitment is one hash of its 48 bytes and 16 zero bytes.
 So equal roots of two different commitments are two such inputs.
 Two different roots that climb to one body root give the inputs that `collision_of_extractBranches` finds.
 `prEvent_experimentWith_le` then gives `prEvent_blobWins_le`, which bounds a win by `Q^2 / N`, and `prEvent_blobWins_le_two_pow` states it with `N = 2^256`.
@@ -331,7 +333,7 @@ The adversary wins when the deposits have different data, and both climbs reach 
 A win needs different data, so two proofs of the same data are not a win.
 
 `collision_of_extractDeposits` shows that every win leaves two different cached inputs with one answer.
-By `hashTreeRootM_depositData`, the root of deposit data is seven hashes.
+By `hashTreeRootM_depositData` (`Consensus/Proofs/Containers/DepositData.lean`), the root of deposit data is seven hashes.
 The public key takes one, by `hashTreeRootM_bytes48`, and the signature takes three, by `hashTreeRootM_bytes96`.
 The withdrawal credentials and the amount take none, by `hashTreeRootM_bytes32` and `hashTreeRootM_uint64`.
 Three more hashes join the four field roots.
@@ -457,7 +459,8 @@ One leaf for two different headers is a win of the extraction of whole values, w
 `extractExecution_queryBound` shows that the extraction makes at most four times the count of the header type, and at most 8 more calls, one per climbed node.
 `hashBound_executionPayloadHeader` shows that the header type has a count, `headerHashBound`, at every fork, since none of its fields is a progressive list.
 `prEvent_executionWins_le_of_adversary` states the bound with `Q = q + 4 * n + 8` and `N = 2^256`, for an adversary of `q` queries, with `n` that count.
-On the mainnet preset that count is 23 hashes before Deneb and 39 from Deneb, so `Q` is `q + 100` or `q + 164`; no theorem states these values.
+On the mainnet preset that count is 23 hashes before Deneb and 39 from Deneb, so `Q` is `q + 100` or `q + 164`.
+`prEvent_executionWins_le_mainnet_of_lt_dencun` and `prEvent_executionWins_le_mainnet_of_dencun_le` state the bound with these values.
 With SHA-256 as the answer table, `executionWins_sha256_iff` shows that a win is two different headers whose branches `isValidMerkleBranch` accepts, from the roots of the headers to the body root.
 `executionWins_of_isValidLightClientHeader` gives such a win for two valid headers with one body root and different execution headers.
 It needs both slots from Capella, and from Deneb when the fork is Deneb or later, so that the execution root of each header is the root of its execution header.
@@ -469,7 +472,7 @@ That win is the fixed SHA-256 one.
 In the random oracle model, `prEvent_executionWins_capellaClaim_le` bounds the probability of a win of `capellaClaim`.
 It takes an adversary of at most `q` hash queries that outputs any two headers of a fork from Deneb to Fulu, and gives `Q^2 / 2^256`, with `Q = q + 4 * n + 8`.
 Here `n` is the `headerHashBound` at Capella, an upper bound on the hashes per root of a Capella header.
-On the mainnet preset the count of 23 above makes `Q = q + 100`, and no theorem states that value.
+On the mainnet preset the count of 23 above makes `Q = q + 100`, and `prEvent_executionWins_capellaClaim_le_mainnet` states the bound with that value.
 No theorem covers two headers of which one is at a slot from Capella and before Deneb and the other at a slot from Deneb, in either order: their leaves are the roots of two different header types.
 From Gloas the header carries a block hash instead: the parent block hash at a slot from Gloas, else the block hash of the execution payload.
 It climbs by a normalized branch to the body root.
@@ -716,6 +719,16 @@ It compares the two points through `G2.toPoint`, and both points are valid.
 The left one is valid by `simpleSwu_isoMapG2_valid`, and the right one, the isogeny as written at the point of the map as written, by `Affine.simpleSwu_isoMapG2_valid` (both in `Proofs/Bls/Isogeny.lean`).
 No theorem shows that the model's map is a group homomorphism, or that its degree is 3.
 
+`discreteTVDist_fpFromBytesL` (`Proofs/Bls/HashToFieldUniform.lean`) proves that a coordinate that the hash to the field reads from 64 uniform bytes is at statistical distance `b (p - b) / (p 2^512)` from uniform, with `b = 2^512 mod p`, and `discreteTVDist_fpFromBytesL_lt` that this is below `2^-134`.
+RFC 9380 §5 bounds the bias by `2^-k`, so `2^-128` here, for any `p`; the sharper bound holds only for this `p`.
+The hash to the field is the expansion of the message followed by `elementsFromUniform`, which reads `count` elements from the expanded bytes (`hashToFieldFp2_eq_map`).
+`discreteTVDist_elementsZMod_le` bounds by `count 2^-133` the distance from uniform of those elements, read from uniform bytes.
+`discreteTVDist_sampleUniformPreimage_elementsZMod_le` bounds the same way the sampler that RFC 9380 §10.5 sketches: it picks uniform bytes that read as `count` uniform elements.
+`range_cofactorHom` and `isGenAdmissible_cofactorOnto` (`Proofs/Bls/CofactorOnto.lean`) prove that the cofactor clearing maps the twist onto the multiples of `g2`, as a 0-generalized admissible encoding.
+`indifferentiableRo_encodeG2` (`Proofs/Bls/HashToG2Indifferentiable.lean`) composes the reading of the field elements and the cofactor clearing with the sum of the two maps, which is assumed close to uniform (A4).
+It gives the indifferentiability of the hash to G2 after the expansion, and `hashToG2_eq_encodeG2` links it to the hash.
+The BLS bounds model the whole hash to G2 as the oracle (A4), and none is carried through this theorem.
+
 `sign_ok` and `popProve_ok` (`Proofs/Bls/Signatures.lean`) prove that BLS signing never fails.
 `exists_aggregate_eq_error_iff` proves that aggregation fails exactly on an empty list, or on a signature that does not decode.
 An honest signature, an honest proof of possession and an aggregate of honest signatures verify (`verify_sign`, `popVerify_popProve`, `aggregateVerify_aggregate`, `Proofs/Bls/SignaturesCorrect.lean`).
@@ -725,6 +738,12 @@ Otherwise the aggregate key is the point at infinity, and key validation rejects
 A key and a message have at most one signature that verifies, byte for byte (`verify_unique`, `Proofs/Bls/SignaturesUnique.lean`).
 From a victim's key alone, an attacker builds a second key and a signature that passes the fast aggregate verification for both (`fastAggregateVerify_rogue`).
 So each key of that verification needs a verified proof of possession.
+
+`batchVerify_of_forall_verify` (`Proofs/Bls/BatchVerify.lean`) proves that a non-empty batch of sets that each verify passes, with one nonzero scalar per set.
+The batch verification rejects a zero scalar, which would remove its set from the check.
+If a set does not verify, `card_batchVerify_le` (same file) bounds the scalar vectors in `S^n` that pass by `|S|^(n - 1)`.
+So scalars drawn uniformly and independently from a finite non-empty set `S` pass the batch with probability at most `1/|S|`.
+That bound needs scalars that the caller draws after the sets are fixed, from a source that an attacker cannot predict.
 
 `forgeAdvantage_le` (`Proofs/Bls/Security/Reduction.lean`) states unforgeability in the random oracle model.
 It follows Theorem 3.2 of [Boneh, Lynn, Shacham](https://hovav.net/ucsd/dist/sigs.pdf), with the simple guessing reduction.
@@ -919,10 +938,18 @@ Figure 6 of the source signs again at line 30 when the point is programmed, whic
 The solver runs the game itself, with a lazy bijection; no theorem states its running time or the forger's.
 `forgeAdvantage_le_keyOnly` (`Proofs/Secp256k1/Security/ChosenMessageBound.lean`) assembles these steps into Theorem 1 of the source, for a forger with at most `q_Π` queries to the bijection or its inverse and `q_S` signing queries on every key: its advantage is at most the key-only forger's advantage, plus the advantage of the solver for a programmed point, plus the finder's advantage, plus the bound on a conflict.
 `forgeAdvantage_le` (same file) bounds the key-only forger's advantage in turn by `keyOnlyAdvantage_le`, with `q = q_Π`, which gives a bound on the chosen-message game by three solvers of the discrete logarithm, a reduction to division resistance, a finder of collisions, and terms in the sizes of the bijection's domain and of the scalars.
-It needs a nonzero base point, `2` nonzero in the scalars, a semi-injective encoding under which opposite points share their encoding, a normal form that keeps or negates `s`, and a test of the image that agrees with the search over the nonzero multiples of the base point; so it covers the case of Definition 2 (b) of the source with opposite points sharing their encoding, as for ECDSA, and not the injective case; the model's ECDSA scheme meets the hypotheses on the scheme by separate lemmas, and no theorem applies the bound to it.
+It needs a nonzero base point, `2` nonzero in the scalars, a semi-injective encoding under which opposite points share their encoding, a normal form that keeps or negates `s`, and a test of the image that agrees with the search over the nonzero multiples of the base point.
+So it covers the case of Definition 2 (b) of the source with opposite points sharing their encoding, as for ECDSA, and not the injective case.
+The model's secp256k1 scheme meets each hypothesis on the scheme, and `forgeAdvantage_ecdsaScheme_le` (`Proofs/Secp256k1/Security/EcdsaBound.lean`) applies the bound to it.
+The test of the image stays a hypothesis.
+The search over the nonzero multiples of the base point is such a test, but not an efficient one, and no theorem gives an efficient test.
 It keeps the departures of its steps from Theorem 1, among them: the signing oracle answers a repeated message from its cache, as RFC 6979 does, the hash is fixed and the bound charges named reductions, no running times are stated, the key is drawn from all scalars, `Q_s` becomes `fuel · q_S` and `Q_Π` becomes `q_Π + 1` in the conflict bound, the signer without the key records the pairs of failed nonces, and the forgery at a programmed point is charged to a solver of the discrete logarithm, one term more than the source's bound.
 The bound on a conflict keeps the three terms of the source's proof, in the form of its own module, before the source sums them into `3 Q Q_s / ((q - 1) / 2 - Q)`; no theorem compares the two.
 The departures of the key-only bound from Theorem 2 are listed with it, above.
+`Proofs/Secp256k1/Security/CurveScheme.lean` builds the GenDSA scheme of ECDSA over any curve that meets the laws of `Proofs/Ecdsa/Curve.lean`, with the normal form of `s` as a parameter.
+It proves once three of the four hypotheses on the scheme, its verification and its signing; the normal form of `s` depends on the curve.
+Semi-injectivity also needs every group element to be the image of a point of the curve, which each curve proves.
+`forgeAdvantage_curveScheme_le` (`Proofs/Secp256k1/Security/CurveBound.lean`) proves the bound for every such scheme, and the secp256k1 and P-256 schemes are defined as instances.
 `ecdsa_verify_eq_verify_ecdsaScheme` (`Proofs/Secp256k1/Security/Refinement.lean`) proves that `verify` is the game's verification, with the bijection the identity, for `r` and `s` below `n`.
 `exists_signNonce_of_sign` proves that every signature from `sign` is the game's signature for some nonzero nonce; that is correctness of signing, and says nothing about how RFC 6979 draws the nonces.
 The game draws the bijection uniformly, so the bound on it applies to EthLib, where the bijection is the identity, only under the heuristic of the source that the identity behaves as a bijective random oracle.
@@ -1035,7 +1062,17 @@ The point `(e / s) G + (r / s) Q` must also be other than `O`, with `x mod n = r
 Take a valid signature `(r, s)` under a key and a message, with `r + n >= p`.
 The signatures `(r, s')` that verify under the same key and message are then exactly those with `s' = s` or `s' = n - s`.
 For P-256, `p - n` is about `2^126`, so the bound excludes only the values of `r` below it.
-No theorem states unforgeability.
+
+`forgeAdvantage_ecdsaScheme_le` (`Proofs/Secp256r1/Security.lean`) applies the bound on a chosen-message forger of the GenDSA game, stated in the secp256k1 section, to P-256 ECDSA, for messages that a hash `H` maps to 32 bytes.
+Its scheme has the identity as the normal form of `s`, since P-256 has no low-s rule, and each hypothesis of the bound on the scheme is proved for it; the test of the image stays a hypothesis, as for secp256k1.
+`verify_eq_verify_ecdsaScheme` proves that `verify` is the game's verification with the bijection the identity, for `r` and `s` below `n`, and `exists_signNonce_of_sign` that every signature from signing is the game's signature for some nonzero nonce.
+So the bound reaches EthLib's P-256 only under the heuristic of the source that the identity behaves as a bijective random oracle, as for secp256k1, and it keeps the departures listed there.
+The game draws each nonce uniformly, so the bound covers EthLib's signing only if the nonces of RFC 6979 §3.2 are pseudorandom; no theorem states that.
+The precompile of EIP-7951 takes a digest, not a message, so the bound covers messages that the caller hashes, such as the signed data of WebAuthn and TLS 1.3, hashed by SHA-256.
+With `H` the identity on digests, a forger with no signing query wins.
+It picks nonzero `a` and `b`, takes `t` from the conversion of `a g + b X`, and outputs `(t, t / b)` on the digest whose integer is `a t / b` mod `n`.
+Its advantage is close to 1, so the bound says nothing for that `H`; no theorem states this forger.
+The precompile's validity reduces to `Secp256r1.verify`, and `verify_eq_verify_ecdsaScheme` relates that to the game; no theorem composes the two.
 
 ### AES
 
@@ -1342,13 +1379,13 @@ These results establish no cryptographic security.
 
 ### TLS 1.3 key schedule
 
-The no-PSK SHA-256 schedule takes a shared secret and encoded transcripts from its caller.
+The no-PSK SHA-256 key schedule takes a shared secret and encoded transcripts from its caller.
 `keySchedule_ok` and `keySchedule_eq_ok_iff` (`Networking/Proofs/Quic/Tls.lean`) prove that it succeeds and state its seven secret derivations.
-`keySchedule_congr_hash` proves that the schedule reads each transcript only through its SHA-256 hash.
+`keySchedule_congr_hash` proves that the key schedule reads each transcript only through its SHA-256 hash.
 `finishedVerifyData_ok` and `deriveSecret_ok` prove that the Finished value and Derive-Secret succeed, the latter for every label within the bounds of §7.1.
 The Python suite checks the secrets and Finished values of RFC 8448 §3.
-The schedule's results do not cover message parsing, negotiation, peer authentication or the Diffie-Hellman exchange.
-The schedule does not check the shared secret, and the SHA-384 schedule of TLS_AES_256_GCM_SHA384 is absent.
+The key schedule's results do not cover message parsing, negotiation, peer authentication or the Diffie-Hellman exchange.
+The key schedule does not check the shared secret, and the SHA-384 key schedule of TLS_AES_256_GCM_SHA384 is absent.
 Which groups and signature schemes beyond those of RFC 8446 §9.1 EthLib accepts, and whether it takes the RSA schemes, are open points that [#2163](https://github.com/ethereum/EthLib/issues/2163) left to the maintainers.
 These results establish no cryptographic security.
 
@@ -1440,8 +1477,8 @@ Reading it as proof that the peer holds that key assumes that P-256 ECDSA signat
 Against replay, it also assumes that the random of the verifying endpoint is fresh in each handshake, while the model takes it from the configuration.
 These are computational assumptions, and no theorem here states them.
 No theorem proves handshake unforgeability or secrecy: that both endpoints saw one transcript, or that the traffic secrets stay secret.
-`completion_secrets_eq_of_inputs` proves that two completions with equal ECDHE secrets and equal hello and server-Finished transcript boundaries report equal schedule secrets.
-That is only the fact that the schedule is a function of those inputs; it does not prove that received key shares yield equal ECDHE secrets or that the peers saw one transcript.
+`completion_secrets_eq_of_inputs` proves that two completions with equal ECDHE secrets and equal hello and server-Finished transcript boundaries report equal key schedule secrets.
+That is only the fact that the key schedule is a function of those inputs; it does not prove that received key shares yield equal ECDHE secrets or that the peers saw one transcript.
 
 The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 and P-256 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
 `sharedSecret_p256_eq_ok_iff` gives the P-256 shared secret as SEC 1 v2 §3.3.1 computes it.
@@ -1548,7 +1585,7 @@ That name has exactly 32 bytes, so `InitializeSymmetric` of Noise revision 34, �
 That is message 1 for the responder and message 2 for the initiator.
 `chainingKey_mixKey` and `mixKey_cipher` (same file) state what each `MixKey` of §5.2 sets.
 The chaining key is the first HKDF output of the chaining key and the mixed key, and the cipher key is the second, with nonce 0.
-`transport_eq_ok_iff` (same file) states that the transport succeeds exactly at step 3, which an XX run reaches after message 3.
+`transport_eq_ok_iff` (same file) states that the transport succeeds exactly at message index 3, which an XX run reaches after message 3.
 Its ciphers hold the two HKDF outputs of the chaining key and empty input, by `Split` of §5.2, both at nonce 0.
 By §5, the initiator sends with the first and the responder with the second.
 `transport_writeMessage_readMessage_writeMessage` and `transport_readMessage_writeMessage_readMessage` compose these with the chaining-key theorems above.
@@ -1924,6 +1961,30 @@ It is the Keccak-256 instance of `indifferentiable_spongeHash` (`Proofs/Sponge/I
 The distinguisher here asks only for 256-bit outputs of byte strings.
 The definition bounds no running time, so only random-oracle bounds that count queries alone carry over.
 
+The same definition takes any primitive in place of the permutation.
+`IndifferentiableRo` takes a random oracle `h` onto `S` as the primitive, and the hash `F (h m)` onto `R`.
+`IsGenAdmissible.indifferentiableRo` (`Proofs/AdmissibleHash.lean`) proves it with bound `q ε` for `q` calls when `F` is an `ε`-generalized admissible encoding, Lemma 11 of [Brier et al.](https://eprint.iacr.org/2009/340).
+Running times are not modelled, so neither `F` nor its sampler need be efficient.
+When the sampler fails, the simulator returns a uniform element, where the simulator of Brier et al. returns a failure.
+
+`Proofs/Hash/Keccak/ShakeOneBlock.lean` bounds collisions and preimages of SHAKE256/320.
+The output is fixed at 40 bytes, and the messages have fewer than 136 bytes.
+`shakeOneCallHash_eq` proves that the hash of the games is SHAKE256 with only the permutation swapped.
+Let the adversary make `q` calls to a uniform permutation and its inverse.
+`shake256_320_collisionAdvantage_le` bounds its chance of a collision by `(Q (Q - 1) / 2 * 2^1280 + Q * 2^1088) / (2^1600 - Q)` with `Q = q + 2`, about `Q (Q - 1) / 2^321 + Q / 2^512`.
+`shake256_320_preimageAdvantage_le` bounds its chance of a preimage of any given digest by `Q (2^1280 + 2^1088) / (2^1600 - Q)` with `Q = q + 1`, about `Q / 2^320 + Q / 2^512`.
+That preimage bound passes the 256 bits of the capacity only because the messages have one block.
+
+`shake256_320Indifferentiable` (`Proofs/Hash/Keccak/ShakeSponge.lean`) proves indifferentiability from a 40-byte random oracle for byte strings of any length, over a uniform permutation.
+`shake256_320Over_keccakF` proves that the hash of that statement over Keccak-f[1600] is SHAKE256 with a 40-byte output.
+Its bound is the closed form of Bertoni et al., §4.3, equation (6), with `r = 1088` and `c = 512`, as for Keccak-256.
+For a cost `N`, counted as for Keccak-256, it is `((1 - 2^-1088) N^2 + (1 + 2^-1088) N) / 2^513`.
+`spongeTightBound_le_spongeBound` (`Proofs/Hash/Keccak/SpongeTight.lean`) bounds the tight bound by it for both digest widths.
+`shake256_320_realProb_le_spongeBound` carries a random-oracle bound `δ` to `δ + spongeBound 1088 512 N`.
+The random oracle answers 40-byte outputs only.
+`shake256_prefix` shows that shorter outputs of SHAKE256 are prefixes of longer ones, so a protocol that reads one input at several lengths is not covered.
+These bounds hold in the random permutation model only, as for Keccak-256.
+
 ### KZG
 
 No text is agreed yet as the normative KZG specification.
@@ -2123,7 +2184,7 @@ That game does not model several such batches, each with its own challenge.
 There the adversary outputs a commitment, openings and `m` columns, and the verifier makes one oracle query per column.
 A column holds an opening when one of its entries has the commitment, the cell and the proof of the opening, at the cell index of the column.
 `verifyDataColumnSidecarKzgProofs_eq_verify` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that the client's check of a sidecar is the batch check of such a column.
-`verifyDataColumnSidecar_eq_true_iff` (`Consensus/Proofs/Gossip/Sidecar.lean`) states exactly when a sidecar passes its shape check.
+`verifyDataColumnSidecar_eq_true_iff` (`Consensus/Proofs/DataAvailability/ColumnShape.lean`) states exactly when a sidecar passes its shape check.
 A passing sidecar has one cell and one proof for each commitment it answers to, which from Gloas are the commitments given with it (those of the bid, when gossip checks it).
 Before Gloas it also answers to no more commitments than the blob limit at the epoch of its header.
 Let each column have at most `n` cells, and let the adversary make at most `q` queries.
@@ -2196,8 +2257,7 @@ EthLib does not check that this list is the sampling columns of the node: the th
 Its arguments are the configuration, the preset, the node ID, the custody group count and the search fuel.
 It computes the selection before the source returns any columns.
 `BlockSources.withSampling_eq_ok_iff` (`Consensus/Proofs/ForkChoice/Sampling.lean`) characterizes it.
-The list then includes the sampling columns, the hypothesis of the theorems on the custody columns below.
-This follows in one step from the characterization; no theorem states it.
+`BlockSources.mem_sampled_of_withSampling` (same file) shows that the list then includes the sampling columns, the hypothesis of the theorems on the custody columns below.
 
 At Fulu the check of a block runs `isSampledDataAvailable` with the commitments of its body, and from Gloas the check of a payload runs `isSampledPayloadDataAvailable` with those of the bid of its block.
 Both run `sampledColumnsAvailable` (`Consensus/ForkChoice/Handlers.lean`).
@@ -2227,10 +2287,14 @@ For a block with blobs, a passing check gives a valid sidecar for each custody c
 This assumes that both searches succeed and the checked list includes the sampling columns of the node.
 At Fulu, `onBlock_custody` gives the same guarantee when the handler accepts a new block with blobs.
 From Gloas, `onExecutionPayloadEnvelope_custody` gives it for an accepted envelope when the stored block state has a bid with blobs.
-From Heze, it also requires that the store holds no verified payload for the block yet.
 
 Under `SAMPLES_PER_SLOT < NUMBER_OF_CUSTODY_GROUPS`, `exists_custodyColumns_available_of_sampled` derives the success of the custody search from the sampling search with the same fuel.
 It still requires a block with blobs and a passing check that covers all the sampling columns.
+
+With `BlockSources.withSampling`, `onBlock_sampling_of_withSampling` and `onExecutionPayloadEnvelope_sampling_of_withSampling` (`Consensus/Proofs/ForkChoice/Sampling.lean`) give a valid sidecar for each sampling column of the node, with no bound on the configuration.
+Their other hypotheses are those of `onBlock_sampled` and `onExecutionPayloadEnvelope_sampled`, and the sidecars come from the source before the node adds its requests.
+The custody columns are among the sampling columns (`custodyColumns_subset_samplingColumns`), so each custody column that the custody search finds also has one.
+These theorems say nothing about whether other nodes can get the data, or whether the node keeps it.
 
 `getDataColumnSidecars_spec` (`Consensus/Proofs/DataAvailability/Column.lean`) shows that a build of the sidecars of a block that succeeds gives one sidecar per column, or none when there is no row.
 EthLib builds none for a block with no blob, as consensus-specs does from its release `v1.7.0-beta.5`.
@@ -2360,10 +2424,19 @@ A run that ends out of gas ends in an exceptional halt, so a postcondition of a 
 `Logic.At` is a running frame of a code that names every field of the frame, its return data included.
 `Logic/Rules.lean` gives rules for the opcodes that push bytes of the code, read call data and the caller, compare, jump, hash memory, read and write storage, and return or revert.
 `Logic/Stack.lean` gives rules for POP, SWAP1 to SWAP16, EXP and the opcodes of three operands, at every fork with the one-counter meter.
-The rules of `Logic/Rules.lean`, `Logic/Stack.lean`, `Logic/Copy.lean` and `Logic/Log.lean` keep the return data that `At` names.
+The rules of `Logic/Rules.lean`, `Logic/Stack.lean`, `Logic/StackN.lean`, `Logic/Copy.lean` and `Logic/Log.lean` keep the return data that `At` names.
 `Logic/Rules.lean` gives the rule for DUP1 to DUP16, and the rule for DUP1 is its case at depth 0.
 Every opcode whose instruction takes one, two or three operands runs by the matching rule, with its instruction from the fork.
-DUPN, SWAPN and EXCHANGE of Glamsterdam have no rule yet.
+`Logic/StackN.lean` gives rules for DUPN, SWAPN and EXCHANGE, from Glamsterdam, with the one-counter meter, by EIP-8024.
+Each rule takes the depth, or the pair of depths, that the byte after the opcode encodes, and moves the program counter by 2.
+That byte is 0 past the end of the code.
+DUPN pushes the `n`th word from the top (`dupn`).
+SWAPN exchanges the top word with the word `n` below it (`swapn`).
+EXCHANGE exchanges the words at depths `n` and `m`, counted from 0 at the top (`exchange`).
+The tactics `evm_step` and `evm_stepG` of `Logic/Steps.lean` apply these rules and decode the byte after the opcode.
+`evm_stepG` works over the steps from frames that are monotone in gas.
+A byte that encodes no depth or pair, a stack too short for the depth, and DUPN on a full stack halt the frame.
+`Logic/FaultTables.lean` has the rules for all three halts.
 `Logic/NatCode.lean` stores a code of `size` bytes as one natural number.
 It states the size of the code, its bytes and the data of a PUSH from that number.
 `NatCode.valid_of_walk` proves that a JUMPDEST is a valid jump destination when a walk along the opcodes from position 0 reaches it.
@@ -2376,6 +2449,14 @@ The tactic proves nothing on its own: each step it takes applies one of the rule
 The caller discards that state; no theorem here states it.
 `Logic.invalid` is the rule for a byte that is no opcode at the fork, such as `0xfe` at every fork.
 `Logic.jump_invalid` and `Logic.jumpi_invalid` are the rules for a jump to a position that is not a valid jump destination.
+`Logic.stack_short` (`Logic/FaultTables.lean`) is the rule for a stack that holds fewer words than the opcode takes, for every opcode at every fork.
+`Logic.immediate_invalid` (same file) is the rule for an immediate byte of DUPN, SWAPN or EXCHANGE that encodes no depth or pair.
+`Logic.stack_overflow` (same file) is the rule for a stack that the words of the opcode would overflow.
+`Logic.gas_short` (same file) is the rule for a frame with less gas than the constant price of the opcode.
+These two need `Logic.HaltsOnlyFrame`: the opcode runs an instruction of the tables of the stack, control flow, memory, return, transient storage or logs.
+The errors of those tables never abort the run.
+These four rules state only that the error does not abort, since the check that fails first depends on the instruction.
+No rule covers a stack overflow or too little gas at the other instructions, the calls or the creations.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.
 A size is pushed modulo 2^256, as the instruction pushes it.
@@ -2449,11 +2530,33 @@ After the call, the return data is the output of the frame that ends the message
 Its message runs the code of the address on the current account, with the sender and the value of the current message.
 `Logic.callcodeWith` is the rule for CALLCODE with no value at every fork from Berlin, with the one-counter meter.
 Its message runs the code of the address on the current account, as its sender.
+`Logic.callcodeValue` is the rule for CALLCODE with any value that the current account holds, 0 included, at every fork from Berlin, with the one-counter meter.
+At 0 it gives the rule for CALLCODE with no value, with more facts on the message.
+Its message carries the value, which moves from the current account to itself.
+It pays the access of EIP-2929, the price of the value and the growth of memory.
+It pays nothing for a new account, since CALLCODE creates none.
+The frame may be static, and the message is static when the frame is.
+`Logic.callcodeValueSkip` is the rule for CALLCODE when the current account holds less than the value, or when the depth limit stops the call.
+It holds at every fork from Berlin, with the one-counter meter.
+It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
+Its return data is then empty, and the frame may be static.
+From Pectra, it asks that the code of the address be no delegation.
 `Logic.createStep_child` gives the step of CREATE or CREATE2 that sends its message, from Berlin to before Glamsterdam.
 It needs the new address to hold no code and a nonce of 0, as EIP-684 asks.
 `Logic.createKindWith` is the rule for such a creation, under an assumption on the frame that ends it.
 `Logic.createWith` is its case for CREATE.
 `Logic.create2With` is its case for CREATE2.
+`Logic.createKindSkip` is the rule for a creation that the balance, the nonce or the depth stops, at every fork, with the one-counter meter.
+The current account holds less than the value, its nonce is `2^64 - 1`, or the depth of the frame is at least 1024.
+The creation then sends no message, pushes 0, and keeps the gas left after its price.
+`Logic.createKindCollision` is the rule for a creation at an address with code or a nonce, at every fork, with the one-counter meter.
+It sends no message and pushes 0, by EIP-684, and the gas of the message is burned.
+The nonce of the current account grows, and from Berlin the new address is accessed.
+From Glamsterdam, the creation pays no state gas for it, since such an address is alive.
+Storage at that address alone causes no collision, since no fork activates EIP-7610.
+After both rules the return data is empty.
+Both ask that the frame not be static, and from Shanghai that the init code fit the limit of EIP-3860.
+`Logic.createStep_skip` and `Logic.createStep_collision` give their steps.
 `Logic.resumeCreate_eq` proves that the creator pushes the new address, or 0 when the frame that ends the creation has an error.
 After a creation with no error the return data is empty, and otherwise it is the output of that frame.
 `Logic.createMessageGas_of_tangerineWhistle` proves that from Tangerine Whistle a creation passes on all but one 64th of the gas left.
@@ -2508,6 +2611,10 @@ An account changes its code when it is new or when its code hash changes; a code
 `sstoreStep_halts` proves that SSTORE never completes in a static frame, or when the current address has no account.
 In that second case the write fails and aborts the run.
 `Logic.running_eq_false_of_log_of_isStatic` proves the same for LOG0 to LOG4.
+`Logic.tstore_halts_of_isStatic`, `Logic.selfdestruct_halts_of_isStatic`, `Logic.create_halts_of_isStatic`, `Logic.create2_halts_of_isStatic` and `Logic.callValue_halts_of_isStatic` prove more for TSTORE, SELFDESTRUCT, CREATE, CREATE2 and a CALL that sends a value.
+In a static frame, a step at one of them halts the frame with an error, as EIP-214 asks, at every fork with the one-counter meter.
+Static frames exist from Byzantium; before the fork that adds TSTORE or CREATE2, its byte is no opcode, and the step halts the frame too.
+EIP-214 lets CALLCODE with a value run in a static frame, so no theorem here stops it.
 `memoryReadBytes_memoryWrite_of_disjoint` proves that a write within memory leaves a read of a disjoint range unchanged.
 `memoryReadBytes_memoryWrite_memoryWrite` proves that a read across two adjacent writes gives both values in order.
 `memoryWrite_comm_of_disjoint` proves that two writes within memory to disjoint ranges commute.
@@ -2610,6 +2717,8 @@ Its new base agrees with the old one outside the touched slots, the moved and re
 `Entered.of_not_transfers` proves that a message that moves no value starts from the start state and the substate of its caller.
 `Logic.meets_runsAll` proves that the runner of the interpreter meets the specifications of a family of codes that call each other, at every bound.
 Each specification is a triple under the assumption that the whole family runs as specified, so a callee may call its caller back.
+When the callee and its caller are both codes of the family, the code of the caller runs again under its own specification, when its condition holds of that message.
+Its condition and its postcondition read the state of the frame that sends the message, so they see what the caller wrote to the state before the call.
 Each specification holds from every frame that a message with its code enters, so a message may move a value.
 The proof is an induction on the bound on the gas of messages.
 `HoareUnder.of_exists` proves a triple from a precondition that gives a witness, with a triple for each witness.
@@ -2623,6 +2732,10 @@ That step continues, halts exceptionally, or resumes after a message that the ru
 `At.rule` is proved from it, and `Step.of_instruction`, which `At.ruleG` and `At.ruleGA` use, from `Logic.wp_iff_step`.
 The rules of a step that sends a message (`HoareUnder.of_child`, `HoareOn.of_child`) are proved from `Logic.wpFrame_iff`.
 The rules of an exceptional halt (`Logic/Fault.lean`) state the error of the step directly.
+`Logic.stack_short` and `Logic.immediate_invalid` prove from the tables of the opcode that the step fails, by `step_eq_error_of_length_lt` and `step_eq_error_of_stackWords_eq_none`; they do not name the error.
+`Logic.stack_overflow` and `Logic.gas_short` prove that the instruction cannot move as its tables say, so it fails.
+`Logic.gas_short` also covers an immediate byte that encodes no words, by `step_eq_error_of_stackWords_eq_none`.
+The errors of the table of the opcode never abort, so neither does the error of the step.
 `runFrame_eq_of_reaches` proves that `runFrame` runs a frame as it runs each frame that it reaches.
 It holds for every relation whose steps `runFrame` runs alike at both ends, as `Step` and `StepBy` do.
 A runner can also fail on a message, and then `runFrame` fails with the error of the runner.
@@ -2645,17 +2758,25 @@ It asks that the runner meet `A` at every bound.
 Its frame ends as the precompile stops, from the frame that the message enters, rolled back on a failure.
 `Logic.meets_runsPrecompile` proves that the runner of the interpreter, with the one-counter gas meter, meets it, at every bound.
 It needs no induction, since a precompile sends no message.
-`Logic.callPrecompile` is a rule, from Berlin and with the one-counter gas meter, for CALL with no value to an address that the transaction maps to a precompile.
+`Logic.callKindPrecompile` is a rule, from Berlin and with the one-counter gas meter, for a call to an address that the transaction maps to a precompile.
+The call sends no value of its own: it is CALL or CALLCODE with no value, STATICCALL or DELEGATECALL.
 When the precompile returns an output with the gas of the message, the caller pushes 1.
 It then writes the start of that output, the value of `Precompiles.run`, into its output range, and gets back the gas that the price leaves.
-`Logic.callPrecompile_fails` proves that it pushes 0 and gets back no gas when the precompile fails, or its price exceeds the gas of the message.
+`Logic.callKindPrecompile_fails` proves that it pushes 0 and gets back no gas when the precompile fails, or its price exceeds the gas of the message.
 There the frame of the precompile halts with the error of the precompile, and is rolled back to the state of the caller.
-No rule reads a precompile from STATICCALL, DELEGATECALL, CALLCODE or a CALL that moves value, though `Logic.meets_runsPrecompile` covers their messages.
-Both rules take the map of the transaction from `to` to the precompile as a premise.
+`Logic.callPrecompile` and `Logic.callPrecompile_fails` are the two rules at CALL with no value.
+`Logic.callValuePrecompile` and `Logic.callValuePrecompile_fails` are the two rules for CALL with a value that is not 0, from Berlin and with the one-counter gas meter.
+The value moves from the current account to the address of `to` first, and the frame of the precompile starts from that state.
+From Glamsterdam, a move to another account also adds a log, by EIP-7708.
+The rules assume that the balance of `to` has room for the value when `to` is another account.
+A move that takes that balance to 2^256 or more aborts the whole run, though a total supply below 2^256 rules it out.
+When the precompile fails, its frame is rolled back to the state of the caller, so the value does not move.
+`Logic.callcodeValuePrecompile` and `Logic.callcodeValuePrecompile_fails` are the two rules for CALLCODE with a value that is not 0, from Berlin and with the one-counter gas meter.
+The value moves from the current account to itself, so these rules need no room in a balance.
+All eight rules take the map of the transaction from `to` to the precompile as a premise.
 The default map sends each address to itself, and a simulation that moves a precompile changes which one runs.
 The pushed value reads only whether the frame halted with an error.
 P256VERIFY answers an invalid signature with an empty output and no error, so the caller then pushes 1.
-No theorem reasons about a callee that calls back into its caller and depends on the state that the caller wrote.
 `SpecUnder fork callee P Q` holds under every runner that meets `callee`, and for every bound that holds the gas of the frame.
 From every frame of `P`, the steps of `StepBy` reach a stopped frame of `Q`, or a frame whose runner fails on its message.
 So `SpecUnder.runFrame` concludes that `runFrame` returns a stopped frame of `Q`, or fails with an error that aborts.
@@ -2687,6 +2808,7 @@ From Glamsterdam, it pays 3000 for a cold access and 11300 for the value by EIP-
 With one counter, that state gas is never refilled, although EIP-8037 refills it when the callee fails or never runs.
 The message gets the gas that EIP-150 allows and the stipend of 2300, and carries the value.
 The message is not static.
+It runs precompiles, is not a CALLCODE, and keeps the transaction of the current message.
 `Logic.HoareUnder.meterCovers` carries a rule for the calls to the meter of EIP-8037 for checked code whose frames end with no error or a revert.
 It needs the assumption under that meter to give the one under one counter, for the frame that ends a covering message, with its gas capped.
 It may use that the gas of the covering message fits a word, which holds since the gas of its caller fits one.
@@ -2700,10 +2822,11 @@ It needs a specification under one counter of checked callee code, whose stopped
 It also needs the runner of that meter to meet, at every bound, an assumption on the messages of the callee that gives the one of the specification.
 `Logic.RunsAsMeter.lowerMeter` gives `RunsAsUpToGas` from it, when the assumption on the start of the message carries to a covering message.
 `Logic.HoareUnder.runsAsMeter` carries each rule under `RunsAsUpToGas` over checked code, such as `Logic.callWith`, `Logic.staticcallWith` and `Logic.delegatecallWith`, to the meter of EIP-8037 under `RunsAsMeter`, when the frames of its postcondition have no error or a revert.
-`Logic.callValueLow` is the rule for such a CALL when the current account holds less than the value.
+`Logic.callValueSkip` is the rule for CALL with a value, with the one-counter meter, when the current account holds less than the value, or when the depth limit stops the call.
 From Glamsterdam, with one counter, it keeps the state gas of a new account paid, which EIP-8037 refills.
 It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
 Its return data is then empty.
+A call at the greatest depth ends as a call with too little balance does (`finishCall_eq_skip`, `Proofs/Evm/Call/Instructions.lean`).
 `meets_paidNoCode` (`Logic/Callee.lean`) proves that the runner ends a message with value to no code with no error.
 Its frame ends in the state that the move of the value gives.
 
@@ -2756,6 +2879,9 @@ That price is the access to the address, the access to the delegate if any, and 
 `Logic.callStep_fails_of_missing` proves that from Pectra such a call fails when the lookup of the code of the delegate fails.
 Instead of failing, the step may halt the frame with an error.
 Each holds for every kind of call with the one-counter meter: the first two from Berlin, the third from Pectra.
+`Logic.callStep_value_fails` and `Logic.callStep_callcode_value_fails` (`Logic/Call.lean`) prove the same failure for CALL and CALLCODE with any value, to code that is no delegation.
+Their price is the access to the address, the price of the value and the growth of memory, and for CALL also any new account.
+Both hold at every fork from Berlin with the one-counter meter.
 
 A delegation to a precompile address runs no code, by [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator).
 `processMessage_of_disablePrecompiles` (`Proofs/Evm/Call/MessageCall.lean`) proves it for one message.
@@ -2769,8 +2895,8 @@ So code that an earlier simulated block set there stays in the state, and a dele
 The value that the message carries is still transferred, and a transfer that fails ends the run with an error, so the theorems say nothing of it.
 Before Pectra no code names a delegate.
 
-Every message that a step of a call or a creation sends is within the depth limit of 1024 (`depth_le_of_step_eq_child`, `Proofs/Evm/Call/Depth.lean`).
-A transaction and a system call build their message at depth 0 (`transactionMessage` in `Transactions/Process.lean`, `systemMessage` in `Blocks/SystemCall.lean`), and no other message is built outside a step.
+Every message that a step of a call or a creation sends is within the depth limit of 1024 (`depth_le_of_step_eq_child`, `Proofs/Evm/Call/StepRules.lean`).
+A transaction and a system call build their message at depth 0 (`transactionMessage` in `Transactions/Process.lean`, `systemMessage` in `Blocks/SystemCall/Message.lean`), and no other message is built outside a step.
 The message processing of execution-specs first checks that a message is within the depth limit.
 EthLib has no such check; the runner enters only those messages and the ones that a step sends, so the check never fails.
 So every frame of a run from a message within the limit is within it too: a run that succeeds keeps any record that its observer keeps at such frames (`processMessageWith_inv_of_depth_le`).
@@ -2800,16 +2926,16 @@ It must hold of the rise of a nonce below `2^64 - 1`, and of a child taken in by
 `StepRules.runFrame` proves the relation for a successful run of a frame.
 `StepRules.processMessage` turns it into a fact of every call and creation, by induction on the gas of the message.
 
-The block of a transaction state is the state before the block, with the writes of the block so far.
-A rollback restores the storage of a snapshot only when both states have the same block.
-`parentResult_step` (`Execution/Proofs/Evm/Call/Parent.lean`) proves that every successful step keeps the block of the state, at every fork.
-A step that sends a message keeps it once the frame that ends the message has the block of its caller.
-`KeepsParent runChild` says that the runner ends each message that succeeds with the block of the frame that sends it.
-`parent_runFrame` proves that a successful run of a frame keeps the block, under a runner that meets `KeepsParent`.
-`parent_processMessage` proves that a successful call keeps the block of the state it is sent from, at every fork.
-`parent_processCreateMessage` proves the same for a successful creation.
-`keepsParent_processRunner` (`Logic/Message.lean`) proves that the runner of the code of a message meets `KeepsParent`, for every bound.
-`KeepsParent.keepsOn` (`Logic/Keeps.lean`) proves that such a runner keeps the block on every set of messages of `Logic.KeepsOn`.
+The block state of a transaction state is the state before the block, with the writes of the block so far.
+A rollback restores the storage of a snapshot only when both states have the same block state.
+`blockStateResult_step` (`Execution/Proofs/Evm/Call/BlockState.lean`) proves that every successful step keeps the block state, at every fork.
+A step that sends a message keeps it once the frame that ends the message has the block state of its caller.
+`KeepsBlockState runChild` says that the runner ends each message that succeeds with the block state of the frame that sends it.
+`blockState_runFrame` proves that a successful run of a frame keeps the block state, under a runner that meets `KeepsBlockState`.
+`blockState_processMessage` proves that a successful call keeps the block state of the state it is sent from, at every fork.
+`blockState_processCreateMessage` proves the same for a successful creation.
+`keepsBlockState_processRunner` (`Logic/Message.lean`) proves that the runner of the code of a message meets `KeepsBlockState`, for every bound.
+`KeepsBlockState.keepsOn` (`Logic/Keeps.lean`) proves that such a runner keeps the block state on every set of messages of `Logic.KeepsOn`.
 `processMessage_sameOutside_of_error` proves that a call that ends with an error reads as the state it is sent from at every address, at every fork.
 That covers the account, the storage and the transient storage, and `getStorage_processMessage_of_error` states it for one storage word.
 
@@ -2850,6 +2976,12 @@ A frame that reverts counts as failed, so these facts say nothing of the gas of 
 `Logic.HoareG.toHoare` proves that such a triple is a triple over `Step`.
 `Logic.At.ruleG` is the rule of an opcode whose instruction is `RunMono`.
 `Logic.invalidG` (`Logic/Fault.lean`) is the rule for a byte that is no opcode at the fork, and `Logic.invalid` follows from it.
+`Logic.stack_shortG` and `Logic.immediate_invalidG` are the rules for a short stack and for an immediate byte that encodes no depth or pair.
+`Logic.stack_short` and `Logic.immediate_invalid` follow from them.
+Their steps fail with any gas, so they are monotone in gas.
+`Logic.stack_overflowG` and `Logic.gas_shortG` are the rules for a stack overflow and for too little gas, and `Logic.stack_overflow` and `Logic.gas_short` follow from them.
+A step that overflows fails with any gas, by `Logic.At.faultG_of_fails`.
+A step with too little gas fails with less gas too, by `Logic.At.faultG_of_fails_le`.
 `Logic.reaches_low` proves that these steps from a frame `l` with `k` more gas follow the run of `l`, when that run ends with no error.
 `Logic.low_of_reaches` proves that a stopped frame these steps reach is then the end of the run of `l`, with `k` more gas.
 Both hold for every bound on the gas of messages and every runner of messages.
@@ -3047,7 +3179,7 @@ The statement holds for every round count, message block and starting round.
 The statement holds for every round count, state, message block, offset counter and flag.
 The model rotates 64-bit vectors, and takes the offset counter as one 128-bit vector whose high word is `t1`.
 It shares the IV and the message schedule with the code.
-`IV_sqrt` derives the IV from square roots, and `SIGMA_perm` checks only that each row of the schedule is a permutation.
+`IV_sqrt` derives the IV from square roots, and `SIGMA_perm` checks only that each row of the message schedule is a permutation.
 
 The output of F is also checked by the Python tests (`bindings/python/tests/precompile/test_blake2f.py`).
 They run test vectors 0 to 7 of EIP-152, and read the rounds field of test vector 8.
@@ -3351,7 +3483,7 @@ The same holds from Cancun until Glamsterdam for a transaction that creates an a
 The supply after the transaction, plus the burned fees, the burns of SELFDESTRUCT and the deleted balances, is the supply before.
 The burns come from a certificate of the run of the message, `RunBurns` in `Execution/Proofs/Evm/Call/BurnRun.lean`.
 Each rule of the certificate takes one equation of the interpreter: a step from a running frame, a halt, a stop, a resume, a failed resume, the choice of a precompile, the entry of a call, its rollback, or the deposit of code.
-Its other premises are side conditions that the run implies, such as the block of the state it keeps.
+Its other premises are side conditions that the run implies, such as the block state of the state it keeps.
 So a certificate follows the run step by step.
 `RunBurns.ended_eq` proves that two certificates from the same start end in the same frame, and `RunBurns.total_eq` that they have the same total.
 The log of a certificate records each burn of SELFDESTRUCT, and a frame that rolls back, or a creation whose deposit of code fails, drops what it burned.
@@ -3379,6 +3511,31 @@ The system calls also carry burn logs, since the theorem assumes no particular c
 `BodyBurns.total_eq` shows that two certificates of the same body give the same total of losses, when the block has at most two ommers before Paris, as its checks enforce.
 So the run fixes that total.
 From Glamsterdam, `BodyBurns.total_eq_zero_of_glamsterdam` proves that the total of losses is 0.
+
+### Accounts in the block access list
+
+From Glamsterdam until Hegotá, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.
+`stateTransition_accessList_namesAccount_withdrawals` (`Execution/Proofs/Blocks/AccessListComplete.lean`) proves it.
+EIP-7928 (Scope and Inclusion) asks for that entry whatever the amount of the withdrawal, so a withdrawal of 0 wei counts too.
+Withdrawals that succeed read an account exactly when one of them names it (`mem_accountReads_withdrawalState_iff`, `Execution/Proofs/Blocks/Withdrawal.lean`).
+The list that the builder builds after the body covers every account that they read, so it names each recipient (`applyBody_namesAccount_withdrawals`).
+The theorem does not say which other accounts the list names, since transactions and system calls read accounts too.
+
+From Glamsterdam until Hegotá, the list also has an entry for each system contract that the block calls and for the sender of each transaction.
+When the block has a transaction, it also has an entry for the fee recipient.
+`stateTransition_accessList_namesAccount_systemContracts`, `stateTransition_accessList_namesAccount_senders` and `stateTransition_accessList_namesAccount_coinbase` (same file) prove these.
+EIP-7928 asks for the system contracts and the senders in Scope and Inclusion.
+In Recording Semantics by Change Type, it asks for the fee recipient of every block with a transaction, even with a priority fee of 0.
+A system call that succeeds reads its contract (`mem_accountReads_systemCall`, `Execution/Proofs/Blocks/CallsAgree.lean`).
+A transaction that succeeds reads its sender at every fork (`sender_mem_processTransaction`, `Execution/Proofs/Transactions/NoninterferenceRun.lean`).
+Before Spurious Dragon and from Paris it also reads the fee recipient, which it credits even with 0 wei (`coinbase_mem_processTransaction`, same file).
+From Spurious Dragon until Paris, a fee of 0 wei to a fee recipient with balance 0 credits nothing.
+So `coinbase_mem_processTransaction` leaves out those forks.
+The list that the builder builds after the body covers every account that these runs read.
+So it names each system contract and each sender at every fork, each contract from its own fork (`applyBody_namesAccount_systemContracts`, `applyBody_namesAccount_senders`).
+Before Spurious Dragon and from Paris, it also names the fee recipient of a body with a transaction (`applyBody_namesAccount_coinbase`).
+No theorem says that the list leaves an account out.
+EIP-7928 leaves out the fee recipient of a block without transactions, for example, unless the block accesses it otherwise.
 
 ### The authorizations of EIP-7702
 
@@ -3472,7 +3629,7 @@ The path searches return nothing there, since the trie is not secured.
 `indexedRoot_binding` concludes that the two lists are equal, or `findIndexedCollision` returns a collision in the proofs of one index.
 It is the Keccak-256 case of `indexedRootM_binding`, which states the same for any plain hash.
 Two transactions, or two withdrawals, with the same bytes are equal, so `transactionsRoot_binding` and `withdrawalsRoot_binding` conclude the same for the lists themselves.
-`receiptsRoot_binding` does so for receipts whose types are below `0xc0`, which holds for type 0 and for every type that a fork adds.
+`receiptsRoot_binding` does so for receipts, since the byte of every transaction type is below `0x80` and a list starts at `0xc0`.
 `prEvent_indexedWins_le` (`Execution/Proofs/Blocks/RootsRandomOracle.lean`) bounds by `Q^2 / 2^256` the probability that an adversary outputs two different lists with one root, with the hash a random oracle.
 The root of a list takes its hash in any monad, so the experiment runs it with a hash that queries the oracle.
 It then queries the inputs of the binding search at the key of every index below the longer length.
@@ -3504,7 +3661,9 @@ An account body is the slim form nested in its entry as an RLP list, the encodin
 `fullAccount_bytes` states that a byte string is never an account body, so the range check refuses an answer in that form.
 The storage theorem assumes whole tries before the last range; every range starts at the requested hash for one account and at the zero hash for several.
 `verifyAccountRange_complete_nil`, `verifyStorageRanges_complete_nil`, `verifyAccountRange_whole` and `verifyStorageRanges_whole` cover empty last ranges and whole tries; whole tries need no proof and no collision alternative.
-An empty AccountRange with no proof is the empty reply `noState`, rather than a claim about the trie.
+An AccountRange with no account and no proof, or a StorageRanges with no range and no proof, is the empty reply `noState`.
+It is not a claim about the trie.
+`verifyAccountRange_eq_ok_noState_iff` and `verifyStorageRanges_eq_ok_noState_iff` (`Execution/Proofs/Network/SnapRange.lean`) prove that no other answer gives it, even a proof with no range or an empty range.
 `findCrossCollision_self` shows that the search finds none when the sent proof is the honest one and holds no collision.
 `prEvent_rangeWins_le` (`Execution/Proofs/Trie/RangeRandomOracle.lean`) bounds the probability that `findCrossCollision` finds a pair, with the hash a random oracle.
 The adversary chooses the trie, the ends of the range and the sent proof.
@@ -3645,7 +3804,7 @@ On the proof-of-stake networks that the session assumes, NewBlockHashes and NewB
 `snapAllowed` says whether the shared capabilities meet the requirement of snap, since [Relation to eth](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#relation-to-eth) makes snap "a dependent satellite of eth".
 
 `receiveEth_beforeStatus`, `receiveEth_status_iff`, `receiveEth_response`, `receiveEth_unsolicited`, `receiveEth_discard`, `receiveEth_secondStatus`, `receiveEth_sentTxs`, `receiveEth_receivedTxs` and `receiveEth_announcedTxs` (`Execution/Proofs/Network/Session.lean`) state the receiving steps.
-`sendEth_beforeStatus`, `sendEth_beforeOwnStatus`, `sendEth_pending`, `sendEth_blob`, `sendEth_announced`, `sendEth_transactions_of_fresh`, `sendEth_pooledTransactions` and `sendEth_newPooledTransactionHashes` state the sending steps.
+`sendEth_beforeStatus`, `sendEth_beforeOwnStatus`, `sendEth_pendingRequests`, `sendEth_blob`, `sendEth_announced`, `sendEth_transactions_of_fresh`, `sendEth_pooledTransactions` and `sendEth_newPooledTransactionHashes` state the sending steps.
 `run_sentTxs`, `run_announcedTxs` and `run_no_resend` state that along any run of a session, a Transactions message sends no transaction that went out before, and none that the peer sent or announced before it.
 `run_no_blob` states that along any run, a Transactions message holds no blob transaction.
 `mayBroadcastWire_of_encodeTransaction` (`Execution/Proofs/Network/Pool.lean`) states that the check on the wire agrees with `mayBroadcastWhole` on a decoded transaction.
@@ -3792,7 +3951,9 @@ Every random value, such as an ID nonce, a masking IV or an ephemeral key, is an
 `receiveHandshake_replay` follows from it.
 In the state right after such a handshake, any handshake packet under the same session key changes nothing and gets no answer.
 So the same packet, sent again as the next packet, opens no second session.
-A replay that comes after a new challenge for that key is rejected only if it fails to open under that challenge, which no theorem shows.
+`receiveHandshake_eq_self_iff` states that while a challenge is pending and the node has the peer's public key, a handshake packet keeps the state and gets no answer exactly when it fails to open.
+So a replay that comes after a new challenge for that key is rejected exactly when it fails to open under that challenge.
+That it fails to open rests on the `id-signature`, which signs the old challenge data and is checked against the new, and on the session keys, which depend on that data; no theorem shows it.
 `handshake_agree` states that after a handshake run by both nodes through their steps, each opens what the other seals.
 `seal_nonce_distinct` states that two packets sealed at two counters of a session carry two different nonces.
 `counter_add_ne` states that the counters of `2^32` messages in a row differ.
@@ -3827,6 +3988,11 @@ They follow [Protocol Messages](https://github.com/ethereum/devp2p/blob/9a2eb4d5
 `answersRequest_of_mem_acceptNodes`, `length_acceptNodes_le` and `length_acceptNodes_le_total` state that a node keeps only answers to its request, at most its limit and at most `total`.
 `talkResponse_unknown` states that a TALKREQ for an unknown protocol gets a TALKRESP with its request ID and an empty response, which the source requires.
 `answersRequest_talkResponse` states that this TALKRESP answers the TALKREQ.
+
+`answersRequest_findnode_iff` states that the answers to a FINDNODE are the NODES messages with its request ID.
+`acceptNodes_append` states that after the first NODES answer, later answers fill only the space that `total` and the limit leave.
+`acceptNodes_append_eq_self_iff` states that no later message changes the answers kept for a FINDNODE exactly when their number is the limit or the `total` of the first answer.
+Their `total` bound rests on two EthLib choices: `total` comes from the first answer, and answers past `total` are ignored.
 
 A FINDNODE distance is "a non-negative integer", so EthLib accepts 0, which the text gives a meaning.
 The source leaves one point open: it recommends at most 16 nodes in an answer but fixes no limit on `total`, so the limit is an input.
@@ -3881,6 +4047,123 @@ The consensus layer names only Noise for TCP, and does not say whether a node ma
 The profile proposes Noise alone.
 Which messages share a packet is not modelled; the recommendation to send the header with the first proposal or answer changes no message.
 
+### The text forms of a libp2p peer ID
+
+`decodePeerIdText` (`Networking/Libp2p/PeerId.lean`) reads a peer ID in either text form of [peer IDs, "String representation"](https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/peer-ids/peer-ids.md#string-representation), and returns the secp256k1 key that it names.
+A text that starts with `1` or `Qm` is the legacy form: a multihash in base58btc, with the alphabet of the [base58 draft](https://datatracker.ietf.org/doc/html/draft-msporny-base58-03) and one `1` for each leading zero byte.
+Any other text is a CID in [multibase](https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/multibase.csv), whose first character names its base.
+`Multibase.decode` (`Networking/Encoding/Multibase.lean`) reads exactly the prefixes `b` and `B` (base32), `z` (base58btc), `f` and `F` (base16), and `k` and `K` (base36).
+The table calls base32 and base36 case-insensitive, and its [case test vector](https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/tests/case_insensitivity.csv) also reads base16 in either case, so after each of these prefixes the letters may have either case.
+Any other prefix of the table is refused with `unsupportedMultibase`, and a first character that names no encoding of the table with `unknownPrefix`.
+The [CID decoding algorithm](https://github.com/multiformats/cid/blob/9eca1c5ba064823a5ddbe13e9925f9b6c9d19c84/README.md#decoding-algorithm) then requires the version 1 and the multicodec `libp2p-key`, 0x72, as unsigned varints, and the rest is the multihash.
+In both forms the multihash must have the [layout of a multihash](https://github.com/multiformats/multihash/blob/b43ec1026a610fa87878e53b3daecf3a14b3ef6f/README.md#format): a code and a digest size as unsigned varints, then exactly that many bytes.
+The multihash must then be a peer ID, as [peer IDs, "Peer Ids"](https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/peer-ids/peer-ids.md#peer-ids) states: a key of at most 42 bytes is held whole, and a longer key is hashed with SHA-256.
+So `isPeerIdMultihash` accepts the identity multihash, code 0x00, with a digest of at most 42 bytes, and the SHA-256 multihash, code 0x12, with a digest of 32 bytes.
+The codes are from the [multicodec table](https://github.com/multiformats/multicodec/blob/4268a8d991bbbd70abc7a20e90cc183463265931/table.csv).
+Any other multihash is refused with `notPeerIdMultihash`, whatever its base.
+A SHA-256 digest of a key of at most 42 bytes is no peer ID either, but the digest does not show the length of the key, so it is accepted.
+`decodePeerIdText` then requires the identity multihash of a canonical secp256k1 key, as for a binary peer ID, since EthLib models no other key type.
+The section gives three examples: a SHA-256 peer ID as a CID and as a legacy text, and an Ed25519 peer ID.
+`multihashOfText` reads the multihash of each; `decodePeerIdText` then rejects each, since none is the identity multihash of a secp256k1 key.
+
+The digits of a big number are read in time quadratic in their count, and the specification sets no limit on the length of a text.
+A peer ID is the identity multihash of a key of at most 42 bytes, or a SHA-256 multihash, so its multihash has at most 44 bytes.
+Its CID then has at most 46 bytes, and its longest text, in base16, 93 characters.
+So `multihashOfText` refuses a text of more than `maxTextLength`, 128 characters, with `tooLong`, before it reads any digit.
+The bound leaves a margin over these 93 characters.
+`size_le_of_multihashOfText` proves that every multihash that `multihashOfText` returns has at most 44 bytes.
+`length_le_of_peerIdOfMultihash` proves that the bound refuses no text whose multihash passes the checks above, in either form and in each base that EthLib reads.
+So the bound decides how soon a text is refused, never whether it is.
+
+The specification says that implementations MUST parse both forms, and that a text with any multibase prefix is a CID.
+EthLib reads base16, base32 and base58btc, three of the final bases of the table, and the draft base36.
+A CID in another base of the table, such as base64, is refused, though a full implementation reads it.
+`peerIdText` writes the legacy form, which the specification says implementations SHOULD display, and `peerIdCidText` writes the CID form in lowercase base32, its SHOULD default.
+Both printers write any bytes; only the parser checks the multihash and the key.
+An error of the key keeps the code of `IdentityError`, 1 or 2; the other errors of a text have the codes 101 to 112.
+
+`BaseX.decodeList_encodeList` and `BaseX.encodeList_of_decodeList` (`Networking/Proofs/Encoding/BaseX.lean`) prove that the big-number encoding of the base58 draft is inverse to its decoder on the texts that the decoder accepts, for every lawful alphabet.
+`BaseX.decodeList_eq_error` proves that a refused text has a character outside the alphabet at the position of the error, and `BaseX.exists_decodeList_eq_ok` that a text of the alphabet is accepted.
+Together they make the encoding a bijection between byte strings and texts of its alphabet.
+`Base58.alphabet_lawful` and `Base36.alphabet_lawful` apply them to base58 and to lowercase base36, and `Base58.decode_encode` and `Base58.encode_decode` state the round trips on strings.
+Sections 3 and 4 of the draft do not compute a base conversion as written, and section 4 has no rule for a leading 1.
+So the encoder follows the steps of the [multibase base36 RFC](https://github.com/multiformats/multibase/blob/d7406cdea189b82a0b3937f5737b440f5fa92f92/rfcs/Base36.md), and the decoder is defined as its inverse; these theorems pin both.
+`BaseX.length_encodeList_le` bounds the length of a text, which shows that every peer ID of at most 44 bytes has texts within the bound.
+`Multibase.decode_encode` (`Networking/Proofs/Encoding/Multibase.lean`) proves that the decoder reads back every text that the encoder writes, in each of the seven bases.
+`Multibase.encode_of_decode` proves the converse up to case: a text that the decoder reads is the base58btc encoding of its bytes, or its lowercase form is the base16, base32 or base36 encoding of them.
+`Multibase.decode_of_map_toLower` proves that every text whose lowercase form is the base16, base32 or base36 encoding of bytes reads back as those bytes.
+Together they show that the decoder reads a text as bytes exactly when the text is their base58btc encoding, or lowers to their base16, base32 or base36 encoding.
+`Multihash.read_eq_ok_iff` (`Networking/Proofs/Encoding/Multihash.lean`) proves that the reader accepts exactly the layout of a multihash with a code and a size below 2^63.
+`multihashOfCidText_encode` (`Networking/Proofs/Libp2p/PeerId.lean`) proves that the CID of any bytes, in each of those bases, reads back as those bytes.
+`multihashOfText_peerIdText` proves that a multihash that passes the checks above and starts with the byte 0, as every identity multihash, reads back from its legacy text.
+`multihashOfText_peerIdText_sha256` proves the same of every SHA-256 multihash with a 32-byte digest, whose legacy text starts with `Qm`.
+`multihashOfText_peerIdText_of_peerIdOfMultihash` joins the two: every multihash that a peer ID can be reads back from its legacy text.
+At this level the text names a multihash only: the identity multihash of `11`, with an empty digest, is read, and the reader of the key rejects it later.
+`multihashOfText_peerIdCidText` proves that every multihash that passes the checks reads back from its CID text.
+`decodePeerIdText_peerIdText_peerId` and `decodePeerIdText_peerIdCidText_peerId` add that both texts of the peer ID of a point name that point.
+`decodePeerIdText_eq_ok_iff` proves that a text names a point exactly when its multihash is the peer ID of that point, and the point is on the curve and not infinity.
+`peerIdText_of_multihashOfText` proves that a legacy text is the legacy text of the multihash that it names, and `eq_peerIdText_of_decodePeerIdText` that a text that starts with `1` and names a key is the legacy text of its peer ID.
+So the legacy text of a key is unique.
+A CID text is not canonical, so several texts name one peer ID.
+They are one legacy text, one base58btc text after `z`, and the base16, base32 and base36 texts after `f` or `F`, `b` or `B`, and `k` or `K`.
+By `Multibase.encode_of_decode`, two texts of one base and one peer ID differ only in the case of their letters, and after `z` there is one text.
+By `Multibase.decode_of_map_toLower`, the decoder reads each such text in any mix of cases, and the Python tests check texts whose prefix and data differ in case.
+
+### libp2p multiaddrs
+
+`fromText` and `decode` (`Networking/Libp2p/Multiaddr.lean`) read a [multiaddr](https://github.com/multiformats/multiaddr/blob/7a0710a4a2a425f9280a148561a3ff5af80aa2f5/README.md#specification) in text and in binary, and `toText` and `encode` write it.
+EthLib reads six protocols of the [protocol table](https://github.com/multiformats/multiaddr/blob/7a0710a4a2a425f9280a148561a3ff5af80aa2f5/protocols.csv): `ip4` (4), `tcp` (6), `udp` (273), `ip6` (41), `p2p` (421) and `quic-v1` (461).
+These cover the TCP, QUIC and discovery addresses of a consensus node.
+Any other code or name, such as `dns`, `ws`, the draft-29 `quic` (460) or the old name `ipfs`, is refused.
+Both grammars end in `+`, so the empty input is refused.
+A trailing `/` leaves an empty name, which is refused; the multiaddr specification does not say whether to accept it.
+
+The table fixes the binary form, but not every text form.
+An `ip4` value is written in dotted decimal and read only in that form: four numbers from 0 to 255 without a leading zero.
+An `ip6` value is written in the form of [RFC 5952, section 4](https://www.rfc-editor.org/rfc/rfc5952#section-4), lowercase with the first longest run of zero groups as `::`.
+`zeroRun_longest` (`Networking/Proofs/Encoding/IpAddress.lean`) proves that the run written as `::` is the longest run of zero groups, and the first among runs of equal length, as section 4.2.3 requires.
+A single zero group is never written as `::`, as section 4.2.2 requires.
+An `ip6` value is read in the forms of [RFC 4291, section 2.2](https://www.rfc-editor.org/rfc/rfc4291#section-2.2), with an IPv4 tail in dotted decimal without leading zeros.
+`parseIpv6_intercalate` and `parseIpv6_intercalate_doubleColon` (`Networking/Proofs/Encoding/IpAddressForms.lean`) show that the reader accepts every such form, as the groups that its fields read as.
+The Python tests check one example of each form.
+`parseHexGroup_isSome` shows that a field of one to four hexadecimal digits reads as a group, in either case and with leading zeros.
+`parseHexGroup_map_toUpper` and `parseHexGroup_zero_cons` show that uppercase and a leading zero keep the group that a field reads as.
+[RFC 5952, section 5](https://www.rfc-editor.org/rfc/rfc5952#section-5) recommends the mixed notation when a well-known prefix marks an embedded IPv4 address.
+The multiaddr writer uses it for exactly one prefix: the IPv4-mapped prefix `::ffff:0:0/96` of RFC 4291, section 2.5.5.2, written `::ffff:` and then dotted decimal.
+Every other address is written in hexadecimal groups only.
+These include the deprecated IPv4-compatible prefix `::/96`, which would turn `::1` into `::0.0.0.1`, and the IPv4-translated prefix `::ffff:0:0:0/96` of RFC 2765.
+The builder API keeps hexadecimal groups for every address, since its [validator document](https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/validator.md#default-auth-data) says to use "hexadecimal groups only and never the mixed IPv4 notation".
+One writer, `compressIpv6` (`Networking/Encoding/IpAddress.lean`), serves both, with a flag for the dotted tail.
+`parseIpv6_compressIpv6` proves that its text reads back under either setting, so `compressIpv6_injective` holds for both.
+A port is read in decimal of at most five digits, without a leading zero or a sign, and below 2^16.
+The decimal reader, `parseCanonicalDecimal` (`Base/Decimal.lean`), is the one of a subnet ID in a gossip topic name.
+A `p2p` value is written as the legacy text of the peer ID, and read in either text form of the peer ID.
+In both forms the peer ID reader, `peerIdOfMultihash`, must then accept it: an identity multihash of at most 42 bytes, or a SHA-256 multihash of 32 bytes.
+In binary, a refusal carries the error of that reader.
+The addressing document of libp2p shows `/ip4/198.51.100` with three numbers; EthLib refuses it.
+
+`PeerIdsValid` says that the peer ID reader accepts each peer ID of a multiaddr as itself.
+`decode_eq_ok_iff` (`Networking/Proofs/Libp2p/Multiaddr.lean`) proves that the binary reader accepts exactly the binary form of a non-empty multiaddr with `PeerIdsValid`.
+So the reader accepts only the binary form of each such multiaddr, and refuses a varint with a superfluous zero group.
+`fromText_toText` proves that the text of such a multiaddr reads back.
+`ne_nil_of_fromText_eq_ok` and `peerIdsValid_of_fromText_eq_ok` prove that every multiaddr that the text reader accepts is such a multiaddr.
+So a text that reads also has a binary form that reads back.
+The text reader is not injective: an IPv6 address or a peer ID has several texts, and the writer gives one of them.
+
+`Enr.multiaddrs` (`Networking/Enr/Multiaddr.lean`) gives the multiaddrs of a node record, each ended with the peer ID of its secp256k1 key.
+It returns two lists, as the [beacon API](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/p2p.yaml#L9-L19) keeps `p2p_addresses` apart from `discovery_addresses`.
+By the [ENR structure](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/specs/phase0/p2p-interface.md#enr-structure), `quic` and `tcp` are libp2p ports and `udp` is the port of discv5.
+So the libp2p list holds each QUIC port as `/udp/<port>/quic-v1` and each TCP port as `/tcp/<port>`, and the discovery list each UDP port as `/udp/<port>`.
+The [Transport section](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/specs/phase0/p2p-interface.md#transport) says that clients should prioritise a peer's QUIC addresses, so every QUIC address comes before every TCP address.
+Within each kind, the IPv4 address comes before the IPv6 one.
+The endpoints are those of `Enr.endpoints`, as [ENR addresses and ports](#enr-addresses-and-ports) describes.
+No source excludes port 0, so a port of 0 gives a multiaddr like any other.
+`Enr.multiaddrs` does not check the signature, and it refuses a record without a valid secp256k1 key.
+The p2p interface says that multiaddrs [can be derived securely from the fields of an authenticated ENR](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/specs/phase0/p2p-interface.md#what-is-the-difference-between-an-enr-and-a-multiaddr-and-why-are-we-using-enrs), so a caller verifies the record first.
+`multiaddrs_eq_ok_iff` (`Networking/Proofs/Enr/Multiaddr.lean`) states both lists exactly, and `mem_endpointPorts` says which endpoint and port each entry comes from.
+`ne_nil_of_mem_multiaddrs` and `peerIdsValid_of_mem_multiaddrs` prove that each multiaddr is non-empty with `PeerIdsValid`.
+`fromText_toText_of_mem_multiaddrs` and `decode_encode_of_mem_multiaddrs` prove that it reads back from its text and from its binary form.
+
 ### The size of a gossip RPC
 
 The [phase 0 networking text, Gossipsub size limits](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/p2p-interface.md#gossipsub-size-limits) says that clients must reject a gossip message larger than the largest message size.
@@ -3927,12 +4210,14 @@ The model takes these readings.
 - The experimental extension fields are skipped, like any field the schema does not name.
 - `SubOpts.sendsPartial` reads a request for partial messages as support for sending them, as the schema says, and both flags count only in a subscription; `SubOpts.sendsPartial_of_asksPartial` and `SubOpts.partial_of_unsubscribe` prove both.
 - `checkExtensionsOrder` checks that only the first RPC of a stream carries extensions; the router does not call it.
-  Two extensions within one RPC are not seen there, since the decoder keeps the last one.
+  The router applies the same rule to each peer instead, as [The extensions of a gossipsub peer](#the-extensions-of-a-gossipsub-peer) says.
+  `receiveRpcs_extensionsAfterFirst` (`Networking/Proofs/Gossip/Router.lean`) proves that the two agree on the RPCs of one peer.
+  Two Extensions messages within one RPC are seen by neither, since the decoder keeps the last one.
 
 The sources leave these points open.
 
 - The consensus layer fixes the protocol ID `/meshsub/1.1.0`, while the extension belongs to `/meshsub/1.3.0`, and no fork document changes the ID.
-  EthLib adds the wire fields only.
+  EthLib adds the wire fields, and the router scores the extensions of each peer as if every peer spoke v1.3, as [The extensions of a gossipsub peer](#the-extensions-of-a-gossipsub-peer) says.
 - The partial columns document says that a peer sets "the `partial` field" of a subscription, while the schema names two fields, `requestsPartial` and `supportsSendingPartial`.
 - The partial messages document is a working draft, and gossipsub v1.3 a candidate recommendation.
   The partial columns document cites the extension through a pull request, not a pinned file.
@@ -4001,10 +4286,11 @@ The theorems state these properties.
 - An RPC from a peer with a negative score names no arrival in a mesh (`receiveRpc_graft_negative_event`).
 - No explicit peer enters a mesh.
 - An IWANT is answered only with messages that it named and that the message cache holds after the RPC.
-- A graylisted peer that is not explicit changes nothing, and names no event of the score.
+- The RPC of a graylisted peer that is not explicit makes the router send nothing and name no event of the score (`receiveRpc_graylist`).
+  Its RPC changes nothing but the record of its extensions, which it fills when it is the first RPC of the peer.
 - Every event of the score that an RPC names is about its sender (`receiveRpc_events_src`).
 - A peer that an RPC adds to a mesh is named as arriving there, and one that it removes as leaving it (`receiveRpc_graft_event`, `receiveRpc_prune_event`).
-- An RPC that the graylist does not drop names the first delivery of each of its messages on a joined topic whose ID is new (`receiveRpc_first_event`).
+- An RPC that the graylist does not drop names the first delivery of each of its messages on a joined topic whose ID is new (`receiveRpc_firstDelivery_event`).
   The name carries the topic and the validation of the first message of the RPC with that ID.
 - A GRAFT for a joined topic within the backoff of its sender names a behaviour penalty (`receiveRpc_graft_penalty`).
   This holds for a sender that is neither explicit nor graylisted.
@@ -4018,6 +4304,8 @@ The theorems state these properties.
   The first and the last RPC use the same parameters and the same message ID function.
 - An RPC forwards each message it delivers to the mesh of its topic and to the explicit peers, and nothing else (`receiveRpc_forward_delivered`).
   It skips each of them that does not want the message, by an IDONTWANT read before the RPC.
+  It also skips each of them that gets partial messages on the topic, by the record before the RPC.
+  An RPC changes that record for its sender alone (`receiveRpc_getsPartial_ne`), and the sender is skipped anyway.
   The mesh is the one before the RPC.
   The sender of the RPC is among them when it is a mesh or explicit peer that wants the message.
 - With a positive lifetime of the seen cache, an RPC delivers at most one message of each ID (`receiveRpc_delivered_nodup`).
@@ -4141,6 +4429,152 @@ The sources leave these points open, and the router takes one reading of each.
 - The `peers.floodsub` set of v1.0 is left out: the consensus layer fixes `/meshsub/1.1.0` and names no floodsub peer.
 - A message ID that is not 20 bytes is never requested and never answered, since no consensus message has one.
 
+### The extensions of a gossipsub peer
+
+`receiveRpc` (`Networking/Gossip/Router.lean`) applies [gossipsub v1.3, "The Extensions Control Message"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#the-extensions-control-message) through `receiveExtensions`.
+The router state records, for each peer whose first RPC arrived, the extensions of that RPC, or none (`RouterState.peerExtensions`).
+An Extensions control message in a later RPC breaks one of the two rules of v1.3, under the reading below: it was not in the first message, or it comes a second time.
+Such an RPC that the router reads names one event of the score, `ScoreEvent.extensionsAfterFirst`, after its other events.
+The recorded extensions stay.
+[v1.3, "Peer Scoring on Protocol Violations"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#peer-scoring-on-protocol-violations) says that the receiver SHOULD downscore the peer through `P₇`, and the score adds one to its behaviour penalty (`apply_extensionsAfterFirst`).
+The theorems in `Networking/Proofs/Gossip/Router.lean` state these properties.
+
+- An RPC records the extensions that it carries when it is the first RPC of its sender, and else changes no record (`receiveRpc_peerExtensions_eq`).
+  This holds whether the router reads the RPC or ignores it.
+- So the first RPC of a peer records its extensions (`receiveRpc_peerExtensions_first`).
+- After it, no RPC of the peer changes the recorded extensions, with an Extensions message or without one (`receiveRpc_peerExtensions_of_isSome_lookup`).
+  No RPC changes those of another peer (`receiveRpc_peerExtensions_lookup_ne`).
+- Along any later steps of the router other than a disconnection, the extensions recorded for a peer stay those of its first RPC (`steps_peerExtensions_first`, `Networking/Proofs/Gossip/Steps.lean`).
+- From a start with one entry per peer, the record keeps one entry per peer along any steps of the router (`steps_peerExtensions_nodup`).
+- An RPC names exactly one such event, about its sender, when three conditions hold (`receiveRpc_filter_extensionsAfterFirst`).
+  The router reads the RPC, the first RPC of the sender came before, and the RPC carries extensions.
+  Otherwise it names none.
+- Along RPCs of one peer that the router reads, from no record, it names the event exactly when `checkExtensionsOrder` rejects them (`receiveRpcs_extensionsAfterFirst`).
+  The RPCs are read in turn at one time (`receiveRpcs`).
+- The event raises the behaviour penalty of the sender by at least one (`afterStep_receiveRpc_extensions_penalty`, `scored_receiveRpc_extensions_penalty`, `Networking/Proofs/Gossip/Scoring.lean`).
+- A disconnection drops the record of the peer, keeps the others, and keeps one entry per peer (`disconnect_peerExtensions_lookup_self`, `disconnect_peerExtensions_lookup_ne`, `disconnect_peerExtensions_nodup`, `Networking/Proofs/Gossip/Membership.lean`).
+
+The export `gossip_disconnect` applies `disconnect` to the peer and the state that it is given, so the last theorem holds for it.
+
+EthLib takes these assumptions.
+
+- EthLib models a router that speaks gossipsub v1.3 to every peer.
+  A peer that negotiated an earlier protocol ID and sends the extensions field is scored as if it spoke v1.3.
+  The consensus layer pins `/meshsub/1.1.0`, as an [open point of the gossip RPC](#the-gossip-rpc-and-the-partial-message-extension) says.
+- EthLib treats a disconnection as the only end of a stream.
+  A stream that the peer reopens without a disconnection is not modelled.
+  So a compliant peer that resets its stream and sends its extensions again as the first message on the new stream is penalised.
+  An implementer should clear the record of a peer on each new inbound stream from it.
+
+EthLib reads the sources this way.
+
+- The first message on the stream is the first RPC that arrives from the peer and decodes.
+  A frame that fails to decode is not an RPC, so its extensions are lost, and the next RPC that decodes is the first one.
+  A disconnection ends the stream, so the router forgets the record, and the next RPC of the peer is a first one again.
+- The RPC of a graylisted peer is ignored, as [v1.1, "Score Thresholds"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#score-thresholds) says, but its extensions are still recorded.
+  A compliant peer sends its extensions once, so a router that dropped them would hold none for the whole connection.
+  The ignored RPC names no event, a late Extensions message included.
+- v1.3 says that the receiver SHOULD downscore.
+  The router names the event for each RPC that it reads, and the score always counts it, as for a GRAFT within the backoff.
+- A later Extensions message counts as a violation even when it advertises no extension.
+  v1.3 binds the first rule only to a peer that supports an extension, which an empty message does not show.
+  But the decoder drops unknown fields, so an empty message cannot be told apart from one that carries only unknown extensions, which does break the rule.
+  So EthLib penalises any later Extensions message, an empty one included.
+- Two Extensions messages within one RPC cannot be scored, since the decoder keeps the last one.
+  So an RPC names at most one event.
+- The MUST to ignore unknown extensions holds at the decoder, which skips the fields that the schema does not name.
+- v1.3 forbids a downscore for a message that the peer could have sent before it processed the latest subscription change of the receiver.
+  The two rules of the Extensions message do not depend on subscriptions, so no such message breaks them.
+- The rules of the partial message extension follow in [The partial message extension in the gossipsub router](#the-partial-message-extension-in-the-gossipsub-router).
+
+### The partial message extension in the gossipsub router
+
+The router (`Networking/Gossip/Router.lean`) runs the [partial message extension](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md) beside full messages.
+The client choices name the topics on which this node asks for partial messages, and those on which it can only send them.
+The caller must advertise the extension in the first RPC of each stream, and set the flags of its own subscriptions to match those topics.
+A third list of the choices names the topics on which this node stopped asking, while a peer may not yet have read that change.
+When this node stops asking on a topic, or leaves it, the caller must move the topic from the first list to the third.
+The router state records what the last subscription change of each peer said on each topic.
+The peer asks for partial messages, it can send them, or neither.
+These flags count only if the peer advertised the extension in its first RPC.
+The application decides which parts to send, so the router takes them from it and applies the rules of [the behaviour table](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#behavior-table).
+The theorems in `Networking/Proofs/Gossip/Router.lean` state these properties.
+
+- A subscription change sets the entry of its peer and topic from its flags, and keeps every other entry (`applyPartial_lookup_self`, `applyPartial_lookup_ne`).
+  A subscription that asks for partial messages records that the peer asks, whatever its flag of support.
+  An unsubscription leaves no entry, whatever its flags, as the MUST of the extension asks (`applyPartial_unsubscribe`).
+  An RPC that the router reads applies its changes in order, and an ignored RPC changes nothing (`receiveRpc_peerPartial`).
+- A peer whose first RPC did not advertise the extension gets no partial message and no parts metadata, whatever its flags (`getsPartial_takesMetadata_of_not_advertised`).
+  So it gets full messages, as it would without the extension.
+  Its partial messages reach neither the application nor the score (`receiveRpc_deliveredPartials`, `receiveRpc_filter_unrequestedPartial`).
+- No full message goes to a peer that gets partial messages on its topic, whether forwarded (`receiveRpc_forward_full`) or published (`publish_forward_full`, `Networking/Proofs/Gossip/Membership.lean`).
+  [The Fulu partial columns](https://github.com/ethereum/consensus-specs/blob/b157da7840c539ab3bbf2ab4120c36ec7411b0aa/specs/fulu/partial-columns/p2p-interface.md#forwarding) ask the same for data column sidecars.
+- Each peer that a forward or a publish skips for that reason is listed, with the topic, for the application to send the parts.
+  The list holds exactly those peers (`receiveRpc_partialForward_delivered`, `publish_partialForward_fanout`), and each gets partial messages on its topic (`receiveRpc_partialForward`, `publish_partialForward`).
+- An RPC that the router reads passes its partial message to the application with its sender, whatever the mesh or topics (`receiveRpc_deliveredPartials`).
+  It does so when the first RPC of the sender advertised the extension.
+- No partial message data goes to a peer that did not ask for partial messages on its topic (`sendPartials_data`).
+  That is the MUST NOT of [the extension](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#changes-to-subopts-and-interaction-with-the-existing-gossipsub-mesh).
+- Each partial message that the router sends goes to a peer that may get parts metadata on its topic (`sendPartials_metadata`).
+- A peer that gets partial messages on the topic gets each nonempty partial message of the application whole (`sendPartials_requested`).
+  A peer that can only send gets the parts metadata alone, of each message that carries metadata (`sendPartials_sends`).
+- A partial message that the application publishes names the topic and group that the router was given (`publishPartial_partials`).
+  It goes only where the two rules above allow.
+- An RPC that the router reads names one event of unrequested partial data, exactly under the conditions below (`receiveRpc_filter_unrequestedPartial`).
+  The first RPC of the sender advertised the extension, and the partial message of the RPC carries data.
+  That data is on a topic on which this node neither asks for partial messages nor keeps a grace.
+  The event adds one to the behaviour penalty of the sender (`apply_unrequestedPartial`, `Networking/Proofs/Gossip/Scoring.lean`).
+  So the score of the RPC raises that penalty by at least one (`afterStep_receiveRpc_partial_penalty`, `scored_receiveRpc_partial_penalty`), as [v1.3](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#peer-scoring-on-protocol-violations) asks through `P₇`.
+- No IHAVE of a heartbeat goes to a peer that gets partial messages on its topic (`heartbeat_gossip_partial`, `Networking/Proofs/Gossip/Heartbeat.lean`).
+  The heartbeat lists that peer for [partial gossip](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#partial-message-gossip) instead (`heartbeat_partialGossip`).
+  One choice of gossip peers per topic serves both.
+  The IHAVEs go to the chosen peers that get full messages, and the partial gossip lists the other chosen peers (`gossipOf_peers`, `partialGossipOf_peers`).
+  So the two together reach the peers that the gossip of v1.1 would reach, and their lengths add up to its count (`gossipOf_length`).
+- The application reports each part that it validated, with its sender, its topic and the result (`reportPartial`).
+  A report on a joined topic names one partial delivery event, and the router drops a report on any other topic.
+  An accepted partial delivery changes the counters of every peer as a first delivery on the topic does (`apply_partialDelivery_accept`).
+  A rejected one counts as an invalid delivery, and an ignored one changes nothing (`apply_partialDelivery_reject`, `apply_partialDelivery_ignore`).
+
+The exports `gossip_send_partials` and `gossip_publish_partial` apply `sendPartials` and `publishPartial` when the client choices pass the check, so the theorems on them hold for both.
+The export `gossip_report_partial` applies `reportPartial`.
+The check rejects client choices with a topic both in the grace list and in the requests.
+
+EthLib reads the sources this way.
+
+- This node asks for partial messages on the topics that the client names.
+  A topic on which it asks is one on which it can send.
+  The [schema of the extension](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/extensions/extensions.proto) says of the flag of support: "If requestsPartial is true, this is assumed to be true".
+  So the router names no event for a subscription that asks without the flag of support.
+  The text on upgrading a topic says that such a peer requests, and "implicitly" supports, partial messages.
+- The flags of a peer count only once its first RPC advertised the extension, and this node advertises it too.
+  [EIP-8136](https://github.com/ethereum/EIPs/blob/17e50434e1fa956e166e6904da52d7d704b8ed87/EIPS/eip-8136.md#backwards-compatibility) says that the optimization "only takes effect when both nodes in a gossipsub exchange support this extension".
+  [v1.3](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#the-extensions-control-message) says that "the specification of an extension describes how each peer combines the two sets".
+  [The Fulu partial columns](https://github.com/ethereum/consensus-specs/blob/b157da7840c539ab3bbf2ab4120c36ec7411b0aa/specs/fulu/partial-columns/p2p-interface.md#the-gossip-domain-gossipsub) rely on the extension, "which peers negotiate with the Extensions control message".
+- The router delivers and scores a partial message only when its sender advertised the extension in its first RPC.
+  As for its flags, the extension is not in effect with a peer that did not, by the text of EIP-8136 above.
+  v1.3 also downscores a message that violates a MUST or MUST NOT condition "of this document, or of an extension the peer advertises".
+- The grace list implements the exception to the SHOULD to downscore, and the MUST NOT of v1.3.
+  That MUST NOT forbids a downscore "for a message that the peer could have sent before it processed the receiver's latest subscription change".
+  The router cannot know which messages a peer sent before it read a subscription change.
+  So the caller must keep a topic in the grace list while a peer may not have read that this node stopped asking there.
+  Only the event reads the grace list.
+  Whether this node supports partial messages on a topic, and so what it sends, reads the other two lists alone.
+- Only partial message data on a topic not asked for is a violation.
+  Parts metadata alone is not, since the extension forbids only the data.
+  A topic whose bytes are not UTF-8 is one on which this node does not ask.
+- The router delivers a partial message to the application before any check of its topic, as the MUST to forward to the application asks.
+  The checks of the partial columns, such as those of the group ID, belong to the application.
+- [The Fulu partial columns](https://github.com/ethereum/consensus-specs/blob/b157da7840c539ab3bbf2ab4120c36ec7411b0aa/specs/fulu/partial-columns/p2p-interface.md#scoring) ask the client to report useful novel data as a first message delivery, and invalid data as an invalid message delivery.
+  The application decides what is useful, novel or invalid, so it reports each result to the router.
+  The partial columns add that clients "SHOULD limit the rate at which a peer gets the first message delivery reward".
+  That limit is the job of the caller, which chooses what to report.
+- The router sends partial messages only when the application asks, since the parts and their encoding are defined by the application.
+  It reacts neither to a received partial message nor to parts metadata.
+- The router drops a message with neither data nor metadata.
+- The partial gossip of a heartbeat lists a peer and a topic, whatever the message cache holds.
+  The application tells whether it has parts to announce, and drops an entry when it has no group of the topic to announce.
+- An IWANT answer stays a full message: the peer asked for that message by its ID.
+
 ### The gossipsub heartbeat, topic membership and publishing
 
 `join`, `leave`, `publish` and `heartbeat` (`Networking/Gossip/Router.lean`) follow [gossipsub v1.0, "Topic Membership"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#topic-membership), the list on publishing at the end of ["Message Processing"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#message-processing), and ["Heartbeat"](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#heartbeat).
@@ -4178,19 +4612,32 @@ The theorems in `Networking/Proofs/Gossip/Heartbeat.lean` state these properties
 - Join and leave name the arrival or departure of each peer of the mesh that they form or drop (`join_out`, `leave_out`).
 - No IHAVE goes to a peer below the gossip threshold, or in the mesh or fanout of its topic after the heartbeat.
 - When the gossip windows of a topic hold message IDs, the gossip of any state reaches `max D_lazy (share of the candidates)` of them, or all of them when there are fewer.
+  The peers that get partial messages on the topic count among them, as listed for partial gossip.
   The heartbeat sends that gossip for the state after the mesh and fanout are maintained.
 - A fanout topic not published to for more than `fanout_ttl` is gone.
+- With a lawful choice, a fanout topic within that lifetime stays after the heartbeat (`heartbeat_fanout_filled`).
+  The resulting fanout has at least `D` entries, or contains every eligible peer.
+  An eligible peer announces the topic, and is neither explicit nor below the publish threshold.
+  An explicit peer that the fanout already holds counts towards `D`.
+- With a lawful choice, every peer in the fanout of a topic after the heartbeat announces that topic (`heartbeat_fanout_topicPeers`).
 
 The theorems in `Networking/Proofs/Gossip/Membership.lean` cover joining, leaving and publishing.
 Joining a topic not yet joined sends one GRAFT per peer of the new mesh.
 With a lawful choice, that mesh has at most `D` peers, each one that the node could GRAFT before.
+Each of them also announces the topic, so a fanout peer that left the topic does not join the mesh (`join_mesh_topicPeers`).
 Leaving sends a PRUNE with the unsubscribe backoff to each mesh peer, and sets that backoff on this node.
 If no mesh holds a peer twice before a leave, none does after it (`leave_mesh_nodup`), and a publish keeps every mesh (`publish_mesh`).
 `join_mesh_nodup` proves the same for a join with a lawful choice.
 It also needs the fanout of the topic, and the peers that announced it, to list each peer once.
 With `receiveRpc_mesh_nodup` and `heartbeat_mesh_nodup`, every step of the router thus keeps the meshes free of a repeated peer, under the needs of each theorem.
 A published message goes only to explicit peers and to peers not below the publish threshold.
-With flood publishing, a message not in the seen cache goes to every such peer of the mesh and of the topic.
+With flood publishing, a message not in the seen cache goes to every such peer of the mesh and of the topic that gets full messages there.
+Three theorems cover a message not in the seen cache on a topic not joined, without flood publishing.
+When some fanout peer of the topic still announces it, the fanout keeps exactly the peers that do (`publish_fanout_cached`).
+Otherwise, with a lawful choice, the fanout takes peers of the topic that are neither explicit nor below the publish threshold (`publish_fanout_fill`).
+It takes `D` of them, or all of them when there are fewer.
+The message goes to a peer exactly when the peer is explicit, or is in the resulting fanout and not below the publish threshold (`publish_forward_fanout`).
+Either way, the peer must also get no partial messages on the topic.
 `publish_receiveRpc` proves that a message this node published is not forwarded or delivered again within the lifetime of the seen cache.
 It holds when only received RPCs come after the publish, and the last of them uses the parameters and the message ID function of the publish.
 
@@ -4199,7 +4646,7 @@ A subscription change replaces every entry of its sender, so it keeps each peer 
 `receiveRpc_peerTopics_nodup` carries this over an RPC, the only step that changes those topics.
 Then the peers that announced each topic appear once each (`topicPeers_nodup`).
 `join_fanout_nodup`, `publish_fanout_nodup` and `heartbeat_fanout_nodup` keep each fanout free of a repeated peer, and an RPC keeps the fanout (`receiveRpc_fanout`).
-A publish that fills an empty fanout takes peers that announced the topic.
+A publish that finds no fanout peer still announcing the topic takes peers that announced it.
 So it also needs a lawful choice, and those peers to appear once each.
 `steps_nodup` (`Networking/Proofs/Gossip/Steps.lean`) carries these properties along a run of RPCs, joins, leaves, publishes and heartbeats.
 Each step of the run is a `RouterStep`, so each join, publish and heartbeat uses a lawful choice.
@@ -4240,7 +4687,11 @@ The sources leave these points open, and EthLib takes one reading of each.
 - The mesh steps run in order: negative peers leave, then the low bound, the high bound, and the outbound quota.
   When pruning keeps too few outbound peers, the last kept peers that are not outbound give way to the best-ranked outbound peers left out.
 - The heartbeat drops the meshes of topics not joined, with no PRUNE.
-- Peers below the publish threshold leave the fanout, and fanout top-ups take neither them nor explicit peers.
+- The sources do not say when a peer that unsubscribes leaves the fanout.
+  By EthLib's choice, a heartbeat, a join and a publish to the fanout check that each cached peer still announces the topic.
+  Also by EthLib's choice, that publish takes new peers only when no cached peer still announces the topic.
+  It keeps a peer below the publish threshold that still announces the topic, and sends it no message unless it is explicit.
+- The heartbeat drops peers below the publish threshold from the fanout, and fanout top-ups take neither them nor explicit peers.
 - A published message goes to every explicit peer, whatever its topics, and is not published again while its ID is in the seen cache.
 - The heartbeat drops the expired entries of the seen cache and keeps ended backoffs, which are read by time.
 - PRUNEs that this node sends offer no peers.
@@ -4308,14 +4759,14 @@ The theorems in `Networking/Proofs/Gossip/Scoring.lean` state these properties.
 
 - Each event changes the counters of its own peer only (`apply_entry_ne`), and only the counter that the source names.
   A GRAFT records its time for `P₁` (`apply_graft`), and a prune adds `P₃` at its time to `P₃b` and leaves the mesh (`apply_prune`).
-  A first delivery of a valid message counts for `P₂`, and for `P₃` from a mesh peer (`apply_first_accept`).
-  A first delivery that fails validation adds one to `P₄` (`apply_first_reject`), and an ignored one counts nothing (`apply_first_ignore`).
+  A first delivery of a valid message counts for `P₂`, and for `P₃` from a mesh peer (`apply_firstDelivery_accept`).
+  A first delivery that fails validation adds one to `P₄` (`apply_firstDelivery_reject`), and an ignored one counts nothing (`apply_firstDelivery_ignore`).
   A near-first delivery of a mesh peer counts for `P₃` (`apply_duplicate_near`), and another repeated delivery counts nothing (`apply_duplicate_other`).
   A GRAFT within the backoff adds one to the counter of `P₇` (`apply_graftInBackoff`).
 - No event lowers a behaviour penalty (`apply_behaviourPenalty_le`), so a GRAFT within the backoff raises the penalty of its sender by at least one.
   This holds for the events of an RPC (`afterStep_receiveRpc_graft_penalty`), and for the scored router with a sender at or above the graylist threshold (`scored_receiveRpc_graft_penalty`).
 - A step adds a promise for each IWANT that it sends, on an ID that the IWANT asks for, with a lawful choice (`promise_mem`).
-- Breaking the promises adds exactly one to the behaviour penalty of a peer for each of its promises past its deadline (`breakPromises_count`, `breakPromises_penalty`), and a first delivery of the ID fulfils it (`apply_first_promises`).
+- Breaking the promises adds exactly one to the behaviour penalty of a peer for each of its promises past its deadline (`breakPromises_count`, `breakPromises_penalty`), and a first delivery of the ID fulfils it (`apply_firstDelivery_promises`).
   The scored heartbeat breaks them after its events (`scored_heartbeat_eq`).
 - `P₆` counts the connected peers of the table on the IP address of the peer (`countersWithColocation_ipColocated`).
 - A peer that reconnects within `RetainScore` of its disconnection gets its counters back (`connect_disconnect`, `connect_retained`), and one after it starts from the default counters (`connect_expired`).
@@ -4447,7 +4898,7 @@ EthLib does not model eviction of pending transactions after a new block.
 `admitToPool_eq_ok_iff` (`Execution/Proofs/Network/Pool.lean`) gives the exact conditions for admission.
 A transaction that passes the block inclusion check at the same state passes pool admission (`admitToPool_of_checkInclusion`).
 A kept transaction whose nonce is ahead of its sender's can enter no block at that state (`admitToPool_future_nonce`).
-A node disconnects a peer only for a transaction of a type that no fork defines (`peerAction_eq_disconnect_iff`).
+A node disconnects a peer only for a type byte that no fork defines: 0, or a byte of no type (`peerAction_eq_disconnect_iff`).
 The transactions that it may send whole hold no blob transaction, as [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#networking) requires (`transactions_no_blob`).
 
 EthLib takes three readings:
@@ -4515,7 +4966,7 @@ For the transactions and the withdrawals, the search of the trie binding returns
 It reuses `indexedRootM_binding` and `withdrawalsRootM_binding` for the roots, and `encode_injective` for the ommers.
 `checkBody_gasLimit_le` proves that each transaction of a body that passes decodes at the fork, with a gas limit at most that of the header.
 The step loses no valid block: `checkBody_complete` covers it.
-The proof of `checkBody_complete` uses `stateTransition_typeAddedAt_le` and `stateTransition_txGas_le` (`Execution/Proofs/Blocks/BodyGas.lean`).
+The proof of `checkBody_complete` uses `stateTransition_type_since_le` and `stateTransition_txGas_le` (`Execution/Proofs/Blocks/BodyGas.lean`).
 They show that each transaction of a block that passes has a type of its fork, and a gas limit at most the block's.
 `checkBody_tooManyOmmers` and `checkBody_tooManyOmmers_shapella` show that a body with three ommers is rejected once the earlier checks pass.
 `prEvent_bodyWins_le` (`Execution/Proofs/Network/BodiesRandomOracle.lean`) bounds by `Q^2 / 2^256` the probability that an adversary outputs a header and two different bodies that keep their encodings and pass for it, with the hash a random oracle.
@@ -4544,10 +4995,10 @@ The trie root of the list must be the root of the header.
 Each receipt reads as a receipt in consensus form, the one at its position in the list.
 The receipts root of those forms, in the order of the list, is the root that the caller gives.
 `consensusOfItem_eth68_eq_ok_iff` states how a receipt reads on eth/68.
-A list reads as a legacy receipt, of type 0, and a byte string as a receipt whose type is not 0.
+A list reads as a legacy receipt, and a byte string as a receipt whose type is not legacy.
 So a legacy receipt sent as a byte string does not read.
 `consensusOfItem_eq_ok_iff` states that from eth/69 on a receipt reads as the list of [EIP-7642](https://eips.ethereum.org/EIPS/eip-7642#receipts-message-changes), with the Bloom filter of its logs computed again.
-From eth/69 on, the reader does not check the type of a receipt against the fork; only the root comparison rejects a wrong type.
+From eth/69 on, the reader rejects a byte of no type, but does not check the type against the fork; only the root comparison rejects a type that the fork lacks.
 
 The caller gives the receipts root, the fork of the block and the eth version, and the check trusts them.
 
@@ -4555,11 +5006,8 @@ The caller gives the receipts root, the fork of the block and the eth version, a
 From eth/69, the wire forms of the receipts that the block executes complete against the root of its header.
 Before eth/70 they arrive whole; from eth/70 the last part, with the flag clear, continues what the node holds.
 `receiveReceiptsPart_binding_of_stateTransitionWith` states the converse: a list that completes is those wire forms and reads as those receipts, or a search over the bytes finds a Keccak-256 collision.
-It asks that each type the list reads be below `0xc0`, as `receiptsRoot_binding` does.
-The reader from eth/69 takes any byte as a type, so a list with a larger type is outside that statement.
 `receiveReceiptsPart_bytes_of_stateTransitionWith` covers every completed list, at every version and type.
 The list reads as receipts whose bytes are those of the block's receipts, or a search finds a Keccak-256 collision.
-Only reading those bytes back as the same receipts needs the bound on the types.
 The first two statements do not cover eth/68.
 `receiveHeldParts_receiveReceiptsPart_iff_of_stateTransitionWith` takes, from eth/70, those wire forms in parts cut short, each asked from the index after the held receipts, then a last part with the flag clear.
 It states that they complete exactly when there is no part before the last, or the list held before the last part passes.
@@ -4676,12 +5124,48 @@ That check follows "Cells (0x15)" in [`execution/eth.md`](https://github.com/eth
 The caller gives the number of blobs of each transaction, and the check trusts it.
 
 `CellMask.has_eq_true_iff` states which index a bitmap marks: index `i` exactly when `i < 128` and bit `i % 8` of byte `i / 8` is set, counting from the least significant bit.
-"Cells (0x15)" fixes no bit order ([devp2p#293](https://github.com/ethereum/devp2p/pull/293) proposes one), and the check reads the bitmaps only through the subset rule and the count.
+"Cells (0x15)" fixes no bit order, and EIP-8070 calls the bitmap a 128-bit number without its byte order.
+EthLib assumes the order of the SSZ form of a `Bitvector[128]`, which is also the little-endian order of that number.
+This is EthLib's reading, the same as its reading of the bitarray of `engine_getBlobsV4`, and no source fixes it yet.
+The open proposal [devp2p#293](https://github.com/ethereum/devp2p/pull/293) takes the same order; until it is merged, the order may change.
+The shape check reads the bitmaps only through the subset rule and the count, but the cell check reads bit `i` as cell index `i`, so it depends on this order.
 `CellMask.subset_eq_true_iff` states the subset rule in those marks: one bitmap is a subset of another exactly when the other marks each index that it marks.
 `CellMask.count_eq_sum` states that the count of a bitmap, the `popcount` of "Cells (0x15)", is the number of set bits of its 16 bytes.
 `CellMask.count_le_count_of_subset` states that a subset counts no more indices than the bitmap that holds it.
 Together, `checkCells_eq_ok_iff` and `CellMask.count_le_count_of_subset` give that a response that passes has no more cells for each blob than the request asks for.
-No export calls the cells check, so no test of the bindings runs it.
+No export calls the shape check, so no test of the bindings runs it.
+
+`verifyCells` (`Execution/Network/CellProofs.lean`) checks that the cells of a response open the commitments of their transactions, with the cell proofs of those transactions.
+Its bitmap is that of the response, not that of the request.
+The caller gives the commitments and the cell proofs of each transaction in the order of the response, from an elided network form that passed `validateElided`.
+The check trusts that they belong to the transaction.
+It does not repeat the shape check against the request, which takes the blob counts of the caller, so the caller runs both.
+The cell of blob `b` at the `i`-th marked index sits at place `popcount * b + i` of its group, as "Cells (0x15)" fixes.
+Its proof is proof `128 b + j` of the transaction, for its cell index `j`, as the network form of [EIP-7594](https://eips.ethereum.org/EIPS/eip-7594) orders the cell proofs.
+`getElem?_cellOpenings` (`Execution/Proofs/Network/CellProofs.lean`) states that layout, and `verifyCellGroup_eq_ok_iff` that a group passes exactly when its counts hold, each cell is 2048 bytes, and the batch check of EIP-7594 passes on the layout.
+`verifyCells_eq_ok_true_iff` states that a response passes exactly when each group passes.
+`verifyCells_ne_proofCount_of_validateElided` states that the check reports no proof count on elided network forms that passed `validateElided`, so code 408 marks a fault of the caller, not of the peer.
+Code 409 may mark a fault of the peer.
+The batch check rejects a cell with a value of `p` or more, and a cell proof that is no point, and the peer sends both: `validateElided` does not decode the cell proofs.
+It also rejects a commitment that is no point.
+The index in its message is a place in the batch of the group, not the index of a commitment; for a cell value, it is the place of the value in its cell.
+`verifyBlobBundle_eq_of_count_eq` and `verifyBlobBundle_eq_of_full` show that with every index marked, the cell check and the check of whole blobs from Fusaka build the same commitments, cell indices and cell proofs for the batch check.
+They share that layout of the openings; the check of whole blobs computes its cells from the blobs, while the cell check takes them from the response.
+`map_val_selectedCells` (`Engine/Proofs/GetBlobs.lean`) shows that EthLib reads the bitarray of `engine_getBlobsV4` with the same bit order.
+
+`verifyCells_valid_or_root` takes the verdict to the algebra of the cells.
+Assume a well-formed setup of a secret `τ`, and scalars `c` and `w` that the points of the commitments and of the cell proofs of a transaction represent.
+Take a response that passes.
+Then each cell opens its commitment at its index with its proof.
+Otherwise some cell of that group does not open, and the challenge of the group is a root of its non-zero error polynomial.
+That polynomial and its challenge are those of `verifyCellKzgProofBatch_valid_or_root` (`Cryptography/Proofs/Kzg/CellVerifier.lean`).
+The same file bounds the probability of the root case when the hash is a random oracle, and no theorem composes that bound with a response.
+The source says that a peer that sends an invalid cell must be disconnected; EthLib gives the verdict and leaves the disconnect to the caller.
+The Python suite runs it on the pinned KZG vectors of two blobs.
+It checks cells and proofs out of place, one blob twice, an empty bitmap, no transactions and a big-endian bitmap.
+It also checks the code of each fault that the check reports.
+Codes 403, 404 and 405 mark the shape, 408 the proof count, and 0 a bitmap of 15 bytes.
+Code 409 marks a commitment that is no point, a cell proof that is no point and a cell whose first value is `2^256 - 1`.
 
 ### The slot at a time in milliseconds
 
@@ -4695,24 +5179,24 @@ For example, with `g = 0` and `d = 1`, time `2^64 - 1` belongs to slot `2^64 - 1
 Before genesis, subtracting `g` from `t` underflows even if `d = 0`.
 At or after genesis, the clock reports division by zero exactly when `d = 0`.
 
-### The schedules of a configuration
+### The blob and gas limit schedules of a configuration
 
 From Fulu, a configuration holds a blob schedule, and from Gloas a gas limit schedule.
-The Fulu and Gloas specifications say that no two entries of one schedule share an epoch.
-They also say that no entry starts before the fork that adds the schedule.
+The Fulu and Gloas specifications say that no two entries of the blob schedule, or of the gas limit schedule, share an epoch.
+They also say that no entry of either starts before the fork that adds it.
 They only recommend that the entries ascend by epoch, so neither check asks for that order.
 The Fulu specification also says that the limit of each blob schedule entry is at most `MAX_BLOB_COMMITMENTS_PER_BLOCK`.
 EIP-8261 has clients ignore gas limit schedule entries before Gloas, while the Gloas configuration forbids them, and the readers follow the stricter rule.
-`Config.blobScheduleValid_iff` and `Config.gasLimitScheduleValid_iff` (`Consensus/Proofs/ForkSchedule.lean`) state that the two checks accept exactly the schedules that meet these rules.
+`Config.blobScheduleValid_iff` and `Config.gasLimitScheduleValid_iff` (`Consensus/Proofs/ForkSchedule.lean`) state that the two checks accept exactly the blob and gas limit schedules that meet these rules.
 `Config.getBlobParameters_perm` states that the order of a blob schedule with distinct epochs does not change the blob limit.
 `Config.getScheduledGasLimit_perm` states the same for the gas limit.
-Both follow from `latestStarted_perm`, which states it for any schedule with distinct first epochs.
+Both follow from `latestStarted_perm`, which states it for any list of entries with distinct first epochs.
 `Config.getBlobParameters_sharedEpoch` shows that the rule is needed: of two entries at one epoch, the first in the list sets the limit.
 `Config.getBlobParameters_le_of_blobScheduleValid` states that, in a valid blob schedule, the limit of a started entry is at most the commitment bound.
 So a block within that limit also fits its list of commitments.
-The configuration readers of the exports refuse a configuration whose schedule breaks a rule.
+The configuration readers of the exports refuse a configuration whose blob or gas limit schedule breaks a rule.
 The mainnet and minimal configurations pass both checks, by `Config.blobScheduleValid_mainnet` and its three companions.
-`bindings/python/tests/consensus/test_parameters.py` runs the reader of a `dict` on schedules at and past each bound.
+`bindings/python/tests/consensus/test_parameters.py` runs the reader of a `dict` on blob and gas limit schedules at and past each bound.
 
 ### The consensus fork in force
 
@@ -4777,6 +5261,34 @@ EthLib keeps the exact product, so the request type for blob sidecars by root is
 `mulChecked_eq_ok_iff_computeMaxRequestBlobSidecars` (`Consensus/Proofs/DataAvailability/Blob.lean`) and `mulChecked_eq_ok_iff_computeMaxRequestDataColumnSidecars` (`Consensus/Proofs/DataAvailability/ColumnReads.lean`) show that the checked 64-bit product succeeds exactly below `2^64`, with the value of the limit.
 No published config reaches that bound: mainnet gives 768, 1152 and 16384.
 
+### The verdict of the status handshake
+
+The [Phase 0 networking text, Status](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/p2p-interface.md#status) says that a node SHOULD disconnect after the status handshake in two cases.
+The fork digest of the peer is not the local one, or the finalized checkpoint of the peer is not in the local chain at its epoch.
+`statusVerdict` (`Consensus/ReqResp/Handshake.lean`) gives the verdict, with the fork choice store as the local chain.
+
+The source does not say which chain is the local one, nor what a node does when it cannot tell.
+EthLib reads the local chain as the chain of the local finalized block, which the head of the fork choice descends from.
+It keeps a peer whose finalized epoch is after the local one, since the local finalized chain does not reach that epoch yet.
+It keeps a peer whose epoch starts before the oldest block that it holds of its own chain, as after a checkpoint sync.
+The example of the source disconnects because the node knows that the chains are disjoint, and such a node does not know it.
+At the genesis epoch, a peer sends the zero root, as the source notes, and EthLib keeps it.
+A store that lacks its own finalized block, or whose walk fails otherwise, is malformed, and the verdict fails on it for a peer that reaches the walk.
+
+`statusVerdict_eq_otherFinalized_iff` (`Consensus/Proofs/ReqResp/Handshake.lean`) shows when a disconnect for another finalized block happens, and that it names the local block.
+It happens exactly when the peer is on the same fork, its epoch is not after the local finalized epoch, it does not send the zero root at genesis, and the local chain holds another block at that epoch.
+`statusVerdict_eq_otherFork_iff` shows that the verdict is another fork exactly when the digests differ, and `statusVerdict_of_getCheckpointBlock` the comparison with the local block.
+`statusVerdict_of_finalizedEpoch_lt`, `statusVerdict_of_unknownBlock` and `statusVerdict_of_genesis` state the three cases above that keep a peer.
+`statusVerdict_of_own` shows that a peer that sends the local digest and the local finalized checkpoint is kept, when the local finalized block is at or before the start of its epoch.
+That holds in a store from genesis or from an anchor at the start of an epoch.
+
+The local fork digest comes from the epoch of the wall clock, so two nodes whose clocks disagree at a fork boundary disconnect, as the source recommends.
+Since a later finalized epoch is not compared, a node that holds such a block on a branch which conflicts with its own finalized block keeps the peer.
+The sync rule then requests blocks that the fork choice rejects.
+
+`shouldSyncFrom` reads the rule that the side with the lower finalized epoch, or the lower head slot at equal epochs, requests blocks from a kept peer.
+`shouldSyncFrom_asymm` shows that at most one side syncs from the other, and `shouldSyncFrom_or_iff` that one side does exactly when the statuses differ in finalized epoch or head slot.
+
 ### Serving blocks by range, and backfill
 
 `Consensus/ReqResp/Serving.lean` models the obligations of a node that serves blocks by range, from the networking specification of the consensus layer, Phase 0 and Fulu.
@@ -4838,6 +5350,78 @@ For a node that lacks blocks of that period the source sets no rule, and EthLib 
 `le_advertisedEarliestSlot` shows that a node never gives a slot below its earliest block, and `serveBlocksByRange_of_advertised` that a request from the slot it gives never gets ResourceUnavailable.
 `advertisedEarliestSlot_of_le` shows that a node that serves all sidecars of the period gives the slot of its earliest block.
 
+### The response stream of req/resp
+
+A response of a req/resp protocol is zero or more response chunks, written one after the other on one stream.
+A request is one payload on its own stream, or no bytes at all for a protocol without request content, such as GetMetaData.
+`Networking/ReqResp/Stream.lean` reads such a stream, after the sections Req/Resp interaction and SSZ-snappy encoding strategy of the phase 0 networking specification of the consensus layer.
+
+`readPayload` reads the payload at the front of a stream and returns the bytes after it.
+It checks the length prefix with `readPayloadHeader`, as the decoder of a payload alone does.
+The text says that a reader must not read more than `max_compressed_len(n)` bytes after the length prefix `n`.
+So the reader reads the framed stream from those bytes alone: a chunk of the framing format that runs past them is cut, and the reader rejects it as a framing error or a length mismatch.
+`readPayload_encode_append` (`Networking/Proofs/ReqResp/Stream.lean`) shows that its result depends only on the prefix and those bytes, and that it leaves every byte after them unread.
+The decoder of a payload alone instead counts every byte after the prefix, and rejects a longer payload with `compressedTooLong`, so the two report different errors for such a payload.
+`readPayload_eq_ok_iff` shows that they accept the same payloads: the reader reads a payload at the front of a stream exactly when its bytes decode alone, and leaves the rest.
+
+`readSuccessChunk` reads the successful chunk whose bytes follow its code, with the checks of `decodeResponseChunk`, which reads a chunk alone.
+From Altair the context bytes of a successful chunk can select the SSZ type of its payload, and the text says that the length prefix must be checked against the bounds of that type before the payload is read.
+So the reader takes the bounds of a successful chunk as a function of its context bytes, which may also reject them.
+`readSuccessChunk_eq_ok_iff` shows that the reader reads a successful chunk at the front of a stream exactly when its bytes, after the code, decode alone, at the bounds that its context bytes select.
+
+`readResponseStream` takes the payload cap, the number of context bytes, that function and the most chunks requested.
+It returns the successful chunks read, with the reason why reading stopped.
+The text lists four reasons for a requester to stop: an error code, the end of the stream, a chunk that fails validation, and the number of chunks requested.
+It says that the requester SHOULD read until one of them, and EthLib reads that as the rule.
+The error result alone is a reason, and reading its payload is optional, so the reason keeps the code with the error message, or with the error of a message that fails validation.
+An error chunk counts against the requested number, so with no chunk requested the reader stops before any chunk, even an error chunk.
+The reader reads no byte after an error code and its message, so it does not check that the responder sent nothing more, which the text forbids.
+The text also says that bytes after the `n` SSZ bytes of a payload are invalid.
+In a stream of several chunks the byte after a payload starts the next chunk, so the reader reads it as a response code.
+So a chunk of the framing format after a payload, such as padding, whose first byte is 254, reads as error code 254, not as an invalid chunk; a caller should not take such a code for an honest one.
+On an invalid chunk the reader keeps the chunks before it and returns the error; the text says that the requester must ignore the response, and the caller decides what to keep.
+When the requester has read its count and the stream has ended, the reason is the end of the stream; it is the count only when bytes remain unread.
+Four theorems characterize each reason.
+`readResponseStream_eq_endOfStream_iff` shows that the reader stops at the end of the stream exactly when the stream is a run of successful chunks that each decode alone, at most as many as requested.
+`readResponseStream_eq_requestedCount_iff` shows that it stops at the count exactly when it read that many such chunks and bytes remain.
+`readResponseStream_eq_invalidChunk_iff` shows that it stops at an invalid chunk exactly when a success code follows such a run, the chunk after that code fails to read, and the run has fewer chunks than requested.
+`readResponseStream_eq_errorCode_iff` shows that it stops at an error code exactly when a byte with that code follows such a run, with fewer chunks than requested, and with the message that the reader reads after it.
+`exists_parts_readResponseStream` shows that every read is such a run then the bytes after it, `code_eq_success_of_mem_readResponseStream` that every chunk read is a success, and `length_readResponseStream_le` that a read returns at most the requested number of chunks.
+`readResponseStream_encodeResponseChunk` shows that successful chunks of the encoder, one after the other, read back as those chunks.
+
+`readResponseStreamAtFork` (`Consensus/ReqResp/Stream.lean`) is the reader of the consensus layer.
+It takes the fork of the exchange, which must define the protocol version, and reads each successful chunk at the bounds of the fork that its digest names, as `decodeChunkAtFork` decodes one chunk.
+It takes the fork of the context bytes with `contextFork`, and the bounds of that fork with `forkChunkBounds`, as `decodeChunkAtFork` does.
+`decodeChunkAtFork_of_readResponseStreamAtFork` (`Consensus/Proofs/ReqResp/Stream.lean`) shows that every read is a run of chunks that `decodeChunkAtFork` accepts, each with the fork of its context bytes, then the bytes after them, which are none at the end of the stream.
+The reader does not bind a digest to the slot of its item.
+The Altair text takes the epoch of the context bytes from the slot of the item, but the reader accepts any scheduled fork below the far future epoch.
+So at the exchange fork Fulu, a chunk with the digest of Gloas is read at the bounds of Gloas.
+EthLib does not reject it, since a peer one slot ahead at a fork boundary is honest; the check that the digest is the one of the epoch of the item's slot is left to the caller.
+
+`handleRequest` gives what a responder does with the bytes of a request: the SSZ bytes of a payload within the header and length rules, or the error, which the responder answers with `invalidRequestChunk`, code 1, InvalidRequest.
+It takes the bounds of the request payload, or none for a protocol without request content, whose request must have no byte.
+The text says that the responder MUST respond in error when the header or the payload is invalid, and the encoding strategy names InvalidRequest for that case.
+For a length out of bounds, the text also says that clients SHOULD reset the stream at once; for a request, EthLib responds in error instead, since the MUST of the responder covers that case and tells the requester why its request failed.
+The text leaves the error message open, and EthLib sends an empty one; a caller that wants a message writes its own chunk with that code.
+The requester half-closes the stream after its request, so any byte after the declared length makes the request invalid.
+`handleRequest_some_eq_payload_iff` shows that it gives SSZ bytes for exactly the requests whose payload decodes alone, and `handleRequest_none_eq_payload_iff` that, without request content, it gives them only for the empty request.
+It covers steps 1 and 2 of the responder; it does not deserialize the SSZ bytes, step 3.
+`handleRequestAtFork` (`Consensus/ReqResp/Stream.lean`) covers the three steps at the fork of the exchange.
+It checks that the fork defines the protocol version, so an unknown version of Status is invalid, then reads the payload at the bounds of `requestBounds`, then deserializes the SSZ bytes as the type of `requestDesc`.
+The text says that the responder MUST respond in error when any of the three steps fails on invalid data, so every error of the handler is answered with InvalidRequest.
+`handleRequestAtFork_eq_ok_some_iff` (`Consensus/Proofs/ReqResp/Stream.lean`) shows that the handler reads a value exactly when the fork defines the protocol, its payload decodes at the bounds of its request type, and the SSZ bytes deserialize to that value.
+`handleRequestAtFork_eq_ok_none_iff` shows that it reads no value exactly when the fork defines the protocol, the protocol has no request content, and the request has no byte.
+For example, 33 bytes are within the bounds of a request by root, but are no whole number of 32-byte roots, so the handler answers them in error.
+Processing the request, the rest of step 3, belongs to the caller.
+`readResponseStream_encodeResponseChunk_invalidRequestChunk` shows that the requester reads the error chunk back as its code and its empty message, and stops there.
+
+`mayOpenStream` (`Consensus/ReqResp/Concurrency.lean`) says whether a requester may open one more stream for a protocol ID, given the protocol IDs of its open streams to one peer.
+It may when fewer than `MAX_CONCURRENT_REQUESTS`, 2, are open with that ID.
+The text counts concurrent requests with the same protocol ID, so two versions of one protocol count apart, and EthLib counts one stream per request.
+`mayOpenStream_iff` (`Consensus/Proofs/ReqResp/Concurrency.lean`) shows that the check allows a new stream exactly when its protocol ID stays within the limit after it opens.
+`count_cons_le_of_mayOpenStream` shows that, from open streams within the limit, a stream that the check allows keeps every protocol ID within it.
+The rule of the responder, which MAY penalise a peer that opens more streams, is left to the caller.
+
 ### The consensus entries that a node writes
 
 A consensus node puts its fork in its node record, so that a peer can tell whether the two follow one chain.
@@ -4869,6 +5453,29 @@ That second case matters only at the far future epoch, or when a fork after Fulu
 It lets the reader accept the record.
 The Fulu text has a node weigh `nfd` with the next fork of `eth2`, and forbids a disconnect "before the fork boundary" on a mismatch.
 EthLib reads the boundary as the earlier of the two next fork epochs, and applies it to every difference in the next fork while the digest now is the same.
+
+### The deposit contract
+
+The [deposit contract](https://github.com/ethereum/solidity-deposit-contract/blob/5bf2741b50c58b844225f89018041c5d54726f8e/deposit_contract.sol) takes the deposits of validators on the execution chain (`Consensus/DepositContract.lean`).
+It keeps one node for each of the 32 levels of its Merkle tree, and its count, so a deposit costs one climb of the tree, not a rebuild.
+A call reverts unless the key, the credentials and the signature have 48, 32 and 96 bytes, the value is at least one ether in whole Gwei and fits in 64 bits as Gwei, and the root of the call is the one that the contract computes.
+The checks run in the order of the source, and a full tree refuses the deposit.
+`DepositData.hashTreeRoot_eq_contractNode` (`Consensus/Proofs/DepositContract/Deposit.lean`) shows that the root that the contract computes from the fields of a deposit data is its SSZ root.
+`DepositContract.exists_of_deposit_eq_ok` shows that a deposit that succeeds names such a data, adds its root as a leaf, and emits its fields with the index of the leaf.
+`DepositContract.exists_deposit_eq_ok` shows the converse: a call with the fields, the amount in wei and the SSZ root of a deposit data succeeds when the value is at least one ether and the tree has room.
+`DepositContract.exists_pushLeaf_eq_ok` (`Consensus/Proofs/DepositContract/Tree.lean`) shows that a leaf then always finds a level, so the contract never reaches its final assertion.
+`DepositContract.deposit_eq_ok_iff` joins both directions: a deposit succeeds exactly when the call carries a deposit data of at least one ether with its SSZ root, and the tree has room.
+`DepositContract.depositCount_of_pushLeaf_eq_ok` shows that a leaf joins only while the contract holds fewer than `2^32 - 1` deposits, and that the count then grows by one.
+`DepositContract.exists_foldlM_pushLeaf_empty_eq_ok` shows that after up to `2^32 - 1` leaves from the empty contract, the stored nodes climb to the Merkle root of those leaves.
+`DepositContract.mixInCount_rootFrom_eq_getDepositRoot` shows that, for a count below `2^64`, the deposit root of the contract mixes in its count as SSZ does.
+So `DepositContract.getRoot_eq_getDepositRoot` shows that the deposit root of the contract is the deposit root of the tree that a node builds from the same leaves.
+`DepositContract.exists_foldlM_pushLeaf_hashTreeRoot_eq_getDepositRoot` (`Consensus/Proofs/DepositContract/Deposit.lean`) shows that it is the SSZ root of the list of the deposit data, with the limit `2^32`: the root that the beacon chain votes on.
+`DepositContract.exists_hashTreeRoot_of_foldlM_deposit` states it for any sequence of calls that succeed from the empty contract, where each call carries the fields and the amount in wei of its data (`DepositCall.Carries`).
+The event carries the amount and the index as 8 little-endian bytes.
+`depositRequestOfEvent_of_deposit_eq_ok` (`Engine/Proofs/DepositContract.lean`) shows that its log, in the layout of the Solidity ABI, gives the deposit request of the arguments of the call, its amount in Gwei and its index, as the execution layer reads it.
+The model leaves out the interface query of ERC-165 and the getter of the count, which change no state.
+The ether that a deposit sends stays in the balance of the contract, which the model does not hold, and the decoding of the call data is outside the model.
+The reading of the events into the tree of a node is outside EthLib.
 
 ### Deposit tree snapshots
 
@@ -4945,10 +5552,10 @@ No block of nonzero difficulty comes after one of zero difficulty, so the blocks
 The document defines the accumulator only for files with history before the Merge, so EthLib rejects one without total difficulties.
 An accumulator covers the blocks of nonzero difficulty (`decodeEre_accumulator`).
 The document says that the proof of block 0 must be ignored on a network that starts with proof of stake.
-A file does not name its network, so EthLib ignores the proof of block 0 in every file, and keeps its record unread.
-So EthLib accepts any bytes there, also on a network with a history before the Merge.
+A file does not name its network, so the decoder keeps the proof record of block 0 unread and accepts any bytes there.
+The header proof check reads it when the configuration puts block 0 before the Merge, as the section on header proofs says.
 The chain checks of the numbers, the parent hashes and the total difficulties are EthLib's, as for era1 files.
-EthLib reads the type of each proof, but not the proof itself, and reads each receipt list only as one RLP item.
+EthLib reads each receipt list only as one RLP item; [the header proofs of history files](#the-header-proofs-of-history-files) covers the proofs.
 
 ### The block index of an e2hs file
 
@@ -4957,16 +5564,122 @@ Its BlockIndex gives the offset of the header record of each block.
 The [BlockIndex text](https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/0x6632.md) counts each offset from the start of the index record, and the e2hs document garbles the sentence on it.
 The published mainnet files count each offset from the start of the file instead: in era 0, the offsets are 8, 754 and 1587, the positions of the first header records.
 
-EthLib's choice, until the text settles: an offset counts from the start of the file, as in the published files ([e2store-format-specs#37](https://github.com/eth-clients/e2store-format-specs/pull/37)).
+A change to count from the start of the file, [e2store-format-specs#37](https://github.com/eth-clients/e2store-format-specs/pull/37), was closed without a merge.
+[e2store-format-specs#38](https://github.com/eth-clients/e2store-format-specs/pull/38), merged, deprecates the e2hs format in favour of ere.
+[e2store-format-specs#39](https://github.com/eth-clients/e2store-format-specs/pull/39), still open, removes the e2hs documents.
+
+EthLib's choice: an offset counts from the start of the file, because the published files count so.
 `decodeE2hs_offset` (`Execution/Proofs/History/E2hs.lean`) states that each offset of an accepted file finds the header record of its block.
 A reader that follows the BlockIndex text looks for each header at the wrong position in every published file.
 
 The document says that every file holds 8192 blocks in a row, and EthLib reads that as exactly 8192 (`decodeE2hs_blocks_length`).
 The chain checks of the numbers and the parent hashes are EthLib's, as for era1 files.
-EthLib reads the header with its proof as the SSZ container of the Portal network, but not the proof itself.
+EthLib reads the header with its proof as the SSZ container of the Portal network; the next section covers the proof.
 It reads the body and the receipts only as one RLP item each (`decodeE2hs_parts`).
 It reads the grammar so that no other record takes a type of the document (`decodeE2hs_others`).
 The document does not require the first number to be a multiple of 8192, and EthLib does, as the published files and their names do.
+
+### The header proofs of history files
+
+A header proof ties a header of a history file to the canonical chain, through roots that the verifier trusts.
+The [Portal history network](https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header) defines five proofs, which the ere document numbers 0 to 4.
+Before the Merge, the block hash climbs a branch of 15 nodes to the root of its epoch in the accumulator of [EIP-7643](https://eips.ethereum.org/EIPS/eip-7643).
+After it, the block hash climbs to the root of a beacon block, and that root climbs to a historical root, or from Capella to a block summary root.
+From Gloas, the leaf is the parent block hash of the bid of the next beacon block, which only a revealed payload sets.
+`verifyHeaderProof` (`Execution/History/HeaderProof.lean`) checks a typed proof, and rejects a type that does not suit the fork of the header, which the Portal text asks with a SHOULD.
+`verifyHeaderProof_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that check as the fork of the header, then the climbs of the proof object.
+`verifyAccumulatorProof_binding` and `verifyBeaconProof_binding` (`Execution/Proofs/History/HeaderProof.lean`) state that two accepted climbs of one place open one block hash, or a search over the two climbs names a SHA-256 collision.
+The binding theorems of `verifyProofObject` and `verifyE2hsSummaries` (same file) carry this to each proof type: two proof objects of one type that pass for one block number, or for one slot from the Merge, open one block hash, or a search names a collision.
+`accumulatorProofIndex_gindex` ties the place of the accumulator climb to the hash field of the record of the block.
+These theorems show that two proofs that pass agree; they do not show that the honest proof of a canonical block passes.
+That needs the node of the block hash in a real beacon block to be the hash of its payload, which `BeaconBlockBody.nodeRoot_executionBlockHash` (`Consensus/Proofs/LightClient/Execution.lean`) shows for the node of the body from Capella until Gloas, `BeaconBlockBody.nodeRoot_parentBlockHash` (same file) from Gloas, and nothing yet for Bellatrix.
+The Python suite checks it on the published mainnet e2hs file of era 0 and on the pinned Portal vectors.
+The test of the proof from the historical roots computes its one root from the pinned historical batch, and no vector yet holds a proof from Gloas.
+
+Each proof type fixes the node of the block hash in the beacon block of its fork, but the slot of the proof is not checked against that fork.
+A slot of another fork names a node that holds another field there, such as a fixed zero subtree or a deposit.
+A proof that passes at such a slot needs a header whose Keccak-256 hash is that node.
+When the node lies below a leaf chunk, it needs a SHA-256 preimage of that chunk, or, when the chunk is a public root, of a lower node.
+EthLib assumes both infeasible.
+The verifier also must pass every historical root: with one root missing, each summary is read one period off, so the proofs from Capella fail.
+
+The generalized index of the leaf in a beacon block is a number in EthLib, since the execution layer does not import the beacon containers.
+Each number has its derivation in a comment, from the field positions of the beacon block, its body and its payload or bid.
+`executionProofGindex_eq` and the two theorems after it (`Engine/Proofs/HeaderProofGindex.lean`) tie each number to the path of the leaf in the beacon block containers, at every preset.
+The same file ties the depths of the climb above the beacon block, 14 and 13, to the historical batch and the block roots of the mainnet preset.
+
+The Portal text computes the index of a historical summary "from the slot" and gives no formula.
+EthLib takes the period of the slot less the number of historical roots, which froze at Capella with one root per period before it.
+`blockSummaryRootAt_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that reading.
+That reading holds even when Capella starts within a period.
+A block before Capella in that period has no historical root, so no proof of it passes; mainnet and Sepolia start Capella at a period boundary.
+
+The e2hs document pins an [earlier Portal text](https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header).
+There the proof from Capella holds the branch in the beacon block as a list of at most 12 nodes, with an offset, and that text has no proof from Gloas.
+The later text makes it a vector of 11 nodes for Capella and of 12 for Deneb, which the ere document uses.
+`verifyE2hsProof` follows the text that the e2hs document pins, and asks the list to hold the depth of the fork of the header.
+`verifyE2hsProof_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states the check of an e2hs proof, fork by fork.
+Whether published e2hs files after Capella use that form is open.
+
+The accumulator is trusted through its root: `frozenAccumulatorRoot` gives the root of a list of epoch roots, and `checkMainnetEpochRoots` compares it with the mainnet root that EIP-7643 fixes.
+`checkEpochRoot` compares the accumulator of an era1 or ere file with the trusted root of its epoch.
+
+The ere reader keeps the proof record of block 0 unread, since a file does not name its network.
+`verifyEreProof` reads it when the configuration puts block 0 before the Merge, where the accumulator covers it.
+`verifyEreProof_genesis_eq_ok_iff` (`Execution/Proofs/History/HeaderProof.lean`) states that rule.
+On a network that starts with proof of stake, block 0 has no proof.
+There `verifyEreProof` rejects it with an error that asks for a check of the genesis block instead, as the ere document requires.
+`verifyE2hsProof` does the same; the e2hs document is silent, and EthLib applies the ere rule.
+The trusted roots after the Merge come from a beacon state; EthLib reads them as plain lists and does not check them.
+
+### Writing history files
+
+`encodeEra1`, `encodeE2hs` and `encodeEre` (`Execution/History`) write the records of a file in the order that the reader asks, then its index.
+They compress each part anew with the Snappy framing of EthLib, so a file written again need not have the bytes of the file it was read from.
+Read back, the file has the same contents but for the offsets of the index.
+The writers ignore the offsets, and compute them from the records that they write (`era1Offsets`, `e2hsOffsets` and `ereOffsets`, same files).
+For era1 and ere, they count from the index record, as the reader counts them.
+For e2hs, they count from the start of the file, as the published files and the reader count them, and not as the BlockIndex text does ([The block index of an e2hs file](#the-block-index-of-an-e2hs-file)).
+The ere writer also ignores the list of the parts, which it finds from the blocks as the reader finds it from the records.
+It ignores the difficulty of each block too, which the reader takes from the header.
+`encodeEre_components_difficulty` (`Execution/Proofs/History/EreWrite.lean`) states both: the bytes do not change with the list of the parts or with the difficulties.
+The proof of block 0 of an ere file that starts at block 0, which the reader keeps unread, is written back as it was read.
+The e2hs format is deprecated in favour of ere ([e2store-format-specs#38](https://github.com/eth-clients/e2store-format-specs/pull/38)), so its writer is meant to write existing archives again.
+
+The writers copy the accumulator, and the reader checks it against the root of the blocks.
+The era1 document says that the Accumulator is computed from the header records of the blocks, and the ere document computes the AccumulatorRoot only from the blocks before the Merge.
+In Python, `era1_accumulator_root` and `ere_accumulator_root` (`ethlib.execution.history`) compute these roots from the blocks, with `accumulatorRoot` and `preMergeRoot` of the readers.
+The ere root takes the difficulty of each block from its header, as the reader does.
+In the epoch of the Merge, the blocks after the Merge carry the final total difficulty, and the root leaves them out.
+EthLib keeps the copy in the writers, so that a file read and written again keeps its accumulator, and the round trips below need no computation of it.
+
+The writers check none of the rules of the reader on the contents.
+So they write contents that the reader rejects, such as:
+
+- a first number that is not a multiple of 8192, for e2hs and ere;
+- other than 8192 blocks for e2hs, more than 8192 for era1 and ere, or no block for ere;
+- ere blocks that do not all hold the same parts;
+- total difficulties that break the rules of their presence, or that do not add up;
+- an ere accumulator without total difficulties, or an accumulator that is not the root of the blocks;
+- block numbers that do not follow the first number, or a broken chain of parent hashes.
+
+A producer of a file should read the written bytes back with the reader.
+
+`encodeEra1_ok_iff` (`Execution/Proofs/History/Era1Write.lean`) states when the era1 writer succeeds: when the first number is below `2^64` and every record has fewer than `2^32` bytes.
+The e2hs and ere writers return an error for a first number of `2^64` or more, which the 8 bytes of the index cannot hold, and for a record of `2^32` bytes or more.
+The e2hs writer also returns one for a header or a proof over its SSZ limit, and the ere writer for a proof object that RLP cannot hold.
+The exports reject a first number of `2^64` or more with code 0, before the writers.
+The era1 and ere exports also reject a total difficulty of `2^256` or more, and the ere export a proof type outside 0 to 4.
+The three exports reject another record whose type is a record type of their document, since the file would not read back with it.
+The ere export rejects a proof without a type except at block 0 of a file that starts at block 0, and a proof with a type there, since neither reads back.
+
+`decodeEra1_encodeEra1`, `decodeE2hs_encodeE2hs` and `decodeEre_encodeEre` (`Execution/Proofs/History`) show that when contents that the reader accepted are written again, the bytes read back with the same contents and the offsets of the writer.
+They assume that the written file has fewer than `2^63` bytes, so that each offset fits in 8 signed bytes.
+They say nothing of contents that no file was read from: EthLib states no rule that makes such contents read back.
+
+That the reader accepts a file means that the file is consistent with itself: its index, its parts, its chain of parent hashes, its total difficulties and its accumulator agree.
+It does not mean that the file holds the canonical history of mainnet.
+Only the checks against trusted roots tie a file to mainnet: of its accumulator against the root of its epoch, or of the header proofs of its blocks ([The header proofs of history files](#the-header-proofs-of-history-files)).
 
 ### Weak subjectivity
 
@@ -5218,8 +5931,9 @@ So the premise that no pending deposit carries the key admits a switch that queu
 A switch from a balance at most the activation balance queues nothing.
 `twoThirds_of_leakRun` applies that run to each absent validator.
 Either some epoch of the run does not leak or raises the finalized epoch, or the voters hold two thirds of the active stake at the end.
-The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume; no theorem shows this.
-It reads the balance of the voters in the final state.
+The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume.
+`twoThirds_of_leakRun` reads the balance of the voters in the final state.
+From Altair, `Run.finalized_of_included` finalizes an epoch when the blocks of that epoch and of the next include votes for their own epoch from unslashed voters with two thirds of the active stake, read with effective balances at the end of each epoch; no theorem yet joins it to the leak.
 `PlausibleLivenessLeak.lean` covers the second case, from Altair (`finality_after_leakRun`).
 Either some epoch of the run does not leak or raises the finalized epoch, or an honest run of the voters from its end finalizes the next epoch.
 No voter becomes slashable in that honest run.
@@ -5260,6 +5974,17 @@ Between epoch transitions it takes only steps that cannot lower its capped balan
 Its effective balance at the end is then at least the lesser of two values at the start.
 They are its effective balance, and its balance capped at its largest effective balance and rounded down to a whole increment.
 `twoThirds_of_leakRun_start` uses that bound to state the two-thirds result with the stake of each voter read at the start of the run.
+
+Finality under synchrony starts from the votes of an anchored epoch ([#6516](https://github.com/ethereum/EthLib/issues/6516)).
+`link_of_anchored_duty` (`Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) takes a root `C` that covers a stretch (`HonestHeadsCover`): it is an ancestor of every up-to-date honest head there.
+An honest vote cast as its duty allows inside that stretch, at a slot of an epoch whose first slot is after the anchor block, then has the target `(e, C)` when the block that its voter's store holds at `C` is at that first slot.
+Its source is the current justified checkpoint of the state of `C` in the voter's store.
+The target needs no premise on the target root: the voter's head descends from `C`, so it is not the anchor block, and `HonestVoteData.target_read_of_ne_anchor` (`Consensus/Proofs/ForkChoice/VoteDelivery.lean`) reads its history with no held-root premise.
+The source holds since no epoch step runs from `C` to the vote: `Store.ReachableAt.currentJustified_of_isAncestor` and `processSlots_currentJustified` (`Consensus/Proofs/ForkChoice/BlockStates.lean`).
+The cover is the one assumption on the adversary; no theorem derives it for a whole epoch, and attacks that keep honest views split break it ([arXiv 2009.04987](https://arxiv.org/abs/2009.04987), [arXiv 2203.01315](https://arxiv.org/abs/2203.01315)).
+The theorem also assumes that the anchor block is at the slot of the anchor state, that the blocks held up to the vote have nonzero state roots, and that the voter's block at `C` is at the first slot of `e`.
+`C` must sit at the first slot of `e`, where Gasper lets the boundary block of an epoch sit at an earlier slot; an epoch whose first proposer misses its slot is never anchored.
+No theorem yet shows that these votes reach the blocks of the epoch; from included votes, `Run.currentJustified_of_included` and `Run.finalized_of_included` give justification and finality.
 
 ### Fast confirmation rule
 
@@ -5585,7 +6310,7 @@ Before Gloas that assumption is vacuous.
 `ProposalAt` is a new block that an honest validator sends at the start of a slot, from an up-to-date store that names it as the proposer of the slot (`IsProposer`), whose head is older than the slot.
 The block builds on the head node of that store, and the block handler of that store accepts it.
 The duty fixes the head as the parent; the honest validator guide also lets a proposer build on the parent of a late head, which `ProposalAt` does not cover.
-`Proposes` assumes that the execution gives each honest validator an up-to-date store at the start of each slot of a range, whether or not it proposes; that is an assumption on the schedule.
+`Proposes` assumes that the execution gives each honest validator an up-to-date store at the start of each slot of a range, whether or not it proposes; that is an assumption on the order of events in the execution.
 It asks a proposal at the first such event when that store names the validator.
 When the head of that store is already a block of the slot, the duty asks nothing; the honest validator guide has no such condition.
 It also asks that an honest validator send a block only as such a proposal, and in every slot, inside the range or not, at most one.
@@ -5612,21 +6337,38 @@ A head equal to the parent meets it whenever the block handler can add the block
 `Store.ForwardReachable.proposerBoostRoot_current` shows that in a store with a forward clock a nonzero boost names a held block of the current slot, since a tick to a new slot drops the boost.
 `Store.ForwardReachable.not_parentRoot_of_current` shows that no held block builds on a block of the current slot, which is the leaf condition of `Store.getHead_eq_of_boost`.
 `Execution.proposerBoostRoot_of_held` follows the store of one validator through an execution: a store that holds a block in its slot, before the attestations are due, boosted it when it took it and keeps the boost for the rest of the slot.
-It assumes that before the store held the block, whenever its clock was in that slot, nothing was boosted and its head shared the dependent root of the parent of the block.
+It assumes that before the store held the block, whenever its clock was in that slot and it held the parent, nothing was boosted and its head shared the dependent root of the parent of the block.
+The boost rule reads that root only when the block handler adds the block, which needs the parent, so the assumption asks nothing at an event where the store lacks the parent.
 `Execution.proposerBoostRoot_eq_zero_of_unique` derives the first part: a store that holds no other block of the slot had no boost in the slot before it held the block.
 `getHead_eq_of_proposal` (`Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) joins the steps above before Gloas.
 Take an honest proposal and an honest receiver that holds the block before the attestations of the slot are due.
 Later in the slot, the head of the receiver is the block, when the votes against it weigh less than the proposer score and the block is viable.
 `getHead_eq_of_synchronous_proposal` replaces the hypothesis that the receiver holds the block itself.
-Under synchrony with delay `Δ`, it assumes instead that the receiver is up to date at an event after `Δ` and before the deadline, and that its block handler accepts the block there.
-It concludes that later in the slot the head of the receiver is the block, or that the receiver holds another block at the root of the block, which is a hash collision.
+Under synchrony with delay `Δ`, it assumes instead that the receiver is up to date at an event after `Δ` and before the deadline.
+`ProposalAt.validateOnBlock_ok_of_synchronous` shows that the checks of the block handler of the receiver then pass, or that one of two cases holds.
+In the first, the finalized epoch of the receiver does not start before the slot of the block, or its finalized block is not the ancestor of the parent at that epoch, read in the store of the proposer.
+The block handler checks that on the store of the receiver, which agrees with the store of the proposer unless roots collide.
+In the second, two honest stores by then hold different blocks at one root (`HonestCollision`).
+Otherwise synchrony delivers the parent to the receiver (`Execution.blocks_of_partiallySynchronous`), with the proposer's parent state and, from Gloas, the parent's payload (`Execution.validateParentPayload_of_partiallySynchronous`).
+The receiver's clock is no earlier than the proposer's.
+The data sources and the execution engine are one value for the whole execution, so the receiver's data availability and state transition give the proposer's verdicts.
+That is an idealization of the model: in PeerDAS each node samples its own columns, at its own time.
+`ProposalAt.onBlock_ok_of_synchronous` adds the rest of the handler, which is assumed to succeed, as `BlocksAdmitted` assumes it for every delayed block.
+The block needs its own admission assumption, since its proposer does not hold it yet.
+The head theorem concludes that later in the slot the head of the receiver is the block, that the finalized case above holds, or that roots collide: two honest stores, or the receiver and the block.
+`ProposalAt.finalizedOnChain` excludes the finalized case when the receiver's finalized checkpoint is the proposer's; no theorem excludes it otherwise.
+That would need every honest head to descend from the finalized block of every honest store, after the delay of delivery.
 `exists_synchronous_receiver_execution` (`Consensus/Proofs/ForkChoice/HonestProposal.lean`) shows that its hypotheses on the receiver hold together, under the root facts of the witness of a proposal and a delay shorter than the deadline.
+It also assumes that the anchor state has finalized nothing after epoch zero.
+Its acceptance of the block gives the admission of the block, and it also gives the held finalized block and the admission of delayed blocks up to that event.
+That admission asks nothing there: with one validator, a block that the store held earlier is still held, so its handler leaves the store as it is.
 Its execution has one validator, which takes its own block at the start of the slot, so it does not witness a receiver other than the proposer, nor the hypotheses on the later event.
 The theorem keeps these hypotheses:
 
-- the block handler of the receiver accepts the block at that event, which assumes that the receiver takes the block, since an up-to-date store accepts a block of its view only when it holds a block at its root (no theorem derives it from the acceptance of the proposer);
+- the receiver holds the block of its finalized checkpoint at that event (`Store.ReachableAt.finalized_known` gives it under conditions on the anchor and the preset, and a nonzero anchor state root);
+- block admission, up to that event, for every delayed block and for the block itself;
 - the receiver holds no other block of the slot at that event, an assumption on the adversary;
-- before it holds the block, in the slot, the head of the receiver shares the dependent root of the parent of the block;
+- at each event of the slot where the receiver holds the parent but not the block, its head is the parent, or its head and the parent descend from one held block at or after the dependent slot of the epoch, and the anchor block is at or before that slot;
 - the root of the block is not 32 zero bytes, the value that means no boost;
 - the attestation deadline lies strictly inside the slot;
 - the store holds the state of the justified checkpoint, the block is viable, and the votes against it weigh less than the proposer score;
@@ -5634,7 +6376,19 @@ The theorem keeps these hypotheses:
 
 The network model lets an honest store process any message of its view, and lets the adversary deliver older blocks and votes during the slot.
 So the head of a receiver before it takes the block is not fixed by its head at the start of the slot.
-No theorem derives the dependent-root hypothesis from the network model, and no theorem yet gives the head of every up-to-date honest store at the attestation deadline.
+The synchronous head theorems state the dependent-root condition of the boost as that condition on blocks.
+`Store.getShufflingDependentRoot_eq_of_isAncestor` (`Consensus/Proofs/ForkChoice/HonestProposal.lean`) equates the two reads, and `Execution.dependentRoots_of_common` (`Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) shows they succeed when the anchor block is at or before the dependent slot.
+A block that descends from a block at or after the dependent slot of the epoch has the dependent root of that block, so a head and a parent that descend from one such block share it.
+A shared ancestor below the dependent slot is not enough: the head may descend from another block at or below that slot, with another root.
+Yet two branches that fork below the dependent slot, with no block between the fork and that slot, share the fork as their dependent root; the ancestry misses that case too.
+A parent older than the dependent slot has no ancestor at or after that slot, so the condition covers it only when it is the head, as after an outage when nothing else is held.
+A head that is a child of such a parent after the dependent slot shares its dependent root, yet the condition misses it.
+The condition is sufficient but not necessary, and the lower-level head theorems keep the equal dependent roots as their premise.
+No theorem derives the condition from the network model.
+Nothing bounds the votes against the branch of the parent at the earlier events of the slot, so withheld votes, with a released block, can move the head of the receiver to a branch with another dependent root; the block then gets no boost.
+That is the same kind of fact as the open safety of a confirmed block ([#2056](https://github.com/ethereum/EthLib/issues/2056)).
+No theorem yet gives the head of every up-to-date honest store at the attestation deadline.
+With the dependent-root hypothesis and the others listed above, the head theorems give the head of a store that is up to date between `Δ` after the slot start and the deadline, at every later event of the slot, unless the finalized case or a collision holds.
 From Gloas the boost and the head work on payload-status nodes.
 The steps above hold at every fork, and the boost lemma and the two head theorems have Gloas forms, which cover Heze too.
 `Store.getHead_root_eq_of_boost_of_gloas` (`Consensus/Proofs/ForkChoice/ProposerBoost.lean`) is the boost lemma on those nodes.
@@ -6270,7 +7024,7 @@ It assumes the anchor invariant, a positive slot duration, and that an epoch has
 It also assumes that the anchor block is not after the anchor state, and that the anchor state does not hash to the zero root.
 It also assumes a history of at least two epochs of block roots, and that the store's current epoch can be read.
 
-`Store.Reachable.finalized_read` in the same file shows that a reachable store whose finalized epoch is after the anchor state's epoch reads its finalized checkpoint at some root.
+`Store.ReachableAt.finalized_read` in the same file shows that a reachable store whose finalized epoch is after the anchor state's epoch reads its finalized checkpoint at some root.
 It assumes the anchor invariant, an anchor block not after the anchor state, an anchor state that does not hash to the zero root, a nonempty epoch and at least two epochs of block-root history.
 
 `Execution.observedRestart_covers_or_evidence` in `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCallStep.lean` is the safety of the restart from the observed justified block ([#2059](https://github.com/ethereum/EthLib/issues/2059)).
@@ -6552,7 +7306,7 @@ So a duty computed from a state of the previous fork is not covered.
 `constructSyncCommitteeContribution_spec` states the bits of a contribution.
 The bit of a seat is set when its key is the key of the validator of a message on the slot and the root.
 `fastAggregateVerify_getAggregateSignature` shows that honest signatures of attestations on one message aggregate to a signature that the fast aggregate verification accepts.
-That theorem assumes that those signatures do not aggregate to the point at infinity, the condition `Apart` of `Cryptography/Proofs/Bls/SignaturesCorrect.lean`.
+That theorem assumes that those signatures do not aggregate to the point at infinity, the condition `Apart` in `Cryptography/Proofs/Bls/SignaturesCorrect.lean`.
 The aggregate of the validator guide is none at that point, and a validator does not broadcast such an aggregate.
 `sum_ne_zero_of_apart` shows that the secret keys then do not sum to zero.
 The converse needs the hash of the message to differ from the point at infinity, which no theorem shows.
@@ -7346,7 +8100,7 @@ Its root is the root of the current committee of the trusted state, or the searc
 It makes the same assumption on the index, at the slot of the bootstrap header.
 `stateForkAtSlot_gindices` discharges that assumption from the fork schedule.
 Take a slot whose scheduled fork is from Altair, and a store of that fork or later.
-The schedule must start Electra no later than Fulu, and Gloas no later than Heze.
+The fork schedule must start Electra no later than Fulu, and Gloas no later than Heze.
 The client then reads the three nodes at the indices of the fork of the slot, so at the deeper indices of Electra from Electra.
 
 From Capella a header also carries the execution data of its block, which `Consensus/Proofs/LightClient/Execution.lean` binds to the block.
@@ -7361,7 +8115,7 @@ The execution header of the light client header is then the header of the payloa
 Otherwise a search over the two branch climbs, or one over the hash inputs of the two header roots, names a SHA-256 collision.
 `isValidLightClientHeader_execution_binding` states this step once, for two payload headers of one fork whose roots are the execution root and the root of the payload header of the body.
 From Deneb, `isValidLightClientHeader_blobGas` applies this to the blob gas used and the excess blob gas, at a slot from Deneb.
-The schedule must start Capella no later than Deneb.
+The fork schedule must start Capella no later than Deneb.
 `isValidLightClientHeader_blobGas_zero` shows that a valid header of an earlier slot has zero for both.
 
 A store of a later fork upgrades a header of an earlier fork before it checks it.
@@ -7372,7 +8126,7 @@ So it has the fields of that payload header, and zero for both blob gas fields.
 `isValidLightClientHeader_execution_eq_upgrade` takes a valid header from Deneb to Fulu at a slot from Capella and from Deneb, and a body of any fork from Deneb to Fulu.
 The execution header is again the upgrade of the payload header of the body, which keeps every field.
 `isValidLightClientHeader_blobGas_upgrade` applies this to the two blob gas fields, at a slot from Deneb.
-Its schedule must also start Capella no later than Deneb.
+Its fork schedule must also start Capella no later than Deneb.
 `LightClientHeader.isValidLightClientHeader_upgrade_execution` takes the header and the body of `isValidLightClientHeader_execution_eq`, and the upgrade of the header to a fork before Gloas.
 The upgraded header has the upgrade of the payload header of the body, by `LightClientHeader.upgrade_execution`.
 In each of these theorems, the alternative is a SHA-256 collision that a search names.
@@ -7599,7 +8353,7 @@ The second is the stake, under the weight, of the validators of the set of the c
 The drift charges neither term, since it reads only keys unslashed at the state of the weight: `referenceLoss` skips a key slashed there, and `recentKeys` holds only unslashed keys.
 Direct safety charges such keys through `accountableKeys` instead, when a block of either tail applies a slashing that names them, but an on-chain slashing need not be an offence of the model.
 The second term covers every validator of the set slashed at the state of the weight, not only those slashed at `x`: a validator slashed after `x` is out of the key sets of the drift, and before Electra its effective balance can still rise, for example by a top-up deposit.
-For example, a reference validator that proposes two blocks at one slot is slashed by a proposer slashing, which schedules its exit; it cast no attestation, so no two of its votes conflict.
+For example, a reference validator that proposes two blocks at one slot is slashed by a proposer slashing, which sets its exit epoch; it cast no attestation, so no two of its votes conflict.
 Once it has left the active set, the change charges twice its stake at `x`, and the drift charges nothing for its key.
 Likewise, a validator slashed before `x` and still active in the epoch of the checkpoint joins the set from a reference weight of zero, and the drift does not charge it.
 Both terms charge the whole stake of a slashed validator, not its change: a slashed reference validator still in the set costs twice its stake at `x` plus its weight.
@@ -7612,7 +8366,7 @@ A slashed validator leaves through the exit churn, which the departure queues bo
 Two finalized checkpoints of the refinement whose blocks conflict give two slack-justified checkpoints between them, with slashable validators of both sets.
 The unslashed active stake at `x` is at most three times the stake of those slashable validators that are unslashed at `x`, plus twice a bound `b`, all under the effective balances of `x`.
 It covers one chain: the sets and weights of every checkpoint come from the chain from `first` to `last`, so each slack-justified checkpoint other than genesis names a root that the chain records.
-Under the ancestry of roots, two such checkpoints conflict only when roots collide, though no theorem states it; a theorem for two chains, as `accountable_safety` (`Consensus/Proofs/DirectSafety/Safety.lean`) gives for direct safety, is open.
+Under the ancestry of roots, two such checkpoints conflict only when roots collide, though no theorem states it; the form over two runs below states the theorem for a fork, under an order on blocks that the caller supplies.
 The bound `b` is the a priori drift `forkDrift` of the window, plus `slashed`, plus twice the queue terms, `inherited` and `rise`.
 The queue term of each queue is the larger of its cap plus `big` and its churn left at `x`.
 `exists_state_of_mem_justifyingBalances` (`Consensus/Proofs/Transition/FfgSlackActive.lean`) opens each weight of a checkpoint once, as the state on the chain and the epoch that both bounds read.
@@ -7630,6 +8384,43 @@ No theorem derives that fact.
 The assumption can hold when `x` is a state of the chain whose epoch is at most the lower one, since every such state is then `x` or comes after it.
 Each block step of the chain after `x` must also be validated with no upgrade due, as a step of a run requires.
 For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so the bound counts that stake twice more.
+
+`accountable_safety_slack_of_forked_runs` (same file) gives the same bound for a fork: one validated run from genesis to `x`, and two validated runs from `x` to `left` and to `right`.
+The two checkpoints are the finalized checkpoints of `left` and `right`, whose blocks conflict; let `lo` and `hi` be the smaller and the larger of their epochs.
+The window from `lo` to `hi` starts at or after the current epoch of `x` and ends by `high`, and the two justified checkpoints that the theorem returns lie in it.
+When `x` is the last common state, a real fork meets the start of the window: both finalized blocks come after the last common block, so their epochs are at least that of `x`.
+The guard of the window at `x` (`forkGuardAt`) takes the churns of Gloas when the window may reach Gloas, as in the chain form.
+Each branch finalizes its checkpoint under its own weights, `Run.checkpointWeights` (`Consensus/Proofs/Transition/FfgRun.lean`), and its own votes, by `Run.slackFinalized`.
+The theorem joins the two derivations under the unions of the weights and of the votes, by `SlackFinalized.union` (`Consensus/Proofs/Models/Ffg/Monotonicity.lean`).
+That union needs one map of sets for both branches.
+The caller gives maps `V` and `U` that take, on each checkpoint that a branch weighs, the active sets of the last state of that branch.
+`SlackFinalized.congr_sets` (same file) moves each derivation to these maps, since a slack link reads the sets of its target only, and its target has a weight.
+So a checkpoint that both branches weigh must have one active set, and one next active set, on both branches; otherwise no maps meet the premises and the theorem says nothing.
+Call the current epoch of `x` plus `MAX_SEED_LOOKAHEAD` the fixed epoch of `x` (`activityFixedEpoch`).
+This holds for a checkpoint whose epoch plus one is at most the fixed epoch of `x`, which includes every checkpoint that the run to `x` weighs (`activeSetAt_eq_of_chainSteps`, `Consensus/Proofs/Transition/FfgSlackActive.lean`).
+For a later checkpoint that both branches weigh after `x`, it holds when the root of that checkpoint names one block on both branches, which holds unless block roots collide; no theorem derives it.
+When `x` is the last common state of the two branches, their first steps differ, so one of them is a block at the slot of `x`, since a slot step is determined by its state.
+Then a checkpoint that both branches weigh, whose next epoch is past the fixed epoch of `x`, needs two roots with one block under the order map; for a map that tells roots apart, two headers with one root.
+So the premise reduces to a statement on collisions: no such checkpoint is weighed by both branches.
+`exists_forkedSets` (same file) builds the maps from the agreement of the branches on the checkpoints that both weigh past the fixed epoch of `x`, and derives the earlier ones.
+The two justified checkpoints that the theorem returns are each the genesis checkpoint or weighed by a branch, so a caller reads their sets from that branch.
+Their slashable validators signed conflicting votes only under the BLS checks and the assumption on aggregates stated below.
+No lemma yet derives that agreement from a statement on collisions.
+Each weight is read from the state before a step of its branch that leaves its epoch.
+`Run.contains_append_right_of_le_epoch` (`Consensus/Proofs/Transition/Trace.lean`) places that step after `x`, since it leaves an epoch at or after that of `x`.
+So the run after `x` splits at that step, and its first part is the run from `x` to the state of the weight; no premise asks for that run.
+The caller bounds of each branch (`RunWindowBounds`) are those of the chain form, asked of the run after `x` and with one set of constants for both branches.
+The inherited, rise and slashed bounds are asked where that run leaves an epoch, for each epoch from `lo` to `hi` that the state reads.
+The churn caps and the charges are asked of every step of that run, up to its last state, though the proof reads them only up to the states of the window.
+From Gloas the registry of the last state bounds that of every such state, since the registry only grows.
+The order on blocks must keep the root links of every step of both runs, as `Run.slackFinalized` asks.
+The order of every reachable state (`toChainRoot`) meets that premise, but it holds every collision of reachable headers, so the conflict of two blocks cannot be shown under it (see `ChainRoot`).
+The meaningful order holds only the root links that the states of the two runs record; there two roots of different branches conflict unless the runs record one root for two blocks.
+No theorem yet defines that order or derives the conflict of the two finalized blocks under it with a named collision, so no concrete fork discharges the conflict premise yet.
+
+The two slashed terms stay a caller bound, as above.
+After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.
+The slashable stake counts only validators unslashed at `x`, whose keys both branches share, and a new index counts as change.
 
 `accountable_safety_dynamic` (`AccountableSafety.lean`) is Gasper Theorem 8.3.
 It takes two finalized checkpoints whose blocks conflict.
@@ -7781,6 +8572,27 @@ The epoch transition after justification, and the upgrades, keep the checkpoints
 That form starts at Altair because plausible liveness starts at Altair; before Altair it would also need the target root to stay in the buffer of block roots.
 `plausible_liveness_beacon` derives the hypotheses of the two steps from an honest run.
 
+`Run.currentJustified_of_included` (`Consensus/Proofs/Transition/IncludedJustification.lean`) derives the vote hypothesis of one such step from the blocks of the epoch, Part 2 of [#6516](https://github.com/ethereum/EthLib/issues/6516).
+Take a run that stays in one epoch `e` from Altair and ends at its last slot, whose last state reads `C` as the block root of `e`.
+Assume that each voter is an attester of an attestation with target `(e, C)` that a block of the run includes.
+Assume also that the voters are not slashed at the last state, and hold two thirds of its active stake with effective balances.
+Each voter is then active in `e`, since it attests in a committee of `e`.
+Then the slot step at the last slot makes `(e, C)` the current justified checkpoint.
+The run may hold any other blocks, which keep the flags; it needs no honest proposer.
+A block accepts an attestation only when its source is the justified checkpoint that the state holds for its target epoch.
+The attesters of the last slot of `e` are not included in `e`, so the voters must hold two thirds without them, as above.
+No theorem yet derives from the network model that the honest attestations of an epoch reach the blocks of the run.
+
+`Run.finalized_of_included` (same file) chains two such epochs `e` and `e + 1`, the first half of Part 3 of [#6516](https://github.com/ethereum/EthLib/issues/6516).
+The run of `e + 1` starts at the state after the slot step that ends `e`.
+Its voters meet the same assumptions at its own last state, with its own root `C'`.
+The two sets of voters need not overlap, and each set and its active set are read at the last state of its own epoch.
+Then the slot step at the end of `e + 1` finalizes `(e, C)`.
+It applies the rule of the specification that finalizes the old current justified checkpoint when the last two epochs are justified.
+`Run.justification_of_same_epoch` (`Consensus/Proofs/Transition/EpochReads.lean`) shows that the run of `e + 1` keeps the justified checkpoint and the bits that the end of `e` left.
+In the specification, that rule finalizes `e` at the end of `e + 1` only if `e` was justified at the end of `e`; no theorem states this necessity.
+So the votes for `e` that blocks of `e + 1` include cannot replace the first quorum: they justify `e` only at the end of `e + 1`, and then `e` is not finalized at the end of `e + 1`.
+
 `quorum_of_stakeMargin` (`Consensus/Proofs/StakeMovement.lean`) moves the two-thirds hypothesis of those steps to a starting state `x`.
 It takes a branch from `x` to a later state `w`, before Gloas, inside the window of the a priori drift and under its guard.
 At `x`, three times the honest stake must cover twice the active stake plus `stakeMargin config x high`.
@@ -7890,7 +8702,8 @@ So the attestation steps accept them, under the hypotheses of `foldlM_processAtt
 The honest block carries the deposits that are due, each with a Merkle proof to the deposit root of the state at its index.
 Those proofs are an input, as the payload is.
 The proposer takes them from a deposit tree whose root is the deposit root of the state, and `DepositTree.isValidMerkleBranch_getProof` shows that the proofs of such a tree pass the check.
-That the tree holds the deposits of the deposit contract is outside EthLib.
+The deposit contract computes the same root from the same deposits, pushed in order from the empty tree, as the section on the deposit contract shows.
+That the tree of the proposer holds the deposits that the contract took is outside EthLib.
 The registry, and from Electra the pending deposits, must have room for the deposits; before Electra the budget must also leave room for their amounts.
 From Altair the inactivity scores must hold one entry for each validator.
 The deposit steps then accept them and keep every flag that the attestations set.
@@ -8059,7 +8872,7 @@ The proof of `committeeSizes_of_length_le` reads the committee formula.
 Committee `i` of the `c` committees of an epoch with `n` active validators holds the shuffled positions from `floor(n * i / c)` up to `floor(n * (i + 1) / c)`, so it has at most `b` members when `n <= c * b` (`size_le_of_getBeaconCommittee`, `Consensus/Proofs/Accessors.lean`).
 `length_getActiveValidatorIndices_le_committeeCount_mul` (same file) gives `n <= c * b` from the count bound with `b` in place of the largest size, for `n` below `2^64`.
 Below the most committees of a slot, the committee count keeps `n` below `c` times twice the target size; at the most committees, the count bound is `n <= c * b`.
-`size_le_of_getBeaconCommittee_of_length_le` (same file) joins the two before PQ for a committee that has a value, at any slot, since the shuffle of that committee has a value only for at most `2^40` active validators.
+`size_le_of_getBeaconCommittee_of_length_le` (same file) joins the two before PQ for a committee that has a value, at any slot, since such a committee counts fewer than `2^64` active validators.
 When either bound on the preset is dropped, some preset has a committee of more than `b` members under the count bound.
 Take one slot in an epoch, a target size of zero, at most two committees in a slot and a largest size of one: the division by the target gives zero, so two active validators form one committee of two.
 Take two slots in an epoch, a target size of one, at most two committees in a slot and a largest size of one: three active validators form one committee in each slot, of one and of two.
@@ -8068,6 +8881,11 @@ Take two slots in an epoch, a target size of one, at most two committees in a sl
 It needs no bound of its own.
 The last committee has a value only if `n * c < 2^64`, since its end divides the product `n * c`, which must fit in 64 bits, by `c`.
 With `c = 0` the list of committees is empty, and it permutes only an empty list of indices, so the count must be positive.
+
+A caller can also supply the shuffled positions to `shuffledCommittee`.
+Its success theorem `shuffledCommittee_eq_ok_iff` (`Consensus/Proofs/ShufflePermutation.lean`) gives the exact bounds and the two reads for each member.
+For committee `i < c` with `n * (i + 1) < 2^64`, `shuffledCommittee_eq_error_iff` (same file) identifies the first place with no position, or the first position past the indices.
+The reads can succeed even if two positions are equal, so a successful cut alone does not show that the supplied shuffle is a permutation.
 
 `targetIndices_of_votesGathered` (`Consensus/Proofs/LivenessVotes.lean`) reads the flags of `VotesGathered` in the justification test, from Altair.
 `VotesGathered` is an input at the last slot of an epoch, which the epoch continuation gives from the blocks of the whole epoch.
@@ -8282,12 +9100,12 @@ Along a run, the chain is the roots that the states of the run record (`ChainRoo
 `Run.zeroPreimage_or_finalized_le_currentJustified` takes that order from `zeroPreimage_or_rootLinks_le_of_chainSteps`, so its only other case is a state between the first and the last state, by chain steps, that hashes to the zero root.
 Its order on block steps covers every path of chain steps between those states, not only the blocks of the run.
 This covers one chain; `accountable_safety` (`Consensus/Proofs/DirectSafety/Safety.lean`) treats two chains.
-`Store.Reachable.chainRoots` (`Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) carries this agreement along the parents of each block of a reachable fork-choice store, where the chain of a block holds, at each slot, the root of its latest ancestor up to that slot.
-`Store.Reachable.getCheckpointBlock_of_blockState` reads from it that each checkpoint of the state of a block after the anchor epoch, before or after justification and finalization, has the checkpoint block of that block as root, and that the store knows it.
-`Store.Reachable.getCheckpointBlock_of_unrealizedJustification` gives the same for the unrealized justification of each block.
-`Store.Reachable.checkpoints_known` shows that each of the four checkpoints of the store is the anchor checkpoint or names a known block.
+`Store.ReachableAt.chainRoots` (`Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) carries this agreement along the parents of each block of a reachable fork-choice store, where the chain of a block holds, at each slot, the root of its latest ancestor up to that slot.
+`Store.ReachableAt.getCheckpointBlock_of_blockState` reads from it that each checkpoint of the state of a block after the anchor epoch, before or after justification and finalization, has the checkpoint block of that block as root, and that the store knows it.
+`Store.ReachableAt.getCheckpointBlock_of_unrealizedJustification` gives the same for the unrealized justification of each block.
+`Store.ReachableAt.checkpoints_known` shows that each of the four checkpoints of the store is the anchor checkpoint or names a known block.
 These theorems have one other case, an anchor state that hashes to the zero root.
-`Store.Reachable.finalized_ancestor_or_accountable` (`Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) ties together the two checkpoints of the store, which may come from the states of different blocks.
+`Store.ReachableAt.finalized_ancestor_or_accountable` (`Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) ties together the two checkpoints of the store, which may come from the states of different blocks.
 The finalized epoch is at or before the anchor epoch, or the finalized checkpoint is on the chain of the justified checkpoint at the first slot of its epoch.
 Otherwise two runs from the anchor to the held states behind the two checkpoints bound the unslashed active stake at the anchor state by the accountable stake, or show hash evidence.
 A last alternative is that two different keys of the run to the anchor derive one legacy key at the upgrade to PQ, a collision of SHAKE256 at 36 bytes.
@@ -8296,7 +9114,7 @@ The drift of that bound is counted from the anchor, so the bound loosens as the 
 The theorem assumes that every block was imported with the setting of the signature checks of the run from genesis, and that no upgrade is due at a held slot.
 It also assumes a run from a genesis built from deposits to the anchor state, and the stake floor at each held state up to one epoch past the justified epoch.
 
-`Store.Reachable.isViableLeaf_finalized` shows that each viable leaf of a reachable store has the finalized block as its checkpoint block at the finalized epoch.
+`Store.ReachableAt.isViableLeaf_finalized` shows that each viable leaf of a reachable store has the finalized block as its checkpoint block at the finalized epoch.
 The viability check of the specification passes at a genesis finalized epoch whatever the root, so `Store.isViableLeaf_finalized` (`Ghost.lean`) leaves that epoch out.
 In a reachable store the finalized checkpoint is then the anchor checkpoint, and only the anchor block can hold the leaf's chain at slot 0.
 
@@ -8782,7 +9600,7 @@ On a network whose genesis validators came from the deposit contract, as on main
 The deposit contract, at the address that [EIP-6110](https://eips.ethereum.org/EIPS/eip-6110) names for mainnet, accepts at most `2^32 - 1` deposits in total, `MAX_DEPOSIT_COUNT`.
 A second deposit to a known key also takes one of these slots, so the registry stays below `2^32` validators.
 The consensus specifications rely on this limit on purpose: [consensus-specs#5402](https://github.com/ethereum/consensus-specs/pull/5402) proposed to raise `BUILDER_INDEX_FLAG` to `2^63`, and was closed unmerged on 2026-06-30, with the deposit limit keeping `2^40` out of reach.
-The model does not carry the deposit contract, so the transition alone does not prove the premise: exited validators stay in the registry, and the same ether can be withdrawn and deposited again under new keys, so enough epochs of deposits reach a registry of more than `2^40` validators.
+The state transition does not carry the deposit contract, which `Consensus/DepositContract.lean` models apart, so the transition alone does not prove the premise: exited validators stay in the registry, and the same ether can be withdrawn and deposited again under new keys, so enough epochs of deposits reach a registry of more than `2^40` validators.
 Without it the floor fails.
 Take a key at index `i`, with a balance below its cap and at least `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` withdrawable queued partial withdrawals.
 Let a key at index `2^40 + k` have one queued partial withdrawal before them.
@@ -8857,7 +9675,7 @@ Its data is the value under `data`, `null` included, and none when the member is
 A withdrawal, and a list of withdrawals, decode back from their encodings (`withdrawal_withdrawalJson`, `array_withdrawal_listJson`, `Execution/Proofs/Rpc/Json.lean`).
 An input that a shared reader rejects is an invalid parameter of the Engine API, for the same reason (`liftM_error`, `liftM_eq_ok_iff`, `Engine/Proofs/Json.lean`).
 A payload of version 4 decodes exactly when it holds the fields of version 4 and each part decodes (`payloadV4_eq_ok_iff`).
-A field that appears at a fork decodes exactly when it is present from that fork on and absent before (`exists_sinceOfOption_iff`, `Proofs/ExecutionEngine.lean`).
+A field that appears at a fork decodes exactly when it is present from that fork on and absent before (`exists_sinceOfOption_iff`, `Engine/Proofs/Json.lean`).
 So a decoded payload takes a fork exactly when its version is that of the fork (`exists_atFork_iff_of_anyPayload`).
 Version 1 takes the forks before Shapella, version 2 takes Shapella and version 3 takes the forks from Dencun.
 
@@ -8936,7 +9754,7 @@ A blob with its cell proofs holds exactly `CELLS_PER_EXT_BLOB` proofs, by its ty
 The selected cells decode only from two arrays of one length, with `null` at the same positions (`blobCellsOfJson_nulls`).
 Step 4 of `engine_getBlobsV4` asks only that a `null` cell have a `null` proof; the reader also rejects a cell without its proof.
 The writer keeps the rule by its type, which pairs each cell with its proof.
-A cell has `BYTES_PER_CELL`, 2048 bytes, as [`BlobCellsAndProofsV1`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/engine/amsterdam.md#blobcellsandproofsv1) states: `FIELD_ELEMENTS_PER_CELL * BYTES_PER_FIELD_ELEMENT = 64 * 32`.
+A cell has `BYTES_PER_CELL`, 2048 bytes, as [`BlobCellsAndProofsV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#blobcellsandproofsv1) states: `FIELD_ELEMENTS_PER_CELL * BYTES_PER_FIELD_ELEMENT = 64 * 32`.
 The reader and the writer take that size from the type of a cell, which the KZG cell proofs share.
 The Python tests read back every result example of `engine_getPayloadBodiesByHash` and `engine_getPayloadBodiesByRange`, versions 1 and 2, and of `engine_getBlobsV1` to `V4` in the OpenRPC method files.
 
@@ -9092,20 +9910,20 @@ The source requires no single answer for such a child outside the terminal case,
 A node starts from one block; a total difficulty below the difficulty of a block of proof of work gives no node.
 The node keeps the state after every valid block, so it never refuses a reorganization with `-38006`.
 The node starts from a block whose header commits to an empty body, which it keeps as that block's body.
-`Node.view` (`Engine/Node/View.lean`) gives the chain view of the node that the execution JSON-RPC API reads.
+`Node.chainView` (`Engine/Node/View.lean`) gives the chain view of the node that the execution JSON-RPC API reads.
 Its canonical chain is the chain of the head, and the other valid blocks are off that chain.
 Each block runs its body again on the chain of its parent, for its receipts and its logs.
 The RPC export runs a body with the same function (`BlockRecord.ofRun`).
-`mem_view_iff` (`Proofs/Node/View.lean`) shows that the view holds exactly the valid blocks of the node.
-`lookup_of_mem_view` shows that each is the kept block, with the kept state after it.
-`canonical_hashes_of_view` shows that its canonical chain is the chain of the head, so the theorems on the tags of the last forkchoice update apply to it.
-There is no view when a body fails to run again; `view_of_ofAnchor` shows that a node that starts from a block has a view, for a block whose header hash is not its own parent hash.
+`mem_chainView_iff` (`Proofs/Node/View.lean`) shows that the view holds exactly the valid blocks of the node.
+`lookup_of_mem_chainView` shows that each is the kept block, with the kept state after it.
+`canonical_hashes_of_chainView` shows that its canonical chain is the chain of the head, so the theorems on the tags of the last forkchoice update apply to it.
+There is no view when a body fails to run again; `chainView_of_ofAnchor` shows that a node that starts from a block has a view, for a block whose header hash is not its own parent hash.
 A body that ran once runs again on a node reached from a starting block (`validRecord_isSome`, `Proofs/Node/Replay.lean`).
 The chain that ends at a valid block stays the same in every later node (`Reachable.chainAt_eq`, `Proofs/Node/Ancestry.lean`), so the record of a valid block, with its receipts and logs, is the same in every later node (`Reachable.validRecord_eq`).
-Such a node has a view under any network ID and trusted setup (`view_isSome`).
+Such a node has a view under any network ID and trusted setup (`chainView_isSome`).
 These theorems assume that the last node they read knows no block under the parent hash of its starting block.
 The node records a block only when it knows its parent, so a block under that hash would close a cycle of block hashes, which EthLib cannot rule out without an assumption on Keccak.
-The assumption also excludes a starting block whose header hash is its own parent hash, as `view_of_ofAnchor` does.
+The assumption also excludes a starting block whose header hash is its own parent hash, as `chainView_of_ofAnchor` does.
 Step 4 of payload validation asks that validation be idempotent: a payload answered `VALID` never becomes `INVALID`, nor the reverse.
 Each step keeps every block that the node knows as valid or invalid, and the configuration (`newPayloadStep_lookup`, `forkchoiceUpdatedStep_lookup`, `newPayloadStep_config`).
 So every node that the steps reach from a node keeps them too (`Reachable.lookup`, `Reachable.validPostState`, `Reachable.invalid`, `Reachable.config`).
@@ -9155,43 +9973,43 @@ After a file is read, the blob schedule at a block is the latest entry that the 
 The reader takes a reading where its sources leave a choice:
 
 - EIP-7840 leaves a missing or incomplete entry to the client.
-  A fork without an entry keeps the schedule of the latest fork before it that has one.
+  A fork without an entry keeps the blob schedule of the latest fork before it that has one.
   The [Hoodi genesis file](https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json) needs this reading, since it times Osaka and gives it no entry.
-  EIP-7892 asks a fork that changes the schedule for an entry.
-  A file that breaks that rule runs the fork under the schedule before it, such as Prague under that of Cancun.
-  The reader refuses an entry that is not three natural numbers within the bounds of a schedule.
+  EIP-7892 asks a fork that changes the blob schedule for an entry.
+  A file that breaks that rule runs the fork under the blob schedule before it, such as Prague under that of Cancun.
+  The reader refuses an entry that is not three natural numbers within the bounds of a blob schedule.
 - EIP-7892 requires times only after Prague.
   The reader takes a time that the file leaves out from the configuration it merges into, and refuses an entry whose fork has a time in neither.
 - The reader reads only the time keys and the blob schedules.
   No EIP names the keys of the forks by block number, such as `londonBlock`, so those come from the configuration it merges into.
 - The reader bounds times below `2^64`, since the fork identifier of [EIP-6122](https://eips.ethereum.org/EIPS/eip-6122#specification) hashes each fork time as a `uint64`.
-  The configuration reader of the exports bounds every activation, by block or by time, the same way, and so does the schedule reader of the fork identifier exports.
+  The configuration reader of the exports bounds every activation, by block or by time, the same way, and so does the fork schedule reader of the fork identifier exports.
   `eth_config` bounds the forks that the head has passed the same way.
-  `readSchedule_bounded` (`Networking/Proofs/Exports/ForkId.lean`) proves that every fork of a schedule that the fork identifier exports read is below `2^64`.
-  For such a schedule, `passed_bounded`, `checksumInput_eq_iff` and `forkId_next_toNat` (`Networking/Proofs/Devp2p/ForkId.lean`) show that the identifier holds each fork whole.
-  A Lean caller can still build a schedule with a larger fork, and its identifier then holds that fork modulo `2^64`.
-  `Schedule.Bounded` is the check that such a caller applies first.
+  `readForkSchedule_bounded` (`Networking/Proofs/Exports/ForkId.lean`) proves that every fork of a fork schedule that the fork identifier exports read is below `2^64`.
+  For such a fork schedule, `passed_bounded`, `checksumInput_eq_iff` and `forkId_next_toNat` (`Networking/Proofs/Devp2p/ForkId.lean`) show that the identifier holds each fork whole.
+  A Lean caller can still build a fork schedule with a larger fork, and its identifier then holds that fork modulo `2^64`.
+  `ForkSchedule.Bounded` is the check that such a caller applies first.
   No reader bounds a block's own time, which its header holds in 256 bits.
   No EIP bounds a fork block or a fork time in the chain configuration; only the fork identifier holds them as `uint64`.
   So refusing an activation of `2^64` or more is EthLib's choice.
   The export reader gives the activation of a blob schedule the same bound, though no fork identifier holds it.
   It applies to every export that reads a configuration, the block transition among them, though only the fork identifier needs it.
-  EIP-7892 types the target and the maximum of a schedule as 64-bit integers, and EthLib types them `UInt64`.
-  Every reader of a schedule also refuses a maximum whose blob gas, at `2^17` per blob, reaches `2^64`, a bound that EIP-7892 does not state.
+  EIP-7892 types the target and the maximum of a blob schedule as 64-bit integers, and EthLib types them `UInt64`.
+  Every reader of a blob schedule also refuses a maximum whose blob gas, at `2^17` per blob, reaches `2^64`, a bound that EIP-7892 does not state.
   A header holds the blob gas of its block in 64 bits ([EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#header-extension)), so no block could use that much blob gas.
   The maximum still enters the reserve price rule of EIP-7918 through `(max - target) // max`, so refusing it is a restriction that EthLib chooses.
   With this bound, the blob gas of the target and of the maximum never overflows 64 bits.
 - The excess blob gas of a header follows [EIP-7918](https://eips.ethereum.org/EIPS/eip-7918#functions), which computes with unbounded integers.
   A computation in 64 bits that fails on overflow can refuse a block that EthLib accepts, in two cases.
-  The parent's blob gas times `max - target` can reach `2^64`, which needs a schedule whose maximum is in the millions.
-  Under one schedule, the maximum must be at least 11,863,284; after a change of schedule, a parent of two blobs under a new maximum of `2^46` is enough.
+  The parent's blob gas times `max - target` can reach `2^64`, which needs a blob schedule whose maximum is in the millions.
+  Under one blob schedule, the maximum must be at least 11,863,284; after a change of blob schedule, a parent of two blobs under a new maximum of `2^46` is enough.
   The parent's excess plus its blob gas can reach `2^64` while the excess that follows stays below.
-  No chain with the schedules of the EIPs reaches either case.
+  No chain with the blob schedules of the EIPs reaches either case.
 - The reader refuses forks whose times break the order of the timeline.
-- The writer leaves out what a file cannot hold: a schedule without a fork or of a fork with no name, a second schedule of one fork, and the time of a fork with no name.
-  It writes a schedule of Shanghai, which the reader ignores, since blob schedules start at Cancun.
+- The writer leaves out what a file cannot hold: a blob schedule without a fork or of a fork with no name, a second blob schedule of one fork, and the time of a fork with no name.
+  It writes a blob schedule of Shanghai, which the reader ignores, since blob schedules start at Cancun.
   The export refuses all these configurations, since it reads the file back and compares.
-  A schedule takes the activation of its fork in the file, so the round trip holds only for a configuration that a file holds whole.
+  A blob schedule takes the activation of its fork in the file, so the round trip holds only for a configuration that a file holds whole.
 - An entry under a name that no fork of EthLib has is ignored, and so is an entry of Shanghai, since blob schedules start at Cancun.
   No EIP names the execution side of Glamsterdam, so the reader takes `amsterdam` from the Hoodi genesis file, which gives that key.
   Hegotá has no name in the table of forks, since no source gives the key of its time yet.
@@ -9200,9 +10018,10 @@ The reader takes a reading where its sources leave a choice:
 
 The execution JSON-RPC API is the interface through which wallets, indexers and test suites read an execution node.
 EthLib follows commit [`ea956d3`](https://github.com/ethereum/execution-apis/tree/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c) of `ethereum/execution-apis`, which is ahead of release `v1.0.0-beta.7`.
+Its fixtures come from the later commit `074c220`, whose rules EthLib also follows, except the reward percentile of `eth_feeHistory` below.
 The definitions are in `Execution/Rpc/`, and the theorems in `Execution/Proofs/Rpc/`.
 
-An error carries `data` only where the source declares a schema for it, as the [error groups](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/error-groups/README.md#error-data) require.
+An error carries `data` only where the source declares a schema for it, as the [error groups](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups/README.md#error-data) require.
 The only such error is the revert, code 3, of `eth_call`, `eth_estimateGas` and the call results of `eth_simulateV1`, whose data is the output of the revert, `0x` when empty.
 Every other error puts its detail in its message, after the message of its code, and has no data (`ErrorCode.toRpcError_data`, `invalidParams_data`, `invalidRequest_data`, `Execution/Proofs/Rpc/Errors.lean`).
 The Engine API keeps its own rule, a `null` data.
@@ -9279,7 +10098,7 @@ When no supported fork remains, `next` and `last` are null, as EIP-7910 says.
 It rejects a chain ID of zero.
 A fork from Cancun on that activates at a block after genesis has no known time, so it is never a next or last configuration, as EIP-7910 says.
 The method fails when such a fork is the current one, which cannot be left out, or when the head has not reached its block, on which the fork IDs depend.
-It requires each chain blob schedule to start at genesis or at a fork time, as EIP-7892 ties each schedule to a fork.
+It requires each chain blob schedule to start at genesis or at a fork time, as EIP-7892 ties each blob schedule to a fork.
 It requires the head to have passed every fork block, so that each reported fork ID is the one of its activation.
 It requires genesis context, which the export infers from block zero or reads as an input for a pruned chain.
 For a pruned chain that context is trusted, and no theorem ties it to the retained blocks.
@@ -9293,7 +10112,7 @@ A lookup by hash returns only that object for a transaction of that hash, at its
 It finds nothing only when no canonical block has one (`transactionByHash_none`).
 The search under it reads the canonical blocks alone (`findTransaction_some`, `findTransaction_eq_none`, `findTransaction_side`).
 So a transaction that only a block off the canonical chain holds has no object and no receipt.
-The [method text](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/eth/transaction.yaml#L1-L8) at the pinned commit states the canonical part of this rule.
+The [method text](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/transaction.yaml#L1-L8) at commit `074c220` states the canonical part of this rule.
 When a canonical block includes the transaction, the result names that block, and it never names a block off the canonical chain.
 When no canonical block includes it, the method answers the pending transaction from the transaction pool, if the pool holds one, and `null` otherwise.
 The view holds no transaction pool, and EthLib defines no `PendingTransactionInfo` object, so the lookup answers `null` in that case.
@@ -9338,7 +10157,7 @@ The bytes of a transaction hash to the hash that names it in the request (`kecca
 In a valid view, the raw header that the getter returns hashes to the hash that the node keeps for its block, and decodes back to the header (`Valid.rawHeader_eq_ok`, `Valid.rawHeader`).
 The header and block objects report that hash (`getObjVal_hash_headerObject`, `getObjVal_blockJson`), so the raw header hashes to the hash of the block object (`Valid.hash_blockByNumber_rawHeader`).
 The raw block decodes back to the block, with each transaction as its item in a body, when each ommer is at the fork that the decoder gives its own number (`decode_rawBlock`).
-A valid view does not check the fork of an ommer against the schedule of the chain, so that condition is a hypothesis.
+A valid view does not check the fork of an ommer against the fork schedule of the chain, so that condition is a hypothesis.
 In a valid view, the raw receipts of a canonical block after the lowest have the receipts root of its header (`Valid.rawReceipts_eq_ok`, `Valid.rawReceipts_root`).
 The receipts of the lowest block, of side blocks and of the pending block are inputs of the view, so no theorem ties them to a header.
 No result schema of the getters allows `null`.
@@ -9367,8 +10186,8 @@ Its `pruned_access_lists` argument removes lists at named block numbers while ke
 `encode_block_access_list` reads a JSON list under the same schema and returns its RLP bytes, so callers can check a JSON answer against a header hash.
 It does not check the order of the list, so only a list in canonical order gives the hash of the header.
 
-The receipt methods return the object `ReceiptInfo` of [`receipt.yaml`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/receipt.yaml), with its logs as objects `Log` (`Execution/Rpc/Receipt.lean`).
-[`eth_getTransactionReceipt`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/eth/transaction.yaml#L134-L155) finds the transaction by hash in a canonical block (`findTransaction_some`).
+The receipt methods return the object `ReceiptInfo` of [`receipt.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/receipt.yaml), with its logs as objects `Log`, each written from a `LogInfo` (`Execution/Rpc/Receipt.lean`).
+[`eth_getTransactionReceipt`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/transaction.yaml#L134-L155) finds the transaction by hash in a canonical block (`findTransaction_some`).
 It builds only the object at the transaction's index, using the cumulative gas and the number of logs before it (`transactionReceipt_eq_ok`, `receiptInfo_eq_ok`, `Proofs/Rpc/Receipt.lean`).
 Earlier frame transactions count toward both totals.
 In a valid view, take a regular transaction found in a canonical block after the lowest.
@@ -9388,7 +10207,7 @@ A creation has the address that the sender makes at its nonce, and a call has no
 A receipt object has `blobGasUsed` and `blobGasPrice` exactly for a blob transaction (`receiptInfo_blob`).
 It reports `2^17` blob gas for each versioned hash.
 From Dencun, its blob gas price is the base fee per blob gas that the blob schedule of the chain, at the fork, number and timestamp of the block, gives for the excess blob gas of its header.
-The section "Log index" of the [notes of `eth_simulateV1`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx) states how receipts number the logs.
+The section "Log index" of the [notes of `eth_simulateV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx) states how receipts number the logs.
 
 The full list exists exactly when each transaction has a hash, a sender and one regular receipt, with no extra receipts (`exists_receiptInfos_eq_ok_iff`).
 That sender is the one that the signature names at the fork of the block.
@@ -9470,8 +10289,59 @@ The fixture `filter-error-invalid-blockHash-and-range.io` sends both bounds, and
 A topic position reads from `null`, one topic or an array of topics (`filterTopic_eq_ok_iff`).
 The addresses read from `null`, one address or an array of addresses, each in either case (`filterAddress_eq_ok_iff`).
 
-The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).
+The node also keeps the filters of [`filter.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/filter.yaml) between calls (`Execution/Rpc/FilterChanges.lean`).
+A poll of a log filter compares the chain view of its last poll with the current one, and reports their difference.
+A block left the chain when it was canonical in the old view and its hash is not canonical in the new one (`ChainView.mem_leftBlocks`).
+Only blocks at or above the lowest block of the new view count, since the blocks below are pruned there.
+A block entered the chain when it left with the views swapped.
+The poll reports the selected logs of the blocks that left, with `removed: true`, then those of the blocks that entered.
+[`subscribe.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/subscribe.yaml) gives that flag to a subscription; applying it to a poll is EthLib's reading.
+
+Each reported removed log is a selected log of a block that left and that the filter reads (`Filter.changes_removed_sound`).
+Each added log is one of a block that entered (`Filter.changes_added_sound`).
+Every such log is reported, whenever the poll answers (`Filter.changes_removed_complete`, `Filter.changes_added_complete`).
+Between a view and itself a poll reports nothing (`Filter.changes_self`).
+When each old canonical block at or above the new lowest block is still canonical, no log is removed (`ChainView.leftBlocks_eq_nil_iff`, `Filter.changes_not_removed`).
+A block that entered and left between two polls is in neither list, so a poll reports no log of it (`ChainView.mem_leftBlocks`, with the views swapped for the blocks that entered).
+
+A pending-transaction filter reads the arrivals of the pool, an input: the hashes of the transactions that entered it, in order.
+A caller must only append to them.
+A poll returns the arrivals since the last one, even a transaction that left the pool before the poll.
+An install returns an identifier that named no filter before, and names the new filter after (`FilterTable.find_install_eq_none`, `FilterTable.find_install`).
+Every request or batch keeps the identifiers fresh from the empty table on (`FilterTable.fresh_empty`, `FilterTable.install_fresh`, `FilterTable.dispatch_fresh`, `FilterTable.answer_fresh`, `FilterTable.serve_fresh`).
+A method that installs a filter returns the next identifier and raises it (`FilterTable.dispatch_install_ok`), and no request or batch lowers it (`FilterTable.poll_nextId`, `FilterTable.dispatch_nextId_le`, `FilterTable.answer_nextId_le`, `FilterTable.serve_nextId_le`).
+So an identifier, once given, is never given again.
+A notification runs as a request does and only gets no response, as section 4.1 of JSON-RPC 2.0 says, so a notification can install or remove a filter.
+An answer in a state keeps any property that each of its requests keeps (`ChainView.answerJsonWith_preserves`, `ChainView.serveWith_preserves`).
+A filter method that fails changes no filter (`FilterTable.dispatch_eq_of_error`).
+A second poll at the view and arrivals of the first reports nothing (`FilterTable.poll_poll`).
+An uninstalled identifier fails a poll (`FilterTable.find_uninstall`, `FilterTable.poll_uninstall`), and an uninstall leaves the other filters (`FilterTable.find_uninstall_of_ne`).
+
+The source leaves open the order of removed logs, the blocks that a polled filter reads, the checks at install, expiry, and the error of an unknown identifier.
+EthLib reports removed logs in chain order.
+A polled range reads the blocks within its bounds that are numbers or `earliest`, the lowest block (`Filter.reads_range_iff`, `Filter.pollBound_tag`).
+Any other tag, or an omitted bound, leaves its side open, and a hash filter reads its own block.
+The install reads only the JSON, so the errors of a range come from `eth_getFilterLogs`, which answers as `eth_getLogs`.
+A poll checks no range: when both bounds are fixed and the first is above the last, the range reads no block, so its polls report nothing.
+A filter never expires, and an unknown identifier gets `-32001` "Resource not found".
+An identifier is read as a `uint`, so a form that is not one, such as `0x00`, gets `-32602`.
+
+`eth_capabilities` reports the head of the chain view, and the lowest block of the view as the oldest block of each of the six resources of [`capabilities.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/capabilities.yaml) (`Execution/Rpc/Capabilities.lean`).
+The view holds each canonical block from that block on, with its state, receipts and logs.
+It has no rule of deletion, so the answer leaves out the optional delete strategy.
+In a valid view, a number names a block exactly when it lies between the reported oldest block and the head (`ChainView.Valid.resolve_number_iff`).
+So the methods of the six resources that read a block by number serve exactly that range.
+A range of `eth_getLogs` fails with `4444` exactly when it is in order, up to the head, and starts below the oldest block (`ChainView.filterBlocks_pruned_iff`, `ChainView.filterBlocks_pruned`, through `filterBlocks`).
+Below the oldest block, the state methods and the proofs answer `-32001`, and the block, transaction and receipt methods answer `null`.
+The traces need the parent block too, so `debug_traceBlockByNumber` answers `4444` at the oldest block and below it, except block 0 (`-32000`), and `debug_traceCall` answers `4444` below it.
+`debug_traceBlockByHash` answers `4444` for a held block whose parent is not canonical, such as the oldest block, and `-32000` for a hash that the view does not hold.
+The fee history and the raw getters answer `-32001` below it, and `eth_simulateV1` answers `-32000`.
+A side block below the lowest block is still served by its hash.
+
+The account queries of [`state.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml) read the state after the block that their parameter names, `latest` by default (`Execution/Rpc/Account.lean`).
 `eth_getStorageValues` gives, for each key of each address of its request, the word that `eth_getStorageAt` gives for the same block (`storageValues_agree`).
+A request of `eth_getStorageValues` with no storage key gets code -32602, as the [text of the method](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml#L61-L66) at commit `074c220` requires.
+Such a request is an empty object, or an object whose lists of keys are all empty.
 An address with no account has balance and nonce zero and empty code (`balance_of_none`, `nonce_of_none`, `code_of_none`), as the fixtures expect, though no text states it.
 
 `eth_call` of [`execute.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml) runs the message of a transaction on the state after a block, and commits nothing (`Execution/Rpc/Call.lean`).
@@ -9488,7 +10358,7 @@ Such a request, from a sender that holds its value, never fails with code 809 (`
 Since it pays no fee, that is how EthLib meets the rule of the source.
 A sender that holds less than the value of its request gets no data (`ethCall_ne_ok_of_balance_lt_value`).
 A request makes a transaction exactly when it passes the checks of its kind (`exists_toTransaction_eq_ok_iff`).
-Its kind is at most 4, and a request of type 3 or 4 names a recipient.
+Its kind is a transaction type, and a request of type 3 or 4 names a recipient.
 A gas price, a fee cap, a priority fee, an access list, blob hashes, a blob fee cap or authorizations appear only in the kinds that carry them.
 The schema ties none of its fields to the kind, so these checks are choices of EthLib.
 The call drops the field `type` before these checks, as the [text of the three methods](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml#L11-L24) requires, so the kind comes from the other fields.
@@ -9526,7 +10396,7 @@ The Python tests include an empty access list before Berlin and a zero fee cap w
 
 After dropping `type`, the call infers the kind from the latest fork that any of these fields requires.
 If the request supplies none of them, the kind is legacy.
-If conversion succeeds, that kind is active exactly when each of these supplied fields is active (`typeAddedAt_le_iff_of_toTransaction_eq_ok`).
+If conversion succeeds, that kind is active exactly when each of these supplied fields is active (`type_since_le_iff_of_toTransaction_eq_ok`).
 Successful preparation requires these conditions at the fork of the call (`fields_active_of_prepareCallIn_eq_ok`).
 If the call is prepared, the conditions hold at the fork of the environment the node chose for the resolved block (`fields_active_of_prepareCall_eq_ok`).
 So they hold when `eth_call` returns data (`fields_active_of_ethCall_eq_ok`), and also when the call reverts (with `ethCall_eq_revertError_iff`).
@@ -9560,14 +10430,22 @@ The error groups of the source define these codes, but no text assigns them to `
 Their block parameter is `latest` by default, as for `eth_call`.
 Of the three methods, the source states that default only for `eth_call`.
 
-The source asks `eth_estimateGas` only for "an estimate of how much gas is necessary to allow the transaction to complete".
+The source asks `eth_estimateGas` for "an estimate of how much gas is necessary to allow the transaction to complete".
 EthLib answers a gas limit with which the call completes, which means that the call prepares and its message neither reverts nor halts (`Completes`).
-The method fails exactly when `eth_call` fails, with the same error, and this includes the revert of code 3 (`estimateGas_eq_error_iff`).
-Otherwise it runs a binary search below the gas limit of the request, or below the default one.
-The estimate has no cap from EIP-7825.
-When the request names a fee, the sender must hold the fee of its whole gas limit.
+It runs a binary search below a gas limit, after a call at that limit.
+The limit is the gas of the request, or else the default gas limit of a call.
+When the request names a fee, the sender must hold the fee of that whole limit.
+The method fails exactly when `eth_call` fails at that limit, with the same error, a revert of code 3 included (`estimateGas_eq_error_iff`).
 
-The answer completes and is at most the gas limit of the request, or the default one (`estimateGas_completes`, `Proofs/Rpc/Estimate.lean`).
+At a block where EIP-7825 is active and EIP-8037 is not, the source adds three rules, from execution-apis `074c220`.
+The estimate is at most `2^24` (`estimateGas_le_cap`).
+A gas above `2^24` does not make the request invalid, and `2^24` takes its place (`estimateGas_gas_above_cap`).
+A revert at `2^24` gives code 3 when neither the gas of the request nor the block gas limit is lower (`estimateGas_eq_error_iff_at_cap`).
+There, EthLib caps the limit of the search at `2^24`, and a request without gas takes the block gas limit.
+There, the default gas limit that the node chooses for a call plays no part.
+At any other block, the estimate fails exactly when `eth_call` fails on the same request (`estimateGas_eq_error_iff_of_uncapped`).
+
+The answer completes and is at most the gas limit that the estimate prepares (`estimateGas_completes`, `Proofs/Rpc/Estimate.lean`).
 It is the least positive limit that completes when the limits that complete form an interval (`estimateGas_least`).
 Code that reads the gas left can break that hypothesis, and the answer may then not be the least.
 Even without the hypothesis, the call does not complete with one gas less, unless the answer is at most 1 (`estimateGas_pred_not_completes`).
@@ -9594,10 +10472,12 @@ EthLib specifies its request, the checks before the execution, and the simulated
 The reader rejects a key outside the schema of block or account overrides (`blockOverrides_unknown_key`, `accountOverride_unknown_key`, `Proofs/Rpc/Simulate.lean`).
 It rejects an account override with both `state` and `stateDiff`, even when one is `null` (`accountOverride_state_and_stateDiff`).
 A rejected override rejects the whole request (`simulatePayload_rejects` and the lemmas before it), with code `-32602` (`dispatchMethod_simulate_rejected`, `Proofs/Rpc/Methods.lean`).
+It rejects a request without blocks, as the [schema](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L29-L33) requires from commit `51b7d24`, so an accepted request has at least one block (`simulatePayload_blockStateCalls_ne_nil`).
 Each block keeps the number and the time that the request gives it (`planBlocks_number`, `planBlocks_time`).
 Without these overrides, the order check passes while the last number and the last time stay below `2^64` (`checkOrder_planBlocks_of_none`).
 It passes exactly when the numbers and the times strictly increase from the base block, gap blocks included, and each stays below `2^64` (`checkOrder_planBlocks_iff`).
 A number or a time at or above `2^64` fails it with code `-38020` or `-38021` (`checkOrder_error_of_two_pow_le`).
+The check gives `-38020` for such a number and `-38021` for such a time, as the [notes](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L103) require for a number or a time that the defaults compute.
 So each block of the request in a plan has a number and a time below `2^64` (`planSimulate_lt_two_pow`, `Proofs/Rpc/SimulateBlocks.lean`).
 An account override sets each field that it gives, and keeps the others (`applyAccountOverride_nonce` and the lemmas after it).
 `stateDiff` keeps the slots that it does not name, and `state` clears them (`applyAccountOverride_stateDiff`, `applyAccountOverride_state`).
@@ -9611,13 +10491,13 @@ A nonce or a balance that the override sets must be 0, and a code must have the 
 A call fills its defaults: its type, its nonce, its gas and the zero address as sender.
 Filling them keeps every field that the call gives, and changes no other field (`GenericTransaction.withDefaults_type` and the lemmas after it).
 The nonce is that of the sender after the earlier calls, and the gas is what the block has left.
-A call without `from` comes from the zero address, and a call without `to` has no recipient, as the [notes](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx#L54-L55) and the [schema of a call](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/execute.yaml#L255-L264) give.
+A call without `from` comes from the zero address, and a call without `to` has no recipient, as the [notes](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L54-L55) and the [schema of a call](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/execute.yaml#L256-L265) give.
 So a call of type 0, 1 or 2 without `to` asks to create a contract (`to_of_toTransaction_eq_ok`).
 A call of type 3 or 4 needs a recipient (`exists_toTransaction_eq_ok_iff`).
 That lemma says when the request makes a transaction, not whether the transaction then succeeds.
 The execution core takes four exceptions of a simulated block as optional overrides, whose defaults leave a real block unchanged.
 They are a sender given in place of the signature, the precompile that a call to each address runs, a base fee per blob gas that the block sets, and rules of a transaction that the simulation lifts.
-The lifted rules are the nonce check, the caps at `2^24` of EIP-7825 and EIP-8037, the cap of EIP-8037 at `2^32 - 1` on the gas limit, and the base fee of a transaction whose fee cap is 0.
+The lifted rules are the nonce check, the caps at `2^24` of EIP-7825 and EIP-8037, the cap of EIP-8037 at `2^32 - 1` on the gas limit, and the fee for gas or blob gas when its cap is 0.
 A known sender that the signature names, and that passes the rule on its code, gives the same check of the transaction (`checkInclusion_of_knownSender`, `Proofs/Transactions/Overrides.lean`).
 With the default map, a call runs the precompile at the address of its code (`precompileAddress_of_default`).
 A move leaves the addresses that are warm at the start of a transaction unchanged, as the notes say.
@@ -9631,15 +10511,16 @@ Unless that rule is lifted, a transaction pays for its gas at the base fee of it
 Once it is, a transaction whose fee cap is 0 pays at a base fee of 0 (`paidBaseFee_of_zeroFee`).
 The check of the base fee, the purchase of the gas and the settlement read that base fee, by definition.
 The base fee of the block, which BASEFEE reads, stays unchanged, since the block environment is not modified.
+The [simulation notes](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L23) compute the blob price of the block in both modes.
+Without validation, an omitted or zero blob fee cap waives the fee, not the block price that BLOBBASEFEE reads ([the fee rule](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#L41), `paidBlobGasPrice_of_zeroFee`).
+A positive blob fee cap uses the block price for the cap check and payment (`paidBlobGasPrice_of_nonzeroCap`).
+The price paid in a real block, or with validation, is that of the block (`paidBlobGasPrice_empty`, `paidBlobGasPrice_default`).
 
 Block times strictly increase, and a block without a time comes a block time after the block before it, as the notes and the [schema of the time](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml#L116-L119) say.
 The block time is 12 seconds by default, that of Mainnet.
 
 Where the source is silent or conflicts with itself, EthLib follows the fixtures, else decides:
 
-- the [schema of the overrides](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/execute.yaml#L103-L120) types a number and a time as 64-bit quantities, but is silent on a default above `2^64 - 1`, such as the time after a time override of `2^64 - 1`.
-  The [notes](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx#L101) check the numbers and times once the defaults are computed.
-  So EthLib rejects a block number at or above `2^64` with `-38020`, and such a time with `-38021`, since no 64-bit value follows `2^64 - 1`;
 - a call without a type is type 2, and type 3 with blob hashes, as the fixtures show; a blob fee cap alone keeps type 2;
 - the source is silent on a call without a type that type 2 cannot carry, so EthLib makes authorizations type 4, and a gas price type 0, or type 1 with an access list;
 - the schema gives `to` the default `null` for every type, but EIP-4844 and EIP-7702 give a transaction of type 3 or 4 a recipient, so EthLib rejects such a call without `to` with `-32602`;
@@ -9656,12 +10537,12 @@ The simulated blocks run through the body of a real block (`simulateBlocks`, `Ex
 A simulated block differs from a real one in these places:
 
 - its header takes the defaults of the notes and the overrides of the request, and is not checked against its parent;
-- without validation, its base fee and its base fee per blob gas are 0, unless the request sets them;
+- without validation, its base fee per gas is 0 unless the request sets it;
 - each call runs from its given sender with `r`, `s` and `yParity` 0, so it needs no signature and may come from an account with code;
 - no call fails for the code of its sender (`applyTransactions_ne_senderNotEoa`), and the method lists no code for a sender that is not an EOA;
 - the cap at `2^32 - 1` on the gas limit never applies, and without validation the nonce check and the caps at `2^24` of EIP-8037 do not either;
 - without validation, the block access list need not fit the gas limit;
-- without validation, a call whose fee cap is 0 pays nothing for its gas, apart from its blob gas, even below a base fee that the request sets;
+- without validation, a call pays nothing for its gas when its fee cap is 0, and nothing for its blob gas when its blob fee cap is 0 or omitted, even below a price that the request sets;
 - the overrides of the accounts change the state before the block, and are not in its access list;
 - code that the overrides set at the address of a precompile runs in place of the precompile, as the [state override schema](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml) says;
 - the default gas of a call follows the gas that its block has used, within a global budget of 50,000,000 that each call spends;
@@ -9702,11 +10583,11 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 - without validation, a fee cap of 0 passes at any base fee, as a fixture shows at a base fee of 10;
 - without validation, the block access list need not fit the gas limit, as a fixture shows at a gas limit of 1004, where the bound of [EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint) allows no item, though the notes say that the list otherwise follows EIP-7928 without change; with validation it must, since the simulation then makes the checks of a real block;
 - a nonzero fee cap below the base fee still gets `-38012`;
-- a blob fee cap below a base fee per blob gas that the request sets still fails, with `-32602`;
+- a blob fee cap that the notes check and that is below the blob price fails with `-32602`, a code that the error list leaves out;
 - the base block must be canonical, so that the hashes before each block are those of its chain;
 - code at the address that a precompile moved to replaces that precompile too, since the schema applies the move before the code;
 - a move of a precompile holds in the block of its overrides only, as the fixture `ethSimulate-move-ecrecover-twice-and-call` shows, and so does code that replaces a precompile, on which the schema is silent; the code itself stays in the state of the later blocks;
-- in a later block, an EIP-7702 delegation to such a precompile address runs empty code although the code stays in the state, as the notes at the fixture pin `ea956d3` add ([#981](https://github.com/ethereum/execution-apis/pull/981)), which `test_delegation_to_precompile` checks;
+- in a later block, an EIP-7702 delegation to such a precompile address runs empty code although the code stays in the state, as the notes at the fixture pin `074c220` add ([#981](https://github.com/ethereum/execution-apis/pull/981)), which `test_delegation_to_precompile` checks;
 - from Fusaka to BPO5 with validation, the default gas of a call is at most `2^24`, the cap of EIP-7825, so that the call fits a real block;
 - from Fusaka to BPO5 without validation, the cap of EIP-7825 does not apply, and the default gas of a call is the gas that its block has left, as the table of the notes gives; the notes lift a cap at `2^24` only from Amsterdam, but say that a simulation without validation behaves like `eth_call`, which ignores that cap (`validateTransaction_gas_le_of_gasCap` keeps it with validation);
 - before London, a call without a type or a fee cap is legacy, or type 1 with an access list from Berlin;
@@ -9721,9 +10602,9 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 Each simulated block holds the result of each call: the output of its message, its gas used before the refund, and its error.
 The body records them without changing anything else that it computes.
 From Byzantium, the status of a call result agrees with its receipt: the receipt succeeds exactly when the result has no error (`applyTransaction_status`, `Proofs/Blocks/Transition.lean`).
-A body has as many results as receipts (`applyTransactions_results_length`), and a refund never raises the gas used (`runTransaction_gasUsed_le`, `Proofs/Transactions/Process.lean`).
+A body has as many results as receipts (`applyTransactions_transactionResults_length`), and a refund never raises the gas used (`runTransaction_gasUsed_le`, `Proofs/Transactions/Process.lean`).
 
-Each frame also records the logs that a simulation reports with `traceTransfers` (`Execution/Evm/TransferLog.lean`).
+Each frame also records the logs that a simulation reports with `traceTransfers`, and the log of each move of ether is added by `pushSimulatedTransferLog` (`Execution/Evm/TransferLog.lean`).
 They are its logs, with a log from `0xeeee…eeee` before Glamsterdam for each move of ether that EIP-7708 would log, in the order of execution.
 A frame that fails drops them with its logs.
 The flag is not an input of the blocks of a simulation, so they and their headers do not depend on it (`simulateBlocks_traceTransfers`, `Proofs/Rpc/SimulateCalls.lean`).
@@ -9756,6 +10637,9 @@ When that fork is Glamsterdam or later, the answer is the same either way (`simu
 When that fork is before Glamsterdam, or no fork is active at the base block, no theorem derives the hypothesis on the blocks of the plan.
 
 `eth_feeHistory` and `eth_baseFee` of [`fee_market.yaml`](https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/fee_market.yaml) report base fees, gas ratios and tips (`Execution/Rpc/Fees.lean`).
+`eth_blobBaseFee` of [`fee_market.yaml` at commit `074c220`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml) reports the base fee per blob gas of the block after the latest one.
+That later text computes the threshold of a reward percentile as `G * p / 100` in binary64 arithmetic, truncated to an integer.
+EthLib compares exactly, its own choice under the earlier text, so a reward can differ from the later text, for example when that threshold is not an integer.
 A history is the one of the blocks of its range, when its percentiles strictly increase and the node holds its newest block (`ChainView.feeHistory_eq_ok`, `Proofs/Rpc/Fees.lean`).
 The base fee of each block of the range is that of its header, or 0 before London (`ChainView.feeHistory_baseFeePerGas`).
 The last base fee is `expectedBaseFeeAcross` of the newest header, the rule that checks the base fee of a header, or 0 when the next block is before London.
@@ -9765,6 +10649,7 @@ That covers the first London block when London activates by number, as it does o
 Take a next block at the fork that the history gives it, where the chain sets the same blob schedule at both block times.
 The last blob base fee is then the blob base fee of that block (`ChainView.Valid.nextBlobBaseFee`).
 `eth_baseFee` gives the last base fee of the history of the head alone (`ChainView.baseFee_eq_feeHistory`).
+`eth_blobBaseFee` gives the last base fee per blob gas of any history requested at `latest` (`ChainView.blobBaseFee_eq_feeHistory`), as its source requires.
 The lists of base fees have one more entry than the list of gas ratios (`ChainView.feeHistory_length`).
 In a nonempty block with one receipt per transaction, each reward comes from a transaction and the gas used at its index (`BlockRecord.mem_rewards`).
 A block without transactions has rewards of 0 (`BlockRecord.rewards_nil`), and the rewards of a block do not decrease along the percentiles (`BlockRecord.rewards_sorted`).
@@ -9782,7 +10667,7 @@ A frame transaction enters its block only if its fee check passes, and it then u
 The source leaves several points of the fee history open, and EthLib decides them.
 The source says only that the entries of the next block "can be derived from the newest block".
 EthLib takes the fork and the blob schedule of the next block at its number and at the time of the newest block (`BlockRecord.feeHistoryFork`).
-That is EthLib's reading of the pinned text, and the open [execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004) proposes the same rule for the last base fee per blob gas.
+That is EthLib's reading of the text at `1ca0818`, and the merged [execution-apis#1004](https://github.com/ethereum/execution-apis/pull/1004) sets the same rule for the last base fee per blob gas and for `eth_blobBaseFee`.
 It holds even when the newest block has a child, whose own time is later.
 So when a fork or a blob schedule activates by time at that child, the last entry can differ from the base fee per blob gas of the child, as that pull request says.
 That is exact for a fork that activates by number, as London does.
@@ -9832,7 +10717,7 @@ The code 802 names a minimum that the node configures.
 The codes 805, 807 and 808 name values that the decoder already rejects.
 The code 1000 names a transaction that the node already knows, and the codes `-32000` to `-32006` name no single condition.
 
-`debug_traceTransaction`, `debug_traceBlockByNumber` and `debug_traceBlockByHash` of [`trace.yaml`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/debug/trace.yaml) return the trace of the opcode logger, whose shape [`opcode-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/opcode-tracer.yaml) fixes (`Execution/Rpc/Trace.lean`, `Execution/Rpc/TraceView.lean`).
+`debug_traceTransaction`, `debug_traceBlockByNumber` and `debug_traceBlockByHash` of [`trace.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/debug/trace.yaml) return the trace of the opcode logger, whose shape [`opcode-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml) fixes (`Execution/Rpc/Trace.lean`, `Execution/Rpc/TraceView.lean`).
 The trace is an observer of the one interpreter: the frame loop, the message runs and the transaction runs take an observer of the steps and of the end of each message that a step runs, and the runs of the rest of EthLib are the instances with no observer (`processMessageCall_unfold`, `runTransaction_unfold`, `processTransaction_unfold`, `Proofs/Transactions/Unfold.lean`).
 An observer that only records in a state leaves the run unchanged once the state is dropped (`processTransactionWith_modify`, `Proofs/Transactions/Observe.lean`), so the traced run gives what the run gives, for every configuration and bound (`traceRun_output`, `Proofs/Rpc/Trace.lean`).
 Two recording observers related by a map of their states give related runs (`runFrameWith_map`, `processTransactionWith_map`).
@@ -9854,7 +10739,7 @@ So a block that passes its transition has a trace with one entry per receipt, an
 Before it traces, a method runs the transactions once more with the observer `hashGuard`.
 When BLOCKHASH there reads a hash of its window that the view lacks, the method answers `4444`, as `eth_call` does.
 The Python suite runs the 15 fixtures of the opcode logger of these three methods, under `bindings/python/tests/rpc/fixtures/`, and EthLib matches each success fixture field for field, `speconly` or not, apart from the text of an error.
-The [schema of an entry](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/opcode-tracer.yaml#L112-L259) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
+The [schema of an entry](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml#L112-L259) gives `refund` only when it is not zero, and `storage` only at an SLOAD or SSTORE step that does not halt with an error.
 `record_storage` (`Proofs/Rpc/Trace.lean`) shows that an entry holds storage only at a step that read or wrote a slot, and `record_slots_of_stepError` that a step that fails changes the slots of no account.
 The schema fixes `refund` as the refund counter of the transaction before the step.
 The run hands the logger the refund of the EIP-7702 authorizations before the first frame runs (the argument `onAuthorizationRefund` of `processTransactionWith`).
@@ -9881,7 +10766,7 @@ The source leaves these points open, and EthLib picks:
 - A named tracer other than `callTracer` fails as an invalid parameter, since the source puts its output out of its scope; `timeout` and `debug` change no answer, nor does `tracerConfig` of the opcode logger.
 - The traced block replays the start of the body, then each transaction twice, once traced and once plain.
 
-With `tracer` set to `callTracer`, the three methods return the call trace of [`call-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/call-tracer.yaml) (`Execution/Rpc/CallTracer.lean`).
+With `tracer` set to `callTracer`, the three methods return the call trace of [`call-tracer.yaml`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/call-tracer.yaml) (`Execution/Rpc/CallTracer.lean`).
 The call tracer is a second observer of the one interpreter: it opens a frame at each step that starts a message, and closes it at the end of that message, which the interpreter shows its observers.
 A call or a creation that starts no message, and a SELFDESTRUCT, give their frame from their step, with the charges that the step reports.
 The frame of a creation whose address collides names that address in its error, and that address is the one that the creation computes (`skippedCreateFrame_of_collision`, `Proofs/Rpc/CallTracer.lean`).
@@ -10001,7 +10886,7 @@ The spec map writes each value of the configuration and of the presets under its
 `specMap_keys_nodup` (`Consensus/Proofs/BeaconApi/Config.lean`) shows that no name appears twice.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_config.py`) checks that the map equals the pinned configuration and preset files, in the form of the API.
 The fork schedule lists Phase 0, with the genesis version twice and epoch 0, then each consensus fork up to PQ, with the version before it and its fork epoch.
-`forkSchedule_upgrade` shows that an upgrade that is due writes into the state the entry of its fork in the schedule, when the state holds the version of its own fork.
+`forkSchedule_upgrade` shows that an upgrade that is due writes into the state the entry of its fork in the fork schedule, when the state holds the version of its own fork.
 `forkSchedule_lastStarted` shows that the last entry that has started at an epoch has the fork version at that epoch, for every configuration.
 `forkSchedule_version` shows that the entry with the largest epoch that has started, the later one on a tie, has that version too, when the fork epochs do not decrease.
 Without that order it fails: with Altair at epoch 10 and Bellatrix at epoch 5, at epoch 12 that entry is Altair's, while the fork version is Bellatrix's.
@@ -10009,9 +10894,9 @@ The genesis answer takes its time and its root from the genesis state, and its v
 `genesisInfo_version` shows that the genesis state that deposits build holds that version.
 `currentVersion_of_genesis_chainSteps` shows that along a chain from that genesis state, across forks, each state has the version of its fork as its current version.
 It follows from `currentVersion_of_chainSteps`, which shows the same along a chain from any state that has it.
-`forkVersions_mem_forkSchedule_of_genesis_chainSteps` shows that the fork versions of each state of such a chain are an entry of the schedule.
+`forkVersions_mem_forkSchedule_of_genesis_chainSteps` shows that the fork versions of each state of such a chain are an entry of the fork schedule.
 That genesis state is before Altair (`initializeBeaconStateFromEth1_frame`), and each fork before Altair has the genesis version, which the state holds (`genesisInfo_version`).
-Its fork versions are the genesis version twice with epoch 0, the first entry of the schedule.
+Its fork versions are the genesis version twice with epoch 0, the first entry of the fork schedule.
 A slot with its epoch processing, or a block, keeps the fork versions at every fork (`advanceSlot_kept` in `Consensus/Proofs/Transition/TargetSlots.lean`, `frame_processBlock`).
 An upgrade writes the version of the fork that it reaches as the current version (`upgradeFrame_upgradeNext`).
 So each upgrade of such a chain starts from a state that holds the version of its fork, and `forkSchedule_upgrade` applies to it.
@@ -10371,6 +11256,27 @@ These others are out of reach, or depend on what the node holds rather than on t
 - A fault in the construction of an aggregate, which depends on the attestations of the pool of the node.
 - An input that an answer takes from the node, such as the blobs of a block.
 
+The requests that prepare the duties of validators are in `Consensus/BeaconApi/Preparation.lean`: fee recipients, builder registrations, committee and sync committee subscriptions, and the selections of a distributed validator.
+The preparation and subscription answers carry no data, so the file defines what the node keeps or forwards, and no JSON form.
+The source deprecates the fee recipient and registration endpoints from Gloas, whose proposer preferences replace them.
+`feeRecipient?_prepare` (`Consensus/Proofs/BeaconApi/Preparation.lean`) states the fee recipient of an index after a request at an epoch.
+The last entry of the request for that index holds from that epoch through two more, as [`prepare_beacon_proposer.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/prepare_beacon_proposer.yaml) requires; an index that the request does not name keeps its earlier answer.
+The source also ends an entry when the node restarts, which the store does not model.
+Block production takes the fee recipient as an input and does not read the store.
+`notMem_registrationsToForward_iff` shows that the node drops a registration of a request exactly when its key is unknown or its validator exited, as the source asks.
+The node and the builder run the same check, `checkRegistrationState`, and `processRegistration_of_notMem_registrationsToForward` shows that a builder on that state refuses a dropped registration with the same error.
+The subnets of the subscriptions and the aggregation decisions from combined selection proofs reuse the subnet rules and the aggregator checks.
+Any subscription whose subnet cannot be computed gives code 400, since the node searches for peers on the subnet of every entry, a choice of EthLib, as for a sync committee seat; a committee index at or above the committee count is accepted, since the source gives no rule.
+The node also advertises its sync subnets in its node record, which is not modelled.
+From Fulu the validators that subscribed set the custody requirement, on the latest finalized state; a node with no subscription keeps the requirement of every node.
+The list is every subscription that the node has received, which the caller accumulates, and an unknown index adds no balance.
+A distributed validator middleware, not the beacon node, answers the two selection endpoints, and a beacon node may answer 501; EthLib models the side of the validator client.
+Its sync request must hold only selections of the current slot, and the answer one selection for each, in order; `syncSelectionsAnswerMatches_iff` shows that the check of the answer holds exactly when each answer has the validator, slot and subcommittee of the request entry at its position.
+When an answer repeats a validator at a slot, EthLib reads the first selection, since the source gives no rule.
+A sync committee subscription with a seat outside the committee is refused with code 400, a choice of EthLib, since the source gives no rule for it.
+The subscription subnets, the custody requirement and the aggregation decisions have no theorem of their own.
+No test checks these definitions against a client, since no vector exists for them.
+
 The answers that hand a validator its data are in `Consensus/BeaconApi/ValidatorData.lean`: attestation data, payload attestation data, aggregates and sync committee contributions.
 `produceAttestationData_head` (`Consensus/Proofs/BeaconApi/ValidatorData.lean`) shows that the attestation data votes for the head of the store, at the requested slot, and that the head is not optimistic.
 `produceAttestationData_index` shows that for a store in Electra or Fulu the index of the data is 0.
@@ -10473,7 +11379,7 @@ Their slots last 12000 and 6000 ms, and their epochs of 32 and 8 slots are at mo
 `latest_slot_add_roots_lt_mainnet` and `latest_slot_add_roots_lt_minimal` (`Consensus/Proofs/Time.lean`) prove the last bound for the latest slot of the clock.
 `slot_add_window_lt_of_le_slotAtTime` moves such a bound from the latest slot to any slot at or before the current slot.
 `Store.getHead_known` shows that the root of the head of any store names a block that the store holds.
-`Store.Reachable.blockState_of_getHead` shows that a reachable store holds the state after that block.
+`Store.ReachableAt.blockState_of_getHead` shows that a reachable store holds the state after that block.
 `producePayloadAttestationData_ne_internal_of_getHead` excludes code 500 from the payload attestation data answer on a store with a head.
 No theorem carries the success of the empty slots to the states of a store.
 The theorems of `Proofs/Transition/Totality/` take hypotheses on each state, and no theorem shows them for those states.
@@ -10491,13 +11397,13 @@ The issue's single matching and validity theorems are split by fork; from Electr
 The light client answers are in `Consensus/BeaconApi/LightClient.lean`: the bootstrap of a block, the updates of a range of periods, and the latest finality and optimistic updates.
 `bootstrapFor_valid` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) shows that a bootstrap the node serves for a block starts a light client that trusts that block.
 It assumes that the store holds the block under its root and the post state that the block names.
-It also assumes that the schedule puts the forks from Capella to Heze in order.
+It also assumes that the fork schedule puts the forks from Capella to Heze in order.
 It assumes a lawful state type and a preset whose sizes in the block and the state are nonzero.
-The answer itself refuses a block whose fork is not the fork that the schedule gives at its slot.
+The answer itself refuses a block whose fork is not the fork that the fork schedule gives at its slot.
 
 `bootstrapFor_valid_of_reachable` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) shows the same for a store that the handlers reach from an anchor that the fork choice accepts, with no other assumption on the store.
-It keeps the assumptions on the schedule, the state type and the preset.
-Its proof reads `Store.Reachable.root`, which shows that each known block has its own root as its key.
+It keeps the assumptions on the fork schedule, the state type and the preset.
+Its proof reads `Store.ReachableAt.root`, which shows that each known block has its own root as its key.
 The proof also reads `stateRoot_blockStates`, which shows that the state kept under that root has the state root of the block.
 
 The handlers of `Store.Reachable` leave out `onInvalidPayload`, which runs when the execution layer finds a payload invalid.
@@ -10506,7 +11412,7 @@ The bootstrap answer of a root depends only on the configuration, the block and 
 `bootstrapFor_onInvalidPayload` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) shows that the step keeps the answer of each root whose block stays.
 `bootstrapFor_valid_of_onInvalidPayload` carries `bootstrapFor_valid_of_reachable` over the step, through `bootstrapFor_onInvalidPayload`.
 Its proof also reads `bootstrapFor_of_missing` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`), since a served root has its block.
-So a bootstrap served after the step starts a light client, with the same assumptions on the schedule, the state type and the preset.
+So a bootstrap served after the step starts a light client, with the same assumptions on the fork schedule, the state type and the preset.
 A root that the step removes has neither its block nor its state, so `bootstrapFor_of_missing` gives it the error with code 404.
 No theorem covers a store that the handlers reach after the step.
 
@@ -10514,17 +11420,17 @@ No theorem covers a store that the handlers reach after the step.
 The file `apis/beacon/light_client/bootstrap.yaml` of that commit lists that code when "`LightClientBootstrap` instance cannot be produced for the given block root".
 `bootstrapResponse_of_error` shows that the JSON answer passes each refusal on unchanged.
 `bootstrapFor_of_missing` shows that a root whose block or post state the store lacks gets that error.
-`bootstrapFor_of_lt_altair` shows that error for a root whose post state is before the Altair fork epoch, for a store of any fork and under any schedule.
+`bootstrapFor_of_lt_altair` shows that error for a root whose post state is before the Altair fork epoch, for a store of any fork and under any fork schedule.
 `bootstrapResponse_eq_error_iff` shows that the JSON answer refuses exactly when the bootstrap does, with the same error.
 So in JSON a served bootstrap never gets code 500.
 It applies `versioned_eq_error_iff` (`Consensus/Proofs/BeaconApi/Responses.lean`) with `toApiJson_total` (`Consensus/Proofs/BeaconApi/Encoding.lean`), by which the JSON writer never fails on a value of a lawful type.
 `bootstrapResponse_error` combines it with `bootstrapFor_error`: each refusal of the JSON answer is the error with code 404 that names the root.
 Both assume a preset with a nonempty logs bloom and sync committee, as the laws of SSZ for the light client containers do.
 In SSZ, `SszType.serialize_ok_or_overflow` (`Serialization/Proofs/Ssz/Typed/Class.lean`) shows that writing a value of a lawful type fails only when a composite part reaches `2^32` bytes.
-The keys of a sync committee reach that size when it holds more than `2^32 / 48` keys.
+A sync committee reaches that size from 89478485 keys: 48 bytes for each key and 48 for the aggregate key.
 The SSZ answer of the bootstrap (`Consensus/Exports/BeaconApiLightClient.lean`) writes it with a check of that size for each composite part.
 So under a preset with such a sync committee, the SSZ answer of a served bootstrap gets code 500.
-No theorem states that case.
+`apiSszOr500_bootstrap_of_large` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states that case, for every bootstrap of such a preset with a nonempty logs bloom.
 `lightClientBootstrap_maxSize_lt` shows that on the mainnet and minimal presets every encoding of a bootstrap stays below that size, at every fork.
 On mainnet the bound is 25680 bytes at Electra and Fulu.
 `apiSszOr500_bootstrapFor_eq_error_iff` then shows that on those presets the SSZ answer refuses exactly when the bootstrap does, so a served bootstrap never gets code 500 in SSZ.
@@ -10532,16 +11438,16 @@ On mainnet the bound is 25680 bytes at Electra and Fulu.
 `bootstrapFor_error_iff_of_reachable` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) is about a store that the handlers reach from an anchor that the fork choice accepts.
 It covers each root whose block and post state such a store holds, with that state from the Altair fork epoch on.
 Such a root gets the error with code 404 that names it in one case only.
-That case is a block whose fork is not the fork that the schedule gives at its slot.
+That case is a block whose fork is not the fork that the fork schedule gives at its slot.
 `bootstrapFor_ok_of_reachable` shows that the store serves the bootstrap of every other such root.
 Both theorems assume that the anchor state sits at the slot of the anchor block.
 They also assume that its latest block header matches that block but for the state root.
 `getForkchoiceStore` checks that the anchor block names the root of the anchor state, but neither of these facts.
-`Store.Reachable.blockState_header` shows both facts for every other kept state and its block.
+`Store.ReachableAt.blockState_header` shows both facts for every other kept state and its block.
 So each kept state passes the check whose error is `stateNotAtBlock`.
 By `stateRoot_blockStates` and `BeaconBlock.hashTreeRoot_header`, it also passes the check whose error is `stateNotOfBlock`.
-By `Config.le_consensusForkAtEpoch`, a fork that the schedule gives from the Altair fork epoch on passes the check whose error is `forkNotSpecified`.
-Both theorems also assume that the schedule puts Electra at or before Fulu, and Gloas at or before Heze.
+By `Config.le_consensusForkAtEpoch`, a fork that the fork schedule gives from the Altair fork epoch on passes the check whose error is `forkNotSpecified`.
+Both theorems also assume that the fork schedule puts Electra at or before Fulu, and Gloas at or before Heze.
 `stateForkAtSlot_gindices` then gives the index of the current sync committee of the fork of the store, at the slot of the block.
 From these checks, `createLightClientBootstrap_exists` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) gives the bootstrap, with the header of `blockToLightClientHeader_exists`.
 With Electra after Fulu, a Fulu store can refuse a root before the Electra fork epoch.
@@ -10658,7 +11564,7 @@ It checks that the chunks of the best updates of each case carry the digests and
 It checks the start, the count and the limit of 128 of a range, the versions of the JSON answer, and the refusal of an update of another fork than its epoch.
 It checks that the decoder refuses a chunk with an unknown digest, and one with a digest that only the far future epoch has.
 It builds the store of a Gloas fork choice case, checks the bootstrap of the head and of the anchor, and starts a light client from each.
-It checks code 404 for the bootstrap of an unknown block and under a schedule before Altair.
+It checks code 404 for the bootstrap of an unknown block and under a fork schedule before Altair.
 It checks code 404 for the latest finality and optimistic updates when the node knows none.
 
 The answers that split the rewards of validators are in `Consensus/BeaconApi/Rewards.lean`: the attestation rewards of an epoch, and the ideal rewards of each effective balance.
@@ -10689,6 +11595,12 @@ The Python suite (`bindings/python/tests/consensus/test_beacon_api_rewards.py`) 
 It takes each state to the last slot of its epoch, and checks each part of each validator against EthLib's deltas of its kind, which the rewards vectors check, on the state after justification and the inactivity scores.
 It checks that a validator that earned a reward for every vote gets the ideal parts of its effective balance, and code 400 and 404, including a state that is not at the last slot of its epoch.
 Before Altair it checks the inclusion part only as at most the ideal one, so the ideal inclusion part rests on `idealRewardsOf_parts_of_lt_altair` and `attestationRewards_ideal_of_lt_altair`.
+
+Before Altair the transition and the API compute inclusion rewards from the matching source votes of the previous epoch.
+`getPendingAttestingIndices_lt` (`Consensus/Proofs/Transition/EpochJustification.lean`) shows that every signer of these votes is in the registry.
+`earliestInclusions_eq` (`Consensus/Proofs/Transition/RewardDeltas.lean`) gives the table of votes that both calculations use.
+`earliestInclusions_getD` shows that each entry holds the first vote of least inclusion delay that the validator signed.
+The entry is empty exactly when the validator signed none of these votes.
 
 The sync committee rewards of a block are in the same module, read from the state that the sync aggregate step of the block reads.
 `syncCommitteeRewards_reward` shows that the reward of a member is the sum over its seats of the participant reward that the transition computes, counted for a seat that signed and against a seat that did not.
@@ -10824,7 +11736,7 @@ EthLib holds it as a Lean string, which is valid UTF-8, within the limit of 2048
 The JSON codec writes it with the text spelling, so a URL such as `"0x12"` is never read as hex.
 `SszString.ofValue_toValue` (`Serialization/Proofs/Ssz/Typed/Text.lean`) shows that decoding the bytes of a URL gives it back.
 `SszString.ofValue_bytes_notUtf8` in the same file shows that SSZ bytes that are not UTF-8 are refused.
-So the type is not lawful, and `BuilderEntry.ofApiJson_toApiJson`, `BuilderConfig.ofApiJson_toApiJson` and the two `toApiJson_total` theorems (`Consensus/Proofs/BeaconApi/BuilderConfig.lean`) stand in for the general ones.
+So the type is not lawful, and `BuilderEntry.ofApiJson_toApiJson`, `BuilderConfig.ofApiJson_toApiJson`, `BuilderPreferencesEntry.ofApiJson_toApiJson` and the three `toApiJson_total` theorems (`Consensus/Proofs/BeaconApi/BuilderConfig.lean`) stand in for the general ones.
 `jsonOf_ok` and `valueOf_jsonOf` hold for every value.
 Bytes that are not UTF-8 have no text, so the codec writes them as one decimal string per byte.
 It reads such an array only when its bytes are not UTF-8, which `valueOf_text_digits` (`Serialization/Proofs/Ssz/Codec/JsonLaws.lean`) shows for the decimal strings that the codec writes; the reader accepts no others.
@@ -10841,6 +11753,29 @@ EthLib counts SSZ bytes that are not UTF-8 in the same way: they are not "UTF-8 
 A reviewer may question this, since the SSZ type of the source is a plain byte list, which would make such an entry fail alone.
 The JSON parser reads a lone surrogate escape in a string as U+FFFD, so `"\ud800"` and `"\ufffd"` name one URL; RFC 8259 §8.2 leaves such strings to the implementation.
 A URL is checked only to be non-empty, not to be a valid URI.
+
+From Gloas, a validator client submits builder preferences through its node, and builders read the proposer preferences that the node knows (`Consensus/BeaconApi/Preferences.lean`), as [`builder_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/builder_preferences.yaml) and [`proposer_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/beacon/proposer_preferences.yaml) define them.
+A builder preferences entry has the URL of the entries of the builder configuration, with the same codec.
+The node sends each entry whose URL and authentication data are not empty to its builder, with its execution payment cap and its authentication unchanged.
+An entry with an empty URL or empty authentication data fails without a call, since the source makes it invalid.
+The node reports such an entry by its index, as for a failed call, which is a choice of EthLib.
+The caller gives the answer of each builder, so EthLib does not model the HTTP call.
+`mem_builderPreferencesFailures` (`Consensus/Proofs/BeaconApi/Preferences.lean`) and `builderPreferencesFailures_eq_nil_iff` show that the answer lists a position and a message exactly when the entry there fails with that message, and none exactly when no entry fails.
+`submitBuilderPreferences_of_gloas` shows that from Gloas, within the bound, the node answers with those failures by index, which is a success when there are none.
+`submitBuilderPreferences_of_bound_lt` and `submitBuilderPreferences_of_lt` give code 400 over the bound and before Gloas.
+`failures_of_submitBuilderPreferences` shows that any answer of the node that is not an error lists exactly those failures, and `submitBuilderPreferences_accepted_iff` that the node accepts a submission exactly when the fork is Gloas or later, the list is within its bound, and no entry fails.
+`BuilderPreferencesEntry.failure_of_url_empty`, `BuilderPreferencesEntry.failure_of_auth_empty` and `BuilderPreferencesEntry.failure_eq_answer` show that an entry with an empty URL or auth data fails whatever its builder answers, and that any other entry fails exactly as its builder answers.
+The bound is 64 entries for each slot of the current epoch and the lookahead, 4096 on mainnet and 1024 on minimal.
+The source fixes 4096 for a JSON body and gives this formula for an SSZ body, so EthLib applies the formula to both, a choice of EthLib.
+A list over the bound gets code 400 with no indices, also a choice of EthLib, since the code 400 of the source lists failed entries.
+Before Gloas the node answers code 400, a choice of EthLib, as for the payload attestations.
+The fork stands for the required version header of the submission; EthLib does not model the header, nor the answers 415, 500 and 503.
+The proposer preferences answer carries the version of the fork of the node, where the source gives the version at the proposal slot of the preferences, a choice of EthLib; from Hegotá it carries none, since the source names none, though its schema requires one.
+`proposerPreferencesResponse_of_gloas` and `proposerPreferencesResponse_of_lt` state that answer from Gloas and the code 400 before it.
+`mem_selectProposerPreferences` shows that the proposer preferences answer lists exactly the known preferences that match each filter that is present.
+`selectProposerPreferences_sublist` and `selectProposerPreferences_none` show that it keeps the order of the node, and holds every known one with no filter.
+Which preferences a node keeps is its own matter, so the caller gives them.
+The Python tests check the SSZ layout of an entry built from the field examples of the source, that it reads back from JSON, and that no such container exists before Gloas.
 
 The topics and the messages of the event stream are in `Consensus/BeaconApi/Events.lean`, shared by the events of received objects (#2090) and of the fork choice (#2091).
 `EventTopic.ofName?_name` and `EventTopic.name_injective` (`Consensus/Proofs/BeaconApi/Events.lean`) show that each of the 24 topics of the source has its own name, which gives it back.
@@ -11135,11 +12070,11 @@ Points that remain open:
 - `forkSchedule_upgrade` (`Consensus/Proofs/BeaconApi/Config.lean`) assumes that the state before the upgrade holds the version of its own fork.
   `currentVersion_of_chainSteps` shows it for each state of a chain whose first state holds the version of its fork.
   `currentVersion_of_genesis_chainSteps` discharges that for the genesis state that deposits build, which is before Altair.
-  In a reachable store, `Store.Reachable.blockStatesFromParents` (`Consensus/Proofs/ForkChoice/BlockStates.lean`) links the state of each block but the anchor to the state of its parent by a state transition.
+  In a reachable store, `Store.ReachableAt.blockStatesFromParents` (`Consensus/Proofs/ForkChoice/BlockStates.lean`) links the state of each block but the anchor to the state of its parent by a state transition.
   `stateTransition_forkVersions` (`Consensus/Proofs/Transition/ForkVersions.lean`) shows that this transition keeps the fork versions.
-  So `Store.Reachable.blockState_forkVersions` (`Consensus/Proofs/BeaconApi/StateForkReachable.lean`) shows that the state after each block of such a store holds the fork versions of the anchor state.
+  So `Store.ReachableAt.blockState_forkVersions` (`Consensus/Proofs/BeaconApi/StateForkReachable.lean`) shows that the state after each block of such a store holds the fork versions of the anchor state.
   `getForkchoiceStore` checks only that the state root of the anchor block is the root of the anchor state, not the versions of that state.
-  So `Store.Reachable.blockState_currentVersion` assumes that the anchor state holds the version of its fork.
+  So `Store.ReachableAt.blockState_currentVersion` assumes that the anchor state holds the version of its fork.
   It shows that each such state holds it too, so `forkSchedule_upgrade` applies to an upgrade of such a state, which the store itself never performs.
   `stateFork_mem_forkSchedule_of_reachable` assumes instead a chain from the genesis state that deposits build, ending at the anchor state; that genesis state is before Altair.
   It shows that the fork of each such state is an entry of the fork schedule.
@@ -11482,7 +12417,7 @@ EthLib refuses them, so that a proposer and a builder never sign different bytes
 For a zone identifier in brackets, `urlsplit` gives the host, but the source does not say how to compress it, and EthLib refuses it.
 In the other direction, recent versions of `urlsplit` raise an error on brackets in the userinfo, or on userinfo whose NFKC form holds `/`, `?`, `#`, `@` or `:`, while EthLib drops that userinfo and signs the host.
 The default data has no bound of its own, but a request carries at most 4096 bytes of data, so a longer host can never authenticate.
-`parseIpv6_compressIpv6` (`Consensus/Proofs/BuilderApi/AuthData.lean`) shows that the compressed text of an address reads back as that address.
+`parseIpv6_compressIpv6` (`Networking/Proofs/Encoding/IpAddress.lean`) shows that the compressed text of an address reads back as that address.
 `parseDecOctet_eq_some_iff` shows that each number of the IPv4 tail of an IPv6 address reads exactly when it is the decimal form of a number up to 255 (RFC 3986 §3.2.2).
 So a letter, a sign, a space or a leading zero is refused, and each number has one spelling.
 `afterScheme_eq_some_iff` shows that a URL reads past its scheme exactly when it starts with an ASCII letter, then ASCII letters, digits, `+`, `-` or `.`, then `://` (RFC 3986 §3.1 for the scheme).
@@ -11595,17 +12530,17 @@ The source leaves three more points about a submission open, and EthLib specifie
 
 A relay lists for builders the validators "scheduled to propose in the current and next epoch", each with its slot, its index and its signed registration ([`validators.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/builder/validators.yaml)).
 "Slots without a registered validator are omitted."
-`ValidatorsResponse.Sound` (`Consensus/RelayApi.lean`) states this for any schedule of proposers: every entry lies in the two epochs and names the proposer of its slot with the registration kept for its key, and every slot of the two epochs whose proposer has a registration has exactly one entry.
+`ValidatorsResponse.Sound` (`Consensus/RelayApi.lean`) states this for any proposer schedule: every entry lies in the two epochs and names the proposer of its slot with the registration kept for its key, and every slot of the two epochs whose proposer has a registration has exactly one entry.
 
-`scheduledEntries_sound` (`Consensus/Proofs/RelayApi.lean`) shows that the entries built from a schedule satisfy it, for any schedule.
-The source does not say how a relay learns the schedule.
+`scheduledEntries_sound` (`Consensus/Proofs/RelayApi.lean`) shows that the entries built from a proposer schedule satisfy it, for any proposer schedule.
+The source does not say how a relay learns the proposer schedule.
 From Fulu, the state holds the proposers of the current and next epoch in its lookahead ([EIP-7917](https://eips.ethereum.org/EIPS/eip-7917#specification)), so EthLib builds the list from it.
-`validatorsResponse_sound` shows that this list satisfies the rule with the lookahead as the schedule.
+`validatorsResponse_sound` shows that this list satisfies the rule with the lookahead as the proposer schedule.
 `validatorsResponse_proposer` shows that each entry after the slot of the state names the proposer that the state reaches at that slot, when the slots of the transition succeed.
 `validatorsResponse_proposer_self` shows that an entry for the slot of the state names the proposer of the state.
 The entries for earlier slots of the current epoch are tied to the consensus layer only through the lookahead, by `validatorsResponse_sound`.
 Before Fulu, the state does not hold the proposers of the next epoch.
-They can change with the balances until that epoch starts, so the agreement with the consensus schedule is proved from Fulu only.
+They can change with the balances until that epoch starts, so the agreement with the proposers of the consensus layer is proved from Fulu only.
 The export gives the list at Fulu only, because the relay source has no part after Fulu.
 
 `Consensus/Proofs/Transition/ProposerLookahead.lean` proves the promise of EIP-7917 along a run of slots, blocks and upgrades, from Fulu.
@@ -11614,6 +12549,18 @@ It also takes a slot that the lookahead of that state covers, at or after the sl
 The last state then names the same proposer at the position of that slot.
 `Run.getBeaconProposerIndex_of_proposerLookahead` adds that the state that the run reaches at that slot computes that proposer.
 The epoch step moves each kept entry back by one epoch, blocks keep the lookahead, and the upgrades to Gloas and to Heze copy it.
+
+The upgrade from Electra to Fulu fills the initial lookahead, on the state that it carries over.
+`initializeProposerLookahead_eq_ok_iff` (`Consensus/Proofs/Proposers.lean`) states the whole result of that fill: the draws of the current epoch and of the next `MIN_SEED_LOOKAHEAD` epochs, in order.
+Each of these epochs must fit in 64 bits, and each draw must succeed.
+`initializeProposerLookahead_getElem?` (same file) reads entry `position` of the draw for the epoch `offset` epochs ahead at `offset * SLOTS_PER_EPOCH + position`.
+`getBeaconProposerIndices_eq_of_eq_of_fork` (`Consensus/Proofs/Transition/Totality/ProposerLookahead.lean`) shows that two forks on the same side of Electra and of Gloas draw the same proposers from the same validators and RANDAO mixes.
+So `upgradeToFulu_proposerLookahead` shows that the upgrade stores the initial lookahead of the Electra state.
+
+`Run.getBeaconProposerIndex_of_upgradeToFulu` takes a run that contains a slot step from Electra to Fulu or later, and ends at a slot that the initial lookahead covers.
+The last state of the run then computes the proposer that the Electra state draws for that slot.
+That Electra state is the state after the slot step of Electra, with the epoch transition, and before any upgrade.
+Upgrades to Gloas and to Heze at the same slot copy the lookahead, so the result also holds when they follow.
 
 The data API lists the payloads that a relay delivered to proposers and the bids from builders that it received and verified ([`proposer_payload_delivered.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/data/proposer_payload_delivered.yaml), [`builder_blocks_received.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/data/builder_blocks_received.yaml)).
 A delivered payload is a bid trace with `block_number` and `num_tx`, and a received bid adds `timestamp` and `timestamp_ms` ([`bids.yaml`](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/types/bids.yaml)).
@@ -12034,8 +12981,24 @@ The list below is generated from that file, and it is empty when none remains.
 A definition can differ from its source while every theorem about it holds, because the theorems are proved about the definition, not about the source.
 Three things guard against that.
 Each definition is named and shaped after its source, so that a reader can compare them line by line.
-The KZG and BLS vectors in `tests/cryptography/` match consensus-specs `v1.7.0-alpha.12` and `ethereum/bls12-381-tests` `v0.1.2` byte for byte, and EthLib produced none of them.
+The KZG and BLS vectors in `tests/cryptography/` match byte for byte the upstream releases that D4 names, and EthLib produced none of them.
 Finally, the consistency theorems on the constants, listed under BLS12-381, catch a wrong digit.
+
+A vector shows agreement with the program that computed its expected values, not with the source itself.
+`tests/generators.toml` names that program for each pinned directory and release archive, or marks it `not established` when no record names it.
+Most consensus vectors come from the test releases of consensus-specs, computed by its Python specification, with the arithmetic libraries that each record names.
+The fixtures of the test releases of execution-specs are filled by its own reference code.
+Contributors may read that code to understand a rule and to check the work ([ARCHITECTURE.md, Sources](ARCHITECTURE.md#sources)).
+So a mistake that EthLib shares with that code passes these vectors.
+It also passes the parity tests, which run every case of those releases at the forks in scope.
+Other sets come from programs written apart from both specifications.
+Examples are Wycheproof, NIST CAVP, the known-answer files of the Keccak team, and the fixtures of `ethereum/tests` and `ethereum/legacytests` that EVMs written apart from execution-specs filled.
+The `recover` cases of secp256k1 are the one set whose generator is `ethlib`.
+They hold EthLib's own output, so they are a regression test of EthLib, not a check of it.
+A set marked `not established` never counts as independent.
+The table `runtime.oracles` of the same file lists the libraries that compute expected values while the tests run.
+One of them, `py_ecc`, at another version, also computed the signing and verification values of `ethereum/bls12-381-tests`.
+So a test that checks one against the other is not two independent checks.
 
 Two definitions also do what their sources do not.
 The PeerDAS custody search fails after `2^16` node IDs in the export, where its source loops on, and no theorem bounds the steps it needs.
@@ -12061,8 +13024,12 @@ So from London to before Glamsterdam, the base fee that a block passes on is at 
 Here `S` is the supply before the block plus the ether it creates, and `t` is its target, its gas limit over 2.
 It stays below `2^64` while `S / (t + 1)` stays below `2^63` (`stateTransition_expectedBaseFee_lt_two_pow_64`).
 The supply is a sum of balances with no bound of its own, so these bounds alone do not keep the base fee below `2^64`.
-With a mainnet supply near `2^87` wei, `S / (t + 1)` is below `2^63` from a target of about 13 million gas, below the mainnet target.
-From Glamsterdam, the burn counts the gas of the fees rather than the gas used of the header, and no bound below `2^64` is stated yet.
+With a mainnet supply near `1.2 · 10^26` wei, about `2^86.6`, `S / (t + 1)` is below `2^63` from a target of about 13 million gas, below the mainnet target.
+From Glamsterdam, the gas used of the header counts the gas before the refunds, by EIP-7778, and the burn counts the gas after them.
+A refund is at most a fifth of the gas that a transaction uses before the refund, by EIP-3529.
+So the burn covers at least four fifths of the gas used of the header, and the same bounds hold with `5 S / 4` in place of `S` (`stateTransition_expectedBaseFee_le_five_fourths`, `stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths`, same file).
+These forms hold from London, since before Glamsterdam the burn covers all the gas used of the header.
+With the same supply, `5 S / 4 / (t + 1)` is below `2^63` from a target of about 16 million gas, below the mainnet target.
 A rise needs a block above its target, whose senders pay the base fee from balances below `2^256`.
 From London, a block that passes the transition with a base fee below `2^256` passes on a base fee below `2^256` (`stateTransition_expectedBaseFee_lt_two_pow_256`, `Proofs/Blocks/BaseFeeBound.lean`).
 A block above its target holds a transaction, since a block with no transaction uses no gas (`stateTransition_gasUsed_of_nil`, `Proofs/Blocks/BodyGas.lean`).
@@ -12103,15 +13070,15 @@ For each mainnet blob schedule, the least such excess is about 177.4457 times th
 - BPO2 and the forks after it, fraction 11684671: from 2073394371.
 
 `getBaseFeePerBlobGas_blobSchedule_lt_iff` (`Proofs/Fees/BlobBaseFee.lean`) proves that each value is exact: the fee is below `2^256` exactly below it.
-Below it, when the block sets no blob price and has the schedule of its fork, the fee is below `2^256`, so the instruction pushes the fee itself, as the source does (`toNat_blobBaseFee_of_lt`).
+Below it, when the block sets no blob price and has the blob schedule of its fork, the fee is below `2^256`, so the instruction pushes the fee itself, as the source does (`toNat_blobBaseFee_of_lt`).
 From it on, the instruction aborts (`environmentStep_blobbasefee_of_le`).
-A schedule that a chain sets itself has no such evaluation.
-Under any schedule, an excess of at most 161 update fractions gives a fee of at most `3^161`, below `2^256` (`getBaseFeePerBlobGas_lt_of_le`, `Proofs/Fees/BlobBaseFeeBound.lean`).
+A blob schedule that a chain sets itself has no such evaluation.
+Under any blob schedule, an excess of at most 161 update fractions gives a fee of at most `3^161`, below `2^256` (`getBaseFeePerBlobGas_lt_of_le`, `Proofs/Fees/BlobBaseFeeBound.lean`).
 Every accumulator of the blob fee loop, whose factor is 1, is at most `F * 3^c` for an update fraction `F` and `c` the ceiling of the excess over it (`accum_le`).
-With `F` at most `2^24`, as at every mainnet schedule, an excess of at most 46 update fractions keeps each accumulator, its product with the excess, each partial sum and the fee below `2^128` (`lt_two_pow_128_of_le`).
+With `F` at most `2^24`, as at every mainnet blob schedule, an excess of at most 46 update fractions keeps each accumulator, its product with the excess, each partial sum and the fee below `2^128` (`lt_two_pow_128_of_le`).
 
 A block raises the excess by at most `GAS_PER_BLOB * (max - target)`, and along valid headers whose parents stay within the maximum the rises add up (`excessBlobGas_le_of_checkHeaderWithoutSeal`, `Proofs/Blocks/ExcessBlobGas.lean`).
-So from an excess of 0, a chain needs at least 1507 full blocks under the Dencun schedule, and 2260 under each later one, to reach these values.
+So from an excess of 0, a chain needs at least 1507 full blocks under the Dencun blob schedule, and 2260 under each later one, to reach these values.
 On the way the fee passes the supply of ether, so no blob transaction could pay it.
 A chain configuration or a test can still start from any excess.
 
@@ -12140,6 +13107,15 @@ Block processing divides by further constants, such as the quotients of the slas
 A theorem that a step succeeds takes a predicate only where its proof needs a positive divisor.
 For a preset or configuration with a zero divisor, any theorem about a step that divides by it describes EthLib's transition, not the specification's.
 
+The update of the effective balances checks its two divisors and fails where the specification does.
+It divides the increment of effective balances by the hysteresis quotient, and takes a remainder by the increment when a balance leaves its band.
+The theorems below assume one balance for each validator.
+With a zero quotient, the update fails with a division by zero unless the registry is empty (`processEffectiveBalanceUpdates_eq_of_hysteresisQuotient_eq_zero`, `Consensus/Proofs/Transition/EpochUpdates.lean`).
+With a positive quotient and a zero increment, both bands of hysteresis are zero, so each balance other than the effective one leaves them.
+The update then fails with a division by zero if some balance differs from its effective balance, and otherwise keeps the state (`processEffectiveBalanceUpdates_eq_of_increment_eq_zero`, same file).
+On mainnet and minimal, both divisors are positive.
+With positive divisors, the update succeeds when each balance, each effective balance and both bands are below 2^63 Gwei (`processEffectiveBalanceUpdates_total`, `Consensus/Proofs/Transition/Totality/EffectiveBalances.lean`).
+
 The accessor that lists the active validators keeps a result where the specification fails.
 The specification lists the active validators of an epoch by their indices, and builds each index as a `ValidatorIndex`, a 64-bit integer.
 That construction rejects a value of `2^64` or more, so the specification fails when a validator at a registry position of `2^64` or more is active.
@@ -12160,6 +13136,20 @@ The churn limit of validators before Electra and the Phase 0 weak subjectivity p
 Both run only before Electra, where the type of the registry keeps it within the limit of the preset (`BeaconState.registryWithinLimit_of_lt`).
 There the count is below `2^64` (`length_getActiveValidatorIndices_lt`), so the conversion keeps its value (`toNat_length_getActiveValidatorIndices`) and agrees with the specification.
 The genesis validity check, fork choice, gossip and the honest-validator duties call the pure list directly, and keep the difference.
+
+The committee of a slot and an index shuffles the active validators only when it has a member.
+The specification computes each member through the shuffle of one position, so an empty committee reads no shuffle.
+So above 256 rounds, or above `2^40` active validators with a round, an empty committee has a value in EthLib and in the specification.
+Its position in the epoch and the count of committees of the epoch are checked before the cut, so an overflow there comes before any error of the shuffle (`getBeaconCommittee_eq_overflow`).
+`getBeaconCommittee_eq_ok_iff` (`Consensus/Proofs/Accessors.lean`) states when the committee has a value.
+Some callers shuffle the epoch once and cut every committee from that one shuffle.
+Four of them read each committee alone when that shuffle fails, so they agree with the specification.
+They are the attesters of an attestation from Electra, the committee assignment of a validator, the committees of an attestation in a block and the committee check of a gossip aggregate.
+The members of the committees of a slot, the payload timeliness committee and the committees of the Beacon API still read the shuffle first.
+They fail above 256 rounds, or above `2^40` active validators with a round, even where every committee they read is empty.
+They also report that failure before an overflow of a position or of the count of committees.
+For the payload timeliness committee only the error differs, since the specification also fails when every committee of the slot is empty.
+The mainnet and minimal presets have 90 and 10 rounds, so with at most `2^40` active validators these callers agree with the specification.
 
 The Keymanager API has no official vectors, and its source leaves points open.
 EthLib takes a reading for each, listed under Keymanager API, until the implementers of the API answer.
@@ -12436,6 +13426,61 @@ The "at least once" half is stated for a chain split at the epoch step, which fi
 The quorum is read on the state that the epoch transition reaches before its step of the payments.
 A bid whose payment a slashing cancels may still be paid by the late path of the bid, and then the run releases it once.
 
+`Run.slotPaymentWeight_le` (`Consensus/Proofs/PaymentWeight.lean`) bounds where the weight of a payment comes from.
+Along a run, the weight of the payment of the block at a slot grows by at most the stake of some validators that vote for that block at that slot.
+Each such vote lies in a block of the run, and each voter counts once.
+Its stake is its effective balance on the state before a block that carries its vote.
+A vote adds weight only when the participation byte of its validator had no flag and the vote sets one.
+At slot 0 every vote counts as same-slot, as the specification defines.
+The theorem takes no fork bound: before Gloas the weight is zero, and the upgrade to Gloas starts each payment with no weight.
+It takes `MIN_SEED_LOOKAHEAD + 2 < EPOCHS_PER_HISTORICAL_VECTOR`.
+Otherwise the RANDAO step of a block could replace the mix that the seed of its committees reads, so the block could weigh other attesters than those read before it.
+The voters are read on the state before each block, not as the committees of the slot on one fixed state.
+The theorem does not state that each voter is a member of a committee of the slot; the withhold theorem below adds it.
+A voter whose vote several blocks carry may count with its balance before any of them.
+
+`Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) states the half of builder withhold safety of EIP-7732 about the votes, in the network model.
+A block that no up-to-date honest store of a committee member of its slot holds at the attestation deadline of that slot gets no honest same-slot vote in a run that holds it at that slot.
+So the weight of its payment grows along the run only by the stake of validators outside the honest set, each a member of a committee of the slot on the state before the block that carries its vote.
+An honest validator signs a vote only at that deadline, for the head of its up-to-date store, which is a block that the store holds.
+The model lets an honest validator sign only at the deadline; an attester of the guide that signs earlier, on receipt of the block, is not modelled.
+The theorem assumes `HonestVotesSent`: every vote of an honest validator for the block at its slot that a block of the run carries is a statement of a message sent in the execution.
+That bundles four facts that the run does not give, since its signature checks are a parameter.
+Signatures of honest validators are not forged, an honest validator signs only by sending, the index that the run reads is that validator, and a store reachable from the anchor reads the vote.
+A run that carries such an honest vote cast before the start of the execution breaks it.
+Together with the withholding hypothesis, the assumption holds exactly when the run carries no honest vote for the block at its slot, so the theorem shows what that absence gives, not why it holds.
+It also assumes that the slot is not 0, and that each state of a step of the run that reads a block root at the slot reads the root of the block.
+That says only that the chain of the run holds the block at the slot; no theorem yet derives it from one state, though each step keeps the roots of the past slots that it still records.
+The committees and the balances are read on the state before each block, not on one fixed state, so a validator may count as a member through different states.
+To compare the bound with the quorum, a later theorem must show that the committees of the slot agree on the states of its epoch and the next, and relate those balances to the total that the epoch step reads.
+Honest duties follow the assignment of the network model, not the committees of a state; the theorem needs no link between them, but proposer payment will.
+No theorem yet bounds the payment that the quorum releases by these voters, nor states proposer payment, which #6515 tracks.
+For that, the epoch step must keep the payments until its step of the payments, and the run must start where the weight is zero.
+
+`ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
+Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.
+Assume that the store has verified the payload of the block, that more than half of its payload committee voted that the payload was timely and that its blob data is available, and that the full node of the block is viable.
+Assume also that the head of the store goes through the block.
+The duty puts the block of the head before the slot of the proposal, so that assumption says that the head is a node of the block, and it alone makes the block the parent of the proposal.
+The theorem derives that the head is the full node, so the bid of the proposal builds on the block hash of the bid of that block, and its parent is full.
+The theorem takes the proposer's store as it is, so it does not show how the votes of the payload committee reach that store under synchrony.
+The assumption on the head is a statement on the weights of the votes in that store, and no theorem yet derives it from the network model.
+The guide also lets a proposer build on the parent of a late head; that case is outside `ProposalAt`, as above.
+Reveal safety covers more cases than this one, and no theorem states them yet:
+
+- a proposer of the next slot that is not honest, or that does not propose;
+- the honest attesters of the next slot, whose head is the full node when the payload committee voted so;
+- skipped slots after the block;
+- the child staying in the chain at later slots.
+
+`processParentExecutionPayload_ok` (`Consensus/Proofs/Transition/ParentPayload.lean`) is the step of the state that includes the payload: when the bid of a block builds on the block hash of the latest bid, the block applies the payload of its parent.
+`processBlock_paymentRelease_of_full` (`Consensus/Proofs/Transition/PaymentReleaseBlock.lean`) gives its effect on the payment of the parent.
+When the bid of a block builds on the block hash of the latest bid of its state, and the payment of the latest block is open, the parent payload queues exactly the withdrawal of that payment.
+Open means that the window holds it with a positive amount, or that the window has left it while the late path keeps it open.
+The rest of the block then releases nothing, and the payment is closed after the block.
+It takes the hypotheses of `processBlock_paymentRelease`, which bounds the release of any block from above.
+No theorem yet shows that the state on which the honest proposal is processed has the bid of the block as its latest bid and the slot of the block as the slot of its latest header, so the two theorems are not joined.
+
 The same facts bound the builder index of each queued withdrawal.
 A step queues only the withdrawal of an open payment, which has a positive amount, so each queued withdrawal of the builders has one (`QueuedWithdrawalsFunded`, the fifth fact of `PaymentFacts`).
 The balance of its builder covers that amount, and an index past the registry has no balance.
@@ -12616,7 +13661,7 @@ No theorem of plausible liveness reads `Run.Honest.advanceSlotAcross_exists_ok`,
 
 The root of a voluntary exit request (`voluntaryExitDomain_of_requestSigningRoot`) holds for the fork info of the state under one hypothesis (`exitForkVersion_ofState`).
 The fork epoch of the state must be at least `DENEB_FORK_EPOCH` exactly when the state is from Deneb on, since the signer can tell a fork info from Deneb only by that epoch.
-EthLib does not prove that every state that the transition reaches meets it; a Capella state of a schedule that starts Capella and Deneb at the same epoch does not.
+EthLib does not prove that every state that the transition reaches meets it; a Capella state of a fork schedule that starts Capella and Deneb at the same epoch does not.
 
 Three roots of the kinds that Gloas adds hold under a hypothesis, which the Remote-signing API leaves open.
 The root of an envelope (`getExecutionPayloadEnvelopeSignature_eq_of_requestSigningRoot`) assumes that the epoch of the slot of its payload and the current epoch of the state take the same fork version; the source names the domain type of an envelope, not its epoch.
@@ -12712,7 +13757,16 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
 - BLS: the hash to G2 under the message tag is a random oracle onto the multiples of `g2`, and the hash under the key tag of the proof-of-possession scheme is an independent random oracle onto the same group.
   The two tags differ, as §3.3.1 of the BLS draft requires.
   [RFC 9380](https://www.rfc-editor.org/rfc/rfc9380), §3, calls its `hash_to_curve` suitable where a random oracle onto the group is needed, and §8.8.2 gives the suite that encoding.
-  Nothing in EthLib proves that the hash behaves as such an oracle.
+  `indifferentiableRo_encodeG2` (`Proofs/Bls/HashToG2Indifferentiable.lean`) proves that the hash after the expansion is indifferentiable from a random oracle onto the multiples of `g2`, with bound `q (2^-132 + ε)` for `q` calls.
+  For each tag, it models the message expansion as a random oracle onto 256 bytes.
+  Using it for both hashes of A4 also needs the two oracles to be independent.
+  Its one hypothesis, which EthLib does not prove, is that the sum of the two maps to the curve sends a uniform pair to within statistical distance `ε` of uniform on the twist.
+  `isGenAdmissible_preimageSampler` (`Proofs/AdmissibleEncoding.lean`) turns that distance into a generalized admissible encoding with the same bound, with a sampler that need not be efficient.
+  [Farashahi et al.](https://doi.org/10.1090/S0025-5718-2012-02606-8) bound `ε` for a simplified SWU map only over fields of size 3 modulo 4, not for this map over `Fp2`.
+  For a nonempty tag, the expansion returns 256 bytes, and `hashToG2_eq_encodeG2` shows that the hash is the encoding of those bytes.
+  Running times are not modelled, and no BLS bound is carried from the oracle to the hash through this theorem.
+  A bound that rests on a computational assumption would also need an efficient sampler.
+  It would also need a single-stage game, as [Ristenpart, Shacham and Shrimpton](https://hovav.net/ucsd/dist/revindiff.pdf) show.
 - Light client: the one aggregate check that the client makes on an update accepts only if every key of the call signed its message (`SignatureChecks.AggregateSoundOn` on `updateSignatureCall`, `Consensus/Proofs/LightClient/Authenticate.lean`).
   BLS signatures with proofs of possession are meant to make a forged aggregate unlikely, and EthLib proves only the bound below.
   `Pop.byteForgeAdvantage_le_coCdhAdvantage` bounds the forger of such aggregates on EthLib's bytes, with both hashes as random oracles.
@@ -13035,10 +14089,14 @@ The sketch shows where each gap sits.
 The Lean compiler turns the definitions into C, a C compiler turns that into machine code, and the Lean runtime runs it.
 No theorem covers that path.
 
-The vectors can test it end to end, but only through a comparison.
+Every vector outside `tests/kernel/` runs the compiled code, through the bindings or the `known-answers` runner, and not the definitions as the kernel reads them.
+Of the known answers, only those of `KernelVectors`, in `tests/kernel/`, are proved in the kernel ([CONTRIBUTING.md, Known answers](CONTRIBUTING.md#known-answers)).
+B2 and B5 say where the compiled code can run something other than the definitions.
+
+The vectors can test that path end to end, but only through a comparison.
 The Python suite regenerates every vector through the bindings and writes it over the committed one.
 For most operations it does not compare the result with an expected answer, so a passing run proves nothing on its own.
-The check is that the regenerated files are identical to the committed ones, which match consensus-specs `v1.7.0-alpha.12`.
+The check is that the regenerated files are identical to the committed ones, whose sources `tests/sources.toml` records.
 `uv run --no-project --python 3.12 python tests/cryptography/check_vectors.py` makes that comparison against the pinned digests.
 
 On every change, CI regenerates the vectors through the bindings.
@@ -13088,12 +14146,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 587 operations and 30 size constants.
-The Python extension calls 587 of the operations and 30 of the constants.
+Lean exports 623 operations and 30 size constants.
+The Python extension calls 623 of the operations and 30 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12528 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (518), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2839), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (21), `engine.c` (225), `enr.c` (190), `era.c` (12), `era1.c` (12), `ere.c` (21), `eth.c` (267), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (161), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (187), `module.c` (1531), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (428), `quic.c` (271), `reqresp.c` (132), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (84), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (223), `trie.c` (128), `wrappers.h` (903), `x25519.c` (21).
+13031 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (386), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2889), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (277), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (241), `module.c` (1578), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (428), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (242), `trie.c` (128), `wrappers.h` (941), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.
@@ -13112,10 +14170,20 @@ Such an export needs only a short C wrapper that passes its Lean function and it
 The C converters distinguish constructors by their numeric tags.
 `lake exe gen-bindings` reads these tags from the Lean compiler for Python values, RLP items, lists, pairs and results.
 It checks the constructor names, field types and object slots that the converters expect.
-The generator checks the error field of every result, and the value field only when it holds a Python value.
-The C that reads an integer, a flag or bytes from another result trusts the type of its export.
 CI runs `lake exe gen-bindings --check` to reject a stale header.
-Nothing checks that C uses each tag and field as the generator's tables say, and no theorem checks the compiler's layout.
+
+The same check compares each fallible export that C calls with the function that reads its result.
+The C symbol identifies the compiled Lean declaration.
+The reader of a fallible result expects a pair of error code and message on failure.
+On success it expects bytes, a 64-bit unsigned integer, a flag (`Bool` or `UInt8`), an RLP item or a Python value.
+The generic converter must call an export that takes one Python value.
+A total export that C passes directly to a bytes or string reader must return `ByteArray` or `String`.
+The check follows no other use of a total export, such as an alias or a variable declared earlier.
+The check follows direct calls, calls through the generic converter and results that initialize a local `lean_object*`.
+It rejects every other use of a fallible result.
+Such a use can be an alias, an argument of an unknown function or an assignment to a variable declared earlier.
+It reads the `eth_` names in the `.c` files of `bindings/python`, without headers and without expanding macros.
+It checks neither the body of the reader nor the use of each tag and field in C, and no theorem checks the compiler's layout.
 
 On the Lean side, every typed export requires a theorem for the type of its result.
 That theorem says that reading back the value of a result gives that result, so two results never become one value of the Lean type.
@@ -13239,6 +14307,9 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Consensus/Proofs/Gossip/`
 - `EthLib/Consensus/Proofs/LightClient/`
 - `EthLib/Consensus/Proofs/SigningRandomOracle.lean`
+- `EthLib/Consensus/Proofs/StateRandomOracle.lean`
+- `EthLib/Cryptography/Proofs/AdmissibleEncoding.lean`
+- `EthLib/Cryptography/Proofs/AdmissibleHash.lean`
 - `EthLib/Cryptography/Proofs/Aes/`
 - `EthLib/Cryptography/Proofs/BadOnBudget.lean`
 - `EthLib/Cryptography/Proofs/BadOnGrowth.lean`
@@ -13254,6 +14325,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/LazyPermutation.lean`
 - `EthLib/Cryptography/Proofs/LeanSphincs.lean`
 - `EthLib/Cryptography/Proofs/Merkle/`
+- `EthLib/Cryptography/Proofs/ModReduction.lean`
 - `EthLib/Cryptography/Proofs/OneCallPermutation.lean`
 - `EthLib/Cryptography/Proofs/ProgrammedPermutation.lean`
 - `EthLib/Cryptography/Proofs/ProjectionInLaw.lean`
@@ -13262,6 +14334,7 @@ The files named `Proofs.lean` are roots that gather the proofs of a domain, so t
 - `EthLib/Cryptography/Proofs/RandomOracleTable.lean`
 - `EthLib/Cryptography/Proofs/RandomOracleWithCoins.lean`
 - `EthLib/Cryptography/Proofs/Secp256k1/`
+- `EthLib/Cryptography/Proofs/Secp256r1/`
 - `EthLib/Cryptography/Proofs/Sponge/`
 - `EthLib/Cryptography/Proofs/TaggedLazyPermutation.lean`
 - `EthLib/Cryptography/Proofs/UniformReads.lean`
@@ -13331,14 +14404,16 @@ The setup raises three separate assumptions, and each use of KZG relies on a dif
   No theorem proves that the bytes decode, or that the points lie in the prime-order subgroup.
   No theorem proves that the Lagrange points equal the inverse transform of the monomial points, or that the monomial points are powers of one secret.
   Compiled code checks decoding, subgroup membership, and that the Lagrange points match the monomial points.
-  It checks the powers of one secret only by sampled pairings.
+  It checks by pairings, with the first points fixed to the generators, that the monomial points are powers of one secret.
   `bindings/python/tests/kzg/test_trusted_setup.py` checks that every point of `G1` and `G2` decodes and lies in the subgroup.
   It also checks that the Lagrange points commit to the matching monomial point, for 9 sampled degrees.
-  By pairing, it checks each step between consecutive `G2` powers, and 8 sampled steps between `G1` powers.
+  The pairing test checks all 64 steps between consecutive `G2` powers, and all 4095 between `G1` powers.
+  Another test checks that the first `G1` and `G2` powers are the generators, which the pairing steps need.
   `lake exe known-answers`, which CI runs, decodes `TrustedSetup.ofHex` directly on the compiled specification.
   It checks subgroup membership of every `G1` and `G2` point.
   It also checks that the 4096 Lagrange points are the inverse 4096-point DFT of the monomial points.
   `checksSufficient` covers the ceremony's monomial points, under its hypotheses.
+  The Python test runs other checks on the final setup, and no theorem covers those.
   `TrustedSetup.WellFormed s τ` (`Proofs/Kzg/Commitment.lean`) states the consistency of a setup `s` with a secret `τ`.
   `TrustedSetup.WellFormed.of_lagrangeOfMonomial` (`Proofs/Kzg/LagrangeCoefficients.lean`) reduces `WellFormed` to `Valid`, `LagrangeOfMonomial` and monomial powers of `τ`.
   The theorems on commitments and on honest proofs take `WellFormed` as a hypothesis.
@@ -13349,6 +14424,7 @@ The setup raises three separate assumptions, and each use of KZG relies on a dif
 ### D4. The vectors
 
 A client that tests against the vectors trusts whatever produced their expected values.
-The KZG vectors and the `eth_*` BLS vectors match the consensus-specs `v1.7.0-alpha.12` general vectors byte for byte.
+`tests/generators.toml` names that program for each pinned set, where a record names one, and A1 says what a match with each kind of program shows.
+The KZG vectors match the consensus-specs `v1.7.0-alpha.12` general vectors byte for byte, and the `eth_*` BLS vectors match the general vectors of `v1.7.0`.
 The other BLS vectors match `ethereum/bls12-381-tests` `v0.1.2`, and the hash-to-curve vectors come from RFC 9380.
 `v1.7.0-alpha.12` was the last release before consensus-specs removed its KZG specification, in ethereum/consensus-specs#5398.

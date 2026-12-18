@@ -61,6 +61,6 @@ def getNextSyncCommittee (state : BeaconState preset fork) :
   -- The public keys of the drawn members in committee order, then their aggregate.
   let indices ← getNextSyncCommitteeIndices state
   let pubkeys ← indices.mapM fun index => return (← getValidator state index).pubkey
-  return ⟨pubkeys, ← aggregatePubkeys pubkeys.toArray⟩
+  return { pubkeys, aggregatePubkey := ← aggregatePubkeys pubkeys.toArray }
 
 end EthLib.Consensus

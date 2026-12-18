@@ -85,6 +85,11 @@ eth_genesis_block(
 );
 
 extern lean_object*
+eth_genesis_block_of_file(
+  lean_object* args
+);
+
+extern lean_object*
 eth_pq_registration_predeploys(
   lean_object* args
 );
@@ -362,6 +367,14 @@ py_genesis_block(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_genesis_block, args, 3, BLOCK_ERROR);
+}
+
+PyObject*
+py_genesis_block_of_file(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_genesis_block_of_file, args, 2, BLOCK_ERROR);
 }
 
 PyObject*

@@ -37,7 +37,7 @@ SHA-256 follows FIPS 180-4 (`EthLib/Cryptography/Hash/Sha256.lean`).
 
 ## Operations
 
-A client calls the proof-of-possession scheme of the draft and the two Ethereum wrappers:
+A client calls the proof-of-possession scheme of the draft, the two Ethereum wrappers and the batch verification:
 
 | Source | Lean | C export |
 | --- | --- | --- |
@@ -53,10 +53,12 @@ A client calls the proof-of-possession scheme of the draft and the two Ethereum 
 | `PopVerify` | `popVerify` | `eth_bls_pop_verify` |
 | Ethereum key aggregation | `ethAggregatePubkeys` | `eth_bls_aggregate_pubkeys` |
 | Ethereum fast aggregate verification | `ethFastAggregateVerify` | `eth_bls_fast_aggregate_verify` |
+| Batch verification of signature sets | `batchVerify` | `eth_bls_batch_verify` |
 
 All of them but key generation and key validation live in `Signatures.lean`,
 on top of the core operations of the draft.
 Key validation and the subgroup checks live in `Compress.lean`.
+Batch verification lives in `BatchVerify.lean`; it runs the checks of the verification on each set, then one pairing check weighted by the caller's scalars.
 The exports `eth_bls_decode_g1` and `eth_bls_decode_g2` run that decoding and subgroup check alone, so a client can test them against published cases.
 The exports `eth_bls_bytes48_to_g1`, `eth_bls_g1_add` and `eth_bls_g1_neg` decode, add and negate compressed `G1` points without the subgroup check.
 They serve callers that pass `G1` points as their 48-byte compressed encodings.
@@ -90,17 +92,20 @@ ERC-2333's `HKDF_mod_r` loops until the key is not zero, without a bound, so tha
 
 ## Test vectors
 
-`tests/cryptography/bls/` holds 82 cases:
+`tests/cryptography/bls/` holds 115 cases:
 
 | Handler | Cases | Source |
 | --- | ---: | --- |
 | `eth_aggregate_pubkeys` | 8 | the pinned consensus test vectors |
-| `eth_fast_aggregate_verify` | 12 | the pinned consensus test vectors |
+| `eth_fast_aggregate_verify` | 13 | the pinned consensus test vectors |
 | `sign` | 10 | `ethereum/bls12-381-tests` `v0.1.2` |
 | `verify` | 29 | `ethereum/bls12-381-tests` `v0.1.2` |
 | `aggregate` | 6 | `ethereum/bls12-381-tests` `v0.1.2` |
 | `fast_aggregate_verify` | 12 | `ethereum/bls12-381-tests` `v0.1.2` |
 | `aggregate_verify` | 5 | `ethereum/bls12-381-tests` `v0.1.2` |
+| `deserialization_G1` | 13 | `ethereum/bls12-381-tests` `v0.1.2` |
+| `deserialization_G2` | 15 | `ethereum/bls12-381-tests` `v0.1.2` |
+| `hash_to_G2` | 4 | `ethereum/bls12-381-tests` `v0.1.2` |
 
 Each case matches its source byte for byte, and no case's expected value comes from EthLib.
 `tests/sources.toml` records the commit of each source.
@@ -150,10 +155,10 @@ The G1 generator has order `r`, the modulus of `Fr` (`addOrderOf_toPoint_generat
 So scalars can be taken modulo `r` without changing the point they produce.
 
 **Multi-scalar multiplication.**
-A KZG commitment is a sum `sum_i scalars_i * points_i`, computed by `msm` (`G1Msm.lean`).
+A KZG commitment is a sum `sum_i scalars_i * points_i`, computed by `msm` (`G1.lean`).
 Let `n` be the smaller of the two array lengths.
 When the first `n` points are valid, `msm` returns a valid point equal to `sum_{i < n} scalars_i *
-points_i` (`toPoint_msm`).
+points_i` (`toPoint_msm`, `G1Msm.lean`).
 For arrays of equal length, that sum covers every pair.
 
 **Compression of G1 points.**

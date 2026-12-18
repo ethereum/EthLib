@@ -99,8 +99,9 @@ def chainOf (tree : PayloadTree) (hash : Hash32) : List Hash32 :=
 /-- The first answer of `test` on the chain of a block, from the block down, within `fuel` blocks.
 
 It stops at that answer, so it reads no block below it. -/
-def findOnChain {β : Type} (tree : PayloadTree) (test : Hash32 → KnownPayload → Option β) :
-    Nat → Hash32 → Option β
+def findOnChain {β : Type} (tree : PayloadTree)
+    (test : (block : Hash32) → (payload : KnownPayload) → Option β) :
+    (fuel : Nat) → (hash : Hash32) → Option β
   | 0, _ => none
   | fuel + 1, hash =>
     match tree[hash]? with
@@ -114,14 +115,15 @@ def findOnChain {β : Type} (tree : PayloadTree) (test : Hash32 → KnownPayload
 
 /-- Whether a block is on the chain of another: that block or one of its known ancestors. -/
 def onChainOf (tree : PayloadTree) (top hash : Hash32) : Bool :=
-  (findOnChain tree (fun h _ => if h = hash then some () else none) tree.size top).isSome
+  (findOnChain tree (fun block _payload => if block = hash then some () else none)
+    tree.size top).isSome
 
 /-- The most recent valid block on the chain of a block, if any. -/
 def latestValidOnChain (tree : PayloadTree) (hash : Hash32) : Option Hash32 :=
   -- Payload validation, step 3: the ancestor that is `VALID`, below ancestors that are `INVALID`.
   --
   -- The chain runs from the block down, so its first valid block is that ancestor.
-  findOnChain tree (fun h p => if p.valid then some h else none) tree.size hash
+  findOnChain tree (fun block payload => if payload.valid then some block else none) tree.size hash
 
 /-- The latest valid hash of an invalid block: the latest valid block of its chain.
 
@@ -144,7 +146,7 @@ def latestPow (tree : PayloadTree) (hash : Hash32) : Option (Nat × Nat) :=
   -- Payload validation, step 2, reads the most recent PoW block among the ancestors of a payload.
   --
   -- Step 3 reads the head when it is a PoW block, so the block itself counts here.
-  findOnChain tree (fun _ p => p.powTotalDifficulty) tree.size hash
+  findOnChain tree (fun _block payload => payload.powTotalDifficulty) tree.size hash
 
 /-- Whether the chain of a block passes the terminal block check.
 
@@ -199,10 +201,18 @@ def belowFinalized (tree : PayloadTree) (finalized : Option Hash32) (hash : Hash
   -- Step 2 needs a known finalized block.
   | none => false
 
+/-- The answer of a forkchoice update: its payload status, and the head that it applies. -/
+structure ForkchoiceUpdate where
+  /-- The payload status that the update answers. -/
+  payloadStatus : PayloadStatus
+  /-- The head that the state is updated to, or none when the state is not updated. -/
+  head : Option Hash32
+  deriving DecidableEq, Repr
+
 /-- The status of a forkchoice update, and the new head when it changes. -/
 def forkchoiceUpdated (transition : TransitionConfiguration) (tree : PayloadTree)
     (finalized : Option Hash32) (state : ForkchoiceState) :
-    Except EngineError (PayloadStatus × Option Hash32) :=
+    Except EngineError ForkchoiceUpdate :=
   -- The consensus layer names a head, a safe block and a finalized block.
   --
   -- The execution layer knows the blocks of the tree, and the finalized block of an earlier update.
@@ -212,7 +222,8 @@ def forkchoiceUpdated (transition : TransitionConfiguration) (tree : PayloadTree
   -- Steps 1 and 9: an unknown head is `SYNCING`, with a `null` latest valid hash.
   --
   -- Step 1 lets the client start a sync, which EthLib leaves out.
-  | none => pure (⟨.syncing, none⟩, none)
+  | none =>
+    pure { payloadStatus := { status := .syncing, latestValidHash := none }, head := none }
   | some head =>
     -- Step 3: a PoW head satisfies the terminal block conditions of EIP-3675.
     --
@@ -226,20 +237,28 @@ def forkchoiceUpdated (transition : TransitionConfiguration) (tree : PayloadTree
     --
     -- The check runs first, since a chain that fails it is not `VALID`, as step 2 below needs.
     if !chainPassesTerminalCheck transition tree state.headBlockHash then
-      pure (⟨.invalid, some ZERO_HASH⟩, none)
+      pure
+        { payloadStatus := { status := .invalid, latestValidHash := some ZERO_HASH }
+          head := none }
     -- Step 4: the head must be `VALID`, or the state is not updated.
     --
     -- Step 9: an `INVALID` head has the `validHash` of payload validation, step 3.
     --
     -- The tree holds the result of payload validation, which EthLib does not run.
-    else if !head.valid then pure (⟨.invalid, latestValidHash tree state.headBlockHash⟩, none)
+    else if !head.valid then
+      pure
+        { payloadStatus := { status := .invalid
+                             latestValidHash := latestValidHash tree state.headBlockHash }
+          head := none }
     -- Step 2: a `VALID` ancestor of the known finalized block is `VALID`, with its own hash.
     --
     -- The client may skip the update, and EthLib skips it, so the checks of the state do not run.
     --
     -- No payload build begins, since no head is applied.
     else if belowFinalized tree finalized state.headBlockHash then
-      pure (⟨.valid, some state.headBlockHash⟩, none)
+      pure
+        { payloadStatus := { status := .valid, latestValidHash := some state.headBlockHash }
+          head := none }
     -- `ForkchoiceStateV1`, note: the safe and the finalized hash may be `0x00..00`.
     --
     -- They may be so unless the transition block is finalized.
@@ -265,7 +284,9 @@ def forkchoiceUpdated (transition : TransitionConfiguration) (tree : PayloadTree
       -- Step 6 is left out, since the source lets each client set the deepest reorg it takes.
       --
       -- Past that depth, step 6 returns `-38006`.
-      pure (⟨.valid, some state.headBlockHash⟩, some state.headBlockHash)
+      pure
+        { payloadStatus := { status := .valid, latestValidHash := some state.headBlockHash }
+          head := some state.headBlockHash }
     -- Step 5: otherwise `-38002`, invalid forkchoice state.
     else throw (.invalidForkchoiceState state.safeBlockHash state.finalizedBlockHash)
 
@@ -599,20 +620,28 @@ def checkAttributes (config : ChainConfig) (version : Nat) (head : KnownPayload)
   unless head.timestamp < timestamp.toNat do throw .invalidPayloadAttributes
   return ⟨fork, atFork⟩
 
+/-- The answer of a call: its payload status, its head, and the attributes of its build. -/
+structure ForkchoiceUpdatedAnswer where
+  /-- The payload status that the call answers. -/
+  payloadStatus : PayloadStatus
+  /-- The head that the state is updated to, or none when the state is not updated. -/
+  head : Option Hash32
+  /-- The payload attributes of the build that the call begins, as those of their fork, if any. -/
+  payloadAttributes : Option (Σ fork, PayloadAttributes fork)
+
 /-- A version of the method: its status, the new head, and the payload attributes of a build.
 
 Version 0 reads as 1, and a version above 4 reads as 4. -/
 def forkchoiceUpdatedCall (config : ChainConfig) (transition : TransitionConfiguration)
     (version : Nat) (tree : PayloadTree) (finalized : Option Hash32) (params : Json) :
-    Except EngineError
-      (PayloadStatus × Option Hash32 × Option (Σ fork, PayloadAttributes fork)) := do
+    Except EngineError ForkchoiceUpdatedAnswer := do
   -- The versions of the method are 1 to 4; the C export passes no other.
   --
   -- The configuration of the transition gives the terminal total difficulty.
   let (state, attributes) ← forkchoiceUpdatedParams version params
   -- Steps 1 to 5 and 7: the status, and the head when the state is updated to it.
-  let (status, head) ← forkchoiceUpdated transition tree finalized state
-  match attributes, head with
+  let update ← forkchoiceUpdated transition tree finalized state
+  match attributes, update.head with
   -- Step 8: the attributes count once the state is applied with a `VALID` head.
   | some j, some h =>
     -- The attributes fit a structure of the version, then pass the checks against the head.
@@ -622,13 +651,21 @@ def forkchoiceUpdatedCall (config : ChainConfig) (transition : TransitionConfigu
     -- EthLib holds no state, so the error carries no head.
     let decoded ← payloadAttributesOfVersion version j
     -- The update applies only a head that the tree holds, so this branch never runs.
-    let some known := tree[h]? | return (status, head, none)
+    let some known := tree[h]? |
+      return { payloadStatus := update.payloadStatus
+               head := update.head
+               payloadAttributes := none }
     -- Step 8.2: attributes that pass every check begin a build on the head.
     --
     -- EthLib returns them, as those of the fork of their timestamp, and the response gives the ID.
-    return (status, head, some (← checkAttributes config version known decoded))
+    return { payloadStatus := update.payloadStatus
+             head := update.head
+             payloadAttributes := some (← checkAttributes config version known decoded) }
   -- Without attributes or an applied head, no build begins, so the attributes change nothing.
-  | _, _ => return (status, head, none)
+  | _, _ =>
+    return { payloadStatus := update.payloadStatus
+             head := update.head
+             payloadAttributes := none }
 
 /-- The bytes that the ID of a build hashes: the head, then the attributes of their fork.
 
@@ -680,18 +717,27 @@ def payloadId (head : Hash32) (attributes : PayloadAttributes fork) : PayloadId 
 
 /-! ## The response -/
 
+/-- The response of a call that is not an error: its payload status, and the ID of its build. -/
+structure ForkchoiceUpdatedResponse where
+  /-- The payload status that the call answers. -/
+  payloadStatus : PayloadStatus
+  /-- The ID of the build that the call begins, or none when it begins none. -/
+  payloadId : Option PayloadId
+  deriving DecidableEq, Repr
+
 /-- The response of a call, from its result: the status, and the ID of the build that it begins.
 
 These are the answers of step 9 of [`engine_forkchoiceUpdatedV1`][fcu] that are not errors.
 
 [fcu]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_forkchoiceupdatedv1 -/
-def forkchoiceUpdatedResponse
-    (result : PayloadStatus × Option Hash32 × Option (Σ fork, PayloadAttributes fork)) :
-    PayloadStatus × Option PayloadId :=
+def forkchoiceUpdatedResponse (result : ForkchoiceUpdatedAnswer) : ForkchoiceUpdatedResponse :=
   -- Step 9: the payload ID names the build once it has begun, and is `null` otherwise.
   --
   -- The ID is that of the applied head and the attributes, when the call returns attributes.
-  (result.1, result.2.1.bind fun head => result.2.2.map fun a => payloadId head a.2)
+  { payloadStatus := result.payloadStatus
+    payloadId :=
+      result.head.bind fun head =>
+        result.payloadAttributes.map fun attributes => payloadId head attributes.2 }
 
 /-- Whether a status is one that a forkchoice update answers: valid, invalid or syncing.
 

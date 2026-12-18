@@ -153,33 +153,45 @@ theorem BurnStart.ends_child {Inv : Evm fork Meter → Prop}
   unfold ChildRelByKind ChildRel
   split at h <;> rename_i ht <;> simp only [ht] <;> exact h
 
-/-- A certified run ends with what the rules of its frames and of its messages give.
-
-It needs no bound on gas: the certificate carries the induction. -/
+/-- A certified run ends, with no bound on gas, as the rules of its frames and messages give. -/
 theorem RunBurns.ends_byKind {R : Evm fork Meter → Evm fork Meter → Prop}
     {Inv : Evm fork Meter → Prop}
     {Mcall Mcreate : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop}
-    (refl : ∀ evm, R evm evm) (trans : ∀ {a b c}, R a b → R b c → R a c)
+    -- The relation `R` of frames is reflexive.
+    (refl : ∀ evm, R evm evm)
+    -- It is transitive.
+    (trans : ∀ {a b c}, R a b → R b c → R a c)
+    -- It keeps the invariant `Inv`.
     (keeps : ∀ {a b}, Inv a → R a b → Inv b)
+    -- It holds of each exceptional halt, from a frame with the invariant.
     (halt : ∀ evm error, Inv evm → R evm (exceptionalHalt evm error))
+    -- Each step from a frame with `Inv` keeps `R`, given `Mcall` and `Mcreate` for its messages.
     (steps : ∀ {evm result}, Inv evm → step fork evm = .ok result →
       StepResult.Keeps R (ChildRelByKind Mcall Mcreate) evm result)
+    -- It holds of each stop, from a frame with the invariant.
     (stop : ∀ evm : Evm fork Meter, Inv evm → R evm { evm with running := false })
+    -- It holds of each precompile that runs, from a frame with the invariant.
     (precompile : ∀ {address : Nat} {evm after : Evm fork Meter},
       runPrecompile fork address evm = .ok (some after) → Inv evm → R evm after)
+    -- A call whose frame ends related by `R` to a start with `Inv` meets `Mcall` after rollback.
     (call : ∀ {message : Message fork} {state entry : TransactionState}
       {substate entrySubstate : Substate} {meter : Meter} {ended : Evm fork Meter},
+      -- The message enters at `entry` and `entrySubstate`, after the move of its value if any.
       Entered fork message state substate entry entrySubstate →
       (Inv (startFrame message entry entrySubstate meter) →
         R (startFrame message entry entrySubstate meter) ended) →
       Mcall message state substate meter (rollbackOnError state ended))
+    -- When the init code run on the prepared state meets `Mcall`, the creation meets `Mcreate`.
     (create : ∀ {message : Message fork} {state prepared : TransactionState}
       {substate : Substate} {meter : Meter} {evm after : Evm fork Meter},
       prepareCreation fork state message.currentTarget = .ok prepared →
       Mcall message prepared substate meter evm → depositCode fork state evm = .ok after →
       Mcreate message state substate meter after)
+    -- A certificate shows that the run from `start` ends in `ended`, with a log of its burns.
     {start : BurnStart fork Meter} {ended : Evm fork Meter} {log : BurnLog}
+    -- It ends by `R` from a frame with `Inv`, by `Mcall` from a call, by `Mcreate` from a creation.
     (h : RunBurns fork Meter start ended log) : start.Ends Inv R Mcall Mcreate ended := by
+  -- The certificate carries the induction, so the proof needs no bound on gas.
   induction h with
   | stopped evm _ => exact fun _ => refl evm
   | halt => exact fun hinv => halt _ _ hinv
@@ -412,32 +424,32 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-- The counters of the live frames sum to at least zero, after each step of a transaction message.
-
-The steps are those that a run of the message reaches.
-
-The live frames are the frame that runs and the callers that wait for it. -/
+/-- The counters of the live frames sum to at least 0 after each step of a transaction message. -/
 theorem runStack_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
     {block : State.BlockState} {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     {callers : List (Evm fork Meter)} {reached : Evm fork Meter}
-    -- The state has the rebuild property and no write of storage.
     (apart : .hegota ≤ fork → IndicatorsApart auths state)
-    (valid : RebuildState fork block state) (hw : NoStorageWrite state)
-    -- The caller has a nonce or code, and a call runs at its recipient.
+    -- The state that the message starts from has the rebuild property on the block state.
+    (valid : RebuildState fork block state)
+    -- That state has written no word of storage.
+    (hw : NoStorageWrite state)
+    -- The caller has a positive nonce or holds code.
     (hcaller : HasNonceOrCode state message.caller)
+    -- A call runs at its recipient.
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
     -- The substate starts with a counter of at least zero.
     (hsub : 0 ≤ substate.refundCounter)
+    -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid = .ok first)
     -- Each wipe in the state of the first frame hid only zero words of the block state.
-    --
-    -- For a transaction, those are empty authorities that an authorization to address 0 names.
     (hwipe : WipesHideZeros block first.state)
+    -- The run of the message from `first` reaches the frame `reached`, with `callers` waiting.
     (reach : RunStack fork Meter
       (if message.target = none then .create first.message first.state first.substate first.meter
       else .call first.message first.state first.substate first.meter) callers reached) :
+    -- The counters of the waiting callers and of the frame that runs sum to at least 0.
     0 ≤ counterSum callers + reached.substate.refundCounter := by
   have hsub' : 0 ≤ first.substate.refundCounter := by
     rw [refundCounter_prepareFirstFrame h]
@@ -457,6 +469,7 @@ theorem runStack_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
   have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) (Nat.not_lt.mp hfork)
   obtain ⟨vfirst, -, hdep, hcode⟩ :=
     prepareFirstFrame_rebuildState apart valid hcaller htarget h
+  -- For a transaction, the wipes are at empty authorities that an authorization to address 0 names.
   have hzero : fillableRefund fork first.message.txEnv first.state = 0 :=
     fillableRefund_eq_zero (nonceOrCodeClearedSlots_eq_empty vfirst hwipe (hw.prepareFirstFrame h))
   have hclear := fillableRefund_nonneg reached.message.txEnv reached.state
@@ -493,34 +506,37 @@ theorem runStack_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter Meter]
   unfold refundSurplus at this
   omega
 
-/-- The counters of the live frames sum to at least zero, after each step of a transaction message.
-
-The hypotheses are those above, with no account of nonce 0 and no code holding storage instead.
-
-That gives the wipes that hide zeros.
-
-Mainnet does not meet that hypothesis: EIP-7610 counts 28 such accounts. -/
+/-- The counters of the live frames sum to at least 0 after each step of a transaction message. -/
 theorem runStack_refundCounter_nonneg [LawfulGasMeter Meter] {block : State.BlockState}
     {chainId : Nat} {message : Message fork} {state : TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     {callers : List (Evm fork Meter)} {reached : Evm fork Meter}
     (apart : .hegota ≤ fork → IndicatorsApart auths state)
-    (valid : RebuildState fork block state) (empty : Rebuildable block) (hw : NoStorageWrite state)
+    -- The state that the message starts from has the rebuild property on the block state.
+    (valid : RebuildState fork block state)
+    -- The block state can be rebuilt, which 28 mainnet accounts break.
+    (empty : Rebuildable block)
+    -- The state that the message starts from has written no word of storage.
+    (hw : NoStorageWrite state)
+    -- The caller has a positive nonce or holds code.
     (hcaller : HasNonceOrCode state message.caller)
+    -- A call runs at its recipient.
     (htarget : ∀ target, message.target = some target → message.currentTarget = target)
+    -- The substate starts with a counter of at least zero.
     (hsub : 0 ≤ substate.refundCounter)
+    -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid = .ok first)
+    -- The run of the message from `first` reaches the frame `reached`, with `callers` waiting.
     (reach : RunStack fork Meter
       (if message.target = none then .create first.message first.state first.substate first.meter
       else .call first.message first.state first.substate first.meter) callers reached) :
+    -- The counters of the waiting callers and of the frame that runs sum to at least 0.
     0 ≤ counterSum callers + reached.substate.refundCounter :=
   have vfirst := (prepareFirstFrame_rebuildState apart valid hcaller htarget h).1
   runStack_refundCounter_nonneg_of_wipesHideZeros apart valid hw hcaller htarget hsub h
     (vfirst.wipesHideZeros empty) reach
 
-/-- The counters of the live frames sum to at least zero, after each step of a run's message.
-
-The block state must hold no storage at an empty account, which mainnet meets. -/
+/-- The counters of the live frames sum to at least zero, after each step of a run's message. -/
 theorem TransactionRun.runStack_refundCounter_nonneg [LawfulGasMeter Meter]
     {env : BlockEnvironment fork} {block : State.BlockState} {included : Included}
     {tx : Transaction} {out : TransactionOutput} {target : Address} {bought : TransactionState}
@@ -533,16 +549,20 @@ theorem TransactionRun.runStack_refundCounter_nonneg [LawfulGasMeter Meter]
     (delegations : DelegationsHaveNonce fork (.ofBlock block))
     -- From Hegotá, no code there collides with an indicator of the transaction.
     (apart : .hegota ≤ fork → IndicatorsApart tx.authorizations (.ofBlock block))
-    -- No account with nonce 0, no code and balance 0 holds storage there.
+    -- No account with nonce 0, no code and balance 0 holds storage there, which mainnet meets.
     (empty : EmptyAccountsHoldNoStorage block)
+    -- The transaction runs on the block state, with the target, states, message and output named.
     (h : TransactionRun Meter env block included tx out target bought message output settled)
+    -- The first frame from `bought`, with the start substate and the authorizations, is `first`.
     (hfirst : prepareFirstFrame (Meter := Meter) env.chainId.toNat
       { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } bought
       (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
       (paidWrites included.sender target tx) = .ok first)
+    -- The run of the message from `first` reaches the frame `reached`, with `callers` waiting.
     (reach : RunStack fork Meter
       (if message.target = none then .create first.message first.state first.substate first.meter
       else .call first.message first.state first.substate first.meter) callers reached) :
+    -- The counters of the waiting callers and of the frame that runs sum to at least 0.
     0 ≤ counterSum callers + reached.substate.refundCounter := by
   obtain ⟨vb, hw, hcaller, htarget, hsub⟩ := h.refundReady code delegations
   exact runStack_refundCounter_nonneg_of_wipesHideZeros

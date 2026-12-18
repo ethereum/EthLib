@@ -263,8 +263,8 @@ structure Message (fork : Fork) where
   reservoir : Nat := 0
   /-- The wei that the message sends. -/
   value : U256
-  /-- The call data. -/
-  data : ByteArray
+  /-- The calldata, the input of the call, which is empty for a creation. -/
+  calldata : ByteArray
   /-- The account whose code runs, or none for a creation. -/
   codeAddress : Option Address
   /-- The code that runs.
@@ -314,7 +314,15 @@ structure Substate where
   frame : FrameTxState := {}
 
 /-- The substate with no account, no log, no refund and no access. -/
-def Substate.empty : Substate := ⟨∅, #[], #[], ∅, 0, ∅, ∅, {}⟩
+def Substate.empty : Substate :=
+  { accountsToDelete := ∅
+    logs := #[]
+    simulatedLogs := #[]
+    touchedAccounts := ∅
+    refundCounter := 0
+    accessedAddresses := ∅
+    accessedStorageKeys := ∅
+    frame := {} }
 
 /-- The state of one frame of execution at fork `fork`, with a gas meter of type `Meter`. -/
 structure Evm (fork : Fork) (Meter : Type) where

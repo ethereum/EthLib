@@ -91,6 +91,7 @@ namespace EthLib.Execution.Transactions
 open EthLib.Base
 open EthLib.Execution.FrameTransactions
 open EthLib.Serialization.Rlp
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Cryptography.Hash.Keccak
 
 /-! ## Bytes -/
@@ -198,7 +199,7 @@ theorem frames_eq_or_proof_collision : ∀ {fs1 fs2 : List Frame},
 theorem exists_encode_of_frameSignatureHash {tx : FrameTransaction} {s : Hash32}
     (h : frameSignatureHash tx = .ok s) :
     ∃ p, encode (tx.itemWith elidedFrameItem) = .ok p ∧
-      frameSigningHash (typedBytes FRAME_TX_TYPE p) = s := by
+      frameSigningHash (typedBytes .frame p) = s := by
   unfold frameSignatureHash at h
   obtain ⟨h40, h40ok, hs⟩ := map_ok_iff.mp h
   unfold frameSignatureHash40 at h40ok
@@ -212,7 +213,7 @@ theorem exists_encode_of_frameTransactionHash {tx : FrameTransaction} {d : Hash3
     (h : frameTransactionHash tx = .ok d) :
     ∃ s, frameSignatureHash tx = .ok s ∧
       ∃ p, encode (.list [Codec.toItem s, Codec.toItem (frameWitnessHash tx)]) = .ok p ∧
-        keccak256 (typedBytes FRAME_TX_TYPE p) = d := by
+        keccak256 (typedBytes .frame p) = d := by
   unfold frameTransactionHash at h
   obtain ⟨s, hs, h⟩ := bind_ok_iff.mp h
   obtain ⟨p, hp, hd⟩ := bind_ok_iff.mp h
@@ -222,17 +223,23 @@ theorem exists_encode_of_frameTransactionHash {tx : FrameTransaction} {d : Hash3
 
 The elided item keeps every field and every frame, with each proof replaced by its length. -/
 theorem frameSignatureHash_binding {tx1 tx2 : FrameTransaction} {s : Hash32}
-    (hash1 : frameSignatureHash tx1 = .ok s) (hash2 : frameSignatureHash tx2 = .ok s) :
+    -- The signature hash of `tx1` is `s`.
+    (hash1 : frameSignatureHash tx1 = .ok s)
+    -- The signature hash of `tx2` is also `s`.
+    (hash2 : frameSignatureHash tx2 = .ok s) :
+    -- The two elided items are equal.
     tx1.itemWith elidedFrameItem = tx2.itemWith elidedFrameItem ∨
+      -- Or they encode to some bytes `p1` and `p2`.
       ∃ p1 p2 : ByteArray,
         encode (tx1.itemWith elidedFrameItem) = .ok p1 ∧
         encode (tx2.itemWith elidedFrameItem) = .ok p2 ∧
-        Trie.IsCollision frameSigningHash
-          (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2) := by
+        -- The typed bytes of those encodings collide under the signing hash.
+        IsCollision frameSigningHash
+          (typedBytes .frame p1, typedBytes .frame p2) := by
   obtain ⟨p1, hp1, hs1⟩ := exists_encode_of_frameSignatureHash hash1
   obtain ⟨p2, hp2, hs2⟩ := exists_encode_of_frameSignatureHash hash2
   -- Equal inputs to the hash, or a collision.
-  by_cases hsig : typedBytes FRAME_TX_TYPE p1 = typedBytes FRAME_TX_TYPE p2
+  by_cases hsig : typedBytes .frame p1 = typedBytes .frame p2
   case neg => exact .inr ⟨p1, p2, hp1, hp2, hsig, hs1.trans hs2.symm⟩
   have hpp := typedBytes_injective _ hsig
   subst hpp
@@ -249,14 +256,14 @@ theorem frameSignatureHash40_binding {tx1 tx2 : FrameTransaction} {s : Vector UI
         encode (tx1.itemWith elidedFrameItem) = .ok p1 ∧
         encode (tx2.itemWith elidedFrameItem) = .ok p2 ∧
         -- Two distinct inputs with one 40-byte SHAKE256 output.
-        typedBytes FRAME_TX_TYPE p1 ≠ typedBytes FRAME_TX_TYPE p2 ∧
-        frameSigningHash40 (typedBytes FRAME_TX_TYPE p1) =
-          frameSigningHash40 (typedBytes FRAME_TX_TYPE p2) := by
+        typedBytes .frame p1 ≠ typedBytes .frame p2 ∧
+        frameSigningHash40 (typedBytes .frame p1) =
+          frameSigningHash40 (typedBytes .frame p2) := by
   unfold frameSignatureHash40 at hash1 hash2
   obtain ⟨p1, hp1, hs1⟩ := bind_ok_iff.mp hash1
   obtain ⟨p2, hp2, hs2⟩ := bind_ok_iff.mp hash2
   -- Equal inputs to the hash, or a collision.
-  by_cases hsig : typedBytes FRAME_TX_TYPE p1 = typedBytes FRAME_TX_TYPE p2
+  by_cases hsig : typedBytes .frame p1 = typedBytes .frame p2
   case neg =>
     exact .inr ⟨p1, p2, hp1, hp2, hsig, (Except.ok.inj hs1).trans (Except.ok.inj hs2).symm⟩
   have hpp := typedBytes_injective _ hsig
@@ -277,14 +284,14 @@ def FrameHashCollision (tx1 tx2 : FrameTransaction) : Prop :=
     frameSignatureHash tx1 = .ok s1 ∧ frameSignatureHash tx2 = .ok s2 ∧
     encode (.list [Codec.toItem s1, Codec.toItem (frameWitnessHash tx1)]) = .ok p1 ∧
     encode (.list [Codec.toItem s2, Codec.toItem (frameWitnessHash tx2)]) = .ok p2 ∧
-    Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2)) ∨
+    IsCollision keccak256 (typedBytes .frame p1, typedBytes .frame p2)) ∨
   -- EIP-8141, Signature Hash: SHAKE256 on the type byte and the transaction, its proofs elided.
   (∃ p1 p2 : ByteArray,
     encode (tx1.itemWith elidedFrameItem) = .ok p1 ∧
     encode (tx2.itemWith elidedFrameItem) = .ok p2 ∧
-    Trie.IsCollision frameSigningHash (typedBytes FRAME_TX_TYPE p1, typedBytes FRAME_TX_TYPE p2)) ∨
+    IsCollision frameSigningHash (typedBytes .frame p1, typedBytes .frame p2)) ∨
   -- EIP-8141, Transaction Hash: the witness hash, on the digests of the proofs, joined in order.
-  Trie.IsCollision keccak256
+  IsCollision keccak256
     (((tx1.frames.filter (·.mode = .proof)).map fun f => keccak256 f.proof).foldl
         (fun acc d => acc ++ ⟨d.toArray⟩) .empty,
     ((tx2.frames.filter (·.mode = .proof)).map fun f => keccak256 f.proof).foldl
@@ -292,7 +299,7 @@ def FrameHashCollision (tx1 tx2 : FrameTransaction) : Prop :=
   -- EIP-8141, Transaction Hash: the digest of one proof, from the proof frames at one position.
   (∃ (i : Nat) (f1 f2 : Frame), tx1.frames[i]? = some f1 ∧ tx2.frames[i]? = some f2 ∧
     f1.mode = .proof ∧ f2.mode = .proof ∧
-    Trie.IsCollision keccak256 (f1.proof, f2.proof))
+    IsCollision keccak256 (f1.proof, f2.proof))
 
 /-- No transaction collides with itself, since each call gets one input from it. -/
 theorem not_frameHashCollision_self (tx : FrameTransaction) : ¬FrameHashCollision tx tx := by
@@ -323,7 +330,7 @@ theorem frameTransactionHash_binding {tx1 tx2 : FrameTransaction} {d : Hash32}
   obtain ⟨s1, hs1, p1, hp1, hd1⟩ := exists_encode_of_frameTransactionHash hash1
   obtain ⟨s2, hs2, p2, hp2, hd2⟩ := exists_encode_of_frameTransactionHash hash2
   -- The outer call: equal inputs, or a collision.
-  by_cases ho : typedBytes FRAME_TX_TYPE p1 = typedBytes FRAME_TX_TYPE p2
+  by_cases ho : typedBytes .frame p1 = typedBytes .frame p2
   case neg => exact .inr (.inl ⟨s1, s2, p1, p2, hs1, hs2, hp1, hp2, ho, hd1.trans hd2.symm⟩)
   have hpq := typedBytes_injective _ ho
   subst hpq
@@ -362,7 +369,7 @@ theorem transactionHash_frame_collision {tx : FrameTransaction} {other : Transac
     ∃ (s : Hash32) (p bytes : ByteArray), frameSignatureHash tx = .ok s ∧
       encode (.list [Codec.toItem s, Codec.toItem (frameWitnessHash tx)]) = .ok p ∧
       encodeTransaction other = .ok bytes ∧
-      Trie.IsCollision keccak256 (typedBytes FRAME_TX_TYPE p, bytes) := by
+      IsCollision keccak256 (typedBytes .frame p, bytes) := by
   obtain ⟨s, hs, p, hp, hd⟩ := exists_encode_of_frameTransactionHash hash1
   -- A transaction of another kind hashes its bytes.
   have hother : transactionHash other = keccak256 <$> encodeTransaction other := by
@@ -379,6 +386,7 @@ theorem transactionHash_frame_collision {tx : FrameTransaction} {other : Transac
   cases other with
   | frame frame => exact notFrame frame rfl
   | legacy => exact absurd (hlegacy.mp rfl) (by decide)
-  | accessList | feeMarket | blob | setCode => simp [Transaction.type, FRAME_TX_TYPE] at htyped
+  | accessList | feeMarket | blob | setCode =>
+    simp [Transaction.type, TxType.toByte, FrameTransactions.FRAME_TX_TYPE] at htyped
 
 end EthLib.Execution.Transactions

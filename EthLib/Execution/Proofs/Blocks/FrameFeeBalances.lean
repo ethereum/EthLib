@@ -57,7 +57,7 @@ theorem applyFrameTransaction_feeBalances {fork : Fork} {env : BlockEnvironment 
   refine ⟨included, run, out.payer, hi, hrun, hpayer, fun address => ?_⟩
   have joined :
       (TransactionState.ofBlock after.block).getAccount address = out.state.getAccount address :=
-    BodyState.getAccount_join hj address
+    BodyState.getAccount_joinCall hj address
   dsimp only
   rw [hcharged, joined]
   exact hbalances address

@@ -77,16 +77,22 @@ def liftFresh (perm : QueryImpl (PermSpec A) (StateT σ ProbComp))
     (fresh : M → PermComp A (Option (F × F))) : FreshSigner F M σ := fun m ps =>
   (simulateQ (unifSpec.passthrough + perm) (fresh m)).run ps
 
-/-- Map the state of the permutation oracle, and the joint oracles commute with the map.
-
-It suffices that each query of `Π`, and each call of the signer, commutes with it. -/
-theorem map_run_jointImpl_of_proj {σ₁ σ₂ : Type}
+/-- Map the state of the permutation oracle, and the joint oracles commute with the map. -/
+theorem map_run_jointImpl_of_proj
+    -- Two state types.
+    {σ₁ σ₂ : Type}
+    -- Two permutation oracles, one on each state, and the first signer.
     (perm₁ : QueryImpl (PermSpec A) (StateT σ₁ ProbComp))
     (perm₂ : QueryImpl (PermSpec A) (StateT σ₂ ProbComp)) (fresh₁ : FreshSigner F M σ₁)
+    -- The second signer, and a map `proj` of the first state to the second.
     (fresh₂ : FreshSigner F M σ₂) (proj : σ₁ → σ₂)
+    -- Each query of `Π` commutes with the map.
     (hperm : ∀ q s, Prod.map id proj <$> (perm₁ q).run s = (perm₂ q).run (proj s))
+    -- Each call of the signer commutes with the map.
     (hfresh : ∀ m s, Prod.map id proj <$> (fresh₁ m).run s = (fresh₂ m).run (proj s))
+    -- A query of the adversary, and a joint state.
     (q : (Spec F A M).Domain) (s : JointState F M σ₁) :
+    -- The first joint oracles, then the map, are the second ones on the mapped state.
     Prod.map id (Prod.map id proj) <$> (jointImpl perm₁ fresh₁ q).run s =
       (jointImpl perm₂ fresh₂ q).run (Prod.map id proj s) := by
   obtain ⟨cache, c⟩ := s
@@ -131,20 +137,24 @@ theorem map_run_liftFresh_of_proj {σ₁ σ₂ : Type}
   · simp [StateT.run_monadLift, Functor.map_map]
   · exact hperm q s
 
-/-- Joint oracles that ask for `Π`, run against an oracle of `Π`, are joint oracles on both states.
-
-The oracle of `Π` keeps its own state, beside the state of the permutation oracle.
-
-It suffices that each query of `Π`, and each call of the signer, runs that way to the new one. -/
-theorem map_run_simulateQ_jointImpl {τ : Type} (base : QueryImpl (PermSpec A) (StateT τ ProbComp))
+/-- Joint oracles asking for `Π`, run against an oracle of `Π`, are joint oracles on both states. -/
+theorem map_run_simulateQ_jointImpl
+    -- An oracle of `Π` with its own state `τ`, beside the state of the permutation oracle.
+    {τ : Type} (base : QueryImpl (PermSpec A) (StateT τ ProbComp))
+    -- A permutation oracle and a signer that ask for `Π`.
     (perm : QueryImpl (PermSpec A) (StateT σ (PermComp A)))
     (fresh : FreshSigner F M σ (PermComp A))
+    -- A permutation oracle and a signer on both states.
     (perm' : QueryImpl (PermSpec A) (StateT (σ × τ) ProbComp)) (fresh' : FreshSigner F M (σ × τ))
+    -- Each query of `Π`, run against the oracle of `Π`, is that of the new oracle.
     (hperm : ∀ q s l, (fun z => (z.1.1, (z.1.2, z.2))) <$>
       (simulateQ (unifSpec.passthrough + base) ((perm q).run s)).run l = (perm' q).run (s, l))
+    -- Each call of the signer, run against the oracle of `Π`, is that of the new signer.
     (hfresh : ∀ m s l, (fun z => (z.1.1, (z.1.2, z.2))) <$>
       (simulateQ (unifSpec.passthrough + base) ((fresh m).run s)).run l = (fresh' m).run (s, l))
+    -- A computation of the adversary, a signing cache and the two states.
     {α : Type} (oa : OracleComp (Spec F A M) α) (cache : Cache F M) (s : σ) (l : τ) :
+    -- The joint oracles run against the oracle of `Π` are the new joint oracles on both states.
     (fun y => (y.1.1, (y.1.2.1, (y.1.2.2, y.2)))) <$>
         (simulateQ (unifSpec.passthrough + base)
           ((simulateQ (jointImpl perm fresh) oa).run (cache, s))).run l =
@@ -222,19 +232,23 @@ theorem preservesInv_jointImpl {perm : QueryImpl (PermSpec A) (StateT σ ProbCom
       subst hz
       exact hs
 
-/-- The joint oracles with a first oracle of `Π` and signer are dominated by a second pair.
-
-The domination holds until a bad event of the first state, read through `f` on the second state.
-
-It suffices that each query of `Π`, and each call of the signer, is dominated in the same way. -/
-theorem dominatedUntilBad_jointImpl {σ₁ σ₂ : Type}
+/-- The joint oracles with a first oracle of `Π` and signer are dominated by a second pair. -/
+theorem dominatedUntilBad_jointImpl
+    -- Two state types, two oracles of `Π` and the first signer.
+    {σ₁ σ₂ : Type}
     {perm₁ : QueryImpl (PermSpec A) (StateT σ₁ ProbComp)}
     {perm₂ : QueryImpl (PermSpec A) (StateT σ₂ ProbComp)} {fresh₁ : FreshSigner F M σ₁}
-    {fresh₂ : FreshSigner F M σ₂} {f : σ₁ → σ₂} {inv bad : σ₁ → Prop}
+    -- The second signer, and a map `f` of the first state to the second.
+    {fresh₂ : FreshSigner F M σ₂} {f : σ₁ → σ₂}
+    -- The predicates `inv` and `bad` are an invariant and a bad event on the first state.
+    {inv bad : σ₁ → Prop}
+    -- Each query of `Π` is dominated until the bad event, through `f`.
     (hperm : QueryImpl.DominatedUntilBad perm₁ perm₂ f inv bad)
+    -- Each call of the signer, from a state with the invariant and no bad event, is dominated too.
     (hfresh : ∀ m s, inv s → ¬bad s → ∀ Q : Option (F × F) × σ₂ → Prop,
       Pr{let z ← (fresh₁ m).run s}[Q (z.1, f z.2) ∧ ¬bad z.2] ≤
         Pr{let z ← (fresh₂ m).run (f s)}[Q z]) :
+    -- The joint oracles are dominated until the bad event of the first state, through `f`.
     QueryImpl.DominatedUntilBad (jointImpl perm₁ fresh₁) (jointImpl perm₂ fresh₂)
       (Prod.map id f) (fun s => inv s.2) fun s => bad s.2 := by
   rintro q ⟨cache, c⟩ hinv hbad Q
@@ -307,15 +321,20 @@ def jointRun (scheme : Scheme F G A M) (adversary : Adversary F G A M) (X : G)
     (fun z => (((m, t, s), z.1, cache), z.2)) <$>
       (simulateQ (unifSpec.passthrough + perm) (verifyQ scheme X m t s)).run ps
 
-/-- Map the state of the permutation oracle, and the joint run commutes with the map.
-
-It suffices that each query of `Π`, and each call of the signer, commutes with it. -/
-theorem map_jointRun_of_proj {σ₁ σ₂ : Type} (scheme : Scheme F G A M)
+/-- Map the state of the permutation oracle, and the joint run commutes with the map. -/
+theorem map_jointRun_of_proj
+    -- Two state types, the scheme, the adversary, the key `X` and a first permutation oracle.
+    {σ₁ σ₂ : Type} (scheme : Scheme F G A M)
     (adversary : Adversary F G A M) (X : G) (perm₁ : QueryImpl (PermSpec A) (StateT σ₁ ProbComp))
+    -- The second permutation oracle, and the start `init` of the first.
     (perm₂ : QueryImpl (PermSpec A) (StateT σ₂ ProbComp)) (init : σ₁)
+    -- Two signers, and a map `proj` of the first state to the second.
     (fresh₁ : FreshSigner F M σ₁) (fresh₂ : FreshSigner F M σ₂) (proj : σ₁ → σ₂)
+    -- Each query of `Π` commutes with the map.
     (hperm : ∀ q s, Prod.map id proj <$> (perm₁ q).run s = (perm₂ q).run (proj s))
+    -- Each call of the signer commutes with the map.
     (hfresh : ∀ m s, Prod.map id proj <$> (fresh₁ m).run s = (fresh₂ m).run (proj s)) :
+    -- The first joint run, then the map, is the second one from the mapped start.
     Prod.map id proj <$> jointRun scheme adversary X perm₁ init fresh₁ =
       jointRun scheme adversary X perm₂ (proj init) fresh₂ := by
   have hrun := map_run_simulateQ_eq_of_query_map_eq _ _ (Prod.map id proj)

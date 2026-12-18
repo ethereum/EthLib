@@ -65,16 +65,23 @@ theorem reads_literal {declared : Nat} {o data : List UInt8} (hne : data ≠ [])
 /-! ## Copies (§2.2) -/
 
 /-- A list `r` that starts with the first `p` bytes of `L` is the first `p + n` bytes of `L`. -/
-private theorem eq_take_of_repeat {L r : List UInt8} {p n offset : Nat} (hoff : 0 < offset)
-    -- The offset is positive and at most `p`.
+private theorem eq_take_of_repeat {L r : List UInt8} {p n offset : Nat}
+    -- The offset is positive.
+    (hoff : 0 < offset)
+    -- The offset is at most `p`.
     (hle : offset ≤ p)
-    -- The list `r` has `p + n` bytes, and `L` has at least as many.
-    (hpn : p + n ≤ L.length) (hlen : r.length = p + n) (hpre : L.take p <+: r)
+    -- The list `L` has at least `p + n` bytes.
+    (hpn : p + n ≤ L.length)
+    -- The list `r` has `p + n` bytes.
+    (hlen : r.length = p + n)
+    -- The list `r` starts with the first `p` bytes of `L`.
+    (hpre : L.take p <+: r)
     -- Each byte of `r` from `p` on equals the byte `offset` places before it in `r`.
     (hr : ∀ (j : Nat) (hj : p ≤ j) (hjr : j < r.length), r[j] = r[j - offset]'(by omega))
-    -- Each byte of `L` from `p` up to `p + n` equals the byte `offset` places before it in `L`.
+    -- Each byte of `L` at `p` to `p + n - 1` equals the byte `offset` places before it in `L`.
     (hmatch : ∀ (j : Nat) (_hj : p ≤ j) (_hjn : j < p + n) (h1 : j < L.length)
       (h2 : j - offset < L.length), L[j] = L[j - offset]) :
+    -- The list `r` is the first `p + n` bytes of `L`.
     r = L.take (p + n) := by
   have key : ∀ (j : Nat) (hjr : j < r.length), r[j] = L[j]'(by omega) := by
     intro j
@@ -148,15 +155,23 @@ theorem reads_copyElement {declared : Nat} {L : List UInt8} {p offset len : Nat}
       Nat.min_eq_left (show p ≤ L.length by omega), show offset ≠ 0 by omega,
       show ¬ declared < p + len by omega, show ¬ s.length + 1 + 1 < 2 by omega, hr]
 
-/-- A copy element with a four-byte offset takes the first `p` bytes of `L` to its first `p + len`.
-
-Each byte of the copy is the byte `offset` places before it in `L`. -/
+/-- A copy with a four-byte offset takes the first `p` bytes of `L` to its first `p + len`. -/
 theorem reads_copyFour {declared : Nat} {L : List UInt8} {p offset len : Nat}
-    -- The offset is from 1 to 2^32 - 1 and at most `p`, and the length is from 1 to 64.
-    (hoff : 0 < offset) (hbound : offset < 2 ^ 32) (hle : offset ≤ p)
-    (hlen1 : 1 ≤ len) (hlen2 : len ≤ maxCopyLength)
-    -- Both `L` and the declared length hold at least `p + len` bytes.
-    (hL : p + len ≤ L.length) (hfit : p + len ≤ declared)
+    -- The offset is positive.
+    (hoff : 0 < offset)
+    -- The offset is below 2^32.
+    (hbound : offset < 2 ^ 32)
+    -- The offset is at most `p`.
+    (hle : offset ≤ p)
+    -- The length is at least 1.
+    (hlen1 : 1 ≤ len)
+    -- The length is at most 64 bytes, the most that one copy element copies.
+    (hlen2 : len ≤ maxCopyLength)
+    -- The list `L` holds at least `p + len` bytes.
+    (hL : p + len ≤ L.length)
+    -- The declared length is at least `p + len`.
+    (hfit : p + len ≤ declared)
+    -- Each byte of the copy is the byte `offset` places before it in `L`.
     (hmatch : ∀ (j : Nat) (_hj : p ≤ j) (_hjn : j < p + len) (h1 : j < L.length)
       (h2 : j - offset < L.length), L[j] = L[j - offset]) :
     -- The tag holds type 11 and len - 1 (§2.2.2), then a little-endian 32-bit offset (§2.2.3).

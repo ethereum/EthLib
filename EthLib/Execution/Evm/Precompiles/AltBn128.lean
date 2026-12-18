@@ -43,23 +43,7 @@ inductive AltBn128Error where
 
   It holds the bytes `point` read from the call data, with zeros past its end. -/
   | notInSubgroup (point : ByteArray)
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def altBn128ErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Evm.Precompiles.AltBn128.AltBn128Error." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each byte string in hex. -/
-def AltBn128Error.reprPrec : AltBn128Error → Nat → Std.Format
-  | .outOfGas cost gas, p =>
-    altBn128ErrorFormat "outOfGas" [namedArg "cost" cost, namedArg "gas" gas] p
-  | .invalidFieldElement value, p =>
-    altBn128ErrorFormat "invalidFieldElement" [namedArg "value" value] p
-  | .notOnCurve point, p => altBn128ErrorFormat "notOnCurve" [namedArg "point" point] p
-  | .invalidInputLength size, p => altBn128ErrorFormat "invalidInputLength" [namedArg "size" size] p
-  | .notInSubgroup point, p => altBn128ErrorFormat "notInSubgroup" [namedArg "point" point] p
-
-instance : Repr AltBn128Error := ⟨AltBn128Error.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor.
 
@@ -155,10 +139,10 @@ def bytesToG2 (raw : List UInt8) : Except AltBn128Error Point2 := do
   let x0 ← bytesToFp ((raw.drop 32).take 32)
   let y1 ← bytesToFp ((raw.drop 64).take 32)
   let y0 ← bytesToFp (raw.drop 96)
-  let x : Fp2 := ⟨x0, x1⟩
-  let y : Fp2 := ⟨y0, y1⟩
+  let x : Fp2 := { c0 := x0, c1 := x1 }
+  let y : Fp2 := { c0 := y0, c1 := y1 }
   -- The point at infinity is encoded as `(0, 0)`.
-  if x = ⟨0, 0⟩ ∧ y = ⟨0, 0⟩ then
+  if x = { c0 := 0, c1 := 0 } ∧ y = { c0 := 0, c1 := 0 } then
     return .infinity
   let point := Point2.affine x y
   -- Not an element of `G_2` if not on the curve `Y^2 = X^3 + 3/(i+9)`.

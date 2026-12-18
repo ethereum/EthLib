@@ -174,7 +174,7 @@ structure PtcResponse (preset : Preset) (fork : Fork) where
 
 instance : SszType (PtcResponse preset fork) :=
   .container ["slot", "validators"] (fun r => (r.slot, r.validators))
-    (fun (slot, validators) => ⟨slot, validators⟩)
+    (fun (slot, validators) => { slot, validators })
 
 instance : ApiSpelling (PtcResponse preset fork) := .unmarked
 

@@ -55,17 +55,28 @@ theorem find?_optional {key k : ByteArray} {v : Option Item} :
   cases v <;> by_cases h : k = key <;> simp [h]
 
 /-- The value that the pairs of two endpoints hold under a key, one candidate per address key. -/
-theorem find?_endpointPairs (e4 : Option (Endpoint 4)) (e6 : Option (Endpoint 16))
+theorem find?_endpointPairs
+    -- The optional IPv4 and IPv6 endpoints, and the key to look up.
+    (e4 : Option (Endpoint 4)) (e6 : Option (Endpoint 16))
     (key : ByteArray) :
+    -- The first value under `key` is the first present candidate below, in key order.
     ((endpointPairs e4 e6).find? (·.1 = key)).map (·.2) =
+      -- Under `ip`, the candidate is the IPv4 address.
       (if KEY_IP = key then (e4.map (·.ip)).map Codec.toItem else none).or
+      -- Under `ip6`, the candidate is the IPv6 address.
       ((if KEY_IP6 = key then (e6.map (·.ip)).map Codec.toItem else none).or
+      -- Under `quic`, the candidate is the QUIC port of the IPv4 endpoint.
       ((if KEY_QUIC = key then (e4.bind (·.quic)).map Codec.toItem else none).or
+      -- Under `quic6`, the candidate is the QUIC port of the IPv6 endpoint.
       ((if KEY_QUIC6 = key then (e6.bind (·.quic)).map Codec.toItem else none).or
+      -- Under `tcp`, the candidate is the TCP port of the IPv4 endpoint.
       ((if KEY_TCP = key then (e4.bind (·.tcp)).map Codec.toItem else none).or
+      -- Under `tcp6`, the candidate is the IPv6 TCP port, unless it equals the IPv4 one.
       ((if KEY_TCP6 = key then
         (ipv6Port (e6.bind (·.tcp)) (e4.bind (·.tcp))).map Codec.toItem else none).or
+      -- Under `udp`, the candidate is the UDP port of the IPv4 endpoint.
       ((if KEY_UDP = key then (e4.bind (·.udp)).map Codec.toItem else none).or
+      -- Under `udp6`, the candidate is the IPv6 UDP port, unless it equals the IPv4 one.
       (if KEY_UDP6 = key then
         (ipv6Port (e6.bind (·.udp)) (e4.bind (·.udp))).map Codec.toItem else none))))))) := by
   simp only [endpointPairs, filterMap_cons, List.filterMap_nil, List.append_nil,
@@ -116,14 +127,26 @@ theorem endpoints_endpointPairs {sk : Fn} {seq : UInt64} {e4 : Option (Endpoint 
 
 /-- The endpoints of a record are built from the values of its eight keys. -/
 theorem endpoints_eq_ok {r : Enr} {e4 : Option (Endpoint 4)} {e6 : Option (Endpoint 16)}
+    -- The endpoints of the record read as `e4` and `e6`.
     (h : r.endpoints = .ok (e4, e6)) :
+    -- There are eight optional values, one per key.
     ∃ ip ip6 tcp tcp6 udp udp6 quic quic6,
-      readAddress r KEY_IP 4 = .ok ip ∧ readAddress r KEY_IP6 16 = .ok ip6 ∧
-      readPort r KEY_TCP = .ok tcp ∧ readPort r KEY_TCP6 = .ok tcp6 ∧
-      readPort r KEY_UDP = .ok udp ∧ readPort r KEY_UDP6 = .ok udp6 ∧
-      readPort r KEY_QUIC = .ok quic ∧ readPort r KEY_QUIC6 = .ok quic6 ∧
-      e4 = ip.map (⟨·, tcp, udp, quic⟩) ∧
-      e6 = ip6.map (⟨·, tcp6 <|> tcp, udp6 <|> udp, quic6⟩) := by
+      -- The keys `ip` and `ip6` read as the addresses `ip` and `ip6`.
+      readAddress r KEY_IP 4 = .ok ip ∧
+      readAddress r KEY_IP6 16 = .ok ip6 ∧
+      -- The keys `tcp` and `tcp6` read as the ports `tcp` and `tcp6`.
+      readPort r KEY_TCP = .ok tcp ∧
+      readPort r KEY_TCP6 = .ok tcp6 ∧
+      -- The keys `udp` and `udp6` read as the ports `udp` and `udp6`.
+      readPort r KEY_UDP = .ok udp ∧
+      readPort r KEY_UDP6 = .ok udp6 ∧
+      -- The keys `quic` and `quic6` read as the ports `quic` and `quic6`.
+      readPort r KEY_QUIC = .ok quic ∧
+      readPort r KEY_QUIC6 = .ok quic6 ∧
+      -- The IPv4 endpoint is present exactly when `ip` is, with the ports `tcp`, `udp` and `quic`.
+      e4 = ip.map ({ ip := ·, tcp, udp, quic }) ∧
+      -- The IPv6 endpoint is present exactly when `ip6` is, with the IPv4 TCP and UDP fallbacks.
+      e6 = ip6.map ({ ip := ·, tcp := tcp6 <|> tcp, udp := udp6 <|> udp, quic := quic6 }) := by
   simp only [Enr.endpoints, EthLib.Base.bind_ok_iff, pure, Except.pure, Except.ok.injEq,
     Prod.mk.injEq] at h
   obtain ⟨ip, hip, ip6, hip6, tcp, htcp, tcp6, htcp6, udp, hudp, udp6, hudp6, quic, hquic,

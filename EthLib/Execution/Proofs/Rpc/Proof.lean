@@ -28,7 +28,7 @@ namespace EthLib.Execution.Rpc
 open EthLib.Base
 open EthLib.Serialization.JsonRpc
 open EthLib.Execution.State (AccountProof StorageKey StorageProof State StorageMap EMPTY_ACCOUNT)
-open EthLib.Execution.Trie (IsCollision)
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 /-- A number below `16 ^ k` has at most `k` hex digits, when `k` is positive. -/
@@ -257,22 +257,29 @@ private theorem getD_storage (state : State) (a : Address) (key : Bytes32) :
   rw [Std.ExtTreeMap.getD_eq_getD_getElem?, Std.ExtTreeMap.getD_eq_getD_getElem?]
   cases state.storage[a]? <;> simp
 
-/-- The fields of a built answer: the address, the account fields and the keys in order.
-
-For an account, the words are those of the storage.
-
-For an address with no account, the hashes are zero, and each slot has the word zero and no node.
--/
+/-- The fields of a built answer: the address, the account fields and the keys in order. -/
 private theorem ofState_spec {hash : ByteArray → Hash32} {state : State} {a : Address}
+    -- Take the requested keys and the answer.
     {keys : List StorageKey} {answer : AccountProof}
+    -- The answer is the one that the state builds for the address and the keys.
     (hp : AccountProof.ofState hash state a keys = .ok answer) :
-    answer.address = a ∧ answer.nonce = (state.accounts[a]?.getD EMPTY_ACCOUNT).nonce ∧
+    -- The answer gives the requested address.
+    answer.address = a ∧
+      -- Its nonce is that of the account, or 0 when the state has no account at the address.
+      answer.nonce = (state.accounts[a]?.getD EMPTY_ACCOUNT).nonce ∧
+      -- Its balance is that of the account, or 0 when the state has no account at the address.
       answer.balance = (state.accounts[a]?.getD EMPTY_ACCOUNT).balance ∧
+      -- Its slots give the requested keys, in order.
       answer.storageProof.map (·.key) = keys ∧
+      -- When the state has an account at the address, the next fact holds.
       (state.accounts[a]?.isSome = true →
+        -- The words of the slots are those of the storage at the keys, in order.
         answer.storageProof.map (·.value) = keys.map fun key => state.getStorage a key.slot) ∧
+      -- When the state has no account at the address, the next facts hold.
       (state.accounts[a]? = none →
+        -- The code hash and the storage root of the answer are zero.
         answer.codeHash = Vector.replicate 32 0 ∧ answer.storageHash = Vector.replicate 32 0 ∧
+          -- Each slot has the word zero and no proof node.
           ∀ s ∈ answer.storageProof, s.value = 0 ∧ s.proof = []) := by
   unfold AccountProof.ofState at hp
   obtain ⟨_, _, hp⟩ := bind_ok_iff.mp hp
@@ -367,13 +374,13 @@ namespace ChainView
 private theorem accountProof_eq_ok {v : ChainView} {a : Address} {keys : List StorageKey}
     {p : BlockParam} {answer : AccountProof} (h : v.accountProof a keys p = .ok answer) :
     ∃ r, v.resolve p = .ok (some r) ∧
-      AccountProof.ofState keccak256 r.state a keys = .ok answer := by
+      AccountProof.ofState keccak256 r.postState a keys = .ok answer := by
   unfold accountProof at h
   split at h
   · cases h
   obtain ⟨r, hr, hf⟩ := ofBlock_eq_ok.mp h
   refine ⟨r, hr, ?_⟩
-  cases hx : AccountProof.ofState keccak256 r.state a keys with
+  cases hx : AccountProof.ofState keccak256 r.postState a keys with
   | error e => rw [hx] at hf; cases hf
   | ok x => rw [hx] at hf; exact congrArg Except.ok (Except.ok.inj hf)
 
@@ -388,24 +395,27 @@ theorem accountProof_tooManyKeys {v : ChainView} {a : Address} {keys : List Stor
 theorem accountProof_of_le {v : ChainView} {a : Address} {keys : List StorageKey}
     (p : BlockParam) (h : keys.length ≤ 1024) :
     v.accountProof a keys p = v.ofBlock p fun r =>
-      (AccountProof.ofState keccak256 r.state a keys).mapError fun _ =>
+      (AccountProof.ofState keccak256 r.postState a keys).mapError fun _ =>
         internalError.toRpcError (some "proof: the state has no proof") := by
   simp [accountProof, maxProofKeys, Nat.not_lt.mpr h]
 
 /-- When the proof query answers, it agrees with the account queries of the same block. -/
 theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey}
-    {p : BlockParam} {answer : AccountProof} (h : v.accountProof a keys p = .ok answer) :
+    -- Take the block parameter and the answer.
+    {p : BlockParam} {answer : AccountProof}
+    -- The proof query answers `answer` at the block that `p` names.
+    (h : v.accountProof a keys p = .ok answer) :
     -- Its balance and nonce are the answers of the balance and nonce queries.
     v.balance a p = .ok answer.balance ∧ v.nonce a p = .ok answer.nonce ∧
       -- It echoes the address and the keys, in order.
       answer.address = a ∧ answer.storageProof.map (·.key) = keys ∧
-      -- The block resolves.
-      --
-      -- When its state has the account, the words come from the storage query.
-      ∃ r, v.resolve p = .ok (some r) ∧ (r.state.accounts[a]?.isSome = true →
-        -- They are the answers of the one-key storage query, in order.
-        keys.mapM (fun key => v.storageAt a key.slot p) =
-          .ok (answer.storageProof.map (·.value))) := by
+      -- The parameter resolves to a block record `r`.
+      ∃ r, v.resolve p = .ok (some r) ∧
+        -- When the state after that block has an account at the address, the next fact holds.
+        (r.postState.accounts[a]?.isSome = true →
+          -- The words of the answer are those of the one-key storage query, in order.
+          keys.mapM (fun key => v.storageAt a key.slot p) =
+            .ok (answer.storageProof.map (·.value))) := by
   obtain ⟨r, hr, hp⟩ := accountProof_eq_ok h
   obtain ⟨h1, h2, h3, h4, h5, -⟩ := ofState_spec hp
   refine ⟨ofBlock_eq_ok.mpr ⟨r, hr, ?_⟩, ofBlock_eq_ok.mpr ⟨r, hr, ?_⟩, h1, h4, r, hr,
@@ -415,7 +425,8 @@ theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey
   · rw [h2]
     simp [BlockRecord.account, State.getAccountOptional]
   · rw [h5 hsome]
-    exact mapM_eq_ok_map (g := fun (key : StorageKey) => r.state.getStorage a key.slot) fun key _ =>
+    exact mapM_eq_ok_map (g := fun (key : StorageKey) => r.postState.getStorage a key.slot)
+      fun key _ =>
       ofBlock_eq_ok.mpr ⟨r, hr, rfl⟩
 
 /-- For an address with no account after the block, the answer has zero hashes.
@@ -423,7 +434,8 @@ theorem accountProof_agree {v : ChainView} {a : Address} {keys : List StorageKey
 Each slot has the word zero and no proof node, whatever the storage of the state holds. -/
 theorem accountProof_absent {v : ChainView} {a : Address} {keys : List StorageKey}
     {p : BlockParam} {answer : AccountProof} (h : v.accountProof a keys p = .ok answer)
-    {r : BlockRecord} (hres : v.resolve p = .ok (some r)) (hnone : r.state.accounts[a]? = none) :
+    {r : BlockRecord} (hres : v.resolve p = .ok (some r))
+    (hnone : r.postState.accounts[a]? = none) :
     answer.codeHash = Vector.replicate 32 0 ∧ answer.storageHash = Vector.replicate 32 0 ∧
       ∀ s ∈ answer.storageProof, s.value = 0 ∧ s.proof = [] := by
   obtain ⟨r', hr', hp⟩ := accountProof_eq_ok h
@@ -431,20 +443,27 @@ theorem accountProof_absent {v : ChainView} {a : Address} {keys : List StorageKe
   rw [hrr] at hp
   exact (ofState_spec hp).2.2.2.2.2 hnone
 
-/-- Completeness: at a canonical block of a valid view, the answer passes the check.
-
-The check is against the state root of the header of the block.
-
-It reports the account present exactly when the state after the block has it.
-
-When the answer does not pass the check, a search finds two keys with one hash. -/
-theorem Valid.verify_accountProof {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
-    {p : BlockParam} {r : BlockRecord} (hres : v.resolve p = .ok (some r)) (hr : r ∈ v.canonical)
+/-- Completeness: at a canonical block of a valid view, the answer passes the check. -/
+theorem Valid.verify_accountProof {v : ChainView} {checkSeal : Bool}
+    -- The view follows the state transition, with the seal checked or not.
+    (hv : v.Valid checkSeal)
+    -- Take the block parameter and a block record.
+    {p : BlockParam} {r : BlockRecord}
+    -- The parameter resolves to the block of `r`.
+    (hres : v.resolve p = .ok (some r))
+    -- That block is on the canonical chain.
+    (hr : r ∈ v.canonical)
+    -- Take the address, the requested keys and the answer.
     {a : Address} {keys : List StorageKey} {answer : AccountProof}
+    -- The proof query answers `answer` at that block.
     (h : v.accountProof a keys p = .ok answer) :
+    -- Against the header's state root, the check gives the outcome of the state after the block.
     answer.verify keccak256 r.block.header.stateRoot =
-        .ok (AccountProof.outcomeOfState r.state a keys) ∨
-      ∃ pair, AccountProof.findAnswerCollision keccak256 r.state a keys = some pair ∧
+        -- That outcome has the account present exactly when the state after the block has it.
+        .ok (AccountProof.outcomeOfState r.postState a keys) ∨
+      -- Or the search over the keys that the tries of the answer read returns a pair.
+      ∃ pair, AccountProof.findAnswerCollision keccak256 r.postState a keys = some pair ∧
+        -- That pair is two different keys with one hash.
         IsCollision keccak256 pair := by
   obtain ⟨r', hr', hp⟩ := accountProof_eq_ok h
   have hrr : r' = r := Option.some.inj (Except.ok.inj (hr'.symm.trans hres))

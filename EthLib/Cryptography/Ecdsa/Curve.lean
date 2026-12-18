@@ -19,6 +19,18 @@ namespace EthLib.Cryptography.Ecdsa
 
 open ShortWeierstrass Rfc6979
 
+/-- A signature `(r, s)` with the point `R = (x_R, y_R)` of its nonce, as signing finds them. -/
+structure SignatureWithPoint (p n : Nat) where
+  /-- The first half of the signature, `r = x_R mod n`. -/
+  r : Fin n
+  /-- The second half of the signature, `s = k^(-1) (e + r d) mod n`. -/
+  s : Fin n
+  /-- The coordinate `x_R` of the point `R = k G`. -/
+  nonceX : Fin p
+  /-- The coordinate `y_R` of the point `R = k G`. -/
+  nonceY : Fin p
+  deriving DecidableEq, Repr
+
 /-- A curve over the integers mod `p`, with a base point `G` of prime order `n`, as ECDSA uses it.
 
 The curve has cofactor 1, so every point on it has order dividing `n`.
@@ -28,11 +40,11 @@ structure Curve (p n : Nat) where
   /-- The base point `G`. -/
   generator : Point (Fin p)
   /-- The product `k P`. -/
-  mul : Fin n → Point (Fin p) → Point (Fin p)
+  mul : (k : Fin n) → (P : Point (Fin p)) → Point (Fin p)
   /-- The sum `k P + l Q`. -/
-  mulAdd : Fin n → Point (Fin p) → Fin n → Point (Fin p) → Point (Fin p)
+  mulAdd : (k : Fin n) → (P : Point (Fin p)) → (l : Fin n) → (Q : Point (Fin p)) → Point (Fin p)
   /-- The inverse mod `n`, and `0` for `0`. -/
-  inv : Fin n → Fin n
+  inv : (a : Fin n) → Fin n
 
 namespace Curve
 
@@ -81,12 +93,14 @@ Steps 1 to 3, 6 and 7 of SEC 1 v2 §4.1.3, over the candidates of the nonce gene
 
 The nonces are those of RFC 6979 for an order `n` of 256 bits, the case its generator implements.
 
-The result is `(r, s, x_R, y_R)`, or `none` when every candidate allowed by the fuel is rejected.
+The result is the signature with its point `R`.
+
+It is `none` when every candidate allowed by the fuel is rejected.
 
 The key is secret, and this function makes no constant-time claim.
 -/
 @[specialize] def signWith (d e : Fin n) :
-    (fuel : Nat) → NonceState → Option (Fin n × Fin n × Fin p × Fin p)
+    (fuel : Nat) → (state : NonceState) → Option (SignatureWithPoint p n)
   -- EthLib's bound on the candidates: RFC 6979 §3.2 step h loops without one.
   | 0, _ => none
   | fuel + 1, state =>
@@ -115,7 +129,7 @@ The key is secret, and this function makes no constant-time claim.
         -- It selects a new `k`, then computes `r` and `s` again.
         if r = 0 ∨ s = 0 then signWith d e fuel (nonceReject state)
         -- Step 7: output `S = (r, s)`, with the point `R` that a caller may need.
-        else some (r, s, x, y)
+        else some { r, s, nonceX := x, nonceY := y }
     else signWith d e fuel (nonceReject state)
 
 end Curve

@@ -21,13 +21,7 @@ open Base Cryptography.Bls Models Serialization.Ssz DirectSafety DirectSafety.Ap
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
-/-- **Finality can resume after a leak**, from Altair.
-
-Either some state of a long enough leak run does not leak, or finality rises during it.
-
-Or an honest run of the voters from its end finalizes the next epoch, and no voter is slashable.
-
-This assumes the stake premise below and the other premises of plausible liveness at the end. -/
+/-- **Finality can resume after a leak**, from Altair. -/
 theorem finality_after_leakRun
     [∀ f, LawfulSszProjection (BeaconState preset f)]
     [∀ f, LawfulSszType (BeaconBlockBody preset f)]
@@ -36,8 +30,9 @@ theorem finality_after_leakRun
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The increment must be positive and at most the upward band, as on mainnet.
     (bands : preset.IncrementWithinUpwardBand)
-    -- The score bias and the penalty quotient must be positive.
+    -- The inactivity score bias must be positive.
     (biasPos : 0 < config.INACTIVITY_SCORE_BIAS.toNat)
+    -- The inactivity penalty quotient of the fork must be positive.
     (quotientPos : 0 < (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)
@@ -56,25 +51,37 @@ theorem finality_after_leakRun
     (removedLe : ∀ excluded : Finset ValidatorIndex, excluded.card ≤ bound →
       stake (fun index => balanceAt (states epochs) index.toNat)
         (voters.toFinset ∩ excluded) ≤ removed)
-    -- The preset meets the parameters of accountable safety and of the honest block.
-    --
-    -- The caps of the preset are whole numbers of increments.
+    -- The committee counts of the configuration are valid for the preset.
     (valid : config.CommitteeCountsValid preset)
-    (safety : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (roots : preset.RootsReachPreviousEpoch)
+    -- The preset meets the parameters of accountable safety; those of the honest block follow.
+    (safety : DirectSafety.Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The caps of the preset are whole numbers of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has two slots at least, and the buffer of block roots reaches the epoch before.
+    (roots : preset.RootsReachPreviousEpoch)
+    -- The slots of an eth1 voting period fit in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The increment of an effective balance is not zero.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The increment is at most the largest cap on an effective balance.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
+    -- The least inclusion delay of an attestation is at most one slot.
     (inclusion : preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ 1)
+    -- The largest count of committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT)
     -- A seed lookahead of at least two epochs fixes the active sets of the next two epochs.
     (lookahead : 2 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- A run from a genesis state reaches the end of the leak run, in an epoch past the first.
+    -- A run from a genesis state `g` reaches the end of the leak run.
     {g : ForkedBeaconState preset} (shared : Run config .bls g ⟨fork, states epochs⟩)
     {vrfSeed : ValidatorIndex → Bytes32} {signing : XmssSigning}
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := .bls) g)
+    -- The end of the leak run is in an epoch past the first.
     (late : 1 ≤ (getCurrentEpoch (states epochs)).toNat)
     -- When the window reaches Gloas, the block roots reach back two epochs.
     (gloasRoots : reachesGloas config ⟨fork, states epochs⟩
@@ -83,41 +90,46 @@ theorem finality_after_leakRun
     -- The guard of the a priori drift holds at the end, through two more epochs.
     (guard : forkGuardAt config ⟨fork, states epochs⟩
       ((getCurrentEpoch (states epochs)).toNat + 1))
-    -- Assume the voters are active in the next two epochs, and not slashed.
     {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey}
+    -- Assume the voters are active at the end, in its epoch and the next two epochs.
     (voterActive : ∀ i ∈ voters.toFinset, ∀ epoch : Epoch,
       epoch.toNat ≤ (getCurrentEpoch (states epochs)).toNat + 2 →
       (getCurrentEpoch (states epochs)).toNat ≤ epoch.toNat →
         i ∈ getActiveValidatorIndices (states epochs) epoch)
+    -- Assume the voters are in the registry at the end, and not slashed.
     (unslashed : ∀ i ∈ voters.toFinset,
       ((states epochs).validators.data[i.toNat]?).map (·.slashed) = some false)
-    -- Assume the voters signed no slashable pair among old votes.
-    --
-    -- Assume each old vote of a voter has a source at most the justified epoch at the end.
-    --
-    -- The leak does not give this: a vote from a branch that justified a later epoch breaks it.
     {old : Set (ValidatorIndex × AttestationData)}
+    -- Assume the voters signed no slashable pair among old votes.
     (safe : ∀ i ∈ voters.toFinset, ¬SlashableIn old i)
+    -- Assume each old vote of a voter has the bounds below; the leak alone gives no source bound.
     (fresh : ∀ i ∈ voters.toFinset, ∀ data, (i, data) ∈ old →
+      -- Its source is at most the justified epoch at the end; a later-justified branch breaks this.
       data.source.epoch ≤ (states epochs).currentJustifiedCheckpoint.epoch ∧
+        -- Its target is at most the epoch of the end.
         data.target.epoch ≤ getCurrentEpoch (states epochs))
-    -- Assume every slot of the next two epochs but the last of each has a later proposal.
-    --
-    -- With two slots or more in an epoch, the last slot of each then needs an honest proposer.
     {proposals : Set Slot} {gap : Nat}
+    -- Assume every slot of the next two epochs but the last of each has a later proposal.
     (proposed : ∀ slot : Slot,
       (getCurrentEpoch (states epochs)).toNat < (computeEpochAtSlot preset slot).toNat →
       (computeEpochAtSlot preset slot).toNat ≤ (getCurrentEpoch (states epochs)).toNat + 2 →
+      -- The slot is not last in its epoch; with 2 slots or more, the last needs an honest proposer.
       (slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0 →
       ∃ proposal ∈ proposals, slot < proposal ∧
+        -- That proposal is in the epoch of the slot, and at most `gap` slots after it.
         computeEpochAtSlot preset proposal = computeEpochAtSlot preset slot ∧
         proposal.toNat ≤ slot.toNat + gap)
     -- Assume each state of an honest run from the end meets the conditions of the continuation.
     (continuation : ∀ (w : ForkedBeaconState preset)
       (run : Run config .bls ⟨fork, states epochs⟩ w),
-      run.Honest config voters.toFinset payloadVote key vrfSeed signing → run.BlocksAt proposals →
+      -- The run is honest, and its honest votes take the payload vote of their slot.
+      run.Honest config voters.toFinset payloadVote key vrfSeed signing →
+      -- The run has blocks only at the slots of proposals.
+      run.BlocksAt proposals →
+      -- The epoch of `w` is at most two after that of the end.
       (getCurrentEpoch w.state).toNat ≤ (getCurrentEpoch (states epochs)).toNat + 2 →
+        -- The state `w` meets the conditions of the continuation.
         ForkContinuationConditions config voters.toFinset payloadVote key vrfSeed proposals gap
           w)
     -- Assume each removal that plausible liveness reads takes at most `bound` validators.
@@ -126,20 +138,27 @@ theorem finality_after_leakRun
       (getActiveValidatorIndices (states epochs) epoch).length / preset.SLOTS_PER_EPOCH.toNat +
         1 ≤ bound)
     -- Assume the voters' stake covers twice the absent count times the threshold.
-    --
-    -- It must also cover the margin of plausible liveness and three times `removed`.
     (strong : 2 * absents.length * threshold +
+        -- The voters' stake must also cover the margin of plausible liveness and `3 * removed`.
         forkStakeMargin config ⟨fork, states epochs⟩
           ((getCurrentEpoch (states epochs)).toNat + 1) +
         3 * removed ≤
       stake (fun index => balanceAt (states epochs) index.toNat) voters.toFinset) :
+    -- Either some state of the leak run before its end does not leak.
     (∃ t < epochs, isInInactivityLeak (states t) ≠ .ok true ∨
+      -- Or the slot step of its epoch transition raises the finalized epoch.
       (states t).finalizedCheckpoint.epoch < (slotted t).finalizedCheckpoint.epoch) ∨
+      -- Or an honest run of the voters from the end reaches a state `y`.
       ∃ (y : ForkedBeaconState preset) (run : Run config .bls ⟨fork, states epochs⟩ y),
+        -- The run is honest, and its honest votes take the payload vote of their slot.
         run.Honest config voters.toFinset payloadVote key vrfSeed signing ∧
+        -- Its votes are votes of the voters.
         (∀ vote ∈ run.votes, vote.1 ∈ voters.toFinset) ∧
+        -- The finalized epoch at `y` is the epoch after the end.
         y.state.finalizedCheckpoint.epoch.toNat = (getCurrentEpoch (states epochs)).toNat + 1 ∧
+        -- The finalized epoch at `y` is above the current justified epoch at the end.
         (states epochs).currentJustifiedCheckpoint.epoch < y.state.finalizedCheckpoint.epoch ∧
+        -- No voter is slashable among the old votes and the votes of the run.
         ∀ i ∈ voters.toFinset, ¬SlashableIn (old ∪ run.votes) i := by
   refine (twoThirdsMargin_of_leakRun altair apart bands biasPos quotientPos compounding aligned
     run covered removedLe strong).imp_right fun held => ?_

@@ -228,19 +228,19 @@ instance : LawfulSszType BeaconBlocksByHeadRequest :=
 instance : LawfulSszType ExecutionPayloadEnvelopesByRangeRequest :=
   .container (by decide) (fun _ => rfl) (fun _ => rfl)
 
-/--
-The fewest epochs over which a node serves blocks, when the checked arithmetic succeeds.
-
-It is then the same formula on natural numbers, so no sum or product wrapped.
--/
+/-- The fewest epochs over which a node serves blocks, when the checked arithmetic succeeds. -/
 theorem computeMinEpochsForBlockRequests_toNat {config : Config} {fork : Fork} {epochs : Epoch}
+    -- The checked arithmetic gives the count `epochs`.
     (h : config.computeMinEpochsForBlockRequests fork = .ok epochs) :
+    -- The count is the withdrawability delay plus a churn term, with no wrapped sum or product.
     epochs.toNat = config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat +
+      -- From Gloas, the churn term is `3 * g * c / (2 * c + 3 * g) / 2` for the two quotients.
       if .glamsterdam ≤ fork then
         3 * config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat *
               config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat /
             (2 * config.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat +
               3 * config.CHURN_LIMIT_QUOTIENT_GLOAS.toNat) / 2
+      -- Before Gloas, the churn term is half the churn limit quotient.
       else config.CHURN_LIMIT_QUOTIENT.toNat / 2 := by
   unfold Config.computeMinEpochsForBlockRequests at h
   split at h

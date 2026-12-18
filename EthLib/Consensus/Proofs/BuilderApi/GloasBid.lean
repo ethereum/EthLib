@@ -32,19 +32,27 @@ local macro "vsimp" : tactic =>
 
 /-- A Gloas builder serves a request exactly when the six rules hold. -/
 theorem isEligibleForBidGloas_ok_true_iff {store : Store preset}
+    -- The builder's store and state, its known preferences, and the fields of the request.
     {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {preferences : Slot × Root → Option ProposerPreferences} {slot : Slot} {parentHash : Hash32}
     {parentRoot : Root} {pubkey : BLSPubkey} :
+    -- The builder serves the request exactly when the six rules below hold.
     isEligibleForBidGloas store state gloas preferences slot parentHash parentRoot pubkey =
         .ok true ↔
+      -- The request is for the slot of the state.
       slot = state.slot ∧
+      -- The proposer of the slot is found.
       (∃ index proposer, getBeaconProposerIndex state = .ok index ∧
         getValidator state index = .ok proposer ∧ proposer.pubkey = pubkey ∧
+        -- The proposer is active in the current epoch.
         isActiveValidator proposer (getCurrentEpoch state) = true) ∧
+      -- The builder knows preferences for the slot and the dependent root of its epoch.
       (∃ dependentRoot, store.getShufflingDependentRoot fork parentRoot
           (computeEpochAtSlot preset slot) = .ok dependentRoot ∧
         (preferences (slot, dependentRoot)).isSome) ∧
+      -- The parent hash is that of the parent with its payload, or without it.
       isParentBlockHash state gloas parentHash = true ∧
+      -- The parent root is the root of the latest block header of the state.
       SszType.hashTreeRoot state.latestBlockHeader = .ok parentRoot := by
   unfold isEligibleForBidGloas
   by_cases hs : slot = state.slot
@@ -55,6 +63,7 @@ theorem isEligibleForBidGloas_ok_true_iff {store : Store preset}
       cases hv : getValidator state index with
       | error e => gsimp
       | ok proposer =>
+        -- The key of the request is that of the proposer.
         by_cases hk : proposer.pubkey = pubkey
         · by_cases ha : isActiveValidator proposer (getCurrentEpoch state) = true
           · cases hd : store.getShufflingDependentRoot fork parentRoot
@@ -79,49 +88,67 @@ theorem isEligibleForBidGloas_ok_true_iff {store : Store preset}
 
 /-- A request that a Gloas builder serves names the key of the active proposer of the slot. -/
 theorem isEligibleForBidGloas_proposer {store : Store preset}
+    -- The builder's store and state, its known preferences, and the fields of the request.
     {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {preferences : Slot × Root → Option ProposerPreferences} {slot : Slot} {parentHash : Hash32}
     {parentRoot : Root} {pubkey : BLSPubkey}
+    -- The builder serves the request.
     (served : isEligibleForBidGloas store state gloas preferences slot parentHash parentRoot
       pubkey = .ok true) :
+    -- The proposer of the slot is found.
     ∃ index proposer, getBeaconProposerIndex state = .ok index ∧
       getValidator state index = .ok proposer ∧ proposer.pubkey = pubkey ∧
+      -- The proposer is active in the current epoch.
       isActiveValidator proposer (getCurrentEpoch state) = true :=
   (isEligibleForBidGloas_ok_true_iff.1 served).2.1
 
-/-- A proposer accepts a fetched bid exactly when thirteen rules hold and its signature verifies.
-
-The builder's funds count only for a bid of positive value.
-
-The exit requests of the parent payload count only for a bid on the parent with its payload. -/
+/-- A proposer accepts a fetched bid exactly when thirteen rules hold and its signature verifies. -/
 theorem validateBid_ok_iff {config : Config} {checks : SignatureChecks}
+    -- The store, the state, the requested parent, the preferences, the parent payload and the bid.
     {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} :
+    -- The proposer accepts the bid exactly when the rules below hold, in the order they run.
     validateBid config checks store state gloas parentHash preferences parentGasLimit
         parentRequests signed = .ok () ↔
+      -- The builder of the bid is active.
       isActiveBuilder state gloas signed.message.builderIndex = .ok true ∧
+      -- The builder of the bid is found, as `builder`.
       ∃ builder, getBuilder state gloas signed.message.builderIndex = .ok builder ∧
+      -- It is a payload builder.
       builder.version = PAYLOAD_BUILDER_VERSION ∧
+      -- The bid commits to at most the blobs of a block, by the blob schedule at the current epoch.
       signed.message.blobKzgCommitments.data.size ≤
         (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat ∧
+      -- The slot of the bid is the slot of the state.
       signed.message.slot = state.slot ∧
+      -- On the chain of the parent root of the bid, its epoch has a dependent root `dependentRoot`.
       ∃ dependentRoot known, store.getShufflingDependentRoot fork signed.message.parentBlockRoot
           (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot ∧
+      -- The proposer knows the preferences `known` for the slot of the bid and that root.
       preferences (signed.message.slot, dependentRoot) = some known ∧
+      -- The fee recipient of the bid is that of the preferences.
       signed.message.feeRecipient = known.feeRecipient ∧
+      -- The bid builds on the requested parent hash.
       signed.message.parentBlockHash = parentHash ∧
+      -- The block hash of the bid differs from its parent hash.
       signed.message.blockHash ≠ signed.message.parentBlockHash ∧
+      -- The parent root of the bid is the root of the latest block header of the state.
       SszType.hashTreeRoot state.latestBlockHeader = .ok signed.message.parentBlockRoot ∧
+      -- On the parent with its payload, the requests of that payload ask no exit of the builder.
       (signed.message.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
         parentRequests.exitsBuilder gloas builder = false) ∧
+      -- The RANDAO mix of the bid is the mix of the current epoch of the state.
       getRandaoMix state (getCurrentEpoch state) = .ok signed.message.prevRandao ∧
+      -- The gas limit of the bid moves from that of the parent toward the proposer's target.
       isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
         known.targetGasLimit = .ok true ∧
+      -- For a bid of positive value, the builder can cover that value.
       (0 < signed.message.value →
         canBuilderCoverBid state gloas signed.message.builderIndex signed.message.value =
           .ok true) ∧
+      -- The signature of the bid verifies under the key of its builder.
       verifyExecutionPayloadBidSignature config checks state gloas signed = .ok true := by
   unfold validateBid
   rcases ha : isActiveBuilder state gloas signed.message.builderIndex with e | _ | _
@@ -188,13 +215,18 @@ theorem validateBid_ok_iff {config : Config} {checks : SignatureChecks}
 
 /-- A bid from an active builder that is not a payload builder is refused with its version. -/
 theorem validateBid_notPayloadBuilder {config : Config} {checks : SignatureChecks}
+    -- The store, the state, the requested parent, the preferences, the parent payload and the bid.
     {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder}
+    -- The builder of the bid is active.
     (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
+    -- The builder of the bid is found, as `builder`.
     (found : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    -- The builder is not a payload builder.
     (other : builder.version ≠ PAYLOAD_BUILDER_VERSION) :
+    -- The proposer refuses the bid, with the index and the version of the builder.
     validateBid config checks store state gloas parentHash preferences parentGasLimit
         parentRequests signed =
       .error (.notPayloadBuilder signed.message.builderIndex builder.version) := by
@@ -202,19 +234,23 @@ theorem validateBid_notPayloadBuilder {config : Config} {checks : SignatureCheck
   simp [Except.mapError, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, active, found,
     other]
 
-/-- A bid from an active payload builder with more commitments than a block holds is refused.
-
-The limit is that of the blob schedule at the current epoch, and the error gives the count. -/
+/-- A bid from an active payload builder with more commitments than a block holds is refused. -/
 theorem validateBid_tooManyBlobCommitments {config : Config} {checks : SignatureChecks}
+    -- The store, the state, the requested parent, the preferences, the parent payload and the bid.
     {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder}
+    -- The builder of the bid is active.
     (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
+    -- The builder of the bid is found, as `builder`.
     (found : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    -- The builder is a payload builder.
     (payload : builder.version = PAYLOAD_BUILDER_VERSION)
+    -- The bid commits to more blobs than the blob schedule allows at the current epoch.
     (many : (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat <
       signed.message.blobKzgCommitments.data.size) :
+    -- The proposer refuses the bid, with the number of commitments and that limit.
     validateBid config checks store state gloas parentHash preferences parentGasLimit
         parentRequests signed =
       .error (.tooManyBlobCommitments signed.message.blobKzgCommitments.data.size
@@ -223,23 +259,30 @@ theorem validateBid_tooManyBlobCommitments {config : Config} {checks : Signature
   simp [Except.mapError, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, active, found,
     payload, Nat.not_le.mpr many]
 
-/-- A bid whose slot and dependent root have no known preferences is refused with both.
-
-The rules before it hold: the builder is an active payload builder, and the blobs and slot fit. -/
+/-- A bid whose slot and dependent root have no known preferences is refused with both. -/
 theorem validateBid_unknownPreferences {config : Config} {checks : SignatureChecks}
+    -- The store, the state, the requested parent, the preferences, the parent payload and the bid.
     {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder} {dependentRoot : Root}
+    -- The builder of the bid is active.
     (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
+    -- The builder of the bid is found, as `builder`.
     (found : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    -- The builder is a payload builder.
     (payload : builder.version = PAYLOAD_BUILDER_VERSION)
+    -- The bid commits to at most the blobs of a block, by the blob schedule at the current epoch.
     (fits : signed.message.blobKzgCommitments.data.size ≤
       (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat)
+    -- The slot of the bid is the slot of the state.
     (slot : signed.message.slot = state.slot)
+    -- On the chain of the parent root of the bid, its epoch has the dependent root `dependentRoot`.
     (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
+    -- The proposer knows no preferences for the slot of the bid and that root.
     (unknown : preferences (signed.message.slot, dependentRoot) = none) :
+    -- The proposer refuses the bid, with that slot and that root.
     validateBid config checks store state gloas parentHash preferences parentGasLimit
         parentRequests signed =
       .error (.unknownPreferences signed.message.slot dependentRoot) := by
@@ -247,26 +290,35 @@ theorem validateBid_unknownPreferences {config : Config} {checks : SignatureChec
   unfold validateBid
   vsimp
 
-/-- A bid that does not build on the requested parent hash is refused with both hashes.
-
-The rules before it hold, with the known preferences of the slot and its dependent root. -/
+/-- A bid that does not build on the requested parent hash is refused with both hashes. -/
 theorem validateBid_wrongParentHash {config : Config} {checks : SignatureChecks}
+    -- The store, the state, the requested parent, the preferences, the parent payload and the bid.
     {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder} {dependentRoot : Root}
     {known : ProposerPreferences}
+    -- The builder of the bid is active.
     (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
+    -- The builder of the bid is found, as `builder`.
     (found : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    -- The builder is a payload builder.
     (payload : builder.version = PAYLOAD_BUILDER_VERSION)
+    -- The bid commits to at most the blobs of a block, by the blob schedule at the current epoch.
     (fits : signed.message.blobKzgCommitments.data.size ≤
       (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat)
+    -- The slot of the bid is the slot of the state.
     (slot : signed.message.slot = state.slot)
+    -- On the chain of the parent root of the bid, its epoch has the dependent root `dependentRoot`.
     (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
+    -- The proposer knows the preferences `known` for the slot of the bid and that root.
     (stored : preferences (signed.message.slot, dependentRoot) = some known)
+    -- The fee recipient of the bid is that of the preferences.
     (recipient : signed.message.feeRecipient = known.feeRecipient)
+    -- The bid does not build on the requested parent hash.
     (other : signed.message.parentBlockHash ≠ parentHash) :
+    -- The proposer refuses the bid, with the requested parent hash and that of the bid.
     validateBid config checks store state gloas parentHash preferences parentGasLimit
         parentRequests signed =
       .error (.wrongParentHash parentHash signed.message.parentBlockHash) := by
@@ -274,29 +326,41 @@ theorem validateBid_wrongParentHash {config : Config} {checks : SignatureChecks}
   unfold validateBid
   vsimp
 
-/-- A bid on the parent with its payload is refused when that payload asks its builder to exit.
-
-The rules before it hold, and the error gives the index of the builder. -/
+/-- A bid on the parent with its payload is refused when that payload asks its builder to exit. -/
 theorem validateBid_parentExitsBuilder {config : Config} {checks : SignatureChecks}
+    -- The store, the state, the requested parent, the preferences, the parent payload and the bid.
     {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder} {dependentRoot : Root}
     {known : ProposerPreferences}
+    -- The builder of the bid is active.
     (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
+    -- The builder of the bid is found, as `builder`.
     (found : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    -- The builder is a payload builder.
     (payload : builder.version = PAYLOAD_BUILDER_VERSION)
+    -- The bid commits to at most the blobs of a block, by the blob schedule at the current epoch.
     (fits : signed.message.blobKzgCommitments.data.size ≤
       (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat)
+    -- The slot of the bid is the slot of the state.
     (slot : signed.message.slot = state.slot)
+    -- On the chain of the parent root of the bid, its epoch has the dependent root `dependentRoot`.
     (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
+    -- The proposer knows the preferences `known` for the slot of the bid and that root.
     (stored : preferences (signed.message.slot, dependentRoot) = some known)
+    -- The fee recipient of the bid is that of the preferences.
     (recipient : signed.message.feeRecipient = known.feeRecipient)
+    -- The bid builds on the parent with its payload.
     (full : signed.message.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash)
+    -- The block hash of the bid differs from its parent hash.
     (fresh : signed.message.blockHash ≠ signed.message.parentBlockHash)
+    -- The parent root of the bid is the root of the latest block header of the state.
     (root : SszType.hashTreeRoot state.latestBlockHeader = .ok signed.message.parentBlockRoot)
+    -- The requests of the parent payload ask the builder to exit.
     (exits : parentRequests.exitsBuilder gloas builder = true) :
+    -- With the parent hash of the bid requested, the proposer refuses it with the builder's index.
     validateBid config checks store state gloas signed.message.parentBlockHash preferences
         parentGasLimit parentRequests signed =
       .error (.parentExitsBuilder signed.message.builderIndex) := by
@@ -305,35 +369,50 @@ theorem validateBid_parentExitsBuilder {config : Config} {checks : SignatureChec
   unfold validateBid
   vsimp
 
-/-- A bid that meets the thirteen rules is refused when its signature does not verify.
-
-The error gives the index of its builder. -/
+/-- A bid that meets the thirteen rules is refused when its signature does not verify. -/
 theorem validateBid_badSignature {config : Config} {checks : SignatureChecks}
+    -- The store, the state, the requested parent, the preferences, the parent payload and the bid.
     {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork} {builder : Builder} {dependentRoot : Root}
     {known : ProposerPreferences}
+    -- The builder of the bid is active.
     (active : isActiveBuilder state gloas signed.message.builderIndex = .ok true)
+    -- The builder of the bid is found, as `builder`.
     (found : getBuilder state gloas signed.message.builderIndex = .ok builder)
+    -- The builder is a payload builder.
     (payload : builder.version = PAYLOAD_BUILDER_VERSION)
+    -- The bid commits to at most the blobs of a block, by the blob schedule at the current epoch.
     (fits : signed.message.blobKzgCommitments.data.size ≤
       (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat)
+    -- The slot of the bid is the slot of the state.
     (slot : signed.message.slot = state.slot)
+    -- On the chain of the parent root of the bid, its epoch has the dependent root `dependentRoot`.
     (dependent : store.getShufflingDependentRoot fork signed.message.parentBlockRoot
       (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot)
+    -- The proposer knows the preferences `known` for the slot of the bid and that root.
     (stored : preferences (signed.message.slot, dependentRoot) = some known)
+    -- The fee recipient of the bid is that of the preferences.
     (recipient : signed.message.feeRecipient = known.feeRecipient)
+    -- The block hash of the bid differs from its parent hash.
     (fresh : signed.message.blockHash ≠ signed.message.parentBlockHash)
+    -- The parent root of the bid is the root of the latest block header of the state.
     (root : SszType.hashTreeRoot state.latestBlockHeader = .ok signed.message.parentBlockRoot)
+    -- On the parent with its payload, the requests of that payload ask no exit of the builder.
     (staying : signed.message.parentBlockHash = (state.latestExecutionPayloadBid gloas).blockHash →
       parentRequests.exitsBuilder gloas builder = false)
+    -- The RANDAO mix of the bid is the mix of the current epoch of the state.
     (randao : getRandaoMix state (getCurrentEpoch state) = .ok signed.message.prevRandao)
+    -- The gas limit of the bid moves from that of the parent toward the proposer's target.
     (gas : isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
       known.targetGasLimit = .ok true)
+    -- For a bid of positive value, the builder can cover that value.
     (covered : 0 < signed.message.value →
       canBuilderCoverBid state gloas signed.message.builderIndex signed.message.value = .ok true)
+    -- The signature of the bid does not verify under the key of its builder.
     (unsigned : verifyExecutionPayloadBidSignature config checks state gloas signed = .ok false) :
+    -- With the parent hash of the bid requested, the proposer refuses it with the builder's index.
     validateBid config checks store state gloas signed.message.parentBlockHash preferences
         parentGasLimit parentRequests signed =
       .error (.badSignature signed.message.builderIndex) := by
@@ -353,11 +432,16 @@ theorem validateBid_badSignature {config : Config} {checks : SignatureChecks}
 
 /-- A bid of value zero is never refused for the funds of its builder, whatever the fields. -/
 theorem validateBid_zero_value {config : Config} {checks : SignatureChecks}
+    -- The store, the state, the requested parent, the preferences, the parent payload and the bid.
     {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork}
-    (zero : signed.message.value = 0) (builderIndex : BuilderIndex) (value : Gwei) :
+    -- The bid has value zero.
+    (zero : signed.message.value = 0)
+    -- Any builder index and any value that the refusal could name.
+    (builderIndex : BuilderIndex) (value : Gwei) :
+    -- The proposer does not refuse the bid because a builder cannot cover a value.
     validateBid config checks store state gloas parentHash preferences parentGasLimit
         parentRequests signed ≠ .error (.cannotCoverBid builderIndex value) := by
   have hpos : ¬0 < signed.message.value := by simp [zero]
@@ -409,16 +493,18 @@ theorem validateBid_zero_value {config : Config} {checks : SignatureChecks}
   rcases hsig : verifyExecutionPayloadBidSignature config checks state gloas signed
     with e | _ | _ <;> vsimp
 
-/-- A bid that names the index of a self-built payload is never accepted.
-
-This holds while the registry of builders is shorter than that index. -/
+/-- A bid that names the index of a self-built payload is never accepted. -/
 theorem validateBid_not_selfBuild {config : Config} {checks : SignatureChecks}
+    -- The store, the state, the requested parent, the preferences, the parent payload and the bid.
     {store : Store preset} {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
     {parentHash : Hash32} {preferences : Slot × Root → Option ProposerPreferences}
     {parentGasLimit : UInt64} {parentRequests : ExecutionRequests preset fork}
     {signed : SignedExecutionPayloadBid preset fork}
+    -- The registry of builders is shorter than the self-build index, 2 ^ 64 - 1.
     (short : (state.builders gloas).data.size < 2 ^ 64 - 1)
+    -- The bid names the self-build index as its builder.
     (self : signed.message.builderIndex = BUILDER_INDEX_SELF_BUILD) :
+    -- The proposer does not accept the bid.
     validateBid config checks store state gloas parentHash preferences parentGasLimit
         parentRequests signed ≠ .ok () := by
   have hnone : (state.builders gloas).data[signed.message.builderIndex.toNat]? = none := by

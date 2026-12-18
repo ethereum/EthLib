@@ -244,24 +244,20 @@ theorem toBatch_eq_toOpeningBatch_of_mem_support_challengeOpenings {out : List B
     Opening.toBatch openings = (BlobOpening.toInput out).toOpeningBatch :=
   (matches_of_mem_support_challengeOpenings out h).toBatch_eq_toOpeningBatch hz
 
-/-- **The game's equation is the concrete verdict.**
-
-Let the openings of the challenge loop match the submitted blobs.
-
-Let their challenges be the concrete hashes, and their point annotations be correct.
-
-Let the blob verifier return a verdict on the submission.
-
-Then the verdict is true exactly when the game's equation holds at the concrete batch challenge. -/
-theorem verifyBlobKzgProofBatch_ok_iff_game {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
+/-- **The game's equation is the concrete verdict** of the blob verifier. -/
+theorem verifyBlobKzgProofBatch_ok_iff_game {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
     -- The openings of the challenge loop match the submitted blobs.
     {out : List BlobOpening} {openings : List Opening} (hm : Matches out openings)
     -- Their challenges are the concrete hashes.
     (hz : openings.map Opening.z = out.map fun o => computeChallenge o.blob ⟨o.commitment.bytes⟩)
     -- Their point annotations are correct.
     (ha : ∀ o ∈ openings, o.commitment.Valid τ ∧ o.proof.Valid τ) {b : Bool}
+    -- The blob verifier returns the verdict `b` on the submission.
     (h : verifyBlobKzgProofBatch s (BlobOpening.toInput out).blobs
       (BlobOpening.toInput out).commitments (BlobOpening.toInput out).proofs = .ok b) :
+    -- The verdict is true exactly when the game's equation holds at the concrete batch challenge.
     b = true ↔ (batchErrorAt openings (BlobOpening.toInput out).challenge).eval τ = 0 :=
   verifyBlobKzgProofBatch_ok_iff_symbolic hs _ openings (hm.toBatch_eq_toOpeningBatch hz) ha h
 

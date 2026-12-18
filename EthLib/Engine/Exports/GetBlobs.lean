@@ -46,7 +46,7 @@ def pooledOf (entry : PoolEntry) : Result (VersionedHash × PooledBlob) := do
     | some cells => toResult none (exactArray CELLS_PER_EXT_BLOB cells.toArray fun count =>
       UnreadArgument.mk s!"pool: {count} cells, not {CELLS_PER_EXT_BLOB}")
   -- The 32 bytes of the hash are the versioned hash under which the pool holds the blob.
-  return (⟨hash⟩, ⟨blob, proof, cells⟩)
+  return (⟨hash⟩, { blob, blobProof := proof, cells })
 
 /-- The version of a method name `engine_getBlobsV1` to `engine_getBlobsV4`. -/
 def getBlobsVersion (method : String) : Option Nat := methodVersion "getBlobs" method
@@ -81,8 +81,9 @@ def getBlobsOf (args : List PoolEntry × Bool × Nat × String × PyValue) : Res
   -- A parameter error has the code of its Engine API error, without the sign: 32602.
   --
   -- The parameters are decoded first, before any check of the fork or of the request size.
-  let (hashes, bits) ← toResult "engine error"
-    (getBlobsParams version (request.getObjValD "params"))
+  let decoded ← toResult "engine error" (getBlobsParams version (request.getObjValD "params"))
+  let hashes := decoded.versionedHashes
+  let bits := decoded.indicesBitarray
   -- A request error has code 38004 or 38005.
   let answer : Json ← match version, bits with
     | 1, _ =>

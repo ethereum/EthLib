@@ -377,17 +377,23 @@ private theorem mem_of_mem_support_dlogOracle_inl (scheme : Scheme F G A M)
     obtain ⟨b, -, rfl⟩ := hz
     simp
 
-/-- A forgery that passes the check has nonzero `t`, `s` and `U = H(m) g + t X`.
-
-Its point is the point of a pair of the final cache. -/
-theorem of_mem_support_dlogImpl_keyOnlyRunQ (scheme : Scheme F G A M) (inImage : A → Bool)
+/-- A forgery that passes the check has nonzero `t`, `s` and `U = H(m) g + t X`. -/
+theorem of_mem_support_dlogImpl_keyOnlyRunQ
+    -- The scheme, the test of the image, the forger, the key `X` and a starting state `s`.
+    (scheme : Scheme F G A M) (inImage : A → Bool)
     (adversary : KeyOnlyAdversary F G A M) (X : G) (s : DLogState F A)
+    -- The value `z` is an outcome: a forgery, the result of its check, and a state.
     {z : ((M × F × F) × Bool) × DLogState F A}
+    -- The outcome `z` is possible for the run of the forger and its check, from `s`.
     (hz : z ∈ support
       ((simulateQ (dlogImpl scheme inImage) (keyOnlyRunQ scheme adversary X)).run s))
+    -- The check passes.
     (hv : z.1.2 = true) :
+    -- The scalars `t` and `s` of the forgery are nonzero.
     z.1.1.2.1 ≠ 0 ∧ z.1.1.2.2 ≠ 0 ∧
+      -- The point `U = H(m) g + t X` is nonzero.
       scheme.hash z.1.1.1 • scheme.g + z.1.1.2.1 • X ≠ 0 ∧
+      -- The forgery's point is the point of a pair of the final cache.
       forgeryPoint scheme X z.1.1 ∈ z.2.1.1.1.map Prod.fst := by
   simp only [keyOnlyRunQ, simulateQ_bind, StateT.run_bind, support_bind, Set.mem_iUnion,
     exists_prop] at hz
@@ -467,27 +473,30 @@ def inverseSolver (scheme : Scheme F G A M) (inImage : A → Bool)
 
 variable [UniformAnswerMeasure (Unit →ₒ A)] [SampleableType A] [SampleableType F]
 
-/-- **A key-only forgery on an inverse pair gives the discrete logarithm.**
-
-Draw the key, and run the forger with the outside oracle on it.
-
-Say the check passes, and the forgery's point is not in the log of new forward pairs.
-
-That happens at most as often as the solver above finds the discrete logarithm of the key.
-
-The base point must be nonzero, and `2` must be nonzero in the scalars.
-
-The encoding must be semi-injective, and opposite points must share their encoding.
-
-The test must agree with the search over all scalars. -/
-theorem prEvent_inverse_le_dlog {scheme : Scheme F G A M} {inImage : A → Bool}
+/-- **A key-only forgery on an inverse pair gives the discrete logarithm.** -/
+theorem prEvent_inverse_le_dlog
+    -- The scheme, and the test of the inverse solver.
+    {scheme : Scheme F G A M} {inImage : A → Bool}
+    -- The test agrees with the search over all scalars for a nonzero multiple of `g`.
     (hImage : ∀ α, inImage α = encodesPoint scheme α)
-    (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0) (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg)
+    -- The base point is nonzero.
+    (hg : scheme.g ≠ 0)
+    -- The element `2` is nonzero in the scalars.
+    (h2 : (2 : F) ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- Opposite points share their encoding.
+    (hneg : scheme.EncodeNeg)
+    -- The key-only forger.
     (adversary : KeyOnlyAdversary F G A M) :
+    -- Draw the key uniformly, and run the forger with the outside oracle on it.
     Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
        let tr ← keyOnlyOutsideRun scheme adversary (x • scheme.g)}[
+      -- The check passes.
       tr.verified = true ∧
+        -- The forgery's point is not in the log of new forward pairs.
         forgeryPoint scheme (x • scheme.g) tr.forgery ∉ tr.forward.map Prod.fst] ≤
+      -- That happens at most as often as the inverse solver finds the discrete logarithm.
       Pr{let b ← DiffieHellman.dlogExperiment scheme.g (inverseSolver scheme inImage adversary)}[
         b = true] := by
   -- Their Game G3 stops with `0` in line 12 when the forgery's pair is an inverse pair.
@@ -548,25 +557,33 @@ theorem prEvent_inverse_le_dlog {scheme : Scheme F G A M} {inImage : A → Bool}
       simp at h3
     · exact h1 _ hc0 (by rw [hpeq, forgeryPoint_smul])
 
-/-- The chance of an inverse-pair forgery is at most the solver's nonzero-key success plus `1 / n`.
-
-The number `n` counts all scalars.
-
-The base point must be nonzero, and `2` must be nonzero in the scalars.
-
-The encoding must be semi-injective, and opposite points must share their encoding.
-
-The test must agree with the search over all scalars. -/
-theorem prEvent_inverse_le_dlog_nonzero {scheme : Scheme F G A M} {inImage : A → Bool}
+/-- An inverse-pair forgery's chance is at most the solver's nonzero-key success plus `1 / n`. -/
+theorem prEvent_inverse_le_dlog_nonzero
+    -- The scheme, and the test of the inverse solver.
+    {scheme : Scheme F G A M} {inImage : A → Bool}
+    -- The test agrees with the search over all scalars for a nonzero multiple of `g`.
     (hImage : ∀ α, inImage α = encodesPoint scheme α)
-    (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0) (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg)
+    -- The base point is nonzero.
+    (hg : scheme.g ≠ 0)
+    -- The element `2` is nonzero in the scalars.
+    (h2 : (2 : F) ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- Opposite points share their encoding.
+    (hneg : scheme.EncodeNeg)
+    -- The key-only forger.
     (adversary : KeyOnlyAdversary F G A M) :
+    -- Draw the key uniformly, and run the forger with the outside oracle on it.
     Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
        let tr ← keyOnlyOutsideRun scheme adversary (x • scheme.g)}[
+      -- The check passes.
       tr.verified = true ∧
+        -- The forgery's point is not in the log of new forward pairs.
         forgeryPoint scheme (x • scheme.g) tr.forgery ∉ tr.forward.map Prod.fst] ≤
+      -- That is at most the chance that the inverse solver wins on a nonzero key.
       Pr{let b ← dlogNonzeroExperiment scheme.g (inverseSolver scheme inImage adversary)}[
         b = true] +
+        -- Plus `1 / n`, where `n` counts all scalars.
         (FinEnum.card F : ℝ≥0∞)⁻¹ :=
   (prEvent_inverse_le_dlog hImage hg h2 hsemi hneg adversary).trans
     (prEvent_dlogExperiment_le_nonzero_add_inv_card scheme.g

@@ -109,6 +109,14 @@ eth_bls_aggregate_verify(
 );
 
 extern lean_object*
+eth_bls_batch_verify(
+  lean_object* pks,
+  lean_object* msgs,
+  lean_object* sigs,
+  lean_object* scalars
+);
+
+extern lean_object*
 eth_bls_fast_aggregate_verify_core(
   lean_object* pks,
   lean_object* msg,
@@ -238,6 +246,25 @@ py_bls_aggregate_verify(
   if (parse_bytes_sequence(msgs_obj, "message", &msgs)) { lean_dec(pks); return NULL; }
   if (parse_bls_bytes(sig_obj, "signature", &sig)) { lean_dec(pks); lean_dec(msgs); return NULL; }
   return except_into_pybool(eth_bls_aggregate_verify(pks, msgs, sig), BLS_ERROR);
+}
+
+PyObject*
+py_bls_batch_verify(
+  PyObject* self,
+  PyObject* args
+) {
+  PyObject *pks_obj, *msgs_obj, *sigs_obj, *scalars_obj;
+  if (!PyArg_ParseTuple(args, "OOOO", &pks_obj, &msgs_obj, &sigs_obj, &scalars_obj)) return NULL;
+  lean_object *pks, *msgs, *sigs, *scalars;
+  if (parse_bytes_sequence(pks_obj, "pubkey", &pks)) return NULL;
+  if (parse_bytes_sequence(msgs_obj, "message", &msgs)) { lean_dec(pks); return NULL; }
+  if (parse_bytes_sequence(sigs_obj, "signature", &sigs)) {
+    lean_dec(pks); lean_dec(msgs); return NULL;
+  }
+  if (parse_bytes_sequence(scalars_obj, "scalar", &scalars)) {
+    lean_dec(pks); lean_dec(msgs); lean_dec(sigs); return NULL;
+  }
+  return except_into_pybool(eth_bls_batch_verify(pks, msgs, sigs, scalars), BLS_ERROR);
 }
 
 PyObject*

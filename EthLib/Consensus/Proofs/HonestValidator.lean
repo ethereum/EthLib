@@ -46,15 +46,17 @@ theorem ValidatorDutyError.code_injective (e₁ e₂ : ValidatorDutyError)
 
 /-! ## Signatures -/
 
-/-- A signature at an epoch is a signature of the signing root of the object at that epoch.
-
-It verifies under the public key of the secret key. -/
+/-- A signature at an epoch is a signature of the signing root of the object at that epoch. -/
 theorem signAtEpoch_verifies {α : Type} [SszType α] {config : Config}
     {state : BeaconState preset fork} {domainType : DomainType} {epoch : Epoch} {object : α}
     {key : Signatures.SecretKey} {signature : BLSSignature}
+    -- The signature of the object at the epoch, with the secret key, is `signature`.
     (signed : signAtEpoch config state domainType epoch object key = .ok signature) :
+    -- The domain of the domain type at the epoch is some `domain`.
     ∃ domain root, getDomain config state domainType (some epoch) = .ok domain ∧
+      -- The signing root of the object under that domain is some `root`.
       computeSigningRoot object domain = .ok root ∧
+      -- The signature of that root verifies under the public key of the secret key.
       Signatures.verify (Signatures.skToPk key) (bytesOfVector root)
         signature = true := by
   unfold signAtEpoch at signed
@@ -67,9 +69,7 @@ theorem signAtEpoch_verifies {α : Type} [SszType α] {config : Config}
   subst signs
   exact ⟨domain, root, domained, rooted, verifies⟩
 
-/-- A signature at an epoch is the same in two states that read one domain at that epoch.
-
-The domain reads the fork version of the epoch and the genesis validators root. -/
+/-- A signature at an epoch is the same in two states that read one domain at that epoch. -/
 theorem signAtEpoch_eq_of_versionAt {α : Type} [SszType α] {post : Base.Fork} {config : Config}
     {state : BeaconState preset fork} {other : BeaconState preset post}
     {domainType : DomainType} {epoch : Epoch} {object : α} {key : Signatures.SecretKey}
@@ -77,8 +77,10 @@ theorem signAtEpoch_eq_of_versionAt {α : Type} [SszType α] {post : Base.Fork} 
     (version : other.forkVersions.versionAt epoch = state.forkVersions.versionAt epoch)
     -- Assume they have one genesis validators root.
     (root : other.genesisValidatorsRoot = state.genesisValidatorsRoot) :
+    -- The signature at the epoch in `other` is the one in `state`.
     signAtEpoch config other domainType epoch object key =
       signAtEpoch config state domainType epoch object key := by
+  -- The domain reads the fork version of the epoch and the genesis validators root.
   have domain : getDomain config other domainType (some epoch) =
       getDomain config state domainType (some epoch) := by
     simp only [getDomain, Option.getD_some, version, root]
@@ -149,19 +151,20 @@ theorem isValidForkSignatureAtEpoch_of_xmssSignAtEpoch {α : Type} [SszType α]
   rw [checks.verifyAt_of_pq_le pq, signs]
   exact congrArg Except.ok (keyPair (padToMessage root))
 
-/-- Before PQ, a block signed by its proposer passes the check of the block's signature.
-
-The block must be for a slot of the current epoch, and the proposer must have the public key.
-
-From PQ the block signature is leanXMSS, and the BLS checks reject every block. -/
+/-- A block signed by its proposer passes the check of the block's signature. -/
 theorem verifyBlockSignature_of_getBlockSignature {config : Config}
     {state : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
     {key : Signatures.SecretKey} {proposer : Validator} (before : fork < .pq)
+    -- The proposer of the block is a validator of the registry.
     (registered : getValidator state signed.message.proposerIndex = .ok proposer)
+    -- The proposer has the public key of the secret key.
     (owned : proposer.pubkey = Signatures.skToPk key)
+    -- The block is for a slot of the current epoch.
     (current : computeEpochAtSlot preset signed.message.slot = getCurrentEpoch state)
+    -- The signature is the one the proposer makes for the block.
     (signedBy :
       getBlockSignature config state signed.message key = .ok (signed.signature before)) :
+    -- The check of the signature passes.
     verifyBlockSignature config .bls state signed = .ok true := by
   unfold getBlockSignature at signedBy
   rw [current] at signedBy
@@ -199,20 +202,22 @@ theorem verifyBlockSignature_of_getBlockXmssSignature {state : BeaconState prese
   rw [checks.verifyAt_of_pq_le pq, signs]
   exact congrArg Except.ok (keyPair (padToMessage root))
 
-/-- Before PQ the RANDAO reveal of the proposer passes the RANDAO check of its block.
-
-The block must be for a slot of the current epoch, and the proposer must have the public key.
-
-The processing of the reveal may still fail for another reason, never for an invalid reveal. -/
+/-- The RANDAO reveal of the proposer passes the RANDAO check of its block. -/
 theorem processRandao_ne_invalidRandaoReveal {config : Config} (before : fork < .pq)
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
     {key : Signatures.SecretKey} {proposerIndex : ValidatorIndex} {proposer : Validator}
+    -- The proposer of the state is at index `proposerIndex`.
     (proposes : getBeaconProposerIndex state = .ok proposerIndex)
+    -- The registry holds a validator at that index.
     (registered : getValidator state proposerIndex = .ok proposer)
+    -- The proposer has the public key of the secret key.
     (owned : proposer.pubkey = Signatures.skToPk key)
+    -- The block is for a slot of the current epoch.
     (current : computeEpochAtSlot preset block.slot = getCurrentEpoch state)
+    -- The reveal is the signature of the epoch with the secret key.
     (signedBy :
       getEpochSignature config state block key = .ok (block.body.randaoReveal before)) :
+    -- The processing of the reveal may fail for another reason, never for an invalid reveal.
     ∀ index epoch,
       processRandao config .bls state block.body ≠ .error (.invalidRandaoReveal index epoch) := by
   intro index epoch
@@ -289,15 +294,16 @@ theorem isValidSignatureAtEpoch_getSlotSignature {config : Config}
   rw [sameEpoch]
   exact isValidSignatureAtEpoch_of_signAtEpoch signed
 
-/-- An aggregate and proof signed by its aggregator passes the gossip check of its signature.
-
-The check reads the target epoch of the aggregate, which must be the epoch of its slot. -/
+/-- An aggregate and proof signed by its aggregator passes the gossip check of its signature. -/
 theorem isValidSignatureAtEpoch_getAggregateAndProofSignature
     {config : Config} {state : BeaconState preset fork} {proof : AggregateAndProof preset fork}
     {key : Signatures.SecretKey} {signature : BLSSignature}
+    -- The target epoch of the aggregate, which the check reads, is the epoch of its slot.
     (sameEpoch : proof.aggregate.data.target.epoch =
       computeEpochAtSlot preset proof.aggregate.data.slot)
+    -- The signature is the one the aggregator makes with the secret key.
     (signed : getAggregateAndProofSignature config state proof key = .ok signature) :
+    -- The check at the target epoch, under the public key of the secret key, passes.
     isValidSignatureAtEpoch config .bls state DOMAIN_AGGREGATE_AND_PROOF
       proof.aggregate.data.target.epoch proof (Signatures.skToPk key) signature = .ok true := by
   rw [sameEpoch]
@@ -400,14 +406,17 @@ theorem isValidSignatureAtSlot_getSyncCommitteeSelectionProof {config : Config}
         .ok true :=
   isValidSignatureAtEpoch_of_signAtEpoch signed
 
-/-- A contribution and proof keeps its aggregator and its contribution.
-
-Its selection proof passes the check for the slot and subcommittee of the contribution. -/
+/-- A contribution and proof keeps its aggregator and its contribution, with a valid proof. -/
 theorem getContributionAndProof_spec {config : Config} {state : BeaconState preset fork}
     {aggregatorIndex : ValidatorIndex} {contribution : SyncCommitteeContribution preset}
     {key : Signatures.SecretKey} {proof : ContributionAndProof preset}
+    -- The aggregator makes `proof` from the contribution with the secret key.
     (made : getContributionAndProof config state aggregatorIndex contribution key = .ok proof) :
-    proof.aggregatorIndex = aggregatorIndex ∧ proof.contribution = contribution ∧
+    -- It keeps the aggregator.
+    proof.aggregatorIndex = aggregatorIndex ∧
+      -- It keeps the contribution.
+      proof.contribution = contribution ∧
+      -- Its selection proof passes the check for the slot and subcommittee of the contribution.
       isValidSignatureAtSlot config .bls state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
         proof.contribution.slot
         (SyncAggregatorSelectionData.mk proof.contribution.slot
@@ -494,22 +503,25 @@ theorem mem_committeePositions {state : BeaconState preset fork} {epoch : Epoch}
   have perSmall := (getCommitteeCountPerSlot config state epoch).toNat_lt
   exact ⟨mem_epochSlots sloted mem', Base.Uint64.toUInt64_lt_of_lt indexLt⟩
 
-/-- With a shuffle that has a value, the search over it computes each committee alone.
-
-The shuffle is that of an epoch that holds the slot of each position.
-
-Each committee is cut with the count of committees per slot of that epoch. -/
+/-- With a shuffle that has a value, the search over it computes each committee alone. -/
 theorem findCommitteeOf_eq {state : BeaconState preset fork} {epoch : Epoch}
     {active : Array ValidatorIndex} {shuffled : Array UInt64}
+    -- The shuffle of the epoch has a value.
     (shuffleOk : attesterShuffle state epoch = .ok (active, shuffled))
+    -- A validator index and a list of positions, each a slot and a committee index.
     (validatorIndex : ValidatorIndex) {positions : List (Slot × CommitteeIndex)}
+    -- The slot of each position is in the epoch.
     (inEpoch : ∀ position ∈ positions, computeEpochAtSlot preset position.1 = epoch) :
     findCommitteeOf preset validatorIndex
+    -- The search that cuts each committee with the count of committees per slot of the epoch.
       (getCommitteeCountPerSlot config state epoch) active shuffled
         positions =
+      -- It is the search that computes each committee alone, then checks the validator in it.
       positions.findSomeM? fun position => do
         let committee ← (getBeaconCommittee config state position.1 position.2).mapError .accessor
-        return if validatorIndex ∈ committee then some (committee, position.2, position.1)
+        -- A committee that holds the validator is returned with its index and slot, else none.
+        return if validatorIndex ∈ committee then
+            some { committee, committeeIndex := position.2, slot := position.1 }
           else none := by
   induction positions with
   | nil => rw [findCommitteeOf, List.findSomeM?_nil]
@@ -517,30 +529,33 @@ theorem findCommitteeOf_eq {state : BeaconState preset fork} {epoch : Epoch}
     obtain ⟨slot, index⟩ := position
     -- The first slot is in the epoch, so its committee alone is cut from the given shuffle.
     have slotEpoch : computeEpochAtSlot preset slot = epoch := inEpoch _ List.mem_cons_self
-    rw [findCommitteeOf, List.findSomeM?_cons, getBeaconCommittee_eq, slotEpoch, shuffleOk,
+    rw [findCommitteeOf, List.findSomeM?_cons,
+      getBeaconCommittee_eq_of_attesterShuffle (slotEpoch ▸ shuffleOk), slotEpoch,
       ih fun position mem => inEpoch position (List.mem_cons_of_mem _ mem)]
     cases cut : beaconCommitteeOf preset slot index
       (getCommitteeCountPerSlot config state epoch) active
         shuffled with
-    | error _ => simp [cut, Except.mapError, bind, Except.bind]
+    | error _ => simp [Except.mapError, bind, Except.bind]
     | ok committee =>
       by_cases member : validatorIndex ∈ committee <;>
-        simp [cut, member, Except.mapError, bind, Except.bind, pure, Except.pure]
+        simp [member, Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- A committee assignment searches the positions of the epoch, with each committee computed alone.
-
-The committees of the epoch share its shuffle and its count of committees per slot.
-
-Sharing them changes no committee and no error. -/
+/-- A committee assignment searches the positions of its epoch, each committee computed alone. -/
 theorem getCommitteeAssignment_eq (state : BeaconState preset fork) (epoch : Epoch)
     (validatorIndex : ValidatorIndex) :
+    -- The assignment equals this search, which computes each committee alone.
     getCommitteeAssignment config state epoch validatorIndex = (do
+      -- The next epoch must fit in 64 bits.
       let nextEpoch ← (addChecked (getCurrentEpoch state) 1).mapError .arith
+      -- For an epoch at most the next one, the search computes each committee alone.
       if epoch ≤ nextEpoch then
         (← committeePositions config state epoch).findSomeM? fun position => do
           let committee ← (getBeaconCommittee config state position.1 position.2).mapError .accessor
-          return if validatorIndex ∈ committee then some (committee, position.2, position.1)
+          -- A committee that holds the validator is returned with its index and slot, else none.
+          return if validatorIndex ∈ committee then
+              some { committee, committeeIndex := position.2, slot := position.1 }
             else none
+      -- A later epoch is too far.
       else throw (.epochTooFar epoch nextEpoch)) := by
   unfold getCommitteeAssignment
   cases addChecked (getCurrentEpoch state) 1 with
@@ -560,12 +575,8 @@ theorem getCommitteeAssignment_eq (state : BeaconState preset fork) (epoch : Epo
               computeEpochAtSlot preset position.1 = epoch :=
             fun _ mem => (mem_committeePositions positioned mem).1
           cases shuffleOk : attesterShuffle state epoch with
-          -- The first committee reads the shuffle of the epoch, so it fails with the same error.
-          | error _ =>
-            obtain ⟨slot, index⟩ := first
-            rw [List.findSomeM?_cons, getBeaconCommittee_eq,
-              inEpoch (slot, index) List.mem_cons_self, shuffleOk]
-            rfl
+          -- Without the shuffle, each committee is computed alone.
+          | error _ => rfl
           | ok pair =>
             obtain ⟨active, shuffled⟩ := pair
             exact findCommitteeOf_eq shuffleOk validatorIndex inEpoch
@@ -577,8 +588,8 @@ Its slot is in the epoch, and its index is below the committees of a slot. -/
 theorem getCommitteeAssignment_sound {state : BeaconState preset fork} {epoch : Epoch}
     {validatorIndex : ValidatorIndex} {committee : Array ValidatorIndex} {index : CommitteeIndex}
     {slot : Slot}
-    (h : getCommitteeAssignment config state epoch validatorIndex = .ok (some (committee, index,
-      slot))) :
+    (h : getCommitteeAssignment config state epoch validatorIndex =
+      .ok (some { committee, committeeIndex := index, slot })) :
     computeEpochAtSlot preset slot = epoch ∧ index < getCommitteeCountPerSlot config state epoch ∧
       getBeaconCommittee config state slot index = .ok committee ∧ validatorIndex ∈ committee := by
   rw [getCommitteeAssignment_eq] at h
@@ -590,7 +601,7 @@ theorem getCommitteeAssignment_sound {state : BeaconState preset fork} {epoch : 
     rw [mapError_ok_iff] at computed
     by_cases member : validatorIndex ∈ committee'
     · simp only [member, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Option.some.injEq,
-        Prod.mk.injEq] at step
+        CommitteeAssignment.mk.injEq] at step
       obtain ⟨rfl, rfl, rfl⟩ := step
       exact ⟨(mem_committeePositions positioned mem).1, (mem_committeePositions positioned mem).2,
         computed, member⟩
@@ -599,7 +610,7 @@ theorem getCommitteeAssignment_sound {state : BeaconState preset fork} {epoch : 
 
 /-- An assignment is for an epoch at most one after the current epoch of its state. -/
 theorem epoch_le_of_getCommitteeAssignment {state : BeaconState preset fork} {epoch : Epoch}
-    {validatorIndex : ValidatorIndex} {assignment : Array ValidatorIndex × CommitteeIndex × Slot}
+    {validatorIndex : ValidatorIndex} {assignment : CommitteeAssignment}
     (assigned : getCommitteeAssignment config state epoch validatorIndex = .ok (some assignment)) :
     epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 := by
   rw [getCommitteeAssignment_eq] at assigned
@@ -612,29 +623,29 @@ theorem epoch_le_of_getCommitteeAssignment {state : BeaconState preset fork} {ep
     omega
   · cases rest
 
-/-- A committee assignment is the only committee of the epoch that holds the validator.
-
-Take a committee of a slot of the epoch, with an index below the committees of a slot.
-
-If it holds the validator, it has the slot and the index of the assignment.
-
-The registry must stay within its limit.
-
-The number of active validators times the number of committees of the epoch must fit in 64 bits. -/
+/-- A committee assignment is the only committee of the epoch that holds the validator. -/
 theorem getCommitteeAssignment_unique {state : BeaconState preset fork} {epoch : Epoch}
+    -- The registry stays within its limit.
     (within : state.RegistryWithinLimit)
+    -- The number of active validators times the number of committees of the epoch fits in 64 bits.
     (fits : (getActiveValidatorIndices state epoch).length *
       ((getCommitteeCountPerSlot config state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {validatorIndex : ValidatorIndex} {committee : Array ValidatorIndex} {index : CommitteeIndex}
     {slot : Slot}
+    -- The assignment of the validator is `committee`, at `index` and `slot`.
     (assigned :
-      getCommitteeAssignment config state epoch validatorIndex = .ok (some (committee, index,
-        slot)))
+      getCommitteeAssignment config state epoch validatorIndex =
+        .ok (some { committee, committeeIndex := index, slot }))
     {otherSlot : Slot} {otherIndex : CommitteeIndex} {otherCommittee : Array ValidatorIndex}
+    -- The slot `otherSlot` is in the epoch.
     (otherEpoch : computeEpochAtSlot preset otherSlot = epoch)
+    -- Any index below the count of committees per slot.
     (otherLt : otherIndex < getCommitteeCountPerSlot config state epoch)
+    -- The committee at that slot and index.
     (otherComputed : getBeaconCommittee config state otherSlot otherIndex = .ok otherCommittee)
+    -- That committee holds the validator.
     (otherMem : validatorIndex ∈ otherCommittee) :
+    -- It has the slot and the index of the assignment.
     otherSlot = slot ∧ otherIndex = index := by
   obtain ⟨slotEpoch, indexLt, computed, member⟩ := getCommitteeAssignment_sound assigned
   subst otherEpoch
@@ -706,14 +717,21 @@ Their number times the number of committees of the epoch must fit in 64 bits.
 The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem getCommitteeAssignment_ne_none (valid : config.CommitteeCountsValid preset)
     {state : BeaconState preset fork} {epoch : Epoch}
+    -- The seed of the epoch has a value.
     {seed : Bytes32} (seedOk : getSeed state epoch DOMAIN_BEACON_ATTESTER = .ok seed)
+    -- An epoch has at least one slot.
     (positive : preset.SLOTS_PER_EPOCH ≠ 0)
+    -- Every slot of the epoch fits in 64 bits.
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
+    -- There are at most `2^40` active validators.
     (small : (getActiveValidatorIndices state epoch).length ≤ 2 ^ 40)
+    -- Their number times the number of committees of the epoch fits in 64 bits.
     (fits : (getActiveValidatorIndices state epoch).length *
       ((getCommitteeCountPerSlot config state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
     {validatorIndex : ValidatorIndex}
+    -- The validator is active in the epoch.
     (active : validatorIndex ∈ getActiveValidatorIndices state epoch) :
+    -- The search may fail, as when the next epoch starts at `2^64`, but never answers none.
     getCommitteeAssignment config state epoch validatorIndex ≠ .ok none := by
   intro h
   rw [getCommitteeAssignment_eq] at h
@@ -725,17 +743,77 @@ theorem getCommitteeAssignment_ne_none (valid : config.CommitteeCountsValid pres
     have firstStep := forall_of_findSomeM?_eq_ok_none found first firstMem
     obtain ⟨firstCommittee, firstOk, _⟩ := bind_ok_iff.mp firstStep
     rw [mapError_ok_iff] at firstOk
-    obtain ⟨activeIndices, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee firstOk
     have firstEpoch := (mem_committeePositions positioned firstMem).1
-    rw [firstEpoch] at shuffleOk
-    have indicesFit := getActiveValidatorIndicesChecked_of_attesterShuffle shuffleOk
-    obtain ⟨slot, index, committee, slotEpoch, indexLt, computed, mem⟩ :=
-      exists_mem_getBeaconCommittee valid indicesFit seedOk positive slotsFit (.inr small)
-        (shuffleRoundCount_le_of_attesterShuffle shuffleOk) fits active
+    -- The first committee read the active indices of the epoch with the check.
+    have indicesFit := getActiveValidatorIndicesChecked_of_getBeaconCommittee firstOk
+    rw [firstEpoch] at indicesFit
+    by_cases rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
+    · obtain ⟨slot, index, committee, slotEpoch, indexLt, computed, mem⟩ :=
+        exists_mem_getBeaconCommittee valid indicesFit seedOk positive slotsFit (.inr small) rounds
+          fits active
+      have step := forall_of_findSomeM?_eq_ok_none found (slot, index)
+        (mem_committeePositions_of_epoch positive positioned slotEpoch indexLt)
+      simp [computed, mem, Except.mapError, bind, Except.bind, pure, Except.pure] at step
+    -- Above 256 rounds a nonempty committee has no value, yet the active validators fill one.
+    have lengthPos : 0 < preset.SLOTS_PER_EPOCH.toNat :=
+      Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
+    have perPos : 0 < (getCommitteeCountPerSlot config state epoch).toNat :=
+      UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot valid state epoch)
+    have activePos := List.length_pos_of_mem active
+    have countFits : (getCommitteeCountPerSlot config state epoch).toNat *
+        preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 :=
+      Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ activePos) fits
+    -- The sizes of the committees of the epoch add up to the active count, so one is nonempty.
+    obtain ⟨position, positionLt, sized⟩ : ∃ position <
+        (getCommitteeCountPerSlot config state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat,
+        0 < Shuffle.committeeSize (getActiveValidatorIndices state epoch).length
+          ((getCommitteeCountPerSlot config state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat)
+          position := by
+      apply Classical.byContradiction
+      intro none
+      have total := Shuffle.sum_committeeSize
+        (size := (getActiveValidatorIndices state epoch).length) (Nat.mul_pos perPos lengthPos)
+      rw [List.sum_eq_zero (fun size mem => by
+        obtain ⟨position, inRange, rfl⟩ := List.mem_map.mp mem
+        exact Nat.eq_zero_of_not_pos fun sized =>
+          none ⟨position, List.mem_range.mp inRange, sized⟩)] at total
+      omega
+    obtain ⟨slot, index, slotEpoch, indexLt, committeeEq⟩ := exists_getBeaconCommittee_eq
+      indicesFit seedOk slotsFit (Nat.lt_of_le_of_lt small (by decide)) countFits
+      positionLt
     have step := forall_of_findSomeM?_eq_ok_none found (slot, index)
       (mem_committeePositions_of_epoch positive positioned slotEpoch indexLt)
-    simp [computed, mem, Except.mapError, bind, Except.bind, pure, Except.pure] at step
+    obtain ⟨committee, committeeOk, -⟩ := bind_ok_iff.mp step
+    rw [mapError_ok_iff, committeeEq, mapError_ok_iff] at committeeOk
+    have positionNat : (UInt64.ofNat position).toNat = position :=
+      UInt64.toNat_ofNat_of_lt' (Nat.lt_trans positionLt countFits)
+    have countNat : (getCommitteeCountPerSlot config state epoch * preset.SLOTS_PER_EPOCH).toNat =
+        (getCommitteeCountPerSlot config state epoch).toNat * preset.SLOTS_PER_EPOCH.toNat := by
+      rw [UInt64.toNat_mul, Nat.mod_eq_of_lt countFits]
+    have size := size_of_computeCommittee committeeOk
+    rw [positionNat, countNat] at size
+    simp only [List.size_toArray] at size
+    exact rounds (shuffleRoundCount_le_of_computeCommittee committeeOk (by omega))
   · simp [throw, throwThe, MonadExceptOf.throw] at h
+
+/-- A search fails only with the error of one of its steps. -/
+private theorem exists_of_findSomeM?_eq_error {ε α β : Type} {f : α → Except ε (Option β)}
+    {fault : ε} : ∀ {l : List α}, l.findSomeM? f = .error fault → ∃ a ∈ l, f a = .error fault
+  | [], failed => by simp [List.findSomeM?_nil, pure, Except.pure] at failed
+  | a :: l, failed => by
+    rw [List.findSomeM?_cons] at failed
+    cases found : f a with
+    | error _ =>
+      simp only [found, bind, Except.bind, Except.error.injEq] at failed
+      subst failed
+      exact ⟨a, List.mem_cons_self, found⟩
+    | ok result =>
+      cases result with
+      | some _ => simp [found, bind, Except.bind, pure, Except.pure] at failed
+      | none =>
+        simp only [found, bind, Except.bind] at failed
+        obtain ⟨other, mem, otherFailed⟩ := exists_of_findSomeM?_eq_error failed
+        exact ⟨other, List.mem_cons_of_mem _ mem, otherFailed⟩
 
 /-- A search over committees fails only with the error of a committee that has no value. -/
 private theorem findCommitteeOf_error {validatorIndex : ValidatorIndex} {perSlot : UInt64}
@@ -774,7 +852,7 @@ private theorem findCommitteeOf_exists {validatorIndex : ValidatorIndex} {perSlo
 
 The next epoch, the first slot or that slot plus an epoch overflows, with an arithmetic error.
 
-The shuffle or a committee has no value, which gives the error of an accessor.
+A committee has no value, which gives the error of an accessor.
 
 The epoch is after the next one, which gives the error that names both epochs. -/
 theorem getCommitteeAssignment_error {state : BeaconState preset fork} {epoch : Epoch}
@@ -797,10 +875,14 @@ theorem getCommitteeAssignment_error {state : BeaconState preset fork} {epoch : 
       · cases refused
     split at failed
     · cases failed
-    rcases bind_eq_error failed with refused | ⟨⟨active, shuffled⟩, -, failed⟩
-    · obtain ⟨error, -, rfl⟩ := mapError_eq_error refused
-      exact .inr (.inl ⟨error, rfl⟩)
+    split at failed
     · exact .inr (.inl (findCommitteeOf_error failed))
+    -- Without the shuffle, the search fails with the error of one committee.
+    · obtain ⟨_, -, failed⟩ := exists_of_findSomeM?_eq_error failed
+      rcases bind_eq_error failed with refused | ⟨_, -, failed⟩
+      · obtain ⟨error, -, rfl⟩ := mapError_eq_error refused
+        exact .inr (.inl ⟨error, rfl⟩)
+      · cases failed
   · rename_i far
     cases failed
     obtain ⟨fits, sum⟩ := addChecked_ok_iff.mp nextOk
@@ -829,15 +911,24 @@ It needs at most 256 rounds of the shuffle.
 The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem getCommitteeAssignment_exists (valid : config.CommitteeCountsValid preset)
     {state : BeaconState preset fork} {epoch : Epoch}
+    -- The next epoch fits in 64 bits.
     {validatorIndex : ValidatorIndex} (next : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
+    -- The epoch is at most the next one.
     (near : epoch.toNat ≤ (getCurrentEpoch state).toNat + 1)
+    -- The first slot after the epoch fits in 64 bits.
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The epoch plus the length of the history of mixes fits in 64 bits.
     (seedRoom : epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
+    -- The seed lookahead is shorter than the history of mixes.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The registry holds at most `2^40` validators.
     (few : state.validators.data.size ≤ 2 ^ 40)
+    -- Their number times (most committees per slot + 1) times the slots of an epoch is below 2^64.
     (committeeRoom : (state.validators.data.size + 1) *
       ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The shuffle has at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
+    -- The assignment has a value.
     ∃ assignment, getCommitteeAssignment config state epoch validatorIndex = .ok assignment := by
   have nextFits : (getCurrentEpoch state).toNat + (1 : UInt64).toNat < 2 ^ 64 := by
     simpa using next
@@ -874,6 +965,7 @@ theorem getCommitteeAssignment_exists (valid : config.CommitteeCountsValid prese
     obtain ⟨-, indexLt⟩ := mem_committeePositions positioned mem
     exact beaconCommitteeOf_ok_of_lt positive countFits
       (by rw [List.size_toArray]; exact activeFits) indexLt
+      (inBounds_of_attesterShuffle shuffleOk)
 
 /-! ## Proposer and sync committee duties -/
 
@@ -925,23 +1017,23 @@ theorem isProposer_eq_error_iff {state : BeaconState preset fork}
   | error accessorError =>
     simp [bind, Except.bind, Except.mapError, eq_comm]
 
-/-- The seat check succeeds exactly when the period is the current one or the next.
-
-The next period must not overflow, and the validator must exist.
-
-The answer says whether its key is in the current committee, or in the next one.
-
-The fork is before PQ, which has no sync committee. -/
+/-- The seat check succeeds exactly when the period is the current one or the next. -/
 theorem isAssignedToSyncCommittee_ok_iff {state : BeaconState preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} (early : fork < .pq) {epoch : Epoch} {validatorIndex : ValidatorIndex}
     {b : Bool} :
+    -- The seat check answers `b` exactly when these hold.
     isAssignedToSyncCommittee state altair epoch validatorIndex = .ok b ↔
+      -- The next period does not overflow.
       (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1 < 2 ^ 64 ∧
+      -- The validator exists.
       ∃ validator, getValidator state validatorIndex = .ok validator ∧
+        -- The period is the current one, and `b` says whether its key is in the current committee.
         ((computeSyncCommitteePeriod preset epoch =
             computeSyncCommitteePeriod preset (getCurrentEpoch state) ∧
           (state.currentSyncCommittee ⟨altair, early⟩).value.pubkeys.contains validator.pubkey =
             b) ∨
+        -- Or the period is the next one, and `b` says whether its key is in the next committee.
         (computeSyncCommitteePeriod preset epoch =
             computeSyncCommitteePeriod preset (getCurrentEpoch state) + 1 ∧
           (state.nextSyncCommittee ⟨altair, early⟩).value.pubkeys.contains validator.pubkey =
@@ -1001,16 +1093,19 @@ theorem isAssignedToSyncCommittee_of_pq {state : BeaconState preset fork}
   have notBefore : ¬ fork < .pq := Nat.not_lt_of_le pq
   simp [isAssignedToSyncCommittee, notBefore, pure, Except.pure]
 
-/-- A period other than the current one and the next is out of range.
-
-The next period must not overflow, and the fork is before PQ. -/
+/-- A period other than the current one and the next is out of range. -/
 theorem isAssignedToSyncCommittee_eq_error_of_ne {state : BeaconState preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} (early : fork < .pq) {epoch : Epoch} {validatorIndex : ValidatorIndex}
+    -- The next period does not overflow.
     (fits : (computeSyncCommitteePeriod preset (getCurrentEpoch state)).toNat + 1 < 2 ^ 64)
+    -- The period of the epoch is not the current one.
     (notCurrent : computeSyncCommitteePeriod preset epoch ≠
       computeSyncCommitteePeriod preset (getCurrentEpoch state))
+    -- The period of the epoch is not the next one.
     (notNext : computeSyncCommitteePeriod preset epoch ≠
       computeSyncCommitteePeriod preset (getCurrentEpoch state) + 1) :
+    -- The seat check fails with the period out of range.
     isAssignedToSyncCommittee state altair epoch validatorIndex =
       .error (.periodOutOfRange (computeSyncCommitteePeriod preset epoch)
         (computeSyncCommitteePeriod preset (getCurrentEpoch state))) := by
@@ -1033,18 +1128,20 @@ theorem syncSubnetsOfPubkey_nodup (committee : SyncCommittee preset) (pubkey : B
     (syncSubnetsOfPubkey committee pubkey).Nodup :=
   Base.nodup_eraseDups _
 
-/-- The subnets of a validator for a slot come from the committee that signs in that slot.
-
-They come once each, in strictly increasing order.
-
-A subnet is among them exactly when a seat of the key falls in its subcommittee. -/
+/-- The subnets of a validator for a slot come from the committee that signs in that slot. -/
 theorem computeSubnetsForSyncCommittee_ok {state : BeaconState preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} {slot : Slot} {validatorIndex : ValidatorIndex}
     {subnets : List UInt64}
+    -- The subnets of the validator for the slot are `subnets`.
     (h : computeSubnetsForSyncCommittee state altair slot validatorIndex = .ok subnets) :
+    -- The committee that signs in the slot is some `committee`.
     ∃ committee validator, syncCommitteeAtSlot state altair slot = some committee ∧
+      -- The validator exists.
       getValidator state validatorIndex = .ok validator ∧
+      -- The subnets come once each, in strictly increasing order.
       subnets.Pairwise (· < ·) ∧
+      -- A subnet is among them exactly when a seat of the key falls in its subcommittee.
       ∀ subnet, subnet ∈ subnets ↔
         ∃ position, committee.pubkeys.toList[position]? = some validator.pubkey ∧
           (position / syncSubcommitteeSize preset).toUInt64 = subnet := by
@@ -1158,15 +1255,18 @@ theorem not_mem_of_findPtcSlot_lt {config : Config} {state : BeaconState preset 
         exact computed' ▸ notMem
       · exact not_mem_of_findPtcSlot_lt sorted.2 h earlier mem
 
-/-- From Gloas: a payload timeliness assignment is a slot of the epoch.
-
-Its committee holds the validator, and no committee of an earlier slot of the epoch does. -/
+/-- From Gloas: a payload timeliness assignment is the first slot of the epoch that seats it. -/
 theorem getPtcAssignment_sound {config : Config} {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {validatorIndex : ValidatorIndex} {slot : Slot}
+    -- The assignment of the validator in the epoch is `slot`.
     (h : getPtcAssignment config state gloas epoch validatorIndex = .ok (some slot)) :
+    -- The slot is in the epoch.
     computeEpochAtSlot preset slot = epoch ∧
+      -- Its committee holds the validator.
       (∃ committee, getPtc config state gloas slot = .ok committee ∧
         validatorIndex ∈ committee.toList) ∧
+      -- No committee of an earlier slot of the epoch holds it.
       ∀ earlier, computeEpochAtSlot preset earlier = epoch → earlier < slot → ∀ committee,
         getPtc config state gloas earlier = .ok committee → validatorIndex ∉ committee.toList := by
   unfold getPtcAssignment at h
@@ -1198,16 +1298,20 @@ theorem getPtcAssignment_fits {config : Config} {state : BeaconState preset fork
   rw [mapError_ok_iff] at lastOk
   exact (addChecked_ok_iff.mp lastOk).1
 
-/-- From Gloas: a validator without a payload timeliness assignment is in no committee of the epoch.
-
-An epoch must have at least one slot. -/
+/-- From Gloas: a validator with no payload timeliness assignment is in no committee that epoch. -/
 theorem not_mem_of_getPtcAssignment_none {config : Config} {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {validatorIndex : ValidatorIndex}
+    -- An epoch has at least one slot.
     (positive : preset.SLOTS_PER_EPOCH ≠ 0)
+    -- The validator has no assignment in the epoch.
     (h : getPtcAssignment config state gloas epoch validatorIndex = .ok none) {slot : Slot}
+    -- A slot of the epoch.
     (slotEpoch : computeEpochAtSlot preset slot = epoch)
     {committee : PayloadTimelinessCommittee preset fork}
+    -- The committee of that slot.
     (computed : getPtc config state gloas slot = .ok committee) :
+    -- The committee does not hold the validator.
     validatorIndex ∉ committee.toList := by
   unfold getPtcAssignment at h
   obtain ⟨_, -, h⟩ := bind_ok_iff.mp h
@@ -1300,24 +1404,24 @@ theorem getPtcAssignment_too_far {config : Config} {state : BeaconState preset f
   simp [getPtcAssignment, addChecked_of_lt fits, beyond, Except.mapError, bind, Except.bind,
     throw, throwThe, MonadExceptOf.throw]
 
-/-- From Gloas, a payload timeliness assignment succeeds for an epoch that the window covers.
-
-It needs the epoch from the Gloas fork epoch on, and from the epoch before the state's on.
-
-It needs that epoch to be at most the last epoch of the seed lookahead.
-
-It needs that last epoch and the length of the window to fit in 64 bits.
-
-It needs the first slot after the epoch to fit as well. -/
+/-- From Gloas, a payload timeliness assignment succeeds for an epoch that the window covers. -/
 theorem getPtcAssignment_exists {config : Config} {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork) {epoch : Epoch} {validatorIndex : ValidatorIndex}
+    -- The epoch is at least the Gloas fork epoch.
     (forkLe : config.GLOAS_FORK_EPOCH ≤ epoch)
+    -- The epoch is at least the one before the current epoch.
     (recent : (getCurrentEpoch state).toNat ≤ epoch.toNat + 1)
+    -- The epoch is at most the last epoch of the seed lookahead.
     (lookahead : epoch.toNat ≤ (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- That last epoch fits in 64 bits.
     (fits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    -- The number of slots of the window fits in 64 bits.
     (windowFits :
       (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The first slot after the epoch fits in 64 bits.
     (slotsFit : (epoch.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
+    -- The assignment has a value.
     ∃ slot, getPtcAssignment config state gloas epoch validatorIndex = .ok slot := by
   have within : epoch ≤ getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD := by
     rw [UInt64.le_iff_toNat_le, toNat_add_of_lt fits]
@@ -1343,21 +1447,22 @@ theorem getPtcAssignment_exists {config : Config} {state : BeaconState preset fo
   simp only [getPtcAssignment, addChecked_of_lt fits, within, slotsOk, foundOk, Except.mapError,
     bind, Except.bind, ↓reduceIte]
 
-/-- From Gloas: the upcoming proposal slots are the later slots that the validator proposes.
-
-They are the slots after the slot of the state whose proposer in the lookahead is the validator.
-
-Each slot is the first slot of the current epoch plus its offset in the lookahead.
-
-The slots strictly increase. -/
+/-- From Gloas: the upcoming proposal slots are the later slots that the validator proposes. -/
 theorem getUpcomingProposalSlots_spec {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork} {validatorIndex : ValidatorIndex} {slots : List Slot}
+    -- The upcoming proposal slots of the validator are `slots`.
     (h : getUpcomingProposalSlots state gloas validatorIndex = .ok slots) {start : Slot}
+    -- The first slot of the current epoch is `start`.
     (started : computeStartSlotAtEpoch preset (getCurrentEpoch state) = .ok start) :
+    -- A slot is among them exactly when it is `start` plus an offset in the lookahead.
     (∀ slot, slot ∈ slots ↔ ∃ offset : Fin ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
         preset.SLOTS_PER_EPOCH.toNat), slot.toNat = start.toNat + offset.val ∧
+        -- The slot is after the slot of the state.
         state.slot < slot ∧
+        -- The proposer at that offset of the lookahead is the validator.
         (state.proposerLookahead (Nat.le_trans (by decide) gloas))[offset] = validatorIndex) ∧
+      -- The slots strictly increase.
       slots.Pairwise (· < ·) := by
   unfold getUpcomingProposalSlots at h
   rw [started] at h
@@ -1423,18 +1528,20 @@ theorem isValidSignatureAtSlot_getPayloadAttestationMessageSignature
       (Signatures.skToPk key) signature = .ok true :=
   isValidSignatureAtEpoch_of_signAtEpoch signed
 
-/-- From Gloas: a signed payload attestation message passes the signature check of the fork choice.
-
-The fork choice checks it as an indexed vote whose one signer is the validator.
-
-The validator must have the public key of the secret key. -/
+/-- From Gloas: a signed payload attestation message passes the fork-choice signature check. -/
 theorem isValidIndexedPayloadAttestation_getPayloadAttestationMessageSignature
     {config : Config} {state : BeaconState preset fork}
     {message : PayloadAttestationMessage fork} {key : Signatures.SecretKey}
     {signature : BLSSignature}
+    -- The signature is the one the validator makes for the message with the secret key.
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
+    -- The registry holds the validator of the message.
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
-    (keyed : validator.pubkey = Signatures.skToPk key) (bound : 0 < preset.PTC_SIZE.toNat) :
+    -- That validator has the public key of the secret key.
+    (keyed : validator.pubkey = Signatures.skToPk key)
+    -- The committee has at least one seat.
+    (bound : 0 < preset.PTC_SIZE.toNat) :
+    -- The check passes on the indexed vote whose one signer is the validator.
     isValidIndexedPayloadAttestation config .bls state
       ⟨⟨#[message.validatorIndex], by simpa using Nat.succ_le_of_lt bound⟩, message.data,
         signature⟩ = .ok true := by
@@ -1452,23 +1559,22 @@ theorem isValidIndexedPayloadAttestation_getPayloadAttestationMessageSignature
     SignatureChecks.bls]
   exact congrArg Except.ok verifies
 
-/-- From Gloas to Heze: a signed payload attestation of the current slot passes the wire checks.
-
-These checks of the fork choice read only the slot of the message and its signature.
-
-The handler of the message also needs a known block, the slot of the state and a committee seat.
-
-The validator must have the public key of the secret key.
-
-The signer is BLS, so the theorem holds before PQ. -/
+/-- From Gloas: a signed payload attestation message of the current slot passes the wire checks. -/
 theorem validatePtcMessage_getPayloadAttestationMessageSignature
     {config : Config} {store : Store preset} {state : BeaconState preset fork}
     {message : PayloadAttestationMessage fork} {key : Signatures.SecretKey}
     {signature : BLSSignature}
+    -- The signature is the one the validator makes for the message with the secret key.
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
+    -- The registry holds the validator of the message.
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
-    (keyed : validator.pubkey = Signatures.skToPk key) (bound : 0 < (ptcSize preset fork).toNat)
+    -- That validator has the public key of the secret key.
+    (keyed : validator.pubkey = Signatures.skToPk key)
+    -- The committee has at least one seat.
+    (bound : 0 < (ptcSize preset fork).toNat)
+    -- The message is for the current slot.
     (current : store.getCurrentSlot config = .ok message.data.slot) (before : fork < .pq) :
+    -- The checks, which read only the slot and the signature, pass; the handler needs more.
     store.validatePtcMessage config .bls state { message with signature := fun _ => signature }
       bound = .ok () := by
   have valid :=
@@ -1505,31 +1611,29 @@ theorem validatePtcMessage_getPayloadAttestationMessageXmssSignature
     ↓reduceDIte, found, domained, rooted, Except.mapError, pure, Except.pure]
   simp [SignatureChecks.verifyAt, notBefore, signs, keyPair]
 
-/-- From Gloas to Heze: the handler takes a signed payload attestation message of a member.
-
-The message is for the current slot and names a known block of that slot.
-
-Its validator holds a seat in the committee of that slot, as the state of the block reads it.
-
-In the state of the block, the public key of the validator is that of the secret key.
-
-The validator signs under that state.
-
-Then the handler reduces to recording the message's votes at each position of the validator.
-
-The signer is BLS, so the theorem holds before PQ. -/
+/-- From Gloas: the handler takes a signed payload attestation message of a committee member. -/
 theorem onPayloadAttestationMessage_getPayloadAttestationMessageSignature
+    -- The fork is Gloas or later.
     {config : Config} {store : Store preset} {gloas : .glamsterdam ≤ fork}
     {state : BeaconState preset fork} {message : PayloadAttestationMessage fork}
     {key : Signatures.SecretKey} {signature : BLSSignature}
+    -- The message names a known block, whose state is `state`.
     (known : store.blockStates[message.data.beaconBlockRoot]? = some ⟨fork, state⟩)
+    -- The message is for the slot of that block.
     (atSlot : message.data.slot = state.slot) {ptc : PayloadTimelinessCommittee preset fork}
+    -- The committee of that slot, as the state of the block reads it, is `ptc`.
     (seated : getPtc config state gloas message.data.slot = .ok ptc)
+    -- The validator holds a seat in it.
     (member : message.validatorIndex ∈ ptc.toList)
+    -- The validator signs the message under the state of the block.
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
+    -- In that state, the registry holds the validator of the message.
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
+    -- That validator has the public key of the secret key.
     (keyed : validator.pubkey = Signatures.skToPk key)
+    -- The message is for the current slot.
     (current : store.getCurrentSlot config = .ok message.data.slot) (before : fork < .pq) :
+    -- The handler records the votes of the message at each position of the validator.
     store.onPayloadAttestationMessage config .bls gloas
         { message with signature := fun _ => signature } false =
       store.recordPtcVotes message.data (ptcPositions ptc message.validatorIndex) := by
@@ -1559,21 +1663,20 @@ theorem proposerPreferencesSigningRoot_of_genesisValidatorsRoot {config : Config
   unfold proposerPreferencesSigningRoot
   rw [sameChain]
 
-/-- From Gloas to Heze: preferences signed by their validator pass the check of their signature.
-
-The validator must have the public key of the secret key in the state of the check.
-
-The signer may hold another state, of the same chain: the states share the genesis validators.
-
-The signer is BLS, so the theorem holds before PQ. -/
+/-- From Gloas: preferences signed by their validator pass the check of their signature. -/
 theorem isValidProposerPreferencesSignature_of_sign {config : Config}
     {state signer : BeaconState preset fork} {signed : SignedProposerPreferences fork}
     {key : Signatures.SecretKey} {validator : Validator} (before : fork < .pq)
+    -- In the state of the check, the registry holds the validator of the preferences.
     (registered : getValidator state signed.message.validatorIndex = .ok validator)
+    -- That validator has the public key of the secret key.
     (owned : validator.pubkey = Signatures.skToPk key)
+    -- The signer holds a state of the same chain, with the same genesis validators root.
     (sameChain : signer.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    -- The signature is the one the validator makes from the state of the signer.
     (signedBy : getProposerPreferencesSignature config signer signed.message key =
       .ok (signed.signature before)) :
+    -- The check of the signature passes.
     isValidProposerPreferencesSignature config .bls state signed = .ok true := by
   unfold getProposerPreferencesSignature at signedBy
   rw [proposerPreferencesSigningRoot_of_genesisValidatorsRoot sameChain] at signedBy

@@ -30,44 +30,43 @@ theorem precompileAddress_of_default {fork : Fork} {message : Message fork}
   rw [h]
   cases message.codeAddress <;> rfl
 
-/-- For a sender that passes the rule on its code, the check gives the same result signed or not.
--/
+/-- A sender that passes the rule on its code gets the same check result, signed or not. -/
 theorem checkSender_unsigned {fork : Fork} {state : TransactionState} {sender : Address}
     {tx : Transaction}
-    -- The sender passes the rule on its code.
-    --
-    -- It has no code, or from Pectra only a delegation indicator.
+    -- The state holds some code `code` at the code hash of the sender.
     (hCode : ∃ code, state.getCode (state.getAccount sender).codeHash = .ok code ∧
+      -- The sender has no code, or from Pectra only a delegation indicator.
       ((state.getAccount sender).codeHash = State.EMPTY_CODE_HASH ∨
         (fork ≥ .pectra ∧ Evm.isValidDelegation code = true))) :
+    -- The check of an unsigned sender gives the same result as the check of a signed one.
     checkSender fork state sender tx false = checkSender fork state sender tx := by
   obtain ⟨code, hc, hr⟩ := hCode
   have hRule : (do
-      let code ← (state.getCode (state.getAccount sender).codeHash).mapError fun _ =>
+      let code ← (state.getAccountCode sender).mapError fun _ =>
         InclusionError.missingCode (state.getAccount sender).codeHash
       failIf (decide ((state.getAccount sender).codeHash ≠ State.EMPTY_CODE_HASH ∧
         !(fork ≥ .pectra ∧ isValidDelegation code))) (.senderNotEoa sender)) =
       (pure () : Except InclusionError Unit) := by
-    rw [hc]
+    rw [TransactionState.getAccountCode, hc]
     rcases hr with hr | ⟨hp, hd⟩
     · simp [Except.mapError, failIf, hr]; rfl
     · simp [Except.mapError, failIf, hp, hd, bind, Except.bind]; rfl
   simp only [checkSender, Bool.false_eq_true, ↓reduceIte, hRule]
 
-/-- The check of a transaction gives the same result with its sender given or recovered.
-
-The signature must name that sender and the chain, and the sender must pass the rule on its code.
--/
+/-- The check of a transaction gives the same result with its sender given or recovered. -/
 theorem checkInclusion_of_knownSender {fork : Fork} {chainId : UInt64}
     {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
-    {tx : Transaction} {sender : Address} (hChain : checkChainId fork chainId tx = .ok ())
+    {tx : Transaction} {sender : Address}
+    -- The transaction passes the check of its chain against the chain `chainId`.
+    (hChain : checkChainId fork chainId tx = .ok ())
+    -- The signature of the transaction names the sender `sender`.
     (hSender : recoverSender fork tx = .ok sender)
-    -- The sender passes the rule on its code.
-    --
-    -- It has no code, or from Pectra only a delegation indicator.
+    -- The state holds some code `code` at the code hash of the sender.
     (hCode : ∃ code, state.getCode (state.getAccount sender).codeHash = .ok code ∧
+      -- The sender has no code, or from Pectra only a delegation indicator.
       ((state.getAccount sender).codeHash = State.EMPTY_CODE_HASH ∨
         (fork ≥ .pectra ∧ Evm.isValidDelegation code = true))) :
+    -- The check with the sender given gives the same result as the check that recovers it.
     checkInclusion chainId env used state tx (some sender) =
       checkInclusion chainId env used state tx := by
   -- A known sender changes the check only by skipping the rule on its code.
@@ -123,6 +122,24 @@ theorem paidBaseFee_of_zeroFee {fork : Fork} (env : BlockEnvironment fork) {tx :
     paidBaseFee env tx lifted = 0 := by
   simp [paidBaseFee, h, hFee]
 
+/-- Unless the fee rule is lifted, a transaction pays for blob gas at the block's price. -/
+theorem paidBlobGasPrice_default {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
+    {lifted : LiftedRules} (h : lifted.zeroFee = false) :
+    paidBlobGasPrice env tx lifted = blobGasPriceOf env := by
+  simp [paidBlobGasPrice, h]
+
+/-- With the fee rule lifted, a transaction with a blob fee cap of 0 pays nothing for blob gas. -/
+theorem paidBlobGasPrice_of_zeroFee {fork : Fork} (env : BlockEnvironment fork) {tx : Transaction}
+    {lifted : LiftedRules} (h : lifted.zeroFee = true) (hFee : tx.maxFeePerBlobGas = 0) :
+    paidBlobGasPrice env tx lifted = 0 := by
+  simp [paidBlobGasPrice, h, hFee]
+
+/-- A nonzero blob fee cap leaves the paid price equal to the price of the block. -/
+theorem paidBlobGasPrice_of_nonzeroCap {fork : Fork} (env : BlockEnvironment fork)
+    {tx : Transaction} (lifted : LiftedRules) (hFee : tx.maxFeePerBlobGas ≠ 0) :
+    paidBlobGasPrice env tx lifted = blobGasPriceOf env := by
+  simp [paidBlobGasPrice, hFee]
+
 /-- With the nonce check skipped, a sender at the nonce limit of EIP-2681 still fails. -/
 theorem checkSender_of_skipNonce {fork : Fork} {state : TransactionState} {sender : Address}
     {tx : Transaction} {signed : Bool} (h : (state.getAccount sender).nonce = 2 ^ 64 - 1) :
@@ -151,7 +168,7 @@ private theorem checkBlockGas_ne_senderNotEoa {fork : Fork} {env : BlockEnvironm
   simp only [checkBlockGas, checkGasCapacity, failIf, bind, Except.bind] at h
   by_cases h1 : env.gasLimit - used.execution < executionCapacity fork tx lifted <;>
     by_cases h2 : env.gasLimit - used.state < (if fork ≥ .glamsterdam then tx.gas.toNat else 0) <;>
-    by_cases h3 : maxBlobGasPerBlock env - used.blob < Fees.BlobBaseFee.calculateTotalBlobGas tx <;>
+    by_cases h3 : maxBlobGasPerBlock env - used.blob < Transactions.calculateTotalBlobGas tx <;>
     simp [h1, h2, h3] at h
 
 /-- With the sender given, as a simulation gives it, no check rejects the sender for its code.

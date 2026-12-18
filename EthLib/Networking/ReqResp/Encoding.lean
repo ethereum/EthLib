@@ -121,6 +121,8 @@ inductive ReqRespError where
   | contextTruncated (needed available : Nat)
   /-- Bytes follow the chunk that completes the declared length, with their count. -/
   | trailingBytes (count : Nat)
+  /-- A request of a protocol without request content carries bytes, with their count. -/
+  | unexpectedRequestBytes (count : Nat)
   deriving Repr, DecidableEq
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -139,6 +141,49 @@ def ReqRespError.code : ReqRespError → UInt32
   | .contextTruncated .. => 8
   | .lengthBelowMinimum .. => 9
   | .trailingBytes _ => 10
+  | .unexpectedRequestBytes _ => 11
+
+/-- The least and the largest length of a payload, before the payload cap applies. -/
+structure LengthBounds where
+  /-- The least length, in bytes. -/
+  minLength : UInt64
+  /-- The largest length, in bytes. -/
+  maxLength : UInt64
+deriving DecidableEq, Repr
+
+/-- A length prefix that was read: its declared length, the bound that it sets, and what follows. -/
+structure PayloadHeader where
+  /-- The length of the SSZ bytes that the prefix declares. -/
+  declaredLength : UInt64
+  /-- The most compressed bytes to read after the prefix: `32 + n + n / 6` for its length `n`. -/
+  maxCompressedLength : UInt64
+  /-- The bytes after the prefix: the framed stream, and any bytes after it. -/
+  afterPrefix : List UInt8
+  deriving DecidableEq, Repr
+
+/-- A payload's declared length, the bound on its compressed bytes, and the bytes after its header.
+
+The declared length is within the payload cap and the encoding bounds of the SSZ type. -/
+def readPayloadHeader (maxPayloadSize typeMin typeBound : UInt64) (bs : List UInt8) :
+    Except ReqRespError PayloadHeader := do
+  -- The header is the length `n` of the SSZ bytes, an unsigned varint of at most ten bytes.
+  --
+  -- It must be the shortest varint of its value.
+  --
+  -- The specification only recommends this; requiring it gives each length exactly one prefix.
+  let (header, rest) := Varint.split bs
+  let declared ← (Varint.decode header).mapError .varint
+  -- `n` is at most the smaller of the largest encoding of the type and the payload cap.
+  let bound := min typeBound maxPayloadSize
+  if bound < declared then throw (.lengthOutOfBounds declared bound)
+  -- `n` is at least the smallest encoding, since a shorter payload cannot be of that type.
+  if declared < typeMin then throw (.lengthBelowMinimum declared typeMin)
+  -- At most `32 + n + n / 6` bytes may follow the header.
+  let compressedBound ← (maxCompressedLen declared).mapError .arith
+  return {
+    declaredLength := declared
+    maxCompressedLength := compressedBound
+    afterPrefix := rest }
 
 /-- The SSZ bytes of a payload, given the payload cap and the encoding bounds of its SSZ type.
 
@@ -149,20 +194,11 @@ The reader of a payload stops at the chunk that completes the declared length.
 Any byte after that chunk makes the payload invalid. -/
 def decodePayload (maxPayloadSize typeMin typeBound : UInt64) (bs : ByteArray) :
     Except ReqRespError ByteArray := do
-  -- The header is the length `n` of the SSZ bytes, an unsigned varint of at most ten bytes.
-  --
-  -- It must be the shortest varint of its value.
-  --
-  -- The specification only recommends this; requiring it gives each length exactly one prefix.
-  let (header, rest) := Varint.split bs.data.toList
-  let declared ← (Varint.decode header).mapError .varint
-  -- `n` is at most the smaller of the largest encoding of the type and the payload cap.
-  let bound := min typeBound maxPayloadSize
-  if bound < declared then throw (.lengthOutOfBounds declared bound)
-  -- `n` is at least the smallest encoding, since a shorter payload cannot be of that type.
-  if declared < typeMin then throw (.lengthBelowMinimum declared typeMin)
-  -- At most `32 + n + n / 6` bytes may follow the header.
-  let compressedBound ← (maxCompressedLen declared).mapError .arith
+  -- The header, within the bounds, and the bound `32 + n + n / 6` on the bytes after it.
+  let header ← readPayloadHeader maxPayloadSize typeMin typeBound bs.data.toList
+  let declared := header.declaredLength
+  let compressedBound := header.maxCompressedLength
+  let rest := header.afterPrefix
   if compressedBound.toNat < rest.length then
     throw (.compressedTooLong rest.length compressedBound.toNat)
   -- The stream is read until it holds `n` bytes.
@@ -220,11 +256,11 @@ def decodeResponseChunk (maxPayloadSize : UInt64) (contextBytes : Nat) (typeMin 
       if rest.length < contextBytes then throw (.contextTruncated contextBytes rest.length)
       let payload ←
         decodePayload maxPayloadSize typeMin typeBound ⟨(rest.drop contextBytes).toArray⟩
-      return ⟨.success, ⟨(rest.take contextBytes).toArray⟩, payload⟩
+      return { code := .success, context := ⟨(rest.take contextBytes).toArray⟩, payload }
     -- An error code: no context bytes, then an error message of at most 256 bytes.
     | code => do
       let payload ← decodePayload maxPayloadSize 0 MAX_ERROR_MESSAGE_SIZE ⟨rest.toArray⟩
-      return ⟨code, ByteArray.empty, payload⟩
+      return { code, context := ByteArray.empty, payload }
 
 /-- A response chunk that decodes to `chunk`, with its payload in uncompressed Snappy frames.
 

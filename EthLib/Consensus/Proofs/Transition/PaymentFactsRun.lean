@@ -196,24 +196,33 @@ theorem buildersGrowAcross_of_chainSteps {first last : ForkedBeaconState preset}
     have middle := Nat.le_trans early (fork_le_of_chainSteps reach)
     exact Nat.le_trans (more middle) (step.buildersGrowAcross middle late)
 
-/-- From Gloas, chain steps extend a run of slots and blocks that pay, across forks.
-
-The facts on the payments must hold at the end of the run, and they then hold at the last state.
-
-Each registry must hold at most 2^40 entries at the last state.
-
-The steps must not cross into PQ. -/
-private theorem PaymentChain.extend (positive : preset.PaymentQuorumPositive)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {first start last : ForkedBeaconState preset}
+/-- From Gloas, chain steps extend a run of slots and blocks that pay, across forks. -/
+private theorem PaymentChain.extend
+    -- The preset has a payment quorum of at least one gwei.
+    (positive : preset.PaymentQuorumPositive)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The first state, the end of the run and the last state.
+    {first start last : ForkedBeaconState preset}
+    -- The slots of the payments released and the withdrawals queued so far.
     {released : List Slot} {queued : List BuilderPendingWithdrawal}
+    -- A run that pays goes from `first` to `start`.
     (chain : PaymentChain config checks first start released queued)
-    (early : .glamsterdam ≤ start.fork) (holds : ForkedPaymentFacts start)
+    -- The fork of `start` is Gloas or later.
+    (early : .glamsterdam ≤ start.fork)
+    -- The facts on the payments hold at `start`.
+    (holds : ForkedPaymentFacts start)
+    -- Steps of a chain lead from `start` to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) start last)
+    -- The registry of `last` holds at most `2^40` validators.
     (validatorsFit : last.state.validators.data.size ≤ 2 ^ 40)
+    -- From Gloas, the registry of builders of `last` holds at most `2^40` builders.
     (buildersFit : ∀ late : .glamsterdam ≤ last.fork,
       (last.state.builders late).data.size ≤ 2 ^ 40)
     (within : PqUncrossed start.fork last.fork) :
+    -- The run extends to `last`, with more released slots and queued withdrawals.
     ∃ more extra, PaymentChain config checks first last (released ++ more) (queued ++ extra) ∧
+      -- The facts on the payments hold at `last`.
       ForkedPaymentFacts last := by
   induction steps with
   | refl => exact ⟨[], [], by simpa only [List.append_nil] using chain, holds⟩
@@ -252,13 +261,17 @@ private theorem PaymentChain.extend (positive : preset.PaymentQuorumPositive)
         simpa only [List.append_assoc] using
           run.block gloas engine _ blockRun.processedOk parentOk release sub paid closes, after⟩
 
-/-- From Gloas, a run of chain steps inside one fork keeps the facts on the payments.
-
-The preset needs a positive payment quorum and at least two slots in an epoch. -/
+/-- From Gloas, a run of chain steps inside one fork keeps the facts on the payments. -/
 theorem PaymentFacts.chainSteps {preset : Preset} {fork : Base.Fork} {config : Config}
-    {checks : SignatureChecks} (positive : preset.PaymentQuorumPositive)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
+    {checks : SignatureChecks}
+    -- The preset has a payment quorum of at least one gwei.
+    (positive : preset.PaymentQuorumPositive)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {first last : BeaconState preset fork}
+    -- Steps of a chain lead from the first state to the last one, both of that fork.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, first⟩ ⟨fork, last⟩)
     -- The facts on the payments must hold at the first state.
     (holds : PaymentFacts first gloas)
@@ -271,16 +284,18 @@ theorem PaymentFacts.chainSteps {preset : Preset} {fork : Base.Fork} {config : C
     (fun _ => holds) steps validatorsFit (fun _ => buildersFit) (Nat.lt_or_ge _ _)
   exact facts gloas
 
-/-- From Gloas, a run of chain steps is a run of slots and blocks that pay.
-
-The run may cross the upgrade to Heze, but not into PQ.
-
-The preset needs a positive payment quorum and at least two slots in an epoch. -/
-theorem paymentChain_of_chainSteps (positive : preset.PaymentQuorumPositive)
+/-- From Gloas, a run of chain steps is a run of slots and blocks that pay. -/
+theorem paymentChain_of_chainSteps
+    -- The preset has a payment quorum of at least one gwei.
+    (positive : preset.PaymentQuorumPositive)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {first last : ForkedBeaconState preset}
+    -- Steps of a chain, which may cross the upgrade to Heze, lead from the first state to the last.
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
-    -- The first state is from Gloas on, and has the facts on the payments.
-    (gloas : .glamsterdam ≤ first.fork) (holds : PaymentFacts first.state gloas)
+    -- The fork of the first state is Gloas or later.
+    (gloas : .glamsterdam ≤ first.fork)
+    -- The facts on the payments hold at the first state.
+    (holds : PaymentFacts first.state gloas)
     -- The registry of validators must hold at most 2^40 entries at the last state.
     (validatorsFit : last.state.validators.data.size ≤ 2 ^ 40)
     -- The registry of builders must hold at most 2^40 entries at the last state.
@@ -288,29 +303,35 @@ theorem paymentChain_of_chainSteps (positive : preset.PaymentQuorumPositive)
       (last.state.builders late).data.size ≤ 2 ^ 40)
     -- The run does not cross into PQ.
     (within : PqUncrossed first.fork last.fork) :
+    -- A run of slots and blocks that pay leads from the first state to the last one.
     ∃ released queued, PaymentChain config checks first last released queued := by
   obtain ⟨_, _, chain, -⟩ := PaymentChain.extend positive twoSlots .refl gloas
     (fun _ => holds) steps validatorsFit buildersFit within
   exact ⟨_, _, chain⟩
 
-/-- From Gloas, along a chain through one slot that ends an epoch, that slot pays the quorum once.
-
-The chain may cross the upgrade to Heze, also at that slot, but not into PQ.
-
-The preset needs a positive payment quorum and at least two slots in an epoch. -/
-theorem chainSteps_paysQuorum (positive : preset.PaymentQuorumPositive)
+/-- From Gloas, along a chain through a slot that ends an epoch, that slot pays the quorum once. -/
+theorem chainSteps_paysQuorum
+    -- The preset has a payment quorum of at least one gwei.
+    (positive : preset.PaymentQuorumPositive)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {fork : Base.Fork}
     {first upgraded last : ForkedBeaconState preset} {middle next : BeaconState preset fork}
+    -- The fork of the slot is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
+    -- Steps of a chain, which may cross the upgrade to Heze, lead to the state before the slot.
     (before : Relation.ReflTransGen (ChainStep config checks) first ⟨fork, middle⟩)
-    -- The slot runs on the state of its fork, then the upgrades due at the slot it reaches.
+    -- The slot runs on the state of its fork.
     (computed : advanceSlot config checks middle = .ok next)
+    -- The upgrades due at the slot it reaches then run, and may reach Heze.
     (upgrades : processUpgrades config checks ⟨fork, next⟩ = .ok upgraded)
+    -- Steps of a chain lead from the upgraded state to the last one.
     (behind : Relation.ReflTransGen (ChainStep config checks) upgraded last)
     -- The slot ends an epoch.
     (boundary : next.slot % preset.SLOTS_PER_EPOCH = 0)
-    -- The first state is from Gloas on, and has the facts on the payments.
-    (early : .glamsterdam ≤ first.fork) (holds : PaymentFacts first.state early)
+    -- The fork of the first state is Gloas or later.
+    (early : .glamsterdam ≤ first.fork)
+    -- The facts on the payments hold at the first state.
+    (holds : PaymentFacts first.state early)
     -- The registry of validators must hold at most 2^40 entries at the last state.
     (validatorsFit : last.state.validators.data.size ≤ 2 ^ 40)
     -- The registry of builders must hold at most 2^40 entries at the last state.
@@ -318,19 +339,18 @@ theorem chainSteps_paysQuorum (positive : preset.PaymentQuorumPositive)
       (last.state.builders late).data.size ≤ 2 ^ 40)
     -- The chain does not cross into PQ.
     (within : PqUncrossed first.fork last.fork) :
-    -- Take the payments of the previous epoch that reach the quorum of the slot.
-    --
-    -- The slot queues the withdrawals of exactly those payments, before the upgrades.
+    -- Before the upgrades, the slot appends the withdrawals of some payments `more` to the queue.
     ∃ more : List Slot, (next.builderPendingWithdrawals gloas).data.toList =
         (middle.builderPendingWithdrawals gloas).data.toList ++
           more.map (openWithdrawal middle gloas) ∧
-      -- That quorum is read on the state that the epoch transition reaches before its payment step.
+      -- They are exactly the previous epoch's payments reaching the quorum read before payments.
       (∀ slot, slot ∈ more ↔ ReachesQuorum config checks middle gloas slot) ∧
-      -- A run of slots and blocks from the first state to the last one releases each such payment.
-      --
-      -- That run releases no payment twice.
+      -- A run of slots and blocks that pay leads from the first state to the last one.
       ∃ released queued, PaymentChain config checks first last released queued ∧
-        released.Nodup ∧ ∀ slot ∈ more, slot ∈ released := by
+        -- That run releases no payment twice.
+        released.Nodup ∧
+        -- That run releases each payment of `more`.
+        ∀ slot ∈ more, slot ∈ released := by
   have slotStep : ChainStep config checks ⟨fork, middle⟩ upgraded :=
     .slot (bind_ok_iff.mpr ⟨next, computed, upgrades⟩)
   have afterGloas : .glamsterdam ≤ upgraded.fork := Nat.le_trans gloas slotStep.fork_le

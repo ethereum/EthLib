@@ -36,6 +36,7 @@ namespace EthLib.Execution.Evm
 open EthLib.Base (Address Bytes32 Hash32 U256 toAddressMasked)
 open EthLib.Execution.State (EMPTY_CODE_HASH)
 open EthLib.Execution.State.TransactionState (AgreesOn)
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Base.Fork} {Meter : Type} [GasMeter Meter]
 
@@ -54,14 +55,18 @@ theorem balanceStep_congr_state {evm : Evm fork Meter} {word : U256} {rest : Lis
     simp only [accessAddress, berlin, ↓reduceIte, Except.map] <;>
     split <;> simp_all
 
-/-- Changing the state keeps SLOAD's result when the word it reads agrees.
-
-On success, the other state receives exactly the storage read. -/
+/-- Changing the state keeps SLOAD's result when the word it reads agrees. -/
 theorem sloadStep_congr_state {evm : Evm fork Meter} {word : U256} {rest : List U256}
-    (stack : evm.stack.val = word :: rest) (other : State.TransactionState)
+    -- The key `word` is on top of the stack.
+    (stack : evm.stack.val = word :: rest)
+    -- Take another state.
+    (other : State.TransactionState)
+    -- That state holds the same word at the key in the account of the frame.
     (read : other.getStorage evm.message.currentTarget (U256.toBeBytes word) =
       evm.state.getStorage evm.message.currentTarget (U256.toBeBytes word)) :
+    -- SLOAD on the frame with the other state gives what it gives on the frame.
     sloadStep { evm with state := other } =
+      -- On success, only the state differs: the other state with exactly the storage read.
       (sloadStep evm).map (fun after =>
         { after with
           state := other.recordStorageRead evm.message.currentTarget (U256.toBeBytes word) }) := by
@@ -70,15 +75,18 @@ theorem sloadStep_congr_state {evm : Evm fork Meter} {word : U256} {rest : List 
     simp only [accessStorageKey, berlin, ↓reduceIte, Except.map] <;>
     split <;> simp_all
 
-/-- Changing the state keeps EXTCODEHASH's result when the account it reads agrees.
-
-On success, the other state receives exactly the account read. -/
+/-- Changing the state keeps EXTCODEHASH's result when the account it reads agrees. -/
 theorem extcodehashStep_congr_state {evm : Evm fork Meter} {word : U256} {rest : List U256}
-    (stack : evm.stack.val = word :: rest) (other : State.TransactionState)
+    -- The word `word` of the address is on top of the stack.
+    (stack : evm.stack.val = word :: rest)
+    -- Take another state.
+    (other : State.TransactionState)
     -- The whole account must agree, since the empty account gives zero.
     (read : other.getAccount (toAddressMasked word) =
       evm.state.getAccount (toAddressMasked word)) :
+    -- EXTCODEHASH on the frame with the other state gives what it gives on the frame.
     extcodehashStep { evm with state := other } =
+      -- On success, only the state differs: the other state with exactly the account read.
       (extcodehashStep evm).map (fun after =>
         { after with state := other.recordAccountRead (toAddressMasked word) }) := by
   rw [extcodehashStep_cons (evm := { evm with state := other }) stack, extcodehashStep_cons stack]
@@ -416,7 +424,7 @@ private theorem memoryDataStep_stateFree {op : Op}
     | with_reducible exact calldataloadStep_stateFree
     | with_reducible exact returndatacopyStep_stateFree
     | with_reducible exact readFrame_stateFree _ _ fun _ _ => rfl
-    | with_reducible exact copyToMemory_stateFree _ (fun evm => evm.message.data) fun _ _ => rfl
+    | with_reducible exact copyToMemory_stateFree _ (fun evm => evm.message.calldata) fun _ _ => rfl
     | with_reducible exact copyToMemory_stateFree _ (fun evm => evm.code) fun _ _ => rfl
 
 private theorem returnOpStep_stateFree {op : Op}
@@ -576,14 +584,21 @@ private theorem sloadStep_keeps :
 
 omit [GasMeter Meter] in
 private theorem keepsAgreement_of_eq_map {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- Take a frame, another state, and a state `after`.
     {e1 : Evm fork Meter} {other after : State.TransactionState}
+    -- With the other state, the run gives the same result, with its state set to `after`.
     (heq : run { e1 with state := other } = (fun a => { a with state := after }) <$> run e1)
+    -- The state of each success with its reads in the sets agrees with `after` on the sets.
     (hstate : ∀ a1, run e1 = .ok a1 → ReadsIn account slot a1.state →
       AgreesOn account slot code a1.state after) :
+    -- A failure that does not abort the run is the same with the other state.
     (∀ err, run e1 = .error err → err.aborts = false →
         run { e1 with state := other } = .error err) ∧
+      -- Take a success of the run whose reads are in the sets.
       ∀ a1, run e1 = .ok a1 → ReadsIn account slot a1.state →
+        -- With the other state, the run succeeds too.
         ∃ a2, run { e1 with state := other } = .ok a2 ∧
+          -- The two frames agree on the sets.
           FrameAgrees account slot code a1 a2 := by
   rw [heq]
   exact ⟨fun err h _ => by rw [h]; rfl,
@@ -682,7 +697,8 @@ private theorem extcodesizeStep_keeps :
     omega
   by_cases berlin : fork ≥ .berlin <;>
     simp only [extcodesizeStep, popWord, hstack, Stack.pop, accessAddress, berlin, ↓reduceIte,
-      chargeGas, recordAccountRead, accountCode, pushWord, advance, bind, Except.bind, pure,
+      chargeGas, recordAccountRead, TransactionState.getAccountCode, pushWord, advance, bind,
+      Except.bind, pure,
       Except.pure, Stack.push, State.TransactionState.getCode_recordAccountRead,
       State.TransactionState.getAccount_recordAccountRead]
   all_goals first
@@ -716,12 +732,18 @@ private theorem extcodesizeStep_keeps :
 
 omit [GasMeter Meter] in
 private theorem keeps_of_error {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- Take a frame, another state, and an error.
     {e1 : Evm fork Meter} {other : State.TransactionState} {error : EvmError}
+    -- With every state, the run fails with that error.
     (h : ∀ s, run { e1 with state := s } = .error error) :
+    -- A failure that does not abort the run is the same with the other state.
     (∀ err, run e1 = .error err → err.aborts = false →
         run { e1 with state := other } = .error err) ∧
+      -- Take a success of the run whose reads are in the sets.
       ∀ a1, run e1 = .ok a1 → ReadsIn account slot a1.state →
+        -- With the other state, the run succeeds too.
         ∃ a2, run { e1 with state := other } = .ok a2 ∧
+          -- The two frames agree on the sets.
           FrameAgrees account slot code a1 a2 := by
   have h1 : run e1 = .error error := h e1.state
   rw [h1, h other]
@@ -739,7 +761,8 @@ private theorem extcodecopyStep_keeps :
       simp [extcodecopyStep, popWord, hstack, Stack.pop, bind, Except.bind, pure, Except.pure]
   by_cases berlin : fork ≥ .berlin <;>
     simp only [extcodecopyStep, popWord, hstack, Stack.pop, accessAddress, berlin, ↓reduceIte,
-      chargeGasAndMemory, chargeGas, recordAccountRead, accountCode, advance, bind, Except.bind,
+      chargeGasAndMemory, chargeGas, recordAccountRead, TransactionState.getAccountCode, advance,
+      bind, Except.bind,
       pure, Except.pure, State.TransactionState.getCode_recordAccountRead,
       State.TransactionState.getAccount_recordAccountRead]
   all_goals first
@@ -784,7 +807,7 @@ private def sstoreWrite (address : Address) (key : Bytes32) (original current ne
   if evm.message.isStatic then
     throw .writeInStaticContext
   else
-    let state ← (evm.state.setStorage address key new).mapError .state
+    let state ← (evm.state.setStorage address key new).mapError EvmError.state
     let refundCounter := evm.substate.refundCounter + sstoreRefund fork original current new
     return advance { evm with state, substate := { evm.substate with refundCounter } }
 
@@ -859,15 +882,22 @@ private theorem chargeSlotStateGas_withState (evm : Evm fork Meter)
         rfl
 
 private theorem sstoreWrite_keeps {address : Address} {key : Bytes32} {original current new : U256}
+    -- Take whether the slot is cold, a frame, and another state.
     {cold : Bool} {evm : Evm fork Meter} {other : State.TransactionState}
+    -- The state of the frame and the other state agree on the three sets.
     (hag : AgreesOn account slot code evm.state other)
+    -- The transaction has already written the account of the slot, or it is in the first set.
     (ha : address ∈ evm.state.accountWrites ∨ account address) :
+    -- A failure of the SSTORE write that does not abort the run is the same with the other state.
     (∀ err, sstoreWrite address key original current new cold evm = .error err →
         err.aborts = false →
         sstoreWrite address key original current new cold { evm with state := other } =
           .error err) ∧
+      -- Take a success of the write.
       ∀ a1, sstoreWrite address key original current new cold evm = .ok a1 →
+        -- With the other state, the write succeeds too.
         ∃ a2, sstoreWrite address key original current new cold { evm with state := other } =
+          -- The two frames agree on the sets.
           .ok a2 ∧ FrameAgrees account slot code a1 a2 := by
   simp only [sstoreWrite, refillSlotStateGas_withState, chargeGas_withState,
     chargeSlotStateGas_withState, bind_map_left]
@@ -914,12 +944,19 @@ private theorem sstoreRest_error {word new : U256} {evm : Evm fork Meter} {err :
   (keepReads_eq_error.mp h).2
 
 private theorem keepReads_keeps {evm a1 : Evm fork Meter} {other : State.TransactionState}
+    -- Take two results of the rest of an instruction.
     {x y : Except EvmError (Evm fork Meter)}
+    -- The state of the frame and the other state agree on the three sets.
     (hag : AgreesOn account slot code evm.state other)
+    -- A failure of `x` that does not abort the run is a failure of `y` with the same error.
     (herr : ∀ err, x = .error err → err.aborts = false → y = .error err)
+    -- A success of `x` gives a success of `y`, and the two frames agree on the sets.
     (hok : ∀ a1, x = .ok a1 → ∃ a2, y = .ok a2 ∧ FrameAgrees account slot code a1 a2)
+    -- Keeping the reads of the frame, `x` gives the frame `a1`.
     (h : keepReads evm id x = .ok a1) :
+    -- Keeping the reads of the frame with the other state, `y` gives a frame `a2`.
     ∃ a2, keepReads { evm with state := other } id y = .ok a2 ∧
+      -- The frames `a1` and `a2` agree on the sets.
       FrameAgrees account slot code a1 a2 := by
   unfold keepReads at h ⊢
   rcases hx : x with e | r
@@ -937,12 +974,19 @@ private theorem keepReads_keeps {evm a1 : Evm fork Meter} {other : State.Transac
     exact ⟨a2, rfl, hfa⟩
 
 private theorem sstoreRest_ok {word new : U256} {evm a1 : Evm fork Meter}
+    -- Take another state.
     {other : State.TransactionState}
+    -- The state of the frame and the other state agree on the three sets.
     (hag : AgreesOn account slot code evm.state other)
+    -- The account of the frame is in the first set.
     (hcurrent : account evm.message.currentTarget)
+    -- The slot at the key `word` of that account is in the second set.
     (hslot : slot evm.message.currentTarget (U256.toBeBytes word))
+    -- The rest of SSTORE of the word `new` at the key `word` gives the frame `a1`.
     (h : sstoreRest word new evm = .ok a1) :
+    -- With the other state, the rest of SSTORE gives a frame `a2`.
     ∃ a2, sstoreRest word new { evm with state := other } = .ok a2 ∧
+      -- The frames `a1` and `a2` agree on the sets.
       FrameAgrees account slot code a1 a2 := by
   have horig := hag.getStorageOriginal_eq (.inr hslot)
   have hcur := hag.getStorage_eq (.inr (.inr hslot))
@@ -1037,13 +1081,22 @@ private theorem selfdestructTransfer_agrees {tx other : State.TransactionState}
 
 omit [GasMeter Meter] in
 private theorem finishSelfdestruct_keeps {beneficiary : Address} {refund : Nat}
+    -- Take a frame and another state.
     {evm : Evm fork Meter} {other : State.TransactionState}
+    -- The state of the frame and the other state agree on the three sets.
     (hag : AgreesOn account slot code evm.state other)
-    (ho : account evm.message.currentTarget) (hb : account beneficiary) :
+    -- The account of the frame is in the first set.
+    (ho : account evm.message.currentTarget)
+    -- The beneficiary is in the first set.
+    (hb : account beneficiary) :
+    -- Each failure of the end of SELFDESTRUCT is the same with the other state.
     (∀ err, finishSelfdestruct fork beneficiary refund evm = .error err →
         finishSelfdestruct fork beneficiary refund { evm with state := other } = .error err) ∧
+      -- Take a success of the end of SELFDESTRUCT.
       ∀ a1, finishSelfdestruct fork beneficiary refund evm = .ok a1 →
+        -- With the other state, it succeeds too.
         ∃ a2, finishSelfdestruct fork beneficiary refund { evm with state := other } = .ok a2 ∧
+          -- The two frames agree on the sets.
           FrameAgrees account slot code a1 a2 := by
   unfold finishSelfdestruct
   by_cases static : evm.message.isStatic = true
@@ -1087,13 +1140,22 @@ private theorem selfdestructStep_eq (evm : Evm fork Meter)
   simp [selfdestructStep, plain, selfdestructWrite]
 
 private theorem selfdestructWrite_keeps {beneficiary : Address} {cold : Bool}
+    -- Take a frame and another state.
     {evm : Evm fork Meter} {other : State.TransactionState}
+    -- The state of the frame and the other state agree on the three sets.
     (hag : AgreesOn account slot code evm.state other)
-    (ho : account evm.message.currentTarget) (hb : account beneficiary) :
+    -- The account of the frame is in the first set.
+    (ho : account evm.message.currentTarget)
+    -- The beneficiary is in the first set.
+    (hb : account beneficiary) :
+    -- Each failure of the rest of SELFDESTRUCT after its read is the same with the other state.
     (∀ err, selfdestructWrite beneficiary cold evm = .error err →
         selfdestructWrite beneficiary cold { evm with state := other } = .error err) ∧
+      -- Take a success of that rest.
       ∀ a1, selfdestructWrite beneficiary cold evm = .ok a1 →
+        -- With the other state, it succeeds too.
         ∃ a2, selfdestructWrite beneficiary cold { evm with state := other } = .ok a2 ∧
+          -- The two frames agree on the sets.
           FrameAgrees account slot code a1 a2 := by
   have hcreates : selfdestructCreatesAccount fork other evm.message.currentTarget beneficiary =
       selfdestructCreatesAccount fork evm.state evm.message.currentTarget beneficiary := by
@@ -1218,7 +1280,7 @@ private theorem setselfdelegateStep_eq (evm : Evm fork Meter) : setselfdelegateS
     if evm.message.isStatic then throw .writeInStaticContext
     let (word, evm) ← popWord evm
     let evm ← chargeGas evm GasCosts.SETSELFDELEGATE_ACCESS_GAS
-    let code ← accountCode evm evm.message.currentTarget
+    let code ← (evm.state.getAccountCode evm.message.currentTarget).mapError EvmError.state
     selfDelegateTail fork word code evm) := by
   unfold setselfdelegateStep selfDelegateTail
   rfl
@@ -1255,11 +1317,12 @@ private theorem setselfdelegateStep_keeps :
         Except.bind, Functor.map, Except.map]
   have c1 := popWord_sameContext hp
   have c2 := chargeGas_sameContext hg
-  have k1 : setselfdelegateStep fork e1 = accountCode f2 f2.message.currentTarget >>= fun code =>
-      selfDelegateTail fork word code f2 := by
+  have k1 : setselfdelegateStep fork e1 =
+      (f2.state.getAccountCode f2.message.currentTarget).mapError EvmError.state >>= fun code =>
+        selfDelegateTail fork word code f2 := by
     simp [setselfdelegateStep_eq, static, hp, hg, bind, Except.bind]
   have k2 : setselfdelegateStep fork { e1 with state := s } =
-      accountCode ({ f2 with state := s } : Evm fork Meter) f2.message.currentTarget >>=
+      (s.getAccountCode f2.message.currentTarget).mapError EvmError.state >>=
         fun code => selfDelegateTail fork word code { f2 with state := s } := by
     simp [setselfdelegateStep_eq, static, popWord_withState, hp, chargeGas_withState, hg, bind,
       Except.bind, Functor.map, Except.map]
@@ -1270,15 +1333,16 @@ private theorem setselfdelegateStep_keeps :
   have ha : account f2.message.currentTarget := by
     rw [c2.message, c1.message]
     exact hcurrent
-  have hread : accountCode ({ f2 with state := s } : Evm fork Meter) f2.message.currentTarget =
-      accountCode f2 f2.message.currentTarget := by
+  have hread : (s.getAccountCode f2.message.currentTarget).mapError EvmError.state =
+      (f2.state.getAccountCode f2.message.currentTarget).mapError EvmError.state := by
     have hc : CodesIn account code f2.state := by
       rw [c2.state, c1.state]
       exact hcodes
-    simp only [accountCode]
+    simp only [TransactionState.getAccountCode]
     rw [hag.getAccount_eq (.inr ha), hag.getCode_eq (hc _ ha)]
   rw [k1, k2, hread]
-  rcases hc : accountCode f2 f2.message.currentTarget with er | bytes
+  rcases hc : (f2.state.getAccountCode f2.message.currentTarget).mapError EvmError.state with
+      er | bytes
   · simp only [bind, Except.bind]
     exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
   simp only [Base.ok_bind, selfDelegateTail]
@@ -1528,20 +1592,16 @@ private theorem instruction_keeps {op : Op}
       (∀ err, run e1 = .error err → err.aborts = false → run e2 = .error err) ∧
         ∀ a1, run e1 = .ok a1 → ReadsIn account slot a1.state →
           ∃ a2, run e2 = .ok a2 ∧ FrameAgrees account slot code a1 a2 := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · refine KeepsAgreement.inFrame ?_
     exact keepsAgreement_of_stateFree (stackOnlyStep_stateFree hf)
       fun h => (stackOnlyStep_sameContext hf h).state
-  rcases orElse_eq_some hrun with hf | hrun
   · refine KeepsAgreement.inFrame ?_
     exact keepsAgreement_of_stateFree (controlFlowStep_stateFree hf)
       fun h => (controlFlowStep_sameContext hf h).state
-  rcases orElse_eq_some hrun with hf | hrun
   · refine KeepsAgreement.inFrame ?_
     exact keepsAgreement_of_stateFree (memoryDataStep_stateFree hf)
       fun h => (memoryDataStep_sameContext hf h).state
-  rcases orElse_eq_some hrun with hf | hrun
   · refine KeepsAgreement.inFrame ?_
     refine keepsAgreement_of_stateFree (returnOpStep_stateFree hf) fun h => ?_
     cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf
@@ -1551,26 +1611,19 @@ private theorem instruction_keeps {op : Op}
       · cases hf
         exact (revertStep_sameContext h).state
       · cases hf
-  rcases orElse_eq_some hrun with hf | hrun
   · refine KeepsAgreement.inFrame ?_
     exact keepsAgreement_of_stateFree (environmentStep_stateFree hf)
       fun h => (environmentStep_sameContext hf h).state
-  rcases orElse_eq_some hrun with hf | hrun
   · exact (accountStep_keeps hf).inFrame
-  rcases orElse_eq_some hrun with hf | hrun
   · exact (storageStep_keeps hf).inFrame
-  rcases orElse_eq_some hrun with hf | hrun
   · exact (transientStorageStep_keeps hf).inFrame
-  rcases orElse_eq_some hrun with hf | hrun
   · refine KeepsAgreement.inFrame ?_
     refine keepsAgreement_of_stateFree (logOpStep_stateFree hf) fun h => ?_
     cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     obtain ⟨_, -, -, -, -, hs, -⟩ := logStep_eq_ok h
     exact hs
-  rcases orElse_eq_some hrun with hf | hrun
   · exact (selfdestructOpStep_keeps hf).inFrame
-  rcases orElse_eq_some hrun with hf | hf
   · exact frameStep_keeps hf
   · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
@@ -1580,22 +1633,24 @@ private theorem instruction_keeps {op : Op}
 
 In a frame transaction of EIP-8141, the sets must hold the sender. -/
 theorem instruction_agrees {account : Address → Prop}
+    -- Take the sets of addresses, slots and code hashes, and the opcode.
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop} {op : Op}
+    -- Take the run of the instruction.
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The dispatch gives that run for the opcode, and `e1` and `e2` are two frames.
     (hrun : instruction fork op = some run) {e1 e2 : Evm fork Meter}
     -- APPROVE reads the nonce and the liveness of the sender.
     (hframe : FrameReadsIn account e1.message.txEnv)
     (hrel : FrameAgrees account slot code e1 e2)
-    -- Each account of the first set needs its code hash empty, written, or in the code set.
-    --
-    -- The current account must be in the first set.
-    --
-    -- SELFDESTRUCT reads the balance of the current account to price a new account.
-    (hcodes : CodesIn account code e1.state) (hcurrent : account e1.message.currentTarget) :
+    -- Each account of the first set has its code hash empty, written, or in the code set.
+    (hcodes : CodesIn account code e1.state)
+    -- The current account is in the first set, as SELFDESTRUCT reads it to price a new account.
+    (hcurrent : account e1.message.currentTarget) :
     -- A failure that does not abort the run comes before any read, so both frames fail alike.
     (∀ err, run e1 = .error err → err.aborts = false → run e2 = .error err) ∧
-      -- A success needs the reads of the frame it gives in the sets.
+      -- Take a success on the first frame whose reads are in the sets.
       ∀ a1, run e1 = .ok a1 → ReadsIn account slot a1.state →
+        -- The two frames it gives agree on the sets.
         ∃ a2, run e2 = .ok a2 ∧ FrameAgrees account slot code a1 a2 :=
   instruction_keeps hrun e1 e2 hframe hrel hcodes hcurrent
 

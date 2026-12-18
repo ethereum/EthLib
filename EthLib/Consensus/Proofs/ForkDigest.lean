@@ -96,14 +96,22 @@ theorem zero_mem_digestEpochs : (0 : Epoch) ∈ config.digestEpochs := by
 
 /-- The first epoch of each consensus fork from Altair to PQ is in the list. -/
 theorem forkEpochs_mem_digestEpochs :
+    -- The first epoch of Altair is in the list.
     config.ALTAIR_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Bellatrix is in the list.
       config.BELLATRIX_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Capella is in the list.
       config.CAPELLA_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Deneb is in the list.
       config.DENEB_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Electra is in the list.
       config.ELECTRA_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Fulu is in the list.
       config.FULU_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Gloas is in the list.
       config.GLOAS_FORK_EPOCH ∈ config.digestEpochs ∧
       config.HEZE_FORK_EPOCH ∈ config.digestEpochs ∧
+      -- The first epoch of Heze is in the list.
       config.PQ_FORK_EPOCH ∈ config.digestEpochs := by
   simp [digestEpochs_spec.1]
 
@@ -269,15 +277,13 @@ theorem firstEpochOfDigest_le {epoch start : Epoch} {digest : ForkDigest}
       rw [UInt64.le_iff_toNat_le] at le ⊢
       omega
 
-/-- On a chain that passes the check, the search reads back the fork at which a digest was computed.
-
-This holds at every epoch, not only at those of the list. -/
+/-- On a chain that passes the check, the search reads back the fork of a computed digest. -/
 theorem firstEpochOfDigest_recovers {epoch : Epoch} {digest : ForkDigest}
-    -- A finite check of the configuration must pass.
-    --
-    -- It asks that the search read the right fork from each digest of an epoch of the list.
+    -- A finite check passes: the search reads the right fork from the digest of each listed epoch.
     (identify : digestsIdentify config genesisValidatorsRoot = true)
+    -- The digest is computed at an epoch `epoch`, which need not be one of the list.
     (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest) :
+    -- The search finds an epoch whose fork is the fork at `epoch`.
     (firstEpochOfDigest config genesisValidatorsRoot digest).map config.consensusForkAtEpoch =
       some (config.consensusForkAtEpoch epoch) := by
   have checked := List.all_eq_true.mp identify _ (Config.digestStart_mem epoch)

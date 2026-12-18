@@ -139,22 +139,23 @@ theorem approveStep_escrow {cost : Nat} {evm after : Evm fork Meter}
 theorem frameStepRules_escrow (cost : Nat) :
     FrameStepRules fork (fun a b : Evm fork Meter =>
       b.state.supply + escrowOf cost b.substate.frame =
-        a.state.supply + escrowOf cost a.substate.frame ∧ b.state.parent = a.state.parent) where
+        a.state.supply + escrowOf cost a.substate.frame ∧
+      b.state.blockState = a.state.blockState) where
   trans hab hbc := ⟨hbc.1.trans hab.1, hbc.2.trans hab.2⟩
   static h := ⟨by rw [TransactionState.supply_eq_of_sameOutside h.state, escrowOf_congr h.payer],
-    h.parent⟩
+    h.blockState⟩
   sstore evm key value state h hr :=
     ⟨by rw [ordinaryStepRules_supply.sstore evm key value state h hr]; rfl,
-      stepRules_parent.sstore evm key value state h hr⟩
+      stepRules_blockState.sstore evm key value state h hr⟩
   tstore evm key value :=
     ⟨by rw [ordinaryStepRules_supply.tstore evm key value]; rfl,
-      stepRules_parent.tstore evm key value⟩
+      stepRules_blockState.tstore evm key value⟩
   log log hs hsub hm hc :=
     ⟨by rw [ordinaryStepRules_supply.log log hs hsub hm hc, hsub],
-      stepRules_parent.log log hs hsub hm hc⟩
+      stepRules_blockState.log log hs hsub hm hc⟩
   incrementNonce evm state hn h :=
     ⟨by rw [ordinaryStepRules_supply.incrementNonce evm state hn h],
-      stepRules_parent.incrementNonce evm state hn h⟩
+      stepRules_blockState.incrementNonce evm state hn h⟩
   selfDelegate _ evm delegate _ _ _ _ := by
     obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
     rw [e]
@@ -171,7 +172,7 @@ A message that succeeds keeps the supply plus the escrow of its approval context
 A message that fails keeps the supply. -/
 def EscrowKept (cost : Nat) (state : TransactionState) (substate : Substate)
     (ended : Evm fork Meter) : Prop :=
-  ended.state.parent = state.parent ∧
+  ended.state.blockState = state.blockState ∧
     (ended.error = none → ended.state.supply + escrowOf cost ended.substate.frame =
       state.supply + escrowOf cost substate.frame) ∧
     (ended.error ≠ none → ended.state.supply = state.supply)
@@ -237,13 +238,14 @@ theorem escrowKept_rollbackOnError {cost : Nat} {message : Message fork}
     {state entry : TransactionState} {substate entrySubstate : Substate}
     {ended : Evm fork Meter} (hentry : Entered fork message state substate entry entrySubstate)
     (hrun : ended.state.supply + escrowOf cost ended.substate.frame =
-        entry.supply + escrowOf cost entrySubstate.frame ∧ ended.state.parent = entry.parent) :
+        entry.supply + escrowOf cost entrySubstate.frame ∧
+      ended.state.blockState = entry.blockState) :
     EscrowKept cost state substate (rollbackOnError state ended) := by
-  have hp : ended.state.parent = state.parent := hrun.2.trans (parent_entered hentry)
+  have hp : ended.state.blockState = state.blockState := hrun.2.trans (blockState_entered hentry)
   have he : (rollbackOnError state ended).error = ended.error := by
     unfold rollbackOnError
     split <;> rfl
-  refine ⟨(parent_rollbackOnError state ended).trans hp, fun hnone => ?_, fun herr => ?_⟩
+  refine ⟨(blockState_rollbackOnError state ended).trans hp, fun hnone => ?_, fun herr => ?_⟩
   -- A frame that succeeds is not rolled back.
   · rw [he] at hnone
     unfold rollbackOnError
@@ -264,10 +266,10 @@ theorem escrowKept_depositCode {cost : Nat} {state prepared : TransactionState}
     (hp : prepareCreation fork state address = .ok prepared)
     (hm : EscrowKept cost prepared substate evm) (hd : depositCode fork state evm = .ok after) :
     EscrowKept cost state substate after := by
-  have hpar : evm.state.parent = state.parent := hm.1.trans (parent_prepareCreation hp)
+  have hpar : evm.state.blockState = state.blockState := hm.1.trans (blockState_prepareCreation hp)
   have hsub := (depositCode_cases hd).1
   have hsp := supply_prepareCreation hp
-  refine ⟨(parent_depositCode hd).trans hpar, fun hnone => ?_, fun herr => ?_⟩
+  refine ⟨(blockState_depositCode hd).trans hpar, fun hnone => ?_, fun herr => ?_⟩
   · rcases depositCode_restores hd with ⟨-, hfail⟩ | ⟨he, hs⟩
     · exact absurd hnone hfail
     · rw [hs, hsub, hm.2.1 (he ▸ hnone), hsp]
@@ -282,7 +284,7 @@ theorem escrow_incorporateChild {cost : Nat} {caller ended : Evm fork Meter}
     (incorporateChild fork caller ended).state.supply +
         escrowOf cost (incorporateChild fork caller ended).substate.frame =
       caller.state.supply + escrowOf cost caller.substate.frame ∧
-      (incorporateChild fork caller ended).state.parent = caller.state.parent := by
+      (incorporateChild fork caller ended).state.blockState = caller.state.blockState := by
   rw [state_incorporateChild, frame_incorporateChild]
   refine ⟨?_, h.1⟩
   cases he : ended.error with
@@ -319,9 +321,9 @@ theorem processMessage_escrow [LawfulGasMeter Meter] (hfork : .glamsterdam ≤ f
     (fun _ _ h => by
       obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
       exact ⟨congrArg (· + _) ((supplyLe_finishSelfdestruct h).2.2 (.inl hfork)),
-        stepRules_parent.selfdestruct _ _ h⟩)
+        stepRules_blockState.selfdestruct _ _ h⟩)
     (Q := fun frame => ∀ view, frame = some view → view.env.maxCost = cost)
-    (fun hq h => ⟨approveStep_escrow hq h, parent_approveStep h⟩)
+    (fun hq h => ⟨approveStep_escrow hq h, blockState_approveStep h⟩)
     (M := fun _ state substate _ ended => EscrowKept cost state substate ended)
     (fun hentry hrun => escrowKept_rollbackOnError hentry hrun)
     (fun hp hm hd => escrowKept_depositCode hp hm hd)

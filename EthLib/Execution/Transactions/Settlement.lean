@@ -59,7 +59,7 @@ def baseFeeOf {fork : Fork} (env : BlockEnvironment fork) : Nat :=
 def blobGasPriceOf {fork : Fork} (env : BlockEnvironment fork) : Nat :=
   if h : .dencun ≤ fork then env.blobBaseFee h else 0
 
-/-! ## The price per gas -/
+/-! ## The prices per gas and per blob gas -/
 
 /-- The most wei per gas that a transaction pays: its gas price, or its maximum fee.
 
@@ -71,6 +71,11 @@ def Transaction.maxFeePerGas : Transaction → Nat
   | .blob tx => tx.maxFeePerGas.toNat
   | .setCode tx => tx.maxFeePerGas.toNat
   | .frame _ => 0
+
+/-- The most wei per blob gas that a transaction pays, or 0 for a transaction without blobs. -/
+def Transaction.maxFeePerBlobGas : Transaction → Nat
+  | .blob tx => tx.maxFeePerBlobGas.toNat
+  | _ => 0
 
 /-- The price per gas that a transaction pays, at a base fee per gas of `baseFee`.
 
@@ -111,6 +116,15 @@ def paidBaseFee {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
     (lifted : LiftedRules := {}) : Nat :=
   if lifted.zeroFee && tx.maxFeePerGas == 0 then 0 else baseFeeOf env
 
+/-- The base fee per blob gas at which a transaction pays for its blob gas, in a block at `fork`.
+
+It is the base fee per blob gas of the block.
+
+A simulation can lower it to 0 for a cap of 0, while BLOBBASEFEE still reads the block's price. -/
+def paidBlobGasPrice {fork : Fork} (env : BlockEnvironment fork) (tx : Transaction)
+    (lifted : LiftedRules := {}) : Nat :=
+  if lifted.zeroFee && tx.maxFeePerBlobGas == 0 then 0 else blobGasPriceOf env
+
 /-! ## The gas of the run -/
 
 /-- The gas that a transaction gives to its first frame. -/
@@ -132,16 +146,16 @@ def allocateGas (fork : Fork) (tx : Transaction) (intrinsic : Nat) (lifted : Lif
   let evmGas := tx.gas.toNat - intrinsic
   if fork ≥ .glamsterdam then
     -- A simulation can lift the cap of `2^24`: all of `g` is then execution gas.
-    if lifted.gasCap then ⟨evmGas, 0⟩
+    if lifted.gasCap then { execution := evmGas, reservoir := 0 }
     else
       -- The execution gas is the least of `g` and `2^24` minus the intrinsic gas.
       --
       -- So the execution gas and the intrinsic gas together stay within `2^24`.
       let execution := min (TX_MAX_GAS_LIMIT - intrinsic) evmGas
       -- The rest of `g` fills the state gas reservoir, which comes back to the sender unused.
-      ⟨execution, evmGas - execution⟩
+      { execution, reservoir := evmGas - execution }
   -- Before Glamsterdam, all of `g` is execution gas, with no reservoir.
-  else ⟨evmGas, 0⟩
+  else { execution := evmGas, reservoir := 0 }
 
 /-! ## The gas used -/
 
@@ -261,11 +275,11 @@ structure BlockGas where
 namespace BlockGas
 
 /-- The counts of a block before its first transaction. -/
-def zero : BlockGas := ⟨0, 0, 0⟩
+def zero : BlockGas := { execution := 0, state := 0, blob := 0 }
 
 /-- The counts of two parts of a block together. -/
 def add (a b : BlockGas) : BlockGas :=
-  ⟨a.execution + b.execution, a.state + b.state, a.blob + b.blob⟩
+  { execution := a.execution + b.execution, state := a.state + b.state, blob := a.blob + b.blob }
 
 /-- The counts of some parts of a block together. -/
 def sum (parts : List BlockGas) : BlockGas :=
@@ -304,13 +318,16 @@ def transactionBlockGas (fork : Fork) (sender : Address) (tx : Transaction)
     -- The block counts the execution gas before the refund.
     --
     -- The gas left here already holds the state gas left in the reservoir.
-    ⟨max (tx.gas.toNat - gasLeft - state) (calldataFloor fork sender tx), state,
+    { execution := max (tx.gas.toNat - gasLeft - state) (calldataFloor fork sender tx)
+      state
       -- The blob gas of the transaction.
-      calculateTotalBlobGas tx⟩
+      blob := calculateTotalBlobGas tx }
   -- Before Glamsterdam, the block counts the gas that the transaction uses, then the blob gas.
   --
   -- That is the gas used after the refund.
-  else ⟨gasUsed fork sender tx gasLeft refundCounter, 0, calculateTotalBlobGas tx⟩
+  else { execution := gasUsed fork sender tx gasLeft refundCounter
+         state := 0
+         blob := calculateTotalBlobGas tx }
 
 /-! ## The changes to the state -/
 
@@ -332,11 +349,9 @@ def buyGas {fork : Fork} (env : BlockEnvironment fork) (state : TransactionState
     Except StateError TransactionState := do
   -- The fee is the whole gas limit times the price per gas, plus the fee of the blobs.
   --
-  -- The fee of the blobs is their blob gas times the base fee per blob gas, 0 without blobs.
-  --
-  -- A simulation can charge a maximum fee per gas of 0 at a base fee of 0.
+  -- A simulation can waive either fee when its cap is 0.
   let fee := tx.gas.toNat * effectiveGasPrice (paidBaseFee env tx lifted) tx +
-    calculateTotalBlobGas tx * blobGasPriceOf env
+    calculateTotalBlobGas tx * paidBlobGasPrice env tx lifted
   -- The nonce of the sender grows by one.
   let state ← state.incrementNonce fork sender
   -- The balance of the sender loses the fee.

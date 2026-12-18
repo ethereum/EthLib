@@ -37,6 +37,6 @@ structure PowBlock where
 instance : SszType PowBlock :=
   .container ["block_hash", "parent_hash", "total_difficulty"]
     (fun b => (b.blockHash, b.parentHash, b.totalDifficulty))
-    (fun (blockHash, parentHash, totalDifficulty) => ⟨blockHash, parentHash, totalDifficulty⟩)
+    (fun (blockHash, parentHash, totalDifficulty) => { blockHash, parentHash, totalDifficulty })
 
 end EthLib.Consensus

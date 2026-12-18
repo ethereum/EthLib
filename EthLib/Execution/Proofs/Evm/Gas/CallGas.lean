@@ -20,6 +20,14 @@ namespace EthLib.Execution.Evm
 open EthLib.Base (Fork U256)
 open GasCosts
 
+/-- A call pays at least its extra price. -/
+theorem extraGas_le_cost {fork : Fork} {value : U256} {gas gasLeft memoryCost extraGas : Nat}
+    {stipend : Nat} :
+    extraGas ≤ (messageCallGas fork value gas gasLeft memoryCost extraGas stipend).cost := by
+  unfold messageCallGas messageCallGasUsing
+  dsimp only
+  split <;> omega
+
 /-- A callee gets less gas than its caller had before a call that it could pay. -/
 theorem subCall_lt_gasLeft {fork : Fork} {value : U256} {gas gasLeft memoryCost extraGas : Nat}
     {stipend : Nat} (pos : 0 < extraGas) (above : value ≠ 0 → stipend < extraGas)
@@ -62,9 +70,9 @@ theorem messageCallGas_of_le {fork : Fork} (h : fork ≥ .tangerineWhistle)
     {value : U256} {gas gasLeft memoryCost extraGas stipend : Nat}
     (enough : extraGas + memoryCost ≤ gasLeft) :
     messageCallGas fork value gas gasLeft memoryCost extraGas stipend =
-      ⟨min gas (maxMessageCallGas (gasLeft - memoryCost - extraGas)) + extraGas,
-        min gas (maxMessageCallGas (gasLeft - memoryCost - extraGas)) +
-          if value = 0 then 0 else stipend⟩ := by
+      { cost := min gas (maxMessageCallGas (gasLeft - memoryCost - extraGas)) + extraGas
+        subCall := min gas (maxMessageCallGas (gasLeft - memoryCost - extraGas)) +
+          if value = 0 then 0 else stipend } := by
   simp only [messageCallGas, messageCallGasUsing, h, enough, and_self, ite_true]
 
 end EthLib.Execution.Evm

@@ -312,11 +312,12 @@ private theorem slashedBalanceSum_slash {a b : BeaconState preset fork} {i : Val
   have tail : b.validators = run.marked.validators ∧ b.slashings = run.slashings := by
     have lowerValidators := decreaseBalance_validators run.loweredOk
     have lowerSlashings := same_decrease run.loweredOk
-    have validators : run.last.validators = run.marked.validators :=
-      (increaseBalance_validators run.lastOk).trans
+    have validators : run.whistleblowerPaid.validators = run.marked.validators :=
+      (increaseBalance_validators run.whistleblowerPaidOk).trans
         ((increaseBalance_validators run.raisedOk).trans lowerValidators)
-    have written : run.last.slashings = run.slashings :=
-      (same_increase run.lastOk).trans ((same_increase run.raisedOk).trans lowerSlashings)
+    have written : run.whistleblowerPaid.slashings = run.slashings :=
+      (same_increase run.whistleblowerPaidOk).trans
+        ((same_increase run.raisedOk).trans lowerSlashings)
     rw [done, run.result_writes]
     exact ⟨validators, written⟩
   have earlier : run.marked.slashings = a.slashings :=
@@ -495,20 +496,26 @@ private theorem lowers_slashings {count : Nat} {body : BeaconBlockBody preset fo
 
 end Potential
 
-/-- A block runs its two folds of slashings between steps that keep the slashed balances.
-
-Those steps also keep each earlier effective balance and slashed flag.
-
-The steps before the folds keep the size of the registry. -/
-private theorem processBlock_slashings {engine : ExecutionEngine preset fork}
+/-- A block runs its two folds of slashings between steps that keep the slashed balances. -/
+private theorem processBlock_slashings
+    -- An execution engine, the states before and after the block, and the block.
+    {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- Three states: before the folds, after the proposer slashings, after the attester ones.
     ∃ input proposersDone slashingsDone,
-      Kept state input ∧ input.validators.data.size = state.validators.data.size ∧
+      -- The steps before the folds keep the slashed balances, effective balances and flags.
+      Kept state input ∧
+      -- The steps before the folds keep the size of the registry.
+      input.validators.data.size = state.validators.data.size ∧
+      -- The proposer slashings take `input` to `proposersDone`.
       block.body.proposerSlashings.data.toList.foldlM (processProposerSlashing config checks)
         input = .ok proposersDone ∧
+      -- The attester slashings take `proposersDone` to `slashingsDone`.
       block.body.attesterSlashings.data.toList.foldlM (processAttesterSlashing config checks)
         proposersDone = .ok slashingsDone ∧
+      -- The steps after the folds keep the slashed balances, effective balances and flags.
       Kept slashingsDone after := by
   obtain ⟨run, rfl⟩ := processBlock_ok computed
   have head := Kept.operationsInput (.of_run run.input)
@@ -671,16 +678,22 @@ private theorem Bounded.attesterSlashing {a b : BeaconState preset fork}
   refine Nat.mul_le_mul_right _ ((length_sortedSet_le _).trans ?_)
   exact (List.length_filter_le _ _).trans (by simp)
 
-/-- The proposer slashings of a body, then a list of attester slashings, keep the bound.
-
-They raise the slashed balances by at most the largest cap for each name that they count. -/
-private theorem counted_slashings {body : BeaconBlockBody preset fork}
+/-- The proposer slashings of a body, then a list of attester slashings, keep the bound. -/
+private theorem counted_slashings
+    -- A block body, a list of attester slashings and three states.
+    {body : BeaconBlockBody preset fork}
     {attesters : List (AttesterSlashing preset fork)} {a proposed b : BeaconState preset fork}
+    -- The proposer slashings of the body take `a` to `proposed`.
     (proposersOk : body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) a = .ok proposed)
+    -- The attester slashings take `proposed` to `b`.
     (attestersOk : attesters.foldlM (processAttesterSlashing config checks) proposed = .ok b)
+    -- Each effective balance of `a` is at most the largest cap.
     (bounded : Bounded a) :
-    Bounded b ∧ slashedBalanceSum b ≤ slashedBalanceSum a +
+    -- Each effective balance of `b` is at most the largest cap.
+    Bounded b ∧
+      -- The slashed balances rise by at most the largest cap for each name counted.
+      slashedBalanceSum b ≤ slashedBalanceSum a +
       (body.proposerSlashings.data.size + (attesters.map fun slashing =>
         slashing.attestation1.attestingIndices.data.size).sum) *
         preset.largestEffectiveBalance := by
@@ -718,21 +731,20 @@ theorem processBlock_slashedBalanceSum_le_count {engine : ExecutionEngine preset
   unfold blockSlashingCount
   omega
 
-/-- At the turn of an attester slashing of a block, the slashed balances are bounded.
-
-The turn is the state that the steps before that attester slashing reach. -/
-theorem slashingTurn_slashed_le {engine : ExecutionEngine preset fork}
+/-- At the turn of an attester slashing of a block, the slashed balances are bounded. -/
+theorem slashingTurn_slashed_le
+    -- An execution engine, the state before the block, the turn, the block and a position.
+    {engine : ExecutionEngine preset fork}
     {state turn : BeaconState preset fork} {block : BeaconBlock preset fork} {j : Nat}
     -- The effective balances before the block are within their caps.
     (capped : EffectiveBalancesCapped state)
+    -- The turn is the state that the steps before attester slashing `j` reach.
     (turned : SlashingTurn config checks engine state block j turn) :
     -- The registry keeps its size.
-    --
-    -- Each effective balance from before the block is kept.
-    turn.validators.data.size = state.validators.data.size ∧ EffectiveKept state turn ∧
-      -- The slashed balances are at most those before the block plus one largest cap per name.
-      --
-      -- The names are those of the slashings before the turn.
+    turn.validators.data.size = state.validators.data.size ∧
+      -- Each effective balance from before the block is kept.
+      EffectiveKept state turn ∧
+      -- The slashed balances rise by at most one largest cap per name before the turn.
       slashedBalanceSum turn ≤ slashedBalanceSum state +
         -- A proposer slashing counts one name.
         (block.body.proposerSlashings.data.size +

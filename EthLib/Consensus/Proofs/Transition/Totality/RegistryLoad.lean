@@ -235,14 +235,8 @@ theorem advanceSlot_registryLoad_le (computed : advanceSlot config checks state 
 /-- A run of slots never raises the validators plus the pending deposits, at every fork. -/
 theorem advanceSlots_registryLoad_le {count : Nat}
     (computed : advanceSlots config checks count state = .ok after) :
-    registryLoad after ≤ registryLoad state := by
-  induction count generalizing state with
-  | zero =>
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ Nat.le_refl _
-  | succ count hold =>
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact Nat.le_trans (hold rest) (advanceSlot_registryLoad_le nextOk)
+    registryLoad after ≤ registryLoad state :=
+  relation_of_advanceSlots (fun s t => registryLoad t ≤ registryLoad s) (fun _ => Nat.le_refl _)
+    (fun one two => Nat.le_trans two one) advanceSlot_registryLoad_le computed
 
 end EthLib.Consensus

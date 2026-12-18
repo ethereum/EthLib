@@ -164,7 +164,7 @@ namespace EthLib.Cryptography.AltBn128
 /-- An element of `Fp2` is its two coefficients. -/
 def fp2Equiv : Fp2 ≃ Fp × Fp where
   toFun a := (a.c0, a.c1)
-  invFun a := ⟨a.1, a.2⟩
+  invFun a := { c0 := a.1, c1 := a.2 }
   left_inv _ := rfl
   right_inv _ := rfl
 
@@ -188,7 +188,8 @@ abbrev euclidOps : FieldOps Fp := { instFieldOps with inverse := Fin.inverse }
 /-- The twist, with `b2` and the inverse of `Fp2` taken over the Euclidean inverse of `Fp`. -/
 abbrev euclidTwist : ShortWeierstrass.Params Fp2 :=
   ⟨0, @Cryptography.Fp2.mul Fp euclidOps (@Cryptography.Fp2.ofFp Fp euclidOps 3)
-    (@Cryptography.Fp2.inverse Fp euclidOps ⟨9, 1⟩), @Cryptography.Fp2.inverse Fp euclidOps⟩
+    (@Cryptography.Fp2.inverse Fp euclidOps { c0 := 9, c1 := 1 }),
+    @Cryptography.Fp2.inverse Fp euclidOps⟩
 
 /-- The field operations of `Fp` are those with the Euclidean inverse. -/
 theorem instFieldOps_eq_euclidOps : instFieldOps = euclidOps :=

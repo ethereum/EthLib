@@ -21,7 +21,7 @@ A node ID of 2^256 or more, an unknown name or a fork with no rules yet has code
 
 The bound of a topic that the fork does not list has the code of its error.
 
-A preset and a configuration are named together, by `mainnet` or `minimal`.
+A preset and a configuration are named together, by `mainnet`, `minimal`, `sepolia` or `hoodi`.
 -/
 
 public section

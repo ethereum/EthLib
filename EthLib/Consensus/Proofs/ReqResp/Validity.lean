@@ -75,20 +75,21 @@ theorem pairwise_of_slotsAscending {blocks : List ResponseBlock}
   exact pairwise_of_allAdjacent (s := fun (a b : ResponseBlock) => a.slot < b.slot)
     (fun _ _ h => of_decide_eq_true h) (fun _ _ _ => UInt64.lt_trans) ascending
 
-/-- The rules that a valid response to a request for blocks by range meets, and no others.
-
-It has at most the count of blocks, and they lie in the requested slots.
-
-When the step is 1, each block names the one before it as its parent, so the blocks form a chain.
--/
+/-- The rules that a valid response to a request for blocks by range meets, and no others. -/
 theorem isValidBlocksByRangeResponse_iff (config : Config) (fork : Base.Fork)
     (request : BeaconBlocksByRangeRequest) (blocks : List ResponseBlock) :
+    -- The response is valid exactly when these rules hold.
     isValidBlocksByRangeResponse config fork request blocks = true ↔
+      -- The response has at most the count of blocks.
       blocks.length ≤ request.count.toNat ∧
+      -- The response has at most the most blocks that a request may ask for at the fork.
       blocks.length ≤ (config.maxRequestBlocks fork).toNat ∧
+      -- Each block lies in the requested slots, from the start slot for the count of slots.
       (∀ block ∈ blocks, request.startSlot.toNat ≤ block.slot.toNat ∧
         block.slot.toNat < request.startSlot.toNat + request.count.toNat) ∧
+      -- The slots increase from each block to the next.
       (∀ i (h : i + 1 < blocks.length), blocks[i].slot < blocks[i + 1].slot) ∧
+      -- When the step is 1, each block names the one before it as its parent.
       (request.step = 1 →
         ∀ i (h : i + 1 < blocks.length), blocks[i + 1].parentRoot = blocks[i].root) := by
   simp only [isValidBlocksByRangeResponse, BeaconBlocksByRangeRequest.containsSlot,
@@ -96,17 +97,21 @@ theorem isValidBlocksByRangeResponse_iff (config : Config) (fork : Base.Fork)
     slotsAscending_iff, parentsLinked_iff, and_assoc, Decidable.imp_iff_not_or]
   simp only [InCountRange]
 
-/-- A valid response to a request for blocks by range with step 1 is a chain in the requested slots.
-
-It has at most the count of blocks, and its slots increase along the whole list. -/
+/-- A valid response for blocks by range with step 1 is a chain in the requested slots. -/
 theorem chain_of_isValidBlocksByRangeResponse {config : Config} {fork : Base.Fork}
     {request : BeaconBlocksByRangeRequest} {blocks : List ResponseBlock}
+    -- The response is valid for the request at the fork.
     (valid : isValidBlocksByRangeResponse config fork request blocks = true)
+    -- The step of the request is 1.
     (step : request.step = 1) :
+    -- The response has at most the count of blocks.
     blocks.length ≤ request.count.toNat ∧
+      -- Each block lies in the requested slots, from the start slot for the count of slots.
       (∀ block ∈ blocks, request.startSlot.toNat ≤ block.slot.toNat ∧
         block.slot.toNat < request.startSlot.toNat + request.count.toNat) ∧
+      -- The slots increase along the whole list.
       blocks.Pairwise (fun a b => a.slot < b.slot) ∧
+      -- Each block names the one before it as its parent.
       ∀ i (h : i + 1 < blocks.length), blocks[i + 1].parentRoot = blocks[i].root := by
   obtain ⟨count, -, slots, ascending, linked⟩ :=
     (isValidBlocksByRangeResponse_iff config fork request blocks).mp valid
@@ -124,19 +129,22 @@ theorem isValidBlocksByRootResponse_iff {config : Config} {fork : Base.Fork}
       blocks.length ≤ request.data.size ∧ ∀ block ∈ blocks, block.root ∈ request.data := by
   simp [isValidBlocksByRootResponse, List.all_eq_true]
 
-/-- The rules that a valid response to a request for blocks by head meets, and no others.
-
-It has at most the count of blocks.
-
-Its first block has the requested root, and each block is the parent of the one before it. -/
+/-- The rules that a valid response to a request for blocks by head meets, and no others. -/
 theorem isValidBlocksByHeadResponse_iff (config : Config) (request : BeaconBlocksByHeadRequest)
     (blocks : List ResponseBlock) :
+    -- The response is valid exactly when these rules hold.
     isValidBlocksByHeadResponse config request blocks = true ↔
+      -- The response has at most the count of blocks.
       blocks.length ≤ request.count.toNat ∧
+      -- The response has at most the most blocks that a request may ask for from Deneb.
       blocks.length ≤ config.MAX_REQUEST_BLOCKS_DENEB.toNat ∧
+      -- Its first block, if any, has the requested root.
       (∀ h : 0 < blocks.length, blocks[0].root = request.beaconRoot) ∧
+      -- Each block after the first has a lower slot than the one before it.
       (∀ i (h : i + 1 < blocks.length),
-        blocks[i + 1].slot < blocks[i].slot ∧ blocks[i].parentRoot = blocks[i + 1].root) := by
+        blocks[i + 1].slot < blocks[i].slot ∧
+          -- Each block after the first is the parent of the one before it.
+          blocks[i].parentRoot = blocks[i + 1].root) := by
   simp only [isValidBlocksByHeadResponse, ResponseBlock.ancestryLinked, Bool.and_eq_true,
     decide_eq_true_eq, allAdjacent_iff, beq_iff_eq, and_assoc]
   cases blocks with
@@ -155,28 +163,30 @@ theorem pairwise_of_isValidBlocksByHeadResponse {config : Config}
     (fun _ _ h => of_decide_eq_true (Bool.and_eq_true _ _ ▸ h).1)
     (fun _ _ _ ab bc => UInt64.lt_trans bc ab) valid.2
 
-/-- The rules that a valid response for light client updates by range meets, and no others.
-
-It has at most 128 updates.
-
-Their periods lie in the requested periods, and each is the period after the one before it.
-
-The digest of each update is the fork digest of the epoch of its attested header, from Altair. -/
+/-- The rules that a valid response for light client updates by range meets, and no others. -/
 theorem isValidLightClientUpdatesByRangeResponse_iff (preset : Preset) (config : Config)
     (genesisValidatorsRoot : Root) (request : LightClientUpdatesByRangeRequest)
     (updates : List ResponseUpdate) :
+    -- The response is valid exactly when these rules hold.
     isValidLightClientUpdatesByRangeResponse preset config genesisValidatorsRoot request updates =
         true ↔
-      updates.length ≤ request.count.toNat ∧ updates.length ≤ 128 ∧
+      -- The response has at most the count of updates.
+      updates.length ≤ request.count.toNat ∧
+      -- The response has at most 128 updates.
+      updates.length ≤ 128 ∧
+      -- The period of the attested header of each update lies in the requested periods.
       (∀ update ∈ updates,
         (request.startPeriod.toNat ≤
             (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat ∧
           (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat <
             request.startPeriod.toNat + request.count.toNat) ∧
+        -- The epoch of that header is from Altair.
         Base.Fork.altair ≤ config.consensusForkAtEpoch
           (computeEpochAtSlot preset update.attestedSlot) ∧
+        -- The digest of the update is the fork digest of that epoch.
         computeForkDigest config genesisValidatorsRoot
           (computeEpochAtSlot preset update.attestedSlot) = .ok update.digest) ∧
+      -- The period of each update is the period after that of the update before it.
       (∀ i (h : i + 1 < updates.length),
         (computeSyncCommitteePeriodAtSlot preset updates[i + 1].attestedSlot).toNat =
           (computeSyncCommitteePeriodAtSlot preset updates[i].attestedSlot).toNat + 1) := by
@@ -201,41 +211,44 @@ private theorem period_eq_of_consecutive {preset : Preset} {updates : List Respo
   | zero => rfl
   | succ i ih => rw [next i h, ih (by omega)]; omega
 
-/-- In a valid response for light client updates by range, periods have no gap.
-
-The period of each update is the period of the first update plus the index of the update. -/
+/-- In a valid response for light client updates by range, periods have no gap. -/
 theorem period_eq_of_isValidLightClientUpdatesByRangeResponse {preset : Preset}
     {config : Config} {genesisValidatorsRoot : Root} {request : LightClientUpdatesByRangeRequest}
     {updates : List ResponseUpdate}
+    -- The response is valid for the request.
     (valid : isValidLightClientUpdatesByRangeResponse preset config genesisValidatorsRoot request
       updates = true)
+    -- An index `i` of an update.
     (i : Nat) (h : i < updates.length) :
+    -- The period of the update is the period of the first update plus its index.
     (computeSyncCommitteePeriodAtSlot preset updates[i].attestedSlot).toNat =
       (computeSyncCommitteePeriodAtSlot preset (updates[0]'(by omega)).attestedSlot).toNat + i :=
   period_eq_of_consecutive
     ((isValidLightClientUpdatesByRangeResponse_iff preset config genesisValidatorsRoot request
       updates).mp valid).2.2.2 i h
 
-/-- The check of light client updates by range needs no bound of its length by the count.
-
-Periods in the range with no gap number at most the count, so the other rules imply that bound.
-
-So the response is valid exactly when it meets the other rules of the check. -/
+/-- The check of light client updates by range needs no bound of its length by the count. -/
 theorem isValidLightClientUpdatesByRangeResponse_iff_without_count (preset : Preset)
     (config : Config) (genesisValidatorsRoot : Root) (request : LightClientUpdatesByRangeRequest)
     (updates : List ResponseUpdate) :
+    -- The response is valid exactly when it meets the other rules of the check.
     isValidLightClientUpdatesByRangeResponse preset config genesisValidatorsRoot request updates =
         true ↔
+      -- The response has at most 128 updates.
       updates.length ≤ 128 ∧
+      -- The period of the attested header of each update lies in the requested periods.
       (∀ update ∈ updates,
         (request.startPeriod.toNat ≤
             (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat ∧
           (computeSyncCommitteePeriodAtSlot preset update.attestedSlot).toNat <
             request.startPeriod.toNat + request.count.toNat) ∧
+        -- The epoch of that header is from Altair.
         Base.Fork.altair ≤ config.consensusForkAtEpoch
           (computeEpochAtSlot preset update.attestedSlot) ∧
+        -- The digest of the update is the fork digest of that epoch.
         computeForkDigest config genesisValidatorsRoot
           (computeEpochAtSlot preset update.attestedSlot) = .ok update.digest) ∧
+      -- The period of each update is the period after that of the update before it.
       (∀ i (h : i + 1 < updates.length),
         (computeSyncCommitteePeriodAtSlot preset updates[i + 1].attestedSlot).toNat =
           (computeSyncCommitteePeriodAtSlot preset updates[i].attestedSlot).toNat + 1) := by
@@ -269,18 +282,18 @@ theorem pairwise_of_isValidLightClientUpdatesByRangeResponse {preset : Preset} {
       omega))
     (fun _ _ _ => UInt64.lt_trans) valid.2
 
-/-- On a chain whose digests name their forks, each digest of a valid response names its fork.
-
-That fork is the fork of the epoch of the attested header of the update.
-
-So a receiver that reads the fork from the digest decodes each update with that fork. -/
+/-- On a chain whose digests name their forks, each digest of a valid response names its fork. -/
 theorem firstEpochOfDigest_of_isValidLightClientUpdatesByRangeResponse {preset : Preset}
     {config : Config} {genesisValidatorsRoot : Root} {request : LightClientUpdatesByRangeRequest}
     {updates : List ResponseUpdate}
+    -- The digests of the chain identify their forks.
     (identify : digestsIdentify config genesisValidatorsRoot = true)
+    -- The response is valid for the request.
     (valid : isValidLightClientUpdatesByRangeResponse preset config genesisValidatorsRoot request
       updates = true)
+    -- An update of the response.
     {update : ResponseUpdate} (member : update ∈ updates) :
+    -- Its digest names the fork of the epoch of its attested header, the fork to decode it with.
     (firstEpochOfDigest config genesisValidatorsRoot update.digest).map
       config.consensusForkAtEpoch =
       some (config.consensusForkAtEpoch (computeEpochAtSlot preset update.attestedSlot)) :=
@@ -288,37 +301,36 @@ theorem firstEpochOfDigest_of_isValidLightClientUpdatesByRangeResponse {preset :
     (((isValidLightClientUpdatesByRangeResponse_iff preset config genesisValidatorsRoot request
       updates).mp valid).2.2.1 update member).2.2
 
-/-- The rules that a valid response for a light client bootstrap meets, and no others.
-
-It has at most one bootstrap.
-
-Its root is the requested root, and its digest is the fork digest of the epoch of its header.
-
-That epoch is from Altair. -/
+/-- The rules that a valid response for a light client bootstrap meets, and no others. -/
 theorem isValidLightClientBootstrapResponse_iff (preset : Preset) (config : Config)
     (genesisValidatorsRoot : Root) (request : Root) (bootstraps : List ResponseBootstrap) :
+    -- The response is valid exactly when these rules hold.
     isValidLightClientBootstrapResponse preset config genesisValidatorsRoot request bootstraps =
         true ↔
+      -- The response has at most one bootstrap.
       bootstraps.length ≤ 1 ∧
+      -- The root of each bootstrap is the requested root.
       ∀ bootstrap ∈ bootstraps, bootstrap.root = request ∧
+        -- The epoch of its header is from Altair.
         Base.Fork.altair ≤ config.consensusForkAtEpoch (computeEpochAtSlot preset bootstrap.slot) ∧
+        -- Its digest is the fork digest of that epoch.
         computeForkDigest config genesisValidatorsRoot (computeEpochAtSlot preset bootstrap.slot) =
           .ok bootstrap.digest := by
   simp only [isValidLightClientBootstrapResponse, lightClientDigestMatches,
     Base.toOption_eq_some_iff, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq]
 
-/-- On a chain whose digests name their forks, the digest of a valid bootstrap names its fork.
-
-That fork is the fork of the epoch of the header of the bootstrap.
-
-So a receiver that reads the fork from the digest decodes the bootstrap with that fork. -/
+/-- On a chain whose digests name their forks, the digest of a valid bootstrap names its fork. -/
 theorem firstEpochOfDigest_of_isValidLightClientBootstrapResponse {preset : Preset}
     {config : Config}
     {genesisValidatorsRoot : Root} {request : Root} {bootstraps : List ResponseBootstrap}
+    -- The digests of the chain identify their forks.
     (identify : digestsIdentify config genesisValidatorsRoot = true)
+    -- The response is valid for the requested root.
     (valid : isValidLightClientBootstrapResponse preset config genesisValidatorsRoot request
       bootstraps = true)
+    -- A bootstrap of the response.
     {bootstrap : ResponseBootstrap} (member : bootstrap ∈ bootstraps) :
+    -- Its digest names the fork of the epoch of its header, the fork to decode it with.
     (firstEpochOfDigest config genesisValidatorsRoot bootstrap.digest).map
       config.consensusForkAtEpoch =
       some (config.consensusForkAtEpoch (computeEpochAtSlot preset bootstrap.slot)) :=
@@ -384,25 +396,29 @@ private theorem blockRoot_eq_of_mem {sidecars : List ResponseSidecar}
   · rfl
   · exact (blockRoot_eq_of_pairwise_before ordered gt hi slot.symm).1.symm
 
-/-- The rules that a valid response to a request for blob sidecars by range meets, and no others.
-
-Its sidecars lie in the requested slots.
-
-The indices of the sidecars of one block are 0, 1, 2 and so on. -/
+/-- The rules that a valid response to a request for blob sidecars by range meets, and no others. -/
 theorem isValidBlobSidecarsByRangeResponse_iff (config : Config) (fork : Base.Fork)
     (request : BlobSidecarsByRangeRequest) (sidecars : List ResponseSidecar) :
+    -- The response is valid exactly when these rules hold.
     isValidBlobSidecarsByRangeResponse config fork request sidecars = true ↔
+      -- The response has at most the count times the most blob sidecars of a block at the fork.
       sidecars.length ≤ request.count.toNat * (maxBlobSidecarsPerBlock config fork).toNat ∧
+      -- The response has at most the block limit of Deneb times that most.
       sidecars.length ≤
         config.MAX_REQUEST_BLOCKS_DENEB.toNat * (maxBlobSidecarsPerBlock config fork).toNat ∧
+      -- Each sidecar lies in the requested slots, from the start slot for the count of slots.
       (∀ sidecar ∈ sidecars, (request.startSlot.toNat ≤ sidecar.slot.toNat ∧
         sidecar.slot.toNat < request.startSlot.toNat + request.count.toNat) ∧
+        -- Its index is below the most blob sidecars of a block.
         sidecar.index.toNat < (maxBlobSidecarsPerBlock config fork).toNat) ∧
+      -- The first sidecar, if any, has index 0.
       (∀ h : 0 < sidecars.length, sidecars[0].index = 0) ∧
+      -- Each next sidecar is the next blob of the same block, at the same slot.
       (∀ i (h : i + 1 < sidecars.length),
         (sidecars[i].slot = sidecars[i + 1].slot ∧
           sidecars[i + 1].blockRoot = sidecars[i].blockRoot ∧
           sidecars[i + 1].index.toNat = sidecars[i].index.toNat + 1) ∨
+        -- Or else the next sidecar is at a later slot and has index 0.
         (sidecars[i].slot < sidecars[i + 1].slot ∧ sidecars[i + 1].index = 0)) := by
   simp only [isValidBlobSidecarsByRangeResponse, Bool.and_eq_true, decide_eq_true_eq,
     List.all_eq_true, allAdjacent_iff, nextBlob_iff, and_assoc]
@@ -427,24 +443,30 @@ theorem pairwise_of_isValidBlobSidecarsByRangeResponse {config : Config} {fork :
     omega
   · exact Or.inl slot
 
-/-- The rules that a valid response to a request for column sidecars by range meets, and no others.
-
-Its sidecars lie in the requested slots, and each index is a requested column.
-
-The last rule asks each run of sidecars at one slot to hold every requested column. -/
+/-- The rules that a valid response for column sidecars by range meets, and no others. -/
 theorem isValidDataColumnSidecarsByRangeResponse_iff (preset : Preset) (config : Config)
     (request : DataColumnSidecarsByRangeRequest preset) (sidecars : List ResponseSidecar) :
+    -- The response is valid exactly when these rules hold.
     isValidDataColumnSidecarsByRangeResponse preset config request sidecars = true ↔
+      -- The response has at most the count times the number of columns.
       sidecars.length ≤ request.count.toNat * preset.NUMBER_OF_COLUMNS.toNat ∧
+      -- The response has at most the block limit of Deneb times the number of columns.
       sidecars.length ≤ config.MAX_REQUEST_BLOCKS_DENEB.toNat * preset.NUMBER_OF_COLUMNS.toNat ∧
+      -- Each sidecar lies in the requested slots, from the start slot for the count of slots.
       (∀ sidecar ∈ sidecars, (request.startSlot.toNat ≤ sidecar.slot.toNat ∧
         sidecar.slot.toNat < request.startSlot.toNat + request.count.toNat) ∧
-        sidecar.index < preset.NUMBER_OF_COLUMNS ∧ sidecar.index ∈ request.columns.data) ∧
+        -- Its index is below the number of columns.
+        sidecar.index < preset.NUMBER_OF_COLUMNS ∧
+        -- Its index is a requested column.
+        sidecar.index ∈ request.columns.data) ∧
+      -- Each next sidecar is of the same block, at the same slot, with a higher index.
       (∀ i (h : i + 1 < sidecars.length),
         (sidecars[i].slot = sidecars[i + 1].slot ∧
           sidecars[i + 1].blockRoot = sidecars[i].blockRoot ∧
           sidecars[i].index < sidecars[i + 1].index) ∨
+        -- Or else the next sidecar is at a later slot.
         sidecars[i].slot < sidecars[i + 1].slot) ∧
+      -- Each run of sidecars at one slot holds every requested column.
       (∀ block ∈ ResponseSidecar.groupBySlot sidecars, ∀ column ∈ request.columns.data,
         ∃ sidecar ∈ block, sidecar.index = column) := by
   simp only [isValidDataColumnSidecarsByRangeResponse, Bool.and_eq_true, decide_eq_true_eq,
@@ -477,16 +499,19 @@ private theorem slot_eq_of_mem_groupBySlot {sidecars block : List ResponseSideca
       (fun _ _ step slot => (beq_iff_eq.mp step).symm.trans slot) (fun _ => rfl)
     rw [same a memA, same b memB]
 
-/-- A valid response to a request for column sidecars by range serves whole blocks.
-
-Each block it serves has every requested column. -/
+/-- A valid response to a request for column sidecars by range serves whole blocks. -/
 theorem exists_column_of_isValidDataColumnSidecarsByRangeResponse {preset : Preset}
     {config : Config} {request : DataColumnSidecarsByRangeRequest preset}
     {sidecars : List ResponseSidecar}
+    -- The response is valid for the request.
     (valid : isValidDataColumnSidecarsByRangeResponse preset config request sidecars = true)
+    -- A sidecar `served` of the response.
     {served : ResponseSidecar} (mem : served ∈ sidecars) {column : DataAvailability.ColumnIndex}
+    -- A requested column.
     (requested : column ∈ request.columns.data) :
+    -- Some sidecar of the response has the slot and the block root of `served`.
     ∃ sidecar ∈ sidecars, sidecar.slot = served.slot ∧ sidecar.blockRoot = served.blockRoot ∧
+      -- That sidecar has the requested column as its index.
       sidecar.index = column := by
   have flat : (ResponseSidecar.groupBySlot sidecars).flatten = sidecars :=
     List.flatten_splitBy _ sidecars
@@ -539,28 +564,31 @@ theorem isValidDataColumnSidecarsByRootResponse_iff {preset : Preset} {config : 
 /-- An envelope may follow another exactly when its slot is higher and it builds on that payload.
 
 Building on it means that its payload names that payload as its parent. -/
-theorem nextEnvelope_iff (a b : ResponseEnvelope) :
-    ResponseEnvelope.next a b = true ↔ a.slot < b.slot ∧ b.parentHash = a.blockHash := by
-  simp [ResponseEnvelope.next]
+theorem envelopeMayFollow_iff (a b : ResponseEnvelope) :
+    ResponseEnvelope.mayFollow a b = true ↔ a.slot < b.slot ∧ b.parentHash = a.blockHash := by
+  simp [ResponseEnvelope.mayFollow]
 
-/-- The rules that a valid response for payload envelopes by range meets, and no others.
-
-It has at most as many envelopes as the count, the request limit and `MAX_REQUEST_PAYLOADS`.
-
-Its slots increase, and each of its payloads names the one before it as its parent. -/
+/-- The rules that a valid response for payload envelopes by range meets, and no others. -/
 theorem isValidExecutionPayloadEnvelopesByRangeResponse_iff (config : Config) (fork : Base.Fork)
     (request : ExecutionPayloadEnvelopesByRangeRequest) (envelopes : List ResponseEnvelope) :
+    -- The response is valid exactly when these rules hold.
     isValidExecutionPayloadEnvelopesByRangeResponse config fork request envelopes = true ↔
+      -- The response has at most the count of envelopes.
       envelopes.length ≤ request.count.toNat ∧
+      -- The response has at most the most blocks that a request may ask for at the fork.
       envelopes.length ≤ (config.maxRequestBlocks fork).toNat ∧
+      -- The response has at most the most payloads that a request may ask for.
       envelopes.length ≤ config.MAX_REQUEST_PAYLOADS.toNat ∧
+      -- Each envelope lies in the requested slots, from the start slot for the count of slots.
       (∀ envelope ∈ envelopes, request.startSlot.toNat ≤ envelope.slot.toNat ∧
         envelope.slot.toNat < request.startSlot.toNat + request.count.toNat) ∧
+      -- The slots increase from each envelope to the next.
       (∀ i (h : i + 1 < envelopes.length),
         envelopes[i].slot < envelopes[i + 1].slot ∧
+          -- Each payload names the one before it as its parent.
           envelopes[i + 1].parentHash = envelopes[i].blockHash) := by
   simp only [isValidExecutionPayloadEnvelopesByRangeResponse, Bool.and_eq_true,
-    decide_eq_true_eq, List.all_eq_true, allAdjacent_iff, nextEnvelope_iff, and_assoc]
+    decide_eq_true_eq, List.all_eq_true, allAdjacent_iff, envelopeMayFollow_iff, and_assoc]
   simp only [InCountRange]
 
 /-- In a valid response for payload envelopes by range, slots increase along the whole list. -/
@@ -571,7 +599,7 @@ theorem pairwise_of_isValidExecutionPayloadEnvelopesByRangeResponse {config : Co
     envelopes.Pairwise (fun a b => a.slot < b.slot) := by
   simp only [isValidExecutionPayloadEnvelopesByRangeResponse, Bool.and_eq_true] at valid
   exact pairwise_of_allAdjacent (s := fun (a b : ResponseEnvelope) => a.slot < b.slot)
-    (fun a b next => ((nextEnvelope_iff a b).mp next).1)
+    (fun a b next => ((envelopeMayFollow_iff a b).mp next).1)
     (fun _ _ _ => UInt64.lt_trans) valid.2
 
 /-- The rules that a valid response for payload envelopes by root meets, and no others.

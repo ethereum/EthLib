@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.Fork
 public import EthLib.Execution.Proofs.FrameTransactions.Codec
+public import EthLib.Execution.Proofs.Transactions.Types
 public import EthLib.Execution.Transactions.Envelope
 public import EthLib.Serialization.Proofs.Rlp.Codec
 
@@ -118,35 +119,36 @@ instance : LawfulCodec SetCodeTransaction where
 /-! ## The first byte -/
 
 /-- The bytes of a typed transaction have one more byte than its payload. -/
-theorem size_typedBytes (type : UInt8) (payload : ByteArray) :
+theorem size_typedBytes (type : TxType) (payload : ByteArray) :
     (typedBytes type payload).size = payload.size + 1 := by
   simp only [typedBytes, ByteArray.size_append]
   exact Nat.add_comm _ _
 
 /-- The first byte of a typed transaction is its type. -/
-theorem typedBytes_getElem_zero (type : UInt8) (payload : ByteArray) :
-    (typedBytes type payload)[0]'(by simp [size_typedBytes]) = type := by
+theorem typedBytes_getElem_zero (type : TxType) (payload : ByteArray) :
+    (typedBytes type payload)[0]'(by simp [size_typedBytes]) = type.toByte := by
   simp [typedBytes, ByteArray.getElem_eq_getElem_data, ByteArray.data_append]
 
 /-- The bytes after the type are the payload. -/
-theorem extract_typedBytes (type : UInt8) (payload : ByteArray) :
+theorem extract_typedBytes (type : TxType) (payload : ByteArray) :
     (typedBytes type payload).extract 1 (typedBytes type payload).size = payload := by
   apply ByteArray.ext
   simp [typedBytes, ByteArray.data_extract, ByteArray.data_append, -ByteArray.size_data,
     ByteArray.size]
 
 /-- Two payloads with one typed encoding are equal. -/
-theorem typedBytes_injective (type : UInt8) : Function.Injective (typedBytes type) :=
+theorem typedBytes_injective (type : TxType) : Function.Injective (typedBytes type) :=
   fun _ _ h => (ByteArray.append_right_inj _).mp h
 
-/-- Bytes that are not empty are their first byte, then the bytes after it. -/
-theorem typedBytes_getElem_extract (bytes : ByteArray) (h : 0 < bytes.size) :
-    typedBytes bytes[0] (bytes.extract 1 bytes.size) = bytes := by
+/-- Bytes whose first byte is that of a type are that type, then the bytes after it. -/
+theorem typedBytes_getElem_extract {type : TxType} (bytes : ByteArray) (h : 0 < bytes.size)
+    (hType : type.toByte = bytes[0]) : typedBytes type (bytes.extract 1 bytes.size) = bytes := by
   rcases bytes with ⟨⟨_ | ⟨x, xs⟩⟩⟩
   · simp [ByteArray.size] at h
   · apply ByteArray.ext
+    simp only [ByteArray.getElem_eq_getElem_data] at hType
     simp [typedBytes, ByteArray.data_extract, ByteArray.data_append, -ByteArray.size_data,
-      ByteArray.size, ByteArray.getElem_eq_getElem_data]
+      ByteArray.size, hType]
 
 /-- Bytes whose list starts with `first` are not empty, and their first byte is `first`. -/
 theorem getElem_zero_of_toList {bytes : ByteArray} {first : UInt8} {rest : List UInt8}
@@ -161,9 +163,10 @@ private theorem map_mapError_eq_ok {ε ε' α β : Type} {f : α → β} {g : ε
     {x : Except ε α} {y : β} : (f <$> x).mapError g = .ok y ↔ ∃ a, x = .ok a ∧ f a = y := by
   cases x <;> simp [Functor.map, Except.map, Except.mapError]
 
-/-- The type of a transaction is at most 6, so it is below `0xc0`. -/
-theorem Transaction.type_le (t : Transaction) : t.type ≤ 6 := by
-  cases t <;> simp only [Transaction.type, FrameTransactions.FRAME_TX_TYPE] <;> decide
+/-- The byte of the type of a transaction is at most 6, so it is below `0xc0`. -/
+theorem Transaction.type_le (t : Transaction) : t.type.toByte ≤ 6 := by
+  cases t <;> simp only [Transaction.type, TxType.toByte, FrameTransactions.FRAME_TX_TYPE] <;>
+    decide
 
 /-- The bytes of a transaction are not empty, and their first byte tells its kind.
 
@@ -173,7 +176,8 @@ For a typed transaction, the first byte is the type. -/
 theorem encodeTransaction_head {t : Transaction} {bytes : ByteArray}
     (h : encodeTransaction t = .ok bytes) :
     ∃ h0 : 0 < bytes.size,
-      (t.type = 0 ↔ (0xc0 : UInt8) ≤ bytes[0]) ∧ (t.type ≠ 0 → bytes[0] = t.type) := by
+      (t.type = .legacy ↔ (0xc0 : UInt8) ≤ bytes[0]) ∧
+        (t.type ≠ .legacy → bytes[0] = t.type.toByte) := by
   cases t with
   | legacy tx =>
     obtain ⟨first, rest, hList, hFirst⟩ := encode_list_head _ _ h
@@ -182,26 +186,29 @@ theorem encodeTransaction_head {t : Transaction} {bytes : ByteArray}
   | accessList tx | feeMarket tx | blob tx | setCode tx | frame tx =>
     simp only [encodeTransaction, map_ok_iff] at h
     obtain ⟨payload, -, rfl⟩ := h
+    have hLow (type : TxType) : ¬(0xc0 : UInt8) ≤ type.toByte := by cases type <;> decide
     exact ⟨by simp [size_typedBytes], by
-      simp [Transaction.type, typedBytes_getElem_zero, FrameTransactions.FRAME_TX_TYPE],
+      simp [Transaction.type, typedBytes_getElem_zero, hLow],
       by simp [Transaction.type, typedBytes_getElem_zero]⟩
 
 /-- A transaction is a blob transaction exactly when the first byte of its bytes is 3. -/
-theorem type_eq_three_iff_of_encodeTransaction {t : Transaction} {bytes : ByteArray}
-    (h : encodeTransaction t = .ok bytes) : t.type = 3 ↔ bytes.data[0]? = some 3 := by
+theorem type_eq_blob_iff_of_encodeTransaction {t : Transaction} {bytes : ByteArray}
+    (h : encodeTransaction t = .ok bytes) : t.type = .blob ↔ bytes.data[0]? = some 3 := by
   obtain ⟨h0, hLegacy, hTyped⟩ := encodeTransaction_head h
   have hget : bytes.data[0]? = some bytes[0] := Array.getElem?_eq_getElem (by simpa using h0)
   rw [hget, Option.some.injEq]
   constructor
   · intro h3
     rw [hTyped (by rw [h3]; decide), h3]
+    rfl
   · intro h3
     -- A legacy transaction starts with a byte of at least `0xc0`, so it is not 3.
-    have hne : t.type ≠ 0 := fun hz => by
+    have hne : t.type ≠ .legacy := fun hz => by
       have := hLegacy.mp hz
       rw [h3] at this
       exact absurd this (by decide)
-    rw [← hTyped hne, h3]
+    have hb := TxType.ofByte?_eq_some_iff.mpr ((hTyped hne).symm.trans h3)
+    exact Option.some.inj (hb.symm.trans (by decide))
 
 /-! ## Decoding undoes encoding -/
 
@@ -218,19 +225,21 @@ theorem decodeTransaction_encodeTransaction {fork : Fork} {t : Transaction} {byt
   | accessList tx | feeMarket tx | blob tx | setCode tx =>
     simp only [encodeTransaction, map_ok_iff] at h
     obtain ⟨payload, hPayload, rfl⟩ := h
-    simp [Transaction.typeAddedAt, Transaction.type, typeFork] at hFork
-    simp [decodeTransaction, h0, typedBytes_getElem_zero, typeFork, hFork, decodePayload,
-      extract_typedBytes, Codec.decode_encode hPayload, Functor.map, Except.map, Except.mapError]
+    simp [Transaction.typeAddedAt, Transaction.type] at hFork
+    have hLow (type : TxType) : ¬(0xc0 : UInt8) ≤ type.toByte := by cases type <;> decide
+    simp [decodeTransaction, h0, typedBytes_getElem_zero, TxType.ofByte?_toByte, hFork, hLow,
+      decodePayload, extract_typedBytes, Codec.decode_encode hPayload, Functor.map, Except.map,
+      Except.mapError]
   | frame tx =>
     simp only [encodeTransaction, map_ok_iff] at h
     obtain ⟨payload, hPayload, rfl⟩ := h
     have hegota : Fork.hegota ≤ fork := by
-      simpa [Transaction.typeAddedAt, Transaction.type, typeFork,
-        FrameTransactions.FRAME_TX_TYPE] using hFork
-    simp only [FrameTransactions.FRAME_TX_TYPE] at h0 hPayload ⊢
-    simp [decodeTransaction, h0, typedBytes_getElem_zero, typeFork, hegota, decodePayload,
-      extract_typedBytes, FrameTransactions.FrameTransaction.decode_encode hPayload,
-      Functor.map, Except.map, Except.mapError, FrameTransactions.FRAME_TX_TYPE]
+      simpa [Transaction.typeAddedAt, Transaction.type, TxType.since] using hFork
+    have hLow (type : TxType) : ¬(0xc0 : UInt8) ≤ type.toByte := by cases type <;> decide
+    simp [decodeTransaction, h0, typedBytes_getElem_zero, TxType.ofByte?_toByte, TxType.since,
+      hegota, hLow, decodePayload, extract_typedBytes,
+      FrameTransactions.FrameTransaction.decode_encode hPayload, Functor.map, Except.map,
+      Except.mapError]
 
 /-- Bytes that decode to a transaction are its bytes, and the fork has its kind. -/
 theorem encodeTransaction_of_decodeTransaction {fork : Fork} {bytes : ByteArray}
@@ -245,23 +254,20 @@ theorem encodeTransaction_of_decodeTransaction {fork : Fork} {bytes : ByteArray}
       obtain ⟨tx, hTx, rfl⟩ := map_mapError_eq_ok.mp h
       exact ⟨Codec.encode_decode hTx, Fork.frontier_le fork⟩
     · -- A typed transaction: its type, then the payload that the codec reads back.
-      rw [← typedBytes_getElem_extract bytes h0]
       split at h
-      · rename_i since hSince
+      · rename_i type hType
+        rw [← typedBytes_getElem_extract bytes h0 (TxType.ofByte?_eq_some_iff.mp hType)]
         split at h
         · rename_i hLe
-          unfold decodePayload at h
-          unfold typeFork at hSince
-          repeat' split at h
+          cases type <;> simp only [decodePayload] at h
           all_goals first
             | cases h
             | obtain ⟨tx, hTx, rfl⟩ := map_mapError_eq_ok.mp h
               simp_all [encodeTransaction, Codec.encode_decode hTx, Functor.map, Except.map,
-                Transaction.typeAddedAt, Transaction.type, typeFork]
+                Transaction.typeAddedAt, Transaction.type]
             | obtain ⟨tx, hTx, rfl⟩ := map_mapError_eq_ok.mp h
               refine ⟨?_, by
-                simp_all [Transaction.typeAddedAt, Transaction.type, typeFork,
-                  FrameTransactions.FRAME_TX_TYPE]⟩
+                simp_all [Transaction.typeAddedAt, Transaction.type, TxType.since]⟩
               simp_all [encodeTransaction, Functor.map, Except.map,
                 FrameTransactions.FrameTransaction.encode_decode hTx]
         · cases h
@@ -271,7 +277,8 @@ theorem encodeTransaction_of_decodeTransaction {fork : Fork} {bytes : ByteArray}
 /-- A fork decodes bytes to a transaction exactly when they encode it and the fork has its kind.
 -/
 theorem decodeTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (t : Transaction) :
-    decodeTransaction fork bytes = .ok t ↔ encodeTransaction t = .ok bytes ∧ t.typeAddedAt ≤ fork :=
+    decodeTransaction fork bytes = .ok t ↔
+      encodeTransaction t = .ok bytes ∧ t.typeAddedAt ≤ fork :=
   ⟨encodeTransaction_of_decodeTransaction, fun ⟨h, hFork⟩ =>
     decodeTransaction_encodeTransaction h hFork⟩
 
@@ -301,13 +308,8 @@ theorem decodeBodyTransaction_typed (fork : Fork) {bytes : ByteArray} (h0 : 0 < 
   · -- A first byte from `0x80` to `0xbf` is no type that a fork has, so both fail alike.
     have hHigh : (0x80 : UInt8) ≤ bytes[0] := UInt8.not_lt.mp hLow
     rw [decodeBodyTransaction_untyped fork h0 hHigh]
-    have ne : ∀ k : UInt8, k < 0x80 → bytes[0] ≠ k := fun k hk h =>
-      UInt8.not_le.mpr hk (h ▸ hHigh)
-    have hNone : typeFork bytes[0] = none := by
-      simp [typeFork, ne 1 (by decide), ne 2 (by decide), ne 3 (by decide), ne 4 (by decide),
-        FrameTransactions.FRAME_TX_TYPE, ne 6 (by decide)]
     unfold decodeTransaction
-    simp [h0, UInt8.not_le.mpr hType, hNone]
+    simp [h0, UInt8.not_le.mpr hType, TxType.ofByte?_eq_none_of_le hHigh]
 
 /-- The item of a transaction in a body holds that transaction, at each fork that has its kind. -/
 theorem decodeBodyTransaction_bodyItem {fork : Fork} {t : Transaction} {item : Item}
@@ -328,8 +330,8 @@ theorem decodeBodyTransaction_bodyItem {fork : Fork} {t : Transaction} {item : I
     obtain ⟨b, hb, rfl⟩ := map_ok_iff.mp h
     obtain ⟨h0, -, htype⟩ := encodeTransaction_head hb
     have hlow : b[0] < (0xc0 : UInt8) := by
-      rw [htype (by simp [Transaction.type, FrameTransactions.FRAME_TX_TYPE])]
-      simp [Transaction.type, FrameTransactions.FRAME_TX_TYPE]
+      rw [htype (by simp [Transaction.type])]
+      exact UInt8.lt_trans (TxType.toByte_lt_0x80 _) (by decide)
     rw [decodeBodyTransaction_typed fork h0 hlow]
     exact decodeTransaction_encodeTransaction hb hFork
 

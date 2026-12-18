@@ -76,11 +76,12 @@ It needs a lawful choice. -/
 theorem join_mesh_length (hsel : sel.Lawful) (h : topic ∉ s.topics) :
     (peersOf (join p sel standing now topic s).1.mesh topic).length ≤ p.D := by
   simp only [join, h, ↓reduceIte, Router.peersOf_setPeers]
-  have h1 := (hsel p.D ((peersOf s.fanout topic).filter (graftable standing now s topic))).2
-  have h2 := (hsel (p.D - (sel p.D ((peersOf s.fanout topic).filter
+  have h1 := (hsel p.D ((subscribedFanout s topic (peersOf s.fanout topic)).filter
+    (graftable standing now s topic))).2
+  have h2 := (hsel (p.D - (sel p.D ((subscribedFanout s topic (peersOf s.fanout topic)).filter
     (graftable standing now s topic))).length) ((topicPeers s topic).filter fun q =>
-      graftable standing now s topic q && decide (q ∉ sel p.D ((peersOf s.fanout topic).filter
-        (graftable standing now s topic))))).2
+      graftable standing now s topic q && decide (q ∉ sel p.D ((subscribedFanout s topic
+        (peersOf s.fanout topic)).filter (graftable standing now s topic))))).2
   rw [List.length_append]
   omega
 
@@ -98,6 +99,17 @@ theorem join_graftable (hsel : sel.Lawful) (h : topic ∉ s.topics) {q : PeerId}
     have := (List.mem_filter.mp this).2
     simpa using (Bool.and_eq_true_iff.mp this).1
 
+/-- Each peer of the mesh of a newly joined topic announces that topic.
+
+It needs a lawful choice. -/
+theorem join_mesh_topicPeers (hsel : sel.Lawful) (h : topic ∉ s.topics) {q : PeerId}
+    (hq : q ∈ peersOf (join p sel standing now topic s).1.mesh topic) : q ∈ topicPeers s topic := by
+  simp only [join, h, ↓reduceIte, Router.peersOf_setPeers] at hq
+  rcases List.mem_append.mp hq with hq | hq
+  · have := List.mem_filter.mp ((hsel _ _).1.subset hq)
+    simpa using (List.mem_filter.mp this.1).2
+  · exact (List.mem_filter.mp ((hsel _ _).1.subset hq)).1
+
 /-- Joining a topic keeps each mesh free of a repeated peer.
 
 It needs a lawful choice, and no mesh holding a peer twice before.
@@ -111,7 +123,7 @@ theorem join_mesh_nodup (hsel : sel.Lawful) (hf : (peersOf s.fanout topic).Nodup
   · simp only [join, hj, ↓reduceIte, Router.peersOf_setPeers]
     split
     · rw [List.nodup_append]
-      refine ⟨(hsel _ _).1.nodup (hf.filter _), (hsel _ _).1.nodup (ht.filter _),
+      refine ⟨(hsel _ _).1.nodup ((hf.filter _).filter _), (hsel _ _).1.nodup (ht.filter _),
         fun a ha b hb hab => ?_⟩
       subst hab
       have := (List.mem_filter.mp ((hsel _ _).1.subset hb)).2
@@ -280,8 +292,8 @@ private theorem publishPeers_fanout_nodup (hsel : sel.Lawful)
   · simpa [h1] using h t
   · by_cases h2 : topic ∈ s.topics
     · simpa [h1, h2] using h t
-    · have hq := h topic
-      generalize peersOf s.fanout topic = q at hq ⊢
+    · have hq : (subscribedFanout s topic (peersOf s.fanout topic)).Nodup := (h topic).filter _
+      generalize subscribedFanout s topic (peersOf s.fanout topic) = q at hq ⊢
       simp only [h1, h2, Bool.false_eq_true, ↓reduceIte, Router.peersOf_setPeers]
       split
       · cases q with
@@ -304,6 +316,126 @@ theorem publish_fanout_nodup (hsel : sel.Lawful) {m : Message} (ht : (topicPeers
     exact publishPeers_fanout_nodup p c sel standing now m.topic
       { s with seen := s.seen.insert now (msgId m), mcache := s.mcache.put (msgId m) m } hsel ht h t
 
+/-- The fanout of a topic after a publish to it, from the cached peers that still announce it. -/
+private theorem publish_fanout_eq {m : Message}
+    -- The message ID is not in the seen cache.
+    (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    -- Flood publishing is off.
+    (hf : c.floodPublish = false)
+    -- The node has not joined the topic of the message.
+    (ht : m.topic ∉ s.topics) :
+    -- The fanout of the topic after the publish depends on the cached peers that still announce it.
+    peersOf (publish p c sel standing msgId now m s).1.fanout m.topic =
+      match subscribedFanout s m.topic (peersOf s.fanout m.topic) with
+      -- With none of them, it chooses up to the target among the eligible peers of the topic.
+      | [] => sel p.D ((topicPeers s m.topic).filter fun q =>
+          q ∉ s.explicit && !(standing q).belowPublish)
+      -- Otherwise it is those cached peers.
+      | peers => peers := by
+  simp only [publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte,
+    Router.peersOf_setPeers]
+  rfl
+
+/-- A publish to the fanout keeps exactly the cached peers that still announce the topic.
+
+It needs a message not in the seen cache, a topic not joined and flood publishing off.
+
+It also needs one of those cached peers. -/
+theorem publish_fanout_cached {m : Message}
+    (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    (hf : c.floodPublish = false) (ht : m.topic ∉ s.topics)
+    (hc : subscribedFanout s m.topic (peersOf s.fanout m.topic) ≠ []) :
+    peersOf (publish p c sel standing msgId now m s).1.fanout m.topic =
+      subscribedFanout s m.topic (peersOf s.fanout m.topic) := by
+  rw [publish_fanout_eq p c sel standing msgId now s hn hf ht]
+  generalize subscribedFanout s m.topic (peersOf s.fanout m.topic) = cached at hc ⊢
+  cases cached with
+  | nil => exact absurd rfl hc
+  | cons _ _ => rfl
+
+/-- With no cached peer that still announces the topic, a publish to the fanout fills it. -/
+theorem publish_fanout_fill
+    -- The choice of peers is lawful: an ordered sublist of the asked length, or all candidates.
+    (hsel : sel.Lawful) {m : Message}
+    -- The message ID is not in the seen cache.
+    (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    -- Flood publishing is off.
+    (hf : c.floodPublish = false)
+    -- The node has not joined the topic of the message.
+    (ht : m.topic ∉ s.topics)
+    -- No cached fanout peer of the topic still announces it.
+    (hc : subscribedFanout s m.topic (peersOf s.fanout m.topic) = []) :
+    -- The eligible peers of the topic are neither explicit nor below the publish threshold.
+    let eligible := (topicPeers s m.topic).filter fun q =>
+      q ∉ s.explicit && !(standing q).belowPublish
+    -- The fanout of the topic after the publish.
+    let after := peersOf (publish p c sel standing msgId now m s).1.fanout m.topic
+    -- The fanout takes eligible peers in their order.
+    after.Sublist eligible ∧
+    -- It takes as many as the target, or all of them if fewer.
+    after.length = min p.D eligible.length := by
+  intro eligible after
+  simp only [after, publish_fanout_eq p c sel standing msgId now s hn hf ht, hc]
+  exact hsel _ _
+
+/-- The peers that a publish to the fanout sends the message to. -/
+theorem publish_forward_fanout {m : Message}
+    -- The message ID is not in the seen cache.
+    (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    -- Flood publishing is off.
+    (hf : c.floodPublish = false)
+    -- The node has not joined the topic of the message.
+    (ht : m.topic ∉ s.topics) (q : PeerId) :
+    -- The publish forwards the message to the peer `q` exactly when the facts below hold.
+    (q, m) ∈ (publish p c sel standing msgId now m s).2.forward ↔
+      -- The peer is explicit, or in the resulting fanout and not below the publish threshold.
+      (q ∈ s.explicit ∨ q ∈ peersOf (publish p c sel standing msgId now m s).1.fanout m.topic ∧
+        (standing q).belowPublish = false) ∧
+      -- It gets no partial messages on the topic.
+      getsPartial c s q m.topic = false := by
+  have hfwd : (publish p c sel standing msgId now m s).2.forward =
+      (((peersOf (publish p c sel standing msgId now m s).1.fanout m.topic).filter
+        (fun q => q ∉ s.explicit && !(standing q).belowPublish) ++ s.explicit).filter
+          fun q => !getsPartial c s q m.topic).map (·, m) := by
+    rw [publish_fanout_eq p c sel standing msgId now s hn hf ht]
+    simp only [publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  rw [hfwd]
+  by_cases hx : q ∈ s.explicit
+  · simp [hx]
+  · simp only [hx, List.mem_map, List.mem_filter, List.mem_append, Prod.mk.injEq, and_true,
+      exists_eq_right, decide_not, decide_false, Bool.not_false, Bool.true_and,
+      Bool.not_eq_eq_eq_not, or_false, false_or]
+    exact ⟨fun ⟨⟨a, b⟩, c⟩ => ⟨⟨a, b⟩, c⟩, fun ⟨⟨a, b⟩, c⟩ => ⟨⟨a, b⟩, c⟩⟩
+
+/-- The peers that a publish to the fanout lists for partial messages, with the topic. -/
+theorem publish_partialForward_fanout {m : Message}
+    -- The message ID is not in the seen cache.
+    (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    -- Flood publishing is off.
+    (hf : c.floodPublish = false)
+    -- The node has not joined the topic of the message.
+    (ht : m.topic ∉ s.topics) (q : PeerId) :
+    -- The publish lists the peer `q` for partial messages exactly when the facts below hold.
+    (q, m.topic) ∈ (publish p c sel standing msgId now m s).2.partialForward ↔
+      -- The peer is explicit, or in the resulting fanout and not below the publish threshold.
+      (q ∈ s.explicit ∨ q ∈ peersOf (publish p c sel standing msgId now m s).1.fanout m.topic ∧
+        (standing q).belowPublish = false) ∧
+      -- It gets partial messages on the topic.
+      getsPartial c s q m.topic = true := by
+  have hfwd : (publish p c sel standing msgId now m s).2.partialForward =
+      (((peersOf (publish p c sel standing msgId now m s).1.fanout m.topic).filter
+        (fun q => q ∉ s.explicit && !(standing q).belowPublish) ++ s.explicit).filter
+          fun q => getsPartial c s q m.topic).map (·, m.topic) := by
+    rw [publish_fanout_eq p c sel standing msgId now s hn hf ht]
+    simp only [publish, hn, publishPeers, hf, ht, Bool.false_eq_true, ↓reduceIte, Bool.not_not]
+    rfl
+  rw [hfwd]
+  by_cases hx : q ∈ s.explicit
+  · simp [hx]
+  · simp [hx]
+    exact ⟨fun ⟨a, b, c⟩ => ⟨⟨a, c⟩, b⟩, fun ⟨⟨a, c⟩, b⟩ => ⟨a, b, c⟩⟩
+
 /-- A publish forwards only the message it publishes. -/
 theorem publish_forward_message {m m' : Message} {q : PeerId}
     (h : (q, m') ∈ (publish p c sel standing msgId now m s).2.forward) : m' = m := by
@@ -322,9 +454,9 @@ theorem publish_forward_peer {m m' : Message} {q : PeerId}
   by_cases hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = true
   · simp [publish, hn] at h
   · have hn' : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false := by simpa using hn
-    simp only [publish, hn', Bool.false_eq_true, ↓reduceIte, List.mem_map,
+    simp only [publish, hn', Bool.false_eq_true, ↓reduceIte, List.mem_map, List.mem_filter,
       List.mem_append] at h
-    obtain ⟨x, hx, hxe⟩ := h
+    obtain ⟨x, ⟨hx, -⟩, hxe⟩ := h
     obtain ⟨rfl, -⟩ := Prod.mk.inj hxe
     rcases hx with hx | hx
     · exact Or.inr (publishPeers_mem p c sel standing now _ _ hx).2
@@ -332,35 +464,60 @@ theorem publish_forward_peer {m m' : Message} {q : PeerId}
       rw [(publishPeers_keep p c sel standing now _ _).2] at hx
       exact hx
 
-/-- With flood publishing, a new message goes to each mesh peer and announcing peer of its topic.
-
-That holds for each such peer not below the publish threshold. -/
-theorem publish_flood {m : Message} (hf : c.floodPublish = true)
+/-- With flood publishing, a new message goes to each mesh peer and announcing peer of its topic. -/
+theorem publish_flood {m : Message}
+    -- Flood publishing is on.
+    (hf : c.floodPublish = true)
+    -- The message ID is not in the seen cache.
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false) {q : PeerId}
+    -- The peer is in the mesh of the topic, or announced the topic.
     (hq : q ∈ peersOf s.mesh m.topic ∨ q ∈ topicPeers s m.topic)
-    (hb : (standing q).belowPublish = false) :
+    -- The peer is not below the publish threshold.
+    (hb : (standing q).belowPublish = false)
+    -- The peer gets full messages on the topic, not partial ones.
+    (hg : getsPartial c s q m.topic = false) :
+    -- The publish forwards the message to the peer.
     (q, m) ∈ (publish p c sel standing msgId now m s).2.forward := by
   simp only [publish, hn, Bool.false_eq_true, ↓reduceIte, publishPeers, hf]
   simp only [List.mem_map, List.mem_append, List.mem_filter]
   by_cases hx : q ∈ s.explicit
-  · exact ⟨q, Or.inr hx, rfl⟩
-  · refine ⟨q, Or.inl ⟨?_, by simp [hx, hb]⟩, rfl⟩
+  · exact ⟨q, ⟨Or.inr hx, by simp [hg]⟩, rfl⟩
+  · refine ⟨q, ⟨Or.inl ⟨?_, by simp [hx, hb]⟩, by simp [hg]⟩, rfl⟩
     by_cases hm : q ∈ peersOf s.mesh m.topic
     · exact Or.inl hm
     · exact Or.inr ⟨hq.resolve_left hm, by simpa using hm⟩
 
+/-- A published message goes to no peer that gets partial messages on its topic. -/
+theorem publish_forward_full {m : Message} {x : PeerId × Message}
+    (h : x ∈ (publish p c sel standing msgId now m s).2.forward) :
+    -- The partial message extension lets that peer get the parts instead.
+    getsPartial c s x.1 m.topic = false := by
+  simp only [publish] at h
+  cases hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m)
+  · simp only [hn, Bool.false_eq_true, ↓reduceIte, List.mem_map, List.mem_filter] at h
+    obtain ⟨q, ⟨-, hq⟩, rfl⟩ := h
+    simpa using hq
+  · simp [hn] at h
+
+/-- Each peer that a publish lists for partial messages gets them on the topic of the message. -/
+theorem publish_partialForward {m : Message} {x : PeerId × String}
+    (h : x ∈ (publish p c sel standing msgId now m s).2.partialForward) :
+    x.2 = m.topic ∧ getsPartial c s x.1 m.topic = true := by
+  simp only [publish] at h
+  cases hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m)
+  · simp only [hn, Bool.false_eq_true, ↓reduceIte, List.mem_map, List.mem_filter] at h
+    obtain ⟨q, ⟨-, hq⟩, rfl⟩ := h
+    exact ⟨rfl, by simpa using hq⟩
+  · simp [hn] at h
+
 /-- Once this node publishes a new message, no later RPC forwards or delivers a message with its ID.
-
-This holds while the last RPC comes within the lifetime of the seen cache.
-
-So within that lifetime, this node does not forward its own message, as gossipsub v1.0 asks. -/
+-/
 theorem publish_receiveRpc {m : Message}
+    -- The message ID is not in the seen cache.
     (hn : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
     -- Any RPCs may come between, with any sender, parameters, choices, message ID and validation.
     (steps : List (RouterState → RouterState))
-    -- The RPCs between are received RPCs.
-    --
-    -- No other step of the router comes between.
+    -- The steps between are received RPCs, and no other step of the router.
     (hsteps : ∀ f ∈ steps, ∃ (p' : GossipsubParameters) (c' : ClientChoices)
       (backoffMs' pruneBackoffMs' : Nat)
       (standing' : PeerId → Standing) (msgId' : Message → MessageId)
@@ -368,16 +525,19 @@ theorem publish_receiveRpc {m : Message}
       f = fun r => (receiveRpc p' c' backoffMs' pruneBackoffMs' standing' msgId' validate' now'
         src' rpc' r).1)
     {s' : RouterState}
+    -- The state `s'` is the one after the publish and then those steps.
     (hs' : s' = steps.foldl (fun r f => f r) (publish p c sel standing msgId now m s).1)
-    -- The last RPC may take any other arguments.
-    --
-    -- It uses the same parameters and message ID function as the publish.
+    -- The last RPC has the parameters and message ID function of the publish, and any others.
     (c' : ClientChoices) (backoffMs pruneBackoffMs : Nat) (standing' : PeerId → Standing)
     (validate : Message → ValidationResult) (now' : Nat) (src : PeerId) (rpc : Rpc)
-    -- It comes within the lifetime of the seen cache.
-    (ht : now' < now + p.seen_ttl * 1000) {q : PeerId} {m' : Message} (hid : msgId m' = msgId m) :
+    -- It comes less than the lifetime of the seen cache after the publish.
+    (ht : now' < now + p.seen_ttl * 1000)
+    -- The message `m'` has the ID of `m`, for any peer `q`.
+    {q : PeerId} {m' : Message} (hid : msgId m' = msgId m) :
+    -- The last RPC does not forward `m'` to `q`, as gossipsub v1.0 asks of a node's own message.
     (q, m') ∉ (receiveRpc p c' backoffMs pruneBackoffMs standing' msgId validate now' src rpc
         s').2.forward ∧
+      -- It does not deliver `m'` either.
       m' ∉ (receiveRpc p c' backoffMs pruneBackoffMs standing' msgId validate now' src rpc
         s').2.delivered := by
   have hs : (publish p c sel standing msgId now m s).1.seen = s.seen.insert now (msgId m) := by
@@ -412,6 +572,22 @@ private theorem peersOf_map_filter (m : List (String × List PeerId)) (f : PeerI
 theorem disconnect_mesh (q : PeerId) (s : RouterState) (t : String) :
     q ∉ peersOf (disconnect q s).1.mesh t := by
   simp [disconnect, peersOf_map_filter]
+
+/-- A peer that disconnects has no recorded extensions after, so its next RPC is a first one. -/
+theorem disconnect_peerExtensions_lookup_self (q : PeerId) (s : RouterState) :
+    (disconnect q s).1.peerExtensions.lookup q = none :=
+  List.lookup_filter_bne_self s.peerExtensions q
+
+/-- A disconnection keeps the recorded extensions of every other peer. -/
+theorem disconnect_peerExtensions_lookup_ne {q q' : PeerId} (s : RouterState) (h : q' ≠ q) :
+    (disconnect q s).1.peerExtensions.lookup q' = s.peerExtensions.lookup q' :=
+  List.lookup_filter_bne_of_ne s.peerExtensions h
+
+/-- A disconnection keeps at most one entry per peer in the recorded extensions. -/
+theorem disconnect_peerExtensions_nodup (q : PeerId) {s : RouterState}
+    (h : (s.peerExtensions.map (·.1)).Nodup) :
+    ((disconnect q s).1.peerExtensions.map (·.1)).Nodup :=
+  h.sublist ((List.filter_sublist).map _)
 
 /-- A peer that disconnects is named as leaving each mesh that held it, for the score. -/
 theorem disconnect_prune_event {q : PeerId} {s : RouterState} {t : String}

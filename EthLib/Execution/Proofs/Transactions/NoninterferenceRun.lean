@@ -53,23 +53,51 @@ theorem readsLe_creditEther {tx tx' : TransactionState} {address : Address}
     {amount : Nat} (h : creditEther fork tx address amount = .ok tx') : tx.ReadsLe tx' := by
   exact readsLe_modifyState (creditEther_eq_ok h).2
 
+/-- A payment of the beneficiary keeps every read, at every fork.
+
+From Spurious Dragon until Paris, a fee of 0 wei to a beneficiary with balance 0 credits nothing.
+
+That payment deletes the beneficiary if its account exists and is empty, or else changes nothing. -/
+theorem readsLe_payBeneficiary {tx tx' : TransactionState} {coinbase : Address} {fee : Nat}
+    (h : payBeneficiary fork tx coinbase fee = .ok tx') : tx.ReadsLe tx' := by
+  rcases payBeneficiary_eq_ok_iff.mp h with ⟨-, -, -, rfl⟩ | ⟨-, hcredit⟩
+  · split
+    · exact readsLe_destroyAccount tx coinbase
+    · exact .refl tx
+  · exact readsLe_creditEther hcredit
+
+/-- The settlement of gas keeps every read. -/
+theorem readsLe_settleGas {env : BlockEnvironment fork} {state settled : TransactionState}
+    {sender : Address} {tx : Transaction} {gasLeft refundCounter gasUsed : Nat}
+    {lifted : LiftedRules}
+    (h : settleGas env state sender tx gasLeft refundCounter lifted = .ok (settled, gasUsed)) :
+    state.ReadsLe settled := by
+  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
+  exact (readsLe_creditEther h1).trans (readsLe_payBeneficiary h2)
+
 /-- A credit of ether reads the account it credits. -/
 private theorem mem_creditEther {tx tx' : TransactionState} {address : Address}
     {amount : Nat} (h : creditEther fork tx address amount = .ok tx') :
     address ∈ tx'.accountReads := by
   exact TransactionState.mem_accountReads_modifyState (creditEther_eq_ok h).2
 
-/-- From Paris, the settlement of gas keeps every read.
+/-- The settlement of gas keeps every read, and reads the sender.
 
-It also reads the sender and the beneficiary. -/
-private theorem reads_settleGas (hfork : .paris ≤ fork) {env : BlockEnvironment fork}
+Before Spurious Dragon and from Paris it also reads the beneficiary. -/
+private theorem reads_settleGas {env : BlockEnvironment fork}
     {tx tx' : TransactionState} {sender : Address} {t : Transaction} {gasLeft refund used : Nat}
     (h : settleGas env tx sender t gasLeft refund = .ok (tx', used)) :
-    tx.ReadsLe tx' ∧ sender ∈ tx'.accountReads ∧ env.coinbase ∈ tx'.accountReads := by
+    tx.ReadsLe tx' ∧ sender ∈ tx'.accountReads ∧
+      (fork < .spuriousDragon ∨ .paris ≤ fork → env.coinbase ∈ tx'.accountReads) := by
   obtain ⟨refunded, hrefund, hpay, rfl⟩ := settleGas_eq_ok_iff.mp h
-  rw [payBeneficiary_of_paris hfork] at hpay
-  exact ⟨(readsLe_creditEther hrefund).trans (readsLe_creditEther hpay),
-    (readsLe_creditEther hpay).accountReads _ (mem_creditEther hrefund), mem_creditEther hpay⟩
+  refine ⟨readsLe_settleGas h,
+    (readsLe_payBeneficiary hpay).accountReads _ (mem_creditEther hrefund), fun hFork => ?_⟩
+  -- Before Spurious Dragon and from Paris, the payment is a credit of the fee.
+  rcases payBeneficiary_eq_ok_iff.mp hpay with ⟨hSpurious, hBefore, -⟩ | ⟨-, hcredit⟩
+  · exact hFork.elim (fun hEarly => absurd hSpurious (Nat.not_le.mpr hEarly))
+      (fun hParis => absurd hBefore (Nat.not_lt.mpr hParis))
+  · -- A credit of the fee reads the beneficiary.
+    exact mem_creditEther hcredit
 
 /-- A deletion of the touched empty accounts keeps every read. -/
 theorem readsLe_destroyTouchedEmptyAccounts (tx : TransactionState)
@@ -293,16 +321,20 @@ private theorem createdRead_writePendingCode {tx : TransactionState} (h : Create
   rw [hreads]
   exact h address (hcreated ▸ hmem)
 
-/-- The message of a transaction keeps every created account among the reads.
-
-It starts on a state that has created no account, and a call runs at its recipient. -/
+/-- The message of a transaction keeps every created account among the reads. -/
 private theorem createdRead_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
+    -- The message, the state and the substate.
     {message : Message fork} {state : TransactionState} {substate : Substate}
+    -- The authorizations, the addresses whose writes are already paid, and an output.
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    -- The state has created no account.
     (hnone : ∀ address, address ∉ state.createdAccounts)
+    -- A call runs at its recipient: a target of the message is its current target.
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
+    -- The message call succeeds with `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
+    -- Every account that the state of `output` created is among its account reads.
     CreatedRead output.state := by
   rw [processMessageCall_unfold] at h
   split at h
@@ -335,34 +367,45 @@ end Message
 
 /-! ## The purchase of gas -/
 
-/-- Buying gas keeps the block of the state and makes no created account. -/
-private theorem parent_buyGas {env : BlockEnvironment fork} {tx tx' : TransactionState}
+/-- Buying gas keeps the block state and makes no created account. -/
+private theorem blockState_buyGas {env : BlockEnvironment fork} {tx tx' : TransactionState}
     {sender : Address} {t : Transaction} (h : buyGas env tx sender t = .ok tx') :
-    tx'.parent = tx.parent ∧ tx'.createdAccounts = tx.createdAccounts := by
+    tx'.blockState = tx.blockState ∧ tx'.createdAccounts = tx.createdAccounts := by
   unfold buyGas at h
   rw [paidBaseFee_empty] at h
   obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-  exact ⟨(TransactionState.parent_modifyState h).trans (TransactionState.parent_modifyState hmid),
+  exact ⟨(TransactionState.blockState_modifyState h).trans
+    (TransactionState.blockState_modifyState hmid),
     (TransactionState.createdAccounts_modifyState h).trans
       (TransactionState.createdAccounts_modifyState hmid)⟩
 
-/-- A transaction that ends with its reads in the sets gives the same output on an agreeing block.
-
-The two outputs differ only in their states, which agree.
-
-The sets must cover the first block.
-
-It holds from Paris, for any lawful gas meter. -/
-theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
-    (hfork : .paris ≤ fork) {env : BlockEnvironment fork} {block other : BlockState}
+/-- A transaction whose reads end in the sets gives the same output on an agreeing block. -/
+theorem runTransaction_agrees {Meter : Type} [GasMeter Meter]
+    -- The gas meter is any lawful one.
+    [LawfulGasMeter Meter]
+    -- The fork is Paris or later.
+    (hfork : .paris ≤ fork)
+    -- The block environment and two block states `block` and `other`.
+    {env : BlockEnvironment fork} {block other : BlockState}
+    -- What the checks give, the transaction and the set of accounts.
     {included : Included} {tx : Transaction} {account : Address → Prop}
+    -- The sets of slots and code hashes.
     {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
+    -- The code set holds the code hash in `block` of each account in the account set.
     (covers : CoversBlock block account code)
-    (hagree : BlockState.AgreesOn account slot code block other) {output : TransactionOutput}
+    -- The block states `block` and `other` agree on the three sets.
+    (hagree : BlockState.AgreesOn account slot code block other)
+    -- An output of the transaction.
+    {output : TransactionOutput}
+    -- The run on `block` succeeds with `output`.
     (h : runTransaction Meter env block included tx = .ok output)
+    -- Every read that the state of `output` records is in the sets.
     (hreads : ReadsIn account slot output.state) :
+    -- The run on `other` succeeds with an output `output'`.
     ∃ output', runTransaction Meter env other included tx = .ok output' ∧
+      -- The output `output'` is `output` with the state of `output'`.
       output' = { output with state := output'.state } ∧
+      -- The states of the two outputs agree on the sets.
       AgreesOn account slot code output.state output'.state := by
   rw [runTransaction_unfold] at h
   obtain ⟨target, htarget, h⟩ := bind_ok_iff.mp h
@@ -377,10 +420,10 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
   have hfinal := mapError_ok_iff.mp hfinal
   -- The reads of the settled state and of the message are in the sets.
   have hreadsSettled := ReadsIn.of_readsLe (readsLe_deleteAccounts hfinal) hreads
-  obtain ⟨hleSettle, hsender, hcoinbase⟩ := reads_settleGas hfork hsettle
+  obtain ⟨hleSettle, hsender, hcoinbase⟩ := reads_settleGas hsettle
   have hreadsOut := ReadsIn.of_readsLe hleSettle hreadsSettled
   have hs := hreadsSettled.account _ hsender
-  have hc := hreadsSettled.account _ hcoinbase
+  have hc := hreadsSettled.account _ (hcoinbase (.inr hfork))
   -- The target and the purchase of gas.
   have hfresh := AgreesOn.ofBlock hagree
   have htarget' : messageTarget included.sender
@@ -389,23 +432,13 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
     exact htarget
   obtain ⟨bought', hbought', hagreeB⟩ := buyGas_agrees hfresh hs hbought
   -- The message reads no state, so both runs build the same one.
-  have hrecipient : ∀ to, ({ message with
-      reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } : Message fork).target =
-        some to → to = ({ message with
-          reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } :
-            Message fork).currentTarget := by
-    intro to hto
-    obtain ⟨hmt, hmc⟩ := target_transactionMessage hmessage
-    dsimp only at hto ⊢
-    rw [hmc]
-    rw [hmt] at hto
-    unfold messageTarget at htarget
-    rw [hto] at htarget
-    exact (Except.ok.inj htarget)
-  have ⟨hparent, hcreated⟩ := parent_buyGas hbought
+  let msg := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
+  have hrecipient : ∀ t, msg.target = some t → t = msg.currentTarget :=
+    recipient_of_transactionMessage (message := message) htarget hmessage
+  have ⟨hblockState, hcreated⟩ := blockState_buyGas hbought
   have hnone : message.txEnv.frame = none := by rw [txEnv_transactionMessage hmessage]
   obtain ⟨out', hout', hsame, hagreeO⟩ := processMessageCall_agrees covers hagreeB
-    (by rw [hparent]; rfl) ((CodeOrigin.ofBlock block).of_keepsCodeOrigin
+    (by rw [hblockState]; rfl) ((CodeOrigin.ofBlock block).of_keepsCodeOrigin
       (keepsCodeOrigin_buyGas hbought))
     (fun _ a ha => by
       rw [pendingCode_buyGas hbought] at ha
@@ -444,23 +477,34 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Me
   rw [show deleteAccounts fork settled' { out with state := s' } = .ok final' from hfinal']
   rfl
 
-/-- A transaction that ends with its reads in the sets gives the same output on an agreeing block.
-
-The two outputs differ only in their states, which agree.
-
-The sets must cover the first block.
-
-It holds from Paris, with the gas meter that each fork uses. -/
-theorem processTransaction_agrees (hfork : .paris ≤ fork) {env : BlockEnvironment fork}
-    {block other : BlockState} {included : Included} {tx : Transaction}
-    {account : Address → Prop} {slot : Address → Bytes32 → Prop}
-    {code : Hash32 → Prop} (covers : CoversBlock block account code)
-    (hagree : BlockState.AgreesOn account slot code block other) {output : TransactionOutput}
+/-- A transaction whose reads end in the sets gives the same output on an agreeing block. -/
+theorem processTransaction_agrees
+    -- The fork is Paris or later.
+    (hfork : .paris ≤ fork)
+    -- The block environment and two block states `block` and `other`.
+    {env : BlockEnvironment fork}
+    {block other : BlockState}
+    -- What the checks give, the transaction and the set of accounts.
+    {included : Included} {tx : Transaction}
+    {account : Address → Prop}
+    -- The sets of slots and code hashes.
+    {slot : Address → Bytes32 → Prop}
+    {code : Hash32 → Prop}
+    -- The code set holds the code hash in `block` of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The block states `block` and `other` agree on the three sets.
+    (hagree : BlockState.AgreesOn account slot code block other)
+    -- An output of the transaction.
+    {output : TransactionOutput}
+    -- The transaction on `block`, with the gas meter of its fork, succeeds with `output`.
     (h : processTransaction env block included tx = .ok output)
+    -- Every read that the state of `output` records is in the sets.
     (hreads : ReadsIn account slot output.state) :
+    -- The transaction on `other` succeeds with an output `output'`.
     ∃ output', processTransaction env other included tx = .ok output' ∧
+      -- The output `output'` is `output` with the state of `output'`.
       output' = { output with state := output'.state } ∧
-      -- The state that the second run leaves agrees with the first on the sets.
+      -- The states of the two outputs agree on the sets.
       AgreesOn account slot code output.state output'.state := by
   rw [processTransaction_unfold] at h ⊢
   split at h
@@ -471,42 +515,64 @@ theorem processTransaction_agrees (hfork : .paris ≤ fork) {env : BlockEnvironm
     rw [ite_eq_right_of_eq_false _ _ (eq_false hglam)]
     exact runTransaction_agrees hfork covers hagree h hreads
 
-/-- From Paris, a transaction that succeeds has read its sender. -/
-theorem sender_mem_processTransaction (hfork : .paris ≤ fork) {env : BlockEnvironment fork}
+/-- A transaction that succeeds settles its gas, and the deletions after that keep every read. -/
+private theorem settleGas_of_processTransaction {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {output : TransactionOutput}
     (h : processTransaction env block included tx = .ok output) :
-    included.sender ∈ output.state.accountReads := by
+    ∃ state gasLeft refund settled used,
+      settleGas env state included.sender tx gasLeft refund = .ok (settled, used) ∧
+      settled.ReadsLe output.state := by
+  -- With either meter, the run settles the gas and then deletes accounts.
   have run : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {output : TransactionOutput},
       runTransaction Meter env block included tx = .ok output →
-        included.sender ∈ output.state.accountReads := by
+        ∃ state gasLeft refund settled used,
+          settleGas env state included.sender tx gasLeft refund = .ok (settled, used) ∧
+          settled.ReadsLe output.state := by
     intro Meter _ _ output h
-    rw [runTransaction_unfold] at h
-    obtain ⟨target, htarget, h⟩ := bind_ok_iff.mp h
-    obtain ⟨bought, hbought, h⟩ := bind_ok_iff.mp h
-    obtain ⟨message, hmessage, h⟩ := bind_ok_iff.mp h
-    obtain ⟨out, hout, h⟩ := bind_ok_iff.mp h
-    obtain ⟨⟨settled, used⟩, hsettle, h⟩ := bind_ok_iff.mp h
-    obtain ⟨final, hfinal, h⟩ := bind_ok_iff.mp h
-    cases h
-    exact (readsLe_deleteAccounts (mapError_ok_iff.mp hfinal)).accountReads _
-      (reads_settleGas hfork (mapError_ok_iff.mp hsettle)).2.1
+    obtain ⟨_, _, _, _, _, -, -, -, -, -, hsettle, hfinal⟩ := runTransaction_eq_ok h
+    exact ⟨_, _, _, _, _, hsettle, readsLe_deleteAccounts hfinal⟩
   rw [processTransaction_unfold] at h
   split at h
   · exact run h
   · exact run h
 
-/-- A transaction that succeeds gives the same output on a block that agrees on what it recorded.
+/-- A transaction that succeeds has read its sender, at every fork. -/
+theorem sender_mem_processTransaction {env : BlockEnvironment fork}
+    {block : BlockState} {included : Included} {tx : Transaction} {output : TransactionOutput}
+    (h : processTransaction env block included tx = .ok output) :
+    included.sender ∈ output.state.accountReads := by
+  obtain ⟨_, _, _, _, _, hsettle, hle⟩ := settleGas_of_processTransaction h
+  exact hle.accountReads _ (reads_settleGas hsettle).2.1
 
-The two outputs differ only in their states, which agree on those records.
+/-- A transaction that succeeds has read the beneficiary of its block.
 
-It holds from Paris. -/
-theorem processTransaction_agrees_of_tracker (hfork : .paris ≤ fork)
+It holds before Spurious Dragon and from Paris, where each payment of the fee is a credit.
+
+The beneficiary receives the priority fee, so a fee of 0 wei reads it too. -/
+theorem coinbase_mem_processTransaction (hFork : fork < .spuriousDragon ∨ .paris ≤ fork)
+    {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}
+    {output : TransactionOutput} (h : processTransaction env block included tx = .ok output) :
+    env.coinbase ∈ output.state.accountReads := by
+  obtain ⟨_, _, _, _, _, hsettle, hle⟩ := settleGas_of_processTransaction h
+  exact hle.accountReads _ ((reads_settleGas hsettle).2.2 hFork)
+
+/-- A transaction that succeeds gives the same output on a block that agrees on what it recorded. -/
+theorem processTransaction_agrees_of_tracker
+    -- The fork is Paris or later.
+    (hfork : .paris ≤ fork)
+    -- The block environment, two block states `block` and `other`, and what the checks give.
     {env : BlockEnvironment fork} {block other : BlockState} {included : Included}
+    -- The transaction and an output.
     {tx : Transaction} {output : TransactionOutput}
+    -- The transaction on `block` succeeds with `output`.
     (h : processTransaction env block included tx = .ok output)
+    -- The block states agree on what the run read or wrote, and on the code of those accounts.
     (hagree : BlockState.AgreesOnTracker output.state block other) :
+    -- The transaction on `other` succeeds with an output `output'`.
     ∃ output', processTransaction env other included tx = .ok output' ∧
+      -- The output `output'` is `output` with the state of `output'`.
       output' = { output with state := output'.state } ∧
+      -- The states of the two outputs agree on what the first run read or wrote, and on its code.
       AgreesOn (accessedAccount output.state) (accessedSlot output.state)
         (accessedCode block output.state)
         output.state output'.state :=

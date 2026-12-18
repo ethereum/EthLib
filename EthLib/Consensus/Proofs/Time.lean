@@ -155,6 +155,16 @@ theorem epoch_le_of_slot_le (a b : Slot) (le : a.toNat ≤ b.toNat) :
   simp only [computeEpochAtSlot, UInt64.toNat_div]
   exact Nat.div_le_div_right le
 
+/-- A slot between two slots of one epoch is in that epoch. -/
+theorem epoch_eq_of_between {low middle high : Slot} (lower : low ≤ middle)
+    (upper : middle ≤ high)
+    (same : computeEpochAtSlot preset high = computeEpochAtSlot preset low) :
+    computeEpochAtSlot preset middle = computeEpochAtSlot preset low := by
+  have first := epoch_le_of_slot_le (preset := preset) _ _ (UInt64.le_iff_toNat_le.mp lower)
+  have second := epoch_le_of_slot_le (preset := preset) _ _ (UInt64.le_iff_toNat_le.mp upper)
+  rw [same] at second
+  exact UInt64.toNat_inj.mp (by omega)
+
 /-- The first slot of an epoch no later than a slot's epoch is no later than the slot. -/
 theorem computeStartSlotAtEpoch_le_of_epoch_le {epoch : Epoch} {boundary slot : Slot}
     (startOk : computeStartSlotAtEpoch preset epoch = .ok boundary)
@@ -484,15 +494,15 @@ theorem computeTimeAtSlot_of_saturation {genesisTime : UInt64} {slot : Slot}
 
 /-- The start time of a slot, in seconds, maps back to the slot. -/
 theorem computeSlotAtTime_computeTimeAtSlot {genesisTime time : UInt64} {slot : Slot}
-    -- A slot lasts a positive whole number of seconds.
-    --
-    -- A shorter slot can share its second with the next one.
-    --
-    -- For example, with slots of 500 milliseconds, slots 2 and 3 start in the same second.
-    (positive : 0 < config.SLOT_DURATION_MS) (whole : config.SLOT_DURATION_MS % 1000 = 0)
-    -- The time of genesis must also fit in milliseconds, since a time that does not fit saturates.
+    -- A slot lasts a positive number of milliseconds.
+    (positive : 0 < config.SLOT_DURATION_MS)
+    -- A slot lasts whole seconds; at 500 milliseconds, slots 2 and 3 would start in one second.
+    (whole : config.SLOT_DURATION_MS % 1000 = 0)
+    -- The time of genesis fits in milliseconds, since a time that does not fit saturates.
     (genesis : genesisTime ≤ UINT64_MAX / 1000)
+    -- The slot starts at `time`, in seconds.
     (start : computeTimeAtSlot config genesisTime slot = .ok time) :
+    -- The slot at `time` is `slot`.
     computeSlotAtTime config genesisTime time = .ok slot := by
   have genesisMs := toNat_secondsToMilliseconds genesis
   have max : UINT64_MAX.toNat = 2 ^ 64 - 1 := by decide
@@ -676,21 +686,28 @@ theorem toNat_millisecondsToSeconds (milliseconds : UInt64) :
     (millisecondsToSeconds milliseconds).toNat = milliseconds.toNat / 1000 := by
   simp [millisecondsToSeconds, UInt64.toNat_div]
 
-/-- From Gloas, the attestation, the payload and the payload attestation fall due in that order.
-
-All three fall due within the slot.
-
-The configuration orders their basis points, and leaves room after the last for rounding. -/
+/-- From Gloas, the attestation, the payload and the payload attestation fall due in that order. -/
 theorem gloas_deadlines_ordered {fork : Fork} {attestation payload payloadAttestation : UInt64}
+    -- The fork is Gloas or later.
     (gloas : fork ≥ .glamsterdam)
+    -- The configuration puts the attestation no later than the payload, in basis points.
     (first : config.ATTESTATION_DUE_BPS_GLOAS ≤ config.PAYLOAD_DUE_BPS)
+    -- The configuration puts the payload no later than the payload attestation.
     (second : config.PAYLOAD_DUE_BPS ≤ config.PAYLOAD_ATTESTATION_DUE_BPS)
+    -- The slot leaves more than half a millisecond after the last deadline, for rounding.
     (room : 5000 <
       (10000 - config.PAYLOAD_ATTESTATION_DUE_BPS.toNat) * config.SLOT_DURATION_MS.toNat)
+    -- The attestation deadline, in milliseconds, is computed.
     (attestationOk : getAttestationDueMs config fork = .ok attestation)
+    -- The payload deadline, in milliseconds, is computed.
     (payloadOk : getPayloadDueMs config = .ok payload)
+    -- The payload attestation deadline, in milliseconds, is computed.
     (payloadAttestationOk : getPayloadAttestationDueMs config = .ok payloadAttestation) :
-    attestation ≤ payload ∧ payload ≤ payloadAttestation ∧
+    -- The attestation falls due no later than the payload.
+    attestation ≤ payload ∧
+      -- The payload falls due no later than the payload attestation.
+      payload ≤ payloadAttestation ∧
+      -- The payload attestation falls due within the slot.
       payloadAttestation < config.SLOT_DURATION_MS := by
   simp only [getAttestationDueMs, gloas, ↓reduceIte] at attestationOk
   exact ⟨getSlotComponentDurationMs_mono first attestationOk payloadOk,
@@ -708,16 +725,25 @@ theorem getSlotComponentDurationMs_ok_of_le {small large : UInt64} (le : small �
   refine getSlotComponentDurationMs_ok_iff.mpr ⟨fits', ?_⟩
   rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) fits')]
 
-/-- On mainnet and on the minimal configuration, from Gloas, three messages fall due in order.
-
-The order is the attestation, the payload, then the payload attestation, within the slot. -/
-theorem gloas_deadlines_ordered_of_named {fork : Fork} (gloas : fork ≥ .glamsterdam)
+/-- On mainnet and on the minimal configuration, from Gloas, three messages fall due in order. -/
+theorem gloas_deadlines_ordered_of_named {fork : Fork}
+    -- The fork is Gloas or later.
+    (gloas : fork ≥ .glamsterdam)
+    -- The configuration is mainnet or minimal.
     (named : config = .mainnet ∨ config = .minimal) :
+    -- There are three deadlines, in milliseconds.
     ∃ attestation payload payloadAttestation,
+      -- The attestation deadline is computed.
       getAttestationDueMs config fork = .ok attestation ∧
+      -- The payload deadline is computed.
       getPayloadDueMs config = .ok payload ∧
+      -- The payload attestation deadline is computed.
       getPayloadAttestationDueMs config = .ok payloadAttestation ∧
-      attestation ≤ payload ∧ payload ≤ payloadAttestation ∧
+      -- The attestation falls due no later than the payload.
+      attestation ≤ payload ∧
+      -- The payload falls due no later than the payload attestation.
+      payload ≤ payloadAttestation ∧
+      -- The payload attestation falls due within the slot.
       payloadAttestation < config.SLOT_DURATION_MS := by
   have values : config.ATTESTATION_DUE_BPS_GLOAS ≤ config.PAYLOAD_DUE_BPS ∧
       config.PAYLOAD_DUE_BPS ≤ config.PAYLOAD_ATTESTATION_DUE_BPS ∧

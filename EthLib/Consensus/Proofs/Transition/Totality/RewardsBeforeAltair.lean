@@ -160,21 +160,25 @@ private theorem sum_map_baseRewardBoundBeforeAltair_le {α : Type} (balance : α
   rw [← sum_map_mul_right]
   exact sum_map_div_le (fun x => balance x * preset.BASE_REWARD_FACTOR.toNat) _ list
 
-/-- Before Altair, the base reward of a validator under the largest cap succeeds.
-
-The total must be at least one positive increment.
-
-The largest cap times the base reward factor must fit.
-
-The reward is then at most the bound at the effective balance of the validator. -/
-private theorem getBaseReward_le_of_lt_altair (before : fork < .altair)
+/-- Before Altair, the base reward of a validator under the largest cap succeeds. -/
+private theorem getBaseReward_le_of_lt_altair
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The increment of the effective balance is positive.
     (positive : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The largest cap times the base reward factor fits in 64 bits.
     (product : preset.largestEffectiveBalance * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The total balance is at least one increment.
     {total : Gwei} (low : preset.EFFECTIVE_BALANCE_INCREMENT ≤ total)
+    -- A validator index and its validator.
     {index : ValidatorIndex} {validator : Validator}
+    -- The index reads `validator` in the registry.
     (found : state.validators.data[index.toNat]? = some validator)
+    -- The effective balance of the validator is at most the largest cap.
     (capped : validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance) :
+    -- The base reward succeeds with a value `base`.
     ∃ base, getBaseReward state total index = .ok base ∧
+      -- It is at most the bound at the effective balance of the validator.
       base.toNat ≤ preset.baseRewardBoundBeforeAltair validator.effectiveBalance.toNat := by
   -- A base reward is an effective balance times a fixed factor, over the square root of the total.
   --
@@ -311,30 +315,41 @@ private theorem componentDelta_exists_ok {leak : Bool}
     · simp [liftAccessor, liftArith, mulChecked_of_lt fits, Except.mapError, pure, Except.pure]
     · exact ⟨_, rfl⟩
 
-/-- Before Altair, the rewards and penalties of one kind of vote succeed, under bounds.
-
-The signers of each matching attestation must succeed.
-
-Each base reward of the registry must succeed, at most a bound.
-
-Each reward is then at most the bound times the increments of the budget.
-
-Each penalty is then at most the bound. -/
-private theorem getAttestationComponentDeltas_exists_le {budget ceiling : Nat}
-    (within : state.RegistryWithinLimit) (summed : effectiveBalanceSum state ≤ budget)
-    (budgetLt : budget < 2 ^ 64) (finalized : FinalizedSettled state) {total : Gwei}
+/-- Before Altair, the rewards and penalties of one kind of vote succeed, under bounds. -/
+private theorem getAttestationComponentDeltas_exists_le
+    -- A budget, and a bound on the base rewards.
+    {budget ceiling : Nat}
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The sum of the effective balances is at most the budget.
+    (summed : effectiveBalanceSum state ≤ budget)
+    -- The budget is below 2^64.
+    (budgetLt : budget < 2 ^ 64)
+    -- The finalized epoch is at most the previous epoch.
+    (finalized : FinalizedSettled state)
+    -- The total active balance succeeds with `total`.
+    {total : Gwei}
     (totalOk : getTotalActiveBalance state = .ok total)
+    -- Each base reward of the registry succeeds, at most `ceiling`.
     (baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧ base.toNat ≤ ceiling)
+    -- The budget has at least one increment.
     (one : 1 ≤ preset.budgetIncrements budget)
+    -- The bound times the increments of the budget fits in 64 bits.
     (fits : ceiling * preset.budgetIncrements budget < 2 ^ 64)
+    -- The matching attestations.
     {attestations : Array (PendingAttestation preset)}
+    -- The signers of each matching attestation succeed.
     (resolved : ∀ attestation ∈ attestations,
       ∃ signers, getPendingAttestingIndices config state attestation = .ok signers) :
+    -- The rewards and penalties of the vote succeed.
     ∃ rewards penalties,
       getAttestationComponentDeltas config state attestations = .ok (rewards, penalties) ∧
+      -- At each position `j` of the registry, two bounds hold.
       ∀ j < state.validators.data.size,
+        -- The reward is at most the bound times the increments of the budget.
         (rewards.getD j 0).toNat ≤ ceiling * preset.budgetIncrements budget ∧
+          -- The penalty is at most the bound.
           (penalties.getD j 0).toNat ≤ ceiling := by
   obtain ⟨attesters, attestersOk, inside⟩ := getUnslashedAttestingIndices_exists_ok resolved
   obtain ⟨attestingBalance, balanceOk, balanceLe⟩ :=
@@ -423,22 +438,30 @@ private theorem sum_effectiveBalance_le {indices : List Nat} (distinct : indices
   rw [← (perm.map _).sum_eq]
   exact (sub.map _).sum_le_sum fun _ _ => Nat.zero_le _
 
-/-- One inclusion reward succeeds, for an attester with an earliest inclusion.
-
-Its proposer and the attester must be in the rewards, and its delay must not be zero.
-
-The size stays, and each entry rises by at most the base reward of the attester. -/
-private theorem addInclusionReward_exists_le {total : Gwei}
+/-- One inclusion reward succeeds, for an attester with an earliest inclusion. -/
+private theorem addInclusionReward_exists_le
+    -- A total balance, the earliest inclusions and the rewards so far.
+    {total : Gwei}
     {earliest : Array (Option (PendingAttestation preset))} {rewards : Array Gwei}
+    -- The attester, its earliest inclusion and its base reward.
     {index : ValidatorIndex} {attestation : PendingAttestation preset} {base : Gwei}
+    -- The attester is in the rewards.
     (inside : index.toNat < rewards.size)
+    -- The earliest inclusion of the attester is `attestation`.
     (found : earliest.getD index.toNat none = some attestation)
+    -- The proposer that included it is in the rewards.
     (proposer : attestation.proposerIndex.toNat < rewards.size)
+    -- Its inclusion delay is not zero.
     (delayed : attestation.inclusionDelay ≠ 0)
+    -- The base reward of the attester succeeds with `base`.
     (based : getBaseReward state total index = .ok base)
+    -- Each entry plus `base` fits in 64 bits.
     (fits : ∀ j, (rewards.getD j 0).toNat + base.toNat < 2 ^ 64) :
+    -- The inclusion reward succeeds with new rewards `next`.
     ∃ next, addInclusionReward state total earliest rewards index = .ok next ∧
+      -- The size stays.
       next.size = rewards.size ∧
+      -- Each entry rises by at most `base`.
       ∀ j, (next.getD j 0).toNat ≤ (rewards.getD j 0).toNat + base.toNat := by
   -- Each entry plus the base reward of the attester must fit.
   have share := toNat_proposerReward_le (preset := preset) base
@@ -462,28 +485,31 @@ private theorem addInclusionReward_exists_le {total : Gwei}
       .ok ((base - proposerReward preset base) / attestation.inclusionDelay) :=
     inclusionAttesterReward_ok_iff.mpr ⟨delayed, rfl⟩
   refine ⟨next, ?_, by rw [addDelta_size nextOk, addDelta_size raisedOk], fun j => ?_⟩
-  · simp only [addInclusionReward, found, liftAccessor, based, raisedOk, attesterOk, nextOk,
+  · simp only [Array.getD_eq_getD_getElem?, Option.getD_eq_iff, getElem?_eq_none_iff, not_lt,
+        reduceCtorEq, and_false, or_false] at found
+    simp only [addInclusionReward, found, liftAccessor, based, raisedOk, attesterOk, nextOk,
       Except.mapError, bind, Except.bind]
   · rw [addDelta_getD nextOk, raisedEntry]
     by_cases first : attestation.proposerIndex.toNat = j <;>
       by_cases second : index.toNat = j <;> simp only [first, second, ↓reduceIte] <;> omega
 
-/-- A fold of inclusion rewards succeeds when each attester is ready and the entries have room.
-
-Each attester must have an earliest inclusion, with its proposer in the rewards and a delay.
-
-Its base reward must succeed, at most its weight.
-
-Each entry then rises by at most the sum of the weights. -/
+/-- A fold of inclusion rewards succeeds when each attester is ready and the entries have room. -/
 private theorem foldlM_addInclusionReward_exists_le {total : Gwei}
     {earliest : Array (Option (PendingAttestation preset))} (weight : ValidatorIndex → Nat) :
+    -- The claim holds for every list of attesters and every array of starting rewards.
     ∀ (attesters : List ValidatorIndex) (start : Array Gwei),
+      -- Assume each attester has an entry in the rewards.
       (∀ index ∈ attesters, index.toNat < start.size ∧
+        -- Each attester has an earliest inclusion, its proposer in the rewards and a nonzero delay.
         (∃ attestation, earliest.getD index.toNat none = some attestation ∧
           attestation.proposerIndex.toNat < start.size ∧ attestation.inclusionDelay ≠ 0) ∧
+        -- The base reward of each attester succeeds and is at most its weight.
         ∃ base, getBaseReward state total index = .ok base ∧ base.toNat ≤ weight index) →
+      -- Assume each entry plus the sum of the weights is less than `2 ^ 64`.
       (∀ j, (start.getD j 0).toNat + (attesters.map weight).sum < 2 ^ 64) →
+      -- The fold of the inclusion rewards over the attesters then succeeds with `result`.
       ∃ result, attesters.foldlM (addInclusionReward state total earliest) start = .ok result ∧
+        -- Each entry rises by at most the sum of the weights.
         ∀ j, (result.getD j 0).toNat ≤ (start.getD j 0).toNat + (attesters.map weight).sum
   | [], start, _, _ => ⟨start, rfl, fun j => by simp⟩
   | index :: rest, start, ready, fits => by
@@ -503,24 +529,31 @@ private theorem foldlM_addInclusionReward_exists_le {total : Gwei}
     have := raised j
     omega
 
-/-- Before Altair and after genesis, the inclusion rewards succeed under bounds.
-
-Each base reward must succeed, at most the bound at the effective balance of its validator.
-
-The sum of the effective balances must be at most the budget, whose bound must fit.
-
-Each reward is then at most the bound at the budget. -/
-private theorem getInclusionDelayDeltas_exists_le {budget : Nat} (before : fork < .altair)
+/-- Before Altair and after genesis, the inclusion rewards succeed under bounds. -/
+private theorem getInclusionDelayDeltas_exists_le
+    -- A budget, and the fork is before Altair.
+    {budget : Nat} (before : fork < .altair)
+    -- The current epoch is not the genesis epoch.
     (genesis : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- The sum of the effective balances is at most the budget.
     (summed : effectiveBalanceSum state ≤ budget)
-    (fits : preset.baseRewardBoundBeforeAltair budget < 2 ^ 64) {total : Gwei}
+    -- The bound on the base reward at the budget fits in 64 bits.
+    (fits : preset.baseRewardBoundBeforeAltair budget < 2 ^ 64)
+    -- The total active balance succeeds with `total`.
+    {total : Gwei}
     (totalOk : getTotalActiveBalance state = .ok total)
+    -- Each base reward succeeds, at most the bound at the effective balance of its validator.
     (baseOk : ∀ (index : ValidatorIndex) (validator : Validator),
       state.validators.data[index.toNat]? = some validator →
       ∃ base, getBaseReward state total index = .ok base ∧
         base.toNat ≤ preset.baseRewardBoundBeforeAltair validator.effectiveBalance.toNat)
-    (resolved : PendingResolved config state) (wellFormed : PendingWellFormed state) :
+    -- The committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved config state)
+    -- Each recent pending attestation is as inclusion in a block stored it.
+    (wellFormed : PendingWellFormed state) :
+    -- The inclusion rewards and penalties succeed.
     ∃ rewards penalties, getInclusionDelayDeltas config state before = .ok (rewards, penalties) ∧
+      -- Each reward is at most the bound at the budget.
       ∀ j, (rewards.getD j 0).toNat ≤ preset.baseRewardBoundBeforeAltair budget := by
   have sourceOk := getMatchingSourceAttestations_eq_ok (state := state) before (.inl rfl)
   rw [previousSource_eq before genesis] at sourceOk
@@ -619,22 +652,33 @@ private theorem getInclusionDelayDeltas_exists_le {budget : Nat} (before : fork 
     rw [replicate_getD_zero, UInt64.toNat_zero] at this
     omega
 
-/-- Before Altair, one inactivity penalty succeeds at an index with a zero entry.
-
-The base reward must succeed, at most a bound, and the effective balance at most the largest cap.
-
-The delay of finality must be at most an epoch bound.
-
-It keeps the size of the penalties. -/
-private theorem addInactivityPenalty_exists_ok {total delay : Gwei} {targetMatched : Array Bool}
-    {penalties : Array Gwei} {index : ValidatorIndex} {validator : Validator} {base : Gwei}
-    {ceiling epochBound : Nat} (found : state.validators.data[index.toNat]? = some validator)
+/-- Before Altair, one inactivity penalty succeeds at an index with a zero entry. -/
+private theorem addInactivityPenalty_exists_ok
+    -- A total balance, a delay of finality, the target votes and the penalties so far.
+    {total delay : Gwei} {targetMatched : Array Bool}
+    {penalties : Array Gwei}
+    -- A validator index, its validator and its base reward, and two bounds.
+    {index : ValidatorIndex} {validator : Validator} {base : Gwei}
+    {ceiling epochBound : Nat}
+    -- The index reads `validator` in the registry.
+    (found : state.validators.data[index.toNat]? = some validator)
+    -- The effective balance of the validator is at most the largest cap.
     (capped : validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
-    (based : getBaseReward state total index = .ok base) (baseLe : base.toNat ≤ ceiling)
+    -- The base reward succeeds with `base`.
+    (based : getBaseReward state total index = .ok base)
+    -- The base reward is at most `ceiling`.
+    (baseLe : base.toNat ≤ ceiling)
+    -- The delay of finality is at most the epoch bound.
     (delayLe : delay.toNat ≤ epochBound)
+    -- Four times `ceiling` plus the largest cap times the epoch bound fits in 64 bits.
     (fits : 4 * ceiling + preset.largestEffectiveBalance * epochBound < 2 ^ 64)
-    (inside : index.toNat < penalties.size) (zero : penalties.getD index.toNat 0 = 0) :
+    -- The index is in the penalties.
+    (inside : index.toNat < penalties.size)
+    -- The entry of the index in the penalties is zero.
+    (zero : penalties.getD index.toNat 0 = 0) :
+    -- The inactivity penalty succeeds with new penalties `next`.
     ∃ next, addInactivityPenalty state total delay targetMatched penalties index = .ok next ∧
+      -- The size of the penalties stays.
       next.size = penalties.size := by
   -- Four bounds on base rewards plus the largest cap times the epoch bound must fit.
   have perEpoch : BASE_REWARDS_PER_EPOCH.toNat = 4 := rfl
@@ -675,26 +719,40 @@ private theorem addInactivityPenalty_exists_ok {total delay : Gwei} {targetMatch
   · simp only [validatorOk, mulChecked_of_lt scaledFits, penalizedOk]
     exact ⟨_, rfl, (addDelta_size penalizedOk).trans (addDelta_size paidOk)⟩
 
-/-- Before Altair and after genesis, the inactivity deltas succeed under bounds.
-
-The step must run at the last slot of an epoch, and the buffer of block roots must reach back.
-
-Each base reward of the registry must succeed, at most a bound.
-
-Each penalty is then at most four such bounds plus the largest cap times an epoch bound. -/
-private theorem getInactivityPenaltyDeltas_exists_le {config : Config} {ceiling epochBound : Nat}
-    (before : fork < .altair) (roots : preset.RootsReachPreviousEpoch)
+/-- Before Altair, the inactivity deltas succeed under bounds. -/
+private theorem getInactivityPenaltyDeltas_exists_le
+    -- A configuration, a bound on the base rewards and a bound on the epoch.
+    {config : Config} {ceiling epochBound : Nat}
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- An epoch has two slots at least, and the buffer of block roots reaches the epoch before.
+    (roots : preset.RootsReachPreviousEpoch)
+    -- The step runs at the last slot of an epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- The slot plus the length of the buffer of block roots fits in 64 bits.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
-    (horizon : (getCurrentEpoch state).toNat ≤ epochBound) (within : state.RegistryWithinLimit)
+    -- The current epoch is at most the epoch bound.
+    (horizon : (getCurrentEpoch state).toNat ≤ epochBound)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- Each effective balance is at most the largest cap.
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
-    (finalized : FinalizedSettled state) (resolved : PendingResolved config state) {total : Gwei}
+    -- The finalized epoch is at most the previous epoch.
+    (finalized : FinalizedSettled state)
+    -- The committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved config state)
+    -- The total active balance succeeds with `total`.
+    {total : Gwei}
     (totalOk : getTotalActiveBalance state = .ok total)
+    -- Each base reward of the registry succeeds, at most `ceiling`.
     (baseOk : ∀ index : ValidatorIndex, index.toNat < state.validators.data.size →
       ∃ base, getBaseReward state total index = .ok base ∧ base.toNat ≤ ceiling)
+    -- Four times `ceiling` plus the largest cap times the epoch bound fits in 64 bits.
     (fits : 4 * ceiling + preset.largestEffectiveBalance * epochBound < 2 ^ 64) :
+    -- The inactivity deltas succeed.
     ∃ rewards penalties, getInactivityPenaltyDeltas config state = .ok (rewards, penalties) ∧
+      -- Each penalty of the registry is at most four times `ceiling` plus that product.
       ∀ j < state.validators.data.size,
         (penalties.getD j 0).toNat ≤ 4 * ceiling + preset.largestEffectiveBalance * epochBound := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
@@ -809,42 +867,44 @@ private theorem sumDeltas_exists_ok {size : Nat} {first second third fourth : Ar
       rewardEntry_of_lt c 0, rewardEntry_of_lt d 0, addChecked_of_lt one, addChecked_of_lt two,
       addChecked_of_lt three, Except.mapError, bind, Except.bind]⟩
 
-/-- Before Altair, the rewards and penalties succeed under bounds on the state and the epoch.
-
-The hypotheses are read on the state that justification and finalization return.
-
-A run must show that they hold there.
-
-Each balance after the step is then at most the ceiling on the balances after the rewards. -/
-theorem processRewardsAndPenalties_total_of_lt_altair {config : Config} {budget epochBound : Nat}
-    -- The divisors of the preset must be positive.
-    (before : fork < .altair) (positive : preset.DivisorsPositive)
-    -- An epoch of the preset must have two slots at least.
-    --
-    -- Its buffer of block roots must reach the epoch before, and the bounds must fit.
-    (roots : preset.RootsReachPreviousEpoch) (fit : RewardsFitBeforeAltair preset budget epochBound)
-    -- The step must run at the last slot of an epoch.
+/-- Before Altair, the rewards and penalties succeed under bounds on the state and the epoch. -/
+theorem processRewardsAndPenalties_total_of_lt_altair
+    -- Two bounds limit the balances and the epoch; `state` is after justification and finalization.
+    {config : Config} {budget epochBound : Nat}
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The divisors of the preset are positive.
+    (positive : preset.DivisorsPositive)
+    -- An epoch has two slots at least, and its buffer of block roots reaches the epoch before.
+    (roots : preset.RootsReachPreviousEpoch)
+    -- The bounds before Altair fit in 64 bits.
+    (fit : RewardsFitBeforeAltair preset budget epochBound)
+    -- The step runs at the last slot of an epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
-    -- The slot plus the length of that buffer must be below 2^64.
+    -- The slot plus the length of that buffer is below 2^64.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
-    -- The current epoch must be at most the epoch bound.
+    -- The current epoch is at most the epoch bound.
     (horizon : (getCurrentEpoch state).toNat ≤ epochBound)
-    -- The registry must stay within its limit, with one balance for each validator.
-    (within : state.RegistryWithinLimit) (matched : BalancesMatch state)
-    -- Each effective balance must be at most the largest cap, as the cap of its validator is.
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The registry and the balances have one entry for each validator.
+    (matched : BalancesMatch state)
+    -- Each effective balance is at most the largest cap, as the cap of its validator is.
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ preset.largestEffectiveBalance)
-    -- The sum of the effective balances must be at most the budget.
+    -- The sum of the effective balances is at most the budget.
     (summed : effectiveBalanceSum state ≤ budget)
-    -- Each balance must be at most the budget.
+    -- Each balance is at most the budget.
     (funded : ∀ balance ∈ state.balances.data, balance.toNat ≤ budget)
-    -- The finalized epoch must be at most the previous epoch, so that the test for a leak succeeds.
-    --
-    -- The committee and the signers of each recent pending attestation must succeed.
-    (finalized : FinalizedSettled state) (resolved : PendingResolved config state)
-    -- Each recent pending attestation must be as inclusion in a block stored it.
+    -- The finalized epoch is at most the previous epoch, so that the test for a leak succeeds.
+    (finalized : FinalizedSettled state)
+    -- The committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved config state)
+    -- Each recent pending attestation is as inclusion in a block stored it.
     (wellFormed : PendingWellFormed state) :
+    -- The rewards and penalties succeed with a state `after`.
     ∃ after, processRewardsAndPenalties config state = .ok after ∧
+      -- Each balance of `after` is at most the ceiling on the balances after the rewards.
       ∀ balance ∈ after.balances.data,
         balance.toNat ≤ preset.rewardsCeilingBeforeAltair budget := by
   by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
@@ -882,7 +942,6 @@ theorem processRewardsAndPenalties_total_of_lt_altair {config : Config} {budget 
   have sourceOk := getMatchingSourceAttestations_eq_ok (state := state) before (.inl rfl)
   rw [previousSource_eq before genesis] at sourceOk
   -- The target is the block root at the first slot of the previous epoch.
-  --
   -- A vote matches the target when its target is that root.
   obtain ⟨target, targetOk, targetIn⟩ := getMatchingTargetAttestations_exists_ok before
     (.inl rfl) (getBlockRoot_exists_ok roots last room (.inl rfl))

@@ -369,21 +369,28 @@ theorem closed_of_closes {events : List (Bool × Frame)} {after : Streams}
   have := (run_open h hf).1
   simp_all [StreamState.finished]
 
-/-- After a received close or reset on a stream, a later received data frame on it is refused.
-
-Any frames may come between, sent or received, as long as the side accepts them.
-
-When both directions are closed, the stream has left the table, and the frame is dropped. -/
-theorem run_receive_writeAfterClose {after : Streams} {pre mid : List (Bool × Frame)}
+/-- After a received close or reset on a stream, a later received data frame on it is refused. -/
+theorem run_receive_writeAfterClose
+    -- `after` is the table after the run, and `pre` and `mid` are the frames around `ending`.
+    {after : Streams} {pre mid : List (Bool × Frame)}
+    -- `ending` and `message` are two frames.
     {ending message : Frame}
+    -- The ending frame is a close or a reset, from either side of the stream.
     (hend : ending.flag ∈
       [Flag.closeReceiver, Flag.closeInitiator, Flag.resetReceiver, Flag.resetInitiator])
+    -- The message frame carries data, from either side of the stream.
     (hmsg : message.flag = .messageReceiver ∨ message.flag = .messageInitiator)
+    -- Both frames, as received, are on the same stream.
     (hkey : streamKey true message = streamKey true ending)
+    -- From the empty table, the side accepts any frames, then the received ending, then any frames.
     (h : run {} (pre ++ (true, ending) :: mid) = .ok after) :
+    -- Receiving the message is refused as a write after a close.
     receive after message =
         .error (.writeAfterClose message.streamId (streamKey true message).2) ∨
-      (after.closed (streamKey true message) = true ∧ receive after message = .ok after) := by
+      -- Or the stream is out of the table, with an ID below the next of its opener.
+      (after.closed (streamKey true message) = true ∧
+      -- And receiving the message drops it and leaves the table unchanged.
+      receive after message = .ok after) := by
   have he := ended_run hend (List.mem_append_right _ List.mem_cons_self) h
   rw [← hkey] at he
   unfold receive step

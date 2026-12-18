@@ -173,15 +173,21 @@ theorem reads_sloadStep {evm after : Evm fork Meter} {word : U256} {rest : List 
 
 /-- SSTORE adds its slot to the storage reads of the current account, even when it then halts. -/
 theorem reads_sstoreStep {evm after : Evm fork Meter} {key new : U256} {rest : List U256}
-    (hs : evm.stack.val = key :: new :: rest) (h : sstoreStep evm = .ok after) :
+    -- The stack holds the key on top, then the new value.
+    (hs : evm.stack.val = key :: new :: rest)
+    -- The SSTORE step gives the frame `after`.
+    (h : sstoreStep evm = .ok after) :
     -- The read of the slot is recorded even on a halt, as EIP-7928 asks.
     after.state.storageReads = evm.state.storageReads.insert evm.message.currentTarget
         ((evm.state.storageReads.getD evm.message.currentTarget ∅).insert
           (U256.toBeBytes key)) ∧
       -- When it halts after reading, it keeps the account reads.
-      ((after.state.accountReads = evm.state.accountReads ∧ ∃ e, after.error = some e) ∨
+      ((after.state.accountReads = evm.state.accountReads ∧
+          -- In that case the frame holds an error.
+          ∃ e, after.error = some e) ∨
         -- When it completes, its write adds the current account to the account reads.
         (after.state.accountReads = evm.state.accountReads.insert evm.message.currentTarget ∧
+          -- In that case the frame keeps its error.
           after.error = evm.error)) := by
   obtain ⟨-, w1, e1, w2, e2, h1, h2, -, h⟩ := sstoreStep_eq_ok h
   obtain ⟨rfl, r1, -⟩ := popWord_of_stack hs h1
@@ -247,25 +253,29 @@ theorem mem_storageReads_sstoreStep {evm after : Evm fork Meter} {key new : U256
   exact Std.ExtTreeSet.mem_insert_self
 
 omit [GasMeter Meter] in
-/-- Completing SELFDESTRUCT adds the current account and the beneficiary to the account reads.
-
-From Paris, it reads the written keys of a current account whose nonce and code are empty.
-
-So it does for a beneficiary that it leaves empty.
-
-Every other address keeps its storage reads, and before Paris every address keeps them. -/
+/-- Completing SELFDESTRUCT records its account reads, and from Paris some storage reads. -/
 theorem reads_finishSelfdestruct {beneficiary : Address} {refund : Nat}
-    {evm after : Evm fork Meter} (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
+    -- The frames `evm` and `after` are the frames before and after.
+    {evm after : Evm fork Meter}
+    -- Completing SELFDESTRUCT gives the frame `after`.
+    (h : finishSelfdestruct fork beneficiary refund evm = .ok after) :
+    -- The current account and the beneficiary join the account reads.
     after.state.accountReads =
         (evm.state.accountReads.insert evm.message.currentTarget).insert beneficiary ∧
+      -- The storage reads of each address follow the cases below.
       ∀ address, after.state.storageReads[address]? =
+        -- The first case needs Paris or later, and one of two accounts.
         if fork ≥ .paris ∧
+            -- One is the current account with no nonce and no code, which the transfer empties.
             ((address = evm.message.currentTarget ∧
                 { evm.state.getAccount evm.message.currentTarget with balance := 0 } =
                   State.EMPTY_ACCOUNT) ∨
+              -- The other is the beneficiary, when the step leaves it empty.
               (address = beneficiary ∧
                 after.state.getAccount beneficiary = State.EMPTY_ACCOUNT)) then
+          -- In that case, the keys written at that address join its storage reads.
           (evm.state.destroyStorage address).storageReads[address]?
+        -- Otherwise, and for every address before Paris, the address keeps its storage reads.
         else evm.state.storageReads[address]? := by
   obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
   exact reads_selfdestructTransfer run.stateOk
@@ -280,31 +290,40 @@ theorem accountReads_finishSelfdestruct {beneficiary : Address} {refund : Nat}
 
 /-- SELFDESTRUCT adds its beneficiary to the account reads, even when it then halts. -/
 theorem reads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
+    -- The list `rest` is the rest of the stack.
     {rest : List U256}
     -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
     (plain : evm.message.txEnv.frame = none)
+    -- The stack holds the word of the beneficiary on top.
     (hs : evm.stack.val = word :: rest)
+    -- The SELFDESTRUCT step gives the frame `after`.
     (h : selfdestructStep fork evm = .ok after) :
-    -- When it halts after reading the beneficiary, it keeps every storage read.
+    -- When it halts after reading the beneficiary, the beneficiary joins the account reads.
     (after.state.accountReads = evm.state.accountReads.insert (Base.toAddressMasked word) ∧
+        -- In that case it keeps every storage read.
         after.state.storageReads = evm.state.storageReads ∧
+        -- In that case the frame holds an error.
         ∃ e, after.error = some e) ∨
-      -- When it completes, it also adds the current account.
+      -- When it completes, the current account and the beneficiary join the account reads.
       (after.state.accountReads =
           (evm.state.accountReads.insert evm.message.currentTarget).insert
             (Base.toAddressMasked word) ∧
-        -- From Paris, an account that its transfer empties, even for a moment, is deleted.
-        --
-        -- It then reads the keys that the transaction wrote at that account.
+        -- In that case the storage reads of each address follow the cases below.
         (∀ address, after.state.storageReads[address]? =
+          -- From Paris, the first case needs an account that the step empties, even for a moment.
           if fork ≥ .paris ∧
+              -- One is the current account with no nonce and no code, which the transfer empties.
               ((address = evm.message.currentTarget ∧
                   { evm.state.getAccount evm.message.currentTarget with balance := 0 } =
                     State.EMPTY_ACCOUNT) ∨
+                -- The other is the beneficiary, when the step leaves it empty.
                 (address = Base.toAddressMasked word ∧
                   after.state.getAccount (Base.toAddressMasked word) = State.EMPTY_ACCOUNT)) then
+            -- In that case, the keys written at that address join its storage reads.
             (evm.state.destroyStorage address).storageReads[address]?
+          -- Otherwise, and for every address before Paris, the address keeps its storage reads.
           else evm.state.storageReads[address]?) ∧
+        -- In that case the frame keeps its error.
         after.error = evm.error) := by
   obtain ⟨framed, -⟩ | ⟨w, _, paid, hw, hpaid, hstate, herr, hrest⟩ := selfdestructStep_eq_ok h
   · simp [plain] at framed
@@ -321,17 +340,21 @@ theorem reads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
     rw [state_exceptionalHalt, hstate]
     exact ⟨rfl, rfl, e, rfl⟩
 
-/-- SELFDESTRUCT adds its beneficiary to the account reads, even when it then halts.
-
-When it completes, it also adds the current account. -/
+/-- SELFDESTRUCT adds its beneficiary to the account reads, even when it then halts. -/
 theorem accountReads_selfdestructStep {evm after : Evm fork Meter} {word : U256}
+    -- The list `rest` is the rest of the stack.
     {rest : List U256}
     -- SELFDESTRUCT runs outside a frame transaction, since in one it reverts at once.
     (plain : evm.message.txEnv.frame = none)
+    -- The stack holds the word of the beneficiary on top.
     (hs : evm.stack.val = word :: rest)
+    -- The SELFDESTRUCT step gives the frame `after`.
     (h : selfdestructStep fork evm = .ok after) :
+    -- When it halts after reading the beneficiary, the beneficiary joins the account reads.
     (after.state.accountReads = evm.state.accountReads.insert (Base.toAddressMasked word) ∧
+        -- In that case the frame holds an error.
         ∃ e, after.error = some e) ∨
+      -- Or the current account and the beneficiary join the account reads, as on completion.
       after.state.accountReads =
         (evm.state.accountReads.insert evm.message.currentTarget).insert
           (Base.toAddressMasked word) := by
@@ -354,17 +377,13 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
     (h : run evm = .ok after) :
     after.state.accountReads = evm.state.accountReads ∧
       after.state.storageReads = evm.state.storageReads := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · have hs := (stackOnlyStep_sameContext hf h).state
     exact ⟨by rw [hs], by rw [hs]⟩
-  rcases orElse_eq_some hrun with hf | hrun
   · have hs := (controlFlowStep_sameContext hf h).state
     exact ⟨by rw [hs], by rw [hs]⟩
-  rcases orElse_eq_some hrun with hf | hrun
   · have hs := (memoryDataStep_sameContext hf h).state
     exact ⟨by rw [hs], by rw [hs]⟩
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hf
     case «return» =>
       subst hf
@@ -376,15 +395,11 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
         have hs := (revertStep_sameContext h).state
         exact ⟨by rw [hs], by rw [hs]⟩
       · cases hf
-  rcases orElse_eq_some hrun with hf | hrun
   · have hs := (environmentStep_sameContext hf h).state
     exact ⟨by rw [hs], by rw [hs]⟩
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [accountStep, reduceCtorEq] at hf <;> exact absurd (by simp) ordinary
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hf <;>
       exact absurd (by simp) ordinary
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [transientStorageStep, reduceCtorEq] at hf <;> split at hf <;>
       simp only [Option.some.injEq, reduceCtorEq] at hf <;> subst hf
     · have hs := (tloadStep_sameContext h).state
@@ -400,15 +415,12 @@ theorem reads_instruction {op : Op} {run : Evm fork Meter → Except EvmError (E
         obtain ⟨ha, hst⟩ := State.TransactionState.reads_setTransientStorage e3.state
           e3.message.currentTarget (U256.toBeBytes w) v
         exact ⟨ha.trans (by rw [hs]), hst.trans (by rw [hs])⟩
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     obtain ⟨_, -, -, -, -, hs, -⟩ := logStep_eq_ok h
     exact ⟨by rw [hs], by rw [hs]⟩
-  rcases orElse_eq_some hrun with hf | hrun
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     exact absurd (by simp) ordinary
-  rcases orElse_eq_some hrun with hf | hf
   · have hs := (frameStep_sameContext hf (fun e => ordinary (by simp [e])) h).state
     exact ⟨by rw [hs], by rw [hs]⟩
   · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf

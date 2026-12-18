@@ -22,32 +22,45 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter] {�
 
 /-! ## A run of a frame -/
 
-/-- An observed run of a frame with `G` keeps an invariant that the record keeps at such frames.
-
-Assume that the record keeps the invariant at each such frame, and at the end of every message.
-
-Assume that `G` passes to the next frame, and to a caller resuming after a message ending by `E`.
-
-Assume that each message that such a frame sends keeps the invariant, and ends by `E`. -/
-private theorem runFrameWith_frames (G : Evm fork Meter → Prop)
+/-- An observed run of a frame with `G` keeps an invariant that the record keeps at such frames. -/
+private theorem runFrameWith_frames
+    -- A property `G` of frames.
+    (G : Evm fork Meter → Prop)
+    -- A relation `E` of a caller, its message and the frame that ends it, and an invariant.
     (E : Evm fork Meter → Message fork → Evm fork Meter → Prop) (inv : σ → Prop)
+    -- The record `f` of the observer at each event of the run.
     (f : RunEvent fork Meter → σ → σ)
+    -- The record keeps the invariant at each step of a frame with `G`.
     (keeps : ∀ evm result s, G evm → inv s → inv (f (.step evm result) s))
+    -- The record keeps the invariant at the end of every message.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
+    -- `G` passes from a running frame to the next frame of its step.
     (next : ∀ {evm after}, G evm → evm.running = true → step fork evm = .ok (.next after) →
       G after)
+    -- `G` passes to a caller resuming after a message that ends by `E`.
     (resumes : ∀ {evm caller message resume child after}, G evm → evm.running = true →
       step fork evm = .ok (.child caller message resume) → E caller message child →
       resume child = .ok after → G after)
+    -- The gas bound and an observed runner of messages below it.
     {bound : Nat} {runChild : MessageRunnerIn (StateT σ (Except EvmError)) fork Meter bound}
+    -- Each message that a running frame with `G` sends keeps the invariant, and ends by `E`.
     (children : ∀ evm caller (message : Message fork) resume lt s r, G evm →
       evm.running = true → step fork evm = .ok (.child caller message resume) → inv s →
       runChild caller message lt s = .ok r → inv r.2 ∧ E caller message r.1.val)
-    (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound) (holds : G evm) {s : σ}
+    -- The frame, within the gas `bound`.
+    (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ bound)
+    -- The frame has `G`.
+    (holds : G evm)
+    -- The starting state of the observer.
+    {s : σ}
+    -- The invariant holds at the start.
     (start : inv s)
+    -- The end of the run: a frame within the gas `bound`, and the state of the observer.
     {r : { after : Evm fork Meter // GasMeter.gasHeld after.gas ≤ bound } × σ}
+    -- The observed run of the frame succeeds with `r`.
     (run : runFrameWith (fun event => modify (f event)) (step fork)
       (step_decreases fork) bound runChild evm within s = .ok r) :
+    -- The invariant holds at the end.
     inv r.2 := by
   induction h : measure evm using Nat.strongRecOn generalizing evm s r with
   | _ n ih =>
@@ -122,35 +135,40 @@ private theorem deposit_match_state {α : Type} {x : Except EvmError (Evm fork M
     r.2 = s := by
   cases x <;> cases h <;> rfl
 
-/-- An observed run that succeeds keeps an invariant that the record keeps at frames with `G`.
-
-A message starts with `L`, and the laws pass `G` from frame to frame and `L` to each message. -/
+/-- An observed run that succeeds keeps an invariant that the record keeps at frames with `G`. -/
 theorem process_inv_of_frames
+    -- A property `L` that a message starts with, and a property `G` of frames.
     (L : Message fork → TransactionState → Substate → Meter → Prop) (G : Evm fork Meter → Prop)
+    -- A relation `E` of a caller, its message and the frame that ends it, and an invariant.
     (E : Evm fork Meter → Message fork → Evm fork Meter → Prop) (inv : σ → Prop)
+    -- The record `f` of the observer at each event of the run.
     (f : RunEvent fork Meter → σ → σ)
+    -- The record keeps the invariant at each step of a frame with `G`.
     (keeps : ∀ evm result s, G evm → inv s → inv (f (.step evm result) s))
+    -- The record keeps the invariant at the end of every message.
     (ends : ∀ child s, inv s → inv (f (.ended child) s))
     -- The first frame of each message that starts with `L` and selects no precompile has `G`.
     (starts : ∀ {message state substate meter entry entrySubstate},
       L message state substate meter →
       Entered fork message state substate entry entrySubstate →
       precompileAddress fork message = none → G (startFrame message entry entrySubstate meter))
-    -- A step and a resume after a message that ends by `E` keep `G`.
+    -- `G` passes from a running frame to the next frame of its step.
     (next : ∀ {evm after}, G evm → evm.running = true → step fork evm = .ok (.next after) →
       G after)
+    -- `G` passes to a caller resuming after a message that ends by `E`.
     (resumes : ∀ {evm caller message resume child after}, G evm → evm.running = true →
       step fork evm = .ok (.child caller message resume) → E caller message child →
       resume child = .ok after → G after)
-    -- A call or a creation that a frame with `G` sends starts with `L`.
+    -- A call that a running frame with `G` sends starts with `L`, from a new meter.
     (launchCall : ∀ {evm caller message resume}, G evm → evm.running = true →
       step fork evm = .ok (.child caller message resume) → message.target ≠ none →
       L message caller.state caller.substate.child (GasMeter.start message.gas message.reservoir))
+    -- A creation that such a frame sends starts with `L`, from its prepared state.
     (launchCreate : ∀ {evm caller message resume prepared}, G evm → evm.running = true →
       step fork evm = .ok (.child caller message resume) → message.target = none →
       prepareCreation fork caller.state message.currentTarget = .ok prepared →
       L message prepared caller.substate.child (GasMeter.start message.gas message.reservoir))
-    -- A call or a creation that a frame with `G` sends ends by `E`.
+    -- A call that a running frame with `G` sends ends by `E` when its observed run succeeds.
     (callEnds : ∀ {evm caller : Evm fork Meter} {message : Message fork} {resume held} {s : σ} {r},
       G evm → evm.running = true → step fork evm = .ok (.child caller message resume) →
       message.target ≠ none →
@@ -158,6 +176,7 @@ theorem process_inv_of_frames
         message caller.state caller.substate.child
         (GasMeter.start message.gas message.reservoir) held s = .ok r →
       E caller message r.1.val)
+    -- A creation that such a frame sends ends by `E` when its observed run succeeds.
     (createEnds : ∀ {evm caller : Evm fork Meter} {message : Message fork} {resume held} {s : σ}
       {r}, G evm → evm.running = true → step fork evm = .ok (.child caller message resume) →
       message.target = none →
@@ -165,11 +184,14 @@ theorem process_inv_of_frames
         (fun event => modify (f event)) message caller.state caller.substate.child
         (GasMeter.start message.gas message.reservoir) held s = .ok r →
       E caller message r.1.val) :
+    -- Take any message.
     ∀ message : Message fork,
+      -- A call from `L` and the invariant ends with the invariant if its observed run succeeds.
       (∀ state substate (meter : Meter) held s r, L message state substate meter → inv s →
         processMessageWith (M := StateT σ (Except EvmError)) fork
           (fun event => modify (f event)) message state substate meter held s =
             .ok r → inv r.2) ∧
+      -- A creation whose prepared state has `L` keeps the invariant in the same way.
       (∀ state substate (meter : Meter) held s r,
         (∀ prepared, prepareCreation fork state message.currentTarget = .ok prepared →
           L message prepared substate meter) → inv s →

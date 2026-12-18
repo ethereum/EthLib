@@ -3,7 +3,7 @@ module
 public import EthLib.Base.Except
 
 /-!
-# Proofs: assertions, maps and sequences in `Except`
+# Proofs: assertions, lists of checks, maps and sequences in `Except`
 
 The properties characterize the success and failure of steps that return `Except`.
 -/
@@ -11,6 +11,15 @@ The properties characterize the success and failure of steps that return `Except
 @[expose] public section
 
 namespace EthLib.Base
+
+/-- The checks pass exactly when every condition holds. -/
+theorem firstFailure_eq_ok_iff {ε : Type} (checks : List (Bool × ε)) :
+    firstFailure checks = .ok () ↔ ∀ c ∈ checks, c.1 = true := by
+  induction checks with
+  | nil => simp [firstFailure]
+  | cons c rest ih =>
+    obtain ⟨condition, error⟩ := c
+    cases condition <;> simp [firstFailure, ih]
 
 /-- An assertion succeeds exactly when its condition holds. -/
 theorem ensure_ok_iff {ε : Type} {condition : Prop} [Decidable condition] {error : ε}

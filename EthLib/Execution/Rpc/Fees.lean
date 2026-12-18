@@ -5,13 +5,16 @@ public import EthLib.Execution.Rpc.Receipt
 /-!
 # `Execution.Rpc.Fees`
 
-The methods `eth_feeHistory` and `eth_baseFee`.
+The methods `eth_feeHistory`, `eth_baseFee` and `eth_blobBaseFee`.
 
 The source leaves some points open, and the definitions below say how the methods decide them.
 
-Source: [`fee_market.yaml`][fees], at commit `1ca0818` of execution-apis: the two methods.
+Source for `eth_feeHistory` and `eth_baseFee`: [`fee_market.yaml`][fees], at commit `1ca0818`.
+
+Source for `eth_blobBaseFee`: [`fee_market.yaml`][blobfees], at commit `074c220`.
 
 [fees]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/fee_market.yaml
+[blobfees]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml
 -/
 
 @[expose] public section
@@ -67,7 +70,7 @@ def percentile : Json → Read Percentile
   | .num ⟨m, e⟩ =>
     if m < 0 then reject "rewardPercentile: below 0"
     else if scaledLt 100 e m.toNat 0 then reject "rewardPercentile: above 100"
-    else pure ⟨m.toNat, e⟩
+    else pure { num := m.toNat, exponent := e }
   | _ => reject "rewardPercentile: not a number"
 
 /-- Whether each percentile of a list is below the next one. -/
@@ -207,20 +210,21 @@ def nextBaseFee (r : BlockRecord) (config : ChainConfig) : Nat :=
 
 /-- The base fee per blob gas of the block after a block, or 0 before Dencun.
 
-It is that of the excess blob gas that the header rule gives to that block, under one schedule.
+It is that of the excess blob gas that the header rule gives to that block, under one blob schedule.
 
 The blob schedule is that of the chain at the next number and at the time of the block. -/
 def nextBlobBaseFee (r : BlockRecord) (config : ChainConfig) : Nat :=
   let fork := r.feeHistoryFork config
   -- The blob schedule at the time of the newest block, as for its fork.
   --
-  -- When the schedule changes at the next block, the result differs from the fee of that block.
-  let schedule := chainBlobSchedule config fork (r.block.header.number + 1)
+  -- When the blob schedule changes at the next block, the result differs from that block's fee.
+  let blobSchedule := chainBlobSchedule config fork (r.block.header.number + 1)
     r.block.header.timestamp.toNat
   if h : .dencun ≤ fork then
     if hLondon : .london ≤ r.fork then
       -- The base fee per blob gas of the excess blob gas that the header rule gives the child.
-      getBaseFeePerBlobGas (schedule h) (expectedExcessBlobGas hLondon h r.block.header schedule)
+      getBaseFeePerBlobGas (blobSchedule h)
+        (expectedExcessBlobGas hLondon h r.block.header blobSchedule)
     else 0
   else 0
 
@@ -286,6 +290,17 @@ def feeHistory (v : ChainView) (count : Nat) (newest : BlockParam) (ps : List Pe
 The header rule gives it, as for the last base fee of a fee history. -/
 def baseFee (v : ChainView) : Nat :=
   v.head.nextBaseFee v.config
+
+/-- The base fee per blob gas of the block after the head, or 0 before Dencun.
+
+It uses the blob schedule at the time of the head, as the last entry of a fee history does.
+
+Source: [`fee_market.yaml`][blobfees], `eth_blobBaseFee`.
+
+[blobfees]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/fee_market.yaml
+-/
+def blobBaseFee (v : ChainView) : Nat :=
+  v.head.nextBlobBaseFee v.config
 
 end ChainView
 

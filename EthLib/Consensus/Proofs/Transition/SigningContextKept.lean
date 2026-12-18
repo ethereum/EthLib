@@ -97,81 +97,85 @@ theorem SigningContextKept.of_chainSteps {first last : BeaconState preset fork}
   exact ⟨(validatorKeys_prefix_and_distinct_of_chainSteps steps (.refl fork)).1, versions.2 rfl,
     genesisValidatorsRoot_chainSteps steps⟩
 
-/-- A state at which a block runs an attestation follows the state before the block by a run.
-
-It follows the steps before the operations, the slashings, then any attestations.
-
-It keeps the committees of nearby epochs and what a signature check reads. -/
+/-- A state at which a block runs an attestation follows the state before the block by a run. -/
 theorem runKept_attestationsPrefix {block : BeaconBlock preset fork}
     {input proposersDone first mid : BeaconState preset fork}
+    -- The steps of the block before its operations lead from `state` to `input`.
     (started : OperationsInput config checks engine state block input)
+    -- The proposer slashings of the block lead from `input` to `proposersDone`.
     (proposers : block.body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) input = .ok proposersDone)
+    -- The attester slashings of the block lead from `proposersDone` to `first`.
     (slashings : block.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposersDone = .ok first)
     {parentSlot : Slot} {earlier : List (Attestation preset fork)}
-    -- Any attestations, such as those of the block that run before it.
+    -- Earlier attestations, such as those of the block, lead from `first` to `mid`.
     (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok mid) :
-    RunKept state mid ∧ SigningContextKept state mid :=
+    -- The state `mid` follows `state` by a run of slots and blocks within one fork.
+    RunKept state mid ∧
+      -- The state `mid` keeps what a signature check reads in `state`.
+      SigningContextKept state mid :=
   let ⟨frame, active, mixes⟩ := kept_attestationsPrefix started proposers slashings attested
   ⟨.of_frame frame active mixes, .of_frame frame⟩
 
-/-- An indexed attestation valid in one state is valid in another that follows the same state.
-
-Both keep what a signature check reads in that common state.
-
-The signers must be in the registry of that common state.
-
-The fork must be before PQ, while attestations carry a BLS signature. -/
+/-- An indexed attestation valid in one state is valid in another that follows the same state. -/
 theorem SigningContextKept.isValidIndexedAttestation {common one other : BeaconState preset fork}
     {indexed : IndexedAttestation preset fork} (before : fork < .pq)
-    (toOne : SigningContextKept common one) (toOther : SigningContextKept common other)
+    -- The state `one` keeps what a signature check reads in the common state.
+    (toOne : SigningContextKept common one)
+    -- The state `other` keeps what a signature check reads in the common state.
+    (toOther : SigningContextKept common other)
     -- The signers are in the registry of the common state.
     (inside : ∀ index ∈ indexed.attestingIndices.data.toList,
       index.toNat < common.validators.data.size)
+    -- The indexed attestation is valid in `one`.
     (valid : isValidIndexedAttestation config checks one indexed = .ok true) :
+    -- The indexed attestation is valid in `other`.
     isValidIndexedAttestation config checks other indexed = .ok true :=
   isValidIndexedAttestation_of_common_keys before valid toOne.keys toOther.keys
     (toOther.forkVersions.trans toOne.forkVersions.symm)
     (toOther.genesisValidatorsRoot.trans toOne.genesisValidatorsRoot.symm) inside
 
-/-- From Electra, two runs from one state within one fork carry the checks of an attestation.
-
-An attestation that passes both checks after one run passes them after the other run too.
-
-Its target must be the epoch of its slot.
-
-That epoch must be within the lookahead of the common state, and its activity fixed there.
-
-Each run must also end before the mix of that epoch's seed is rewritten.
-
-The fork must be before PQ, where an attestation carries no proof. -/
-theorem RunKept.attestationChecks (electra : .pectra ≤ fork) (before : fork < .pq)
+/-- From Electra, two runs from one state within one fork carry the checks of an attestation. -/
+theorem RunKept.attestationChecks
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork) (before : fork < .pq)
     {common one other : BeaconState preset fork}
     {attestation : Attestation preset fork}
-    -- Both runs start at the common state and keep its signing context.
-    (oneRun : RunKept common one) (otherRun : RunKept common other)
-    (oneContext : SigningContextKept common one) (otherContext : SigningContextKept common other)
+    -- The state `one` follows the common state by a run of slots and blocks within one fork.
+    (oneRun : RunKept common one)
+    -- The state `other` follows the common state by a run of slots and blocks within one fork.
+    (otherRun : RunKept common other)
+    -- The state `one` keeps what a signature check reads in the common state.
+    (oneContext : SigningContextKept common one)
+    -- The state `other` keeps what a signature check reads in the common state.
+    (otherContext : SigningContextKept common other)
     -- The epoch of the slot is at most the last epoch of the lookahead of the common state.
     (final : (computeEpochAtSlot preset attestation.data.slot).toNat ≤
       (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- The activity of that epoch is fixed in the common state.
     (fixed : computeEpochAtSlot preset attestation.data.slot ≤ activityFixedEpoch common)
-    -- Each run ends before the mix that the seed of that epoch reads is written again.
+    -- The run to `one` ends before the mix that the seed of that epoch reads is written again.
     (oneInRing : (getCurrentEpoch one).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset attestation.data.slot).toNat +
         preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The run to `other` ends before that mix is written again.
     (otherInRing : (getCurrentEpoch other).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset attestation.data.slot).toNat +
         preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The target is the epoch of the slot.
     (slotEpoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
+    -- The attestation passes the committee check in `one`.
     (checked : checkAttestationCommittees config one attestation = .ok ())
+    -- In `one`, the attestation has an indexed form that is valid.
     (valid : ∃ indexed,
       getIndexedAttestation config one attestation (.absent before) = .ok indexed ∧
         isValidIndexedAttestation config checks one indexed = .ok true) :
+    -- The attestation passes the committee check in `other`.
     checkAttestationCommittees config other attestation = .ok () ∧
+      -- In `other`, the attestation has an indexed form `indexed`.
       ∃ indexed, getIndexedAttestation config other attestation (.absent before) = .ok indexed ∧
+        -- That indexed form is valid in `other`.
         isValidIndexedAttestation config checks other indexed = .ok true := by
   obtain ⟨kept, count⟩ := oneRun.committees_agree otherRun final fixed oneInRing otherInRing
   refine ⟨kept.checkAttestationCommittees electra count slotEpoch checked, ?_⟩

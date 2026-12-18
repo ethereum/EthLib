@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.Transition
-public import EthLib.Execution.Proofs.Blocks.Validate
+public import EthLib.Execution.Proofs.Blocks.Validity
 public import EthLib.Execution.Proofs.Blocks.BodyGas
 public import EthLib.Execution.Proofs.Fees.BlobBaseFee
 
@@ -10,7 +10,7 @@ public import EthLib.Execution.Proofs.Fees.BlobBaseFee
 
 From Dencun, a header has the excess blob gas that its parent gives under its blob schedule.
 
-A parent within the maximum of that schedule raises it by at most `GAS_PER_BLOB * (max - target)`.
+A parent within the maximum of that blob schedule raises it at most `GAS_PER_BLOB * (max - target)`.
 
 So along headers that each pass the header check, the excess grows at most that much per header.
 
@@ -25,42 +25,47 @@ namespace EthLib.Execution.Blocks
 
 open EthLib.Base
 open EthLib.Execution.Fees
-open EthLib.Execution.Fees.BlobBaseFee (GAS_PER_BLOB chainBlobSchedule)
+open EthLib.Execution.Fees.BlobBaseFee (chainBlobSchedule)
 
-/-- A bound on the rise of the excess blob gas over `k` headers, under their schedules.
+/-- A bound on the rise of the excess blob gas over `k` headers, under their blob schedules.
 
-Header `i + 1` adds `GAS_PER_BLOB * (max - target)` of its own schedule. -/
+Header `i + 1` adds `GAS_PER_BLOB * (max - target)` of its own blob schedule. -/
 def excessBlobGasGrowth {forks : Nat → Fork} (dencun : ∀ i, .dencun ≤ forks i)
-    (schedules : (i : Nat) → Since .dencun (forks i) BlobSchedule) (k : Nat) : Nat :=
+    (blobSchedules : (i : Nat) → Since .dencun (forks i) BlobSchedule) (k : Nat) : Nat :=
   ((List.range k).map fun i =>
     GAS_PER_BLOB *
-      ((schedules (i + 1) (dencun (i + 1))).max.toNat -
-        (schedules (i + 1) (dencun (i + 1))).target.toNat)).sum
+      ((blobSchedules (i + 1) (dencun (i + 1))).max.toNat -
+        (blobSchedules (i + 1) (dencun (i + 1))).target.toNat)).sum
 
-/-- One more header adds the bound of its own schedule. -/
+/-- One more header adds the bound of its own blob schedule. -/
 theorem excessBlobGasGrowth_succ {forks : Nat → Fork} (dencun : ∀ i, .dencun ≤ forks i)
-    (schedules : (i : Nat) → Since .dencun (forks i) BlobSchedule) (k : Nat) :
-    excessBlobGasGrowth dencun schedules (k + 1) =
-      excessBlobGasGrowth dencun schedules k + GAS_PER_BLOB *
-        ((schedules (k + 1) (dencun (k + 1))).max.toNat -
-          (schedules (k + 1) (dencun (k + 1))).target.toNat) := by
+    (blobSchedules : (i : Nat) → Since .dencun (forks i) BlobSchedule) (k : Nat) :
+    excessBlobGasGrowth dencun blobSchedules (k + 1) =
+      excessBlobGasGrowth dencun blobSchedules k + GAS_PER_BLOB *
+        ((blobSchedules (k + 1) (dencun (k + 1))).max.toNat -
+          (blobSchedules (k + 1) (dencun (k + 1))).target.toNat) := by
   simp [excessBlobGasGrowth, List.range_succ]
 
-/-- Along valid headers from Dencun, the excess grows by at most the bounds of the children.
-
-Header `i + 1` passes the header check against header `i`, under its own blob schedule.
-
-Each parent uses at most the blob gas of the maximum of its child's schedule. -/
+/-- Along valid headers from Dencun, the excess grows by at most the bounds of the children. -/
 theorem excessBlobGas_le_of_checkHeaderWithoutSeal {forks : Nat → Fork} {k : Nat}
-    (mono : ∀ i < k, forks i ≤ forks (i + 1)) (dencun : ∀ i, .dencun ≤ forks i)
+    -- Up to header `k`, the fork of each header is at or after that of the header before it.
+    (mono : ∀ i < k, forks i ≤ forks (i + 1))
+    -- Every header is from Dencun.
+    (dencun : ∀ i, .dencun ≤ forks i)
+    -- The headers, and a blob schedule for each of them.
     {headers : (i : Nat) → Header (forks i)}
-    {schedules : (i : Nat) → Since .dencun (forks i) BlobSchedule}
+    {blobSchedules : (i : Nat) → Since .dencun (forks i) BlobSchedule}
+    -- Header `i + 1` passes the header check against header `i`, under its own blob schedule.
     (valid : ∀ i (hi : i < k),
-      checkHeaderWithoutSeal (mono i hi) (headers i) (headers (i + 1)) (schedules (i + 1)) = .ok ())
+      checkHeaderWithoutSeal (mono i hi) (headers i) (headers (i + 1))
+        (blobSchedules (i + 1)) = .ok ())
+    -- Each parent uses at most the blob gas of the maximum of its child's blob schedule.
     (used : ∀ i < k, ((headers i).blobGasUsed (dencun i)).toNat ≤
-      GAS_PER_BLOB * (schedules (i + 1) (dencun (i + 1))).max.toNat) :
+      GAS_PER_BLOB * (blobSchedules (i + 1) (dencun (i + 1))).max.toNat) :
+    -- The excess of header `k` is at most that of header 0 plus the bounds of headers 1 to `k`.
     ((headers k).excessBlobGas (dencun k)).toNat ≤
-      ((headers 0).excessBlobGas (dencun 0)).toNat + excessBlobGasGrowth dencun schedules k := by
+      ((headers 0).excessBlobGas (dencun 0)).toNat +
+        excessBlobGasGrowth dencun blobSchedules k := by
   induction k with
   | zero => simp [excessBlobGasGrowth]
   | succ k ih =>
@@ -71,8 +76,8 @@ theorem excessBlobGas_le_of_checkHeaderWithoutSeal {forks : Nat → Fork} {k : N
     -- The parent's excess and blob gas used are its fields, since it is from Dencun.
     have hStep : ((headers (k + 1)).excessBlobGas (dencun (k + 1))).toNat ≤
         ((headers k).excessBlobGas (dencun k)).toNat +
-          GAS_PER_BLOB * ((schedules (k + 1) (dencun (k + 1))).max.toNat -
-            (schedules (k + 1) (dencun (k + 1))).target.toNat) := by
+          GAS_PER_BLOB * ((blobSchedules (k + 1) (dencun (k + 1))).max.toNat -
+            (blobSchedules (k + 1) (dencun (k + 1))).target.toNat) := by
       rw [hExcess]
       simp only [expectedExcessBlobGas, parentExcessBlobGas, parentBlobGasUsed, dencun k,
         ↓reduceDIte]
@@ -84,21 +89,21 @@ theorem excessBlobGas_le_of_checkHeaderWithoutSeal {forks : Nat → Fork} {k : N
 
 /-- Under one blob schedule throughout, `k` headers add at most `k` times its bound.
 
-The bound is `GAS_PER_BLOB * (max - target)` of that schedule. -/
+The bound is `GAS_PER_BLOB * (max - target)` of that blob schedule. -/
 theorem excessBlobGasGrowth_of_eq {forks : Nat → Fork} {dencun : ∀ i, .dencun ≤ forks i}
-    {schedules : (i : Nat) → Since .dencun (forks i) BlobSchedule} {schedule : BlobSchedule}
-    {k : Nat} (same : ∀ i, 0 < i → i ≤ k → schedules i (dencun i) = schedule) :
-    excessBlobGasGrowth dencun schedules k =
-      k * (GAS_PER_BLOB * (schedule.max.toNat - schedule.target.toNat)) := by
+    {blobSchedules : (i : Nat) → Since .dencun (forks i) BlobSchedule} {blobSchedule : BlobSchedule}
+    {k : Nat} (same : ∀ i, 0 < i → i ≤ k → blobSchedules i (dencun i) = blobSchedule) :
+    excessBlobGasGrowth dencun blobSchedules k =
+      k * (GAS_PER_BLOB * (blobSchedule.max.toNat - blobSchedule.target.toNat)) := by
   induction k with
   | zero => simp [excessBlobGasGrowth]
   | succ k ih =>
     rw [excessBlobGasGrowth_succ, ih (fun i h1 h2 => same i h1 (Nat.le_succ_of_le h2)),
       same (k + 1) (Nat.succ_pos k) (Nat.le_refl _), Nat.succ_mul]
 
-/-- From Dencun, a block that passes its transition uses at most the blob gas of its schedule.
+/-- From Dencun, a block that passes its transition uses at most the blob gas of its blob schedule.
 
-That schedule is the one that its chain gives the block, and the bound is `GAS_PER_BLOB * max`. -/
+That blob schedule is the one its chain gives the block, and the bound is `GAS_PER_BLOB * max`. -/
 theorem blobGasUsed_le_of_stateTransition {fork : Fork} (h : .dencun ≤ fork)
     {chain : BlockChain} {block : Block fork Transactions.Transaction} {checkSeal : Bool}
     {post : State.State} (applied : stateTransition chain block checkSeal = .ok post) :
@@ -132,7 +137,7 @@ theorem blobGasUsed_eq_of_stateTransition {fork : Fork} (hFork : .dencun ≤ for
   -- The output checks equate the header field with the gas accumulated during the transactions.
   rw [← blobGasUsed_of_outputChecks hFork transitionRun.outputChecksOk, hOutput,
     show bodyRun.result.gas = bodyRun.txs.gas from rfl, applyTransactions_blob_eq_sum bodyRun.txsOk]
-  have hCharge : BlobBaseFee.calculateTotalBlobGas =
+  have hCharge : Transactions.calculateTotalBlobGas =
       (fun tx : Transactions.Transaction => GAS_PER_BLOB * tx.blobHashes.length) := by
     funext tx
     cases tx <;> rfl
@@ -140,7 +145,7 @@ theorem blobGasUsed_eq_of_stateTransition {fork : Fork} (hFork : .dencun ≤ for
 
 /-- A block that passes its transition on the chain after its parent passes the header check.
 
-The check is against the parent, under the schedule that the chain gives the block. -/
+The check is against the parent, under the blob schedule that the chain gives the block. -/
 private theorem checkHeaderWithoutSeal_of_addBlock {fork parentFork : Fork} {chain : BlockChain}
     {parent : Block parentFork Transactions.Transaction} {post : State.State}
     {block : Block fork Transactions.Transaction} {checkSeal : Bool} {post' : State.State}
@@ -168,25 +173,27 @@ private theorem config_eq_of_next {forks : Nat → Fork}
     rw [next i hi, ← ih (Nat.le_of_lt hi)]
     rfl
 
-/-- Along blocks from Dencun that pass their transitions, the excess grows by at most the bounds.
-
-Each block runs on the chain after the block before it, and passes its transition there.
-
-The bound of block `i + 1` is that of the schedule that the chain gives it.
-
-It assumes that no block has a lower blob maximum than its parent. -/
-theorem excessBlobGas_le_of_stateTransition {forks : Nat → Fork} (dencun : ∀ i, .dencun ≤ forks i)
+/-- Along blocks from Dencun that pass their transitions, the excess grows by at most the bounds. -/
+theorem excessBlobGas_le_of_stateTransition {forks : Nat → Fork}
+    -- Every block is from Dencun.
+    (dencun : ∀ i, .dencun ≤ forks i)
+    -- The blocks, the chain before each block, the state after it, and the seal flag.
     {blocks : (i : Nat) → Block (forks i) Transactions.Transaction}
     {chains : Nat → BlockChain} {posts : Nat → State.State} {checkSeal : Bool} {k : Nat}
+    -- Up to block `k`, each block runs on the chain after the block before it.
     (next : ∀ i < k, chains (i + 1) = (chains i).addBlock (blocks i) (posts i))
+    -- Up to block `k`, each block passes its transition on its chain, with that state after it.
     (applied : ∀ i ≤ k, stateTransition (chains i) (blocks i) checkSeal = .ok (posts i))
+    -- No block has a lower blob maximum than its parent, under the blob schedules of the chain.
     (grows : ∀ i < k,
       (chainBlobSchedule (chains 0).config (forks i) (blocks i).header.number
         (blocks i).header.timestamp.toNat (dencun i)).max ≤
       (chainBlobSchedule (chains 0).config (forks (i + 1)) (blocks (i + 1)).header.number
         (blocks (i + 1)).header.timestamp.toNat (dencun (i + 1))).max) :
+    -- The excess of block `k` is at most that of block 0 plus the bounds of blocks 1 to `k`.
     ((blocks k).header.excessBlobGas (dencun k)).toNat ≤
       ((blocks 0).header.excessBlobGas (dencun 0)).toNat +
+        -- The bound of block `i + 1` is that of the blob schedule that the chain gives it.
         excessBlobGasGrowth dencun (fun i => chainBlobSchedule (chains 0).config (forks i)
           (blocks i).header.number (blocks i).header.timestamp.toNat) k := by
   have hConfig := config_eq_of_next next
@@ -209,7 +216,7 @@ theorem excessBlobGas_le_of_stateTransition {forks : Nat → Fork} (dencun : ∀
     rw [hConfig i (Nat.le_of_lt hi)] at h1
     exact Nat.le_trans h1 (Nat.mul_le_mul_left _ (UInt64.le_iff_toNat_le.mp (grows i hi)))
   exact excessBlobGas_le_of_checkHeaderWithoutSeal (headers := fun i => (blocks i).header)
-    (schedules := fun i => chainBlobSchedule (chains 0).config (forks i)
+    (blobSchedules := fun i => chainBlobSchedule (chains 0).config (forks i)
       (blocks i).header.number (blocks i).header.timestamp.toNat)
     (fun i hi => (step i hi).1) dencun (fun i hi => (step i hi).2) used
 

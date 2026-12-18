@@ -75,11 +75,12 @@ def disconnectOf : List Action → Option Nat
 /-- One frame's outcome: the phase after it, what it carries, and what to send back.
 
 A message of the "p2p" capability gives its ID and its RLP data, with an empty capability. -/
-def outcomeOf (phase : Phase) (event : Option Event) (actions : List Action) :
+def outcomeOf (step : SessionStep) :
     Result (String × String × ByteArray × Nat × Nat × ByteArray × Bool × Option Nat) := do
-  let pong := actions.contains .sendPong
-  let disconnect := disconnectOf actions
-  match event with
+  let phase := step.phase
+  let pong := step.actions.contains .sendPong
+  let disconnect := disconnectOf step.actions
+  match step.event with
   | some (.p2p message) =>
     let data ← toResult none ((Serialization.Rlp.encode message.toItem).mapError fun _ =>
       UnreadArgument.mk "message does not encode")
@@ -105,10 +106,9 @@ def sessionOf (args : ByteArray × ByteArray × List ByteArray) :
   let mut phase := Phase.awaitHello remote
   let mut outcomes := #[]
   for (frame, index) in frames.zipIdx do
-    let (next, event, actions) ←
-      toResult s!"frame {index}" (receiveFrame capabilityLength ours phase frame)
-    phase := next
-    outcomes := outcomes.push (← outcomeOf next event actions)
+    let step ← toResult s!"frame {index}" (receiveFrame capabilityLength ours phase frame)
+    phase := step.phase
+    outcomes := outcomes.push (← outcomeOf step)
   return outcomes.toList
 
 /-- The outcomes of the frames a session receives in turn, from before the peer's Hello.
@@ -156,7 +156,8 @@ The index given numbers the first event in the error messages.
 Each event says whether this node sends it, then gives its message ID and its RLP data.
 
 Each outcome is the verdict on the message and the number of pending requests after it. -/
-def ethOutcomesFrom (v : EthVersion) (s : Schedule) (number timestamp : Nat) (fork : Base.Fork) :
+def ethOutcomesFrom (v : EthVersion) (s : ForkSchedule) (number timestamp : Nat)
+    (fork : Base.Fork) :
     EthSession → Nat → List (Bool × Nat × ByteArray) → Result (List (String × Nat))
   | _, _, [] => pure []
   | session, index, (sent, id, data) :: events => do
@@ -164,10 +165,10 @@ def ethOutcomesFrom (v : EthVersion) (s : Schedule) (number timestamp : Nat) (fo
     if sent then
       match sendEth fork session m with
       | some next =>
-        (("sent", next.pending.length) :: ·) <$>
+        (("sent", next.pendingRequests.length) :: ·) <$>
           ethOutcomesFrom v s number timestamp fork next (index + 1) events
       | none =>
-        (("refused", session.pending.length) :: ·) <$>
+        (("refused", session.pendingRequests.length) :: ·) <$>
           ethOutcomesFrom v s number timestamp fork session (index + 1) events
     else
       let (next, verdict) ←
@@ -175,7 +176,7 @@ def ethOutcomesFrom (v : EthVersion) (s : Schedule) (number timestamp : Nat) (fo
       let name := match verdict with
         | .accept => "accept"
         | .discard => "discard"
-      ((name, next.pending.length) :: ·) <$>
+      ((name, next.pendingRequests.length) :: ·) <$>
         ethOutcomesFrom v s number timestamp fork next (index + 1) events
 
 /-- The outcomes of the eth messages that a session sends and receives in turn.
@@ -187,10 +188,10 @@ Each event says whether this node sends it, then gives its message ID and its RL
 Each outcome is the verdict on the message and the number of pending requests after it. -/
 def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × ByteArray)) :
     Result (List (String × Nat)) := do
-  let (version, schedule, number, timestamp, events) := args
+  let (version, forkSchedule, number, timestamp, events) := args
   let some v := EthVersion.ofNumber? version
     | rejectArgument none s!"eth/{version} is not a version that EthLib specifies"
-  let s ← Networking.Devp2p.Exports.readSchedule schedule
+  let s ← Networking.Devp2p.Exports.readForkSchedule forkSchedule
   -- The fork of the head is the latest fork of the schedule that the head has reached.
   let some fork := s.config.activeFork number timestamp
     | rejectArgument none "the head reaches no fork of the schedule"
@@ -201,11 +202,7 @@ def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × 
 
 /-- The outcomes of the eth messages that a session sends and receives in turn.
 
-The session runs on an eth version, for a node with a schedule and a head block.
-
-The head is at the latest fork of the schedule that it reaches, and one that reaches none raises.
-
-So the schedule must list the fork that its genesis block runs, and a head at PQ raises too.
+The session runs on an eth version, for a node with a fork schedule and a head block.
 
 Each event says whether this node sends it, then gives its message ID and its RLP data.
 

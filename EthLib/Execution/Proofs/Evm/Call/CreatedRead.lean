@@ -100,21 +100,30 @@ private theorem stepRules_createdRel : StepRules fork (CreatedRel (fork := fork)
     rw [state_incorporateChild]
     exact h
 
-/-- Calls keep the invariant, and creations keep it when their address was read at the start.
-
-Both keep every read.
-
-The proof is by strong induction on the gas of the message, for calls and creations together. -/
-private theorem processMessage_createdRead [LawfulGasMeter Meter] (n : Nat) :
+/-- Calls keep the invariant, and creations keep it when their address was read at the start. -/
+private theorem processMessage_createdRead [LawfulGasMeter Meter]
+    -- The gas that the messages below carry.
+    (n : Nat) :
+    -- Take a call message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call runs and ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        state.ReadsLe ended.val.state ∧ (CreatedRead state → CreatedRead ended.val.state)) ∧
+        -- The end state holds every read of the start state.
+        state.ReadsLe ended.val.state ∧
+        -- If every created account is read at the start, every created account is read at the end.
+        (CreatedRead state → CreatedRead ended.val.state)) ∧
+    -- Take a creation message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation runs and ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        state.ReadsLe ended.val.state ∧ (CreatedRead state →
+        -- The end state holds every read of the start state.
+        state.ReadsLe ended.val.state ∧
+        -- The same holds for the creation when its new address is also read at the start.
+        (CreatedRead state →
           message.currentTarget ∈ state.accountReads → CreatedRead ended.val.state)) := by
+  -- The proof is by strong induction on the gas of the message, for calls and creations together.
   have rules := stepRules_createdRel (fork := fork) (Meter := Meter)
   refine processMessage_rel_byKind (Inv := fun _ => True)
     (Mcall := fun _ state _ _ ended =>

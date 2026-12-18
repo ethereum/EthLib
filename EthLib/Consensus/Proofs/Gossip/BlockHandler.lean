@@ -37,33 +37,6 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {store : Store preset} {sources : BlockSources preset fork}
   {signed : SignedBeaconBlock preset fork} {blockRoot : Root}
 
-/-- A new block that the block handler accepts passes the block step of the transition.
-
-That step runs on the state of its parent, advanced to the slot of the block across the upgrades.
--/
-theorem processBlock_of_onBlock {after : Store preset}
-    (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
-    -- The handler accepts a block that the store holds, whatever its body.
-    --
-    -- So the block must be new for the handler to run the block step on it.
-    (new : ¬ store.blocks.contains blockRoot)
-    (added : store.onBlock config checks sources signed = .ok after) :
-    ∃ pre advanced computed, store.blockStates[signed.message.parentRoot]? = some pre ∧
-      processSlotsAcross config checks pre signed.message.slot = .ok ⟨fork, advanced⟩ ∧
-      advanced.slot = signed.message.slot ∧
-      processBlock config checks sources.engine advanced signed.message = .ok computed := by
-  obtain ⟨-, -, pre, _, found, transition, -⟩ := Store.onBlock_new root new added
-  obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok transition
-  obtain ⟨run, -⟩ := applySignedBlock_steps applied
-  refine ⟨pre, advanced, _, found, slotsOk, ?_, run.processedOk⟩
-  -- The slots stop at the slot of the block, one slot at a time from that of the parent's state.
-  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, later, advancedOk⟩ := slotsOk
-  have reached := advanceSlotsAcross_slot _ advancedOk
-  have laterNat := UInt64.lt_iff_toNat_lt.mp later
-  dsimp only at reached
-  exact UInt64.toNat_inj.mp (by omega)
-
 /-- From Gloas, the latest bid of a state has a given block hash, or the state built on that bid.
 
 The second case means that the latest block hash is the block hash of the latest bid. -/
@@ -250,19 +223,19 @@ theorem parentState_of_onBlock {after : Store preset}
   obtain ⟨pre, -, -, stored, -⟩ := processBlock_of_onBlock root new added
   exact ⟨pre, stored⟩
 
-/-- A new block that the handler accepts names the proposer that the topic expects.
-
-The topic expects the proposer of the state of the parent, advanced to the slot of the block.
-
-From Gloas the topic advances the parent state and reads its proposer in the same way.
-
-From Gloas the parent payload runs before the header step, and keeps that proposer. -/
+/-- A new block that the handler accepts names the proposer that the topic expects. -/
 theorem expectedProposer_of_onBlock {after : Store preset}
+    -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block handler accepts the block and gives the store `after`.
     (added : store.onBlock config checks sources signed = .ok after)
+    -- A state of the parent.
     {parentState : ForkedBeaconState preset}
+    -- The store keeps the state `parentState` for the parent block.
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some parentState) :
+    -- That state, advanced to the slot of the block, expects the proposer of the block.
     expectedProposer config fork checks signed.message.parentRoot parentState
       signed.message.slot = .ok signed.message.proposerIndex := by
   -- The topic and the handler read the same state of the parent, across the same upgrades.
@@ -274,7 +247,9 @@ theorem expectedProposer_of_onBlock {after : Store preset}
   · obtain ⟨_, _, _, _, _, parentOk, headedOk, -⟩ := processBlock_steps gloas computedOk
     -- The header step checks the same proposer, on the parent state advanced to that slot.
     obtain ⟨-, -, proposer, -⟩ := processBlockHeader_checks headedOk
+    -- From Gloas the parent payload runs before the header step, and keeps that proposer.
     rw [getBeaconProposerIndex_processParentExecutionPayload parentOk] at proposer
+    -- From Gloas the topic advances the parent state and reads its proposer in the same way.
     simp only [expectedProposer, atSlot, proposer, bind, Except.bind, Except.mapError]
   · obtain ⟨_, headedOk⟩ := processBlock_header_of_lt_gloas (Nat.lt_of_not_le gloas) computedOk
     -- The header step checks the same proposer, on the parent state advanced to that slot.
@@ -323,47 +298,29 @@ theorem bidParentRoot_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store 
   rw [sameHeader, hashed] at parentRoot
   exact (Except.ok.inj read).symm.trans (Except.ok.inj parentRoot)
 
-/-- A new block that the handler accepts comes after its parent block.
-
-The state that the store keeps for the parent comes at or after the slot of the parent block.
-
-The link of states to blocks must cover the fork of that state, which may be an earlier fork.
--/
-theorem parentSlot_of_onBlock {after : Store preset} {orphanParent : Root}
-    {parentState : ForkedBeaconState preset} (linked : store.Linked parentState.fork orphanParent)
+/-- From Capella to Fulu, a new block that the handler accepts carries the time of its slot. -/
+theorem payloadTimestamp_of_onBlock
+    -- The fork is Capella or later.
+    (capella : .shapella ≤ fork)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- A store after the block handler.
+    {after : Store preset}
+    -- All the states that the store keeps have one genesis time.
+    (oneTime : store.OneGenesisTime fork)
+    -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block handler accepts the block and gives the store `after`.
     (added : store.onBlock config checks sources signed = .ok after)
-    {parent : ForkedBeaconBlock preset}
-    (parentKnown : store.blocks[signed.message.parentRoot]? = some parent)
-    (stored : store.blockStates[signed.message.parentRoot]? = some parentState) :
-    parent.slot < signed.message.slot := by
-  obtain ⟨pre, _, _, found, slots, -, -⟩ := processBlock_of_onBlock root new added
-  obtain rfl : pre = parentState := Option.some.inj (found.symm.trans stored)
-  obtain ⟨block, blockFound, slotLe⟩ := linked.stateAfter _ pre.state stored
-  -- The store keeps one block for the parent root, and the slots move past the slot of its state.
-  obtain rfl : block = parent := Option.some.inj (blockFound.symm.trans parentKnown)
-  exact UInt64.lt_of_le_of_lt slotLe (processSlotsAcross_slot slots).1
-
-/-- From Capella to Fulu, a new block that the handler accepts carries the time of its slot.
-
-Its payload has the time of the slot of the block.
-
-That time is counted from the genesis time of any kept state.
-
-The topic reads that genesis time from the head state, which the store keeps.
-
-The parent's state must be of the block's fork, since the one genesis time covers that fork only.
--/
-theorem payloadTimestamp_of_onBlock (capella : .shapella ≤ fork) (before : fork < .glamsterdam)
-    {after : Store preset} (oneTime : store.OneGenesisTime fork)
-    (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
-    (new : ¬ store.blocks.contains blockRoot)
-    (added : store.onBlock config checks sources signed = .ok after)
+    -- A root and a state.
     {keptRoot : Root} {kept : BeaconState preset fork}
+    -- The store keeps `kept`, such as the head state that the topic reads.
     (keptFound : store.blockStates[keptRoot]? = some ⟨fork, kept⟩)
     {parentState : BeaconState preset fork}
     (stored : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩) :
+    -- The payload has the time of the slot of the block, from the genesis time of `kept`.
     computeTimeAtSlot config kept.genesisTime signed.message.slot =
       .ok (signed.message.body.executionPayload
         ⟨Nat.le_trans (by decide) capella, before⟩).timestamp := by
@@ -508,21 +465,31 @@ theorem bidParentHash_of_onBlock_across (gloas : .glamsterdam ≤ fork) {after :
   rw [parentHash, (payloadInputs_processWithdrawals withdrawnOk).latestBlockHash,
     (payloadInputs_processBlockHeader headedOk).latestBlockHash]
 
-/-- From Gloas, take a new block on an empty parent that the handler accepts.
-
-It bids on the execution head of the parent.
-
-That head is the latest block hash of the parent state, advanced to the slot of the block. -/
-theorem bidParentHash_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store preset}
+/-- From Gloas, a block on an empty parent that the handler accepts bids on the execution head. -/
+theorem bidParentHash_of_onBlock
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- A store after the block handler.
+    {after : Store preset}
+    -- Each kept state has its block; from Gloas it keeps its bid or builds on its own bid's hash.
     (bids : store.StatesKeepBids fork)
+    -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block handler accepts the block and gives the store `after`.
     (added : store.onBlock config checks sources signed = .ok after)
+    -- A parent block, its state and that state advanced.
     {parent : ForkedBeaconBlock preset} {parentState advanced : BeaconState preset fork}
+    -- The store holds the parent block `parent`.
     (parentKnown : store.blocks[signed.message.parentRoot]? = some parent)
+    -- The store keeps the state `parentState` for the parent block.
     (stateKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
+    -- Processing the slots up to the slot of the block takes `parentState` to `advanced`.
     (advancedOk : processSlots config checks parentState signed.message.slot = .ok advanced)
+    -- The parent is not full: the block builds on it without its payload.
     (empty : Store.parentPayloadStatus fork ⟨fork, signed.message⟩ parent ≠ .full) :
+    -- The bid of the block builds on the latest block hash of `advanced`.
     (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
       advanced.latestBlockHash gloas := by
   obtain ⟨advanced', _, slots, -, computed⟩ :=
@@ -572,23 +539,32 @@ theorem bidParentHash_of_onBlock (gloas : .glamsterdam ≤ fork) {after : Store 
   rw [parentHash, (payloadInputs_processWithdrawals withdrawnOk).latestBlockHash,
     (payloadInputs_processBlockHeader headedOk).latestBlockHash]
 
-/-- Before Gloas, take a new block that the handler accepts and a state that the store keeps.
-
-The payload checks of the topic on that state reject the block only at Bellatrix.
-
-The reason is then the time of the payload. -/
-theorem payloadOutcome_reject_of_onBlock (before : fork < .glamsterdam)
-    {after : Store preset} (oneTime : store.OneGenesisTime fork)
+/-- Before Gloas, only at Bellatrix can the payload checks reject a block the handler accepts. -/
+theorem payloadOutcome_reject_of_onBlock
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- A store after the block handler.
+    {after : Store preset}
+    -- All the states that the store keeps have one genesis time.
+    (oneTime : store.OneGenesisTime fork)
+    -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block handler accepts the block and gives the store `after`.
     (added : store.onBlock config checks sources signed = .ok after)
+    -- A root and a state.
     {keptRoot : Root} {kept : BeaconState preset fork}
+    -- The store keeps the state `kept`.
     (keptFound : store.blockStates[keptRoot]? = some ⟨fork, kept⟩)
     {parentState : BeaconState preset fork}
     (parentKnown : store.blockStates[signed.message.parentRoot]? = some ⟨fork, parentState⟩)
+    -- A payload status and a reason.
     {status : PayloadValidationStatus}
     {reason : String}
+    -- The payload checks of the topic on `kept` reject the block for `reason`.
     (rejected : payloadOutcome config kept before signed.message status = .ok (.reject reason)) :
+    -- The reason is the time of the payload.
     .bellatrix ≤ fork ∧ fork < .shapella ∧ reason = "incorrect execution payload timestamp" := by
   obtain ⟨bellatrix, timestamp⟩ := payloadOutcome_eq_reject rejected
   -- At Bellatrix the topic checks the time only when the kept state runs payloads.
@@ -604,29 +580,34 @@ theorem payloadOutcome_reject_of_onBlock (before : fork < .glamsterdam)
     (payloadTimestamp_of_onBlock capella before oneTime root new added keptFound parentKnown)
     rejected
 
-/-- Before Gloas, take a new block that the topic rejects and the handler accepts.
-
-The topic then rejects it for its proposer index or its signature.
-
-It checks both on the head state.
-
-At Bellatrix it may also reject it for the time of its payload.
-
-Every other check that rejects also fails in the handler.
-
-The states of the parent and of the head may be of earlier forks than the new block. -/
-theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas (before : fork < .glamsterdam)
+/-- Before Gloas, only for three reasons can the topic reject a new block the handler accepts. -/
+theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- A root, the parent of the orphan blocks.
     {orphanParent : Root}
+    -- The seen keys, the payload statuses, the clock and a reason.
     {seen : Seen} {statuses : PayloadStatuses} {currentTimeMs : UInt64} {reason : String}
-    {after : Store preset} (linked : ∀ other, store.Linked other orphanParent)
+    -- A store after the block handler.
+    {after : Store preset}
+    -- Kept states are at or after their blocks, parents are earlier, orphans share `orphanParent`.
+    (linked : ∀ other, store.Linked other orphanParent)
+    -- All the states that the store keeps have one genesis time.
     (oneTime : store.OneGenesisTimeAcross)
+    -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block handler accepts the block and gives the store `after`.
     (added : store.onBlock config checks sources signed = .ok after)
+    -- The topic rejects the block for `reason`.
     (rejected : validateBeaconBlock config checks seen store statuses signed currentTimeMs =
       .ok (.reject reason)) :
+    -- The reason is the proposer index, which the topic checks against the head state.
     reason = "proposer index out of range" ∨ reason = "invalid proposer signature" ∨
+      -- Or the fork is Bellatrix or later and before Capella.
       (.bellatrix ≤ fork ∧ fork < .shapella ∧
+        -- And the reason is the time of the payload.
         reason = "incorrect execution payload timestamp") := by
   have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   obtain ⟨-, ⟨finalizedSlot, start, -⟩, checkpoint⟩ := Store.onBlock_checks root new added
@@ -686,25 +667,28 @@ theorem validateBeaconBlock_reject_of_onBlock_of_lt_gloas (before : fork < .glam
     exact .inr (.inr ⟨bellatrix, notCapella, rejected.symm⟩)
   · exact .inr (.inl rejected.symm)
 
-/-- From Gloas, take a new block that the topic rejects and the handler accepts.
-
-The topic then rejects it for its proposer index or its signature.
-
-It checks both on the head state.
-
-Every other check that rejects also fails in the handler.
-
-The state of the parent may be of an earlier fork than the new block. -/
-theorem validateGloasBeaconBlock_reject_of_onBlock (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, only for two reasons can the topic reject a new block the handler accepts. -/
+theorem validateGloasBeaconBlock_reject_of_onBlock
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- A root, the parent of the orphan blocks.
     {orphanParent : Root}
+    -- The seen keys, the clock, a reason and a store after the block handler.
     {seen : Seen} {currentTimeMs : UInt64} {reason : String} {after : Store preset}
+    -- Kept states are at or after their blocks, parents are earlier, orphans share `orphanParent`.
     (linked : ∀ other, store.Linked other orphanParent)
+    -- Each kept state has its block; from Gloas it keeps its bid or builds on its own bid's hash.
     (bids : ∀ other, store.StatesKeepBids other)
+    -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block handler accepts the block and gives the store `after`.
     (added : store.onBlock config checks sources signed = .ok after)
+    -- The topic rejects the block for `reason`.
     (rejected : validateGloasBeaconBlock config checks seen store gloas signed currentTimeMs =
       .ok (.reject reason)) :
+    -- The reason is the proposer index, which the topic checks against the head state.
     reason = "proposer index out of range" ∨ reason = "invalid proposer signature" := by
   obtain ⟨-, ⟨finalizedSlot, start, -⟩, checkpoint⟩ := Store.onBlock_checks root new added
   obtain ⟨parentState, advanced, _, parentKnown, slots, -, -⟩ :=
@@ -746,48 +730,42 @@ theorem validateGloasBeaconBlock_reject_of_onBlock (gloas : .glamsterdam ≤ for
     ValidationResult.andThenM, pure, Except.pure] at rejected
   all_goals subst rejected; first | exact .inl rfl | exact .inr rfl
 
-/-- Take a new block that the topic rejects and the handler accepts.
-
-The topic then rejects it for one of three reasons, and the handler fails on every other reason.
-
-Two read the head state: the range of the proposer index and the signature of the proposer.
-
-The third is the time of the payload at Bellatrix.
-
-The states of the parent and of the head may be of earlier forks than the new block.
-
-So it covers the first block of a fork, whose parent state is of an earlier fork.
-
-Each kept state comes at or after the slot of its block, and all have one genesis time.
-
-Each block of the store is at a higher slot than a known parent, and orphans share one parent.
-
-From Gloas each kept state also keeps the bid of its block, or builds on the hash of its own bid. -/
+/-- At any fork, only for three reasons can the topic reject a new block the handler accepts. -/
 theorem validateBeaconBlock_reject_of_onBlock {orphanParent : Root} {seen : Seen}
+    -- The payload statuses, the clock and a reason.
     {statuses : PayloadStatuses} {currentTimeMs : UInt64} {reason : String}
-    -- The topic reads the slot of the parent from the parent block.
+    -- The kept states and the head state may be of any fork, so the hypotheses cover every fork.
     --
-    -- It reads the genesis time for the time of the payload from the head state.
-    --
-    -- From Gloas it reads the parent hash from the bid of the parent block.
-    --
-    -- The handler reads all three from the state that the store keeps for the parent.
-    --
-    -- That state and the head state may be of any fork, so the hypotheses cover every fork.
-    {after : Store preset} (linked : ∀ other, store.Linked other orphanParent)
-    (oneTime : store.OneGenesisTimeAcross) (bids : ∀ other, store.StatesKeepBids other)
+    -- A store after the block handler.
+    {after : Store preset}
+    -- Kept states are at or after their blocks, parents are earlier, orphans share `orphanParent`.
+    (linked : ∀ other, store.Linked other orphanParent)
+    -- All the states that the store keeps have one genesis time.
+    (oneTime : store.OneGenesisTimeAcross)
+    -- Each kept state has its block; from Gloas it keeps its bid or builds on its own bid's hash.
+    (bids : ∀ other, store.StatesKeepBids other)
+    -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block handler accepts the block and gives the store `after`.
     (added : store.onBlock config checks sources signed = .ok after)
+    -- The topic rejects the block for `reason`.
     (rejected : validateBeaconBlock config checks seen store statuses signed currentTimeMs =
       .ok (.reject reason)) :
+    -- The reason is the proposer index, which the topic checks against the head state.
     reason = "proposer index out of range" ∨ reason = "invalid proposer signature" ∨
+      -- Or the fork is Bellatrix or later and before Capella.
       (.bellatrix ≤ fork ∧ fork < .shapella ∧
+        -- And the reason is the time of the payload.
         reason = "incorrect execution payload timestamp") := by
+  -- The handler reads the parent slot, genesis time and parent hash from the parent's kept state.
   by_cases gloas : .glamsterdam ≤ fork
+  -- From Gloas the topic reads the parent hash from the parent block's bid.
   · rw [validateBeaconBlock_of_gloas gloas] at rejected
     exact (validateGloasBeaconBlock_reject_of_onBlock gloas linked bids root new
       added rejected).imp_right .inl
+  -- The topic reads the parent slot from its block, and the genesis time from the head state.
   · exact validateBeaconBlock_reject_of_onBlock_of_lt_gloas (Nat.lt_of_not_le gloas) linked
       oneTime root new added rejected
 
@@ -827,33 +805,39 @@ theorem Store.ReachableAt.validateBeaconBlock_reject
       reachable.fork_of_blockState) root new added
     rejected
 
-/-- The same three reasons hold for a store that the handlers build over every fork.
-
-Each handler runs at the fork of its object, so the store keeps states of several forks.
-
-The anchor block comes at or before the slot of the anchor state.
-
-The store holds no block at the parent root of the anchor block.
-
-From Gloas the anchor state keeps the bid of the anchor block, or builds on the hash of its own bid.
--/
+/-- The same three reasons hold for a store that the handlers build from an anchor. -/
 theorem Store.Reachable.validateBeaconBlock_reject {anchorFork : Fork}
+    -- An anchor state and an anchor block.
     {anchorState : BeaconState preset anchorFork} {anchorBlock : BeaconBlock preset anchorFork}
+    -- The seen keys, the payload statuses, the clock and a reason.
     {seen : Seen} {statuses : PayloadStatuses} {currentTimeMs : UInt64} {reason : String}
-    {after : Store preset} (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- A store after the block handler.
+    {after : Store preset}
+    -- The handlers build the store from the anchor state and the anchor block.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block comes at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The parent of the anchor block is not a block of the store.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
+    -- From Gloas the anchor state keeps the anchor block's bid, or builds on its own bid's hash.
     (anchorBid : ∀ gloas : .glamsterdam ≤ anchorFork,
       (anchorState.latestExecutionPayloadBid gloas).blockHash =
           (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
       anchorState.latestBlockHash gloas = (anchorState.latestExecutionPayloadBid gloas).blockHash)
+    -- The block has the root `blockRoot`.
     (root : SszType.hashTreeRoot signed.message = .ok blockRoot)
+    -- The store holds no block at that root.
     (new : ¬ store.blocks.contains blockRoot)
+    -- The block handler accepts the block and gives the store `after`.
     (added : store.onBlock config checks sources signed = .ok after)
+    -- The topic rejects the block for `reason`.
     (rejected : validateBeaconBlock config checks seen store statuses signed currentTimeMs =
       .ok (.reject reason)) :
+    -- The reason is the proposer index, which the topic checks against the head state.
     reason = "proposer index out of range" ∨ reason = "invalid proposer signature" ∨
+      -- Or the fork is Bellatrix or later and before Capella.
       (.bellatrix ≤ fork ∧ fork < .shapella ∧
+        -- And the reason is the time of the payload.
         reason = "incorrect execution payload timestamp") := by
   have linked : ∀ other, store.Linked other anchorBlock.parentRoot := by
     rcases reachable.linked anchorSlot with linked | known

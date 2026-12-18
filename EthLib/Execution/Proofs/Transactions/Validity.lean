@@ -25,13 +25,21 @@ open EthLib.Execution.Evm.GasCosts
 /-! ## The intrinsic gas -/
 
 /-- The base is 21000 before Glamsterdam, and then it depends on the recipient and the value. -/
-theorem baseCost_eq (fork : Fork) (sender : Address) (tx : Transaction) :
+theorem baseCost_eq
+    -- The fork, the sender and the transaction are arbitrary.
+    (fork : Fork) (sender : Address) (tx : Transaction) :
+    -- The base cost of the transaction is the price below.
     baseCost fork sender tx =
+      -- From Glamsterdam, the base is the price of the sender plus a price for the recipient.
       if fork ≥ .glamsterdam then
         TX_BASE_COST + match tx.to with
+        -- A creation adds the price of the access of a creation.
         | none => CREATE_ACCESS
+        -- A call to the sender adds nothing.
         | some to => if to = sender then 0 else
+            -- A call to another account adds a cold access, and a value price if it sends value.
             (gasSchedule fork).COLD_ACCOUNT_ACCESS + if tx.value = 0 then 0 else TX_VALUE_COST
+      -- Before Glamsterdam, the base is 21000.
       else TX_BASE := by
   by_cases hf : fork ≥ .glamsterdam
   · cases ht : tx.to with
@@ -313,14 +321,20 @@ theorem intrinsicGas_lt_calldataFloor_iff_of_glamsterdam_le {fork : Fork}
   have := calldataFloor_add_of_glamsterdam_le hFork sender tx
   omega
 
-/-- From Pectra, before Glamsterdam, the least gas limit is the intrinsic gas plus an excess.
-
-The excess is 6 gas per token less the missing charges of the floor, and 0 if those are larger. -/
-theorem minimumGas_eq_of_lt_glamsterdam {fork : Fork} (hFork : fork ≥ .pectra)
-    (hBefore : fork < .glamsterdam) (sender : Address) (tx : Transaction) :
+/-- From Pectra, before Glamsterdam, the least gas limit is the intrinsic gas plus an excess. -/
+theorem minimumGas_eq_of_lt_glamsterdam
+    -- The fork is Pectra or later.
+    {fork : Fork} (hFork : fork ≥ .pectra)
+    -- The fork is before Glamsterdam.
+    (hBefore : fork < .glamsterdam)
+    -- Take the sender and the transaction.
+    (sender : Address) (tx : Transaction) :
+    -- The least gas limit is the intrinsic gas plus an excess.
     minimumGas fork sender tx =
       intrinsicGas fork sender tx +
+        -- The excess is 6 gas per token less the missing charges, and 0 if those are larger.
         (6 * calldataTokens tx.data -
+          -- The missing charges are those of a creation, the access list and the authorizations.
           ((if tx.to.isNone then createCost fork tx.data.size else 0) +
             accessListCost fork tx.accesses +
             authorizationCost fork * tx.authorizations.length)) := by
@@ -328,16 +342,18 @@ theorem minimumGas_eq_of_lt_glamsterdam {fork : Fork} (hFork : fork ≥ .pectra)
   simp only [minimumGas, hFork, ↓reduceIte]
   omega
 
-/-- From Glamsterdam, the least gas limit is the intrinsic gas plus an excess.
-
-The excess is the premium of the floor less its missing charges, and 0 if those are larger.
-
-The premium is 60 gas per zero byte and 48 per other byte. -/
-theorem minimumGas_eq_of_glamsterdam_le {fork : Fork} (hFork : fork ≥ .glamsterdam)
+/-- From Glamsterdam, the least gas limit is the intrinsic gas plus an excess. -/
+theorem minimumGas_eq_of_glamsterdam_le
+    -- The fork is Glamsterdam or later.
+    {fork : Fork} (hFork : fork ≥ .glamsterdam)
+    -- Take the sender and the transaction.
     (sender : Address) (tx : Transaction) :
+    -- The least gas limit is the intrinsic gas plus an excess.
     minimumGas fork sender tx =
       intrinsicGas fork sender tx +
+        -- The excess is 60 gas per zero byte and 48 per other byte, less the missing charges, or 0.
         (60 * zeroBytes tx.data + 48 * (tx.data.size - zeroBytes tx.data) -
+          -- The missing charges are those of a creation, the access list and the authorizations.
           ((if tx.to.isNone then createCost fork tx.data.size else 0) +
             accessListCost fork tx.accesses +
             authorizationCost fork * tx.authorizations.length)) := by
@@ -350,33 +366,36 @@ theorem minimumGas_eq_of_glamsterdam_le {fork : Fork} (hFork : fork ≥ .glamste
 
 /-- A transaction passes the type, gas, nonce and fee rules exactly when it satisfies each of them.
 -/
-theorem validateTransaction_eq_ok_iff {fork : Fork} {sender : Address} {tx : Transaction}
+theorem validateTransaction_eq_ok_iff
+    -- Take the fork, the sender, the transaction and an amount of gas.
+    {fork : Fork} {sender : Address} {tx : Transaction}
     {gas : Nat} :
+    -- The transaction passes the type, gas, nonce and fee rules with `gas` exactly when these hold.
     validateTransaction fork sender tx = .ok gas ↔
       -- It then returns its intrinsic gas.
-      --
-      -- Its gas limit covers the least gas limit of the fork.
-      gas = intrinsicGas fork sender tx ∧ minimumGas fork sender tx ≤ tx.gas.toNat ∧
+      gas = intrinsicGas fork sender tx ∧
+        -- Its gas limit covers the least gas limit of the fork.
+        minimumGas fork sender tx ≤ tx.gas.toNat ∧
         -- Its nonce is below `2^64 - 1`.
         tx.nonce.toNat < 2 ^ 64 - 1 ∧
         -- From Shapella its init code has at most the size that the fork allows.
         (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork) ∧
         -- From Fusaka to BPO5 its gas limit is at most `2^24`.
         (fork ≥ .fusaka → fork < .glamsterdam → tx.gas.toNat ≤ TX_MAX_GAS_LIMIT) ∧
+        -- From Glamsterdam, three more rules hold.
         (fork ≥ .glamsterdam →
           -- From Glamsterdam its gas limit is at most `2^32 - 1`.
-          --
-          -- Its least gas limit is then at most `2^24`.
-          tx.gas.toNat ≤ TX_MAX_TOTAL_GAS_LIMIT ∧ minimumGas fork sender tx ≤ TX_MAX_GAS_LIMIT ∧
+          tx.gas.toNat ≤ TX_MAX_TOTAL_GAS_LIMIT ∧
+            -- From Glamsterdam its least gas limit is at most `2^24`.
+            minimumGas fork sender tx ≤ TX_MAX_GAS_LIMIT ∧
             -- From Glamsterdam its blobs and its authorizations pass their rules.
             checkContents fork tx = .ok ()) ∧
-        -- Its fees are not inverted.
-        --
-        -- Its priority fee per gas is at most its maximum fee per gas.
-        --
-        -- Its type exists at the fork, and it is not a frame transaction.
-        validateTransaction.feesInverted tx = false ∧ tx.typeAddedAt ≤ fork ∧
-          tx.isFrame = false := by
+        -- Its fees are not inverted: its priority fee per gas is at most its maximum fee per gas.
+        validateTransaction.feesInverted tx = false ∧
+        -- Its type exists at the fork.
+        tx.type.since ≤ fork ∧
+        -- It is not a frame transaction.
+        tx.isFrame = false := by
   unfold validateTransaction
   by_cases hg : fork ≥ .glamsterdam
   · have hlt : ¬ fork < .glamsterdam := Nat.not_lt.mpr hg
@@ -406,29 +425,33 @@ theorem validateTransaction_sender_of_lt_glamsterdam {fork : Fork} (h : fork < .
     intrinsicGas_sender_of_lt_glamsterdam h sender sender' tx]
 
 /-- What a transaction that passes the gas, nonce and fee rules satisfies. -/
-theorem validateTransaction_ok {fork : Fork} {sender : Address} {tx : Transaction} {gas : Nat}
+theorem validateTransaction_ok
+    -- Take the fork, the sender, the transaction and an amount of gas.
+    {fork : Fork} {sender : Address} {tx : Transaction} {gas : Nat}
+    -- The transaction passes the gas, nonce and fee rules and returns `gas`.
     (h : validateTransaction fork sender tx = .ok gas) :
     -- It returns its intrinsic gas.
-    --
-    -- Its gas limit covers the least gas limit of the fork.
-    gas = intrinsicGas fork sender tx ∧ minimumGas fork sender tx ≤ tx.gas.toNat ∧
+    gas = intrinsicGas fork sender tx ∧
+      -- Its gas limit covers the least gas limit of the fork.
+      minimumGas fork sender tx ≤ tx.gas.toNat ∧
       -- Its nonce is below `2^64 - 1`.
       tx.nonce.toNat < 2 ^ 64 - 1 ∧
       -- From Shapella its init code has at most the size that the fork allows.
       (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork) ∧
       -- From Fusaka to BPO5 its gas limit is at most `2^24`.
       (fork ≥ .fusaka → fork < .glamsterdam → tx.gas.toNat ≤ TX_MAX_GAS_LIMIT) ∧
+      -- From Glamsterdam, two more rules hold.
       (fork ≥ .glamsterdam →
         -- From Glamsterdam its gas limit is at most `2^32 - 1`.
-        --
-        -- Its least gas limit is then at most `2^24`.
-        tx.gas.toNat ≤ TX_MAX_TOTAL_GAS_LIMIT ∧ minimumGas fork sender tx ≤ TX_MAX_GAS_LIMIT) := by
+        tx.gas.toNat ≤ TX_MAX_TOTAL_GAS_LIMIT ∧
+          -- From Glamsterdam its least gas limit is at most `2^24`.
+          minimumGas fork sender tx ≤ TX_MAX_GAS_LIMIT) := by
   obtain ⟨hGas, hMin, hNonce, hInit, hCap, hAfter, -⟩ := validateTransaction_eq_ok_iff.mp h
   exact ⟨hGas, hMin, hNonce, hInit, hCap, fun hg => ⟨(hAfter hg).1, (hAfter hg).2.1⟩⟩
 
 /-- A transaction that passes the type, gas, nonce and fee rules has a type that the fork has. -/
-theorem validateTransaction_typeAddedAt_le {fork : Fork} {sender : Address} {tx : Transaction}
-    {gas : Nat} (h : validateTransaction fork sender tx = .ok gas) : tx.typeAddedAt ≤ fork := by
+theorem validateTransaction_type_since_le {fork : Fork} {sender : Address} {tx : Transaction}
+    {gas : Nat} (h : validateTransaction fork sender tx = .ok gas) : tx.type.since ≤ fork := by
   obtain ⟨-, -, -, -, -, -, -, hType, -⟩ := validateTransaction_eq_ok_iff.mp h
   exact hType
 
@@ -633,14 +656,13 @@ theorem checkContents_eq_invalidBlobVersionedHash_iff {fork : Fork} {b : BlobTra
     · rintro ⟨hi, found, bad, before⟩
       exact ⟨index, hi, Nat.zero_add index, found, found ▸ bad, before⟩
 
-/-- The blobs and authorizations of a transaction pass exactly when three rules hold.
-
-Every other transaction passes. -/
+/-- The blobs and authorizations of a transaction pass exactly when the rules of its type hold. -/
 theorem checkContents_eq_ok_iff {fork : Fork} {tx : Transaction} :
+    -- The check passes exactly when the rules below hold, so other transaction types always pass.
     checkContents fork tx = .ok () ↔
       -- A blob transaction has at least one blob.
       (∀ b, tx = .blob b → b.blobVersionedHashes ≠ [] ∧
-        -- It has at most 6 blobs from Fusaka.
+        -- From Fusaka, it has at most `MAX_BLOBS_PER_TRANSACTION` blobs, which is 6.
         (fork ≥ .fusaka → b.blobVersionedHashes.length ≤ MAX_BLOBS_PER_TRANSACTION) ∧
         -- Each of its versioned hashes starts with the KZG version byte.
         ∀ h ∈ b.blobVersionedHashes, h.bytes[0] = Cryptography.Kzg.VERSIONED_HASH_VERSION_KZG) ∧

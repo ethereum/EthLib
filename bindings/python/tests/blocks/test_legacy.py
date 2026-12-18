@@ -6,7 +6,11 @@ import os
 import pytest
 
 import archives
+import json_values
+import rlp_items
+from ethlib.serialization import rlp
 from parity import catalogue, harness, legacy
+from raising import raises
 
 VENDORED = archives.REPO / "tests" / "execution" / "legacytests"
 CASES = harness.runnable(catalogue.legacy_cases(VENDORED))
@@ -38,6 +42,38 @@ def test_vendored_cases_cover_every_group_and_both_seal_engines() -> None:
         "legacy_ommers",
         "legacy_dao",
     }
+
+
+def test_vendored_cases_cover_the_networks_from_paris() -> None:
+    assert {case.fork for case in CASES} >= {
+        "Paris",
+        "ParisToShanghaiAtTime15k",
+        "Shanghai",
+        "ShanghaiToCancunAtTime15k",
+        "Cancun",
+    }
+    # Each transition at time 15,000 has a block before that time and a block from it on.
+    sides: set[tuple[str, bool]] = set()
+    for case in CASES:
+        if case.fork.endswith("AtTime15k"):
+            for entry in json_values.as_list(legacy.fixture(VENDORED, case), "blocks"):
+                data = bytes.fromhex(json_values.as_str(entry, "rlp").removeprefix("0x"))
+                sides.add((case.fork, rlp_items.as_int(rlp.decode(data), 0, 11) >= 15_000))
+    assert sides == {
+        ("ParisToShanghaiAtTime15k", False),
+        ("ParisToShanghaiAtTime15k", True),
+        ("ShanghaiToCancunAtTime15k", False),
+        ("ShanghaiToCancunAtTime15k", True),
+    }
+
+
+def test_ommer_forks_refuse_a_fork_at_a_later_time() -> None:
+    assert legacy.chain_forks("Cancun") == [("dencun", 0)]
+    message = (
+        "ParisToShanghaiAtTime15k activates shapella at time 15000, expected a block or time 0"
+    )
+    with raises(ValueError, message):
+        legacy.chain_forks("ParisToShanghaiAtTime15k")
 
 
 def test_digests() -> None:

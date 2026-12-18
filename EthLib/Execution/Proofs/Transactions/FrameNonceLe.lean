@@ -33,12 +33,12 @@ variable {fork : Fork}
 
 /-- Every nonce of `start` is at most that of the state, and the state sits on the same block. -/
 def FrameNonceLe (start state : TransactionState) : Prop :=
-  NonceLe start state ∧ state.parent = start.parent
+  NonceLe start state ∧ state.blockState = start.blockState
 
 /-- A change that keeps the accounts and the block keeps the order of nonces. -/
 private theorem FrameNonceLe.of_getAccountOptional {start state state' : TransactionState}
     (h : ∀ address, state'.getAccountOptional address = state.getAccountOptional address)
-    (hp : state'.parent = state.parent) (valid : FrameNonceLe start state) :
+    (hp : state'.blockState = state.blockState) (valid : FrameNonceLe start state) :
     FrameNonceLe start state' :=
   ⟨valid.1.trans (NonceLe.of_getAccountOptional h), hp.trans valid.2⟩
 
@@ -56,8 +56,8 @@ theorem frameSteps_nonceLe (start : TransactionState) {blockEnv : BlockEnvironme
     -- An approval raises a nonce and sets a balance.
     have keeps : FrameNonceLe _ _ := rel_of_approved (P := FrameNonceLe)
       (fun _ => ⟨NonceLe.refl _, rfl⟩) (fun hab hbc => ⟨hab.1.trans hbc.1, hbc.2.trans hab.2⟩)
-      (fun h => ⟨nonceLe_incrementNonce h, TransactionState.parent_incrementNonce h⟩)
-      (fun h => ⟨nonceLe_setAccountBalance h, TransactionState.parent_setAccountBalance h⟩) h
+      (fun h => ⟨nonceLe_incrementNonce h, TransactionState.blockState_incrementNonce h⟩)
+      (fun h => ⟨nonceLe_setAccountBalance h, TransactionState.blockState_setAccountBalance h⟩) h
     exact ⟨valid.1.trans keeps.1, keeps.2.trans valid.2⟩
   call valid hprep hrun := by
     -- The first frame only records reads.
@@ -65,14 +65,14 @@ theorem frameSteps_nonceLe (start : TransactionState) {blockEnv : BlockEnvironme
       (fun _ => ⟨NonceLe.refl _, rfl⟩) (fun hab hbc => ⟨hab.1.trans hbc.1, hbc.2.trans hab.2⟩)
       (fun _ _ => ⟨NonceLe.of_getAccountOptional fun _ => rfl, rfl⟩) hprep
     exact ⟨(valid.1.trans keeps.1).trans fun address => nonce_le_processMessage hrun address,
-      (parent_processMessage hrun).trans (keeps.2.trans valid.2)⟩
+      (blockState_processMessage hrun).trans (keeps.2.trans valid.2)⟩
   writePending _ _ _ _ valid :=
     -- The write of pending code only adopts code hashes.
     ⟨(TransactionState.writePendingCode_induction (P := NonceLe start) fork valid.1
       (fun t a c _ ht => ht.trans (nonceLe_adoptCode t a c)) (fun t ht => ht)),
-      (TransactionState.parent_writePendingCode fork _).trans valid.2⟩
+      (TransactionState.blockState_writePendingCode fork _).trans valid.2⟩
   setDelegate _ _ valid h :=
-    ⟨valid.1.trans (nonceLe_setCode h), (TransactionState.parent_setCode h).trans valid.2⟩
+    ⟨valid.1.trans (nonceLe_setCode h), (TransactionState.blockState_setCode h).trans valid.2⟩
   restore vrun vpoint _ :=
     -- The rollback reads every account of the earlier state.
     ⟨vpoint.1.trans (nonceLe_restoreTxState (vrun.2.trans vpoint.2.symm)),

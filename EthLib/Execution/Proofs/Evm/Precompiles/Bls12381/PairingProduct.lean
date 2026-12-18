@@ -64,16 +64,20 @@ private theorem exists_lists {pairs : List (G1 × G2)}
     | succ i =>
       simpa using hrep i (by simpa using hi)
 
-/-- Every pair that the pairing check decodes has a discrete logarithm for each point.
-
-So lists `a` and `b` exist with `P_i` representing `a_i • g1` and `Q_i` representing `b_i • g2`. -/
+/-- Every pair that the pairing check decodes has a discrete logarithm for each point. -/
 theorem exists_represents_of_decodePairs {rawPairs : List (List UInt8 × List UInt8)}
+    -- The list `pairs` holds the decoded pairs `(P_i, Q_i)`.
     {pairs : List (G1 × G2)}
+    -- Every raw pair decodes with the subgroup check, and `pairs` holds the decoded pairs.
     (hdec : rawPairs.mapM (fun (rawG1, rawG2) => do
         return (← bytesToG1 rawG1 true, ← bytesToG2 rawG2 true)) = .ok pairs) :
+    -- There are lists `a` and `b` of scalars, each as long as `pairs`.
     ∃ a b : List Fr, ∃ (ha : a.length = pairs.length) (hb : b.length = pairs.length),
+      -- The facts below hold for each index `i` of a pair.
       ∀ i (hi : i < pairs.length),
+        -- The point `P_i` represents `a_i • g1`.
         G1.Represents (pairs[i]).1 (a[i]'(ha ▸ hi)) ∧
+          -- The point `Q_i` represents `b_i • g2`.
           G2.Represents (pairs[i]).2 (b[i]'(hb ▸ hi)) := by
   refine exists_lists fun pair hpair => ?_
   obtain ⟨⟨rawG1, rawG2⟩, -, hraw⟩ := mapM_ok_mem hdec pair hpair
@@ -85,25 +89,32 @@ theorem exists_represents_of_decodePairs {rawPairs : List (List UInt8 × List UI
 
 /-! ## The output of the pairing check -/
 
-/-- The pairing check returns the word 1 exactly when `sum_i a_i * b_i = 0`.
-
-Here `(P_i, Q_i)` are the decoded pairs.
-
-`P_i` represents `a_i • g1`, and `Q_i` represents `b_i • g2`.
-
-Such `a` and `b` exist for every successful call. -/
+/-- The pairing check returns the word 1 exactly when `sum_i a_i * b_i = 0`. -/
 theorem bls12Pairing_eq_one_iff {data : ByteArray} {gas : Nat}
-    {out : ByteArray} (h : bls12Pairing data gas = .ok out)
+    -- The bytes `out` are the output of the call.
+    {out : ByteArray}
+    -- The pairing check on `data` with `gas` succeeds with `out`.
+    (h : bls12Pairing data gas = .ok out)
+    -- The lists hold the raw pairs and the decoded pairs `(P_i, Q_i)`.
     {rawPairs : List (List UInt8 × List UInt8)} {pairs : List (G1 × G2)}
+    -- The padding of every point is zero, and `rawPairs` holds the raw bytes of each pair.
     (hraw : (chunks LENGTH_PER_PAIRING_PAIR (data.size / LENGTH_PER_PAIRING_PAIR)
         data.data.toList).mapM
         (fun pair => do return (← unpadG1 (pair.take 128), ← unpadG2 (pair.drop 128))) =
       .ok rawPairs)
+    -- Every raw pair decodes with the subgroup check, and `pairs` holds the decoded pairs.
     (hdec : rawPairs.mapM (fun (rawG1, rawG2) => do
         return (← bytesToG1 rawG1 true, ← bytesToG2 rawG2 true)) = .ok pairs)
-    {a b : List Fr} (ha : a.length = pairs.length) (hb : b.length = pairs.length)
+    -- The lists `a` and `b` hold scalars; such lists exist for every decoded list of pairs.
+    {a b : List Fr}
+    -- The list `a` is as long as `pairs`.
+    (ha : a.length = pairs.length)
+    -- The list `b` is as long as `pairs`.
+    (hb : b.length = pairs.length)
+    -- Each `P_i` represents `a_i • g1`, and each `Q_i` represents `b_i • g2`.
     (hrep : ∀ i (hi : i < pairs.length),
       G1.Represents (pairs[i]).1 (a[i]'(ha ▸ hi)) ∧ G2.Represents (pairs[i]).2 (b[i]'(hb ▸ hi))) :
+    -- The output is the word 1 exactly when `sum_i a_i * b_i = 0`.
     out = ⟨(boolWord true).toArray⟩ ↔ (List.zipWith (· * ·) a b).sum = 0 := by
   obtain ⟨-, -, rawPairs', pairs', hraw', hdec', rfl⟩ := (bls12Pairing_eq_ok_iff data gas out).mp h
   rw [hraw] at hraw'
@@ -160,21 +171,29 @@ private theorem unpad_encodePairs :
       unpadG1_padG1 (length_g1ToBytes pair.1), unpadG2_padG2 (length_g2ToBytes pair.2)]
     rfl
 
-/-- The check of encoded pairs returns the word of `sum_i a_i * b_i = 0`.
-
-Here `P_i` represents `a_i • g1` and `Q_i` represents `b_i • g2`.
-
-There must be at least one pair, and gas for all of them. -/
+/-- The check of encoded pairs returns the word of `sum_i a_i * b_i = 0`. -/
 theorem bls12Pairing_encodePairs {pairs : List (G1 × G2)}
-    (hne : pairs ≠ []) {a b : List Fr} (ha : a.length = pairs.length)
+    -- There is at least one pair.
+    (hne : pairs ≠ [])
+    -- The lists `a` and `b` hold scalars.
+    {a b : List Fr}
+    -- The list `a` is as long as `pairs`.
+    (ha : a.length = pairs.length)
+    -- The list `b` is as long as `pairs`.
     (hb : b.length = pairs.length)
+    -- Each pair `(P_i, Q_i)` has `P_i` represent `a_i • g1` and `Q_i` represent `b_i • g2`.
     (hrep : ∀ i (hi : i < pairs.length),
       G1.Represents (pairs[i]).1 (a[i]'(ha ▸ hi)) ∧ G2.Represents (pairs[i]).2 (b[i]'(hb ▸ hi)))
-    {gas : Nat} (hgas : bls12PairingGas pairs.length ≤ gas) :
+    -- The call is given `gas` gas.
+    {gas : Nat}
+    -- The gas is at least the price of all the pairs.
+    (hgas : bls12PairingGas pairs.length ≤ gas) :
+    -- The pairing check runs on the padded encodings of the pairs, put end to end.
     bls12Pairing
         ⟨(pairs.map fun pair =>
           padG1 (g1ToBytes pair.1) ++ padG2 (g2ToBytes pair.2)).flatten.toArray⟩
         gas =
+      -- It returns the word of whether `sum_i a_i * b_i = 0`.
       .ok ⟨(boolWord (decide ((List.zipWith (· * ·) a b).sum = 0))).toArray⟩ := by
   set data : ByteArray :=
     ⟨(pairs.map fun pair => padG1 (g1ToBytes pair.1) ++ padG2 (g2ToBytes pair.2)).flatten.toArray⟩

@@ -365,41 +365,30 @@ theorem potential_instruction [LawfulGasMeter Meter] {op : Op}
     (hrun : instruction fork op = some run) (h : run evm = .ok after)
     (running : evm.running = true) : p.potential after ≤ p.potential evm := by
   -- Every step but LOG and SELFDESTRUCT keeps the logs, and holds no more gas than before.
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · exact p.potential_le_of_logs (stackOnlyStep_sameContext hf h).logs
       (gasHeld_le_of_measure_lt (stackOnlyStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (controlFlowStep_sameContext hf h).logs
       (gasHeld_le_of_measure_lt (controlFlowStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (memoryDataStep_sameContext hf h).logs
       (gasHeld_le_of_measure_lt (memoryDataStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (logs_returnOpStep hf h)
       (gasHeld_le_of_measure_lt (returnOpStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (environmentStep_sameContext hf h).logs
       (gasHeld_le_of_measure_lt (environmentStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (logs_accountStep hf h)
       (gasHeld_le_of_measure_lt (accountStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (logs_storageStep hf h)
       (gasHeld_le_of_measure_lt (storageStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hrun
   · exact p.potential_le_of_logs (logs_transientStorageStep hf h)
       (gasHeld_le_of_measure_lt (transientStorageStep_measure_lt hf h running))
-  rcases orElse_eq_some hrun with hf | hf
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     -- A LOG step adds a log and pays at least the factor times its weight.
     exact p.potential_logStep h
-  rcases orElse_eq_some hf with hf | hf
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     exact p.potential_selfdestructStep h
-  rcases orElse_eq_some hf with hf | hf
   · exact p.potential_le_of_logs (logs_frameStep hf h)
       (gasHeld_le_of_measure_lt (frameStep_measure_lt hf h running))
   · -- SETSELFDELEGATE keeps the logs, and pays at least 1 gas.
@@ -422,15 +411,19 @@ private theorem stipend_add_allowance_le {value : U256} (h : value ≠ 0) :
   simp only [h, ↓reduceIte]
   split <;> simp [CALL_STIPEND, ACCOUNT_WRITE, CALL_VALUE] <;> omega
 
-/-- A call pays the gas it passes on, and the allowance of a transfer log when it sends value.
-
-It keeps the logs. -/
+/-- A call pays the gas it passes on, and the allowance of a transfer log when it sends value. -/
 theorem payCall_gasHeld [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperands}
+    -- The memory cost, the extra price, the state gas of a new account and the gas passed on.
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
+    -- The extra price is at least the price of the value.
     (above : callValueCost fork call.value ≤ extraGas)
+    -- The payment succeeds, passes on `subCall` gas and leaves the frame `after`.
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
+    -- The frame keeps its logs.
     after.substate.logs = evm.substate.logs ∧
+      -- The gas held after, the gas passed on and the term below sum to at most the gas held.
       GasMeter.gasHeld after.gas + subCall +
+          -- That term is the allowance of a transfer log when the call sends value, else 0.
           (if call.value = 0 then 0 else p.allowance fork) ≤
         GasMeter.gasHeld evm.gas := by
   have paid := payCall_gasHeld_le above h
@@ -580,15 +573,19 @@ theorem stipend_add_transferAllowance_le {value : U256} (h : value ≠ 0) :
     CALL_STIPEND + transferAllowance fork ≤ callValueCost fork value :=
   LogPrice.four.stipend_add_allowance_le h
 
-/-- A call pays the gas it passes on, and the allowance of a transfer log when it sends value.
-
-It keeps the logs. -/
+/-- A call pays the gas it passes on, and the allowance of a transfer log when it sends value. -/
 theorem payCall_gasHeld [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperands}
+    -- The memory cost, the extra price, the state gas of a new account and the gas passed on.
     {memoryCost extraGas newAccount subCall : Nat} {evm after : Evm fork Meter}
+    -- The extra price is at least the price of the value.
     (above : callValueCost fork call.value ≤ extraGas)
+    -- The payment succeeds, passes on `subCall` gas and leaves the frame `after`.
     (h : payCall kind call memoryCost extraGas newAccount evm = .ok (subCall, after)) :
+    -- The frame keeps its logs.
     after.substate.logs = evm.substate.logs ∧
+      -- The gas held after, the gas passed on and the term below sum to at most the gas held.
       GasMeter.gasHeld after.gas + subCall +
+          -- That term is the allowance of a transfer log when the call sends value, else 0.
           (if call.value = 0 then 0 else transferAllowance fork) ≤
         GasMeter.gasHeld evm.gas :=
   LogPrice.four.payCall_gasHeld above h

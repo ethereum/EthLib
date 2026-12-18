@@ -90,6 +90,97 @@ def isTooling (name : Name) (ci : ConstantInfo) : Bool :=
     | some head => metaNamespaces.any (·.isPrefixOf head)
     | none => false
 
+/-- A constant of EthLib. -/
+def isEthLib (name : Name) : Bool :=
+  (`EthLib).isPrefixOf name
+
+/-- The function that an instance field holds, when it is a named function and not a term. -/
+def fieldFunction? (cls : Name) (field : Name) (inst : Expr) : MetaM (Option Name) := do
+  let env ← getEnv
+  let some proj := getProjFnForField? env cls field | return none
+  let some info := env.getProjectionFnInfo? proj | return none
+  -- The parameters of the class come from the instance, which the projection takes last.
+  let app ← mkAppOptM proj ((Array.replicate info.numParams none).push (some inst))
+  let some value ← unfoldProjInst? app | return none
+  -- Only the variables of the instance may follow it, such as the fork of a header.
+  let value := value.eta
+  let .const f _ := value.getAppFn | return none
+  return if value.getAppArgs.all (·.isFVar) then some f else none
+
+/-- Each constant that printed code names, as `[start, end, constant]` in its text. -/
+partial def constRefs (infos : PrettyPrinter.InfoPerPos) (code : Widget.TaggedText (Nat × Nat)) :
+    Array Json :=
+  (go code 0 #[]).2
+where
+  /-- The end of a piece of code that starts at an index, and the references up to it. -/
+  go : Widget.TaggedText (Nat × Nat) → Nat → Array Json → Nat × Array Json
+    | .text s, start, out => (start + s.length, out)
+    | .append parts, start, out => parts.foldl (fun (pos, out) part => go part pos out) (start, out)
+    | .tag (n, _) part, start, out =>
+      let (stop, out) := go part start out
+      -- A name is a piece of text alone under its tag, whose term is the constant or applies it.
+      match part, infos.get? n with
+      | .text s, some (.ofTermInfo info) =>
+        match info.expr.getAppFn with
+        | .const c _ =>
+          if c.toString == s || c.toString.endsWith ("." ++ s) then
+            (stop, out.push (Json.arr #[start, stop, toString c]))
+          else (stop, out)
+        | _ => (stop, out)
+      | _, _ => (stop, out)
+
+/-- What an instance of a class of laws proves, or null for any other declaration. -/
+def lawsJson (env : Environment) (name : Name) (ci : ConstantInfo) : IO Json := do
+  unless Meta.isInstanceCore env name do return Json.null
+  runMeta env <| forallTelescopeReducing ci.type fun xs body => do
+    -- Such a class is a proposition whose fields are its laws.
+    let .const cls us := body.getAppFn | return Json.null
+    unless isStructure env cls && (← isProp body) do return Json.null
+    let args := body.getAppArgs
+    let mut covers : Array Name := #[]
+    let mut classes := #[cls]
+    for arg in args do
+      -- It covers each type and instance that it is applied to.
+      if let .const head _ := arg.getAppFn then
+        if isEthLib head && !covers.contains head then covers := covers.push head
+      let some data ← isClass? (← inferType arg) | continue
+      unless isStructure env data do continue
+      classes := classes.push data
+      -- It also covers each named function that a field of such an instance holds.
+      for field in getStructureFields env data do
+        if let some f ← fieldFunction? data field arg then
+          if isEthLib f && !covers.contains f then covers := covers.push f
+    -- The namespaces of the classes open, so that their fields print short.
+    let opens := (classes.toList.map (OpenDecl.simple ·.getPrefix [])).eraseDups
+    let inst := mkAppN (.const name (ci.levelParams.map Level.param)) xs
+    let mut laws := #[]
+    for field in getStructureFields env cls do
+      let some proj := getProjFnForField? env cls field | continue
+      let law ← instantiateMVars (← inferType (mkAppN (.const proj us) (args.push inst)))
+      -- Each covered field becomes its function, so the law speaks of that function.
+      let law ← Meta.transform law (post := fun e => do
+        if let some r ← unfoldProjInst? e then
+          if r.getAppFn.constName?.any covers.contains then return .done r
+        return .continue)
+      -- Each function prints by its name, not as a field, and gets a tag, so that its name links.
+      let options (o : Options) := pp.fieldNotation.set (pp.tagAppFns.set o true) false
+      let statement ← withOptions options <|
+        withTheReader Core.Context
+          (fun c => { c with currNamespace := name.getPrefix, openDecls := opens })
+          (ppExprWithInfos law)
+      -- The name of the law, then its statement, on the next lines if it is long.
+      let code := Widget.TaggedText.prettyTagged
+        (f!"{field} :" ++ (Format.line ++ statement.fmt).nest 2).group 0 100
+      laws := laws.push <| Json.mkObj [
+        ("doc", ← docJson env proj),
+        ("statement", code.stripTags),
+        ("refs", Json.arr (constRefs statement.infos code))]
+    return Json.mkObj [
+      ("class", toString cls),
+      ("doc", ← docJson env cls),
+      ("covers", Json.arr (covers.map (Json.str ∘ toString))),
+      ("laws", Json.arr laws)]
+
 /-- One declaration of a shown module, with what a reader of its statement needs. -/
 def declJson (env : Environment) (mod : Name) (name : Name) : IO (Option Json) := do
   let some ci := env.find? name | return none
@@ -97,9 +188,8 @@ def declJson (env : Environment) (mod : Name) (name : Name) : IO (Option Json) :
   -- The constants of EthLib in the statement say which definitions a theorem is about.
 
   -- Those of its conclusion come first.
-  let ethlib := (`EthLib).isPrefixOf
-  let conclusion := ci.type.getForallBody.getUsedConstants.filter ethlib
-  let others := (ci.type.getUsedConstants.filter ethlib).filter (!conclusion.contains ·)
+  let conclusion := ci.type.getForallBody.getUsedConstants.filter isEthLib
+  let others := (ci.type.getUsedConstants.filter isEthLib).filter (!conclusion.contains ·)
   return some <| Json.mkObj [
     ("name", toString name),
     ("module", toString mod),
@@ -108,7 +198,8 @@ def declJson (env : Environment) (mod : Name) (name : Name) : IO (Option Json) :
     ("doc", ← docJson env name),
     ("axioms", Json.arr ((← axiomsOf env name).map (Json.str ∘ toString))),
     ("typeConsts", Json.arr ((conclusion ++ others).map (Json.str ∘ toString))),
-    ("conclusion", conclusion.size)]
+    ("conclusion", conclusion.size),
+    ("laws", ← lawsJson env name ci)]
 
 /-- What a hover on a referenced constant shows. -/
 def symbolJson (env : Environment) (name : Name) : IO (Option Json) := do

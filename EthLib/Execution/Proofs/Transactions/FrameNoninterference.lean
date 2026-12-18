@@ -202,7 +202,7 @@ theorem frameSteps_frameKeeps (block : BlockState) {blockEnv : BlockEnvironment 
     PendingRead.of_readsLe (readsLe_setCode h) (TransactionState.pendingCode_setCode h)
       (valid.2.2 hf)⟩
   restore vrun vpoint hr := ⟨vpoint.1.trans
-      (KeepsCodeOrigin.restoreTxState hr (vrun.1.parent.trans vpoint.1.parent.symm)),
+      (KeepsCodeOrigin.restoreTxState hr (vrun.1.blockState.trans vpoint.1.blockState.symm)),
     vpoint.2.1.restoreTxState hr, fun hf a ha => hr.accountReads a (vpoint.2.2 hf a ha)⟩
 
 end Keeps
@@ -433,7 +433,10 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     (hframe : env.tx.frames[index]? = some frame) (hsender : account env.tx.sender)
     {run : FrameRun}
     {other : TransactionState} (hagree : AgreesOn account slot code run.state other)
-    (hparent : run.state.parent = block) (horigin : CodeOrigin fork block run.state)
+    -- The state of the run sits on the block `block`.
+    (hparent : run.state.blockState = block)
+    -- Each account of that state has no code, a written code, or its code hash in `block`.
+    (horigin : CodeOrigin fork block run.state)
     -- From Hegotá, a frame that succeeds adopts each pending code hash at its account.
     (hpending : .hegota ≤ fork →
       ∀ address ∈ run.state.pendingCode, address ∈ run.state.accountReads)
@@ -545,7 +548,7 @@ theorem executeFrame_agrees {block : BlockState} (covers : CoversBlock block acc
     subst hs2
     rw [ite_eq_left_of_eq_true _ _ (eq_true hne)]
     exact (TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl)
-  have hparent2 : s2.parent = block := by
+  have hparent2 : s2.blockState = block := by
     rw [hm2.rest]
     exact hparent
   have horigin2 : CodeOrigin fork block s2 := horigin.of_readsMore hm2
@@ -918,7 +921,7 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
     have hclear : AgreesOn account slot code { loop.run.state with transientStorage := ∅ }
         { s with transientStorage := ∅ } := by
       obtain ⟨aw, sw, cw, ca, sc, -, ar, sr, pc⟩ := has.tracker
-      exact ⟨has.parent, ⟨aw, sw, cw, ca, sc, rfl, ar, sr, pc⟩⟩
+      exact ⟨has.blockState, ⟨aw, sw, cw, ca, sc, rfl, ar, sr, pc⟩⟩
     -- Every read of the frame stays to the end of the run.
     have hgrowO : outcome.run.state.ReadsLe run.state := by
       have h' := h
@@ -935,7 +938,7 @@ theorem runFrames_agrees {block : BlockState} (covers : CoversBlock block accoun
       all_goals exact ⟨fun _ h => h, fun _ _ h => h⟩
     obtain ⟨outcome', hex', hsameO, hagO⟩ := executeFrame_agrees covers hframe hsender
       (run := { loop.run with state := { loop.run.state with transientStorage := ∅ } }) hclear
-      vclear.1.parent ((CodeOrigin.ofBlock block).of_keepsCodeOrigin vclear.1)
+      vclear.1.blockState ((CodeOrigin.ofBlock block).of_keepsCodeOrigin vclear.1)
       vclear.2.2 hex (ReadsIn.of_readsLe hgrowO hreads)
     dsimp only at hex'
     rw [hex']

@@ -370,16 +370,25 @@ theorem ghashInput_inj {aad c aad' c' : ByteArray}
   obtain ⟨hA, hC⟩ := List.append_inj hbc hlenA
   exact Prod.ext (blocksOf_inj hlen.1 hA) (blocksOf_inj hlen.2 hC)
 
-/-- Two different pairs give two different padded lists after the shorter one grows by zero blocks.
-
-The common length is the longer of the two lists, and both still end with their length block. -/
-theorem ghashInput_pad_ne {aad c aad' c' : ByteArray}
-    (haad : 8 * aad.size < 2 ^ 64) (hc : 8 * c.size < 2 ^ 64)
-    (haad' : 8 * aad'.size < 2 ^ 64) (hc' : 8 * c'.size < 2 ^ 64)
+/-- Two different pairs give different lists after the shorter one grows by zero blocks. -/
+theorem ghashInput_pad_ne
+    -- Two pairs of additional data and ciphertext.
+    {aad c aad' c' : ByteArray}
+    -- The bit length of the first additional data is below `2^64`.
+    (haad : 8 * aad.size < 2 ^ 64)
+    -- The bit length of the first ciphertext is below `2^64`.
+    (hc : 8 * c.size < 2 ^ 64)
+    -- The bit length of the second additional data is below `2^64`.
+    (haad' : 8 * aad'.size < 2 ^ 64)
+    -- The bit length of the second ciphertext is below `2^64`.
+    (hc' : 8 * c'.size < 2 ^ 64)
+    -- The two pairs differ.
     (hne : (aad, c) ≠ (aad', c')) :
+    -- Zero blocks in front grow the first list to the longer of the two lengths.
     List.replicate
         (max (ghashInput aad c).length (ghashInput aad' c').length - (ghashInput aad c).length)
         zeroBlock ++ ghashInput aad c ≠
+      -- The result differs from the second list, grown in front to that length.
       List.replicate
         (max (ghashInput aad c).length (ghashInput aad' c').length - (ghashInput aad' c').length)
         zeroBlock ++ ghashInput aad' c' := by
@@ -396,6 +405,7 @@ theorem ghashInput_pad_ne {aad c aad' c' : ByteArray}
             zeroBlock ++ (blocksOf aad' ++ blocksOf c')) ++
           [blockOfNat (8 * aad'.size * 2 ^ 64 + 8 * c'.size)] := by
     simpa only [ghashInput, List.append_assoc] using heq
+  -- Both lists still end with their length block.
   have hlast := (List.append_inj' hexpand (by simp)).2
   have hlen := blockOfNat_bitLengths_inj haad hc haad' hc' (List.singleton_injective hlast)
   have hm : (ghashInput aad c).length = (ghashInput aad' c').length := by

@@ -37,6 +37,8 @@ from .chain import (
 # Some of those objects have their own check of the schema, further below.
 RESULT_SCHEMAS: Final[dict[str, rpc.Schema | None]] = {
     "eth_blockNumber": "uint",
+    "eth_blobBaseFee": "uint",
+    "eth_capabilities": None,
     "eth_chainId": "uint",
     "eth_config": None,
     "net_version": "uintDecimal",
@@ -91,6 +93,39 @@ def _check_access_list_result(result: object) -> None:
         raise ValueError("error: not a string")
     if "gasUsed" in result:
         rpc.read_param("uint", result["gasUsed"])
+
+
+# The resources of `EthCapabilities` in `capabilities.yaml` of the source.
+_CAPABILITY_RESOURCES: Final = ("state", "tx", "logs", "receipts", "blocks", "stateproofs")
+
+
+def _check_capabilities_result(result: object) -> None:
+    """Raise unless the result fits the EthCapabilities schema of the source."""
+    if not isinstance(result, dict) or set(result) != {"head", *_CAPABILITY_RESOURCES}:
+        raise ValueError("result: not an object of the head and the six resources")
+    head = result["head"]
+    if not isinstance(head, dict) or set(head) != {"number", "hash"}:
+        raise ValueError("head: not an object of number and hash")
+    rpc.read_param("uint", head["number"])
+    rpc.read_param("hash32", head["hash"])
+    for name in _CAPABILITY_RESOURCES:
+        resource = result[name]
+        if not isinstance(resource, dict) or not {"disabled"} <= set(resource) <= {
+            "disabled",
+            "oldestBlock",
+            "deleteStrategy",
+        }:
+            raise ValueError(f"{name}: not a resource object")
+        if not isinstance(resource["disabled"], bool):
+            raise ValueError(f"{name}: disabled is not a boolean")
+        if "oldestBlock" in resource:
+            rpc.read_param("uint", resource["oldestBlock"])
+        strategy = resource.get("deleteStrategy", {"type": "window", "retentionBlocks": "0x0"})
+        if not isinstance(strategy, dict) or set(strategy) != {"type", "retentionBlocks"}:
+            raise ValueError(f"{name}: not a window delete strategy")
+        if strategy["type"] != "window":
+            raise ValueError(f"{name}: not a window delete strategy")
+        rpc.read_param("uint", strategy["retentionBlocks"])
 
 
 # The fields of a StructLog in `opcode-tracer.yaml` of the source.
@@ -181,6 +216,7 @@ def _check_block_trace_result(result: object) -> None:
 # The methods whose result is an object, with a check of its schema.
 RESULT_CHECKS: Final[dict[str, Callable[[object], None]]] = {
     "eth_createAccessList": _check_access_list_result,
+    "eth_capabilities": _check_capabilities_result,
     "debug_traceTransaction": _check_any_trace,
     "debug_traceBlockByNumber": _check_block_trace_result,
     "debug_traceBlockByHash": _check_block_trace_result,
@@ -271,44 +307,104 @@ def test_every_method_has_fixtures() -> None:
     assert {path.parent.name for path in SERVED} == set(RESULT_SCHEMAS)
 
 
-@pytest.mark.parametrize("path", SERVED, ids=lambda path: f"{path.parent.name}/{path.stem}")
+# The fields of an opcode trace that execution-apis#852 proposes for the gas of EIP-8037.
+# The schema at the pin does not define them, but go-ethereum writes them at an Amsterdam block.
+_EIP_8037_TRACE_FIELDS: Final = frozenset({"regularGasUsed", "stateGasUsed", "gasRefund"})
+
+# Each served fixture that checks a rule EthLib does not implement yet, with that rule.
+# Such a fixture must fail, so that it fails the suite once EthLib implements the rule.
+PLANNED: Final = {
+    name: "the gas fields of EIP-8037 in an opcode trace, proposed in execution-apis#852"
+    for name in (
+        "debug_traceCall/trace-call-omitted-block",
+        "debug_traceCall/trace-call-opcode-default",
+    )
+}
+
+
+def _fixture_name(path: Path) -> str:
+    """The name of a served fixture: its method directory and its stem."""
+    return f"{path.parent.name}/{path.stem}"
+
+
+def _served_param(path: Path) -> pytest.ParameterSet:
+    """A served fixture, marked to fail if it is planned."""
+    name = _fixture_name(path)
+    marks = ()
+    if name in PLANNED:
+        marks = (pytest.mark.xfail(strict=True, raises=AssertionError, reason=PLANNED[name]),)
+    return pytest.param(path, id=name, marks=marks)
+
+
+def test_planned_fixtures_are_served() -> None:
+    """Each planned fixture is a served one, so a stale entry does not pass silently."""
+    assert set(PLANNED) <= {_fixture_name(path) for path in SERVED}
+
+
+def _check_exchange(
+    method: str, got: dict[str, Any], expected: dict[str, Any], *, speconly: bool
+) -> None:
+    """The answer of the view to one request of a fixture is the one that the fixture expects."""
+    assert got["jsonrpc"] == "2.0"
+    assert got["id"] == expected["id"]
+    if "error" in expected:
+        # The source fixes the code of an error, and its data where a fixture gives it.
+        assert set(got) == {"jsonrpc", "id", "error"}
+        assert got["error"]["code"] == expected["error"]["code"]
+        if "data" in expected["error"]:
+            assert got["error"]["data"] == expected["error"]["data"]
+        else:
+            # Only an error whose data the source declares carries data.
+            assert "data" not in got["error"]
+        return
+    assert set(got) == {"jsonrpc", "id", "result"}
+    # Every result reads under the schema of its method, when a reader has one.
+    schema = RESULT_SCHEMAS[method]
+    if schema is not None:
+        rpc.read_param(schema, got["result"])
+    check = RESULT_CHECKS.get(method)
+    if check is not None:
+        check(got["result"])
+    # A fixture marked speconly is checked against the schema only, as the source says.
+    # Without a check of the schema, such a fixture would check nothing, so none may exist.
+    assert schema is not None or check is not None or not speconly
+    if not speconly:
+        assert got["result"] == expected["result"]
+    elif method in TRACE_METHODS:
+        # The trace leaves out a refund counter of zero, as the source requires.
+        #
+        # The source fixes every value but the text of an error and of a Panic revert reason.
+        assert _without_error_text(got["result"]) == _without_error_text(expected["result"])
+
+
+@pytest.mark.parametrize("path", [_served_param(path) for path in SERVED])
 def test_fixture(path: Path, answers: dict[str, dict[str, Any]]) -> None:
     """The view answers each request of the fixture as the fixture expects."""
     fixture = read_fixture(path)
     for exchange in fixture.exchanges:
-        got, expected = answers[exchange.request], exchange.response
         # A trace fixture may also read the receipt of the transaction that it traces.
         method = json.loads(exchange.request)["method"]
-        assert got["jsonrpc"] == "2.0"
-        assert got["id"] == expected["id"]
-        if "error" in expected:
-            # The source fixes the code of an error, and its data where a fixture gives it.
-            assert set(got) == {"jsonrpc", "id", "error"}
-            assert got["error"]["code"] == expected["error"]["code"]
-            if "data" in expected["error"]:
-                assert got["error"]["data"] == expected["error"]["data"]
-            else:
-                # Only an error whose data the source declares carries data.
-                assert "data" not in got["error"]
-            continue
-        assert set(got) == {"jsonrpc", "id", "result"}
-        # Every result reads under the schema of its method, when a reader has one.
-        schema = RESULT_SCHEMAS[method]
-        if schema is not None:
-            rpc.read_param(schema, got["result"])
-        check = RESULT_CHECKS.get(method)
-        if check is not None:
-            check(got["result"])
-        # A fixture marked speconly is checked against the schema only, as the source says.
-        # Without a check of the schema, such a fixture would check nothing, so none may exist.
-        assert schema is not None or check is not None or not fixture.speconly
-        if not fixture.speconly:
-            assert got["result"] == expected["result"]
-        elif method in TRACE_METHODS:
-            # The trace leaves out a refund counter of zero, as the source requires.
-            #
-            # The source fixes every value but the text of an error and of a Panic revert reason.
-            assert _without_error_text(got["result"]) == _without_error_text(expected["result"])
+        got = answers[exchange.request]
+        _check_exchange(method, got, exchange.response, speconly=fixture.speconly)
+
+
+@pytest.mark.parametrize("name", sorted(PLANNED))
+def test_planned_trace_differs_only_in_gas_fields(
+    name: str, answers: dict[str, dict[str, Any]]
+) -> None:
+    """A planned trace passes every check of its fixture without the fields of EIP-8037."""
+    fixture = read_fixture(FIXTURES / f"{name}.io")
+    (exchange,) = fixture.exchanges
+    got, expected = answers[exchange.request], exchange.response
+    assert _EIP_8037_TRACE_FIELDS <= set(expected["result"])
+    assert not _EIP_8037_TRACE_FIELDS & set(got["result"])
+    kept = {
+        field: value
+        for field, value in expected["result"].items()
+        if field not in _EIP_8037_TRACE_FIELDS
+    }
+    method = json.loads(exchange.request)["method"]
+    _check_exchange(method, got, {**expected, "result": kept}, speconly=fixture.speconly)
 
 
 def test_chain_links() -> None:
@@ -357,6 +453,27 @@ def _results(requests: list[str]) -> list[JsonValue]:
         assert response is not None, request
         results.append(_result_of(as_object(parse(response))))
     return results
+
+
+def test_capabilities(answers: dict[str, dict[str, Any]]) -> None:
+    """The report names the head of the fixture, and block 0 as the oldest block of each one."""
+    (exchange,) = read_fixture(FIXTURES / "eth_capabilities/get-capabilities.io").exchanges
+    expected = as_object(exchange.response["result"])
+    got = as_object(answers[exchange.request]["result"])
+    # The checks of the fixture's script: the number and the hash of the head.
+    assert got["head"] == expected["head"]
+    # The view holds every block from genesis on, as the fixture says.
+    # The view has no rule of deletion, so it leaves out the optional delete strategy.
+    assert set(got) == set(expected)
+    for name in _CAPABILITY_RESOURCES:
+        kept = dict(as_object(expected[name]))
+        kept.pop("deleteStrategy", None)
+        assert got[name] == kept == {"disabled": False, "oldestBlock": "0x0"}
+
+
+def test_capabilities_takes_no_parameter() -> None:
+    """A parameter gets the code of invalid parameters."""
+    assert _error(request_text("eth_capabilities", ["latest"]))["error"]["code"] == -32602
 
 
 # The creation that block 1 holds, which the trace fixtures name.
@@ -849,6 +966,20 @@ BAD_ACCOUNT_QUERIES = [
         "requests: an address twice",
         id="address-twice",
     ),
+    pytest.param(
+        "eth_getStorageValues",
+        [{CONTRACT: []}, "latest"],
+        -32602,
+        "requests: empty request",
+        id="no-storage-keys",
+    ),
+    pytest.param(
+        "eth_getStorageValues",
+        [{CONTRACT: [], SENDER: []}, "latest"],
+        -32602,
+        "requests: empty request",
+        id="no-storage-keys-across-addresses",
+    ),
     # The keys of an address are an array, so null is no request for that address.
     pytest.param(
         "eth_getStorageValues",
@@ -1050,13 +1181,143 @@ def test_pending_header() -> None:
     assert _call("eth_getHeaderByNumber", ["pending"]) is None
 
 
+def test_estimate_gas_capped_at_osaka() -> None:
+    """The estimator caps gas only where EIP-7825 is active without EIP-8037."""
+    cap = 2**24
+    # The initcode returns no code, and reverts if GAS returns less than the threshold.
+    # Creation and its 14 bytes cost 53,214 before execution, and GAS consumes 2.
+    at_cap = f"0x5a62{cap - 53216:06x}11600a57005b5f5ffd"
+    above_cap = f"0x5a62{cap - 53215:06x}11600a57005b5f5ffd"
+    osaka = "0x30"
+    prague = "0x2f"
+    amsterdam = "0x39"
+    estimate = "eth_estimateGas"
+    requests = [
+        request_text(estimate, [{"input": at_cap}, osaka]),
+        request_text(estimate, [{"input": at_cap, "gas": hex(2 * cap)}, osaka]),
+        request_text(estimate, [{"input": above_cap}, osaka]),
+        request_text(estimate, [{"input": at_cap, "gas": hex(cap - 1)}, osaka]),
+        request_text(estimate, [{"input": above_cap}, prague]),
+        request_text("eth_call", [{"input": above_cap, "gas": hex(cap + 1)}, osaka]),
+        request_text(estimate, [{"input": above_cap}, amsterdam]),
+    ]
+    answers = answers_of(requests)
+    assert [answers[req]["result"] for req in (requests[0], requests[1])] == [hex(cap)] * 2
+    for req in requests[2:4]:
+        assert _error_of(answers[req])["error"] == {
+            "code": 3,
+            "message": "execution reverted",
+            "data": "0x",
+        }
+    assert answers[requests[4]]["result"] == hex(cap + 1)
+    assert answers[requests[5]]["result"] == "0x"
+    assert int(answers[requests[6]]["result"], 16) > cap
+
+
+def test_estimate_gas_respects_the_lower_block_limit() -> None:
+    """A Fusaka block gas limit below the cap bounds a request without gas."""
+    header_limit = 15_000_000
+    state = rlp.encode([])
+    genesis = (
+        "fusaka",
+        blocks.genesis_block(
+            "fusaka",
+            state,
+            timestamp=100,
+            coinbase=bytes(20),
+            difficulty=0,
+            gas_limit=header_limit,
+            extra_data=b"",
+            mix_hash=bytes(32),
+            nonce=bytes(8),
+        ),
+    )
+    chain = ReplayChain(
+        config={
+            "chainId": 1,
+            "depositContractAddress": "0x" + "12" * 20,
+            "activations": [["fusaka", "block", 0]],
+        },
+        state=state,
+        blocks=(genesis,),
+        forkchoice=(block_hash(genesis), bytes(32), bytes(32)),
+        network_id=1,
+    )
+    # Creation and the 14 bytes of initcode cost 53,214 before GAS, which costs 2.
+    at_limit = f"0x5a62{header_limit - 53216:06x}11600a57005b5f5ffd"
+    above_limit = f"0x5a62{header_limit - 53215:06x}11600a57005b5f5ffd"
+    maximum = hex(2**24)
+    header = _answer_of(chain, request_text("eth_getBlockByNumber", ["latest", False]))
+    assert header["result"]["gasLimit"] == hex(header_limit)
+
+    def estimate(code: str, gas: str | None) -> dict[str, Any]:
+        tx = {"input": code} if gas is None else {"input": code, "gas": gas}
+        return _answer_of(chain, request_text("eth_estimateGas", [tx, "latest"]))
+
+    # Without a gas, the search starts at the block gas limit, below the cap.
+    assert estimate(at_limit, None)["result"] == hex(header_limit)
+    above = estimate(above_limit, None)
+    assert "result" not in above
+    assert above["error"] == {"code": 3, "message": "execution reverted", "data": "0x"}
+    # A gas of `2^24` is not lowered to the block gas limit, as at the other forks.
+    assert estimate(at_limit, maximum)["result"] == hex(header_limit)
+    assert estimate(above_limit, maximum)["result"] == hex(header_limit + 1)
+
+
+def test_estimate_gas_caps_the_balance_check() -> None:
+    """The sender pays for the capped gas limit, not the requested excess."""
+    osaka = "0x30"
+    cap = 2**24
+    sender = "0x0c2c51a0990aee1d73c1228de158688341557508"
+    recipient = "0xbb" + "00" * 19
+    balance_request = request_text("eth_getBalance", [sender, osaka])
+    block_request = request_text("eth_getBlockByNumber", [osaka, False])
+    chain = replay_chain()
+    balance_text, block_text = chain.serve([balance_request, block_request])
+    assert balance_text is not None and block_text is not None
+    balance = int(json.loads(balance_text)["result"], 16)
+    price = int(json.loads(block_text)["result"]["baseFeePerGas"], 16)
+    tx = {
+        "from": sender,
+        "to": recipient,
+        "gas": hex(2 * cap),
+        "gasPrice": hex(price),
+        "value": hex(balance - cap * price),
+    }
+    (estimate_text,) = chain.serve([request_text("eth_estimateGas", [tx, osaka])])
+    assert estimate_text is not None
+    assert json.loads(estimate_text)["result"] == "0x5208"
+
+
+# The codes of the gas errors that a call with too little gas gets: intrinsic gas, out of gas.
+_SHORT_OF_GAS: Final = frozenset({800, 801})
+
+# The fixtures whose creation code reverts, with code 3, when it starts with less gas than it needs.
+_REVERTS_WHEN_SHORT: Final = frozenset(
+    {
+        "estimate-osaka-gas-cap-at-cap",
+        "estimate-osaka-gas-cap-at-cap-refund",
+        "estimate-osaka-gas-cap-request-above-cap",
+    }
+)
+
 # Each request of `eth_estimateGas` in the fixtures that has a result.
+# It comes with the codes that the call with one gas below the estimate may fail with.
 ESTIMATED: Final = [
-    pytest.param(exchange.request, id=f"{path.stem}-{exchange.response['id']}")
+    pytest.param(
+        exchange.request,
+        frozenset({3}) if path.stem in _REVERTS_WHEN_SHORT else _SHORT_OF_GAS,
+        id=f"{path.stem}-{exchange.response['id']}",
+    )
     for path in sorted((FIXTURES / "eth_estimateGas").glob("*.io"))
     for exchange in read_fixture(path).exchanges
     if "result" in exchange.response
 ]
+
+
+def test_reverting_estimates_are_fixtures() -> None:
+    """Each fixture whose code reverts when short of gas has an estimate, so none is stale."""
+    assert {str(case.id).rsplit("-", 1)[0] for case in ESTIMATED} >= _REVERTS_WHEN_SHORT
 
 
 # The answer of an estimate, then those of the call at the estimate and one gas below, if any.
@@ -1097,15 +1358,17 @@ def estimated(answers: dict[str, dict[str, Any]]) -> dict[str, Estimated]:
     return result
 
 
-@pytest.mark.parametrize("estimate_request", ESTIMATED)
-def test_estimate_is_least(estimate_request: str, estimated: dict[str, Estimated]) -> None:
+@pytest.mark.parametrize(("estimate_request", "short_codes"), ESTIMATED)
+def test_estimate_is_least(
+    estimate_request: str, short_codes: frozenset[int], estimated: dict[str, Estimated]
+) -> None:
     """The call completes with the estimate as its gas limit, and fails with one gas less."""
     estimate, at, below = estimated[estimate_request]
     assert set(estimate) == {"jsonrpc", "id", "result"}
     assert at is not None
     assert set(at) == {"jsonrpc", "id", "result"}
     assert below is not None
-    assert _error_of(below)["error"]["code"] in {800, 801}
+    assert _error_of(below)["error"]["code"] in short_codes
 
 
 def _blockhash_code(back: int) -> str:
@@ -1166,6 +1429,18 @@ def _pruned_chain() -> ReplayChain:
         forkchoice=(block_hash(lowest), bytes(32), bytes(32)),
         network_id=1,
     )
+
+
+def test_pruned_capabilities() -> None:
+    """A view that starts at block 100 reports it as the oldest block of each resource."""
+    chain = _pruned_chain()
+    result = as_object(_answer_of(chain, request_text("eth_capabilities", []))["result"])
+    assert result["head"] == {"number": "0x64", "hash": "0x" + chain.forkchoice[0].hex()}
+    for name in _CAPABILITY_RESOURCES:
+        assert result[name] == {"disabled": False, "oldestBlock": "0x64"}
+    # A log range that starts below it is pruned history.
+    logs = _answer_of(chain, request_text("eth_getLogs", [{"fromBlock": "0x63"}]))
+    assert logs["error"]["code"] == 4444
 
 
 # Each call on block 100 of the pruned view that reads no unknown hash, and what it returns.

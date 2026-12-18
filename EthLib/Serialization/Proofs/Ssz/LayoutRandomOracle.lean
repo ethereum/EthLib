@@ -156,21 +156,19 @@ theorem collision_of_extractLayouts {cache : HashOracle.QueryCache}
     exact collision_of_cached hdistinct hequal ((cached_of_extractLayouts hf hrun).1 _ ha)
       ((cached_of_extractLayouts hf hrun).2 _ hb)
 
-/-- Two legal progressive containers with different layouts and one root, at most `Q^2 / N`.
-
-`N` is the number of digests.
-
-`Q` bounds the oracle calls of the whole experiment, repeats included.
-
-The oracle cache starts empty, and the adversary's private sampling is not counted. -/
+/-- Two legal progressive containers with different layouts and one root, at most `Q^2 / N`. -/
 theorem prEvent_layoutWins_le [SampleableType Hash32]
+    -- The adversary samples privately, queries the hash, and outputs two shapes with values.
     (adversary : OracleComp (unifSpec + HashOracle) ((Desc × Value) × (Desc × Value))) {Q : Nat}
-    -- The extraction computes each root twice, once whole and once up to its last hash.
-    --
-    -- It then queries the input of each last hash once more.
-    (hQ : IsQueryBoundP (experimentWith extractLayouts adversary) (fun t => t.isRight = true) Q) :
+    -- `Q` bounds the calls of the whole experiment to the hash oracle, repeats included.
+    (hQ : IsQueryBoundP (experimentWith extractLayouts adversary)
+      -- Only the hash calls count, and the adversary's private sampling is not counted.
+      (fun t => t.isRight = true) Q) :
+    -- The cache starts empty; a win is legal progressive containers, other layouts, one root.
     Pr{let z ← (simulateQ HashOracle.romImpl
+      -- The extraction roots each output whole and to its last hash, then queries each such input.
       (experimentWith extractLayouts adversary)).run ∅}[LayoutWins z.1] ≤
+      -- The probability is at most `Q * Q / N`, where `N` is the number of digests.
       Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
   prEvent_experimentWith_le extractLayouts LayoutWins collision_of_extractLayouts adversary hQ
 

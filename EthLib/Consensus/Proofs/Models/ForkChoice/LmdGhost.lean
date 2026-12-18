@@ -13,6 +13,13 @@ The model follows Gasper §3.2, [arXiv 2003.03052v3](https://arxiv.org/abs/2003.
 The rule is Algorithm 3.1, and the weight is Definition 3.4.
 
 One validator set `V` and one stake function `w` hold throughout.
+
+Section 3 of [Three Attacks on Proof-of-Stake Ethereum][attacks] gives the ex ante reorg.
+
+Section "Why change?" of the [post][post] says that the boost fixes most ex ante reorgs, not all.
+
+[attacks]: https://arxiv.org/abs/2110.10086v1
+[post]: https://ethresear.ch/t/change-fork-choice-rule-to-mitigate-balancing-and-reorging-attacks/11127
 -/
 
 @[expose] public section
@@ -430,29 +437,20 @@ theorem ancestor_ghost_of_heavier {a b : β} (hb : b ∈ G.blocks) (hab : T.Ance
     obtain ⟨c, hc, hcb⟩ := hab.exists_child hba
     exact absurd ⟨c, mem_children.mpr ⟨G.mem_of_ancestor hb hcb, hc⟩⟩ h
 
-/-- The tree part of Lemma 2 in Appendix A.1 of the fast confirmation paper.
-
-The paper is [arXiv 2405.00549v4](https://arxiv.org/abs/2405.00549v4).
-
-The model has no time, so the paper's conditions on GST and on the slot of `b` have no part here.
-
-The majority lemma below is the case where `J` holds everyone and the bound is all the stake. -/
-theorem ancestor_ghost_of_honest_support {a b : β} (J : Set ν) [DecidablePred (· ∈ J)]
-    -- Take a block `b` of the view, a block `a` in its chain, and any set `J` of validators.
-    --
-    -- The paper takes `J` to be the honest validators.
-    --
-    -- Each block of the chain of `b` above `a` comes with a bound.
-    --
-    -- It is the bound of hypothesis 4 of the lemma.
-    (Φ : β → ℕ) (hb : b ∈ G.blocks) (hab : T.Ancestor a b)
-    -- Assume that the bound caps the weight of the block together with any one of its siblings.
-    --
-    -- The paper derives that cap from its vote filters.
-    --
-    -- It also uses the fact that honest validators never equivocate.
+/-- Lemma 2, Appendix A.1, of [arXiv 2405.00549v4](https://arxiv.org/abs/2405.00549v4), on trees. -/
+theorem ancestor_ghost_of_honest_support {a b : β}
+    -- The set `J` is arbitrary; the paper takes the honest validators, the majority lemma all.
+    (J : Set ν) [DecidablePred (· ∈ J)]
+    -- Each block above `a` has the bound of hypothesis 4; the majority lemma takes all the stake.
+    (Φ : β → ℕ)
+    -- The block `b` is in the view, with no condition on GST or its slot: the model has no time.
+    (hb : b ∈ G.blocks)
+    -- The block `a` is in the chain of `b`.
+    (hab : T.Ancestor a b)
+    -- Assume the bound caps the weight of each such block plus that of any one of its siblings.
     (fits : ∀ c, T.Ancestor a c → T.Ancestor c b → c ≠ a →
       ∀ c' ∈ children G (T.parent c), c' ≠ c →
+        -- The paper gets this cap from its vote filters and the absence of honest equivocation.
         weight V w G c + weight V w G c' ≤ Φ c)
     -- Assume also that the supporters of the block in `J` hold more than half of the bound.
     (honest : ∀ c, T.Ancestor a c → T.Ancestor c b → c ≠ a →
@@ -634,23 +632,15 @@ theorem weight_withBoost_lt_of_conflicting {p c c' b : β} {score : ℕ} (hc : T
     exact Nat.le_add_left _ _
   omega
 
-/-- The boost keeps LMD-GHOST in the subtree of the boosted block, against light conflicting votes.
-
-Section 3 of [Three Attacks on Proof-of-Stake Ethereum][attacks] gives the ex ante reorg.
-
-Section "Why change?" of the [post][post] says that the boost fixes most ex ante reorgs, not all.
-
-[attacks]: https://arxiv.org/abs/2110.10086v1
-[post]: https://ethresear.ch/t/change-fork-choice-rule-to-mitigate-balancing-and-reorging-attacks/11127
--/
-theorem ancestor_ghost_withBoost {a b : β} {score : ℕ} (hb : b ∈ G.blocks) (hab : T.Ancestor a b)
-    -- Take a block `b` of the view, and a block `a` in its chain.
-    --
+/-- The boost keeps LMD-GHOST in the boosted block's subtree, against light conflicting votes. -/
+theorem ancestor_ghost_withBoost {a b : β} {score : ℕ}
+    -- The block `b` is in the view.
+    (hb : b ∈ G.blocks)
+    -- The block `a` is in the chain of `b`.
+    (hab : T.Ancestor a b)
     -- The conflicting votes weigh less than the score of the boost.
     (light : stake w (conflicting T V G.latest b) < score) :
-    -- The boost goes to `b`.
-    --
-    -- Then LMD-GHOST from `a` returns a block in the subtree of `b`.
+    -- With the boost on `b`, LMD-GHOST from `a` returns a block in the subtree of `b`.
     T.Ancestor b (ghost V.insertNone (boostStake w score) (G.withBoost (some b)) root a) :=
   -- At each fork on the way, the child towards `b` weighs at least the score.
   --

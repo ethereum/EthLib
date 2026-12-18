@@ -86,21 +86,25 @@ inductive Visits [LawfulGasMeter Meter] (fork : Fork) :
 
 /-! ## Messages -/
 
-/-- A message to code that ends without an error runs its frame to an end without an error.
-
-The message ends with the substate of that end, so with its marks too.
-
-The run starts from the frame of its code, under the runner of the messages of that code. -/
+/-- A message to code that ends without an error runs its frame to an end without an error. -/
 theorem runFrame_of_processMessage [LawfulGasMeter Meter] {message : Message fork}
+    -- The state, the substate and the meter that the message runs from.
     {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The gas that the meter holds is at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended} {start : Evm fork Meter}
+    -- The message, to code, runs from the state, the substate and the meter to `ended`.
     (h : processMessage fork message state substate meter held = .ok ended)
     (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
+    -- The frame `start` is the frame that the code of the message starts from.
     (starts : FrameStarts fork message state substate meter start)
+    -- The message ends without an error.
     (ok : ended.val.error = none) :
+    -- The gas that `start` holds is at most the gas of the message, and a frame `last` exists.
     ∃ (within : GasMeter.gasHeld start.gas ≤ message.gas) (last : Evm fork Meter),
+      -- The run of `start`, under the runner of the messages of code, ends at `last`.
       runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
           start within = .ok last ∧
+        -- The message ends with the substate of `last`, so with its marks too.
         last.error = none ∧ ended.val.substate = last.substate := by
   obtain ⟨hpa, entry, entrySubstate, hentry, rfl⟩ := starts
   rw [processMessage_unfold] at h
@@ -131,23 +135,27 @@ theorem runFrame_of_processMessage [LawfulGasMeter Meter] {message : Message for
     exact ⟨held, after, hrun, error_rollbackOnError (hval ▸ ok),
       by rw [← hval, (createdAccounts_rollbackOnError _ _).2]⟩
 
-/-- A message to code that ends without an error runs its frame to an end without an error.
-
-The message ends with the substate of that end, so with its marks too.
-
-A call or a creation runs its code from the frame where its code starts. -/
+/-- A message to code that ends without an error runs its frame to an end without an error. -/
 theorem runFrame_of_codeStarts [LawfulGasMeter Meter] {message : Message fork}
+    -- The state, the substate and the meter that the message runs from.
     {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The gas that the meter holds is at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended} {start : Evm fork Meter}
+    -- The call or the creation runs from the state, the substate and the meter to `ended`.
     (h : (match message.target with
       | some _ => processMessage fork message state substate meter held
       | none => processCreateMessage fork message state substate meter held) = .ok ended)
     (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
+    -- The frame `start` is the frame where the code of the call or the creation starts.
     (starts : CodeStarts fork message state substate meter start)
+    -- The message ends without an error.
     (ok : ended.val.error = none) :
+    -- The gas that `start` holds is at most the gas of the message, and a frame `last` exists.
     ∃ (within : GasMeter.gasHeld start.gas ≤ message.gas) (last : Evm fork Meter),
+      -- The run of `start`, under the runner of the messages of code, ends at `last`.
       runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
           start within = .ok last ∧
+        -- The message ends with the substate of `last`, so with its marks too.
         last.error = none ∧ ended.val.substate = last.substate := by
   unfold CodeStarts at starts
   cases ht : message.target with
@@ -211,20 +219,24 @@ theorem toDeleteLe_of_visits [LawfulGasMeter Meter] {bound : Nat}
       intro x hx
       exact toDeleteLe_runFrame h x (last_r x (sub ▸ inner_last x hx))
 
-/-- A message to code that ends without an error passes the marks of the frames it goes through.
-
-Those are the frames that the run of its code goes through, unless a revert undoes them.
-
-Each account that such a frame marks for deletion is marked by the frame that ends the message. -/
+/-- A message to code that ends with no error passes the marks of the frames it goes through. -/
 theorem toDeleteLe_of_codeStarts [LawfulGasMeter Meter] {message : Message fork}
+    -- The state, the substate and the meter that the message runs from.
     {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The gas that the meter holds is at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended} {start inner : Evm fork Meter}
+    -- The call or the creation runs from the state, the substate and the meter to `ended`.
     (h : (match message.target with
       | some _ => processMessage fork message state substate meter held
       | none => processCreateMessage fork message state substate meter held) = .ok ended)
     (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
+    -- The frame `start` is the frame where the code of the call or the creation starts.
     (starts : CodeStarts fork message state substate meter start)
-    (visits : Visits fork message.gas start inner) (ok : ended.val.error = none) :
+    -- The run of that code goes through `inner`, unless a revert undoes it.
+    (visits : Visits fork message.gas start inner)
+    -- The message ends without an error.
+    (ok : ended.val.error = none) :
+    -- Each account that `inner` marks for deletion is marked by the frame that ends the message.
     ToDeleteLe inner ended.val := by
   obtain ⟨within, last, hlast, err, sub⟩ := runFrame_of_codeStarts h plain starts ok
   intro x hx

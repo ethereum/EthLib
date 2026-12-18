@@ -61,9 +61,9 @@ theorem complete_keySchedule (config : Config) (expected : Option ByteArray) (st
     keySchedule (bytesOfVector result.negotiated.sharedSecret) result.negotiated.helloTranscript
       result.negotiated.serverTranscript = .ok result.negotiated.secrets := by
   simp only [complete, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
-  obtain ⟨negotiated, _, secrets, schedule, peer, _, rfl⟩ := accepted
+  obtain ⟨negotiated, _, secrets, keySchedule, peer, _, rfl⟩ := accepted
   cases Option.some.inj completed
-  exact mapError_ok_iff.mp schedule
+  exact mapError_ok_iff.mp keySchedule
 
 /-- ALPN rejects a parsed client offer without the libp2p application protocol. -/
 theorem serverClientHello_alpn (config : Config) (state : State) (hello : ClientHello)
@@ -123,16 +123,29 @@ theorem checkFinished_eq_ok_iff (server : Bool) (state : State) (value : ByteArr
   simp only [checkFinished, bind_ok_iff, ensure_ok_iff, saved_eq_ok_iff, mapError_ok_iff]
   aesop
 
-/-- CertificateVerify requires an offered scheme and a valid signature on this role's transcript.
-
-The certificate and its signing-use check come from peer authentication. -/
-theorem checkCertificateVerify_eq_ok_iff (config : Config) (expected : Option ByteArray)
-    (server : Bool) (offered : List Wire.CodePoint) (state : State) (algorithm : Wire.CodePoint)
-    (signature : ByteArray) :
+/-- CertificateVerify requires an offered scheme and a valid signature on this role's transcript. -/
+theorem checkCertificateVerify_eq_ok_iff
+    -- `expected` is the peer ID a dialer expects, none for a listener, and `config` is any.
+    (config : Config) (expected : Option ByteArray)
+    -- `server` says whether the peer signs as the server.
+    (server : Bool)
+    -- `offered` lists the signature schemes this endpoint offered, and `state` is the saved state.
+    (offered : List Wire.CodePoint) (state : State)
+    -- `algorithm` and `signature` are the scheme and signature of the received CertificateVerify.
+    (algorithm : Wire.CodePoint) (signature : ByteArray) :
+    -- The check passes exactly when the facts below hold.
     checkCertificateVerify config expected server offered state algorithm signature = .ok () ↔
-      algorithm ∈ offered ∧ algorithm ∈ config.policy.signatureSchemes ∧
-        algorithm.val = 0x0403 ∧ ∃ peer,
+      -- This endpoint offered the scheme.
+      algorithm ∈ offered ∧
+        -- The local policy lists the scheme.
+        algorithm ∈ config.policy.signatureSchemes ∧
+        -- The scheme is 0x0403, ECDSA with P-256 and SHA-256.
+        algorithm.val = 0x0403 ∧
+        -- Some peer satisfies the two facts below.
+        ∃ peer,
+          -- Peer authentication of the saved chain gives `peer`, with its signing-use check.
           authenticate config expected state.peerChain = .ok peer ∧
+          -- The signature verifies under the peer's key, on the role's content of the transcript.
           Libp2p.Tls.verifyP256 peer.certificate.spki
             (certificateVerifyInput server state.transcript.hash)
             signature = true := by
@@ -141,16 +154,34 @@ theorem checkCertificateVerify_eq_ok_iff (config : Config) (expected : Option By
   aesop
 
 /-- Accepting the server's CertificateVerify checks its exact role and pre-message transcript. -/
-theorem clientStep_certificateVerify (config : Config) (expected : ByteArray) (state : State)
+theorem clientStep_certificateVerify
+    -- `expected` is the peer ID that the dialer expects, `state` its state, and `config` is any.
+    (config : Config) (expected : ByteArray) (state : State)
+    -- `input` is the received message, and `algorithm`, `signature` and `step` are any.
     (input : FlightMessage) (algorithm : Wire.CodePoint) (signature : ByteArray) (step : Step)
+    -- The dialer waits for the server's CertificateVerify.
     (phase : state.phase = .serverCertificateVerify)
+    -- The input reads at the Handshake level as a CertificateVerify with that scheme and signature.
     (message : readMessage .handshake input = .ok (.certificateVerify algorithm signature))
+    -- The dialer accepts the input with the result `step`.
     (accepted : clientStep config expected state input = .ok step) :
-    ∃ hello offered, state.hello = some hello ∧
+    -- Some saved ClientHello and list of offered schemes satisfy the facts below.
+    ∃ hello offered,
+      -- The state holds the saved ClientHello `hello`.
+      state.hello = some hello ∧
+      -- The signature algorithms extension of `hello` reads as `offered`.
       offeredSignatureSchemes hello.extensions = .ok offered ∧
-      algorithm ∈ offered ∧ algorithm ∈ config.policy.signatureSchemes ∧
-        algorithm.val = 0x0403 ∧ ∃ peer,
+      -- The dialer offered the scheme.
+      algorithm ∈ offered ∧
+        -- The local policy lists the scheme.
+        algorithm ∈ config.policy.signatureSchemes ∧
+        -- The scheme is 0x0403, ECDSA with P-256 and SHA-256.
+        algorithm.val = 0x0403 ∧
+        -- Some peer satisfies the two facts below.
+        ∃ peer,
+          -- Peer authentication of the saved chain, with the expected peer ID, gives `peer`.
           authenticate config (some expected) state.peerChain = .ok peer ∧
+          -- The signature verifies under the peer's key, on the server content of the transcript.
           Libp2p.Tls.verifyP256 peer.certificate.spki
             (certificateVerifyInput true state.transcript.hash)
             signature = true := by
@@ -164,16 +195,34 @@ theorem clientStep_certificateVerify (config : Config) (expected : ByteArray) (s
       signature).mp checked⟩
 
 /-- Accepting the client's CertificateVerify checks its exact role and pre-message transcript. -/
-theorem serverStep_certificateVerify (config : Config) (state : State) (input : FlightMessage)
+theorem serverStep_certificateVerify
+    -- The configuration, the listener's state and the received message `input` are any.
+    (config : Config) (state : State) (input : FlightMessage)
+    -- `algorithm` and `signature` are a scheme and a signature, and `step` is a step.
     (algorithm : Wire.CodePoint) (signature : ByteArray) (step : Step)
+    -- The listener waits for the client's CertificateVerify.
     (phase : state.phase = .clientCertificateVerify)
+    -- The input reads at the Handshake level as a CertificateVerify with that scheme and signature.
     (message : readMessage .handshake input = .ok (.certificateVerify algorithm signature))
+    -- The listener accepts the input with the result `step`.
     (accepted : serverStep config state input = .ok step) :
-    ∃ request offered, state.request = some request ∧
+    -- Some saved CertificateRequest and list of offered schemes satisfy the facts below.
+    ∃ request offered,
+      -- The state holds the saved CertificateRequest `request`.
+      state.request = some request ∧
+      -- The signature algorithms extension of `request` reads as `offered`.
       offeredSignatureSchemes request.extensions = .ok offered ∧
-      algorithm ∈ offered ∧ algorithm ∈ config.policy.signatureSchemes ∧
-        algorithm.val = 0x0403 ∧ ∃ peer,
+      -- The listener offered the scheme.
+      algorithm ∈ offered ∧
+        -- The local policy lists the scheme.
+        algorithm ∈ config.policy.signatureSchemes ∧
+        -- The scheme is 0x0403, ECDSA with P-256 and SHA-256.
+        algorithm.val = 0x0403 ∧
+        -- Some peer satisfies the two facts below.
+        ∃ peer,
+          -- Peer authentication of the saved chain, with no expected peer ID, gives `peer`.
           authenticate config none state.peerChain = .ok peer ∧
+          -- The signature verifies under the peer's key, on the client content of the transcript.
           Libp2p.Tls.verifyP256 peer.certificate.spki
             (certificateVerifyInput false state.transcript.hash)
             signature = true := by
@@ -187,14 +236,26 @@ theorem serverStep_certificateVerify (config : Config) (state : State) (input : 
       signature).mp checked⟩
 
 /-- Accepting server Finished requires its derived HMAC on the pre-message transcript. -/
-theorem clientStep_finished_eq (config : Config) (expected : ByteArray) (state : State)
+theorem clientStep_finished_eq
+    -- `expected` is the peer ID that the dialer expects, `state` its state, and `config` is any.
+    (config : Config) (expected : ByteArray) (state : State)
+    -- `input` is the received message, `value` the value it carries, and `step` a step.
     (input : FlightMessage) (value : ByteArray) (step : Step)
+    -- The dialer waits for the server's Finished.
     (phase : state.phase = .serverFinished)
+    -- The input reads at the Handshake level as a Finished with that value.
     (message : readMessage .handshake input = .ok (.finished value))
+    -- The dialer accepts the input with the result `step`.
     (accepted : clientStep config expected state input = .ok step) :
-    ∃ negotiated verifyData, state.negotiated = some negotiated ∧
+    -- Some negotiated parameters and verify data satisfy the facts below.
+    ∃ negotiated verifyData,
+      -- The state holds the negotiated parameters `negotiated`.
+      state.negotiated = some negotiated ∧
+      -- Finished of the server handshake traffic secret on the transcript gives `verifyData`.
       finishedVerifyData negotiated.secrets.serverHandshake state.transcript.bytes =
-        .ok verifyData ∧ value = bytesOfVector verifyData := by
+        .ok verifyData ∧
+      -- The received value is the bytes of `verifyData`.
+      value = bytesOfVector verifyData := by
   have final : clientFinished config expected state value input = .ok step := by
     simpa only [clientStep, phase, message, bind, Except.bind] using accepted
   simp only [clientFinished, bind_ok_iff] at final
@@ -412,14 +473,26 @@ private theorem clientStep_completion_phase {config : Config} {expected : ByteAr
   all_goals simp [throw, throwThe, MonadExceptOf.throw] at accepted
 
 /-- A listener step completes only at client Finished, after its check, through `complete`. -/
-private theorem serverStep_completion_phase {config : Config} {state : State}
-    {input : FlightMessage} {step : Step} {result : Completion}
+private theorem serverStep_completion_phase
+    -- The configuration, the listener's state, an input, its step and a completion are any.
+    {config : Config} {state : State} {input : FlightMessage} {step : Step} {result : Completion}
+    -- The listener accepts the input with the result `step`.
     (accepted : serverStep config state input = .ok step)
+    -- The step reports the completion `result`.
     (completed : step.completion = some result) :
-    state.phase = .clientFinished ∧ ∃ value,
+    -- The listener waited for the client's Finished.
+    state.phase = .clientFinished ∧
+    -- Some Finished value satisfies the facts below.
+    ∃ value,
+      -- The input reads at the Handshake level as a Finished with that value.
       readMessage .handshake input = .ok (.finished value) ∧
-        checkFinished false state value = .ok () ∧ ∃ received,
+        -- The check of the client's Finished value passes on the state.
+        checkFinished false state value = .ok () ∧
+        -- Some state satisfies the two facts below.
+        ∃ received,
+          -- Appending the input to the transcript gives `received`.
           appendReceived state input = .ok received ∧
+            -- Completion on `received`, with no expected peer ID and no output, gives `step`.
             complete config none received [] = .ok step := by
   simp only [serverStep] at accepted
   cases phase : state.phase <;> simp only [phase] at accepted
@@ -449,7 +522,7 @@ private theorem serverStep_completion_phase {config : Config} {state : State}
     simp at completed
   all_goals simp [throw, throwThe, MonadExceptOf.throw, bind_ok_iff] at accepted
 
-/-- Every completed client step has passed the common authentication and schedule boundary. -/
+/-- Every completed client step has passed the common authentication and key schedule boundary. -/
 theorem clientStep_complete (config : Config) (expected : ByteArray) (state : State)
     (input : FlightMessage) (step : Step) (result : Completion)
     (accepted : clientStep config expected state input = .ok step)
@@ -458,7 +531,7 @@ theorem clientStep_complete (config : Config) (expected : ByteArray) (state : St
   obtain ⟨-, value, -, final⟩ := clientStep_completion_phase accepted completed
   exact clientFinished_complete config expected state value input step final
 
-/-- Every completed listener step has passed the common authentication and schedule boundary. -/
+/-- Every completed listener step has passed the common authentication and key schedule boundary. -/
 theorem serverStep_complete (config : Config) (state : State) (input : FlightMessage)
     (step : Step) (result : Completion)
     (accepted : serverStep config state input = .ok step)
@@ -501,31 +574,41 @@ theorem serverStep_peerId (config : Config) (state : State) (input : FlightMessa
     complete_peerId config none final output step result boundary completed
   exact ⟨peer, authenticate_source config none result.peerChain peer authenticated, identity⟩
 
-/-- The secrets of two completions are equal when their ECDHE secrets and transcripts are equal.
-
-The schedule is a function of those three inputs; no protocol agreement is claimed. -/
-theorem completion_secrets_eq_of_inputs (clientConfig serverConfig : Config) (expected : ByteArray)
+/-- The secrets of two completions are equal when their ECDHE secrets and transcripts are equal. -/
+theorem completion_secrets_eq_of_inputs
+    -- The dialer and the listener have any configurations, and the dialer expects `expected`.
+    (clientConfig serverConfig : Config) (expected : ByteArray)
+    -- The states and inputs of the two endpoints are any.
     (clientState serverState : State) (clientInput serverInput : FlightMessage)
+    -- The steps of the two endpoints and their completions are any.
     (clientStepResult serverStepResult : Step) (client server : Completion)
+    -- The dialer accepts its input with the result `clientStepResult`.
     (clientAccepted : clientStep clientConfig expected clientState clientInput =
       .ok clientStepResult)
+    -- The listener accepts its input with the result `serverStepResult`.
     (serverAccepted : serverStep serverConfig serverState serverInput = .ok serverStepResult)
+    -- The dialer's step reports the completion `client`.
     (clientCompleted : clientStepResult.completion = some client)
+    -- The listener's step reports the completion `server`.
     (serverCompleted : serverStepResult.completion = some server)
+    -- The two ECDHE shared secrets are equal, an assumption: no protocol agreement is claimed.
     (shared : client.negotiated.sharedSecret = server.negotiated.sharedSecret)
+    -- The two transcripts through ServerHello are equal.
     (hello : client.negotiated.helloTranscript = server.negotiated.helloTranscript)
+    -- The two transcripts through server Finished are equal.
     (finished : client.negotiated.serverTranscript = server.negotiated.serverTranscript) :
+    -- The secrets are equal, since the key schedule is a function of those three inputs.
     client.negotiated.secrets = server.negotiated.secrets := by
   obtain ⟨clientFinal, clientOutput, clientBoundary⟩ := clientStep_complete clientConfig expected
     clientState clientInput clientStepResult client clientAccepted clientCompleted
   obtain ⟨serverFinal, serverOutput, serverBoundary⟩ := serverStep_complete serverConfig
     serverState serverInput serverStepResult server serverAccepted serverCompleted
-  have clientSchedule := complete_keySchedule clientConfig (some expected) clientFinal
+  have clientKeySchedule := complete_keySchedule clientConfig (some expected) clientFinal
     clientOutput clientStepResult client clientBoundary clientCompleted
-  have serverSchedule := complete_keySchedule serverConfig none serverFinal
+  have serverKeySchedule := complete_keySchedule serverConfig none serverFinal
     serverOutput serverStepResult server serverBoundary serverCompleted
-  rw [← shared, ← hello, ← finished] at serverSchedule
-  exact Except.ok.inj (clientSchedule.symm.trans serverSchedule)
+  rw [← shared, ← hello, ← finished] at serverKeySchedule
+  exact Except.ok.inj (clientKeySchedule.symm.trans serverKeySchedule)
 
 /-! ## States reached from a start -/
 
@@ -643,19 +726,24 @@ private theorem clientFinished_extends {config : Config} {expected : ByteArray} 
   exact ⟨first.trans (second.trans (third.trans (fourth.trans fifth))) |>.trans
     ⟨rfl, .empty, by simp⟩, rfl⟩
 
-/-- A reachable state that waits for the peer's CertificateVerify ends with a Certificate message.
-
-The saved chain is the data of the entries of that message.
-
-So the signed content of the next message hashes a transcript through the peer's Certificate. -/
-theorem Reachable.certificate_received {config : Config} {expected : Option ByteArray}
-    {state : State} (reached : Reachable config expected state)
+/-- A reachable state waiting for the peer's CertificateVerify ends with a Certificate message. -/
+theorem Reachable.certificate_received
+    -- `expected` is the peer ID a dialer expects, none for a listener, and `config` is any.
+    {config : Config} {expected : Option ByteArray}
+    -- `state` is a state of that endpoint.
+    {state : State}
+    -- The state is reachable from a start.
+    (reached : Reachable config expected state)
     -- The state waits for the peer's CertificateVerify.
     (waiting : state.phase =
       (if expected.isSome then .serverCertificateVerify else .clientCertificateVerify)) :
+    -- Some prefix, message and Certificate satisfy the facts below.
     ∃ (head : ByteArray) (message : FlightMessage) (certificate : CertificateMessage),
+      -- The message reads at the Handshake level as the Certificate `certificate`.
       readMessage .handshake message = .ok (.certificate certificate) ∧
+      -- The transcript ends with the message, so the next signed content covers the Certificate.
       state.transcript.bytes = head ++ message.data ∧
+      -- The saved chain is the data of the entries of that Certificate.
       state.peerChain = certificate.entries.map (·.data) := by
   induction reached with
   | clientStart started =>
@@ -746,30 +834,38 @@ theorem Reachable.certificate_received {config : Config} {expected : Option Byte
       simp at waiting
     all_goals simp [throw, throwThe, MonadExceptOf.throw, bind_ok_iff] at accepted
 
-/-- On a reachable state past the peer's CertificateVerify, the signature of that message verified.
-
-It verified on the content of the peer's role, under the key of its authenticated certificate.
-
-That content hashes the transcript of a reachable state that waited for the message.
-
-The transcript of the state extends that transcript, then the message. -/
-theorem Reachable.certificateVerify_verified {config : Config} {expected : Option ByteArray}
-    {state : State} (reached : Reachable config expected state)
+/-- On a reachable state past the peer's CertificateVerify, that signature verified. -/
+theorem Reachable.certificateVerify_verified
+    -- `expected` is the peer ID a dialer expects, none for a listener, and `config` is any.
+    {config : Config} {expected : Option ByteArray}
+    -- `state` is a state of that endpoint.
+    {state : State}
+    -- The state is reachable from a start.
+    (reached : Reachable config expected state)
     -- The state waits for the peer's Finished, or is complete.
     (past : state.phase = (if expected.isSome then .serverFinished else .clientFinished) ∨
       state.phase = .complete) :
+    -- Some earlier state, message, scheme, signature and peer satisfy the facts below.
     ∃ (before : State) (message : FlightMessage) (algorithm : Wire.CodePoint)
       (signature : ByteArray) (peer : Libp2p.Tls.AuthenticatedPeer),
-      -- `before` is the reachable state that waited for the peer's CertificateVerify.
+      -- `before` is a reachable state of the same endpoint.
       Reachable config expected before ∧
+      -- `before` waited for the peer's CertificateVerify.
       before.phase =
         (if expected.isSome then .serverCertificateVerify else .clientCertificateVerify) ∧
+      -- `before` saved the same peer chain as the state.
       before.peerChain = state.peerChain ∧
-      -- The message reads as a CertificateVerify, and follows the transcript of `before`.
+      -- The message reads at the Handshake level as a CertificateVerify.
       readMessage .handshake message = .ok (.certificateVerify algorithm signature) ∧
-      algorithm.val = 0x0403 ∧ algorithm ∈ config.policy.signatureSchemes ∧
+      -- The scheme is 0x0403, ECDSA with P-256 and SHA-256.
+      algorithm.val = 0x0403 ∧
+      -- The local policy lists the scheme.
+      algorithm ∈ config.policy.signatureSchemes ∧
+      -- The transcript of the state extends the transcript of `before`, then the message.
       (∃ rest, state.transcript.bytes = before.transcript.bytes ++ message.data ++ rest) ∧
+      -- Peer authentication of the saved chain gives `peer`.
       authenticate config expected state.peerChain = .ok peer ∧
+      -- The signature verifies under the peer's key, on the content of its role over `before`.
       Libp2p.Tls.verifyP256 peer.certificate.spki
         (certificateVerifyInput expected.isSome before.transcript.hash) signature = true := by
   induction reached with
@@ -877,25 +973,40 @@ theorem Reachable.certificateVerify_verified {config : Config} {expected : Optio
         ⟨rest ++ input.data, by simp [bytes, ByteArray.append_assoc]⟩, authenticated, verified⟩
     all_goals simp [throw, throwThe, MonadExceptOf.throw, bind_ok_iff] at accepted
 
-/-- On a reachable dialer, CertificateVerify verified under the reported peer's certificate.
-
-The signature verified under the key of the completed chain, on the server's content.
-
-That content hashes the transcript of a reachable state that waited for the message. -/
-theorem clientStep_completion_certificateVerify {config : Config} {expected : ByteArray}
+/-- On a reachable dialer, CertificateVerify verified under the reported peer's certificate. -/
+theorem clientStep_completion_certificateVerify
+    -- `config` is the configuration, and `expected` is the peer ID that the dialer expects.
+    {config : Config} {expected : ByteArray}
+    -- The state, the input, the step and the completion are any.
     {state : State} {input : FlightMessage} {step : Step} {result : Completion}
+    -- The state is reachable from a start of the dialer.
     (reached : Reachable config (some expected) state)
+    -- The dialer accepts the input with the result `step`.
     (accepted : clientStep config expected state input = .ok step)
+    -- The step reports the completion `result`.
     (completed : step.completion = some result) :
+    -- Some earlier state, message, scheme, signature and peer satisfy the facts below.
     ∃ (before : State) (message : FlightMessage) (algorithm : Wire.CodePoint)
       (signature : ByteArray) (peer : Libp2p.Tls.AuthenticatedPeer),
-      Reachable config (some expected) before ∧ before.phase = .serverCertificateVerify ∧
+      -- `before` is a reachable state of the dialer.
+      Reachable config (some expected) before ∧
+      -- `before` waited for the server's CertificateVerify.
+      before.phase = .serverCertificateVerify ∧
+      -- `before` saved the chain that the completion reports.
       before.peerChain = result.peerChain ∧
+      -- The message reads at the Handshake level as a CertificateVerify.
       readMessage .handshake message = .ok (.certificateVerify algorithm signature) ∧
-      algorithm.val = 0x0403 ∧ algorithm ∈ config.policy.signatureSchemes ∧
+      -- The scheme is 0x0403, ECDSA with P-256 and SHA-256.
+      algorithm.val = 0x0403 ∧
+      -- The local policy lists the scheme.
+      algorithm ∈ config.policy.signatureSchemes ∧
+      -- The transcript after the step extends the transcript of `before`, then the message.
       (∃ rest, step.state.transcript.bytes = before.transcript.bytes ++ message.data ++ rest) ∧
+      -- Peer authentication of the reported chain, with the expected peer ID, gives `peer`.
       authenticate config (some expected) result.peerChain = .ok peer ∧
+      -- The completion reports the peer ID of `peer`.
       result.peerId = peer.peerId ∧
+      -- The signature verifies under the peer's certificate key, on the server content of `before`.
       Libp2p.Tls.verifyP256 peer.certificate.spki
         (certificateVerifyInput true before.transcript.hash) signature = true := by
   obtain ⟨final, output, boundary⟩ :=
@@ -916,25 +1027,38 @@ theorem clientStep_completion_certificateVerify {config : Config} {expected : By
   exact ⟨before, message, algorithm, signature, peer, earlier, waited, same,
     carried, scheme, policy, bytes, authenticated, identity, verified⟩
 
-/-- On a reachable listener, CertificateVerify verified under the reported peer's certificate.
-
-The signature verified under the key of the completed chain, on the client's content.
-
-That content hashes the transcript of a reachable state that waited for the message. -/
-theorem serverStep_completion_certificateVerify {config : Config} {state : State}
-    {input : FlightMessage} {step : Step} {result : Completion}
+/-- On a reachable listener, CertificateVerify verified under the reported peer's certificate. -/
+theorem serverStep_completion_certificateVerify
+    -- The configuration, a state, an input, its step and a completion are any.
+    {config : Config} {state : State} {input : FlightMessage} {step : Step} {result : Completion}
+    -- The state is reachable from a start of the listener.
     (reached : Reachable config none state)
+    -- The listener accepts the input with the result `step`.
     (accepted : serverStep config state input = .ok step)
+    -- The step reports the completion `result`.
     (completed : step.completion = some result) :
+    -- Some earlier state, message, scheme, signature and peer satisfy the facts below.
     ∃ (before : State) (message : FlightMessage) (algorithm : Wire.CodePoint)
       (signature : ByteArray) (peer : Libp2p.Tls.AuthenticatedPeer),
-      Reachable config none before ∧ before.phase = .clientCertificateVerify ∧
+      -- `before` is a reachable state of the listener.
+      Reachable config none before ∧
+      -- `before` waited for the client's CertificateVerify.
+      before.phase = .clientCertificateVerify ∧
+      -- `before` saved the chain that the completion reports.
       before.peerChain = result.peerChain ∧
+      -- The message reads at the Handshake level as a CertificateVerify.
       readMessage .handshake message = .ok (.certificateVerify algorithm signature) ∧
-      algorithm.val = 0x0403 ∧ algorithm ∈ config.policy.signatureSchemes ∧
+      -- The scheme is 0x0403, ECDSA with P-256 and SHA-256.
+      algorithm.val = 0x0403 ∧
+      -- The local policy lists the scheme.
+      algorithm ∈ config.policy.signatureSchemes ∧
+      -- The transcript after the step extends the transcript of `before`, then the message.
       (∃ rest, step.state.transcript.bytes = before.transcript.bytes ++ message.data ++ rest) ∧
+      -- Peer authentication of the reported chain, with no expected peer ID, gives `peer`.
       authenticate config none result.peerChain = .ok peer ∧
+      -- The completion reports the peer ID of `peer`.
       result.peerId = peer.peerId ∧
+      -- The signature verifies under the peer's certificate key, on the client content of `before`.
       Libp2p.Tls.verifyP256 peer.certificate.spki
         (certificateVerifyInput false before.transcript.hash) signature = true := by
   obtain ⟨final, output, boundary⟩ :=

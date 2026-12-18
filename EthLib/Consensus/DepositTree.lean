@@ -169,7 +169,7 @@ The left half takes as many leaves as it has room for, and the right half the re
 
 Leaves past the capacity of the subtree are not placed.
 -/
-def create : List Root → Nat → DepositMerkleTree
+def create : (leaves : List Root) → (height : Nat) → DepositMerkleTree
   | [], height => .zero height
   | first :: _, 0 => .leaf first
   | leaves@(_ :: _), height + 1 =>
@@ -198,7 +198,7 @@ A subtree with a finalized deposit receives the count that reaches into it.
 
 The count must be positive: as in the EIP, a count of zero still finalizes the first leaf.
 -/
-def finalize (count : Nat) : DepositMerkleTree → Nat → DepositMerkleTree
+def finalize (count : Nat) : (tree : DepositMerkleTree) → (height : Nat) → DepositMerkleTree
   | .node left right, height + 1 =>
     if 2 ^ (height + 1) ≤ count then
       .finalized (2 ^ (height + 1)) (DepositMerkleTree.node left right).root
@@ -228,20 +228,21 @@ A count past the capacity of the height has no such subtree.
 
 It trusts the roots to number the bits set in the count, which the root check of a snapshot ensures.
 -/
-def fromSnapshotParts : List Root → Nat → Nat → Option DepositMerkleTree
+def fromSnapshotParts :
+    (roots : List Root) → (depositCount : Nat) → (height : Nat) → Option DepositMerkleTree
   | [], _, height => some (.zero height)
-  | first :: rest, deposits, height =>
-    if deposits = 0 then some (.zero height)
-    else if deposits = 2 ^ height then some (.finalized deposits first)
-    else if 2 ^ height < deposits then none
+  | first :: rest, depositCount, height =>
+    if depositCount = 0 then some (.zero height)
+    else if depositCount = 2 ^ height then some (.finalized depositCount first)
+    else if 2 ^ height < depositCount then none
     else match height with
       | 0 => none
       | height + 1 =>
-        if deposits ≤ 2 ^ height then
-          (.node · (.zero height)) <$> fromSnapshotParts (first :: rest) deposits height
+        if depositCount ≤ 2 ^ height then
+          (.node · (.zero height)) <$> fromSnapshotParts (first :: rest) depositCount height
         else
           (.node (.finalized (2 ^ height) first) ·) <$>
-            fromSnapshotParts rest (deposits - 2 ^ height) height
+            fromSnapshotParts rest (depositCount - 2 ^ height) height
 
 /--
 The leaf at an index of a subtree of a height, and its branch from the leaf up.
@@ -262,6 +263,14 @@ def generateProof (index : Nat) :
 end DepositMerkleTree
 
 /-! ## The snapshot -/
+
+/-- The execution block at which the deposit tree was last finalized: its hash and its height. -/
+structure FinalizedExecutionBlock where
+  /-- The hash of the execution block. -/
+  hash : Hash32
+  /-- The height of the execution block. -/
+  height : UInt64
+  deriving DecidableEq, Repr
 
 /--
 A snapshot of a finalized deposit tree.
@@ -346,7 +355,7 @@ def calculateRoot (snapshot : DepositTreeSnapshot) : Except DepositTreeError Roo
 /--
 The snapshot of finalized roots, their count and an execution block, with its computed root.
 -/
-def fromTreeParts (finalized : List Root) (count : Nat) (block : Hash32 × UInt64) :
+def fromTreeParts (finalized : List Root) (count : Nat) (block : FinalizedExecutionBlock) :
     Except DepositTreeError DepositTreeSnapshot := do
   let depositRoot ← calculateRootOf finalized count
   -- The root check above leaves one root per set bit of the count, so at most one per level.
@@ -355,8 +364,8 @@ def fromTreeParts (finalized : List Root) (count : Nat) (block : Hash32 × UInt6
       finalized := ⟨finalized.toArray, bound⟩
       depositRoot
       depositCount := count.toUInt64
-      executionBlockHash := block.1
-      executionBlockHeight := block.2 }
+      executionBlockHash := block.hash
+      executionBlockHeight := block.height }
   -- No root is left over here, so the error counts the roots past the depth of the tree.
   else throw (.extraFinalized (finalized.length - DEPOSIT_CONTRACT_TREE_DEPTH.toNat))
 
@@ -370,9 +379,12 @@ structure DepositTree where
   tree : DepositMerkleTree
   /-- The number of deposits in the tree, finalized or not, which the root mixes in. -/
   mixInLength : Nat
-  /-- The hash and the height of the execution block of the last finalization, if any. -/
-  finalizedExecutionBlock : Option (Hash32 × UInt64)
+  /-- The execution block of the last finalization, if any. -/
+  finalizedExecutionBlock : Option FinalizedExecutionBlock
   deriving DecidableEq, Repr
+
+/-- The most deposits that the deposit contract takes: one fewer than the leaves of its tree. -/
+abbrev MAX_DEPOSIT_COUNT : Nat := 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1
 
 namespace DepositTree
 
@@ -396,7 +408,7 @@ The deposit contract accepts at most `2^32 - 1` deposits, one fewer than the lea
 The reference implementation of the EIP has no such limit.
 -/
 def pushLeaf (tree : DepositTree) (leaf : Root) : Except DepositTreeError DepositTree :=
-  if 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat - 1 ≤ tree.mixInLength then
+  if MAX_DEPOSIT_COUNT ≤ tree.mixInLength then
     .error (.treeFull tree.mixInLength)
   else
     match tree.tree.pushLeaf leaf with
@@ -433,7 +445,9 @@ def finalize (tree : DepositTree) (eth1Data : Eth1Data) (executionBlockHeight : 
   if computed ≠ eth1Data.depositRoot then throw (.rootMismatch eth1Data.depositRoot computed)
   return { tree with
     tree := sparse
-    finalizedExecutionBlock := some (eth1Data.blockHash, executionBlockHeight) }
+    finalizedExecutionBlock := some {
+      hash := eth1Data.blockHash
+      height := executionBlockHeight } }
 
 /-- The snapshot of a finalized tree. -/
 def getSnapshot (tree : DepositTree) : Except DepositTreeError DepositTreeSnapshot :=
@@ -455,7 +469,12 @@ def fromSnapshot (snapshot : DepositTreeSnapshot) : Except DepositTreeError Depo
   let finalized := snapshot.finalized.data.toList
   match fromSnapshotParts finalized count DEPOSIT_CONTRACT_TREE_DEPTH.toNat with
   | some sparse =>
-    return ⟨sparse, count, some (snapshot.executionBlockHash, snapshot.executionBlockHeight)⟩
+    return {
+      tree := sparse
+      mixInLength := count
+      finalizedExecutionBlock := some {
+        hash := snapshot.executionBlockHash
+        height := snapshot.executionBlockHeight } }
   -- The root check has bounded the count by the capacity of the tree.
   | none => throw (.countBeyondCapacity count)
 

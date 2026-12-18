@@ -80,13 +80,21 @@ private theorem mapMVector_exists_ok {α β ε : Type} {f : α → Except ε β}
     · exact hqs z hz
 
 /-- One step on short paths and values gives a node that encodes, if the nested calls do. -/
-private theorem patricializeStep_encodes (hash : ByteArray → Hash32)
-    (recurse : List (List Nibble × ByteArray) → Nat → Except RlpError (Option InternalNode))
+private theorem patricializeStep_encodes
+    -- The hash and the nested call.
+    (hash : ByteArray → Hash32)
+    (recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
+      Except RlpError (Option InternalNode))
+    -- Under `2^33` nibbles per path and `2^32` bytes per value, nested calls give encodable nodes.
     (hrec : ∀ obj level, (∀ entry ∈ obj, entry.1.length < 2 ^ 33 ∧ entry.2.size < 2 ^ 32) →
       ∃ node, recurse obj level = .ok node ∧ ∃ e, encode (unencoded node) = .ok e)
+    -- The keys with their values, and the level.
     (obj : List (List Nibble × ByteArray)) (level : Nat)
+    -- Each path has fewer than `2^33` nibbles and each value fewer than `2^32` bytes.
     (hobj : ∀ entry ∈ obj, entry.1.length < 2 ^ 33 ∧ entry.2.size < 2 ^ 32) :
+    -- The step gives a node.
     ∃ node, patricializeStep hash recurse obj level = .ok node ∧
+      -- The RLP encoding of the node succeeds.
       ∃ e, encode (unencoded node) = .ok e := by
   match obj with
   | [] => exact ⟨none, rfl, (encode_bytes_succeeds_iff _).2 (by simp)⟩

@@ -113,73 +113,60 @@ theorem getCurrentEpoch_ne_genesis_of_leak (leak : isInInactivityLeak state = .o
   subst zero
   exact absurd lt (by simp [UInt64.lt_iff_toNat_lt])
 
-/-- One epoch of a leak from Altair: the update of the scores, then the rewards and penalties.
-
-This holds when both steps succeed, for a registry within its limit.
-
-The leak test is that of the state before the score update, after justification and finalization.
-
-- A validator that is not eligible keeps its balance and its score.
-- An eligible validator that set the target flag loses one point of score, stopping at zero.
-- Any other eligible validator gains the score bias.
-
-No eligible validator earns a reward.
-
-It pays the weight of the source flag in its base reward if it did not set that flag.
-
-It pays the weight of the target flag in its base reward if it did not set that flag.
-
-In that case it also pays its effective balance times its new score.
-
-That product is divided by the score bias times the penalty quotient of the fork.
-
-Each quotient rounds down, and the balance stops at zero.
-
-The flags are those of the previous epoch, set by an unslashed active validator. -/
-theorem processRewardsAndPenalties_of_leak {config : Config} (altair : .altair ≤ fork)
-    -- On mainnet the chain leaks when the finalized epoch is over four behind the previous epoch.
-    (within : state.RegistryWithinLimit) (leak : isInInactivityLeak state = .ok true)
+/-- One epoch of a leak from Altair: the update of the scores, then the rewards and penalties. -/
+theorem processRewardsAndPenalties_of_leak {config : Config}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- `state` leaks: on mainnet its finalized epoch is over four behind its previous epoch.
+    (leak : isInInactivityLeak state = .ok true)
+    -- The score update succeeds on `state`, taken after justification and finalization.
     (updated : processInactivityUpdates config state altair = .ok scored)
+    -- The rewards and penalties then succeed on the scored state.
     (computed : processRewardsAndPenalties config scored = .ok after) :
+    -- The total active balance of `state` is `total`.
     ∃ total source target, getTotalActiveBalance state = .ok total ∧
+      -- `source` holds the unslashed active validators of the previous epoch with the source flag.
       getUnslashedParticipatingIndices state altair TIMELY_SOURCE_FLAG_INDEX
         (getPreviousEpoch state) = .ok source ∧
+      -- `target` holds the unslashed active validators of the previous epoch with the target flag.
       getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
         (getPreviousEpoch state) = .ok target ∧
+      -- Each validator `j` of the registry has an eligibility `eligible`.
       ∀ j (inside : j < state.validators.data.size), ∃ eligible,
+        -- `eligible` says whether validator `j` earns rewards and penalties for the previous epoch.
         isEligibleValidator (getPreviousEpoch state) state.validators.data[j] = .ok eligible ∧
         -- A validator that is not eligible keeps its balance and its score.
         (eligible = false → after.balances.data[j]? = state.balances.data[j]? ∧
           (after.inactivityScores altair).data[j]? = (state.inactivityScores altair).data[j]?) ∧
+        -- An eligible validator has a base reward, balances and scores before and after.
         (eligible = true → ∃ base balance balance' score score',
+          -- Its base reward for the total active balance is `base`.
           getBaseReward state total j.toUInt64 = .ok base ∧
+          -- Its balance is `balance` before and `balance'` after.
           state.balances.data[j]? = some balance ∧ after.balances.data[j]? = some balance' ∧
+          -- Its score is `score` before.
           (state.inactivityScores altair).data[j]? = some score ∧
+          -- Its score is `score'` after.
           (after.inactivityScores altair).data[j]? = some score' ∧
           -- An eligible validator that set the target flag loses one point of score, stopping at 0.
-          --
-          -- Any other eligible validator gains the score bias, 4 on mainnet.
           score'.toNat = (if j.toUInt64 ∈ target then score.toNat - 1
+            -- Any other eligible validator gains the score bias, 4 on mainnet.
             else score.toNat + config.INACTIVITY_SCORE_BIAS.toNat) ∧
-          -- No eligible validator earns a reward.
-          --
-          -- The weights are 14/64 of the base reward for the source, and 26/64 for the target.
-          --
-          -- It pays the weight of the source flag in its base reward if it did not set that flag.
-          --
-          -- It pays the weight of the target flag in its base reward if it did not set that flag.
-          --
-          -- In that case it also pays its effective balance times its new score.
-          --
-          -- That product is divided by the score bias times the penalty quotient of the fork.
-          --
-          -- Each quotient rounds down, and the balance stops at zero.
+          -- No eligible validator earns a reward, and its balance stops at zero.
           balance'.toNat = balance.toNat -
+            -- A validator outside `source` pays the source weight of its base reward.
             ((if j.toUInt64 ∈ source then 0
+                -- The source weight is 14/64 of the base reward, rounded down.
                 else base.toNat * TIMELY_SOURCE_WEIGHT.toNat / WEIGHT_DENOMINATOR.toNat) +
+              -- A validator outside `target` pays the target weight of its base reward.
               (if j.toUInt64 ∈ target then 0
+                -- The target weight is 26/64 of the base reward, rounded down.
                 else base.toNat * TIMELY_TARGET_WEIGHT.toNat / WEIGHT_DENOMINATOR.toNat +
+                  -- Such a validator also pays its effective balance times its new score.
                   state.validators.data[j].effectiveBalance.toNat * score'.toNat /
+                    -- The product is over the score bias times the penalty quotient, rounded down.
                     (config.INACTIVITY_SCORE_BIAS.toNat *
                       (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)))) := by
   -- Each step of the rule changes one field: the scores, then the balances.
@@ -315,22 +302,32 @@ theorem processRewardsAndPenalties_of_leak {config : Config} (altair : .altair �
     rw [sourceDelta.2, targetDelta.2, headDelta.2, inactivityDelta]
     split <;> split <;> omega
 
-/-- In a leak epoch from Altair, a validator with the source and target flags keeps its balance.
-
-This holds when both steps succeed, for a registry within its limit.
-
-The flags are those of the previous epoch, set by an unslashed active validator. -/
-theorem processRewardsAndPenalties_of_leak_voter {config : Config} (altair : .altair ≤ fork)
-    (within : state.RegistryWithinLimit) (leak : isInInactivityLeak state = .ok true)
+/-- In a leak epoch from Altair, a validator with the source and target flags keeps its balance. -/
+theorem processRewardsAndPenalties_of_leak_voter {config : Config}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The registry is within its limit.
+    (within : state.RegistryWithinLimit)
+    -- The state is in an inactivity leak.
+    (leak : isInInactivityLeak state = .ok true)
+    -- The inactivity updates take `state` to `scored`.
     (updated : processInactivityUpdates config state altair = .ok scored)
+    -- The rewards and penalties take `scored` to `after`.
     (computed : processRewardsAndPenalties config scored = .ok after)
     {source target : List ValidatorIndex}
+    -- The unslashed active validators with the source flag of the previous epoch are `source`.
     (sourced : getUnslashedParticipatingIndices state altair TIMELY_SOURCE_FLAG_INDEX
       (getPreviousEpoch state) = .ok source)
+    -- The unslashed active validators with the target flag of the previous epoch are `target`.
     (targeted : getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
       (getPreviousEpoch state) = .ok target)
-    {j : Nat} (inside : j < state.validators.data.size) (voted : j.toUInt64 ∈ source)
+    -- The position `j` is in the registry.
+    {j : Nat} (inside : j < state.validators.data.size)
+    -- The validator at `j` has the source flag.
+    (voted : j.toUInt64 ∈ source)
+    -- The validator at `j` has the target flag.
     (hit : j.toUInt64 ∈ target) :
+    -- The balance at `j` after both steps is the balance before them.
     after.balances.data[j]? = state.balances.data[j]? := by
   obtain ⟨total, source', target', _, sourceOk, targetOk, facts⟩ :=
     processRewardsAndPenalties_of_leak altair within leak updated computed

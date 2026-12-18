@@ -40,7 +40,7 @@ theorem _root_.EthLib.Execution.Evm.RebuildState.clearTransient {block : BlockSt
     {tx : TransactionState} (valid : RebuildState fork block tx) :
     RebuildState fork block { tx with transientStorage := ∅ } :=
   -- The rebuild property reads no transient storage.
-  ⟨⟨valid.parent, valid.code, valid.plain, valid.clears, valid.delegations⟩, valid.created⟩
+  ⟨⟨valid.blockState, valid.code, valid.plain, valid.clears, valid.delegations⟩, valid.created⟩
 
 /-- The checks of a frame transaction keep the rebuild property, since they only read. -/
 theorem checkFrameInclusion_rebuildState {chainId : UInt64} {env : BlockEnvironment fork}
@@ -165,7 +165,7 @@ theorem frameSteps_rebuildState (hfork : .spuriousDragon ≤ fork) {block : Bloc
     ⟨valid.1.setCode_ecdsaDisabledIndicator hf (nonempty hf delegate) h,
       PendingRebuild.setCode hind h valid.2⟩
   restore {state point} vrun vpoint _ :=
-    have hpar := vrun.1.parent.trans vpoint.1.parent.symm
+    have hpar := vrun.1.blockState.trans vpoint.1.blockState.symm
     ⟨vpoint.1.restoreTxState vrun.1,
       PendingRebuild.of_same (tx := point) rfl (TransactionState.getCode_restoreTxState hpar)
         vpoint.2⟩

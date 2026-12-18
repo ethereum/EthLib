@@ -52,7 +52,7 @@ instance {preset : Preset} : SszType (BlobSidecar preset) :=
     (fun s => (s.index, s.blob, s.kzgCommitment, s.kzgProof, s.signedBlockHeader,
       s.kzgCommitmentInclusionProof))
     (fun (index, blob, kzgCommitment, kzgProof, signedBlockHeader, kzgCommitmentInclusionProof) =>
-      ⟨index, blob, kzgCommitment, kzgProof, signedBlockHeader, kzgCommitmentInclusionProof⟩)
+      { index, blob, kzgCommitment, kzgProof, signedBlockHeader, kzgCommitmentInclusionProof })
 
 /-- The name of one blob sidecar: the root of its block and the index of its blob. -/
 structure BlobIdentifier where
@@ -64,7 +64,7 @@ structure BlobIdentifier where
 
 instance : SszType BlobIdentifier :=
   .container ["block_root", "index"] (fun i => (i.blockRoot, i.index))
-    (fun (blockRoot, index) => ⟨blockRoot, index⟩)
+    (fun (blockRoot, index) => { blockRoot, index })
 
 /-- The generalized index of the commitment at an index, in the tree of a block body. -/
 def blobKzgCommitmentGindex (preset : Preset) (fork : Fork) (index : Nat) : Except Err Nat :=
@@ -123,8 +123,15 @@ def SignedBeaconBlock.signedHeader {preset : Preset} {fork : Fork}
   -- The body gives way to its root.
   let bodyRoot ← SszType.hashTreeRoot signed.message.body
   -- The slot, the proposer index, the parent root and the state root stay, with the signature.
-  return ⟨⟨signed.message.slot, signed.message.proposerIndex, signed.message.parentRoot,
-    signed.message.stateRoot, bodyRoot⟩, signed.signature, signed.xmssSignature⟩
+  return {
+    message := {
+      slot := signed.message.slot
+      proposerIndex := signed.message.proposerIndex
+      parentRoot := signed.message.parentRoot
+      stateRoot := signed.message.stateRoot
+      bodyRoot }
+    signature := signed.signature
+    xmssSignature := signed.xmssSignature }
 
 /-- The inclusion proof of the commitment at an index of a body, nearest node first. -/
 def blobKzgCommitmentInclusionProof {preset : Preset} {fork : Fork}
@@ -159,6 +166,11 @@ def getBlobSidecars {preset : Preset} {fork : Fork} (deneb : .dencun ≤ fork �
     -- The branch from commitment `i` up to the body root.
     let branch ← blobKzgCommitmentInclusionProof signed.message.body index
     -- The sidecar has the index `i`.
-    return ⟨index.toUInt64, blob, commitment, proof, header, branch⟩
+    return { index := index.toUInt64
+             blob
+             kzgCommitment := commitment
+             kzgProof := proof
+             signedBlockHeader := header
+             kzgCommitmentInclusionProof := branch }
 
 end EthLib.Consensus

@@ -160,7 +160,9 @@ def attestationCommitteesSizeOf (preset : Preset) (slot : Slot) (bits : Array Bo
 
 The bits must reach past each committee, else the attestation is invalid.
 
-The committees share one shuffle of the active validators, computed once for the list.
+When the shuffle of the active validators has a value, the committees share it, computed once.
+
+Otherwise each committee is read alone.
 
 A list that names no committee computes no shuffle.
 
@@ -175,10 +177,18 @@ def attestationCommitteesSize (config : Config) (state : BeaconState preset fork
     -- A first index out of range fails here, before the shuffle is computed.
     ensure (index < count) (.committeeIndexOutOfRange index count)
     let epoch := computeEpochAtSlot preset data.slot
-    let (active, shuffled) ← liftAccessor (attesterShuffle state epoch)
+    match attesterShuffle state epoch with
     -- The walk checks the first index again, and that check never fails.
-    attestationCommitteesSizeOf preset data.slot bits count
-      (getCommitteeCountPerSlot config state epoch rulesFork) active shuffled (index :: rest) offset
+    | .ok (active, shuffled) =>
+      attestationCommitteesSizeOf preset data.slot bits count
+        (getCommitteeCountPerSlot config state epoch rulesFork) active shuffled (index :: rest)
+        offset
+    -- Without that shuffle each committee is cut alone, since an empty one reads no shuffle.
+    | .error _ => do
+      let committee ← liftAccessor (getBeaconCommittee config state data.slot index rulesFork)
+      let attesters ← liftAccessor (committeeAttesters bits offset committee)
+      ensure (attesters ≠ []) (.noCommitteeAttester index)
+      attestationCommitteesSize config state data bits rulesFork rest (offset + committee.size)
 
 /-- The check that an attestation has one bit for each member of its committees.
 
@@ -363,8 +373,11 @@ def processAttestation (config : Config) (checks : SignatureChecks)
     -- The pending attestation keeps its bits, its data, its inclusion delay and the proposer.
     let proposer ← liftAccessor (getBeaconProposerIndex state)
     let pending : PendingAttestation preset :=
-      ⟨⟨bits, aggregationBits_size_le attestation (Nat.lt_trans before (by decide))⟩, data,
-        state.slot - data.slot, proposer⟩
+      { aggregationBits :=
+          ⟨bits, aggregationBits_size_le attestation (Nat.lt_trans before (by decide))⟩
+        data
+        inclusionDelay := state.slot - data.slot
+        proposerIndex := proposer }
     -- The source is the justified checkpoint that the state holds for the target epoch.
     let current := data.target.epoch == currentEpoch
     let justified :=
@@ -568,7 +581,8 @@ def applyDepositElectra (config : Config) (checks : SignatureChecks)
     (withdrawalCredentials : Bytes32) (amount : Gwei) (signature : BLSSignature) :
     Except TransitionError (BeaconState preset fork) := do
   -- The pending deposit has the genesis slot, which tells it apart from a request.
-  let deposit : PendingDeposit := ⟨pubkey, withdrawalCredentials, amount, signature, GENESIS_SLOT⟩
+  let deposit : PendingDeposit :=
+    { pubkey, withdrawalCredentials, amount, signature, slot := GENESIS_SLOT }
   match state.validators.data.findIdx? (·.pubkey == depositRegistryKey fork pubkey) with
   | none =>
     -- A new key with a valid signature gets a new validator with a balance of 0.
@@ -591,7 +605,7 @@ def applyDeposit (config : Config) (checks : SignatureChecks) (state : BeaconSta
   -- Before Electra the deposit is credited at once.
   else
     applyPendingDeposit config checks state
-      ⟨pubkey, withdrawalCredentials, amount, signature, GENESIS_SLOT⟩
+      { pubkey, withdrawalCredentials, amount, signature, slot := GENESIS_SLOT }
 
 /-- The state after a deposit of a block.
 
@@ -641,8 +655,11 @@ def processDepositRequest (state : BeaconState preset fork) (electra : .pectra �
   let state := recordDepositRequestsStart state request.index
   -- The deposit joins the pending deposits, at the current slot.
   liftAccessor (addPendingDeposit state electra
-    ⟨request.pubkey, request.withdrawalCredentials, request.amount, request.signature,
-      state.slot⟩)
+    { pubkey := request.pubkey
+      withdrawalCredentials := request.withdrawalCredentials
+      amount := request.amount
+      signature := request.signature
+      slot := state.slot })
 
 /-! ## Voluntary exits -/
 

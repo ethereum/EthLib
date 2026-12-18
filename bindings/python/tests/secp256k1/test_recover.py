@@ -1,9 +1,11 @@
 """Test-vector generator: `recover`."""
 
 import pytest
+from py_ecc.secp256k1 import secp256k1 as reference
 
 from dumper import hex_str, write_case
 from ethlib.cryptography import secp256k1
+from ethlib.errors import Secp256k1Error
 from raising import raises
 
 from . import wycheproof
@@ -58,6 +60,24 @@ def test_recover(tc_id, public_key, msg_hash, signature, valid) -> None:
                 "output": None if key is None else hex_str(key),
             },
         )
+
+
+# The generator `G` of SEC 2 v2 §2.4.1: its `x` is below `n`, and its `y` is even.
+G_X = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
+
+
+@pytest.mark.parametrize("s", [1, 0x55555555, N - 1])
+def test_recover_rejects_key_at_infinity(s: int) -> None:
+    # With `r = x(G)` and id 0, SEC 1 v2 §4.1.6 step 1.3 takes `R = G`.
+    # A hash `e = s` then gives `Q = r^(-1) (s G - e G) = O`, which is no public key.
+    msg_hash, signature = s.to_bytes(32, "big"), G_X.to_bytes(32, "big") + s.to_bytes(32, "big")
+    with raises(Secp256k1Error, "the point at infinity is not a public key") as error:
+        secp256k1.recover(msg_hash, signature, 0)
+    assert error.value.code == 6
+    # Id 1 takes `R = -G`, so `Q = -2 r^(-1) s G`, computed here with py_ecc.
+    q = reference.multiply(reference.G, (-2 * pow(G_X, -1, N) * s) % N)
+    expected = b"\x04" + q[0].to_bytes(32, "big") + q[1].to_bytes(32, "big")
+    assert secp256k1.recover(msg_hash, signature, 1) == expected
 
 
 def test_recovery_id_out_of_range() -> None:

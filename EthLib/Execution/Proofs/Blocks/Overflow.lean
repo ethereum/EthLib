@@ -120,7 +120,7 @@ private theorem systemCall_ne_balanceOverflow {env : BlockEnvironment fork} {blo
 private theorem supply_systemCall_le {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (h : systemCall env block target data = .ok out) :
-    out.state.supply ≤ (TransactionState.ofBlock block).supply := by
+    out.postState.supply ≤ (TransactionState.ofBlock block).supply := by
   obtain ⟨log, burns⟩ := systemCall_systemCallBurns h
   have := burns.supply_eq
   omega
@@ -137,7 +137,7 @@ private theorem supply_applyTransaction_le {env : BlockEnvironment fork} {index 
     (Transactions.validateTransaction_ok
       (Transactions.checkInclusion_validateTransaction txRun.includedOk)).2.1
     (Transactions.le_effectiveGasPrice checks.baseFeeOk) txRun.outOk
-  have joined := BodyState.supply_join txRun.bodyOk
+  have joined := BodyState.supply_joinCall txRun.bodyOk
   change (TransactionState.ofBlock txRun.result.block).supply = txRun.out.state.supply at joined
   omega
 
@@ -182,17 +182,13 @@ private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Tr
 
 /-! ## The body of a block -/
 
-/-- The leaves of a block body never overflow a balance when its supply plus all it creates fits.
-
-Each state of the body has at most the supply before the block plus the ether still to create.
-
-Each credit then raises one balance to at most the supply before the block plus all it creates. -/
+/-- The leaves of a block body never overflow a balance when its supply plus all it creates fits. -/
 private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
+    -- The block, and the block state at the start of its body.
     (block : Block fork Transaction) (start : BlockState)
-    -- The withdrawals and the rewards create ether, and the block creates no other.
-    --
-    -- The sum must leave room for the credits of a message.
+    -- The start supply plus the ether of the withdrawals and rewards leaves room for a message.
     (room : SupplyRoom fork ((TransactionState.ofBlock start).supply + createdWei block)) :
+    -- No error at a leaf of the body is a balance overflow, under three invariants of its states.
     BodyLeaves config env block (¬Overflows ·)
       -- Before the withdrawals, each state has at most the supply of the start state.
       (fun s => (TransactionState.ofBlock s).supply ≤ (TransactionState.ofBlock start).supply)
@@ -200,6 +196,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
       (fun s => (TransactionState.ofBlock s).supply + rewardWei fork block.header.number
         (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)) ≤
           (TransactionState.ofBlock start).supply + createdWei block)
+      -- The state that each call, transaction and withdrawal ends on needs no invariant.
       (fun _ => True) where
   plain _ ha hs _ _ := StateErrorOf.not_plain ha hs
   dao _ low := StateErrorOf.not_state fun a =>
@@ -212,9 +209,10 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   start _ low := StateErrorOf.not_aborted fun a =>
     startSystemCalls_ne_error (fun s => SupplyRoom fork (TransactionState.ofBlock s).supply)
       (fun _ _ _ hroom => systemCall_ne_balanceOverflow hroom a)
-      (fun b _ _ out _ _ => b.join_ne_error (Transactions.getCode_ne_balanceOverflow out.state · a))
+      (fun b _ _ out _ _ => b.joinCall_ne_error
+        (Transactions.getCode_ne_balanceOverflow out.postState · a))
       (fun _ _ _ _ _ hroom hout hjoin => hroom.mono (by
-        rw [BodyState.supply_join hjoin]
+        rw [BodyState.supply_joinCall hjoin]
         exact supply_systemCall_le hout))
       (room.mono (by omega))
   -- The system calls that start the block keep or lower the supply.
@@ -229,8 +227,9 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     (Transactions.processTransaction_ne_balanceOverflow included (room.mono (by omega)))
   -- Each transaction keeps or lowers the supply.
   transaction_inv _ _ _ _ low h := Nat.le_trans (supply_applyTransaction_le h) low
-  join body tx _ := StateErrorOf.not_state fun a =>
-    body.join_ne_error (Transactions.getCode_ne_balanceOverflow tx · a)
+  joinCall body tx _ := StateErrorOf.not_state fun a =>
+    body.joinCall_ne_error (Transactions.getCode_ne_balanceOverflow tx · a)
+  -- Each credit raises one balance to at most the supply before the block plus all it creates.
   withdraw hS _ low := StateErrorOf.not_state fun a => withdrawalState_ne_balanceOverflow (by
     have := room.lt
     have created : createdWei block = withdrawnWei (block.withdrawals hS) +
@@ -243,7 +242,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
         rewardWei fork block.header.number
           (block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)) := by
       simp only [createdWei, hS, ↓reduceDIte]
-    rw [BodyState.supply_join joined, supply_withdrawalState withdrawn]
+    rw [BodyState.supply_joinCall joined, supply_withdrawalState withdrawn]
     omega
   skip_inv hS _ low := by
     have created : createdWei block = rewardWei fork block.header.number
@@ -257,7 +256,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   call_failed _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h <;> cases h
   -- A call to a request contract keeps or lowers the supply.
   call_inv _ _ _ _ _ high called joined := by
-    rw [BodyState.supply_join joined]
+    rw [BodyState.supply_joinCall joined]
     have := supply_systemCall_le called
     omega
   rewards _ high := StateErrorOf.not_state fun a =>
@@ -280,31 +279,28 @@ theorem applyBody_ne_balanceOverflow (config : ChainConfig) (env : BlockEnvironm
     fun h => (leaves config env block start room).errorsMeet_applyBody frames
       (Nat.le_refl _) _ h ⟨address, .inr rfl⟩⟩
 
-/-- The transition of a block never fails with the state error for a balance that would overflow.
-
-The supply of the chain state plus the ether that the block creates must leave room.
-
-That holds in a call and outside one. -/
+/-- The transition of a block never fails with the state error for a balance that would overflow. -/
 theorem stateTransition_ne_balanceOverflow (chain : BlockChain) (block : Block fork Transaction)
-    -- Before Cancun, a SELFDESTRUCT to its own account may double a balance before it clears it.
-    --
-    -- So the bound then doubles the sum, which is simple rather than sharp.
-    --
-    -- Only the supply before the block needs the factor two.
-    --
-    -- Every call that may double a balance runs before the block creates ether.
-    (checkSeal : Bool) (room : SupplyRoom fork (chain.state.supply + createdWei block))
+    -- The seal flag.
+    (checkSeal : Bool)
+    -- The chain supply plus the ether that the block creates leaves room, doubled before Cancun.
+    (room : SupplyRoom fork (chain.state.supply + createdWei block))
+    -- An address.
     (address : Address) :
+    -- The transition does not abort with a balance overflow at the address in a call.
     stateTransition chain block checkSeal ≠
         .error (.aborted (.state (.balanceOverflow address))) ∧
+      -- It does not fail with a balance overflow at the address outside a call either.
       stateTransition chain block checkSeal ≠ .error (.state (.balanceOverflow address)) := by
   have start : SupplyRoom fork
       ((TransactionState.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩).supply + createdWei block) := by
     rwa [TransactionState.supply_ofPreState]
+  -- Only the start supply needs the factor two: each doubling call runs before ether is created.
   have fails : ErrorsMeet (¬Overflows ·) (stateTransition chain block checkSeal) :=
     errorsMeet_stateTransition (fun _ ha hs => StateErrorOf.not_plain ha hs)
       fun _ => (leaves _ _ _ _ start).errorsMeet_applyBody
         (frameLeaves _ _ _ (start.mono (Nat.le_add_right _ _))) (Nat.le_refl _)
+  -- The doubled bound is simple rather than sharp.
   exact ⟨fun h => fails _ h ⟨address, .inl rfl⟩, fun h => fails _ h ⟨address, .inr rfl⟩⟩
 
 end EthLib.Execution.Blocks

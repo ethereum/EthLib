@@ -225,15 +225,21 @@ private theorem mapM_sign {msg : ByteArray} {Q : G2} (hQ : HashToCurve.hashToG2 
   EthLib.Base.mapM_eq_ok_map fun sk _ => sign_eq hQ sk
 
 /-- Folding signatures that decode to representatives of scalars adds those scalars. -/
-theorem foldlM_uncompress_add {α : Type} (scalar : α → Fr) {items : List α}
+theorem foldlM_uncompress_add
+    -- A scalar for each item, a list of items and a list of signatures.
+    {α : Type} (scalar : α → Fr) {items : List α}
     {signatures : List BLSSignature}
+    -- Each signature decodes to a representative of the scalar of its item.
     (decoded : List.Forall₂ (fun item signature => ∃ R, G2.uncompress signature = .ok R ∧
       G2.Represents R (scalar item)) items signatures)
+    -- The accumulator represents `a`.
     {acc : G2} {a : Fr} (hacc : G2.Represents acc a) :
+    -- Decoding each signature and adding it to the accumulator succeeds with a point `R`.
     ∃ R, signatures.foldlM
         (fun agg sig => do
           let p ← G2.uncompress sig
           pure (G2.add agg p)) acc = .ok R ∧
+      -- The point `R` represents `a` plus the sum of the scalars.
       G2.Represents R (a + (items.map scalar).sum) := by
   induction decoded generalizing acc a with
   | nil => exact ⟨acc, rfl, (congrArg (G2.Represents acc) (add_zero a)).mpr hacc⟩
@@ -254,13 +260,21 @@ theorem sum_map_sum_flatten {α : Type} (f : α → Fr) (groups : List (List α)
   rfl
 
 /-- Aggregation of honest signatures from an accumulator represents the running sum. -/
-private theorem foldlM_aggregate {α : Type} (pt : α → G2) (sc : α → Fr)
-    (hpt : ∀ x, G2.Represents (pt x) (sc x)) (l : List α) {acc : G2} {a : Fr}
+private theorem foldlM_aggregate
+    -- A point and a scalar for each item.
+    {α : Type} (pt : α → G2) (sc : α → Fr)
+    -- The point of each item represents its scalar.
+    (hpt : ∀ x, G2.Represents (pt x) (sc x))
+    -- The list `l` holds the items, and the accumulator `acc` and the scalar `a` are given.
+    (l : List α) {acc : G2} {a : Fr}
+    -- The accumulator `acc` represents `a`.
     (hacc : G2.Represents acc a) :
+    -- Decoding the signature of each point and adding it to `acc` succeeds with a point `R`.
     ∃ R, (l.map fun x => pointToSignature (pt x)).foldlM
         (fun agg sig => do
           let p ← G2.uncompress sig
           pure (G2.add agg p)) acc = .ok R ∧
+      -- The point `R` represents `a` plus the sum of the scalars.
       G2.Represents R (a + (l.map sc).sum) := by
   refine foldlM_uncompress_add sc (List.forall₂_map_right_iff.mpr
     (List.forall₂_same.mpr fun x _ => ?_)) hacc
@@ -534,20 +548,28 @@ private theorem aggregate_group {message : ByteArray} {Q : G2} {b : Fr}
   obtain ⟨S, hS, hSrep⟩ := aggregate_map_mul hb keys nonempty
   exact ⟨S, Except.ok.inj (aggregated.symm.trans hS), hSrep⟩
 
-/-- Folding aggregates of honest groups into an accumulator represents the running key sum.
-
-The hash of the message represents `b • g2`. -/
-private theorem foldlM_groups {message : ByteArray} {Q : G2} {b : Fr}
-    (hQ : HashToCurve.hashToG2 message DST = .ok Q) (hb : G2.Represents Q b)
+/-- Folding aggregates of honest groups into an accumulator represents the running key sum. -/
+private theorem foldlM_groups
+    -- A message, its hash `Q` and a scalar `b`.
+    {message : ByteArray} {Q : G2} {b : Fr}
+    -- The message hashes to `Q`.
+    (hQ : HashToCurve.hashToG2 message DST = .ok Q)
+    -- The hash of the message represents `b • g2`.
+    (hb : G2.Represents Q b)
+    -- Groups of secret keys, and one aggregate signature per group.
     {groups : List (List SecretKey)} {aggregates : List BLSSignature}
+    -- Each group signs the message, and its signatures aggregate into the matching aggregate.
     (joined : List.Forall₂ (fun keys joint => ∃ signatures,
       List.Forall₂ (fun key sig => sign key message = .ok sig) keys signatures ∧
         aggregate signatures.toArray = .ok joint) groups aggregates)
+    -- The accumulator represents `a`.
     {acc : G2} {a : Fr} (hacc : G2.Represents acc a) :
+    -- Decoding each aggregate and adding it to the accumulator succeeds with a point `R`.
     ∃ R, aggregates.foldlM
         (fun agg sig => do
           let p ← G2.uncompress sig
           pure (G2.add agg p)) acc = .ok R ∧
+      -- The point `R` represents `a` plus the sum of all the keys times `b`.
       G2.Represents R (a + (groups.flatten.map (·.val)).sum * b) := by
   have decoded : List.Forall₂ (fun keys signature => ∃ R, G2.uncompress signature = .ok R ∧
       G2.Represents R ((keys.map (·.val)).sum * b)) groups aggregates :=
@@ -575,17 +597,25 @@ theorem aggregate_sign_exists_ok {keys : List SecretKey} {signatures : List BLSS
   obtain ⟨S, hS, -⟩ := aggregate_map_mul hb keys nonempty
   exact ⟨_, hS⟩
 
-/-- Aggregates of honest signatures on one message aggregate to a point of the key sum.
-
-The hash of the message represents `b • g2`, and there must be at least one group. -/
-private theorem aggregate_groups {message : ByteArray} {Q : G2} {b : Fr}
-    (hQ : HashToCurve.hashToG2 message DST = .ok Q) (hb : G2.Represents Q b)
+/-- Aggregates of honest signatures on one message aggregate to a point of the key sum. -/
+private theorem aggregate_groups
+    -- A message, its hash `Q` and a scalar `b`.
+    {message : ByteArray} {Q : G2} {b : Fr}
+    -- The message hashes to `Q`.
+    (hQ : HashToCurve.hashToG2 message DST = .ok Q)
+    -- The hash of the message represents `b • g2`.
+    (hb : G2.Represents Q b)
+    -- Groups of secret keys, and one aggregate signature per group.
     {groups : List (List SecretKey)} {aggregates : List BLSSignature}
+    -- Each group signs the message, and its signatures aggregate into the matching aggregate.
     (joined : List.Forall₂ (fun keys joint => ∃ signatures,
       List.Forall₂ (fun key sig => sign key message = .ok sig) keys signatures ∧
         aggregate signatures.toArray = .ok joint) groups aggregates)
+    -- There is at least one group.
     (nonempty : groups ≠ []) :
+    -- Aggregating the aggregates succeeds with the signature of a point `R`.
     ∃ R, aggregate aggregates.toArray = .ok (pointToSignature R) ∧
+      -- The point `R` represents the sum of all the keys times `b`.
       G2.Represents R ((groups.flatten.map (·.val)).sum * b) := by
   obtain ⟨R, hR, hRrep⟩ := foldlM_groups hQ hb joined G2.represents_zero
   refine ⟨R, ?_, (zero_add ((groups.flatten.map (·.val)).sum * b)) ▸ hRrep⟩
@@ -612,18 +642,22 @@ theorem aggregate_of_groups_exists_ok {groups : List (List SecretKey)}
   obtain ⟨R, hR, -⟩ := aggregate_groups hQ hb joined nonempty
   exact ⟨_, hR⟩
 
-/-- An aggregate of aggregates of signatures on one message verifies under all their keys.
-
-Each group of keys signs the message, and the signatures of each group aggregate into one.
-
-There must be at least one key, and the keys of all groups must not sum to zero. -/
-theorem fastAggregateVerify_aggregate_of_groups {groups : List (List SecretKey)}
+/-- An aggregate of aggregates of signatures on one message verifies under all their keys. -/
+theorem fastAggregateVerify_aggregate_of_groups
+    -- Groups of secret keys, one aggregate per group, a message and a signature.
+    {groups : List (List SecretKey)}
     {aggregates : List BLSSignature} {message : ByteArray} {signature : BLSSignature}
+    -- Each group signs the message, and its signatures aggregate into the matching aggregate.
     (joined : List.Forall₂ (fun keys joint => ∃ signatures,
       List.Forall₂ (fun key sig => sign key message = .ok sig) keys signatures ∧
         aggregate signatures.toArray = .ok joint) groups aggregates)
-    (nonempty : groups.flatten ≠ []) (sum : (groups.flatten.map (·.val)).sum ≠ 0)
+    -- There is at least one key.
+    (nonempty : groups.flatten ≠ [])
+    -- The keys of all groups do not sum to zero.
+    (sum : (groups.flatten.map (·.val)).sum ≠ 0)
+    -- The aggregates aggregate into `signature`.
     (aggregated : aggregate aggregates.toArray = .ok signature) :
+    -- The fast aggregate verification accepts `signature` on the message under all public keys.
     fastAggregateVerify (groups.flatten.map skToPk).toArray message signature = true := by
   obtain ⟨Q, hQ, hv, hs⟩ := HashToCurve.hashToG2_total_inSubgroup message DST DST_size_ne_zero
   obtain ⟨b, hb⟩ := (G2.inSubgroup_iff_exists_represents hv).mp hs

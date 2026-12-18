@@ -27,20 +27,29 @@ variable {g : ForkedBeaconState preset} {split fin pulled anc counted : BeaconSt
 namespace Internal
 
 /-- The low bound of an existing key is covered by its exit charge and its sync debits. -/
-private theorem existing_low_le_charge (h : Setting config checks g split fin pulled anc counted V)
+private theorem existing_low_le_charge
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    -- C's run goes from the split to C.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     {events : List (BalanceEvent preset)}
+    -- The events of the run from the finalized state to C, by R's epoch plus one, are `events`.
     (replayed : (fromFin.append tailC).balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
     (v : ValidatorIndex)
-    -- The key is activated at the finalized state, charged on the run, and exits by C.
+    -- Each charge of the key on C's run assigns an exit epoch at most C's epoch.
     (epochLe : ∀ c ∈ tailC.departureCharges, c.index = v.toNat →
       c.epoch ≤ (getCurrentEpoch counted).toNat) (val : Validator)
+    -- The finalized state holds `val` at position `v`.
     (initial : fin.validators.data[v.toNat]? = some val)
+    -- C's run has a departure charge of the key.
     (charged : ∃ c ∈ tailC.departureCharges, c.index = v.toNat) :
+    -- The pin's low bound of the key is at most the sum below.
     (pinTerms config pulled anc fin).lowEB v.toNat ≤
-      -- The charge is its effective balance at the exit call.
+      -- That is its exit charge, its effective balance at the exit call, plus its sync debits.
       Internal.exitQ tailC v.toNat + (events.map (Internal.syncDebit v.toNat)).sum := by
   -- The bound reads the floor of its balance from the finalized state.
   --
@@ -86,23 +95,29 @@ private theorem exitFloor_add_slack (h : Setting config checks g split fin pulle
         (pinTerms config pulled anc fin).exitFloor := rfl
   omega
 
-/-- A key that is not yet activated at the finalized state and has a small charge loses seats.
-
-Before Electra a due charge is priced at the cap, so no charge is small and the case is empty. -/
-private theorem pending_key_claim (h : Setting config checks g split fin pulled anc counted V)
+/-- A key that is not yet activated at the finalized state and has a small charge loses seats. -/
+private theorem pending_key_claim
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    -- C's run goes from the split to C.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     {events : List (BalanceEvent preset)}
+    -- The events of the run from the finalized state to C, by R's epoch plus one, are `events`.
     (replayed : (fromFin.append tailC).balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
     (v : ValidatorIndex)
+    -- Each charge of the key on C's run assigns an exit epoch at most C's epoch.
     (epochLe : ∀ c ∈ tailC.departureCharges, c.index = v.toNat →
       c.epoch ≤ (getCurrentEpoch counted).toNat)
+    -- C's run has a departure charge of the key.
     (charged : ∃ c ∈ tailC.departureCharges, c.index = v.toNat)
-    -- A charge below the minimum implies sync debits above the allowance for a new key.
+    -- The exit charge of the key is less than the pin's minimum departure charge.
     (small : Internal.exitQ tailC v.toNat < (pinTerms config pulled anc fin).exitFloor)
     -- The key is missing at the finalized state, or its activation there is unassigned.
     (fresh : fin.validators.data[v.toNat]? = none ∨
       ∃ w, fin.validators.data[v.toNat]? = some w ∧ w.activationEpoch = FAR_FUTURE_EPOCH) :
+    -- The sync debits of the key over `events` exceed the sync-debit allowance of a new key.
     (pinTerms config pulled anc fin).newKeySlack < (events.map (Internal.syncDebit v.toNat)).sum :=
       by
   -- The key activates on the run from the finalized state.
@@ -251,18 +266,26 @@ private theorem pending_key_claim (h : Setting config checks g split fin pulled 
   omega
 
 /-- A previous-only key not exiting at the call, with a small charge, is low or loses seats. -/
-private theorem small_charge_claim (h : Setting config checks g split fin pulled anc counted V)
+private theorem small_charge_claim
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    -- C's run goes from the split to C.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
     {events : List (BalanceEvent preset)}
-    -- The debits are those of the replay of the run from the finalized state to C's state.
+    -- The events of the run from the finalized state to C, by R's epoch plus one, are `events`.
     (replayed : (fromFin.append tailC).balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
     (v : ValidatorIndex)
+    -- At C, the key's activation epoch is at most R's epoch.
     (activatedBy : ∀ c, counted.validators.data[v.toNat]? = some c →
       c.activationEpoch.toNat ≤ (getCurrentEpoch pulled).toNat)
+    -- Each charge of the key on C's run assigns an exit epoch at most C's epoch.
     (epochLe : ∀ c ∈ tailC.departureCharges, c.index = v.toNat →
       c.epoch ≤ (getCurrentEpoch counted).toNat)
+    -- C's run has a departure charge of the key.
     (charged : ∃ c ∈ tailC.departureCharges, c.index = v.toNat)
     -- A small charge is below the minimum used to count departures.
     (small : Internal.exitQ tailC v.toNat < (pinTerms config pulled anc fin).exitFloor) :
@@ -313,18 +336,23 @@ theorem step_band_of_guard (h : Setting config checks g split fin pulled anc cou
   exact (total_band_of_setting h (pre.snoc step) (fun _ => fork_le_of_chainSteps post.chainSteps)
     (by omega) read pulledOk).2
 
-/-- The sync debits of any keys over a run from the finalized block fit the window's envelope.
-
-The run ends within one epoch of R's, and its events are read at R's epoch.
-
-The seats of the window debit at most its slots' envelopes, one for each epoch to the run's end. -/
-theorem syncDebits_window_le (h : Setting config checks g split fin pulled anc counted V)
+/-- The sync debits of any keys over a run from the finalized block fit the window's envelope. -/
+theorem syncDebits_window_le
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- A run goes from the finalized state to a state `e`.
     {e : BeaconState preset fork} (run : Run config checks ⟨fork, fin⟩ ⟨fork, e⟩)
+    -- The run ends at an epoch of at most one past R's.
     (within : (getCurrentEpoch e).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
+    -- The balance events that the run records.
     {events : List (BalanceEvent preset)}
+    -- The run records `events` for its steps that start by the epoch after R's.
     (replayed : run.balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
+    -- Any set `S` of keys.
     (S : Finset ValidatorIndex) :
+    -- The sync debits of `S` are at most one envelope at R's total per seat and slot.
     ∑ v ∈ S, (events.map (Internal.syncDebit v.toNat)).sum ≤
+      -- The slots are those of the epochs from the finalized one through the run's end.
       ((getCurrentEpoch e).toNat + 1 - (getCurrentEpoch fin).toNat) *
         preset.SLOTS_PER_EPOCH.toNat * preset.SYNC_COMMITTEE_SIZE.toNat *
           PinTerms.syncEnvelope preset
@@ -342,14 +370,23 @@ theorem syncDebits_window_le (h : Setting config checks g split fin pulled anc c
   rwa [pulledOk]
 
 /-- The seat count bounds how many keys can exceed the new-key sync-debit allowance. -/
-private theorem card_seat_keys_le (h : Setting config checks g split fin pulled anc counted V)
+private theorem card_seat_keys_le
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    -- C's run goes from the split to C.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    -- The balance events of the shared segment and C's run.
     {events : List (BalanceEvent preset)}
+    -- The two runs record `events` for their steps that start by the epoch after R's.
     (replayed : (fromFin.append tailC).balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
+    -- A set `B` of keys.
     (B : Finset ValidatorIndex)
+    -- Each key of `B` has more sync debits than the new-key allowance.
     (seats : ∀ v ∈ B, (pinTerms config pulled anc fin).newKeySlack <
       (events.map (Internal.syncDebit v.toNat)).sum) :
+    -- The number of keys of `B` is at most the number of new-key seats.
     B.card ≤ (pinTerms config pulled anc fin).newKeySeats := by
   -- Take the sync debits of any keys over the run from the finalized state to C's state.
   --
@@ -389,17 +426,20 @@ private theorem card_seat_keys_le (h : Setting config checks g split fin pulled 
     _ ≤ _ := by simpa [Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm] using window
 
 /-- The keys that C's branch charges are few, if each is activated by R's epoch and exits by C. -/
-theorem charged_count_of (h : Setting config checks g split fin pulled anc counted V)
+theorem charged_count_of
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- C's run goes from the split to C, and `S` is a set of keys.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (S : Finset ValidatorIndex)
-    -- A key is charged if the run has a departure charge at its position.
+    -- At C, each key of `S` has an activation epoch at most R's epoch.
     (keys : ∀ v ∈ S, (∀ c, counted.validators.data[v.toNat]? = some c →
         c.activationEpoch.toNat ≤ (getCurrentEpoch pulled).toNat) ∧
+      -- Each charge of the key on C's run assigns an exit epoch at most C's epoch.
       (∀ c ∈ tailC.departureCharges, c.index = v.toNat →
         c.epoch ≤ (getCurrentEpoch counted).toNat) ∧
+      -- C's run has a departure charge of the key.
       ∃ c ∈ tailC.departureCharges, c.index = v.toNat) :
-    -- The queue count bounds the number of charged keys.
-    --
-    -- Those are the keys with a large charge, the low keys and the keys that lose seats.
+    -- The size of `S` is at most the queue count of large charges, low keys and keys losing seats.
     S.card ≤ (pinTerms config pulled anc fin).queueKeys := by
   -- Large charges spend at least the minimum departure charge per key.
   --
@@ -558,16 +598,20 @@ theorem budget_queueRise (h : Setting config checks g split fin pulled anc count
         rw [Nat.mul_assoc]
         exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ count)
 
-/-- The scheduled-exit budget covers the rise of previous-only keys whose exit R can see.
-
-The sum over previous-only keys takes only those without a departure charge on C's run. -/
-theorem budget_exitingRise (h : Setting config checks g split fin pulled anc counted V)
+/-- The scheduled-exit budget covers the rise of previous-only keys whose exit R can see. -/
+theorem budget_exitingRise
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- C's run goes from the split to C.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) :
+    -- The first sum takes the previous-only keys without a departure charge on C's run.
     (∑ v ∈ (previousOnlyKeys counted V) with ¬ ∃ c ∈ tailC.departureCharges, c.index = v.toNat,
         (pinTerms config pulled anc fin).rise v.toNat) +
+      -- The second sum takes the joined keys that the pin marks as exiting.
       (∑ v ∈ (joinedKeys pulled counted) with (pinTerms config pulled anc fin).exitingB v.toNat =
         true,
         (pinTerms config pulled anc fin).rise v.toNat) ≤
+      -- The rises of the two sums are at most the scheduled-exit budget.
       (pinTerms config pulled anc fin).exitingRise := by
   classical
   have exitingRise : (pinTerms config pulled anc fin).exitingRise =
@@ -636,31 +680,44 @@ private theorem propN_arith {inc c pi pq a b total T : ℕ} (incPos : 0 < inc)
     _ = 324 * (pq * (T / inc)) + 216 * pq := by ring
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- The reward rate and the total at the start of a run in `fin`'s epoch or later are bounded.
-
-The state is reached from `fin`, or it precedes `fin` in its epoch and reads what `fin` reads. -/
-private theorem start_rates (h : Setting config checks g split fin pulled anc counted V)
+/-- The reward rate and the total at the start of a run in `fin`'s epoch or later are bounded. -/
+private theorem start_rates
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- A state `m` at the start of a run.
     {m : BeaconState preset fork}
+    -- The state `m` is at an epoch of at most one past R's.
     (within : (getCurrentEpoch m).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
+    -- The state `m` is reached from `fin`, or it precedes `fin` in the same epoch.
     (link : Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, m⟩) ∨
       ∃ _ : Run config checks ⟨fork, m⟩ ⟨fork, fin⟩, getCurrentEpoch fin = getCurrentEpoch m)
+    -- The pin's rate `pq` is the base reward per increment at a total read off R's total.
     {pq : Gwei} (pqOk : getBaseRewardPerIncrement preset
+      -- That total is a quarter of R's total when R's total is at least 18 increments.
       (if 18 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤
           ((getTotalActiveBalance pulled).toOption.getD 0).toNat then
         (getTotalActiveBalance pulled).toOption.getD 0 / 4
+      -- Otherwise it is a fifth of an increment.
       else preset.EFFECTIVE_BALANCE_INCREMENT / 5) = .ok pq)
+    -- The total active balance of R is `T`.
     {T : Gwei} (pulledOk : getTotalActiveBalance pulled = .ok T)
+    -- The total active balance of `m` is `total`.
     {total perIncrement : Gwei} (totalOk : getTotalActiveBalance m = .ok total)
+    -- The base reward per increment at that total is `perIncrement`.
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement) :
+    -- The rate on the increments active in the previous epoch is at most `pq` on those of `total`.
     perIncrement.toNat * ((∑ i ∈ (getActiveValidatorIndices m (getPreviousEpoch m)).toFinset,
         effectiveAt (⟨fork, m⟩ : ForkedBeaconState preset) i.toNat) /
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ≤
       pq.toNat * (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
+    -- The rate on the increments active in the current epoch is at most `pq` on those of `total`.
     perIncrement.toNat * ((∑ i ∈ (getActiveValidatorIndices m (getCurrentEpoch m)).toFinset,
         effectiveAt (⟨fork, m⟩ : ForkedBeaconState preset) i.toNat) /
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ≤
       pq.toNat * (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
+    -- Twice the total of `m` is at most three times R's total.
     2 * total.toNat ≤ 3 * T.toNat := by
+  -- A state that precedes `fin` in its epoch reads what `fin` reads.
   rcases link with toMne | ⟨back, same⟩
   · obtain ⟨toM⟩ := toMne
     exact ⟨Internal.rate_of_guard h toM within (Or.inl rfl) pqOk total perIncrement totalOk per,
@@ -699,27 +756,35 @@ private theorem start_rates (h : Setting config checks g split fin pulled anc co
       exact second
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- The proposer credits of a set of keys over a run inside one epoch of C's branch are bounded.
-
-The bound is the pin's rate on the pulled total, with `896` times the credits on the left.
-
-The block steps of the run credit at most `54 / 448` of the rate on the active increments.
-
-A run with no reads of the rate credits nothing. -/
-private theorem propN_epoch_le (h : Setting config checks g split fin pulled anc counted V)
+/-- The proposer credits of a set of keys over a run inside one epoch of C's branch are bounded. -/
+private theorem propN_epoch_le
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The horizon is `highC`, `S` is a set of keys and `T` is a total.
     (highC : ℕ) (S : Finset ValidatorIndex) {T : Gwei}
-    (pulledOk : getTotalActiveBalance pulled = .ok T) {m : BeaconState preset fork}
+    -- The total active balance of R is `T`.
+    (pulledOk : getTotalActiveBalance pulled = .ok T)
+    -- Take a state `m`.
+    {m : BeaconState preset fork}
+    -- A run reaches `m` from the genesis state `g`.
     (toM : Run config checks g ⟨fork, m⟩)
+    -- The state `m` is reached from `fin`, or it precedes `fin` in the same epoch.
     (link : Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, m⟩) ∨
       ∃ _ : Run config checks ⟨fork, m⟩ ⟨fork, fin⟩, getCurrentEpoch fin = getCurrentEpoch m)
+    -- A state `u`.
     {u : ForkedBeaconState preset}
+    -- The run `inner` goes from `m` to `u`, and the run `rest` from `u` to C.
     (inner : Run config checks ⟨fork, m⟩ u) (rest : Run config checks u ⟨fork, counted⟩)
+    -- The state `u` is in the epoch of `m`.
     (same : getCurrentEpoch u.state = getCurrentEpoch m) :
+    -- The proposer credits of `S` on `inner`, times 896, are at most the bound below.
     (∑ v ∈ S, (Internal.creditScan (fun s => decide (s = .rewards)) (fun _ => false) v.toNat highC
       inner)) * 896 ≤
+      -- The bound is 324 times the pin's rate on R's increments, plus 216 times that rate.
       324 * ((pinTerms config pulled anc fin).perIncrement *
         (T.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) +
         216 * (pinTerms config pulled anc fin).perIncrement := by
+  -- The block steps of the run credit at most `54 / 448` of the rate on the active increments.
   have uFork : u.fork = fork := Internal.fork_eq_of_run inner rest (Nat.le_refl _)
   have within : (getCurrentEpoch m).toNat ≤ (getCurrentEpoch pulled).toNat + 1 :=
     Nat.le_trans (UInt64.le_iff_toNat_le.mp
@@ -735,6 +800,7 @@ private theorem propN_epoch_le (h : Setting config checks g split fin pulled anc
         Internal.sum_keyCredit_le_creditLimit S e (bounded e member).1
     simpa [sourceCredits] using this
   obtain ⟨reads, data⟩ := epoch_credits_data_of_altair inner h.altair same highC replayed
+  -- A run with no reads of the rate credits nothing.
   rcases reads with ⟨total, perIncrement, totalOk, per⟩ | ⟨quiet, -⟩
   swap
   · rw [quiet] at scan
@@ -760,23 +826,33 @@ private theorem propN_epoch_le (h : Setting config checks g split fin pulled anc
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The proposer credits of a set of keys over a one-epoch segment of C's branch are bounded. -/
-private theorem propN_segment_le (h : Setting config checks g split fin pulled anc counted V)
+private theorem propN_segment_le
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The horizon is `highC`, `S` is a set of keys and `T` is a total.
     (highC : ℕ) (S : Finset ValidatorIndex) {T : Gwei}
+    -- The total active balance of R is `T`.
     (pulledOk : getTotalActiveBalance pulled = .ok T) {s0 : BeaconState preset fork}
+    -- A run reaches `s0` from the genesis state `g`.
     {m n : ForkedBeaconState preset} (toS : Run config checks g ⟨fork, s0⟩)
+    -- The state `s0` is reached from `fin`, or it precedes `fin` in the same epoch.
     (link : Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, s0⟩) ∨
       ∃ _ : Run config checks ⟨fork, s0⟩ ⟨fork, fin⟩, getCurrentEpoch fin = getCurrentEpoch s0)
     -- The segment may follow a run `head` of its own epoch, whose credits it adds to.
     (head : Run config checks ⟨fork, s0⟩ m) (mid : Run config checks m n)
+    -- The run `rest` goes from `n` to C.
     (rest : Run config checks n ⟨fork, counted⟩)
+    -- The state `m` is in the epoch of `s0`.
     (sameStart : getCurrentEpoch m.state = getCurrentEpoch s0)
+    -- Every step of the segment `mid` starts in the epoch of `m`.
     (starts : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       mid.Contains step → getCurrentEpoch u.state = getCurrentEpoch m.state) :
+    -- The proposer credits of `S` on `head` and on `mid`, times 896, are at most the bound below.
     ((∑ v ∈ S, (Internal.creditScan (fun s => decide (s = .rewards)) (fun _ => false) v.toNat highC
       head)) + ∑ v ∈ S, (Internal.creditScan (fun s => decide (s = .rewards)) (fun _ => false)
         v.toNat
         highC mid)) * 896 ≤
-      -- The bound is the pin's rate on the pulled total, with `896` times the credits on the left.
+      -- The bound is 324 times the pin's rate on R's increments, plus 216 times that rate.
       324 * ((pinTerms config pulled anc fin).perIncrement *
         (T.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) +
         216 * (pinTerms config pulled anc fin).perIncrement := by
@@ -838,18 +914,24 @@ private theorem credit_arith {inc pi E T P A : ℕ} (incPos : 0 < inc) (hT : T =
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- C's proposer credits to any set of keys, with the sync part of the bound, are bounded. -/
-theorem proposer_rewards_le (h : Setting config checks g split fin pulled anc counted V)
+theorem proposer_rewards_le
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- A run reaches a state `b` from the genesis state `g`.
     {b : BeaconState preset fork} (toB : Run config checks g ⟨fork, b⟩)
+    -- The state `b` is reached from `fin`, or it precedes `fin` in the same epoch.
     (link : Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, b⟩) ∨
       ∃ _ : Run config checks ⟨fork, b⟩ ⟨fork, fin⟩, getCurrentEpoch fin = getCurrentEpoch b)
-    -- The credits start at a state `b` of the split's epoch.
-    --
-    -- So they include the run `pre` from `b`.
+    -- The credits start at `b`, so they include the run `pre` from `b` to the split.
     (pre : Run config checks ⟨fork, b⟩ ⟨fork, split⟩)
+    -- The split is in the epoch of `b`.
     (sameEpoch : getCurrentEpoch split = getCurrentEpoch b)
+    -- C's run goes from the split to C, with the replay horizon `highC`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
     (S : Finset ValidatorIndex) :
+    -- The proposer credits of `S` from `b` to C are added to the next term.
     (∑ v ∈ S, Internal.propN (pre.append tailC) highC v.toNat) +
+        -- That term is the window's depth times the sync part of the proposer credit.
         (pinTerms config pulled anc fin).depth * (pinTerms config pulled anc fin).syncProposer ≤
       -- The bound is the proposer credit of each epoch of the window.
       (pinTerms config pulled anc fin).depth * (pinTerms config pulled anc fin).proposerCredit := by
@@ -1237,25 +1319,23 @@ def creditedKey {x y : ForkedBeaconState preset} (tail : Run config checks x y)
     (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat high tail) +
     Internal.topUpScan tail high v.toNat)
 
-/-- The gain budget counts one unit per credited-key slot and two more per exiting key.
-
-The same holds for each queue key.
-
-The slots are at least the proposers, the seats and the deposit recipients of the window.
-
-They also hold the seat units of R's branch and the shared segment. -/
+/-- The gain budget counts one unit per credited-key slot and two more per exiting or queue key. -/
 theorem creditUnits_eq (config : Config) (pulled anc fin : BeaconState preset fork) :
+    -- For some count `N` of slots, the budget is one gain unit per slot and two per exiting key.
     ∃ N : ℕ, (pinTerms config pulled anc fin).creditUnits =
         (N + 2 * (((pinTerms config pulled anc fin).positions.filter fun i =>
           (pinTerms config pulled anc fin).exitingB i = true).card +
+            -- Each queue key adds two gain units too.
             (pinTerms config pulled anc fin).queueKeys)) *
           (pinTerms config pulled anc fin).unitGain ∧
+      -- The count `N` is at least the proposers, seats and deposit recipients of the window.
       (pinTerms config pulled anc fin).depth * preset.SLOTS_PER_EPOCH.toNat +
         ((pinTerms config pulled anc fin).depth /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2) *
             preset.SYNC_COMMITTEE_SIZE.toNat +
         (pinTerms config pulled anc fin).depth *
           (pinTerms config pulled anc fin).depositRecipients +
+        -- The count `N` also covers the seat units of R's branch and the shared segment.
         ((pinTerms config pulled anc fin).depth /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat +
             ((pinTerms config pulled anc fin).depthFin /
@@ -1265,18 +1345,32 @@ theorem creditUnits_eq (config : Config) (pulled anc fin : BeaconState preset fo
   simp only [decide_eq_true_eq]
   exact ⟨_, rfl, by omega⟩
 
-/-- The keys that a sync aggregate debits on the shared segment or R's branch fit the seat units.
-
-The seat units are the seats of the committees of the periods that the two runs touch. -/
-theorem debit_keys_le (h : Setting config checks g split fin pulled anc counted V)
+/-- The keys that a sync aggregate debits on the shared segment or R's branch fit the seat units. -/
+theorem debit_keys_le
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    -- R's branch runs from the split to R.
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
-    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (high : ℕ)
+    -- C's run goes from the split to C.
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    -- The horizon of the recorded events.
+    (high : ℕ)
+    -- The balance events of R's branch and of the shared segment.
     {events eventsF : List (BalanceEvent preset)}
+    -- R's branch records `events` up to the horizon.
     (replayed : tail.balanceEvents high = .ok events)
-    (replayedF : fromFin.balanceEvents high = .ok eventsF) (A B : Finset ValidatorIndex)
-    (debitsF : ∀ v ∈ A, 0 < Internal.syncD eventsF v.toNat) (debitsR : ∀ v ∈ B, 0 < Internal.syncD
+    -- The shared segment records `eventsF` up to the horizon.
+    (replayedF : fromFin.balanceEvents high = .ok eventsF)
+    -- Two sets `A` and `B` of keys.
+    (A B : Finset ValidatorIndex)
+    -- Each key of `A` has a sync debit on the shared segment.
+    (debitsF : ∀ v ∈ A, 0 < Internal.syncD eventsF v.toNat)
+    -- Each key of `B` has a sync debit on R's branch.
+    (debitsR : ∀ v ∈ B, 0 < Internal.syncD
       events v.toNat) :
+    -- The number of keys in `A` or `B` is at most the seats of the periods that the runs touch.
     (A ∪ B).card ≤ ((pinTerms config pulled anc fin).depth /
       max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat +
         ((pinTerms config pulled anc fin).depthFin /
@@ -1319,21 +1413,26 @@ theorem debit_keys_le (h : Setting config checks g split fin pulled anc counted 
   rw [depthEq, depthFinEq, Nat.mul_comm]
   exact Nat.mul_le_mul_right _ (by omega)
 
-/-- The credited keys of a set fit the credited-key slots of the window.
-
-The slots are the proposers, the seats and the deposit recipients of the window.
-
-The count uses the slots of the epochs on C's run. -/
-theorem credited_slots_le (h : Setting config checks g split fin pulled anc counted V)
-    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
+/-- The credited keys of a set fit the credited-key slots of the window. -/
+theorem credited_slots_le
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- C's run goes from the split to C.
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    -- The horizon of C's run.
+    (highC : ℕ)
+    -- A set `T` of keys, each a position of C's registry.
     (T : Finset ValidatorIndex) (inside : ∀ v ∈ T, v.toNat < counted.validators.data.size) :
+    -- The keys of `T` that C's run credits up to `highC` are at most the slots below.
     (T.filter fun v => Internal.creditedKey tailC highC v = true).card ≤
+      -- The slots are the proposers, the seats and the deposit recipients of the window.
       (pinTerms config pulled anc fin).depth * preset.SLOTS_PER_EPOCH.toNat +
         ((pinTerms config pulled anc fin).depth /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2) *
             preset.SYNC_COMMITTEE_SIZE.toNat +
         (pinTerms config pulled anc fin).depth *
           (pinTerms config pulled anc fin).depositRecipients := by
+  -- The count uses the slots of the epochs on C's run.
   classical
   have fit : (T.filter fun v => Internal.creditedKey tailC highC v = true).card ≤
       ((Finset.range counted.validators.data.size).filter fun i =>
@@ -1389,22 +1488,25 @@ theorem credited_slots_le (h : Setting config checks g split fin pulled anc coun
   rw [depthEq]
   omega
 
-/-- The credited keys of the classes and of the slashed keys fit the window's credited-key slots.
-
-The classes are the staying, the previous-only and the joined keys.
-
-The slashed keys are the newly slashed and the created slashed keys.
--/
-theorem credited_classes_le (h : Setting config checks g split fin pulled anc counted V)
+/-- The credited keys of the classes and the slashed keys fit the window's credited-key slots. -/
+theorem credited_classes_le
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- C's run goes from the split to C, with the replay horizon `highC`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ) :
+    -- The number of staying keys that C's run credits comes first.
     ((stayingKeys pulled counted V).filter fun v =>
         Internal.creditedKey tailC highC v = true).card +
+      -- The credited previous-only keys are added.
       ((previousOnlyKeys counted V).filter fun v =>
         Internal.creditedKey tailC highC v = true).card +
+      -- The credited joined keys are added.
       ((joinedKeys pulled counted).filter fun v =>
         Internal.creditedKey tailC highC v = true).card +
+      -- The credited newly slashed keys are added.
       ((newlySlashed pulled counted split).filter fun v =>
         Internal.creditedKey tailC highC v = true).card +
+      -- The credited created slashed keys are added, and the total is at most the slots below.
       ((createdSlashed counted split).filter fun v =>
         Internal.creditedKey tailC highC v = true).card ≤
     -- The slots are the proposers, the seats and the deposit recipients of the window.
@@ -1548,21 +1650,27 @@ theorem credit_parts_le {x y : ForkedBeaconState preset} (tail : Run config chec
   exact ⟨by unfold Internal.consAmt; omega, by unfold Internal.consAmt; omega⟩
 
 /-- C's proposer credits to inactive counted keys outside the voter set count at weight three. -/
-theorem budget_exitingCredits (h : Setting config checks g split fin pulled anc counted V)
+theorem budget_exitingCredits
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- A run reaches a state `b` from the genesis state `g`.
     {b : BeaconState preset fork} (toB : Run config checks g ⟨fork, b⟩)
+    -- The state `b` is reached from `fin`, or it precedes `fin` in the same epoch.
     (link : Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, b⟩) ∨
       ∃ _ : Run config checks ⟨fork, b⟩ ⟨fork, fin⟩, getCurrentEpoch fin = getCurrentEpoch b)
     -- This run starts at the split's epoch, so its credits are proposer credits only.
-    --
-    -- Consolidations and deposits credit at epoch processing, so none falls inside `pre`.
     (pre : Run config checks ⟨fork, b⟩ ⟨fork, split⟩)
+    -- The split is in the epoch of `b`, so no consolidation or deposit credit falls inside `pre`.
     (sameEpoch : getCurrentEpoch split = getCurrentEpoch b)
+    -- C's run goes from the split to C, with the replay horizon `highC`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
-    {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC) :
-    -- The bound uses a factor of ten to account for compounding and rounding the extra exit charge.
-    --
-    -- The compounding of the credits, an exact tenth of the keys' total, is in the bound.
-    10 * (2 * ((∑ v ∈ (previousOnlyKeys counted V), Internal.propN pre highC v.toNat) +
+    {eventsC : List (BalanceEvent preset)}
+    -- The balance events of C's run, for steps starting by epoch `highC + 1`, are `eventsC`.
+    (replayedC : tailC.balanceEvents highC = .ok eventsC) :
+    -- Ten covers the rounded exit charge and a compounding of a tenth of the keys' total.
+    10 *
+      -- Twice the previous-only keys' credits on `pre` and on C's run come first.
+      (2 * ((∑ v ∈ (previousOnlyKeys counted V), Internal.propN pre highC v.toNat) +
         ∑ v ∈ (previousOnlyKeys counted V), Internal.propC tailC highC v.toNat)) +
       -- The reserve also accounts separately for two more bands per credited key in this group.
       2 * ((∑ v ∈ (previousOnlyKeys counted V), Internal.propN pre highC v.toNat) +
@@ -1589,21 +1697,22 @@ theorem budget_exitingCredits (h : Setting config checks g split fin pulled anc 
   rw [exiting]
   omega
 
-/-- The credit budget includes proposer rewards, a deposit flow and credited keys.
-
-From Electra, the separate deposit queue budget counts that flow at weight three.
-
-Before Electra, the flow is one cap for each deposit that the window's blocks can hold. -/
+/-- The credit budget includes proposer rewards, a deposit flow and credited keys. -/
 private theorem credits_budget (config : Config) (pulled anc fin : BeaconState preset fork) :
+    -- Some deposit flow, whistleblower extra `wb` and credited-key count `ck` meet the facts below.
     ∃ flow wb ck : ℕ,
+      -- From Electra, the separate deposit queue budget counts that flow at weight three.
       (.pectra ≤ fork → (pinTerms config pulled anc fin).queueDep = 3 * flow) ∧
+      -- Before Electra, the flow is one cap for each deposit that the window's blocks can hold.
       (fork < .pectra → flow = (pinTerms config pulled anc fin).depthFin *
         preset.SLOTS_PER_EPOCH.toNat * preset.MAX_DEPOSITS.toNat *
           preset.MAX_EFFECTIVE_BALANCE.toNat) ∧
+      -- Credits are 11/10 of proposer rewards, flow and `wb`, rounded up, plus `ck` upward bands.
       (pinTerms config pulled anc fin).credits =
         (11 * ((pinTerms config pulled anc fin).depth *
           (pinTerms config pulled anc fin).proposerCredit + flow + wb) + 9) / 10 +
           ck * preset.upwardBand ∧
+      -- The count `ck` is at least the proposers, seats and deposit recipients of the window.
       (pinTerms config pulled anc fin).depth * preset.SLOTS_PER_EPOCH.toNat +
         ((pinTerms config pulled anc fin).depth /
           max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 2) *
@@ -1617,26 +1726,31 @@ private theorem credits_budget (config : Config) (pulled anc fin : BeaconState p
   · have nle : ¬ (.pectra ≤ fork) := Nat.not_le_of_lt before
     simp only [nle, ↓reduceIte]
 
-/-- The deposits of the classes fit the credit budget's deposit flow.
-
-From Electra, a key slashed at C counts the deposits of the events that do not hold it slashed.
-
-The classes of C's quorum are apart from those keys, and the deposits fit the flow.
-
-Before Electra, every class counts its cut block deposits.
-
-They fit one cap for each deposit that the window's blocks can hold. -/
-private theorem deposits_union_le (h : Setting config checks g split fin pulled anc counted V)
-    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
+/-- The deposits of the classes fit the credit budget's deposit flow. -/
+private theorem deposits_union_le
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- C's run goes from the split to C.
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    -- The horizon of C's run.
+    (highC : ℕ)
+    -- C is at an epoch of at most `highC + 1`.
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
+    -- C's run records `eventsC` up to `highC`.
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
-    (flow : ℕ) (queue : .pectra ≤ fork → (pinTerms config pulled anc fin).queueDep = 3 * flow)
+    -- The deposit flow of the credit budget.
+    (flow : ℕ)
+    -- From Electra, the deposit queue budget is three times the flow.
+    (queue : .pectra ≤ fork → (pinTerms config pulled anc fin).queueDep = 3 * flow)
+    -- Before Electra, the flow is one cap for each deposit that the window's blocks can hold.
     (window : fork < .pectra → flow = (pinTerms config pulled anc fin).depthFin *
       preset.SLOTS_PER_EPOCH.toNat * preset.MAX_DEPOSITS.toNat *
         preset.MAX_EFFECTIVE_BALANCE.toNat) :
+    -- Take the deposit credits and top-ups of the staying and joined keys on C's run.
     (∑ v ∈ stayingKeys pulled counted V ∪ joinedKeys pulled counted,
         ((Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC
           tailC) + Internal.topUpC tailC highC v.toNat)) +
+      -- With the counted deposits of the newly and created slashed keys, they are at most the flow.
       (∑ v ∈ newlySlashed pulled counted split ∪ createdSlashed counted split,
         Internal.depPreAt tailC highC eventsC v.toNat) ≤ flow := by
   classical
@@ -1645,12 +1759,14 @@ private theorem deposits_union_le (h : Setting config checks g split fin pulled 
         member => by
     simp only [Finset.mem_union] at member ⊢
     tauto
+  -- The classes of C's quorum are apart from the slashed keys, and the deposits fit the flow.
   have apart : Disjoint (stayingKeys pulled counted V ∪ joinedKeys pulled counted)
       (newlySlashed pulled counted split ∪ createdSlashed counted split) := by
     rw [Finset.disjoint_union_right]
     exact ⟨Finset.disjoint_of_subset_left quorum (newlySlashed_disjoint h).1,
       Finset.disjoint_of_subset_left (fun v m => Finset.mem_union_left _ (quorum m))
         (createdSlashed_disjoint h).1⟩
+  -- Before Electra, every class counts its cut block deposits.
   by_cases electra : .pectra ≤ fork
   swap
   · -- Before Electra no epoch pass credits a deposit, and the slashed keys read their cut ones.
@@ -1677,6 +1793,7 @@ private theorem deposits_union_le (h : Setting config checks g split fin pulled 
   -- From Electra no block deposit credits a key, and the deposits fit the queue at weight three.
   have zero (v : ValidatorIndex) := Internal.topUpC_of_electra tailC electra highC v.toNat
   simp only [zero, Nat.add_zero, Internal.depPreAt_of_electra tailC electra]
+  -- A key slashed at C counts the deposits of the events that do not hold it slashed.
   have queued := Internal.deposits_active_le h electra tailC highC endEpochC replayedC _ _ apart
       (fun v member => ?_) fun v member => ?_
   · rw [queue electra] at queued
@@ -1695,10 +1812,16 @@ private theorem deposits_union_le (h : Setting config checks g split fin pulled 
     simpa [slashedFlagAt, Option.map_eq_some_iff] using flag
 
 /-- The credits bound, from the proposer rewards, the deposits and the classes' credited keys. -/
-private theorem budget_credits_of (h : Setting config checks g split fin pulled anc counted V)
+private theorem budget_credits_of
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The run `pre` goes from a state `b` to the split.
     {b : BeaconState preset fork} (pre : Run config checks ⟨fork, b⟩ ⟨fork, split⟩)
+    -- C's run goes from the split to C, with the replay horizon `highC`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
-    {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
+    {eventsC : List (BalanceEvent preset)}
+    -- The balance events of C's run, for steps starting by epoch `highC + 1`, are `eventsC`.
+    (replayedC : tailC.balanceEvents highC = .ok eventsC)
     -- The proposer budget covers the five classes' proposer rewards and the sync proposer share.
     (rewards : (∑ v ∈ stayingKeys pulled counted V, Internal.propN tailC highC v.toNat) +
       (∑ v ∈ previousOnlyKeys counted V, Internal.propN pre highC v.toNat) +
@@ -1711,16 +1834,18 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
       (pinTerms config pulled anc fin).depth * (pinTerms config pulled anc fin).proposerCredit)
     -- The credit budget reads a deposit flow, a whistleblower allowance and credited-key slots.
     (flow wb ck : ℕ)
+    -- The pin's credits term is the sum below.
     (credits : (pinTerms config pulled anc fin).credits =
+      -- Eleven tenths of the window's proposer credit, `flow` and `wb`, rounded up, come first.
       (11 * ((pinTerms config pulled anc fin).depth *
         (pinTerms config pulled anc fin).proposerCredit + flow + wb) + 9) / 10 +
+        -- Then `ck` upward bands are added.
         ck * preset.upwardBand)
-    -- This compares the deposits of the classes with the deposit flow.
-    --
-    -- The deposits of a key slashed at C count only those that can raise it before its slashing.
+    -- The deposits of the staying and joined keys, with those of the slashed keys, fit `flow`.
     (deposits : (∑ v ∈ stayingKeys pulled counted V ∪ joinedKeys pulled counted,
         ((Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC
           tailC) + Internal.topUpC tailC highC v.toNat)) +
+      -- The deposits of a key slashed at C count only those that can raise it before its slashing.
       (∑ v ∈ newlySlashed pulled counted split ∪ createdSlashed counted split,
         Internal.depPreAt tailC highC eventsC v.toNat) ≤ flow)
     -- This compares the credited keys of the classes with the credited-key slots.
@@ -1735,6 +1860,7 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
         Internal.creditedKey tailC highC v = true).card +
       ((createdSlashed counted split).filter fun v =>
         Internal.creditedKey tailC highC v = true).card ≤ ck) :
+    -- Ten times the classes' credits, their bands and the slashed keys' shares come first.
     10 * ((∑ v ∈ (stayingKeys pulled counted V), Internal.credC tailC highC v.toNat) +
       (∑ v ∈ (joinedKeys pulled counted), Internal.credC tailC highC v.toNat) +
       (∑ v ∈ (previousOnlyKeys counted V), Internal.propN pre highC v.toNat) +
@@ -1752,13 +1878,17 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
         v.toNat) +
         ∑ v ∈ createdSlashed counted split, Internal.depPreAt tailC highC eventsC v.toNat) +
       (∑ v ∈ createdSlashed counted split, Internal.bandC tailC highC v.toNat)) +
+      -- The credits without consolidations are added once more, for their compounding.
       ((∑ v ∈ (stayingKeys pulled counted V), Internal.credN tailC highC v.toNat) +
         (∑ v ∈ (joinedKeys pulled counted), Internal.credN tailC highC v.toNat) +
         (∑ v ∈ (previousOnlyKeys counted V), Internal.propN pre highC v.toNat) +
         (∑ v ∈ (previousOnlyKeys counted V), Internal.propN tailC highC v.toNat)) +
+        -- Eleven times the window's sync part of the proposer credit is added.
         11 * ((pinTerms config pulled anc fin).depth *
           (pinTerms config pulled anc fin).syncProposer) ≤
+      -- The bound is ten times the pin's credits term, plus the next sum.
       10 * (pinTerms config pulled anc fin).credits +
+        -- It is ten times the consolidation credits of the staying, joined and previous-only keys.
         10 * ((∑ v ∈ (stayingKeys pulled counted V), Internal.consAmt eventsC v.toNat) +
           (∑ v ∈ (joinedKeys pulled counted), Internal.consAmt eventsC v.toNat) +
           (∑ v ∈ (previousOnlyKeys counted V), Internal.consAmt eventsC v.toNat)) := by
@@ -1817,29 +1947,37 @@ private theorem budget_credits_of (h : Setting config checks g split fin pulled 
   omega
 
 /-- C's non-attestation credits to keys counted once. -/
-theorem budget_credits (h : Setting config checks g split fin pulled anc counted V)
+theorem budget_credits
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- A run reaches a state `b` from the genesis state `g`.
     {b : BeaconState preset fork} (toB : Run config checks g ⟨fork, b⟩)
+    -- The state `b` is reached from `fin`, or it precedes `fin` in the same epoch.
     (link : Nonempty (Run config checks ⟨fork, fin⟩ ⟨fork, b⟩) ∨
       ∃ _ : Run config checks ⟨fork, b⟩ ⟨fork, fin⟩, getCurrentEpoch fin = getCurrentEpoch b)
-    -- A previous-only key also reads the proposer credits of `pre`.
-    --
-    -- That run leads to the split from the start of its epoch.
+    -- A previous-only key also reads the proposer credits of the run `pre` from `b` to the split.
     (pre : Run config checks ⟨fork, b⟩ ⟨fork, split⟩)
+    -- The split is in the epoch of `b`, so `pre` leads to the split from within its epoch.
     (sameEpoch : getCurrentEpoch split = getCurrentEpoch b)
+    -- C's run goes from the split to C, with the replay horizon `highC`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
+    -- The epoch of C is at most `highC + 1`.
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
-    {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC) :
-    -- The bound uses a factor of ten to account for compounding and rounding the credit charge.
-    --
-    -- The compounding of the credits, an exact tenth of the keys' total, is in the bound.
-    10 * ((∑ v ∈ (stayingKeys pulled counted V), Internal.credC tailC highC v.toNat) +
+    {eventsC : List (BalanceEvent preset)}
+    -- The balance events of C's run, for steps starting by epoch `highC + 1`, are `eventsC`.
+    (replayedC : tailC.balanceEvents highC = .ok eventsC) :
+    -- Ten covers the rounded credit charge and a compounding of a tenth of the keys' total.
+    10 *
+      -- The classes' credits, their bands and the slashed keys' shares come first.
+      ((∑ v ∈ (stayingKeys pulled counted V), Internal.credC tailC highC v.toNat) +
       (∑ v ∈ (joinedKeys pulled counted), Internal.credC tailC highC v.toNat) +
       (∑ v ∈ (previousOnlyKeys counted V), Internal.propN pre highC v.toNat) +
       (∑ v ∈ (previousOnlyKeys counted V), Internal.propC tailC highC v.toNat) +
-      -- Each credited staying or previous-only key uses one rounding slot.
+      -- Each credited staying, previous-only or joined key uses one rounding band.
       (∑ v ∈ (stayingKeys pulled counted V), Internal.bandC tailC highC v.toNat) +
       (∑ v ∈ (previousOnlyKeys counted V), Internal.bandC tailC highC v.toNat) +
       (∑ v ∈ (joinedKeys pulled counted), Internal.bandC tailC highC v.toNat) +
+      -- The whistleblower shares and bands of the newly slashed and created slashed keys are added.
       Internal.wShare preset fork ((∑ v ∈ newlySlashed pulled counted split, Internal.propN tailC
         highC v.toNat) +
         ∑ v ∈ newlySlashed pulled counted split, Internal.depPreAt tailC highC eventsC v.toNat) +
@@ -1850,18 +1988,21 @@ theorem budget_credits (h : Setting config checks g split fin pulled anc counted
         v.toNat) +
         ∑ v ∈ createdSlashed counted split, Internal.depPreAt tailC highC eventsC v.toNat) +
       (∑ v ∈ createdSlashed counted split, Internal.bandC tailC highC v.toNat)) +
+      -- The credits without consolidations are added once more, for their compounding.
       ((∑ v ∈ (stayingKeys pulled counted V), Internal.credN tailC highC v.toNat) +
         (∑ v ∈ (joinedKeys pulled counted), Internal.credN tailC highC v.toNat) +
         (∑ v ∈ (previousOnlyKeys counted V), Internal.propN pre highC v.toNat) +
         (∑ v ∈ (previousOnlyKeys counted V), Internal.propN tailC highC v.toNat)) +
-        -- The proposer's sync rewards belong to the sync budget instead.
+        -- Eleven times the window's sync part of the proposer credit is added.
         11 * ((pinTerms config pulled anc fin).depth *
           (pinTerms config pulled anc fin).syncProposer) ≤
+      -- The bound is ten times the pin's credits term, plus the next sum.
       10 * (pinTerms config pulled anc fin).credits +
-        -- The reserve also charges consolidation transfers separately.
+        -- It is ten times the consolidation credits of the staying, joined and previous-only keys.
         10 * ((∑ v ∈ (stayingKeys pulled counted V), Internal.consAmt eventsC v.toNat) +
           (∑ v ∈ (joinedKeys pulled counted), Internal.consAmt eventsC v.toNat) +
           (∑ v ∈ (previousOnlyKeys counted V), Internal.consAmt eventsC v.toNat)) := by
+  -- The reserve charges consolidation transfers and the proposer's sync rewards separately.
   obtain ⟨flow, wb, ck, queue, window, credits, slots⟩ := credits_budget config pulled anc fin
   exact budget_credits_of h pre tailC highC replayedC
     (by
@@ -1927,24 +2068,29 @@ private theorem sum_filter_cons_dep_le (events : List (BalanceEvent preset))
   exact (Internal.sum_filter_or events (fun e => decide (e.source = .deposits))
     (fun e => decide (e.source = .consolidations)) (fun e => apart e.source) f).le
 
-/-- A slot step raises the balance of a key that is idle in the previous epoch by its credits.
-
-The credits are those of deposits and consolidations.
-
-The epoch rewards of such a key are 0, and the slot has no sync events.
-
-The slot ends before PQ. -/
+/-- A slot step raises the balance of a key that is idle in the previous epoch by its credits. -/
 private theorem slot_idle_step {g m n : ForkedBeaconState preset}
-    (shared : Run config checks g m) (genesis : Genesis config checks g)
+    -- A run reaches `m` from the state `g`.
+    (shared : Run config checks g m)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis config checks g)
+    -- Processing one slot takes `m` to `n`.
     (ok : advanceSlotAcross config checks m = .ok n)
-    (altair : .altair ≤ m.fork) (beforePq : n.fork < .pq) (v : ℕ)
+    -- The state `m` is at or after Altair.
+    (altair : .altair ≤ m.fork) (beforePq : n.fork < .pq)
+    -- A key at position `v`.
+    (v : ℕ)
+    -- The key `v` is in the registry of `m`, or the balances of `m` match its registry.
     (known : v < m.state.validators.data.size ∨ BalancesMatch m.state)
+    -- The key `v` is not active in the previous epoch of `m`.
     (idle : v.toUInt64 ∉ getActiveValidatorIndices m.state (getPreviousEpoch m.state)) :
+    -- The balance of `v` rises by at most its deposit and consolidation credits in the slot.
     actualBalanceAt n v ≤ actualBalanceAt m v +
       Internal.stepCredit (fun _ => false) (fun s => decide (s = .deposits)) v
         (Step.slot ok : Step config checks m n) +
       Internal.stepCredit (fun _ => false) (fun s => decide (s = .consolidations)) v
         (Step.slot ok : Step config checks m n) := by
+  -- The epoch rewards of such a key are 0, and the slot has no sync events.
   obtain ⟨events, replayed⟩ := (Step.slot ok : Step config checks m n).balanceEvents_ok_any_fork
   have base := Internal.step_balance_le (Step.slot ok : Step config checks m n) v
   have rewards := Internal.epochRewards_le (Step.slot ok : Step config checks m n) altair
@@ -1962,28 +2108,39 @@ private theorem slot_idle_step {g m n : ForkedBeaconState preset}
   simp only [List.filter_false, List.map_nil, List.sum_nil] at sources
   omega
 
-/-- A block step gives no gross credit to a key that is not active and holds no seat.
-
-A key that is not active at the epoch of the step is not its proposer.
-
-A key whose activation is too late for a committee to sample it holds no seat.
-
-The block is before PQ. -/
+/-- A block step gives no gross credit to a key that is not active and holds no seat. -/
 private theorem block_idle_step {g : ForkedBeaconState preset}
+    -- The state `g` is a genesis state.
     (genesis : Genesis config checks g)
+    -- The RANDAO mixes span more than `MIN_SEED_LOOKAHEAD + 2` epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The largest seed lookahead is at least the smallest plus one.
     (covers : preset.MIN_SEED_LOOKAHEAD.toNat + 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- A fork `f`, the states `s` and `t`, and an execution engine.
     {f : Fork} {s t : BeaconState preset f} {engine : ExecutionEngine preset f}
-    {signed : SignedBeaconBlock preset f} {due : upgradeDue config ⟨f, s⟩ = false}
+    -- A signed block.
+    {signed : SignedBeaconBlock preset f}
+    -- No fork upgrade is due at the slot of `s`.
+    {due : upgradeDue config ⟨f, s⟩ = false}
+    -- Applying the signed block to `s` gives `t`.
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    (shared : Run config checks g ⟨f, s⟩) (altair : .altair ≤ f) (beforePq : f < .pq) (v : ℕ)
+    -- A run reaches `s` from `g`.
+    (shared : Run config checks g ⟨f, s⟩)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ f) (beforePq : f < .pq)
+    -- A key at position `v`.
+    (v : ℕ)
+    -- The key `v` is not active at the epoch of `s`.
     (notActive : ∀ w, s.validators.data[v]? = some w →
       isActiveValidator w (getCurrentEpoch s) = false)
+    -- In `t`, the activation epoch of `v` is the far future or after the epoch following `t`'s.
     (notSeated : ∀ w, t.validators.data[v]? = some w → w.activationEpoch = FAR_FUTURE_EPOCH ∨
       (getCurrentEpoch t).toNat + 1 < w.activationEpoch.toNat) :
+    -- The block step credits `v` nothing from rewards, slashings or sync events.
     Internal.stepCredit (fun s => decide (s = .rewards ∨ s = .slashings ∨ s = .sync)) (fun _ =>
       false) v
       (Step.block engine signed due ok) = 0 := by
+  -- A key that is not active at the epoch of the step is not its proposer.
   obtain ⟨K, -, proposer, keys⟩ := Internal.block_step_gross_keys genesis apart shared altair
     (engine := engine) (signed := signed) (due := due) (ok := ok)
   by_contra nonzero
@@ -1995,6 +2152,7 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
     obtain ⟨w, found, isActive⟩ := isActiveAt_eq_true_iff.mp active
     rw [notActive w found] at isActive
     exact Bool.false_ne_true isActive
+  -- A key whose activation is too late for a committee to sample it holds no seat.
   · have run := shared.snoc (Step.block engine signed due ok)
     obtain ⟨j, w', found', keyed, assigned, late⟩ :=
       (run.syncCommittee_activation_bounded genesis altair).1 w.pubkey seat
@@ -2006,27 +2164,28 @@ private theorem block_idle_step {g : ForkedBeaconState preset}
     · have bound : w.activationEpoch.toNat ≤ (getCurrentEpoch t).toNat + 1 := late
       omega
 
-/-- A key that is idle along a prefix of C's run has a balance at most its credits there.
-
-Before Electra the credits include its block deposits.
-
-The run ends before PQ. -/
-private theorem key_idle_walk (h : Setting config checks g split fin pulled anc counted V)
+/-- A key that is idle along a prefix of C's run has a balance at most its credits there. -/
+private theorem key_idle_walk
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The key `v` fits a 64-bit index.
     {z : ForkedBeaconState preset} (v : ℕ) (small : v < 2 ^ 64) (highC : ℕ)
+    -- The epoch of `z` is at most `highC + 1`.
     (zHigh : (getCurrentEpoch z.state).toNat ≤ highC + 1) (zPq : z.fork < .pq)
-    -- The key is two epochs from its activation at the end of the run.
+    -- At each state with a run to `z`, an assigned activation of the key is past the next epoch.
     (ahead : ∀ m : ForkedBeaconState preset, Run config checks m z → ∀ w : Validator,
       m.state.validators.data[v]? = some w → w.activationEpoch ≠ FAR_FUTURE_EPOCH →
         (getCurrentEpoch m.state).toNat + 1 < w.activationEpoch.toNat)
-    -- The key is absent at the start.
+    -- The balance of the key at the split is zero.
     (start : actualBalanceAt (⟨fork, split⟩ : ForkedBeaconState preset) v = 0) :
+    -- Take a run `pre` from the split to a state `m` that has a run to `z`.
     ∀ {m : ForkedBeaconState preset} (pre : Run config checks ⟨fork, split⟩ m),
       -- No block step gives it a gross credit, since it is neither a proposer nor on a seat.
       Run config checks m z → Internal.grossScan v highC pre = 0 ∧ actualBalanceAt m v ≤
         -- A slot step credits it the credits of deposits and consolidations, since it is idle.
         (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v highC pre) +
         (Internal.creditScan (fun _ => false) (fun s => decide (s = .consolidations)) v highC pre) +
-        -- A block step credits it its block deposits.
+        -- Before Electra, a block step credits it its block deposits.
         Internal.topUpScan pre highC v := by
   obtain ⟨toFin⟩ := h.toFin
   obtain ⟨fromFin⟩ := h.fromFin
@@ -2148,31 +2307,40 @@ private theorem activated_ordered (h : Setting config checks g split fin pulled 
     omega
 
 /-- A key activated by C and absent at the split holds the activation reserve on C's run. -/
-theorem created_start (h : Setting config checks g split fin pulled anc counted V)
+theorem created_start
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- C's run goes from the split to C, with the replay horizon `highC`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
+    -- The epoch of C is at most `highC + 1`.
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
-    -- The key is activated by C, before it exits, and absent at the split.
+    -- C holds the key with an assigned activation epoch at most C's epoch.
     {v : ValidatorIndex} (activated : ∃ w, counted.validators.data[v.toNat]? = some w ∧
       w.activationEpoch ≠ FAR_FUTURE_EPOCH ∧ w.activationEpoch ≤ getCurrentEpoch counted)
+    -- The key is beyond the registry of the split.
     (absent : split.validators.data.size ≤ v.toNat) :
-    -- The run from the split reaches that state first, and then C.
+    -- The run from the split reaches a state `z` first, and then C.
     ∃ (z : ForkedBeaconState preset) (pre : Run config checks ⟨fork, split⟩ z)
       (post : Run config checks z ⟨fork, counted⟩), tailC = pre.append post ∧
+      -- The fork of `z` is at most the fork of C.
       z.fork ≤ fork ∧
+      -- The epoch of `z` is at most C's epoch.
       (getCurrentEpoch z.state).toNat ≤ (getCurrentEpoch counted).toNat ∧
+      -- The key is in the registry of `z`.
       v.toNat < z.state.validators.data.size ∧
       -- At that state the key's balance is at least `MAX_EFFECTIVE_BALANCE`.
       preset.MAX_EFFECTIVE_BALANCE.toNat ≤ actualBalanceAt z v.toNat ∧
-      -- Its effective balance is within the downward band of its balance, and at least that bound.
+      -- Its effective balance is at most its balance plus the downward band.
       effectiveAt z v.toNat ≤ actualBalanceAt z v.toNat + preset.downwardBand ∧
+      -- Its effective balance is at least `MAX_EFFECTIVE_BALANCE`.
       preset.MAX_EFFECTIVE_BALANCE.toNat ≤ effectiveAt z v.toNat ∧
-      -- The key is idle before that state.
-      --
-      -- So its balance is at most the credits that the scans count, block deposits among them.
+      -- Its balance there is at most the credits that the scans count, block deposits among them.
       actualBalanceAt z v.toNat ≤ Internal.grossScan v.toNat highC pre +
         (Internal.creditScan (fun _ => false) (fun s => decide (s = .deposits)) v.toNat highC pre) +
         (Internal.creditScan (fun _ => false) (fun s => decide (s = .consolidations)) v.toNat highC
+          -- No block step of `pre` gives the key a gross credit.
           pre) + Internal.topUpScan pre highC v.toNat ∧ Internal.grossScan v.toNat highC pre = 0 ∧
+      -- The key is idle on `pre`: an assigned activation epoch is past each state's next epoch.
       ∀ p ∈ pre.balancePath, ∀ w : Validator, p.state.validators.data[v.toNat]? = some w →
         w.activationEpoch ≠ FAR_FUTURE_EPOCH →
         (getCurrentEpoch p.state).toNat + 1 < w.activationEpoch.toNat := by
@@ -2214,7 +2382,7 @@ theorem created_start (h : Setting config checks g split fin pulled anc counted 
     simp only [actualBalanceAt, Array.getElem?_eq_none (show
       split.balances.data.size ≤ v.toNat by omega), Option.map_none,
       Option.getD_none]
-  -- the key is not yet active at a state before the one that schedules it
+  -- the key is not yet active at a state before the one that sets its activation epoch
   have ahead : ∀ m : ForkedBeaconState preset, Run config checks m z → ∀ w : Validator,
       m.state.validators.data[v.toNat]? = some w → w.activationEpoch ≠ FAR_FUTURE_EPOCH →
         (getCurrentEpoch m.state).toNat + 1 < w.activationEpoch.toNat :=
@@ -2249,32 +2417,42 @@ theorem maxEffectiveBalance_pos
   simp only [Nat.mul_zero, Nat.zero_div, Nat.zero_sub, Nat.le_zero] at newKey
   omega
 
-/-- The consolidation credits of the shared segment and the run after it fit the due entries.
-
-The keys of a set are credited at most the caps of the due entries of X's queue that name them.
-
-The run from X to the end is the shared segment and then the run from the split.
-
-The horizon plus two epochs is within the withdrawal delay of X.
-
-Before Electra, a run has no consolidation event, so the credits are zero.
-
-The run stays in the fork of the finalized state, so the bound holds at every fork before PQ. -/
-theorem cons_due_bound (genesis : Genesis config checks g)
-    (shared : Run config checks g ⟨fork, fin⟩) (caps : CapOrder preset) (beforePq : fork < .pq)
+/-- The consolidation credits of the shared segment and the run after it fit the due entries. -/
+theorem cons_due_bound
+    -- The state `g` is a genesis state.
+    (genesis : Genesis config checks g)
+    -- A run reaches the finalized state from `g`.
+    (shared : Run config checks g ⟨fork, fin⟩)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset) (beforePq : fork < .pq)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
-    {z : BeaconState preset fork} (tail : Run config checks ⟨fork, split⟩ ⟨fork, z⟩) (high : ℕ)
+    -- A run goes from the split to a state `z`.
+    {z : BeaconState preset fork} (tail : Run config checks ⟨fork, split⟩ ⟨fork, z⟩)
+    -- The horizon of the recorded events.
+    (high : ℕ)
+    -- The state `z` is at an epoch of at most `high + 1`.
     (endEpoch : (getCurrentEpoch z).toNat ≤ high + 1)
+    -- The horizon plus two epochs is at most the finalized epoch plus the withdrawability delay.
     (withinDelay : high + 2 ≤ (getCurrentEpoch fin).toNat +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The balance events of the shared segment and of the run.
     {events eventsF : List (BalanceEvent preset)}
+    -- The shared segment records `eventsF` up to the horizon.
     (replayedF : fromFin.balanceEvents high = .ok eventsF)
-    (replayed : tail.balanceEvents high = .ok events) (T : Finset ValidatorIndex) :
+    -- The run records `events` up to the horizon.
+    (replayed : tail.balanceEvents high = .ok events)
+    -- A set `T` of keys.
+    (T : Finset ValidatorIndex) :
+    -- The consolidation credits of `T` on both runs are at most the source caps below.
     ∑ v ∈ T, Internal.consAmt (eventsF ++ events) v.toNat ≤
+      -- They are the caps of the due entries of the finalized queue that target `T`.
       ((Internal.dueList fin high T).map fun v =>
         (maxEffectiveBalanceAtFork preset fork v).toNat).sum := by
+  -- The run stays in the fork of the finalized state, so the bound holds at every fork.
   classical
   have whole := Apriori.Internal.balanceEvents_append fromFin tail high replayedF replayed
+  -- Before Electra, a run has no consolidation event, so the credits are zero.
   by_cases electra : .pectra ≤ fork
   swap
   · -- before Electra, no event of the run from the finalized state is a consolidation
@@ -2300,19 +2478,33 @@ theorem cons_due_bound (genesis : Genesis config checks g)
   simp only [electra, ↓reduceDIte]
   exact bound
 
-/-- The keys that a consolidation of X's queue credits on C's run are at most its due entries.
-
-Each such key is the target of a due entry, and each entry names one target. -/
-theorem cons_keys_le (h : Setting config checks g split fin pulled anc counted V)
+/-- The keys that a consolidation of X's queue credits on C's run are at most its due entries. -/
+theorem cons_keys_le
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
-    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
+    -- C's run goes from the split to C.
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    -- The horizon of C's run.
+    (highC : ℕ)
+    -- C is at an epoch of at most `highC + 1`.
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
+    -- The horizon `highC` is at most R's epoch.
     (highLe : highC ≤ (getCurrentEpoch pulled).toNat)
+    -- The balance events of the shared segment and of C's run.
     {eventsF eventsC : List (BalanceEvent preset)}
+    -- The shared segment records `eventsF` up to `highC`.
     (replayedF : fromFin.balanceEvents highC = .ok eventsF)
-    (replayedC : tailC.balanceEvents highC = .ok eventsC) (T : Finset ValidatorIndex)
+    -- C's run records `eventsC` up to `highC`.
+    (replayedC : tailC.balanceEvents highC = .ok eventsC)
+    -- A set `T` of keys.
+    (T : Finset ValidatorIndex)
+    -- Each key of `T` takes a consolidation credit on C's run.
     (credited : ∀ v ∈ T, 0 < Internal.consAmt eventsC v.toNat) :
+    -- The number of keys of `T` is at most the count of due consolidation entries of `fin`.
     T.card ≤ (pinTerms config pulled anc fin).consolidationsXCount := by
+  -- Each such key is the target of a due entry, and each entry names one target.
   classical
   have shallow := h.shallow
   obtain ⟨shared⟩ := h.toFin
@@ -2344,17 +2536,23 @@ theorem cons_keys_le (h : Setting config checks g split fin pulled anc counted V
           fun _ => 1
       · simp [Internal.dueList, electra]
 
-/-- The consolidation budget sums the source caps of due entries in X's queue.
-
-It is zero beyond the withdrawal delay, so the setting's `shallow` selects the entries. -/
-theorem consolidationsX_eq (h : Setting config checks g split fin pulled anc counted V)
+/-- The consolidation budget sums the source caps of due entries in X's queue. -/
+theorem consolidationsX_eq
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) :
+    -- The consolidation budget is the sum of the caps of the sources picked below.
     (pinTerms config pulled anc fin).consolidationsX =
+      -- The sources are the validators that the finalized pending consolidations name.
       (((((fin.pendingConsolidations electra).data.toList.filterMap fun c =>
         fin.validators.data[c.sourceIndex.toNat]?).filter fun v =>
+          -- A source counts if it is unslashed and withdrawable by the epoch after R's.
           !v.slashed &&
             decide (v.withdrawableEpoch.toNat ≤ (getCurrentEpoch pulled).toNat + 1)).map
+            -- Each source counts its largest effective balance at the fork.
             fun v => (maxEffectiveBalanceAtFork preset fork v).toNat)).sum := by
+  -- The budget is zero beyond the withdrawal delay, so the setting's shallow window selects them.
   have shallow := h.shallow
   unfold pinTerms
   dsimp only
@@ -2398,19 +2596,33 @@ theorem dueList_caps_le (h : Setting config checks g split fin pulled anc counte
   · simp [Internal.dueList, electra]
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- A key with no due consolidation entry takes no consolidation credit on C's run or before it.
-
-The horizon of the due entries is cut to R's epoch, which C's replay does not read. -/
-theorem consAmt_zero (h : Setting config checks g split fin pulled anc counted V)
-    (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩) {eventsF : List (BalanceEvent preset)}
+/-- A key with no due consolidation entry takes no consolidation credit on C's run or before it. -/
+theorem consAmt_zero
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The shared segment runs from the finalized state to the split.
+    (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    -- The balance events of the shared segment.
+    {eventsF : List (BalanceEvent preset)}
+    -- The shared segment records `eventsF` for its steps that start by the epoch after R's.
     (replayedF : fromFin.balanceEvents (getCurrentEpoch pulled).toNat = .ok eventsF)
+    -- A state `ending`.
     {ending : BeaconState preset fork}
-    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, ending⟩) (highC : ℕ)
+    -- A run goes from the split to `ending`.
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, ending⟩)
+    -- The horizon of that run.
+    (highC : ℕ)
+    -- The state `ending` is at an epoch of at most `highC + 1`.
     (endEpochC : (getCurrentEpoch ending).toNat ≤ highC + 1)
+    -- The state `ending` is at an epoch of at most one past R's.
     (near : (getCurrentEpoch ending).toNat ≤ (getCurrentEpoch pulled).toNat + 1)
+    -- The run records `eventsC` up to `highC`.
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
+    -- A key `v` that no due consolidation entry of the finalized state targets up to `highC`.
     (v : ValidatorIndex) (none : Internal.dueAt fin highC {v} = 0) :
+    -- The key `v` takes no consolidation credit on either run.
     Internal.consAmt eventsF v.toNat + Internal.consAmt eventsC v.toNat = 0 := by
+  -- The horizon of the due entries is cut to R's epoch, which C's replay does not read.
   classical
   have called := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
   have later := UInt64.le_iff_toNat_le.mp h.later
@@ -2454,86 +2666,74 @@ theorem sum_eq_costKeys {M : Type*} [AddCommMonoid M] {S W : Finset ValidatorInd
     ∑ v ∈ S, f v = ∑ v ∈ W, if v ∈ S then f v else 0 := by
   rw [Finset.sum_ite_mem, Finset.inter_eq_right.mpr sub]
 
-/-- The consolidation credits of C's branch fit the caps of due entries at the finalized state.
-
-The consolidation charge is zero beyond the withdrawal delay, so this bound needs a shallow call. -/
+/-- The consolidation credits of C's branch fit the caps of due entries at the finalized state. -/
 theorem budget_consolidations_base
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    -- R's run goes from the split to R, with the replay horizon `high`.
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
+    -- The epoch of R is at most `high + 1`.
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
-    {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
-    {eventsF : List (BalanceEvent preset)} (replayedF : fromFin.balanceEvents high = .ok eventsF)
-    -- The bound below needs `high` to be at most the epoch of the call.
-    --
-    -- It also needs X, the finalized block's state, to be within the withdrawal delay.
+    {events : List (BalanceEvent preset)}
+    -- The balance events of R's run, for steps starting by epoch `high + 1`, are `events`.
+    (replayed : tail.balanceEvents high = .ok events)
+    {eventsF : List (BalanceEvent preset)}
+    -- The balance events of the shared run, for steps starting by epoch `high + 1`, are `eventsF`.
+    (replayedF : fromFin.balanceEvents high = .ok eventsF)
+    -- The horizon `high` is at most R's epoch.
     (highLeR : high ≤ (getCurrentEpoch pulled).toNat)
+    -- C's run goes from the split to C, with the replay horizon `highC`.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
+    -- The epoch of C is at most `highC + 1`.
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
-    {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
+    {eventsC : List (BalanceEvent preset)}
+    -- The balance events of C's run, for steps starting by epoch `highC + 1`, are `eventsC`.
+    (replayedC : tailC.balanceEvents highC = .ok eventsC)
+    -- The horizon `highC` is at most R's epoch.
     (highLe : highC ≤ (getCurrentEpoch pulled).toNat) :
-    -- The credit bound sums the consolidation amounts for the selected targets.
-    --
-    -- The bound is the caps at X of the due entries of X's queue that name them.
-    --
-    -- It is over the whole run from X.
-    --
-    -- The run to R's state bounds the credits to V the same way.
-    --
-    -- `V` and the staying, previous-only and joined keys are disjoint.
-    --
-    -- So the sum over their union is at most the sum of the source caps for the due entries.
+    -- The consolidation credits of the staying and joined keys come first.
     (((∑ v ∈ (stayingKeys pulled counted V), Internal.consAmt eventsC v.toNat) +
       (∑ v ∈ (joinedKeys pulled counted), Internal.consAmt eventsC v.toNat) +
       -- A key of `V` and a previous-only key weigh three, and the others one.
       3 * (∑ v ∈ (previousOnlyKeys counted V), Internal.consAmt eventsC v.toNat) +
       3 * (∑ v ∈ V, Internal.consAmt events v.toNat) +
-      -- The newly slashed keys are slashed at C.
-      --
-      -- So they are not staying, previous-only or joined keys, and not in `V`.
-      --
-      -- Their credits join those of the staying, previous-only and joined keys in the bound.
-      --
-      -- Take a whistleblower's share of the amounts of the newly and created slashed keys.
-      --
-      -- That share is at most the amounts.
+      -- A whistleblower's share of the newly slashed keys' amounts is added.
       Internal.wShare preset fork (∑ v ∈ newlySlashed pulled counted split, Internal.consAmt eventsC
         v.toNat) +
       -- A due entry that names a newly or created slashed key adds its band.
       (∑ v ∈ newlySlashed pulled counted split, Internal.bandX fin highC v.toNat) +
-      -- The created slashed keys are created after R's registry and slashed at C.
-      --
-      -- So they are in none of those sets either.
-      --
-      -- Their credits join the bound with the same share and bands.
+      -- The same share of the created slashed keys' amounts is added.
       Internal.wShare preset fork (∑ v ∈ createdSlashed counted split, Internal.consAmt eventsC
         v.toNat) +
+      -- The bands of the due entries that name a created slashed key are added.
       (∑ v ∈ createdSlashed counted split, Internal.bandX fin highC v.toNat) +
+      -- The share of the shared-run amounts of newly slashed keys with an early exit is added.
       Internal.wShare preset fork (∑ v ∈ newlySlashed pulled counted split with
+        -- Such a key has an exit epoch at R of at most the finalized state's epoch.
         (pinTerms config pulled anc fin).exitBeforeFin v.toNat = true,
           Internal.consAmt eventsF v.toNat) +
+      -- The bands of the due entries that name such a key, up to horizon `high`, are added.
       (∑ v ∈ newlySlashed pulled counted split with
         (pinTerms config pulled anc fin).exitBeforeFin v.toNat = true, Internal.bandX fin high
           v.toNat)) +
-      -- The target's rise includes the rounding from each applied entry.
-      --
-      -- Each due entry in X's queue adds one upward rounding band.
+      -- Each due entry in X's queue adds one upward rounding band, for its target's rise.
       preset.upwardBand * (Internal.dueAt fin highC (stayingKeys pulled counted V) +
         Internal.dueAt fin highC (joinedKeys pulled counted) + 3 * Internal.dueAt fin highC
           (previousOnlyKeys counted V) +
         3 * Internal.dueAt fin high V) ≤
-        -- An entry is charged its cap at X, which is at least `MAX_EFFECTIVE_BALANCE`.
-        --
-        -- So three bands are at most three tenths of it.
-        --
-        -- The reserve rounds the consolidation charge `3.3 · X` up to `(33 · X + 9) / 10`.
+        -- The bound is 3.3 times the caps of the due entries at X, rounded up.
         (33 * (pinTerms config pulled anc fin).consolidationsX + 9) / 10) ∧
       (∑ v ∈ (stayingKeys pulled counted V), Internal.consAmt eventsC v.toNat) +
         (∑ v ∈ (joinedKeys pulled counted), Internal.consAmt eventsC v.toNat) +
+        -- Three times those of the previous-only keys are added.
         3 * (∑ v ∈ (previousOnlyKeys counted V), Internal.consAmt eventsC v.toNat) ≤
+      -- The bound is three times the caps of the due entries at X.
       3 * (pinTerms config pulled anc fin).consolidationsX := by
   -- The run from the finalized block's state X to C's state has the run from the split as its tail.
   classical
+  -- The charge is zero beyond the withdrawal delay, so this bound needs a shallow call.
   have shallow := h.shallow
   have finEpoch : (getCurrentEpoch fin).toNat ≤ (getCurrentEpoch split).toNat :=
     UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps fromFin.chainSteps)
@@ -2554,6 +2754,7 @@ theorem budget_consolidations_base
         newlySlashed pulled counted split ∪
         createdSlashed counted split := ⟨_, rfl⟩
   obtain ⟨shared⟩ := h.toFin
+  -- The bound is over the whole run from X, and the run to R bounds the credits to `V` alike.
   have boundC := Internal.cons_due_bound h.genesis shared h.caps (h.beforePq)
     fromFin tailC highC endEpochC (by omega) replayedFin replayedC Kall
   have boundR := Internal.cons_due_bound h.genesis shared h.caps (h.beforePq)
@@ -2584,8 +2785,10 @@ theorem budget_consolidations_base
       pulled
     counted) :=
     Finset.disjoint_union_left.mpr ⟨d46, d56⟩
+  -- The newly and created slashed keys are slashed at C, so they are in no class and not in `V`.
   obtain ⟨dS, dVS⟩ := newlySlashed_disjoint h
   obtain ⟨dC, dVC⟩ := createdSlashed_disjoint h
+  -- `V` and the classes are disjoint, so their union's sum fits the source caps of the due entries.
   have dKV : Disjoint Kall V := by
     rw [hKall, Finset.disjoint_left]
     intro v hk hv
@@ -2641,6 +2844,7 @@ theorem budget_consolidations_base
       3 * (pinTerms config pulled anc fin).consolidationsX := by
     omega
   refine ⟨?_, whole⟩
+  -- An entry costs its cap at X, at least `MAX_EFFECTIVE_BALANCE`, so three bands fit 3/10 of it.
   have bandLen : (Internal.dueList fin highC (newlySlashed pulled counted split)).length +
       (Internal.dueList fin highC (createdSlashed counted split)).length +
       (Internal.dueList fin highC (stayingKeys pulled counted V)).length +
@@ -2658,6 +2862,7 @@ theorem budget_consolidations_base
       (dueList_length_subset fin (getCurrentEpoch pulled).toNat
         (Finset.filter_subset _ _ : S' ⊆ newlySlashed pulled counted split))
     omega
+  -- A whistleblower's share is at most the amounts it is taken from.
   have shareF := Internal.wShare_le (fork := fork) h.facts (∑ v ∈ S', Internal.consAmt eventsFin
     v.toNat)
   have shareS := Internal.wShare_le (fork := fork) h.facts
@@ -2712,40 +2917,66 @@ theorem budget_consolidations_base
         Nat.mul_add _ _ _
   omega
 
-/-- The consolidation credits of the third window, with created slashed and shared segment shares.
-
-The shared segment's shares are those of newly slashed keys exited before the finalized epoch. -/
-theorem budget_consolidations (h : Setting config checks g split fin pulled anc counted V)
+/-- The weighted consolidation credits and bands of the key classes fit `33 / 10` of the budget. -/
+theorem budget_consolidations
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
-    (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩) (high : ℕ)
+    -- R's branch runs from the split to R.
+    (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
+    -- The horizon of R's branch.
+    (high : ℕ)
+    -- R is at an epoch of at most `high + 1`.
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
+    -- R's branch records `events` up to `high`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events)
+    -- The shared segment records `eventsF` up to `high`.
     {eventsF : List (BalanceEvent preset)} (replayedF : fromFin.balanceEvents high = .ok eventsF)
+    -- The horizon `high` is at most R's epoch.
     (highLeR : high ≤ (getCurrentEpoch pulled).toNat)
-    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (highC : ℕ)
+    -- C's run goes from the split to C.
+    (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩)
+    -- The horizon of C's run.
+    (highC : ℕ)
+    -- C is at an epoch of at most `highC + 1`.
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
+    -- C's run records `eventsC` up to `highC`.
     {eventsC : List (BalanceEvent preset)} (replayedC : tailC.balanceEvents highC = .ok eventsC)
+    -- The horizon `highC` is at most R's epoch.
     (highLe : highC ≤ (getCurrentEpoch pulled).toNat) :
+    -- The first term is the consolidation credits of the staying keys on C's run.
     ((∑ v ∈ (stayingKeys pulled counted V), Internal.consAmt eventsC v.toNat) +
+      -- Add those of the joined keys.
       (∑ v ∈ (joinedKeys pulled counted), Internal.consAmt eventsC v.toNat) +
+      -- Add three times those of the previous-only keys.
       3 * (∑ v ∈ (previousOnlyKeys counted V), Internal.consAmt eventsC v.toNat) +
+      -- Add three times those of the voters `V` on R's branch.
       3 * (∑ v ∈ V, Internal.consAmt events v.toNat) +
+      -- Add a whistleblower share of those of the newly slashed keys.
       Internal.wShare preset fork (∑ v ∈ newlySlashed pulled counted split, Internal.consAmt eventsC
         v.toNat) +
+      -- Add the band of each due entry that targets a newly slashed key.
       (∑ v ∈ newlySlashed pulled counted split, Internal.bandX fin highC v.toNat) +
+      -- Add a whistleblower share of those of the created slashed keys.
       Internal.wShare preset fork (∑ v ∈ createdSlashed counted split, Internal.consAmt eventsC
         v.toNat) +
+      -- Add the band of each due entry that targets a created slashed key.
       (∑ v ∈ createdSlashed counted split, Internal.bandX fin highC v.toNat) +
+      -- Add a whistleblower share of the shared segment's credits of those exited by `fin`'s epoch.
       Internal.wShare preset fork (∑ v ∈ newlySlashed pulled counted split with
         (pinTerms config pulled anc fin).exitBeforeFin v.toNat = true,
           Internal.consAmt eventsF v.toNat) +
+      -- Add the band of each due entry up to `high` that targets those keys.
       (∑ v ∈ newlySlashed pulled counted split with
         (pinTerms config pulled anc fin).exitBeforeFin v.toNat = true, Internal.bandX fin high
           v.toNat)) +
+      -- Add an upward band per due entry targeting each class, with the weights above.
       preset.upwardBand * (Internal.dueAt fin highC (stayingKeys pulled counted V) +
         Internal.dueAt fin highC (joinedKeys pulled counted) + 3 * Internal.dueAt fin highC
           (previousOnlyKeys counted V) +
         3 * Internal.dueAt fin high V) ≤
+        -- The total is at most `33 / 10` of the consolidation budget, rounded up.
         (33 * (pinTerms config pulled anc fin).consolidationsX + 9) / 10 := by
   exact
       (Internal.budget_consolidations_base h fromFin tail high endEpoch replayed replayedF
@@ -2804,16 +3035,25 @@ theorem slashedRB_of_withdrawable (config : Config)
   rw [Internal.slashedRB_eq]
   simpa [found, slashed] using late
 
-/-- A key unslashed at `c` and slashed later on a run has a late withdrawable epoch.
-
-That epoch is at least `c`'s epoch plus the length of the slashings vector. -/
-private theorem withdrawable_of_clean_run (caps : CapOrder preset)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) (i : ℕ)
+/-- A key unslashed at `c` and slashed later on a run has a late withdrawable epoch. -/
+private theorem withdrawable_of_clean_run
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The withdrawability delay is positive.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- A key at position `i`.
+    (i : ℕ)
+    -- The key `i` is a position of the registry of a state `c`.
     {c : BeaconState preset fork} (inside : i < c.validators.data.size)
+    -- The key `i` is unslashed at `c`.
     (clean : ∀ u, c.validators.data[i]? = some u → u.slashed = false)
+    -- A run goes from `c` to a state `a`.
     {a : ForkedBeaconState preset} (run : Run config checks ⟨fork, c⟩ a)
-    (u : Validator)
-    (foundU : a.state.validators.data[i]? = some u) (flag : u.slashed = true) :
+    -- The key's record at `a` is `u`.
+    (u : Validator) (foundU : a.state.validators.data[i]? = some u)
+    -- The record `u` is slashed.
+    (flag : u.slashed = true) :
+    -- Its withdrawable epoch is at least the epoch of `c` plus the length of the slashings vector.
     (getCurrentEpoch c).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
       u.withdrawableEpoch.toNat := by
   obtain ⟨uC, foundC⟩ : ∃ uC, c.validators.data[i]? = some uC :=
@@ -2836,8 +3076,7 @@ theorem slashedRB_of_newly_slashed
   have finSplit := UInt64.le_iff_toNat_le.mp h.finalized
   have delayed := withdrawable_of_clean_run h.caps (Internal.Setting.delay h) i
     (Array.getElem?_eq_some_iff.mp foundS).1
-    (fun u found => by rw [foundS] at found; cases found; exact cleanS) tail
-    w foundP
+    (fun u found => by rw [foundS] at found; cases found; exact cleanS) tail w foundP
     slashedP
   exact Internal.slashedRB_of_withdrawable config pulled anc fin foundP slashedP (by omega)
 
@@ -2935,20 +3174,28 @@ theorem voter_unslashed (h : Setting config checks g split fin pulled anc counte
       cases read
       exact cleanC)]
 
-/-- A key slashed at R after a state of its run, where it is unslashed, is withdrawable late.
-
-It is withdrawable a slashings vector after that state.
-
-The state is at or after the finalized epoch, so the pin counts the slashing. -/
+/-- A key slashed at R after a state of its run, where it is unslashed, is withdrawable late. -/
 theorem slashed_withdrawable_of_clean
-    (h : Setting config checks g split fin pulled anc counted V) {d : BeaconState preset fork}
-    (run : Run config checks ⟨fork, d⟩ ⟨fork, pulled⟩) (v : ValidatorIndex)
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- A state `d`.
+    {d : BeaconState preset fork}
+    -- A run goes from `d` to R.
+    (run : Run config checks ⟨fork, d⟩ ⟨fork, pulled⟩)
+    -- A key `v`.
+    (v : ValidatorIndex)
+    -- The key `v` is unslashed at `d`.
     (clean : ∀ u, d.validators.data[v.toNat]? = some u → u.slashed = false)
+    -- The key `v` is a position of the registry of `d`.
     (inside : v.toNat < d.validators.data.size)
+    -- The state `d` is at or after the epoch of the finalized checkpoint of `anc`.
     (finalized : anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch d) :
+    -- Take the key's record `w` at R, and suppose it is slashed.
     ∀ w, pulled.validators.data[v.toNat]? = some w → w.slashed = true →
+      -- Its withdrawable epoch is at least a slashings vector past that checkpoint's epoch.
       anc.finalizedCheckpoint.epoch.toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
         w.withdrawableEpoch.toNat := by
+  -- The state is at or after the finalized epoch, so the pin counts the slashing.
   intro wP foundP slashedP
   have newly := withdrawable_of_clean_run h.caps (Internal.Setting.delay h) v.toNat inside clean run
     wP foundP slashedP
@@ -2980,39 +3227,56 @@ private theorem prefix_leads {x m n : ForkedBeaconState preset} (pre : Run confi
     obtain ⟨rfl, -, -⟩ := Run.snoc.inj cut
     exact ⟨(Run.nil.snoc step1).append rest⟩
 
-/-- A key unslashed at `c` and slashed at a later state is withdrawable a vector past `fin`.
-
-The key is slashed after `c`, so its withdrawable epoch is the slashings vector past that epoch.
-
-The finalized epoch is at most the epoch of `c`. -/
+/-- A key unslashed at `c` and slashed at a later state is withdrawable a vector past `fin`. -/
 private theorem slashed_withdrawable_vector
-    (h : Setting config checks g split fin pulled anc counted V) (v : ValidatorIndex)
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- A key `v`.
+    (v : ValidatorIndex)
+    -- A run goes from the finalized state to a state `c`.
     {c : BeaconState preset fork} (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩)
+    -- The key `v` is a position of the registry of `c`.
     (inside : v.toNat < c.validators.data.size)
+    -- The key `v` is unslashed at `c`.
     (clean : ∀ u, c.validators.data[v.toNat]? = some u → u.slashed = false)
+    -- A run goes from `c` to a state `a`.
     {a : ForkedBeaconState preset} (run : Run config checks ⟨fork, c⟩ a)
-    (u : Validator)
-    (foundU : a.state.validators.data[v.toNat]? = some u) (flag : u.slashed = true) :
+    -- The key's record at `a` is `u`.
+    (u : Validator) (foundU : a.state.validators.data[v.toNat]? = some u)
+    -- The record `u` is slashed.
+    (flag : u.slashed = true) :
+    -- Its withdrawable epoch is at least the finalized epoch plus the slashings vector length.
     (getCurrentEpoch fin).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
       u.withdrawableEpoch.toNat := by
+  -- The finalized epoch is at most the epoch of `c`.
   have finC := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps toC.chainSteps)
+  -- The key is slashed after `c`, so it is withdrawable a slashings vector past that epoch.
   have lower := withdrawable_of_clean_run h.caps (Internal.Setting.delay h) v.toNat inside clean run
     u foundU flag
   simp only at finC
   omega
 
-/-- A key unslashed at `c` and slashed at a later state is withdrawable beyond R's horizon.
-
-The guard keeps the window from the finalized epoch through R's horizon under half a vector. -/
+/-- A key unslashed at `c` and slashed at a later state is withdrawable beyond R's horizon. -/
 private theorem slashed_beyond_horizon
-    (h : Setting config checks g split fin pulled anc counted V) (v : ValidatorIndex)
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- A key `v`.
+    (v : ValidatorIndex)
+    -- A run goes from the finalized state to a state `c`.
     {c : BeaconState preset fork} (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩)
+    -- The key `v` is a position of the registry of `c`.
     (inside : v.toNat < c.validators.data.size)
+    -- The key `v` is unslashed at `c`.
     (clean : ∀ u, c.validators.data[v.toNat]? = some u → u.slashed = false)
+    -- A run goes from `c` to a state `a`.
     {a : ForkedBeaconState preset} (run : Run config checks ⟨fork, c⟩ a)
-    (u : Validator)
-    (foundU : a.state.validators.data[v.toNat]? = some u) (flag : u.slashed = true) :
+    -- The key's record at `a` is `u`.
+    (u : Validator) (foundU : a.state.validators.data[v.toNat]? = some u)
+    -- The record `u` is slashed.
+    (flag : u.slashed = true) :
+    -- Its withdrawable epoch is after the epoch that follows R's.
     (getCurrentEpoch pulled).toNat + 1 < u.withdrawableEpoch.toNat := by
+  -- The guard keeps the window from the finalized epoch through R's horizon under half a vector.
   have := slashed_withdrawable_vector h v toC inside clean run u foundU flag
   have half := Internal.depthFin_lt_half h
   omega
@@ -3038,37 +3302,44 @@ theorem late_of_withdrawable (h : Setting config checks g split fin pulled anc c
   · omega
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- The floor of a key slashed at R, from a state of R's run, across the step that slashes it.
-
-If the key is already slashed, the floor starts at that state. -/
-theorem slash_floor_across (h : Setting config checks g split fin pulled anc counted V)
+/-- The floor of a key slashed at R, from a state of R's run, across the step that slashes it. -/
+theorem slash_floor_across
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
     (v : ValidatorIndex) {c : BeaconState preset fork}
-    (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩) (inside : v.toNat < c.validators.data.size)
+    -- A run goes from the finalized state to a state `c`.
+    (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩)
+    -- The key is in the registry at `c`.
+    (inside : v.toNat < c.validators.data.size)
     -- The key is unslashed at `c`.
     (clean : ∀ u, c.validators.data[v.toNat]? = some u → u.slashed = false)
+    -- R holds `wP` at position `v`.
     (wP : Validator) (foundP : pulled.validators.data[v.toNat]? = some wP)
+    -- That validator is slashed in R.
     (slashedP : wP.slashed = true)
     -- The pin counts the key as slashed on R's branch.
     (rb : (pinTerms config pulled anc fin).slashedRB v.toNat = true)
+    -- The floor starts at a state `zs` reached from `c`, where the key may already be slashed.
     {zs : BeaconState preset fork} (pre : Run config checks ⟨fork, c⟩ ⟨fork, zs⟩)
+    -- The run `rest` goes from `zs` to R.
     (rest : Run config checks ⟨fork, zs⟩ ⟨fork, pulled⟩)
     {evs : List (BalanceEvent preset)}
+    -- The balance events of `rest`, for steps starting by R's epoch plus one, are `evs`.
     (ev : rest.balanceEvents (getCurrentEpoch pulled).toNat = .ok evs) :
+    -- The floor is the smaller of the key's balance at `zs` and its cap there.
     min (actualBalanceAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat)
         (PinTerms.capAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat) ≤
+      -- It is at most R's balance plus the run's debits and the slashing penalty below.
       actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat +
+        -- The debits are the penalties and the sync penalties of `evs`.
         (evs.map (penaltyDebit v.toNat)).sum + (evs.map (Internal.syncDebit v.toNat)).sum +
+        -- The partial withdrawals that `evs` pay to the key are added.
         (evs.map (floorPartialDebit v)).sum +
-          -- The floor allows for the run's debits against R's balance.
-          --
-          -- It also allows for the maximum initial slashing penalty.
+          -- The floor also allows for the initial slashing penalty at the cap.
           Internal.slashW (pinTerms config pulled anc fin) v.toNat := by
   -- The run from the state splits at the step that slashes the key.
-  --
   -- Before the step the key is unslashed.
-  --
   -- Its withdrawable epoch is then beyond the epoch of that step.
-  --
   -- After it the key is slashed, so its withdrawable epoch is beyond R's horizon.
   classical
   obtain ⟨shared⟩ := h.toFin
@@ -3249,12 +3520,18 @@ theorem slash_floor_across (h : Setting config checks g split fin pulled anc cou
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- The floor of a key unslashed at `c` at each state of R's run from `c`. -/
-theorem voter_floorAt (h : Setting config checks g split fin pulled anc counted V)
+theorem voter_floorAt
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    -- R's run goes from the split to R.
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     (v : ValidatorIndex)
     {c : BeaconState preset fork}
+    -- A run goes from the finalized state to a state `c`.
     (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩)
+    -- The run `rest` goes from `c` to R.
     (rest : Run config checks ⟨fork, c⟩ ⟨fork, pulled⟩)
     -- The run from `c` is the rest of the run from the finalized state to R's, cut at `c`.
     (cutC : toC.append rest = fromFin.append tail)
@@ -3264,35 +3541,31 @@ theorem voter_floorAt (h : Setting config checks g split fin pulled anc counted 
     (slashedLate : ∀ w, pulled.validators.data[v.toNat]? = some w → w.slashed = true →
       anc.finalizedCheckpoint.epoch.toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
         w.withdrawableEpoch.toNat)
+    -- The key is in the registry at `c`.
     (inside : v.toNat < c.validators.data.size)
-    -- The exit of the key at R is late for the whole run.
-    --
-    -- The same exit-epoch restriction holds for a finalized key.
+    -- If R holds the key unslashed, its exit is late for the whole run, as for a finalized key.
     (late : ∀ w, pulled.validators.data[v.toNat]? = some w → w.slashed = false →
+      -- R's epoch plus one is less than the exit epoch plus the minimum withdrawability delay.
       (getCurrentEpoch pulled).toNat + 1 <
         w.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- Cut `rest` at a state `zs` into a run `pre` and a run `after`.
     ∀ {zs : BeaconState preset fork} (pre : Run config checks ⟨fork, c⟩ ⟨fork, zs⟩)
     (after : Run config checks ⟨fork, zs⟩ ⟨fork, pulled⟩), pre.append after = rest →
+    -- Take a list of balance events `evs`.
     ∀ {evs : List (BalanceEvent preset)},
+    -- The balance events of `after`, for steps starting by R's epoch plus one, are `evs`.
     after.balanceEvents (getCurrentEpoch pulled).toNat = .ok evs →
     -- The floor starts from the smaller of the voter's balance there and its cap there.
-    --
-    -- The cap there is the cap at R if it is frozen.
-    --
-    -- It is less if the voter switches to compounding on R.
     min (actualBalanceAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat)
+        -- The cap there is the cap at R if frozen, and less if the voter compounds on R.
         (PinTerms.capAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat) ≤
-      -- The floor is R's balance, plus the debits of the rest of R's run.
-      --
-      -- It also adds the slack of a slashing on R.
+      -- It is at most R's balance, plus the debits of `evs` and the slack of a slashing on R.
       actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat +
+        -- The debits are the penalties and the sync penalties of `evs`.
         (evs.map (penaltyDebit v.toNat)).sum + (evs.map (Internal.syncDebit v.toNat)).sum +
+        -- The partial withdrawals that `evs` pay to the key are added.
         (evs.map (floorPartialDebit v)).sum +
-          -- A voter unslashed at R uses the floor without a slashing deduction.
-          --
-          -- A voter slashed at R uses the floor with an allowance for the slashing loss.
-          --
-          -- The pin allows for the initial penalty at the largest effective-balance cap.
+          -- A voter slashed on R's branch adds the largest cap's initial penalty; others add zero.
           Internal.slashW (pinTerms config pulled anc fin) v.toNat := by
   classical
   have calledNat := UInt64.le_iff_toNat_le.mp (Internal.Setting.called h)
@@ -3367,27 +3640,35 @@ theorem effective_fin_le_ebUp (i : ℕ) :
   exact Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _)
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- The floor of a key slashed at the finalized state, from a state of a run to R.
-
-The key keeps its withdrawable epoch along every run, once it is slashed.
-
-Its withdrawable epoch at R is the slashings vector past the finalized epoch, and past R's horizon.
-
-The floor at each state needs no further allowance for slashing. -/
+/-- The floor of a key slashed at the finalized state, from a state of a run to R. -/
 theorem slash_floor_from_slashed
+    -- The states form the setting of the pin reserve.
     (h : Setting config checks g split fin pulled anc counted V)
+    -- A key `v`.
     (v : ValidatorIndex)
+    -- The key `v` is a position of the finalized registry.
     (inFin : v.toNat < fin.validators.data.size)
+    -- The key `v` is slashed at the finalized state.
     (slashedFin : ∀ u, fin.validators.data[v.toNat]? = some u → u.slashed = true)
+    -- The key's record at R is `wP`.
     (wP : Validator) (foundP : pulled.validators.data[v.toNat]? = some wP)
+    -- Its withdrawable epoch at R is at least a slashings vector past the finalized epoch.
     (frozen : (getCurrentEpoch fin).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
       wP.withdrawableEpoch.toNat)
+    -- Its withdrawable epoch at R is after the epoch that follows R's.
     (late : (getCurrentEpoch pulled).toNat + 1 < wP.withdrawableEpoch.toNat)
+    -- A run goes from the finalized state to a state `zs`.
     {zs : BeaconState preset fork} (r1 : Run config checks ⟨fork, fin⟩ ⟨fork, zs⟩)
-    (r2 : Run config checks ⟨fork, zs⟩ ⟨fork, pulled⟩) {evs : List (BalanceEvent preset)}
+    -- A run goes from `zs` to R.
+    (r2 : Run config checks ⟨fork, zs⟩ ⟨fork, pulled⟩)
+    -- The balance events of that run.
+    {evs : List (BalanceEvent preset)}
+    -- That run records `evs` for its steps that start by the epoch after R's.
     (ev : r2.balanceEvents (getCurrentEpoch pulled).toNat = .ok evs) :
+    -- The balance of `v` at `zs`, capped at its cap there, is at most the bound below.
     min (actualBalanceAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat)
         (PinTerms.capAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat) ≤
+      -- The bound is its balance at R plus its penalties, sync debits and partial debits.
       actualBalanceAt (⟨fork, pulled⟩ : ForkedBeaconState preset) v.toNat +
         (evs.map (penaltyDebit v.toNat)).sum + (evs.map (Internal.syncDebit v.toNat)).sum +
         (evs.map (floorPartialDebit v)).sum := by
@@ -3399,11 +3680,13 @@ theorem slash_floor_from_slashed
   have assigned : val.exitEpoch ≠ FAR_FUTURE_EPOCH :=
     run_slashed_exit_assigned (shared.append r1) h.genesis h.caps (Internal.Setting.delay h) v.toNat
         val foundZ slashedZ
+  -- The key keeps its withdrawable epoch along every run, once it is slashed.
   have kept := r2.slashed_withdrawable_eq h.caps
     v.toNat val wP foundZ foundP slashedZ assigned
   have capEq : PinTerms.capAt (⟨fork, zs⟩ : ForkedBeaconState preset) v.toNat =
       (maxEffectiveBalanceAtFork preset fork val).toNat := by
     simp [PinTerms.capAt, foundZ]
+  -- The floor at each state needs no further allowance for slashing.
   have floor := Internal.slashed_floor h r1 (e := pulled) (Nat.le_succ _) r2
     (getCurrentEpoch pulled).toNat (Nat.le_succ _) ev v val foundZ
     (fun _ => by
@@ -3424,24 +3707,34 @@ theorem slash_floor_from_slashed
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
 /-- A finalized key slashed at the split keeps its effective balance in its envelope on R's run. -/
-theorem kc_envelope (h : Setting config checks g split fin pulled anc counted V)
+theorem kc_envelope
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    -- R's run goes from the split to R.
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     {eventsF events : List (BalanceEvent preset)}
+    -- The balance events of the shared run, by R's epoch plus one, are `eventsF`.
     (replayedF : fromFin.balanceEvents (getCurrentEpoch pulled).toNat = .ok eventsF)
+    -- The balance events of R's run, by R's epoch plus one, are `events`.
     (replayed : tail.balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
+    -- The key `v` is a position of the finalized registry.
     (v : ValidatorIndex) (inFin : v.toNat < fin.validators.data.size)
-    -- A key unslashed at the finalized state is slashed on the shared segment or on R's run.
+    -- The split holds the key slashed.
     (slashedSplit : ∃ u, split.validators.data[v.toNat]? = some u ∧ u.slashed = true)
+    -- The pin counts the key as slashed on R's branch.
     (rb : (pinTerms config pulled anc fin).slashedRB v.toNat = true)
-    -- Its withdrawable epoch at R is the slashings vector past the finalized epoch.
+    -- At R its withdrawable epoch is at least `EPOCHS_PER_SLASHINGS_VECTOR` past the finalized one.
     (frozen : ∀ w, pulled.validators.data[v.toNat]? = some w →
       (getCurrentEpoch fin).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
         w.withdrawableEpoch.toNat)
-    -- Its withdrawable epoch is also past R's horizon.
+    -- Its withdrawable epoch at R is also later than R's epoch plus one.
     (late : ∀ w, pulled.validators.data[v.toNat]? = some w →
       (getCurrentEpoch pulled).toNat + 1 < w.withdrawableEpoch.toNat) :
+    -- At each state from the finalized state to R, its effective balance is at most the bound.
     ∀ z ∈ (fromFin.append tail).balancePath, effectiveAt z v.toNat ≤
+      -- The bound is the reserve's ceiling plus the whole increments of its sync debits and slack.
       (pinTerms config pulled anc fin).ebUp v.toNat + preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
         ((Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat +
             Internal.slashW (pinTerms config pulled anc fin) v.toNat) /
@@ -3489,41 +3782,55 @@ theorem kc_envelope (h : Setting config checks g split fin pulled anc counted V)
     (Or.inl ⟨Internal.effective_fin_le_ebUp v.toNat, Nat.le_refl _⟩) floorAt
 
 open DirectSafety.Apriori DirectSafety.Apriori.Internal in
-/-- The effective balance of a key unslashed at `c` at each state of R's run from `c`.
-
-If it starts below the reserve's ceiling, it stays within that ceiling plus the allowed increments.
-
-The increments are the whole ones of its sync debits and its slashing slack. -/
-theorem envelope_of_voter (h : Setting config checks g split fin pulled anc counted V)
+/-- The effective balance of a key unslashed at `c` at each state of R's run from `c`. -/
+theorem envelope_of_voter
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    -- R's run goes from the split to R.
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
     {eventsF events : List (BalanceEvent preset)}
+    -- The balance events of the shared run, by R's epoch plus one, are `eventsF`.
     (replayedF : fromFin.balanceEvents (getCurrentEpoch pulled).toNat = .ok eventsF)
+    -- The balance events of R's run, by R's epoch plus one, are `events`.
     (replayed : tail.balanceEvents (getCurrentEpoch pulled).toNat = .ok events)
     (v : ValidatorIndex)
     {c : BeaconState preset fork}
+    -- A run goes from the finalized state to a state `c`.
     (toC : Run config checks ⟨fork, fin⟩ ⟨fork, c⟩)
+    -- The run `rest` goes from `c` to R.
     (rest : Run config checks ⟨fork, c⟩ ⟨fork, pulled⟩)
     -- The run from `c` is the rest of the run from the finalized state to R's, cut at `c`.
     (cutC : toC.append rest = fromFin.append tail)
+    -- The key is unslashed at `c`.
     (clean : ∀ u, c.validators.data[v.toNat]? = some u → u.slashed = false)
+    -- A key slashed on R is not withdrawable until at least a slashings vector past finality.
     (slashedLate : ∀ w, pulled.validators.data[v.toNat]? = some w → w.slashed = true →
       anc.finalizedCheckpoint.epoch.toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat ≤
         w.withdrawableEpoch.toNat)
+    -- The key is in the registry at `c`.
     (inside : v.toNat < c.validators.data.size)
-    -- The key may instead start within the floor of its balance at `c`.
+    -- At `c` the key's effective balance is at most the reserve's ceiling.
     (start : (effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) v.toNat ≤
         (pinTerms config pulled anc fin).ebUp v.toNat ∧
+        -- It is also at most its effective balance at the finalized state.
         effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) v.toNat ≤ balanceAt fin v.toNat) ∨
+      -- The key may instead start within the floor of its balance at `c`.
       effectiveAt (⟨fork, c⟩ : ForkedBeaconState preset) v.toNat ≤
         actualBalanceAt (⟨fork, c⟩ : ForkedBeaconState preset) v.toNat -
           actualBalanceAt (⟨fork, c⟩ : ForkedBeaconState preset) v.toNat %
             preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- If R holds the key unslashed, its exit is late for the whole run, as for a finalized key.
     (late : ∀ w, pulled.validators.data[v.toNat]? = some w → w.slashed = false →
+      -- R's epoch plus one is less than the exit epoch plus the minimum withdrawability delay.
       (getCurrentEpoch pulled).toNat + 1 <
         w.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- At each state of `rest`, its effective balance is at most the bound below.
     ∀ z ∈ rest.balancePath, effectiveAt z v.toNat ≤
+      -- The bound is the reserve's ceiling plus the allowed increments.
       (pinTerms config pulled anc fin).ebUp v.toNat +
+        -- The increments are the whole ones of its sync debits and its slashing slack.
         preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
           ((Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat +
               Internal.slashW (pinTerms config pulled anc fin) v.toNat) /
@@ -3796,24 +4103,34 @@ private theorem credit_gross {x y : ForkedBeaconState preset}
   · unfold Internal.propN Internal.whistC at positive
     omega
 
-/-- A key credited on `pre` is a proposer of its epoch, or holds a seat of the split's committee.
-
-The run `pre` leads from `b` to the split, and both are in the same epoch.
-
-At most one block of `pre` is proposed in each of the epoch's slots. -/
-private theorem pre_credit_seat (genesis : Genesis config checks g)
+/-- A key credited on `pre` is a proposer of its epoch, or holds a seat of the split's committee. -/
+private theorem pre_credit_seat
+    -- The state `g` is a genesis state.
+    (genesis : Genesis config checks g)
+    -- The RANDAO mixes span more than `MIN_SEED_LOOKAHEAD + 2` epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork) (beforePq : fork < .pq)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- A run reaches a state `b` from `g`.
     {b : BeaconState preset fork} (toB : Run config checks g ⟨fork, b⟩)
+    -- The run `pre` goes from `b` to the split.
     (pre : Run config checks ⟨fork, b⟩ ⟨fork, split⟩)
-    (sameEpoch : getCurrentEpoch split = getCurrentEpoch b) (highC : ℕ) :
+    -- The split is in the epoch of `b`.
+    (sameEpoch : getCurrentEpoch split = getCurrentEpoch b)
+    -- The horizon of the scan.
+    (highC : ℕ) :
+    -- Some set `B` of positions has at most as many entries as an epoch has slots.
     ∃ B : Finset ℕ, B.card ≤ preset.SLOTS_PER_EPOCH.toNat ∧
+      -- A key with gross credit on `pre` is in `B`, or in the split's current sync committee.
       ∀ i, 0 < Internal.grossScan i highC pre → i ∈ B ∨ ∃ w, split.validators.data[i]? = some w ∧
         w.pubkey ∈
           (split.currentSyncCommittee
             ⟨altair, beforePq⟩).value.pubkeys.toList := by
+  -- At most one block of `pre` is proposed in each of the epoch's slots.
   have samePeriod : (getCurrentEpoch split).toNat /
       max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat =
       (getCurrentEpoch b).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat := by
@@ -3900,59 +4217,68 @@ theorem cut_disjoint (h : Setting config checks g split fin pulled anc counted V
     omega
 
 /-- The bands of the classes, the charged newly slashed and the cut keys fit the seats and slots. -/
-theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
+theorem bands_seats
+    -- The states form the setting of the pin reserve.
+    (h : Setting config checks g split fin pulled anc counted V)
+    -- The shared segment runs from the finalized state to the split.
     (fromFin : Run config checks ⟨fork, fin⟩ ⟨fork, split⟩)
+    -- R's run goes from the split to R.
     (tail : Run config checks ⟨fork, split⟩ ⟨fork, pulled⟩)
+    -- C's run goes from the split to C; `high` is R's replay horizon and `highC` is C's.
     (tailC : Run config checks ⟨fork, split⟩ ⟨fork, counted⟩) (high highC : ℕ)
-    -- The end epoch of R is at most `high + 1`, and that of C at most `highC + 1`.
+    -- The epoch of R is at most `high + 1`.
     (endEpoch : (getCurrentEpoch pulled).toNat ≤ high + 1)
+    -- The epoch of C is at most `highC + 1`.
     (endEpochC : (getCurrentEpoch counted).toNat ≤ highC + 1)
+    -- A run reaches a state `b` from the genesis state `g`.
     {b : BeaconState preset fork} (toB : Run config checks g ⟨fork, b⟩)
+    -- The run `pre` goes from `b` to the split.
     (pre : Run config checks ⟨fork, b⟩ ⟨fork, split⟩)
+    -- The split is in the epoch of `b`.
     (sameEpoch : getCurrentEpoch split = getCurrentEpoch b)
     {events eventsF eventsC eventsP : List (BalanceEvent preset)}
-    -- C's run is read at `highC`, and the shared segment and R's run at `high`.
+    -- The balance events of R's run, for steps starting by epoch `high + 1`, are `events`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The balance events of the shared run, for steps starting by epoch `high + 1`, are `eventsF`.
     (replayedF : fromFin.balanceEvents high = .ok eventsF)
+    -- The balance events of C's run, for steps starting by epoch `highC + 1`, are `eventsC`.
     (replayedC : tailC.balanceEvents highC = .ok eventsC)
+    -- The balance events of `pre`, for steps starting by epoch `highC + 1`, are `eventsP`.
     (replayedP : pre.balanceEvents highC = .ok eventsP) :
+    -- Three times the rounding bands of `V`, over the shared run and C's run, come first.
     3 * (∑ v ∈ V, Internal.bandR (eventsF ++ eventsC) v.toNat) +
+        -- The bands of the classes and newly slashed keys, over the shared and R's runs, are added.
         (∑ v ∈ stayingKeys pulled counted V, Internal.bandR (eventsF ++ events) v.toNat) +
         3 * (∑ v ∈ previousOnlyKeys counted V, Internal.bandR (eventsF ++ events) v.toNat) +
         (∑ v ∈ joinedKeys pulled counted, Internal.bandR (eventsF ++ events) v.toNat) +
         (∑ v ∈ newlySlashed pulled counted split, Internal.bandR (eventsF ++ events) v.toNat) +
+        -- A newly slashed key with an early exit and a sync credit on the shared run adds a band.
         (∑ v ∈ newlySlashed pulled counted split,
           if (pinTerms config pulled anc fin).exitBeforeFin v.toNat = true then
             (if 0 < Internal.syncCr eventsF v.toNat then preset.upwardBand else 0) else 0) +
         -- Keys slashed and charged to depart on C's branch also use a band if credited on `pre`.
-        --
-        -- A key that proposed in `pre` pays it from a slot of the epoch.
-        --
-        -- The run `pre` starts at a state of the split's epoch.
-        --
-        -- So its proposers fill the slots of one epoch.
-        --
-        -- Any other key holds a seat, by its sync credit, and pays it from the spare of its seat.
         (∑ v ∈ chargedNewlySlashed pulled counted split tailC,
+          -- A key credited as proposer or whistleblower in `pre` pays it from a slot of the epoch.
           if 0 < Internal.propN pre highC v.toNat + Internal.whistC pre highC v.toNat +
+            -- Any other key holds a seat, by its sync credit, and pays it from that seat's spare.
             Internal.syncCr eventsP v.toNat then
             preset.upwardBand else 0) +
-        -- A cut key with a sync debit holds a seat.
-        --
-        -- It pays the rounding of an increment's reward there.
+        -- A cut key with a sync debit holds a seat and pays the rounding of an increment's reward.
         3 * (∑ v ∈ Internal.cutKeys config pulled anc fin split,
           if 0 < Internal.syncD eventsF v.toNat + Internal.syncD events v.toNat then
             (preset.EFFECTIVE_BALANCE_INCREMENT.toNat +
               (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat - 1) /
                 (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat else 0) ≤
+      -- The bound is three times a rounding band for each seat and each slot counted below.
       3 * ((preset.EFFECTIVE_BALANCE_INCREMENT.toNat + preset.downwardBand - 1) *
+        -- The seats are the sync committee size times a count of committee periods.
         (preset.SYNC_COMMITTEE_SIZE.toNat *
           (((getCurrentEpoch pulled).toNat + 1) /
               max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat -
             (getCurrentEpoch fin).toNat / max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 1 +
           ((getCurrentEpoch pulled).toNat + 2 - anc.finalizedCheckpoint.epoch.toNat) /
             max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat) +
-          -- The bound adds the slots of an epoch to the seats.
+          -- The slots of one epoch are added, since `pre` runs inside the split's epoch.
           preset.SLOTS_PER_EPOCH.toNat)) := by
   classical
   obtain ⟨d45, d46, d56, d4v, d5v, d6v⟩ := Internal.classes_disjoint h
@@ -4094,7 +4420,6 @@ theorem bands_seats (h : Setting config checks g split fin pulled anc counted V)
   have inj : Function.Injective fun v : ValidatorIndex => v.toNat := fun a b same =>
     UInt64.toNat_inj.mp same
   -- A key debited on the shared segment is debited on C's run, and any other on R's tail.
-  --
   -- A key that exited by the finalized epoch and has a shared credit holds a seat of C's run.
   obtain ⟨everyone, hEveryone⟩ : ∃ everyone, everyone = fV ∪ (f4 ∪ f5 ∪ f6 ∪ U ∪ fK) :=
     ⟨_, rfl⟩
@@ -4240,10 +4565,9 @@ private theorem floor_aux {A : Finset ValidatorIndex} {S : Finset ℕ} {P : ℕ 
 /-- R's branch budget covers whistleblower rewards, slashings, proposer rewards and rounding. -/
 theorem branchR_split (config : Config)
     (state ancestor finalizedState : BeaconState preset fork) :
+    -- Some amounts `Wh` and `W` split R's branch budget as below.
     ∃ Wh W : ℕ, (pinTerms config state ancestor finalizedState).branchR =
-      -- The slashed, proposer and rounding charges have weight three.
-      --
-      -- So has the whistleblower charge `Wh`.
+      -- The budget is three times `Wh`, `W` and the slashed, proposer and rounding charges.
       3 * (Wh + W + preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
           (pinTerms config state ancestor finalizedState).slashedR +
         (pinTerms config state ancestor finalizedState).depth *
@@ -4259,27 +4583,24 @@ theorem branchR_split (config : Config)
                   max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat + 1 +
                 (pinTerms config state ancestor finalizedState).depth /
                   max 1 preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat))) ∧
-      -- The slashed charge covers the flag gain of two windows and the leak of one increment.
-      --
-      -- The remainder `W` holds those and the unit gain.
+      -- The remainder `W` holds the flag gain of two windows for each slashed charge.
       (pinTerms config state ancestor finalizedState).slashedR *
           (2 * (pinTerms config state ancestor finalizedState).depthFin *
             (pinTerms config state ancestor finalizedState).flagRate) +
+        -- It also holds the leak of one increment for each slashed charge.
         (pinTerms config state ancestor finalizedState).slashedR *
           (pinTerms config state ancestor finalizedState).slashLeak +
+        -- It also holds the unit gain for each slashed charge.
         (pinTerms config state ancestor finalizedState).unitGain *
           (pinTerms config state ancestor finalizedState).slashedR ≤ W ∧
-      -- `Wh` pays the whistleblower reward of any set of keys.
-      --
-      -- The keys are those that R's call reads as slashed on its branch.
-      --
-      -- Each reward is the larger of two amounts.
-      --
-      -- One is at the key's effective balance and rise, the other at its finalized balance.
+      -- `Wh` pays the whistleblower reward of any set of keys `A`.
       ∀ A : Finset ValidatorIndex,
+        -- The keys are those that R's call reads as slashed on its branch.
         ∑ v ∈ A.filter (fun v => (pinTerms config state ancestor finalizedState).slashedRB v.toNat
+          -- Each reward is the larger of two amounts, one at the key's effective balance and rise.
           = true), max (balanceAt state v.toNat +
             (pinTerms config state ancestor finalizedState).rise v.toNat)
+              -- The other amount is at its finalized effective balance.
               (balanceAt finalizedState v.toNat) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat ≤ Wh := by
   -- The slashed charge is an increment and the leak of the dropped balance; the leak joins `W`.

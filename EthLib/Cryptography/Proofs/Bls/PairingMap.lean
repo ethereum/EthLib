@@ -28,7 +28,7 @@ theorem map_mulLine (f : Hom F G) (g : Fp12 F) (c0 c2 c3 : Fp2 F) :
 
 /-- A line of the loop, with each coefficient mapped. -/
 def MillerLine.map (f : Hom F G) (l : MillerLine F) : MillerLine G :=
-  ⟨l.c0.map f, l.c2.map f, l.c3.map f⟩
+  { c0 := l.c0.map f, c2 := l.c2.map f, c3 := l.c3.map f }
 
 theorem MillerLine.map_eval (f : Hom F G) (l : MillerLine F) (xp yp : F) (g : Fp12 F) :
     (l.eval xp yp g).map f = (l.map f).eval (f xp) (f yp) (g.map f) := by

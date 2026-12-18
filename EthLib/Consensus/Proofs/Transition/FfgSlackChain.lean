@@ -50,17 +50,16 @@ def blockStepVotes (config : Config) (checks : SignatureChecks)
       applySignedBlock config checks engine forked.state signed validateResult = .ok state ∧
       vote ∈ blockVotes config forked.state signed.message}
 
-/-- The state on which an attestation checks its indexed form, and the check.
-
-Before Altair it is the state that the attestation returns, and from Altair its input.
-
-This holds before PQ, while attestations carry a BLS signature. -/
+/-- The state on which an attestation checks its indexed form, and the check. -/
 private theorem processAttestation_checked {fork : Fork} {state after : BeaconState preset fork}
     {parentSlot : Slot} {attestation : Attestation preset fork} (before : fork < .pq)
+    -- The attestation takes `state` to `after`.
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
+    -- The attestation has an indexed form, read on its input from Altair and on its output before.
     ∃ indexed,
       getIndexedAttestation config (if .altair ≤ fork then state else after) attestation
         (.absent before) = .ok indexed ∧
+      -- The indexed form is valid on that same state.
       isValidIndexedAttestation config checks (if .altair ≤ fork then state else after)
         indexed = .ok true := by
   by_cases altair : Fork.altair ≤ fork
@@ -165,19 +164,16 @@ theorem AttestationSite.sameSizes {fork : Fork} {input checked : BeaconState pre
     · exact mid
     · exact mid.trans (sameSizes_processAttestation processed)
 
-/-- An attestation targets a recent epoch, the epoch of its slot, and is included late enough.
-
-Its target is the current or the previous epoch.
-
-It is included at least the least inclusion delay after its slot.
-
-That holds at every fork, as `process_attestation` checks it. -/
+/-- An attestation targets a recent epoch, the epoch of its slot, and is included late enough. -/
 private theorem processAttestation_window {fork : Fork}
     {state after : BeaconState preset fork} {parentSlot : Slot}
     {attestation : Attestation preset fork}
+    -- At any fork, the attestation takes `state` to `after`.
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
+    -- The target is the previous or the current epoch of `state`.
     (attestation.data.target.epoch = getPreviousEpoch state ∨
         attestation.data.target.epoch = getCurrentEpoch state) ∧
+      -- The target is the epoch of the slot of the attestation.
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
       attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤
         state.slot.toNat := by
@@ -191,44 +187,37 @@ private theorem processAttestation_window {fork : Fork}
       (Nat.lt_trans (Nat.lt_of_not_le altair) (by decide))]
     exact ⟨recent, epoch, early⟩
 
-/-- A block accepts each of its attestations, and before PQ it checks each of them.
-
-Its target is the current or the previous epoch of the state before the block.
-
-That target is also the epoch of its slot.
-
-The attestation was included at least the least inclusion delay after its slot.
-
-Before PQ the check runs on a state inside the block, after the operations start.
-
-It checks the indexed form that the state before the block reads, since the attesters agree.
-
-It holds for any signature checks.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+/-- A block checks each of its attestations, and accepts it. -/
 theorem processBlock_attestation_checked
+    -- There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {block : BeaconBlock preset fork} {attestation : Attestation preset fork}
+    -- The block applies to `state` and gives `after`, under any signature checks.
     (computed : processBlock config checks engine state block = .ok after)
+    -- The attestation is one of the attestations of the block.
     (included : attestation ∈ block.body.attestations.data) :
     ∃ input : BeaconState preset fork,
+      -- The operations of the block start at the state `input`.
       OperationsInput config checks engine state block input ∧
+      -- The attestation targets the previous or the current epoch of the state before the block.
       (attestation.data.target.epoch = getPreviousEpoch state ∨
         attestation.data.target.epoch = getCurrentEpoch state) ∧
+      -- The target epoch of the attestation is the epoch of its slot.
       attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot ∧
       -- The attestation was included at least the least inclusion delay after its slot.
       attestation.data.slot.toNat + (minAttestationInclusionDelay preset fork).toNat ≤
         state.slot.toNat ∧
       -- Before PQ the block checks its indexed form, with the signature, at a site.
       ∀ before : fork < .pq, ∃ (checked : BeaconState preset fork)
+        -- Two states inside the block and an indexed form witness the check.
         (indexed : IndexedAttestation preset fork),
+        -- The check runs on the state `checked` inside the block, after the operations start.
         AttestationSite config checks input block.body state.latestBlockHeader.slot checked
           indexed ∧
-        -- The check reads the indexed form that the state before the block reads.
-        --
-        -- The two forms agree, since the attesters agree.
+        -- The state before the block reads the same indexed form, since the attesters agree.
         getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
+        -- The indexed form is valid on the state `checked`.
         isValidIndexedAttestation config checks checked indexed = .ok true := by
   obtain ⟨input, proposersDone, slashingsDone, _, started, proposers, slashings, folded, -⟩ :=
     processBlock_folds computed
@@ -277,30 +266,25 @@ theorem processBlock_attestation_checked
   exact ⟨_, indexed, .attestation split proposers slashings earlier processedA before indexedOk,
     fromState, valid⟩
 
-/-- A vote of a block that applies is in an indexed attestation that the block checked.
-
-The voter is among its attesters, and its data is the data of the vote.
-
-The check ran on a state inside the block, and it accepted.
-
-The result also says where in the block the check ran: at an attestation or an attester slashing.
-
-It holds for any signature checks.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
-
-This holds before PQ, while attestations carry a BLS signature. -/
+/-- A vote of a block that applies is in an indexed attestation that the block checked. -/
 theorem blockVotes_verified
+    -- There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {block : BeaconBlock preset fork} {vote : ValidatorIndex × AttestationData}
     (before : fork < .pq)
+    -- The block applies to `state` and gives `after`, under any signature checks.
     (computed : processBlock config checks engine state block = .ok after)
+    -- The attestations of the block cast the vote, in the committees of `state`.
     (cast : vote ∈ blockVotes config state block) :
+    -- Two states inside the block and an indexed form witness the check.
     ∃ (input checked : BeaconState preset fork) (indexed : IndexedAttestation preset fork),
+      -- The operations of the block start at the state `input`.
       OperationsInput config checks engine state block input ∧
+      -- The check runs on the state `checked`, at an attestation or an attester slashing.
       AttestationSite config checks input block.body state.latestBlockHeader.slot checked
         indexed ∧
+      -- The voter is among the attesters of the indexed form.
       vote.1 ∈ indexed.attestingIndices.data.toList ∧ indexed.data = vote.2 ∧
       -- The check ran on a state inside the block, and it accepted.
       isValidIndexedAttestation config checks checked indexed = .ok true := by
@@ -318,32 +302,31 @@ theorem blockVotes_verified
     simpa using iMem
   · rw [indexedData, ← dataEq]
 
-/-- A vote that a block step casts is in an indexed attestation that the block checked.
-
-The step applies a signed block, and the check ran inside that block and accepted.
-
-The voter is among its attesters, and its data is the data of the vote.
-
-It holds for any signature checks.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
-
-This holds before PQ, while attestations carry a BLS signature. -/
+/-- For any signature checks, a vote of a block step is in an indexed attestation it checked. -/
 theorem blockStepVotes_verified
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {forked after : ForkedBeaconState preset} {vote : ValidatorIndex × AttestationData}
     (before : forked.fork < .pq)
+    -- The step from `forked` to `after` casts the vote.
     (cast : vote ∈ blockStepVotes config checks forked after) :
+    -- A signed block, the states it passes through and an indexed attestation exist.
     ∃ (engine : ExecutionEngine preset forked.fork)
       (signed : SignedBeaconBlock preset forked.fork) (validateResult : Bool)
       (state input checked : BeaconState preset forked.fork)
       (indexed : IndexedAttestation preset forked.fork),
+      -- The state `after` is `state`, at the same fork.
       after = ⟨forked.fork, state⟩ ∧
+      -- The signed block takes the state of `forked` to `state`.
       applySignedBlock config checks engine forked.state signed validateResult = .ok state ∧
+      -- The operations of the block start at `input`.
       OperationsInput config checks engine forked.state signed.message input ∧
+      -- The operations check the indexed attestation on the state `checked`.
       AttestationSite config checks input signed.message.body
         forked.state.latestBlockHeader.slot checked indexed ∧
+      -- The voter is among the attesters of the indexed attestation.
       vote.1 ∈ indexed.attestingIndices.data.toList ∧ indexed.data = vote.2 ∧
+      -- The indexed attestation is valid on `checked`.
       isValidIndexedAttestation config checks checked indexed = .ok true := by
   obtain ⟨engine, signed, validateResult, state, afterEq, applied, voted⟩ := cast
   obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
@@ -444,22 +427,27 @@ theorem advanceSlotAcross_slot_ne {forked after : ForkedBeaconState preset}
   rw [← processUpgrades_slot upgraded, same] at next
   omega
 
-/-- A slot step keeps the target flags and the pending attestations backed by a set of votes.
-
-An epoch must have at least one slot, and the buffer of roots must cover two epochs.
-
-The seed lookahead must leave room in the buffer of RANDAO mixes.
-
-In the first two epochs the two justified checkpoints of the state must be equal. -/
-theorem votedParticipation_advanceSlotAcross (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+/-- A slot step keeps the target flags and the pending attestations backed by a set of votes. -/
+theorem votedParticipation_advanceSlotAcross
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    {forked after : ForkedBeaconState preset} (early : JustifiedEarly forked.state)
+    {forked after : ForkedBeaconState preset}
+    -- In the first two epochs, the two justified checkpoints of the state are equal.
+    (early : JustifiedEarly forked.state)
+    -- From Altair, each target flag of the state comes from a vote of the set.
     (flagsVoted : TargetFlagsVoted attested forked.state)
+    -- Before Altair, each pending attestation of the state comes from votes of the set.
     (pendingVoted : PendingVoted config attested forked.state)
+    -- The slot step, with the upgrades due, takes `forked` to `after`.
     (computed : advanceSlotAcross config checks forked = .ok after) :
+    -- The target flags of `after` still come from votes of the set.
     TargetFlagsVoted attested after.state ∧ PendingVoted config attested after.state := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
+  -- The pending attestations of `after` still come from votes of the set.
   have pending : PendingVoted config attested advanced := by
     by_cases before : forked.fork < .altair
     · exact pendingVoted.of_advanceSlot before apart early advancedOk
@@ -473,19 +461,21 @@ theorem votedParticipation_advanceSlotAcross (positive : 0 < preset.SLOTS_PER_EP
   · exact TargetFlagsVoted.of_processUpgrades_of_lt_altair (forked := ⟨forked.fork, advanced⟩)
       (Nat.lt_of_not_le altair) pending upgraded
 
-/-- A block keeps the target flags and the pending attestations backed by a set of votes.
-
-The set must hold the votes of the block.
-
-The seed lookahead must leave room in the buffer of RANDAO mixes. -/
+/-- A block keeps the target flags and the pending attestations backed by a set of votes. -/
 theorem votedParticipation_processBlock
+    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {block : BeaconBlock preset fork}
+    -- The target flags of `state` come from votes of the set.
     (flagsVoted : TargetFlagsVoted attested state)
+      -- The pending attestations of `state` come from votes of the set.
       (pendingVoted : PendingVoted config attested state)
+    -- The set holds the votes of the block, in the committees of `state`.
     (sub : blockVotes config state block ⊆ attested)
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- The target flags of `after` come from votes of the set.
     TargetFlagsVoted attested after ∧ PendingVoted config attested after :=
   ⟨(flagsVoted.of_voteFrame (voteFrame_processBlock apart computed)).mono
       (Set.union_subset subset_rfl sub),
@@ -513,18 +503,22 @@ theorem invariant_justified_of_chainStep {forked after : ForkedBeaconState prese
     have frame := frame_processBlock blockOk
     exact ⟨frame.invariant holds, early.of_frame frame, separated.of_frame frame⟩
 
-/-- One step of a chain keeps the properties of its states.
-
-An epoch must have at least one slot, and the buffer of roots must cover two epochs.
-
-The seed lookahead must leave room in the buffer of RANDAO mixes. -/
-theorem SlackChainInvariant.of_chainStep (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+/-- One step of a chain keeps the properties of its states. -/
+theorem SlackChainInvariant.of_chainStep
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {forked after : ForkedBeaconState preset}
+    -- The state before the step has the properties.
     (holds : SlackChainInvariant config V U W genesis attested block forked)
+    -- The step meets its hypotheses on bounds, sets, weights and votes.
     (hypotheses : SlackStepHypotheses config checks V U W attested block forked after)
+    -- The step is a step of a chain from `forked` to `after`.
     (step : ChainStep config checks forked after) :
+    -- The state after the step has the properties.
     SlackChainInvariant config V U W genesis attested block after := by
   obtain ⟨invariant, early, separated⟩ :=
     invariant_justified_of_chainStep holds.invariant holds.early holds.separated step
@@ -581,16 +575,18 @@ theorem SlackChainInvariant.of_chain (positive : 0 < preset.SLOTS_PER_EPOCH.toNa
   | refl => exact holds
   | tail _ step ih => exact ih.of_chainStep positive window apart step.2 step.1
 
-/-- The genesis state has the properties of the states of a chain.
-
-The genesis block of the model is the block of the zero root, the root of its checkpoints. -/
+/-- The genesis state has the properties of the states of a chain. -/
 theorem initializeBeaconStateFromEth1_slackChainInvariant {fork : Fork}
+    -- The genesis state, the eth1 block and the deposits it starts from, at Phase 0.
     {state : BeaconState preset fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- The genesis state is built from the eth1 block and the deposits.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state) :
+    -- The state has the properties, with the block of the zero root as genesis.
     SlackChainInvariant config V U W (block (Vector.replicate 32 0)) attested block
       ⟨fork, state⟩ := by
   have before := lt_altair_of_phase0 phase0
@@ -606,31 +602,28 @@ theorem initializeBeaconStateFromEth1_slackChainInvariant {fork : Fork}
     rw [previous, current]
     exact ⟨JustifiedBy.root, JustifiedBy.root⟩
 
-/-- Along a chain from genesis, the two justified checkpoints are slack-justified in the model.
-
-Each step must meet its hypotheses.
-
-The genesis block of the model is the block of the zero root.
-
-The sets and weights are bounded from one side only.
-
-So the result is meaningful for the active sets and the effective balances.
-
-Each block step must cast only votes of the set, and this set holds every one of them.
-
-The meaningful set holds the votes that the block steps of the chain cast, and no others. -/
-theorem slackJustifiedCheckpoints_of_chain (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+/-- Along a chain from genesis, the two justified checkpoints are slack-justified in the model. -/
+theorem slackJustifiedCheckpoints_of_chain
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The genesis state, the eth1 block and the deposits it starts from, at Phase 0.
     {fork : Fork} {state : BeaconState preset fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- The genesis state is built from the eth1 block and the deposits.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state)
     {last : ForkedBeaconState preset}
+    -- Steps that meet their hypotheses lead from genesis to `last`.
     (steps :
       Relation.ReflTransGen (SlackStep config checks V U W attested block) ⟨fork, state⟩ last) :
+    -- With the block of the zero root as genesis, the checkpoints of `last` are slack-justified.
     SlackJustifiedCheckpoints V U W (block (Vector.replicate 32 0)) (ffgVotes block attested) block
       last.state :=
   -- The votes of the model are those of a set of votes of the beacon chain.
@@ -663,29 +656,33 @@ theorem slackJustifiedCheckpoints_of_chain (positive : 0 < preset.SLOTS_PER_EPOC
   (SlackChainInvariant.of_chain positive window apart
     (initializeBeaconStateFromEth1_slackChainInvariant computed) steps).slack
 
-/-- Along a run of steps of a chain from genesis, the two justified checkpoints are slack-justified.
-
-Each step must meet its hypotheses when a run from genesis reaches it and it reaches the last state.
-
-That is every step between the two, on any run, not only the steps of one run.
-
-The genesis block of the model is the block of the zero root. -/
-theorem slackJustifiedCheckpoints_of_chainSteps (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+/-- Along a run of chain steps from genesis, the two justified checkpoints are slack-justified. -/
+theorem slackJustifiedCheckpoints_of_chainSteps
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The genesis state, the eth1 block and the deposits it starts from, at Phase 0.
     {fork : Fork} {state : BeaconState preset fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- The genesis state is built from the eth1 block and the deposits.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state)
     {last : ForkedBeaconState preset}
+    -- Steps of a chain lead from genesis to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ last)
+    -- Each step between genesis and `last` meets its hypotheses, on any run, not only on one.
     (meets : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ forked →
       ChainStep config checks forked after →
       Relation.ReflTransGen (ChainStep config checks) after last →
       SlackStepHypotheses config checks V U W attested block forked after) :
+    -- With the block of the zero root as genesis, the checkpoints of `last` are slack-justified.
     SlackJustifiedCheckpoints V U W (block (Vector.replicate 32 0)) (ffgVotes block attested) block
       last.state :=
   -- A block that the state transition accepts is such a run.

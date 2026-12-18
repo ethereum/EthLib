@@ -1,7 +1,9 @@
 """The draft operations against `py_ecc.bls.G2ProofOfPossession`, writing no vectors."""
 
+import hashlib
+
 import pytest
-from eth_typing import BLSPubkey
+from eth_typing import BLSPubkey, BLSSignature
 from py_ecc.bls import G2ProofOfPossession as RefBls
 from py_ecc.bls.g2_primitives import G1_to_pubkey, pubkey_to_G1
 from py_ecc.optimized_bls12_381 import G1, add, multiply, neg
@@ -111,6 +113,83 @@ def test_expand_message_xmd_length_out_of_range(length: int, message: str) -> No
     # A length that does not fit in 64 bits is an error, not a length modulo 2^64.
     with raises(OverflowError, message):
         bls.expand_message_xmd(b"msg", b"dst", length)
+
+
+# The tag of the expand_message_xmd test vectors of RFC 9380, Appendix K.1.
+XMD_DST = b"QUUX-V01-CS02-with-expander-SHA256-128"
+
+
+def rfc_expand_message_xmd(msg: bytes, dst: bytes, len_in_bytes: int) -> bytes:
+    """The expansion of RFC 9380 §5.3.1 with SHA-256, for a tag of at most 255 bytes."""
+    # Step 1: `ell = ceil(len_in_bytes / b_in_bytes)`, with `b_in_bytes = 32`.
+    ell = -(-len_in_bytes // 32)
+    # Step 3: `DST_prime = DST || I2OSP(len(DST), 1)`.
+    dst_prime = dst + bytes([len(dst)])
+    # Steps 4 to 6: `msg_prime = Z_pad || msg || l_i_b_str || I2OSP(0, 1) || DST_prime`.
+    msg_prime = bytes(64) + msg + len_in_bytes.to_bytes(2, "big") + b"\x00" + dst_prime
+    # Step 7: `b_0 = H(msg_prime)`.
+    b_0 = hashlib.sha256(msg_prime).digest()
+    # Step 8: `b_1 = H(b_0 || I2OSP(1, 1) || DST_prime)`.
+    blocks = [hashlib.sha256(b_0 + b"\x01" + dst_prime).digest()]
+    # Steps 9 and 10: `b_i = H(strxor(b_0, b_(i - 1)) || I2OSP(i, 1) || DST_prime)`.
+    for i in range(2, ell + 1):
+        mixed = bytes(x ^ y for x, y in zip(b_0, blocks[-1], strict=True))
+        blocks.append(hashlib.sha256(mixed + bytes([i]) + dst_prime).digest())
+    # Steps 11 and 12: the first `len_in_bytes` bytes of `b_1 || ... || b_ell`.
+    return b"".join(blocks)[:len_in_bytes]
+
+
+def test_expand_message_xmd_longest_output() -> None:
+    # RFC 9380 §5.3.1, step 2: `ell = ceil(len_in_bytes / 32)` is at most 255, so 255 * 32 = 8160.
+    expected = rfc_expand_message_xmd(b"abc", XMD_DST, 8160)
+    assert bls.expand_message_xmd(b"abc", XMD_DST, 8160) == expected
+
+
+def test_expand_message_xmd_rejects_one_byte_more() -> None:
+    # RFC 9380 §5.3.1, step 2: 8161 bytes need `ell = 256` blocks, so the expansion aborts.
+    with raises(bls.BlsError, "expand_message_xmd too many blocks: 256") as error:
+        bls.expand_message_xmd(b"abc", XMD_DST, 8161)
+    assert error.value.code == 11
+
+
+def test_expand_message_xmd_tag_of_255_bytes() -> None:
+    # RFC 9380 §5.3.1, step 3 writes the length of the tag in one byte, so 255 bytes fit as is.
+    # The vectors of Appendix K.2 pin the next length, a tag of 256 bytes that §5.3.3 hashes.
+    tag = b"T" * 255
+    expected = rfc_expand_message_xmd(b"abc", tag, 32)
+    assert bls.expand_message_xmd(b"abc", tag, 32) == expected
+
+
+def test_expand_message_xmd_rejects_empty_tag() -> None:
+    # RFC 9380 §3.1, requirement 2: a tag has nonzero length.
+    # The reference does not check this rule, so the RFC alone gives the verdict.
+    with raises(bls.BlsError, "expand_message_xmd empty DST") as error:
+        bls.expand_message_xmd(b"abc", b"", 32)
+    assert error.value.code == 17
+
+
+def test_aggregate_verify_key_and_its_negation() -> None:
+    # The scheme of §3.3 of the draft lets two keys sign the same message.
+    # The pairings of `PK` and `-PK` with `H(m)` cancel, and `e(P, O) = 1`.
+    # So the signature at infinity verifies, and the reference agrees.
+    pk = BLSPubkey(fixtures.sk_to_pk(fixtures.PRIVKEYS[0]))
+    keys = [pk, G1_to_pubkey(neg(pubkey_to_G1(pk)))]
+    messages = [fixtures.SAMPLE_MESSAGE, fixtures.SAMPLE_MESSAGE]
+    signature = fixtures.G2_POINT_AT_INFINITY
+    assert RefBls.AggregateVerify(keys, messages, BLSSignature(signature))
+    assert bls.aggregate_verify(keys, messages, signature)
+
+
+def test_fast_aggregate_verify_key_and_its_negation() -> None:
+    # §3.3.4 sums the keys to the identity, and step 4 of CoreVerify (§2.7) runs KeyValidate.
+    # KeyValidate (§2.5) rejects the identity, where AggregateVerify validates each key alone.
+    pk = BLSPubkey(fixtures.sk_to_pk(fixtures.PRIVKEYS[0]))
+    keys = [pk, G1_to_pubkey(neg(pubkey_to_G1(pk)))]
+    signature = fixtures.G2_POINT_AT_INFINITY
+    assert not RefBls.FastAggregateVerify(keys, fixtures.SAMPLE_MESSAGE, BLSSignature(signature))
+    assert not bls.fast_aggregate_verify(keys, fixtures.SAMPLE_MESSAGE, signature)
+    # With a key list that is not empty, the Ethereum wrapper gives the verdict of the draft.
+    assert not bls.eth_fast_aggregate_verify(keys, fixtures.SAMPLE_MESSAGE, signature)
 
 
 # Keys at the ends of the range [1, r - 1], beside the keys of the fixtures.

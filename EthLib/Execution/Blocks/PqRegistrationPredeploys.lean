@@ -2,7 +2,7 @@ module
 
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Execution.State.Root
-public import EthLib.Execution.SystemContracts
+public import EthLib.Execution.Blocks.SystemCall.Contracts
 
 /-!
 # `Blocks.PqRegistrationPredeploys`

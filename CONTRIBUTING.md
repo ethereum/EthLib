@@ -113,7 +113,9 @@ Its law module lives under `Base/Proofs/Exports/` and enters the exports through
 Code that a `meta import` makes runnable must not reach the specification.
 `scripts/check_layers.py` allows one exception: a specification module whose own imports are all in the Lean toolchain.
 Such a module runs no other specification code, so the conversion core can share it, as it shares the hex reader of `Base/HexDigits.lean`.
-That module is a root of `PythonConversions`, so the exports link no code of the `EthLib` library.
+The hex reader is a root of `PythonConversions`, so the conversion core links no code of the `EthLib` library.
+The Python extension still links the specification.
+`setup.py` follows only ordinary imports from `EthLib.Exports` and links each module of the package on that walk.
 
 These five libraries form one package, `EthLib`.
 A property or a model may import Mathlib, Batteries or VCVio, and it goes in `EthLib/<Domain>/Proofs/<Module>/` like any other property.
@@ -138,6 +140,11 @@ Only `EthLib/Execution/Exports/LeanSphincs.lean` among the exports may import `S
 - Reject malformed input at the boundary with a typed error.
   Do not truncate or pad it, and do not replace it silently with a default.
 - Put invariants in types, such as `Vector` lengths and `Fin` bounds.
+- In a definition or a theorem statement, build a structure with its named fields, so that the reader sees which value goes in which field.
+  Write `{ level := height, index := 0 }`, not the anonymous constructor `⟨height, 0⟩`.
+  Proofs can keep `⟨…⟩`.
+  So can a pair, a dependent pair, a value with its proof, and a wrapper of a single field.
+  So can a structure whose field names only number its positions, such as the lanes of a Keccak state.
 - Avoid `partial def` in new code.
   A function the kernel cannot unfold is a function nobody can prove anything about.
 - Do not use `panic!` or the `!` accessors, such as `xs[i]!`, `get!` and `set!`.
@@ -411,6 +418,37 @@ def encodeLayerSignature {layer : Layer} (sig : LayerSignature layer) : ByteArra
     ++ packDigests sig.path
 ```
 
+#### Statement comments
+
+A long theorem statement is hard to read, on the site as in the source.
+So a statement of eight lines or more has a `--` comment above each hypothesis and each part of its conclusion.
+
+- Each comment is one line, and it says in words what the line below it states.
+- A part of the conclusion that holds several facts is split, one fact per line.
+- A group of plain binders, such as the variables of the stack, can share one comment.
+- The doc comment then stays one line: it says what the theorem states as a whole.
+
+The layout check flags a long statement that the branch changes and that holds no comment.
+
+```lean
+/-- The step of CALLCODE that a low balance or the depth limit stops sends no message. -/
+theorem callStep_callcode_value_skip
+    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
+    (hfork : .berlin ≤ fork)
+    ...
+    -- The balance is below the value, or one more frame would pass the depth limit, static or not.
+    (hskip : (evm.state.getAccount evm.message.currentTarget).balance < v ∨
+      STACK_DEPTH_LIMIT < evm.message.depth + 1)
+    ...
+    -- The step succeeds and the frame goes on with a state `after`.
+    ∃ after, callStep .callcode evm = .ok (.next after) ∧
+      -- The counter moves to the next instruction.
+      after.pc = evm.pc + 1 ∧
+      -- The seven operands are replaced by 0, since no message is sent.
+      after.stack.val = 0 :: rest ∧
+      ...
+```
+
 In each changed Lean file, the writing check flags a long header or doc comment, as [Writing](#writing) describes.
 
 ### Markdown files
@@ -514,6 +552,30 @@ It fails when, at some fork, a rule of the execution layer computes a value othe
 The [README](tests/execution/history/README.md) next to that file says how to update it.
 
 When you change the tool, also run `scripts/test_rule_history.sh`.
+
+Then check the Lean names that the documents cite:
+
+```bash
+lake build doc-names
+uv run --no-project --python 3.12 python scripts/check_doc_names.py
+```
+
+It reads the names in backticks of `README.md`, `ARCHITECTURE.md`, `SOUNDNESS.md` and the READMEs under `EthLib/`.
+It reads each name whose file the text gives, and each name with a dot whose first part is capitalized.
+It also reads each name shaped like a theorem: parts joined by underscores, one of them in camel case.
+A name in lower case with underscores is read when one of its parts is a word that the script lists, such as `eq`, `of`, `iff`, `le` or `mem`.
+Each name must end the full name of a declaration, a namespace or a module of the compiled code, part by part.
+The text gives the file of a name as in "`name` (`Proofs/A.lean`)", "(`name`, `Proofs/A.lean`)" or "`name` in `Proofs/A.lean`".
+That file must declare the name, or for a namespace, a name in it.
+A name that only Lean or a library declares, such as `UInt64`, has no file to check.
+Lists of names and of files pair up in order, as in "`a` and `b` (`A.lean` and `B.lean`)".
+After a list of names, with fewer files than names, the files go with the last names, and the names before them have no file to check.
+Inside parentheses, as in "(`a`, `b`, `A.lean`)", each name before a file is checked against it.
+With more files than names, each name must be declared in one of the files.
+A failure names the document and the line.
+`scripts/check_doc_names.py` lists the exceptions, each with its reason.
+
+When you change the check, also run `scripts/test_doc_names.sh` and `uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_doc_names.py'`.
 
 Then check which theorems the specification keeps:
 
@@ -675,8 +737,29 @@ Lines that your branch does not change are not checked.
 A Lean file that git does not track yet counts as changed on every line.
 
 With `--all` in place of `--base`, the check reads every line of every Lean file that git tracks.
-`--rule wrap` runs only the check of wrapped sentences; the other rules are `length` and `touching`.
+`--rule wrap` runs only the check of wrapped sentences; the other rules are `length`, `statement` and `touching`.
 CI also runs `--all --rule wrap`, so no Lean file in the tree may hold a wrapped sentence.
+
+Then check that the definitions and theorem statements that your branch adds build structures with named fields:
+
+```bash
+lake build named-fields
+uv run --no-project --python 3.12 python scripts/check_named_fields.py --base origin/master
+```
+
+Run it after `lake build`, because the tool elaborates each changed file under `EthLib/` that adds a `⟨` again.
+So it knows what each anonymous constructor builds.
+It fails on an anonymous constructor that starts on an added line and builds a structure of the library.
+It reads theorem statements and the bodies of `def`, `abbrev`, `instance` and `opaque`, inside a `mutual` block too.
+Proofs, proof terms inside a definition, tactic blocks and patterns can keep `⟨…⟩`.
+It skips the cases that [Library code](#library-code) allows: a value with its proof, a dependent pair and a wrapper of a single field.
+It skips fields that only number their positions when there are four or more, numbered from 0, such as `a0` to `a24`.
+It also skips an instance of a class, and `⟨p.a, p.b⟩`, which rebuilds `p` itself.
+A constructor whose text the branch also removes, as when it moves or rewraps a line, does not count.
+`scripts/check_named_fields.py` lists the files that it skips, each with its reason.
+With file paths in place of `--base`, it reads every line of those files.
+
+When you change the check, also run `scripts/test_named_fields.sh` and `uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_named_fields.py'`.
 
 These commands use uv and Python 3.12, with only the standard library.
 See [prerequisites](README.md#prerequisites) for setup.
@@ -703,7 +786,7 @@ ETHLIB_ARCHIVES=~/.cache/ethlib/archives uv run --no-sync pytest -m archive
 
 The first run downloads each archive that the tests name, and checks its size and digest.
 Each test then unpacks only the paths that it reads.
-The `vectors-slow` workflow runs these tests every Monday.
+`ci.yml` runs some of these tests on each change, and the `vectors-slow` workflow runs most of the others every Monday.
 
 The parity tests in `bindings/python/tests/parity` are archive tests too.
 They run every case of execution-spec-tests and consensus-spec-tests at the forks in scope.

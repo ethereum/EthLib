@@ -28,6 +28,22 @@ export interface Theorem {
   lines: number;
 }
 
+/** An instance of a class of laws, listed under a definition that it covers. */
+export interface Law {
+  name: string;
+  /** The link to the instance where its page shows it. */
+  href: string | null;
+  /** The class of laws, with its link. */
+  class: [string, string | null];
+  /** The doc comment of the class. */
+  doc: string | null;
+  axioms: string[];
+  /** Each law of the class, specialized to the instance, after its doc comment. */
+  code: Code;
+  proof: string;
+  lines: number;
+}
+
 export interface Definition {
   name: string;
   kind: string;
@@ -37,6 +53,8 @@ export interface Definition {
   source: string;
   /** The theorems of the page about this definition. */
   theorems: Theorem[];
+  /** The instances of classes of laws that cover this definition, from any page. */
+  laws: Law[];
 }
 
 /** A proof module that mirrors the module of a page, such as `Base/Proofs/Address` for `Base/Address`. */

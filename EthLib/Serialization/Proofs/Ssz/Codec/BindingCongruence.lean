@@ -80,12 +80,19 @@ theorem perfectTrees_included (depth : Nat) (leaves : Nat → CommitmentTree)
 
 /-- Equal perfect-tree roots preserve each bottom root unless one of their hashes collides. -/
 theorem perfectTrees_roots {hash : ByteArray → ByteArray} (depth : Nat)
+    -- `left` and `right` give the bottom computations of the two perfect trees of depth `depth`.
     (left right : Nat → CommitmentTree)
+    -- Every leaf of the left perfect tree is a 32-byte node.
     (first : (perfectTrees depth left).Complete)
+    -- Every leaf of the right perfect tree is a 32-byte node.
     (second : (perfectTrees depth right).Complete)
+    -- No message hashed in the left tree collides with a message hashed in the right tree.
     (clean : NoCollision (perfectTrees depth left) (perfectTrees depth right) hash)
+    -- The two perfect trees have one root.
     (same : (perfectTrees depth left).root hash = (perfectTrees depth right).root hash)
+    -- Every digest of the hash has 32 bytes, as SHA-256 gives by default.
     (width : ∀ x, (hash x).size = 32 := by exact EthLib.Cryptography.Hash.Sha256.hash_size) :
+    -- At every bottom position less than `2 ^ depth`, the two computations have one root.
     ∀ i, i < 2 ^ depth → (left i).root hash = (right i).root hash := by
   -- Authenticate both child roots at every fork before descending toward the requested position.
   induction depth generalizing left right with
@@ -109,12 +116,19 @@ theorem perfectTrees_roots {hash : ByteArray → ByteArray} (depth : Nat)
 
 /-- A bounded tree commits to the root at every declared leaf position. -/
 theorem bounded_roots {hash : ByteArray → ByteArray} (left right : Array CommitmentTree)
+    -- `capacity` is the declared capacity of both trees.
     (capacity : Nat)
+    -- Every leaf of the left bounded tree is a 32-byte node.
     (first : (bounded left capacity).Complete)
+    -- Every leaf of the right bounded tree is a 32-byte node.
     (second : (bounded right capacity).Complete)
+    -- No message hashed in the left tree collides with a message hashed in the right tree.
     (clean : NoCollision (bounded left capacity) (bounded right capacity) hash)
+    -- The two bounded trees have one root.
     (same : (bounded left capacity).root hash = (bounded right capacity).root hash)
+    -- Every digest of the hash has 32 bytes, as SHA-256 gives by default.
     (width : ∀ x, (hash x).size = 32 := by exact EthLib.Cryptography.Hash.Sha256.hash_size) :
+    -- At every position less than `capacity`, the two computations, zero-padded, have one root.
     ∀ i, i < capacity → (paddedTrees left i).root hash = (paddedTrees right i).root hash := by
   -- Every declared position lies within the rounded-up perfect-tree width.
   intro i within
@@ -160,13 +174,21 @@ theorem progressive_included (trees : List CommitmentTree) (level i : Nat)
 
 /-- Equal-length progressive trees preserve every stored root unless their hashes collide. -/
 theorem progressive_roots {hash : ByteArray → ByteArray} (left right : List CommitmentTree)
+    -- Both progressive spines start at level `level`.
     (level : Nat)
+    -- The two lists have one length.
     (lengths : left.length = right.length)
+    -- Every leaf of the left progressive tree is a 32-byte node.
     (first : (progressive left level).Complete)
+    -- Every leaf of the right progressive tree is a 32-byte node.
     (second : (progressive right level).Complete)
+    -- No message hashed in the left tree collides with a message hashed in the right tree.
     (clean : NoCollision (progressive left level) (progressive right level) hash)
+    -- The two progressive trees have one root.
     (same : (progressive left level).root hash = (progressive right level).root hash)
+    -- Every digest of the hash has 32 bytes, as SHA-256 gives by default.
     (width : ∀ x, (hash x).size = 32 := by exact EthLib.Cryptography.Hash.Sha256.hash_size) :
+    -- At every position of `left`, the two stored computations have one root.
     ∀ i (within : i < left.length), left[i].root hash = right[i].root hash := by
   -- Equal leaf counts make both progressive spines end at the same level.
   induction left, level using progressive.induct generalizing right with
@@ -200,13 +222,23 @@ theorem progressive_roots {hash : ByteArray → ByteArray} (left right : List Co
 
 /-- Every materialized position is committed by the selected layout tree. -/
 theorem content_roots {hash : ByteArray → ByteArray} (left right : Array CommitmentTree)
+    -- `limit` is the capacity of the layout, or none for a progressive layout.
     (limit : Option Nat)
+    -- The two arrays have one size.
     (lengths : left.size = right.size)
+    -- With a capacity, the left array has at most that many computations.
     (room : ∀ capacity, limit = some capacity → left.size ≤ capacity)
-    (first : (content left limit).Complete) (second : (content right limit).Complete)
+    -- Every leaf of the left contents tree is a 32-byte node.
+    (first : (content left limit).Complete)
+    -- Every leaf of the right contents tree is a 32-byte node.
+    (second : (content right limit).Complete)
+    -- No message hashed in the left tree collides with a message hashed in the right tree.
     (clean : NoCollision (content left limit) (content right limit) hash)
+    -- The two contents trees have one root.
     (same : (content left limit).root hash = (content right limit).root hash)
+    -- Every digest of the hash has 32 bytes, as SHA-256 gives by default.
     (width : ∀ x, (hash x).size = 32 := by exact EthLib.Cryptography.Hash.Sha256.hash_size) :
+    -- At every position of `left`, the two stored computations have one root.
     ∀ i (within : i < left.size), left[i].root hash = right[i].root hash := by
   -- Use the selected tree shape while preserving the common number of stored positions.
   cases limit with
@@ -236,13 +268,22 @@ theorem content_included (trees : Array CommitmentTree) (limit : Option Nat)
 
 /-- A layout's mixing word is authenticated before its variable tree shape is inspected. -/
 theorem withMixin_roots {hash : ByteArray → ByteArray} {left right : CommitmentTree}
+    -- `a` and `b` are the two mixing words.
     {a b : Bytes}
+    -- Every leaf of the left tree with the word `a` mixed in is a 32-byte node.
     (first : (left.withMixin (some a)).Complete)
+    -- Every leaf of the right tree with the word `b` mixed in is a 32-byte node.
     (second : (right.withMixin (some b)).Complete)
+    -- No message hashed in the left mixed tree collides with a message hashed in the right one.
     (clean : NoCollision (left.withMixin (some a)) (right.withMixin (some b)) hash)
+    -- The two mixed trees have one root.
     (same : (left.withMixin (some a)).root hash = (right.withMixin (some b)).root hash)
+    -- Every digest of the hash has 32 bytes, as SHA-256 gives by default.
     (width : ∀ x, (hash x).size = 32 := by exact EthLib.Cryptography.Hash.Sha256.hash_size) :
-    left.root hash = right.root hash ∧ a = b := clean.fork_roots first second same width
+    -- The two trees under the words have one root.
+    left.root hash = right.root hash ∧
+      -- The two words are equal.
+      a = b := clean.fork_roots first second same width
 
 /-- Hashes of the contents remain present after an optional mixing word is attached. -/
 theorem withMixin_included (tree : CommitmentTree) (mixin : Option Bytes)
@@ -263,13 +304,24 @@ theorem withMixin_complete {tree : CommitmentTree} {mixin : Option Bytes}
 
 /-- Equal mixin presence authenticates the complete word and the contents separately. -/
 theorem withMixin_comparison {hash : ByteArray → ByteArray} {left right : CommitmentTree}
+    -- `a` and `b` are the two optional mixing words.
     {a b : Option Bytes}
+    -- Both trees have a mixing word, or neither has one.
     (presence : a.isSome = b.isSome)
-    (first : (left.withMixin a).Complete) (second : (right.withMixin b).Complete)
+    -- Every leaf of the left tree with its optional word mixed in is a 32-byte node.
+    (first : (left.withMixin a).Complete)
+    -- Every leaf of the right tree with its optional word mixed in is a 32-byte node.
+    (second : (right.withMixin b).Complete)
+    -- No message hashed in the left mixed tree collides with a message hashed in the right one.
     (clean : NoCollision (left.withMixin a) (right.withMixin b) hash)
+    -- The two mixed trees have one root.
     (same : (left.withMixin a).root hash = (right.withMixin b).root hash)
+    -- Every digest of the hash has 32 bytes, as SHA-256 gives by default.
     (width : ∀ x, (hash x).size = 32 := by exact EthLib.Cryptography.Hash.Sha256.hash_size) :
-    a = b ∧ left.root hash = right.root hash := by
+    -- The two optional words are equal.
+    a = b ∧
+      -- The two trees under the words have one root.
+      left.root hash = right.root hash := by
   -- Equal metadata presence excludes comparing a mixed root with an unmixed root.
   cases a <;> cases b <;> simp at presence
   · exact ⟨rfl, same⟩

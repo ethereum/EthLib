@@ -276,6 +276,16 @@ theorem ofBE_inj {a b : List UInt8} (length : a.length = b.length) (same : ofBE 
     a = b := by
   rw [← toList_toBE_ofBE a, ← toList_toBE_ofBE b, length, same]
 
+/-- Bytes read big-endian as zero exactly when every byte is zero. -/
+theorem ofBE_eq_zero_iff {bytes : List UInt8} : ofBE bytes = 0 ↔ ∀ b ∈ bytes, b = 0 := by
+  induction bytes with
+  | nil => simp
+  | cons b bytes ih =>
+    -- A byte is zero exactly when its value is.
+    have first : b.toNat = 0 ↔ b = 0 := UInt8.toNat_inj (b := 0)
+    -- The first byte has a positive weight, so it and the rest must both read as zero.
+    simp [ofBE_cons, ih, Nat.add_eq_zero_iff, Nat.mul_eq_zero, first]
+
 /-! ## Big-endian bytes as a list
 
 Many encodings concatenate big-endian fields, so these lemmas state the bytes as a list.
@@ -332,6 +342,17 @@ theorem toList_toBE_zero_right (n : Nat) : (toBE n 0).toList = List.replicate n 
   induction n with
   | zero => rfl
   | succ n ih => rw [toList_toBE_succ, Nat.zero_div, ih, List.replicate_succ']; rfl
+
+/-- Zero on `n` bytes is `n` zero bytes. -/
+theorem toList_toLE_zero_right (n : Nat) : (toLE n 0).toList = List.replicate n 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [toList_toLE_succ, Nat.zero_div, ih, List.replicate_succ]; rfl
+
+/-- A number below `256 ^ n` on `n` bytes, then `k` zero bytes, is the number on `n + k` bytes. -/
+theorem toList_toLE_append_replicate (n k x : Nat) (fits : x < 256 ^ n) :
+    (toLE n x).toList ++ List.replicate k 0 = (toLE (n + k) x).toList := by
+  rw [toList_toLE_add, Nat.div_eq_of_lt fits, toList_toLE_zero_right]
 
 /-! ## Bytes with no leading zero -/
 

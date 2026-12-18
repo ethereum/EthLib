@@ -89,8 +89,14 @@ instance {preset : Preset} {fork : Fork} : SszType (DataColumnSidecar preset for
       s.kzgCommitmentsInclusionProof, s.slot, s.beaconBlockRoot))
     (fun (index, column, kzgCommitments, kzgProofs, signedBlockHeader,
         kzgCommitmentsInclusionProof, slot, beaconBlockRoot) =>
-      ⟨index, column, kzgCommitments, kzgProofs, signedBlockHeader, kzgCommitmentsInclusionProof,
-        slot, beaconBlockRoot⟩)
+      { index
+        column
+        kzgCommitments
+        kzgProofs
+        signedBlockHeader
+        kzgCommitmentsInclusionProof
+        slot
+        beaconBlockRoot })
 
 end DataColumnSidecar
 
@@ -109,7 +115,7 @@ structure MatrixEntry where
 instance : SszType MatrixEntry :=
   .container ["cell", "kzg_proof", "column_index", "row_index"]
     (fun e => (e.cell, e.kzgProof, e.columnIndex, e.rowIndex))
-    (fun (cell, kzgProof, columnIndex, rowIndex) => ⟨cell, kzgProof, columnIndex, rowIndex⟩)
+    (fun (cell, kzgProof, columnIndex, rowIndex) => { cell, kzgProof, columnIndex, rowIndex })
 
 /-- A request for some columns of one block: the root of the block and the column indices. -/
 structure DataColumnsByRootIdentifier (preset : Preset) where
@@ -121,7 +127,7 @@ structure DataColumnsByRootIdentifier (preset : Preset) where
 
 instance {preset : Preset} : SszType (DataColumnsByRootIdentifier preset) :=
   .container ["block_root", "columns"] (fun i => (i.blockRoot, i.columns))
-    (fun (blockRoot, columns) => ⟨blockRoot, columns⟩)
+    (fun (blockRoot, columns) => { blockRoot, columns })
 
 /-- The generalized index of the list of blob commitments, in the tree of a block body. -/
 def blobKzgCommitmentsGindex (preset : Preset) (fork : Fork) : Except Err Nat :=
@@ -199,7 +205,7 @@ Heze keeps the sidecar of Gloas, so the size reads the layout of Gloas.
 
 It is the largest 64-bit integer when the size does not fit. -/
 def computeMaxDataColumnSidecarSize (preset : Preset) (config : Config) : UInt64 :=
-  -- Let `m` be the largest blob limit, among that of Electra and those of the schedule.
+  -- Let `m` be the largest blob limit, among that of Electra and those of the blob schedule.
   --
   -- The size is that of a sidecar with `m` cells and `m` proofs.
   --
@@ -279,7 +285,7 @@ def matrixRowOfCells (row : RowIndex) (cells : Array Cell) (proofs : Array KZGPr
     List MatrixEntry :=
   -- Cell `i` and proof `i` form the entry of column `i` in the row.
   (cells.toList.zip proofs.toList).zipIdx.map fun ((cell, proof), column) =>
-    ⟨cell, proof, column.toUInt64, row⟩
+    { cell, kzgProof := proof, columnIndex := column.toUInt64, rowIndex := row }
 
 /-- The row of one blob: the cells and proofs of its extended blob. -/
 def computeMatrixRow (setup : TrustedSetup) (blob : Blob) (row : Nat) :
@@ -362,10 +368,14 @@ def getDataColumnSidecars (preset : Preset) {fork : Fork}
         -- Before Gloas the sidecar carries the signed header, the commitments and their branch.
         --
         -- From Gloas it carries the slot and the root of the block, as EIP-7732 specifies.
-        return ⟨column.toUInt64, .ofSszList ⟨cells.toArray, cellsBound⟩,
-          kzgCommitments, .ofSszList ⟨proofs.toArray, proofsBound⟩,
-          signedBlockHeader, kzgCommitmentsInclusionProof,
-          slot, beaconBlockRoot⟩
+        return { index := column.toUInt64
+                 column := .ofSszList ⟨cells.toArray, cellsBound⟩
+                 kzgCommitments
+                 kzgProofs := .ofSszList ⟨proofs.toArray, proofsBound⟩
+                 signedBlockHeader
+                 kzgCommitmentsInclusionProof
+                 slot
+                 beaconBlockRoot }
     -- More than `MAX_BLOB_COMMITMENTS_PER_BLOCK` cells or proofs is an error.
     throw (.count limit (max cells.length proofs.length))
 
@@ -435,7 +445,8 @@ structure PartialDataColumnHeader (preset : Preset) (fork : Fork) where
 instance {preset : Preset} {fork : Fork} : SszType (PartialDataColumnHeader preset fork) :=
   .container ["kzg_commitments", "signed_block_header", "kzg_commitments_inclusion_proof"]
     (fun h => (h.kzgCommitments, h.signedBlockHeader, h.kzgCommitmentsInclusionProof))
-    (fun (kzgCommitments, signedBlockHeader, branch) => ⟨kzgCommitments, signedBlockHeader, branch⟩)
+    (fun (kzgCommitments, signedBlockHeader, branch) =>
+      { kzgCommitments, signedBlockHeader, kzgCommitmentsInclusionProof := branch })
 
 /-- From Fulu: some cells of one column, those that the bitmap marks, with their proofs.
 
@@ -468,7 +479,8 @@ def names (fork : Fork) : List String :=
 instance {preset : Preset} {fork : Fork} : SszType (PartialDataColumnSidecar preset fork) :=
   .container (names fork)
     (fun s => (s.cellsPresentBitmap, s.partialColumn, s.kzgProofs, s.header))
-    (fun (bitmap, cells, proofs, header) => ⟨bitmap, cells, proofs, header⟩)
+    (fun (bitmap, cells, proofs, header) =>
+      { cellsPresentBitmap := bitmap, partialColumn := cells, kzgProofs := proofs, header })
 
 /-- The headers that a partial sidecar carries: at most one before Gloas, and none from Gloas. -/
 def headers {preset : Preset} {fork : Fork} (sidecar : PartialDataColumnSidecar preset fork) :
@@ -486,7 +498,7 @@ Later forks keep the partial sidecar of Gloas, so the size reads the layout of G
 
 It is the largest 64-bit integer when the size does not fit. -/
 def computeMaxPartialDataColumnSidecarSize (preset : Preset) (config : Config) : UInt64 :=
-  -- Let `m` be the largest blob limit, among that of Electra and those of the schedule.
+  -- Let `m` be the largest blob limit, among that of Electra and those of the blob schedule.
   --
   -- The size is that of a sidecar with a bitmap of length `m`, `m` cells and `m` proofs.
   --
@@ -514,7 +526,7 @@ structure PartialDataColumnPartsMetadata (preset : Preset) (fork : Fork) where
 
 instance {preset : Preset} {fork : Fork} : SszType (PartialDataColumnPartsMetadata preset fork) :=
   .container ["available", "requests"] (fun m => (m.available, m.requests))
-    (fun (available, requests) => ⟨available, requests⟩)
+    (fun (available, requests) => { available, requests })
 
 /-- From Fulu: the group of the partial messages of one block, named by the root of the block.
 
@@ -533,7 +545,7 @@ def names (fork : Fork) : List String :=
 
 instance {fork : Fork} : SszType (PartialDataColumnGroupID fork) :=
   .container (names fork) (fun g => (g.beaconBlockRoot, g.slot))
-    (fun (beaconBlockRoot, slot) => ⟨beaconBlockRoot, slot⟩)
+    (fun (beaconBlockRoot, slot) => { beaconBlockRoot, slot })
 
 /-- The version byte of a gossip group ID at a fork: 0 before Gloas, and 1 from Gloas. -/
 def version (fork : Fork) : UInt8 :=

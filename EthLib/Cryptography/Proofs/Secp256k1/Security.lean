@@ -3,7 +3,10 @@ module
 public import EthLib.Cryptography.Proofs.Secp256k1.Security.ChosenMessageBound
 public import EthLib.Cryptography.Proofs.Secp256k1.Security.Collision
 public import EthLib.Cryptography.Proofs.Secp256k1.Security.Conflict
+public import EthLib.Cryptography.Proofs.Secp256k1.Security.CurveBound
+public import EthLib.Cryptography.Proofs.Secp256k1.Security.CurveScheme
 public import EthLib.Cryptography.Proofs.Secp256k1.Security.DivisionResistance
+public import EthLib.Cryptography.Proofs.Secp256k1.Security.EcdsaBound
 public import EthLib.Cryptography.Proofs.Secp256k1.Security.ForwardCase
 public import EthLib.Cryptography.Proofs.Secp256k1.Security.ForwardSolver
 public import EthLib.Cryptography.Proofs.Secp256k1.Security.Game

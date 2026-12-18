@@ -91,7 +91,7 @@ SEPOLIA_RECORD = (
     "MjU2azGhA17lsUg60R776rauYMdrAz383UUgESoaHEzMkvm4K6k6iHN5bmNuZXRzD4N0Y3CCIyiDdWRwgiMo"
 )
 
-# The fork versions, epochs and schedules of Hoodi, as replacements of the configuration "mainnet".
+# The fork versions and epochs and the blob schedule of Hoodi, replacing those of "mainnet".
 # Heze is not in the file, so it keeps the far future of "mainnet".
 #
 # File: metadata/config.yaml

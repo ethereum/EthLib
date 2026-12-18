@@ -37,21 +37,35 @@ def LayoutChildrenBind (budget : Nat) (left right : MerkleLayout)
 
 /-- Equal collision-free layout roots preserve every aligned packed or nested leaf. -/
 theorem layout_leaves_eq_of_noCollision {hash : ByteArray → ByteArray} {budget : Nat}
+    -- `left` and `right` are two layouts, and `a` and `b` are computations of their leaf positions.
     {left right : MerkleLayout} {a b : Array CommitmentTree}
+    -- The leaves of both layouts have one shape: one packed node count, or one list of slot types.
     (shaped : left.leaves.shapes = right.leaves.shapes)
+    -- The two layouts have one capacity, or are both progressive.
     (limits : left.limit = right.limit)
+    -- Within the budget, the leaves of the left layout give the computations `a`.
     (tracedA : layoutTreesAt budget left = .ok a)
+    -- Within the budget, the leaves of the right layout give the computations `b`.
     (tracedB : layoutTreesAt budget right = .ok b)
+    -- With a capacity, the left layout has at most that many computations.
     (roomA : ∀ cap, left.limit = some cap → a.size ≤ cap)
+    -- With a capacity, the right layout has at most that many computations.
     (roomB : ∀ cap, right.limit = some cap → b.size ≤ cap)
+    -- Every leaf of the left contents tree is a 32-byte node.
     (completeA : (CommitmentTree.content a left.limit).Complete)
+    -- Every leaf of the right contents tree is a 32-byte node.
     (completeB : (CommitmentTree.content b right.limit).Complete)
+    -- No message hashed in the left contents tree collides with one hashed in the right one.
     (clean : CommitmentTree.NoCollision
       (CommitmentTree.content a left.limit) (CommitmentTree.content b right.limit) hash)
+    -- The two contents trees have one root.
     (same : (CommitmentTree.content a left.limit).root hash =
       (CommitmentTree.content b right.limit).root hash)
+    -- Within the budget, nested values of one type with one collision-free root are equal.
     (children : LayoutChildrenBind budget left right hash)
+    -- Every digest of the hash has 32 bytes, as SHA-256 gives by default.
     (width : ∀ x, (hash x).size = 32 := by exact EthLib.Cryptography.Hash.Sha256.hash_size) :
+    -- The two layouts have equal leaves.
     left.leaves = right.leaves := by
   -- Matching leaf shapes imply the same number of positions in both materialized trees.
   have counts : a.size = b.size := by

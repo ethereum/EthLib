@@ -60,21 +60,20 @@ theorem ResponseSidecar.ofBlob_eq_ok_iff {sidecar : BlobSidecar preset}
   simp only [ResponseSidecar.ofBlob, bind_ok_iff]
   simp [pure, Except.pure, eq_comm]
 
-/-- What a check reads from a column sidecar.
-
-From Gloas it is the slot and the root that the sidecar carries, with its index.
-
-Before, it needs the root of its header.
-
-It is then the slot of the header, that root and the index. -/
+/-- What a check reads from a column sidecar. -/
 theorem ResponseSidecar.ofColumn_eq_ok_iff {sidecar : DataColumnSidecar preset fork}
     {response : ResponseSidecar} :
+    -- The check reads `response` from the sidecar exactly when the cases below hold.
     ResponseSidecar.ofColumn sidecar = .ok response ↔
+      -- From Gloas, `response` is the slot and the root that the sidecar carries, with its index.
       if gloas : .glamsterdam ≤ fork then
         response = ⟨sidecar.slot gloas, sidecar.beaconBlockRoot gloas, sidecar.index⟩
+      -- Before Gloas, there is a root `blockRoot` with the two facts below.
       else ∃ blockRoot,
+        -- The root of the header of the sidecar is `blockRoot`.
         SszType.hashTreeRoot (sidecar.signedBlockHeader (Nat.lt_of_not_le gloas)).message =
           .ok blockRoot ∧
+        -- Then `response` is the slot of the header, that root and the index.
         response = { slot := (sidecar.signedBlockHeader (Nat.lt_of_not_le gloas)).message.slot,
                      blockRoot, index := sidecar.index } := by
   unfold ResponseSidecar.ofColumn

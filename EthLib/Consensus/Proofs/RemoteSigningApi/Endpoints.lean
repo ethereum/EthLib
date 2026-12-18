@@ -217,15 +217,14 @@ theorem protectAndSign_recorded {pubkey : BLSPubkey} {key : Signatures.SecretKey
   · rename_i passed
     simp only [passed]
 
-/-- The record after a call, as the rule of EIP-3076 left it.
-
-The call leaves the keys as they were.
-
-It leaves the record as it was, or the rule passed and gave the new record. -/
+/-- The record after a call, as the rule of EIP-3076 left it. -/
 theorem sign_slashingProtection_eq (identifier : String) (document : Json) :
+    -- The call leaves the secret keys as they were.
     (sign preset config eip3076Policy state identifier document).2.keys = state.keys ∧
+      -- The call leaves the record as it was.
       ((sign preset config eip3076Policy state identifier document).2.slashingProtection =
           state.slashingProtection ∨
+        -- Or the rule passed on some key, request and root, and gave the new record.
         ∃ (pubkey : BLSPubkey) (request : SigningRequest preset) (root : Root),
           eip3076Policy state.slashingProtection pubkey request root =
             .ok (sign preset config eip3076Policy state
@@ -279,9 +278,14 @@ theorem sign_recorded {signature : BLSSignature}
 
 /-- A signed block passed its check against the record before the call, and enters the record. -/
 theorem sign_block {signature : BLSSignature} {pubkey : BLSPubkey} {slot : Slot} {root : Root}
+    -- The sign endpoint answers the call with a signature.
     (signed : (sign preset config eip3076Policy state identifier document).1 = .signed signature)
-    (named : blockOfCall? preset config identifier document = some (pubkey, slot, root)) :
+    -- The call asks to sign a block of the key `pubkey` at slot `slot` with signing root `root`.
+    (named : blockOfCall? preset config identifier document =
+      some { pubkey, slot, signingRoot := root }) :
+    -- The block passed its check against the record before the call.
     state.slashingProtection.checkBlock pubkey slot root = .ok () ∧
+      -- Its slot and root are in the record of the key after the call.
       ⟨slot, some root⟩ ∈
         (sign preset config eip3076Policy state identifier document).2.slashingProtection.blocksOf
           pubkey := by
@@ -302,10 +306,15 @@ theorem sign_block {signature : BLSSignature} {pubkey : BLSPubkey} {slot : Slot}
 /-- A signed vote passed its check against the record before the call, and enters the record. -/
 theorem sign_vote {signature : BLSSignature} {pubkey : BLSPubkey} {data : AttestationData}
     {root : Root}
+    -- The sign endpoint answers the call with a signature.
     (signed : (sign preset config eip3076Policy state identifier document).1 = .signed signature)
-    (named : voteOfCall? preset config identifier document = some (pubkey, data, root)) :
+    -- The call asks to sign a vote of the key `pubkey` with data `data` and signing root `root`.
+    (named : voteOfCall? preset config identifier document =
+      some { pubkey, data, signingRoot := root }) :
+    -- The vote passed its check against the record before the call.
     state.slashingProtection.checkAttestation pubkey data.source.epoch data.target.epoch root =
         .ok () ∧
+      -- Its source epoch, target epoch and root are in the record of the key after the call.
       ⟨data.source.epoch, data.target.epoch, some root⟩ ∈
         (sign preset config eip3076Policy state
           identifier document).2.slashingProtection.attestationsOf pubkey := by
@@ -329,8 +338,8 @@ theorem sign_vote {signature : BLSSignature} {pubkey : BLSPubkey} {data : Attest
 Every such recorded block has the root of the signed block. -/
 theorem signedBlocks_fresh (calls : List (String × Json)) (state : SignerState) :
     ∀ signed ∈ signedBlocks preset config state calls,
-      ∀ block ∈ state.slashingProtection.blocksOf signed.1, block.slot = signed.2.1 →
-        block.signingRoot = some signed.2.2 := by
+      ∀ block ∈ state.slashingProtection.blocksOf signed.pubkey, block.slot = signed.slot →
+        block.signingRoot = some signed.signingRoot := by
   induction calls generalizing state with
   | nil => simp [signedBlocks]
   | cons call rest ih =>
@@ -341,24 +350,25 @@ theorem signedBlocks_fresh (calls : List (String × Json)) (state : SignerState)
     · split at now
       · rename_i signature result
         obtain ⟨pubkey, slot, root⟩ := entry
-        have named : blockOfCall? preset config identifier document = some (pubkey, slot, root) :=
-          by simpa using now
+        have named : blockOfCall? preset config identifier document =
+            some { pubkey, slot, signingRoot := root } := by
+          simpa using now
         have checked := (sign_block result named).1
         have := (checkBlockSigning_eq_ok_iff.mp checked).1 block recorded
         simpa [SignedBlockRecord.conflictsWith, sameSlot] using this
       · simp at now
-    · exact ih _ entry later block ((sign_keeps identifier document entry.1).1 block recorded)
+    · exact ih _ entry later block ((sign_keeps identifier document entry.pubkey).1 block recorded)
         sameSlot
 
 /-- Two blocks of one slot that a run signs for one key have one signing root.
 
 This holds from any record, whatever the calls before, between and after them. -/
 theorem signingRoot_eq_of_signedBlocks {calls : List (String × Json)} {state : SignerState}
-    {first second : BLSPubkey × Slot × Root}
+    {first second : RequestedBlock}
     (firstSigned : first ∈ signedBlocks preset config state calls)
     (secondSigned : second ∈ signedBlocks preset config state calls)
-    (sameKey : first.1 = second.1) (sameSlot : first.2.1 = second.2.1) :
-    first.2.2 = second.2.2 := by
+    (sameKey : first.pubkey = second.pubkey) (sameSlot : first.slot = second.slot) :
+    first.signingRoot = second.signingRoot := by
   induction calls generalizing state with
   | nil => simp [signedBlocks] at firstSigned
   | cons call rest ih =>
@@ -369,9 +379,9 @@ theorem signingRoot_eq_of_signedBlocks {calls : List (String × Json)} {state : 
         (sign preset config eip3076Policy state identifier document).1 with
         | .signed _ => (blockOfCall? preset config identifier document).toList
         | _ => []) →
-        ⟨entry.2.1, some entry.2.2⟩ ∈
+        ⟨entry.slot, some entry.signingRoot⟩ ∈
           (sign preset config eip3076Policy state identifier document).2.slashingProtection.blocksOf
-            entry.1 := by
+            entry.pubkey := by
       intro entry now
       split at now
       · rename_i signature result
@@ -405,9 +415,9 @@ theorem signingRoot_eq_of_signedBlocks {calls : List (String × Json)} {state : 
 /-- Each vote that a run signs is not slashable with a vote of the record it started with. -/
 theorem signedVotes_fresh (calls : List (String × Json)) (state : SignerState) :
     ∀ signed ∈ signedVotes preset config state calls,
-      ∀ vote ∈ state.slashingProtection.attestationsOf signed.1,
-        vote.isSlashableWith signed.2.1.source.epoch signed.2.1.target.epoch signed.2.2 =
-          false := by
+      ∀ vote ∈ state.slashingProtection.attestationsOf signed.pubkey,
+        vote.isSlashableWith signed.data.source.epoch signed.data.target.epoch
+          signed.signingRoot = false := by
   induction calls generalizing state with
   | nil => simp [signedVotes]
   | cons call rest ih =>
@@ -418,22 +428,23 @@ theorem signedVotes_fresh (calls : List (String × Json)) (state : SignerState) 
     · split at now
       · rename_i signature result
         obtain ⟨pubkey, data, root⟩ := entry
-        have named : voteOfCall? preset config identifier document = some (pubkey, data, root) :=
-          by simpa using now
+        have named : voteOfCall? preset config identifier document =
+            some { pubkey, data, signingRoot := root } := by
+          simpa using now
         exact (checkAttestationSigning_eq_ok_iff.mp (sign_vote result named).1).1 vote recorded
       · simp at now
-    · exact ih _ entry later vote ((sign_keeps identifier document entry.1).2 vote recorded)
+    · exact ih _ entry later vote ((sign_keeps identifier document entry.pubkey).2 vote recorded)
 
 /-- Two votes that a run signs for one key and that slash each other have one signing root.
 
 This holds from any record, whatever the calls before, between and after them. -/
 theorem signingRoot_eq_of_signedVotes {calls : List (String × Json)} {state : SignerState}
-    {first second : BLSPubkey × AttestationData × Root}
+    {first second : RequestedVote}
     (firstSigned : first ∈ signedVotes preset config state calls)
     (secondSigned : second ∈ signedVotes preset config state calls)
-    (sameKey : first.1 = second.1)
-    (slashable : isSlashableAttestationData first.2.1 second.2.1 = true) :
-    first.2.2 = second.2.2 := by
+    (sameKey : first.pubkey = second.pubkey)
+    (slashable : isSlashableAttestationData first.data second.data = true) :
+    first.signingRoot = second.signingRoot := by
   induction calls generalizing state with
   | nil => simp [signedVotes] at firstSigned
   | cons call rest ih =>
@@ -444,9 +455,9 @@ theorem signingRoot_eq_of_signedVotes {calls : List (String × Json)} {state : S
         (sign preset config eip3076Policy state identifier document).1 with
         | .signed _ => (voteOfCall? preset config identifier document).toList
         | _ => []) →
-        ⟨entry.2.1.source.epoch, entry.2.1.target.epoch, some entry.2.2⟩ ∈
+        ⟨entry.data.source.epoch, entry.data.target.epoch, some entry.signingRoot⟩ ∈
           (sign preset config eip3076Policy state
-            identifier document).2.slashingProtection.attestationsOf entry.1 := by
+            identifier document).2.slashingProtection.attestationsOf entry.pubkey := by
       intro entry now
       split at now
       · rename_i signature result

@@ -15,9 +15,10 @@ Each line of its two functions is marked on the line that computes it.
 
 @[expose] public section
 
-namespace EthLib.Execution.Fees.BlobBaseFee
+namespace EthLib.Execution.Transactions
 
-open EthLib.Execution.Transactions
+open EthLib.Base (BlobSchedule GAS_PER_BLOB)
+open EthLib.Execution.Fees.BlobBaseFee (getBaseFeePerBlobGas)
 
 /-- The blob gas of a transaction: the blob gas of one blob for each of its blobs. -/
 def calculateTotalBlobGas : Transaction → Nat
@@ -33,10 +34,10 @@ def calculateTotalBlobGas : Transaction → Nat
 /-- The fee that the blobs of a transaction cost, at the excess blob gas of its block.
 
 The sender pays it apart from the fee of the execution gas. -/
-def calculateDataFee (schedule : BlobSchedule) (excessBlobGas : Nat) (tx : Transaction) : Nat :=
+def calculateDataFee (blobSchedule : BlobSchedule) (excessBlobGas : Nat) (tx : Transaction) : Nat :=
   -- The blob gas of the transaction times the base fee per blob gas of the block.
   --
   -- The header enters through its excess blob gas, the only field that the fee reads.
-  calculateTotalBlobGas tx * getBaseFeePerBlobGas schedule excessBlobGas
+  calculateTotalBlobGas tx * getBaseFeePerBlobGas blobSchedule excessBlobGas
 
-end EthLib.Execution.Fees.BlobBaseFee
+end EthLib.Execution.Transactions

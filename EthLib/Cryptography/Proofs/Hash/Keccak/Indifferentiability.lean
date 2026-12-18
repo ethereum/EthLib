@@ -73,25 +73,26 @@ theorem keccak256Indifferentiable_of_spongeExact
     Keccak256Indifferentiable :=
   indifferentiable_spongeBound h
 
-/-- **A random-oracle bound on Keccak-256, carried to the sponge.**
-
-Assume the statement above, and take a game that costs at most `N`.
-
-Let `δ` bound its image in the random-oracle model, for every simulator that asks once per call.
-
-The simulator of §4.3, Algorithm 3, of Bertoni et al. asks its oracle at most once per call.
-
-Then over a uniform permutation, the game wins with chance at most `δ` plus the bound below.
-
-The bound is `((1 - 2^-1088) N^2 + (1 + 2^-1088) N) / 2^513`. -/
-theorem keccak256_realProb_le (h : Keccak256Indifferentiable)
+/-- **A random-oracle bound on Keccak-256, carried to the sponge.** -/
+theorem keccak256_realProb_le
+    -- Keccak-256 is indifferentiable from a random oracle, with the closed form as its bound.
+    (h : Keccak256Indifferentiable)
+    -- A game against the permutation and the hash, and a cost `N`.
     {game : OracleComp (GameSpec State ByteArray (Vector UInt8 DIGEST_LEN_256)) Bool} {N : ℕ}
-    (hN : WithinCost keccak256Cost game N) {δ : ℝ≥0∞}
+    -- The game costs at most `N`.
+    (hN : WithinCost keccak256Cost game N)
+    -- The value `δ` is a bound on a chance.
+    {δ : ℝ≥0∞}
+    -- With each simulator that asks once per call, its random-oracle image wins at most `δ`.
     (hδ : ∀ (σ : Type) (s₀ : σ) (S : QueryImpl (PermSpec State)
       (StateT σ (OracleComp (RomSpec ByteArray (Vector UInt8 DIGEST_LEN_256))))),
       AsksOnce S → romProb (romGame S s₀ game) ≤ δ) :
+    -- Over a uniform permutation, the game wins with chance at most `δ` plus a bound.
     realProb (fun π msg => Id.run (keccak256With (fun S => pure (π S)) msg)) game ≤
+      -- The bound is `((1 - 2^-1088) N^2 + (1 + 2^-1088) N) / 2^513`.
       δ + spongeBound 1088 512 N :=
+  -- The simulator of §4.3, Algorithm 3, of Bertoni et al. asks its oracle at most once per call.
+  --
   -- The image then asks the random oracle at most `N` times, by the theorem on its calls.
   realProb_le_of_romProb_le h hN hδ
 

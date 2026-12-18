@@ -245,9 +245,13 @@ Aggregation committee `i` is that of beacon committee `i` of the slot.
 
 Its seed hashes the seed of the epoch for selection proofs with the slot and `i`.
 
-A slot without committees reads nothing. -/
+A slot without committees reads nothing.
+
+The shuffle of the epoch must have a value, as an empty beacon committee reads no shuffle. -/
 theorem computeAggregationCommittees_eq_ok_iff {state : BeaconState preset fork} {slot : Slot}
-    {committees : AggregationCommittees} :
+    {committees : AggregationCommittees}
+    -- The shuffle of attesters of the epoch of the slot has a value.
+    (shuffle : ∃ inputs, attesterShuffle state (computeEpochAtSlot preset slot) = .ok inputs) :
     computeAggregationCommittees config state slot = .ok committees ↔
       committees.data.size =
           (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat ∧
@@ -278,19 +282,14 @@ theorem computeAggregationCommittees_eq_ok_iff {state : BeaconState preset fork}
       simp [Array.eq_empty_of_size_eq_zero empty]
     obtain ⟨epochSeed, seedOk, each⟩ := rest empty
     have positive : 0 < committees.data.size := Nat.pos_of_ne_zero empty
-    obtain ⟨committee0, cut0, -⟩ := each 0 positive
-    rw [getBeaconCommittee_eq] at cut0
-    cases shuffleOk : attesterShuffle state (computeEpochAtSlot preset slot) with
-    | error _ => simp [shuffleOk, bind, Except.bind] at cut0
-    | ok shuffle =>
-    obtain ⟨active, shuffled⟩ := shuffle
+    obtain ⟨⟨active, shuffled⟩, shuffleOk⟩ := shuffle
     refine .inr ⟨fun zero => empty (by simp [size, zero]), epochSeed,
       getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot), active, shuffled,
       ?_, ?_⟩
     · simp [aggregationInputs, seedOk, shuffleOk, bind, Except.bind, pure, Except.pure]
     · refine computeAggregationCommitteesOf_eq_ok_iff.mpr ⟨size, fun index lt => ?_⟩
       obtain ⟨committee, cut, drew⟩ := each index lt
-      rw [getBeaconCommittee_eq, shuffleOk] at cut
+      rw [getBeaconCommittee_eq_of_attesterShuffle shuffleOk] at cut
       exact ⟨committee, cut, drew⟩
 
 /-- The aggregation committee at an index of the committees of a slot is the entry there. -/

@@ -31,7 +31,7 @@ structure ForkData where
 instance : SszType ForkData :=
   .container ["current_version", "genesis_validators_root"]
     (fun d => (d.currentVersion, d.genesisValidatorsRoot))
-    (fun (currentVersion, genesisValidatorsRoot) => ⟨currentVersion, genesisValidatorsRoot⟩)
+    (fun (currentVersion, genesisValidatorsRoot) => { currentVersion, genesisValidatorsRoot })
 
 /-- The root of an object with the domain under which it is signed. -/
 structure SigningData where
@@ -44,6 +44,6 @@ structure SigningData where
 instance : SszType SigningData :=
   .container ["object_root", "domain"]
     (fun d => (d.objectRoot, d.domain))
-    (fun (objectRoot, domain) => ⟨objectRoot, domain⟩)
+    (fun (objectRoot, domain) => { objectRoot, domain })
 
 end EthLib.Consensus

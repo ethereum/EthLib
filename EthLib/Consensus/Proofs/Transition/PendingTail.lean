@@ -118,8 +118,9 @@ private theorem pendingTail_slashValidator {config : Config}
     (run : slashValidator config state index whistleblower = .ok after)
     (tail : PendingTail count epoch state) : PendingTail count epoch after := by
   obtain ⟨run, done⟩ := slashValidator_ok run
-  have kept : after.validators = run.last.validators := by rw [done, run.validators_result]
-  have same := kept.trans ((increaseBalance_validators run.lastOk).trans
+  have kept : after.validators = run.whistleblowerPaid.validators := by
+    rw [done, run.validators_result]
+  have same := kept.trans ((increaseBalance_validators run.whistleblowerPaidOk).trans
       ((increaseBalance_validators run.raisedOk).trans (decreaseBalance_validators run.loweredOk)))
   have set := run.markedOk
   have found := run.validatorOk
@@ -233,7 +234,7 @@ private theorem pendingTail_updateRegistryEntry {config : Config}
     exact pendingTail_initiateValidatorExit exited markedTail
   · cases rest; exact markedTail
 
-/-- Both registry schedules keep the pending suffix beyond their finalized boundary. -/
+/-- Both registry update passes keep the pending suffix beyond their finalized boundary. -/
 private theorem pendingTail_processRegistryUpdates {config : Config}
     {state after : BeaconState preset fork} {count : Nat} {epoch : Epoch}
     (run : processRegistryUpdates config state = .ok after)
@@ -565,7 +566,7 @@ private theorem pendingTail_epochStage {config : Config} {checks : SignatureChec
     exact pendingTail_of_validators
       (congrArg (·.data) (edge.validators_eq ⟨nofun, nofun, nofun⟩)) tail
 
-/-- An equation-bearing schedule without registry updates transports the pending tail. -/
+/-- An equation-bearing stage schedule without registry updates transports the pending tail. -/
 private theorem pendingTail_epochTrace {config : Config} {checks : SignatureChecks}
     {stages : List EpochStage} {source after : BeaconState preset fork}
     {count : Nat} {epoch : Epoch}
@@ -633,13 +634,22 @@ private theorem finalized_epochTrace {config : Config} {checks : SignatureChecks
 
 /-- The output finalized bound suffices to preserve the tail through an epoch. -/
 private theorem pendingTail_processEpoch
+    -- A configuration, the signature checks, and the states before and after.
     {config : Config} {checks : SignatureChecks}
     {source after : BeaconState preset fork}
+    -- An epoch bound and a registry position.
     {boundEpoch : Epoch} {count : Nat}
+    -- The epoch processing takes `source` to `after`.
     (run : processEpoch config checks source = .ok after)
+    -- The bound is at most the current epoch of `source`.
     (boundary : boundEpoch ≤ getCurrentEpoch source)
+    -- The finalized epoch of `after` is at most the bound.
     (finalized : after.finalizedCheckpoint.epoch ≤ boundEpoch)
-    (finite : boundEpoch < FAR_FUTURE_EPOCH) (tail : PendingTail count boundEpoch source) :
+    -- The bound is below the far future epoch.
+    (finite : boundEpoch < FAR_FUTURE_EPOCH)
+    -- From the position on, each entry of `source` is eligible only after the bound, unactivated.
+    (tail : PendingTail count boundEpoch source) :
+    -- The same holds of `after`.
     PendingTail count boundEpoch after := by
   obtain ⟨ready, registered, beforeRegistry, registry, suffix⟩ := processEpoch_registryCut run
   obtain ⟨validators, slot⟩ := epochPrefix_kept beforeRegistry
@@ -668,13 +678,23 @@ private theorem advanceSlot_transport {config : Config} {checks : SignatureCheck
   exact (processEpochIfLastSlot_cases slotRun.epochedOk).imp And.right And.right
 
 /-- The actual cache, optional epoch and slot increment preserve the pending suffix. -/
-private theorem pendingTail_advanceSlot {config : Config} {checks : SignatureChecks}
+private theorem pendingTail_advanceSlot
+    -- A configuration, the signature checks, and the states before and after.
+    {config : Config} {checks : SignatureChecks}
     {source after : BeaconState preset fork}
+    -- An epoch bound and a registry position.
     {boundEpoch : Epoch} {count : Nat}
+    -- One slot, with its cache, its optional epoch and its increment, takes `source` to `after`.
     (run : advanceSlot config checks source = .ok after)
+    -- The bound is at most the current epoch of `source`.
     (boundary : boundEpoch ≤ getCurrentEpoch source)
+    -- The finalized epoch of `after` is at most the bound.
     (finalized : after.finalizedCheckpoint.epoch ≤ boundEpoch)
-    (finite : boundEpoch < FAR_FUTURE_EPOCH) (tail : PendingTail count boundEpoch source) :
+    -- The bound is below the far future epoch.
+    (finite : boundEpoch < FAR_FUTURE_EPOCH)
+    -- From the position on, each entry of `source` is eligible only after the bound, unactivated.
+    (tail : PendingTail count boundEpoch source) :
+    -- The same holds of `after`.
     PendingTail count boundEpoch after := by
   apply advanceSlot_transport (PendingTail count boundEpoch) run
   intro next cached epoched cacheOk result epochStep
@@ -697,8 +717,7 @@ private theorem pendingTail_processSlots {config : Config} {checks : SignatureCh
     (finalized : after.finalizedCheckpoint.epoch ≤ boundEpoch)
     (finite : boundEpoch < FAR_FUTURE_EPOCH) (tail : PendingTail count boundEpoch source) :
     PendingTail count boundEpoch after := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at run
-  obtain ⟨_, _, advanced⟩ := run
+  obtain ⟨_, advanced⟩ := processSlots_ok_iff.mp run
   let R := fun (s t : BeaconState preset fork) =>
     getCurrentEpoch s ≤ getCurrentEpoch t ∧
       (boundEpoch ≤ getCurrentEpoch s → t.finalizedCheckpoint.epoch ≤ boundEpoch →
@@ -716,17 +735,27 @@ private theorem pendingTail_processSlots {config : Config} {checks : SignatureCh
       pendingTail_advanceSlot ok low high finite held⟩
   exact (advanceSlots_invariant_of R refl trans step holds advanced).2.2.2 boundary finalized tail
 
-/-- A successful state transition transports its pre-slot input pending tail.
-
-The invariant and the finalized bound are inputs. -/
-private theorem pendingTail_stateTransition {config : Config} {checks : SignatureChecks}
+/-- A successful state transition transports its pre-slot input pending tail. -/
+private theorem pendingTail_stateTransition
+    -- A configuration, the signature checks, the engine, and the states before and after.
+    {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {source after : BeaconState preset fork}
+    -- A signed block, whether to validate it, an epoch bound and a registry position.
     {signed : SignedBeaconBlock preset fork} {validate : Bool}
-    {boundary : Epoch} {count : Nat} (holds : Invariant source)
+    {boundary : Epoch} {count : Nat}
+    -- The invariant holds of `source`.
+    (holds : Invariant source)
+    -- The state transition takes `source` to `after`.
     (run : stateTransition config checks engine source signed validate = .ok after)
+    -- The bound is at most the current epoch of `source`.
     (low : boundary ≤ getCurrentEpoch source)
+    -- The finalized epoch of `after` is at most the bound.
     (finalized : after.finalizedCheckpoint.epoch ≤ boundary)
-    (finite : boundary < FAR_FUTURE_EPOCH) (tail : PendingTail count boundary source) :
+    -- The bound is below the far future epoch.
+    (finite : boundary < FAR_FUTURE_EPOCH)
+    -- From the position on, each entry of `source` is eligible only after the bound, unactivated.
+    (tail : PendingTail count boundary source) :
+    -- The same holds of `after`.
     PendingTail count boundary after := by
   obtain ⟨steps, rfl⟩ := stateTransition_steps run
   have advancedFinalized : steps.advanced.finalizedCheckpoint.epoch ≤ boundary := by

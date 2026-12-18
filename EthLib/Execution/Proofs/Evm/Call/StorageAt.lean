@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.Call.Parent
+public import EthLib.Execution.Proofs.Evm.Call.BlockState
 public import EthLib.Execution.Proofs.Evm.Call.ReadsGrow
 public import EthLib.Execution.Proofs.State.Wiped
 
@@ -161,7 +161,7 @@ It keeps them when it starts from a state that has read `address`, if it runs at
 def ReadRel (address : Address) (message : Message fork) (state : TransactionState)
     (_substate : Substate) (_meter : Meter) (ended : Evm fork Meter) : Prop :=
   (message.currentTarget = address → address ∈ state.accountReads) →
-    ended.state.parent = state.parent ∧ state.ReadsLe ended.state ∧
+    ended.state.blockState = state.blockState ∧ state.ReadsLe ended.state ∧
       KeptOrRead address state ended.state
 
 variable [LawfulGasMeter Meter] {address : Address}
@@ -171,36 +171,40 @@ variable [LawfulGasMeter Meter] {address : Address}
 A message at `address` must start from a state that has read `address`.
 
 That holds at every fork, whether or not the message ends with an error. -/
-theorem readRel_processMessage_induction (address : Address) (n : Nat) :
+theorem readRel_processMessage_induction
+    -- The address whose storage is followed, and the gas of the message.
+    (address : Address) (n : Nat) :
+    -- Every successful call with gas `n` meets the relation of what a message keeps at `address`.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
         ReadRel address message state substate meter ended.val) ∧
+    -- Every successful creation with gas `n` meets it too.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         ReadRel address message state substate meter ended.val) := by
   -- A frame keeps its message, its block and every read, and the storage unless it reads it.
   let R : Evm fork Meter → Evm fork Meter → Prop := fun a b =>
-    b.message = a.message ∧ b.state.parent = a.state.parent ∧ a.state.ReadsLe b.state ∧
+    b.message = a.message ∧ b.state.blockState = a.state.blockState ∧ a.state.ReadsLe b.state ∧
       KeptOrRead address a.state b.state
   -- A frame at `address` has read it.
   let Inv : Evm fork Meter → Prop := fun e =>
     e.message.currentTarget = address → address ∈ e.state.accountReads
   have static : ∀ {a b : Evm fork Meter}, StaticStep a b → R a b := fun h =>
-    ⟨h.message, h.parent, h.tracker.readsLe, .inl (.of_sameOutside h.state List.not_mem_nil)⟩
+    ⟨h.message, h.blockState, h.tracker.readsLe, .inl (.of_sameOutside h.state List.not_mem_nil)⟩
   -- Each write of a step keeps `R`: a write of the storage of `address` reads the account.
   have U : StepRules fork R :=
     { trans := fun hab hbc => ⟨hbc.1.trans hab.1, hbc.2.1.trans hab.2.1,
         hab.2.2.1.trans hbc.2.2.1, hab.2.2.2.trans hbc.2.2.2 hbc.2.2.1⟩
       static := static
-      sstore := fun evm _ _ _ h _ => ⟨rfl, TransactionState.parent_setStorage h,
+      sstore := fun evm _ _ _ h _ => ⟨rfl, TransactionState.blockState_setStorage h,
         readsLe_setStorage h, keptOrRead_setStorage h⟩
       tstore := fun evm k v => ⟨rfl, rfl, stepRules_readsLe.tstore evm k v,
         .inl (.of_eq fun _ => rfl)⟩
       log := fun _ hs _ hm _ => ⟨hm, by rw [hs], by rw [hs]; exact .refl _,
         by rw [hs]; exact .inl (.refl _ _)⟩
-      incrementNonce := fun _ _ _ h => ⟨rfl, TransactionState.parent_incrementNonce h,
+      incrementNonce := fun _ _ _ h => ⟨rfl, TransactionState.blockState_incrementNonce h,
         readsLe_modifyState h, .inl (keptOrWiped_incrementNonce h)⟩
       selfDelegate := fun _ evm delegate _ _ _ _ => by
         obtain ⟨_, e⟩ := selfDelegateState_eq evm.state evm.message.currentTarget delegate
@@ -209,7 +213,7 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
       incorporate := fun h => ⟨message_incorporateChild _ _,
         by rw [state_incorporateChild]; exact h.2.1, by rw [state_incorporateChild]; exact h.2.2.1,
         by rw [state_incorporateChild]; exact h.2.2.2⟩
-      selfdestruct := fun _ _ h => ⟨message_finishSelfdestruct h, parent_finishSelfdestruct h,
+      selfdestruct := fun _ _ h => ⟨message_finishSelfdestruct h, blockState_finishSelfdestruct h,
         readsLe_finishSelfdestruct h, .inl (keptOrWiped_finishSelfdestruct h)⟩ }
   refine processMessage_rel_byKind (R := R) (Inv := Inv) (Mcall := ReadRel address)
     (Mcreate := ReadRel address) (fun evm => static (.refl evm))
@@ -222,7 +226,7 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
     (fun h _ => static (staticStep_runPrecompile h))
     (fun {message state entry substate entrySubstate meter ended} hentry hrun hread => ?_)
     (fun {message state prepared substate meter evm after} hp hm hd hread => ?_) n
-  · have k := U.step_of_approve (fun _ ha => ⟨(approveStep_eq_ok ha).2.1, parent_approveStep ha,
+  · have k := U.step_of_approve (fun _ ha => ⟨(approveStep_eq_ok ha).2.1, blockState_approveStep ha,
       keptOrRead_approveStep ha⟩) hstep
     cases result with
     | next after => exact k
@@ -244,22 +248,24 @@ theorem readRel_processMessage_induction (address : Address) (n : Nat) :
   · -- A call ends in its frame, or in the state it is sent from after a failure.
     have hle := readsLe_entered hentry
     obtain ⟨-, hp, hrl, hkr⟩ := hrun fun hat => hle.accountReads _ (hread hat)
-    have hparent : ended.state.parent = state.parent := hp.trans (parent_entered hentry)
-    refine ⟨(parent_rollbackOnError state ended).trans hparent,
+    have hblockState : ended.state.blockState = state.blockState := hp.trans
+      (blockState_entered hentry)
+    refine ⟨(blockState_rollbackOnError state ended).trans hblockState,
       (hle.trans hrl).trans (readsLe_rollbackOnError _ _), ?_⟩
     rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
-    · exact .inl (.of_eq fun key => getStorage_restoreTxState hparent address key)
+    · exact .inl (.of_eq fun key => getStorage_restoreTxState hblockState address key)
     · exact .of_keptOrWiped (keptOrWiped_entered hentry) hkr
   · -- A creation wipes the storage of its account, runs its init code, then deposits the code.
     have hle := readsLe_prepareCreation hp
     obtain ⟨hpar, hrl, hkr⟩ := hm fun hat => hle.accountReads _ (hread hat)
-    have hparent : evm.state.parent = state.parent := hpar.trans (parent_prepareCreation hp)
+    have hblockState : evm.state.blockState = state.blockState := hpar.trans
+      (blockState_prepareCreation hp)
     have init : KeptOrRead address state evm.state :=
       .of_keptOrWiped (keptOrWiped_prepareCreation hp) hkr
     have hdle := readsLe_depositCode hd
-    refine ⟨(parent_depositCode hd).trans hparent, (hle.trans hrl).trans hdle, ?_⟩
+    refine ⟨(blockState_depositCode hd).trans hblockState, (hle.trans hrl).trans hdle, ?_⟩
     rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, -, hs⟩
-    · exact .inl (.of_eq fun key => by rw [hs, getStorage_restoreTxState hparent])
+    · exact .inl (.of_eq fun key => by rw [hs, getStorage_restoreTxState hblockState])
     · rw [hs]
       exact init
     · exact init.trans (.inl (keptOrWiped_setCode hs)) hdle

@@ -38,6 +38,7 @@ theorem FrameReadsIn.of_none {account : Address → Prop} {txEnv : TransactionEn
   rw [h] at hv
   cases hv
 
+
 /-! ## An approval -/
 
 section Approval

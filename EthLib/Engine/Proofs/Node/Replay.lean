@@ -28,22 +28,19 @@ variable {node : Node}
 
 /-! ## The records of the valid blocks -/
 
-/-- Every valid block of a node reached from a starting block has a record.
-
-A block on a valid parent runs again on the chain of that parent.
-
-The starting block has no transaction.
-
-It assumes that the node knows no block under the parent hash of the starting block.
-
-Such a block would close a cycle of block hashes. -/
+/-- Every valid block of a node reached from a starting block has a record. -/
 theorem validRecord_isSome {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start : Node}
     {hash : Hash32} {state : Execution.State.State}
+    -- The node `start` knows only the block `anchor`, with no transaction, valid with `post`.
     (hStart : Node.ofAnchor config transition anchor post total = some start)
+    -- The steps reach `node` from `start`.
     (hr : Reachable start node)
+    -- The node knows no block under the parent hash of `anchor`, which would close a cycle.
     (hRoot : node.blocks[anchor.header.parentHash]? = none)
+    -- The node knows the block `hash` as valid, with the state `state` after it.
     (hValid : node.validPostState hash = some state) :
+    -- The block has a record, from a run on its valid parent's chain or as the empty first block.
     (node.validRecord hash).isSome := by
   have hR := Reachable.runs hStart hr hRoot
   obtain ⟨b, hb, hval⟩ := validPostState_eq_some_iff.mp hValid
@@ -68,13 +65,13 @@ theorem validRecord_isSome {config : ChainConfig} {transition : TransitionConfig
 It assumes that the node knows no block under the parent hash of the starting block.
 
 Such a block would close a cycle of block hashes. -/
-theorem view_isSome {config : ChainConfig} {transition : TransitionConfiguration}
+theorem chainView_isSome {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start : Node}
     (hStart : Node.ofAnchor config transition anchor post total = some start)
     (hr : Reachable start node)
     (hRoot : node.blocks[anchor.header.parentHash]? = none)
     (networkId : Nat) (setup : TrustedSetup) :
-    (node.view networkId setup).isSome := by
+    (node.chainView networkId setup).isSome := by
   have hv := hr.validParents (validParents_of_ofAnchor hStart)
   have hRec : ∀ x s, node.validPostState x = some s → (node.validRecord x).isSome :=
     fun _ _ h => validRecord_isSome hStart hr hRoot h
@@ -104,23 +101,24 @@ theorem view_isSome {config : ChainConfig} {transition : TransitionConfiguration
     obtain ⟨r, hr, -⟩ := exists_mem_of_mapM hc hHead
     rintro rfl
     simp at hr
-  unfold view
+  unfold chainView
   simp only [hc, hd, bind, Option.bind_some, hne, ↓reduceDIte, Option.isSome_some]
 
-/-- The record of a valid block, with its receipts and logs, is the same in every later node.
-
-The nodes are reached from a starting block.
-
-It assumes that the last node knows no block under the parent hash of the starting block.
-
-Such a block would close a cycle of block hashes. -/
+/-- The record of a valid block, with its receipts and logs, is the same in every later node. -/
 theorem Reachable.validRecord_eq {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start later : Node}
     {hash : Hash32} {state : Execution.State.State}
+    -- The node `start` knows only the block `anchor`, valid with the state `post`, as its head.
     (hStart : Node.ofAnchor config transition anchor post total = some start)
-    (hr : Reachable start node) (hLater : Reachable node later)
+    -- The steps reach `node` from `start`.
+    (hr : Reachable start node)
+    -- The steps reach `later` from `node`.
+    (hLater : Reachable node later)
+    -- The node `later` knows no block under the parent hash of `anchor`, which would close a cycle.
     (hRoot : later.blocks[anchor.header.parentHash]? = none)
+    -- The node `node` knows the block `hash` as valid, with the state `state` after it.
     (hValid : node.validPostState hash = some state) :
+    -- The record of the block is the same in both nodes.
     later.validRecord hash = node.validRecord hash := by
   have hv := hr.validParents (validParents_of_ofAnchor hStart)
   have hRootN := hLater.lookup_eq_none hRoot

@@ -83,18 +83,23 @@ private theorem setAt_transport {i : Nat} {w : Validator}
     simpa [BeaconState.putValidator, RootedForkList.data_set,
       Array.getElem?_set_ne _ (Ne.symm distinct)] using read
 
-/-- An exit keeps a record whose exit has started, and otherwise gives it a late exit epoch.
-
-It keeps every other record. -/
+/-- An exit keeps a record whose exit has started, and otherwise gives it a late exit epoch. -/
 private theorem exit_transport {idx : ValidatorIndex}
+    -- Starting the exit of the validator index takes `s` to `t`.
     (ok : initiateValidatorExit config s idx = .ok t) :
+    -- The index reads a validator `v` in `s`.
     ∃ v, s.validators.data[idx.toNat]? = some v ∧
+      -- Either its exit epoch is set and the state stays.
       ((v.exitEpoch ≠ FAR_FUTURE_EPOCH ∧ t = s) ∨
+        -- Or its exit epoch is unset and it gets an exit epoch `x` and a withdrawable epoch `y`.
         (v.exitEpoch = FAR_FUTURE_EPOCH ∧ ∃ x y,
           t.validators.data[idx.toNat]? =
             some { v with exitEpoch := x, withdrawableEpoch := y } ∧
+          -- The epoch `y` is `x` plus the withdrawal delay, with no overflow.
           addChecked x config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY = .ok y ∧
+          -- The epoch `x` is after the current epoch plus the seed lookahead.
           (getCurrentEpoch s).toNat + preset.MAX_SEED_LOOKAHEAD.toNat < x.toNat)) ∧
+      -- Every other record stays.
       ∀ j, j ≠ idx.toNat → ∀ u, s.validators.data[j]? = some u →
         t.validators.data[j]? = some u := by
   obtain ⟨v, found, exits⟩ := initiateValidatorExit_ok ok
@@ -191,16 +196,19 @@ private theorem outcome_transport {m : BeaconState preset fork} (frame : Mutator
   · exact .inr (.inr (.inr (.inr
       ⟨hq, fun h => hne ⟨epoch ▸ h.1, h.2⟩, elig ▸ ha, rfl⟩)))
 
-/-- The first `k` steps of the pass give an outcome at each of the first `k` positions.
-
-They keep every later record. -/
+/-- The first `k` steps of the pass give an outcome at each of the first `k` positions. -/
 private theorem fold_cases {A : Epoch}
+    -- The activation epoch of the pass is `A`.
     (first : computeActivationExitEpoch preset (getCurrentEpoch s) = .ok A) :
+    -- For a count `k` and a state `u`, the first `k` steps take `s` to `u`.
     ∀ (k : Nat) {u : BeaconState preset fork},
     (List.range k).foldlM (updateRegistryEntryElectra config A) s = .ok u →
+    -- The steps form a mutator frame.
     MutatorFrame s u ∧
+      -- Each record below `k` has one of the outcomes of the pass.
       (∀ j, j < k → ∀ v, s.validators.data[j]? = some v →
         ∃ w, u.validators.data[j]? = some w ∧ Outcome config s A v w) ∧
+      -- Every record from `k` on stays.
       (∀ j, k ≤ j → ∀ v, s.validators.data[j]? = some v → u.validators.data[j]? = some v)
   | 0, _, folded => by
     simp only [List.range_zero, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at folded

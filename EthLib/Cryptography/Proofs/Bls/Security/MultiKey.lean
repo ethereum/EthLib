@@ -40,11 +40,11 @@ structure MultiState (n : ℕ) (F M : Type) where
   calls : ℕ
 
 /-- The empty state, at the start of the game. -/
-def MultiState.init : MultiState n F M := ⟨[], [], 0⟩
+def MultiState.init : MultiState n F M := { table := [], signed := [], calls := 0 }
 
 /-- The state of the game against key `i` alone: the same hashes, and the requests to `i`. -/
 def MultiState.toState (i : Fin n) (st : MultiState n F M) : State F M :=
-  ⟨st.table, (st.signed.filter (·.1 = i)).map Prod.snd, st.calls⟩
+  { table := st.table, signed := (st.signed.filter (·.1 = i)).map Prod.snd, calls := st.calls }
 
 /-- The oracle's hash of a message, read from the table of a state.
 
@@ -59,7 +59,7 @@ variable [DecidableEq M] [CommRing F] [SampleableType F] [AddCommGroup G₁] [Mo
 /-- The random oracle `H` of the game against one key, on the hashes and calls of this state. -/
 def multiHash (g₂ : G₂) (m : M) : StateT (MultiState n F M) ProbComp G₂ := fun st =>
   (fun z => (z.1, { st with table := z.2.table, calls := z.2.calls })) <$>
-    hash g₂ m ⟨st.table, [], st.calls⟩
+    hash g₂ m { table := st.table, signed := [], calls := st.calls }
 
 /-- The signing oracle under the secret keys `a`: key `j` returns `a j • H(m)`. -/
 def multiSign (g₂ : G₂) (a : Fin n → F) (request : Fin n × M) :
@@ -80,7 +80,7 @@ def multiImpl (g₂ : G₂) (a : Fin n → F) :
 theorem multiHash_run (g₂ : G₂) (m : M) (st : MultiState n F M) :
     (multiHash g₂ m).run st =
       (fun z => (z.1, { st with table := z.2.table, calls := z.2.calls })) <$>
-        hash g₂ m ⟨st.table, [], st.calls⟩ :=
+        hash g₂ m { table := st.table, signed := [], calls := st.calls } :=
   rfl
 
 /-- The game answers a hash query with its hash call. -/
@@ -184,8 +184,9 @@ variable {F}
 
 /-- A hash call reads and writes the table and the count, and leaves the signed messages alone. -/
 theorem hash_mk (g₂ : G₂) (m : M) (T : List (M × F)) (S : List M) (c : ℕ) :
-    hash g₂ m (⟨T, S, c⟩ : State F M) =
-      (fun z => (z.1, { z.2 with signed := S })) <$> hash g₂ m (⟨T, [], c⟩ : State F M) := by
+    hash g₂ m ({ table := T, signed := S, calls := c } : State F M) =
+      (fun z => (z.1, { z.2 with signed := S })) <$>
+        hash g₂ m ({ table := T, signed := [], calls := c } : State F M) := by
   cases h : lookup m T with
   | some x =>
     rw [hash_of_lookup_some (st := ⟨T, S, c⟩) h, hash_of_lookup_some (st := ⟨T, [], c⟩) h]
@@ -342,17 +343,24 @@ theorem prEvent_update_uniform (i : Fin n) (h : (Fin n → F) → ProbComp Prop)
     _ = _ := e.trans (SampleableType.evalDist_uniformSample_prod_bind_fst h)
 
 omit [DecidableEq M] [CommRing F] in
-/-- An event that always witnesses some key occurs at most `n` times as often as in the guess.
-
-The guessed one-key run draws `i` and other keys `b`, then projects the `n`-key run. -/
-theorem prEvent_multi_le_mul_guess {Y Z : Type}
+/-- An event that always witnesses some key occurs at most `n` times as often as in the guess. -/
+theorem prEvent_multi_le_mul_guess
+    -- The outcome types of the `n`-key run and of the one-key run.
+    {Y Z : Type}
+    -- A run for `n` scalars and a run for one scalar.
     (multiRunAt : (Fin n → F) → ProbComp Y) (oneRunAt : F → ProbComp Z)
+    -- The view of key `i` in an `n`-key outcome.
     (proj : Fin n → Y → Z)
+    -- The one-key run on `a` draws `i` and `b`, then views `i` in the run on `b` with `a` at `i`.
     (hguess : ∀ a, oneRunAt a = $ᵗ (Fin n) >>= fun i => $ᵗ (Fin n → F) >>= fun b =>
       proj i <$> multiRunAt (Function.update b i a))
+    -- A winning event for each game.
     (multiWin : (Fin n → F) → Y → Prop) (oneWin : F → Z → Prop)
+    -- Every `n`-key win is a one-key win for the view of some key `i`.
     (hwin : ∀ k y, multiWin k y → ∃ i, oneWin (k i) (proj i y)) :
+    -- The probability of an `n`-key win, for uniform scalars `k`, is at most the bound below.
     prEvent ($ᵗ (Fin n → F) >>= fun k => (multiWin k) <$> multiRunAt k) ≤
+      -- That bound is `n` times the probability of a one-key win, for a uniform scalar `a`.
       n * prEvent ($ᵗ F >>= fun a => (oneWin a) <$> oneRunAt a) := by
   let : MeasurableSpace F := ⊤
   let : MeasurableSpace (Fin n) := ⊤
@@ -384,14 +392,23 @@ theorem prEvent_multi_le_mul_guess {Y Z : Type}
 
 omit [DecidableEq M] [CommRing F] in
 /-- The same bound, when each one-key run only has the same law as the guess. -/
-theorem prEvent_multi_le_mul_guess_of_evalDistEq {Y Z : Type}
+theorem prEvent_multi_le_mul_guess_of_evalDistEq
+    -- The outcome types of the `n`-key run and of the one-key run.
+    {Y Z : Type}
+    -- A run for `n` scalars and a run for one scalar.
     (multiRunAt : (Fin n → F) → ProbComp Y) (oneRunAt : F → ProbComp Z)
+    -- The view of key `i` in an `n`-key outcome.
     (proj : Fin n → Y → Z)
+    -- The one-key run on `a` has the law of drawing `i` and `b`, then viewing `i` with `a` at `i`.
     (hguess : ∀ a, oneRunAt a =ᵈ ($ᵗ (Fin n) >>= fun i => $ᵗ (Fin n → F) >>= fun b =>
       proj i <$> multiRunAt (Function.update b i a)))
+    -- A winning event for each game.
     (multiWin : (Fin n → F) → Y → Prop) (oneWin : F → Z → Prop)
+    -- Every `n`-key win is a one-key win for the view of some key `i`.
     (hwin : ∀ k y, multiWin k y → ∃ i, oneWin (k i) (proj i y)) :
+    -- The probability of an `n`-key win, for uniform scalars `k`, is at most the bound below.
     prEvent ($ᵗ (Fin n → F) >>= fun k => (multiWin k) <$> multiRunAt k) ≤
+      -- That bound is `n` times the probability of a one-key win, for a uniform scalar `a`.
       n * prEvent ($ᵗ F >>= fun a => (oneWin a) <$> oneRunAt a) := by
   -- Replace each one-key run by the guess, whose law it has.
   have same : ($ᵗ F >>= fun a => (oneWin a) <$> oneRunAt a) =ᵈ
@@ -409,13 +426,21 @@ theorem prEvent_multi_le_mul_guess_of_evalDistEq {Y Z : Type}
 
 omit [DecidableEq M] [CommRing F] in
 /-- A property of every projected `n`-key run holds on every run of the guessed one-key game. -/
-theorem forall_mem_support_of_guess {Y Z : Type}
+theorem forall_mem_support_of_guess
+    -- The outcome types of the `n`-key run and of the one-key run.
+    {Y Z : Type}
+    -- A run for `n` scalars and a run for one scalar.
     (multiRunAt : (Fin n → F) → ProbComp Y) (oneRunAt : F → ProbComp Z)
+    -- The view of key `i` in an `n`-key outcome.
     (proj : Fin n → Y → Z)
+    -- The one-key run on `a` draws `i` and `b`, then views `i` in the run on `b` with `a` at `i`.
     (hguess : ∀ a, oneRunAt a = $ᵗ (Fin n) >>= fun i => $ᵗ (Fin n → F) >>= fun b =>
       proj i <$> multiRunAt (Function.update b i a))
+    -- A property of one-key outcomes.
     {P : Z → Prop}
+    -- The view of every key in every possible `n`-key outcome has the property.
     (hmulti : ∀ k, ∀ y ∈ support (multiRunAt k), ∀ i, P (proj i y)) :
+    -- Every possible outcome of the one-key run, for every scalar `a`, has the property.
     ∀ a, ∀ z ∈ support (oneRunAt a), P z := by
   intro a z hz
   rw [hguess a] at hz

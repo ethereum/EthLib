@@ -34,20 +34,23 @@ open Base Uint64 Serialization.Ssz Cryptography.Bls
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {state after : BeaconState preset fork}
 
-/-- One slot step runs the caching, then keeps the buffer of block roots and the latest header.
-
-It keeps the genesis time.
-
-From Gloas it also keeps the latest block hash and the latest bid.
-
-It moves to the next slot. -/
+/-- One slot step runs the caching, then keeps what the caching wrote and moves to the next slot. -/
 theorem advanceSlot_cachedRoots
+    -- One slot step takes `state` to `after`.
     (computed : advanceSlot config checks state = .ok after) :
-    ∃ cached, processSlot state = .ok cached ∧ after.genesisTime = cached.genesisTime ∧
+    -- The caching of the slot takes `state` to some state `cached`.
+    ∃ cached, processSlot state = .ok cached ∧
+      -- The genesis time of `cached` stays.
+      after.genesisTime = cached.genesisTime ∧
+      -- The buffer of block roots of `cached` stays.
       after.blockRoots = cached.blockRoots ∧
+      -- The latest block header of `cached` stays.
       after.latestBlockHeader = cached.latestBlockHeader ∧
+      -- The latest block hash, a field from Gloas, stays.
       after.latestBlockHash = cached.latestBlockHash ∧
+      -- The latest bid, a field from Gloas, stays.
       after.latestExecutionPayloadBid = cached.latestExecutionPayloadBid ∧
+      -- The slot moves up by one.
       after.slot.toNat = state.slot.toNat + 1 := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
   refine ⟨run.cached, run.cachedOk, ?_⟩
@@ -131,16 +134,11 @@ theorem advanceSlots_latestBlockHeader_of_nonzero {count : Nat}
     (nonzero : state.latestBlockHeader.stateRoot ≠ Vector.replicate 32 0)
     (computed : advanceSlots config checks count state = .ok after) :
     after.latestBlockHeader = state.latestBlockHeader := by
-  induction count generalizing state with
-  | zero =>
-    cases Except.ok.inj computed
-    rfl
-  | succ count ih =>
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, stepped, rest⟩ := computed
-    obtain ⟨root, -, header⟩ := advanceSlot_latestBlockHeader stepped
-    simp only [nonzero, ↓reduceIte] at header
-    exact (ih (header ▸ nonzero) rest).trans header
+  refine invariant_of_advanceSlots (fun s => s.latestBlockHeader = state.latestBlockHeader)
+    (fun same stepped => ?_) rfl computed
+  obtain ⟨root, -, header⟩ := advanceSlot_latestBlockHeader stepped
+  simp only [same, nonzero, ↓reduceIte] at header
+  exact header
 
 /-- Empty slots fill a zero header once when the initial state root is nonzero. -/
 theorem processSlots_latestBlockHeader_of_zero {root : Root} {slot : Slot}
@@ -149,8 +147,7 @@ theorem processSlots_latestBlockHeader_of_zero {root : Root} {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
     after.latestBlockHeader = { state.latestBlockHeader with stateRoot := root } := by
   have earlier := UInt64.lt_iff_toNat_lt.mp (processSlots_slot computed).1
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, -, advanced⟩ := computed
+  obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   obtain ⟨count, eq⟩ : ∃ count, slot.toNat - state.slot.toNat = count + 1 :=
     ⟨slot.toNat - state.slot.toNat - 1, by omega⟩
   rw [eq] at advanced
@@ -176,8 +173,7 @@ theorem processSlots_latestBlockHeader_eq {left right : BeaconState preset fork}
   · have kept {checks : SignatureChecks} {slot : Slot} {after : BeaconState preset fork}
         (ok : processSlots config checks state slot = .ok after) :
         after.latestBlockHeader = state.latestBlockHeader := by
-      simp only [processSlots, bind_ok_iff, ensure_ok_iff] at ok
-      obtain ⟨_, -, advanced⟩ := ok
+      obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp ok
       exact advanceSlots_latestBlockHeader_of_nonzero zero advanced
     exact (kept one).trans (kept two).symm
 
@@ -228,18 +224,21 @@ theorem header_unfilled_of_filled {header filled : BeaconBlockHeader} {stateRoot
   · simp only [empty, ↓reduceIte] at equation
     exact absurd (equation ▸ unfilled) empty
 
-/-- The root of the header after a slot is that of the header at the end, or of the header before.
-
-The header before counts only when the slot leaves it unfilled.
-
-Then the state before hashes to zero. -/
+/-- The root of the header after a slot is that of the header at the end, or of the one before. -/
 theorem hashTreeRoot_latestBlockHeader_advanceSlots {count : Nat}
+    -- The states `next` after the first slot and `last` at the end.
     {next last : BeaconState preset fork}
+    -- One slot step takes `state` to `next`.
     (step : advanceSlot config checks state = .ok next)
+    -- Some more slots take `next` to `last`.
     (rest : advanceSlots config checks count next = .ok last) {root : Root}
+    -- The header of `next` hashes to `root`.
     (rooted : hashTreeRoot next.latestBlockHeader = .ok root) :
+    -- The header of `last` hashes to `root`.
     hashTreeRoot last.latestBlockHeader = .ok root ∨
+      -- Or `state` hashes to zero.
       (hashTreeRoot state = .ok (Vector.replicate 32 0) ∧
+        -- And the header of `state` hashes to `root`.
         hashTreeRoot state.latestBlockHeader = .ok root) := by
   obtain ⟨stateRoot, hashed, header⟩ := advanceSlot_latestBlockHeader step
   by_cases filled : next.latestBlockHeader.stateRoot = Vector.replicate 32 0
@@ -248,18 +247,24 @@ theorem hashTreeRoot_latestBlockHeader_advanceSlots {count : Nat}
     exact .inr ⟨zero ▸ hashed, rooted⟩
   · exact .inl (by rw [advanceSlots_latestBlockHeader_of_nonzero filled rest]; exact rooted)
 
-/-- A root that some slots make readable was readable before them, or comes from the header.
-
-It is the root of the header at the end.
-
-Or the state before hashes to zero, and it is the root of the header before. -/
+/-- A root that some slots make readable was readable before them, or comes from the header. -/
 theorem getBlockRootAtSlot_advanceSlots :
+    -- Some slots take `state` to `after`.
     ∀ (count : Nat) {state after : BeaconState preset fork},
       advanceSlots config checks count state = .ok after → ∀ {slot : Slot} {root : Root},
+      -- The state `after` reads `root` as the block root at `slot`.
       getBlockRootAtSlot after slot = .ok root →
-      (slot < state.slot ∧ getBlockRootAtSlot state slot = .ok root) ∨
-        (state.slot ≤ slot ∧ (hashTreeRoot after.latestBlockHeader = .ok root ∨
+      -- The slot is before that of `state`.
+      (slot < state.slot ∧
+        -- The state `state` reads the same root at the slot.
+        getBlockRootAtSlot state slot = .ok root) ∨
+        -- Or the slot is at or after that of `state`.
+        (state.slot ≤ slot ∧
+          -- The header of `after` hashes to `root`.
+          (hashTreeRoot after.latestBlockHeader = .ok root ∨
+          -- Or `state` hashes to zero.
           (hashTreeRoot state = .ok (Vector.replicate 32 0) ∧
+            -- The header of `state` hashes to `root`.
             hashTreeRoot state.latestBlockHeader = .ok root)))
   | 0, state, after, computed, slot, root, read => by
     simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
@@ -316,9 +321,7 @@ theorem getBlockRootAtSlot_processSlots_header {slot query : Slot} {root stateRo
     (read : getBlockRootAtSlot after query = .ok root) (later : state.slot ≤ query) :
     SszType.hashTreeRoot after.latestBlockHeader = .ok root := by
   have earlier := UInt64.lt_iff_toNat_lt.mp (processSlots_slot computed).1
-  have run := computed
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at run
-  obtain ⟨_, -, advanced⟩ := run
+  obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   by_cases zero : state.latestBlockHeader.stateRoot = Vector.replicate 32 0
   · obtain ⟨count, eq⟩ : ∃ count, slot.toNat - state.slot.toNat = count + 1 :=
       ⟨slot.toNat - state.slot.toNat - 1, by omega⟩
@@ -460,8 +463,7 @@ theorem processSlots_latestBlockRoot {slot : Slot}
     ∃ root, SszType.hashTreeRoot after.latestBlockHeader = .ok root ∧
       readCircular after.blockRoots.elements (slot - 1) = .ok root := by
   obtain ⟨lt, reached⟩ := processSlots_slot computed
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, -, advanced⟩ := computed
+  obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   have lt' := UInt64.lt_iff_toNat_lt.mp lt
   obtain ⟨count, counted⟩ : ∃ count, slot.toNat - state.slot.toNat = count + 1 :=
     ⟨slot.toNat - state.slot.toNat - 1, by omega⟩
@@ -474,34 +476,32 @@ private theorem advanceSlots_keeps :
     ∀ (count : Nat) {state after : BeaconState preset fork},
       advanceSlots config checks count state = .ok after →
       after.genesisTime = state.genesisTime ∧ after.latestBlockHash = state.latestBlockHash ∧
-        after.latestExecutionPayloadBid = state.latestExecutionPayloadBid
-  | 0, _, _, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    exact ⟨rfl, rfl, rfl⟩
-  | count + 1, _, _, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨_, first, rest⟩ := computed
-    obtain ⟨_, cachedOk, genesisKept, -, -, hashKept, bidKept, -⟩ := advanceSlot_cachedRoots first
-    obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
-    obtain ⟨genesis, hash, bid⟩ := advanceSlots_keeps count rest
-    exact ⟨genesis.trans genesisKept, hash.trans hashKept, bid.trans bidKept⟩
+        after.latestExecutionPayloadBid = state.latestExecutionPayloadBid := fun _ =>
+  relation_of_advanceSlots (fun s t => t.genesisTime = s.genesisTime ∧
+      t.latestBlockHash = s.latestBlockHash ∧
+      t.latestExecutionPayloadBid = s.latestExecutionPayloadBid)
+    (fun _ => ⟨rfl, rfl, rfl⟩)
+    (fun ⟨genesis, hash, bid⟩ ⟨genesis', hash', bid'⟩ =>
+      ⟨genesis'.trans genesis, hash'.trans hash, bid'.trans bid⟩)
+    (fun first => by
+      obtain ⟨_, cachedOk, genesisKept, -, -, hashKept, bidKept, -⟩ :=
+        advanceSlot_cachedRoots first
+      obtain ⟨_, rfl⟩ := processSlot_ok cachedOk
+      exact ⟨genesisKept, hashKept, bidKept⟩)
 
 /-- The slots keep the latest block hash and the latest bid. -/
 theorem processSlots_latestBid {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
     after.latestBlockHash = state.latestBlockHash ∧
       after.latestExecutionPayloadBid = state.latestExecutionPayloadBid := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, advanced⟩ := computed
+  obtain ⟨_, advanced⟩ := processSlots_ok_iff.mp computed
   exact (advanceSlots_keeps _ advanced).2
 
 /-- The slots keep the genesis time. -/
 theorem processSlots_genesisTime {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
     after.genesisTime = state.genesisTime := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, _, advanced⟩ := computed
+  obtain ⟨_, advanced⟩ := processSlots_ok_iff.mp computed
   exact (advanceSlots_keeps _ advanced).1
 
 /-- The transition of a block keeps the genesis time. -/

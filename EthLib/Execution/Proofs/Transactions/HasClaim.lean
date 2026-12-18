@@ -107,21 +107,39 @@ It also runs before any frame approves, since a proof frame keeps the approval s
 private theorem runFrames_leading_proof {fork : Fork} {blockEnv : BlockEnvironment fork}
     {env : FrameTxEnv} {gasPrice : Nat} {precompiles : Address → Option Address}
     {base : TransactionState} :
+    -- Take frames from position `index`, a loop state `loop` and a run `run`.
     ∀ (frames : List Frame) (index : Nat) (loop : FrameLoop) (run : FrameRun),
+      -- The frames run from `loop` and give `run`.
       runFrames fork blockEnv env gasPrice precompiles frames index loop = .ok run →
-      loop.skip = false → loop.batch = none →
+      -- The loop skips no frame.
+      loop.skip = false →
+      -- No batch is open.
+      loop.batch = none →
+      -- The state of the loop, with no transient storage, has the writes of `base`.
       SameWrites { loop.run.state with transientStorage := ∅ } base →
-      loop.run.state.parent = base.parent →
+      -- It has the block of `base`.
+      loop.run.state.blockState = base.blockState →
+      -- It has the created accounts of `base`.
       loop.run.state.createdAccounts = base.createdAccounts →
-      loop.run.state.pendingCode = base.pendingCode → loop.run.st = {} →
+      -- It has the pending code of `base`.
+      loop.run.state.pendingCode = base.pendingCode →
+      -- The approval context is the initial one: nothing approved and no charge outstanding.
+      loop.run.st = {} →
+      -- Take a position `k` among the frames.
       ∀ (k : Nat) (hk : k < frames.length),
+        -- Each frame up to `k` is a proof frame without the batch flag.
         (∀ (j : Nat) (hj : j ≤ k),
           (frames[j]'(Nat.lt_of_le_of_lt hj hk)).mode = .proof ∧
             (frames[j]'(Nat.lt_of_le_of_lt hj hk)).flags.atomicBatch = false) →
+        -- Some run `run0` and state `state1` exist.
         ∃ (run0 : FrameRun) (state1 : TransactionState),
-          SameWrites run0.state base ∧ run0.state.parent = base.parent ∧
+          -- The state of `run0` has the writes and the block of `base`.
+          SameWrites run0.state base ∧ run0.state.blockState = base.blockState ∧
+            -- It has the created accounts of `base`.
             run0.state.createdAccounts = base.createdAccounts ∧
+            -- It has the pending code of `base`, and the initial approval context.
             run0.state.pendingCode = base.pendingCode ∧ run0.st = {} ∧
+            -- The claim of frame `k` runs on `run0` and is proved.
             proveClaim fork blockEnv env gasPrice precompiles (index + k) (frames[k]'hk) run0 =
               .ok (true, state1)
   | [], _, _, _, _, _, _, _, _, _, _, _, _, hk, _ => absurd hk (Nat.not_lt_zero _)
@@ -233,7 +251,8 @@ theorem processFrameTransaction_provesClaim {fork : Fork} {blockEnv : BlockEnvir
     ∃ (i : Nat) (hi : i < env.tx.frames.length) (run0 : FrameRun) (state1 : TransactionState),
       -- The run of the claim starts from the writes, accounts and code of the start.
       SameWrites run0.state { state with transientStorage := ∅ } ∧
-        run0.state.parent = state.parent ∧ run0.state.createdAccounts = state.createdAccounts ∧
+        run0.state.blockState = state.blockState ∧
+        run0.state.createdAccounts = state.createdAccounts ∧
         run0.state.pendingCode = state.pendingCode ∧ run0.st = {} ∧
         -- Frame `i` is a proof frame of the verifier, and its resolved claim is the query.
         (env.tx.frames[i]'hi).mode = .proof ∧

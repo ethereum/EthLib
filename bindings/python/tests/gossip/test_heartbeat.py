@@ -18,7 +18,7 @@ from ethlib.networking.gossip.router import (
     publish,
     receive_rpc,
 )
-from ethlib.networking.gossip.rpc import Control, Graft, IHave, Message, Prune, Rpc
+from ethlib.networking.gossip.rpc import Control, Graft, IHave, Message, Prune, Rpc, SubOpts
 from raising import raises
 
 # The rules are in libp2p/specs at commit 5f432e114507f910297e3c1093c0b9e0eed9a1f6.
@@ -28,6 +28,8 @@ from raising import raises
 # They are "Heartbeat Maintenance" and "Outbound Mesh Quotas".
 # The others are "Adaptive Gossip Dissemination" and "Flood Publishing".
 # Neither document publishes vectors, so each case below is built by hand.
+# Neither says when a peer that unsubscribes leaves the fanout.
+# So the cases that unsubscribe a fanout peer pin EthLib's choice.
 # The exports choose the first candidates, in the order of the candidate list.
 
 FORK = "fusaka"
@@ -58,6 +60,8 @@ PEERS = tuple(f"peer-{i:02}".encode() for i in range(40))
 
 M = Message(data=b"block", topic=TOPIC)
 M_ID = gossip.message_id(FORK, TOPIC.encode(), M.data, max_payload_size=MAX_PAYLOAD_SIZE)
+# A second message on the topic, for a second publish.
+M2 = Message(data=b"next block", topic=TOPIC)
 
 
 def _on(topic: str, peers: tuple[bytes, ...]) -> tuple[tuple[bytes, tuple[str, ...]], ...]:
@@ -100,6 +104,7 @@ def _publish(
     now: int = NOW,
     choices: ClientChoices = CHOICES,
     standing: dict[bytes, Standing] | None = None,
+    message: Message = M,
 ) -> tuple[RouterState, Out]:
     return publish(
         fork=FORK,
@@ -108,9 +113,30 @@ def _publish(
         choices=choices,
         standing={} if standing is None else standing,
         now_ms=now,
-        message=M,
+        message=message,
         state=state,
     )
+
+
+def _unsubscribe(state: RouterState, peer: bytes) -> RouterState:
+    # The peer sends an RPC whose only content is that it leaves the topic.
+    rpc = Rpc(subscriptions=(SubOpts(subscribe=False, topic_id=TOPIC),))
+    new, out = receive_rpc(
+        fork=FORK,
+        max_payload_size=MAX_PAYLOAD_SIZE,
+        params=PARAMS,
+        choices=CHOICES,
+        backoff_ms=30_000,
+        prune_backoff_ms=60_000,
+        standing={},
+        validation={},
+        now_ms=NOW,
+        src=peer,
+        rpc=rpc,
+        state=state,
+    )
+    assert out == Out()
+    return new
 
 
 def _graft(topic: str) -> Control:
@@ -336,6 +362,40 @@ def test_fanout_drops_peers_below_publish_threshold_and_tops_up() -> None:
     assert new.fanout == ((TOPIC, (*PEERS[1:8], PEERS[9])),)
 
 
+# See gossipsub-v1.0.md#fanout-maintenance at `5f432e114507f910297e3c1093c0b9e0eed9a1f6`.
+# It does not say when a peer that unsubscribes leaves the fanout.
+# By EthLib's choice, a heartbeat drops it, then fills the fanout up to D.
+def test_fanout_drops_peers_that_left_the_topic_and_tops_up() -> None:
+    state = RouterState(
+        peer_topics=_on(TOPIC, PEERS[:12]),
+        fanout=((TOPIC, PEERS[:8]),),
+        last_publish=((TOPIC, NOW),),
+        explicit=(PEERS[8],),
+    )
+    left = _unsubscribe(state, PEERS[2])
+    # The topics of the peer that left come first, with the topic gone.
+    assert left.peer_topics == ((PEERS[2], ()), *_on(TOPIC, PEERS[:2] + PEERS[3:12]))
+    assert left.fanout == state.fanout
+    # At exactly 60 s, PEERS[2] leaves the fanout, and the first candidate not explicit fills it.
+    new, _ = _beat(left, now=NOW + 60_000)
+    assert new.fanout == ((TOPIC, (*PEERS[:2], *PEERS[3:8], PEERS[9])),)
+    assert new.last_publish == ((TOPIC, NOW),)
+    # 1 ms later, the topic leaves the fanout.
+    new, _ = _beat(left, now=NOW + 60_001)
+    assert (new.fanout, new.last_publish) == ((), ())
+
+
+def test_fanout_whose_peers_all_left_the_topic_takes_new_peers() -> None:
+    state = RouterState(
+        peer_topics=_on(TOPIC, PEERS[:12]),
+        fanout=((TOPIC, PEERS[:2]),),
+        last_publish=((TOPIC, NOW),),
+    )
+    left = _unsubscribe(_unsubscribe(state, PEERS[0]), PEERS[1])
+    new, _ = _beat(left)
+    assert new.fanout == ((TOPIC, PEERS[2:10]),)
+
+
 def test_heartbeat_drops_expired_seen_entries() -> None:
     state = RouterState(seen=((M_ID, 0),))
     assert _beat(state, now=767_999)[0].seen == ((M_ID, 0),)
@@ -411,6 +471,27 @@ def test_join_skips_explicit_negative_and_backed_off_peers() -> None:
     assert dict(new.mesh)[TOPIC] == (PEERS[2], PEERS[4], *PEERS[6:12])
 
 
+# See gossipsub-v1.0.md#fanout-maintenance at `5f432e114507f910297e3c1093c0b9e0eed9a1f6`.
+# It does not say when a peer that unsubscribes leaves the fanout.
+# By EthLib's choice, a join keeps it out of the mesh.
+def test_join_skips_fanout_peers_that_left_the_topic() -> None:
+    state = RouterState(
+        peer_topics=_on(TOPIC, PEERS[:12]),
+        fanout=((TOPIC, PEERS[9:12]),),
+        last_publish=((TOPIC, NOW),),
+    )
+    left = _unsubscribe(state, PEERS[10])
+    new, out = _join(left)
+    # The fanout peers that still announce the topic come first, then the first other peers.
+    mesh = (PEERS[9], PEERS[11], *PEERS[:6])
+    expected = replace(left, topics=(TOPIC,), mesh=((TOPIC, mesh),), fanout=(), last_publish=())
+    assert new == expected
+    assert out == Out(
+        control=tuple((peer, _graft(TOPIC)) for peer in mesh),
+        events=tuple((peer, ("graft", TOPIC)) for peer in mesh),
+    )
+
+
 def test_join_of_a_joined_topic_changes_nothing() -> None:
     state = RouterState(topics=(TOPIC,), peer_topics=_on(TOPIC, PEERS[:12]))
     assert _join(state) == (state, Out())
@@ -470,6 +551,70 @@ def test_publish_uses_the_fanout_and_refreshes_its_time() -> None:
     assert new.last_publish == ((TOPIC, NOW),)
 
 
+# See gossipsub-v1.0.md#fanout-maintenance at `5f432e114507f910297e3c1093c0b9e0eed9a1f6`.
+# It does not say when a peer that unsubscribes leaves the fanout.
+# By EthLib's choice, a publish to the fanout drops it.
+# That publish takes new peers only when no cached peer still announces the topic.
+def test_publish_skips_a_fanout_peer_that_left_the_topic() -> None:
+    state = RouterState(
+        peer_topics=_on(TOPIC, PEERS[:12]),
+        fanout=((TOPIC, PEERS[3:6]),),
+        last_publish=((TOPIC, 1),),
+    )
+    new, out = _publish(_unsubscribe(state, PEERS[4]))
+    assert out == Out(forward=((PEERS[3], M), (PEERS[5], M)))
+    assert new.fanout == ((TOPIC, (PEERS[3], PEERS[5])),)
+    assert new.last_publish == ((TOPIC, NOW),)
+
+
+def test_publish_to_a_fanout_whose_peers_all_left_takes_new_peers() -> None:
+    state = RouterState(
+        peer_topics=_on(TOPIC, PEERS[:12]),
+        fanout=((TOPIC, PEERS[:2]),),
+        last_publish=((TOPIC, 1),),
+        explicit=(PEERS[2],),
+    )
+    left = _unsubscribe(_unsubscribe(state, PEERS[0]), PEERS[1])
+    new, out = _publish(left)
+    # The new peers announce the topic and are not explicit; the explicit peer still gets it last.
+    assert new.fanout == ((TOPIC, PEERS[3:11]),)
+    assert new.last_publish == ((TOPIC, NOW),)
+    assert out == Out(forward=(*((peer, M) for peer in PEERS[3:11]), (PEERS[2], M)))
+
+
+def test_publish_to_a_fanout_whose_peers_all_left_with_no_other_peer() -> None:
+    state = RouterState(
+        peer_topics=_on(TOPIC, PEERS[:2]),
+        fanout=((TOPIC, PEERS[:2]),),
+        last_publish=((TOPIC, 1),),
+        explicit=(PEERS[30],),
+    )
+    left = _unsubscribe(_unsubscribe(state, PEERS[0]), PEERS[1])
+    new, out = _publish(left)
+    # The fanout of the topic stays, with no peer, and only the explicit peer gets the message.
+    assert new.fanout == ((TOPIC, ()),)
+    assert new.last_publish == ((TOPIC, NOW),)
+    assert out == Out(forward=((PEERS[30], M),))
+
+
+def test_publish_keeps_a_fanout_peer_below_the_publish_threshold_that_announces_the_topic() -> None:
+    state = RouterState(
+        peer_topics=_on(TOPIC, PEERS[:12]),
+        fanout=((TOPIC, PEERS[:3]),),
+        last_publish=((TOPIC, 1),),
+    )
+    low = {PEERS[1]: Standing(below_publish=True)}
+    # PEERS[1] still announces the topic, so it stays in the fanout, but gets no message.
+    new, out = _publish(_unsubscribe(state, PEERS[0]), standing=low)
+    assert new.fanout == ((TOPIC, PEERS[1:3]),)
+    assert out == Out(forward=((PEERS[2], M),))
+    # Once PEERS[2] leaves too, PEERS[1] is the only peer left, so no new peer comes in.
+    new, out = _publish(_unsubscribe(new, PEERS[2]), now=NOW + 1, standing=low, message=M2)
+    assert new.fanout == ((TOPIC, (PEERS[1],)),)
+    assert new.last_publish == ((TOPIC, NOW + 1),)
+    assert out == Out()
+
+
 def test_flood_publish_reaches_the_mesh_then_the_other_peers() -> None:
     state = RouterState(
         topics=(TOPIC,),
@@ -487,6 +632,25 @@ def test_flood_publish_off_a_joined_topic_keeps_no_fanout() -> None:
     new, out = _publish(state, choices=FLOOD)
     assert (new.fanout, new.last_publish) == ((), ())
     assert out == Out(forward=tuple((peer, M) for peer in PEERS[:3]))
+
+
+# See gossipsub-v1.0.md#fanout-maintenance at `5f432e114507f910297e3c1093c0b9e0eed9a1f6`.
+# It does not say when a peer that unsubscribes leaves the fanout.
+# By EthLib's choice, flood publishing and a seen message leave the fanout as it is.
+def test_flood_and_seen_publishes_keep_a_fanout_peer_that_left_the_topic() -> None:
+    state = RouterState(
+        peer_topics=_on(TOPIC, PEERS[:3]),
+        fanout=((TOPIC, PEERS[:2]),),
+        last_publish=((TOPIC, 1),),
+        explicit=(PEERS[1],),
+    )
+    left = _unsubscribe(state, PEERS[1])
+    # Flood publishing goes to the peers that announce the topic, then to the explicit peer.
+    new, out = _publish(left, choices=FLOOD)
+    assert out == Out(forward=((PEERS[0], M), (PEERS[2], M), (PEERS[1], M)))
+    assert (new.fanout, new.last_publish) == (state.fanout, state.last_publish)
+    # The message is now in the seen cache, so publishing it again changes nothing.
+    assert _publish(new) == (new, Out())
 
 
 def test_publish_of_a_seen_message_sends_nothing_until_it_expires() -> None:
@@ -556,3 +720,13 @@ def test_invalid_client_choices_are_rejected(choices: ClientChoices) -> None:
             rpc=Rpc(),
             state=RouterState(),
         )
+
+
+def test_partial_grace_topic_that_is_also_a_request_is_rejected() -> None:
+    # This node keeps a grace only on topics where it stopped asking for partial messages.
+    choices = replace(CHOICES, partial_requests=(TOPIC,), partial_grace=(TOPIC,))
+    message = "client choices with a partial grace topic that is also a partial request"
+    with raises(GossipError, message):
+        _beat(RouterState(), choices=choices)
+    # A grace topic apart from the requests is valid.
+    _beat(RouterState(), choices=replace(choices, partial_requests=()))

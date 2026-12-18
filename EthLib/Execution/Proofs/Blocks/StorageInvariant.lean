@@ -35,23 +35,23 @@ variable {fork : Fork} {address : Address} {code : ByteArray} {Inv : (Bytes32 �
 
 /-- A state that joins its block keeps the account and the invariant at `address`. -/
 theorem goodAt_incorporate {tx : TransactionState} (h : GoodAt address code Inv tx) :
-    GoodAt address code Inv (.ofBlock tx.incorporateTxIntoBlock.parent) := by
-  have hacc : (TransactionState.ofBlock tx.incorporateTxIntoBlock.parent).getAccount address =
+    GoodAt address code Inv (.ofBlock tx.incorporateTxIntoBlock.blockState) := by
+  have hacc : (TransactionState.ofBlock tx.incorporateTxIntoBlock.blockState).getAccount address =
       tx.getAccount address := by
     simp only [getAccount]
     exact congrArg (fun o => Option.getD o State.EMPTY_ACCOUNT)
       (getAccountOptional_incorporateTxIntoBlock tx address)
   obtain ⟨⟨hhash, hcode⟩, hinv⟩ := h
   refine ⟨⟨by rw [hacc]; exact hhash, (getCode_incorporateTxIntoBlock tx _).trans hcode⟩, ?_⟩
-  rw [show (TransactionState.ofBlock tx.incorporateTxIntoBlock.parent).getStorage address =
+  rw [show (TransactionState.ofBlock tx.incorporateTxIntoBlock.blockState).getStorage address =
     tx.getStorage address from funext (getStorage_incorporateTxIntoBlock tx address)]
   exact hinv
 
 /-- A state that joins a body keeps the account and the invariant at `address`. -/
-theorem goodAt_join {body body' : BodyState} {tx : TransactionState}
-    (h : GoodAt address code Inv tx) (hj : body.join tx = .ok body') :
-    GoodAt address code Inv (.ofBlock body'.block) := by
-  unfold BodyState.join at hj
+theorem goodAt_joinCall {body body' : BodyState} {tx : TransactionState}
+    (h : GoodAt address code Inv tx) (hj : body.joinCall tx = .ok body') :
+    GoodAt address code Inv (.ofBlock body'.blockState) := by
+  unfold BodyState.joinCall at hj
   obtain ⟨builder, -, hj⟩ := bind_ok_iff.mp hj
   cases hj
   exact goodAt_incorporate h
@@ -115,14 +115,24 @@ Each call that runs `code` at `address` must keep them, with the gas meter of th
 The call must output or set no code that collides with `code`.
 
 From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
-theorem goodAt_systemCall (hyp : CodeHyp code)
+theorem goodAt_systemCall
+    -- The hash of `code` is not that of the empty code, and `code` names no delegate.
+    (hyp : CodeHyp code)
+    -- From Hegotá, no delegation indicator collides with `code`.
     (indicators : .hegota ≤ fork → IndicatorsApartFrom code)
+    -- Before Glamsterdam, each call that runs `code` at `address` keeps `Inv` and the code.
     (frames : fork < .glamsterdam → FramesKeepCode address code fork Nat Inv)
+    -- From Glamsterdam, each such call keeps them too, with the meter of state gas.
     (framesState : .glamsterdam ≤ fork → FramesKeepCode address code fork StateGasMeter Inv)
     {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
+    -- The system call to `target` runs from the block state `block` and gives `out`.
     {out : SystemCallOutput} (h : systemCall env block target data = .ok out)
+    -- The call outputs or sets no code that collides with `code`.
     (apart : SystemCallApart code env block target data)
-    (good : GoodAt address code Inv (.ofBlock block)) : GoodAt address code Inv out.state := by
+    -- Before the call, the storage of `address` meets `Inv` and the account holds `code`.
+    (good : GoodAt address code Inv (.ofBlock block)) :
+    -- After the call, they still hold.
+    GoodAt address code Inv out.postState := by
   -- The message of the call runs at its target.
   have recipient : ∀ to, (systemMessage env target data).target = some to →
       to = (systemMessage env target data).currentTarget := fun _ hto => (Option.some.inj hto).symm
@@ -160,9 +170,9 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
     -- From Pectra, the call to the history storage contract, from the body after the first call.
     (∀ mid : BodyState, (∀ hDencun : .dencun ≤ fork, ∃ out,
         systemCall env state BEACON_ROOTS_ADDRESS ⟨(env.parentBeaconBlockRoot hDencun).toArray⟩ =
-          .ok out ∧ (BodyState.init state).join out.state = .ok mid) →
+          .ok out ∧ (BodyState.init state).joinCall out.postState = .ok mid) →
       (¬.dencun ≤ fork → mid = .init state) → .pectra ≤ fork →
-      SystemCallApart code env mid.block HISTORY_STORAGE_ADDRESS
+      SystemCallApart code env mid.blockState HISTORY_STORAGE_ADDRESS
         ⟨block.header.parentHash.toArray⟩) ∧
     ∀ body, startSystemCalls env block.header.parentHash (.init state) = .ok body →
       -- Each transaction, from the body before it.
@@ -186,12 +196,15 @@ def BodyApart (config : ChainConfig) (env : BlockEnvironment fork)
       -- From Pectra, each call to a request contract, from the body before it.
       ∀ txs withdrawn, applyTransactions env body block.transactions = .ok txs →
         (∀ hShapella : .shapella ≤ fork, ∃ tx,
-          withdrawalState fork txs.body.block (block.withdrawals hShapella) = .ok tx ∧
-          (txs.body.beginIndex (block.transactions.length + 1)).join tx = .ok withdrawn) →
-        (¬.shapella ≤ fork → withdrawn = txs.body.beginIndex (block.transactions.length + 1)) →
+          withdrawalState fork txs.body.blockState (block.withdrawals hShapella) = .ok tx ∧
+          (txs.body.beginBlockAccessIndex
+            (UInt32.ofNat (block.transactions.length + 1))).joinCall tx = .ok withdrawn) →
+        (¬.shapella ≤ fork → withdrawn = txs.body.beginBlockAccessIndex
+          (UInt32.ofNat (block.transactions.length + 1))) →
         .pectra ≤ fork → ∀ before contract,
-          FoldVisits (readRequest env) (withdrawn, []) (requestContracts fork) before contract →
-          SystemCallApart code env before.1.block contract.2 .empty
+          FoldVisits (readRequest env) { body := withdrawn, requestLists := [] }
+            (requestContracts fork) before contract →
+          SystemCallApart code env before.body.blockState contract.address .empty
 
 variable (code) in
 /-- Every system call and transaction of a block outputs or sets no code that collides with `code`.
@@ -239,8 +252,8 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     GoodAt address code Inv (.ofBlock output.block) := by
   let P : BlockState → Prop := fun b => GoodAt address code Inv (.ofBlock b)
   have call : ∀ {b : BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput},
-      P b → systemCall env b target data = .ok out →
-        SystemCallApart code env b target data → GoodAt address code Inv out.state :=
+      P b → systemCall env b target data = .ok out → SystemCallApart code env b target data →
+        GoodAt address code Inv out.postState :=
     fun hb hout hapart => goodAt_systemCall hyp indicators frames framesState hout hapart hb
   obtain ⟨run, rfl⟩ := applyBody_steps h
   obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok run.startedOk
@@ -256,28 +269,28 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
       rw [← (Except.ok.inj hState : start = run.transferred)]
       exact good
   -- The system calls at the start.
-  have h₁ : P run.started.block := by
-    have hmid : P mid.block := by
+  have h₁ : P run.started.blockState := by
+    have hmid : P mid.blockState := by
       by_cases hDencun : .dencun ≤ fork
       · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
-        exact goodAt_join (call h₀ hOut (hBeacon hDencun)) hJoin
+        exact goodAt_joinCall (call h₀ hOut (hBeacon hDencun)) hJoin
       · rw [hNoFirst hDencun]
         exact h₀
     by_cases hPectra : .pectra ≤ fork
     · obtain ⟨out, hOut, hJoin⟩ := hSecond hPectra
-      exact goodAt_join (call hmid hOut (hHistory mid hFirst hNoFirst hPectra)) hJoin
+      exact goodAt_joinCall (call hmid hOut (hHistory mid hFirst hNoFirst hPectra)) hJoin
     · rw [hNoSecond hPectra]
       exact hmid
   -- The transactions.
-  have h₂ : P run.txs.body.block := by
+  have h₂ : P run.txs.body.blockState := by
     have hTxs := run.txsOk
     rw [applyTransactions_unfold] at hTxs
-    refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.block)
+    refine foldlM_ok_invariant_of_visits (fun before : BodyOutput fork => P before.body.blockState)
       (fun before item after visits hb hstep => ?_) h₁ hTxs
     obtain ⟨tx, index⟩ := item
     rcases applyBodyTransaction_cases hstep with ⟨-, hstep⟩ | ⟨frame, rfl, hf, hstep⟩
     · obtain ⟨txRun, rfl⟩ := applyTransaction_steps hstep
-      exact goodAt_join (goodAt_processTransaction hyp indicators hfork frames framesState
+      exact goodAt_joinCall (goodAt_processTransaction hyp indicators hfork frames framesState
         txRun.outOk (hTxApart before (tx, index) visits txRun.included txRun.out
           txRun.includedOk txRun.outOk) hb) txRun.bodyOk
     · -- A frame transaction runs from the state that its checks read.
@@ -292,31 +305,31 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
       have fresh : address ∉ included.state.createdAccounts := by
         rw [Transactions.checkFrameInclusion_createdAccounts hi]
         simp [TransactionState.ofBlock]
-      exact goodAt_join (processFrameTransaction_goodAt hyp indicators
+      exact goodAt_joinCall (processFrameTransaction_goodAt hyp indicators
         (framesFrame hf ⟨frame, hmem⟩)
         (hFrameApart before (Transaction.frame frame, index) visits frame rfl included hi)
         (hb.of_keepsAt (KeepsAt.of_sameWrites hw hp)) fresh
         (by rw [Transactions.checkFrameInclusion_pendingCode hi]; rfl) ho) hJoin
   -- The withdrawals.
-  have h₃ : P run.withdrawn.block := by
+  have h₃ : P run.withdrawn.blockState := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨tx, hTx, hJoin⟩ := run.withdrawnOk hShapella
-      exact goodAt_join (h₂.of_keepsAt (keepsAt_foldlM_createEther hyp _ _ hTx)) hJoin
+      exact goodAt_joinCall (h₂.of_keepsAt (keepsAt_foldlM_createEther hyp _ _ hTx)) hJoin
     · rw [run.withdrawnBefore hShapella]
       exact h₂
   -- The requests.
-  have h₄ : P run.requested.block := by
+  have h₄ : P run.requested.blockState := by
     obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
     by_cases hp : .pectra ≤ fork
     · obtain ⟨_, read, -, hRead, hResult⟩ := hPectra hp
-      rw [(Prod.mk.inj hResult).1]
-      refine foldlM_ok_invariant_of_visits (fun s : BodyState × List ByteArray => P s.1.block)
+      rw [(RequestsOutput.mk.inj hResult).1]
+      refine foldlM_ok_invariant_of_visits (fun s : RequestsOutput => P s.body.blockState)
         (fun s contract s' visits hs hstep => ?_) h₃ hRead
       obtain ⟨out, hOut, hJoin, -⟩ := readRequest_eq_ok hstep
-      exact goodAt_join (call hs (checkedSystemCall_ok hOut).2.1
+      exact goodAt_joinCall (call hs (checkedSystemCall_ok hOut).2.1
         (hRequestApart run.txs run.withdrawn run.txsOk run.withdrawnOk run.withdrawnBefore hp s
           contract visits)) hJoin
-    · rw [(Prod.mk.inj (hNoPectra hp)).1]
+    · rw [(RequestsOutput.mk.inj (hNoPectra hp)).1]
       exact h₃
   -- The rewards.
   exact goodAt_runAsTransaction (fun _ _ => keepsAt_payRewards hyp) run.rewardedOk h₄
@@ -347,7 +360,7 @@ theorem goodAt_stateTransition {chain : BlockChain} {block : Block fork Transact
   obtain ⟨run, rfl⟩ := stateTransition_steps h
   obtain ⟨hashes, hhashes, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
   -- The state after the block is the state that the output of its body gives.
-  dsimp only [StateTransitionRun.result, BodyResult.post]
+  dsimp only [StateTransitionRun.result, BodyResult.postState]
   -- Name the output of the body, as the rest of the proof reads it.
   generalize run.body.output = output at hbody ⊢
   obtain ⟨⟨hhash, hcode⟩, hinv⟩ :=
@@ -377,18 +390,17 @@ end Block
 
 /-! ## Every state that a chain reaches -/
 
-/-- An invariant of the storage of a contract holds in every state that a chain reaches.
-
-The account must hold `code` and meet the invariant where the chain starts.
-
-From Hegotá, no indicator of EIP-7851 may collide with `code`. -/
-theorem BlockChain.Reaches.goodAt (hyp : CodeHyp code)
+/-- An invariant of the storage of a contract holds in every state that a chain reaches. -/
+theorem BlockChain.Reaches.goodAt
+    -- The hash of `code` is not that of the empty code, and `code` names no delegate.
+    (hyp : CodeHyp code)
     {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
     -- Each block that the chain takes runs at a fork from Cancun on.
     (hforks : ∀ chain fork block, allowed chain fork block → .dencun ≤ fork)
-    -- At that fork, each call that runs `code` at `address` keeps the invariant.
+    -- Before Glamsterdam, each call that runs `code` at `address` keeps the invariant.
     (frames : ∀ chain fork block, allowed chain fork block → fork < .glamsterdam →
       FramesKeepCode address code fork Nat Inv)
+    -- From Glamsterdam, with the meter of state gas, each such call keeps the invariant too.
     (framesState : ∀ chain fork block, allowed chain fork block → .glamsterdam ≤ fork →
       FramesKeepCode address code fork StateGasMeter Inv)
     -- From Hegotá, so does each call of a frame of EIP-8141, with the gas meter of frames.
@@ -404,6 +416,7 @@ theorem BlockChain.Reaches.goodAt (hyp : CodeHyp code)
       IndicatorsApartFrom code)
     {chain chain' : BlockChain} (reaches : chain.Reaches allowed chain')
     (start : GoodAt address code Inv (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩)) :
+    -- In the state of `chain'`, the account at `address` holds `code` and its storage meets `Inv`.
     GoodAt address code Inv (.ofBlock ⟨chain'.state, ∅, ∅, ∅, ∅⟩) :=
   reaches.invariant (P := fun state => GoodAt address code Inv (.ofBlock ⟨state, ∅, ∅, ∅, ∅⟩))
     (fun hallowed transition good => goodAt_stateTransition hyp (hforks _ _ _ hallowed)

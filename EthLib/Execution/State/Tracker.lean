@@ -113,33 +113,27 @@ structure BlockState where
 
 /-- The writes of one transaction, on top of the writes of its block. -/
 structure TransactionState where
-  /-- The block of the transaction. -/
-  parent : BlockState
+  /-- The block state that the transaction runs on: the writes of its block so far. -/
+  blockState : BlockState
   /-- The account written at each address, or none for a deleted account. -/
   accountWrites : Std.ExtTreeMap Address (Option Account)
   /-- The words written in the storage of each address. -/
   storageWrites : StorageMap
   /-- The code written with each code hash. -/
   codeWrites : Std.ExtTreeMap Hash32 ByteArray
-  /-- The addresses of the accounts that the transaction created.
-
-  A rollback keeps them. -/
+  -- A rollback keeps the created accounts.
+  /-- The addresses of the accounts that the transaction created. -/
   createdAccounts : Std.ExtTreeSet Address
   /-- The addresses whose earlier storage the transaction wiped. -/
   storageClears : Std.ExtTreeSet Address
-  /-- The transient storage of each address.
-
-  It lives for one transaction, as [EIP-1153][eip1153] specifies.
-
-  [eip1153]: https://eips.ethereum.org/EIPS/eip-1153#specification -/
+  -- Transient storage lives for one transaction: https://eips.ethereum.org/EIPS/eip-1153
+  /-- The transient storage of each address. -/
   transientStorage : StorageMap
-  /-- The addresses whose account the transaction read.
-
-  A rollback keeps them. -/
+  -- A rollback keeps the reads, as EIP-7928 records the accesses of a reverted call.
+  /-- The addresses whose account the transaction read. -/
   accountReads : Std.ExtTreeSet Address
-  /-- The storage keys that the transaction read, at each address.
-
-  A rollback keeps them. -/
+  -- A rollback keeps the read keys too.
+  /-- The storage keys that the transaction read, at each address. -/
   storageReads : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)
   /-- The code hash that SETSELFDELEGATE recorded for each address, not yet written, from Hegotá.
 
@@ -148,9 +142,18 @@ structure TransactionState where
   A rollback restores them. -/
   pendingCode : Std.ExtTreeMap Address Hash32
 
-/-- A transaction with no write yet, in a block. -/
-def TransactionState.ofBlock (block : BlockState) : TransactionState :=
-  ⟨block, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅, ∅⟩
+/-- The state of a transaction that has written and read nothing yet, on the block state given. -/
+def TransactionState.ofBlock (blockState : BlockState) : TransactionState :=
+  { blockState
+    accountWrites := ∅
+    storageWrites := ∅
+    codeWrites := ∅
+    createdAccounts := ∅
+    storageClears := ∅
+    transientStorage := ∅
+    accountReads := ∅
+    storageReads := ∅
+    pendingCode := ∅ }
 
 namespace TransactionState
 
@@ -165,10 +168,10 @@ def getAccountOptional (tx : TransactionState) (address : Address) : Option Acco
   | some account => account
   | none =>
     -- Else a write of the block so far.
-    match tx.parent.accountWrites[address]? with
+    match tx.blockState.accountWrites[address]? with
     | some account => account
     -- Else `sigma[a]` in the state before the block.
-    | none => tx.parent.preState.getAccountOptional address
+    | none => tx.blockState.preState.getAccountOptional address
 
 /-- The account at an address, or the empty account if the address has no account. -/
 def getAccount (tx : TransactionState) (address : Address) : Account :=
@@ -185,9 +188,16 @@ def getCode (tx : TransactionState) (codeHash : Hash32) : Except StateError Byte
     match tx.codeWrites[codeHash]? with
     | some code => .ok code
     | none =>
-      match tx.parent.codeWrites[codeHash]? with
+      match tx.blockState.codeWrites[codeHash]? with
       | some code => .ok code
-      | none => tx.parent.preState.getCode codeHash
+      | none => tx.blockState.preState.getCode codeHash
+
+/-- The code of the account at an address, through its code hash. -/
+def getAccountCode (tx : TransactionState) (address : Address) : Except StateError ByteArray :=
+  -- An address with no account has the empty code; a code hash with no code is an error.
+  --
+  -- From Pectra, the code of a delegated account is its delegation indicator, by EIP-7702.
+  tx.getCode (tx.getAccount address).codeHash
 
 /-- The word at a key of the storage of an address, or zero if none is set.
 
@@ -200,11 +210,12 @@ def getStorage (tx : TransactionState) (address : Address) (key : Bytes32) : U25
     -- Else 0, if the transaction wiped the storage of the address.
     if address ∈ tx.storageClears then 0 else
     -- Else a word that the block wrote, or 0 after a wipe of the block.
-    match tx.parent.storageWrites.slot address key with
+    match tx.blockState.storageWrites.slot address key with
     | some value => value
     | none =>
       -- Else the word of the state before the block.
-      if address ∈ tx.parent.storageClears then 0 else tx.parent.preState.getStorage address key
+      if address ∈ tx.blockState.storageClears then 0
+      else tx.blockState.preState.getStorage address key
 
 /-- The word at a key before the transaction began.
 
@@ -217,19 +228,20 @@ def getStorageOriginal (tx : TransactionState) (address : Address) (key : Bytes3
   -- The storage of an account that the transaction created was empty before it.
   if address ∈ tx.createdAccounts then 0 else
   -- Else the word after the earlier transactions of the block, which skips the writes of this one.
-  match tx.parent.storageWrites.slot address key with
+  match tx.blockState.storageWrites.slot address key with
   | some value => value
   | none =>
-    if address ∈ tx.parent.storageClears then 0 else tx.parent.preState.getStorage address key
+    if address ∈ tx.blockState.storageClears then 0
+    else tx.blockState.preState.getStorage address key
 
 /-- The account at an address before the transaction, or none if it had no account.
 
 The block's writes come first, then the state before the block. -/
 def getPreStateAccountOptional (tx : TransactionState) (address : Address) : Option Account :=
   -- A write of the block so far, else `sigma[a]` before the block, past the transaction's writes.
-  match tx.parent.accountWrites[address]? with
+  match tx.blockState.accountWrites[address]? with
   | some account => account
-  | none => tx.parent.preState.getAccountOptional address
+  | none => tx.blockState.preState.getAccountOptional address
 
 /-- The account at an address before the transaction, or the empty account. -/
 def getPreStateAccount (tx : TransactionState) (address : Address) : Account :=
@@ -495,7 +507,7 @@ That is [EIP-8246][eip8246], whose clear keeps the balance.
 
 From Paris, an account that this leaves empty is deleted.
 
-[eip8246]: https://github.com/ethereum/EIPs/blob/f1ade090fd315895461fc3e249cb1a675aeb55a9/EIPS/eip-8246.md#specification -/
+[eip8246]: https://eips.ethereum.org/EIPS/eip-8246#specification -/
 def clearAccountPreservingBalance (fork : Fork) (tx : TransactionState) (address : Address) :
     Except StateError TransactionState :=
   -- EIP-8246, step 2.4: all storage is cleared.
@@ -545,7 +557,7 @@ The accounts that the transaction created stay recorded, and so do its reads. -/
 def restoreTxState (tx snapshot : TransactionState) : TransactionState :=
   -- The writes of the snapshot, with the transient storage: EIP-1153 reverts it with the call.
   { snapshot with
-    parent := tx.parent
+    blockState := tx.blockState
     -- The created accounts outlive a revert; EIP-6780 does not address a reverted creation.
     createdAccounts := tx.createdAccounts
     -- EIP-7928: the accessed addresses and the read keys of a reverted call stay.
@@ -565,7 +577,7 @@ A wipe of the transaction drops the block's writes to that storage first.
 
 The next transaction has no write and no read, so its transient storage is empty. -/
 def incorporateTxIntoBlock (tx : TransactionState) : TransactionState :=
-  let block := tx.parent
+  let block := tx.blockState
   -- A wipe of the transaction drops the earlier words that the block wrote at its address.
   let storageWrites := tx.storageClears.foldl (fun acc address => acc.erase address)
     block.storageWrites

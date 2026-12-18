@@ -86,7 +86,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   inclusion _ _ _ _ _ _ _ _ h := by cases h
   frameRejected _ _ _ h := by cases h
   process _ _ _ _ _ _ _ _ _ h := by cases h
-  join _ _ _ _ _ _ _ h := by cases h
+  joinCall _ _ _ _ _ _ _ h := by cases h
   withdraw _ _ _ _ _ _ _ h := by cases h
   code _ _ _ _ _ _ _ h := by cases h
   call _ _ _ _ _ _ _ _ h := by cases h
@@ -118,8 +118,7 @@ theorem stateTransition_systemCallFailed {chain : BlockChain} {block : Block for
 
 /-- A block never fails for a system call that must succeed with an error of the state. -/
 theorem stateTransition_ne_systemCallFailed_state {chain : BlockChain}
-    {block : Block fork Transaction}
-    {checkSeal : Bool} {address : Address}
+    {block : Block fork Transaction} {checkSeal : Bool} {address : Address}
     {error : State.StateError} :
     stateTransition chain block checkSeal ≠ .error (.systemCallFailed address (.state error)) :=
   fun h => by cases stateTransition_systemCallFailed h

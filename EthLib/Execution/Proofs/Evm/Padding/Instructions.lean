@@ -40,11 +40,8 @@ theorem setselfdelegateStep_swapsCode :
   · simp only [Padding.error_bind_eq, Padding.map_error_eq]
   simp only [EthLib.Base.ok_bind]
   -- Only the state is read, so the two reads of the account code are the same.
-  have hac : accountCode { evm with stack := st, gas := g, code, validJumpDestinations := jumps }
-      evm.message.currentTarget =
-      accountCode { evm with stack := st, gas := g } evm.message.currentTarget := rfl
-  rw [hac]
-  rcases hc : accountCode { evm with stack := st, gas := g } evm.message.currentTarget with e | c
+  rcases hc : (evm.state.getAccountCode evm.message.currentTarget).mapError EvmError.state
+    with e | c
   · simp only [Padding.error_bind_eq, Padding.map_error_eq]
   simp only [EthLib.Base.ok_bind]
   by_cases hd : (!(evm.message.creating && c.isEmpty) && !isDelegation fork c) = true
@@ -68,28 +65,17 @@ CODESIZE is the exception, since it reads the size of the code. -/
 theorem instruction_swapsCode {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) (hsize : op ≠ .codesize) :
     SwapsCode run := by
-  unfold instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
+  apply instruction_cases hrun <;> intro hf
   · exact stackOnlyStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact controlFlowStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact memoryDataStep_swapsCode hf hsize
-  rcases orElse_eq_some hrun with hf | hrun
   · exact returnOpStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact environmentStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact accountStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact storageStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact transientStorageStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact logOpStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hrun
   · exact selfdestructOpStep_swapsCode hf
-  rcases orElse_eq_some hrun with hf | hf
   · exact frameStep_swapsCode hf
   · cases op <;> simp only [setselfdelegateOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf

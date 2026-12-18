@@ -49,12 +49,17 @@ def mixinMessage (shape : Desc) (value : Value)
 
 /-- With any hasher in the identity monad, the input reads the layout, leaves and contents. -/
 theorem mixinMessageM_id_eq (hasher : Hasher Id) (shape : Desc) (value : Value) :
+    -- The input, run in the identity monad, is the result of these steps.
     (mixinMessageM hasher shape value).run = (do
+      -- Take the Merkle layout of the value.
       let layout ← merkleLayout shape value
+      -- Read its leaves with a budget one less than the nesting of the type.
       let chunks ← (layoutChunksAtM hasher (shape.nesting - 1) layout).run
+      -- Merkleize them on a progressive spine, or in a bounded tree of the layout's capacity.
       let contents ← match layout.limit with
         | none => .ok (merkleizeProgressiveUncheckedM hasher chunks.toList).run
         | some capacity => (merkleizeBoundedUncheckedM hasher chunks (some capacity)).run
+      -- Join the contents node with the mixed-in word, if the layout has one.
       return layout.mixin.map (contents ++ ·) : Except Err (Option Bytes)) := by
   simp only [mixinMessageM, ExceptT.run, exceptT_id_bind, exceptT_id_monadLift,
     exceptT_id_lift, exceptT_id_pure, except_bind_eq]
@@ -64,18 +69,28 @@ theorem mixinMessageM_id_eq (hasher : Hasher Id) (shape : Desc) (value : Value) 
     simp only [Except.bind]
     cases layout.limit <;> rfl
 
-/-- A progressive container's root hashes a 32-byte contents node beside its layout word.
-
-The hash is any hash with 32-byte digests, and it also computes the zero subtrees. -/
-theorem hashTreeRootM_progressiveContainer_mixin (hash : ByteArray → ByteArray)
-    (width : ∀ x, (hash x).size = 32) {active : List Bool} {names : List String}
+/-- A progressive container's root hashes a 32-byte contents node beside its layout word. -/
+theorem hashTreeRootM_progressiveContainer_mixin
+    -- The hash `hash` also computes the zero subtrees.
+    (hash : ByteArray → ByteArray)
+    -- The hash has 32-byte digests.
+    (width : ∀ x, (hash x).size = 32)
+    -- The layout, names and fields of the container, a value and a root are any.
+    {active : List Bool} {names : List String}
     {fields : List Desc} {value : Value} {root : Bytes}
+    -- The value has the root `root` under that hash.
     (rooted : (hashTreeRootM (Hasher.ofHash (m := Id) hash)
       (.progressiveContainer active names fields) value).run = .ok root) :
-    ∃ contents word : Bytes, activeFieldsWord active = .ok word ∧
+    -- There are a contents node and a layout word.
+    ∃ contents word : Bytes,
+      -- The word is the layout word of the active fields.
+      activeFieldsWord active = .ok word ∧
+      -- The contents node is 32 bytes wide.
       contents.size = bytesPerChunk ∧
+      -- The input of the last hash is the contents node, then the word.
       mixinMessage (.progressiveContainer active names fields) value hash
         = some (contents ++ word) ∧
+      -- The root is the hash of that input.
       root = hash (contents ++ word) := by
   -- The root spends one level of its budget, and both read the leaves with the rest.
   have budget : (Desc.progressiveContainer active names fields).nesting
@@ -108,11 +123,18 @@ theorem hashTreeRootM_progressiveContainer_mixin (hash : ByteArray → ByteArray
 /-- A progressive container's root hashes a 32-byte contents node beside its layout word. -/
 theorem hashTreeRoot_progressiveContainer_mixin {active : List Bool} {names : List String}
     {fields : List Desc} {value : Value} {root : Bytes}
+    -- The value has the root `root`.
     (rooted : hashTreeRoot (.progressiveContainer active names fields) value = .ok root) :
-    ∃ contents word : Bytes, activeFieldsWord active = .ok word ∧
+    -- There are a contents node and a layout word.
+    ∃ contents word : Bytes,
+      -- The word is the layout word of the active fields.
+      activeFieldsWord active = .ok word ∧
+      -- The contents node is 32 bytes wide.
       contents.size = bytesPerChunk ∧
+      -- The input of the last hash is the contents node, then the word.
       mixinMessage (.progressiveContainer active names fields) value
         = some (contents ++ word) ∧
+      -- The root combines the contents node with the word.
       root = combine contents word := by
   -- The specification's hasher is the one built from SHA-256 alone.
   rw [hashTreeRoot, ← ofHash_sha256] at rooted
@@ -153,27 +175,36 @@ theorem findMixinCollision_self (shape : Desc) (value : Value)
   -- The two inputs are the same input.
   cases h : mixinMessage shape value hash <;> simp [findMixinCollision, h]
 
-/--
-Two legal progressive containers with one root have one layout, or the search finds a collision.
-
-The hash is any hash with 32-byte digests, and it also computes the zero subtrees.
--/
-theorem hashTreeRootM_progressiveContainer_layouts_separate (hash : ByteArray → ByteArray)
+/-- Legal progressive containers with one root have one layout, or the search finds a collision. -/
+theorem hashTreeRootM_progressiveContainer_layouts_separate
+    -- The hash `hash` also computes the zero subtrees.
+    (hash : ByteArray → ByteArray)
+    -- The hash has 32-byte digests.
     (width : ∀ x, (hash x).size = 32)
+    -- The layouts, names and fields of the two containers, their values and a root are any.
     {leftActive rightActive : List Bool} {leftNames rightNames : List String}
     {leftFields rightFields : List Desc} {left right : Value} {root : Bytes}
+    -- The first container type is legal.
     (leftLegal : (Desc.progressiveContainer leftActive leftNames leftFields).wellFormed = .ok ())
+    -- The second container type is legal.
     (rightLegal :
       (Desc.progressiveContainer rightActive rightNames rightFields).wellFormed = .ok ())
+    -- The first value has the root `root` under that hash.
     (first : (hashTreeRootM (Hasher.ofHash (m := Id) hash)
       (.progressiveContainer leftActive leftNames leftFields) left).run = .ok root)
+    -- The second value has the same root under that hash.
     (second : (hashTreeRootM (Hasher.ofHash (m := Id) hash)
       (.progressiveContainer rightActive rightNames rightFields) right).run = .ok root) :
+    -- The two layouts are equal.
     leftActive = rightActive ∨
+      -- Or the search returns two inputs `a` and `b`.
       ∃ a b, findMixinCollision (.progressiveContainer leftActive leftNames leftFields)
           (.progressiveContainer rightActive rightNames rightFields) left right hash = some (a, b) ∧
         -- The final hash takes the contents node and the layout word, 64 bytes in all.
-        a.size = 2 * bytesPerChunk ∧ b.size = 2 * bytesPerChunk ∧ a ≠ b ∧
+        a.size = 2 * bytesPerChunk ∧ b.size = 2 * bytesPerChunk ∧
+        -- The two inputs differ.
+        a ≠ b ∧
+        -- The two inputs have the same digest.
         hash a = hash b := by
   obtain ⟨leftContents, leftWord, leftMade, leftWidth, leftMessage, rfl⟩ :=
     hashTreeRootM_progressiveContainer_mixin hash width first
@@ -199,28 +230,31 @@ theorem hashTreeRootM_progressiveContainer_layouts_separate (hash : ByteArray �
       same, hashed⟩
     simp [findMixinCollision, leftMessage, rightMessage, same, hashed]
 
-/--
-Two legal progressive containers with one root have one layout, or the search finds a collision.
-
-The final hash takes the contents node and the layout word, 64 bytes in all.
-
-Equal inputs would give equal layout words, and legal layouts with equal words are equal.
-
-So different layouts give different inputs with one digest, and the search returns them.
--/
+/-- Legal progressive containers with one root have one layout, or the search finds a collision. -/
 theorem hashTreeRoot_progressiveContainer_layouts_separate
+    -- The layouts, names and fields of the two containers, their values and a root are any.
     {leftActive rightActive : List Bool} {leftNames rightNames : List String}
     {leftFields rightFields : List Desc} {left right : Value} {root : Bytes}
+    -- The first container type is legal.
     (leftLegal : (Desc.progressiveContainer leftActive leftNames leftFields).wellFormed = .ok ())
+    -- The second container type is legal.
     (rightLegal :
       (Desc.progressiveContainer rightActive rightNames rightFields).wellFormed = .ok ())
+    -- The first value has the root `root`.
     (first : hashTreeRoot (.progressiveContainer leftActive leftNames leftFields) left = .ok root)
+    -- The second value has the same root.
     (second :
       hashTreeRoot (.progressiveContainer rightActive rightNames rightFields) right = .ok root) :
+    -- The two layouts are equal.
     leftActive = rightActive ∨
+      -- Or the search returns two inputs `a` and `b`.
       ∃ a b, findMixinCollision (.progressiveContainer leftActive leftNames leftFields)
           (.progressiveContainer rightActive rightNames rightFields) left right = some (a, b) ∧
-        a.size = 2 * bytesPerChunk ∧ b.size = 2 * bytesPerChunk ∧ a ≠ b ∧
+        -- The final hash takes the contents node and the layout word, 64 bytes in all.
+        a.size = 2 * bytesPerChunk ∧ b.size = 2 * bytesPerChunk ∧
+        -- The two inputs differ.
+        a ≠ b ∧
+        -- The two inputs have the same SHA-256 digest.
         Cryptography.Hash.Sha256.hash a = Cryptography.Hash.Sha256.hash b := by
   -- The specification's hasher is the one built from SHA-256 alone.
   rw [hashTreeRoot, ← ofHash_sha256] at first second

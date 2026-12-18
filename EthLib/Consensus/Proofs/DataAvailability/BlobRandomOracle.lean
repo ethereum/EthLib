@@ -206,47 +206,58 @@ theorem experimentWith_extractBlobSidecars_queryBound (preset : Preset) (fork : 
       (q + 2 + 2 * preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat) :=
   (experimentWith_queryBound hq (extractBlobSidecars_queryBound preset fork)).mono (by omega)
 
-/-- An adversary that outputs two blob sidecars wins with probability at most `Q^2 / N`.
-
-A win is one index, one body root, different commitments, and both proofs climbing to that root.
-
-`Q` bounds the oracle calls of the whole experiment, repeats included, and `N` counts digests.
-
-The oracle cache starts empty, and the adversary's private sampling is not counted. -/
-theorem prEvent_blobWins_le [SampleableType Hash32] (preset : Preset) (fork : Fork)
+/-- An adversary that outputs two blob sidecars wins with probability at most the birthday bound. -/
+theorem prEvent_blobWins_le
+    -- The oracle answers with digests sampled uniformly.
+    [SampleableType Hash32] (preset : Preset) (fork : Fork)
+    -- The adversary outputs two blob sidecars, and its private sampling is not counted.
     (adversary : OracleComp (unifSpec + HashOracle) (BlobSidecar preset × BlobSidecar preset))
     {Q : Nat}
+    -- The whole experiment makes at most `Q` oracle calls, repeats included.
     (hQ : IsQueryBoundP (experimentWith (extractBlobSidecars queryHash preset fork) adversary)
       (fun t => t.isRight = true) Q) :
+    -- The oracle cache starts empty.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractBlobSidecars queryHash preset fork) adversary)).run ∅}[
-        BlobWins z.1] ≤ Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+        -- A win is one index, one body root, different commitments, both proofs reaching it.
+        BlobWins z.1] ≤
+      -- The bound is `Q * Q` over the number of possible digests.
+      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
   -- A win exposes two different queried messages with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractBlobSidecars queryHash preset fork) BlobWins
     collision_of_extractBlobSidecars adversary hQ
 
 /-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / 2^256`. -/
 theorem prEvent_blobWins_le_two_pow (preset : Preset) (fork : Fork)
+    -- The adversary outputs two blob sidecars, with oracle calls and private sampling.
     (adversary : OracleComp (unifSpec + HashOracle) (BlobSidecar preset × BlobSidecar preset))
     {Q : Nat}
+    -- The whole experiment makes at most `Q` oracle calls, repeats included.
     (hQ : IsQueryBoundP (experimentWith (extractBlobSidecars queryHash preset fork) adversary)
       (fun t => t.isRight = true) Q) :
+    -- The oracle cache starts empty.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractBlobSidecars queryHash preset fork) adversary)).run ∅}[
-        BlobWins z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+        -- A win is one index, one body root, different commitments, both proofs reaching it.
+        BlobWins z.1] ≤
+      -- The bound is `Q * Q` over the `2 ^ 256` digests of 32 bytes.
+      Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
   have bound := prEvent_blobWins_le preset fork adversary hQ
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
 
-/-- The same bound with the adversary's oracle calls `q` counted alone.
-
-A win has probability at most `(q + 2 + 2 * depth)^2 / 2^256`, with `depth` that of the proofs. -/
+/-- The same bound with the adversary's oracle calls `q` counted alone. -/
 theorem prEvent_blobWins_le_of_adversary (preset : Preset) (fork : Fork)
+    -- The adversary outputs two blob sidecars, with oracle calls and private sampling.
     (adversary : OracleComp (unifSpec + HashOracle) (BlobSidecar preset × BlobSidecar preset))
+    -- The adversary alone makes at most `q` oracle calls.
     {q : Nat} (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
+    -- The oracle cache starts empty.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractBlobSidecars queryHash preset fork) adversary)).run ∅}[
+        -- A win is one index, one body root, different commitments, both proofs reaching it.
         BlobWins z.1] ≤
+      -- The bound is `(q + 2 + 2 * depth)^2 / 2^256`, with `depth` that of the proofs.
       (q + 2 + 2 * preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat : Nat) *
         (((q + 2 + 2 * preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat : Nat) : ℝ≥0∞) /
           2 ^ 256) :=
@@ -282,38 +293,43 @@ theorem prEvent_blobWins_eq_zero [SampleableType Hash32] (preset : Preset) {fork
 
 /-- With SHA-256, the extraction roots each commitment and reads the index as the spec does. -/
 theorem extractBlobSidecars_sha256 (preset : Preset) (fork : Fork)
+    -- The two sidecars of a claim.
     (claim : BlobSidecar preset × BlobSidecar preset) :
+    -- The extraction with SHA-256 as the node hash keeps the two sidecars.
     (extractBlobSidecars (m := Id) Cryptography.Hash.Sha256.hash preset fork claim).run =
       ⟨claim.1, claim.2,
+        -- It reads the subtree index of the first blob index, and roots both commitments.
         match blobKzgCommitmentGindex preset fork claim.1.index.toNat >>= getSubtreeIndex,
             SszType.hashTreeRoot claim.1.kzgCommitment,
             SszType.hashTreeRoot claim.2.kzgCommitment with
+        -- When all three are read, it climbs both proofs from their roots at that index.
         | .ok index, .ok firstLeaf, .ok secondLeaf =>
           some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash
             preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat
             ⟨index, firstLeaf, claim.1.kzgCommitmentInclusionProof.toList, secondLeaf,
               claim.2.kzgCommitmentInclusionProof.toList⟩).run
+        -- Otherwise it climbs neither proof.
         | _, _, _ => none⟩ := by
   simp only [extractBlobSidecars, ofHash_sha256]
   rfl
 
-/-- With SHA-256 as the node hash, a win is two sidecars that the inclusion check accepts.
-
-The two sidecars have one index and one body root, and different commitments.
-
-The roots of the outcome are then computed with SHA-256, not with the oracle.
-
-The step from SHA-256 to the oracle is the idealisation of the model, not a theorem.
-
-It holds for every preset and fork. -/
-theorem blobWins_sha256_iff {preset : Preset} {fork : Fork}
+/-- With SHA-256 as the node hash, a win is two sidecars that the inclusion check accepts. -/
+theorem blobWins_sha256_iff
+    -- It holds for every preset and fork, and for the two sidecars of a claim.
+    {preset : Preset} {fork : Fork}
     {claim : BlobSidecar preset × BlobSidecar preset} :
+    -- With SHA-256 as the idealised oracle, the extraction wins exactly when the facts below hold.
     BlobWins (extractBlobSidecars (m := Id) Cryptography.Hash.Sha256.hash preset fork claim).run ↔
+      -- The two sidecars have one index.
       claim.1.index = claim.2.index ∧
+        -- They have one body root.
         claim.1.signedBlockHeader.message.bodyRoot =
           claim.2.signedBlockHeader.message.bodyRoot ∧
+        -- They have different commitments.
         claim.1.kzgCommitment ≠ claim.2.kzgCommitment ∧
+        -- The inclusion check accepts the first sidecar.
         verifyBlobSidecarInclusionProof preset fork claim.1 = true ∧
+        -- It accepts the second sidecar.
         verifyBlobSidecarInclusionProof preset fork claim.2 = true := by
   rw [extractBlobSidecars_sha256]
   simp only [BlobWins]

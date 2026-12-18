@@ -37,11 +37,17 @@ theorem deserializeOption_of_lookup :
       split at found <;> simp_all [checkSelector, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 /-- A union reads back whatever it wrote, once its option does. -/
-theorem roundTrip_compatibleUnion {selectors : List Nat} {options : List Desc}
+theorem roundTrip_compatibleUnion
+    -- The selectors and options of a union, a selector, its option and the value are any.
+    {selectors : List Nat} {options : List Desc}
     {selector : Nat} {option : Desc} {data : Value}
+    -- The selector is at least 1 and at most 127.
     (bounded : minSelector ≤ selector ∧ selector ≤ maxSelector)
+    -- The selector names the option `option`.
     (named : lookupOption selectors options selector = .ok option)
+    -- The value decodes back from any encoding of it under that option.
     (inner : ∀ body, serialize option data = .ok body → deserialize option body = .ok data) :
+    -- Any encoding of the union holding the value under the selector decodes back to it.
     ∀ bytes, serialize (.compatibleUnion selectors options) (.union selector data) = .ok bytes →
       deserialize (.compatibleUnion selectors options) bytes
         = .ok (.union selector data) := by
@@ -273,17 +279,20 @@ theorem deserializeEach_reads_back :
       ih _ tail (fun v m => reads v (List.mem_cons_of_mem _ m)), Bind.bind, Except.bind]
     rfl
 
-/--
-A struct reads back whatever it wrote, and is as wide as its fields declare.
-
-Both struct shapes encode and decode the same way, so this covers each of them.
--/
-theorem recovered_struct (fields : List Desc) (values : List Value)
+/-- A struct reads back whatever it wrote, and is as wide as its fields declare. -/
+theorem recovered_struct
+    -- `fields` and `values` describe a struct of either shape, since both shapes encode alike.
+    (fields : List Desc) (values : List Value)
+    -- There is one value per field.
     (_paired : fields.length = values.length)
+    -- Each value reads back under its field type and is as wide as that type declares.
     (facts : ∀ pair ∈ fields.zip values, Recovered pair.1 pair.2) :
+    -- Any encoding of the struct cuts into slices of the fields, as `parts`.
     (∀ bytes, serializeStruct fields values = .ok bytes →
       ∃ parts, structSlices fields bytes = .ok parts
+        -- Those slices decode back to the values.
         ∧ deserializeFields fields parts = .ok values)
+    -- If the fields declare a fixed width, every encoding of the struct has that width.
     ∧ (∀ width bytes, Desc.fieldsFixedSize fields = some width →
       serializeStruct fields values = .ok bytes → bytes.size = width) := by
   -- Both halves start from the parts the fields encoded to.
@@ -355,19 +364,24 @@ theorem recovered_sequence (element : Desc) (elements : List Value) (width : Nat
       deserializeEach_reads_back element elements parts encoded
         (fun value member => (facts value member).1)⟩
 
-/--
-A sequence of variable elements encodes to its offset table and then its bodies.
-
-All three sequence shapes encode the same way, so this covers each of them.
--/
-theorem recovered_sequence_offset (element : Desc) (elements : List Value)
+/-- A sequence of variable elements encodes to its offset table and then its bodies. -/
+theorem recovered_sequence_offset
+    -- `element` and `elements` describe a sequence of any of the three shapes, which encode alike.
+    (element : Desc) (elements : List Value)
+    -- The element type has no fixed width.
     (varying : element.fixedSize = none)
+    -- Each element reads back and is as wide as the element type declares.
     (facts : ∀ value ∈ elements, Recovered element value) :
+    -- Any encoding of the sequence has element encodings `parts`.
     ∀ bytes, serializeSequence element elements = .ok bytes →
+      -- There is one part per element.
       ∃ parts, parts.length = elements.length
+        -- The encoding is the table of 4-byte offsets, then the parts end to end.
         ∧ bytes = headOf (parts.length * bytesPerOffset) (offsetSlots parts) ++ concatParts parts
+        -- The table and the parts take fewer than `2^32` bytes in all.
         ∧ parts.length * bytesPerOffset + bodyWidth (offsetSlots parts)
             < 2 ^ (8 * bytesPerOffset)
+        -- The parts decode back to the elements.
         ∧ deserializeEach element parts = .ok elements := by
   intro bytes wrote
   simp only [serializeSequence, assembleSequence] at wrote

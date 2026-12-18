@@ -52,7 +52,7 @@ structure EthSession where
   A response repeats the request ID of a request of this node.
 
   The section Protocol Messages says so. -/
-  pending : List Message
+  pendingRequests : List Message
   /-- The hashes of the transactions this node sent in Transactions or PooledTransactions.
 
   A node must not send a transaction twice to one peer, nor back to the peer it came from.
@@ -170,7 +170,7 @@ The transactions are read at the fork of the head, EthLib's choice, since the so
 
 The content of a response is checked apart, by the checks of each message.
 -/
-def receiveEth (s : Schedule) (number timestamp : Nat) (fork : Fork) (session : EthSession)
+def receiveEth (s : ForkSchedule) (number timestamp : Nat) (fork : Fork) (session : EthSession)
     (m : Message) : Except EthSessionError (EthSession × EthVerdict) := do
   match session.remoteStatus with
   -- The section Basic Operation asks each side to send Status first.
@@ -208,17 +208,17 @@ def receiveEth (s : Schedule) (number timestamp : Nat) (fork : Fork) (session : 
       -- A response repeats the request ID of a pending request of its type.
       --
       -- The oldest request it answers leaves the list.
-      let pending ← match m.responseId? with
-        | none => pure session.pending
+      let pendingRequests ← match m.responseId? with
+        | none => pure session.pendingRequests
         | some i =>
-          if session.pending.any (Message.answers · m) then
-            pure (session.pending.eraseP (Message.answers · m))
+          if session.pendingRequests.any (Message.answers · m) then
+            pure (session.pendingRequests.eraseP (Message.answers · m))
           else throw (.unsolicited i)
       -- The transactions that the peer sent join the received ones.
       --
       -- The hashes that the peer announced join the announced ones.
       return ({ session with
-          pending
+          pendingRequests
           receivedTxs := session.receivedTxs ++ m.transactionHashes fork
           announcedTxs := session.announcedTxs ++ m.announcedHashes }, .accept)
 
@@ -264,7 +264,8 @@ def sendEth (fork : Fork) (session : EthSession) (m : Message) : Option EthSessi
   --
   -- The source prefers more hashes to a nonce gap, and fixes no set of hashes to leave out.
   | _, true =>
-    if m.isRequest then some { session with pending := session.pending ++ [m] } else some session
+    if m.isRequest then some { session with pendingRequests := session.pendingRequests ++ [m] }
+    else some session
 
 /-- Whether these shared capabilities, with their first IDs, meet the eth requirement of snap.
 
@@ -304,8 +305,8 @@ def EthEvent.announcedHashes : EthEvent → List Hash32
 
 /-- The session after the events in turn, or none when one is refused or rejected.
 
-The node has the schedule `s`, and its head has a block number, a timestamp and the fork `fork`. -/
-def EthSession.run (s : Schedule) (number timestamp : Nat) (fork : Fork) (session : EthSession)
+The node's head has a block number, a timestamp and the fork `fork`, under the fork schedule `s`. -/
+def EthSession.run (s : ForkSchedule) (number timestamp : Nat) (fork : Fork) (session : EthSession)
     (events : List EthEvent) : Option EthSession :=
   events.foldlM (init := session) fun session event =>
     match event with

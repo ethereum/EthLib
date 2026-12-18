@@ -18,7 +18,7 @@ So two trees of height `h` with one root agree on every leaf below `2^h`, or exp
 
 namespace EthLib.Cryptography.Merkle
 
-variable {α : Type} (hash : Position → α → α → Id α)
+variable {α : Type} (hash : (position : Position) → (left right : α) → Id α)
 
 /-! ## Any two climbs -/
 
@@ -47,7 +47,7 @@ The search runs in any monad, so a random oracle can answer its hashes.
 
 It makes two hash calls per level, the first climb's first. -/
 def findCollision {m : Type → Type} [Monad m] [DecidableEq α]
-    (hash : Position → α → α → m α) :
+    (hash : (position : Position) → (left right : α) → m α) :
     (p : Position) → (a b : α) → (s t : List α) → m (Option (Collision α))
   | p, a, b, u :: s, v :: t => do
     -- Each climb orders its node with its next sibling, left child first.
@@ -65,19 +65,24 @@ def findCollision {m : Type → Type} [Monad m] [DecidableEq α]
   -- The result is `none` when a list of siblings runs out first.
   | _, _, _, _, _ => pure none
 
-/-- One level of the search, written without the monad, to rewrite with in proofs.
-
-In the identity monad each hash call is a value, so the step is plain `let`s and an `if`.
-
-It holds by definition. -/
-theorem findCollision_cons [DecidableEq α] (p : Position) (a b u v : α) (s t : List α) :
+/-- One level of the search, written without the monad, to rewrite with in proofs. -/
+theorem findCollision_cons [DecidableEq α]
+    -- A position, the nodes of the two climbs, their next siblings, and their other siblings.
+    (p : Position) (a b u v : α) (s t : List α) :
+    -- In the identity monad, one level of the search is the step below.
     findCollision hash p a b (u :: s) (v :: t) =
+      -- The first climb orders its node `a` with its next sibling `u`, left child first.
       (let x := ordered p a u
+       -- The second climb orders its node `b` with its next sibling `v`, left child first.
        let y := ordered p b v
+       -- Each climb hashes its pair into the parent, at the position of the parent.
        let parentA := (hash p.parent x.1 x.2).run
        let parentB := (hash p.parent y.1 y.2).run
+       -- If the pairs differ and the parents agree, the search returns that collision.
        if x ≠ y ∧ parentA = parentB then some ⟨p.parent, x, y⟩
+       -- Otherwise both climbs go on from their parents.
        else findCollision hash p.parent parentA parentB s t : Option (Collision α)) :=
+  -- In the identity monad each hash call is a value, so the step holds by definition.
   rfl
 
 /-- What the search returns is a real collision, and it says where the two climbs hit it.

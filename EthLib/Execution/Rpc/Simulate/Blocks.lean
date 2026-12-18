@@ -13,12 +13,14 @@ The blocks of `eth_simulateV1`, and the answer of the method.
 A simulated block runs through the body of a real block, with the changes of the [notes][notes]:
 
 - its header takes the default values of the notes, then the overrides of the request;
-- without validation, its base fee and its base fee per blob gas are 0;
+- without validation, its base fee per gas defaults to 0;
+- in both modes, its excess blob gas gives its [base fee per blob gas][blob-fee], unless overridden;
 - each call runs as a transaction from its given sender, with no signature;
 - the cap at `2^32 - 1` on the gas limit never applies;
 - without validation, a call skips the nonce check and the caps at `2^24` of EIP-8037;
 - without validation, by EthLib's reading, a call also skips the cap of EIP-7825;
-- without validation, a call with a fee cap of 0 pays nothing for its gas, as a fixture shows;
+- without validation, a fee cap of 0 waives the fee for gas, as a fixture shows;
+- without validation, a blob fee cap of 0 or none waives the fee for [blob gas][blob-fee];
 - without validation, the block access list need not fit the gas limit, as a fixture shows;
 - code that the overrides set at a precompile address replaces it, by the [schema][schema].
 
@@ -26,6 +28,7 @@ Its roots, its gas used, its hash and its size are computed as for a real block.
 
 [notes]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx
 [schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/execute.yaml
+[blob-fee]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx
 -/
 
 @[expose] public section
@@ -159,16 +162,6 @@ def simulatedHeader (config : ChainConfig) (fork : Fork) (base parent : RecentBl
     slotNumber := fun _ =>
       if h : .glamsterdam ≤ parent.fork then parent.header.slotNumber h + 1 else 0 }
 
-/-- The base fee per blob gas that a simulated block sets: its override, else 0 without validation.
-
-With validation and no override, the excess blob gas gives it. -/
-def simulatedBlobGasPrice (o : BlockOverrides) (validation : Bool) : Option Nat :=
-  match o.blobBaseFee with
-  -- The blob base fee of the overrides.
-  | some price => some price
-  -- Else none with validation, so that the excess blob gas gives it, and 0 without.
-  | none => if validation then none else some 0
-
 /-- The state after the overrides of a block at `fork`.
 
 From Spurious Dragon, an override creates no account that it leaves empty, as the fixtures show.
@@ -223,7 +216,7 @@ The cap at `2^32 - 1` on the gas limit never applies.
 
 Without validation, the nonce check and the caps at `2^24` of EIP-7825 and EIP-8037 do not apply.
 
-Without validation, a call with a fee cap of 0 also pays nothing for its gas at any base fee. -/
+Without validation, a zero fee cap waives the fee for its gas or blob gas. -/
 def simulateLifted (validation : Bool) : LiftedRules :=
   { nonce := !validation, gasCap := !validation, totalGasCap := true, zeroFee := !validation }
 
@@ -274,16 +267,18 @@ def fillCalls {fork : Fork} (env : BlockEnvironment fork) (validation : Bool)
     let (call, index) := call
     let sender := call.sender.getD (Vector.replicate 20 0)
     -- Before London a call without a type or a fee cap is legacy, or type 1 with an access list.
-    let call := if fork < .london ∧ call.type.isNone ∧ call.simulateType = 2 ∧
+    let call := if fork < .london ∧ call.type.isNone ∧ call.simulateKind = .feeMarket ∧
         call.maxFeePerGas.isNone ∧ call.maxPriorityFeePerGas.isNone then
-        { call with type := some (if fork ≥ .berlin ∧ call.accessList.isSome then 1 else 0) }
+        { call with
+          type := some (if fork ≥ .berlin ∧ call.accessList.isSome then TxType.accessList
+            else .legacy).toByte }
       else call
     -- The nonce of the sender after the earlier calls, and the default gas of the call.
     let nonce := ((TransactionState.ofBlock before.block).getAccount sender).nonce
     let gas := defaultCallGas fork validation env.gasLimit before.gas budget
     let call := call.withDefaults nonce gas
     -- A blob fee cap on a call without blobs is dropped, as the fixtures show.
-    let call := if call.simulateType = 3 then call else { call with maxFeePerBlobGas := none }
+    let call := if call.kind = some .blob then call else { call with maxFeePerBlobGas := none }
     -- The notes say that a simulation cannot exceed its global gas limit over its lifespan.
     --
     -- They do not say what a call that names more gas than the budget left gets.
@@ -343,7 +338,8 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   --
   -- So they are not in its access list.
   let chain := { chain with state := overrideState fork chain.state request.stateOverrides }
-  let blobGasPrice := simulatedBlobGasPrice o validation
+  -- The notes compute the base fee per blob gas in both modes, unless the request sets it.
+  let blobGasPrice := o.blobBaseFee
   let precompiles := simulatedPrecompiles request.stateOverrides
   let hashes ← (recentHashes chain.recent).mapError simulateBlockError
   let env := blockEnvironment chain.config hashes header blobGasPrice
@@ -366,9 +362,10 @@ def simulateBlock (chain : BlockChain) (base : RecentBlock) (fork : Fork) (numbe
   let block := { block with header := fillHeader header result.output result.roots }
   let hash ← block.header.hash.mapError fun _ => BlockRecord.encodingError "block hash"
   let record : BlockRecord :=
-    { fork, block, hash, state := result.post, receipts := result.output.receipts
+    { fork, block, hash, postState := result.postState, receipts := result.output.receipts
       logs := result.output.logs }
-  return (chain.addBlock block result.post, budget, ⟨record, senders, result.output.results⟩)
+  return (chain.addBlock block result.postState, budget,
+    { record, senders, results := result.output.transactionResults })
 
 /-- A simulated block with other transactions in place of its calls, with their root.
 
@@ -393,7 +390,7 @@ structure SimulateStep where
   blocks : List SimulatedBlock
 
 /-- Simulate a block of the request after the empty blocks that fill the gap before it. -/
-def SimulateStep.next (config : ChainConfig) (base : RecentBlock) (validation : Bool)
+def SimulateStep.simulateNextBlock (config : ChainConfig) (base : RecentBlock) (validation : Bool)
     (blockTime : Nat) (s : SimulateStep) (planned : PlannedBlock × Fork) :
     Except RpcError SimulateStep := do
   let (b, fork) := planned
@@ -421,7 +418,8 @@ def ChainView.simulateBlocks (v : ChainView) (payload : SimulatePayload) (p : Bl
       number := plan.base.block.header.number, time := plan.base.block.header.timestamp.toNat
       blocks := [] }
   let s ← plan.blocks.foldlM
-    (SimulateStep.next v.config plan.base.recent payload.validation choices.blockTime) start
+    (SimulateStep.simulateNextBlock v.config plan.base.recent payload.validation
+      choices.blockTime) start
   return s.blocks
 
 /-! ## The call results -/
@@ -446,7 +444,7 @@ def callResultError (e : Evm.EvmError) (output : ByteArray) : RpcError :=
 /-- The result of a call as JSON, from its result, its gas used and its logs. -/
 def callResultJson (result : TransactionResult) (gasUsed : Nat) (logs : List LogInfo) : Json :=
   -- The gas before the refund is the `maxUsedGas` of the source.
-  let common := [("logs", listJson logInfoJson logs), ("gasUsed", quantityJson gasUsed),
+  let common := [("logs", listJson (logInfoJson false) logs), ("gasUsed", quantityJson gasUsed),
     ("maxUsedGas", quantityJson result.gasBeforeRefund)]
   -- The status follows the error, at every fork.
   match result.error with

@@ -97,25 +97,30 @@ theorem advanceSlot_quiet (ok : advanceSlot config checks state = .ok after)
   rw [AdvanceSlotRun.result, ← epochedOk, cachedEq]
   exact ⟨rfl, rfl, rfl⟩
 
-/-- Steps that credit nothing to a validator keep what the trace bound reads of it.
-
-The validator has a balance and the given key before the steps.
-
-After them it keeps its position, its key, its effective balance and its score.
-
-It still has a balance, and that balance is no higher.
-
-The mixes must span more than the seed lookahead plus two epochs. -/
+/-- Steps that credit nothing to a validator keep what the trace bound reads of it. -/
 theorem quietSteps_kept
     -- The mixes must span more than the seed lookahead plus two epochs.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {index : Nat} {key : Cryptography.Bls.BLSPubkey}
+    -- Steps that credit nothing to the validator at `index` with `key` lead to `after`.
     (steps : Relation.ReflTransGen (QuietStep config checks index key) state after)
+    -- Before the steps, the registry holds `validator` at `index`.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
-    (keyed : validator.pubkey = key) (held : index < state.balances.data.size) :
-    ∃ now, after.validators.data[index]? = some now ∧ now.pubkey = key ∧
+    -- That validator has the given key.
+    (keyed : validator.pubkey = key)
+    -- It has a balance before the steps.
+    (held : index < state.balances.data.size) :
+    -- After the steps, the registry still holds a validator `now` at `index`.
+    ∃ now, after.validators.data[index]? = some now ∧
+      -- It keeps the key.
+      now.pubkey = key ∧
+      -- It keeps its effective balance.
       now.effectiveBalance = validator.effectiveBalance ∧
-      index < after.balances.data.size ∧ BalanceNotRaised index state after ∧
+      -- It still has a balance.
+      index < after.balances.data.size ∧
+      -- That balance is no higher.
+      BalanceNotRaised index state after ∧
+      -- From Altair, it keeps its inactivity score.
       ScoreKept index state after := by
   induction steps with
   | refl => exact ⟨validator, found, keyed, rfl, held, .refl _ _, .refl _ _⟩
@@ -264,28 +269,32 @@ private theorem compoundingSwitch_processDeposit (electra : .pectra ≤ fork)
         rw [same.2.2.1]
   · exact absurd electra (Nat.not_le_of_lt early)
 
-/-- From Electra, a block keeps whether a validator that it does not credit compounds.
-
-Otherwise the validator did not compound, and its balance ends at most the activation balance.
-
-The balance does not rise either way.
-
-The position must fit a validator index. -/
+/-- From Electra, a block keeps whether a validator that it does not credit compounds. -/
 theorem switch_processBlock
+    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {engine : ExecutionEngine preset fork}
     {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) {index : Nat}
+    -- The position fits a validator index.
     (fits : index.toUInt64.toNat = index) {validator : Validator}
+    -- The registry holds `validator` at the position.
     (found : state.validators.data[index]? = some validator)
+    -- The list of balances has an entry at the position.
     (held : index < state.balances.data.size)
+    -- The proposer of the block sits at another position.
     (notProposer : block.proposerIndex.toNat ≠ index)
+    -- From Altair, no member that signs the sync aggregate has the public key of `validator`.
     (unsigned : ∀ altair : .altair ≤ fork ∧ fork < .pq,
       ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
+    -- Before Heze, no deposit of the block carries the public key of `validator`.
     (undeposited : ∀ before : fork < .hegota, ∀ deposit ∈ (block.body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
+    -- The balance never rises, and compounding stays or was off with the activation balance as cap.
     CompoundingSwitch index state after := by
   -- No part of the block raises the balance.
   obtain ⟨run, rfl, paid, operated, synced⟩ :=
@@ -350,20 +359,24 @@ theorem switch_processBlock
     (CompoundingSwitch.of_kept fits (inputKept.trans first) last (operated.actual atPaid)).trans
       (.of_validators syncKept (synced.actual atOperated))
 
-/-- From Electra, steps that credit nothing to a validator keep whether it compounds.
-
-Otherwise it did not compound, and its balance ends at most the activation balance.
-
-The balance does not rise either way.
-
-The position must fit a validator index. -/
+/-- From Electra, steps that credit nothing to a validator keep whether it compounds. -/
 theorem quietSteps_switch
+    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (electra : .pectra ≤ fork) {index : Nat} (fits : index.toUInt64.toNat = index)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The position fits a validator index.
+    {index : Nat} (fits : index.toUInt64.toNat = index)
     {key : Cryptography.Bls.BLSPubkey}
+    -- Steps that credit nothing to the position or to `key` lead from `state` to `after`.
     (steps : Relation.ReflTransGen (QuietStep config checks index key) state after)
+    -- The registry holds `validator` at the position.
     {validator : Validator} (found : state.validators.data[index]? = some validator)
-    (keyed : validator.pubkey = key) (held : index < state.balances.data.size) :
+    -- The public key of `validator` is `key`.
+    (keyed : validator.pubkey = key)
+    -- The list of balances has an entry at the position.
+    (held : index < state.balances.data.size) :
+    -- The balance never rises, and compounding stays or was off with the activation balance as cap.
     CompoundingSwitch index state after := by
   induction steps with
   | refl => exact .refl _ _

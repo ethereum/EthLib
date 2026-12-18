@@ -1,11 +1,11 @@
 # Run the vector suites that are too slow or too large for each change.
 #
-# ci.yml runs the vector suites on each change, but skips two kinds of test.
+# ci.yml runs the vector suites on each change, but skips the slow cases and most archive tests.
 # The slow cases, such as those that build the Ethash cache of epoch 0, take minutes each.
 # A test marked `archive` reads a release archive that tests/sources.toml pins, which
 # scripts/fetch_archives.py downloads and checks.
 # The parity jobs run every case of the official suites in scope, and report each case.
-# This workflow runs all of them every Monday and on manual dispatch.
+# This workflow runs the slow cases and the other archive tests every Monday and on manual dispatch.
 # It runs one job per suite, or per shard of a long suite, so that no job nears the time limit.
 # A regenerated vector that differs from the committed one fails the job.
 
@@ -43,18 +43,27 @@ jobs:
             run: >-
               ETHLIB_ARCHIVES= ETHLIB_SLOW_VECTORS=1
               uv run --no-sync pytest -n auto -m "not archive"
-          # The vendored blocks, receipts and transaction tests against their release.
+          # The blocks, transaction and Engine API tests against their release, by whole directory
+          # so that a new archive test runs too, even if ci.yml already runs some of them.
+          # The parity-execution suite already replays each Engine chain with its parent state.
+          # So only the Engine checks without a parent state and of fork choice run here.
           - suite: execution-spec-tests
             bindings: true
             run: >-
               uv run --no-sync pytest -n auto -m archive
-              bindings/python/tests/blocks/test_archive.py
-              bindings/python/tests/blocks/test_block_access_lists_archive.py
-              bindings/python/tests/transactions/test_archive.py
+              bindings/python/tests/blocks
+              bindings/python/tests/transactions
+              bindings/python/tests/engine
+              --deselect=bindings/python/tests/engine/test_archive.py::test_every_payload_on_chain
           # Every static SSZ case of the beacon containers that EthLib defines.
+          # The vendored light client files, byte for byte against both release archives.
+          # The parity-consensus suite runs the cases of the other consensus handlers.
           - suite: consensus-spec-tests
             bindings: true
-            run: uv run --no-sync pytest -m archive bindings/python/tests/consensus/test_ssz_static.py
+            run: >-
+              uv run --no-sync pytest -m archive
+              bindings/python/tests/consensus/test_ssz_static.py
+              bindings/python/tests/consensus/test_light_client_proofs.py::test_vendored_cases_are_copies
           # The two ssz_generic handlers too large to vendor: containers and progressive containers.
           - suite: ssz-generic
             bindings: true
@@ -64,7 +73,7 @@ jobs:
           # A suite whose run nears the time limit runs in shards, as `k/n`.
           # On GitHub runners in November 2026, the execution cases took about 18 hours in all.
           # A later harness change cut their local time by 43 percent.
-          # The consensus cases took about 2.9 hours, and the legacy cases about 5.3 hours.
+          # The consensus cases took about 2.9 hours, and the legacy cases to London about 5.3 hours.
           # The slowest shard of a suite took up to 1.25 times its mean.
           # So each shard aims at about 1.5 hours.
           - suite: parity-execution
@@ -124,22 +133,39 @@ jobs:
             shard: 3/3
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_devnets.py
-          # Every legacy blockchain test from Frontier to London, with the proof of work of each
+          # Every legacy blockchain test from Frontier to Cancun, with the proof of work of each
           # sealed block.
+          # The networks from Paris on add almost as many cases again, so the suite runs in 8 shards.
           - suite: parity-legacy
-            shard: 1/4
+            shard: 1/8
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
           - suite: parity-legacy
-            shard: 2/4
+            shard: 2/8
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
           - suite: parity-legacy
-            shard: 3/4
+            shard: 3/8
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
           - suite: parity-legacy
-            shard: 4/4
+            shard: 4/8
+            bindings: true
+            run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
+          - suite: parity-legacy
+            shard: 5/8
+            bindings: true
+            run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
+          - suite: parity-legacy
+            shard: 6/8
+            bindings: true
+            run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
+          - suite: parity-legacy
+            shard: 7/8
+            bindings: true
+            run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
+          - suite: parity-legacy
+            shard: 8/8
             bindings: true
             run: uv run --no-sync pytest -n auto -m archive bindings/python/tests/parity/test_legacy.py
           # Every AES-GCM case of the NIST CAVP files, of which ci.yml runs an excerpt.
@@ -293,7 +319,8 @@ jobs:
         run: uv run --no-project --python 3.12 python tests/cryptography/check_vectors.py
 
   # One report per parity suite, from the counts of its shards.
-  # A row whose shards report more or fewer outcomes than its runnable cases fails the job.
+  # A missing or repeated shard, and a row whose shards miss a runnable case or run one twice,
+  # fail the job.
   parity-report:
     needs: vectors
     if: ${{ always() }}

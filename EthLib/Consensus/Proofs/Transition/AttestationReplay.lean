@@ -24,6 +24,32 @@ namespace EthLib.Consensus
 
 open Base Uint64 Serialization.Ssz
 
+/-- Two states that give the same committees and shuffles agree on the size of some committees. -/
+private theorem attestationCommitteesSize_of_eq {preset : Preset} {fork : Fork} {config : Config}
+    {other state : BeaconState preset fork} {rulesFork : Fork} (data : AttestationData)
+    (bits : Array Bool)
+    -- The committee count of an epoch, checked, is the same.
+    (checked : ∀ epoch, getCommitteeCountPerSlotChecked config other epoch rulesFork =
+      getCommitteeCountPerSlotChecked config state epoch rulesFork)
+    -- The committee count of an epoch is the same.
+    (counted : ∀ epoch, getCommitteeCountPerSlot config other epoch rulesFork =
+      getCommitteeCountPerSlot config state epoch rulesFork)
+    -- The shuffle of an epoch is the same.
+    (shuffled : ∀ epoch, attesterShuffle other epoch = attesterShuffle state epoch)
+    -- Each committee is the same.
+    (committees : ∀ slot index, getBeaconCommittee config other slot index rulesFork =
+      getBeaconCommittee config state slot index rulesFork) :
+    -- For any indices and offset, the two states give the same size.
+    ∀ (indices : List CommitteeIndex) (offset : Nat),
+      attestationCommitteesSize config other data bits rulesFork indices offset =
+        attestationCommitteesSize config state data bits rulesFork indices offset := by
+  intro indices
+  induction indices with
+  | nil => intro offset; rfl
+  | cons index rest ih =>
+    intro offset
+    simp only [attestationCommitteesSize, checked, counted, shuffled, committees, ih]
+
 /-- Adding earned flags that an attester already holds changes neither its flags nor the sum. -/
 private theorem foldlM_addFlagReward_of_hasFlag {preset : Preset} {fork : Fork}
     (state : BeaconState preset fork) (total : Gwei) (earned : List UInt64)
@@ -164,6 +190,27 @@ theorem processAttestation_replay {preset : Preset} {fork : Fork} {config : Conf
     cases hC : current
     · exact h0
     · exact h1
+  -- The committees of the attestation read the registry and the mixes, which none of them changes.
+  have committeesKept (b : Bool) :
+      checkAttestationCommittees config (modified b) attestation =
+        checkAttestationCommittees config state attestation := by
+    unfold checkAttestationCommittees
+    simp only [attestationCommitteesSize_of_eq (config := config) (rulesFork := fork)
+      (other := modified b) (state := state)
+      attestation.data attestation.aggregationBits.bits
+      (fun _ => by unfold getCommitteeCountPerSlotChecked; cases b <;> rfl)
+      (fun _ => by unfold getCommitteeCountPerSlot; cases b <;> rfl)
+      (fun _ => by unfold attesterShuffle; cases b <;> rfl)
+      (fun _ _ => by unfold getBeaconCommittee; cases b <;> rfl)]
+    have checked : getCommitteeCountPerSlotChecked config (modified b)
+        attestation.data.target.epoch = getCommitteeCountPerSlotChecked config state
+        attestation.data.target.epoch := by
+      unfold getCommitteeCountPerSlotChecked; cases b <;> rfl
+    have committee : getBeaconCommittee config (modified b) attestation.data.slot
+        attestation.data.index = getBeaconCommittee config state attestation.data.slot
+        attestation.data.index := by
+      unfold getBeaconCommittee; cases b <;> rfl
+    rw [checked, committee]
   have hSlot := kept (·.slot) rfl rfl
   have hRoots := kept (·.blockRoots) rfl rfl
   have hValidators := kept (·.validators) rfl rfl
@@ -199,7 +246,8 @@ theorem processAttestation_replay {preset : Preset} {fork : Fork} {config : Conf
       (kept (fun s => getActiveValidatorIndicesChecked s (getCurrentEpoch state)) rfl rfl)
       (fun _ _ => by rw [hValidators])).trans hProposer
   have hCommittees : checkAttestationCommittees config after attestation = .ok () :=
-    (kept (fun s => checkAttestationCommittees config s attestation) rfl rfl).trans hChecks.2.2.2.2
+    (kept (fun s => checkAttestationCommittees config s attestation)
+      (committeesKept false) (committeesKept true)).trans hChecks.2.2.2.2
   have hDeadline : checkInclusionDeadline after attestation.data.slot = .ok () :=
     (kept (fun s => checkInclusionDeadline s attestation.data.slot) rfl rfl).trans hChecks.2.2.2.1
   -- The proposer earns nothing the second time, so its balance stays as it is.

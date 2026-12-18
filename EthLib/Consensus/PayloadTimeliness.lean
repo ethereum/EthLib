@@ -302,8 +302,11 @@ def getIndexedPayloadAttestation (config : Config) (state : BeaconState preset f
   let committee ← getPtc config state gloas attestation.data.slot
   let attesters := ptcAttesters committee attestation.aggregationBits
   let sorted := attesters.mergeSort (· ≤ ·)
-  return ⟨⟨sorted.toArray, by simpa [sorted] using length_ptcAttesters_le committee _⟩,
-    attestation.data, attestation.signature⟩
+  return {
+    attestingIndices :=
+      ⟨sorted.toArray, by simpa [sorted] using length_ptcAttesters_le committee _⟩
+    data := attestation.data
+    signature := attestation.signature }
 
 /-- Whether an indexed vote of the committee has signers, in sorted order, and a valid signature.
 
@@ -379,6 +382,8 @@ def initializePtcWindow (config : Config) (state : BeaconState preset fork) :
 The last epoch of the window becomes the epoch after the lookahead, with its computed committees.
 
 The slot after that epoch must fit 64 bits.
+
+It fails on an overflow of that epoch, of its first slot or of the slot after its last one.
 -/
 def processPtcWindow (config : Config) (state : BeaconState preset fork)
     (gloas : .glamsterdam ≤ fork) :
@@ -386,10 +391,10 @@ def processPtcWindow (config : Config) (state : BeaconState preset fork)
   let perEpoch := preset.SLOTS_PER_EPOCH.toNat
   -- The epoch `e + MIN_SEED_LOOKAHEAD + 1`, for the current epoch `e`.
   let nextEpoch ← liftArith do
-    let next ← addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
-    -- Its slots end before its first slot plus `SLOTS_PER_EPOCH`, which must fit 64 bits.
-    discard <| addChecked (← computeStartSlotAtEpoch preset next) preset.SLOTS_PER_EPOCH
-    return next
+    let epoch ← addChecked (← addChecked (getCurrentEpoch state) preset.MIN_SEED_LOOKAHEAD) 1
+    -- The slot after the last slot of that epoch must be a 64-bit slot too.
+    let _ ← epochSlots preset epoch
+    return epoch
   -- The new committees read the same two seeds, shuffle and count, so these are computed once.
   let inputs : Except AccessorError _ := do
     return (← getSeed state nextEpoch DOMAIN_PTC_ATTESTER,

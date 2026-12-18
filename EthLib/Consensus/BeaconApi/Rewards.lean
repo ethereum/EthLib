@@ -154,7 +154,8 @@ def attesterInclusionRewards (config : Config) (state : BeaconState preset fork)
   -- For each attester, the first of its attestations with the least inclusion delay.
   let earliest := earliestInclusions size (attestations.zip signers.toArray)
   attesters.foldlM (init := Array.replicate size 0) fun rewards index => do
-    let some attestation := earliest.getD index.toNat none
+    -- An attester signed one of the votes, so this error is never reached.
+    let some (some attestation) := earliest[index.toNat]?
       | throw (.accessor (.indexOutOfRange index))
     let base ← liftAccessor (getBaseReward state total index)
     -- The attester's own part: (b - p) / d rounded down, with b its base reward and d that delay.
@@ -418,7 +419,7 @@ def syncCommitteeRewards (state : BeaconState preset fork) (altair : .altair ≤
   return named.map fun index =>
     { validatorIndex := index, reward := seatsReward reward seats index }
 
-/-- The error of a block that has no sync aggregate, outside Altair to Heze, with code 400. -/
+/-- The error of a block that has no sync aggregate, before Altair, with code 400. -/
 def invalidSyncRewardsRequest : ErrorMessage :=
   { code := 400, message := "Invalid request to retrieve sync committee rewards info" }
 

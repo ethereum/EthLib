@@ -245,7 +245,7 @@ The duty to vote is a condition on an execution, and the paper asks it of every 
 
 So an execution with that duty never asks for a vote that slashing protection forbids.
 
-That excludes the schedules where the adversary would lead an honest validator there. -/
+That excludes the executions where the adversary would lead an honest validator there. -/
 def Votes {J : Set ValidatorIndex} (stable : ℕ)
     (e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
       genesisTimeMs) J) : Prop :=
@@ -330,20 +330,34 @@ private theorem computeSlotAtTimeMs_inside {config : Config} {genesisTimeMs due 
     (by simp [computeTimeAtSlotMs, Uint64.mulChecked, Uint64.addChecked,
       bind, Except.bind, genesisTimeMs.toNat_lt]) round inSlot
 
-/-- Before Gloas, a store that holds only an anchor block at slot zero has that block as head.
-
-The clock of the store is in epoch zero, and both checkpoints are the anchor. -/
+/-- Before Gloas, a store that holds only an anchor block at slot zero has that block as head. -/
 theorem getHead_anchor_of_epoch {config : Config} {store : Store preset}
+    -- The anchor state, the anchor block and its root.
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {anchorRoot : Root} {rules : Fork} (before : rules < .glamsterdam)
+    {anchorRoot : Root} {rules : Fork}
+    -- The fork is before Gloas.
+    (before : rules < .glamsterdam)
+    -- The blocks of the store are the anchor block alone, under its root.
     (blocks : store.blocks =
       (∅ : Std.TreeMap Root (ForkedBeaconBlock preset)).insert anchorRoot ⟨fork, anchorBlock⟩)
+    -- The block states of the store are the anchor state alone, under that root.
     (states : store.blockStates =
       (∅ : Std.TreeMap Root (ForkedBeaconState preset)).insert anchorRoot ⟨fork, anchorState⟩)
-    (justified : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
-    (finalized : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
-    (epoch : store.getCurrentStoreEpoch config = .ok 0) (stateZero : anchorState.slot = 0)
-    (blockZero : anchorBlock.slot = 0) (parent : anchorBlock.parentRoot ≠ anchorRoot) :
+    -- The justified checkpoint is the anchor root at the current epoch of the anchor state.
+    (justified : store.justifiedCheckpoint =
+      { epoch := getCurrentEpoch anchorState, root := anchorRoot })
+    -- The finalized checkpoint is that same checkpoint.
+    (finalized : store.finalizedCheckpoint =
+      { epoch := getCurrentEpoch anchorState, root := anchorRoot })
+    -- The clock of the store is in epoch zero.
+    (epoch : store.getCurrentStoreEpoch config = .ok 0)
+    -- The anchor state sits at slot zero.
+    (stateZero : anchorState.slot = 0)
+    -- The anchor block sits at slot zero.
+    (blockZero : anchorBlock.slot = 0)
+    -- The parent root of the anchor block is not the anchor root.
+    (parent : anchorBlock.parentRoot ≠ anchorRoot) :
+    -- The head is the pending node of the anchor block.
     store.getHead config rules = .ok ⟨anchorRoot, .pending⟩ := by
   have notGloas : ¬ .glamsterdam ≤ rules := Nat.not_le_of_lt before
   have epochZero : getCurrentEpoch anchorState = 0 := by
@@ -373,40 +387,66 @@ theorem getHead_anchor_of_epoch {config : Config} {store : Store preset}
   rw [Store.getHeadFrom, none]
   rfl
 
-/-- Before Gloas, a store that holds only an anchor block at slot zero has that block as head.
-
-The clock of the store is at slot zero, and both checkpoints are the anchor. -/
+/-- Before Gloas, a store that holds only an anchor block at slot zero has that block as head. -/
 theorem getHead_anchor {config : Config} {store : Store preset}
+    -- The anchor state, the anchor block and its root.
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {anchorRoot : Root} (before : fork < .glamsterdam)
+    {anchorRoot : Root}
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The blocks of the store are the anchor block alone, under its root.
     (blocks : store.blocks =
       (∅ : Std.TreeMap Root (ForkedBeaconBlock preset)).insert anchorRoot ⟨fork, anchorBlock⟩)
+    -- The block states of the store are the anchor state alone, under that root.
     (states : store.blockStates =
       (∅ : Std.TreeMap Root (ForkedBeaconState preset)).insert anchorRoot ⟨fork, anchorState⟩)
-    (justified : store.justifiedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
-    (finalized : store.finalizedCheckpoint = ⟨getCurrentEpoch anchorState, anchorRoot⟩)
-    (current : store.getCurrentSlot config = .ok 0) (stateZero : anchorState.slot = 0)
-    (blockZero : anchorBlock.slot = 0) (parent : anchorBlock.parentRoot ≠ anchorRoot) :
+    -- The justified checkpoint is the anchor root at the current epoch of the anchor state.
+    (justified : store.justifiedCheckpoint =
+      { epoch := getCurrentEpoch anchorState, root := anchorRoot })
+    -- The finalized checkpoint is that same checkpoint.
+    (finalized : store.finalizedCheckpoint =
+      { epoch := getCurrentEpoch anchorState, root := anchorRoot })
+    -- The clock of the store is at slot zero.
+    (current : store.getCurrentSlot config = .ok 0)
+    -- The anchor state sits at slot zero.
+    (stateZero : anchorState.slot = 0)
+    -- The anchor block sits at slot zero.
+    (blockZero : anchorBlock.slot = 0)
+    -- The parent root of the anchor block is not the anchor root.
+    (parent : anchorBlock.parentRoot ≠ anchorRoot) :
+    -- The head is the pending node of the anchor block.
     store.getHead config fork = .ok ⟨anchorRoot, .pending⟩ :=
   -- Slot zero is in epoch zero.
   getHead_anchor_of_epoch before blocks states justified finalized
     (by simp [Store.getCurrentStoreEpoch, current, computeEpochAtSlot, bind, Except.bind, pure,
       Except.pure]) stateZero blockZero parent
 
-/-- Before Electra, a store reads a vote with the first seat of a committee as that seat alone.
-
-The store holds the state of the target, and the committee is that of the data there. -/
+/-- Before Electra, a store reads a vote with the first seat of a committee as that seat alone. -/
 private theorem readsAttestation_firstSeat {config : Config} {store : Store preset}
-    {state : BeaconState preset fork} (before : fork < .pectra)
+    -- A beacon state.
+    {state : BeaconState preset fork}
+    -- The fork is before Electra.
+    (before : fork < .pectra)
+    -- An attestation.
     {attestation : Attestation preset fork}
+    -- The store holds `state` as the state of the target of the attestation.
     (stored : store.checkpointStates[attestation.data.target]? = some ⟨fork, state⟩)
+    -- A committee.
     {committee : Array ValidatorIndex}
+    -- The committee is the committee of index zero at slot zero, in `state`.
     (committeeOk : getBeaconCommittee config state 0 0 = .ok committee)
-    (slotZero : attestation.data.slot = 0) (indexZero : attestation.data.index = 0)
+    -- The attestation names slot zero.
+    (slotZero : attestation.data.slot = 0)
+    -- The attestation names committee index zero.
+    (indexZero : attestation.data.index = 0)
+    -- The validator `v` holds the first seat of the committee.
     {v : ValidatorIndex} (first : committee[0]? = some v)
+    -- The aggregation bits have one bit per seat, set for the first seat alone.
     (bits : attestation.aggregationBits.bits =
       Array.ofFn fun seat : Fin committee.size => decide (seat.val = 0)) :
+    -- With signature checks that accept all, the store reads an indexed attestation.
     ∃ indexed, ReadsAttestation config .acceptAll store attestation indexed ∧
+      -- Its attesting indices are `v` alone.
       indexed.attestingIndices.data.toList = [v] := by
   have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt before
   have notGloas : fork < .glamsterdam := Nat.lt_trans before (by decide)
@@ -476,14 +516,20 @@ def tickSendEvents {ν μ σ : Type*} (tickTime : ℕ) (v : ν) (ticked : σ) (m
 theorem worldAt_tickSend_two {ν μ σ : Type*} [DecidableEq ν] {time tickTime : ℕ}
     {state : ν → σ} {v : ν} {ticked : σ} {m : μ} :
     worldAt (World.initial time state) (tickSendEvents tickTime v ticked m) 2 =
-      ⟨tickTime, ∅, fun _ => ∅, Function.update state v ticked⟩ := by
+      { time := tickTime
+        sent := ∅
+        view := fun _ => ∅
+        state := Function.update state v ticked } := by
   simp [worldAt, tickSendEvents, World.initial, World.apply]
 
 /-- After the send, only that message is sent, and the clock moves on by one at each event. -/
 theorem worldAt_tickSend {ν μ σ : Type*} [DecidableEq ν] {time tickTime : ℕ}
     {state : ν → σ} {v : ν} {ticked : σ} {m : μ} (n : ℕ) :
     worldAt (World.initial time state) (tickSendEvents tickTime v ticked m) (n + 3) =
-      ⟨tickTime + n, {m}, Function.update (fun _ => ∅) v {m}, Function.update state v ticked⟩ := by
+      { time := tickTime + n
+        sent := {m}
+        view := Function.update (fun _ => ∅) v {m}
+        state := Function.update state v ticked } := by
   induction n with
   | zero =>
     rw [worldAt, worldAt_tickSend_two]
@@ -500,15 +546,15 @@ theorem worldAt_tickSend {ν μ σ : Type*} [DecidableEq ν] {time tickTime : �
     simp [tickSendEvents, World.apply]
     omega
 
-/-- Honest validators that vote have an execution, with one honest validator that votes.
-
-The witness covers one validator, one slot and one fork range, with no state built here. -/
+/-- An execution where one honest validator votes exists, with no state built here. -/
 theorem exists_votes_execution {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset}
     -- The store starts from an anchor.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok store)
-    -- The block and the state of the anchor sit at slot zero.
-    (stateZero : anchorState.slot = 0) (blockZero : anchorBlock.slot = 0)
+    -- The state of the anchor sits at slot zero.
+    (stateZero : anchorState.slot = 0)
+    -- The block of the anchor sits at slot zero.
+    (blockZero : anchorBlock.slot = 0)
     -- The fork is before Electra.
     (before : fork < .pectra)
     -- The anchor block does not name its own root as its parent.
@@ -517,24 +563,27 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
     -- The committee is the first committee of slot zero, in the anchor state.
     (committeeOk : getBeaconCommittee config anchorState 0 0 = .ok committee) {v : ValidatorIndex}
     -- The validator `v` holds the first seat of that committee.
-    --
     -- That committee fits in the bits of an attestation.
     (first : committee[0]? = some v) (small : committee.size ≤ maxAttesters preset fork)
+    -- The slot duration is positive.
     (slots : 0 < config.SLOT_DURATION_MS) {due : UInt64}
-    -- The attestation deadline of slot zero falls inside the slot.
-    (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
-    -- That deadline fits in 64 bits.
-    (fits : store.genesisTimeMs.toNat + due.toNat < 2 ^ 64) {Δ : ℕ} (positive : 0 < Δ) :
+    -- The attestation deadline is `due` milliseconds into a slot.
+    (dueOk : getAttestationDueMs config fork = .ok due)
+    -- That deadline falls inside the slot.
+    (inSlot : due < config.SLOT_DURATION_MS)
+    -- The deadline of slot zero fits in 64 bits.
+    (fits : store.genesisTimeMs.toNat + due.toNat < 2 ^ 64) {Δ : ℕ}
+    -- The delay `Δ` is positive.
+    (positive : 0 < Δ) :
     -- Signature checks accept every signature, as the consensus test vectors with placeholders do.
     ∃ e : Execution (honestForkChoice config .acceptAll sources anchorState anchorBlock
-        -- The assignment puts the validator in that committee, and in no other slot.
+        -- The assignment puts the only honest validator `v` in that committee, at slot zero only.
         (Assignment.single v 0 0) store.genesisTimeMs) {v},
       -- The execution starts at the time of the anchor.
       e.startTime = store.timeMs.toNat ∧ e.start = (fun _ => store) ∧
       -- The validator votes at the deadline.
       (∃ attestation, e.events 2 = .send v (.attestation attestation)) ∧
       -- The validator does its duty to vote.
-      --
       -- The execution is synchronous for every positive delay.
       Votes 0 e ∧ e.Synchronous Δ ∧
       -- The store of the validator stays reachable from the anchor.
@@ -642,6 +691,7 @@ theorem exists_votes_execution {anchorState : BeaconState preset fork}
   let e : Execution (honestForkChoice config .acceptAll sources anchorState anchorBlock
       (Assignment.single v 0 0) store.genesisTimeMs) {v} :=
     { startTime := store.timeMs.toNat
+      -- Every store starts as the anchor store.
       start := fun _ => store
       events := tickSendEvents deadline v ticked (.attestation attestation)
       allowed := fun n => by

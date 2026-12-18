@@ -10,12 +10,14 @@ public import EthLib.Consensus.Exports.BeaconApiSyncing
 public import EthLib.Consensus.Exports.BeaconApiValidatorData
 public import EthLib.Consensus.Exports.BuilderApi
 public import EthLib.Consensus.Exports.ForkChoice
+public import EthLib.Consensus.Exports.Handshake
 public import EthLib.Consensus.Exports.HonestProposer
 public import EthLib.Consensus.Exports.OptimisticSync
 public import EthLib.Consensus.Exports.Transition
 public import EthLib.Engine.ExecutionEngine
 public import EthLib.Engine.Exports.BeaconApiEvents
 public import EthLib.Engine.Exports.PreparePayload
+public import EthLib.Engine.Exports.Testing
 
 /-!
 # `Exports.LeanVM`
@@ -325,6 +327,17 @@ def apiSyncingExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
   pyExport (apiSyncingOf (.leanVM verifyProof)) args
 
+/-- The verdict on the status of a peer: the arguments of a fork choice case come first.
+
+Then come replacements of the configuration or None, the local fork digest, and the status fields.
+
+An argument of the wrong shape has code 0.
+
+From PQ leanVM checks the signatures, and the supplied verifier checks the proofs. -/
+@[export eth_consensus_status_verdict]
+def statusVerdictExport (verifyProof : PyValue → Bool) (args : PyValue) : Result PyValue :=
+  pyExport (statusVerdictOf (.leanVM verifyProof)) args
+
 /-- The JSON response of the fork choice endpoint, as a `dict`.
 
 The first arguments build the store as a fork choice case does.
@@ -495,5 +508,18 @@ The checks are those of the other exports on a store, which check BLS signatures
 def payloadAttributesEventGloasExport (verifyProof : PyValue → Bool) (args : PyValue) :
     Result PyValue :=
   pyExport (payloadAttributesEventGloasOf (.leanVM verifyProof)) args
+
+/-- Answer requests from the chain that the arguments build, with the testing methods.
+
+The arguments are those of the export that answers the other methods.
+
+A block that does not decode or fails its transition has the code of its block error.
+
+Proof frames use the leanSPHINCS check of EIP-8141.
+
+Any other bad input has code 0. -/
+@[export eth_rpc_serve_testing]
+def serveTestingExport (args : PyValue) : Result PyValue :=
+  pyExport (serveTestingOf Execution.Evm.Exports.leanSphincsChecks) args
 
 end EthLib.Engine.Exports

@@ -47,8 +47,17 @@ FIXED = frozenset(
         "uv.lock",
     }
 )
-# The files that configure pytest instead of pyproject.toml when one of them exists.
-PYTEST_CONFIGS = frozenset({"pytest.ini", "tox.ini", "setup.cfg"})
+# The names that pytest reads its configuration from, in each directory above the test module.
+# pytest walks up from the test module and stops at the first directory where one configures it.
+PYTEST_CONFIGS = (
+    ".pytest.ini",
+    ".pytest.toml",
+    "pyproject.toml",
+    "pytest.ini",
+    "pytest.toml",
+    "setup.cfg",
+    "tox.ini",
+)
 # The C sources of the extension module, which is built from all of them.
 EXTENSION = PurePosixPath("bindings/python")
 EXTENSION_SUFFIXES = (".c", ".h")
@@ -132,17 +141,27 @@ def conftests(path: str) -> list[str]:
     return [(parent / "conftest.py").as_posix() for parent in PurePosixPath(path).parents]
 
 
+def pytest_configs(path: str) -> list[str]:
+    """The configuration files that pytest looks for in each directory above a test file."""
+    return [
+        (parent / name).as_posix()
+        for parent in PurePosixPath(path).parents
+        for name in PYTEST_CONFIGS
+    ]
+
+
 def reached(root: Path, changed: Iterable[str]) -> list[str]:
     """The changed paths that the execution parity tests read, build from or run."""
     loaded = conftests(TEST_MODULE)
     present = [path for path in loaded if (root / path).is_file()]
     files = FIXED | lean_files(root, LEAN_ROOTS) | python_files(root, [TEST_MODULE, *present])
+    configs = pytest_configs(TEST_MODULE)
     return sorted(
         path
         for path in changed
         if path in files
         or path in loaded
-        or path in PYTEST_CONFIGS
+        or path in configs
         or (PurePosixPath(path).parent == EXTENSION and path.endswith(EXTENSION_SUFFIXES))
     )
 

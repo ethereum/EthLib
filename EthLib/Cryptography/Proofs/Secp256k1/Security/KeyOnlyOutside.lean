@@ -207,27 +207,25 @@ theorem cfReachable_forkIndex (scheme : Scheme F G A M) (adversary : KeyOnlyAdve
   rw [htr.getQueryValue?_inr, List.getElem?_eq_getElem hlt]
   rfl
 
-/-- **Completions of one query to the outside oracle log one point there, with their answers.**
-
-Take a query to the outside oracle with `s` earlier ones, on a path of the run on the key `X`.
-
-Complete it twice, each time with an answer and a path for the rest of the run.
-
-Both runs then log at least `s + 1` pairs.
-
-Their pairs at position `s`, counted from `0`, have the same point.
-
-The answer of each is the answer that completed the query. -/
-theorem forward_getElem_of_completion_keyOnlyOutsideRun (scheme : Scheme F G A M)
+/-- **Completions of one query to the outside oracle log one point there, with their answers.** -/
+theorem forward_getElem_of_completion_keyOnlyOutsideRun
+    -- The scheme, the forger, the key `X`, and a count `s`.
+    (scheme : Scheme F G A M)
     (adversary : KeyOnlyAdversary F G A M) (X : G) {s : ℕ}
+    -- A query to the outside oracle with `s` earlier ones, on a path of the run on `X`.
     (occ : PFunctor.FreeM.Cursor.Occurrence (P := (OutsideSpec A).toPFunctor) (.inr ())
       (keyOnlyOutsideRun scheme adversary X) s)
+    -- Two completions, each an answer and a path for the rest of the run.
     (c₁ c₂ : occ.Completion) :
+    -- Both runs log at least `s + 1` pairs.
     ∃ (h₁ : s < (PFunctor.FreeM.output _ c₁.path).forward.length)
       (h₂ : s < (PFunctor.FreeM.output _ c₂.path).forward.length),
+      -- Their pairs at position `s`, counted from `0`, have the same point.
       (PFunctor.FreeM.output _ c₁.path).forward[s].1 =
           (PFunctor.FreeM.output _ c₂.path).forward[s].1 ∧
+        -- The first run's pair at `s` holds the answer of the first completion.
         (PFunctor.FreeM.output _ c₁.path).forward[s].2 = c₁.answer ∧
+        -- The second run's pair at `s` holds the answer of the second completion.
         (PFunctor.FreeM.output _ c₂.path).forward[s].2 = c₂.answer := by
   have hT₁ := outsideTranscript_of_mem_support_keyOnlyOutsideRun scheme adversary X
     (replayPathResult_mem_support_replayFirstRun (keyOnlyOutsideRun scheme adversary X) c₁.path
@@ -269,21 +267,23 @@ theorem forward_getElem_of_completion_keyOnlyOutsideRun (scheme : Scheme F G A M
   subst hc
   exact ⟨hk₁, hk₂, FinEnum.equiv.injective (Fin.ext hcode), hv₁.symm, hv₂.symm⟩
 
-/-- **Both runs of the fork ask `Π` at the same point, and get different answers.**
-
-Take two runs that the fork returns, on the key `X`.
-
-They have the same fork index `j`.
-
-Their `j`-th new forward pairs have the same point and different answers. -/
-theorem forward_point_eq_answer_ne_of_mem_support_contextFork (scheme : Scheme F G A M)
+/-- **Both runs of the fork ask `Π` at the same point, and get different answers.** -/
+theorem forward_point_eq_answer_ne_of_mem_support_contextFork
+    -- The scheme, the forger, the key `X`, the bound `q` on the fork index, and two traces.
+    (scheme : Scheme F G A M)
     (adversary : KeyOnlyAdversary F G A M) (X : G) (q : ℕ) {tr₁ tr₂ : KeyOnlyTrace F A M}
+    -- The fork, at the forgery's query, can return the two runs.
     (h : some (tr₁, tr₂) ∈ support
       (contextFork (keyOnlyOutsideRun scheme adversary X) (forkBound q) (.inr ())
         (forkIndex scheme X q))) :
+    -- Both runs have the same fork index `j`.
     ∃ j, forkIndex scheme X q tr₁ = some j ∧ forkIndex scheme X q tr₂ = some j ∧
+      -- Position `j` lies in the log of new forward queries of each run.
       ∃ (h₁ : (j : ℕ) < tr₁.forward.length) (h₂ : (j : ℕ) < tr₂.forward.length),
-        tr₁.forward[j].1 = tr₂.forward[j].1 ∧ tr₁.forward[j].2 ≠ tr₂.forward[j].2 := by
+        -- Their pairs at position `j` have the same point.
+        tr₁.forward[j].1 = tr₂.forward[j].1 ∧
+        -- Their answers there differ.
+        tr₁.forward[j].2 ≠ tr₂.forward[j].2 := by
   set main := keyOnlyOutsideRun scheme adversary X
   obtain ⟨path, s, located, second, hpath, hcf₁, -, hne, hcf₂, rfl, rfl⟩ :=
     contextFork_success main (forkBound q) (.inr ()) (forkIndex scheme X q) h
@@ -294,17 +294,18 @@ theorem forward_point_eq_answer_ne_of_mem_support_contextFork (scheme : Scheme F
   refine ⟨s, hcf₁, hcf₂, hk₁, hk₂, hpt, ?_⟩
   exact fun hq => hne (ha₁.symm.trans (hq.trans ha₂))
 
-/-- **The forking lemma for the run on one key.**
-
-Let `acc` be the chance that the run has a fork index.
-
-Then the fork succeeds with chance at least `acc (acc / (q + 1) - 1 / |A|)`. -/
+/-- **The forking lemma for the run on one key.** -/
 theorem le_prEvent_isSome_contextFork_keyOnlyOutsideRun
+    -- A uniform answer measure on `A`, and the scheme.
     [UniformAnswerMeasure (Unit →ₒ A)] (scheme : Scheme F G A M)
+    -- The forger, the key `X`, and the bound `q` on the fork index.
     (adversary : KeyOnlyAdversary F G A M) (X : G) (q : ℕ) :
+    -- The chance `acc` that the run has a fork index.
     (let acc := Pr{let tr ← keyOnlyOutsideRun scheme adversary X}[
         (forkIndex scheme X q tr).isSome]
+     -- The bound `acc (acc / (q + 1) - 1 / |A|)`.
      acc * (acc / (q + 1 : ℝ≥0∞) - (FinEnum.card A : ℝ≥0∞)⁻¹)) ≤
+      -- It is at most the chance that the fork succeeds.
       Pr{let r ← (contextFork (keyOnlyOutsideRun scheme adversary X) (forkBound q) (.inr ())
         (forkIndex scheme X q))}[r.isSome] := by
   -- Their Lemma 1 is the general forking lemma of Bellare and Neven.
@@ -323,19 +324,21 @@ theorem le_prEvent_isSome_contextFork_keyOnlyOutsideRun
     rfl
   simpa only [forkBound, Nat.cast_add, Nat.cast_one, hcard] using h
 
-/-- **The forking lemma for the run on a uniform key.**
-
-Draw the key uniformly, and let `acc` be the chance that the run has a fork index.
-
-Then the fork on the same key succeeds with chance at least `acc (acc / (q + 1) - 1 / |A|)`. -/
+/-- **The forking lemma for the run on a uniform key.** -/
 theorem le_prEvent_isSome_contextFork_keyOnlyOutsideRun_uniform [SampleableType F]
+    -- A uniform answer measure on `A`, and the scheme.
     [UniformAnswerMeasure (Unit →ₒ A)] (scheme : Scheme F G A M)
+    -- The forger, and the bound `q` on the fork index.
     (adversary : KeyOnlyAdversary F G A M) (q : ℕ) :
+    -- The chance `acc` that the run has a fork index, with the key drawn uniformly.
     (let acc := Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
                    let tr ← keyOnlyOutsideRun scheme adversary (x • scheme.g)}[
         (forkIndex scheme (x • scheme.g) q tr).isSome]
+     -- The bound `acc (acc / (q + 1) - 1 / |A|)`.
      acc * (acc / (q + 1 : ℝ≥0∞) - (FinEnum.card A : ℝ≥0∞)⁻¹)) ≤
+      -- It is at most the chance that the fork on the same uniform key succeeds.
       Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
+         -- The fork of the run on the key `x g` at its fork index gives `r`.
          let r ← contextFork (keyOnlyOutsideRun scheme adversary (x • scheme.g)) (forkBound q)
            (.inr ()) (forkIndex scheme (x • scheme.g) q)}[r.isSome] := by
   let : MeasurableSpace F := ⊤
@@ -399,19 +402,23 @@ private theorem forkIndex_isSome_or_notMem (scheme : Scheme F G A M)
     simp [forkIndex, hv, hb, hk, show k < q + 1 by omega]
   · exact Or.inr ⟨hv, hm⟩
 
-/-- **A win with no flag raised has a fork index, or its point is not in the log.**
-
-Take a forger that asks for `Π` or its inverse at most `q` times on the key `X`.
-
-The log then has at most `q + 1` pairs, so a point in the log is at a position the fork reads. -/
+/-- **A win with no flag raised has a fork index, or its point is not in the log.** -/
 theorem prEvent_verified_and_not_bad_le_forkIndex_add_notMem
+    -- A uniform answer measure on `A`, and the scheme.
     [UniformAnswerMeasure (Unit →ₒ A)] (scheme : Scheme F G A M)
+    -- The forger, the key `X`, and its query bound `q`.
     (adversary : KeyOnlyAdversary F G A M) (X : G) {q : ℕ}
+    -- On `X`, the forger asks for `Π` or its inverse at most `q` times.
     (hq : IsQueryBoundP (adversary.main X) (·.isRight = true) q) :
+    -- The chance that the check passes with no flag raised is at most a sum of two chances.
     Pr{let tr ← keyOnlyOutsideRun scheme adversary X}[tr.verified = true ∧ tr.bad = false] ≤
+      -- The chance that the run has a fork index.
       Pr{let tr ← keyOnlyOutsideRun scheme adversary X}[(forkIndex scheme X q tr).isSome] +
+        -- The chance that the check passes on a point that is not in the log.
         Pr{let tr ← keyOnlyOutsideRun scheme adversary X}[tr.verified = true ∧
+          -- The forgery's point is not in the log of new forward pairs.
           forgeryPoint scheme X tr.forgery ∉ tr.forward.map Prod.fst] := by
+  -- The log has at most `q + 1` pairs, so a point in the log is at a position the fork reads.
   refine (prEvent_mono_of_support _ _ (fun tr => (forkIndex scheme X q tr).isSome ∨
     (tr.verified = true ∧ forgeryPoint scheme X tr.forgery ∉ tr.forward.map Prod.fst))
     fun tr htr h => forkIndex_isSome_or_notMem scheme adversary X hq htr h).trans
@@ -459,25 +466,27 @@ theorem keyOnlyIndepAdvantage_eq_outside (scheme : Scheme F G A M)
   congr 1
   simp [map_bind, Functor.map_map, Bool.and_eq_true]
 
-/-- **The key-only game with independent answers splits into the forward and inverse cases.**
-
-Take a forger that asks for `Π` or its inverse at most `q` times, on every key.
-
-Its chance to win with independent answers is at most the sum of two chances, with a uniform key.
-
-The first is the chance that the run has a fork index.
-
-The second is the chance that the check passes on a point that is not in the log. -/
-theorem keyOnlyIndepAdvantage_le_forkIndex_add_notMem (scheme : Scheme F G A M)
+/-- **The key-only game with independent answers splits into the forward and inverse cases.** -/
+theorem keyOnlyIndepAdvantage_le_forkIndex_add_notMem
+    -- The scheme, the forger, and its query bound `q`.
+    (scheme : Scheme F G A M)
     (adversary : KeyOnlyAdversary F G A M) {q : ℕ}
+    -- On every key, the forger asks for `Π` or its inverse at most `q` times.
     (hq : ∀ X, IsQueryBoundP (adversary.main X) (·.isRight = true) q) :
+    -- Its chance to win with independent answers is at most a sum of two chances, on a uniform key.
     keyOnlyIndepAdvantage scheme adversary ≤
+      -- The chance that the run has a fork index, with the key `x` drawn uniformly.
       Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
+         -- The forger runs with the outside oracle on the key `x g`.
          let tr ← keyOnlyOutsideRun scheme adversary (x • scheme.g)}[
         (forkIndex scheme (x • scheme.g) q tr).isSome] +
+      -- The chance that the check passes on a point that is not in the log, on a uniform key `x`.
       Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
+         -- The forger runs with the outside oracle on the key `x g`.
          let tr ← keyOnlyOutsideRun scheme adversary (x • scheme.g)}[
+        -- The check passes.
         tr.verified = true ∧
+          -- The forgery's point is not in the log of new forward pairs.
           forgeryPoint scheme (x • scheme.g) tr.forgery ∉ tr.forward.map Prod.fst] := by
   -- This is the split of their Game G3, which stops with `0` in line 12 on an inverse pair.
   rw [keyOnlyIndepAdvantage_eq_outside]

@@ -107,12 +107,17 @@ theorem PtcDrawable.of_eq {fork' : Fork}
   exact drawable.committeeRoom
 
 /-- The committees of a slot, one after the other, cut the range of their positions. -/
-private theorem size_foldlM_committees {slot : Slot} {perSlot : UInt64}
+private theorem size_foldlM_committees
+    -- A slot, the committees per slot, the active indices and the shuffled positions.
+    {slot : Slot} {perSlot : UInt64}
     {active : Array ValidatorIndex} {shuffled : Array UInt64} (m : Nat)
+    -- The count `m` of committees is at most the committees per slot.
     (le : m ≤ perSlot.toNat) {members : Array ValidatorIndex}
+    -- The first `m` committees of the slot, one after the other, give `members`.
     (folded : (List.range m).foldlM (fun members index => do
       return members ++ (← beaconCommitteeOf preset slot index.toUInt64 perSlot active shuffled))
       #[] = .ok members) :
+    -- Their size is the cut point after `m` committees less the cut point at the slot start.
     members.size = active.size * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat + m) /
         (perSlot.toNat * preset.SLOTS_PER_EPOCH.toNat) -
       active.size * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot.toNat) /
@@ -182,23 +187,23 @@ theorem size_slotCommitteeMembers_le {state : BeaconState preset fork} {slot : S
     calc n * (k * p + p) ≤ n * (p * e) := Nat.mul_le_mul_left _ step
       _ = p * e * n := Nat.mul_comm _ _
 
-/-- The draws of the payload timeliness committees end when each slot has a member at the cap.
-
-No effective balance is above the cap, and the registry holds at most `2^40` validators.
-
-The size of a committee times the number of validators is below `2^64`.
-
-The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
+/-- The draws of the payload timeliness committees end when each slot has a member at the cap. -/
 theorem PtcDrawsEnd.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
+    -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
     (fits : DrawFits preset fork)
+    -- No effective balance is above the cap of the draw.
     (capped : ∀ validator ∈ state.validators.data,
       validator.effectiveBalance.toNat ≤ drawCap preset fork)
+    -- Each slot of the epoch has a member of its committees at the cap.
     (full : ∀ slot, computeEpochAtSlot preset slot = epoch → ∀ members,
       slotCommitteeMembers config state slot = .ok members →
       ∃ index ∈ members, ∃ validator, getValidator state index = .ok validator ∧
         validator.effectiveBalance.toNat = drawCap preset fork)
+    -- The registry holds at most `2^40` validators.
     (few : state.validators.data.size ≤ 2 ^ 40)
+    -- The size of a committee times the number of validators is below `2^64`.
     (room : (ptcSize preset fork).toNat * state.validators.data.size < 2 ^ 64) :
+    -- The draws of the epoch end.
     PtcDrawsEnd config state epoch := by
   intro seed _ slot inEpoch members found
   have checked := getActiveValidatorIndicesChecked_of_size_le (state := state) (by omega)
@@ -247,14 +252,18 @@ theorem computePtc_ok (valid : config.CommitteeCountsValid preset)
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- An epoch has at least one slot.
     (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
+    -- The draws of the epoch of the slot end.
     (ends : PtcDrawsEnd config state (computeEpochAtSlot preset slot))
+    -- The registry holds at most `2^40` validators.
     (few : state.validators.data.size ≤ 2 ^ 40)
     -- Let `n` be the number of validators and `c` the most committees of a slot.
     --
     -- Then `(n + 1) * (c + 1) * SLOTS_PER_EPOCH` is below `2^64`.
     (committeeRoom : (state.validators.data.size + 1) *
       ((maxCommitteesPerSlot preset fork).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- The shuffle has at most 256 rounds.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
+    -- The committee of the slot is drawn.
     ∃ committee, computePtc config state slot = .ok committee := by
   have epochPos : 0 < preset.SLOTS_PER_EPOCH.toNat := by
     refine Nat.pos_of_ne_zero fun zero => perEpoch ?_
@@ -272,6 +281,7 @@ theorem computePtc_ok (valid : config.CommitteeCountsValid preset)
     unfold slotCommitteeMembersOf
     refine foldlM_committees_ok _ fun i lt => beaconCommitteeOf_ok_of_lt epochPos countFits (by
       simpa only [List.size_toArray] using activeFits) (Base.Uint64.toUInt64_lt_of_lt lt)
+      (inBounds_of_attesterShuffle shuffleOk)
   have found : slotCommitteeMembers config state slot = .ok members := by
     unfold slotCommitteeMembers
     simp only [shuffleOk, bind, Except.bind]
@@ -317,15 +327,11 @@ theorem committeeWindowSlot_ok {epoch : Epoch} (epochPos : 0 < preset.SLOTS_PER_
     Base.Uint64.mulChecked_of_lt productFits, bind, Except.bind, Except.mapError,
     Base.Uint64.addChecked_of_lt sumFits]
 
-/-- From Gloas, the move of the window of payload timeliness committees succeeds under bounds.
-
-The epoch it draws is the one after the seed lookahead.
-
-That epoch meets the assumptions of the draw.
-
-The step changes only the window. -/
-theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState preset fork}
-    -- That epoch plus the length of the history of mixes stays below `2^64`.
+/-- From Gloas, the move of the window of payload timeliness committees succeeds under bounds. -/
+theorem processPtcWindow_ok
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) {state : BeaconState preset fork}
+    -- The epoch after the seed lookahead plus the length of the history of mixes is below `2^64`.
     (seedRoom : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     -- The seed lookahead is shorter than that history.
@@ -333,9 +339,13 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
     -- The first slot of the epoch after it is below `2^64`.
     (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 2) *
       preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    -- An epoch has at least one slot.
     (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
+    -- The epoch after the seed lookahead, which the step draws, meets the assumptions of the draw.
     (drawable : PtcDrawable config state (getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD + 1)) :
+    -- The move succeeds with some `after`.
     ∃ after, processPtcWindow config state gloas = .ok after ∧
+      -- The step changes only the window.
       after = { state with ptcWindow := fun _ => after.ptcWindow gloas } := by
   have one : (1 : UInt64).toNat = 1 := rfl
   have slotsSmall := preset.SLOTS_PER_EPOCH.toNat_lt
@@ -373,9 +383,8 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
         .ok slot := fun _ lt => committeeWindowSlot_ok epochPos startFits lt
   rw [processPtcWindow_eq]
   simp only [liftArith, Base.Uint64.addChecked_of_lt firstFits,
-    Base.Uint64.addChecked_of_lt secondFits, computeStartSlotAtEpoch,
-    Base.Uint64.mulChecked_of_lt mulFits, endOk, discard, Functor.mapConst, Function.comp_apply,
-    Except.map, pure, Except.pure, bind,
+    Base.Uint64.addChecked_of_lt secondFits, epochSlots, computeStartSlotAtEpoch,
+    Base.Uint64.mulChecked_of_lt mulFits, endOk, pure, Except.pure, bind,
     Except.bind, Except.mapError]
   obtain ⟨fresh, freshOk⟩ : ∃ fresh, (Vector.range preset.SLOTS_PER_EPOCH.toNat).mapM
       (fun offset => (do
@@ -404,21 +413,20 @@ theorem processPtcWindow_ok (gloas : .glamsterdam ≤ fork) {state : BeaconState
   rw [freshOk]
   exact ⟨_, rfl, rfl⟩
 
-/-- Each slot of an epoch has a member at the cap when every active validator is at the cap.
-
-The epoch needs at least as many active validators as slots, so that each slot has a member.
-
-This shows that the assumption on the slots of an epoch can hold.
-
-The committee counts of the configuration must be valid, though only PQ reads them. -/
+/-- Each slot of an epoch has a member at the cap when every active validator is at the cap. -/
 theorem PtcDrawable.full_of_active_atCap (valid : config.CommitteeCountsValid preset)
     {state : BeaconState preset fork} {epoch : Epoch}
+    -- An epoch has at least one slot.
     (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
+    -- The epoch has at least as many active validators as slots.
     (enough : preset.SLOTS_PER_EPOCH.toNat ≤ (getActiveValidatorIndices state epoch).length)
+    -- Each validator active at the epoch is at the cap of the draw.
     (atCap : ∀ validator ∈ state.validators.data, isActiveValidator validator epoch = true →
       validator.effectiveBalance.toNat = drawCap preset fork) :
+    -- For each slot of the epoch and the members of its committees.
     ∀ slot, computeEpochAtSlot preset slot = epoch → ∀ members,
       slotCommitteeMembers config state slot = .ok members →
+      -- Some member names a validator at the cap.
       ∃ index ∈ members, ∃ validator, getValidator state index = .ok validator ∧
         validator.effectiveBalance.toNat = drawCap preset fork := by
   intro slot epochEq members found
@@ -590,29 +598,21 @@ theorem committeeWindowEntries_exists_ok {α : Type} {state : BeaconState preset
   exact ⟨Vector.ofFn fun i => out i.val, vector_mapM_eq_ok_iff.mpr fun i hi => by
     simpa using outOk i (by simpa using hi)⟩
 
-/-- The first window of payload timeliness committees succeeds under bounds.
-
-The upgrade to Gloas computes it.
-
-The committees of the previous epoch hold only index zero, and need no bound.
-
-The window then covers the current epoch and each epoch of the seed lookahead after it.
-
-Each of these epochs meets the assumptions of the draw. -/
+/-- The first window of payload timeliness committees succeeds; the Gloas upgrade computes it. -/
 theorem initializePtcWindow_ok {state : BeaconState preset fork}
     -- The last epoch drawn plus the length of the history of mixes stays below `2^64`.
     (seedRoom : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
     -- The seed lookahead is shorter than that history.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The first slot of the epoch after the last one drawn is at most `2^64`.
-    --
-    -- So every slot drawn fits in 64 bits.
+    -- The first slot after the last epoch drawn is at most `2^64`, so every slot drawn fits.
     (slotRoom : ((getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1) *
       preset.SLOTS_PER_EPOCH.toNat ≤ 2 ^ 64)
     (perEpoch : preset.SLOTS_PER_EPOCH ≠ 0)
+    -- The current epoch and each epoch of the seed lookahead after it meet the assumptions.
     (drawable : ∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
       PtcDrawable config state (getCurrentEpoch state + offset.toUInt64)) :
+    -- The first window succeeds.
     ∃ window, initializePtcWindow config state = .ok window := by
   obtain ⟨entries, ok⟩ := committeeWindowEntries_exists_ok (state := state)
     (Vector.replicate _ 0) (computePtc config state) slotRoom perEpoch

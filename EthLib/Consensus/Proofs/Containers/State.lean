@@ -59,36 +59,55 @@ theorem BeaconState.names_nodup : (BeaconState.names fork).Nodup := by
 
 /-- At Fulu, the fields of a state are those of Electra and the proposer lookahead. -/
 theorem BeaconState.names_fusaka :
+    -- The names of the fields of a Fulu state, in their order.
     BeaconState.names .fusaka =
+      -- The fields of Phase 0, with the participation flags of Altair in place of the attestations.
       ["genesis_time", "genesis_validators_root", "slot", "fork", "latest_block_header",
         "block_roots", "state_roots", "historical_roots", "eth1_data", "eth1_data_votes",
         "eth1_deposit_index", "validators", "balances", "randao_mixes", "slashings",
         "previous_epoch_participation", "current_epoch_participation", "justification_bits",
         "previous_justified_checkpoint", "current_justified_checkpoint", "finalized_checkpoint",
+        -- Altair adds the inactivity scores and the two sync committees.
         "inactivity_scores", "current_sync_committee", "next_sync_committee",
-        "latest_execution_payload_header", "next_withdrawal_index",
-        "next_withdrawal_validator_index", "historical_summaries", "deposit_requests_start_index",
-        "deposit_balance_to_consume", "exit_balance_to_consume", "earliest_exit_epoch",
-        "consolidation_balance_to_consume", "earliest_consolidation_epoch", "pending_deposits",
-        "pending_partial_withdrawals", "pending_consolidations", "proposer_lookahead"] := by
+        -- Bellatrix adds the header of the latest execution payload.
+        "latest_execution_payload_header",
+        -- Capella adds the two withdrawal indices and the historical summaries.
+        "next_withdrawal_index", "next_withdrawal_validator_index", "historical_summaries",
+        -- Electra adds the start of the deposit requests, the churn balances and the queues.
+        "deposit_requests_start_index", "deposit_balance_to_consume", "exit_balance_to_consume",
+        "earliest_exit_epoch", "consolidation_balance_to_consume", "earliest_consolidation_epoch",
+        "pending_deposits", "pending_partial_withdrawals", "pending_consolidations",
+        -- Fulu adds the proposer lookahead.
+        "proposer_lookahead"] := by
   decide
 
 /-- At Gloas, the state has forty-six fields, the latest block hash in place of the header. -/
 theorem BeaconState.names_glamsterdam :
+    -- The names of the fields of a Gloas state, in their order.
     BeaconState.names .glamsterdam =
+      -- The fields of Phase 0, with the participation flags of Altair in place of the attestations.
       ["genesis_time", "genesis_validators_root", "slot", "fork", "latest_block_header",
         "block_roots", "state_roots", "historical_roots", "eth1_data", "eth1_data_votes",
         "eth1_deposit_index", "validators", "balances", "randao_mixes", "slashings",
         "previous_epoch_participation", "current_epoch_participation", "justification_bits",
         "previous_justified_checkpoint", "current_justified_checkpoint", "finalized_checkpoint",
+        -- Altair adds the inactivity scores and the two sync committees.
         "inactivity_scores", "current_sync_committee", "next_sync_committee",
-        "latest_block_hash", "next_withdrawal_index", "next_withdrawal_validator_index",
-        "historical_summaries", "deposit_requests_start_index", "deposit_balance_to_consume",
-        "exit_balance_to_consume", "earliest_exit_epoch", "consolidation_balance_to_consume",
-        "earliest_consolidation_epoch", "pending_deposits", "pending_partial_withdrawals",
-        "pending_consolidations", "proposer_lookahead", "builders",
-        "next_withdrawal_builder_index", "execution_payload_availability",
+        -- The latest block hash takes the place of the header of the latest execution payload.
+        "latest_block_hash",
+        -- Capella adds the two withdrawal indices and the historical summaries.
+        "next_withdrawal_index", "next_withdrawal_validator_index", "historical_summaries",
+        -- Electra adds the start of the deposit requests, the churn balances and the queues.
+        "deposit_requests_start_index", "deposit_balance_to_consume", "exit_balance_to_consume",
+        "earliest_exit_epoch", "consolidation_balance_to_consume", "earliest_consolidation_epoch",
+        "pending_deposits", "pending_partial_withdrawals", "pending_consolidations",
+        -- Fulu adds the proposer lookahead.
+        "proposer_lookahead",
+        -- Gloas adds the builders, their next withdrawal index and the payload availability.
+        "builders", "next_withdrawal_builder_index", "execution_payload_availability",
+        -- Then the payments and withdrawals pending for builders, and the latest bid.
         "builder_pending_payments", "builder_pending_withdrawals", "latest_execution_payload_bid",
+        -- Then the withdrawals that the latest payload must apply, and the PTC window.
         "payload_expected_withdrawals", "ptc_window"] := by
   decide
 
@@ -96,19 +115,28 @@ theorem BeaconState.names_glamsterdam :
 
 The PQ data of validators and of builders joins it, after the fields of Gloas. -/
 theorem BeaconState.names_hegota :
+    -- The names of the fields of a Heze state, in their order.
     BeaconState.names .hegota =
+      -- The fields of Phase 0 up to the historical roots.
       ["genesis_time", "genesis_validators_root", "slot", "fork", "latest_block_header",
         "block_roots", "state_roots", "historical_roots", "validators", "balances",
         "randao_mixes", "slashings", "previous_epoch_participation",
+        -- The participation flags of Altair, then the checkpoints of Phase 0.
         "current_epoch_participation", "justification_bits", "previous_justified_checkpoint",
         "current_justified_checkpoint", "finalized_checkpoint", "inactivity_scores",
+        -- Altair adds the inactivity scores and the two sync committees.
         "current_sync_committee", "next_sync_committee", "latest_block_hash",
+        -- Capella adds the two withdrawal indices and the historical summaries.
         "next_withdrawal_index", "next_withdrawal_validator_index", "historical_summaries",
+        -- The churn balances and the queues of Electra, without the start of the deposit requests.
         "deposit_balance_to_consume", "exit_balance_to_consume", "earliest_exit_epoch",
         "consolidation_balance_to_consume", "earliest_consolidation_epoch", "pending_deposits",
         "pending_partial_withdrawals", "pending_consolidations", "proposer_lookahead", "builders",
+        -- Gloas adds the builders, their next withdrawal index and the payload availability.
         "next_withdrawal_builder_index", "execution_payload_availability",
+        -- Then the payments and withdrawals pending for builders, and the latest bid.
         "builder_pending_payments", "builder_pending_withdrawals", "latest_execution_payload_bid",
+        -- Then the withdrawals that the latest payload must apply, and the PTC window.
         "payload_expected_withdrawals", "ptc_window", "validator_pq_registrations",
         "builder_pq_registrations"] := by
   decide

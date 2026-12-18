@@ -8,6 +8,7 @@ public import EthLib.Execution.Rpc.Errors
 public import EthLib.Execution.Rpc.Header
 public import EthLib.Execution.Rpc.Block
 public import EthLib.Execution.Rpc.View
+public import EthLib.Execution.Rpc.Capabilities
 public import EthLib.Execution.Rpc.Config
 public import EthLib.Execution.Rpc.Transaction
 public import EthLib.Execution.Rpc.TransactionInfo
@@ -26,9 +27,12 @@ public import EthLib.Execution.Rpc.Simulate
 public import EthLib.Execution.Rpc.Simulate.Blocks
 public import EthLib.Execution.Rpc.CallTracer
 public import EthLib.Execution.Rpc.Methods
+public import EthLib.Execution.Rpc.FilterChanges
+public import EthLib.Execution.Rpc.Subscribe
 public import EthLib.Execution.Rpc.Trace
 public import EthLib.Execution.Rpc.TraceCall
 public import EthLib.Execution.Rpc.TraceView
+public import EthLib.Execution.Rpc.TxPool
 public import EthLib.Execution.Rpc.Eip3155
 
 /-!

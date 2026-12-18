@@ -26,17 +26,16 @@ open Base Models DirectSafety DirectSafety.Apriori
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- The committees of a slot hold at most the active count over the slots of an epoch, plus one.
-
-The count is that of the active validators in the epoch of the slot.
-
-The committees are read in turn, one for each index below the count of the slot. -/
+/-- The committees of a slot hold at most the active count over the slots of an epoch, plus one. -/
 theorem sum_size_le_of_mapM_getBeaconCommittee {fork : Base.Fork}
     {state : BeaconState preset fork} {slot : Slot} {committees : List (Array ValidatorIndex)}
+    -- The committees are read in turn, one for each index below the count of the slot.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee config state slot position.toUInt64) = .ok committees) :
+    -- Their sizes add up to at most a bound.
     (committees.map Array.size).sum ≤
+      -- The bound is the active count in the epoch of the slot, over the slots of an epoch, plus 1.
       (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length /
         preset.SLOTS_PER_EPOCH.toNat + 1 := by
   set active := (getActiveValidatorIndices state (computeEpochAtSlot preset slot)).length
@@ -87,40 +86,44 @@ theorem sum_size_le_of_mapM_getBeaconCommittee {fork : Base.Fork}
   rw [top, bottom, Nat.mul_succ, Nat.sub_le_iff_le_add', ← Nat.add_assoc]
   exact Nat.add_div_le_div_add_div_add_one (active * before) active slots
 
-/-- Honest validators outside the committees of one slot keep two thirds at a later state.
-
-The margin and the guard take the Gloas flag; with the flag off, `w` must be before Gloas.
-
-The branch does not cross into PQ, under the assumptions of the a priori drift there. -/
+/-- Honest validators outside the committees of one slot keep two thirds at a later state. -/
 theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The preset meets the parameters of the a priori drift.
-    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- With the Gloas flag off, `w` is before Gloas.
-    (gloas : Bool) (flag : gloas = false → w.fork < .glamsterdam)
+    (parameters : DirectSafety.Parameters preset)
+    -- The caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The flag `gloas` selects whether the margin and the guard take the churns of Gloas.
+    (gloas : Bool)
+    -- With the flag off, `w` is before Gloas.
+    (flag : gloas = false → w.fork < .glamsterdam)
     -- The branch does not cross into PQ, whose upgrade rewrites the key of every validator.
     (within : PqUncrossed x.fork w.fork)
     -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
-    --
     -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered)
     -- From PQ, assume that each consolidation backlog of the run to `x` fits that delay.
     (backlog : .pq ≤ x.fork → shared.ConsolidationBacklogsBounded)
-    -- Assume that from Gloas the registry at `w` has at most `2^40` keys.
-    --
-    -- Then no index carries the flag of a builder index.
+    -- From Gloas, `w` has at most `2^40` validators, so no index carries the builder index flag.
     (room : .glamsterdam ≤ w.fork → w.state.validators.data.size ≤ 2 ^ 40) {high : ℕ}
-    -- The epoch of `w` is at most `high + 1`, and the guard with the flag holds at `x` and `high`.
+    -- The epoch of `w` is at most `high + 1`.
     (window : (getCurrentEpoch w.state).toNat ≤ high + 1)
+    -- The guard of the drift, with the flag `gloas`, holds at `x` and `high`.
     (guard : aprioriGuardAtWith config gloas x high) {honest : Finset ValidatorIndex}
-    -- Each honest validator is active at `x`, and active and unslashed at `w`.
+    -- Each honest validator is active at `w`.
     (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state))
+    -- Each honest validator is unslashed at `w`.
     (unslashed : ∀ i ∈ honest, (w.state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    -- Each honest validator is active at `x`.
     (activeBefore : ∀ i ∈ honest, i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state))
     -- Every validator active and slashed at `w` was slashed at `x`.
     (noSlashing : ∀ i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state),
@@ -128,18 +131,18 @@ theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset
         (x.state.validators.data[i.toNat]?).map (·.slashed) = some true)
     -- The epoch of the slot is at most the largest seed lookahead after the epoch of `x`.
     {slot : Slot} (fixed : computeEpochAtSlot preset slot ≤ activityFixedEpoch x.state)
-    -- The committees of the slot are read at `w`.
     {committees : List (Array ValidatorIndex)}
+    -- The committees of the slot are read at `w`, one for each index below the count of the slot.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config w.state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee config w.state slot position.toUInt64) = .ok committees)
-    -- Take any set of at most one slot's share of the validators active at `x` in its epoch.
-    --
-    -- At `x`, three times the honest stake outside it covers twice the active stake and the margin.
+    -- The margin below holds for each set of validators active at `x` in the epoch of the slot.
     (margin : ∀ excluded ⊆
         (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).toFinset,
+      -- The set has at most the active count over the slots of an epoch, plus one.
       excluded.card ≤ (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).length /
         preset.SLOTS_PER_EPOCH.toNat + 1 →
+      -- At `x`, thrice the honest stake outside the set covers twice the active stake and margin.
       2 * stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
         stakeMarginWith config gloas x high ≤
@@ -150,7 +153,6 @@ theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset
       3 * stake (fun i => balanceAt w.state i.toNat)
         (honest \ (committees.flatMap Array.toList).toFinset) := by
   -- The run fixes the activity of each epoch up to the seed lookahead after that of `x`.
-  --
   -- So the active validators of the epoch of the slot are those of `x`.
   have same :=
     (activeKept_of_chainSteps tail.chainSteps within).getActiveValidatorIndices_eq fixed
@@ -179,56 +181,55 @@ theorem quorum_without_slot_of_stakeMarginWith {g x w : ForkedBeaconState preset
     (fun i member => activeBefore i (Finset.mem_sdiff.mp member).1) noSlashing
     (margin _ inside counted)
 
-/-- Honest validators outside the committees of one slot keep two thirds at a later state.
-
-A run from a genesis state `g` reaches `x`, and a branch continues it to `w`, before Gloas.
-
-The preset meets the parameters of the a priori drift, and its guard holds at `x` and `high`.
-
-The epoch of `w` is at most `high + 1`.
-
-Each honest validator is active at `x`, and active and unslashed at `w`.
-
-Every validator active and slashed at `w` was slashed at `x`.
-
-The epoch of the slot is at most the largest seed lookahead after the current epoch of `x`.
-
-The committees of the slot are read at `w`.
-
-Take any set of validators active at `x` in the epoch of the slot.
-
-The set may hold at most their count over the slots of an epoch, plus one.
-
-At `x`, three times the honest stake outside it covers twice the active stake and the margin.
-
-Then at `w`, without the members of those committees, three times the honest stake is enough. -/
+/-- Honest validators outside the committees of one slot keep two thirds at a later state. -/
 theorem quorum_without_slot_of_stakeMargin {g x w : ForkedBeaconState preset}
+    -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The preset meets the parameters of the a priori drift.
+    (parameters : DirectSafety.Parameters preset)
+    -- The caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `w` is before Gloas.
     (early : w.fork < .glamsterdam) {high : ℕ}
+    -- The epoch of `w` is at most `high + 1`.
     (window : (getCurrentEpoch w.state).toNat ≤ high + 1)
+    -- The guard of the drift holds at `x` and `high`.
     (guard : aprioriGuardAt config x high) {honest : Finset ValidatorIndex}
+    -- Each honest validator is active at `w`.
     (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state))
+    -- Each honest validator is unslashed at `w`.
     (unslashed : ∀ i ∈ honest, (w.state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    -- Each honest validator is active at `x`.
     (activeBefore : ∀ i ∈ honest, i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state))
+    -- Every validator active and slashed at `w` was slashed at `x`.
     (noSlashing : ∀ i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state),
       (w.state.validators.data[i.toNat]?).map (·.slashed) = some true →
         (x.state.validators.data[i.toNat]?).map (·.slashed) = some true)
+    -- The epoch of the slot is at most the largest seed lookahead after the current epoch of `x`.
     {slot : Slot} (fixed : computeEpochAtSlot preset slot ≤ activityFixedEpoch x.state)
     {committees : List (Array ValidatorIndex)}
+    -- The committees of the slot are read at `w`, one for each index below the count of the slot.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config w.state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee config w.state slot position.toUInt64) = .ok committees)
+    -- The margin below holds for each set of validators active at `x` in the epoch of the slot.
     (margin : ∀ excluded ⊆
         (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).toFinset,
+      -- The set has at most the active count over the slots of an epoch, plus one.
       excluded.card ≤ (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).length /
         preset.SLOTS_PER_EPOCH.toNat + 1 →
+      -- At `x`, thrice the honest stake outside the set covers twice the active stake and margin.
       2 * stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
         stakeMargin config x high ≤
       3 * stake (fun i => balanceAt x.state i.toNat) (honest \ excluded)) :
+    -- At `w`, twice the active stake is at most three times honest stake outside the committees.
     2 * stake (fun i => balanceAt w.state i.toNat)
         (getActiveValidatorIndices w.state (getCurrentEpoch w.state)).toFinset ≤
       3 * stake (fun i => balanceAt w.state i.toNat)
@@ -243,38 +244,40 @@ theorem quorum_without_slot_of_stakeMargin {g x w : ForkedBeaconState preset}
     (fun gloas => absurd gloas (Nat.not_le_of_lt early)) window guard active unslashed
     activeBefore noSlashing fixed committeesOk margin
 
-/-- Honest validators outside the committees of one slot keep two thirds at a later state.
-
-The window sets the Gloas flag of the margin and the guard.
-
-The branch does not cross into PQ, under the assumptions of the a priori drift there. -/
+/-- At any fork, honest validators outside the committees of one slot keep two thirds later. -/
 theorem quorum_without_slot_of_forkStakeMargin {g x w : ForkedBeaconState preset}
     -- A run from a genesis state `g` reaches `x`, and a branch continues it to `w`.
     (shared : Run config checks g x) (tail : Run config checks x w)
+    -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis (config := config) (checks := checks) g)
     -- The preset meets the parameters of the a priori drift.
-    (parameters : DirectSafety.Parameters preset) (caps : CapOrder preset)
-    (aligned : MaxEffectiveBalancesAligned preset) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    (parameters : DirectSafety.Parameters preset)
+    -- The caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The branch does not cross into PQ, whose upgrade rewrites the key of every validator.
     (within : PqUncrossed x.fork w.fork)
     -- Assume that no two keys of the run to `x` derive one legacy key at that upgrade.
-    --
     -- Such a pair would be a collision of SHAKE256 at 36 bytes.
     (keys : ¬ LegacyKeyCollision shared.legacyKeys)
     -- From PQ, assume the delay for unregistered validators is at least the least withdrawal delay.
     (delays : .pq ≤ x.fork → config.WithdrawalDelaysOrdered)
     -- From PQ, assume that each consolidation backlog of the run to `x` fits that delay.
     (backlog : .pq ≤ x.fork → shared.ConsolidationBacklogsBounded)
-    -- Assume that from Gloas the registry at `w` has at most `2^40` keys.
-    --
-    -- Then no index carries the flag of a builder index.
+    -- From Gloas, `w` has at most `2^40` validators, so no index carries the builder index flag.
     (room : .glamsterdam ≤ w.fork → w.state.validators.data.size ≤ 2 ^ 40) {high : ℕ}
-    -- The epoch of `w` is at most `high + 1`, and the guard of the window holds at `x` and `high`.
+    -- The epoch of `w` is at most `high + 1`.
     (window : (getCurrentEpoch w.state).toNat ≤ high + 1)
+    -- The guard of the drift, with the Gloas flag that the window sets, holds at `x` and `high`.
     (guard : forkGuardAt config x high) {honest : Finset ValidatorIndex}
-    -- Each honest validator is active at `x`, and active and unslashed at `w`.
+    -- Each honest validator is active at `w`.
     (active : ∀ i ∈ honest, i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state))
+    -- Each honest validator is unslashed at `w`.
     (unslashed : ∀ i ∈ honest, (w.state.validators.data[i.toNat]?).map (·.slashed) = some false)
+    -- Each honest validator is active at `x`.
     (activeBefore : ∀ i ∈ honest, i ∈ getActiveValidatorIndices x.state (getCurrentEpoch x.state))
     -- Every validator active and slashed at `w` was slashed at `x`.
     (noSlashing : ∀ i ∈ getActiveValidatorIndices w.state (getCurrentEpoch w.state),
@@ -282,18 +285,18 @@ theorem quorum_without_slot_of_forkStakeMargin {g x w : ForkedBeaconState preset
         (x.state.validators.data[i.toNat]?).map (·.slashed) = some true)
     -- The epoch of the slot is at most the largest seed lookahead after the epoch of `x`.
     {slot : Slot} (fixed : computeEpochAtSlot preset slot ≤ activityFixedEpoch x.state)
-    -- The committees of the slot are read at `w`.
     {committees : List (Array ValidatorIndex)}
+    -- The committees of the slot are read at `w`, one for each index below the count of the slot.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config w.state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee config w.state slot position.toUInt64) = .ok committees)
-    -- Take any set of at most one slot's share of the validators active at `x` in its epoch.
-    --
-    -- At `x`, three times the honest stake outside it covers twice the active stake and the margin.
+    -- The margin below holds for each set of validators active at `x` in the epoch of the slot.
     (margin : ∀ excluded ⊆
         (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).toFinset,
+      -- The set has at most the active count over the slots of an epoch, plus one.
       excluded.card ≤ (getActiveValidatorIndices x.state (computeEpochAtSlot preset slot)).length /
         preset.SLOTS_PER_EPOCH.toNat + 1 →
+      -- At `x`, thrice the honest stake outside the set covers twice the active stake and margin.
       2 * stake (fun i => balanceAt x.state i.toNat)
           (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).toFinset +
         forkStakeMargin config x high ≤

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Exports.ChainConfig
+public import EthLib.Execution.Blocks.GenesisFile
 public import EthLib.Execution.Exports.Blocks
 public import EthLib.Execution.Exports.Transactions
 
@@ -27,7 +28,7 @@ public section
 namespace EthLib.Execution.Blocks.Exports
 
 open EthLib.Exports (Result PyValue UnreadArgument executionForkOfName pyExport rejectArgument toPy
-  toResult)
+  toResult forkUpTo)
 open EthLib.Base
 open EthLib.Serialization.Rlp
 open EthLib.Execution.Transactions.Exports (stateEntryItem)
@@ -39,9 +40,10 @@ def recentOf (config : ChainConfig) (block : String × ByteArray × List ByteArr
     Result RecentBlock := do
   let (name, header, ommers) := block
   let fork ← executionForkOfName name.toUTF8
-  return ⟨fork, ← toResult "recent header rejected" (Codec.decode header),
-    ← toResult "recent ommers rejected" (ommers.mapM fun ommer => do
-      Header.ofItemAtNumber (forkAtBlock config) (← decode ommer))⟩
+  return { fork
+           header := ← toResult "recent header rejected" (Codec.decode header)
+           ommers := ← toResult "recent ommers rejected" (ommers.mapM fun ommer => do
+             Header.ofItemAtNumber (forkAtBlock config) (← decode ommer)) }
 
 /-- The chain that a configuration, a state and recent blocks give, as the exports take them.
 
@@ -128,6 +130,14 @@ The fields cross as a tuple of typed Python values. -/
 abbrev GenesisFields :=
   Address × Nat × Nat × U256 × ByteArray × Bytes32 × Bytes8 × Nat × UInt64 × UInt64
 
+/-- The genesis block at a fork, in RLP form, from the fields of its header and its state. -/
+def encodeGenesis (fork : Fork) (params : GenesisParams) (alloc : State.State) :
+    Result ByteArray := do
+  let block ← toResult none (genesis fork params alloc)
+  -- The body is empty, so its transactions take the form of RLP items.
+  toResult none (({ block with transactions := ([] : List Item) }.encode).mapError
+    fun e => UnreadArgument.mk s!"result: {reprStr e}")
+
 /-- The genesis block at a fork, in RLP form, with the fields that the chain chooses. -/
 def genesisOf (args : String × GenesisFields × ByteArray) : Result ByteArray := do
   let (fork, fields, state) := args
@@ -141,10 +151,25 @@ def genesisOf (args : String × GenesisFields × ByteArray) : Result ByteArray :
   -- The state is read by the export itself, so its errors have code 0.
   let alloc ← toResult none
     ((State.Exports.ofInput state).mapError fun e => UnreadArgument.mk e.message)
-  let block ← toResult none (genesis fork params alloc)
-  -- The body is empty, so its transactions take the form of RLP items.
-  toResult none (({ block with transactions := ([] : List Item) }.encode).mapError
-    fun e => UnreadArgument.mk s!"result: {reprStr e}")
+  encodeGenesis fork params alloc
+
+/-- The genesis block at a fork, in RLP form, from the genesis file of the chain. -/
+def genesisOfFileOf (args : String × PyValue) : Result ByteArray := do
+  let (fork, file) := args
+  let fork ← forkUpTo .glamsterdam fork.toUTF8
+  -- A genesis file crosses as the `dict` of its JSON.
+  --
+  -- The file is read by the export itself, so its errors have code 0.
+  let (params, alloc) ← toResult none
+    ((GenesisFile.read file.toJson).mapError fun e => UnreadArgument.mk e.message)
+  encodeGenesis fork params alloc
+
+/-- The genesis block at a fork, in RLP form, from the genesis file of the chain.
+
+The arguments are the fork and the file as a `dict`. -/
+@[export eth_genesis_block_of_file]
+def genesisOfFileExport (args : PyValue) : Result PyValue :=
+  pyExport genesisOfFileOf args
 
 /-- The genesis block at a fork, in RLP form.
 

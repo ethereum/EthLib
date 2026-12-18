@@ -76,7 +76,7 @@ def bytesToFq2 (raw : List UInt8) : Except Bls12381Error Fp2 := do
   -- `el = c0 + c1 * v` is encoded as `encode(c0) || encode(c1)`.
   let c0 ← bytesToFieldElement (raw.take 48)
   let c1 ← bytesToFieldElement (raw.drop 48)
-  return ⟨c0, c1⟩
+  return { c0, c1 }
 
 /-- Whether an affine G1 point is on `y^2 = x^3 + 4`. -/
 def onCurveG1 (x y : Fp) : Bool :=
@@ -101,7 +101,7 @@ def bytesToG1 (raw : List UInt8) (subgroupCheck : Bool) : Except Bls12381Error G
   -- Error case: an input is neither a point on the curve nor the infinity point.
   if !onCurveG1 x y then
     throw (.notOnCurve ⟨raw.toArray⟩)
-  let point : G1 := ⟨x, y, Fp.one⟩
+  let point : G1 := { x, y, z := Fp.one }
   -- Subgroup checks: MSMs and pairings MUST perform a subgroup check.
   if subgroupCheck && !G1.inSubgroup point then
     throw (.notInSubgroup ⟨raw.toArray⟩)
@@ -118,7 +118,7 @@ def bytesToG2 (raw : List UInt8) (subgroupCheck : Bool) : Except Bls12381Error G
   -- Error case: an input is neither a point on the curve nor the infinity point.
   if !onCurveG2 x y then
     throw (.notOnCurve ⟨raw.toArray⟩)
-  let point : G2 := ⟨x, y, Fp2.one⟩
+  let point : G2 := { x, y, z := Fp2.one }
   -- Subgroup checks: MSMs and pairings MUST perform a subgroup check.
   if subgroupCheck && !G2.inSubgroup point then
     throw (.notInSubgroup ⟨raw.toArray⟩)

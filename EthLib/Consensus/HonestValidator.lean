@@ -152,6 +152,16 @@ instance : ToString ValidatorDutyError where
 
 /-! ## Assignments -/
 
+/-- The committee of a validator in an epoch, with the index and the slot of the committee. -/
+structure CommitteeAssignment where
+  /-- The validators of the committee, in order. -/
+  committee : Array ValidatorIndex
+  /-- The index of the committee in its slot. -/
+  committeeIndex : CommitteeIndex
+  /-- The slot of the committee. -/
+  slot : Slot
+  deriving DecidableEq, Repr
+
 /-- The first committee of some slots and indices that holds a validator.
 
 It comes with its index and its slot.
@@ -163,15 +173,14 @@ Each committee is cut with the given count of committees per slot.
 A caller computes the shuffle and the count once, for all the committees of an epoch. -/
 def findCommitteeOf (preset : Preset) (validatorIndex : ValidatorIndex) (perSlot : UInt64)
     (active : Array ValidatorIndex) (shuffled : Array UInt64) :
-    List (Slot × CommitteeIndex) →
-      Except ValidatorDutyError (Option (Array ValidatorIndex × CommitteeIndex × Slot))
+    List (Slot × CommitteeIndex) → Except ValidatorDutyError (Option CommitteeAssignment)
   -- No listed committee holds the validator.
   | [] => return none
   | (slot, index) :: rest => do
     -- The committee of the index at the slot, cut from the shuffle with the count per slot.
     let committee ← (beaconCommitteeOf preset slot index perSlot active shuffled).mapError .accessor
     -- The first committee that holds the validator gives the answer, with its index and slot.
-    if validatorIndex ∈ committee then return some (committee, index, slot)
+    if validatorIndex ∈ committee then return some { committee, committeeIndex := index, slot }
     -- Otherwise the search goes on with the rest.
     findCommitteeOf preset validatorIndex perSlot active shuffled rest
 
@@ -199,7 +208,7 @@ It fails too when the next epoch, the first slot or that slot plus an epoch over
 The committees share one shuffle of the active validators, computed at most once per call. -/
 def getCommitteeAssignment (config : Config) (state : BeaconState preset fork) (epoch : Epoch)
     (validatorIndex : ValidatorIndex) :
-    Except ValidatorDutyError (Option (Array ValidatorIndex × CommitteeIndex × Slot)) := do
+    Except ValidatorDutyError (Option CommitteeAssignment) := do
   -- Let `e` be the epoch asked, and `n = c + 1` for the current epoch `c`.
   let nextEpoch ← (addChecked (getCurrentEpoch state) 1).mapError .arith
   -- `e ≤ n`, since the committees of later epochs are not known yet.
@@ -210,15 +219,19 @@ def getCommitteeAssignment (config : Config) (state : BeaconState preset fork) (
     -- There a failing shuffle would turn the empty answer into an error, so it is not read.
     | [] => return none
     -- The listed slots are all in the epoch, so their committees come from its shuffle.
-    --
-    -- The first committee alone reads the same shuffle before its cut.
-    --
-    -- So reading the shuffle first changes no error.
     | positions@(_ :: _) =>
-      let (active, shuffled) ← (attesterShuffle state epoch).mapError .accessor
+      match attesterShuffle state epoch with
       -- The first committee of `e` that holds the validator, slot by slot and index by index.
-      findCommitteeOf preset validatorIndex (getCommitteeCountPerSlot config state epoch) active
-        shuffled positions
+      | .ok (active, shuffled) =>
+        findCommitteeOf preset validatorIndex (getCommitteeCountPerSlot config state epoch) active
+          shuffled positions
+      -- Without that shuffle each committee is computed alone, since an empty one reads none.
+      | .error _ =>
+        positions.findSomeM? fun position => do
+          let committee ← (getBeaconCommittee config state position.1 position.2).mapError .accessor
+          return if validatorIndex ∈ committee then
+              some { committee, committeeIndex := position.2, slot := position.1 }
+            else none
   -- An epoch after `n` is an error.
   else throw (.epochTooFar epoch nextEpoch)
 
@@ -368,9 +381,7 @@ def xmssSignAtEpoch {α : Type} [SszType α] (config : Config) (state : BeaconSt
   let signingRoot ← (computeSigningRoot object domain).mapError .ssz
   return prover.sign key leafIndex (padToMessage signingRoot)
 
-/-- Before PQ: the RANDAO reveal of a block, the signature of the epoch of its slot.
-
-From PQ the reveal is the VRF reveal of the slot, which a BLS key does not make. -/
+/-- The RANDAO reveal of a block: the signature of the epoch of its slot. -/
 def getEpochSignature (config : Config) (state : BeaconState preset fork)
     (block : BeaconBlock preset fork) (key : Signatures.SecretKey) :
     Except ValidatorDutyError BLSSignature :=
@@ -379,9 +390,7 @@ def getEpochSignature (config : Config) (state : BeaconState preset fork)
   -- The signature of `e` under the RANDAO domain at `e`.
   signAtEpoch config state DOMAIN_RANDAO epoch epoch key
 
-/-- Before PQ: the signature of a block by its proposer, in the epoch of its slot.
-
-From PQ a block carries a leanXMSS signature, which a BLS key does not make. -/
+/-- The signature of a block by its proposer, in the epoch of its slot. -/
 def getBlockSignature (config : Config) (state : BeaconState preset fork)
     (block : BeaconBlock preset fork) (key : Signatures.SecretKey) :
     Except ValidatorDutyError BLSSignature :=
@@ -398,9 +407,7 @@ def getBlockXmssSignature (config : Config) (state : BeaconState preset fork)
   xmssSignAtEpoch config state prover DOMAIN_BEACON_PROPOSER (computeEpochAtSlot preset block.slot)
     block leafIndex key
 
-/-- Before PQ: the signature of attestation data, in its target epoch.
-
-From PQ attestation data carries a leanXMSS signature, which a BLS key does not make. -/
+/-- The signature of attestation data, in its target epoch. -/
 def getAttestationSignature (config : Config) (state : BeaconState preset fork)
     (attestationData : AttestationData) (key : Signatures.SecretKey) :
     Except ValidatorDutyError BLSSignature :=
@@ -443,9 +450,7 @@ def getAggregateAndProof (config : Config) (state : BeaconState preset fork)
   -- The aggregate and its aggregator, with that selection proof and the given STARK proof.
   return { aggregatorIndex, aggregate, selectionProof, proof }
 
-/-- Before PQ: the signature of an aggregate and proof, in the epoch of the aggregate's slot.
-
-From PQ the aggregate and proof carries a leanXMSS signature, which a BLS key does not make. -/
+/-- The signature of an aggregate and proof, in the epoch of the aggregate's slot. -/
 def getAggregateAndProofSignature (config : Config) (state : BeaconState preset fork)
     (aggregateAndProof : AggregateAndProof preset fork) (key : Signatures.SecretKey) :
     Except ValidatorDutyError BLSSignature :=
@@ -547,7 +552,7 @@ def getPayloadAttestationMessageXmssSignature (config : Config) (state : BeaconS
   xmssSignAtEpoch config state prover DOMAIN_PTC_ATTESTER
     (computeEpochAtSlot preset message.data.slot) message.data leafIndex key
 
-/-- From Gloas to Heze: the signature of the preferences of a proposer.
+/-- From Gloas: the signature of the preferences of a proposer.
 
 The domain is that of preferences, at the fork version of the proposal epoch.
 

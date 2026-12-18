@@ -166,7 +166,7 @@ def test_digest_of_a_scheduled_fork(exchange: str) -> None:
 
 @pytest.mark.parametrize("exchange", ["fusaka", "glamsterdam", "hegota"])
 def test_unscheduled_digest(exchange: str) -> None:
-    # Mainnet schedules none of Gloas (`glamsterdam`), Heze (`hegota`) and PQ (`pq`).
+    # Mainnet leaves Gloas (`glamsterdam`), Heze (`hegota`) and PQ (`pq`) at the far future epoch.
     # So no epoch but the far future one has its digest, which uses the version of PQ.
     # No slot has that epoch, so no payload has that digest, whatever the fork of the exchange.
     digest = consensus.compute_fork_digest("mainnet", ROOT, FAR_FUTURE_EPOCH)

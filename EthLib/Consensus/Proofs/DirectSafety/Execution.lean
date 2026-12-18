@@ -33,7 +33,11 @@ structure Parameters (preset : Preset) : Prop where
 /-- The header of a block, with the state root that the block supplies. -/
 def blockHeader {fork : Fork} (block : BeaconBlock preset fork) : Option BeaconBlockHeader := do
   let bodyRoot ← (hashTreeRoot block.body).toOption
-  pure ⟨block.slot, block.proposerIndex, block.parentRoot, block.stateRoot, bodyRoot⟩
+  pure { slot := block.slot
+         proposerIndex := block.proposerIndex
+         parentRoot := block.parentRoot
+         stateRoot := block.stateRoot
+         bodyRoot }
 
 /-- The header of the block of a step, with its supplied state root; none for a slot. -/
 def _root_.EthLib.Consensus.Step.headers {before after : ForkedBeaconState preset}

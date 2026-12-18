@@ -49,16 +49,21 @@ private theorem paidUnder_eq_owedBy {index : BuilderIndex} :
         · simp [zero]
       · simp [same, named]
 
-/-- A queued withdrawal whose index aliases that of a builder is its own or pays nothing.
-
-A builder past a registry of at most 2^40 entries has no balance, so it owes nothing. -/
-private theorem BuilderDebtSettled.alias {gloas : .glamsterdam ≤ fork}
+/-- A queued withdrawal whose index aliases that of a builder is its own or pays nothing. -/
+private theorem BuilderDebtSettled.alias
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The form inside a block holds at `state`.
     (holds : BuilderDebtSettled state gloas)
+    -- The registry of builders holds at most 2^40 entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40) {index : BuilderIndex}
+    -- The builder index is below 2^40.
     (small : index.toNat < 2 ^ 40) :
+    -- The claim is on each queued builder withdrawal under the withdrawal index of the builder.
     ∀ pending ∈ (state.builderPendingWithdrawals gloas).data.toList,
       convertBuilderIndexToValidatorIndex pending.builderIndex =
         convertBuilderIndexToValidatorIndex index →
+        -- The withdrawal is of that builder, or has no amount.
         pending.builderIndex = index ∨ pending.amount = 0 := by
   intro pending member same
   -- A withdrawal names a builder by its index with a flag at bit 40.
@@ -80,12 +85,19 @@ private theorem BuilderDebtSettled.alias {gloas : .glamsterdam ≤ fork}
 
 /-- The loop of the queued builder withdrawals pays the first entries that it reads. -/
 private theorem getBuilderWithdrawals_loop_paid {prior : Array Withdrawal} {limit : UInt64} :
+    -- The rest `queue`, the `withdrawals` so far, the `next` index and the count `processed`.
     ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
+    -- The loop over the queued builder withdrawals gives `result`.
     getBuilderWithdrawals.loop prior limit queue withdrawals next processed = .ok result →
-    ∃ read ≤ queue.length, result.2.2 = processed + read ∧ ∀ named,
-      withdrawnFrom result.1 named = withdrawnFrom withdrawals named +
+    -- The loop reads some number `read` of entries, at most the length of the queue.
+    ∃ read ≤ queue.length,
+      -- The count of the result grows by `read`.
+      result.processedCount = processed + read ∧
+      -- Under each withdrawal index, the result pays the first `read` entries on top.
+      ∀ named,
+      withdrawnFrom result.withdrawals named = withdrawnFrom withdrawals named +
         paidUnder named (queue.take read)
   | [], _, _, _, _, computed => by
     simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
@@ -112,9 +124,10 @@ private theorem getBuilderWithdrawals_loop_paid {prior : Array Withdrawal} {limi
 private theorem getBuilderWithdrawals_loop_stops {prior : Array Withdrawal} {limit : UInt64} :
     ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
     getBuilderWithdrawals.loop prior limit queue withdrawals next processed = .ok result →
-    result.2.2 = processed + queue.length ∨ limit.toNat ≤ prior.size + result.1.size
+    result.processedCount = processed + queue.length ∨
+      limit.toNat ≤ prior.size + result.withdrawals.size
   | [], _, _, _, _, computed => by
     simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -136,10 +149,10 @@ private theorem getBuilderWithdrawals_loop_stops {prior : Array Withdrawal} {lim
 
 A full payload holds `MAX_WITHDRAWALS_PER_PAYLOAD - 1` withdrawals. -/
 private theorem getBuilderWithdrawals_stops {gloas : .glamsterdam ≤ fork}
-    {start : WithdrawalIndex} {result : Array Withdrawal × WithdrawalIndex × Nat}
+    {start : WithdrawalIndex} {result : WithdrawalsPart}
     (computed : getBuilderWithdrawals state gloas start #[] = .ok result) :
-    result.2.2 = (state.builderPendingWithdrawals gloas).data.toList.length ∨
-      preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 ≤ result.1.size := by
+    result.processedCount = (state.builderPendingWithdrawals gloas).data.toList.length ∨
+      preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 ≤ result.withdrawals.size := by
   unfold getBuilderWithdrawals at computed
   simp only [bind_ok_iff, ensure_ok_iff] at computed
   obtain ⟨limit, limitOk, _, _, loopOk⟩ := computed
@@ -157,7 +170,7 @@ private theorem getBuildersSweepWithdrawals_of_full {gloas : .glamsterdam ≤ fo
     {start : WithdrawalIndex} {prior swept : Array Withdrawal} {next : WithdrawalIndex}
     {processed : Nat}
     (computed : getBuildersSweepWithdrawals state gloas start prior =
-      .ok (swept, next, processed))
+      .ok { withdrawals := swept, withdrawalIndex := next, processedCount := processed })
     (full : preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 ≤ prior.size) : swept = #[] := by
   unfold getBuildersSweepWithdrawals at computed
   simp only [bind_ok_iff, ensure_ok_iff] at computed
@@ -169,12 +182,12 @@ private theorem getBuildersSweepWithdrawals_of_full {gloas : .glamsterdam ≤ fo
   cases visits with
   | zero =>
     simp only [getBuildersSweepWithdrawals.loop, pure, Except.pure, Except.ok.injEq,
-      Prod.mk.injEq] at loopOk
+      WithdrawalsPart.mk.injEq] at loopOk
     exact loopOk.1.symm
   | succ visits =>
     simp only [getBuildersSweepWithdrawals.loop] at loopOk
     split at loopOk
-    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at loopOk
+    · simp only [pure, Except.pure, Except.ok.injEq, WithdrawalsPart.mk.injEq] at loopOk
       exact loopOk.1.symm
     · rename_i room
       simp only [Array.size_empty, Nat.add_zero] at room
@@ -183,14 +196,18 @@ private theorem getBuildersSweepWithdrawals_of_full {gloas : .glamsterdam ≤ fo
 /-- Each withdrawal of the loop of the sweep of validators names a validator of the registry. -/
 private theorem getValidatorsSweepWithdrawals_loop_registry {prior : Array Withdrawal}
     {epoch : Epoch} {count limit : Nat} :
+    -- The `visits` left, the `withdrawals` so far, `next`, `index` and the count `processed`.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
       (index : ValidatorIndex) (processed : Nat)
-      {result : Array Withdrawal × WithdrawalIndex × Nat},
+      {result : WithdrawalsPart},
+    -- Each withdrawal so far names a position of the registry.
     (∀ withdrawal ∈ withdrawals.toList,
       withdrawal.validatorIndex.toNat < state.validators.data.size) →
+    -- The loop of the sweep of validators gives `result`.
     getValidatorsSweepWithdrawals.loop state prior epoch count limit visits withdrawals next index
       processed = .ok result →
-    ∀ withdrawal ∈ result.1.toList,
+    -- Each withdrawal of the result names a position of the registry.
+    ∀ withdrawal ∈ result.withdrawals.toList,
       withdrawal.validatorIndex.toNat < state.validators.data.size
   | 0, _, _, _, _, _, inside, computed => by
     simp only [getValidatorsSweepWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
@@ -252,20 +269,24 @@ private theorem getBuilderBalanceAfterWithdrawals_ok {gloas : .glamsterdam ≤ f
 
 /-! ## The sweep of builders -/
 
-/-- The sweep of builders pays nothing to a builder that has not started to exit.
-
-The epoch must be before the far future one.
-
-Each registry of builders must hold at most 2^40 entries. -/
-private theorem getBuildersSweepWithdrawals_withdrawnFrom_zero {gloas : .glamsterdam ≤ fork}
+/-- The sweep of builders pays nothing to a builder that has not started to exit. -/
+private theorem getBuildersSweepWithdrawals_withdrawnFrom_zero
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {start : WithdrawalIndex} {prior swept : Array Withdrawal} {next : WithdrawalIndex}
     {processed : Nat}
+    -- The sweep of builders, after the withdrawals `prior`, gives the withdrawals `swept`.
     (computed : getBuildersSweepWithdrawals state gloas start prior =
-      .ok (swept, next, processed))
+      .ok { withdrawals := swept, withdrawalIndex := next, processedCount := processed })
+    -- The registry of builders holds at most 2^40 entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40) {index : BuilderIndex}
+    -- The builder at `index` is `builder`.
     {builder : Builder} (found : getBuilder state gloas index = .ok builder)
+    -- The builder has not started to exit.
     (far : builder.withdrawableEpoch = FAR_FUTURE_EPOCH)
+    -- The current epoch is not the far future epoch.
     (early : getCurrentEpoch state ≠ FAR_FUTURE_EPOCH) :
+    -- The withdrawals `swept` pay nothing under the withdrawal index of the builder.
     withdrawnFrom swept (convertBuilderIndexToValidatorIndex index) = 0 := by
   -- The sweep of builders pays only withdrawable builders, which have started to exit.
   --
@@ -284,20 +305,23 @@ private theorem getBuildersSweepWithdrawals_withdrawnFrom_zero {gloas : .glamste
   rw [far] at ready
   exact early (Uint64.eq_of_le_max ready)
 
-/-- The sweep of builders keeps the total of a builder within its balance.
-
-It pays a builder at most the balance left after the withdrawals before it.
-
-Each registry of builders must hold at most 2^40 entries. -/
-private theorem getBuildersSweepWithdrawals_withdrawnFrom_le {gloas : .glamsterdam ≤ fork}
+/-- The sweep of builders keeps the total of a builder within its balance. -/
+private theorem getBuildersSweepWithdrawals_withdrawnFrom_le
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {start : WithdrawalIndex} {prior swept : Array Withdrawal} {next : WithdrawalIndex}
     {processed : Nat}
+    -- The sweep of builders, after the withdrawals `prior`, gives the withdrawals `swept`.
     (computed : getBuildersSweepWithdrawals state gloas start prior =
-      .ok (swept, next, processed))
+      .ok { withdrawals := swept, withdrawalIndex := next, processedCount := processed })
+    -- The registry of builders holds at most 2^40 entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40) {index : BuilderIndex}
+    -- The builder at `index` is `builder`.
     {builder : Builder} (found : getBuilder state gloas index = .ok builder)
+    -- The withdrawals `prior` pay the builder at most its balance.
     (bounded : withdrawnFrom prior (convertBuilderIndexToValidatorIndex index) ≤
       builder.balance.toNat) :
+    -- The withdrawals `prior`, then `swept`, pay the builder at most its balance.
     withdrawnFrom (prior ++ swept) (convertBuilderIndexToValidatorIndex index) ≤
       builder.balance.toNat := by
   have step : ∀ k, k ≤ swept.size → withdrawnFrom (prior ++ swept.extract 0 k)
@@ -329,27 +353,32 @@ private theorem getBuildersSweepWithdrawals_withdrawnFrom_le {gloas : .glamsterd
 
 /-! ## What the expected withdrawals take from a builder -/
 
-/-- From Gloas, what the expected withdrawals take from a builder of the registry.
-
-Before the sweep of builders, they take what it owes in the queued withdrawals that are read.
-
-The sweep of builders then reads those withdrawals before it.
-
-The sweep of builders pays nothing unless the payload has read the whole queue.
-
-The sweep of validators takes nothing. -/
-private theorem getExpectedWithdrawals_builder (gloas : .glamsterdam ≤ fork)
+/-- From Gloas, what the expected withdrawals take from a builder of the registry. -/
+private theorem getExpectedWithdrawals_builder
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
+    -- The form inside a block holds at `state`.
     (holds : BuilderDebtSettled state gloas)
+    -- The registry of validators holds at most 2^40 entries.
     (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders holds at most 2^40 entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
+    -- The state expects the withdrawals `expected`.
     (expectedOk : getExpectedWithdrawals state capella = .ok expected) {index : BuilderIndex}
+    -- The builder index is a position of the registry of builders.
     (member : index.toNat < (state.builders gloas).data.size) :
+    -- Some withdrawals `before` the sweep of builders, and those `swept` by it.
     ∃ (before swept : Array Withdrawal) (start next : WithdrawalIndex) (processed : Nat),
-      getBuildersSweepWithdrawals state gloas start before = .ok (swept, next, processed) ∧
+      -- The sweep of builders, after the withdrawals `before`, gives `swept`.
+      getBuildersSweepWithdrawals state gloas start before =
+        .ok { withdrawals := swept, withdrawalIndex := next, processedCount := processed } ∧
+      -- The withdrawals `before` take from the builder what it owes in the read queued withdrawals.
       withdrawnFrom before (convertBuilderIndexToValidatorIndex index) =
         owedBy index ((state.builderPendingWithdrawals gloas).data.toList.take
           expected.processedBuilderWithdrawalsCount.toNat) ∧
+      -- The expected withdrawals take from it what `before`, then `swept`, take.
       withdrawnFrom expected.withdrawals (convertBuilderIndexToValidatorIndex index) =
         withdrawnFrom (before ++ swept) (convertBuilderIndexToValidatorIndex index) ∧
       (swept = #[] ∨ (state.builderPendingWithdrawals gloas).data.toList.length ≤
@@ -456,24 +485,23 @@ private theorem applyExpectedWithdrawals_kept (gloas : .glamsterdam ≤ fork)
     BuildersKept.trans (fun _ _ _ ok => applyWithdrawal_kept gloas ok) appliedOk).trans
     (BuildersKept.of_eq builders)
 
-/-- From Gloas, the withdrawals of a block keep each builder's debt covered.
-
-This assumes that each registry holds at most 2^40 entries.
-
-It also assumes that the epoch is before the far future one. -/
-theorem BuilderDebtSettled.processWithdrawals {gloas : .glamsterdam ≤ fork}
+/-- From Gloas, the withdrawals of a block keep each builder's debt covered. -/
+theorem BuilderDebtSettled.processWithdrawals
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    -- The form inside a block holds at `state`.
     (holds : BuilderDebtSettled state gloas)
-    -- Nothing in the state transition bounds the registries.
-    --
-    -- So the theorems on the debt assume both bounds.
+    -- The registry of validators holds at most 2^40 entries, a bound no transition step enforces.
     (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders holds at most 2^40 entries, which is assumed for the same reason.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
-    -- The epoch is before the far future one.
-    --
-    -- It holds when an epoch has two slots or more.
+    -- The epoch is not the far future one, which holds when an epoch has two slots or more.
     (early : getCurrentEpoch state ≠ FAR_FUTURE_EPOCH)
+    -- The withdrawals take `state` to `after`.
     (computed : processWithdrawals state capella payload = .ok after) :
+    -- The form inside a block holds at `after`.
     BuilderDebtSettled after gloas := by
   cases full : isParentBlockFull state gloas
   · rw [processWithdrawals_of_parentEmpty payload gloas full, Except.ok.injEq] at computed
@@ -536,7 +564,6 @@ theorem BuilderDebtSettled.processWithdrawals {gloas : .glamsterdam ≤ fork}
         simp only [builderBalance, read] at covered
         omega
       · -- A builder that has started to exit owes no pending payment.
-        --
         -- The sweep pays it only once the payload has read the whole queue.
         have clear := (holds.exitedClear index builder read far).2
         obtain ⟨prior, swept, _, _, _, -, owed, whole, drained⟩ :=
@@ -588,20 +615,23 @@ theorem processWithdrawals_builderKeys {gloas : .glamsterdam ≤ fork}
       ((a.builders gloas).data[i]?).map (·.pubkey))
     rfl (fun _ applied => (applyExpectedWithdrawals_kept gloas applied).2.2 i) computed
 
-/-- From Gloas, the expected withdrawals take from each builder of the registry at most its balance.
-
-So no prefix of them takes more than that balance.
-
-The debt of each builder must be covered.
-
-This assumes that each registry holds at most 2^40 entries. -/
-theorem BuilderDebtSettled.withdrawnFrom_le {gloas : .glamsterdam ≤ fork}
+/-- From Gloas, the expected withdrawals take from each registered builder at most its balance. -/
+theorem BuilderDebtSettled.withdrawnFrom_le
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The fork is Capella or later.
     {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
+    -- The debt of each builder is covered, in the form inside a block.
     (holds : BuilderDebtSettled state gloas)
+    -- The registry of validators holds at most 2^40 entries.
     (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders holds at most 2^40 entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
+    -- The state expects the withdrawals `expected`.
     (expectedOk : getExpectedWithdrawals state capella = .ok expected) {index : BuilderIndex}
+    -- The builder index is a position of the registry of builders.
     (member : index.toNat < (state.builders gloas).data.size) :
+    -- The expected withdrawals take from the builder at most its balance.
     withdrawnFrom expected.withdrawals (convertBuilderIndexToValidatorIndex index) ≤
       builderBalance state gloas index := by
   obtain ⟨builder, read⟩ : ∃ builder, (state.builders gloas).data[index.toNat]? = some builder :=
@@ -624,22 +654,29 @@ theorem BuilderDebtSettled.withdrawnFrom_le {gloas : .glamsterdam ≤ fork}
   rw [List.take_append_drop] at parts
   omega
 
-/-- From Gloas, after a full parent, the withdrawals lower a builder's balance by what they take.
-
-This holds for each builder of the registry, when the debt of each builder is covered.
-
-So no builder withdrawal is cut short at zero.
-
-This assumes that each registry holds at most 2^40 entries. -/
-theorem BuilderDebtSettled.processWithdrawals_builderBalance {gloas : .glamsterdam ≤ fork}
-    {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
-    {expected : ExpectedWithdrawals} (holds : BuilderDebtSettled state gloas)
+/-- From Gloas, after a full parent, the withdrawals lower a builder's balance by what they take. -/
+theorem BuilderDebtSettled.processWithdrawals_builderBalance
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    {expected : ExpectedWithdrawals}
+    -- The debt of each builder is covered, in the form inside a block.
+    (holds : BuilderDebtSettled state gloas)
+    -- The registry of validators holds at most 2^40 entries.
     (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders holds at most 2^40 entries.
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
+    -- The parent block has its payload.
     (full : isParentBlockFull state gloas = true)
+    -- The state expects the withdrawals `expected`.
     (expectedOk : getExpectedWithdrawals state capella = .ok expected)
+    -- The withdrawals take `state` to `after`.
     (computed : Consensus.processWithdrawals state capella payload = .ok after)
+    -- The builder index is a position of the registry of builders.
     {index : BuilderIndex} (member : index.toNat < (state.builders gloas).data.size) :
+    -- The balance after, plus what the withdrawals take, is the balance before.
     builderBalance after gloas index +
         withdrawnFrom expected.withdrawals (convertBuilderIndexToValidatorIndex index) =
       builderBalance state gloas index := by

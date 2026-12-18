@@ -59,21 +59,32 @@ private theorem unslashed_validator_of_active {state : BeaconState preset fork} 
     by simpa [UnslashedAt, slashedFlagAt, found] using clean⟩
 
 private theorem mem_unslashedAttesting_of_pending {state : BeaconState preset fork}
+    -- The current epoch is past the first two.
     (counted : GENESIS_EPOCH + 1 < getCurrentEpoch state)
+    -- The fork is before Altair, and the epoch is the current one when `recent` holds.
     (before : fork < .altair) (recent : Bool) {root : Root}
+    -- The block root of the epoch is `root`.
     (rootOk : getBlockRoot state
       (if recent then getCurrentEpoch state else getPreviousEpoch state) = .ok root)
     {attestations : Array (PendingAttestation preset)} {indices : List ValidatorIndex}
+    -- The pending attestations of the epoch that target that root are `attestations`.
     (matching : getMatchingTargetAttestations state before
       (if recent then getCurrentEpoch state else getPreviousEpoch state) = .ok attestations)
+    -- The unslashed attesters of those attestations are `indices`.
     (read : getUnslashedAttestingIndices config state attestations = .ok indices)
     {v : ValidatorIndex}
+    -- The validator index `v` is active in the epoch.
     (active : v ∈ getActiveValidatorIndices state
       (if recent then getCurrentEpoch state else getPreviousEpoch state))
+    -- The validator `v` is not slashed.
     (clean : UnslashedAt state v)
+    -- A pending attestation of the epoch.
     {pending : PendingAttestation preset} (member : pending ∈ recentPending state before recent)
+    -- The pending attestation targets `root`.
     (target : pending.data.target.root = root) {signers : List ValidatorIndex}
+    -- The attesters of the pending attestation are `signers`.
     (signersOk : getPendingAttestingIndices config state pending = .ok signers)
+    -- The validator `v` is among them.
     (signed : v ∈ signers) : v ∈ indices := by
   have ne := previousEpoch_ne_current state counted
   have sourceOk : getMatchingSourceAttestations state before
@@ -109,23 +120,37 @@ private theorem mem_unslashedAttesting_of_pending {state : BeaconState preset fo
 /-- Included active, unslashed target voters with two thirds of the total justify their epoch. -/
 theorem processJustificationAndFinalization_justifies
     {state after : BeaconState preset fork}
+    -- Justification and finalization take `state` to `after`.
     (computed : processJustificationAndFinalization config state = .ok after)
+    -- The current epoch is past the first two.
     (counted : GENESIS_EPOCH + 1 < getCurrentEpoch state)
+    -- The epoch is the current one when `recent` holds, and the previous one otherwise.
     (recent : Bool) {root : Root}
+    -- The block root of the epoch is `root`.
     (rootOk : getBlockRoot state
       (if recent then getCurrentEpoch state else getPreviousEpoch state) = .ok root)
     {voters : Finset ValidatorIndex} {total : Gwei}
+    -- The total active balance is `total`.
     (totalOk : getTotalActiveBalance state = .ok total)
+    -- The voters hold at least two thirds of it in effective balance.
     (quorum : 2 * total.toNat ≤ 3 * stake (fun v => balanceAt state v.toNat) voters)
+    -- Each voter is active in the epoch, not slashed, and a target voter.
     (voted : ∀ v ∈ voters,
+      -- The voter is active in the epoch.
       v ∈ getActiveValidatorIndices state
         (if recent then getCurrentEpoch state else getPreviousEpoch state) ∧
+      -- The voter is not slashed.
       UnslashedAt state v ∧
+      -- From Altair, it has the target flag of the epoch.
       ((∃ altair : .altair ≤ fork,
           TargetFlagAt (recentParticipation state altair recent) v.toNat) ∨
+        -- Or, before Altair, a pending attestation of the epoch exists.
         ∃ before : fork < .altair, ∃ pending ∈ recentPending state before recent,
+          -- The pending attestation targets `root`.
           pending.data.target.root = root ∧
+          -- The attesters of the pending attestation are some `indices`.
           ∃ indices, getPendingAttestingIndices config state pending = .ok indices ∧ v ∈ indices)) :
+    -- The epoch is at most the current justified epoch after the transition.
     (if recent then getCurrentEpoch state else getPreviousEpoch state) ≤
       after.currentJustifiedCheckpoint.epoch := by
   have enough : ∀ (indices : List ValidatorIndex) (balance : Gwei),
@@ -176,26 +201,43 @@ theorem processJustificationAndFinalization_justifies
 /-- At the last slot, caching preserves the quorum that the epoch transition weighs. -/
 theorem advanceSlot_justifies {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork}
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The slot takes `state` to `after`.
     (advanced : advanceSlot config checks state = .ok after)
+    -- The slot is the last of its epoch.
     (lastSlot : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    -- The current epoch is past the first two.
     (counted : GENESIS_EPOCH + 1 < getCurrentEpoch state)
+    -- The epoch is the current one when `recent` holds, and the previous one otherwise.
     (recent : Bool) {root : Root}
+    -- The block root of the epoch is `root`.
     (rootOk : getBlockRoot state
       (if recent then getCurrentEpoch state else getPreviousEpoch state) = .ok root)
     {voters : Finset ValidatorIndex} {total : Gwei}
+    -- The total active balance is `total`.
     (totalOk : getTotalActiveBalance state = .ok total)
+    -- The voters hold at least two thirds of it in effective balance.
     (quorum : 2 * total.toNat ≤ 3 * stake (fun v => balanceAt state v.toNat) voters)
+    -- Each voter is active in the epoch, not slashed, and a target voter.
     (voted : ∀ v ∈ voters,
+      -- The voter is active in the epoch.
       v ∈ getActiveValidatorIndices state
         (if recent then getCurrentEpoch state else getPreviousEpoch state) ∧
+      -- The voter is not slashed.
       UnslashedAt state v ∧
+      -- From Altair, it has the target flag of the epoch.
       ((∃ altair : .altair ≤ fork,
           TargetFlagAt (recentParticipation state altair recent) v.toNat) ∨
+        -- Or, before Altair, a pending attestation of the epoch exists.
         ∃ before : fork < .altair, ∃ pending ∈ recentPending state before recent,
+          -- The pending attestation targets `root`.
           pending.data.target.root = root ∧
+          -- The attesters of the pending attestation are some `indices`.
           ∃ indices, getPendingAttestingIndices config state pending = .ok indices ∧ v ∈ indices)) :
+    -- The epoch is at most the current justified epoch after the transition.
     (if recent then getCurrentEpoch state else getPreviousEpoch state) ≤
       after.currentJustifiedCheckpoint.epoch := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps advanced
@@ -303,11 +345,16 @@ private theorem succ_mod_ne_zero_of_inside {s e n : ℕ} (low : e * n ≤ s)
 /-- A slot that ends no epoch caches roots and moves on, with any signature checks. -/
 private theorem advanceSlot_inside_keeps {config : Config} {checks : SignatureChecks}
     {state after : BeaconState preset fork}
+    -- The slot takes `state` to `after`.
     (computed : advanceSlot config checks state = .ok after)
+    -- The slot is not the last of its epoch.
     (inside : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat ≠ 0) :
+    -- Any signature checks give the same state.
     (∀ other : SignatureChecks, advanceSlot config other state = .ok after) ∧
+      -- From Altair, the participation flags of both epochs stay.
       (∀ altair current, recentParticipation after altair current =
         recentParticipation state altair current) ∧
+      -- Before Altair, the pending attestations of both epochs stay.
       (∀ before current, recentPending after before current =
         recentPending state before current) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps computed
@@ -325,25 +372,35 @@ private theorem advanceSlot_inside_keeps {config : Config} {checks : SignatureCh
     processEpochIfLastSlot_of_inside notBoundary
   exact advanceSlot_eq_result { run with epoched := run.cached, epochedOk := epochOther }
 
-/-- Slots inside an epoch keep its recent root, target flags and pending attestations.
-
-They give the same state with any signature checks. -/
+/-- Slots inside an epoch keep its recent root, target flags and pending attestations. -/
 theorem advanceSlots_keepsVotes {config : Config} {checks : SignatureChecks}
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     {epoch : Epoch} {root : Root} :
+    -- For any count of slots and any two states.
     ∀ {count : ℕ} {state after : BeaconState preset fork},
+      -- The slots take `state` to `after`.
       advanceSlots config checks count state = .ok after →
+      -- The slots stay inside the current epoch of `state`.
       state.slot.toNat + count <
         ((getCurrentEpoch state).toNat + 1) * preset.SLOTS_PER_EPOCH.toNat →
+      -- Any signature checks give the same state.
       (∀ other : SignatureChecks, advanceSlots config other count state = .ok after) ∧
-      (RunKept state after ∧ getCurrentEpoch after = getCurrentEpoch state ∧
+      -- The slots keep the properties of a run of slots and blocks.
+      (RunKept state after ∧
+      -- The current epoch stays.
+      getCurrentEpoch after = getCurrentEpoch state ∧
+      -- For an epoch at most one before the current one, its block root stays.
       ((getCurrentEpoch state).toNat ≤ epoch.toNat + 1 → getBlockRoot state epoch = .ok root →
         getBlockRoot after epoch = .ok root) ∧
+      -- From Altair, each target flag of a position in the registry stays.
       (∀ (altair : .altair ≤ fork) (current : Bool) (position : ℕ),
         position < state.validators.data.size →
         TargetFlagAt (recentParticipation state altair current) position →
         TargetFlagAt (recentParticipation after altair current) position) ∧
+      -- Before Altair, each pending attestation stays.
       (∀ (before : fork < .altair) (current : Bool), ∀ pending ∈ recentPending state before current,
         pending ∈ recentPending after before current))
   | 0, state, after, computed, _ => by
@@ -395,10 +452,15 @@ theorem advanceSlots_keepsVotes {config : Config} {checks : SignatureChecks}
 private theorem processAttestation_keepsPending {config : Config}
     {checks : SignatureChecks} {state after : BeaconState preset fork}
     {parentSlot : Slot} {attestation : Attestation preset fork}
+    -- The fork is before Altair.
     (before : fork < .altair)
+    -- The attestation, read with the parent slot, takes `state` to `after`.
     (computed : processAttestation config checks state parentSlot attestation = .ok after)
+    -- An epoch, current or previous, and a pending attestation.
     (current : Bool) {pending : PendingAttestation preset}
+    -- The pending attestation is in the list of that epoch in `state`.
     (member : pending ∈ recentPending state before current) :
+    -- The pending attestation is still in the list of that epoch in `after`.
     pending ∈ recentPending after before current := by
   obtain ⟨_, _, _, _, _, recorded, _⟩ := processAttestation_records before computed
   obtain ⟨added, same⟩ := recordPendingAttestation_lists recorded
@@ -433,15 +495,22 @@ theorem processBlock_keepsVotes
     {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {state after : BeaconState preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after)
     {epoch : Epoch} {root : Root} :
-    RunKept state after ∧ getCurrentEpoch after = getCurrentEpoch state ∧
+    -- The block keeps the properties of a run of slots and blocks.
+    RunKept state after ∧
+      -- The current epoch stays.
+      getCurrentEpoch after = getCurrentEpoch state ∧
+      -- For an epoch at most one before the current one, its block root stays.
       ((getCurrentEpoch state).toNat ≤ epoch.toNat + 1 → getBlockRoot state epoch = .ok root →
         getBlockRoot after epoch = .ok root) ∧
+      -- From Altair, each target flag of a position in the registry stays.
       (∀ (altair : .altair ≤ fork) (current : Bool) (position : ℕ),
         position < state.validators.data.size →
         TargetFlagAt (recentParticipation state altair current) position →
         TargetFlagAt (recentParticipation after altair current) position) ∧
+      -- Before Altair, each pending attestation stays.
       (∀ (before : fork < .altair) (current : Bool), ∀ pending ∈ recentPending state before current,
         pending ∈ recentPending after before current) := by
   have slotEq := processBlock_slot computed
@@ -457,28 +526,47 @@ theorem processBlock_keepsVotes
 /-- A state that keeps an earlier state's votes passes them on through a step that keeps them. -/
 theorem keptVotes_trans {first state after : BeaconState preset fork}
     {epoch : Epoch} {root : Root} {recent : Bool}
+    -- The epoch is at most one before the current epoch of `first`.
     (near : (getCurrentEpoch first).toNat ≤ epoch.toNat + 1)
-    (kept : RunKept first state ∧ getCurrentEpoch state = getCurrentEpoch first ∧
+    -- From `first`, the state `state` keeps the votes for the epoch.
+    (kept : RunKept first state ∧
+      -- The current epoch stays.
+      getCurrentEpoch state = getCurrentEpoch first ∧
+      -- The block root of the epoch is `root`.
       getBlockRoot state epoch = .ok root ∧
+      -- From Altair, each target flag of a position in the registry of `first` stays.
       (∀ (altair : .altair ≤ fork) (position : ℕ), position < first.validators.data.size →
         TargetFlagAt (recentParticipation first altair recent) position →
         TargetFlagAt (recentParticipation state altair recent) position) ∧
+      -- Before Altair, each pending attestation stays.
       (∀ (before : fork < .altair), ∀ pending ∈ recentPending first before recent,
         pending ∈ recentPending state before recent))
-    (step : RunKept state after ∧ getCurrentEpoch after = getCurrentEpoch state ∧
+    -- The step from `state` to `after` keeps the votes.
+    (step : RunKept state after ∧
+      -- The current epoch stays.
+      getCurrentEpoch after = getCurrentEpoch state ∧
+      -- For an epoch at most one before the current one, its block root stays.
       ((getCurrentEpoch state).toNat ≤ epoch.toNat + 1 → getBlockRoot state epoch = .ok root →
         getBlockRoot after epoch = .ok root) ∧
+      -- From Altair, each target flag of a position in the registry stays.
       (∀ (altair : .altair ≤ fork) (current : Bool) (position : ℕ),
         position < state.validators.data.size →
         TargetFlagAt (recentParticipation state altair current) position →
         TargetFlagAt (recentParticipation after altair current) position) ∧
+      -- Before Altair, each pending attestation stays.
       (∀ (before : fork < .altair) (current : Bool), ∀ pending ∈ recentPending state before current,
         pending ∈ recentPending after before current)) :
-    RunKept first after ∧ getCurrentEpoch after = getCurrentEpoch first ∧
+    -- From `first` to `after`, the properties of a run of slots and blocks hold.
+    RunKept first after ∧
+      -- The current epoch stays.
+      getCurrentEpoch after = getCurrentEpoch first ∧
+      -- The block root of the epoch is `root`.
       getBlockRoot after epoch = .ok root ∧
+      -- From Altair, each target flag of a position in the registry of `first` stays.
       (∀ (altair : .altair ≤ fork) (position : ℕ), position < first.validators.data.size →
         TargetFlagAt (recentParticipation first altair recent) position →
         TargetFlagAt (recentParticipation after altair recent) position) ∧
+      -- Before Altair, each pending attestation stays.
       (∀ (before : fork < .altair), ∀ pending ∈ recentPending first before recent,
         pending ∈ recentPending after before recent) := by
   obtain ⟨run, epochEq, read, flags, pendings⟩ := kept
@@ -589,9 +677,7 @@ theorem pendingAtOwnEpoch_stateTransition {anchorEpoch : Epoch} {config : Config
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
     PendingAtOwnEpoch anchorEpoch after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
-  have slotsOk := run.advancedOk
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, _, advancing⟩ := slotsOk
+  obtain ⟨_, advancing⟩ := processSlots_ok_iff.mp run.advancedOk
   exact pendingAtOwnEpoch_block ((advanceSlots_invariant_of
     (fun s t => PendingAtOwnEpoch anchorEpoch s → PendingAtOwnEpoch anchorEpoch t) (fun _ kept =>
         kept)

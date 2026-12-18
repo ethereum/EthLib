@@ -15,7 +15,14 @@ from ethlib.serialization import rlp
 from raising import raises
 from rlp_items import as_bytes, as_int, as_list
 
-from .expected_errors import BLOB_FORKS, expected_message, fork_schedule, has_reserve_price
+from .expected_errors import (
+    BLOB_FORKS,
+    GAS_PER_BLOB,
+    expected_message,
+    fake_exponential,
+    fork_blob_schedule,
+    has_reserve_price,
+)
 from .test_blocks import CASES, FORK_OF_NETWORK, _first_item
 
 # The networks from Paris on, where the header checks apply.
@@ -136,7 +143,7 @@ def test_fixture_invalid_header(case) -> None:
         case["exception"],
         bytes.fromhex(case["parent"]),
         bytes.fromhex(case["header"]),
-        fork_schedule(fork) if blobs else None,
+        fork_blob_schedule(fork) if blobs else None,
         blobs and has_reserve_price(fork),
     )
     with raises(blocks.BlockError, message) as error:
@@ -273,3 +280,155 @@ def test_unsealed_header_fails_the_proof_of_work() -> None:
     ) as error:
         blocks.validate_header(fork, fork, parent, header)
     assert error.value.code == 216
+
+
+# A BPO2 parent with 50,000,000 excess blob gas and 21 blobs, and its first Amsterdam child.
+# EIP-8135 sets target 14 and maximum 21 at BPO2; EthLib keeps them for the forks after it.
+PARENT_EXCESS = 50_000_000
+PARENT_BLOB_GAS_USED = 21 * GAS_PER_BLOB
+# EIP-4844, Header extension: the excess plus the blob gas used, less the target of 14 blobs.
+# The reserve price of EIP-7918 adds 21 * (21 - 14) / 21 = 7 blobs too, so both rules agree.
+# That is 50,000,000 + 7 * 131,072.
+CHILD_EXCESS = 50_917_504
+
+
+def _bpo2_to_amsterdam(child_excess: int) -> tuple[bytes, bytes]:
+    """An Amsterdam fixture pair, its parent cut to the 21 fields of BPO2 and given blob gas."""
+    genesis, child = next(
+        p for p in PAIRS if p[0]["network"] == "Amsterdam" and "no_coinbase" in p[0]["test"]
+    )
+    old = as_list(rlp.decode(_first_item(bytes.fromhex(genesis["rlp"]))))
+    new = as_list(rlp.decode(_first_item(bytes.fromhex(child["rlp"]))))
+    # Amsterdam adds the block access list hash and the slot number after the 21 fields.
+    old = old[:21]
+    old[17] = PARENT_BLOB_GAS_USED.to_bytes(3, "big")
+    old[18] = PARENT_EXCESS.to_bytes(4, "big")
+    parent = rlp.encode(old)
+    new[0] = keccak256(parent)
+    new[18] = child_excess.to_bytes(4, "big").lstrip(b"\x00")
+    return parent, rlp.encode(new)
+
+
+def test_bpo2_parent_excess_carries_into_amsterdam() -> None:
+    """The first Amsterdam header takes its excess blob gas from the BPO2 parent's fields."""
+    parent, header = _bpo2_to_amsterdam(CHILD_EXCESS)
+    blocks.validate_header("bpo2", "glamsterdam", parent, header)
+
+
+def test_bpo2_parent_excess_is_not_dropped() -> None:
+    """A child that counts the parent's excess as 0 carries 7 blobs of excess and is rejected."""
+    parent, header = _bpo2_to_amsterdam(7 * GAS_PER_BLOB)
+    with raises(
+        blocks.BlockError,
+        f"block invalid: wrongExcessBlobGas (expected := {CHILD_EXCESS}) (actual := 917504)",
+    ) as error:
+        blocks.validate_header("bpo2", "glamsterdam", parent, header)
+    assert error.value.code == 202
+
+
+# EIP-7918: the first block after a fork uses the new target, maximum and update fraction.
+# EIP-8134 sets BPO1 to target 10, maximum 15, fraction 8,346,193.
+# EIP-8135 sets BPO2 to target 14, maximum 21, fraction 11,684,671.
+BPO1_FRACTION = 8_346_193
+BPO2_FRACTION = 11_684_671
+
+
+def _bpo1_to_bpo2(
+    parent_excess: int, parent_blob_gas_used: int, base_fees: tuple[int, int], child_excess: int
+) -> tuple[bytes, bytes]:
+    """The Osaka fixture pair, as a BPO1 parent with blob gas and base fee, and its BPO2 child."""
+    genesis, child = next(p for p in PAIRS if p[0]["network"] == "Osaka")
+    old = as_list(rlp.decode(_first_item(bytes.fromhex(genesis["rlp"]))))
+    new = as_list(rlp.decode(_first_item(bytes.fromhex(child["rlp"]))))
+    old[15], new[15] = (fee.to_bytes(8, "big").lstrip(b"\x00") for fee in base_fees)
+    old[17] = parent_blob_gas_used.to_bytes(8, "big").lstrip(b"\x00")
+    old[18] = parent_excess.to_bytes(8, "big").lstrip(b"\x00")
+    parent = rlp.encode(old)
+    new[0] = keccak256(parent)
+    new[18] = child_excess.to_bytes(8, "big").lstrip(b"\x00")
+    return parent, rlp.encode(new)
+
+
+# 50,000,000 excess and the 15 blobs of the BPO1 maximum, at the fixture's base fee of 7.
+# The parent used no gas, so EIP-1559 keeps the child's base fee at 7 - 7 // 8 = 7.
+# The reserve needs 8,192 * 7 = 57,344 > 131,072 * b, false for any blob base fee b >= 1.
+PLAIN_PARENT = (50_000_000, 15 * GAS_PER_BLOB, (7, 7))
+# The target of BPO2: 50,000,000 + 15 * 131,072 - 14 * 131,072 = 50,131,072.
+PLAIN_CHILD_EXCESS = 50_131_072
+# The target of BPO1 would give 50,000,000 + 5 * 131,072 = 50,655,360.
+PLAIN_PARENT_BLOB_SCHEDULE_EXCESS = 50_655_360
+
+
+def test_bpo2_child_excess_takes_its_own_target() -> None:
+    parent, header = _bpo1_to_bpo2(*PLAIN_PARENT, PLAIN_CHILD_EXCESS)
+    blocks.validate_header("bpo1", "bpo2", parent, header)
+
+
+def test_bpo2_child_excess_with_the_parent_target_is_invalid() -> None:
+    parent, header = _bpo1_to_bpo2(*PLAIN_PARENT, PLAIN_PARENT_BLOB_SCHEDULE_EXCESS)
+    with raises(
+        blocks.BlockError,
+        "block invalid: wrongExcessBlobGas "
+        f"(expected := {PLAIN_CHILD_EXCESS}) (actual := {PLAIN_PARENT_BLOB_SCHEDULE_EXCESS})",
+    ) as error:
+        blocks.validate_header("bpo1", "bpo2", parent, header)
+    assert error.value.code == 202
+
+
+# 6,000,000 excess, 12 blobs and a base fee of 24, so the reserve binds only under BPO2.
+# The parent used no gas, so EIP-1559 lowers the child's base fee to 24 - 24 // 8 = 21.
+RESERVE_PARENT = (6_000_000, 12 * GAS_PER_BLOB, (24, 21))
+# The reserve binds when 8,192 * 24 = 196,608 > 131,072 * b, that is when b is 1.
+# EIP-4844 gives b = 1 at the fraction of BPO2, and b = 2 at the fraction of BPO1.
+# Under BPO2: 6,000,000 + 1,572,864 * (21 - 14) // 21 = 6,000,000 + 524,288 = 6,524,288.
+RESERVE_CHILD_EXCESS = 6_524_288
+# Under BPO1, without the reserve: 6,000,000 + 12 * 131,072 - 10 * 131,072 = 6,262,144.
+RESERVE_PARENT_BLOB_SCHEDULE_EXCESS = 6_262_144
+
+
+def test_reserve_price_reads_the_child_fraction() -> None:
+    assert fake_exponential(1, RESERVE_PARENT[0], BPO2_FRACTION) == 1
+    assert fake_exponential(1, RESERVE_PARENT[0], BPO1_FRACTION) == 2
+    parent, header = _bpo1_to_bpo2(*RESERVE_PARENT, RESERVE_CHILD_EXCESS)
+    blocks.validate_header("bpo1", "bpo2", parent, header)
+
+
+def test_reserve_price_with_the_parent_blob_schedule_is_invalid() -> None:
+    parent, header = _bpo1_to_bpo2(*RESERVE_PARENT, RESERVE_PARENT_BLOB_SCHEDULE_EXCESS)
+    with raises(
+        blocks.BlockError,
+        "block invalid: wrongExcessBlobGas "
+        f"(expected := {RESERVE_CHILD_EXCESS}) (actual := {RESERVE_PARENT_BLOB_SCHEDULE_EXCESS})",
+    ) as error:
+        blocks.validate_header("bpo1", "bpo2", parent, header)
+    assert error.value.code == 202
+
+
+# The share (max - target) / max is 1/3 in both blob schedules, so the cases pin only the fraction.
+# EIP-7918 compares the parent's base fee: 18 gives 8,192 * 18 = 147,456 > 131,072.
+# The child's base fee, 18 - 18 // 8 = 16, would give 131,072, which does not bind.
+PARENT_FEE_PARENT = (6_000_000, 12 * GAS_PER_BLOB, (18, 16))
+# Without the reserve, BPO2 gives 6,000,000 + 12 * 131,072 - 14 * 131,072 = 5,737,856.
+NO_RESERVE_EXCESS = 5_737_856
+
+
+def test_reserve_price_reads_the_parent_base_fee() -> None:
+    parent, header = _bpo1_to_bpo2(*PARENT_FEE_PARENT, RESERVE_CHILD_EXCESS)
+    blocks.validate_header("bpo1", "bpo2", parent, header)
+
+
+def test_reserve_price_with_the_child_base_fee_is_invalid() -> None:
+    parent, header = _bpo1_to_bpo2(*PARENT_FEE_PARENT, NO_RESERVE_EXCESS)
+    with raises(
+        blocks.BlockError,
+        "block invalid: wrongExcessBlobGas "
+        f"(expected := {RESERVE_CHILD_EXCESS}) (actual := {NO_RESERVE_EXCESS})",
+    ) as error:
+        blocks.validate_header("bpo1", "bpo2", parent, header)
+    assert error.value.code == 202
+
+
+# A parent base fee of 16 gives 8,192 * 16 = 131,072, equal, so the strict test does not bind.
+def test_reserve_price_does_not_bind_at_equality() -> None:
+    parent, header = _bpo1_to_bpo2(6_000_000, 12 * GAS_PER_BLOB, (16, 14), NO_RESERVE_EXCESS)
+    blocks.validate_header("bpo1", "bpo2", parent, header)

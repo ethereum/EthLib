@@ -87,28 +87,38 @@ def justifyingBalances (config : Config) (checks : SignatureChecks) (block : Roo
           (if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state) =
         .ok root ∧
       -- Its block is that of the root that the state records for the start of that epoch.
-      c = ⟨block root,
-        (if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state).toNat⟩ ∧
+      c =
+        { block := block root
+          epoch := (if current then getCurrentEpoch forked.state
+            else getPreviousEpoch forked.state).toNat } ∧
       weights = fun index => balanceAt forked.state index.toNat}
 
 omit [Preorder β] in
-/-- Each weight of a checkpoint is the effective balances of a state on the chain.
-
-A slot step of the chain follows that state toward the last one.
-
-Its slot is the last of an epoch.
-
-The epoch of the checkpoint is the current or the previous epoch of that state. -/
+/-- Each weight of a checkpoint is the effective balances of a state on the chain. -/
 theorem exists_state_of_mem_justifyingBalances {block : Root → β}
     {first last : ForkedBeaconState preset} {c : Models.Ffg.Checkpoint β}
     {weights : ValidatorIndex → ℕ}
+    -- The map `weights` is a justifying balance of `c` on runs from `first` to `last`.
     (member : weights ∈ justifyingBalances config checks block first last c) :
+    -- Steps of the chain take `first` to some state `forked`.
     ∃ forked after, Relation.ReflTransGen (ChainStep config checks) first forked ∧
-      ChainStep config checks forked after ∧ after.state.slot ≠ forked.state.slot ∧
+      -- One step of the chain takes `forked` to `after`.
+      ChainStep config checks forked after ∧
+      -- That step changes the slot.
+      after.state.slot ≠ forked.state.slot ∧
+      -- Steps of the chain take `after` to `last`.
       Relation.ReflTransGen (ChainStep config checks) after last ∧
+      -- The slot of `forked` is the last of an epoch.
       (forked.state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 ∧
-      weights = (fun i => balanceAt forked.state i.toNat) ∧ ∃ epoch : Epoch,
-        (epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state) ∧
+      -- The weights are the effective balances of `forked`.
+      weights = (fun i => balanceAt forked.state i.toNat) ∧
+      -- Some epoch `epoch` witnesses the epoch of the checkpoint.
+      ∃ epoch : Epoch,
+        -- That epoch is the current epoch of `forked`.
+        (epoch = getCurrentEpoch forked.state ∨
+          -- Or that epoch is the previous epoch of `forked`.
+          epoch = getPreviousEpoch forked.state) ∧
+        -- The checkpoint has that epoch.
         c.epoch = epoch.toNat := by
   obtain ⟨forked, after, toForked, step, moves, ends, toLast, current, root, -, rfl, rfl⟩ :=
     member
@@ -138,22 +148,22 @@ def runVotes (config : Config) (checks : SignatureChecks)
     -- So the voters of a link are validators whose attestations a block of some run applied.
     vote ∈ blockStepVotes config checks forked after}
 
-/-- The active sets, the balances and the votes of a run meet the hypotheses of one of its steps.
-
-The step lies on a run from the first state to the last one.
-
-It must meet the bounds on the stake and the blocks.
-
-The rest of the run must not cross into PQ, whose upgrade exits each unregistered validator. -/
+/-- The active sets, balances and votes of a run meet the hypotheses of one of its steps. -/
 theorem SlackStepHypotheses.of_activeSetAt
     {first forked after last : ForkedBeaconState preset}
+    -- Steps of the chain take `first` to `forked`.
     (reach : Relation.ReflTransGen (ChainStep config checks) first forked)
+    -- One step of the chain takes `forked` to `after`.
     (step : ChainStep config checks forked after)
+    -- Steps of the chain take `after` to `last`.
     (rest : Relation.ReflTransGen (ChainStep config checks) after last)
+    -- The step meets the bounds on the stake and the blocks.
     (bounds : SlackStepBounds block forked after)
     (within : PqUncrossed forked.fork last.fork) :
+    -- The step meets the hypotheses with the active sets that `last` reads.
     SlackStepHypotheses config checks (fun c => activeSetAt last.state c.epoch)
       (fun c => activeSetAt last.state (c.epoch + 1))
+      -- The weights are the justifying balances, and the votes are those of the run.
       (justifyingBalances config checks block first last) (runVotes config checks first last)
       block forked after := by
   -- The active set of an epoch is fixed from the step that justifies a checkpoint of it on.
@@ -204,87 +214,93 @@ theorem SlackStepHypotheses.of_activeSetAt
     kept.getActiveValidatorIndices_eq (UInt64.le_refl _)]
   exact Finset.inter_subset_right
 
-/-- The active sets, the balances and the votes of a run meet the hypotheses of each of its steps.
-
-Each step on any run from the first state to the last one must meet the bounds of a step.
-
-The run must not cross into PQ, whose upgrade exits each unregistered validator. -/
+/-- The active sets, balances and votes of a run meet the hypotheses of each of its steps. -/
 theorem SlackStepHypotheses.of_activeSetAt_of_chainSteps {first last : ForkedBeaconState preset}
     (within : PqUncrossed first.fork last.fork)
+    -- Each step on a run from `first` to `last` meets the bounds of a step.
     (meets : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) first forked →
       ChainStep config checks forked after →
       Relation.ReflTransGen (ChainStep config checks) after last →
       SlackStepBounds block forked after)
+    -- Two states `forked` and `after`.
     (forked after : ForkedBeaconState preset)
+    -- Steps of the chain take `first` to `forked`.
     (reach : Relation.ReflTransGen (ChainStep config checks) first forked)
+    -- One step of the chain takes `forked` to `after`.
     (step : ChainStep config checks forked after)
+    -- Steps of the chain take `after` to `last`.
     (rest : Relation.ReflTransGen (ChainStep config checks) after last) :
+    -- The step meets the hypotheses with the active sets that `last` reads.
     SlackStepHypotheses config checks (fun c => activeSetAt last.state c.epoch)
       (fun c => activeSetAt last.state (c.epoch + 1))
+      -- The weights are the justifying balances, and the votes are those of the run.
       (justifyingBalances config checks block first last) (runVotes config checks first last)
       block forked after :=
   .of_activeSetAt reach step rest (meets forked after reach step rest)
     (within_pq_split (fork_le_of_chainSteps reach) (Nat.le_trans step.fork_le
       (fork_le_of_chainSteps rest)) within).2
 
-/-- The roots ordered by the links of reached states meet the bounds of each step of a run.
-
-Each step on any run from the first state to the last one must meet the bound on the stake. -/
+/-- The roots ordered by the links of reached states meet the bounds of each step of a run. -/
 theorem SlackStepBounds.of_toChainRoot {first last : ForkedBeaconState preset}
+    -- Take a step from `forked` to `after` on a run from `first` to `last`.
     (large : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) first forked →
       ChainStep config checks forked after →
       Relation.ReflTransGen (ChainStep config checks) after last →
+      -- Suppose the step changes the slot.
       after.state.slot ≠ forked.state.slot →
+      -- Suppose the slot of `forked` is the last of an epoch.
       (forked.state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 →
+      -- Then three increments are less than twice the current active stake of `forked`.
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * stake (fun index => balanceAt forked.state index.toNat)
           (getActiveValidatorIndices forked.state (getCurrentEpoch forked.state)).toFinset)
+    -- Two states `forked` and `after`.
     (forked after : ForkedBeaconState preset)
+    -- Steps of the chain take `first` to `forked`.
     (reach : Relation.ReflTransGen (ChainStep config checks) first forked)
+    -- One step of the chain takes `forked` to `after`.
     (step : ChainStep config checks forked after)
+    -- Steps of the chain take `after` to `last`.
     (rest : Relation.ReflTransGen (ChainStep config checks) after last) :
+    -- The step meets the bounds, with the roots of the chains from `first` as blocks.
     SlackStepBounds (toChainRoot config checks first) forked after :=
   ⟨large forked after reach step rest,
     fun _ member => Relation.ReflTransGen.single ⟨after, reach.tail step, member⟩⟩
 
-/-- Along a run of steps of a chain from genesis, both justified checkpoints are slack-justified.
-
-The sets of a checkpoint are the active sets of its epoch and the next one, in the last state.
-
-Its weights are the effective balances of each state at the end of its epoch or the next one.
-
-The votes are those that the block steps between genesis and the last state cast.
-
-Each step on any run between them must meet the bounds on the stake and the blocks.
-
-The genesis block of the model is the block of the zero root.
-
-The run must end before PQ, whose upgrade exits each unregistered validator. -/
+/-- Along a run of steps of a chain from genesis, both justified checkpoints are slack-justified. -/
 theorem slackJustifiedCheckpoints_activeSetAt_of_chainSteps
-    -- An epoch must have at least one slot, and the buffer of roots must cover two epochs.
+    -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The seed lookahead must leave room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {state : BeaconState preset fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- Genesis from the Eth1 block hash, its timestamp and the deposits gives `state`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state)
     {last : ForkedBeaconState preset}
+    -- Steps of the chain take the genesis state to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ last)
     (early : last.fork < .pq)
-    -- The order of the blocks is an assumption on the map from roots to blocks.
+    -- Each step on any run from genesis to the last state must meet the bounds on stake and blocks.
     (meets : ∀ forked after,
       Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ forked →
       ChainStep config checks forked after →
       Relation.ReflTransGen (ChainStep config checks) after last →
+      -- The step meets the bounds on the stake and the order of the blocks of the model.
       SlackStepBounds block forked after) :
+    -- Both justified checkpoints are slack-justified, with the active set of an epoch in `last`.
     SlackJustifiedCheckpoints (fun c => activeSetAt last.state c.epoch)
+      -- The second set of a checkpoint is the active set of the next epoch, in the last state.
       (fun c => activeSetAt last.state (c.epoch + 1))
+      -- The weights of a checkpoint are effective balances at the end of its epoch or the next.
       (justifyingBalances config checks block ⟨fork, state⟩ last) (block (Vector.replicate 32 0))
       (ffgVotes block (runVotes config checks ⟨fork, state⟩ last)) block last.state :=
   -- The validator set of a checkpoint is the active set of its epoch in the last state.
@@ -303,28 +319,24 @@ theorem slackJustifiedCheckpoints_activeSetAt_of_chainSteps
   slackJustifiedCheckpoints_of_chainSteps positive window apart computed steps
     (SlackStepHypotheses.of_activeSetAt_of_chainSteps (.inl early) meets)
 
-/-- Along a run of steps of a chain from genesis, both justified checkpoints are slack-justified.
-
-The blocks of the model are the roots, ordered by the links of the states that genesis reaches.
-
-The sets are the active sets, the weights the effective balances, and the votes those of the run.
-
-The genesis block of the model is the zero root.
-
-The run must end before PQ, whose upgrade exits each unregistered validator. -/
+/-- Along a run of steps of a chain from genesis, both justified checkpoints are slack-justified. -/
 theorem slackJustifiedCheckpoints_chainRoot_of_chainSteps
-    -- An epoch must have at least one slot, and the buffer of roots must cover two epochs.
+    -- An epoch must have at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of roots must cover two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The seed lookahead must leave room in the buffer of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {fork : Fork} {state : BeaconState preset fork} {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit}
+    -- The genesis fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- Genesis from the Eth1 block hash, its timestamp and the deposits gives `state`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state)
     {last : ForkedBeaconState preset}
+    -- Steps of the chain take the genesis state to `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, state⟩ last)
     (early : last.fork < .pq)
     -- Each step on any run between genesis and the last state must meet the bound on the stake.
@@ -337,13 +349,19 @@ theorem slackJustifiedCheckpoints_chainRoot_of_chainSteps
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * stake (fun index => balanceAt forked.state index.toNat)
           (getActiveValidatorIndices forked.state (getCurrentEpoch forked.state)).toFinset) :
+    -- Both justified checkpoints are slack-justified, with the active set of an epoch in `last`.
     SlackJustifiedCheckpoints (fun c => activeSetAt last.state c.epoch)
+      -- The second set of a checkpoint is the active set of the next epoch, in the last state.
       (fun c => activeSetAt last.state (c.epoch + 1))
+      -- The weights of a checkpoint are effective balances at the end of its epoch or the next.
       (justifyingBalances config checks (toChainRoot config checks ⟨fork, state⟩)
         ⟨fork, state⟩ last)
+      -- The genesis block of the model is the zero root.
       (toChainRoot config checks ⟨fork, state⟩ (Vector.replicate 32 0))
+      -- The votes are those that the block steps between genesis and the last state cast.
       (ffgVotes (toChainRoot config checks ⟨fork, state⟩)
         (runVotes config checks ⟨fork, state⟩ last))
+      -- The blocks are the roots, ordered by the links of the states that genesis reaches.
       (toChainRoot config checks ⟨fork, state⟩) last.state :=
   slackJustifiedCheckpoints_activeSetAt_of_chainSteps positive window apart computed steps early
     -- Two roots are linked when a state that genesis reaches records them at consecutive slots.

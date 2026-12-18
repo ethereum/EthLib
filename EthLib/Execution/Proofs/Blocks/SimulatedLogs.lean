@@ -24,12 +24,19 @@ variable {fork : Fork}
 
 /-- From Glamsterdam, a transaction adds a receipt and a result that reports its logs. -/
 theorem applyTransaction_simulatedLogs {env : BlockEnvironment fork} {index : Nat}
+    -- The outputs of the body before and after the transaction, the transaction and overrides.
     {before after : BodyOutput fork} {tx : Transaction} {overrides : BodyOverrides}
+    -- The fork is Glamsterdam or later.
     (hfork : fork ≥ .glamsterdam)
+    -- The transaction at that index runs on the output `before` and gives the output `after`.
     (h : applyTransaction env index before tx overrides = .ok after) :
+    -- There are a result and a receipt of the transaction.
     ∃ (result : TransactionResult) (receipt : Receipt fork),
-      after.results = before.results ++ [result] ∧
+      -- The results gain that result at the end.
+      after.transactionResults = before.transactionResults ++ [result] ∧
+      -- The receipts gain that receipt at the end, with the type of the transaction.
       after.receipts = before.receipts ++ [(tx.type, receipt)] ∧
+      -- The logs that the result reports are the logs of the receipt.
       result.simulatedLogs = receipt.logs := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
   refine ⟨_, _, rfl, rfl, ?_⟩
@@ -41,9 +48,10 @@ theorem applyTransactions_simulatedLogs {env : BlockEnvironment fork} {body : Bo
     {transactions : List Transaction} {overrides : BodyOverrides} {output : BodyOutput fork}
     (hfork : fork ≥ .glamsterdam)
     (h : applyTransactions env body transactions overrides = .ok output) :
-    output.results.map (·.simulatedLogs) = output.receipts.map (·.2.logs) := by
+    output.transactionResults.map (·.simulatedLogs) = output.receipts.map (·.2.logs) := by
   refine applyTransactions_invariant
-    (fun b : BodyOutput fork => b.results.map (·.simulatedLogs) = b.receipts.map (·.2.logs))
+    (fun b : BodyOutput fork =>
+      b.transactionResults.map (·.simulatedLogs) = b.receipts.map (·.2.logs))
     ?_ rfl h
   intro index before after tx _ hBefore hStep
   rcases applyBodyTransaction_cases hStep with ⟨-, hStep⟩ | ⟨frame, rfl, -, hStep⟩
@@ -60,14 +68,16 @@ theorem applyTransactions_simulatedLogs {env : BlockEnvironment fork} {body : Bo
 theorem runBody_simulatedLogs {chain : BlockChain} {block : Block fork Transaction}
     {overrides : BodyOverrides} {blobGasPrice : Option Nat} {result : BodyResult fork}
     (hfork : fork ≥ .glamsterdam) (h : runBody chain block overrides blobGasPrice = .ok result) :
-    result.output.results.map (·.simulatedLogs) = result.output.receipts.map (·.2.logs) := by
+    result.output.transactionResults.map (·.simulatedLogs) =
+      result.output.receipts.map (·.2.logs) := by
   rw [runBody_unfold] at h
   obtain ⟨hashes, -, h⟩ := bind_ok_iff.mp h
   obtain ⟨output, hOutput, h⟩ := bind_ok_iff.mp h
   obtain ⟨roots, -, h⟩ := bind_ok_iff.mp h
   cases h
   obtain ⟨-, body, txs, -, -, hTxs, hOutput⟩ := applyBody_toBodyOutput hOutput
-  have hResults : output.results = txs.results := (congrArg BodyOutput.results hOutput).trans rfl
+  have hResults : output.transactionResults = txs.transactionResults :=
+    (congrArg BodyOutput.transactionResults hOutput).trans rfl
   have hReceipts : output.receipts = txs.receipts :=
     (congrArg BodyOutput.receipts hOutput).trans rfl
   rw [hResults, hReceipts]

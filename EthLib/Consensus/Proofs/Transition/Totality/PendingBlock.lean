@@ -137,21 +137,27 @@ private theorem PendingResolved.of_pendingFrame
   · rw [kept true (current attestation inCurrent)]
     exact resolved before attestation (.inr inCurrent)
 
-/-- Before Altair, an attestation adds one pending attestation to the list of its target epoch.
-
-Each pending attestation after it was there before, or is the new one in the list of its target.
--/
-private theorem processAttestation_lists {parentSlot : Slot} {attestation : Attestation preset fork}
+/-- Before Altair, an attestation adds one pending attestation to the list of its target epoch. -/
+private theorem processAttestation_lists
+    -- The slot of the parent, and an attestation.
+    {parentSlot : Slot} {attestation : Attestation preset fork}
+    -- The fork is before Altair.
     (before : fork < .altair)
+    -- The attestation takes `state` to `after`.
     (computed : processAttestation config checks state parentSlot attestation = .ok after) :
+    -- A new pending attestation has the bits and the data of the attestation.
     ∃ pending : PendingAttestation preset,
       pending.aggregationBits.bits = attestation.aggregationBits.bits ∧
       pending.data = attestation.data ∧
+      -- Its inclusion delay is the slot of the state less the slot of the attestation.
       pending.inclusionDelay = state.slot - attestation.data.slot ∧
+      -- Its proposer is the proposer of the state.
       getBeaconProposerIndex state = .ok pending.proposerIndex ∧
+      -- Each one of the previous epoch was there, or is the new one, aimed at the previous epoch.
       (∀ other ∈ (after.previousEpochAttestations before).data,
         other ∈ (state.previousEpochAttestations before).data ∨
           other = pending ∧ attestation.data.target.epoch = getPreviousEpoch state) ∧
+      -- Each one of the current epoch was there, or is the new one, aimed at the current epoch.
       ∀ other ∈ (after.currentEpochAttestations before).data,
         other ∈ (state.currentEpochAttestations before).data ∨
           other = pending ∧ attestation.data.target.epoch = getCurrentEpoch state := by
@@ -351,33 +357,31 @@ private theorem PendingFacts.of_processUpgrades {forked upgraded : ForkedBeaconS
 private theorem PendingFacts.of_advanceSlotsAcross
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     ∀ {count : Nat} {forked reached : ForkedBeaconState preset},
-      PendingFacts config forked.state → advanceSlotsAcross config checks count forked =
-        .ok reached →
-        PendingFacts config reached.state
-  | 0, forked, reached, facts, computed => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ facts
-  | count + 1, forked, reached, facts, computed => by
-    simp only [advanceSlotsAcross, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
+      PendingFacts config forked.state →
+        advanceSlotsAcross config checks count forked = .ok reached →
+        PendingFacts config reached.state := fun facts computed =>
+  invariant_of_advanceSlotsAcross (PendingFacts config ·.state) (fun facts nextOk => by
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp nextOk
-    exact PendingFacts.of_advanceSlotsAcross apart
-      ((facts.of_advanceSlot apart advancedOk).of_processUpgrades upgraded) rest
+    exact (facts.of_advanceSlot apart advancedOk).of_processUpgrades upgraded) facts computed
 
-/-- A block keeps the facts on the pending attestations, on a state at the slot of the block.
-
-At every fork, the early justified checkpoints stay equal.
-
-The least inclusion delay must be positive.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+/-- A block keeps the facts on the pending attestations, on a state at the slot of the block. -/
 theorem processBlock_pending {block : BeaconBlock preset fork}
+    -- The least inclusion delay is positive.
     (delay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (wellFormed : PendingWellFormed state) (resolved : PendingResolved config state)
-    (voted : PendingVoted config Set.univ state) (early : JustifiedEarly state)
+    -- Before Altair, the pending attestations of `state` are well formed.
+    (wellFormed : PendingWellFormed state)
+    -- Before Altair, the committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved config state)
+    -- Each pending attestation of `state` has the slot epoch, target and source of its list.
+    (voted : PendingVoted config Set.univ state)
+    -- In the first two epochs, the previous and current justified checkpoints are equal.
+    (early : JustifiedEarly state)
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
     PendingWellFormed after ∧ PendingResolved config after ∧ PendingVoted config Set.univ after ∧
+      -- At every fork, the early justified checkpoints stay equal.
       JustifiedEarly after := by
   -- Before Altair, the pending attestations stay well formed and resolved.
   refine ⟨wellFormed.of_processBlock delay computed,
@@ -390,27 +394,37 @@ theorem processBlock_pending {block : BeaconBlock preset fork}
   · exact (voted.of_processBlock before apart computed).mono (Set.subset_univ _)
   · exact PendingVoted.of_altair (Nat.le_of_not_lt before) after
 
-/-- A block that the transition accepts keeps the facts on the pending attestations.
-
-At every fork, the early justified checkpoints stay equal.
-
-The least inclusion delay must be positive.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
-theorem stateTransitionAcross_pending {forked : ForkedBeaconState preset}
+/-- A block that the transition accepts keeps the facts on the pending attestations. -/
+theorem stateTransitionAcross_pending
+    -- A state at some fork, a signed block, and whether to check its signature and state root.
+    {forked : ForkedBeaconState preset}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    -- The least inclusion delay is positive.
     (delay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (wellFormed : PendingWellFormed forked.state) (resolved : PendingResolved config forked.state)
-    (voted : PendingVoted config Set.univ forked.state) (early : JustifiedEarly forked.state)
+    -- Before Altair, the pending attestations of `forked` are well formed.
+    (wellFormed : PendingWellFormed forked.state)
+    -- Before Altair, the committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved config forked.state)
+    -- Each pending attestation of `forked` has the slot epoch, target and source of its list.
+    (voted : PendingVoted config Set.univ forked.state)
+    -- In the first two epochs, the previous and current justified checkpoints are equal.
+    (early : JustifiedEarly forked.state)
+    -- The transition with the block, across the upgrades on the way, gives `after`.
     (computed :
       stateTransitionAcross config checks engine forked signed validateResult = .ok after) :
-    PendingWellFormed after ∧ PendingResolved config after ∧ PendingVoted config Set.univ after ∧
+    -- Before Altair, the pending attestations of `after` are well formed.
+    PendingWellFormed after ∧
+      -- Before Altair, the committee and the signers of each recent pending attestation succeed.
+      PendingResolved config after ∧
+      -- Each pending attestation of `after` has the slot epoch, target and source of its list.
+      PendingVoted config Set.univ after ∧
+      -- At every fork, the early justified checkpoints stay equal.
       JustifiedEarly after := by
   -- The state advances to the slot of the block, with the upgrades on the way.
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
-  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, _, advancedOk⟩ := slotsOk
+  obtain ⟨_, advancedOk⟩ := processSlotsAcross_ok_iff.mp slotsOk
   obtain ⟨wellFormed', resolved', voted', early'⟩ : PendingFacts config advanced :=
     PendingFacts.of_advanceSlotsAcross apart ⟨wellFormed, resolved, voted, early⟩ advancedOk
   obtain ⟨run, rfl⟩ := applySignedBlock_steps applied

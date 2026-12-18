@@ -87,8 +87,9 @@ It is the largest payload length of the type, held to the size limit of the topi
 def topicPayloadBound (preset : Preset) (config : Config) (fork : Fork) (topic : GossipTopic) :
     Option UInt64 :=
   (topicMessageDesc preset config fork topic).map fun shape =>
+    let maxLength := (Networking.ReqResp.payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength
     match topic.sizeLimit preset config fork with
-    | some limit => min (Networking.ReqResp.payloadBounds config.MAX_PAYLOAD_SIZE shape).2 limit
-    | none => (Networking.ReqResp.payloadBounds config.MAX_PAYLOAD_SIZE shape).2
+    | some limit => min maxLength limit
+    | none => maxLength
 
 end EthLib.Consensus

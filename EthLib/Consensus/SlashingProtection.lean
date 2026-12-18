@@ -315,13 +315,21 @@ def entriesOf (interchange : Interchange) (keys : List BLSPubkey) : Interchange 
 def recordBlock (interchange : Interchange) (pubkey : BLSPubkey) (slot : Slot)
     (signingRoot : Root) : Interchange :=
   { interchange with
-    data := interchange.data ++ [⟨pubkey, [⟨slot, some signingRoot⟩], []⟩] }
+    data := interchange.data ++
+      [{ pubkey
+         signedBlocks := [{ slot, signingRoot := some signingRoot }]
+         signedAttestations := [] }] }
 
 /-- The record after a key signs a vote, as one more entry of that key. -/
 def recordAttestation (interchange : Interchange) (pubkey : BLSPubkey)
     (sourceEpoch targetEpoch : Epoch) (signingRoot : Root) : Interchange :=
   { interchange with
-    data := interchange.data ++ [⟨pubkey, [], [⟨sourceEpoch, targetEpoch, some signingRoot⟩]⟩] }
+    data :=
+      interchange.data ++
+        [{ pubkey
+           signedBlocks := []
+           signedAttestations :=
+             [{ sourceEpoch, targetEpoch, signingRoot := some signingRoot }] }] }
 
 end Interchange
 
@@ -517,8 +525,9 @@ def toMinimal (interchange : Interchange) : Interchange :=
   { interchange with
     data := interchange.limits.toList.map fun (pubkey, slot, epochs) =>
       { pubkey
-        signedBlocks := slot.toList.map fun slot => ⟨slot, none⟩
-        signedAttestations := epochs.toList.map fun (source, target) => ⟨source, target, none⟩ } }
+        signedBlocks := slot.toList.map fun slot => { slot, signingRoot := none }
+        signedAttestations := epochs.toList.map fun (source, target) =>
+          { sourceEpoch := source, targetEpoch := target, signingRoot := none } } }
 
 /-- The record after importing a file with the minimal strategy of EIP-3076.
 

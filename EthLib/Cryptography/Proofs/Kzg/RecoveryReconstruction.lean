@@ -69,11 +69,17 @@ theorem recoveryNumerator_eq_fft
 
 /-- Inverse FFT of the actual masked numerator yields the bounded product coefficients. -/
 theorem recoveryNumerator_inverse
+    -- Polynomials `p`, `z` and `q`, the indices of the given cells, and their values.
     {p z q : PolynomialCoeff} {indices : Array CellIndex} {cells : Array CosetEvals}
+    -- The polynomial `z` is the vanishing polynomial of the cells below 128 that are not given.
     (hz : constructVanishingPolynomial (recoveryMissing indices) = .ok z)
+    -- Each given cell holds the values of `p` at its points of the extended domain.
     (hmatch : RecoverySamplesMatch p indices cells)
+    -- The polynomial `q` has 8192 coefficients.
     (hqsize : q.size = FIELD_ELEMENTS_PER_EXT_BLOB)
+    -- At every point, `q` evaluates to the product of `p` and `z`.
     (hqeval : ∀ x : Fr, evalPolyAt q x = evalPolyAt p x * evalPolyAt z x) :
+    -- The inverse FFT of the masked numerator of recovery is `q`.
     fftField (recoveryNumerator indices cells z)
       (computeRootsOfUnity FIELD_ELEMENTS_PER_EXT_BLOB) true = q := by
   rw [recoveryNumerator_eq_fft hz hmatch hqsize hqeval]
@@ -90,11 +96,17 @@ private theorem field_mul_div_cancel {F : Type*} [Field F] (a b : F) (hb : b ≠
 
 /-- Nonzero shifted denominators make the actual quotient the coset FFT of the padded source. -/
 theorem recoveryQuotient_eq_cosetFft
+    -- Polynomials `p`, `z` and `q`, and the indices of the given cells.
     {p z q : PolynomialCoeff} {indices : Array CellIndex}
+    -- The polynomial `z` is the vanishing polynomial of the cells below 128 that are not given.
     (hz : constructVanishingPolynomial (recoveryMissing indices) = .ok z)
+    -- The polynomial `p` has 4096 coefficients.
     (hp : p.size = FIELD_ELEMENTS_PER_BLOB)
+    -- The polynomial `q` has 8192 coefficients.
     (hqsize : q.size = FIELD_ELEMENTS_PER_EXT_BLOB)
+    -- At every point, `q` evaluates to the product of `p` and `z`.
     (hqeval : ∀ x : Fr, evalPolyAt q x = evalPolyAt p x * evalPolyAt z x) :
+    -- The pointwise quotient of recovery is the coset FFT of `p`, padded with zeros to 8192.
     recoveryQuotient q z =
       cosetFftField (padCoefficients FIELD_ELEMENTS_PER_EXT_BLOB p)
         (computeRootsOfUnity FIELD_ELEMENTS_PER_EXT_BLOB) false := by
@@ -112,11 +124,17 @@ theorem recoveryQuotient_eq_cosetFft
 
 /-- After exact numerator reconstruction, inverse coset FFT and truncation recover the source. -/
 theorem recoveryQuotient_inverse_extract
+    -- Polynomials `p`, `z` and `q`, and the indices of the given cells.
     {p z q : PolynomialCoeff} {indices : Array CellIndex}
+    -- The polynomial `z` is the vanishing polynomial of the cells below 128 that are not given.
     (hz : constructVanishingPolynomial (recoveryMissing indices) = .ok z)
+    -- The polynomial `p` has 4096 coefficients.
     (hp : p.size = FIELD_ELEMENTS_PER_BLOB)
+    -- The polynomial `q` has 8192 coefficients.
     (hqsize : q.size = FIELD_ELEMENTS_PER_EXT_BLOB)
+    -- At every point, `q` evaluates to the product of `p` and `z`.
     (hqeval : ∀ x : Fr, evalPolyAt q x = evalPolyAt p x * evalPolyAt z x) :
+    -- The inverse coset FFT of the pointwise quotient, cut to its first 4096 entries, is `p`.
     (cosetFftField (recoveryQuotient q z) (computeRootsOfUnity FIELD_ELEMENTS_PER_EXT_BLOB) true).extract
       0 FIELD_ELEMENTS_PER_BLOB = p := by
   rw [recoveryQuotient_eq_cosetFft hz hp hqsize hqeval,
@@ -174,8 +192,12 @@ private theorem toArray_foldl_cell (acc : Vector Fr FIELD_ELEMENTS_PER_EXT_BLOB)
     congr 1
 
 /-- The flattening of the specification is the flattening of the proofs. -/
-private theorem toArray_foldl_flatten (indices : Array CellIndex) (cells : Array CosetEvals)
+private theorem toArray_foldl_flatten
+    -- The indices of the given cells, and their values.
+    (indices : Array CellIndex) (cells : Array CosetEvals)
+    -- There are as many cells as indices.
     (hlen : cells.size = indices.size) :
+    -- The fold that writes each cell below 128 into its 64 slots gives the flattened cells.
     ((indices.zip cells).foldl (init := Vector.replicate FIELD_ELEMENTS_PER_EXT_BLOB Fr.zero)
       fun acc (ci, cell) =>
         if hci : ci < CELLS_PER_EXT_BLOB then
@@ -214,11 +236,16 @@ private theorem zipWith_mul_eq_ofFn (a b : Array Fr) (n : Nat) (ha : a.size = n)
 
 /-- Unfolding the actual implementation yields exactly the verified numerator/quotient pipeline. -/
 theorem recoverPolynomialcoeff_eq_pipeline
+    -- The indices of the given cells, their values, and a polynomial `z`.
     {indices : Array CellIndex} {cells : Array CosetEvals} {z : PolynomialCoeff}
+    -- There are as many cells as indices.
     (hlen : cells.size = indices.size)
+    -- The polynomial `z` is the vanishing polynomial of the cells below 128 that are not given.
     (hz : constructVanishingPolynomial (recoveryMissing indices) = .ok z) :
+    -- Recovery returns the inverse coset FFT of a quotient, cut to its first 4096 entries.
     recoverPolynomialcoeff indices cells = .ok
       ((cosetFftField
+        -- It divides the coset FFT of the inverse FFT below by that of `z`, point by point.
         (recoveryQuotient
           (fftField (recoveryNumerator indices cells z)
             (computeRootsOfUnity FIELD_ELEMENTS_PER_EXT_BLOB) true) z)
@@ -265,13 +292,21 @@ theorem recoverPolynomialcoeff_correct
 
 /-- Recovery for the ordinary valid-input contract: at least 64 distinct in-range cells. -/
 theorem recoverPolynomialcoeff_correct_of_valid_indices
+    -- A polynomial `p`, the indices of the given cells, and their values.
     {p : PolynomialCoeff} {indices : Array CellIndex} {cells : Array CosetEvals}
+    -- The polynomial `p` has 4096 coefficients.
     (hp : p.size = FIELD_ELEMENTS_PER_BLOB)
+    -- There are as many cells as indices.
     (hlen : cells.size = indices.size)
+    -- The indices are distinct.
     (hnd : indices.toList.Nodup)
+    -- Each index is below 128.
     (hbound : ∀ ci ∈ indices.toList, ci < CELLS_PER_EXT_BLOB)
+    -- At least 64 cells are given.
     (hhalf : CELLS_PER_EXT_BLOB / 2 ≤ indices.size)
+    -- Each given cell holds the values of `p` at its points of the extended domain.
     (hmatch : RecoverySamplesMatch p indices cells) :
+    -- Recovery returns `p`.
     recoverPolynomialcoeff indices cells = .ok p :=
   recoverPolynomialcoeff_correct hp hlen
     (recoveryMissing_size_le_half indices hnd hbound hhalf) hmatch

@@ -328,7 +328,7 @@ theorem pqRegistrationsLive_slashValidator {slashedIndex : ValidatorIndex}
     marked.of_validators_eq rfl rfl rfl rfl
   obtain ⟨_, lowered⟩ := decreaseBalance_ok run.loweredOk
   obtain ⟨_, raised⟩ := increaseBalance_ok run.raisedOk
-  obtain ⟨_, last⟩ := increaseBalance_ok run.lastOk
+  obtain ⟨_, last⟩ := increaseBalance_ok run.whistleblowerPaidOk
   have paid := ((slashings.of_setBalance lowered).of_setBalance raised).of_setBalance last
   -- The cancelled payments are not read by the property.
   rw [run.result_writes]

@@ -21,7 +21,8 @@ namespace EthLib.Networking.Proofs.Gossip.Subnet
 open EthLib.Networking.Gossip
 
 variable {ε : Type} {config : SubnetParameters}
-  {shuffle : UInt64 → UInt64 → Base.Bytes32 → Except ε UInt64} {nodeId : NodeID} {epoch : UInt64}
+  {shuffle : (index count : UInt64) → (seed : Base.Bytes32) → Except ε UInt64}
+  {nodeId : NodeID} {epoch : UInt64}
 
 /-- Two errors with one code come from one constructor. -/
 theorem _root_.EthLib.Networking.Gossip.SubnetError.code_injective
@@ -67,23 +68,24 @@ theorem nodePrefix_lt (nodeId : NodeID) {bits : Nat} (h : bits ≤ NODE_ID_BITS)
     Nat.add_sub_cancel' h]
   exact nodeId.isLt
 
-/-- The choice of one subnet succeeds when the parameters fit and the shuffle succeeds.
-
-The parameters are nonzero, and small enough to fit 64 bits.
-
-The shuffle must succeed on every index below a count of at most `2^b`, for `b` prefix bits.
-
-Its position must be below the count. -/
+/-- The choice of one subnet succeeds when the parameters fit and the shuffle succeeds. -/
 theorem computeSubscribedSubnet_exists {index : UInt64}
+    -- The count of attestation subnets is nonzero.
     (count : config.ATTESTATION_SUBNET_COUNT ≠ 0)
+    -- The epochs per subscription are nonzero.
     (epochs : config.EPOCHS_PER_SUBNET_SUBSCRIPTION ≠ 0)
+    -- The number `b` of prefix bits, the subnet count's depth plus extra bits, is less than 64.
     (bits : Serialization.Ssz.depthFor config.ATTESTATION_SUBNET_COUNT.toNat +
       config.ATTESTATION_SUBNET_EXTRA_BITS.toNat < 64)
+    -- The epoch plus the epochs per subscription is at most `2^64`.
     (period : epoch.toNat + config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat ≤ 2 ^ 64)
+    -- The shuffle maps an index below `n` to a position below `n`, for any `n` at most `2^b`.
     (shuffled : ∀ i n seed, i < n → n.toNat ≤ 2 ^ (Serialization.Ssz.depthFor
       config.ATTESTATION_SUBNET_COUNT.toNat + config.ATTESTATION_SUBNET_EXTRA_BITS.toNat) →
       ∃ p, shuffle i n seed = .ok p ∧ p < n)
+    -- The index is at most `2^63`.
     (small : index.toNat ≤ 2 ^ 63) :
+    -- The choice returns a subnet.
     ∃ subnet, computeSubscribedSubnet config shuffle nodeId epoch index = .ok subnet := by
   have prefixBits : computeAttestationSubnetPrefixBits (ε := ε) config =
       .ok (Serialization.Ssz.depthFor config.ATTESTATION_SUBNET_COUNT.toNat +
@@ -132,23 +134,24 @@ theorem computeSubscribedSubnet_exists {index : UInt64}
       rw [Base.Uint64.addChecked_of_lt (by omega)]
       exact ⟨_, rfl⟩
 
-/-- The choice of the subnets of a node succeeds when the parameters fit and the shuffle succeeds.
-
-The parameters are nonzero, and small enough to fit 64 bits.
-
-The shuffle must succeed on every index below a count of at most `2^b`, for `b` prefix bits.
-
-Its position must be below the count. -/
+/-- The choice of the subnets of a node succeeds when the parameters fit and the shuffle does. -/
 theorem computeSubscribedSubnets_exists
+    -- The count of attestation subnets is nonzero.
     (count : config.ATTESTATION_SUBNET_COUNT ≠ 0)
+    -- The epochs per subscription are nonzero.
     (epochs : config.EPOCHS_PER_SUBNET_SUBSCRIPTION ≠ 0)
+    -- The number `b` of prefix bits, the subnet count's depth plus extra bits, is less than 64.
     (bits : Serialization.Ssz.depthFor config.ATTESTATION_SUBNET_COUNT.toNat +
       config.ATTESTATION_SUBNET_EXTRA_BITS.toNat < 64)
+    -- The epoch plus the epochs per subscription is at most `2^64`.
     (period : epoch.toNat + config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat ≤ 2 ^ 64)
+    -- The shuffle maps an index below `n` to a position below `n`, for any `n` at most `2^b`.
     (shuffled : ∀ i n seed, i < n → n.toNat ≤ 2 ^ (Serialization.Ssz.depthFor
       config.ATTESTATION_SUBNET_COUNT.toNat + config.ATTESTATION_SUBNET_EXTRA_BITS.toNat) →
       ∃ p, shuffle i n seed = .ok p ∧ p < n)
+    -- The subnets per node are at most `2^63`.
     (perNode : config.SUBNETS_PER_NODE.toNat ≤ 2 ^ 63) :
+    -- The choice returns the subnets.
     ∃ subnets, computeSubscribedSubnets config shuffle nodeId epoch = .ok subnets :=
   Base.mapM_exists_ok fun index member =>
     computeSubscribedSubnet_exists count epochs bits period shuffled (by

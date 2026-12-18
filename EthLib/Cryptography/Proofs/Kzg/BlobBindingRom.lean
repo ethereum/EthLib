@@ -63,14 +63,14 @@ theorem State.batchQueries_record (s : State) (request : Request) (answer : Fr) 
 /-- A new transcript entry contributes its own blob-root event. -/
 theorem State.badBlob_record (s : State) (request : Request) (answer : Fr) (fresh : Bool) :
     (s.record request answer fresh).BadBlob ↔
-      s.BadBlob ∨ (⟨request, answer, fresh⟩ : Reply).BadBlob := by
+      s.BadBlob ∨ ({ request, answer, fresh } : Reply).BadBlob := by
   simp [State.BadBlob, State.record]
 
 /-- A new transcript entry contributes its own batch-root event. -/
 theorem State.badBatch_record (n : Nat) (s : State) (request : Request) (answer : Fr)
     (fresh : Bool) :
     (s.record request answer fresh).BadBatch n ↔
-      s.BadBatch n ∨ (⟨request, answer, fresh⟩ : Reply).BadBatch n := by
+      s.BadBatch n ∨ ({ request, answer, fresh } : Reply).BadBatch n := by
   simp [State.BadBatch, State.record]
 
 /-- The maximum mass of a root of one commitment difference. -/
@@ -102,8 +102,8 @@ theorem State.rootPotential_record (n : Nat) (s : State) (request : Request) (an
 /-- A fresh reply hits a nonzero error polynomial only within its domain's root charge. -/
 theorem prEvent_fresh_root_le (n : Nat) (request : Request) :
     Pr{let answer ← $ᵗ Fr}[
-      (⟨request, answer, true⟩ : Reply).BadBlob ∨
-        (⟨request, answer, true⟩ : Reply).BadBatch n] ≤ request.rootWeight n := by
+      ({ request, answer, fresh := true } : Reply).BadBlob ∨
+        ({ request, answer, fresh := true } : Reply).BadBatch n] ≤ request.rootWeight n := by
   classical
   cases request with
   | blob b c =>

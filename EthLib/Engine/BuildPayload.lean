@@ -121,7 +121,7 @@ def buildHeader (config : ChainConfig) (parent : RecentBlock) (parentHash : Hash
 
 /-- The priority fees that transactions pay to the fee recipient of their block, in wei. -/
 def priorityFees (baseFee : Nat) (transactions : List Transaction)
-    (receipts : List (UInt8 × Receipt fork)) : Nat :=
+    (receipts : List (TxType × Receipt fork)) : Nat :=
   let cumulative := receipts.map (·.2.cumulativeGasUsed)
   -- The gas used of a transaction is its receipt's cumulative gas used minus the one before.
   let used := List.zipWith (· - ·) cumulative (0 :: cumulative)
@@ -133,7 +133,7 @@ structure BuiltPayload (fork : Fork) where
   /-- The block of the payload. -/
   block : Block fork Transaction
   /-- The state after the block. -/
-  state : Execution.State.State
+  postState : Execution.State.State
   /-- The requests of the block, none before Pectra, each list with its type byte first. -/
   requests : List ByteArray
   /-- The value of the block, in wei.
@@ -204,11 +204,11 @@ def buildPayload (chain : BlockChain) (attributes : PayloadAttributes fork)
   let baseFee := if h : .london ≤ fork then header.baseFeePerGas h else 0
   -- The list that the body recorded, whose hash the header already holds.
   let blockAccessList ← Since.sequence fun _ =>
-    (Serialization.Rlp.Codec.encode result.output.body.builder.build).mapError .encoding
+    (Serialization.Rlp.Codec.encode result.output.body.accessListBuilder.build).mapError .encoding
   -- `engine_getPayloadV2`: the sum of the priority fees of the block, or any other rule.
   --
   -- EthLib takes the sum.
-  return { block, state := result.post, requests := result.output.requests
+  return { block, postState := result.postState, requests := result.output.requests
            blockValue := priorityFees baseFee transactions result.output.receipts
            blockAccessList }
 

@@ -170,7 +170,7 @@ where
 
 /-- The stream event of an object event: its topic and its data. -/
 def toApiEvent (fork : Fork) (event : ObjectEvent preset fork) : Except Err ApiEvent :=
-  return ⟨event.topic, ← event.data fork⟩
+  return { topic := event.topic, data := ← event.data fork }
 
 end ObjectEvent
 
@@ -300,9 +300,12 @@ def blockEvent? (config : Config) (store : Store preset)
   -- A block from Gloas, by its epoch, also gives the fields of its bid.
   --
   -- The source: a request for a block resolves to its pending node.
-  return some ⟨signed.message.slot, root,
-    optimistic.isPendingOptimistic config root ⟨fork, signed.message⟩,
-    blockBid config signed.message⟩
+  return some {
+    slot := signed.message.slot
+    block := root
+    executionOptimistic :=
+      optimistic.isPendingOptimistic config root { fork, value := signed.message }
+    bid := blockBid config signed.message }
 
 /-- The store after a block, and the block event when the block is new to the store. -/
 def eventsOfBlockImport (config : Config) (checks : SignatureChecks)

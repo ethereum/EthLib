@@ -255,6 +255,38 @@ def test_archive_case(preset, fork, handler, case):
     run_case(preset, fork, handler, case)
 
 
+@pytest.mark.parametrize("epochs_past_limit", [-1, 0, 1], ids=["below", "at", "above"])
+def test_ptc_window_checks_exclusive_end(epochs_past_limit: int):
+    # Take the pre-state from the pinned Gloas window shift vector.
+    case = (
+        FILES
+        / "minimal/gloas/epoch_processing/ptc_window/pyspec_tests"
+        / "process_ptc_window__shifts_all_epochs"
+    )
+    pre = snappy.decompress((case / "pre.ssz_snappy").read_bytes())
+    preset = consensus.preset("minimal")
+    slots_per_epoch = preset["SLOTS_PER_EPOCH"]
+    # The drawn epoch starts after the lookahead and ends one epoch later.
+    end = 2**64 + epochs_past_limit * slots_per_epoch
+    slot = end - (preset["MIN_SEED_LOOKAHEAD"] + 2) * slots_per_epoch
+    # The slot follows the 8-byte genesis time and 32-byte genesis validators root.
+    state = pre[:40] + slot.to_bytes(8, "little") + pre[48:]
+
+    if end < 2**64:
+        after = consensus.process_epoch("minimal", FORKS["gloas"], "ptc_window", state)
+        assert after != state
+    else:
+        with raises(
+            consensus.TransitionError,
+            (
+                "EthLib.Consensus.TransitionError.accessor "
+                "(EthLib.Consensus.AccessorError.arith (EthLib.Base.ArithError.overflow))"
+            ),
+        ) as error:
+            consensus.process_epoch("minimal", FORKS["gloas"], "ptc_window", state)
+        assert error.value.code == 1
+
+
 def test_step_before_gloas():
     # Before Gloas, the state has no window of payload committees.
     with raises(

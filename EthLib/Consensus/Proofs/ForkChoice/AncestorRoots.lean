@@ -240,23 +240,25 @@ theorem isAncestor_parentRoot_of_isAncestor {node root : Root}
   isAncestor_trans found parentFound descends
     (isAncestor_pending_parent_of_slot_lt found parentFound lower)
 
-/-- The walk from a root, as it goes on: each listed root has the root before it as parent.
-
-The first new root has the terminal block as parent, and the head descends from every root.
-
-The roots `acc` that the walk already holds must hang off `root` in the same way. -/
+/-- The walk from a root, as it goes on, lists roots that each have the root before as parent. -/
 private theorem parentRoot_of_getAncestorRoots_aux {head root terminal : Root}
     {acc roots : List Root}
+    -- The walk from `root` back to `terminal`, holding the roots `acc` already, lists `roots`.
     (walked : store.getAncestorRoots root terminal acc = .ok roots)
+    -- Each known root of `acc` has the root before it as parent, and the first one has `root`.
     (accParents : ∀ (older newer : List Root) (member : Root) (block : ForkedBeaconBlock preset),
       acc = older ++ member :: newer → store.block member = .ok block →
       block.parentRoot = older.getLast?.getD root)
+    -- The head descends from every root of `acc`.
     (accBelow : ∀ m ∈ acc, store.isAncestor fork ⟨head, .pending⟩ ⟨m, .pending⟩ = .ok true)
+    -- When the store holds `root`, the head descends from it.
     (rootBelow : ∀ block : ForkedBeaconBlock preset, store.blocks[root]? = some block →
       store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true) :
+    -- Each known root of `roots` has the root before it as parent, the first one `terminal`.
     (∀ (older newer : List Root) (member : Root) (block : ForkedBeaconBlock preset),
       roots = older ++ member :: newer → store.block member = .ok block →
       block.parentRoot = older.getLast?.getD terminal) ∧
+    -- The head descends from every root of `roots`.
     ∀ m ∈ roots, store.isAncestor fork ⟨head, .pending⟩ ⟨m, .pending⟩ = .ok true := by
   fun_induction getAncestorRoots store root terminal acc generalizing roots with
   | case1 => cases walked

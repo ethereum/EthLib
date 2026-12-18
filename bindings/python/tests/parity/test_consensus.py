@@ -140,6 +140,9 @@ NOT_VENDORED = (
         for handler in ("get_custody_groups", "compute_columns_for_custody_group")
     }
 )
+# The Heze cases that read a state hold the PQ registrations of EIP-8483, so they are planned.
+# Only the custody groups of Heze run, so only they keep an exception.
+NOT_VENDORED = {group for group in NOT_VENDORED if "/heze/" not in group or "custody" in group}
 
 
 def test_every_runnable_group_has_vendored_cases() -> None:

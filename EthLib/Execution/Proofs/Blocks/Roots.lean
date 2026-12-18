@@ -24,6 +24,7 @@ Two lists with one root are equal, or a search over their indices finds a Keccak
 namespace EthLib.Execution.Blocks
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Execution.Transactions
 open EthLib.Execution.Trie
 open EthLib.Serialization.Rlp
@@ -54,11 +55,15 @@ theorem length_of_indexedEntries {values : List ByteArray}
     entries.length = values.length := by
   rw [mapM_ok_length h, List.length_zip, List.length_range, Nat.min_self]
 
-/-- The entry at an index holds the encoding of the index, and the item at the index. -/
+/-- Entry `i` of a list is the pair of the RLP encoding of `i` and item `i`. -/
 theorem getElem_of_indexedEntries {values : List ByteArray}
+    -- The entries that the list gives, one per item.
     {entries : List (ByteArray × ByteArray)} (h : indexedEntries values = .ok entries)
+    -- An index of the entries.
     (i : Fin entries.length) :
+    -- Left: the key of entry `i` is the RLP encoding of `i`.
     Codec.encode i.val = .ok entries[i].1 ∧
+      -- Right: its value is item `i`, which exists since both lists have one length.
       entries[i].2 = values[i.val]'(length_of_indexedEntries h ▸ i.isLt) := by
   have hi : i.val < ((List.range values.length).zip values).length := by
     rw [List.length_zip, List.length_range, Nat.min_self, ← length_of_indexedEntries h]
@@ -72,12 +77,11 @@ theorem getElem_of_indexedEntries {values : List ByteArray}
     simp only [hkey, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hentry
     simp [← hentry]
 
-/-- The keys of a list's entries are distinct.
-
-Two indices with one encoding are one index, because the decoder reads each index back. -/
+/-- The keys of a list's entries are distinct, since RLP decodes each index back from its key. -/
 theorem indexedEntries_nodup {values : List ByteArray}
+    -- The entries that the list gives, one per item.
     {entries : List (ByteArray × ByteArray)} (h : indexedEntries values = .ok entries) :
-    -- The key of each item is the RLP encoding of its index.
+    -- No key appears twice.
     (entries.map Prod.fst).Nodup := by
   refine List.pairwise_iff_getElem.mpr fun i j hi hj hij heq => Nat.ne_of_lt hij ?_
   simp only [List.length_map] at hi hj
@@ -112,19 +116,27 @@ theorem indexedRoot_eq_ok_iff {values : List ByteArray} {root' : Hash32} :
         root keccak256 ⟨false, entries⟩ = .ok root' :=
   indexedRootM_eq_ok_iff keccak256
 
-/-- Binding of a list's root: two lists with one root give every key one value.
-
-Otherwise the search finds a collision of the hash in the proofs of that key. -/
+/-- Binding of a list's root: two lists with one root give every key one value, or a collision. -/
 private theorem indexedRoot_binding_key (hash : ByteArray → Hash32)
+    -- Two lists of values, their entries, and a root.
     {values₁ values₂ : List ByteArray}
     {entries₁ entries₂ : List (ByteArray × ByteArray)} {root' : Hash32}
+    -- The first list gives its entries, keyed by index.
     (hentries₁ : indexedEntries values₁ = .ok entries₁)
+    -- The second list gives its entries, keyed by index.
     (hentries₂ : indexedEntries values₂ = .ok entries₂)
+    -- The entries of the first list, as a plain trie, have the root.
     (hroot₁ : root hash ⟨false, entries₁⟩ = .ok root')
-    (hroot₂ : root hash ⟨false, entries₂⟩ = .ok root') (key : ByteArray) :
+    -- The entries of the second list, as a plain trie, have the same root.
+    (hroot₂ : root hash ⟨false, entries₂⟩ = .ok root')
+    -- A key.
+    (key : ByteArray) :
+    -- Case 1: the two tries give the key one value.
     valueAt hash ⟨false, entries₁⟩ key = valueAt hash ⟨false, entries₂⟩ key ∨
+      -- Case 2: the search finds a pair in the proofs of that key.
       ∃ pair,
         findCollision hash ⟨false, entries₁⟩ ⟨false, entries₂⟩ key = some pair ∧
+          -- The pair is a collision of the hash.
           IsCollision hash pair := by
   have hkeys₁ := indexedEntries_nodup hentries₁
   have hkeys₂ := indexedEntries_nodup hentries₂
@@ -138,12 +150,13 @@ private theorem indexedRoot_binding_key (hash : ByteArray → Hash32)
 
 /-! ## Two lists with one root -/
 
-/-- The value of an index's key in a list's trie is the item at that index.
-
-Past the end of the list, the key has no value. -/
+/-- In the trie of a list, the key `RLP(i)` holds item `i`, and nothing past the end. -/
 theorem valueAt_of_indexedEntries (hash : ByteArray → Hash32) {values : List ByteArray}
+    -- The entries that the list gives, one per item.
     {entries : List (ByteArray × ByteArray)} (h : indexedEntries values = .ok entries)
+    -- Any index `i`, possibly past the end, and its key `RLP(i)`.
     {i : Nat} {key : ByteArray} (hkey : Codec.encode i = .ok key) :
+    -- The value of the key in the trie, with unhashed keys, is item `i`, or none past the end.
     valueAt hash ⟨false, entries⟩ key = values[i]? := by
   rw [valueAt_plain hash entries key]
   -- Each entry with the key is the entry at the index, since its own index has the same key.
@@ -264,16 +277,23 @@ theorem indexedRoot_binding {values₁ values₂ : List ByteArray} {root' : Hash
 
 /-! ## The roots of typed lists -/
 
-/-- Binding of the transactions root: two lists of transactions with one root are equal.
-
-Otherwise the search over their bytes finds a Keccak-256 collision in the proofs of one index. -/
+/-- Binding of the transactions root: two lists of transactions with one root are equal. -/
 theorem transactionsRoot_binding {transactions₁ transactions₂ : List Transaction}
-    {root' : Hash32} (hroot₁ : transactionsRoot transactions₁ = .ok root')
+    -- A root.
+    {root' : Hash32}
+    -- The first list of transactions has the root.
+    (hroot₁ : transactionsRoot transactions₁ = .ok root')
+    -- The second list of transactions has the same root.
     (hroot₂ : transactionsRoot transactions₂ = .ok root') :
+    -- Case 1: the two lists are equal.
     transactions₁ = transactions₂ ∨
+      -- Case 2: the first list encodes to the bytes `values₁`.
       ∃ values₁ values₂ pair, transactions₁.mapM encodeTransaction = .ok values₁ ∧
+        -- The second list encodes to the bytes `values₂`.
         transactions₂.mapM encodeTransaction = .ok values₂ ∧
+        -- The search over those bytes finds a pair in the proofs of one index.
         findIndexedCollision keccak256 values₁ values₂ = some pair ∧
+          -- The pair is a Keccak-256 collision.
           IsCollision keccak256 pair := by
   obtain ⟨values₁, hvalues₁, hindexed₁⟩ := transactionsRoot_eq_ok_iff.mp hroot₁
   obtain ⟨values₂, hvalues₂, hindexed₂⟩ := transactionsRoot_eq_ok_iff.mp hroot₂
@@ -283,17 +303,24 @@ theorem transactionsRoot_binding {transactions₁ transactions₂ : List Transac
       hvalues₁ hvalues₂)
   · exact .inr ⟨values₁, values₂, pair, hvalues₁, hvalues₂, hfound, hvalid⟩
 
-/-- Binding of the withdrawals root with a plain hash: two lists with one root are equal.
-
-Otherwise the search over their bytes finds a collision of the hash in the proofs of one index. -/
+/-- Binding of the withdrawals root with a plain hash: two lists with one root are equal. -/
 theorem withdrawalsRootM_binding (hash : ByteArray → Hash32)
+    -- Two lists of withdrawals, and a root.
     {withdrawals₁ withdrawals₂ : List Withdrawal} {root' : Hash32}
+    -- The first list has the root under the hash.
     (hroot₁ : (withdrawalsRootM (m := Id) hash withdrawals₁).run = .ok root')
+    -- The second list has the same root under the hash.
     (hroot₂ : (withdrawalsRootM (m := Id) hash withdrawals₂).run = .ok root') :
+    -- Case 1: the two lists are equal.
     withdrawals₁ = withdrawals₂ ∨
+      -- Case 2: the first list encodes to the bytes `values₁`.
       ∃ values₁ values₂ pair, withdrawals₁.mapM Codec.encode = .ok values₁ ∧
+        -- The second list encodes to the bytes `values₂`.
         withdrawals₂.mapM Codec.encode = .ok values₂ ∧
-        findIndexedCollision hash values₁ values₂ = some pair ∧ IsCollision hash pair := by
+        -- The search over those bytes finds a pair in the proofs of one index.
+        findIndexedCollision hash values₁ values₂ = some pair ∧
+        -- The pair is a collision of the hash.
+        IsCollision hash pair := by
   obtain ⟨values₁, hvalues₁, hindexed₁⟩ := (withdrawalsRootM_eq_ok_iff hash).mp hroot₁
   obtain ⟨values₂, hvalues₂, hindexed₂⟩ := (withdrawalsRootM_eq_ok_iff hash).mp hroot₂
   rcases indexedRootM_binding hash hindexed₁ hindexed₂ with rfl | ⟨pair, hfound, hvalid⟩
@@ -302,36 +329,43 @@ theorem withdrawalsRootM_binding (hash : ByteArray → Hash32)
       hvalues₁ hvalues₂)
   · exact .inr ⟨values₁, values₂, pair, hvalues₁, hvalues₂, hfound, hvalid⟩
 
-/-- Binding of the withdrawals root: two lists of withdrawals with one root are equal.
-
-Otherwise the search over their bytes finds a Keccak-256 collision in the proofs of one index. -/
+/-- Binding of the withdrawals root: two lists of withdrawals with one root are equal. -/
 theorem withdrawalsRoot_binding {withdrawals₁ withdrawals₂ : List Withdrawal} {root' : Hash32}
+    -- The first list of withdrawals has the root.
     (hroot₁ : withdrawalsRoot withdrawals₁ = .ok root')
+    -- The second list of withdrawals has the same root.
     (hroot₂ : withdrawalsRoot withdrawals₂ = .ok root') :
+    -- Case 1: the two lists are equal.
     withdrawals₁ = withdrawals₂ ∨
+      -- Case 2: the first list encodes to the bytes `values₁`.
       ∃ values₁ values₂ pair, withdrawals₁.mapM Codec.encode = .ok values₁ ∧
+        -- The second list encodes to the bytes `values₂`.
         withdrawals₂.mapM Codec.encode = .ok values₂ ∧
+        -- The search over those bytes finds a pair in the proofs of one index.
         findIndexedCollision keccak256 values₁ values₂ = some pair ∧
+          -- The pair is a Keccak-256 collision.
           IsCollision keccak256 pair :=
   withdrawalsRootM_binding keccak256 hroot₁ hroot₂
 
-/-- Binding of the receipts root: two lists of receipts with one root are equal.
-
-Each type must be below `0xc0`, so that a typed receipt cannot start like a legacy one.
-
-Type 0 and every type that a fork adds meet this bound.
-
-Otherwise the search over their bytes finds a Keccak-256 collision in the proofs of one index. -/
-theorem receiptsRoot_binding {fork : Fork} {receipts₁ receipts₂ : List (UInt8 × Receipt fork)}
+/-- Binding of the receipts root: two lists of receipts with one root are equal. -/
+theorem receiptsRoot_binding {fork : Fork} {receipts₁ receipts₂ : List (TxType × Receipt fork)}
+    -- A root.
     {root' : Hash32}
-    (htypes₁ : ∀ entry ∈ receipts₁, entry.1 < 0xc0)
-    (htypes₂ : ∀ entry ∈ receipts₂, entry.1 < 0xc0)
-    (hroot₁ : receiptsRoot receipts₁ = .ok root') (hroot₂ : receiptsRoot receipts₂ = .ok root') :
+    -- The first list of receipts has the root.
+    (hroot₁ : receiptsRoot receipts₁ = .ok root')
+    -- The second list of receipts has the same root.
+    (hroot₂ : receiptsRoot receipts₂ = .ok root') :
+    -- Case 1: the two lists are equal.
     receipts₁ = receipts₂ ∨
+      -- Case 2: there are bytes for each list, and a pair.
       ∃ values₁ values₂ pair,
+        -- The first list encodes, each receipt with its type, to the bytes `values₁`.
         receipts₁.mapM (fun (type, r) => encodeReceipt (fork := fork) type r) = .ok values₁ ∧
+        -- The second list encodes, each receipt with its type, to the bytes `values₂`.
         receipts₂.mapM (fun (type, r) => encodeReceipt (fork := fork) type r) = .ok values₂ ∧
+        -- The search over those bytes finds the pair in the proofs of one index.
         findIndexedCollision keccak256 values₁ values₂ = some pair ∧
+          -- The pair is a Keccak-256 collision.
           IsCollision keccak256 pair := by
   obtain ⟨values₁, hvalues₁, hindexed₁⟩ := receiptsRoot_eq_ok_iff.mp hroot₁
   obtain ⟨values₂, hvalues₂, hindexed₂⟩ := receiptsRoot_eq_ok_iff.mp hroot₂
@@ -339,7 +373,7 @@ theorem receiptsRoot_binding {fork : Fork} {receipts₁ receipts₂ : List (UInt
   · -- Two receipts with the same bytes have the same type and are equal.
     refine .inl (mapM_ok_injective (fun ⟨tx, rx⟩ hx ⟨ty, ry⟩ hy bytes hxb hyb => ?_) hvalues₁
       hvalues₂)
-    obtain ⟨rfl, rfl⟩ := encodeReceipt_injective (htypes₁ _ hx) (htypes₂ _ hy) hxb hyb
+    obtain ⟨rfl, rfl⟩ := encodeReceipt_injective hxb hyb
     rfl
   · exact .inr ⟨values₁, values₂, pair, hvalues₁, hvalues₂, hfound, hvalid⟩
 

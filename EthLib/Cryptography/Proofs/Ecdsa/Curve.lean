@@ -116,7 +116,8 @@ theorem verify_of_not_isOnCurve {q : Point (Fin p)} (hq : q.isOnCurve = false) (
 omit [NeZero p] [Params (Fin p)] in
 /-- What a successful run of the signing loop returns: SEC 1 v2 §4.1.3 for some nonce `k`. -/
 theorem signWith_spec {d e r s : Fin n} {x y : Fin p} :
-    ∀ {fuel : Nat} {state : NonceState}, C.signWith d e fuel state = some (r, s, x, y) →
+    ∀ {fuel : Nat} {state : NonceState}, C.signWith d e fuel state =
+      some { r, s, nonceX := x, nonceY := y } →
       ∃ k : Fin n, k ≠ 0 ∧ C.mul k C.generator = .affine x y ∧
         r = Fin.ofNat _ x.val ∧ r ≠ 0 ∧ s = C.inv k * (e + r * d) ∧ s ≠ 0 := by
   intro fuel
@@ -134,7 +135,7 @@ theorem signWith_spec {d e r s : Fin n} {x y : Fin p} :
         split at h
         · exact ih h
         · rename_i hrs
-          simp only [Option.some.injEq, Prod.mk.injEq] at h
+          simp only [Option.some.injEq, SignatureWithPoint.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl, rfl⟩ := h
           refine ⟨⟨_, ht.2⟩, fun h0 => ?_, hR, rfl, fun h => hrs (Or.inl h), rfl,
             fun h => hrs (Or.inr h)⟩

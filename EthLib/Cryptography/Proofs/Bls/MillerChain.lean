@@ -183,12 +183,24 @@ theorem line_chord_eq {X Y X' Y' : Fp12} (h : ambientCurve.Nonsingular X Y)
   ring
 
 /-- The same holds at the untwists of a finite `T` and of `Q = (xq, yq)` with different `x`. -/
-theorem line_chord {T : G2} {xq yq : Fp2} (hT : G2.Valid T) (hz : T.z ≠ 0)
-    (hQ : G2.Valid ⟨xq, yq, Fp2.one⟩) (hx : xq * T.z ^ 2 - T.x ≠ 0) (xp yp : Fp) :
+theorem line_chord {T : G2} {xq yq : Fp2}
+    -- `T` is a valid triple.
+    (hT : G2.Valid T)
+    -- The `z` of `T` is nonzero, so `T` is a finite point.
+    (hz : T.z ≠ 0)
+    -- `Q = (xq, yq)` is a valid affine point.
+    (hQ : G2.Valid ⟨xq, yq, Fp2.one⟩)
+    -- `T` and `Q` have different affine `x`.
+    (hx : xq * T.z ^ 2 - T.x ≠ 0)
+    -- The point `(xp, yp)` at which the lines are taken.
+    (xp yp : Fp) :
+    -- The line through the images of `T` and `Q` over `Fp12`, at `(xp, yp)`, is the following.
     Miller.line ambientCurve (g2Hom (G2.toPoint T)) (g2Hom (G2.toPoint ⟨xq, yq, Fp2.one⟩))
         (fpToFp12 (Fp.toZMod xp)) (fpToFp12 (Fp.toZMod yp)) =
+      -- It is the opposite of the loop's line through the untwist of `T`.
       -lineAt (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).1
         (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).2
+        -- Its slope is that of the chord from the untwist of `T` to the untwist of `Q`.
         (((untwist xq yq).2 - (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).2) /
           ((untwist xq yq).1 - (untwist (T.x / T.z ^ 2) (T.y / T.z ^ 3)).1)) xp yp := by
   obtain ⟨h, hg⟩ := g2Hom_toPoint hT hz
@@ -219,10 +231,22 @@ theorem finalExponentiation_millerDouble {T : G2} (hT : G2.Valid T) (hz : T.z �
   ring
 
 /-- After the final exponentiation, an addition step multiplies by `g_{T,Q}`. -/
-theorem finalExponentiation_millerAdd {T : G2} {xq yq : Fp2} (hT : G2.Valid T)
-    (hz : T.z ≠ 0) (hQ : G2.Valid ⟨xq, yq, Fp2.one⟩) (hx : xq * T.z ^ 2 - T.x ≠ 0)
-    (h2 : (G2.add T ⟨xq, yq, Fp2.one⟩).z ≠ 0) (xp yp : Fp) {f f' : Fp12}
+theorem finalExponentiation_millerAdd {T : G2} {xq yq : Fp2}
+    -- `T` is a valid triple.
+    (hT : G2.Valid T)
+    -- The `z` of `T` is nonzero, so `T` is a finite point.
+    (hz : T.z ≠ 0)
+    -- `Q = (xq, yq)` is a valid affine point.
+    (hQ : G2.Valid ⟨xq, yq, Fp2.one⟩)
+    -- `T` and `Q` have different affine `x`.
+    (hx : xq * T.z ^ 2 - T.x ≠ 0)
+    -- The sum `T + Q` is a finite point.
+    (h2 : (G2.add T ⟨xq, yq, Fp2.one⟩).z ≠ 0)
+    -- The coordinates `(xp, yp)` at which the lines are evaluated, and two accumulators.
+    (xp yp : Fp) {f f' : Fp12}
+    -- `f` and `f'` agree after the final exponentiation.
     (hf : finalExponentiation f = finalExponentiation f') :
+    -- After it, the line of the addition step applied to `f` is `f'` times `g_{T,Q}`.
     finalExponentiation ((addLine T xq yq).2.eval xp yp f) =
       finalExponentiation (f' * Miller.lineRatio ambientCurve (g2Hom (G2.toPoint T))
         (g2Hom (G2.toPoint ⟨xq, yq, Fp2.one⟩)) (fpToFp12 (Fp.toZMod xp))
@@ -247,12 +271,18 @@ private theorem z_ne_zero_of_toPoint {T : G2} (h : G2.toPoint T ≠ 0) : T.z ≠
   fun hz => h (WeierstrassCurve.Jacobian.Point.toAffine_of_Z_eq_zero hz)
 
 /-- One step of the loop of one pair: square, double, then add `Q` if the bit is set. -/
-theorem millerSteps_succ (s : ℕ) (xq yq : Fp2) (xp yp : Fp) (n : ℕ) (T : G2) (f : Fp12) :
+theorem millerSteps_succ
+    -- The scalar `s`, the point `Q = (xq, yq)`, coordinates `(xp, yp)`, bit count `n`, `T` and `f`.
+    (s : ℕ) (xq yq : Fp2) (xp yp : Fp) (n : ℕ) (T : G2) (f : Fp12) :
+    -- The walk of `n + 1` bits of the loop of `s` at `Q`, from `T` and `f`, is the following.
     millerSteps (n + 1) [(millerLinesFrom s (xq, yq) (n + 1) T, (xp, yp))] f =
+      -- Bit `n` of `s` decides the step.
       if (s >>> n) &&& 1 = 1 then
+        -- If it is set, the walk goes on from `2T + Q`, after the square, tangent and chord.
         millerSteps n [(millerLinesFrom s (xq, yq) n (addLine (doubleLine T).1 xq yq).1,
           (xp, yp))] ((addLine (doubleLine T).1 xq yq).2.eval xp yp
             ((doubleLine T).2.eval xp yp f.square))
+      -- Otherwise it goes on from `2T`, after the square of `f` and the tangent line.
       else millerSteps n [(millerLinesFrom s (xq, yq) n (doubleLine T).1, (xp, yp))]
         ((doubleLine T).2.eval xp yp f.square) := by
   rw [millerSteps, millerLinesFrom]
@@ -295,17 +325,27 @@ private theorem x_ne_of_nsmul {T : G2} {xq yq : Fp2} (hT : G2.Valid T) (hz : T.z
     apply hp
     rw [add_nsmul, one_nsmul, heq, neg_add_cancel]
 
-/-- Under the final exponentiation, the loop of the specification agrees with Miller's algorithm.
-
-The invariant is that `T` represents `k Q`, where `k` is the part of `s` read so far.
-
-Since `0 < k ≤ s < r` and `Q` has order `r`, no step meets the point at infinity. -/
-theorem finalExponentiation_millerSteps {s : ℕ} (hs : s < Fr.modulus) {xq yq : Fp2}
-    (hQ : G2.Valid ⟨xq, yq, Fp2.one⟩)
-    (hord : addOrderOf (G2.toPoint ⟨xq, yq, Fp2.one⟩) = Fr.modulus) (xp yp : Fp) :
-    ∀ (n : ℕ) (T : G2) (f f' : Fp12), G2.Valid T →
-      G2.toPoint T = (s >>> n) • G2.toPoint ⟨xq, yq, Fp2.one⟩ → 0 < s >>> n →
+/-- Under the final exponentiation, the loop of the specification agrees with Miller's algorithm. -/
+theorem finalExponentiation_millerSteps
+    -- The scalar `s` is below the group order `r`.
+    {s : ℕ} (hs : s < Fr.modulus)
+    -- `Q = (xq, yq)` is a valid affine point.
+    {xq yq : Fp2} (hQ : G2.Valid ⟨xq, yq, Fp2.one⟩)
+    -- `Q` has order `r`.
+    (hord : addOrderOf (G2.toPoint ⟨xq, yq, Fp2.one⟩) = Fr.modulus)
+    -- The coordinates `(xp, yp)` at which the lines are evaluated.
+    (xp yp : Fp) :
+    -- For every bit count `n`, point `T` and accumulators `f` and `f'`, the following holds.
+    ∀ (n : ℕ) (T : G2) (f f' : Fp12),
+      -- `T` is valid.
+      G2.Valid T →
+      -- `T` represents `k Q`, where `k = s >>> n` is the part of `s` read so far.
+      G2.toPoint T = (s >>> n) • G2.toPoint ⟨xq, yq, Fp2.one⟩ →
+      -- That multiple `k` is positive.
+      0 < s >>> n →
+      -- `f` and `f'` agree after the final exponentiation.
       finalExponentiation f = finalExponentiation f' →
+      -- Over the last `n` bits, the two loops then agree after the final exponentiation.
       finalExponentiation (millerSteps n [(millerLinesFrom s (xq, yq) n T, (xp, yp))] f) =
         finalExponentiation (Miller.steps ambientCurve s (g2Hom (G2.toPoint ⟨xq, yq, Fp2.one⟩))
           (fpToFp12 (Fp.toZMod xp)) (fpToFp12 (Fp.toZMod yp)) n (g2Hom (G2.toPoint T)) f') := by
@@ -318,6 +358,8 @@ theorem finalExponentiation_millerSteps {s : ℕ} (hs : s < Fr.modulus) {xq yq :
     set k := s >>> (n + 1)
     have hsplit := Miller.shiftRight_split s n
     have hle : s >>> n ≤ s := Nat.shiftRight_le s n
+    -- Since `0 < k <= s < r` and `Q` has order `r`, no step meets the point at infinity.
+    --
     -- The steps need `T` finite, `Y ≠ 0` to double and an `x` other than that of `Q` to add.
     have hne : ∀ j, 0 < j → j ≤ s → j • G2.toPoint Q1 ≠ 0 :=
       fun j hj0 hjs => nsmul_ne_zero_of_lt hord hj0 (by omega)

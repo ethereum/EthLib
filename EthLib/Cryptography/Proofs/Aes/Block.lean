@@ -340,81 +340,82 @@ theorem ciphInv_ciph (k : KeySize) (key : Key k) (x : Block) : ciphInv k key (ci
 
 The code builds the key schedule in an array and reads it back with a default for a missing word.
 
-The two theorems below state Algorithm 2 on the schedule itself, so the default plays no part. -/
+The two theorems below state Algorithm 2 on the array itself, so the default plays no part. -/
 
 /-- The array of the key expansion after the first `m` passes of its second loop. -/
-private def schedule (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (m : Nat) : Array Word :=
+private def keySchedule (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (m : Nat) : Array Word :=
   (List.range' Nk m).foldl
     (fun w i => w.push (nextWord Nk i (w.getD (i - 1) default) (w.getD (i - Nk) default)))
     (Array.ofFn fun i : Fin Nk => Vector.ofFn fun j : Fin 4 => key[4 * i.val + j.val]'(by omega))
 
-private theorem keyExpansion_eq_schedule (Nk Nr : Nat) (key : Vector UInt8 (4 * Nk)) :
+private theorem keyExpansion_eq_keySchedule (Nk Nr : Nat) (key : Vector UInt8 (4 * Nk)) :
     keyExpansion Nk Nr key =
-      Vector.ofFn fun i => (schedule Nk key (4 * (Nr + 1) - Nk)).getD i.val default :=
+      Vector.ofFn fun i => (keySchedule Nk key (4 * (Nr + 1) - Nk)).getD i.val default :=
   rfl
 
-private theorem schedule_succ (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (m : Nat) :
-    schedule Nk key (m + 1) =
-      (schedule Nk key m).push (nextWord Nk (Nk + m)
-        ((schedule Nk key m).getD (Nk + m - 1) default) ((schedule Nk key m).getD m default)) := by
-  simp only [schedule, List.range'_concat, List.foldl_append, List.foldl_cons, List.foldl_nil,
+private theorem keySchedule_succ (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (m : Nat) :
+    keySchedule Nk key (m + 1) =
+      (keySchedule Nk key m).push (nextWord Nk (Nk + m)
+        ((keySchedule Nk key m).getD (Nk + m - 1) default)
+        ((keySchedule Nk key m).getD m default)) := by
+  simp only [keySchedule, List.range'_concat, List.foldl_append, List.foldl_cons, List.foldl_nil,
     Nat.one_mul, Nat.add_sub_cancel_left]
 
-private theorem size_schedule (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (m : Nat) :
-    (schedule Nk key m).size = Nk + m := by
+private theorem size_keySchedule (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (m : Nat) :
+    (keySchedule Nk key m).size = Nk + m := by
   induction m with
-  | zero => simp [schedule]
-  | succ m ih => rw [schedule_succ, Array.size_push, ih, Nat.add_assoc]
+  | zero => simp [keySchedule]
+  | succ m ih => rw [keySchedule_succ, Array.size_push, ih, Nat.add_assoc]
 
 -- Later passes only push, so they keep every word already in the array.
-private theorem getElem?_schedule_add (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (m k i : Nat)
-    (hi : i < Nk + m) : (schedule Nk key (m + k))[i]? = (schedule Nk key m)[i]? := by
+private theorem getElem?_keySchedule_add (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (m k i : Nat)
+    (hi : i < Nk + m) : (keySchedule Nk key (m + k))[i]? = (keySchedule Nk key m)[i]? := by
   induction k with
   | zero => rfl
   | succ k ih =>
-    rw [← Nat.add_assoc, schedule_succ, Array.getElem?_push, size_schedule,
+    rw [← Nat.add_assoc, keySchedule_succ, Array.getElem?_push, size_keySchedule,
       ite_eq_right_iff.mpr (fun h => by omega), ih]
 
-private theorem getElem?_schedule_of_lt (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (m i : Nat)
+private theorem getElem?_keySchedule_of_lt (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (m i : Nat)
     (hi : i < Nk) :
-    (schedule Nk key m)[i]? =
+    (keySchedule Nk key m)[i]? =
       some (Vector.ofFn fun j : Fin 4 => key[4 * i + j.val]'(by omega)) := by
-  rw [show m = 0 + m by omega, getElem?_schedule_add Nk key 0 m i (by omega)]
-  simp [schedule, hi]
+  rw [show m = 0 + m by omega, getElem?_keySchedule_add Nk key 0 m i (by omega)]
+  simp [keySchedule, hi]
 
-private theorem getElem?_schedule_of_le (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (hNk : 0 < Nk)
+private theorem getElem?_keySchedule_of_le (Nk : Nat) (key : Vector UInt8 (4 * Nk)) (hNk : 0 < Nk)
     (m i : Nat) (hk : Nk ≤ i) (hi : i < Nk + m) :
-    (schedule Nk key m)[i]? = some (nextWord Nk i ((schedule Nk key m)[i - 1]?.getD default)
-      ((schedule Nk key m)[i - Nk]?.getD default)) := by
+    (keySchedule Nk key m)[i]? = some (nextWord Nk i ((keySchedule Nk key m)[i - 1]?.getD default)
+      ((keySchedule Nk key m)[i - Nk]?.getD default)) := by
   obtain ⟨n, rfl⟩ : ∃ n, i = Nk + n := ⟨i - Nk, by omega⟩
   obtain ⟨k, rfl⟩ : ∃ k, m = n + 1 + k := ⟨m - (n + 1), by omega⟩
-  rw [getElem?_schedule_add Nk key (n + 1) k _ (by omega),
-    getElem?_schedule_add Nk key (n + 1) k _ (by omega),
-    getElem?_schedule_add Nk key (n + 1) k _ (by omega), schedule_succ]
-  simp only [Array.getElem?_push, size_schedule, Array.getD_eq_getD_getElem?,
+  rw [getElem?_keySchedule_add Nk key (n + 1) k _ (by omega),
+    getElem?_keySchedule_add Nk key (n + 1) k _ (by omega),
+    getElem?_keySchedule_add Nk key (n + 1) k _ (by omega), keySchedule_succ]
+  simp only [Array.getElem?_push, size_keySchedule, Array.getD_eq_getD_getElem?,
     show Nk + n - 1 ≠ Nk + n by omega, show n ≠ Nk + n by omega,
     Nat.add_sub_cancel_left, ↓reduceIte]
 
-/-- Word `i < Nk` of the schedule is word `i` of the key, as lines 2 to 6 of Algorithm 2 state.
+/-- Word `i < Nk` of the key schedule is word `i` of the key, as lines 2 to 6 of Algorithm 2 state.
 
 Algorithm 2 is in FIPS 197 §5.2, and word `i` of the key is its bytes `4i` to `4i + 3`. -/
 theorem getElem_keyExpansion_of_lt (Nk Nr : Nat) (key : Vector UInt8 (4 * Nk)) (i : Nat)
     (hi : i < 4 * (Nr + 1)) (hk : i < Nk) :
     (keyExpansion Nk Nr key)[i] = Vector.ofFn fun j : Fin 4 => key[4 * i + j.val]'(by omega) := by
-  rw [keyExpansion_eq_schedule, Vector.getElem_ofFn, Array.getD_eq_getD_getElem?,
-    getElem?_schedule_of_lt Nk key _ i hk, Option.getD_some]
+  rw [keyExpansion_eq_keySchedule, Vector.getElem_ofFn, Array.getD_eq_getD_getElem?,
+    getElem?_keySchedule_of_lt Nk key _ i hk, Option.getD_some]
 
 /-- Each word `i >= Nk` comes from words `i - 1` and `i - Nk`, by lines 8 to 14 of Algorithm 2.
 
-Both are words of the schedule itself, so neither read of the code returns the default.
+Both are words of the key schedule itself, so neither read of the code returns the default.
 
 A key of no words has no word `i - Nk` below `i`, so the key needs at least one word. -/
 theorem getElem_keyExpansion_of_le (Nk Nr : Nat) (key : Vector UInt8 (4 * Nk)) (hNk : 0 < Nk)
     (i : Nat) (hi : i < 4 * (Nr + 1)) (hk : Nk ≤ i) :
     (keyExpansion Nk Nr key)[i] =
       nextWord Nk i (keyExpansion Nk Nr key)[i - 1] (keyExpansion Nk Nr key)[i - Nk] := by
-  simp only [keyExpansion_eq_schedule, Vector.getElem_ofFn, Array.getD_eq_getD_getElem?]
-  rw [getElem?_schedule_of_le Nk key hNk _ i hk (by omega), Option.getD_some]
+  simp only [keyExpansion_eq_keySchedule, Vector.getElem_ofFn, Array.getD_eq_getD_getElem?]
+  rw [getElem?_keySchedule_of_le Nk key hNk _ i hk (by omega), Option.getD_some]
 
 /-! ## The model
 
@@ -958,11 +959,18 @@ theorem toState_foldl {Nr : Nat} (step : Block → { r : Nat // r ≤ Nr } → B
   | nil => rfl
   | cons r l ih => simp only [List.foldl_cons, List.map_cons, ih, hstep]
 
-theorem toState_foldl_round {Nr : Nat} (w : Vector Word (4 * (Nr + 1))) (W : Nat → Spec.Word)
-    (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i) (l : List { r : Nat // r ≤ Nr })
+theorem toState_foldl_round
+    -- A number of rounds, the words of the key schedule, and the words of the model.
+    {Nr : Nat} (w : Vector Word (4 * (Nr + 1))) (W : Nat → Spec.Word)
+    -- Each word of the key schedule maps to the model's word of the same index.
+    (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i)
+    -- A list of round numbers, each at most `Nr`, and a block.
+    (l : List { r : Nat // r ≤ Nr })
     (s : Block) :
+    -- Folding the rounds of the code over the block maps to folding the model's rounds.
     toState (l.foldl (fun s r => round s (roundKey w r.val r.property)) s) =
       (l.map Subtype.val).foldl
+        -- A round of the model substitutes bytes, shifts rows, mixes columns, adds the round key.
         (fun state r =>
           Spec.addRoundKey (Spec.mixColumns (Spec.shiftRows (Spec.subBytes state))) W r)
         (toState s) :=
@@ -1039,11 +1047,18 @@ theorem toState_invRound (s : Block) {Nr : Nat} (w : Vector Word (4 * (Nr + 1)))
   rw [invRound, toState_invMixColumns, toState_addRoundKey _ w W hw, toState_invSubBytes,
     toState_invShiftRows]
 
-theorem toState_foldl_invRound {Nr : Nat} (w : Vector Word (4 * (Nr + 1)))
-    (W : Nat → Spec.Word) (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i)
+theorem toState_foldl_invRound
+    -- A number of rounds, the words of the key schedule, and the words of the model.
+    {Nr : Nat} (w : Vector Word (4 * (Nr + 1)))
+    (W : Nat → Spec.Word)
+    -- Each word of the key schedule maps to the model's word of the same index.
+    (hw : ∀ i (hi : i < 4 * (Nr + 1)), toWord w[i] = W i)
+    -- A list of round numbers, each at most `Nr`, and a block.
     (l : List { r : Nat // r ≤ Nr }) (s : Block) :
+    -- Folding the inverse rounds of the code over the block maps to folding those of the model.
     toState (l.foldl (fun s r => invRound s (roundKey w r.val r.property)) s) =
       (l.map Subtype.val).foldl
+        -- An inverse round undoes the shift and the substitution, adds the key, undoes the mix.
         (fun state r =>
           Spec.invMixColumns
             (Spec.addRoundKey (Spec.invSubBytes (Spec.invShiftRows state)) W r))

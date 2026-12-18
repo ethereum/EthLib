@@ -1,4 +1,4 @@
-"""Merge the parity counts of the shards of one suite, and check the outcomes of each row."""
+"""Merge the parity counts of a suite's shards, and check that each runnable case ran once."""
 
 # uv run --no-project --python 3.12 python scripts/merge_parity.py <report.md> <shard.json>...
 
@@ -20,7 +20,7 @@ _spec.loader.exec_module(report)
 
 
 def main(arguments: list[str]) -> int:
-    """Write the merged report, print each case count that disagrees, and return the exit code."""
+    """Write the merged report, print each problem of the merge, and return the exit code."""
     parser = argparse.ArgumentParser(prog="merge_parity.py", description=__doc__)
     parser.add_argument("report", type=Path, help="the Markdown report to write")
     parser.add_argument("shards", nargs="*", metavar="shard", type=Path, help="a shard count file")
@@ -28,7 +28,12 @@ def main(arguments: list[str]) -> int:
     shards = [json.loads(path.read_text(encoding="utf-8")) for path in parsed.shards]
     problems = report.merge(shards) if shards else ["no shard counts"]
     if shards:
-        parsed.report.write_text(report.markdown() + "\n", encoding="utf-8")
+        text = report.markdown()
+        # CI publishes the report even when the merge lists problems.
+        if problems:
+            warning = "**Parity merge check failed.** See the merge log before using the totals."
+            text = f"{warning}\n\n{text}"
+        parsed.report.write_text(text + "\n", encoding="utf-8")
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0

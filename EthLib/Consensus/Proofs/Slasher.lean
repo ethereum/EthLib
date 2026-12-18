@@ -354,13 +354,19 @@ theorem recordAll_cons {first : Epoch} {vote : AttestationData} {votes : List At
 
 /-- Recording a vote lowers the least distance before its source, if it records the vote. -/
 theorem minDistances_record {spans : Spans window} {vote : AttestationData}
+    -- A position of the window.
     (position : Fin window) :
+    -- After the vote is recorded, the least distance at the position is as follows.
     (spans.record vote).minDistances[position] =
+      -- The source of the vote is not before the window, and is at most its target.
       if (spans.first ≤ vote.source.epoch ∧ vote.source.epoch ≤ vote.target.epoch) ∧
+          -- The epoch of the position is strictly before the source.
           spans.epochAt position < vote.source.epoch then
+        -- Then the distance from the position to the target, or the lesser of it and the old one.
         some ((spans.minDistances[position]).elim
           (vote.target.epoch - spans.epochAt position)
           (min (vote.target.epoch - spans.epochAt position)))
+      -- Otherwise the distance stays.
       else spans.minDistances[position] := by
   unfold record
   by_cases recorded : spans.first ≤ vote.source.epoch ∧ vote.source.epoch ≤ vote.target.epoch
@@ -369,14 +375,21 @@ theorem minDistances_record {spans : Spans window} {vote : AttestationData}
 
 /-- Recording a vote raises the greatest distance strictly between its source and its target. -/
 theorem maxDistances_record {spans : Spans window} {vote : AttestationData}
+    -- A position of the window.
     (position : Fin window) :
+    -- After the vote is recorded, the greatest distance at the position is as follows.
     (spans.record vote).maxDistances[position] =
+      -- The source of the vote is not before the window, and is at most its target.
       if (spans.first ≤ vote.source.epoch ∧ vote.source.epoch ≤ vote.target.epoch) ∧
+          -- The epoch of the position is strictly after the source.
           vote.source.epoch < spans.epochAt position ∧
+          -- The epoch of the position is strictly before the target.
           spans.epochAt position < vote.target.epoch then
+        -- Then the distance from the position to the target, or the greater of it and the old one.
         some ((spans.maxDistances[position]).elim
           (vote.target.epoch - spans.epochAt position)
           (max (vote.target.epoch - spans.epochAt position)))
+      -- Otherwise the distance stays.
       else spans.maxDistances[position] := by
   unfold record
   by_cases recorded : spans.first ≤ vote.source.epoch ∧ vote.source.epoch ≤ vote.target.epoch

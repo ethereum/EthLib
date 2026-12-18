@@ -301,19 +301,55 @@ instance {preset : Preset} {fork : Fork} : SszType (BeaconState preset fork) :=
         builders, nextWithdrawalBuilderIndex, executionPayloadAvailability, builderPendingPayments,
         builderPendingWithdrawals, latestExecutionPayloadBid, payloadExpectedWithdrawals,
         ptcWindow, validatorPqRegistrations, builderPqRegistrations, aggregationCommitteeWindow) =>
-      ⟨genesisTime, genesisValidatorsRoot, slot, forkVersions, latestBlockHeader, blockRoots,
-        stateRoots, historicalRoots, eth1Data, eth1DataVotes, eth1DepositIndex, validators,
-        balances, randaoMixes, slashings, previousEpochAttestations, currentEpochAttestations,
-        previousEpochParticipation, currentEpochParticipation, justificationBits,
-        previousJustifiedCheckpoint, currentJustifiedCheckpoint, finalizedCheckpoint,
-        inactivityScores, currentSyncCommittee, nextSyncCommittee, latestExecutionPayloadHeader,
-        latestBlockHash, nextWithdrawalIndex, nextWithdrawalValidatorIndex, historicalSummaries,
-        depositRequestsStartIndex, depositBalanceToConsume, exitBalanceToConsume,
-        earliestExitEpoch, consolidationBalanceToConsume, earliestConsolidationEpoch,
-        pendingDeposits, pendingPartialWithdrawals, pendingConsolidations, proposerLookahead,
-        builders, nextWithdrawalBuilderIndex, executionPayloadAvailability, builderPendingPayments,
-        builderPendingWithdrawals, latestExecutionPayloadBid, payloadExpectedWithdrawals,
-        ptcWindow, validatorPqRegistrations, builderPqRegistrations, aggregationCommitteeWindow⟩)
+      { genesisTime
+        genesisValidatorsRoot
+        slot
+        forkVersions
+        latestBlockHeader
+        blockRoots
+        stateRoots
+        historicalRoots
+        eth1Data
+        eth1DataVotes
+        eth1DepositIndex
+        validators
+        balances
+        randaoMixes
+        slashings
+        previousEpochAttestations
+        currentEpochAttestations
+        previousEpochParticipation
+        currentEpochParticipation
+        justificationBits
+        previousJustifiedCheckpoint
+        currentJustifiedCheckpoint
+        finalizedCheckpoint
+        inactivityScores
+        currentSyncCommittee
+        nextSyncCommittee
+        latestExecutionPayloadHeader
+        latestBlockHash
+        nextWithdrawalIndex
+        nextWithdrawalValidatorIndex
+        historicalSummaries
+        depositRequestsStartIndex
+        depositBalanceToConsume
+        exitBalanceToConsume
+        earliestExitEpoch
+        consolidationBalanceToConsume
+        earliestConsolidationEpoch
+        pendingDeposits
+        pendingPartialWithdrawals
+        pendingConsolidations
+        proposerLookahead
+        builders
+        nextWithdrawalBuilderIndex
+        executionPayloadAvailability
+        builderPendingPayments
+        builderPendingWithdrawals
+        latestExecutionPayloadBid
+        payloadExpectedWithdrawals
+        ptcWindow, validatorPqRegistrations, builderPqRegistrations, aggregationCommitteeWindow })
 
 /-- The registry holds at most the number of validators that the preset allows.
 

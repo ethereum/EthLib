@@ -144,57 +144,63 @@ theorem sourceDrift_le_envelope {x : ForkedBeaconState preset} (electra : .pectr
   split_ifs <;> omega
 
 open Classical in
-/-- From Electra, two conflicting finalized checkpoints keep the margin of the period at `x`.
-
-The margin is `1/3 - SAFETY_DECAY/100` of the stake, less two thirds of the excess of an envelope.
-
-Its window, from `x` to one epoch past the later finalized epoch, fits in the period less the delay.
-
-Otherwise the hashes of the runs show evidence. -/
+/-- From Electra, two conflicting finalized checkpoints keep the margin of the period at `x`. -/
 theorem source_safety_of_weakSubjectivityPeriod {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
     -- The withdrawal delay is at least two epochs, so the funded window bounds the active stake.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The preset has at least two slots per epoch and orders its caps.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- The preset has at least two slots per epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
     -- The largest effective balances of the preset are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
-    -- The reference state is from Electra, and each run ends before Gloas.
+    -- The reference state is from Electra.
     (electra : .pectra ≤ x.fork)
-    (earlyA : a.fork < .glamsterdam) (earlyB : b.fork < .glamsterdam)
+    -- The left run ends before Gloas.
+    (earlyA : a.fork < .glamsterdam)
+    -- The right run ends before Gloas.
+    (earlyB : b.fork < .glamsterdam)
     -- The reference state is at most one epoch past the finalized epoch of the right run.
     (startEpoch : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1)
-    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    -- The left run has enough active stake through one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
     -- The period at `x`, its total active balance and its churn.
     {period total churn : UInt64}
+    -- The weak subjectivity period at `x` is `period`.
     (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- The balance churn limit at `x` is `churn`.
     (churnOk : getBalanceChurnLimit config x.state = .ok churn)
-    -- The epochs from `x` to one epoch past the later finalized epoch are epochs of churn.
+    -- The epochs from `x` to one past the later finalized epoch fit in the period less the delay.
     (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
       period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
-    -- Each excess reads the balance replay of its run up to the later finalized epoch.
+    -- Each excess reads the steps of its run that start by one past the later finalized epoch.
     ∃ eventsA eventsB,
+      -- The left run's steps that start by one past the later finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      -- The right run's steps that start by one past the later finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
       -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
-      --
-      -- It is at most the accountable stake plus two thirds of the larger excess.
-      --
-      -- Take `SAFETY_DECAY` at 10, no excess, and an unslashed stake equal to the total.
-      --
-      -- Then the accountable stake is at least `7/30` of the total.
       (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        -- It is at most the accountable stake plus two thirds of the larger excess.
         300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
+          -- At decay 10, no excess and no slashing, at least `7/30` of the total is accountable.
           3 * SAFETY_DECAY.toNat * total.toNat +
+          -- Two thirds of the larger excess of the two runs are added.
           200 * max
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
@@ -208,6 +214,7 @@ theorem source_safety_of_weakSubjectivityPeriod {g x a b : ForkedBeaconState pre
                 (exitCarryExcess (config := config) x
                   b.state.finalizedCheckpoint.epoch.toNat eventsB)
                 (consolidationCharge x eventsB)) ∨
+        -- Otherwise the hashes of the runs show evidence.
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ := source_safety shared left right
     parameters genesis (by omega) twoSlots caps aligned earlyA earlyB startEpoch enoughA enoughB
@@ -292,44 +299,69 @@ theorem envelopeExcess_mono_transfer (x : ForkedBeaconState preset) (high bounda
   omega
 
 open Classical in
-/-- From Electra, under the guard, the margin of the period holds less an excess of budgets.
-
-In the excess, the loss budget through two epochs past the later finalized epoch bounds the losses.
-
-Otherwise the hashes of the runs show evidence. -/
+/-- From Electra, under the guard, the margin of the period holds less an excess of budgets. -/
 theorem source_safety_of_weakSubjectivityPeriod_of_guard {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The withdrawal delay is at least two epochs, so the funded window bounds the active stake.
     (delay : 2 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- The preset has at least two slots per epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The largest effective balances of the preset are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
-    -- The preset keeps one increment within the upward band of hysteresis.
+    -- The increment of the preset is positive and at most its upward band.
     (bands : preset.IncrementWithinUpwardBand)
+    -- The reference state is from Electra.
     (electra : .pectra ≤ x.fork)
-    (earlyA : a.fork < .glamsterdam) (earlyB : b.fork < .glamsterdam)
+    -- The left run ends before Gloas.
+    (earlyA : a.fork < .glamsterdam)
+    -- The right run ends before Gloas.
+    (earlyB : b.fork < .glamsterdam)
+    -- The reference state is at most one epoch past the finalized epoch of the right run.
     (startEpoch : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1)
+    -- The left run has enough active stake through one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
     -- The guard of the window through two epochs past the later finalized epoch.
     (guard : Apriori.aprioriGuardAt config x (b.state.finalizedCheckpoint.epoch.toNat + 1))
+    -- The period at `x`, its total active balance and its churn.
     {period total churn : UInt64}
+    -- The weak subjectivity period at `x` is `period`.
     (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- The balance churn limit at `x` is `churn`.
     (churnOk : getBalanceChurnLimit config x.state = .ok churn)
+    -- The epochs from `x` to one past the later finalized epoch fit in the period less the delay.
     (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
       period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- Each excess reads the steps of its run that start by one past the later finalized epoch.
     ∃ eventsA eventsB,
+      -- The left run's steps that start by one past the later finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      -- The right run's steps that start by one past the later finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
+      -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
       (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        -- It is at most the accountable stake plus two thirds of the larger excess.
         300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           3 * SAFETY_DECAY.toNat * total.toNat +
           200 * max
             (envelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA churn.toNat
+              -- The loss budget through two past the later finalized epoch bounds the losses.
               (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))
               (exitCarryExcess (config := config) x
                 b.state.finalizedCheckpoint.epoch.toNat eventsA)
@@ -341,6 +373,7 @@ theorem source_safety_of_weakSubjectivityPeriod_of_guard {g x a b : ForkedBeacon
               (exitCarryExcess (config := config) x
                 b.state.finalizedCheckpoint.epoch.toNat eventsB)
               (consolidationCharge x eventsB)) ∨
+        -- Otherwise the hashes of the runs show evidence.
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ := source_safety_of_weakSubjectivityPeriod
     shared left right parameters genesis delay twoSlots caps aligned electra earlyA earlyB
@@ -379,59 +412,58 @@ noncomputable def aprioriExcess (x : ForkedBeaconState preset) (high churn : Nat
   Apriori.forkDrift (config := config) x high - 3 * (driftHorizon x high * churn)
 
 open Classical in
-/-- From Electra, also past Gloas, conflicting finalized checkpoints keep the margin of the period.
-
-The margin is `1/3 - SAFETY_DECAY/100` of the stake, less two thirds of the a priori excess.
-
-Its window, from `x` to one epoch past the later finalized epoch, fits in the period less the delay.
-
-From Gloas, the period counts the weighted churn of EIP-8061.
-
-It is the a priori bound with three churns per epoch charged to the budget of the period.
-
-So the margin is whole only when the excess is zero.
-
-Otherwise the hashes of the runs show evidence. -/
+/-- From Electra, also past Gloas, conflicting finalized checkpoints keep the period's margin. -/
 theorem source_safety_of_weakSubjectivityPeriod_gloas {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
-    -- The preset has at least two slots per epoch and orders its caps.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The preset has at least two slots per epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
     -- The largest effective balances of the preset are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The reference state is from Electra.
     (electra : .pectra ≤ x.fork)
-    -- Assume that from Gloas the registry at the end of each run has at most `2^40` keys.
+    -- From Gloas, the registry at the end of the left run has at most `2^40` keys.
     (roomA : .glamsterdam ≤ a.fork → a.state.validators.data.size ≤ 2 ^ 40)
+    -- From Gloas, the registry at the end of the right run has at most `2^40` keys.
     (roomB : .glamsterdam ≤ b.fork → b.state.validators.data.size ≤ 2 ^ 40)
     -- Both runs end before PQ.
     (beforePqA : a.fork < .pq) (beforePqB : b.fork < .pq)
-    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    -- The left run has enough active stake through one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
     -- The period at `x`, its total active balance and its churn.
     {period total churn : UInt64}
+    -- The weak subjectivity period at `x` is `period`.
     (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
     -- From Gloas the churn is the weighted churn, and before it the balance churn.
     (churnOk : if .glamsterdam ≤ x.fork then gloasWeightedChurn config x.state = .ok churn
       else getBalanceChurnLimit config x.state = .ok churn)
-    -- The epochs from `x` to one epoch past the later finalized epoch are epochs of churn.
+    -- The epochs from `x` to one past the later finalized epoch fit in the period less the delay.
     (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
       period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
     -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
-    --
     -- It is at most the accountable stake plus two thirds of the a priori excess.
     100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
         300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           3 * SAFETY_DECAY.toNat * total.toNat +
+          -- Two thirds of the a priori excess, the bound beyond three churns per epoch, is added.
           200 * aprioriExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
             churn.toNat ∨
+      -- Otherwise the hashes of the runs show evidence.
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   -- The conflict puts `x` at or before the earlier finalized epoch.
   have start : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 := by
@@ -576,50 +608,53 @@ theorem gloasEnvelopeExcess_mono_rate (x : ForkedBeaconState preset) (high bound
   omega
 
 open Classical in
-/-- From Gloas, conflicting finalized checkpoints keep the margin of the period less an excess.
-
-The margin is `1/3 - SAFETY_DECAY/100` of the stake, less two thirds of the excess of an envelope.
-
-The period budgets three weighted churns `W` of EIP-8061 per epoch; the rest of the rate is excess.
-
-Its window, from `x` to one epoch past the later finalized epoch, fits in the period less the delay.
-
-Otherwise the hashes of the runs show evidence. -/
+/-- From Gloas, conflicting finalized checkpoints keep the margin of the period less an excess. -/
 theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
     -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The preset has at least two slots per epoch and orders its caps.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- The preset has at least two slots per epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
     -- The largest effective balances of the preset are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The reference state is from Gloas.
     (gloas : .glamsterdam ≤ x.fork)
     -- Both runs end before PQ.
     (beforePqA : a.fork < .pq) (beforePqB : b.fork < .pq)
-    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    -- The left run has enough active stake through one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
     -- The period at `x`, its total active balance and its weighted churn.
     {period total churn : UInt64}
+    -- The weak subjectivity period at `x` is `period`.
     (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- The weighted churn of EIP-8061 at `x` is `churn`.
     (churnOk : gloasWeightedChurn config x.state = .ok churn)
-    -- The epochs from `x` to one epoch past the later finalized epoch are epochs of churn.
+    -- The epochs from `x` to one past the later finalized epoch fit in the period less the delay.
     (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
       period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
-    -- Each excess reads the balance replay of its run up to the later finalized epoch.
+    -- Each excess reads the steps of its run that start by one past the later finalized epoch.
     ∃ eventsA eventsB,
+      -- The left run's steps that start by one past the later finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      -- The right run's steps that start by one past the later finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
       -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
-      --
       -- It is at most the accountable stake plus two thirds of the larger excess.
       (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
         300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
@@ -631,6 +666,7 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope {g x a b : ForkedB
               (gloasExitCarryExcess (config := config) x
                 b.state.finalizedCheckpoint.epoch.toNat eventsA)
               (consolidationCharge x eventsA)
+              -- The rate beyond three weighted churns of EIP-8061 per epoch is excess.
               (gloasEnvelopeRate (config := config) x b.state.finalizedCheckpoint.epoch.toNat
                 eventsA - 3 * churn.toNat))
             (gloasEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
@@ -641,6 +677,7 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope {g x a b : ForkedB
               (consolidationCharge x eventsB)
               (gloasEnvelopeRate (config := config) x b.state.finalizedCheckpoint.epoch.toNat
                 eventsB - 3 * churn.toNat)) ∨
+        -- Otherwise the hashes of the runs show evidence.
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   have electra : .pectra ≤ x.fork := Nat.le_trans (by decide) gloas
   -- The conflict puts `x` at or before the earlier finalized epoch.
@@ -704,60 +741,68 @@ theorem gloasEnvelopeExcess_mono_loss (x : ForkedBeaconState preset) (high bound
   omega
 
 open Classical in
-/-- From Gloas, under the flagged guard, the margin of the period holds less an excess of budgets.
-
-In the excess, the flagged loss budget bounds the losses.
-
-Its window runs through two epochs past the later finalized epoch.
-
-The consolidation charge stays read from the events.
-
-Otherwise the hashes of the runs show evidence. -/
+/-- From Gloas, under the flagged guard, the margin of the period holds less a budget excess. -/
 theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard
     {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
-    -- The preset has at least two slots per epoch and orders its caps.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The preset has at least two slots per epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
     -- The largest effective balances of the preset are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
-    -- The preset keeps one increment within the upward band of hysteresis.
+    -- The increment of the preset is positive and at most its upward band.
     (bands : preset.IncrementWithinUpwardBand)
     -- The reference state is from Gloas.
     (gloas : .glamsterdam ≤ x.fork)
     -- Both runs end before PQ.
     (beforePqA : a.fork < .pq) (beforePqB : b.fork < .pq)
-    -- Assume that the registry at the end of each run has at most `2^40` keys.
+    -- The registry at the end of the left run has at most `2^40` keys.
     (roomA : a.state.validators.data.size ≤ 2 ^ 40)
+    -- The registry at the end of the right run has at most `2^40` keys.
     (roomB : b.state.validators.data.size ≤ 2 ^ 40)
-    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    -- The left run has enough active stake through one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
     -- The flagged guard of the window through two epochs past the later finalized epoch.
     (guard : Apriori.aprioriGuardAtWith config true x (b.state.finalizedCheckpoint.epoch.toNat + 1))
     -- The period at `x`, its total active balance and its weighted churn.
     {period total churn : UInt64}
+    -- The weak subjectivity period at `x` is `period`.
     (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- The weighted churn of EIP-8061 at `x` is `churn`.
     (churnOk : gloasWeightedChurn config x.state = .ok churn)
-    -- The epochs from `x` to one epoch past the later finalized epoch are epochs of churn.
+    -- The epochs from `x` to one past the later finalized epoch fit in the period less the delay.
     (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
       period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
-    -- Each excess reads the balance replay of its run up to the later finalized epoch.
+    -- Each excess reads the steps of its run that start by one past the later finalized epoch.
     ∃ eventsA eventsB,
+      -- The left run's steps that start by one past the later finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      -- The right run's steps that start by one past the later finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
+      -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
       (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        -- It is at most the accountable stake plus two thirds of the larger excess.
         300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           3 * SAFETY_DECAY.toNat * total.toNat +
           200 * max
             (gloasEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA
+              -- The flagged budget through two past the later finalized epoch bounds the losses.
               (lossBudgetWith (config := config) true x
                 (b.state.finalizedCheckpoint.epoch.toNat + 1))
               (gloasExitCarryExcess (config := config) x
@@ -775,6 +820,7 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard
               (consolidationCharge x eventsB)
               (gloasEnvelopeRate (config := config) x b.state.finalizedCheckpoint.epoch.toNat
                 eventsB - 3 * churn.toNat)) ∨
+        -- Otherwise the hashes of the runs show evidence.
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   -- The conflict puts `x` at or before the earlier finalized epoch.
   have start : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 := by
@@ -803,39 +849,53 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_of_guard
 
 /-! ## The weighted churn on mainnet -/
 
-/-- The linear step of the mainnet envelope rate, with each churn and constant as a number.
-
-Here `least` is the least churn, `cap` the activation cap and `unit` the increment. -/
+/-- The linear step of the mainnet envelope rate, with each churn and constant as a number. -/
 private theorem mainnetRate_linear {least cap unit exit consolidation windowExit
     windowConsolidation share exitGrowth consolidationGrowth growth w : Nat}
+    -- Three exit and three consolidation growth shares together are at most `growth`.
     (shares : 3 * exitGrowth + 3 * consolidationGrowth ≤ growth)
+    -- The window exit churn, floored at `least`, is at most `exit` plus a share and `unit`.
     (exits : max least windowExit ≤ exit + exitGrowth + unit)
+    -- The window consolidation churn is at most `consolidation` plus a share and `unit`.
     (consolidations : windowConsolidation ≤ consolidation + consolidationGrowth + unit)
+    -- The consolidation churn of the window is at most its exit churn.
     (electraExits : windowConsolidation ≤ windowExit)
+    -- The share floored at `least`, less `cap`, is at most the window consolidation churn.
     (electraConsolidations : max least share - cap ≤ windowConsolidation)
+    -- The weighted churn `w` is `2 * exit / 3 + min(cap, exit) / 3 + consolidation`.
     (value : w = 2 * exit / 3 + min cap exit / 3 + consolidation) :
+    -- The first term is twice the exit churn of the window, the larger of its two forms.
     2 * max (min cap (max least windowConsolidation)) (max least windowExit) +
+        -- The second term is the activation churn of the window, the larger of its two forms.
         max (min cap (max least windowConsolidation)) (min cap (max least windowExit)) +
+        -- The third term is three consolidation churns of the window; `3 * w` comes off the sum.
         3 * max (max least share - cap) windowConsolidation - 3 * w ≤
+      -- The sum is at most `growth`, six increments `unit` and 4.
       growth + 6 * unit + 4 := by
   omega
 
-/-- The arithmetic of the mainnet envelope rate against three weighted churns.
-
-Here `s` is the funded window, at least one increment, and `t` the total at `x`. -/
-private theorem mainnetRate_arith {s t stake w : Nat} (least : 1000000000 ≤ t)
+/-- The arithmetic of the mainnet envelope rate against three weighted churns. -/
+private theorem mainnetRate_arith {s t stake w : Nat}
+    -- The total `t` at `x` is at least one increment.
+    (least : 1000000000 ≤ t)
+    -- The funded window `s` passes `t` by at most as much as `stake` does.
     (grow : s - t ≤ stake - t)
+    -- The weighted churn `w` is `2E/3 + A/3 + C`: exit, activation and consolidation churns of `t`.
     (value : w =
       2 * (max 128000000000 (t / 32768) - max 128000000000 (t / 32768) % 1000000000) / 3 +
         min 256000000000
             (max 128000000000 (t / 32768) - max 128000000000 (t / 32768) % 1000000000) / 3 +
         (t / 65536 - t / 65536 % 1000000000)) :
+    -- The first term is twice the exit churn of the window `s`, the larger of its two forms.
     2 * max (min 256000000000 (max 128000000000 (s / 65536 / 1000000000 * 1000000000)))
           (max 128000000000 (s / 32768 / 1000000000 * 1000000000)) +
+        -- The second term is the activation churn of `s`, the larger of its two forms.
         max (min 256000000000 (max 128000000000 (s / 65536 / 1000000000 * 1000000000)))
           (min 256000000000 (max 128000000000 (s / 32768 / 1000000000 * 1000000000))) +
+        -- The third term is three consolidation churns of `s`; `3 * w` comes off the sum.
         3 * max (max 128000000000 (s / 65536) - 256000000000)
           (s / 65536 / 1000000000 * 1000000000) - 3 * w ≤
+      -- The sum is at most `9/65536` of the growth of `stake` over `t`, six increments and 4.
       9 * (stake - t) / 65536 + 6 * 1000000000 + 4 := by
   -- Three shares of `1/32768` and three of `1/65536` make `9/65536`.
   have shares : 3 * ((s - t) / 32768) + 3 * ((s - t) / 65536) ≤ 9 * (stake - t) / 65536 := by
@@ -864,19 +924,23 @@ private theorem mainnetRate_arith {s t stake w : Nat} (least : 1000000000 ≤ t)
   -- The rest is linear in the churns at `x` and at the window.
   exact mainnetRate_linear shares exits consolidations electraExits electraConsolidations value
 
-/-- On mainnet, from Gloas, the envelope rate is three weighted churns plus a small excess.
-
-The excess is `9/65536` of the growth of the funded window over the total at `x`.
-
-Each of the six churns adds one increment of rounding, and the weighted churn up to 4 Gwei. -/
+/-- On mainnet, from Gloas, the envelope rate is three weighted churns plus a small excess. -/
 theorem gloasEnvelopeRate_sub_le_mainnet {x : ForkedBeaconState Preset.mainnet}
+    -- The state `x` is at Gloas or later.
     (gloas : .glamsterdam ≤ x.fork) {total churn : UInt64}
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- The weighted churn of EIP-8061 at `x` is `churn`.
     (churnOk : gloasWeightedChurn Config.mainnet x.state = .ok churn)
+    -- An epoch `high` and any list `events` of balance events.
     (high : Nat) (events : List (BalanceEvent Preset.mainnet)) :
+    -- The envelope rate passes three weighted churns by at most the excess below.
     gloasEnvelopeRate (config := Config.mainnet) x high events - 3 * churn.toNat ≤
+      -- The excess is `9/65536` of the growth of the funded window over the total at `x`.
       9 * (activeStakeWindowWith (config := Config.mainnet) true x high events - total.toNat) /
-        65536 + 6 * 10 ^ 9 + 4 := by
+        65536 +
+        -- Six churns add one increment of rounding each, and the weighted churn up to 4 Gwei.
+        6 * 10 ^ 9 + 4 := by
   -- The three churns at `x` follow from its total active balance.
   obtain ⟨exit, activation, consolidation, exitOk, activationOk, consolidationOk, -, -, value⟩ :=
     gloasWeightedChurn_eq_ok_iff.mp churnOk
@@ -923,42 +987,47 @@ theorem gloasEnvelopeRate_sub_le_mainnet {x : ForkedBeaconState Preset.mainnet}
   exact mainnetRate_arith least grow value
 
 open Classical in
-/-- On mainnet, from Gloas, conflicting finalized checkpoints keep the margin of the period.
-
-The margin is `1/3 - SAFETY_DECAY/100` of the stake, less two thirds of the excess of an envelope.
-
-In the excess, the rate beyond three weighted churns per epoch is its mainnet bound.
-
-That bound is `9/65536` of the growth of the funded window, six ether and 4 Gwei.
-
-Otherwise the hashes of the runs show evidence. -/
+/-- On mainnet, from Gloas, conflicting finalized checkpoints keep the margin of the period. -/
 theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet
     {g x a b : ForkedBeaconState Preset.mainnet}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run Config.mainnet checks g x) (left : Run Config.mainnet checks x a)
-    (right : Run Config.mainnet checks x b) (genesis : Genesis Config.mainnet checks g)
+    (right : Run Config.mainnet checks x b)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis Config.mainnet checks g)
     -- The reference state is from Gloas.
     (gloas : .glamsterdam ≤ x.fork)
     -- Both runs end before PQ.
     (beforePqA : a.fork < .pq) (beforePqB : b.fork < .pq)
-    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    -- The left run has enough active stake through one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
     -- The period at `x`, its total active balance and its weighted churn.
     {period total churn : UInt64}
+    -- The weak subjectivity period at `x` is `period`.
     (periodOk : computeWeakSubjectivityPeriod Config.mainnet x.state = .ok period)
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- The weighted churn of EIP-8061 at `x` is `churn`.
     (churnOk : gloasWeightedChurn Config.mainnet x.state = .ok churn)
-    -- The epochs from `x` to one epoch past the later finalized epoch are epochs of churn.
+    -- The epochs from `x` to one past the later finalized epoch fit in the period less the delay.
     (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
       period.toNat - Config.mainnet.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- Each excess reads the steps of its run that start by one past the later finalized epoch.
     ∃ eventsA eventsB,
+      -- The left run's steps that start by one past the later finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      -- The right run's steps that start by one past the later finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
+      -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
       (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        -- It is at most the accountable stake plus two thirds of the larger excess.
         300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           3 * SAFETY_DECAY.toNat * total.toNat +
           200 * max
@@ -968,10 +1037,12 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet
               (lossCorrection x eventsA)
               (gloasExitCarryExcess (config := Config.mainnet) x
                 b.state.finalizedCheckpoint.epoch.toNat eventsA)
+              -- Both runs keep the consolidation charge of the events; no bound from `x` is proved.
               (consolidationCharge x eventsA)
-              -- The growth of the funded window of the left run over the total at `x`.
+              -- The rate past three weighted churns is at most `9/65536` of the window's growth.
               (9 * (activeStakeWindowWith (config := Config.mainnet) true x
                 b.state.finalizedCheckpoint.epoch.toNat eventsA - total.toNat) / 65536 +
+                  -- It adds six ether and 4 Gwei; the growth is the funded window less the total.
                   6 * 10 ^ 9 + 4))
             (gloasEnvelopeExcess (config := Config.mainnet) x
               b.state.finalizedCheckpoint.epoch.toNat
@@ -983,6 +1054,7 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet
               (9 * (activeStakeWindowWith (config := Config.mainnet) true x
                 b.state.finalizedCheckpoint.epoch.toNat eventsB - total.toNat) / 65536 +
                   6 * 10 ^ 9 + 4)) ∨
+        -- Otherwise the hashes of the runs show evidence.
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ :=
     source_safety_of_weakSubjectivityPeriod_gloasEnvelope shared left right
@@ -1000,29 +1072,29 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet
   · exact gloasEnvelopeExcess_mono_rate _ _ _ _ _ _ _ rateB
 
 open Classical in
-/-- On mainnet, from Gloas, under the flagged guard, the margin of the period holds less an excess.
-
-In the excess, the flagged loss budget bounds the losses, and the rate has its mainnet bound.
-
-The consolidation charge stays read from the events.
-
-Otherwise the hashes of the runs show evidence. -/
+/-- On mainnet, from Gloas, under the flagged guard, the period's margin holds less an excess. -/
 theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard
     {g x a b : ForkedBeaconState Preset.mainnet}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run Config.mainnet checks g x) (left : Run Config.mainnet checks x a)
-    (right : Run Config.mainnet checks x b) (genesis : Genesis Config.mainnet checks g)
+    (right : Run Config.mainnet checks x b)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis Config.mainnet checks g)
     -- The reference state is from Gloas.
     (gloas : .glamsterdam ≤ x.fork)
     -- Both runs end before PQ.
     (beforePqA : a.fork < .pq) (beforePqB : b.fork < .pq)
-    -- Assume that the registry at the end of each run has at most `2^40` keys.
+    -- The registry at the end of the left run has at most `2^40` keys.
     (roomA : a.state.validators.data.size ≤ 2 ^ 40)
+    -- The registry at the end of the right run has at most `2^40` keys.
     (roomB : b.state.validators.data.size ≤ 2 ^ 40)
-    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    -- The left run has enough active stake through one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
     -- The flagged guard of the window through two epochs past the later finalized epoch.
@@ -1030,29 +1102,41 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard
       (b.state.finalizedCheckpoint.epoch.toNat + 1))
     -- The period at `x`, its total active balance and its weighted churn.
     {period total churn : UInt64}
+    -- The weak subjectivity period at `x` is `period`.
     (periodOk : computeWeakSubjectivityPeriod Config.mainnet x.state = .ok period)
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- The weighted churn of EIP-8061 at `x` is `churn`.
     (churnOk : gloasWeightedChurn Config.mainnet x.state = .ok churn)
-    -- The epochs from `x` to one epoch past the later finalized epoch are epochs of churn.
+    -- The epochs from `x` to one past the later finalized epoch fit in the period less the delay.
     (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
       period.toNat - Config.mainnet.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- Each excess reads the steps of its run that start by one past the later finalized epoch.
     ∃ eventsA eventsB,
+      -- The left run's steps that start by one past the later finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      -- The right run's steps that start by one past the later finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
+      -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
       (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        -- It is at most the accountable stake plus two thirds of the larger excess.
         300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           3 * SAFETY_DECAY.toNat * total.toNat +
           200 * max
             (gloasEnvelopeExcess (config := Config.mainnet) x
               b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA
+              -- The flagged budget through two past the later finalized epoch bounds the losses.
               (lossBudgetWith (config := Config.mainnet) true x
                 (b.state.finalizedCheckpoint.epoch.toNat + 1))
               (gloasExitCarryExcess (config := Config.mainnet) x
                 b.state.finalizedCheckpoint.epoch.toNat eventsA)
+              -- Both runs keep the consolidation charge of the events; no bound from `x` is proved.
               (consolidationCharge x eventsA)
+              -- The rate past three weighted churns is at most `9/65536` of the window's growth.
               (9 * (activeStakeWindowWith (config := Config.mainnet) true x
                 b.state.finalizedCheckpoint.epoch.toNat eventsA - total.toNat) / 65536 +
+                  -- It adds six ether and 4 Gwei; the growth is the funded window less the total.
                   6 * 10 ^ 9 + 4))
             (gloasEnvelopeExcess (config := Config.mainnet) x
               b.state.finalizedCheckpoint.epoch.toNat
@@ -1065,6 +1149,7 @@ theorem source_safety_of_weakSubjectivityPeriod_gloasEnvelope_mainnet_of_guard
               (9 * (activeStakeWindowWith (config := Config.mainnet) true x
                 b.state.finalizedCheckpoint.epoch.toNat eventsB - total.toNat) / 65536 +
                   6 * 10 ^ 9 + 4)) ∨
+        -- Otherwise the hashes of the runs show evidence.
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   have start : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1 := by
     have early := epoch_le_of_conflict shared left right ordered conflict
@@ -1143,17 +1228,25 @@ theorem sourceDrift_le_countEnvelope {x : ForkedBeaconState preset} (before : x.
     exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.le_max_right _ _))
   split_ifs <;> omega
 
-/-- Before Electra, the total active balance is at most `T` per active validator.
-
-Here `T` is `MAX_EFFECTIVE_BALANCE`.
-
-The preset must have a positive `MAX_EFFECTIVE_BALANCE`, a whole number of increments. -/
+/-- Before Electra, the total active balance is at most one cap per active validator. -/
 private theorem total_le_count_cap {g x : ForkedBeaconState preset}
-    (shared : Run config checks g x) (genesis : Genesis config checks g)
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
-    (before : x.fork < .pectra) (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- A run from `g` to `x`.
+    (shared : Run config checks g x)
+    -- The run starts at a genesis built from deposits.
+    (genesis : Genesis config checks g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The state `x` is before Electra.
+    (before : x.fork < .pectra)
+    -- The preset has a positive `MAX_EFFECTIVE_BALANCE`.
+    (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- Some validator is active at the current epoch of `x`.
     (someActive : 0 < (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).length)
+    -- The total active balance at `x` is `total`.
     {total : UInt64} (totalOk : getTotalActiveBalance x.state = .ok total) :
+    -- That total is at most `MAX_EFFECTIVE_BALANCE` for each validator active at `x`.
     total.toNat ≤ (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).length *
       preset.MAX_EFFECTIVE_BALANCE.toNat := by
   obtain ⟨-, -, totalEq⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok totalOk)
@@ -1185,75 +1278,80 @@ private theorem total_le_count_cap {g x : ForkedBeaconState preset}
   exact Nat.le_mul_of_pos_left _ someActive
 
 open Classical in
-/-- Before Electra, two conflicting finalized checkpoints keep the margin of the period at `x`.
-
-The margin is `1/3 - SAFETY_DECAY/100` of the stake, less two thirds of the excess of an envelope.
-
-Its window, from `x` to one epoch past the later finalized epoch, fits in the period less the delay.
-
-Otherwise the hashes of the runs show evidence. -/
+/-- Before Electra, two conflicting finalized checkpoints keep the margin of the period at `x`. -/
 theorem source_safety_of_weakSubjectivityPeriod_before_electra
     {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    -- The preset meets the parameters.
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
     -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The preset has at least two slots per epoch and orders its caps.
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- The preset has at least two slots per epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
     -- The largest effective balances of the preset are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
     -- The largest effective balance before Electra is a whole number of ether.
     (wholeEther : preset.MAX_EFFECTIVE_BALANCE.toNat % ETH_TO_GWEI.toNat = 0)
-    -- The reference state is before Electra, and each run ends before Gloas.
+    -- The reference state is before Electra.
     (before : x.fork < .pectra)
-    (earlyA : a.fork < .glamsterdam) (earlyB : b.fork < .glamsterdam)
+    -- The left run ends before Gloas.
+    (earlyA : a.fork < .glamsterdam)
+    -- The right run ends before Gloas.
+    (earlyB : b.fork < .glamsterdam)
     -- The reference state is at most one epoch past the finalized epoch of the right run.
     (startEpoch : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1)
-    -- Each run keeps enough active stake through one epoch past its finalized epoch.
+    -- The left run has enough active stake through one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The runs finalize conflicting checkpoints, and the right one is no earlier.
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
     -- The period at `x`, its total active balance and its churn of validators.
     {period total delta : UInt64}
+    -- The weak subjectivity period at `x` is `period`.
     (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- The validator churn limit at `x` is `delta`, the churn that the period counts.
     (deltaOk : getValidatorChurnLimit config x.state = .ok delta)
-    -- Large balances, `230 T < 320 t` in ether, where the period counts the churn of validators.
-    --
-    -- Here `T` is the largest effective balance and `t` the average of the active validators.
+    -- Balances are large: `230 T < 320 t` in ether, with `T` the largest effective balance.
     (largeBalances : 230 * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) <
+      -- Here `t` is the average balance of the active validators at `x`, in ether.
       320 * (total.toNat / (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).length /
         ETH_TO_GWEI.toNat))
-    -- The epochs from `x` to one epoch past the later finalized epoch are epochs of churn.
+    -- The epochs from `x` to one past the later finalized epoch fit in the period less the delay.
     (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
       period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
-    -- Each excess reads the balance replay of its run up to the later finalized epoch.
+    -- Each excess reads the steps of its run that start by one past the later finalized epoch.
     ∃ eventsA eventsB,
+      -- The left run's steps that start by one past the later finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      -- The right run's steps that start by one past the later finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
       -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
-      --
-      -- It is at most the accountable stake plus two thirds of the larger excess.
-      --
-      -- The churn of each epoch is `delta` validators of the largest effective balance.
-      --
-      -- Take `SAFETY_DECAY` at 10, no excess, and an unslashed stake equal to the total.
-      --
-      -- Then the accountable stake is at least `7/30` of the total.
       (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        -- It is at most the accountable stake plus two thirds of the larger excess.
         300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
+          -- At decay 10, no excess and no slashing, at least `7/30` of the total is accountable.
           3 * SAFETY_DECAY.toNat * total.toNat +
+          -- Two thirds of the larger excess of the two runs are added.
           200 * max
             (countEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA
+              -- The churn of each epoch is `delta` validators of the largest effective balance.
               (delta.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat) (lossCorrection x eventsA))
             (countEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB
               (delta.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat) (lossCorrection x eventsB)) ∨
+        -- Otherwise the hashes of the runs show evidence.
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ := source_safety shared left right
     parameters genesis delay twoSlots caps aligned earlyA earlyB startEpoch enoughA enoughB
@@ -1337,55 +1435,84 @@ theorem countEnvelopeExcess_mono_loss (x : ForkedBeaconState preset) (high bound
   omega
 
 open Classical in
-/-- Before Electra, under the guard, the margin of the period holds less an excess of budgets.
-
-In the excess, the loss budget through two epochs past the later finalized epoch bounds the losses.
-
-Otherwise the hashes of the runs show evidence. -/
+/-- Before Electra, under the guard, the margin of the period holds less an excess of budgets. -/
 theorem source_safety_of_weakSubjectivityPeriod_before_electra_of_guard
     {g x a b : ForkedBeaconState preset}
+    -- A shared run reaches the reference state `x`, and two runs leave it.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
-    (parameters : Parameters preset) (genesis : Genesis config checks g)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) (caps : CapOrder preset)
+    -- The preset has at least two slots per epoch.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The largest effective balances of the preset are whole numbers of increments.
     (aligned : MaxEffectiveBalancesAligned preset)
+    -- The largest effective balance before Electra is a whole number of ether.
     (wholeEther : preset.MAX_EFFECTIVE_BALANCE.toNat % ETH_TO_GWEI.toNat = 0)
-    -- The preset keeps one increment within the upward band of hysteresis.
+    -- The increment of the preset is positive and at most its upward band.
     (bands : preset.IncrementWithinUpwardBand)
+    -- The reference state is before Electra.
     (before : x.fork < .pectra)
-    (earlyA : a.fork < .glamsterdam) (earlyB : b.fork < .glamsterdam)
+    -- The left run ends before Gloas.
+    (earlyA : a.fork < .glamsterdam)
+    -- The right run ends before Gloas.
+    (earlyB : b.fork < .glamsterdam)
+    -- The reference state is at most one epoch past the finalized epoch of the right run.
     (startEpoch : (getCurrentEpoch x.state).toNat ≤ b.state.finalizedCheckpoint.epoch.toNat + 1)
+    -- The left run has enough active stake through one epoch past the later finalized epoch.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The right run has enough active stake through one epoch past the later finalized epoch.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
+    -- The finalized epoch of the left run is at most that of the right run.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
+    -- The runs finalize conflicting checkpoints.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
     -- The guard of the window through two epochs past the later finalized epoch.
     (guard : Apriori.aprioriGuardAt config x (b.state.finalizedCheckpoint.epoch.toNat + 1))
+    -- The period at `x`, its total active balance and its churn of validators.
     {period total delta : UInt64}
+    -- The weak subjectivity period at `x` is `period`.
     (periodOk : computeWeakSubjectivityPeriod config x.state = .ok period)
+    -- The total active balance at `x` is `total`.
     (totalOk : getTotalActiveBalance x.state = .ok total)
+    -- The validator churn limit at `x` is `delta`, the churn that the period counts.
     (deltaOk : getValidatorChurnLimit config x.state = .ok delta)
+    -- Balances are large: `230 T < 320 t` in ether, with `T` the largest effective balance.
     (largeBalances : 230 * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) <
+      -- Here `t` is the average balance of the active validators at `x`, in ether.
       320 * (total.toNat / (getActiveValidatorIndices x.state (getCurrentEpoch x.state)).length /
         ETH_TO_GWEI.toNat))
+    -- The epochs from `x` to one past the later finalized epoch fit in the period less the delay.
     (within : driftHorizon x b.state.finalizedCheckpoint.epoch.toNat ≤
       period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
+    -- Each excess reads the steps of its run that start by one past the later finalized epoch.
     ∃ eventsA eventsB,
+      -- The left run's steps that start by one past the later finalized epoch give `eventsA`.
       left.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsA ∧
+      -- The right run's steps that start by one past the later finalized epoch give `eventsB`.
       right.balanceEvents b.state.finalizedCheckpoint.epoch.toNat = .ok eventsB ∧
+      -- A third of the unslashed stake, less `SAFETY_DECAY` percent of the total, is bounded.
       (100 * Models.stake (effectiveWeight x.state) (unslashedKeys x.state) ≤
+        -- It is at most the accountable stake plus two thirds of the larger excess.
         300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           3 * SAFETY_DECAY.toNat * total.toNat +
           200 * max
             (countEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat left) eventsA
               (delta.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat)
+              -- The loss budget through two past the later finalized epoch bounds the losses.
               (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1)))
             (countEnvelopeExcess (config := config) x b.state.finalizedCheckpoint.epoch.toNat
               (boundaryWindow b.state.finalizedCheckpoint.epoch.toNat right) eventsB
               (delta.toNat * preset.MAX_EFFECTIVE_BALANCE.toNat)
               (lossBudget (config := config) x (b.state.finalizedCheckpoint.epoch.toNat + 1))) ∨
+        -- Otherwise the hashes of the runs show evidence.
         HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects)) := by
   obtain ⟨eventsA, eventsB, replayedA, replayedB, bound⟩ :=
     source_safety_of_weakSubjectivityPeriod_before_electra shared left right parameters genesis

@@ -92,7 +92,8 @@ def remoteSignerSignOf (args : String × String × List ByteArray × ByteArray �
   let (name, configName, keys, protection, identifier, document) := args
   let preset ← presetOf name
   let config ← configOf configName
-  let state : SignerState := ⟨← secretKeysOf keys, ← interchangeOf protection⟩
+  let state : SignerState :=
+    { keys := ← secretKeysOf keys, slashingProtection := ← interchangeOf protection }
   let (result, next) := sign preset config eip3076Policy state identifier document.toJson
   let signature := match result with
     | .signed signature => some ⟨signature.toArray⟩
@@ -116,7 +117,9 @@ def remoteSignerSignExport (args : PyValue) : Result PyValue :=
 
 /-- The answer of the public keys endpoint of a signer that holds some secret keys. -/
 def remoteSignerPublicKeysOf (keys : List ByteArray) : Result PyValue := do
-  let state : SignerState := ⟨← secretKeysOf keys, ⟨Vector.replicate 32 0, []⟩⟩
+  let state : SignerState :=
+    { keys := ← secretKeysOf keys
+      slashingProtection := { genesisValidatorsRoot := Vector.replicate 32 0, data := [] } }
   let document ← toResult none ((publicKeysJson (publicKeys state)).mapError fun fault =>
     UnreadArgument.mk s!"keys not written: {reprStr fault}")
   return PyValue.ofJson document

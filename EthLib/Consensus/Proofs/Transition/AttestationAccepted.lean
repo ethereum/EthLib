@@ -77,17 +77,20 @@ private theorem addFlagReward_exists_ok {total base : Gwei} {earned : List UInt6
     · rw [toNat_add_of_lt (product ▸ fits), product]
   · exact ⟨flags, numerator, rfl, by omega⟩
 
-/-- The flags of one attester, set in turn, succeed when its base reward is read and the sum fits.
-
-The numerator then grows by at most the base reward times the weights of the flags. -/
+/-- The flags of an attester, set in turn, succeed when its base reward is read and the sum fits. -/
 private theorem foldlM_addFlagReward_exists_ok {total base : Gwei} {earned : List UInt64}
+    -- The base reward of the attester is `base`.
     {index : ValidatorIndex} (based : getBaseReward state total index = .ok base) :
+    -- The statement holds for each list of flags, each set of starting flags and each numerator.
     ∀ (flagList : List (Fin PARTICIPATION_FLAG_WEIGHTS.length)) (flags : ParticipationFlags)
       (numerator : Gwei),
+      -- The numerator plus the base reward times the weights of the flags fits in 64 bits.
       numerator.toNat + base.toNat * (flagList.map (PARTICIPATION_FLAG_WEIGHTS[·].toNat)).sum <
         2 ^ 64 →
+      -- Setting the flags in turn succeeds.
       ∃ flags' numerator', flagList.foldlM (addFlagReward state total earned index)
           (flags, numerator) = .ok (flags', numerator') ∧
+        -- The numerator grows by at most the base reward times the weights of the flags.
         numerator'.toNat ≤ numerator.toNat +
           base.toNat * (flagList.map (PARTICIPATION_FLAG_WEIGHTS[·].toNat)).sum
   | [], flags, numerator, _ => ⟨flags, numerator, rfl, by simp⟩
@@ -107,16 +110,21 @@ private theorem flagWeights_sum_le :
       (PARTICIPATION_FLAG_WEIGHTS[·].toNat)).sum ≤ 64 := by
   decide
 
-/-- The flags of one attester of the list succeed when its base reward is read and the sum fits.
-
-The list keeps its size, and the numerator grows by at most 64 times the base reward. -/
+/-- The flags of one attester of the list succeed when its base reward is read and the sum fits. -/
 private theorem addAttesterFlags_exists_ok {total base : Gwei} {earned : List UInt64}
+    -- The base reward of the attester is `base`.
     {index : ValidatorIndex} (based : getBaseReward state total index = .ok base)
     (participation : EpochParticipation preset fork) (numerator : Gwei)
+    -- The attester is within the list of flags.
     (inside : index.toNat < participation.data.size)
+    -- The numerator plus 64 times the base reward fits in 64 bits.
     (fits : numerator.toNat + 64 * base.toNat < 2 ^ 64) :
+    -- Setting the flags of the attester succeeds.
     ∃ updated numerator', addAttesterFlags state total earned (participation, numerator) index =
-        .ok (updated, numerator') ∧ updated.data.size = participation.data.size ∧
+        .ok (updated, numerator') ∧
+      -- The list keeps its size.
+      updated.data.size = participation.data.size ∧
+      -- The numerator grows by at most 64 times the base reward.
       numerator'.toNat ≤ numerator.toNat + 64 * base.toNat := by
   have scaled := Nat.mul_le_mul_left base.toNat flagWeights_sum_le
   obtain ⟨flags, numerator', folded, bound⟩ := foldlM_addFlagReward_exists_ok (earned := earned)
@@ -127,23 +135,23 @@ private theorem addAttesterFlags_exists_ok {total base : Gwei} {earned : List UI
   simp only [addAttesterFlags, inside, ↓reduceDIte, bind, Except.bind, pure, Except.pure]
   rw [folded]
 
-/-- The flags of attesters of the registry, set in turn, succeed when the numerator stays small.
-
-Each attester must be below a size, with a base reward of at most a ceiling.
-
-The list of flags must have that size.
-
-The numerator grows by at most 64 times the ceiling for each attester. -/
+/-- The flags of attesters of the registry, set in turn, succeed when the numerator stays small. -/
 theorem foldlM_addAttesterFlags_exists_ok {total : Gwei} {earned : List UInt64}
     {size ceiling : Nat}
+    -- Each validator index below `size` has a base reward of at most `ceiling`.
     (baseOk : ∀ index : ValidatorIndex, index.toNat < size →
       ∃ base, getBaseReward state total index = .ok base ∧ base.toNat ≤ ceiling) :
+    -- The list of flags has the size `size`.
     ∀ (attesters : List ValidatorIndex) (participation : EpochParticipation preset fork)
       (numerator : Gwei), participation.data.size = size →
+      -- Each attester is below `size`.
       (∀ attester ∈ attesters, attester.toNat < size) →
+      -- The numerator plus 64 times the ceiling for each attester fits in 64 bits.
       numerator.toNat + attesters.length * (64 * ceiling) < 2 ^ 64 →
+      -- Setting the flags of the attesters in turn succeeds.
       ∃ updated numerator', attesters.foldlM (addAttesterFlags state total earned)
           (participation, numerator) = .ok (updated, numerator') ∧
+        -- The numerator grows by at most 64 times the ceiling for each attester.
         numerator'.toNat ≤ numerator.toNat + attesters.length * (64 * ceiling)
   | [], participation, numerator, _, _, _ => ⟨participation, numerator, rfl, by simp⟩
   | attester :: rest, participation, numerator, sized, inside, fits => by
@@ -161,17 +169,26 @@ theorem foldlM_addAttesterFlags_exists_ok {total : Gwei} {earned : List UInt64}
     rw [List.foldlM_cons, stepped]
     exact folded
 
-/-- From Altair, under a budget each validator of the registry has a base reward up to a ceiling.
-
-The total must be at least one positive increment, and the ceiling must fit in 64 bits. -/
-theorem getBaseReward_exists_le {budget scoreBound : Nat} (altair : .altair ≤ fork)
+/-- From Altair, under a budget each validator of the registry has a base reward up to a ceiling. -/
+theorem getBaseReward_exists_le {budget scoreBound : Nat}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The state is within a budget.
     (holds : WithinBudget budget scoreBound state)
+    -- The increment of effective balance is positive.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The product of that increment with the reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The ceiling fits in 64 bits.
     (fits : preset.baseRewardCeiling < 2 ^ 64) {total : Gwei}
+    -- The total is at least one increment.
     (low : preset.EFFECTIVE_BALANCE_INCREMENT ≤ total) (index : ValidatorIndex)
+    -- The validator index is within the registry.
     (inside : index.toNat < state.validators.data.size) :
-    ∃ base, getBaseReward state total index = .ok base ∧ base.toNat ≤ preset.baseRewardCeiling := by
+    -- The base reward of the validator is read.
+    ∃ base, getBaseReward state total index = .ok base ∧
+      -- It is at most the ceiling.
+      base.toNat ≤ preset.baseRewardCeiling := by
   obtain ⟨per, perOk, perLe⟩ := getBaseRewardPerIncrement_le increment scaled low
   have capped := holds.capped _ (Array.getElem_mem inside)
   exact getBaseReward_le altair perOk perLe fits (Array.getElem?_eq_getElem inside)
@@ -187,26 +204,26 @@ theorem length_le_of_toNat_nodup {indices : List ValidatorIndex} {size : Nat}
     exact List.mem_range.mpr (inside index chosen)
   simpa using sub.length_le
 
-/-- The flags of a vote with the right source are earned when two roots are read.
-
-They are the root of its target epoch and the root of its slot.
-
-From Gloas its payload vote must also be read.
-
-The target flag is among them when the target root matches.
-
-Before Deneb its inclusion delay must also be at most one epoch. -/
+/-- The flags of a vote with the right source are earned when two roots are read. -/
 private theorem getAttestationParticipationFlagIndices_target {data : AttestationData}
     {inclusionDelay : UInt64} {parentSlot : Slot} {root headRoot : Root}
+    -- From Gloas, the payload vote of the vote is read.
     (payload : ∀ gloas : .glamsterdam ≤ fork,
       ∃ matching, payloadMatches state gloas data parentSlot = .ok matching)
+    -- The root of its target epoch is `root`.
     (rootOk : getBlockRoot state data.target.epoch = .ok root)
+    -- The root of its slot is `headRoot`.
     (headOk : getBlockRootAtSlot state data.slot = .ok headRoot)
+    -- Its source is the current justified checkpoint if its target is current, else the previous.
     (source : data.source = if data.target.epoch = getCurrentEpoch state then
         state.currentJustifiedCheckpoint else state.previousJustifiedCheckpoint)
+    -- Before Deneb, its inclusion delay is at most one epoch.
     (timely : fork < .dencun → inclusionDelay ≤ preset.SLOTS_PER_EPOCH) :
+    -- The flags of the vote are read as `earned`.
     ∃ earned, getAttestationParticipationFlagIndices state data inclusionDelay parentSlot =
-        .ok earned ∧ (data.target.root = root → TIMELY_TARGET_FLAG_INDEX ∈ earned) := by
+        .ok earned ∧
+      -- The target flag is among them when the target root matches.
+      (data.target.root = root → TIMELY_TARGET_FLAG_INDEX ∈ earned) := by
   -- From Deneb the delay does not count, and before it is at most one epoch.
   have onTime : (decide (Fork.dencun ≤ fork) ||
       decide (inclusionDelay ≤ preset.SLOTS_PER_EPOCH)) = true := by
@@ -471,15 +488,17 @@ private theorem sum_map_le_sum_range {indices : List Nat} {size : Nat} (f : Nat 
   rw [← (permuted.map f).sum_eq]
   exact (sub.map f).sum_le_sum fun _ _ => Nat.zero_le _
 
-/-- The new attesters of a list weigh at most the validators that lose their last unflagged byte.
-
-The attesters must be distinct validators of the registry, and no byte may lose a flag. -/
+/-- The new attesters of a list weigh at most the validators that lose their last unflagged byte. -/
 theorem paymentWeight_add_unflagged_le {before updated : EpochParticipation preset fork}
     {attesters : List ValidatorIndex}
+    -- No byte loses a flag: a byte with no flag after had no flag before.
     (kept : ∀ position : Nat,
       updated.data[position]? = some 0 → before.data[position]? = some 0)
+    -- The attesters are distinct.
     (distinct : (attesters.map UInt64.toNat).Nodup)
+    -- The attesters are validators of the registry.
     (inside : ∀ attester ∈ attesters, attester.toNat < state.validators.data.size) :
+    -- The new attesters' weights, plus the unflagged balance after, are at most the one before.
     (attesters.map fun index =>
         if before.data[index.toNat]? = some 0 ∧ updated.data[index.toNat]? ≠ some 0 then
           ((state.validators.data[index.toNat]?).map (·.effectiveBalance.toNat)).getD 0
@@ -629,36 +648,31 @@ theorem processAttestation_paymentRoom {attestation : Attestation preset fork}
 /-- Writing flags and then one balance keeps the registry, the payments, the slot and the roots. -/
 private theorem putBalance_setEpochParticipation_fields (current : Bool)
     (updated : EpochParticipation preset fork) (index : Nat)
+    -- The position is within the balances after the flags are written.
     (inside : index < (setEpochParticipation state current updated).balances.data.size)
     (balance : Gwei) :
+    -- The registry stays.
     ((setEpochParticipation state current updated).putBalance index inside balance).validators =
         state.validators ∧
+      -- The pending builder payments stay.
       ((setEpochParticipation state current updated).putBalance index inside
         balance).builderPendingPayments = state.builderPendingPayments ∧
+      -- The slot stays.
       ((setEpochParticipation state current updated).putBalance index inside balance).slot =
         state.slot ∧
+      -- The block roots stay.
       ((setEpochParticipation state current updated).putBalance index inside
         balance).blockRoots = state.blockRoots := by
   cases current <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
-/-- From Altair, an attestation that meets the checks of its step is accepted.
-
-The state is within a budget with room for the rewards, and the preset fits its bounds.
-
-From Gloas the step also reads the payload vote and weighs a payment of the builder.
-
-From PQ the step checks no signature, and the inclusion delay is that of PQ.
-
-Each attester then holds the timely target flag in the epoch of the target, when the root matches.
--/
+/-- From Altair, an attestation that meets the checks of its step is accepted. -/
 theorem processAttestation_exists_ok {budget scoreBound : Nat}
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
     {attestation : Attestation preset fork} (parentSlot : Slot)
     -- The buffer of block roots must reach the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
-    -- From Gloas it must reach the slot before the first slot of the previous epoch.
-    --
-    -- The payload vote reads the root of the slot before that of the attestation.
+    -- From Gloas it reaches the slot before the previous epoch, whose root a payload vote may read.
     (gloasRoots : .glamsterdam ≤ fork →
       2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The slot plus the length of that buffer must fit.
@@ -710,10 +724,13 @@ theorem processAttestation_exists_ok {budget scoreBound : Nat}
     -- The proposer of the slot is a validator of the registry.
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size) :
+    -- The step gives `after`; from Gloas it reads the payload vote and weighs a builder payment.
     ∃ after, processAttestation config checks state parentSlot attestation = .ok after ∧
+      -- For any attesters read at `state`, the following holds.
       ∀ attesters, getAttestingIndices config state attestation = .ok attesters →
         -- The target root is the root that the state holds for the first slot of the target epoch.
         getBlockRoot state attestation.data.target.epoch = .ok attestation.data.target.root →
+        -- Then each attester holds the timely target flag in the participation of the target epoch.
         ∀ attester ∈ attesters, TargetFlagAt (recentParticipation after altair
           (attestation.data.target.epoch == getCurrentEpoch state)) attester.toNat := by
   rw [processAttestation_of_altair altair]

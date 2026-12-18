@@ -42,25 +42,33 @@ theorem snoc_step_start_epoch_eq {m z n a b : ForkedBeaconState preset}
   | earlier member _ => exact step_start_epoch_eq pre same step member
 
 open Classical in
-/-- The rewards pass at the last state of the first epoch debits a key at most its pass rate.
-
-The run stays in the epoch of `m` up to `z`, and the slot step `ok` leaves it.
-
-The pass is a debit only when it reads a total active balance at `z`.
-
-Otherwise it records no penalty. -/
-private theorem lastPass_debit_le {m z n : ForkedBeaconState preset} (pre : Run config checks m z)
-    (ok : advanceSlotAcross config checks z = .ok n) (altair : .altair ≤ m.fork)
+/-- The rewards pass at the last state of the first epoch debits a key at most its pass rate. -/
+private theorem lastPass_debit_le {m z n : ForkedBeaconState preset}
+    -- The run `pre` leads from `m` to `z`.
+    (pre : Run config checks m z)
+    -- The slot step `ok` leads from `z` to `n`.
+    (ok : advanceSlotAcross config checks z = .ok n)
+    -- The fork at `m` is Altair or later.
+    (altair : .altair ≤ m.fork)
+    -- Each position of the registry at `n` fits a 64-bit validator index.
     (indexable : n.state.RegistryIndexable)
+    -- The run stays in the epoch of `m` up to `z`.
     (same : getCurrentEpoch z.state = getCurrentEpoch m.state)
+    -- The slot step `ok` leaves that epoch.
     (crossed : (getCurrentEpoch z.state).toNat < (getCurrentEpoch n.state).toNat)
+    -- The epoch at `n` is at most one past the epoch of `m`.
     (endEpoch : (getCurrentEpoch n.state).toNat ≤ (getCurrentEpoch m.state).toNat + 1)
+    -- The key `i` is a position of the registry at `m`.
     {i : ℕ} (inside : i < m.state.validators.data.size) {events : List (BalanceEvent preset)}
+    -- The events of the steps that start by one epoch past `m` replay to `events`.
     (replayed : (pre.snoc (Step.slot ok)).balanceEvents (getCurrentEpoch m.state).toNat =
       .ok events) :
+    -- The penalty and inactivity debits of `i` over `events` sum to at most a bound.
     (events.map (penaltyDebit i)).sum ≤
+      -- The bound is the pass rate of `i` at `z` if the pass reads a total active balance there.
       if ∃ total, getTotalActiveBalance z.state = .ok total then PinDrift.Internal.passPenaltyRate
         config z i
+      -- Otherwise the pass records no penalty, and the bound is 0.
       else 0 := by
   have bound := PinDrift.Internal.segment_passDebit_le_guarded (pre.snoc (Step.slot ok))
     indexable
@@ -79,21 +87,18 @@ private theorem lastPass_debit_le {m z n : ForkedBeaconState preset} (pre : Run 
   rwa [ite_eq_left (by rw [same] at crossed; exact UInt64.lt_iff_toNat_lt.mpr crossed)] at bound
 
 open Classical in
-/-- The final balance plus its charges covers the capped starting balance.
-
-The charges are for the pass, sync, partial withdrawals and a new slashing.
-
-The run stays in its starting epoch or enters the next epoch on its final slot step.
-
-A pass charge requires an epoch change and a successful total-active-balance read at the split. -/
+/-- The final balance plus its charges covers the capped starting balance. -/
 theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config checks g m)
-    -- The preset orders its caps, and the withdrawal delay and the slashing quotient are positive.
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps.
+    (caps : CapOrder preset)
+    -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The slashing penalty quotient at the fork of `m` is positive.
     (positive :
       0 < (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat)
     -- The run starts at `m`, reached from genesis, and ends at `n`.
-    --
     -- It starts from Electra, or it stays in one fork from Altair.
     (r : Run config checks m n)
     (fits : .pectra ≤ m.fork ∨ (.altair ≤ m.fork ∧ n.fork ≤ m.fork))
@@ -102,18 +107,19 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     -- The run does not cross into PQ, whose upgrade rewrites each key.
     (within : PqUncrossed m.fork n.fork)
     -- The run stays in the epoch of `m`.
-    --
     -- Or it ends with the slot step that leaves that epoch, at the first slot of the next epoch.
     (shape : getCurrentEpoch n.state = getCurrentEpoch m.state ∨
       ∃ (z : ForkedBeaconState preset) (pre : Run config checks m z)
         (ok : advanceSlotAcross config checks z = .ok n),
         r = pre.snoc (Step.slot ok) ∧ getCurrentEpoch z.state = getCurrentEpoch m.state ∧
           (getCurrentEpoch n.state).toNat = (getCurrentEpoch m.state).toNat + 1)
-    -- Before Fulu the key needs an assigned activation; its exit must outlast the next epoch.
+    -- The key `i` holds the validator `val` at `m`.
     (i : ℕ) (val : Validator) (hval : m.state.validators.data[i]? = some val)
+    -- Before Fulu the key needs an assigned activation epoch.
     (hact : val.activationEpoch ≠ FAR_FUTURE_EPOCH ∨ .fusaka ≤ m.fork)
     -- A key that starts unslashed needs a slashing vector of positive length.
     (vector : val.slashed = false → 0 < preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat)
+    -- Its exit epoch at `n` is after the epoch that follows the epoch of `m`.
     (hexit : ∀ w, n.state.validators.data[i]? = some w →
       (getCurrentEpoch m.state).toNat + 1 < w.exitEpoch.toNat)
     -- If slashed at `m`, its start epoch plus half the vector is below its withdrawable epoch.
@@ -125,26 +131,23 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     -- The run replays successfully from its starting epoch.
     {events : List (BalanceEvent preset)}
     (replayed : r.balanceEvents (getCurrentEpoch m.state).toNat = .ok events) :
+    -- The run splits at a state `z` into a run `pre` and a run `post`.
     ∃ (z : ForkedBeaconState preset) (pre : Run config checks m z) (post : Run config checks z n),
+      -- The state `z` is in the epoch of `m`.
       r = pre.append post ∧ getCurrentEpoch z.state = getCurrentEpoch m.state ∧
+      -- The lesser of the starting balance and `C` is at most the final balance plus four charges.
       min (actualBalanceAt m i) C ≤ actualBalanceAt n i +
-        -- The first debit is the pass at the last state `z` of the first epoch.
-        --
-        -- It counts only if the run crosses the end of that epoch.
-        --
-        -- The pass is a debit only when it reads a total active balance there.
-        --
-        -- Otherwise it records no penalty.
+        -- The first debit is the pass at `z`, which counts only if the run crosses the epoch's end.
         (if getCurrentEpoch m.state < getCurrentEpoch n.state ∧
+            -- The pass is a debit only when it reads a total active balance at `z`.
             ∃ total, getTotalActiveBalance z.state = .ok total then
+          -- It is then the key's pass penalty at `z`, and otherwise it records no penalty.
           PinDrift.Internal.passPenaltyRate config z i else 0) +
         -- The next debits are the key's sync debits.
-        --
         -- Then come its payments from the queue of partial withdrawals.
         (events.map (PinDrift.Internal.syncDebit i)).sum + (events.map (floorPartialDebit
           i.toUInt64)).sum +
         -- The last is its initial slashing penalty, if the run slashes it.
-        --
         -- That penalty is the effective balance at `m` over the slashing quotient.
         (if val.slashed = false ∧ ∃ w, n.state.validators.data[i]? = some w ∧ w.slashed = true
           then effectiveAt m i /
@@ -162,7 +165,6 @@ theorem epochFloor {g m n : ForkedBeaconState preset} (shared : Run config check
     · rw [same]; omega
     · omega
   -- Every step of the run starts in the epoch of `m` and reads the slashing quotient of `m`.
-  --
   -- It starts from Electra, or it ends before Electra.
   have starts : ∀ {a b : ForkedBeaconState preset} (pre' : Run config checks m a)
       (step : Step config checks a b) (post : Run config checks b n),

@@ -30,7 +30,7 @@ theorem map_fpFromBytesL (f : Hom F G) (b : ByteArray) :
 theorem map_hashToFieldFp2 (f : Hom F G) (msg dst : ByteArray) (count : Nat) :
     (hashToFieldFp2 msg dst count : Except BlsError (Vector (Fp2 F) count)).map
       (Vector.map (Fp2.map f)) = hashToFieldFp2 msg dst count := by
-  unfold hashToFieldFp2
+  unfold hashToFieldFp2 elementsFromUniform
   dsimp only
   cases expandMessageXmd msg dst (count * 2 * 64) with
   | error e => rfl

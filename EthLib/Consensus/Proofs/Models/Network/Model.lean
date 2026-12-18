@@ -73,7 +73,7 @@ def apply (w : World ν μ σ) : Event ν μ σ → World ν μ σ
 
 /-- The world at a time, before any message: every view is empty. -/
 def initial (time : ℕ) (state : ν → σ) : World ν μ σ :=
-  ⟨time, ∅, fun _ => ∅, state⟩
+  { time, sent := ∅, view := fun _ => ∅, state }
 
 end World
 
@@ -321,7 +321,7 @@ private def floodEvents (time : ℕ) (v : ν) (m : μ) : ℕ → Event ν μ σ
 
 private theorem worldAt_flood {time : ℕ} {state : ν → σ} {v : ν} {m : μ} (n : ℕ) :
     worldAt (World.initial time state) (floodEvents (σ := σ) time v m) (n + 2) =
-      ⟨time + n, {m}, fun _ => {m}, state⟩ := by
+      { time := time + n, sent := {m}, view := fun _ => {m}, state } := by
   induction n with
   | zero =>
     simp only [worldAt, floodEvents, World.initial, World.apply, Nat.add_zero]
@@ -339,21 +339,30 @@ private theorem worldAt_flood {time : ℕ} {state : ν → σ} {v : ν} {m : μ}
 
 private theorem worldAt_flood_one {time : ℕ} {state : ν → σ} {v : ν} {m : μ} :
     worldAt (World.initial time state) (floodEvents (σ := σ) time v m) 1 =
-      ⟨time, {m}, Function.update (fun _ => ∅) v {m}, state⟩ := by
+      { time, sent := {m}, view := Function.update (fun _ => ∅) v {m}, state } := by
   simp [worldAt, floodEvents, World.initial, World.apply]
 
-/-- A protocol has an execution where an honest message reaches every validator in time.
-
-The execution is partially synchronous for every GST and every positive delay. -/
-theorem exists_partiallySynchronous {time : ℕ} {state : ν → σ} {v : ν} {m : μ} (honest : v ∈ J)
-    -- An honest validator `v` sends a message `m` that the protocol allows from an empty view.
-    --
+/-- A protocol has an execution where an honest message reaches every validator in time. -/
+theorem exists_partiallySynchronous {time : ℕ} {state : ν → σ} {v : ν} {m : μ}
+    -- The validator `v` is honest.
+    (honest : v ∈ J)
+    -- The protocol allows `v` to send `m` at time `time` from an empty view and its start state.
+    (sends : P.Sends v time ∅ (state v) m)
     -- The message carries no statement of another honest validator.
-    (sends : P.Sends v time ∅ (state v) m) (own : ∀ x ∈ P.signed m, x.1 ∈ J → x.1 = v)
+    (own : ∀ x ∈ P.signed m, x.1 ∈ J → x.1 = v)
+    -- The delay `Δ` is positive.
     {Δ : ℕ} (positive : 0 < Δ) :
-    ∃ e : Execution P J, e.startTime = time ∧ e.start = state ∧ e.events 0 = .send v m ∧
-      -- Two events later every validator has `m`, at the start time and with the start states.
-      (e.world 2).time = time ∧ (e.world 2).state = state ∧ (∀ u, m ∈ (e.world 2).view u) ∧
+    -- Some execution starts at time `time` with the states `state`.
+    ∃ e : Execution P J, e.startTime = time ∧ e.start = state ∧
+      -- Its first event is the send of `m` by `v`.
+      e.events 0 = .send v m ∧
+      -- Two events later the time is still the start time.
+      (e.world 2).time = time ∧
+      -- Two events later the states are still the start states.
+      (e.world 2).state = state ∧
+      -- Two events later every validator has `m` in its view.
+      (∀ u, m ∈ (e.world 2).view u) ∧
+      -- The execution is partially synchronous for every GST and the delay `Δ`.
       ∀ GST, e.PartiallySynchronous GST Δ := by
   let e : Execution P J :=
     { startTime := time

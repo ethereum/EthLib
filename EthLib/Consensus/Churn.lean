@@ -125,6 +125,14 @@ def depositChurnLimitAtFork (config : Config) (state : BeaconState preset fork) 
   if .glamsterdam ≤ fork then getActivationChurnLimit config state
   else getActivationExitChurnLimit config state
 
+/-- A churn queue: its earliest open epoch and the churn left in that epoch. -/
+structure ChurnQueue where
+  /-- The earliest open epoch of the queue. -/
+  epoch : Epoch
+  /-- The churn left in that epoch. -/
+  churnLeft : Gwei
+  deriving DecidableEq, Repr
+
 /-- The place of an amount in a queue, and the churn left in its epoch.
 
 The queue holds its earliest open epoch and the churn left in it.
@@ -134,14 +142,14 @@ An exit or a consolidation leaves no earlier than a first epoch.
 An epoch, a product or a sum of churn that reaches `2^64` is an error.
 
 So is a churn of zero for an amount that needs a later epoch. -/
-def placeInChurnQueue (earliestEpoch firstEpoch perEpochChurn churnLeft amount : UInt64) :
-    Except ArithError (Epoch × Gwei) := do
+def placeInChurnQueue (queue : ChurnQueue) (firstEpoch perEpochChurn amount : UInt64) :
+    Except ArithError ChurnQueue := do
   -- The epoch is the later of the earliest open epoch and the first epoch.
-  let epoch := max earliestEpoch firstEpoch
+  let epoch := max queue.epoch firstEpoch
   -- A new epoch opens with the full churn `C`, and else the churn left applies.
-  let available := if earliestEpoch < epoch then perEpochChurn else churnLeft
+  let available := if queue.epoch < epoch then perEpochChurn else queue.churnLeft
   -- An amount `x` within the churn `a` available takes it, and leaves `a - x`.
-  if amount ≤ available then return (epoch, available - amount)
+  if amount ≤ available then return { epoch, churnLeft := available - amount }
   else
     -- Else it takes `k = floor((x - a - 1) / C) + 1` more epochs, the fewest that cover the rest.
     --
@@ -151,7 +159,7 @@ def placeInChurnQueue (earliestEpoch firstEpoch perEpochChurn churnLeft amount :
     let epoch ← addChecked epoch additional
     let available ← addChecked available (← mulChecked additional perEpochChurn)
     -- The added epochs cover the rest, so the difference does not wrap.
-    return (epoch, available - amount)
+    return { epoch, churnLeft := available - amount }
 
 /-- From Electra: the epoch at which an exit of a balance leaves.
 
@@ -163,10 +171,14 @@ def computeExitEpochAndUpdateChurn (config : Config) (state : BeaconState preset
   let firstEpoch ← liftArith (computeActivationExitEpoch preset (getCurrentEpoch state))
   -- It waits in the queue of exits, with the churn of exits.
   let perEpochChurn ← exitChurnLimitAtFork config state
-  let (epoch, left) ← liftArith (placeInChurnQueue (state.earliestExitEpoch electra) firstEpoch
-    perEpochChurn (state.exitBalanceToConsume electra) exitBalance)
-  return ({ state with exitBalanceToConsume := fun _ => left, earliestExitEpoch := fun _ => epoch },
-    epoch)
+  let queue ← liftArith
+    (placeInChurnQueue
+      { epoch := state.earliestExitEpoch electra
+        churnLeft := state.exitBalanceToConsume electra }
+      firstEpoch perEpochChurn exitBalance)
+  return ({ state with
+    exitBalanceToConsume := fun _ => queue.churnLeft, earliestExitEpoch := fun _ => queue.epoch },
+    queue.epoch)
 
 /-- From Electra: the epoch at which a consolidation of a balance takes effect.
 
@@ -178,11 +190,14 @@ def computeConsolidationEpochAndUpdateChurn (config : Config) (state : BeaconSta
   let firstEpoch ← liftArith (computeActivationExitEpoch preset (getCurrentEpoch state))
   -- It waits in the queue of consolidations, with the churn of consolidations.
   let perEpochChurn ← getConsolidationChurnLimit config state
-  let (epoch, left) ← liftArith
-    (placeInChurnQueue (state.earliestConsolidationEpoch electra) firstEpoch
-    perEpochChurn (state.consolidationBalanceToConsume electra) consolidationBalance)
+  let queue ← liftArith
+    (placeInChurnQueue
+      { epoch := state.earliestConsolidationEpoch electra
+        churnLeft := state.consolidationBalanceToConsume electra }
+      firstEpoch perEpochChurn consolidationBalance)
   return ({ state with
-    consolidationBalanceToConsume := fun _ => left, earliestConsolidationEpoch := fun _ => epoch },
-    epoch)
+    consolidationBalanceToConsume := fun _ => queue.churnLeft,
+    earliestConsolidationEpoch := fun _ => queue.epoch },
+    queue.epoch)
 
 end EthLib.Consensus

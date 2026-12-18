@@ -26,26 +26,27 @@ When an answer and its trie differ, a search returns a collision of Keccak-256, 
 namespace EthLib.Execution.Network
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Execution.Trie
 open EthLib.Cryptography.Hash.Keccak
 open EthLib.Serialization.Rlp (Item)
 
-/-- Take a map of the accounts that gives each one its hash and its full form.
-
-When it succeeds, it keeps the accounts with a full form, in order.
-
-The hashes of its outputs are those of the accounts, in order.
-
-The value of a hash among its outputs is then the full form of the account with that hash. -/
+/-- A map that gives each account its hash and its full form keeps the accounts with a full form. -/
 private theorem mapM_fullAccount {ε : Type}
     {convert : RangeEntry Item → Except ε (Hash32 × ByteArray)}
+    -- Each entry that the map makes of an account is its hash and its full form.
     (hconvert : ∀ account entry, convert account = .ok entry →
       fullAccount account.data = some entry.2 ∧ entry.1 = account.hash) :
+    -- The statement holds for every list of accounts and every list of entries.
     {accounts : List (RangeEntry Item)} → {entries : List (Hash32 × ByteArray)} →
+      -- The map succeeds on the accounts and gives the entries.
       accounts.mapM convert = .ok entries →
+      -- The entries are the accounts with a full form, in order, each as its hash and that form.
       entries = accounts.filterMap (fun account =>
           (fullAccount account.data).map fun value => (account.hash, value)) ∧
+        -- The hashes of the entries are those of the accounts, in order.
         entries.map Prod.fst = accounts.map RangeEntry.hash ∧
+        -- The value of a hash among the entries is the full form of the first account with it.
         ∀ key, (entries.find? fun entry => entry.1 = key).map Prod.snd =
           (accounts.find? fun account => account.hash = key).bind fun account =>
             fullAccount account.data
@@ -67,15 +68,20 @@ private theorem mapM_fullAccount {ε : Type}
 It gives each account hash between its ends the full account of the state trie with that hash. -/
 theorem verifyAccountRange_sound {data : List (ByteArray × ByteArray)} {root' start : Hash32}
     {accounts : List (RangeEntry Item)} {proof : List ByteArray} {answer : RangeAnswer}
+    -- The secured state trie of the entries `data` has the root `root'`.
+    (hroot : root keccak256 ⟨true, data⟩ = .ok root')
     -- The keys of the state trie must be distinct.
-    (hroot : root keccak256 ⟨true, data⟩ = .ok root') (hkeys : (data.map Prod.fst).Nodup)
+    (hkeys : (data.map Prod.fst).Nodup)
+    -- The AccountRange answer passes its check from `start` against `root'`, with result `answer`.
     (hverify : verifyAccountRange root' start accounts proof = .ok answer)
+    -- The answer is not the empty reply of a peer without the state.
     (hstate : answer ≠ .noState) (key : Hash32)
+    -- The hash `key` is at or after the start, as a nibble path.
     (hstart : bytesToNibbleList ⟨start.toArray⟩ ≤ bytesToNibbleList ⟨key.toArray⟩)
     -- When the answer reaches the end of the trie, each hash need only follow the start.
     (hlast : answer = .toEnd ∨ accounts.getLast?.all fun last =>
       bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.hash.toArray⟩) :
-    -- An account's value in the trie is its full encoding, which the answer sends in slim form.
+    -- At the hash `key`, the state trie holds the full form of the answered account, or neither.
     (data.find? fun entry => decide ((show Hash32 from keccak256 entry.1) = key)).map Prod.snd =
         ((accounts.find? fun account => account.hash = key).bind fun account =>
           fullAccount account.data) ∨
@@ -157,25 +163,32 @@ Requested accounts after the last range get no answer. -/
 theorem verifyStorageRanges_sound {roots : List Hash32} {start : Hash32}
     {slots ranges : List (List (RangeEntry ByteArray))} {proof : List ByteArray}
     {answer : RangeAnswer}
+    -- The StorageRanges answer passes its check from `start` against `roots`, with result `answer`.
     (hverify : verifyStorageRanges roots start slots proof = .ok answer)
+    -- The answer is not the empty reply of a peer without the state.
+    (hstate : answer ≠ .noState)
     -- The ranges are those of the answer, or one empty range when it holds a proof alone.
-    (hstate : answer ≠ .noState) (hranges : ranges = if slots.isEmpty then [[]] else slots)
+    (hranges : ranges = if slots.isEmpty then [[]] else slots)
     {index : Nat} {range : List (RangeEntry ByteArray)} {root' : Hash32}
-    (hrange : ranges[index]? = some range) (hrootIndex : roots[index]? = some root')
+    -- The range at place `index` is `range`.
+    (hrange : ranges[index]? = some range)
+    -- The storage root at place `index` is `root'`.
+    (hrootIndex : roots[index]? = some root')
     {data : List (ByteArray × ByteArray)}
+    -- The secured storage trie of the entries `data` has the root `root'`.
+    (hroot : root keccak256 ⟨true, data⟩ = .ok root')
     -- The keys of the storage trie must be distinct.
-    (hroot : root keccak256 ⟨true, data⟩ = .ok root') (hkeys : (data.map Prod.fst).Nodup)
+    (hkeys : (data.map Prod.fst).Nodup)
     (key : Hash32)
     -- Each range but the last is a whole trie, so this holds for every hash.
     (hkey : index + 1 < ranges.length ∨
-      -- For one account, the last range starts at the starting hash.
-      --
-      -- For several accounts, it starts at the zero hash.
+      -- Or `key` is at or after the last range's start, `start` for one account or the zero hash.
       (bytesToNibbleList ⟨(if roots.length = 1 then start else Vector.replicate 32 0).toArray⟩ ≤
           bytesToNibbleList ⟨key.toArray⟩ ∧
         -- It holds for each hash from there to its last slot, or to the end if the answer says so.
         (answer = .toEnd ∨ range.getLast?.all fun last =>
           bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.hash.toArray⟩))) :
+    -- At the hash `key`, the storage trie and the range hold the same value, or neither holds one.
     (data.find? fun entry => decide ((show Hash32 from keccak256 entry.1) = key)).map Prod.snd =
         (range.find? fun slot => slot.hash = key).map RangeEntry.data ∨
       -- Otherwise the range search returns a collision in the plain trie of the hashed keys.

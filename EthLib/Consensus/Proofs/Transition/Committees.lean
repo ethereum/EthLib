@@ -270,16 +270,15 @@ theorem CommitteesKept.trans {middle last : Base.Fork} {epoch : Epoch}
 The two forks must be on the same side of PQ. -/
 theorem CommitteesKept.of_seed {post : Base.Fork} {other : BeaconState preset post}
     {epoch : Epoch} (pq : .pq ≤ post ↔ .pq ≤ fork)
-    (active : getActiveValidatorIndices other epoch = getActiveValidatorIndices state epoch)
     (checked : getActiveValidatorIndicesChecked other epoch =
       getActiveValidatorIndicesChecked state epoch)
     (seed :
       getSeed other epoch DOMAIN_BEACON_ATTESTER = getSeed state epoch DOMAIN_BEACON_ATTESTER) :
     CommitteesKept config epoch state other := by
   intro slot index inside
-  unfold getBeaconCommittee attesterShuffle getCommitteeCountPerSlot committeeCountOf
+  unfold getBeaconCommittee committeeCountOf
   subst inside
-  simp only [active, checked, seed, pq]
+  simp only [checked, seed, pq]
 
 /-- Two states with the same registry and the same RANDAO mixes have the same committees.
 
@@ -289,21 +288,20 @@ theorem CommitteesKept.of_eq {post : Base.Fork} {other : BeaconState preset post
     (validators : other.validators.data = state.validators.data)
     (mixes : other.randaoMixes.elements = state.randaoMixes.elements) (epoch : Epoch) :
     CommitteesKept config epoch state other :=
-  CommitteesKept.of_seed pq (by unfold getActiveValidatorIndices; rw [validators])
-    (by unfold getActiveValidatorIndicesChecked; rw [validators])
+  CommitteesKept.of_seed pq (by unfold getActiveValidatorIndicesChecked; rw [validators])
     (by unfold getSeed getRandaoMix; rw [mixes])
 
-/-- The walk over the committees of an attestation passes in a state with the same committees.
-
-The committees of the epoch of the slot, and their count per slot, are the same in both states.
-
-The target is the epoch of the slot, so the walk reads the count of that epoch. -/
+/-- The walk over the committees of an attestation passes in a state with the same committees. -/
 theorem CommitteesKept.attestationCommitteesSize {other : BeaconState preset fork}
     {data : AttestationData}
+    -- The two states have the same committees in the epoch of the slot of the vote.
     (kept : CommitteesKept config (computeEpochAtSlot preset data.slot) state other)
+    -- The two states have the same count of committees per slot in that epoch.
     (count : getCommitteeCountPerSlot config other (computeEpochAtSlot preset data.slot) =
       getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot))
+    -- The target of the vote is the epoch of its slot.
     (slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot) (bits : Array Bool) :
+    -- The walk from some committees and an offset gives the same size in `other` as in `state`.
     ∀ {committees : List CommitteeIndex} {offset size : Nat},
       attestationCommitteesSize config state data bits fork committees offset = .ok size →
         attestationCommitteesSize config other data bits fork committees offset = .ok size
@@ -319,9 +317,7 @@ theorem CommitteesKept.attestationCommitteesSize {other : BeaconState preset for
     have readOther : getBeaconCommittee config other data.slot index = .ok committee := by
       rw [kept data.slot index rfl]
       exact read
-    obtain ⟨active, shuffled, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee readOther
-    have countOther :=
-      getCommitteeCountPerSlotChecked_of_attesterShuffle (config := config) shuffleOk
+    have countOther := getCommitteeCountPerSlotChecked_of_getBeaconCommittee readOther
     rw [← slotEpoch] at countOther count
     obtain ⟨attesters, attestersOk, walked⟩ := bind_ok_iff.mp walked
     obtain ⟨some, walked⟩ := bind_unit_ok_iff.mp walked
@@ -333,18 +329,22 @@ theorem CommitteesKept.attestationCommitteesSize {other : BeaconState preset for
       count, ensure, below, rest, ↓reduceIte]
     rw [ite_eq_left some]
 
-/-- From Electra, a state with the same committees keeps the committee check of an attestation.
-
-The committees of the epoch of its slot, and their count per slot, are the same in both states. -/
-theorem CommitteesKept.checkAttestationCommittees (electra : .pectra ≤ fork)
+/-- From Electra, a state with the same committees keeps the committee check of an attestation. -/
+theorem CommitteesKept.checkAttestationCommittees
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     {other : BeaconState preset fork} {attestation : Attestation preset fork}
+    -- The committees of the epoch of the slot are the same in `state` and `other`.
     (kept : CommitteesKept config (computeEpochAtSlot preset attestation.data.slot) state other)
+    -- The count of committees per slot in that epoch is the same in both states.
     (count :
       getCommitteeCountPerSlot config other (computeEpochAtSlot preset attestation.data.slot) =
         getCommitteeCountPerSlot config state (computeEpochAtSlot preset attestation.data.slot))
     -- The target is the epoch of the slot.
     (slotEpoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
+    -- The committee check of the attestation passes in `state`.
     (checked : checkAttestationCommittees config state attestation = .ok ()) :
+    -- The committee check of the attestation passes in `other`.
     checkAttestationCommittees config other attestation = .ok () := by
   obtain ⟨index, walked⟩ := (checkAttestationCommittees_eq_ok_iff_of_electra electra).mp checked
   exact (checkAttestationCommittees_eq_ok_iff_of_electra electra).mpr
@@ -418,27 +418,56 @@ theorem CommitteesKept.of_activeKept {post : Base.Fork} {other : BeaconState pre
     (active : ActiveKept epoch state other) (mixes : MixesKeptBut written state other)
     (low : epoch ≤ written) (high : written.toNat ≤ epoch.toNat + 1) :
     CommitteesKept config epoch state other :=
-  CommitteesKept.of_seed pq (active.getActiveValidatorIndices_eq (UInt64.le_refl _))
-    (active.getActiveValidatorIndicesChecked_eq (UInt64.le_refl _))
+  CommitteesKept.of_seed pq (active.getActiveValidatorIndicesChecked_eq (UInt64.le_refl _))
     (getSeed_eq_of_mixesKeptBut apart mixes low high _)
 
-/-- Two states agree on the attesters of an attestation, given the same active indices and seed.
-
-Both are those of the epoch of its slot. -/
+/-- Two states agree on the attesters of an attestation, given the same active indices and seed. -/
 theorem getAttestingIndices_eq_of_seed {other : BeaconState preset fork}
     {attestation : Attestation preset fork}
+    -- The two states have the same active validator indices in the epoch of the slot.
     (active : getActiveValidatorIndices other (computeEpochAtSlot preset attestation.data.slot) =
       getActiveValidatorIndices state (computeEpochAtSlot preset attestation.data.slot))
+    -- They have the same checked active validator indices in that epoch.
     (checked : getActiveValidatorIndicesChecked other
         (computeEpochAtSlot preset attestation.data.slot) =
       getActiveValidatorIndicesChecked state (computeEpochAtSlot preset attestation.data.slot))
+    -- They have the same attester seed in that epoch.
     (seed : getSeed other (computeEpochAtSlot preset attestation.data.slot)
         DOMAIN_BEACON_ATTESTER =
       getSeed state (computeEpochAtSlot preset attestation.data.slot) DOMAIN_BEACON_ATTESTER) :
     getAttestingIndices config other attestation =
       getAttestingIndices config state attestation := by
-  unfold getAttestingIndices attesterShuffle getCommitteeCountPerSlot
-  simp only [active, checked, seed]
+  -- Each committee of the slot reads only the checked active indices and the seed.
+  have committee : ∀ index, getBeaconCommittee config other attestation.data.slot index =
+      getBeaconCommittee config state attestation.data.slot index := by
+    intro index
+    unfold getBeaconCommittee
+    simp only [checked, seed]
+  -- So the committees read alone agree too.
+  have walk : ∀ (committees : List CommitteeIndex) (offset : Nat),
+      committeesAttesters config other fork attestation.data.slot attestation.aggregationBits.bits
+        committees offset =
+      committeesAttesters config state fork attestation.data.slot attestation.aggregationBits.bits
+        committees offset := by
+    intro committees
+    induction committees with
+    | nil => intro offset; rfl
+    | cons index rest ih =>
+      intro offset
+      simp only [committeesAttesters, committee, ih]
+  -- The shuffle of the epoch reads the same checked indices and seed.
+  have shuffle : attesterShuffle other (computeEpochAtSlot preset attestation.data.slot) =
+      attesterShuffle state (computeEpochAtSlot preset attestation.data.slot) := by
+    unfold attesterShuffle
+    simp only [checked, seed]
+  have count : getCommitteeCountPerSlot config other
+        (computeEpochAtSlot preset attestation.data.slot) fork =
+      getCommitteeCountPerSlot config state (computeEpochAtSlot preset attestation.data.slot)
+        fork := by
+    unfold getCommitteeCountPerSlot
+    rw [active]
+  unfold getAttestingIndices
+  simp only [shuffle, count, committee, walk]
 
 /-- Two states with the same registry and RANDAO mixes agree on the attesters of an attestation.
 -/
@@ -451,20 +480,20 @@ theorem getAttestingIndices_eq_of_eq {other : BeaconState preset fork}
     (by unfold getActiveValidatorIndicesChecked; rw [validators])
     (by unfold getSeed getRandaoMix; rw [mixes])
 
-/-- Two states agree on the attesters of an attestation, when two facts hold.
-
-They agree on activity in each epoch up to the epoch of its slot.
-
-Their RANDAO mixes differ at most at one position, of that epoch or of the next one.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+/-- Two states agree on the attesters of an attestation, when two facts hold. -/
 theorem getAttestingIndices_eq_of_activeKept {other : BeaconState preset fork}
     {attestation : Attestation preset fork} {written : Epoch}
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The two states agree on activity in each epoch up to the epoch of the slot.
     (active : ActiveKept (computeEpochAtSlot preset attestation.data.slot) state other)
+    -- Their RANDAO mixes differ at most at the position of the epoch `written`.
     (mixes : MixesKeptBut written state other)
+    -- The epoch `written` is at or after the epoch of the slot.
     (low : computeEpochAtSlot preset attestation.data.slot ≤ written)
+    -- The epoch `written` is at most one past the epoch of the slot.
     (high : written.toNat ≤ (computeEpochAtSlot preset attestation.data.slot).toNat + 1) :
+    -- The attesters of the attestation are the same in both states.
     getAttestingIndices config other attestation = getAttestingIndices config state attestation :=
   getAttestingIndices_eq_of_seed (active.getActiveValidatorIndices_eq (UInt64.le_refl _))
     (active.getActiveValidatorIndicesChecked_eq (UInt64.le_refl _))
@@ -708,7 +737,7 @@ private theorem keeps_slashValidator {slashedIndex : ValidatorIndex}
     (Keeps.of_eq rfl rfl rfl rfl rfl :
       Keeps run.marked { run.marked with slashings := run.slashings }).trans <|
     (keeps_decreaseBalance run.loweredOk).trans <| (keeps_increaseBalance run.raisedOk).trans <|
-    (keeps_increaseBalance run.lastOk).trans ?_
+    (keeps_increaseBalance run.whistleblowerPaidOk).trans ?_
   rw [done, run.result_writes]
   exact Keeps.refl _
 

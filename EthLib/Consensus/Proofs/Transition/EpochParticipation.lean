@@ -109,6 +109,55 @@ theorem processSyncCommitteeUpdates_epoch {altair : .altair ≤ fork ∧ fork < 
   subst same
   exact epochOk
 
+/-- The sync committee update fails exactly when the next epoch overflows or a needed draw fails. -/
+theorem processSyncCommitteeUpdates_eq_error_iff
+    -- The fork is Altair or later, and before PQ.
+    {altair : .altair ≤ fork ∧ fork < .pq}
+    -- The error is any error of a transition.
+    {error : TransitionError} :
+    -- The update fails with `error` exactly in one of two cases.
+    processSyncCommitteeUpdates state altair = .error error ↔
+      -- In the first case, the error is the overflow of a 64-bit sum.
+      (error = .accessor (.arith .overflow) ∧
+        -- The current epoch is the largest 64-bit value, so the next epoch overflows.
+        (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
+      -- In the second case, the next epoch fits in 64 bits.
+      ((getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        -- The next epoch starts a period of sync committees.
+        ((getCurrentEpoch state).toNat + 1) %
+          preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat = 0 ∧
+        -- The draw of the next committee from the state before the update fails with `error`.
+        liftAccessor (getNextSyncCommittee state) = .error error) := by
+  by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
+  · have noOverflow : (getCurrentEpoch state).toNat + 1 ≠ 2 ^ 64 := by omega
+    -- The next epoch starts a period by its 64-bit value exactly when it does by its number.
+    have boundaryIff : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0 ↔
+        ((getCurrentEpoch state).toNat + 1) %
+          preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD.toNat = 0 := by
+      rw [← UInt64.toNat_inj, UInt64.toNat_mod, toNat_add_of_lt (by simpa using fits)]
+      simp
+    -- The draw reads neither committee, so the new current committee does not change it.
+    have sameDraw := getNextSyncCommittee_eq_of_eq (state := state)
+      (other := { state with currentSyncCommittee := fun _ => state.nextSyncCommittee altair })
+      rfl rfl rfl Iff.rfl
+    unfold processSyncCommitteeUpdates
+    simp only [liftAccessor_liftArith_addChecked_one_ok fits, ok_bind, noOverflow, and_false,
+      false_or, fits, true_and, ← boundaryIff]
+    split
+    · next boundary =>
+      -- At the start of a period, the update fails exactly when the draw fails.
+      simp only [boundary, true_and, sameDraw, bind_eq_error_iff, pure, Except.pure, reduceCtorEq,
+        and_false, exists_false, or_false]
+    · next inside =>
+      -- Inside a period, the update keeps the state and does not fail.
+      simp [inside, pure, Except.pure]
+  · have overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by
+      have := (getCurrentEpoch state).toNat_lt
+      omega
+    unfold processSyncCommitteeUpdates
+    rw [liftAccessor_liftArith_addChecked_one_error overflow]
+    simp [bind, Except.bind, overflow, eq_comm]
+
 /-- Outside the last epoch of a period, a successful sync committee update changes nothing. -/
 theorem processSyncCommitteeUpdates_eq_of_inside {altair : .altair ≤ fork ∧ fork < .pq}
     (inside : (getCurrentEpoch state + 1) % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD ≠ 0)
@@ -116,17 +165,23 @@ theorem processSyncCommitteeUpdates_eq_of_inside {altair : .altair ≤ fork ∧ 
   Except.ok.inj (computed.symm.trans
     (processSyncCommitteeUpdates_inside (processSyncCommitteeUpdates_epoch computed) inside))
 
-/-- In the last epoch of a period, the update makes the next committee current.
-
-It stores as the next committee the draw from the state before the update. -/
-theorem processSyncCommitteeUpdates_boundary {altair : .altair ≤ fork ∧ fork < .pq} {next : Epoch}
+/-- In the last epoch of a period, the update makes the next committee current. -/
+theorem processSyncCommitteeUpdates_boundary
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork ∧ fork < .pq} {next : Epoch}
     {drawn : SyncCommittee preset}
+    -- The epoch after that of `state` is `next`, with no overflow.
     (nextOk : addChecked (getCurrentEpoch state) 1 = .ok next)
+    -- The epoch `next` starts a sync committee period.
     (boundary : next % preset.EPOCHS_PER_SYNC_COMMITTEE_PERIOD = 0)
+    -- The draw of the next sync committee from `state` is `drawn`.
     (drawOk : getNextSyncCommittee state = .ok drawn) :
+    -- The update succeeds and changes only the two committees.
     processSyncCommitteeUpdates state altair =
       .ok { state with
+        -- The next committee of `state` becomes the current committee.
         currentSyncCommittee := fun _ => state.nextSyncCommittee altair
+        -- The committee `drawn` becomes the next committee.
         nextSyncCommittee := fun _ => Serialization.Ssz.Rooted.of drawn } := by
   -- The draw reads neither committee, so the new current committee does not change it.
   have sameDraw := getNextSyncCommittee_eq_of_eq (state := state)
@@ -273,16 +328,23 @@ theorem nextInactivityScore_leak {config : Config} {hit : Bool}
       obtain ⟨_, _, _, absurd, _⟩ := computed
       cases absurd
 
-/-- One score update sets the score of its validator from its mark and the leak test.
-
-The other scores stay. -/
+/-- One score update sets the score of its validator from its mark and the leak test. -/
 private theorem updateInactivityScore_getElem? {config : Config}
+    -- The marks `hit` of target hits, and the leak test `leaking`.
     {hit : Except TransitionError (Array Bool)} {leaking : Except TransitionError Bool}
+    -- The scores `scores` before and `scores'` after, and a validator index `index`.
     {scores scores' : InactivityScores preset fork} {index : ValidatorIndex}
+    -- The update of the score at `index` takes `scores` to `scores'`.
     (computed : updateInactivityScore config hit leaking scores index = .ok scores') :
-    (∃ marks score score', hit = .ok marks ∧ scores.data[index.toNat]? = some score ∧
+    -- The marks read as `marks`.
+    (∃ marks score score', hit = .ok marks ∧
+      -- The old score at `index` is `score`.
+      scores.data[index.toNat]? = some score ∧
+      -- The next score from the mark at `index`, the leak test and `score` is `score'`.
       nextInactivityScore config (marks.getD index.toNat false) leaking score = .ok score' ∧
+      -- The new score at `index` is `score'`.
       scores'.data[index.toNat]? = some score') ∧
+    -- The scores at the other positions stay.
     ∀ j, j ≠ index.toNat → scores'.data[j]? = scores.data[j]? := by
   simp only [updateInactivityScore, bind_ok_iff] at computed
   obtain ⟨marks, marked, computed⟩ := computed
@@ -322,38 +384,36 @@ private theorem getD_markIndices_iff {flagIndex : UInt64} {epoch : Epoch}
     simp only [inside, ↓reduceIte, Option.getD_some, List.any_eq_true, beq_iff_eq]
     exact ⟨index, member, rfl⟩
 
-/-- From Altair and after the first epoch, take an update of the inactivity scores that succeeds.
-
-Each eligible validator gets its next score, and the other scores stay.
-
-A validator with the target flag loses one point, stopping at zero.
-
-Any other eligible validator gains the score bias.
-
-Outside a leak the score then loses the recovery rate, stopping at zero. -/
-theorem processInactivityUpdates_scores {config : Config} {altair : .altair ≤ fork}
+/-- From Altair and after the first epoch, an update of the inactivity scores sets each score. -/
+theorem processInactivityUpdates_scores {config : Config}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
+    -- The current epoch of `state` is not the genesis epoch.
     (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- The update of the inactivity scores takes `state` to `after`.
     (computed : processInactivityUpdates config state altair = .ok after) :
+    -- The eligible validators of `state` are `eligible`.
     ∃ eligible, getEligibleValidatorIndices state = .ok eligible ∧
       -- The scores of the validators that are not eligible stay.
       (∀ i, (∀ index ∈ eligible, index.toNat ≠ i) →
         (after.inactivityScores altair).data[i]? = (state.inactivityScores altair).data[i]?) ∧
-      -- The next score depends on whether the validator is active and unslashed.
-      --
-      -- It also depends on whether it set the target flag in the previous epoch.
+      -- Each eligible validator gets its next score from the values below.
       ∀ index ∈ eligible, ∃ hitters leak score score',
+        -- The `hitters` are the active and unslashed validators with the target flag set.
         getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
+            -- That flag and that activity are read for the previous epoch.
             (getPreviousEpoch state) = .ok hitters ∧
+          -- The flag `leak` says whether the chain is in an inactivity leak.
           isInInactivityLeak state = .ok leak ∧
+          -- The score of the validator in `state` is `score`.
           (state.inactivityScores altair).data[index.toNat]? = some score ∧
+          -- The score of the validator in `after` is `score'`.
           (after.inactivityScores altair).data[index.toNat]? = some score' ∧
-          -- A validator with the target flag loses one point, stopping at zero.
-          --
-          -- Any other eligible validator gains the score bias.
-          --
-          -- Outside a leak the score then loses the recovery rate, stopping at zero.
+          -- A validator of `hitters` loses one point, stopping at zero.
           score'.toNat = (if index ∈ hitters then score.toNat - 1
+              -- Any other eligible validator gains the score bias.
               else score.toNat + config.INACTIVITY_SCORE_BIAS.toNat) -
+            -- Outside a leak the score then loses the recovery rate, stopping at zero.
             if leak then 0 else config.INACTIVITY_SCORE_RECOVERY_RATE.toNat := by
   unfold processInactivityUpdates at computed
   simp only [later, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Blocks.Header
 public import EthLib.Execution.Blocks.Withdrawal
+public import EthLib.Execution.Transactions.Types
 
 /-!
 # `Blocks.Block`
@@ -10,7 +11,10 @@ A block: its header, its transactions, its ommer headers and, from Shapella, its
 
 Sections 4.4 and 4.4.3 of the [Yellow Paper][yp], Shanghai version, define it.
 
+It also lists the versioned hashes of the blob transactions of a block, by [EIP-4844][eip-4844].
+
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#specification
 -/
 
 @[expose] public section
@@ -76,7 +80,7 @@ def ofItem (forkOf : Nat → Fork) (item : Item) : Except RlpError (Block fork T
   -- An ommer that fails reports the field of the ommers, at index 2.
   let ommers ← (ommerItems.mapM (Header.ofItemAtNumber forkOf)).mapError (.inField 2)
   let (withdrawals, _) ← Item.readSince (f := .shapella) (α := List Withdrawal) n items
-  return ⟨header, transactions, ommers, withdrawals⟩
+  return { header, transactions, ommers, withdrawals }
 
 /-- The RLP encoding of a block: the encoding of its item. -/
 def encode (b : Block fork Tx) : Except RlpError ByteArray := Serialization.Rlp.encode b.toItem
@@ -84,6 +88,12 @@ def encode (b : Block fork Tx) : Except RlpError ByteArray := Serialization.Rlp.
 /-- The block that `input` encodes, with each ommer at the fork of its number on the chain. -/
 def decode (forkOf : Nat → Fork) (input : ByteArray) : Except RlpError (Block fork Tx) := do
   ofItem forkOf (← Serialization.Rlp.decode input)
+
+/-- The versioned hashes of the blob transactions of a block, in the order of the transactions. -/
+def blobVersionedHashes {fork : Fork} (b : Block fork Transactions.Transaction) :
+    List Cryptography.Kzg.VersionedHash :=
+  -- EIP-4844: each blob transaction contributes its hashes, and any other transaction none.
+  b.transactions.flatMap Transactions.Transaction.blobHashes
 
 end Block
 

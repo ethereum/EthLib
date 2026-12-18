@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Cryptography.Hash.Collision
 public import EthLib.Networking.DnsDisc
 public import EthLib.Networking.Proofs.Encoding.Base32
 public import EthLib.Base.Proofs.Base64
@@ -24,6 +25,7 @@ Two resolvers that serve one root, and whose lists both resolve, give the same l
 namespace EthLib.Networking.DnsDisc
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Networking.Encoding
 open EthLib.Cryptography.Secp256k1
 open List (append_eq_of_isPrefixOf?_eq_some)
@@ -486,7 +488,7 @@ theorem walk_binds {lookup1 lookup2 : String → Option String} {domain : String
       walk lookup1 domain budget pending visited found = .ok found1 →
       walk lookup2 domain budget pending visited found = .ok found2 →
       found1 = found2 ∨ ∃ pair, walkCollision lookup1 lookup2 domain budget pending visited =
-        some pair ∧ IsCollision pair := by
+        some pair ∧ IsCollision hashOf pair := by
   intro budget
   induction budget with
   | zero =>
@@ -538,11 +540,17 @@ theorem walk_binds {lookup1 lookup2 : String → Option String} {domain : String
 /-- A resolved list comes from a signed root at its domain and from the walk of its subtrees. -/
 theorem resolve_ok {lookup : String → Option String} {key : Vector UInt8 33} {seenSeq : Nat}
     {domain : String} {budget : Nat} {list : Nat × Found}
+    -- The resolution of the domain gives `list`.
     (h : resolve lookup key seenSeq domain budget = .ok list) :
+    -- The domain has a text that parses to a root entry,
     ∃ text root found, lookup domain = some text ∧ Entry.parse text = .ok (.root root) ∧
+      -- whose signature verifies under the key, and whose sequence number is at least `seenSeq`,
       root.verify key = true ∧ seenSeq ≤ root.seq ∧
-      walk lookup domain budget [(.records, root.enrRoot), (.links, root.linkRoot)] [] ⟨[], []⟩ =
-        .ok found ∧ list = (root.seq, found) := by
+      -- the walk of its two subtrees finds `found`,
+      walk lookup domain budget [(.records, root.enrRoot), (.links, root.linkRoot)] []
+          { records := [], links := [] } = .ok found ∧
+      -- and the list is the sequence number of the root with what the walk found.
+      list = (root.seq, found) := by
   unfold resolve at h
   rcases hl : lookup domain with _ | text
   · simp [hl, throw, throwThe, MonadExceptOf.throw] at h
@@ -596,7 +604,7 @@ theorem resolve_binds {lookup1 lookup2 : String → Option String} {key : Vector
     (h1 : resolve lookup1 key seenSeq domain budget = .ok list1)
     (h2 : resolve lookup2 key seenSeq domain budget = .ok list2) :
     list1 = list2 ∨ ∃ pair, findCollision lookup1 lookup2 domain budget = some pair ∧
-      IsCollision pair := by
+      IsCollision hashOf pair := by
   obtain ⟨text1, root1, found1, hl1, hp1, -, -, hw1, rfl⟩ := resolve_ok h1
   obtain ⟨text2, root2, found2, hl2, hp2, -, -, hw2, rfl⟩ := resolve_ok h2
   -- Both lookups give one root fields, so the two walks start from one state.
@@ -619,7 +627,7 @@ theorem isCollision_of_walkCollision {lookup1 lookup2 : String → Option String
     {domain : String} {pair : String × String} :
     (budget : Nat) → (pending : List (Subtree × Hash)) → (visited : List (Subtree × Hash)) →
       walkCollision lookup1 lookup2 domain budget pending visited = some pair →
-      IsCollision pair := by
+      IsCollision hashOf pair := by
   intro budget
   induction budget with
   | zero => intro pending visited h; cases pending <;> cases h
@@ -645,7 +653,7 @@ theorem isCollision_of_walkCollision {lookup1 lookup2 : String → Option String
 /-- A pair that the search finds is a collision, with no other condition. -/
 theorem isCollision_of_findCollision {lookup1 lookup2 : String → Option String} {domain : String}
     {budget : Nat} {pair : String × String}
-    (h : findCollision lookup1 lookup2 domain budget = some pair) : IsCollision pair := by
+    (h : findCollision lookup1 lookup2 domain budget = some pair) : IsCollision hashOf pair := by
   unfold findCollision at h
   split at h
   · exact isCollision_of_walkCollision _ _ _ h

@@ -79,14 +79,10 @@ def computeAttestationSubnetPrefixBits (config : SubnetParameters) :
 
 /-- The shuffled prefix of a node in an epoch, which every index of the node shares.
 
-The prefix is the top bits of the node ID, and a shuffle seeded by the period permutes it.
-
-`shuffle i n seed` is the position of `i` in a permutation of `0, …, n - 1` that the seed selects.
-
-The shuffle permutes the prefix of the node among all prefixes of its length.
--/
+The prefix is the top bits of the node ID, and a shuffle seeded by the period permutes it. -/
 def computeShuffledPrefix (config : SubnetParameters)
-    (shuffle : UInt64 → UInt64 → Base.Bytes32 → Except ε UInt64)
+    -- The position of `index` in the permutation of `0, …, count - 1` that `seed` selects.
+    (shuffle : (index count : UInt64) → (seed : Base.Bytes32) → Except ε UInt64)
     (nodeId : NodeID) (epoch : UInt64) : Except (SubnetError ε) UInt64 := do
   -- The prefix is the top `b` bits of the 256-bit node ID `id`: `floor(id / 2^(256 - b))`.
   let bits ← computeAttestationSubnetPrefixBits config
@@ -108,6 +104,8 @@ def computeShuffledPrefix (config : SubnetParameters)
   --
   -- It is checked after the seed, where the count `2^b` is first needed.
   if 64 ≤ bits then throw (.prefixBitsTooLarge bits)
+  -- The shuffle permutes the prefix of the node among all prefixes of its length.
+  --
   -- The position of the prefix in the permutation of `0, ..., 2^b - 1` that the seed selects.
   (shuffle nodePrefix.toUInt64 (2 ^ bits).toUInt64 seed).mapError .shuffle
 
@@ -118,7 +116,8 @@ The node takes the subnets that start at its shuffled prefix.
 The subnet is the shuffled prefix plus the index, modulo the number of subnets.
 -/
 def computeSubscribedSubnet (config : SubnetParameters)
-    (shuffle : UInt64 → UInt64 → Base.Bytes32 → Except ε UInt64)
+    -- The position of an index below `count` in the permutation that `seed` selects.
+    (shuffle : (index count : UInt64) → (seed : Base.Bytes32) → Except ε UInt64)
     (nodeId : NodeID) (epoch index : UInt64) : Except (SubnetError ε) SubnetID := do
   let permuted ← computeShuffledPrefix config shuffle nodeId epoch
   -- The subnet is `(p + i) mod n`, for the shuffled prefix `p`, the index `i` and `n` subnets.
@@ -130,7 +129,8 @@ def computeSubscribedSubnet (config : SubnetParameters)
 
 /-- The subnets of a node in an epoch, one for each index below the subnets per node. -/
 def computeSubscribedSubnets (config : SubnetParameters)
-    (shuffle : UInt64 → UInt64 → Base.Bytes32 → Except ε UInt64)
+    -- The position of `index` in the permutation of `0, …, count - 1` that `seed` selects.
+    (shuffle : (index count : UInt64) → (seed : Base.Bytes32) → Except ε UInt64)
     (nodeId : NodeID) (epoch : UInt64) : Except (SubnetError ε) (List SubnetID) :=
   -- The subnets of the indices `0, ..., k - 1`, in order, for `k` subnets per node.
   (List.range config.SUBNETS_PER_NODE.toNat).mapM fun index =>

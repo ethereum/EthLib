@@ -75,14 +75,23 @@ private theorem stepRules_logsMatch (hfork : fork ≥ .glamsterdam) :
 
 /-- From Glamsterdam, calls and creations that start with equal lists end with equal lists. -/
 private theorem logsMatch_processMessage_induction [LawfulGasMeter Meter]
-    (hfork : fork ≥ .glamsterdam) (n : Nat) :
+    -- The fork is Glamsterdam or later.
+    (hfork : fork ≥ .glamsterdam)
+    -- The gas `n` of the message.
+    (n : Nat) :
+    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- If its substate starts with equal lists of logs, the ended frame has equal lists.
         substate.simulatedLogs = substate.logs → LogsMatch ended.val) ∧
+    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- If its substate starts with equal lists of logs, the ended frame has equal lists.
         substate.simulatedLogs = substate.logs → LogsMatch ended.val) :=
   (stepRules_logsMatch hfork).processMessage_of_approve
     (fun h hm => by unfold LogsMatch at hm ⊢; rw [(approveStep_writes h).1]; exact hm)

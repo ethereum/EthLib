@@ -92,21 +92,23 @@ def SyncCommitteeWins (gindex : Nat) (outcome : SyncCommitteeOutcome preset) : P
     ∃ climbs, outcome.climbs = some climbs ∧
       climbs.firstRoot = .ok outcome.claim.root ∧ climbs.secondRoot = .ok outcome.claim.root
 
-/-- The root of a sync committee hashes the root of its keys with that of its aggregate key.
-
-The root of the aggregate key is one hash, and a failed root of the keys fails the committee.
-
-It holds for a hash in any lawful monad. -/
+/-- The root of a sync committee hashes the root of its keys with that of its aggregate key. -/
 theorem hashTreeRootM_syncCommittee {m : Type → Type} [Monad m] [LawfulMonad m]
+    -- A hash in any lawful monad, and a committee.
     (hash : ByteArray → m ByteArray) (committee : SyncCommittee preset) :
+    -- The root of the committee, with that hash, is computed as below.
     (hashTreeRootM (Hasher.ofHash hash) (SszType.desc (SyncCommittee preset))
         (SszType.toValue committee)).run = (do
+      -- It first roots the vector of the keys of the committee.
       match ← (hashTreeRootM (Hasher.ofHash hash)
           (.vector (SszType.desc (Vector UInt8 48)) preset.SYNC_COMMITTEE_SIZE.toNat)
           (.seq (committee.pubkeys.toList.map SszType.toValue))).run with
+      -- When that succeeds, it hashes the aggregate key, padded to 64 bytes, once.
       | .ok keys =>
         let aggregate ← hash ⟨committee.aggregatePubkey.bytes.toArray ++ Array.replicate 16 0⟩
+        -- The root hashes the root of the keys with that of the aggregate key.
         return .ok (← hash (keys ++ aggregate))
+      -- A failed root of the keys fails the committee.
       | .error error => return .error error) := by
   have aggregate : (hashTreeRootAtM (Hasher.ofHash hash) 2 (.byteVector 48)
       (.bytes ⟨committee.aggregatePubkey.bytes.toArray⟩)).run = _ :=
@@ -288,17 +290,19 @@ theorem prEvent_syncCommitteeWins_le [SampleableType Hash32] (preset : Preset) (
   prEvent_experimentWith_le (extractSyncCommittees queryHash preset gindex)
     (SyncCommitteeWins gindex) collision_of_extractSyncCommittees adversary hQ
 
-/-- The same bound for an adversary of `q` oracle calls and 32 uniform bytes per answer.
-
-A win has probability at most `Q^2 / 2^256`, with `Q = q + 2 * (size + width + 1) + 2 * depth`.
-
-It needs the adversary to make at most `q` oracle calls. -/
+/-- The same bound for an adversary of `q` oracle calls and 32 uniform bytes per answer. -/
 theorem prEvent_syncCommitteeWins_le_of_adversary (preset : Preset) (gindex : Nat)
+    -- An adversary that outputs a claim of two committees.
     (adversary : OracleComp (unifSpec + HashOracle) (SyncCommitteeClaim preset))
-    {q : Nat} (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
+    {q : Nat}
+    -- The adversary makes at most `q` oracle calls, its private sampling aside.
+    (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
+    -- The cache of the oracle starts empty, and each answer is 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractSyncCommittees queryHash preset gindex) adversary)).run ∅}[
+        -- A win has probability at most `Q^2 / 2^256`.
         SyncCommitteeWins gindex z.1] ≤
+      -- Here `Q = q + 2 * (size + width + 1) + 2 * depth`, with `depth` the depth of the index.
       (q + 2 * (preset.SYNC_COMMITTEE_SIZE.toNat +
         2 ^ depthFor preset.SYNC_COMMITTEE_SIZE.toNat + 1) + 2 * Nat.log2 gindex : Nat) *
         (((q + 2 * (preset.SYNC_COMMITTEE_SIZE.toNat +
@@ -309,19 +313,21 @@ theorem prEvent_syncCommitteeWins_le_of_adversary (preset : Preset) (gindex : Na
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
 
-/-- At mainnet, a win has probability at most `(q + 2050 + 2 * depth)^2 / 2^256`.
-
-There a committee has 512 members, and `depth` is the base-2 logarithm of the index.
-
-It needs the adversary to make at most `q` oracle calls.
-
-The depth of both indices is 5 before Electra, 6 from Electra and 11 from Gloas. -/
-theorem prEvent_syncCommitteeWins_le_mainnet (gindex : Nat)
+/-- At mainnet, a win has probability at most `(q + 2050 + 2 * depth)^2 / 2^256`. -/
+theorem prEvent_syncCommitteeWins_le_mainnet
+    -- Any index, where a committee index has depth 5 before Electra, 6 from Electra, 11 from Gloas.
+    (gindex : Nat)
+    -- An adversary that outputs a claim of two committees of 512 members, as at mainnet.
     (adversary : OracleComp (unifSpec + HashOracle) (SyncCommitteeClaim .mainnet))
-    {q : Nat} (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
+    {q : Nat}
+    -- The adversary makes at most `q` oracle calls, its private sampling aside.
+    (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
+    -- The cache of the oracle starts empty, and each answer is 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractSyncCommittees queryHash .mainnet gindex) adversary)).run ∅}[
+        -- A win has probability at most `(q + 2050 + 2 * depth)^2 / 2^256`.
         SyncCommitteeWins gindex z.1] ≤
+      -- Here the depth is log2(gindex).
       (q + 2050 + 2 * Nat.log2 gindex : Nat) *
         (((q + 2050 + 2 * Nat.log2 gindex : Nat) : ℝ≥0∞) / 2 ^ 256) := by
   have count : 2 * (Preset.mainnet.SYNC_COMMITTEE_SIZE.toNat +
@@ -332,36 +338,47 @@ theorem prEvent_syncCommitteeWins_le_mainnet (gindex : Nat)
   rw [count] at bound
   exact bound
 
-/-- With SHA-256, the extraction roots each committee and reads the index as the spec does.
-
-It needs a committee of at least one member. -/
-theorem extractSyncCommittees_sha256 [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (gindex : Nat)
+/-- With SHA-256, the extraction roots each committee and reads the index as the spec does. -/
+theorem extractSyncCommittees_sha256
+    -- A committee has at least one member.
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (gindex : Nat)
+    -- A claim of two committees.
     (claim : SyncCommitteeClaim preset) :
+    -- With SHA-256, the extraction keeps the claim and gives the outcome below.
     (extractSyncCommittees (m := Id) Cryptography.Hash.Sha256.hash preset gindex claim).run =
+      -- It reads the subtree index of `gindex` as the spec does, and roots each committee.
       ⟨claim, match getSubtreeIndex gindex, SszType.hashTreeRoot claim.first,
           SszType.hashTreeRoot claim.second with
+        -- When all three read, it climbs the last log2(gindex) nodes of each branch.
         | .ok index, .ok firstLeaf, .ok secondLeaf =>
           some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash (Nat.log2 gindex)
             ⟨index, firstLeaf, claim.firstBranch.drop (claim.firstBranch.length - Nat.log2 gindex),
               secondLeaf,
               claim.secondBranch.drop (claim.secondBranch.length - Nat.log2 gindex)⟩).run
+        -- Otherwise it gives nothing.
         | _, _, _ => none⟩ := by
   simp only [extractSyncCommittees, ofHash_sha256, SszType.hashTreeRoot_eq]
   rfl
 
-/-- With SHA-256 as the node hash, a win is two different committees that the branch check accepts.
-
-The step from SHA-256 to the oracle is the idealisation of the model, not a theorem.
-
-It needs a committee of at least one member, and holds at every index. -/
-theorem syncCommitteeWins_sha256_iff [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {gindex : Nat}
+/-- With SHA-256 as the node hash, a win is two different committees whose branches are accepted. -/
+theorem syncCommitteeWins_sha256_iff
+    -- A committee has at least one member.
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {gindex : Nat}
+    -- A claim of two committees, at any index.
     {claim : SyncCommitteeClaim preset} :
+    -- With SHA-256 as the node hash, a win means the following.
     SyncCommitteeWins gindex
         (extractSyncCommittees (m := Id) Cryptography.Hash.Sha256.hash preset gindex claim).run ↔
-      claim.first ≠ claim.second ∧ ∃ firstLeaf secondLeaf,
+      -- The two committees differ.
+      claim.first ≠ claim.second ∧
+      -- The first committee has the root `firstLeaf`.
+      ∃ firstLeaf secondLeaf,
         SszType.hashTreeRoot claim.first = .ok firstLeaf ∧
+        -- The second committee has the root `secondLeaf`.
         SszType.hashTreeRoot claim.second = .ok secondLeaf ∧
+        -- The first branch proves the first root at the index against the state root.
         isValidNormalizedMerkleBranch firstLeaf claim.firstBranch gindex claim.root = .ok true ∧
+        -- The second branch proves the second root there.
         isValidNormalizedMerkleBranch secondLeaf claim.secondBranch gindex claim.root =
           .ok true := by
   rw [extractSyncCommittees_sha256]
@@ -388,22 +405,28 @@ theorem syncCommitteeWins_sha256_iff [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {
     exact ⟨fun ⟨a, b, c, d, e, f⟩ => ⟨⟨c, a, e⟩, d, b, f⟩,
       fun ⟨⟨c, a, e⟩, d, b, f⟩ => ⟨a, b, c, d, e, f⟩⟩
 
-/-- Two accepted bootstraps with one state root and slot, and different committees, win.
-
-The node hash is SHA-256, at the index of the current committee at that slot.
-
-It needs a committee of at least one member. -/
-theorem syncCommitteeWins_of_initializeLightClientStore [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+/-- Two accepted bootstraps with one state root and slot, and different committees, win. -/
+theorem syncCommitteeWins_of_initializeLightClientStore
+    -- A committee has at least one member.
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
     {fork : Fork} {config : Config} {firstTrusted secondTrusted : Root}
+    -- Two bootstraps of one fork, and the stores they give.
     {first second : LightClientBootstrap preset fork}
     {firstStore secondStore : LightClientStore preset fork}
+    -- The first bootstrap gives a store, with its trusted block root.
     (firstAccepted : initializeLightClientStore config firstTrusted first = .ok firstStore)
+    -- The second bootstrap gives a store, with its trusted block root.
     (secondAccepted : initializeLightClientStore config secondTrusted second = .ok secondStore)
+    -- Their headers have one state root.
     (sameRoot : first.header.beacon.stateRoot = second.header.beacon.stateRoot)
+    -- Their headers have one slot.
     (sameSlot : first.header.beacon.slot = second.header.beacon.slot)
+    -- Their committees differ.
     (differ : first.currentSyncCommittee ≠ second.currentSyncCommittee) :
+    -- The index of the current committee at that slot is `gindex`.
     ∃ gindex, currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
         first.header.beacon.slot = .ok gindex ∧
+      -- With SHA-256 as the node hash, the claim of the two bootstraps wins at that index.
       SyncCommitteeWins gindex (extractSyncCommittees (m := Id) Cryptography.Hash.Sha256.hash
         preset gindex ⟨first.header.beacon.stateRoot, first.currentSyncCommittee,
           first.currentSyncCommitteeBranch.toList, second.currentSyncCommittee,
@@ -418,23 +441,26 @@ theorem syncCommitteeWins_of_initializeLightClientStore [NeZero preset.SYNC_COMM
   exact ⟨gindex, indexed, syncCommitteeWins_sha256_iff.mpr ⟨differ, firstLeaf, secondLeaf,
     firstRooted, secondRooted, firstValid, secondValid⟩⟩
 
-/-- Two updates with one attested state root and slot, and different next committees, win.
-
-It needs both to pass the check of the next committee.
-
-The node hash is SHA-256, at the index of the next committee at that slot.
-
-It needs a committee of at least one member. -/
+/-- Two updates with one attested state root and slot, and different next committees, win. -/
 theorem syncCommitteeWins_of_validateNextSyncCommitteeBranch
+    -- A committee has at least one member.
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] {fork : Fork} {config : Config}
+    -- Two updates of one fork.
     {first second : LightClientUpdate preset fork}
+    -- The first update passes the check of the next committee.
     (firstAccepted : validateNextSyncCommitteeBranch config first = .ok ())
+    -- The second update passes the check of the next committee.
     (secondAccepted : validateNextSyncCommitteeBranch config second = .ok ())
+    -- Their attested headers have one state root.
     (sameRoot : first.attestedHeader.beacon.stateRoot = second.attestedHeader.beacon.stateRoot)
+    -- Their attested headers have one slot.
     (sameSlot : first.attestedHeader.beacon.slot = second.attestedHeader.beacon.slot)
+    -- Their next committees differ.
     (differ : first.nextSyncCommittee ≠ second.nextSyncCommittee) :
+    -- The index of the next committee at that slot is `gindex`.
     ∃ gindex, nextSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
         first.attestedHeader.beacon.slot = .ok gindex ∧
+      -- With SHA-256 as the node hash, the claim of the two updates wins at that index.
       SyncCommitteeWins gindex (extractSyncCommittees (m := Id) Cryptography.Hash.Sha256.hash
         preset gindex ⟨first.attestedHeader.beacon.stateRoot, first.nextSyncCommittee,
           first.nextSyncCommitteeBranch.toList, second.nextSyncCommittee,

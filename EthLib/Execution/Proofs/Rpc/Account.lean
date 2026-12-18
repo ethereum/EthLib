@@ -41,19 +41,19 @@ theorem storageValues_agree {v : ChainView} {requests : List (Address × List By
 
 /-- At a block that the node holds, an address with no account has balance zero. -/
 theorem balance_of_none {v : ChainView} {p : BlockParam} {r : BlockRecord} {a : Address}
-    (hr : v.resolve p = .ok (some r)) (ha : r.state.getAccountOptional a = none) :
+    (hr : v.resolve p = .ok (some r)) (ha : r.postState.getAccountOptional a = none) :
     v.balance a p = .ok 0 :=
   ofBlock_eq_ok.mpr ⟨r, hr, by simp [BlockRecord.account, ha]; rfl⟩
 
 /-- At a block that the node holds, an address with no account has nonce zero. -/
 theorem nonce_of_none {v : ChainView} {p : BlockParam} {r : BlockRecord} {a : Address}
-    (hr : v.resolve p = .ok (some r)) (ha : r.state.getAccountOptional a = none) :
+    (hr : v.resolve p = .ok (some r)) (ha : r.postState.getAccountOptional a = none) :
     v.nonce a p = .ok 0 :=
   ofBlock_eq_ok.mpr ⟨r, hr, by simp [BlockRecord.account, ha]; rfl⟩
 
 /-- At a block that the node holds, an address with no account has empty code. -/
 theorem code_of_none {v : ChainView} {p : BlockParam} {r : BlockRecord} {a : Address}
-    (hr : v.resolve p = .ok (some r)) (ha : r.state.getAccountOptional a = none) :
+    (hr : v.resolve p = .ok (some r)) (ha : r.postState.getAccountOptional a = none) :
     v.code a p = .ok .empty :=
   ofBlock_eq_ok.mpr ⟨r, hr, by
     simp [BlockRecord.code, BlockRecord.account, ha, EthLib.Execution.State.EMPTY_ACCOUNT,

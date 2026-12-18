@@ -6,6 +6,7 @@ public import EthLib.Consensus.Proofs.Containers.Misc
 public import EthLib.Consensus.Proofs.SlashingProtection
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonHexCase
 public import EthLib.Base.Proofs.Digits
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Proofs: the values of the Keymanager API
@@ -296,5 +297,12 @@ theorem readSignedVoluntaryExit_of_signedVoluntaryExitJson {path : String}
     simp only [signedVoluntaryExitJson, written, Except.mapError, Except.ok.injEq] at wrote
     subst wrote
     simp [readSignedVoluntaryExit, BeaconApi.ofApiJson_toApiJson written, Except.mapError]
+
+/-! ## Error codes -/
+
+/-- Two errors with one code come from one constructor. -/
+theorem KeymanagerError.code_injective (e₁ e₂ : KeymanagerError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective KeymanagerError.code
 
 end EthLib.Consensus.KeymanagerApi

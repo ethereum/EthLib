@@ -82,7 +82,8 @@ theorem setselfdelegateStep_eq_ok {evm after : Evm fork Meter}
         -- The access gas was paid.
         chargeGas popped SETSELFDELEGATE_ACCESS_GAS = .ok charged ∧
         -- The code of the account was read.
-        accountCode charged charged.message.currentTarget = .ok code ∧
+        (charged.state.getAccountCode charged.message.currentTarget).mapError EvmError.state =
+          .ok code ∧
         -- The account is being created with empty code, or holds an indicator.
         (charged.message.creating = true ∧ code.isEmpty = true ∨
           isDelegation fork code = true) ∧
@@ -241,13 +242,21 @@ theorem pendingCode_writePendingCode (tx : TransactionState) (hfork : .hegota �
 
 /-- The record of an indicator keeps every field of the state but the codes and the pending ones. -/
 theorem selfDelegateState_fields (state : TransactionState) (authority delegate : Address) :
-    (selfDelegateState state authority delegate).parent = state.parent ∧
+    -- The record keeps the block state.
+    (selfDelegateState state authority delegate).blockState = state.blockState ∧
+      -- It keeps the account writes.
       (selfDelegateState state authority delegate).accountWrites = state.accountWrites ∧
+      -- It keeps the storage writes.
       (selfDelegateState state authority delegate).storageWrites = state.storageWrites ∧
+      -- It keeps the created accounts.
       (selfDelegateState state authority delegate).createdAccounts = state.createdAccounts ∧
+      -- It keeps the wiped storages.
       (selfDelegateState state authority delegate).storageClears = state.storageClears ∧
+      -- It keeps the transient storage.
       (selfDelegateState state authority delegate).transientStorage = state.transientStorage ∧
+      -- It keeps the account reads.
       (selfDelegateState state authority delegate).accountReads = state.accountReads ∧
+      -- It keeps the storage reads.
       (selfDelegateState state authority delegate).storageReads = state.storageReads := by
   dsimp only [selfDelegateState, TransactionState.storeCode]
   split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

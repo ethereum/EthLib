@@ -11,11 +11,22 @@ namespace EthLib.Serialization.Ssz
 
 /-- Below a filled composite leaf, the bounded walker is exactly the nested value's walker. -/
 theorem boundedNode_nested (layout : MerkleLayout) (budget : Nat)
-    (slots : List (Option (Desc × Value))) (nested : layout.leaves = .nested slots)
-    (child : Desc) (inner : Value) (enough : child.nesting ≤ budget)
-    (index depth start capacity : Nat) (deeper : depthFor capacity < depth)
+    -- `slots` is any list of optional entries.
+    (slots : List (Option (Desc × Value)))
+    -- The leaves of the layout are nested values, one optional entry per position.
+    (nested : layout.leaves = .nested slots)
+    -- `child` and `inner` are the type and value of a child.
+    (child : Desc) (inner : Value)
+    -- The nesting of the child type is at most the budget.
+    (enough : child.nesting ≤ budget)
+    -- The index, the turns left, and the first leaf and capacity of the subtree are any.
+    (index depth start capacity : Nat)
+    -- More turns are left than the height of the subtree for `capacity`.
+    (deeper : depthFor capacity < depth)
+    -- The leaf the walk reaches at the bottom of the subtree holds the child value.
     (selected : slots[start + gindexBelow (index >>> (depth - depthFor capacity))
       (depthFor capacity)]? = some (some (child, inner))) :
+    -- The walk gives the node of the child at the index made of the turns left past the leaf.
     boundedNode budget layout index depth start capacity =
       nodeRoot child inner (gindexRebase index (depth - depthFor capacity)) := by
   -- The outer tree consumes its height, leaving the remaining turns inside the child.
@@ -55,11 +66,22 @@ theorem gindexRebase_children (index depth : Nat) :
 
 /-- At or below a filled leaf, the outer walk reads the nested value at the rebased index. -/
 theorem boundedNode_nested_at (layout : MerkleLayout) (budget : Nat)
-    (slots : List (Option (Desc × Value))) (nested : layout.leaves = .nested slots)
-    (child : Desc) (inner : Value) (enough : child.nesting ≤ budget)
-    (index depth start capacity : Nat) (reached : depthFor capacity ≤ depth)
+    -- `slots` is any list of optional entries.
+    (slots : List (Option (Desc × Value)))
+    -- The leaves of the layout are nested values, one optional entry per position.
+    (nested : layout.leaves = .nested slots)
+    -- `child` and `inner` are the type and value of a child.
+    (child : Desc) (inner : Value)
+    -- The nesting of the child type is at most the budget.
+    (enough : child.nesting ≤ budget)
+    -- The index, the turns left, and the first leaf and capacity of the subtree are any.
+    (index depth start capacity : Nat)
+    -- At least as many turns are left as the height of the subtree for `capacity`.
+    (reached : depthFor capacity ≤ depth)
+    -- The leaf the walk reaches at the bottom of the subtree holds the child value.
     (selected : slots[start + gindexBelow (index >>> (depth - depthFor capacity))
       (depthFor capacity)]? = some (some (child, inner))) :
+    -- The walk gives the node of the child at the index made of the turns left past the leaf.
     boundedNode budget layout index depth start capacity =
       nodeRoot child inner (gindexRebase index (depth - depthFor capacity)) := by
   -- At the boundary the remaining path is empty, naming the child's root at index one.

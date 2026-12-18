@@ -99,7 +99,7 @@ def checkSignerCode (signer : Address) (evm : Evm fork Meter) : Except EvmError 
     -- Step 5: the read of the account, which the block access list records once paid.
     let paid := recordAccountRead paid signer
     -- Step 5: the raw code of the account, with no delegation followed.
-    let code ← accountCode paid signer
+    let code ← (paid.state.getAccountCode signer).mapError .state
     -- Step 6: the address stays for empty code or a delegation indicator.
     --
     -- That indicator is `0xef0100 || address` exactly, so one of EIP-7851 fails this check.
@@ -108,7 +108,7 @@ def checkSignerCode (signer : Address) (evm : Evm fork Meter) : Except EvmError 
     --
     -- The read adds no gas, no accessed address and no record to the block access list.
     else if paid.state.getTransientStorage signer
-        (Precompiles.Ecrecover.vouchSlot evm.message.data) ≠ 0 then return paid
+        (Precompiles.Ecrecover.vouchSlot evm.message.calldata) ≠ 0 then return paid
     -- Step 8: otherwise the output is empty.
     else return { paid with output := .empty }
 
@@ -128,11 +128,12 @@ def runPrecompile (fork : Fork) (address : Nat) (evm : Evm fork Meter) :
   -- The precompile at the code address runs on the call data.
   --
   -- The price is charged after the run; either failure halts the frame exceptionally.
-  match Precompiles.run fork address evm.message.data (GasMeter.gasLeft evm.gas) with
+  match Precompiles.run fork address evm.message.calldata (GasMeter.gasLeft evm.gas) with
   | none => .ok none
   | some (.error _) => .ok (some (exceptionalHalt evm (.precompile address)))
   | some (.ok output) =>
-    match GasMeter.charge evm.gas ((Precompiles.price fork address evm.message.data).getD 0) with
+    match GasMeter.charge evm.gas
+        ((Precompiles.price fork address evm.message.calldata).getD 0) with
     | .error e => .ok (some (exceptionalHalt evm e))
     | .ok gas =>
       let evm := { evm with gas := gas, output := output, running := false }
@@ -177,7 +178,7 @@ theorem checkSignerCode_eq_ok {signer : Address} {evm after : Evm fork Meter}
     refine .inr ⟨gas, (accessAddress evm signer).2.substate.accessedAddresses, ?_, hg, ?_⟩
     · exact if code.isEmpty || isValidDelegation code then evm.output
         else if (evm.state.recordAccountRead signer).getTransientStorage signer
-          (Precompiles.Ecrecover.vouchSlot evm.message.data) ≠ 0 then evm.output else .empty
+          (Precompiles.Ecrecover.vouchSlot evm.message.calldata) ≠ 0 then evm.output else .empty
     · have hs : (accessAddress evm signer).2 = { evm with substate := { evm.substate with
           accessedAddresses := (accessAddress evm signer).2.substate.accessedAddresses } } := by
         unfold accessAddress
@@ -204,13 +205,19 @@ theorem gasHeld_checkSignerCode_le [LawfulGasMeter Meter] {signer : Address}
 
 From Hegotá, ECRECOVER then checks the code of the account that signed. -/
 theorem runPrecompile_eq_ok {address : Nat} {evm after : Evm fork Meter}
+    -- The precompile at `address` runs and gives the frame `after`.
     (h : runPrecompile fork address evm = .ok (some after)) :
+    -- Either it halts, or it gives some output `output` with the gas `gas` left.
     (∃ e, after = exceptionalHalt evm e) ∨ ∃ gas output,
-      GasMeter.charge evm.gas ((Precompiles.price fork address evm.message.data).getD 0) =
+      -- The price of the precompile, or 0 when it has none, is charged and leaves `gas`.
+      GasMeter.charge evm.gas ((Precompiles.price fork address evm.message.calldata).getD 0) =
         .ok gas ∧
+      -- The frame stops with that gas and output.
       (after = { evm with gas := gas, output := output, running := false } ∨
+        -- Or, from Hegotá, ECRECOVER gives the account `signer` that signed.
         ∃ signer, fork ≥ .hegota ∧ address = 0x01 ∧
           Precompiles.Ecrecover.outputSigner output = some signer ∧
+          -- The check of the code of that account then gives `after`.
           checkSignerCode signer { evm with gas := gas, output := output, running := false } =
             .ok after) := by
   unfold runPrecompile at h

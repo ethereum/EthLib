@@ -73,23 +73,34 @@ structure BlockOperationLaws (config : Config) (checks : SignatureChecks)
     processExecutionRequests config s body electra = .ok t → R s t
 
 private theorem operations_first_folds_of
+    -- A relation between two states.
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation is reflexive.
     (refl : ∀ s, R s s)
+    -- The relation is transitive.
     (trans : ∀ {s t u}, R s t → R t u → R s u)
+    -- A successful proposer slashing keeps the relation.
     (proposer : ∀ {s t} {slashing : ProposerSlashing _},
       processProposerSlashing config checks s slashing = .ok t → R s t)
+    -- A successful attester slashing keeps the relation.
     (attester : ∀ {s t} {slashing : AttesterSlashing preset fork},
       processAttesterSlashing config checks s slashing = .ok t → R s t)
+    -- A successful attestation keeps the relation.
     (attestation : ∀ {s t} {parentSlot : Slot} {attestation : Attestation preset fork},
       processAttestation config checks s parentSlot attestation = .ok t → R s t)
+    -- A block body `body`, the slot `parentSlot` of its parent, and the states after the folds.
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
     {proposers slashings attested : BeaconState preset fork}
+    -- The proposer slashings of the body take `state` to `proposers`.
     (proposerOk : body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) state = .ok proposers)
+    -- The attester slashings take `proposers` to `slashings`.
     (attesterOk : body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposers = .ok slashings)
+    -- The attestations take `slashings` to `attested`.
     (attestedOk : body.attestations.data.toList.foldlM
       (processAttestation config checks · parentSlot ·) slashings = .ok attested) :
+    -- The relation holds from `state` to `attested`.
     R state attested := by
   have proposed := foldlM_ok_rel R refl trans (fun _ _ _ ok => proposer ok) proposerOk
   have slashed := foldlM_ok_rel R refl trans (fun _ _ _ ok => attester ok) attesterOk
@@ -98,28 +109,42 @@ private theorem operations_first_folds_of
 
 /-- The slashings and attestations keep one relation, and the operations after them another. -/
 theorem processOperations_parts_of
+    -- One relation for the slashings and attestations, another for the operations after them.
     (Prefix Suffix : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The first relation is reflexive.
     (prefixRefl : ∀ s, Prefix s s)
+    -- The first relation is transitive.
     (prefixTrans : ∀ {s t u}, Prefix s t → Prefix t u → Prefix s u)
+    -- A successful proposer slashing keeps the first relation.
     (proposer : ∀ {s t} {slashing : ProposerSlashing _},
       processProposerSlashing config checks s slashing = .ok t → Prefix s t)
+    -- A successful attester slashing keeps the first relation.
     (attester : ∀ {s t} {slashing : AttesterSlashing preset fork},
       processAttesterSlashing config checks s slashing = .ok t → Prefix s t)
+    -- A successful attestation keeps the first relation.
     (attestation : ∀ {s t} {parentSlot : Slot} {attestation : Attestation preset fork},
       processAttestation config checks s parentSlot attestation = .ok t → Prefix s t)
+    -- The second relation is reflexive.
     (suffixRefl : ∀ s, Suffix s s)
+    -- The second relation is transitive.
     (suffixTrans : ∀ {s t u}, Suffix s t → Suffix t u → Suffix s u)
+    -- A successful deposit, before Heze, keeps the second relation.
     (deposit : ∀ {s t} {before : fork < .hegota} {deposit : Deposit},
       processDeposit config checks before s deposit = .ok t → Suffix s t)
+    -- A successful voluntary exit keeps the second relation.
     (exit : ∀ {s t} {signed : SignedVoluntaryExit},
       processVoluntaryExit config checks s signed = .ok t → Suffix s t)
+    -- A successful BLS-to-execution change keeps the second relation.
     (change : ∀ {s t} {signed : SignedBLSToExecutionChange},
       processBlsToExecutionChange config checks s signed = .ok t → Suffix s t)
+    -- The execution requests, from Electra to Fulu, keep the second relation when they succeed.
     (requests : ∀ {s t} {body : BeaconBlockBody preset fork}
       {electra : .pectra ≤ fork ∧ fork < .glamsterdam},
       processExecutionRequests config s body electra = .ok t → Suffix s t)
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
+    -- The operations of a block body take `state` to `after`.
     (computed : processOperations config checks state body parentSlot = .ok after) :
+    -- Some state `attested` is related to `state` by the first, and to `after` by the second.
     ∃ attested, Prefix state attested ∧ Suffix attested after := by
   obtain ⟨_, _, attested, proposersOk, attestersOk, attestationsOk, rest⟩ :=
     processOperations_folds_of Suffix suffixRefl suffixTrans deposit exit change requests computed
@@ -144,19 +169,28 @@ theorem blsChange {signed : SignedBLSToExecutionChange}
 
 /-- The operations before the execution requests preserve the relation. -/
 theorem preRequests {body : BeaconBlockBody preset fork} {parentSlot : Slot}
+    -- The fork is before Heze.
     {before : fork < .hegota}
+    -- The states `proposers`, `slashings`, `attested`, `deposited` and `exited` after each fold.
     {proposers slashings attested deposited exited : BeaconState preset fork}
+    -- The proposer slashings of the body take `state` to `proposers`.
     (proposerOk : body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) state = .ok proposers)
+    -- The attester slashings take `proposers` to `slashings`.
     (attesterOk : body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposers = .ok slashings)
+    -- The attestations take `slashings` to `attested`.
     (attestedOk : body.attestations.data.toList.foldlM
       (processAttestation config checks · parentSlot ·) slashings = .ok attested)
+    -- The deposits take `attested` to `deposited`.
     (depositedOk : (body.deposits before).data.toList.foldlM
       (processDeposit config checks before) attested = .ok deposited)
+    -- The voluntary exits take `deposited` to `exited`.
     (exitedOk : body.exits.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
+    -- The BLS-to-execution changes take `exited` to `after`.
     (changedOk : processBlsToExecutionChanges config checks exited body = .ok after) :
+    -- The relation holds from `state` to `after`.
     R state after := by
   have voted := operations_first_folds_of R laws.refl
     (fun one two => laws.trans one two) (fun ok => laws.proposerSlashing ok)
@@ -194,18 +228,28 @@ end BlockOperationLaws
 
 /-- A successful block gives relations for its input, operations and sync stages. -/
 theorem processBlock_parts_of
+    -- Relations for the input stage, the operations and the sync stage.
     (Head Operations Tail : BeaconState preset fork → BeaconState preset fork → Prop)
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    -- The steps that lead to the input of the operations keep the first relation.
     (input : ∀ {s t}, OperationsInput config checks engine s block t → Head s t)
+    -- Successful operations of the block keep the second relation.
     (operations : ∀ {s t} {parentSlot : Slot},
       processOperations config checks s block.body parentSlot = .ok t → Operations s t)
+    -- The third relation is reflexive.
     (tailRefl : ∀ s, Tail s s)
+    -- A successful sync aggregate, from Altair, keeps the third relation.
     (sync : ∀ {s t} {altair : .altair ≤ fork ∧ fork < .pq} {aggregate : SyncAggregate preset},
       processSyncAggregate config checks s altair aggregate = .ok t → Tail s t)
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- Some states `first` and `last` sit between the stages.
     ∃ first last,
+      -- The input stage takes `state` to `first`.
       OperationsInput config checks engine state block first ∧
+      -- The operations, with the slot of the latest header of `state`, take `first` to `last`.
       processOperations config checks first block.body state.latestBlockHeader.slot = .ok last ∧
+      -- From Altair the sync aggregate takes `last` to `after`; before, `after` is `last`.
       (if altair : .altair ≤ fork ∧ fork < .pq then
         processSyncAggregate config checks last altair (block.body.syncAggregate altair)
       else pure last) = .ok after ∧
@@ -218,12 +262,17 @@ theorem processBlock_parts_of
 /-- A successful block preserves a relation preserved at each stage. -/
 theorem BlockOperationLaws.processBlock
     {R : BeaconState preset fork → BeaconState preset fork → Prop}
+    -- Each block operation keeps the relation.
     (laws : BlockOperationLaws config checks R)
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    -- The steps that lead to the input of the operations keep the relation.
     (input : ∀ {s t}, OperationsInput config checks engine s block t → R s t)
+    -- A successful sync aggregate, from Altair, keeps the relation.
     (sync : ∀ {s t} {altair : .altair ≤ fork ∧ fork < .pq} {aggregate : SyncAggregate preset},
       processSyncAggregate config checks s altair aggregate = .ok t → R s t)
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- The relation holds from `state` to `after`.
     R state after := by
   obtain ⟨_, _, -, -, -, first, middle, last⟩ :=
     processBlock_parts_of R R R input (fun ok => laws.processOperations ok)

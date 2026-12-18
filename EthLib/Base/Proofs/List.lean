@@ -26,6 +26,31 @@ The prefix reader is also a test of the prefix, then a drop of its length.
 
 namespace EthLib.Base
 
+/-- An element of lists joined by a separator is in the separator or in one of the lists. -/
+theorem mem_intercalate {α : Type} {c : α} {sep : List α} {ls : List (List α)}
+    (h : c ∈ sep.intercalate ls) : c ∈ sep ∨ ∃ l ∈ ls, c ∈ l := by
+  match ls, h with
+  | [], h => simp at h
+  | [l], h => exact .inr ⟨l, by simp, by simpa using h⟩
+  | l :: l' :: ls, h =>
+    rw [List.intercalate_cons_cons] at h
+    simp only [List.mem_append] at h
+    rcases h with (h | h) | h
+    · exact .inr ⟨l, by simp, h⟩
+    · exact .inl h
+    · rcases mem_intercalate h with h | ⟨m, hm, h⟩
+      · exact .inl h
+      · exact .inr ⟨m, List.mem_cons_of_mem _ hm, h⟩
+
+/-- Lists joined by one separator are the first list, then the separator before each other one. -/
+theorem intercalate_singleton_cons {α : Type} (sep : α) :
+    ∀ (l : List α) (ls : List (List α)), [sep].intercalate (l :: ls) = l ++ ls.flatMap (sep :: ·) :=
+  fun
+  | l, [] => by simp
+  | l, l' :: ls => by
+    rw [List.intercalate_cons_cons, intercalate_singleton_cons sep l' ls]
+    simp
+
 /-- A list that starts with a prefix leaves what follows the prefix. -/
 theorem isPrefixOf?_append {α : Type} [BEq α] [ReflBEq α] :
     (pre rest : List α) → pre.isPrefixOf? (pre ++ rest) = some rest
@@ -429,6 +454,13 @@ theorem _root_.List.dropWhile_append_of_head? {α : Type} {p : α → Bool} {run
   · simp
   · simp [List.dropWhile_cons_of_neg (by simpa using stop a rfl : ¬p a = true)]
 
+/-- The run of copies of `a` at the front of a list is that many copies of `a`. -/
+theorem _root_.List.takeWhile_beq_eq_replicate {α : Type} [BEq α] [LawfulBEq α] (a : α)
+    (l : List α) : l.takeWhile (· == a) = List.replicate (l.takeWhile (· == a)).length a := by
+  apply List.eq_replicate_iff.mpr
+  refine ⟨rfl, fun b hb => ?_⟩
+  simpa using List.all_eq_true.mp (List.all_takeWhile (p := (· == a)) (l := l)) b hb
+
 /-- The loop of a split adds the elements that pass, then stops at the first that fails. -/
 private theorem span_loop_append_cons {α : Type} {p : α → Bool} {c : α} {r : List α}
     (hc : p c = false) : ∀ (l acc : List α), (∀ a ∈ l, p a = true) →
@@ -500,6 +532,42 @@ theorem _root_.List.isSome_lookup_cons {α β : Type} [DecidableEq α] (a : α) 
     simp [List.lookup]
   · simp only [List.lookup, h, decide_false, Bool.false_or]
     split <;> simp_all
+
+/-- A pair put in front keeps the keys distinct when the list gives its key no value. -/
+theorem _root_.List.nodup_map_fst_cons_of_lookup_eq_none {α β : Type} [BEq α] [LawfulBEq α]
+    {l : List (α × β)} {a : α} (b : β) (h : l.lookup a = none) (hl : (l.map (·.1)).Nodup) :
+    (((a, b) :: l).map (·.1)).Nodup := by
+  refine List.nodup_cons.2 ⟨fun hm => ?_, hl⟩
+  obtain ⟨x, hx, hxa⟩ := List.mem_map.1 hm
+  have := List.lookup_eq_none_iff.1 h x hx
+  simp_all
+
+/-- A list gives no value to a key once the pairs with that key are filtered out. -/
+theorem _root_.List.lookup_filter_bne_self {α β : Type} [BEq α] [LawfulBEq α]
+    (l : List (α × β)) (k : α) : (l.filter (·.1 != k)).lookup k = none := by
+  rw [List.lookup_eq_none_iff]
+  intro x hx
+  rw [bne_comm]
+  exact (List.mem_filter.1 hx).2
+
+/-- A list gives a key the same value once the pairs with another key are filtered out. -/
+theorem _root_.List.lookup_filter_bne_of_ne {α β : Type} [BEq α] [LawfulBEq α]
+    (l : List (α × β)) {k k' : α} (h : k' ≠ k) :
+    (l.filter (·.1 != k)).lookup k' = l.lookup k' := by
+  induction l with
+  | nil => rfl
+  | cons x l ih =>
+    obtain ⟨a, b⟩ := x
+    by_cases ha : a = k
+    · subst ha
+      have : (k' == a) = false := by simpa using h
+      simp [List.lookup, List.filter, ih, this]
+    · have h1 : (a != k) = true := by simpa using ha
+      by_cases hk : k' = a
+      · subst hk
+        simp [List.lookup, List.filter, h1]
+      · have : (k' == a) = false := by simpa using hk
+        simp [List.lookup, List.filter, h1, ih, this]
 
 /-- In a list without repeats, the first index of the element at `j` is `j`. -/
 theorem _root_.List.findIdx?_eq_of_nodup {α : Type} [DecidableEq α] {l : List α}
@@ -733,15 +801,22 @@ private theorem idxOf?_push {α : Type} [BEq α] [LawfulBEq α] (d : Array α) (
 /-- From a tree that agrees with the search, the one pass gives what the search gives. -/
 private theorem distinctPlaces_foldl {α : Type} [Ord α] [Std.TransOrd α] [Std.LawfulEqOrd α]
     [BEq α] [LawfulBEq α] (l : List α) (distinct : Array α) (places : Array Nat)
+    -- The tree `seen` gives each element the index that a search of `distinct` gives.
     (seen : Std.TreeMap α Nat) (h : ∀ y, seen.get? y = distinct.idxOf? y) :
+    -- The pass over `l` that looks each element up in the tree gives elements and places.
     (fun r => (r.1, r.2.1)) (l.foldl (init := (distinct, places, seen))
       fun (distinct, places, seen) x =>
         match seen.get? x with
+        -- An element the tree holds at `j` adds `j` to the places.
         | some j => (distinct, places.push j, seen)
+        -- A new element joins the elements, its index joins the places, and the tree records it.
         | none => (distinct.push x, places.push distinct.size, seen.insert x distinct.size)) =
+    -- They are those of the pass that searches the array of elements instead.
     l.foldl (fun acc x =>
       match acc.1.idxOf? x with
+      -- An element found at `j` adds `j` to the places.
       | some j => (acc.1, acc.2.push j)
+      -- A new element joins the elements, and its index joins the places.
       | none => (acc.1.push x, acc.2.push acc.1.size)) (distinct, places) := by
   induction l generalizing distinct places seen with
   | nil => rfl

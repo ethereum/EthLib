@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkSchedule
 public import EthLib.Consensus.Proofs.Transition.ForkBoundary
 public import EthLib.Consensus.Proofs.Transition.Trace
+import EthLib.Consensus.Proofs.CommitteeReads
 
 /-!
 # Proofs: the state transition before PQ does not read the PQ fork epoch
@@ -88,13 +89,130 @@ theorem advanceSlot_withoutPq {fork : Fork} (state : BeaconState preset fork) :
 
 /-! ## Blocks and upgrades before PQ -/
 
+/-- Before PQ, the count of committees checked does not read the PQ fork epoch. -/
+theorem getCommitteeCountPerSlotChecked_withoutPq {fork rulesFork : Fork} (before : rulesFork < .pq)
+    (state : BeaconState preset fork) (epoch : Epoch) :
+    getCommitteeCountPerSlotChecked config.withoutPq state epoch rulesFork =
+      getCommitteeCountPerSlotChecked config state epoch rulesFork := by
+  simp only [getCommitteeCountPerSlotChecked, committeeCountOf_of_lt_pq before]
+
+/-- Before PQ, a beacon committee does not read the PQ fork epoch. -/
+theorem getBeaconCommittee_withoutPq {fork rulesFork : Fork} (before : rulesFork < .pq)
+    (state : BeaconState preset fork) (slot : Slot) (index : CommitteeIndex) :
+    getBeaconCommittee config.withoutPq state slot index rulesFork =
+      getBeaconCommittee config state slot index rulesFork := by
+  simp only [getBeaconCommittee, committeeCountOf_of_lt_pq before]
+
+/-- Before PQ, the size of some committees does not read the PQ fork epoch. -/
+theorem attestationCommitteesSize_withoutPq {fork rulesFork : Fork} (before : rulesFork < .pq)
+    (state : BeaconState preset fork) (data : AttestationData) (bits : Array Bool) :
+    ∀ (indices : List CommitteeIndex) (offset : Nat),
+      attestationCommitteesSize config.withoutPq state data bits rulesFork indices offset =
+        attestationCommitteesSize config state data bits rulesFork indices offset := by
+  intro indices
+  induction indices with
+  | nil => intro offset; rfl
+  | cons index rest ih =>
+    intro offset
+    simp only [attestationCommitteesSize, getCommitteeCountPerSlotChecked_withoutPq before,
+      getCommitteeCountPerSlot_of_lt_pq before, getBeaconCommittee_withoutPq before, ih]
+
+/-- Before PQ, the check of the committees of an attestation does not read the PQ fork epoch. -/
+theorem checkAttestationCommittees_withoutPq {fork : Fork} (before : fork < .pq)
+    {stateFork : Fork} (state : BeaconState preset stateFork)
+    (attestation : Attestation preset fork) :
+    checkAttestationCommittees config.withoutPq state attestation =
+      checkAttestationCommittees config state attestation := by
+  simp only [checkAttestationCommittees, attestationCommitteesSize_withoutPq before,
+    getCommitteeCountPerSlotChecked_withoutPq before, getBeaconCommittee_withoutPq before]
+
+/-- Before PQ, the attesters of some committees do not read the PQ fork epoch. -/
+theorem committeesAttesters_withoutPq {fork rulesFork : Fork} (before : rulesFork < .pq)
+    (state : BeaconState preset fork) (slot : Slot) (bits : Array Bool) :
+    ∀ (indices : List CommitteeIndex) (offset : Nat),
+      committeesAttesters config.withoutPq state rulesFork slot bits indices offset =
+        committeesAttesters config state rulesFork slot bits indices offset := by
+  intro indices
+  induction indices with
+  | nil => intro offset; rfl
+  | cons index rest ih =>
+    intro offset
+    simp only [committeesAttesters, getBeaconCommittee_withoutPq before, ih]
+
+/-- Before PQ, the attesters of an attestation do not read the PQ fork epoch. -/
+theorem getAttestingIndices_withoutPq {fork : Fork} (before : fork < .pq)
+    {stateFork : Fork} (state : BeaconState preset stateFork)
+    (attestation : Attestation preset fork) :
+    getAttestingIndices config.withoutPq state attestation =
+      getAttestingIndices config state attestation := by
+  simp only [getAttestingIndices, getCommitteeCountPerSlot_of_lt_pq before,
+    committeesAttesters_withoutPq before, getBeaconCommittee_withoutPq before]
+
+/-- Before PQ, the indexed form of an attestation does not read the PQ fork epoch. -/
+theorem getIndexedAttestation_withoutPq {fork : Fork} (before : fork < .pq)
+    {stateFork : Fork} (state : BeaconState preset stateFork)
+    (attestation : Attestation preset fork)
+    (proof : Since .pq fork (AttestationProof preset)) :
+    getIndexedAttestation config.withoutPq state attestation proof =
+      getIndexedAttestation config state attestation proof := by
+  unfold getIndexedAttestation
+  simp only [getAttestingIndices_withoutPq before]
+
+/-- Before PQ, the check of an indexed attestation does not read the PQ fork epoch. -/
+theorem isValidIndexedAttestation_withoutPq {fork : Fork} (state : BeaconState preset fork)
+    (attestation : IndexedAttestation preset fork) :
+    isValidIndexedAttestation config.withoutPq checks state attestation =
+      isValidIndexedAttestation config checks state attestation := by
+  cases fork <;> rfl
+
+/-- Before PQ, the processing of an attestation does not read the PQ fork epoch. -/
+theorem processAttestation_withoutPq {fork : Fork} (before : fork < .pq)
+    (state : BeaconState preset fork) (parentSlot : Slot) (attestation : Attestation preset fork) :
+    processAttestation config.withoutPq checks state parentSlot attestation =
+      processAttestation config checks state parentSlot attestation := by
+  unfold processAttestation processAttestationAltair
+  simp only [checkAttestationCommittees_withoutPq before, getIndexedAttestation_withoutPq before,
+    getAttestingIndices_withoutPq before, getCommitteeCountPerSlotChecked_withoutPq before,
+    getBeaconCommittee_withoutPq before, isValidIndexedAttestation_withoutPq]
+
+/-- Before PQ, the operations of a block do not read the PQ fork epoch. -/
+theorem processOperations_withoutPq {fork : Fork} (before : fork < .pq)
+    (state : BeaconState preset fork) (body : BeaconBlockBody preset fork) (parentSlot : Slot) :
+    processOperations config.withoutPq checks state body parentSlot =
+      processOperations config checks state body parentSlot := by
+  unfold processOperations processOperationsGloas
+  simp only [processAttestation_withoutPq before]
+  cases fork <;> first | exact absurd before (by decide) | rfl
+
+/-- Before PQ, the steps before the operations do not read the PQ fork epoch. -/
+theorem stateBeforeOperations_withoutPq {fork : Fork} (before : fork < .pq)
+    (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
+    (block : BeaconBlock preset fork) :
+    stateBeforeOperations config.withoutPq checks engine state block =
+      stateBeforeOperations config checks engine state block := by
+  cases fork <;> first | exact absurd before (by decide) | rfl
+
 /-- A block before PQ does not read the PQ fork epoch. -/
 theorem applySignedBlock_withoutPq {fork : Fork} (before : fork < .pq)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
     (signed : SignedBeaconBlock preset fork) (validate : Bool) :
     applySignedBlock config.withoutPq checks engine state signed validate =
       applySignedBlock config checks engine state signed validate := by
-  cases fork <;> first | rfl | exact absurd before (by decide)
+  have signature : checkBlockSignature validate config.withoutPq checks state signed =
+      checkBlockSignature validate config checks state signed := by
+    cases fork <;> first | exact absurd before (by decide) | rfl
+  unfold applySignedBlock processBlock processBlockAltair
+  simp only [signature, stateBeforeOperations_withoutPq before, processOperations_withoutPq before]
+  split
+  · next altair =>
+    have sync : ∀ s, processSyncAggregate config.withoutPq checks s altair
+        (signed.message.body.syncAggregate altair) =
+        processSyncAggregate config checks s altair (signed.message.body.syncAggregate altair) := by
+      intro s
+      cases fork <;>
+        first | exact absurd before (by decide) | exact absurd altair.1 (by decide) | rfl
+    simp only [sync]
+  · rfl
 
 /-- An upgrade does not read the PQ fork epoch. -/
 theorem upgradeNext_withoutPq (forked : ForkedBeaconState preset) :

@@ -14,8 +14,8 @@ namespace EthLib.Serialization.Ssz
 /-- The climb of a branch with SHA-256 is the Merkle climb that joins nodes with SHA-256. -/
 theorem climbBranch_eq_climb (index level : Nat) (node : Bytes) (branch : List Bytes) :
     climbBranch index level node branch =
-      (Cryptography.Merkle.climb (m := Id) (fun _ => combine) ⟨level, index >>> level⟩ node
-        branch).run :=
+      (Cryptography.Merkle.climb (m := Id) (fun _ => combine)
+        { level, index := index >>> level } node branch).run :=
   rfl
 
 /-- A branch with no node left is the node already reached. -/
@@ -137,13 +137,18 @@ theorem getBranchIndices_eq {index : Nat} {branch : List Nat}
   exact ⟨built.symm, positive, deep⟩
 
 /-- A climb reaches its last ancestor when each step agrees with its parent. -/
-theorem climbBranch_folds_on_path (node : Nat → Bytes) (index : Nat) :
+theorem climbBranch_folds_on_path
+    -- `node` reads the nodes by generalized index, and `index` is the index climbed from.
+    (node : Nat → Bytes) (index : Nat) :
+    -- This holds for every count of steps and every starting level.
     ∀ count level,
+      -- Each step from `level` before `level + count` hashes ancestor and sibling to the parent.
       (∀ step, level ≤ step → step < level + count →
         (if gindexBit index step then
           combine (node (gindexSibling (index >>> step))) (node (index >>> step))
         else combine (node (index >>> step)) (node (gindexSibling (index >>> step))))
           = node (index >>> (step + 1))) →
+      -- The climb from the ancestor at `level` past `count` siblings ends `count` levels higher.
       climbBranch index level (node (index >>> level))
         ((List.range count).map fun step => node (gindexSibling (index >>> (level + step))))
         = node (index >>> (level + count)) := by

@@ -407,13 +407,13 @@ def test_validate_bid_blob_limit():
 
 
 def test_validate_bid_blob_limit_of_the_current_epoch():
-    # Only a schedule entry that starts at or before the current epoch sets the limit.
+    # Only a blob schedule entry that starts at or before the current epoch sets the limit.
     state = _proposal()
     epoch = _slot(state) // SLOTS_PER_EPOCH
     signed = _signed_bid(state, commitments=2)
     started = {"EPOCH": epoch, "MAX_BLOBS_PER_BLOCK": 1}
     later = {"EPOCH": epoch + 1, "MAX_BLOBS_PER_BLOCK": 1}
-    # A schedule entry starts at Fulu or later, so Fulu starts at genesis.
+    # A blob schedule entry starts at Fulu or later, so Fulu starts at genesis.
     fulu = {"FULU_FORK_EPOCH": 0}
     refused = _validate(state, signed, fulu | {"BLOB_SCHEDULE": [started]})
     assert refused == "too_many_blob_commitments"

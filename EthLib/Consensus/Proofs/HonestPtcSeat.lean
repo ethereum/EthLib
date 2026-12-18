@@ -30,48 +30,53 @@ open Base Cryptography.Bls
 
 variable {preset : Preset} {fork : Base.Fork}
 
-/-- From Gloas to Heze: the handler takes the message of a member that signs under its block.
-
-The validator found the slot of its committee in the state of its duty.
-
-It signs under the state of the block that the message names, where the handler reads the seat.
-
-The handler reduces to recording the votes of the message at each position of the validator. -/
+/-- From Gloas: the handler takes the message of a committee member that signs under its block. -/
 theorem onPayloadAttestationMessage_of_getPtcAssignment {config : Config}
+    -- The fork of the store is Gloas or later.
     {checks : SignatureChecks} {store : Store preset} {gloas : .glamsterdam ≤ fork}
+    -- The state of the duty is at Gloas or later.
     {base duty : ForkedBeaconState preset} {dutyGloas : .glamsterdam ≤ duty.fork}
     {state : BeaconState preset fork} {epoch : Epoch} {slot : Slot}
     {message : PayloadAttestationMessage fork} {key : Signatures.SecretKey}
     {signature : BLSSignature}
+    -- The validator found the slot of its committee in the state of its duty.
     (assigned :
       getPtcAssignment config duty.state dutyGloas epoch message.validatorIndex = .ok (some slot))
-    -- The message is for that slot, and names a known block of that slot.
+    -- The message is for that slot.
     (forSlot : message.data.slot = slot)
+    -- The store holds the state `state` of the block that the message names.
     (known : store.blockStates[message.data.beaconBlockRoot]? = some ⟨fork, state⟩)
+    -- That block state is at the slot of the message.
     (atSlot : message.data.slot = state.slot)
-    -- Chain steps reach the state of the duty and the state of the block from one state.
-    --
-    -- That common state is from Gloas, since the upgrade to Gloas draws a new window.
+    -- The state `base` is from Gloas, since the upgrade to Gloas draws a new window.
     (baseGloas : .glamsterdam ≤ base.fork)
+    -- Chain steps reach the state of the duty from `base`.
     (toDuty : Relation.ReflTransGen (ChainStep config checks) base duty)
+    -- Chain steps reach the state of the block from `base`.
     (toBlock : Relation.ReflTransGen (ChainStep config checks) base ⟨fork, state⟩)
     -- The block is before PQ, and the chain to the duty does not cross into PQ.
     (before : fork < .pq) (dutyWithin : PqUncrossed base.fork duty.fork)
-    -- The epoch is at most the last epoch of the lookahead of the common state.
+    -- The epoch is at most the last epoch of the lookahead of `base`.
     (lookahead : epoch.toNat ≤
       (getCurrentEpoch base.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
-    -- The last epoch of the lookahead of the block's state fits in 64 bits, and so does the window.
+    -- The last epoch of the lookahead of the block's state fits in 64 bits.
     (blockFits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    -- The number of slots of the window fits in 64 bits.
     (windowFits :
       (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- The validator signs under the state of the block, with the key of its public key.
+    -- The validator signs under the state of the block, where the handler reads the seat.
     (signed : getPayloadAttestationMessageSignature config state message key = .ok signature)
+    -- The block state holds the validator at the index of the message.
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
+    -- The public key of the validator is that of the secret key `key`.
     (keyed : validator.pubkey = Signatures.skToPk key)
     -- The message is for the current slot.
     (current : store.getCurrentSlot config = .ok message.data.slot) :
+    -- The block state has some payload timeliness committee `ptc`.
     ∃ ptc : PayloadTimelinessCommittee preset fork,
+      -- That committee `ptc` is the one of the slot of the message in the block state.
       getPtc config state gloas message.data.slot = .ok ptc ∧
+      -- The handler records the votes of the message at each position of the validator.
       store.onPayloadAttestationMessage config .bls gloas
           { message with signature := fun _ => signature } false =
         store.recordPtcVotes message.data (ptcPositions ptc message.validatorIndex) := by
@@ -95,51 +100,53 @@ theorem onPayloadAttestationMessage_of_getPtcAssignment {config : Config}
   exact ⟨_, ptcOk, onPayloadAttestationMessage_getPayloadAttestationMessageSignature known atSlot
     ptcOk (same ▸ member) signed found keyed current before⟩
 
-/-- From Gloas to Heze, in one fork: the handler takes a message signed under the duty state.
-
-The validator found the slot of its committee in the state of its duty, and signs under that state.
-
-The state of the duty and the state of the block follow one common state of the same fork.
-
-So both states read one domain, and the signature is the one under the state of the block. -/
+/-- From Gloas, in one fork, the handler takes a message signed under the state of its duty. -/
 theorem onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned {config : Config}
+    -- Assume the fork is Gloas or later.
     {checks : SignatureChecks} {store : Store preset} {gloas : .glamsterdam ≤ fork}
     {base duty state : BeaconState preset fork} {epoch : Epoch} {slot : Slot}
     {message : PayloadAttestationMessage fork} {key : Signatures.SecretKey}
     {signature : BLSSignature}
+    -- Assume the validator found the slot of its committee in the state of its duty.
     (assigned : getPtcAssignment config duty gloas epoch message.validatorIndex = .ok (some slot))
-    -- Assume the message is for that slot, and names a known block of that slot.
+    -- Assume the message is for that slot.
     (forSlot : message.data.slot = slot)
+    -- Assume the store holds the state `state` of the block that the message names.
     (known : store.blockStates[message.data.beaconBlockRoot]? = some ⟨fork, state⟩)
+    -- Assume that block state is at the slot of the message.
     (atSlot : message.data.slot = state.slot)
-    -- Assume chain steps reach the state of the duty and the state of the block from one state.
-    --
-    -- All three states are at one fork, so no upgrade lies between them.
+    -- Assume chain steps reach the state of the duty, at the same fork, from a common state `base`.
     (toDuty : Relation.ReflTransGen (ChainStep config checks) ⟨fork, base⟩ ⟨fork, duty⟩)
+    -- Assume chain steps reach the state of the block, at the same fork, from `base`.
     (toBlock : Relation.ReflTransGen (ChainStep config checks) ⟨fork, base⟩ ⟨fork, state⟩)
-    -- Assume the epoch is at most the last epoch of the lookahead of the common state.
+    -- Assume the epoch is at most the last epoch of the lookahead of `base`.
     (lookahead : epoch.toNat ≤
       (getCurrentEpoch base).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
     -- Assume the last epoch of the lookahead of the block's state fits in 64 bits.
-    --
-    -- Assume the length of the window fits too.
     (blockFits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    -- Assume the number of slots of the window fits in 64 bits too.
     (windowFits :
       (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- Assume the validator signs under the state of its duty, with the key of its public key.
+    -- Assume the validator signs under the state of its duty.
     (signed : getPayloadAttestationMessageSignature config duty message key = .ok signature)
+    -- Assume the block state holds the validator at the index of the message.
     {validator : Validator} (found : getValidator state message.validatorIndex = .ok validator)
+    -- Assume the public key of the validator is that of the secret key `key`.
     (keyed : validator.pubkey = Signatures.skToPk key)
     -- Assume the message is for the current slot, before PQ.
     (current : store.getCurrentSlot config = .ok message.data.slot) (before : fork < .pq) :
+    -- The block state has some payload timeliness committee `ptc`.
     ∃ ptc : PayloadTimelinessCommittee preset fork,
+      -- That committee `ptc` is the one of the slot of the message in the block state.
       getPtc config state gloas message.data.slot = .ok ptc ∧
+      -- The handler records the votes of the message at each position of the validator.
       store.onPayloadAttestationMessage config .bls gloas
           { message with signature := fun _ => signature } false =
         store.recordPtcVotes message.data (ptcPositions ptc message.validatorIndex) := by
   -- Both states keep the fork versions and the genesis validators root of the common state.
   have dutyContext := SigningContextKept.of_chainSteps toDuty
   have blockContext := SigningContextKept.of_chainSteps toBlock
+  -- So both states read one domain, and the signature is the one under the state of the block.
   have underBlock : getPayloadAttestationMessageSignature config state message key =
       .ok signature := by
     unfold getPayloadAttestationMessageSignature at signed ⊢

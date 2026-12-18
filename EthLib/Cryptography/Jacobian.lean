@@ -45,11 +45,11 @@ structure Coords (F : Type) where
 
 /-- Read the three modular coordinates as field coordinates. -/
 abbrev toCoords {m : Nat} (p : Jacobian m) : Coords (Fin m) :=
-  ⟨p.x, p.y, p.z⟩
+  { x := p.x, y := p.y, z := p.z }
 
 /-- Make a modular Jacobian form from its three field coordinates. -/
 abbrev ofCoords {m : Nat} (p : Coords (Fin m)) : Jacobian m :=
-  ⟨p.x, p.y, p.z⟩
+  { x := p.x, y := p.y, z := p.z }
 
 namespace Coords
 
@@ -61,10 +61,10 @@ variable {F : Type} [OfNat F 0] [OfNat F 1]
 
 /-- Apply a change of field representation to each coordinate. -/
 @[inline] def map {F G : Type} (f : F → G) (p : Coords F) : Coords G :=
-  ⟨f p.x, f p.y, f p.z⟩
+  { x := f p.x, y := f p.y, z := f p.z }
 
 /-- The point at infinity. -/
-@[inline] def infinity : Coords F := ⟨1, 1, 0⟩
+@[inline] def infinity : Coords F := { x := 1, y := 1, z := 0 }
 
 /-- The point `(x, y)` of a form, or nothing at infinity.
 
@@ -105,7 +105,7 @@ The small multiples are sums, which cost less than products. -/
   -- `Y1*Z1`.
   let yz := p.y * p.z
   -- `X3 = T`, `Y3 = M*(S-T)-8*YY^2`, `Z3 = 2*Y1*Z1`.
-  ⟨t, l * (s - t) - (y4x4 + y4x4), yz + yz⟩
+  { x := t, y := l * (s - t) - (y4x4 + y4x4), z := yz + yz }
 
 /-- `P + Q`, by formula (5) of Cohen, Miyaji and Ono, with the curve's `a`.
 
@@ -143,10 +143,10 @@ When `Q` has `Z = 1`, the products by its `Z` are skipped. -/
       -- `X3 = r^2-HHH-2*V`.
       let x3 := r * r - hhh - (v + v)
       -- `Y3 = r*(V-X3)-S1*HHH` and `Z3 = Z1*Z2*H`.
-      ⟨x3, r * (v - x3) - s1 * hhh, z1z2 * h⟩
+      { x := x3, y := r * (v - x3) - s1 * hhh, z := z1z2 * h }
 
 /-- `-P`, which has the opposite `y`. -/
-@[inline] def neg (p : Coords F) : Coords F := ⟨p.x, 0 - p.y, p.z⟩
+@[inline] def neg (p : Coords F) : Coords F := { x := p.x, y := 0 - p.y, z := p.z }
 
 /-- `k P`, left to right on the non-adjacent form of `k`, with the curve's `a`. -/
 @[specialize] def mulNat (a : F) (k : Nat) (p : Coords F) : Coords F :=

@@ -34,7 +34,7 @@ The key is secret, and this function makes no constant-time claim.
 -/
 def signWith (d e : Fn) (fuel : Nat) (state : NonceState) : Option (Fn × Fn) :=
   -- The loop is that of every curve, and the point `R` is not needed here.
-  (domain.signWith d e fuel state).map fun (r, s, _) => (r, s)
+  (domain.signWith d e fuel state).map fun signature => (signature.r, signature.s)
 
 /--
 The signature `(r, s)` of a 32-byte hash, by SEC 1 v2 §4.1.3 with the nonce of RFC 6979.

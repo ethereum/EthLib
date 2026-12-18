@@ -144,11 +144,11 @@ private theorem Kept.slash {i : ValidatorIndex} {whistleblower : Option Validato
     (ok : slashValidator config s i whistleblower = .ok t) : Kept s t := by
   obtain ⟨run, rfl⟩ := slashValidator_ok ok
   have first := (Kept.exit run.exitedOk).trans (Kept.setValidator run.markedOk)
-  have second : Kept run.marked run.last :=
+  have second : Kept run.marked run.whistleblowerPaid :=
     (show Kept run.marked { run.marked with slashings := run.slashings } from
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).trans
       ((Kept.decrease run.loweredOk).trans
-        ((Kept.increase run.raisedOk).trans (Kept.increase run.lastOk)))
+        ((Kept.increase run.raisedOk).trans (Kept.increase run.whistleblowerPaidOk)))
   refine (first.trans second).trans ?_
   rw [run.result_writes]
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -619,17 +619,11 @@ private theorem advanceSlotsAcross_shaped
     (caps : CapOrder preset) :
     ∀ {count : Nat} {forked after : ForkedBeaconState preset},
       advanceSlotsAcross config checks count forked = .ok after → Shaped forked.state →
-        Shaped after.state
-  | 0, forked, after, computed, shaped => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ shaped
-  | count + 1, forked, after, computed, shaped => by
-    simp only [advanceSlotsAcross, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
+        Shaped after.state := fun computed shaped =>
+  invariant_of_advanceSlotsAcross (Shaped ·.state) (fun shaped nextOk => by
     obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp nextOk
-    exact advanceSlotsAcross_shaped caps rest
-      (processUpgrades_shaped caps upgraded
-        (advanceSlot_shaped advancedOk shaped))
+    exact processUpgrades_shaped caps upgraded (advanceSlot_shaped advancedOk shaped))
+    shaped computed
 
 /-- A block that the transition accepts keeps the shape, from a state of an earlier fork or not.
 
@@ -646,8 +640,7 @@ theorem stateTransitionAcross_shaped {fork : Fork} {engine : ExecutionEngine pre
       stateTransitionAcross config checks engine forked signed validateResult = .ok after)
     (shaped : Shaped forked.state) : Shaped after := by
   obtain ⟨advanced, slotsOk, applied⟩ := stateTransitionAcross_ok computed
-  simp only [processSlotsAcross, bind_ok_iff, ensure_ok_iff] at slotsOk
-  obtain ⟨_, _, advancedOk⟩ := slotsOk
+  obtain ⟨_, advancedOk⟩ := processSlotsAcross_ok_iff.mp slotsOk
   obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
   exact processBlock_shaped caps.compounding run.processedOk
     (advanceSlotsAcross_shaped caps advancedOk shaped)

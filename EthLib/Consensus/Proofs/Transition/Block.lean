@@ -137,6 +137,18 @@ theorem liftSsz_ok {α : Type} {result : Except Err α} {value : α} :
     liftSsz result = .ok value ↔ result = .ok value :=
   mapError_ok_iff
 
+/-- Adding one to a 64-bit value succeeds when the sum fits in 64 bits. -/
+theorem liftAccessor_liftArith_addChecked_one_ok {n : UInt64} (fits : n.toNat + 1 < 2 ^ 64) :
+    liftAccessor (liftArith (addChecked n 1)) = .ok (n + 1) := by
+  rw [addChecked_of_lt (by simpa using fits)]
+  rfl
+
+/-- Adding one to the largest 64-bit value overflows. -/
+theorem liftAccessor_liftArith_addChecked_one_error {n : UInt64} (overflow : n.toNat + 1 = 2 ^ 64) :
+    liftAccessor (liftArith (addChecked n 1)) = .error (.accessor (.arith .overflow)) := by
+  rw [addChecked_error_iff.mpr ⟨rfl, by rw [UInt64.toNat_one]; omega⟩]
+  rfl
+
 /-! ## The block header -/
 
 /-- A valid block is at the slot of the state, after the latest block, and from its proposer.
@@ -261,21 +273,23 @@ theorem sameSizes_processRandao {config : Config} {checks : SignatureChecks}
 
 /-! ## Votes on the deposit contract -/
 
-/-- The vote step appends the vote.
-
-It adopts the vote once more than half the slots of the period cast it.
-
-It changes nothing else. -/
-theorem processEth1Data_eq {before : fork < .hegota} {state after : BeaconState preset fork}
+/-- The vote step appends the vote, adopts it on a majority, and changes nothing else. -/
+theorem processEth1Data_eq
+    -- The fork is before Heze.
+    {before : fork < .hegota} {state after : BeaconState preset fork}
     {body : BeaconBlockBody preset fork}
+    -- The vote step takes `state` to `after`.
     (computed : processEth1Data before state body = .ok after) :
+    -- The votes after are the votes before with the vote of the block appended.
     (after.eth1DataVotes before).data =
         (state.eth1DataVotes before).data.push (body.eth1Data before) ∧
+      -- The vote is adopted once more than half the slots of the period cast it.
       after.eth1Data before =
         (if preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
             ((state.eth1DataVotes before).data.push (body.eth1Data before)).count
               (body.eth1Data before) * 2
           then body.eth1Data before else state.eth1Data before) ∧
+      -- Nothing else changes.
       { after with eth1DataVotes := state.eth1DataVotes, eth1Data := state.eth1Data } = state := by
   simp only [processEth1Data] at computed
   split at computed
@@ -365,28 +379,39 @@ theorem processEth1Data_count_vote {before : fork < .hegota}
   exact Array.count_push_self
 
 /-- A vote gains its majority exactly when its earlier count is half the slots, rounded down. -/
-theorem processEth1Data_crosses_majority_iff {before : fork < .hegota}
+theorem processEth1Data_crosses_majority_iff
+    -- The fork is before Heze.
+    {before : fork < .hegota}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    -- The vote step takes `state` to `after`.
     (computed : processEth1Data before state body = .ok after) :
+    -- The earlier count of the vote is half the slots of the voting period, rounded down.
     (state.eth1DataVotes before).data.count (body.eth1Data before) =
         preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat / 2 ↔
+      -- Twice its earlier count is at most the slots of the period.
       2 * (state.eth1DataVotes before).data.count (body.eth1Data before) ≤
           preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat ∧
+        -- Twice its later count is more than the slots of the period.
         preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
           2 * (after.eth1DataVotes before).data.count (body.eth1Data before) := by
   rw [processEth1Data_count_vote computed]
   omega
 
-/-- Adopted data that holds more than half the period's slots stays adopted after a vote.
-
-It keeps its majority too, so the step repeats until the end of the period. -/
-theorem processEth1Data_preserves_majority {before : fork < .hegota} {data : Eth1Data}
+/-- Adopted data that holds more than half the period's slots stays adopted after a vote. -/
+theorem processEth1Data_preserves_majority
+    -- The fork is before Heze.
+    {before : fork < .hegota} {data : Eth1Data}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
+    -- The vote step takes `state` to `after`.
     (computed : processEth1Data before state body = .ok after)
+    -- The state has adopted `data`.
     (adopted : state.eth1Data before = data)
+    -- More than half the slots of the voting period cast `data`.
     (majority : preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
       (state.eth1DataVotes before).data.count data * 2) :
+    -- The data stays adopted.
     after.eth1Data before = data ∧
+      -- It keeps its majority.
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
         (after.eth1DataVotes before).data.count data * 2 := by
   obtain ⟨votes, result, -⟩ := processEth1Data_eq computed
@@ -515,14 +540,19 @@ This holds before PQ, while attestations carry a BLS signature. -/
 theorem isValidIndexedAttestation_signature {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {attestation : IndexedAttestation preset fork}
     (before : fork < .pq)
+    -- The indexed attestation is valid.
     (valid : isValidIndexedAttestation config checks state attestation = .ok true) :
+    -- The keys of its attesters, in order, are read as `pubkeys`.
     ∃ pubkeys domain signingRoot,
       attestation.attestingIndices.data.toList.toArray.mapM
           (fun index => do return (← liftAccessor (getValidator state index)).pubkey) =
         .ok pubkeys ∧
+      -- The attester domain of the epoch of its target is `domain`.
       getDomain config state DOMAIN_BEACON_ATTESTER (some attestation.data.target.epoch) =
         .ok domain ∧
+      -- The signing root of its data in that domain is `signingRoot`.
       computeSigningRoot attestation.data domain = .ok signingRoot ∧
+      -- Its signature verifies as an aggregate of those keys on that root.
       checks.fastAggregateVerify pubkeys (bytesOfVector signingRoot)
           (attestation.signature before) = true := by
   simp only [isValidIndexedAttestation] at valid
@@ -581,17 +611,20 @@ theorem isValidIndexedAttestation_lt_size {config : Config} {checks : SignatureC
 
 /-! ## Proposer slashings -/
 
-/-- A header signature passes when the signer signs the header in the epoch of its slot.
-
-The signature is BLS before PQ, and leanXMSS from PQ. -/
+/-- A header signature that passes is a signature of the key on the header in its epoch. -/
 theorem checkHeaderSignature_ok {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {pubkey : BLSPubkey} {xmssPubkey : XMSSPubkey}
-    {signed : SignedBeaconBlockHeader fork} {u : Unit}
+    {signed : SignedBeaconBlockHeader fork}
+    -- The signature check of the header with the key passes.
+    {u : Unit}
     (computed : checkHeaderSignature config checks state pubkey xmssPubkey signed = .ok u) :
+    -- The proposer domain of the epoch of the slot of the header is `domain`.
     ∃ domain signingRoot,
       getDomain config state DOMAIN_BEACON_PROPOSER
           (some (computeEpochAtSlot preset signed.message.slot)) = .ok domain ∧
+      -- The signing root of the header in that domain is `signingRoot`.
       computeSigningRoot signed.message domain = .ok signingRoot ∧
+      -- The signature verifies against the key and that root.
       checks.verifyAt pubkey xmssPubkey signingRoot signed.signature signed.xmssSignature =
         true := by
   simp only [checkHeaderSignature, bind_ok_iff, ensure_ok_iff, liftAccessor_ok,
@@ -686,18 +719,19 @@ theorem processProposerSlashing_slashed {config : Config} {checks : SignatureChe
   have slashed := slashValidator_of_processProposerSlashing computed
   exact (slashValidator_slashedFlag slashed).1
 
-/-- **An accepted proposer slashing slashes only a proposer that was slashable before it.**
-
-Each validator slashed afterwards was slashed before, or is the proposer of the two headers.
-
-In the second case it was slashable at the epoch of the state before the slashing. -/
+/-- **An accepted proposer slashing slashes only a proposer that was slashable before it.** -/
 theorem processProposerSlashing_slashed_or_slashable {config : Config}
     {checks : SignatureChecks} {state after : BeaconState preset fork}
     {slashing : ProposerSlashing fork}
+    -- The proposer slashing takes `state` to `after`.
     (computed : processProposerSlashing config checks state slashing = .ok after)
+    -- The validator is slashed after it.
     {index : ValidatorIndex} (slashed : slashedFlag after index = .ok true) :
+    -- Either the validator was slashed before.
     slashedFlag state index = .ok true ∨
+      -- Or it is the proposer of the first header.
       index = slashing.signedHeader1.message.proposerIndex ∧ ∃ validator,
+        -- And it was slashable at the epoch of the state before the slashing.
         getValidator state index = .ok validator ∧
           isSlashableValidator validator (getCurrentEpoch state) = true := by
   by_cases same : index = slashing.signedHeader1.message.proposerIndex
@@ -813,18 +847,20 @@ theorem SlashIfSlashableRun.result_of {config : Config} {state : BeaconState pre
     exact slashed run.next slashable (run.nextOk slashable)
   · exact kept
 
-/-- A successful step of an attester slashing has a run, and one of its two cases holds.
-
-A validator slashable in the current epoch is slashed and sets the flag.
-
-Otherwise the step keeps the state and the flag. -/
+/-- A successful step of an attester slashing has a run, and one of its two cases holds. -/
 theorem slashIfSlashable_cases {config : Config} {state next : BeaconState preset fork}
     {slashedAny flag : Bool} {index : ValidatorIndex}
+    -- The step at `index` takes `state` and `slashedAny` to `next` and `flag`.
     (computed : slashIfSlashable config (state, slashedAny) index = .ok (next, flag)) :
+    -- The step reads the validator at `index`.
     ∃ run : SlashIfSlashableRun config state index,
+      -- Either the validator is slashable in the current epoch.
       (isSlashableValidator run.validator (getCurrentEpoch state) = true ∧
+          -- In that case the step slashes it and sets the flag.
           slashValidator config state index = .ok next ∧ flag = true) ∨
+        -- Or the validator is not slashable in the current epoch.
         (isSlashableValidator run.validator (getCurrentEpoch state) = false ∧
+          -- In that case the step keeps the state and the flag.
           next = state ∧ flag = slashedAny) := by
   obtain ⟨run, done⟩ := slashIfSlashable_steps computed
   refine ⟨run, ?_⟩
@@ -860,18 +896,21 @@ theorem slashIfSlashable_ok {config : Config} {step after : BeaconState preset f
   · rw [kept]
     exact ⟨SameSizes.refl _, fun _ set => set, .inl, fun _ _ => rfl⟩
 
-/-- The steps of an attester slashing over some indices keep the sizes and every set flag.
-
-The flag they return is set only if it was set, or if they slashed one of the indices.
-
-They change no slashed flag at a position that none of the indices names. -/
+/-- The steps of an attester slashing over some indices keep the sizes and every set flag. -/
 theorem foldlM_slashIfSlashable {config : Config} (indices : List ValidatorIndex) :
+    -- The statement holds for each starting and final pair of a state and a flag.
     ∀ {step after : BeaconState preset fork × Bool},
+      -- The steps over the indices take `step` to `after`.
       indices.foldlM (slashIfSlashable config) step = .ok after →
+      -- The sizes stay.
       SameSizes step.1 after.1 ∧
+        -- Every set slashed flag stays set.
         (∀ other, slashedFlag step.1 other = .ok true → slashedFlag after.1 other = .ok true) ∧
+        -- If the returned flag is set, either it was set before.
         (after.2 = true → step.2 = true ∨
+          -- Or one of the indices is slashed after the steps.
           ∃ index ∈ indices, slashedFlag after.1 index = .ok true) ∧
+        -- No slashed flag changes at a position that none of the indices names.
         (∀ position, (∀ index ∈ indices, index.toNat ≠ position) →
           slashedFlagAt after.1 position = slashedFlagAt step.1 position) := by
   intro step after computed
@@ -903,18 +942,23 @@ theorem foldlM_slashIfSlashable {config : Config} (indices : List ValidatorIndex
       · exact .inr ⟨first, List.mem_cons_self, restKept first flag⟩
     · exact .inr ⟨index, List.mem_cons_of_mem first member, flag⟩
 
-/-- A reflexive and transitive relation holds across the steps of an attester slashing.
-
-Each slashing of a validator slashable in the current epoch must keep the relation. -/
+/-- A reflexive and transitive relation holds across the steps of an attester slashing. -/
 theorem foldlM_slashIfSlashable_rel {config : Config}
-    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ state, R state state)
+    -- The binder `R` is a relation between two states.
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation `R` is reflexive.
+    (refl : ∀ state, R state state)
+    -- The relation `R` is transitive.
     (trans : ∀ {first second third}, R first second → R second third → R first third)
+    -- Each slashing of a validator slashable in the current epoch keeps the relation.
     (slash : ∀ {state next : BeaconState preset fork} {index : ValidatorIndex}
       {validator : Validator}, getValidator state index = .ok validator →
       isSlashableValidator validator (getCurrentEpoch state) = true →
       slashValidator config state index = .ok next → R state next)
     {indices : List ValidatorIndex} {step after : BeaconState preset fork × Bool}
+    -- The steps over the indices take `step` to `after`.
     (computed : indices.foldlM (slashIfSlashable config) step = .ok after) :
+    -- The relation holds from the state of `step` to the state of `after`.
     R step.1 after.1 :=
   foldlM_ok_rel (fun first last => R first.1 last.1) (fun _ => refl _) trans
     (fun ⟨state, slashedAny⟩ _ _ stepped => by
@@ -949,15 +993,17 @@ theorem processAttesterSlashing_checks {config : Config} {checks : SignatureChec
   subst valid1True valid2True
   exact ⟨slashable, first, second⟩
 
-/-- An attester slashing whose second vote surrounds its first is rejected.
-
-The step rejects it before it checks a signature; the pair in the other order passes that check. -/
+/-- An attester slashing whose second vote surrounds its first is rejected. -/
 theorem processAttesterSlashing_eq_error_of_surrounded {config : Config}
     {checks : SignatureChecks} {state : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
+    -- The source of the second vote is before the source of the first.
     (source : slashing.attestation2.data.source.epoch < slashing.attestation1.data.source.epoch)
+    -- The target of the first vote is before the target of the second.
     (target : slashing.attestation1.data.target.epoch < slashing.attestation2.data.target.epoch) :
+    -- The step fails with the error of data that is not slashable.
     processAttesterSlashing config checks state slashing =
+      -- The error carries the source and target epochs of the first vote, then of the second.
       .error (.notSlashableData slashing.attestation1.data.source.epoch
         slashing.attestation1.data.target.epoch slashing.attestation2.data.source.epoch
         slashing.attestation2.data.target.epoch) := by

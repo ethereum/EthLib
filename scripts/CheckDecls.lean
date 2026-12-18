@@ -340,6 +340,9 @@ def check (env : Environment) (scope : Name) : Array Finding := Id.run do
   -- The C exports are exempt, because IO belongs there.
   --
   -- A definition of the specification must unfold, unless it is a C export or formatting.
+  --
+  -- A `meta` definition is exempt too, since it runs only while a module elaborates.
+  --
   -- The function `initialize` generates is reported through the constant it initializes.
   let initFns : NameSet := decls.foldl (init := {}) fun s (n, _) =>
     match getInitFnNameFor? env n with
@@ -347,7 +350,7 @@ def check (env : Environment) (scope : Name) : Array Finding := Id.run do
     | none => s
   let spec := decls.filter fun (n, c) =>
     c matches .defnInfo _ && !inProofs env n && !inExports env n && !isFormatting env n c
-      && !initFns.contains n
+      && !initFns.contains n && !isMarkedMeta env n
   let (_, opaqueMemo) := (spec.forM fun (n, _) => discard (opaquesOf env n)).run {}
   for (n, c) in spec do
     if let .defnInfo v := c then

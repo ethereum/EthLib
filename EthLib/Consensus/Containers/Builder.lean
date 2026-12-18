@@ -59,8 +59,8 @@ def xmssPubkeyAt (fork : Fork) (pubkey : BLSPubkey) : XMSSPubkey :=
     (fun b => (b.pubkey, b.version, b.executionAddress, b.balance, b.depositEpoch,
       b.withdrawableEpoch))
     (fun (pubkey, version, executionAddress, balance, depositEpoch, withdrawableEpoch) =>
-      ⟨pubkey, version, executionAddress, balance, depositEpoch, withdrawableEpoch,
-        Validator.zeroXmssPubkey⟩)
+      { pubkey, version, executionAddress, balance, depositEpoch, withdrawableEpoch,
+        xmssPubkey := Validator.zeroXmssPubkey })
 
 /-- From PQ: the same six fields, with the leanXMSS key in the place of the BLS key.
 
@@ -104,7 +104,7 @@ structure BuilderPendingWithdrawal where
 instance : SszType BuilderPendingWithdrawal :=
   .container ["fee_recipient", "amount", "builder_index"]
     (fun w => (w.feeRecipient, w.amount, w.builderIndex))
-    (fun (feeRecipient, amount, builderIndex) => ⟨feeRecipient, amount, builderIndex⟩)
+    (fun (feeRecipient, amount, builderIndex) => { feeRecipient, amount, builderIndex })
 
 /-- The payment of a bid, with the attesting balance that supports its block so far.
 
@@ -121,14 +121,16 @@ structure BuilderPendingPayment where
 instance : SszType BuilderPendingPayment :=
   .container ["weight", "withdrawal", "proposer_index"]
     (fun p => (p.weight, p.withdrawal, p.proposerIndex))
-    (fun (weight, withdrawal, proposerIndex) => ⟨weight, withdrawal, proposerIndex⟩)
+    (fun (weight, withdrawal, proposerIndex) => { weight, withdrawal, proposerIndex })
 
 /-- A pending payment has only fixed-size fields, so it mixes in no count. -/
 instance : SszType.CountsBounded BuilderPendingPayment := ⟨by decide⟩
 
 /-- The payment of no bid: every field is zero. -/
 def BuilderPendingPayment.empty : BuilderPendingPayment :=
-  ⟨0, ⟨Vector.replicate 20 0, 0, 0⟩, 0⟩
+  { weight := 0
+    withdrawal := { feeRecipient := Vector.replicate 20 0, amount := 0, builderIndex := 0 }
+    proposerIndex := 0 }
 
 /-- A deposit to a builder, as the execution layer reports it.
 
@@ -148,7 +150,7 @@ instance : SszType BuilderDepositRequest :=
   .container ["pubkey", "withdrawal_credentials", "amount", "signature"]
     (fun d => (d.pubkey, d.withdrawalCredentials, d.amount, d.signature))
     (fun (pubkey, withdrawalCredentials, amount, signature) =>
-      ⟨pubkey, withdrawalCredentials, amount, signature⟩)
+      { pubkey, withdrawalCredentials, amount, signature })
 
 /-- A request, sent from the address of a builder, to exit that builder. -/
 structure BuilderExitRequest where
@@ -160,7 +162,7 @@ structure BuilderExitRequest where
 
 instance : SszType BuilderExitRequest :=
   .container ["source_address", "pubkey"] (fun r => (r.sourceAddress, r.pubkey))
-    (fun (sourceAddress, pubkey) => ⟨sourceAddress, pubkey⟩)
+    (fun (sourceAddress, pubkey) => { sourceAddress, pubkey })
 
 /-- The registry of builders, of any length, in the layout of the fork. -/
 def Builders (_fork : Fork) : Type := ProgressiveList Builder

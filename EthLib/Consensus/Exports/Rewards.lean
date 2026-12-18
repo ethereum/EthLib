@@ -34,7 +34,7 @@ structure Deltas (limit : Nat) where
 
 instance {limit : Nat} : SszType (Deltas limit) :=
   .container ["rewards", "penalties"] (fun d => (d.rewards, d.penalties))
-    (fun (rewards, penalties) => ⟨rewards, penalties⟩)
+    (fun (rewards, penalties) => { rewards, penalties })
 
 /-- The deltas of the kind of vote that a component of the vectors names.
 
@@ -70,7 +70,8 @@ def encodeDeltas (preset : Preset) (deltas : Array Gwei × Array Gwei) : Result 
   let (rewards, penalties) := deltas
   let limit := preset.VALIDATOR_REGISTRY_LIMIT.toNat
   if within : rewards.size ≤ limit ∧ penalties.size ≤ limit then
-    let deltas : Deltas limit := ⟨⟨rewards, within.1⟩, ⟨penalties, within.2⟩⟩
+    let deltas : Deltas limit :=
+      { rewards := ⟨rewards, within.1⟩, penalties := ⟨penalties, within.2⟩ }
     toResult none ((SszType.serialize deltas).mapError fun e =>
       UnreadArgument.mk s!"deltas rejected: {reprStr e}")
   else rejectArgument none "deltas longer than the registry limit"

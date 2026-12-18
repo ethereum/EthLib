@@ -117,20 +117,31 @@ private theorem finish_eq (R : EthLib.Cryptography.Secp256r1.curve.Point) {r : �
 
 open EthLib.Cryptography.Secp256r1.Point in
 private theorem core (e r s qx qy : ℕ) :
+    -- The primality of `p` makes the integers modulo `p` a field, as the model needs.
     haveI : Fact (Nat.Prime Eip7951.p) := ⟨Fp.modulus_prime⟩
+    -- The steps of the model: an `r` or `s` outside `(0, n)` gives the empty output.
     (if ¬(0 < r ∧ r < Fn.modulus ∧ 0 < s ∧ s < Fn.modulus) then []
+      -- A coordinate of the key that is not less than `p` gives the empty output.
       else if ¬(qx < Fp.modulus ∧ qy < Fp.modulus) then []
+      -- A key off the curve `y^2 = x^3 + a x + b` gives the empty output.
       else if ¬(qy : ZMod Fp.modulus) ^ 2 =
           (qx : ZMod Fp.modulus) ^ 3 + (Eip7951.a : ZMod Fp.modulus) * qx + Eip7951.b then []
+      -- The key `(0, 0)` gives the empty output.
       else if qx = 0 ∧ qy = 0 then []
+      -- Otherwise the last steps run on `R' = (e s^(-1)) G + (r s^(-1)) Q` and `r`.
       else Eip7951.finish ((e * ((s : ZMod Fn.modulus)⁻¹).val) •
             Eip7951.point (Eip7951.Gx : ZMod Fp.modulus) (Eip7951.Gy : ZMod Fp.modulus) +
           (r * ((s : ZMod Fn.modulus)⁻¹).val) •
             Eip7951.point (qx : ZMod Fp.modulus) (qy : ZMod Fp.modulus)) r) =
+    -- It is the valid output when the check that the code runs passes, and empty otherwise.
     if (if hx : qx < Fp.modulus then
+          -- With `qx` less than `p`, the check needs `qy` less than `p`.
           if hy : qy < Fp.modulus then
+            -- It then needs a key other than `(0, 0)` under which the signature verifies.
             !decide (qx = 0 ∧ qy = 0) && verify (Point.affine ⟨qx, hx⟩ ⟨qy, hy⟩) e r s
+          -- Otherwise the check fails.
           else false
+        -- Otherwise the check fails.
         else false) = true then Eip7951.valid else [] := by
   by_cases hrs : 0 < r ∧ r < Fn.modulus ∧ 0 < s ∧ s < Fn.modulus
   swap

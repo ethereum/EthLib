@@ -39,6 +39,7 @@ open EthLib.Exports (ExportError Result PyValue UnreadArgument executionForkOfNa
 
 open EthLib.Base
 open EthLib.Serialization.Rlp
+open EthLib.Execution.Transactions (TxType)
 
 /-- The hash of a header in RLP form, after the decoder at the fork accepts it. -/
 @[export eth_block_header_hash]
@@ -100,7 +101,7 @@ instance : ExportError ReceiptError where
   message := reprStr
 
 /-- The transaction type and the receipt that some bytes hold at the fork. -/
-def decodeReceiptAt (fork : Fork) (receipt : ByteArray) : Result (UInt8 × Receipt fork) :=
+def decodeReceiptAt (fork : Fork) (receipt : ByteArray) : Result (TxType × Receipt fork) :=
   toResult "receipt rejected" (decodeReceipt fork receipt)
 
 /-- The bytes of a receipt, decoded at the fork and encoded again with its transaction type. -/
@@ -129,12 +130,12 @@ def validateSizeExport (fork block : ByteArray) : Result UInt8 := do
 
 Each is four integers: activation time, target, maximum and update fraction.
 
-The header check needs no fork for a schedule, so none carries one. -/
+The header check needs no fork for a blob schedule, so none carries one. -/
 def blobSchedulesOf (entries : List (Nat × Nat × Nat × Nat)) :
-    Result (List (Option Fork × Activation × BlobSchedule)) :=
+    Result (List BlobScheduleActivation) :=
   entries.mapM fun (time, target, max, fraction) =>
     match BlobSchedule.ofNat target max fraction with
-    | .ok schedule => pure (none, .time time, schedule)
+    | .ok blobSchedule => pure { fork := none, activation := .time time, blobSchedule }
     -- No error code covers a blob schedule of the binding, so its code is 0.
     | .error reason => rejectArgument none s!"a blob schedule breaks a bound: {reprStr reason}"
 
@@ -149,21 +150,21 @@ abbrev HeaderCheckArgs := String × String × ByteArray × ByteArray × List (Na
 
 /-- The parent and the header of a header check, decoded at their forks, and a blob schedule.
 
-The schedule is the header's, on a chain that sets the given blob schedules. -/
+The blob schedule is the header's, on a chain that sets the given blob schedules. -/
 def headerCheckInputs (args : HeaderCheckArgs) :
     Result ((parentFork fork : Fork) × Header parentFork × Header fork ×
       Since .dencun fork BlobSchedule) := do
-  let (parentFork, fork, parent, header, schedules) := args
+  let (parentFork, fork, parent, header, blobSchedules) := args
   -- At Glamsterdam the checks of a header against its parent stay those of BPO2.
   let parentFork ← executionForkOfName parentFork.toUTF8
   let fork ← executionForkOfName fork.toUTF8
   let parent : Header parentFork ← toResult "parent rejected" (Codec.decode parent)
   let header : Header fork ← toResult "header rejected" (Codec.decode header)
   -- The chain's forks, chain ID and deposit contract play no part in the blob schedule.
-  let schedules ← blobSchedulesOf schedules
+  let blobSchedules ← blobSchedulesOf blobSchedules
   let config : ChainConfig :=
     { chainId := 0, depositContractAddress := Vector.replicate 20 0, activations := [],
-      blobSchedules := schedules }
+      blobSchedules := blobSchedules }
   return ⟨parentFork, fork, parent, header,
     Fees.BlobBaseFee.chainBlobSchedule config fork header.number header.timestamp.toNat⟩
 
@@ -171,10 +172,10 @@ def headerCheckInputs (args : HeaderCheckArgs) :
 
 The header's blob schedule is the last given one that it has reached, else that of its fork. -/
 def validateHeaderOf (args : HeaderCheckArgs) : Result Unit := do
-  let ⟨parentFork, fork, parent, header, schedule⟩ ← headerCheckInputs args
+  let ⟨parentFork, fork, parent, header, blobSchedule⟩ ← headerCheckInputs args
   if hFork : parentFork ≤ fork then
     -- A failed header check has a code from 201.
-    toResult none (validateHeader hFork parent header schedule)
+    toResult none (validateHeader hFork parent header blobSchedule)
   else rejectArgument none "the parent's fork is after the fork"
 
 /-- Check a header at a fork against its parent at the parent's fork, at every fork.
@@ -192,10 +193,10 @@ def validateHeaderExport (args : PyValue) : Result PyValue :=
 
 The header's blob schedule is the last given one that it has reached, else that of its fork. -/
 def checkHeaderOf (args : HeaderCheckArgs) : Result Unit := do
-  let ⟨parentFork, fork, parent, header, schedule⟩ ← headerCheckInputs args
+  let ⟨parentFork, fork, parent, header, blobSchedule⟩ ← headerCheckInputs args
   if hFork : parentFork ≤ fork then
     -- A failed header check has a code from 201.
-    toResult none (checkHeaderWithoutSeal hFork parent header schedule)
+    toResult none (checkHeaderWithoutSeal hFork parent header blobSchedule)
   else rejectArgument none "the parent's fork is after the fork"
 
 /-- Check a header against its parent at two named forks, every check but the proof of work.
@@ -298,13 +299,15 @@ def blockAccessListCheckExport (bal : ByteArray) (gasLimit : UInt64) : Result UI
 /-- One transaction of a block: its type, its outcome, the gas it used and its logs.
 
 The input is the RLP list of the four, where the outcome has the form it has in a receipt. -/
-def resultOfItem (fork : Fork) (item : Item) : Result (UInt8 × Outcome fork × Nat × List Log) := do
+def resultOfItem (fork : Fork) (item : Item) : Result (TxType × Outcome fork × Nat × List Log) := do
   match ← toResult "result rejected" (item.fields 4) with
   | [type, outcome, gas, logs] =>
     let type : Nat ← toResult "type rejected" (Codec.ofItem type)
     -- No error type covers this bound of the binding, so its code is 0.
     if 256 ≤ type then rejectArgument none "type is 256 or more"
-    return (type.toUInt8, ← toResult "outcome rejected" (Codec.ofItem outcome),
+    -- A byte of no transaction type has no receipt, with the code 0 too.
+    let some type := TxType.ofByte? type.toUInt8 | rejectArgument none "type is no transaction type"
+    return (type, ← toResult "outcome rejected" (Codec.ofItem outcome),
       ← toResult "gas rejected" (Codec.ofItem gas), ← toResult "logs rejected" (Codec.ofItem logs))
   | _ => rejectArgument none "a result is not a list of four items"
 

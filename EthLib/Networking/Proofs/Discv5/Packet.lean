@@ -652,10 +652,15 @@ The packet must not be a WHOAREYOU packet, whose message the decoder requires to
 theorem openPacket_sealPacket {ε : Type} {packetError : PacketError → ε}
     {encryptionError decryptionError : Aes.Gcm.Error → ε} {key : Aes.Key .aes128}
     {destId : NodeId} {maskingIv : Vector UInt8 16} {header : Header} {plaintext bytes : ByteArray}
+    -- Sealing the plaintext under `key` gives the packet `bytes`.
     (h : sealPacket packetError encryptionError key destId maskingIv header plaintext = .ok bytes)
+    -- The packet is not a WHOAREYOU packet.
     (hflag : header.authdata.flag ≠ 1) :
-    ∃ message, Packet.decode destId bytes = .ok ⟨maskingIv, header, message⟩ ∧
-      openPacket packetError decryptionError key ⟨maskingIv, header, message⟩ = .ok plaintext := by
+    -- The packet decodes to its masking IV, its header and a message,
+    ∃ message, Packet.decode destId bytes = .ok { maskingIv, header, message } ∧
+      -- which opens to the plaintext under the same key.
+      openPacket packetError decryptionError key { maskingIv, header, message } =
+        .ok plaintext := by
   unfold sealPacket at h
   cases ha : Packet.messageAd ⟨maskingIv, header, .empty⟩ with
   | error err => simp [ha, Except.mapError, bind, Except.bind] at h
@@ -676,15 +681,19 @@ theorem openPacket_sealPacket {ε : Type} {packetError : PacketError → ε}
         simp only [openPacket, had, decryptMessage_encryptMessage hm, Except.mapError, bind,
           Except.bind]
 
-/-- A decoded packet that opens under a key seals to its packet bytes under that key.
-
-The sealing reuses the masking IV and the header of the packet. -/
+/-- A decoded packet that opens under a key seals to its packet bytes under that key. -/
 theorem sealPacket_of_openPacket {ε ε' : Type} {packetError : PacketError → ε}
+    -- The errors of opening and of sealing.
     {decryptionError : Aes.Gcm.Error → ε} {packetError' : PacketError → ε'}
+    -- The key, the destination node ID, and the errors of encryption.
     {encryptionError : Aes.Gcm.Error → ε'} {key : Aes.Key .aes128} {destId : NodeId}
+    -- The packet, its bytes, and the plaintext of its message.
     {packet : Packet} {bytes plaintext : ByteArray}
+    -- The bytes decode, at the destination node ID, to `packet`.
     (hd : Packet.decode destId bytes = .ok packet)
+    -- The packet opens under the key to `plaintext`.
     (ho : openPacket packetError decryptionError key packet = .ok plaintext) :
+    -- Sealing `plaintext` with the masking IV and the header of the packet gives `bytes` back.
     sealPacket packetError' encryptionError key destId packet.maskingIv packet.header
       plaintext = .ok bytes := by
   unfold openPacket at ho

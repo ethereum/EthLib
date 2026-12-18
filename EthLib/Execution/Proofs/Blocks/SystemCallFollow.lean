@@ -32,7 +32,7 @@ theorem _root_.EthLib.Execution.Evm.RebuildEnd.followable {pre : State} {block :
     {tx : TransactionState} (valid : RebuildEnd fork block tx) (kept : PlainKept pre block)
     (hwipes : ∀ address ∈ tx.storageClears, WipeAllowed pre address) : Followable block tx :=
   -- Unwritten storage words keep their block values, and each read code hashes to its key.
-  ⟨valid.parent,
+  ⟨valid.blockState,
     fun _ _ hslot => valid.getStorage_of_slot_eq_none (valid.wipes_zero kept hwipes) hslot,
     fun _ _ code _ hread => valid.code _ code hread⟩
 
@@ -42,14 +42,19 @@ From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 private theorem processMessageCall_systemMessage {fork : Fork} {Meter : Type} [GasMeter Meter]
     -- From Spurious Dragon, a created account starts at nonce 1, so it may hold storage.
     [LawfulGasMeter Meter] (hfork : .spuriousDragon ≤ fork)
+    -- The block environment, the block state, the target, the call data and the output.
     {env : BlockEnvironment fork} {block : BlockState} {target : Address} {data : ByteArray}
     {out : CallOutput}
+    -- Each code read in the block state has that hash.
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
+    -- No account of the block state with nonce 0 has the code hash of a delegation.
     (delegations : DelegationsHaveNonce fork (.ofBlock block))
     (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
+    -- The system message to `target` runs and gives the output `out`.
     (h : processMessageCall (Meter := Meter) env.chainId.toNat (systemMessage env target data)
       (.ofBlock block) (systemSubstate env target) = .ok out) :
+    -- The state of the output has the rebuild property on the block state.
     RebuildState fork block out.state :=
   -- A system message is a call to its target, with no authorization and no frame transaction.
   processMessageCall_rebuildState hfork (fun _ _ hmem => absurd hmem List.not_mem_nil)
@@ -67,17 +72,22 @@ theorem systemCall_rebuildState {fork : Fork} (hfork : .spuriousDragon ≤ fork)
     {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray}
     {out : SystemCallOutput}
+    -- Each code read in the block state has that hash.
     (code : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
       keccak256 code = hash)
+    -- No account of the block state with nonce 0 has the code hash of a delegation.
     (delegations : DelegationsHaveNonce fork (.ofBlock block))
     (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty)
+    -- The system call to `target` succeeds with the output `out`.
     (h : systemCall env block target data = .ok out) :
-    RebuildState fork block out.state := by
+    -- The state of the output has the rebuild property on the block state.
+    RebuildState fork block out.postState := by
   rw [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨call, hcall, hpure⟩ := bind_ok_iff.mp h
     cases hpure
     exact processMessageCall_systemMessage hfork code delegations nonempty hcall
+
 
 /-- From Paris, a system call on the empty block state succeeds, and the builder follows it.
 
@@ -89,11 +99,17 @@ From Hegotá, no indicator of EIP-7851 may have the hash of the empty code. -/
 theorem exists_rebuildReady_systemCall {fork : Fork} (hfork : .paris ≤ fork)
     (env : BlockEnvironment fork) (data : ByteArray)
     (nonempty : .hegota ≤ fork → Transactions.IndicatorsNotEmpty) :
+    -- Some block state and some output of the call exist.
     ∃ (block : BlockState) (out : SystemCallOutput),
+      -- The block state is ready for the rebuild on the empty state.
       RebuildReady fork ⟨∅, ∅, ∅⟩ block ∧
+      -- The system call to the beacon roots address succeeds with the output `out`.
       systemCall env block BEACON_ROOTS_ADDRESS data = .ok out ∧
+      -- The call ends with no error.
       out.error = none ∧
-      Followable block out.state ∧
+      -- The access-list builder follows the call.
+      Followable block out.postState ∧
+      -- The block state after the call is still ready for the rebuild on the empty state.
       RebuildReady fork ⟨∅, ∅, ∅⟩ out.block := by
   let block : BlockState := ⟨⟨∅, ∅, ∅⟩, ∅, ∅, ∅, ∅⟩
   have hcodes : ∀ hash code, (TransactionState.ofBlock block).getCode hash = .ok code →
@@ -111,17 +127,20 @@ theorem exists_rebuildReady_systemCall {fork : Fork} (hfork : .paris ≤ fork)
     · simp only [hempty, ↓reduceIte, hnone] at hread
       cases hread
   have hpre : Precompiles.addedAt BEACON_ROOTS_ADDRESS.toU256.toNat = none := by
-    rw [BEACON_ROOTS_ADDRESS, EthLib.Base.toNat_toU256_toAddressMasked]
+    rw [BEACON_ROOTS_ADDRESS, EthLib.Base.Address.toNat_toU256_ofNat]
     rfl
-  have hcode : codeAt block BEACON_ROOTS_ADDRESS = .ok .empty := by
-    unfold codeAt TransactionState.getAccount TransactionState.getAccountOptional
+  -- The call goes to the beacon roots address, which holds no code in the empty block state.
+  have hcode : (TransactionState.ofBlock block).getAccountCode BEACON_ROOTS_ADDRESS =
+      .ok .empty := by
+    unfold TransactionState.getAccountCode TransactionState.getAccount
+      TransactionState.getAccountOptional
       TransactionState.getCode TransactionState.ofBlock State.getAccountOptional
     dsimp only [block]
     have hnone : (∅ : Std.ExtTreeMap Address (Option Account))[BEACON_ROOTS_ADDRESS]? = none :=
       Std.ExtTreeMap.getElem?_empty
     have hnone' : (∅ : Std.ExtTreeMap Address Account)[BEACON_ROOTS_ADDRESS]? = none :=
       Std.ExtTreeMap.getElem?_empty
-    simp only [hnone, hnone', Option.getD_none, EMPTY_ACCOUNT, ↓reduceIte, Except.mapError]
+    simp only [hnone, hnone', Option.getD_none, EMPTY_ACCOUNT, ↓reduceIte]
   -- Every account of the empty state has the hash of the empty code.
   have hempty : ∀ address,
       ((TransactionState.ofBlock block).getAccount address).codeHash = EMPTY_CODE_HASH := by

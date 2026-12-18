@@ -231,7 +231,7 @@ private theorem Kept.applyDeposit {state after : BeaconState preset fork} {pubke
     {credentials : Bytes32} {amount : Gwei} {signature : BLSSignature} (early : fork < .pq)
     (computed : Consensus.applyDeposit config checks state pubkey credentials amount signature =
       .ok after)
-    (source : inputs ⟨pubkey, credentials, amount, signature⟩) :
+    (source : inputs { pubkey, withdrawalCredentials := credentials, amount, signature }) :
     Kept config checks inputs state after := by
   rcases applyDeposit_cases computed with rfl | ⟨electra, middle, pending, added, pushed, rfl⟩ |
     ⟨before, applied⟩
@@ -735,22 +735,22 @@ private theorem depositsWitnessed_genesis {eth1BlockHash : Hash32} {eth1Timestam
     (fun _ _ _ _ ok => .activateAtGenesis ok) activatedOk
   exact (one.trans (two.trans .of_validators)).2 empty
 
-/-- Each key of a run from a Phase 0 genesis of deposits is the key of a deposit the run took in.
-
-The deposits are those of the genesis and those that the blocks of the run carry.
-
-The deposit check accepts the deposit of each key.
-
-From Electra each queued deposit is one of them, or it is for a key of the registry.
-
-The run ends before PQ, since the upgrade to PQ writes keys that no deposit carries. -/
-theorem Run.depositsWitnessed {g last : ForkedBeaconState preset} {eth1BlockHash : Hash32}
-    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
+/-- Each key of a run from a Phase 0 genesis of deposits is the key of a deposit the run took in. -/
+theorem Run.depositsWitnessed {g last : ForkedBeaconState preset}
+    -- The genesis takes an Eth1 block hash, a timestamp and a list of deposits.
+    {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit}
+    -- The fork of the genesis state `g` is Phase 0.
+    {phase0 : g.fork = .phase0}
+    -- The genesis state `g` is built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run goes from `g` to `last`.
     (run : Run config checks g last) (early : last.fork < .pq) :
+    -- Keys come from accepted inputs; from Electra queued deposits are inputs or for registry keys.
     DepositsWitnessed config checks
+      -- The deposits are those of the genesis and those that the blocks of the run carry.
       (fun data => (∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) last.state :=
   (Kept.run run early fun _ => .inr).2
     ((depositsWitnessed_genesis initialized).mono fun _ => .inl)
@@ -766,17 +766,23 @@ theorem DepositsWitnessed.keysValid {state : BeaconState preset fork}
   rw [← key]
   exact keyValidatePoint_of_isValidDepositSignature accepted
 
-/-- With the BLS checks, each key of a state kept from the last state of a run passes validation.
-
-The run starts from a Phase 0 genesis of deposits, and ends before PQ. -/
-private theorem Run.keysValid_of_kept {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
-    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
+/-- With the BLS checks, each key of a state kept from the last state of a run passes validation. -/
+private theorem Run.keysValid_of_kept {g x : ForkedBeaconState preset}
+    -- The genesis takes an Eth1 block hash, a timestamp and a list of deposits.
+    {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit}
+    -- The fork of the genesis state `g` is Phase 0.
+    {phase0 : g.fork = .phase0}
+    -- With the BLS checks, the genesis state `g` is built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run with the BLS checks goes from `g` to `x`, and `after` is a state of any fork.
     (run : Run config .bls g x) (early : x.fork < .pq) {f : Fork} {after : BeaconState preset f}
+    -- The step from `x` to `after` keeps the keys and carries the deposit witnesses of the run.
     (step : Kept config .bls
       (fun data => (∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data) x.state after) :
+    -- Every key of `after` passes validation.
     KeysValid after :=
   -- The run's state has its keys witnessed, and the step carries the witnesses over.
   (step.2 (run.depositsWitnessed initialized early)).keysValid
@@ -792,20 +798,25 @@ theorem Run.keysValid {g last : ForkedBeaconState preset} {eth1BlockHash : Hash3
     (run : Run config .bls g last) (early : last.fork < .pq) : KeysValid last.state :=
   run.keysValid_of_kept initialized early (.refl _)
 
-/-- With the BLS checks, each key of a state that stages of an epoch reach passes validation.
-
-The stages start from a state before PQ of a run from a Phase 0 genesis of deposits.
-
-The roots of the slot of that state are cached first. -/
-theorem Run.keysValid_of_epochTrace {g x : ForkedBeaconState preset} {eth1BlockHash : Hash32}
-    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit} {phase0 : g.fork = .phase0}
+/-- With the BLS checks, each key of a state that stages of an epoch reach passes validation. -/
+theorem Run.keysValid_of_epochTrace {g x : ForkedBeaconState preset}
+    -- The genesis takes an Eth1 block hash, a timestamp and a list of deposits.
+    {eth1BlockHash : Hash32}
+    {eth1Timestamp : UInt64} {deposits : Array Consensus.Deposit}
+    -- The fork of the genesis state `g` is Phase 0.
+    {phase0 : g.fork = .phase0}
+    -- With the BLS checks, the genesis state `g` is built from those deposits.
     (initialized :
       initializeBeaconStateFromEth1 config .bls eth1BlockHash eth1Timestamp deposits phase0 =
         .ok g.state)
+    -- A run with the BLS checks goes from `g` to `x`.
     (run : Run config .bls g x) (early : x.fork < .pq) {cached : BeaconState preset x.fork}
+    -- The roots of the slot of `x` are cached first, which gives `cached`.
     (cachedOk : processSlot x.state = .ok cached) {stages : List EpochStage}
     {reached : BeaconState preset x.fork}
+    -- The stages take `cached` to `reached`.
     (trace : EpochTrace (EpochStage.action config .bls) stages cached reached) :
+    -- Every key of `reached` passes validation.
     KeysValid reached := by
   let inputs := fun data => (∃ deposit ∈ deposits, deposit.data = data) ∨ run.Deposit data
   -- Caching the roots of the slot keeps the registry and the queue.

@@ -66,7 +66,8 @@ end SnapVersion
 def SNAP_NAME : ByteArray := ⟨#[0x73, 0x6e, 0x61, 0x70]⟩
 
 /-- The capability of a version, as a node lists it in Hello. -/
-def SnapVersion.capability (v : SnapVersion) : Networking.Devp2p.Capability := ⟨SNAP_NAME, v.number⟩
+def SnapVersion.capability (v : SnapVersion) : Networking.Devp2p.Capability :=
+  { name := SNAP_NAME, version := v.number }
 
 /-- The number of message IDs of a capability, for the multiplexing of RLPx.
 
@@ -111,7 +112,7 @@ def ofSlimAccount (item : Item) : Except RlpError (State.Account × Hash32) := d
       else r.field 2
     -- The empty string also stands for the hash of empty code.
     let code ← if c = .bytes .empty then pure State.EMPTY_CODE_HASH else c.field 3
-    return (⟨← n.field 0, ← b.field 1, code⟩, root)
+    return ({ nonce := ← n.field 0, balance := ← b.field 1, codeHash := code }, root)
   | items => throw (.wrongFieldCount 4 items.length)
 
 /-- The value of an account in the state trie, from its body in slim form.
@@ -155,7 +156,7 @@ def RangeEntry.toItem {α : Type} [Codec α] (e : RangeEntry α) : Item :=
 /-- The entry in the RLP list `[hash, data]`. -/
 def RangeEntry.ofItem {α : Type} [Codec α] (item : Item) : Except RlpError (RangeEntry α) := do
   match ← item.fields 2 with
-  | [h, d] => return ⟨← h.field 0, ← d.field 1⟩
+  | [h, d] => return { hash := ← h.field 0, data := ← d.field 1 }
   | items => throw (.wrongFieldCount 2 items.length)
 
 instance {α : Type} [Codec α] : Codec (RangeEntry α) := ⟨RangeEntry.toItem, RangeEntry.ofItem⟩
@@ -398,7 +399,7 @@ def readPath (bytes : ByteArray) : Except SnapError TriePath :=
   -- It is read as `HP(x, t)` of Appendix C of the Yellow Paper, and its leaf flag `t` is dropped.
   else if bytes.size < 32 then
     match Trie.compactToNibbleList bytes with
-    | .ok (path, _) => .ok path
+    | .ok decoded => .ok decoded.path
     | .error e => .error (.compactPath e)
   -- A path of more than 32 bytes is an error.
   else .error (.pathLength bytes.size)
@@ -467,13 +468,17 @@ def rangesPrefix {α : Type} [DecidableEq α] : List (List α) → List (List α
   -- No more ranges than wanted ones.
   | [], _ :: _ => false
 
+/-- The slots of each account by increasing hash, under a state root, when the node has them. -/
+abbrev StorageByRoot : Type :=
+  (stateRoot : Hash32) → Option ((accountHash : Hash32) → Option (List (RangeEntry ByteArray)))
+
 /--
 The slots that a GetStorageRanges request asks for, one range for each requested account.
 
 `storage` gives, under a state root, the slots of each account by increasing hash.
 -/
 def storageRangesWanted
-    (storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray))))
+    (storage : StorageByRoot)
     (root : Hash32) (accounts : List Hash32) (start : Hash32) :
     Option (List (List (RangeEntry ByteArray))) := do
   -- None when the node does not have the state of the root.
@@ -507,7 +512,7 @@ The sources are the sections [GetStorageRanges (0x02)][get] and [StorageRanges (
 [ranges]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#storageranges-0x03
 -/
 def servesStorageRanges
-    (storage : Hash32 → Option (Hash32 → Option (List (RangeEntry ByteArray))))
+    (storage : StorageByRoot)
     (root : Hash32) (accounts : List Hash32) (start : Hash32)
     (slots : List (List (RangeEntry ByteArray))) (proof : List ByteArray) : Bool :=
   -- The rule judges one answer, so it cannot ask that the node always answers.

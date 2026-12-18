@@ -365,7 +365,9 @@ def ResponseSidecar.ofColumn {preset : Preset} {fork : Fork}
     (sidecar : DataColumnSidecar preset fork) : Except Err ResponseSidecar :=
   -- From Gloas, the sidecar carries the slot and the root of its block.
   if gloas : .glamsterdam ≤ fork then
-    return ⟨sidecar.slot gloas, sidecar.beaconBlockRoot gloas, sidecar.index⟩
+    return { slot := sidecar.slot gloas
+             blockRoot := sidecar.beaconBlockRoot gloas
+             index := sidecar.index }
   else do
     -- Before Gloas, they are the slot and the root of the header of the block.
     let header := (sidecar.signedBlockHeader (Nat.lt_of_not_le gloas)).message
@@ -485,11 +487,13 @@ def ResponseEnvelope.ofSigned {preset : Preset} {fork : Fork} (gloas : .glamster
     (envelope : SignedExecutionPayloadEnvelope preset fork) : ResponseEnvelope :=
   -- The slot of the payload, the root of the block, and the parent hash and hash of the payload.
   let payload := envelope.message.payload
-  ⟨payload.slotNumber gloas, envelope.message.beaconBlockRoot, payload.parentHash,
-    payload.blockHash⟩
+  { slot := payload.slotNumber gloas
+    beaconBlockRoot := envelope.message.beaconBlockRoot
+    parentHash := payload.parentHash
+    blockHash := payload.blockHash }
 
 /-- Whether a payload envelope may follow another in a response by range. -/
-def ResponseEnvelope.next (a b : ResponseEnvelope) : Bool :=
+def ResponseEnvelope.mayFollow (a b : ResponseEnvelope) : Bool :=
   -- `b` has a higher slot, and the parent hash of its payload is the hash of the payload of `a`.
   a.slot < b.slot && b.parentHash == a.blockHash
 
@@ -509,7 +513,7 @@ def isValidExecutionPayloadEnvelopesByRangeResponse (config : Config) (fork : Fo
     envelopes.all (fun envelope =>
       decide (InCountRange request.startSlot request.count envelope.slot)) &&
     -- The slots increase, and each payload names the payload before it as its parent.
-    allAdjacent ResponseEnvelope.next envelopes
+    allAdjacent ResponseEnvelope.mayFollow envelopes
 
 /-- Whether the envelopes of a response are valid for a request for payload envelopes by root. -/
 def isValidExecutionPayloadEnvelopesByRootResponse {config : Config}

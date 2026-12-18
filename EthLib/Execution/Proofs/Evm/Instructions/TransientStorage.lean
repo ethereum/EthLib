@@ -27,13 +27,18 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-- TLOAD on a key: pay, then put the transient word at the key in its place. -/
 theorem tloadStep_cons {evm : Evm fork Meter} {word : U256} {rest : List U256}
+    -- The stack holds the key on top of `rest`.
     (h : evm.stack.val = word :: rest) :
+    -- The step charges the price of TLOAD, and on success it gives the frame below.
     tloadStep evm = (GasMeter.charge evm.gas OPCODE_TLOAD).map fun gas =>
       { evm with
         -- The transient word of the current account at the key takes the place of the key.
         stack := ⟨evm.state.getTransientStorage evm.message.currentTarget (U256.toBeBytes word) ::
             rest, length_cons_le (dropped := [word]) h (by simp)⟩,
-        gas, pc := evm.pc + 1 } := by
+        -- The gas is what remains after the charge.
+        gas,
+        -- The program counter moves past the opcode.
+        pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨word :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
   have room : ¬(rest.length = STACK_LIMIT) := by
     have := length_cons_le (x := word) (dropped := [word]) h (by simp)
@@ -70,19 +75,28 @@ theorem tloadStep_stack {evm after : Evm fork Meter} {key : U256} {rest : List U
 
 /-- With a key and a value on the stack, TSTORE pays, fails in a static frame, else writes. -/
 theorem tstoreStep_cons {evm : Evm fork Meter} {key value : U256} {rest : List U256}
+    -- The stack holds the key and the value on top of `rest`.
     (stack : evm.stack.val = key :: value :: rest) :
+    -- TSTORE runs as below.
     tstoreStep evm = (do
+      -- The step first charges the price of TSTORE.
       let gas ← GasMeter.charge evm.gas OPCODE_TSTORE
+      -- In a static frame, it then fails with a write in a static context.
       if evm.message.isStatic then throw .writeInStaticContext
       else
         return { evm with
+          -- Otherwise the two operands leave the stack.
           stack := ⟨rest, by
+            -- The new stack is shorter than the old one, so it stays within the limit.
             have size := evm.stack.property
             rw [stack] at size
             simp only [List.length_cons] at size
             omega⟩
+          -- The gas is what remains after the charge.
           gas
+          -- The program counter moves past the opcode.
           pc := evm.pc + 1
+          -- The transient storage of the current account holds the value at the key.
           state := evm.state.setTransientStorage evm.message.currentTarget (U256.toBeBytes key)
             value }) := by
   have fullStack : evm.stack = ⟨key :: value :: rest, stack ▸ evm.stack.property⟩ :=

@@ -60,27 +60,100 @@ private theorem hasFlag_addFlag_target (flags : ParticipationFlags) (flag : Fin 
   | ⟨0, _⟩ => exact .inl (by rw [← other (flagBit (0 : Nat).toUInt64) (by decide)]; exact set)
   | ⟨2, _⟩ => exact .inl (by rw [← other (flagBit (2 : Nat).toUInt64) (by decide)]; exact set)
 
-/-- The flags that an attestation earns hold the timely target flag only in one case.
+/-- The earned flags read a root of the target epoch, and hold the target flag for it on time. -/
+private theorem getAttestationParticipationFlagIndices_targetMem {data : AttestationData}
+    {inclusionDelay : UInt64} {parentSlot : Slot} {earned : List UInt64}
+    (computed :
+      getAttestationParticipationFlagIndices state data inclusionDelay parentSlot = .ok earned) :
+    ∃ root, getBlockRoot state data.target.epoch = .ok root ∧
+      (TIMELY_TARGET_FLAG_INDEX ∈ earned ↔
+        data.target.root = root ∧ (.dencun ≤ fork ∨ inclusionDelay ≤ preset.SLOTS_PER_EPOCH)) := by
+  unfold getAttestationParticipationFlagIndices at computed
+  simp only [bind_ok_iff] at computed
+  generalize (if data.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
+    else state.previousJustifiedCheckpoint) = justified at computed
+  obtain ⟨root, rootOk, _, _, _, _, final⟩ := computed
+  refine ⟨root, rootOk, ?_⟩
+  split at final
+  · rename_i matching
+    simp only [pure, Except.pure, Except.ok.injEq] at final
+    subst final
+    simp [TIMELY_SOURCE_FLAG_INDEX, TIMELY_TARGET_FLAG_INDEX, TIMELY_HEAD_FLAG_INDEX, matching]
+  · cases final
 
-Its target root is the root of the block at the first slot of its target epoch. -/
+/-- Earned flags hold the target flag only if the vote names the root of its target epoch. -/
 theorem getAttestationParticipationFlagIndices_targetRoot {data : AttestationData}
     {inclusionDelay : UInt64} {parentSlot : Slot} {earned : List UInt64}
     (computed :
       getAttestationParticipationFlagIndices state data inclusionDelay parentSlot = .ok earned)
     (target : TIMELY_TARGET_FLAG_INDEX ∈ earned) :
     getBlockRoot state data.target.epoch = .ok data.target.root := by
-  unfold getAttestationParticipationFlagIndices at computed
-  simp only [bind_ok_iff] at computed
-  generalize (if data.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
-    else state.previousJustifiedCheckpoint) = justified at computed
-  obtain ⟨root, rootOk, _, _, _, _, final⟩ := computed
-  split at final
-  · simp only [pure, Except.pure, Except.ok.injEq] at final
-    subst final
-    rw [rootOk]
-    simp [TIMELY_SOURCE_FLAG_INDEX, TIMELY_TARGET_FLAG_INDEX, TIMELY_HEAD_FLAG_INDEX] at target
-    rw [target.1.2]
-  · cases final
+  obtain ⟨root, rootOk, decided⟩ := getAttestationParticipationFlagIndices_targetMem computed
+  rw [rootOk, (decided.mp target).1]
+
+/-- The read of the earned flags reads a root of the target epoch. -/
+theorem getAttestationParticipationFlagIndices_rootOk {data : AttestationData}
+    {inclusionDelay : UInt64} {parentSlot : Slot} {earned : List UInt64}
+    (computed :
+      getAttestationParticipationFlagIndices state data inclusionDelay parentSlot = .ok earned) :
+    ∃ root, getBlockRoot state data.target.epoch = .ok root :=
+  (getAttestationParticipationFlagIndices_targetMem computed).imp fun _ read => read.1
+
+/-- On time, the earned flags hold the target flag exactly when the vote names the target root. -/
+theorem getAttestationParticipationFlagIndices_target_iff {data : AttestationData}
+    {inclusionDelay : UInt64} {parentSlot : Slot} {earned : List UInt64}
+    -- The read of the earned flags succeeds.
+    (computed :
+      getAttestationParticipationFlagIndices state data inclusionDelay parentSlot = .ok earned)
+    -- Before Deneb the delay is at most one epoch.
+    (timely : fork < .dencun → inclusionDelay ≤ preset.SLOTS_PER_EPOCH) :
+    -- The target flag is earned exactly when the state reads the target root for its epoch.
+    TIMELY_TARGET_FLAG_INDEX ∈ earned ↔
+      getBlockRoot state data.target.epoch = .ok data.target.root := by
+  obtain ⟨root, rootOk, decided⟩ := getAttestationParticipationFlagIndices_targetMem computed
+  have onTime : .dencun ≤ fork ∨ inclusionDelay ≤ preset.SLOTS_PER_EPOCH := by
+    by_cases dencun : .dencun ≤ fork
+    · exact .inl dencun
+    · exact .inr (timely (Nat.lt_of_not_le dencun))
+  rw [decided, rootOk, Except.ok.injEq]
+  exact ⟨fun ⟨same, _⟩ => same.symm, fun same => ⟨same.symm, onTime⟩⟩
+
+/-- From Altair, an active, unslashed validator with the current target flag participates. -/
+theorem mem_getUnslashedParticipatingIndices_of_currentTargetFlag {fork : Fork}
+    {state : BeaconState preset fork}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    {indices : List ValidatorIndex}
+    -- The read of the participants with the target flag in the current epoch succeeds.
+    (computed : getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
+      (getCurrentEpoch state) = .ok indices)
+    {index : ValidatorIndex}
+    -- The validator is active in the current epoch.
+    (active : index ∈ getActiveValidatorIndices state (getCurrentEpoch state))
+    -- It is not slashed.
+    (unslashed : (state.validators.data[index.toNat]?).map (·.slashed) = some false)
+    -- It holds the target flag of the current epoch.
+    (flagged : TargetFlagAt (state.currentEpochParticipation altair) index.toNat) :
+    -- It is among the participants.
+    index ∈ indices := by
+  obtain ⟨validator, found, clean⟩ := Option.map_eq_some_iff.mp unslashed
+  obtain ⟨flags, read, set⟩ := flagged
+  unfold getUnslashedParticipatingIndices at computed
+  dsimp only at computed
+  rw [ite_eq_left (Or.inr rfl)] at computed
+  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨activeIndices, checked, entries, entriesOk, rfl⟩ := computed
+  have member : index ∈ activeIndices :=
+    (getActiveValidatorIndicesChecked_ok checked).symm ▸ active
+  obtain ⟨entry, listed, step⟩ := exists_mem_of_mapM_ok entriesOk member
+  simp only [ite_true, read] at step
+  -- The read succeeds, so the flag index is below 8.
+  split at step
+  · cases step
+  simp only [getValidator_eq_ok_iff.mpr found, bind, Except.bind, Except.ok.injEq] at step
+  subst step
+  simp only [List.mem_map, List.mem_filter]
+  exact ⟨_, ⟨listed, by simp [set, clean]⟩, rfl⟩
 
 /-- One flag of one attester sets the target flag only if it was set or the step earns it. -/
 private theorem addFlagReward_target {total : Gwei} {earned : List UInt64}
@@ -105,15 +178,22 @@ private theorem addFlagReward_target {total : Gwei} {earned : List UInt64}
 
 /-- One attester keeps the size, and sets the target flag only at its own position if earned. -/
 private theorem addAttesterFlags_target {total : Gwei} {earned : List UInt64}
+    -- A validator index, the flags before and after, and the numerators before and after.
     {index : ValidatorIndex} {participation updated : EpochParticipation preset fork}
     {numerator numerator' : Gwei}
+    -- The attester step takes `participation` and `numerator` to `updated` and `numerator'`.
     (computed :
       addAttesterFlags state total earned (participation, numerator) index =
         .ok (updated, numerator')) :
+    -- The list of flags keeps its size.
     updated.data.size = participation.data.size ∧
+      -- A position with the target flag after had it before, or else these two facts hold.
       ∀ position, TargetFlagAt updated position →
         TargetFlagAt participation position ∨
-          TIMELY_TARGET_FLAG_INDEX ∈ earned ∧ index.toNat = position := by
+          -- The earned flags hold the target flag.
+          TIMELY_TARGET_FLAG_INDEX ∈ earned ∧
+          -- The position is that of the index.
+          index.toNat = position := by
   unfold addAttesterFlags at computed
   dsimp only at computed
   split at computed
@@ -163,19 +243,23 @@ theorem hasFlag_foldl_addFlag_target :
       · exact (hasFlag_addFlag_target old ⟨2, by decide⟩ middle).imp id (absurd · (by decide))
     · exact .inr (List.mem_cons_of_mem flag later)
 
-/-- A fold whose steps each set a target flag only at the position of their index, if earned.
-
-After it, a target flag was there before, or is at the position of an index of the list.
-
-The fold may carry more than the flags, which a projection reads. -/
+/-- A fold whose steps each set a target flag only at the position of their index, if earned. -/
 theorem foldlM_targetFlag {σ : Type} {earned : Prop} {flagsOf : σ → EpochParticipation preset fork}
+    -- A step that carries the flags, read by the projection `flagsOf`, and more.
     {step : σ → ValidatorIndex → Except TransitionError σ}
+    -- A flag after a step was there before, or `earned` holds and the flag is at the index.
     (each : ∀ carried index updated, step carried index = .ok updated →
       ∀ position, TargetFlagAt (flagsOf updated) position →
         TargetFlagAt (flagsOf carried) position ∨ earned ∧ index.toNat = position) :
+    -- For indices, the fold takes `start` to `finish`, and a position has the flag after it.
     ∀ (indices : List ValidatorIndex) (start finish : σ),
       indices.foldlM step start = .ok finish → ∀ position, TargetFlagAt (flagsOf finish) position →
-        TargetFlagAt (flagsOf start) position ∨ earned ∧ ∃ index ∈ indices, index.toNat = position
+        -- The flag was there before, or else these two facts hold.
+        TargetFlagAt (flagsOf start) position ∨
+          -- The condition `earned` holds.
+          earned ∧
+          -- The position is that of an index of the list.
+          ∃ index ∈ indices, index.toNat = position
   | [], start, finish, computed, position, flagged => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -190,20 +274,22 @@ theorem foldlM_targetFlag {σ : Type} {earned : Prop} {flagsOf : σ → EpochPar
       · exact .inr ⟨chosen, first, List.mem_cons_self, place⟩
     · exact .inr ⟨chosen, index, List.mem_cons_of_mem first member, place⟩
 
-/-- From Altair, setting the flags of attesters keeps the size of the list of flags.
-
-A position gains the timely target flag only if the earned flags hold it.
-
-That position is then the position of one of the attesters. -/
+/-- From Altair, setting the flags of attesters keeps the size of the list of flags. -/
 theorem foldlM_addAttesterFlags_target {total : Gwei} {earned : List UInt64}
+    -- The attesters, the flags before and after, and the numerators before and after.
     {attesters : List ValidatorIndex} {participation updated : EpochParticipation preset fork}
     {numerator numerator' : Gwei}
+    -- The attester steps take `participation` and `numerator` to `updated` and `numerator'`.
     (computed : attesters.foldlM (addAttesterFlags state total earned) (participation, numerator) =
       .ok (updated, numerator')) :
+    -- The list of flags keeps its size.
     updated.data.size = participation.data.size ∧
+      -- A position gains the timely target flag only if these two facts hold.
       ∀ position, TargetFlagAt updated position →
         TargetFlagAt participation position ∨
+          -- The earned flags hold the target flag.
           TIMELY_TARGET_FLAG_INDEX ∈ earned ∧
+            -- The position is that of one of the attesters.
             ∃ attester ∈ attesters, attester.toNat = position := by
   refine ⟨foldlM_ok_rel (fun a b : EpochParticipation preset fork × Gwei =>
       b.1.data.size = a.1.data.size) (fun _ => rfl) (fun one two => two.trans one)
@@ -213,34 +299,30 @@ theorem foldlM_addAttesterFlags_target {total : Gwei} {earned : List UInt64}
     (fun ⟨_, _⟩ _ ⟨_, _⟩ ok => (addAttesterFlags_target ok).2) attesters _ _ computed position
     flagged
 
-/-- From Altair, a target flag that an attestation sets comes from a vote that passed the checks.
-
-Before PQ, with the BLS checks, that vote carries a valid aggregate signature.
-
-Reading that as its signature assumes that no one forges a BLS aggregate.
-
-No other position or epoch gains the target flag. -/
+/-- From Altair, a target flag that an attestation sets comes from a vote that passed the checks. -/
 theorem processAttestationAltair_targetFlag {attestation : Attestation preset fork}
+    -- The fork is Altair or later.
     {altair : .altair ≤ fork} {parentSlot : Slot}
+    -- The attestation step succeeds with the state `after`.
     (computed :
       processAttestationAltair config checks state attestation altair parentSlot = .ok after)
+    -- The boolean `current` selects the current epoch when true, else the previous one.
     (current : Bool) (position : Nat)
     -- The flag is at a position of the flags of the current epoch, or else of the previous one.
     (flagged : TargetFlagAt (recentParticipation after altair current) position) :
-    -- Either it was there before, or the attestation set it.
+    -- Either the target flag was already at that position of the same epoch before the step.
     TargetFlagAt (recentParticipation state altair current) position ∨
       -- Then six facts hold.
-      --
       -- The attesters of the attestation exist.
       ∃ attesters, getAttestingIndices config state attestation = .ok attesters ∧
         -- Before PQ its indexed form passes the signature checks of the step.
-        --
-        -- With the BLS checks, it verifies under keys that include the attester's.
-        --
         -- That form lists the attesters, and holds the data of the attestation.
         (∀ before : fork < .pq, ∃ indexed,
+          -- Or the attestation set it, and its indexed attestation exists.
           getIndexedAttestation config state attestation (.absent before) = .ok indexed ∧
+          -- Its aggregate signature passes the checks of the step, under the keys of its attesters.
           isValidIndexedAttestation config checks state indexed = .ok true ∧
+          -- It holds an attester at that position.
           indexed.attestingIndices.data.toList = attesters ∧ indexed.data = attestation.data) ∧
         -- One attester is at that position.
         (∃ attester ∈ attesters, attester.toNat = position) ∧

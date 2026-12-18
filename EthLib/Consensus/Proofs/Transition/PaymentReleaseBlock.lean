@@ -92,29 +92,45 @@ private theorem PaymentRelease.of_fields_after {gloas : .glamsterdam ≤ fork}
   · rw [kept.slot]
     exact release.forward
 
-/-- From Gloas, the parent payload releases at most the parent payment, closed after the header.
-
-The hypotheses are those of the step of the parent payload and the header. -/
-private theorem parentPayload_release {gloas : .glamsterdam ≤ fork}
+/-- From Gloas, the parent payload releases at most the parent payment, closed after the header. -/
+private theorem parentPayload_release
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     {block : BeaconBlock preset fork} {parented : BeaconState preset fork}
-    (fresh : ParentPaymentFresh state gloas) (bidAt : ValuedBidAtLatestBlock state gloas)
+    -- The parent payment is fresh.
+    (fresh : ParentPaymentFresh state gloas)
+    -- A latest bid with a value is at the slot of the latest block.
+    (bidAt : ValuedBidAtLatestBlock state gloas)
+    -- The step of the parent payload succeeds with the state `parented`.
     (parentOk : Consensus.processParentExecutionPayload config checks state gloas block.body =
       .ok parented)
+    -- The step of the header then succeeds with the state `after`.
     (headedOk : processBlockHeader parented block = .ok after) :
+    -- The parent payload releases the payments of some list `released`, with no slot twice.
     ∃ released : List Slot, PaymentRelease state parented gloas released ∧
+      -- Each released payment is closed after the header.
       (∀ slot ∈ released, ¬ PaymentOpen after gloas slot) ∧
-      released.Sublist [state.latestBlockHeader.slot] := by
+      -- At most the slot of the latest block is released.
+      released.Sublist [state.latestBlockHeader.slot] ∧
+      -- Exactly that slot when the parent is full and its payment is in the window, or open late.
+      ((block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (state.latestExecutionPayloadBid gloas).blockHash →
+        PaymentInWindow state gloas state.latestBlockHeader.slot ∨
+            (slotPaymentPosition state state.latestBlockHeader.slot = none ∧
+              PaymentOpen state gloas state.latestBlockHeader.slot) →
+        released = [state.latestBlockHeader.slot]) := by
   have older := latestBlockHeader_slot_lt_of_processBlockHeader parentOk headedOk
   have parentHeader : parented.latestBlockHeader = state.latestBlockHeader :=
     (payloadInputs_processParentExecutionPayload parentOk).latestBlockHeader
-  rcases processParentExecutionPayload_ok parentOk with ⟨-, -, rfl⟩ |
+  rcases processParentExecutionPayload_ok parentOk with ⟨empty, -, rfl⟩ |
     ⟨-, settled, _, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk,
       consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, parentedEq⟩
-  · exact ⟨[], .refl _ gloas, nofun, List.nil_sublist _⟩
+  -- An empty parent releases nothing, and its bid does not build on the latest bid.
+  · exact ⟨[], .refl _ gloas, nofun, List.nil_sublist _, fun full => absurd full empty⟩
   have settledHeader : settled.latestBlockHeader = state.latestBlockHeader := by
     have same := congrArg BeaconState.latestBlockHeader (settleParentPayment_eq settledOk)
     exact same
-  obtain ⟨released, release, sub, -, closed⟩ := settleParentPayment_release older fresh bidAt
+  obtain ⟨released, release, sub, exact, closed⟩ := settleParentPayment_release older fresh bidAt
     settledOk
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
   obtain ⟨slot, payments, withdrawals, bid⟩ := builderRequests_paymentFields buildersOk exitsOk
@@ -130,43 +146,44 @@ private theorem parentPayload_release {gloas : .glamsterdam ≤ fork}
   have closes := closed_of_fields release (fun paid member => by
     rw [List.mem_singleton.mp (sub.subset member)]
     exact closed) kept headedOk
+  -- Settling a payment in the window releases exactly it.
   exact ⟨released, release.of_fields_after kept (by rw [parentHeader, settledHeader]), closes,
-    sub⟩
+    sub, fun _ paid => exact paid⟩
 
-/-- From Gloas, the parent payload and the header of a block release at most the parent payment.
-
-They release the payment of the parent's slot or nothing.
-
-Each released payment is closed. -/
+/-- From Gloas, the parent payload and the header of a block release at most the parent payment. -/
 theorem processParentExecutionPayload_processBlockHeader_paymentStep
-    {gloas : .glamsterdam ≤ fork} {block : BeaconBlock preset fork}
-    -- The parent payment, while it is in the window, must have no weight.
-    --
-    -- It must pay the latest bid or have no amount.
-    --
-    -- This hypothesis is an assumption, which the builder debt invariant provides.
-    {parented : BeaconState preset fork} (fresh : ParentPaymentFresh state gloas)
-    -- A latest bid with a value must be at the slot of the parent.
-    --
-    -- This hypothesis is an assumption, which a later step provides.
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    {block : BeaconBlock preset fork} {parented : BeaconState preset fork}
+    -- Assume the debt invariant: the parent payment is weightless and pays the latest bid or none.
+    (fresh : ParentPaymentFresh state gloas)
+    -- Assume a latest bid with a value is at the slot of the parent, as a later step provides.
     (bidAt : ValuedBidAtLatestBlock state gloas)
+    -- The step of the parent payload succeeds with the state `parented`.
     (parentOk : Consensus.processParentExecutionPayload config checks state gloas block.body =
       .ok parented)
+    -- The step of the header then succeeds with the state `after`.
     (headedOk : processBlockHeader parented block = .ok after) :
+    -- The two steps release the payments of some list `released`, each closed after them.
     ∃ released : List Slot, PaymentStep state after gloas released ∧
+      -- They release the payment of the parent's slot or nothing.
       released.Sublist [state.latestBlockHeader.slot] := by
   -- The payload of the parent and the header of the block form one step.
   --
   -- The header moves the latest block to the slot of the state, which closes the late path.
-  obtain ⟨released, release, closes, sub⟩ := parentPayload_release fresh bidAt parentOk headedOk
+  obtain ⟨released, release, closes, sub, -⟩ :=
+    parentPayload_release fresh bidAt parentOk headedOk
   exact ⟨released, .of_release_trans release
     (.of_release (processBlockHeader_release headedOk) nofun) closes, sub⟩
 
-/-- From Gloas, a block releases at most the payment of its parent, at the payload of its parent.
-
-The preset needs a positive payment quorum and at least two slots in an epoch. -/
-theorem processBlock_paymentRelease (positive : preset.PaymentQuorumPositive)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
+/-- From Gloas, a block releases at most the payment of its parent, at the payload of its parent. -/
+theorem processBlock_paymentRelease
+    -- The preset has a payment quorum of at least one gwei.
+    (positive : preset.PaymentQuorumPositive)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The builder debt invariant must hold before the block.
     {block : BeaconBlock preset fork} (holds : BuilderDebtCovered state gloas)
     -- A latest bid with a value must be at the slot of the latest block.
@@ -175,22 +192,23 @@ theorem processBlock_paymentRelease (positive : preset.PaymentQuorumPositive)
     (validatorsFit : after.validators.data.size ≤ 2 ^ 40)
     -- The registry of builders must hold at most 2^40 entries after the block.
     (buildersFit : (after.builders gloas).data.size ≤ 2 ^ 40)
+    -- The block step succeeds with the state `after`.
     (computed : Consensus.processBlock config checks engine state block = .ok after) :
+    -- The step of the parent payload succeeds with some state `parented`.
     ∃ (parented : BeaconState preset fork) (released : List Slot),
       Consensus.processParentExecutionPayload config checks state gloas block.body = .ok parented ∧
-      -- That step queues the withdrawal of the released payment.
-      --
-      -- Nothing else adds to the queue.
-      --
-      -- The rest of the block releases nothing, and may drop a prefix of the queue.
-      PaymentRelease state parented gloas released ∧ PaymentStep parented after gloas [] ∧
+      -- That step queues the withdrawals of the payments of some list `released`, none twice.
+      PaymentRelease state parented gloas released ∧
+      -- Nothing else adds to the queue: the rest releases nothing and may drop a prefix of it.
+      PaymentStep parented after gloas [] ∧
       -- The released payment is closed after the block.
       (∀ slot ∈ released, ¬ PaymentOpen after gloas slot) ∧
+      -- At most the slot of the latest block is released.
       released.Sublist [state.latestBlockHeader.slot] := by
   obtain ⟨parented, headed, withdrawn, bidded, voted, operated, _, parentOk, headedOk,
     withdrawnOk, biddedOk, votedFrame, operatedOk, syncedFrame, grows, size⟩ :=
     processBlock_gloas_steps gloas computed
-  obtain ⟨released, release, closesHeaded, sub⟩ :=
+  obtain ⟨released, release, closesHeaded, sub, -⟩ :=
     parentPayload_release holds.parentFresh bidAt parentOk headedOk
   obtain ⟨settled, placed, -⟩ := holds.headed parentOk headedOk
   have parentInputs := payloadInputs_processParentExecutionPayload parentOk
@@ -239,11 +257,14 @@ theorem processBlock_paymentRelease (positive : preset.PaymentQuorumPositive)
   rw [headedSlot]
   exact release.past slot member
 
-/-- From Gloas, a block releases at most the payment of its parent, and drops a prefix of the queue.
-
-The preset needs a positive payment quorum and at least two slots in an epoch. -/
-theorem processBlock_paymentStep (positive : preset.PaymentQuorumPositive)
-    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat) {gloas : .glamsterdam ≤ fork}
+/-- From Gloas, a block whose bid builds on the latest bid releases the parent payment, if open. -/
+theorem processBlock_paymentRelease_of_full
+    -- The preset has a payment quorum of at least one gwei.
+    (positive : preset.PaymentQuorumPositive)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The builder debt invariant must hold before the block.
     {block : BeaconBlock preset fork} (holds : BuilderDebtCovered state gloas)
     -- A latest bid with a value must be at the slot of the latest block.
@@ -252,8 +273,61 @@ theorem processBlock_paymentStep (positive : preset.PaymentQuorumPositive)
     (validatorsFit : after.validators.data.size ≤ 2 ^ 40)
     -- The registry of builders must hold at most 2^40 entries after the block.
     (buildersFit : (after.builders gloas).data.size ≤ 2 ^ 40)
+    -- The bid of the block builds on the block hash of the latest bid: the parent is full.
+    (full : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+      (state.latestExecutionPayloadBid gloas).blockHash)
+    -- The parent payment is open: in the window with a positive amount, or late past the window.
+    (opened : PaymentInWindow state gloas state.latestBlockHeader.slot ∨
+      (slotPaymentPosition state state.latestBlockHeader.slot = none ∧
+        PaymentOpen state gloas state.latestBlockHeader.slot))
+    -- The block step succeeds.
     (computed : Consensus.processBlock config checks engine state block = .ok after) :
+    -- The step of the parent payload succeeds with some state `parented`.
+    ∃ parented : BeaconState preset fork,
+      Consensus.processParentExecutionPayload config checks state gloas block.body = .ok parented ∧
+      -- The parent payload queues exactly the withdrawal of the parent payment.
+      PaymentRelease state parented gloas [state.latestBlockHeader.slot] ∧
+      -- The rest of the block releases nothing.
+      PaymentStep parented after gloas [] ∧
+      -- The parent payment is closed after the block.
+      ¬ PaymentOpen after gloas state.latestBlockHeader.slot := by
+  obtain ⟨parented, released, parentOk, release, step, closes, sub⟩ :=
+    processBlock_paymentRelease positive twoSlots holds bidAt validatorsFit buildersFit computed
+  -- The parent payload and the header, run alone, release exactly the parent payment.
+  obtain ⟨parented', _, _, _, _, _, _, parentOk', headedOk', -⟩ :=
+    processBlock_gloas_steps gloas computed
+  have same : parented' = parented := Except.ok.inj (parentOk'.symm.trans parentOk)
+  rw [same] at headedOk'
+  obtain ⟨exactly, exactRelease, -, -, exact⟩ :=
+    parentPayload_release holds.parentFresh bidAt parentOk headedOk'
+  rw [exact full opened] at exactRelease
+  -- Both releases queue the same withdrawals, so they release lists of the same length.
+  have lengths := congrArg List.length (release.map_eq exactRelease)
+  rw [List.length_map, List.length_map] at lengths
+  obtain rfl := sub.eq_of_length lengths
+  exact ⟨parented, parentOk, release, step, closes _ (List.mem_singleton_self _)⟩
+
+/-- From Gloas, a block releases at most its parent's payment, and may drop a queue prefix. -/
+theorem processBlock_paymentStep
+    -- The preset has a payment quorum of at least one gwei.
+    (positive : preset.PaymentQuorumPositive)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The builder debt invariant must hold before the block.
+    {block : BeaconBlock preset fork} (holds : BuilderDebtCovered state gloas)
+    -- A latest bid with a value must be at the slot of the latest block.
+    (bidAt : ValuedBidAtLatestBlock state gloas)
+    -- The registry of validators must hold at most 2^40 entries after the block.
+    (validatorsFit : after.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders must hold at most 2^40 entries after the block.
+    (buildersFit : (after.builders gloas).data.size ≤ 2 ^ 40)
+    -- The block step succeeds with the state `after`.
+    (computed : Consensus.processBlock config checks engine state block = .ok after) :
+    -- The block releases the payments of some list `released`, and may drop a prefix of the queue.
     ∃ released : List Slot, PaymentStep state after gloas released ∧
+      -- At most the slot of the latest block is released.
       released.Sublist [state.latestBlockHeader.slot] := by
   obtain ⟨parented, released, -, release, step, closes, sub⟩ :=
     processBlock_paymentRelease positive twoSlots holds bidAt validatorsFit buildersFit computed

@@ -107,13 +107,10 @@ def FinalityWins (gindex : Nat) (outcome : FinalityOutcome) : Prop :=
         outcome.claim.firstEmpty = false ∧ outcome.claim.secondEmpty = false) ∧
       climbs.firstRoot = .ok outcome.claim.root ∧ climbs.secondRoot = .ok outcome.claim.root
 
-/-- The root of a beacon block header is seven hashes.
-
-Three of them join the digests of the other four.
-
-It holds for a hash in any lawful monad. -/
+/-- The root of a beacon block header is seven hashes, for a hash in any lawful monad. -/
 theorem hashTreeRootM_beaconBlockHeader {m : Type → Type} [Monad m] [LawfulMonad m]
     (hash : ByteArray → m ByteArray) (header : BeaconBlockHeader) :
+    -- Run with that hash, the root of the header is the computation below.
     (hashTreeRootM (Hasher.ofHash hash) (SszType.desc BeaconBlockHeader)
       (SszType.toValue header)).run = (do
       -- The slot and the proposer index are their 8 bytes and 24 zero bytes, and share one hash.
@@ -121,13 +118,17 @@ theorem hashTreeRootM_beaconBlockHeader {m : Type → Type} [Monad m] [LawfulMon
         (uintBytes 8 header.proposerIndex.toNat ++ ⟨Array.replicate 24 0⟩))
       -- The parent and state roots share one hash.
       let roots ← hash ⟨header.parentRoot.toArray ++ header.stateRoot.toArray⟩
+      -- A first join hashes those two digests into the left half.
       let left ← hash (indices ++ roots)
       -- The body root takes one hash with a zero node.
       let body ← hash (⟨header.bodyRoot.toArray⟩ ++ zeroChunk)
       -- One hash joins two zero nodes.
       let zero ← hash (zeroChunk ++ zeroChunk)
+      -- A second join hashes those two digests into the right half.
       let right ← hash (body ++ zero)
+      -- A third join hashes the two halves into the root, so three hashes join the other four.
       let root ← hash (left ++ right)
+      -- The run gives that root.
       return .ok root) := by
   -- The roots of the five fields, each stated for its SSZ shape.
   have slot : (hashTreeRootAtM (Hasher.ofHash hash) 1 (.uint 8)
@@ -310,40 +311,38 @@ theorem experimentWith_extractFinality_queryBound (gindex : Nat)
       (fun t => t.isRight = true) (q + 14 + 2 * Nat.log2 gindex) :=
   (experimentWith_queryBound hq (extractFinality_queryBound gindex)).mono (by omega)
 
-/-- An adversary that outputs two finalized headers wins with probability at most `Q^2 / N`.
-
-A win is two different headers whose branches, past zero front nodes, climb to the root.
-
-The leaves must also differ, when a header is the empty one.
-
-`Q` bounds the oracle calls of the whole experiment, repeats included.
-
-`N` counts the digests. -/
+/-- An adversary that outputs two finalized headers wins with probability at most `Q^2 / N`. -/
 theorem prEvent_finalityWins_le [SampleableType Hash32] (gindex : Nat)
+    -- An adversary that outputs a finality claim.
     (adversary : OracleComp (unifSpec + HashOracle) FinalityClaim) {Q : Nat}
+    -- `Q` bounds the oracle calls of the whole experiment, repeats included.
     (hQ : IsQueryBoundP (experimentWith (extractFinality queryHash gindex) adversary)
       (fun t => t.isRight = true) Q) :
     -- The oracle cache starts empty, and the adversary's private sampling is not counted.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractFinality queryHash gindex) adversary)).run ∅}[
-        FinalityWins gindex z.1] ≤ Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+        -- The event is that the adversary wins, in the sense of the finality game.
+        FinalityWins gindex z.1] ≤
+      -- Its probability is at most `Q^2 / N`, where `N` counts the digests.
+      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractFinality queryHash gindex) (FinalityWins gindex)
     collision_of_extractFinality adversary hQ
 
-/-- The same bound for an adversary of `q` oracle calls and 32 uniform bytes per answer.
-
-A win has probability at most `(q + 14 + 2 * depth)^2 / 2^256`.
-
-It needs the adversary to make at most `q` oracle calls.
-
-The depth of the index is 6 before Electra, 7 from Electra and 9 from Gloas. -/
-theorem prEvent_finalityWins_le_of_adversary (gindex : Nat)
+/-- The same bound for an adversary of `q` oracle calls and 32 uniform bytes per answer. -/
+theorem prEvent_finalityWins_le_of_adversary
+    -- Any index, where the finalized root has depth 6 before Electra, 7 from Electra, 9 from Gloas.
+    (gindex : Nat)
+    -- An adversary that outputs a finality claim.
     (adversary : OracleComp (unifSpec + HashOracle) FinalityClaim) {q : Nat}
+    -- The adversary makes at most `q` oracle calls, its private sampling aside.
     (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
+    -- The cache of the oracle starts empty, and each answer is 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractFinality queryHash gindex) adversary)).run ∅}[
+        -- A win has probability at most `(q + 14 + 2 * depth)^2 / 2^256`.
         FinalityWins gindex z.1] ≤
+      -- Here the depth is log2(gindex).
       (q + 14 + 2 * Nat.log2 gindex : Nat) *
         (((q + 14 + 2 * Nat.log2 gindex : Nat) : ℝ≥0∞) / 2 ^ 256) := by
   have bound := prEvent_finalityWins_le gindex adversary
@@ -353,15 +352,21 @@ theorem prEvent_finalityWins_le_of_adversary (gindex : Nat)
 
 /-- With SHA-256, the extraction reads each leaf and the index as the finality check does. -/
 theorem extractFinality_sha256 (gindex : Nat) (claim : FinalityClaim) :
+    -- With SHA-256, the extraction keeps the claim and gives the outcome below.
     (extractFinality (m := Id) Cryptography.Hash.Sha256.hash gindex claim).run =
+      -- It reads the subtree index of `gindex`, as the finality check does.
       ⟨claim, match getSubtreeIndex gindex,
+          -- The first leaf is zero bytes for the empty header, and its root otherwise.
           (if claim.firstEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.first),
+          -- The second leaf is read the same way.
           (if claim.secondEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.second) with
+        -- When all three read, it climbs the last log2(gindex) nodes of each branch.
         | .ok index, .ok firstLeaf, .ok secondLeaf =>
           some (extractBranches (m := Id) Cryptography.Hash.Sha256.hash (Nat.log2 gindex)
             ⟨index, firstLeaf, claim.firstBranch.drop (claim.firstBranch.length - Nat.log2 gindex),
               secondLeaf,
               claim.secondBranch.drop (claim.secondBranch.length - Nat.log2 gindex)⟩).run
+        -- Otherwise it gives nothing.
         | _, _, _ => none⟩ := by
   have read : ∀ (empty : Bool) (header : BeaconBlockHeader),
       (finalizedLeafM (m := Id) Cryptography.Hash.Sha256.hash empty header).run >>= toChunk =
@@ -376,23 +381,25 @@ theorem extractFinality_sha256 (gindex : Nat) (claim : FinalityClaim) :
   simp only [extractFinality, ← read]
   rfl
 
-/-- With SHA-256 as the node hash, a win is two different headers whose branches the check accepts.
-
-Each leaf is read as the check reads it, zero bytes for the empty header and the root otherwise.
-
-The two leaves must differ, unless neither light client header is the empty one.
-
-The step from SHA-256 to the oracle is the idealisation of the model, not a theorem. -/
+/-- With SHA-256 as the node hash, a win is two different headers whose branches are accepted. -/
 theorem finalityWins_sha256_iff {gindex : Nat} {claim : FinalityClaim} :
+    -- With SHA-256 as the node hash, a win means the following.
     FinalityWins gindex
         (extractFinality (m := Id) Cryptography.Hash.Sha256.hash gindex claim).run ↔
-      claim.first ≠ claim.second ∧ ∃ firstLeaf secondLeaf,
+      -- The two headers differ.
+      claim.first ≠ claim.second ∧
+      -- The first leaf is zero bytes for the empty header, and the root of the header otherwise.
+      ∃ firstLeaf secondLeaf,
         (if claim.firstEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.first) =
           .ok firstLeaf ∧
+        -- The second leaf is read the same way.
         (if claim.secondEmpty then .ok ZERO_HASH else SszType.hashTreeRoot claim.second) =
           .ok secondLeaf ∧
+        -- The two leaves differ, unless neither light client header is the empty one.
         (firstLeaf ≠ secondLeaf ∨ claim.firstEmpty = false ∧ claim.secondEmpty = false) ∧
+        -- The first branch proves the first leaf at the index against the state root.
         isValidNormalizedMerkleBranch firstLeaf claim.firstBranch gindex claim.root = .ok true ∧
+        -- The second branch proves the second leaf there.
         isValidNormalizedMerkleBranch secondLeaf claim.secondBranch gindex claim.root =
           .ok true := by
   rw [extractFinality_sha256]
@@ -422,26 +429,32 @@ theorem finalityWins_sha256_iff {gindex : Nat} {claim : FinalityClaim} :
     exact ⟨fun ⟨a, b, c, d, e, g, h⟩ => ⟨e, ⟨c, a, g⟩, d, b, h⟩,
       fun ⟨e, ⟨c, a, g⟩, d, b, h⟩ => ⟨a, b, c, d, e, g, h⟩⟩
 
-/-- Two updates with one attested state root and slot, and different finalized headers, win.
-
-It needs both to prove finality and to pass the finality check.
-
-It needs the root of neither finalized header to be zero bytes, the leaf of the empty header.
-
-The node hash is SHA-256, at the index of the finalized root at that slot. -/
+/-- Two updates with one attested state root and slot, and different finalized headers, win. -/
 theorem finalityWins_of_validateFinality {fork : Fork} {config : Config}
+    -- Two updates of one fork.
     {first second : LightClientUpdate preset fork}
+    -- The first update passes the finality check.
     (firstAccepted : validateFinality config first = .ok ())
+    -- The second update passes the finality check.
     (secondAccepted : validateFinality config second = .ok ())
+    -- The first update proves finality.
     (firstFinality : first.isFinalityUpdate = true)
+    -- The second update proves finality.
     (secondFinality : second.isFinalityUpdate = true)
+    -- Their attested headers have one state root.
     (sameRoot : first.attestedHeader.beacon.stateRoot = second.attestedHeader.beacon.stateRoot)
+    -- Their attested headers have one slot.
     (sameSlot : first.attestedHeader.beacon.slot = second.attestedHeader.beacon.slot)
+    -- Their finalized beacon headers differ.
     (differ : first.finalizedHeader.beacon ≠ second.finalizedHeader.beacon)
+    -- The root of the first finalized header is not zero bytes, the leaf of the empty header.
     (firstNonzero : SszType.hashTreeRoot first.finalizedHeader.beacon ≠ .ok ZERO_HASH)
+    -- The root of the second finalized header is not zero bytes.
     (secondNonzero : SszType.hashTreeRoot second.finalizedHeader.beacon ≠ .ok ZERO_HASH) :
+    -- The index of the finalized root at that slot is `gindex`.
     ∃ gindex, finalizedRootGindexAtSlot (preset := preset) (fork := fork) config
         first.attestedHeader.beacon.slot = .ok gindex ∧
+      -- With SHA-256 as the node hash, the claim of the two updates wins at that index.
       FinalityWins gindex (extractFinality (m := Id) Cryptography.Hash.Sha256.hash gindex
         ⟨first.attestedHeader.beacon.stateRoot, first.finalizedHeader.beacon,
           sameSszValue first.finalizedHeader (LightClientHeader.empty preset fork),

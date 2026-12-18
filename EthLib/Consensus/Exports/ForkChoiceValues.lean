@@ -86,9 +86,9 @@ instance : ToPy ReadRequest := ⟨fun r => toPy (r.proposerHead, r.viable, r.roo
 
 /-- A read is a tuple of its three parts, or one bool that asks only for the proposer head. -/
 instance : FromPy ReadRequest := ⟨fun
-  | .false => .ok ⟨false, false, none⟩
-  | .true => .ok ⟨true, false, none⟩
-  | v => (fun (proposerHead, viable, root) => ⟨proposerHead, viable, root⟩) <$>
+  | .false => .ok { proposerHead := false, viable := false, root := none }
+  | .true => .ok { proposerHead := true, viable := false, root := none }
+  | v => (fun (proposerHead, viable, root) => { proposerHead, viable, root }) <$>
     fromPy (α := Bool × Bool × Option Root) v⟩
 
 instance : LawfulPy ReadRequest where
@@ -112,7 +112,7 @@ instance : ToPy PayloadVerdict := ⟨fun v => toPy (v.status, v.latestValidHash)
 
 /-- A verdict is a pair of its status and its hash. -/
 instance : FromPy PayloadVerdict := ⟨fun v =>
-  (fun (status, latestValidHash) => ⟨status, latestValidHash⟩) <$>
+  (fun (status, latestValidHash) => { status, latestValidHash }) <$>
     fromPy (α := String × Option Hash32) v⟩
 
 instance : LawfulPy PayloadVerdict where

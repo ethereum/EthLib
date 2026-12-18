@@ -130,7 +130,7 @@ theorem wireHash_networkForm {fork : Fork} {b bytes body : ByteArray} {rest : Li
     {fields others : List Item} (hb : b.data.toList = BLOB_TX_TYPE :: rest)
     (hd : Serialization.Rlp.decode ⟨rest.toArray⟩ = .ok (.list (.list fields :: others)))
     (he : encode (.list fields) = .ok body) :
-    wireHash fork ⟨.bytes b, bytes⟩ =
+    wireHash fork { item := .bytes b, bytes } =
       Cryptography.Hash.Keccak.keccak256 (⟨#[BLOB_TX_TYPE]⟩ ++ body) := by
   -- The network form is the encoding of what it decodes to.
   have hForm := Serialization.Rlp.encode_decode _ _ hd
@@ -208,11 +208,12 @@ theorem wireHash_of_decodeTransaction_frame {fork : Fork} {b bytes : ByteArray}
   obtain ⟨payload, hp, rfl⟩ := he
   have hegota : Fork.hegota ≤ fork := by
     simpa [Transactions.Transaction.typeAddedAt, Transactions.Transaction.type,
-      Transactions.typeFork, FrameTransactions.FRAME_TX_TYPE] using hle
+      Transactions.TxType.since, FrameTransactions.FRAME_TX_TYPE] using hle
   have hdec : FrameTransactions.FrameTransaction.decode payload = .ok tx :=
     FrameTransactions.FrameTransaction.decode_encode hp
   refine wireHash_frame hegota (rest := payload.data.toList) ?_ ?_ hdec hh
-  · simp [Transactions.typedBytes, FRAME_TX_TYPE, ByteArray.data_append]
+  · simp [Transactions.typedBytes, Transactions.TxType.toByte, FRAME_TX_TYPE,
+      ByteArray.data_append]
   · simp [networkBody_of_encode hp]
 
 /-- An RLP list whose first item is a list is a network form, and its body is that first item. -/
@@ -241,7 +242,7 @@ theorem wireHash_of_decodeNetwork_frame {fork : Fork} {b bytes : ByteArray}
   rw [hw] at hle
   have hegota : Fork.hegota ≤ fork := by
     simpa [Transactions.BlobCarrier.toTransaction, Transactions.Transaction.typeAddedAt,
-      Transactions.Transaction.type, Transactions.typeFork,
+      Transactions.Transaction.type, Transactions.TxType.since,
       FrameTransactions.FRAME_TX_TYPE] using hle
   simp only [Transactions.encodeNetwork, map_ok_iff] at he
   obtain ⟨payload, hp, rfl⟩ := he
@@ -263,8 +264,7 @@ theorem wireHash_of_decodeNetwork_frame {fork : Fork} {b bytes : ByteArray}
   have hdec : FrameTransactions.FrameTransaction.decode body = .ok tx :=
     FrameTransactions.FrameTransaction.decode_encode hEnc
   refine wireHash_frame hegota (rest := payload.data.toList) ?_ ?_ hdec hh
-  · simp [hw, Transactions.BlobCarrier.type, Transactions.typedBytes, FRAME_TX_TYPE,
-      ByteArray.data_append]
+  · simp [hw, Transactions.BlobCarrier.type, FRAME_TX_TYPE, ByteArray.data_append]
   · simp [networkBody_of_encode_list hp hBody]
 
 /-- From Hegotá, bytes of type 6 whose payload holds no frame transaction stay back.
@@ -294,8 +294,12 @@ theorem mayBroadcastWire_of_decodeTransaction_error {fork : Fork} {b raw : ByteA
   | ok tx =>
     have hok : Transactions.decodeTransaction fork b = .ok (.frame tx) := by
       simp only [Transactions.decodeTransaction, hsize, ↓reduceDIte, hfirst]
-      simp [FRAME_TX_TYPE, FrameTransactions.FRAME_TX_TYPE, Transactions.typeFork, hFork,
-        Transactions.decodePayload, hf, Functor.map, Except.map, Except.mapError]
+      have hType : Transactions.TxType.ofByte? FRAME_TX_TYPE = some .frame :=
+        Transactions.TxType.ofByte?_toByte .frame
+      have hSince : Transactions.TxType.frame.since ≤ fork := hFork
+      have hLow : ¬(0xc0 : UInt8) ≤ FRAME_TX_TYPE := by decide
+      simp [hLow, hType, hSince, Transactions.decodePayload, hf, Functor.map, Except.map,
+        Except.mapError]
     rw [hok] at hd
     cases hd
 
@@ -304,7 +308,7 @@ theorem mayBroadcastWire_of_lt_hegota {fork : Fork} {b raw : ByteArray}
     (hFork : fork < .hegota) (h0 : b.data[0]? = some FRAME_TX_TYPE) :
     mayBroadcastWire fork ⟨.bytes b, raw⟩ = true := by
   have hn : ¬Fork.hegota ≤ fork := Nat.not_le_of_lt hFork
-  simp only [mayBroadcastWire, h0, hn, false_and, ↓reduceIte, mayBroadcastType]
+  simp only [mayBroadcastWire, h0, hn, false_and, ↓reduceIte]
   decide
 
 /-- The empty answer passes the check of every request. -/

@@ -167,7 +167,8 @@ private theorem sameCodes_selfDelegateState (tx : TransactionState) (authority d
 
 /-- A rollback to a snapshot of the same block has the code hashes of the snapshot. -/
 private theorem sameCodes_restoreTxState {tx snapshot : TransactionState}
-    (hparent : tx.parent = snapshot.parent) : SameCodes snapshot (tx.restoreTxState snapshot) :=
+    (hparent : tx.blockState = snapshot.blockState) :
+    SameCodes snapshot (tx.restoreTxState snapshot) :=
   sameCodes_of_eq
     (fun _ => by simp only [TransactionState.getAccount,
       TransactionState.getAccountOptional_restoreTxState hparent])
@@ -244,25 +245,25 @@ private theorem stepRules_keepsIndicators :
 
 /-- A frame that keeps each indicator and the block, with its message and code. -/
 private abbrev IndicatorsFrame (a b : Evm fork Meter) : Prop :=
-  (KeepsIndicators a.state b.state ∧ b.state.parent = a.state.parent) ∧
+  (KeepsIndicators a.state b.state ∧ b.state.blockState = a.state.blockState) ∧
     b.message = a.message ∧ b.code = a.code
 
 /-- A call that keeps each indicator and the block, and ends with its own message. -/
 private abbrev IndicatorsCall (message : Message fork) (state : TransactionState) (_ : Substate)
     (_ : Meter) (ended : Evm fork Meter) : Prop :=
-  (KeepsIndicators state ended.state ∧ ended.state.parent = state.parent) ∧
+  (KeepsIndicators state ended.state ∧ ended.state.blockState = state.blockState) ∧
     ended.message = message
 
 /-- A creation that keeps the block, and each indicator when its address holds none. -/
 private abbrev IndicatorsCreate (message : Message fork) (state : TransactionState) (_ : Substate)
     (_ : Meter) (ended : Evm fork Meter) : Prop :=
-  ended.state.parent = state.parent ∧
+  ended.state.blockState = state.blockState ∧
     (¬HoldsIndicator state message.currentTarget → KeepsIndicators state ended.state)
 
 /-- Each write of a step keeps each indicator and the block, with the message and the code. -/
 private theorem stepRules_indicatorsFrame :
     StepRules fork (IndicatorsFrame (fork := fork) (Meter := Meter)) :=
-  (stepRules_keepsIndicators.and stepRules_parent).and stepRules_messageCode
+  (stepRules_keepsIndicators.and stepRules_blockState).and stepRules_messageCode
 
 /-- An address with the hash of the empty code holds no indicator. -/
 private theorem not_holdsIndicator_of_empty (nonempty : IndicatorsNotEmpty)
@@ -278,7 +279,7 @@ private theorem indicatorsFrame_step (nonempty : IndicatorsNotEmpty) {evm : Evm 
     StepResult.Keeps IndicatorsFrame (ChildRelByKind IndicatorsCall IndicatorsCreate) evm
       result := by
   have r := stepRules_indicatorsFrame.step_of_approve (fun _ ha =>
-    ⟨⟨(sameCodes_approveStep ha).keeps, parent_approveStep ha⟩, (approveStep_eq_ok ha).2.1,
+    ⟨⟨(sameCodes_approveStep ha).keeps, blockState_approveStep ha⟩, (approveStep_eq_ok ha).2.1,
       (approveStep_eq_ok ha).2.2.1⟩) h
   cases result with
   | next after => exact r
@@ -288,7 +289,7 @@ private theorem indicatorsFrame_step (nonempty : IndicatorsNotEmpty) {evm : Evm 
     have s : SameCodes evm.state caller.state :=
       (stepRules_sameCodes.step_of_approve (fun _ ha => sameCodes_approveStep ha) h).1
     have kc : KeepsIndicators caller.state child.state ∧
-        child.state.parent = caller.state.parent := by
+        child.state.blockState = caller.state.blockState := by
       unfold ChildRelByKind ChildRel at hc
       split at hc
       · exact hc.1
@@ -318,8 +319,9 @@ private theorem indicatorsCall_rollbackOnError {message : Message fork}
     {ended : Evm fork Meter} (hentry : Entered fork message state substate entry entrySubstate)
     (hrun : IndicatorsFrame (startFrame message entry entrySubstate meter) ended) :
     IndicatorsCall message state substate meter (rollbackOnError state ended) := by
-  have hparent : ended.state.parent = state.parent := hrun.1.2.trans (parent_entered hentry)
-  refine ⟨⟨?_, (parent_rollbackOnError state ended).trans hparent⟩,
+  have hparent : ended.state.blockState = state.blockState :=
+    hrun.1.2.trans (blockState_entered hentry)
+  refine ⟨⟨?_, (blockState_rollbackOnError state ended).trans hparent⟩,
     (message_rollbackOnError state ended).trans hrun.2.1⟩
   unfold rollbackOnError
   split
@@ -336,8 +338,9 @@ private theorem indicatorsCreate_depositCode (nonempty : IndicatorsNotEmpty)
     (hm : IndicatorsCall message prepared substate meter evm)
     (hd : depositCode fork state evm = .ok after) :
     IndicatorsCreate message state substate meter after := by
-  have hparent : evm.state.parent = state.parent := hm.1.2.trans (parent_prepareCreation hp)
-  refine ⟨(parent_depositCode hd).trans hparent, fun target address hold => ?_⟩
+  have hparent : evm.state.blockState = state.blockState :=
+    hm.1.2.trans (blockState_prepareCreation hp)
+  refine ⟨(blockState_depositCode hd).trans hparent, fun target address hold => ?_⟩
   have hne : address ≠ message.currentTarget := fun he => target (he ▸ hold)
   have hold' : HoldsIndicator evm.state address :=
     hm.1.1 address ((sameCodes_prepareCreation hp).keeps address hold)

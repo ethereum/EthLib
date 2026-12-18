@@ -36,6 +36,7 @@ BLS_TESTS = "bls12-381-tests/v0.1.2/bls_tests_yaml"
 BLS_TESTS_HANDLERS = (
     "aggregate",
     "aggregate_verify",
+    "batch_verify",
     "deserialization_G1",
     "deserialization_G2",
     "fast_aggregate_verify",

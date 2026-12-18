@@ -1,8 +1,7 @@
 """The runner of each group of cases that EthLib can run, and the plan for every other group."""
 
-import re
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from functools import cache, lru_cache
 from pathlib import Path
 from typing import TypedDict
@@ -34,7 +33,6 @@ from consensus.test_ssz_static import check_past_limit, is_past_limit
 from consensus.test_transition import GROUPS as TRANSITION_GROUPS, runs as runs_transition
 from engine.cases import EXCEPTIONS as ENGINE_EXCEPTIONS
 from ethlib import JsonValue
-from ethlib.serialization.rlp import Item
 from json_values import (
     as_int as as_json_int,
     as_list as as_json_list,
@@ -44,13 +42,14 @@ from json_values import (
     load,
 )
 from raising import raises_shape
-from rlp_items import as_int, as_list
+from rlp_items import as_list
 from transactions.expected_errors import FRAME_TX_TYPE, expected_template, kind_of
 from transactions.test_inclusion_archive import names_in_block
 from transactions.test_transactions import CHAIN_ID, FORK_OF_NETWORK
 from yaml_values import load as load_yaml
 
 from . import legacy, reorg
+from .block_exceptions import names_block_error
 from .catalogue import BOGOTA_NETWORKS, HEGOTA_DEVNET, HEZE_DEVNET, Case
 
 # The groups that no runner covers yet, with the pull requests of the plan that bring them.
@@ -377,39 +376,6 @@ def network_forks(suite: str) -> Mapping[str, str]:
     return _SUITE_NETWORK_FORK.get(suite, _NETWORK_FORK)
 
 
-# The block exceptions of the blockchain tests, by the error of the state transition.
-_BLOCK_EXCEPTIONS = {
-    "INCORRECT_EXCESS_BLOB_GAS": r"wrongExcessBlobGas",
-    "INCORRECT_BLOB_GAS_USED": r"wrongBlobGasUsed",
-    "INVALID_REQUESTS": r"wrongRequestsHash",
-    "INVALID_DEPOSIT_EVENT_LAYOUT": r"deposit",
-    "INVALID_GASLIMIT": r"invalidGasLimit",
-    "INVALID_BASEFEE_PER_GAS": r"wrongBaseFee",
-    "INVALID_WITHDRAWALS_ROOT": r"wrongWithdrawalsRoot",
-    "SYSTEM_CONTRACT_EMPTY": r"systemContractEmpty",
-    "SYSTEM_CONTRACT_CALL_FAILED": r"system call to .* failed",
-    "RLP_STRUCTURES_ENCODING": r"does not decode|block invalid: encoding",
-    "RLP_BLOCK_LIMIT_EXCEEDED": r"blockTooLarge",
-    # From Amsterdam, a block carries only the hash of its access list.
-    # So a list that breaks a rule of its form shows as a wrong hash.
-    "INCORRECT_BLOCK_FORMAT": r"block invalid: encoding|wrongBlockAccessListHash",
-    "INVALID_GAS_USED": r"wrongGasUsed",
-    "INVALID_BLOCK_ACCESS_LIST": r"wrongBlockAccessListHash|blockAccessList",
-    "BLOCK_ACCESS_LIST_GAS_LIMIT_EXCEEDED": r"blockAccessList .*tooManyItems",
-    # A header without the field of the hash, or with one too many, does not decode.
-    "INVALID_BAL_HASH": r"wrongBlockAccessListHash|block invalid: encoding",
-    "INVALID_BLOCK_HASH": r"block invalid: encoding",
-}
-
-
-def names_block_error(exception: str, message: str) -> bool:
-    """Whether an error message of the state transition names a fixture exception."""
-    kind, _, name = exception.partition(".")
-    if kind == "BlockException":
-        return name in _BLOCK_EXCEPTIONS and re.search(_BLOCK_EXCEPTIONS[name], message) is not None
-    return names_in_block(exception, message)
-
-
 # The networks from Amsterdam on that only set a blob schedule of their own.
 # Each maps to the network whose forks it keeps, the name of its schedule and its time.
 _SCENARIOS = {
@@ -435,14 +401,14 @@ def static_fork(network: str, fork_of: Mapping[str, str]) -> str | None:
     return fork_of.get(_base_network(network))
 
 
-def _blob_schedule(kind: str, number: int, schedule: JsonValue) -> tuple[str, int, int, int, int]:
+def _blob_schedule(kind: str, number: int, entry: JsonValue) -> tuple[str, int, int, int, int]:
     """A blob schedule of a chain configuration, from its activation and its fixture entry."""
     return (
         kind,
         number,
-        int(as_str(schedule, "target"), 16),
-        int(as_str(schedule, "max"), 16),
-        int(as_str(schedule, "baseFeeUpdateFraction"), 16),
+        int(as_str(entry, "target"), 16),
+        int(as_str(entry, "max"), 16),
+        int(as_str(entry, "baseFeeUpdateFraction"), 16),
     )
 
 
@@ -463,31 +429,21 @@ def chain_of(
         activations.append((fork_of[after], "time", 15_000))
     # The fixture names each blob schedule by its network, which gives its activation.
     chain = as_object(fixture, "config")
-    schedules = []
-    for network, schedule in as_object(chain.get("blobSchedule", {})).items():
+    blob_schedules = []
+    for network, blob_schedule in as_object(chain.get("blobSchedule", {})).items():
         for fork, kind, number in activations:
             if fork == fork_of.get(network, network.lower()):
-                schedules.append(_blob_schedule(kind, number, schedule))
+                blob_schedules.append(_blob_schedule(kind, number, blob_schedule))
     if scenario is not None:
         _, name, time = scenario
-        schedules.append(_blob_schedule("time", time, as_object(chain, "blobSchedule", name)))
+        blob_schedules.append(_blob_schedule("time", time, as_object(chain, "blobSchedule", name)))
     config: dict[str, object] = {
         "chainId": int(as_str(chain, "chainid"), 16),
         "depositContractAddress": DEPOSIT_CONTRACT_ADDRESS,
         "activations": [list(a) for a in activations],
-        "blobSchedules": [list(s) for s in sorted(schedules, key=lambda s: s[1])],
+        "blobSchedules": [list(s) for s in sorted(blob_schedules, key=lambda s: s[1])],
     }
     return config, activations
-
-
-def active_fork(activations: Sequence[tuple[str, str, int]], header: list[Item]) -> str:
-    """The fork of a header: the last one whose activation its number or its time reached."""
-    number = as_int(header[8])
-    timestamp = as_int(header[11])
-    reached = [
-        fork for fork, kind, n in activations if (number if kind == "block" else timestamp) >= n
-    ]
-    return reached[-1]
 
 
 def genesis_of(fork: str, header: dict[str, JsonValue], pre: dict[str, JsonValue]) -> bytes:
@@ -524,7 +480,9 @@ def check_blockchain_test(
     config, activations = chain_of(fixture, fork_of=network_forks(case.suite))
     seal = fixture.get("sealEngine", "NoProof") != "NoProof"
     genesis = as_list(rlp.decode(_hex(as_str(fixture, "genesisRLP"))), 0)
-    recent: legacy.RecentBlocks = [(active_fork(activations, genesis), rlp.encode(genesis), [])]
+    recent: legacy.RecentBlocks = [
+        (legacy.active_fork(activations, genesis), rlp.encode(genesis), [])
+    ]
     pre = as_object(fixture, "pre")
     genesis_header = as_object(fixture, "genesisBlockHeader")
     # The genesis block follows from the fields of its header that the chain chooses, and the state.
@@ -536,7 +494,7 @@ def check_blockchain_test(
         expected = as_optional_str(block.get("expectException"))
         try:
             item = as_list(rlp.decode(raw))
-            fork = active_fork(activations, as_list(item[0]))
+            fork = legacy.active_fork(activations, as_list(item[0]))
         except (IndexError, TypeError, ValueError):
             # A block whose header cannot be read is invalid.
             # A part of the wrong shape cannot be read either: the helpers raise TypeError for it.
@@ -658,7 +616,7 @@ def _engine_payload(
         assert status["latestValidHash"] == as_str(params, 0, "blockHash")
         # A valid payload gives its header and the accounts after it.
         assert header is not None and accounts is not None, status
-        fork = active_fork(chain_of(fixture)[1], as_list(rlp.decode(header)))
+        fork = legacy.active_fork(chain_of(fixture)[1], as_list(rlp.decode(header)))
         extended: legacy.RecentBlocks = [*recent, (fork, header, [])]
         return "valid", accounts, extended[-256:]
     names = expected.split("|")
@@ -706,7 +664,7 @@ def _engine_genesis(
 
     header = _header_of_json(genesis)
     assert "0x" + keccak256(header).hex() == genesis["hash"]
-    fork = active_fork(chain_of(fixture)[1], as_list(rlp.decode(header)))
+    fork = legacy.active_fork(chain_of(fixture)[1], as_list(rlp.decode(header)))
     state, computed = start(fork) if start else _start(pre, genesis, fork)
     assert computed == header
     return fork, state, header

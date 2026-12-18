@@ -150,9 +150,7 @@ private theorem balanceAt_mod_of_aligned
     balanceAt balanceSource index % 100 = 0 :=
   Nat.mod_eq_zero_of_dvd (dvd_balanceAt_of_aligned aligned (Nat.dvd_of_mod_eq_zero increment) _)
 
-/-- Lemmas 4 and 3 for a confirmed block, with any set `W` whose stake the store's weight covers.
-
-A validator weighs its effective balance in the source of balances. -/
+/-- Lemmas 4 and 3 for a confirmed block, with any set `W` whose stake the store's weight covers. -/
 theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     [DecidablePred (· ∈ J)] {W : Finset ValidatorIndex} {head root : Root}
     {stateFork : Fork} {balanceSource : BeaconState preset stateFork}
@@ -160,24 +158,31 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     {proposerScore maximumSupport discount adversary : Gwei}
     -- Each position of the registry of the source of balances must fit a 64-bit index.
     (indexable : balanceSource.RegistryIndexable)
+    -- The current slot of the store is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
+    -- The store holds `block` at `root`.
     (blockOk : store.block root = .ok block)
+    -- The store holds `parentBlock` at the parent root of `block`.
     (parentOk : store.block block.parentRoot = .ok parentBlock)
+    -- The proposer boost from the source of balances is `proposerScore`.
     (boostOk : computeProposerScore config balanceSource = .ok proposerScore)
+    -- The slot after the parent is `firstSlot`, with no overflow.
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
+    -- The slot before the current slot is `lastSlot`, with no underflow.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
+    -- The store weighs the committees of slots `firstSlot` to `lastSlot` at `maximumSupport`.
     (maximumOk :
       store.computeCommitteeWeightBetweenSlots config fork head balanceSource firstSlot lastSlot =
         .ok maximumSupport)
+    -- The store's discount of the block for the empty slots before it is `discount`.
     (discountOk :
       store.computeEmptySlotSupportDiscount config fork head balanceSource root = .ok discount)
+    -- The store's adversarial weight of the block is `adversary`.
     (adversaryOk : store.getAdversarialWeight config fork head balanceSource root = .ok adversary)
-    -- The range ends at the last slot, and its adversary must be the adversary of the block.
-    --
-    -- The range that the rule uses for the block is one such range.
+    -- Slots `startSlot` to `lastSlot` must have the block's adversary, as the rule's range has.
     (rangeOk : store.computeAdversarialWeight config fork head balanceSource startSlot lastSlot =
       .ok adversary)
-    -- The votes come from the tally of the source, as the handler of the rule takes them.
+    -- The rule confirms the block, with the votes of the tally of the source, as its handler does.
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
       (store.tallyVotes fork balanceSource) root = .ok true)
     -- `W` must hold each supporter.
@@ -192,28 +197,22 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
         .ok weight →
         stake (fun v => balanceAt balanceSource v.toNat) W ≤ weight.toNat)
     -- Each effective balance of the source must be a whole number of increments.
-    --
-    -- In the rule, the source of balances is the state of an observed justified checkpoint.
-    --
-    -- In a reachable store that state keeps the invariant of the state transition.
-    --
-    -- So in a reachable store this hypothesis holds, when the largest of the preset are whole.
-    (aligned : EffectiveBalancesAligned balanceSource)
+    (aligned :
+      -- The rule's source, a justified checkpoint state, has it when reachable with whole maxima.
+      EffectiveBalancesAligned balanceSource)
     -- An increment must be a whole number of 100 Gwei, as 10^9 Gwei in the presets is.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- No known equivocator is honest.
     (dishonest : ∀ v ∈ store.equivocatingIndices, v ∉ J)
-    -- The Byzantine validators hold at most β of the stake of `W`.
-    --
-    -- Here β is the threshold of the configuration, in percent.
+    -- The Byzantine validators, those outside `J`, hold at most β of the stake of `W`.
     (byzantine : ByzantineStakeAtMost (fun v => balanceAt balanceSource v.toNat) W J
+      -- Here β is the threshold of the configuration, in percent.
       config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100) :
     -- The committee weight since the parent, plus the boost, is the store's `Φ`.
-    --
-    -- The discount is taken off it, and is added to the other side so that nothing truncates.
     maximumSupport.toNat + proposerScore.toNat <
+      -- Twice the stake is added, a validator weighing its effective balance in the source.
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
-        -- The supporters are the validators that the tally of the source counts for the block.
+        -- The set holds the block's supporters in `J`, as the tally of the source counts them.
         {v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩ | v ∈ J} := by
   -- The store reads the support, the threshold, the weight and the equivocators.
   obtain ⟨support, threshold, supportOk, thresholdOk, -⟩ :=
@@ -227,7 +226,6 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
   exact lt_two_mul_honest_support_of_isOneConfirmed slotOk blockOk parentOk boostOk firstOk lastOk
     maximumOk discountOk adversaryOk rangeOk weightOk equivocationOk thresholdOk
     -- A supporter of a node counts in a state, and its vote counts for the node.
-    --
     -- The supporters' stake is the store's votes for the node, at every fork.
     supportOk confirmed (stake_supportersOf indexable supportOk)
     equivocators supportersIn
@@ -235,11 +233,7 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     (weighed weight weightOk) whole disjoint_supportersOf_equivocatorsOf
     (fun v member => dishonest v (Finset.mem_filter.mp member).2) byzantine
 
-/-- Lemmas 4 and 3 for a confirmed block, with `W` the active members of the committees of a range.
-
-This is the usual `W`, as in Section 2.1 of the paper.
-
-A validator weighs its effective balance in the source of balances, and is active there. -/
+/-- Lemmas 4 and 3 for a confirmed block, with `W` the active committee members of a range. -/
 theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex}
     [DecidablePred (· ∈ J)] {head root : Root}
     {stateFork : Fork} {balanceSource : BeaconState preset stateFork}
@@ -248,36 +242,38 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
     {proposerScore maximumSupport discount adversary : Gwei}
     -- Each position of the registry of the source of balances must fit a 64-bit index.
     (indexable : balanceSource.RegistryIndexable)
+    -- The current slot of the store is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
+    -- The store holds `block` at `root`.
     (blockOk : store.block root = .ok block)
+    -- The store holds `parentBlock` at the parent root of `block`.
     (parentOk : store.block block.parentRoot = .ok parentBlock)
+    -- The proposer boost from the source of balances is `proposerScore`.
     (boostOk : computeProposerScore config balanceSource = .ok proposerScore)
+    -- The slot after the parent is `firstSlot`, with no overflow.
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
+    -- The slot before the current slot is `lastSlot`, with no underflow.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
+    -- The store weighs the committees of slots `firstSlot` to `lastSlot` at `maximumSupport`.
     (maximumOk :
       store.computeCommitteeWeightBetweenSlots config fork head balanceSource firstSlot lastSlot =
         .ok maximumSupport)
+    -- The store's discount of the block for the empty slots before it is `discount`.
     (discountOk :
       store.computeEmptySlotSupportDiscount config fork head balanceSource root = .ok discount)
+    -- The store's adversarial weight of the block is `adversary`.
     (adversaryOk : store.getAdversarialWeight config fork head balanceSource root = .ok adversary)
-    -- The range ends at the last slot, and its adversary must be the adversary of the block.
-    --
-    -- The range that the rule uses for the block is one such range.
+    -- Slots `startSlot` to `lastSlot` must have the block's adversary, as the rule's range has.
     (rangeOk : store.computeAdversarialWeight config fork head balanceSource startSlot lastSlot =
       .ok adversary)
+    -- The members of the committees of the slots from `startSlot` to `lastSlot` are `participants`.
     (participantsOk : store.getCommitteesBetweenSlots config fork head startSlot lastSlot =
+      -- It is in the head's committees, as in its target's when the head descends from the block.
       .ok participants)
+    -- The rule confirms the block, with the votes of the tally of the source, as its handler does.
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
       (store.tallyVotes fork balanceSource) root = .ok true)
     -- Each supporter must be a member of the committees of the range.
-    --
-    -- The store checks a vote against the committees in the state of its target.
-    --
-    -- The rule reads them in the state of the head, and the two must agree on the slot of the vote.
-    --
-    -- For a range with part of an epoch, they agree when the head descends from the block.
-    --
-    -- That proof needs the history of the store, so another file holds it.
     (supportersIn : ∀ v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩, v ∈ participants)
     -- Each effective balance of the source must be a whole number of increments.
     (aligned : EffectiveBalancesAligned balanceSource)
@@ -285,15 +281,17 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- No known equivocator is honest.
     (dishonest : ∀ v ∈ store.equivocatingIndices, v ∉ J)
-    -- The Byzantine validators hold at most β of the stake of `W`, Assumption 2.
-    --
-    -- Here β is the threshold of the configuration, in percent.
+    -- The Byzantine validators, outside `J`, hold at most β of the stake of `W`, Assumption 2.
     (byzantine : ByzantineStakeAtMost (fun v => balanceAt balanceSource v.toNat)
+      -- `W` holds the committee members active in the source, the usual `W` of Section 2.1.
       (activeMembers balanceSource participants) J
+      -- Here β is the threshold of the configuration, in percent.
       config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100) :
+    -- The committee weight since the parent, plus the boost, is the store's `Φ`.
     maximumSupport.toNat + proposerScore.toNat <
+      -- Twice the stake is added, a validator weighing its effective balance in the source.
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
-        -- The supporters are the validators that the tally of the source counts for the block.
+        -- This covers each supporter of the block's pending node in the tally of the source.
         {v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩ | v ∈ J} := by
   refine lt_two_mul_honest_supportersOf_of_weighed indexable slotOk blockOk parentOk boostOk firstOk
     lastOk maximumOk discountOk adversaryOk rangeOk confirmed
@@ -306,13 +304,7 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
   rw [participantsOk, Except.ok.injEq] at foundOk
   exact foundOk ▸ Finset.Subset.refl _
 
-/-- Lemmas 4 and 3 for a confirmed block whose range of the adversary holds a whole epoch.
-
-The store then weighs that range by the total active balance of the source of balances.
-
-So `W` can be the set of validators active in that source, which holds each supporter.
-
-The hypothesis that each supporter is a committee member then drops. -/
+/-- Lemmas 4 and 3 for a confirmed block whose range of the adversary holds a whole epoch. -/
 theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
     [DecidablePred (· ∈ J)] {head root : Root}
     {stateFork : Fork} {balanceSource : BeaconState preset stateFork}
@@ -320,24 +312,33 @@ theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
     {proposerScore maximumSupport discount adversary : Gwei}
     -- Each position of the registry of the source of balances must fit a 64-bit index.
     (indexable : balanceSource.RegistryIndexable)
+    -- The current slot of the store is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
+    -- The store holds `block` at `root`.
     (blockOk : store.block root = .ok block)
+    -- The store holds `parentBlock` at the parent root of `block`.
     (parentOk : store.block block.parentRoot = .ok parentBlock)
+    -- The proposer boost from the source of balances is `proposerScore`.
     (boostOk : computeProposerScore config balanceSource = .ok proposerScore)
+    -- The slot after the parent is `firstSlot`, with no overflow.
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
+    -- The slot before the current slot is `lastSlot`, with no underflow.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
+    -- The store weighs the committees of slots `firstSlot` to `lastSlot` at `maximumSupport`.
     (maximumOk :
       store.computeCommitteeWeightBetweenSlots config fork head balanceSource firstSlot lastSlot =
         .ok maximumSupport)
+    -- The store's discount of the block for the empty slots before it is `discount`.
     (discountOk :
       store.computeEmptySlotSupportDiscount config fork head balanceSource root = .ok discount)
+    -- The store's adversarial weight of the block is `adversary`.
     (adversaryOk : store.getAdversarialWeight config fork head balanceSource root = .ok adversary)
-    -- The range ends at the last slot, and its adversary must be the adversary of the block.
-    --
-    -- The range that the rule uses for the block is one such range.
+    -- Slots `startSlot` to `lastSlot` must have the block's adversary, as the rule's range has.
     (rangeOk : store.computeAdversarialWeight config fork head balanceSource startSlot lastSlot =
       .ok adversary)
+    -- The range holds a whole epoch, so the store weighs it by the source's total active balance.
     (covered : isFullValidatorSetCovered preset startSlot lastSlot = .ok true)
+    -- The rule confirms the block, with the votes of the tally of the source, as its handler does.
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
       (store.tallyVotes fork balanceSource) root = .ok true)
     -- Each effective balance of the source must be a whole number of increments.
@@ -346,28 +347,19 @@ theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- No known equivocator is honest.
     (dishonest : ∀ v ∈ store.equivocatingIndices, v ∉ J)
-    -- The Byzantine validators hold at most β of the stake of `W`.
-    --
-    -- Here β is the threshold of the configuration, in percent.
-    --
-    -- With a static set of validators each member of `W` is in a committee of the range.
-    --
-    -- This is then Assumption 2.
-    --
-    -- Otherwise `W` may hold validators that have left the committees.
-    --
-    -- When those are Byzantine, as under Assumption 1, this bound implies Assumption 2.
-    --
-    -- If an honest validator has left, the two bounds are incomparable.
-    --
-    -- The tally still counts the votes of those validators, so the proof bounds their stake.
+    -- Byzantine validators hold at most β of `W`'s stake; the tally counts departed members too.
     (byzantine : ByzantineStakeAtMost (fun v => balanceAt balanceSource v.toNat)
-      (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset J
+      -- `W` is the source's active set; with static validators, it is Assumption 2's set.
+      (getActiveValidatorIndices balanceSource (getCurrentEpoch balanceSource)).toFinset
+      -- `J` is the honest set; with departed members outside it, this bound implies Assumption 2.
+      J
+      -- Here β is the threshold of the configuration, in percent.
       config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100) :
-    -- A validator weighs its effective balance in the source of balances.
+    -- The committee weight since the parent, plus the boost, is the store's `Φ`.
     maximumSupport.toNat + proposerScore.toNat <
+      -- Twice the stake is added, a validator weighing its effective balance in the source.
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
-        -- The supporters are the validators that the tally of the source counts for the block.
+        -- The set holds the block's supporters in `J`, as the tally of the source counts them.
         {v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩ | v ∈ J} :=
   lt_two_mul_honest_supportersOf_of_weighed indexable slotOk blockOk parentOk boostOk firstOk lastOk
     maximumOk discountOk adversaryOk rangeOk confirmed
@@ -406,12 +398,11 @@ def parentVotersOf (fork : Fork) {stateFork : Fork} (balanceSource : BeaconState
           (· ∈ [⟨block.parentRoot, .pending⟩,
             ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩])
 
-/-- A validator is a voter for the parent of a block exactly when four conditions hold.
-
-These are the voters counted by arXiv 2405.00549v4, Definition 5. -/
+/-- Membership in the voters for a parent of arXiv 2405.00549v4, Definition 5. -/
 theorem mem_parentVotersOf {stateFork : Fork} {balanceSource : BeaconState preset stateFork}
     {participants : Std.TreeSet ValidatorIndex} {block parentBlock : ForkedBeaconBlock preset}
     {v : ValidatorIndex} :
+    -- A validator is such a voter exactly when the four conditions below hold.
     v ∈ store.parentVotersOf fork balanceSource participants block parentBlock ↔
       -- The validator is a member of the committees.
       v ∈ participants ∧
@@ -448,38 +439,36 @@ theorem mem_parentVotersOf {stateFork : Fork} {balanceSource : BeaconState prese
   · rintro ⟨inside, ⟨validator, found, unslashed, isActive⟩, notKnown, supporting⟩
     exact ⟨⟨inside, validator, found, isActive⟩, by simp [found, unslashed], notKnown, supporting⟩
 
-/-- The store's discount of a block is the stake of the voters for its parent, less an adversary.
-
-This is the store's form of the discount of arXiv 2405.00549v4, Definition 5.
-
-No hypothesis orders the slots of the two blocks. -/
+/-- The store's discount of a block is the stake of the voters for its parent, less an adversary. -/
 theorem exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount {head root : Root}
     {stateFork : Fork} {balanceSource : BeaconState preset stateFork} {firstSlot : Slot}
     {block parentBlock : ForkedBeaconBlock preset} {discount : Gwei}
+    -- The store holds `block` at `root`.
     (blockOk : store.block root = .ok block)
+    -- The store holds `parentBlock` at the parent root of `block`.
     (parentOk : store.block block.parentRoot = .ok parentBlock)
+    -- The slot after the parent is `firstSlot`, with no overflow.
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
+    -- The store's discount of the block for the empty slots before it is `discount`.
     (discountOk :
       store.computeEmptySlotSupportDiscount config fork head balanceSource root = .ok discount) :
+    -- With the two slots in any order, a last slot, committee members and an adversary exist.
     ∃ lastSlot participants adversary,
+      -- The slot before the block is `lastSlot`, with no underflow.
       subChecked block.slot 1 = .ok lastSlot ∧
-      -- The voters come from the committees of the slots between the parent and the block.
-      --
-      -- When no slot lies between them, the store reads no committee, so no validator is a voter.
+      -- The committee members of the slots between the blocks are `participants`, empty if none.
       store.getCommitteesBetweenSlots config fork head firstSlot lastSlot = .ok participants ∧
       -- The adversary is the store's adversarial weight of those slots.
       store.computeAdversarialWeight config fork head balanceSource firstSlot lastSlot =
         .ok adversary ∧
-      -- A validator weighs its effective balance in the source of balances.
-      --
-      -- The difference is zero when the adversary is larger.
+      -- The discount is the stake below less the adversary, or zero when the adversary is larger.
       discount.toNat =
+        -- A validator weighs its effective balance in the source of balances.
         stake (fun v => balanceAt balanceSource v.toNat)
+          -- The voters for the parent come from those members.
           (store.parentVotersOf fork balanceSource participants block parentBlock) -
             adversary.toNat ∧
-      -- If the parent sits at an earlier slot, both counted nodes are ancestors of the child.
-      --
-      -- That child is the pending node of the block.
+      -- If the parent is earlier, both counted nodes are ancestors of the block's pending node.
       (parentBlock.slot < block.slot →
         ∀ node ∈ [⟨block.parentRoot, .pending⟩,
           ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩],
@@ -537,25 +526,24 @@ theorem exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount {head roo
       parentPayloadStatus_of_lt (block := block) (parent := parentBlock)
         (Nat.lt_of_not_le gloas), or_self]
 
-/-- The store's discount of a block is at most the honest stake of the voters for its parent.
-
-This is the honest lower bound of arXiv 2405.00549v4, Definition 5, under Assumption 2.
-
-No hypothesis says which votes the store holds.
-
-So an honest voter may have cast a later vote that the store does not hold. -/
+/-- The store's discount of a block is at most the honest stake of the voters for its parent. -/
 theorem le_honest_parentVotersOf_of_computeEmptySlotSupportDiscount {J : Set ValidatorIndex}
     [DecidablePred (· ∈ J)] {head root : Root}
     {stateFork : Fork} {balanceSource : BeaconState preset stateFork}
     {firstSlot lastSlot : Slot} {block parentBlock : ForkedBeaconBlock preset}
     {participants : Std.TreeSet ValidatorIndex} {discount : Gwei}
+    -- The store holds `block` at `root`.
     (blockOk : store.block root = .ok block)
+    -- The store holds `parentBlock` at the parent root of `block`.
     (parentOk : store.block block.parentRoot = .ok parentBlock)
+    -- The slot after the parent is `firstSlot`, with no overflow.
     (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
+    -- The slot before the block is `lastSlot`, with no underflow.
     (lastOk : subChecked block.slot 1 = .ok lastSlot)
     -- The voters come from the committees of the slots between the parent and the block.
     (participantsOk : store.getCommitteesBetweenSlots config fork head firstSlot lastSlot =
       .ok participants)
+    -- The store's discount of the block for the empty slots before it is `discount`.
     (discountOk :
       store.computeEmptySlotSupportDiscount config fork head balanceSource root = .ok discount)
     -- Each effective balance of the source must be a whole number of increments.
@@ -564,25 +552,22 @@ theorem le_honest_parentVotersOf_of_computeEmptySlotSupportDiscount {J : Set Val
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     -- No known equivocator is honest.
     (dishonest : ∀ v ∈ store.equivocatingIndices, v ∉ J)
-    -- The Byzantine validators hold at most β of the stake of the active members.
-    --
-    -- Those are the active members of the committees above.
-    --
-    -- Here β is the threshold of the configuration, in percent.
-    --
-    -- The adversary in the safety threshold of the block has its own range.
-    --
-    -- So its committees may differ.
-    --
-    -- Lemmas 4 and 3 need the same bound for the committees of that range.
-    (byzantine : ByzantineStakeAtMost (fun v => balanceAt balanceSource v.toNat)
-      (activeMembers balanceSource participants) J
-      config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100) :
+    -- The Byzantine validators, outside `J`, hold at most β of the stake of the active members.
+    (byzantine :
+      -- The adversary's own range may differ, and Lemmas 4 and 3 need this bound for it too.
+      ByzantineStakeAtMost (fun v => balanceAt balanceSource v.toNat)
+        -- Those are the active members of the committees above.
+        (activeMembers balanceSource participants) J
+        -- Here β is the threshold of the configuration, in percent.
+        config.CONFIRMATION_BYZANTINE_THRESHOLD.toNat 100) :
     -- A validator weighs its effective balance in the source of balances, and is active there.
     discount.toNat ≤ stake (fun v => balanceAt balanceSource v.toNat)
+      -- These are the voters in `J` by the store's votes; an honest one may have voted later.
       {v ∈ store.parentVotersOf fork balanceSource participants block parentBlock | v ∈ J} := by
   obtain ⟨last, found, adversary, lastFound, foundOk, adversaryOk, equation, -⟩ :=
     exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount blockOk parentOk firstOk
+      -- The discount is at most the stake below, the honest bound of Definition 5 under Assumption
+      -- 2.
       discountOk
   rw [lastOk, Except.ok.injEq] at lastFound
   subst lastFound

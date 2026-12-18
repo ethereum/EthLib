@@ -147,7 +147,8 @@ theorem filter_covers_isEmpty {L : List Position} {c : Position} :
 /-- A helper found below a node lies below it, with an opened node below its sibling only. -/
 theorem helpers_go_spec : ∀ (l j : Nat) (L : List Position) (q : Position),
     q ∈ helpers.go L l j →
-      q.level < l ∧ (⟨l, j⟩ : Position).IsAncestor q ∧ (∃ p ∈ L, q.sibling.IsAncestor p) ∧
+      q.level < l ∧ ({ level := l, index := j } : Position).IsAncestor q ∧
+          (∃ p ∈ L, q.sibling.IsAncestor p) ∧
         ∀ p ∈ L, ¬ q.IsAncestor p := by
   intro l
   induction l with
@@ -195,7 +196,7 @@ theorem helpers_go_spec : ∀ (l j : Nat) (L : List Position) (q : Position),
 
 An opened node lies below its sibling, and none lies below the node itself. -/
 theorem mem_helpers_go : ∀ (l j : Nat) (L : List Position) (q : Position),
-    q.level < l → (⟨l, j⟩ : Position).IsAncestor q →
+    q.level < l → ({ level := l, index := j } : Position).IsAncestor q →
       (∃ p ∈ L, q.sibling.IsAncestor p) → (∀ p ∈ L, ¬ q.IsAncestor p) →
         q ∈ helpers.go L l j := by
   intro l
@@ -244,7 +245,7 @@ theorem mem_helpers_go : ∀ (l j : Nat) (L : List Position) (q : Position),
 It lies strictly below it, an opened node lies below its sibling, and none lies below itself. -/
 theorem helpers_go_iff {l j : Nat} {opened : List Position} {q : Position} :
     q ∈ helpers.go opened l j ↔
-      q.level < l ∧ (⟨l, j⟩ : Position).IsAncestor q ∧
+      q.level < l ∧ ({ level := l, index := j } : Position).IsAncestor q ∧
         (∃ p ∈ opened, q.sibling.IsAncestor p) ∧ ∀ p ∈ opened, ¬ q.IsAncestor p :=
   ⟨helpers_go_spec l j opened q,
     fun ⟨low, under, sibling, absent⟩ =>
@@ -255,7 +256,7 @@ theorem helpers_go_iff {l j : Nat} {opened : List Position} {q : Position} :
 It lies strictly below it, an opened node lies below its sibling, and none lies below itself. -/
 theorem helpers_iff {h : Nat} {opened : List Position} {q : Position} :
     q ∈ helpers h opened ↔
-      q.level < h ∧ (⟨h, 0⟩ : Position).IsAncestor q ∧
+      q.level < h ∧ ({ level := h, index := 0 } : Position).IsAncestor q ∧
         (∃ p ∈ opened, q.sibling.IsAncestor p) ∧ ∀ p ∈ opened, ¬ q.IsAncestor p := by
   rw [helpers, List.mem_mergeSort, helpers_go_iff]
 
@@ -268,15 +269,16 @@ theorem helpers_spec {h : Nat} {opened : List Position} {q : Position}
 
 /-- A path node of opened nodes in the tree is in the tree. -/
 theorem paths_inside {h : Nat} {opened : List Position}
-    (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p) {r : Position}
-    (member : r ∈ opened.flatMap (pathTo h)) : (⟨h, 0⟩ : Position).IsAncestor r := by
+    (inside : ∀ p ∈ opened, ({ level := h, index := 0 } : Position).IsAncestor p) {r : Position}
+    (member : r ∈ opened.flatMap (pathTo h)) :
+        ({ level := h, index := 0 } : Position).IsAncestor r := by
   obtain ⟨p, hp, rp, low⟩ := mem_paths.mp member
   exact (inside p hp).of_both rp (Nat.le_of_lt low)
 
 /-- A helper of opened nodes in the tree is in the tree. -/
 theorem helpers_inside {h : Nat} {opened : List Position}
-    (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p) {q : Position}
-    (member : q ∈ helpers h opened) : (⟨h, 0⟩ : Position).IsAncestor q := by
+    (inside : ∀ p ∈ opened, ({ level := h, index := 0 } : Position).IsAncestor p) {q : Position}
+    (member : q ∈ helpers h opened) : ({ level := h, index := 0 } : Position).IsAncestor q := by
   -- The root is above the sibling, so above the helper too.
   obtain ⟨low, ⟨p, hp, sp⟩, -⟩ := helpers_spec member
   have sibling := (inside p hp).of_both sp (by simpa using Nat.le_of_lt low)
@@ -286,7 +288,7 @@ theorem helpers_inside {h : Nat} {opened : List Position}
 
 It needs every opened node in the tree of height `h`. -/
 theorem mem_helpers {h : Nat} {opened : List Position}
-    (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p) {q : Position} :
+    (inside : ∀ p ∈ opened, ({ level := h, index := 0 } : Position).IsAncestor p) {q : Position} :
     q ∈ helpers h opened ↔
       q ∈ (opened.flatMap (pathTo h)).map Position.sibling ∧ q ∉ opened.flatMap (pathTo h) := by
   constructor
@@ -387,7 +389,8 @@ theorem helpers_antichain {h : Nat} {opened : List Position}
 /-- The helpers of one opened node in the tree are the siblings of its path, from the node up.
 
 So a multiproof of one node carries the path of that node. -/
-theorem helpers_singleton {h : Nat} {p : Position} (inside : (⟨h, 0⟩ : Position).IsAncestor p) :
+theorem helpers_singleton {h : Nat} {p : Position}
+    (inside : ({ level := h, index := 0 } : Position).IsAncestor p) :
     helpers h [p] = (pathTo h p).map Position.sibling := by
   -- The siblings of the path sit on increasing levels, one per level.
   have sorted : ((pathTo h p).map Position.sibling).Pairwise (fun a b => a.level < b.level) := by
@@ -433,7 +436,7 @@ theorem helpers_singleton {h : Nat} {p : Position} (inside : (⟨h, 0⟩ : Posit
 
 section Rebuild
 
-variable {α : Type} (hash : Position → α → α → Id α)
+variable {α : Type} (hash : (position : Position) → (left right : α) → Id α)
 
 /-- Two filters commute. -/
 theorem filter_swap {β : Type} (l : List β) (P Q : β → Bool) :
@@ -442,7 +445,8 @@ theorem filter_swap {β : Type} (l : List β) (P Q : β → Bool) :
 
 /-- A rebuild takes a node given at its position as it is. -/
 theorem rebuild_go_of_lookup {nodes : List (Position × α)} {l j : Nat} {v : α}
-    (found : nodes.lookup ⟨l, j⟩ = some v) : (rebuild.go hash nodes l j).run = some v := by
+    (found : nodes.lookup { level := l, index := j } = some v) :
+        (rebuild.go hash nodes l j).run = some v := by
   cases l with
   | zero => exact found
   | succ l => rw [rebuild.go, found]; rfl
@@ -466,20 +470,30 @@ theorem lookup_filter {β γ : Type} [BEq β] [LawfulBEq β] {l : List (β × γ
       cases kept : P (a, b) <;>
         simp [kept, List.lookup_cons, differ, tail]
 
-/-- A rebuild above level 0, without the monad: the node given, or the hash of the children.
-
-The left child receives the nodes below it, and the right child the others. -/
-theorem rebuild_go_succ_run (nodes : List (Position × α)) (l j : Nat) :
+/-- A rebuild above level 0, without the monad: the node given, or the hash of the children. -/
+theorem rebuild_go_succ_run
+    -- The nodes given, and the level and index of a node above level 0.
+    (nodes : List (Position × α)) (l j : Nat) :
+    -- The rebuild at level `l + 1` and index `j`, run, is the step below.
     (rebuild.go hash nodes (l + 1) j).run =
-      match nodes.lookup ⟨l + 1, j⟩ with
+      -- It looks the node up among the nodes given.
+      match nodes.lookup { level := l + 1, index := j } with
+      -- A node given there is the result.
       | some node => some node
+      -- With no node given there, an empty list of nodes gives no result.
       | none =>
         if nodes.isEmpty then none else
-          match (rebuild.go hash (nodes.filter fun e => (⟨l, 2 * j⟩ : Position).covers e.1)
+          -- Else it rebuilds the left child from the nodes given at or below that child.
+          match (rebuild.go hash
+              (nodes.filter fun e => ({ level := l, index := 2 * j } : Position).covers e.1)
               l (2 * j)).run,
-            (rebuild.go hash (nodes.filter fun e => !(⟨l, 2 * j⟩ : Position).covers e.1)
+            -- It rebuilds the right child from the other nodes given.
+            (rebuild.go hash
+                (nodes.filter fun e => !({ level := l, index := 2 * j } : Position).covers e.1)
               l (2 * j + 1)).run with
-          | some a, some b => some (hash ⟨l + 1, j⟩ a b).run
+          -- With both children, the result is their hash at the node.
+          | some a, some b => some (hash { level := l + 1, index := j } a b).run
+          -- With a child missing, there is no result.
           | _, _ => none := by
   rw [rebuild.go]
   cases nodes.lookup ⟨l + 1, j⟩ with
@@ -512,7 +526,7 @@ theorem rebuild_go_nil : ∀ l j, (rebuild.go hash ([] : List (Position × α)) 
 So a filter that keeps those nodes does not change the rebuild. -/
 theorem rebuild_go_filter : ∀ (l j : Nat) (nodes : List (Position × α))
     (P : Position × α → Bool),
-    (∀ e ∈ nodes, (⟨l, j⟩ : Position).IsAncestor e.1 → P e = true) →
+    (∀ e ∈ nodes, ({ level := l, index := j } : Position).IsAncestor e.1 → P e = true) →
       (rebuild.go hash (nodes.filter P) l j).run = (rebuild.go hash nodes l j).run := by
   intro l
   induction l with
@@ -568,10 +582,10 @@ theorem rebuild_go_filter : ∀ (l j : Nat) (nodes : List (Position × α))
 
 The result is missing when a child is missing. -/
 theorem rebuild_go_succ_of_lookup_none {nodes : List (Position × α)} {l j : Nat}
-    (absent : nodes.lookup ⟨l + 1, j⟩ = none) :
+    (absent : nodes.lookup { level := l + 1, index := j } = none) :
     (rebuild.go hash nodes (l + 1) j).run =
       match (rebuild.go hash nodes l (2 * j)).run, (rebuild.go hash nodes l (2 * j + 1)).run with
-      | some left, some right => some (hash ⟨l + 1, j⟩ left right).run
+      | some left, some right => some (hash { level := l + 1, index := j } left right).run
       | _, _ => none := by
   rw [rebuild_go_succ_run, absent]
   dsimp only
@@ -594,7 +608,7 @@ theorem rebuild_go_induction (P : Position → α → Prop) {nodes : List (Posit
     (supplied : ∀ e ∈ nodes, P e.1 e.2)
     (step : ∀ (p : Position) (a b : α), 1 ≤ p.level → P p.left a → P p.right b →
       P p (hash p a b).run) :
-    ∀ (l j : Nat) (v : α), (rebuild.go hash nodes l j).run = some v → P ⟨l, j⟩ v
+    ∀ (l j : Nat) (v : α), (rebuild.go hash nodes l j).run = some v → P { level := l, index := j } v
   | 0, j, v, rebuilt => supplied _ (mem_of_lookup_eq_some rebuilt)
   | l + 1, j, v, rebuilt => by
     cases found : nodes.lookup ⟨l + 1, j⟩ with
@@ -617,7 +631,7 @@ theorem rebuild_go_induction (P : Position → α → Prop) {nodes : List (Posit
 /-- A rebuild determines a region whose nodes are given or have both children in the region. -/
 theorem rebuild_go_isSome {nodes : List (Position × α)} (S : Position → Prop)
     (frontier : ∀ r, S r → (nodes.lookup r).isSome ∨ (1 ≤ r.level ∧ S r.left ∧ S r.right)) :
-    ∀ l j, S ⟨l, j⟩ → ((rebuild.go hash nodes l j).run).isSome
+    ∀ l j, S { level := l, index := j } → ((rebuild.go hash nodes l j).run).isSome
   | 0, j, inside => by
     -- At level 0 the node must be given, since it has no children.
     rcases frontier _ inside with found | ⟨low, -⟩
@@ -638,7 +652,7 @@ theorem rebuild_go_isSome {nodes : List (Position × α)} (S : Position → Prop
 
 /-- Nodes of the tree of height `h` where each node above level 0 hashes its two children. -/
 def Consistent (h : Nat) (t : Position → α) : Prop :=
-  ∀ p : Position, 1 ≤ p.level → (⟨h, 0⟩ : Position).IsAncestor p →
+  ∀ p : Position, 1 ≤ p.level → ({ level := h, index := 0 } : Position).IsAncestor p →
     t p = (hash p (t p.left) (t p.right)).run
 
 /-- The nodes of a tree built from its leaves follow the hash.
@@ -654,7 +668,8 @@ So a rebuild from honest nodes returns honest nodes. -/
 theorem rebuild_go_agrees {h : Nat} {t : Position → α} (consistent : Consistent hash h t)
     {nodes : List (Position × α)} (agree : ∀ e ∈ nodes, t e.1 = e.2) {l j : Nat} {v : α}
     (rebuilt : (rebuild.go hash nodes l j).run = some v)
-    (inside : (⟨h, 0⟩ : Position).IsAncestor ⟨l, j⟩) : v = t ⟨l, j⟩ := by
+    (inside : ({ level := h, index := 0 } : Position).IsAncestor { level := l, index := j }) :
+    v = t { level := l, index := j } := by
   refine rebuild_go_induction hash (fun p v => (⟨h, 0⟩ : Position).IsAncestor p → v = t p)
     (fun e he _ => (agree e he).symm) ?_ l j v rebuilt inside
   -- A parent inside the tree has its children inside, where the rebuild agrees already.
@@ -666,7 +681,7 @@ theorem rebuild_go_agrees {h : Nat} {t : Position → α} (consistent : Consiste
 /-- A table with one or more opened nodes below a node and their helpers rebuilds that node. -/
 private theorem rebuild_go_isSome_of_opened {l j : Nat} {opened : List Position}
     {nodes : List (Position × α)} (nonempty : opened ≠ [])
-    (inside : ∀ p ∈ opened, (⟨l, j⟩ : Position).IsAncestor p)
+    (inside : ∀ p ∈ opened, ({ level := l, index := j } : Position).IsAncestor p)
     (given : ∀ p ∈ opened ++ helpers.go opened l j, (nodes.lookup p).isSome) :
     ((rebuild.go hash nodes l j).run).isSome := by
   -- The region: the nodes given, and every ancestor of an opened node up to the starting node.
@@ -716,10 +731,10 @@ It needs one or more opened nodes, all below that node, in the table with their 
 Every entry is honest, including repeated entries and entries outside the subtree. -/
 theorem rebuild_go_node (leaves : Nat → Id α) {l j : Nat} {opened : List Position}
     {nodes : List (Position × α)} (nonempty : opened ≠ [])
-    (inside : ∀ p ∈ opened, (⟨l, j⟩ : Position).IsAncestor p)
+    (inside : ∀ p ∈ opened, ({ level := l, index := j } : Position).IsAncestor p)
     (agree : ∀ e ∈ nodes, (node hash leaves e.1).run = e.2)
     (given : ∀ p ∈ opened ++ helpers.go opened l j, p ∈ nodes.map Prod.fst) :
-    (rebuild.go hash nodes l j).run = some (node hash leaves ⟨l, j⟩).run := by
+    (rebuild.go hash nodes l j).run = some (node hash leaves { level := l, index := j }).run := by
   obtain ⟨v, rebuilt⟩ := Option.isSome_iff_exists.mp
     (rebuild_go_isSome_of_opened (nodes := nodes) hash nonempty inside fun p hp =>
       lookup_isSome_iff_mem.mpr (given p hp))
@@ -730,7 +745,8 @@ theorem rebuild_go_node (leaves : Nat → Id α) {l j : Nat} {opened : List Posi
 
 /-- Any values for one or more opened nodes in the tree and for their helpers rebuild a root. -/
 theorem multiproofRoot_isSome {h : Nat} {opened : List Position} {values helperValues : List α}
-    (nonempty : opened ≠ []) (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p)
+    (nonempty : opened ≠ [])
+    (inside : ∀ p ∈ opened, ({ level := h, index := 0 } : Position).IsAncestor p)
     (valueCount : values.length = opened.length)
     (helperCount : helperValues.length = (helpers h opened).length) :
     ((multiproofRoot hash h opened values helperValues).run).isSome := by
@@ -750,9 +766,9 @@ theorem multiproofRoot_isSome {h : Nat} {opened : List Position} {values helperV
 It needs at least one opened node, each in the tree. -/
 theorem multiproofRoot_complete {h : Nat} {t : Position → α} (consistent : Consistent hash h t)
     {opened : List Position} (nonempty : opened ≠ [])
-    (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p) :
+    (inside : ∀ p ∈ opened, ({ level := h, index := 0 } : Position).IsAncestor p) :
     (multiproofRoot hash h opened (opened.map t) ((helpers h opened).map t)).run =
-      some (t ⟨h, 0⟩) := by
+      some (t { level := h, index := 0 }) := by
   -- The rebuild succeeds, and what it returns agrees with the tree.
   obtain ⟨v, rebuilt⟩ := Option.isSome_iff_exists.mp
     (multiproofRoot_isSome hash nonempty inside (List.length_map ..) (List.length_map ..))
@@ -764,7 +780,8 @@ theorem multiproofRoot_complete {h : Nat} {t : Position → α} (consistent : Co
 
 So an honest prover needs nothing but the tree. -/
 theorem multiproofRoot_node (leaves : Nat → Id α) {h : Nat} {opened : List Position}
-    (nonempty : opened ≠ []) (inside : ∀ p ∈ opened, (⟨h, 0⟩ : Position).IsAncestor p) :
+    (nonempty : opened ≠ [])
+    (inside : ∀ p ∈ opened, ({ level := h, index := 0 } : Position).IsAncestor p) :
     (multiproofRoot hash h opened (opened.map fun p => (node hash leaves p).run)
         ((helpers h opened).map fun p => (node hash leaves p).run)).run =
       some (root hash leaves h).run :=
@@ -774,7 +791,7 @@ theorem multiproofRoot_node (leaves : Nat → Id α) {h : Nat} {opened : List Po
 
 So a single path is a multiproof. -/
 theorem multiproofRoot_singleton {h : Nat} {p : Position}
-    (inside : (⟨h, 0⟩ : Position).IsAncestor p) (v : α) (s : List α)
+    (inside : ({ level := h, index := 0 } : Position).IsAncestor p) (v : α) (s : List α)
     (count : s.length = h - p.level) :
     (multiproofRoot hash h [p] [v] s).run = some (climb hash p v s).run := by
   have low : p.level ≤ h := inside.level_le
@@ -874,7 +891,8 @@ theorem multiproofRoot_singleton {h : Nat} {p : Position}
 It reads one bit per sibling, so a single path climbs alike from any index with those bits. -/
 theorem climb_congr_index (ignores : ∀ p q : Position, hash p = hash q) :
     ∀ (s : List α) (l j j' : Nat) (v : α), j % 2 ^ s.length = j' % 2 ^ s.length →
-      (climb hash ⟨l, j⟩ v s).run = (climb hash ⟨l, j'⟩ v s).run
+      (climb hash { level := l, index := j } v s).run =
+          (climb hash { level := l, index := j' } v s).run
   | [], _, _, _, _, _ => rfl
   | u :: s, l, j, j', v, same => by
     simp only [List.length_cons] at same
@@ -895,8 +913,9 @@ theorem climb_congr_index (ignores : ∀ p q : Position, hash p = hash q) :
 
 /-- Lifting every node given by `k` levels lifts what a lookup finds by `k` levels. -/
 theorem lookup_lift (k : Nat) (nodes : List (Position × α)) (l j : Nat) :
-    (nodes.map fun e => ((⟨e.1.level + k, e.1.index⟩ : Position), e.2)).lookup ⟨l + k, j⟩ =
-      nodes.lookup ⟨l, j⟩ := by
+    (nodes.map fun e => (({ level := e.1.level + k, index := e.1.index } : Position), e.2)).lookup
+        { level := l + k, index := j } =
+      nodes.lookup { level := l, index := j } := by
   induction nodes with
   | nil => rfl
   | cons e rest ih =>
@@ -915,23 +934,37 @@ end Rebuild
 
 section Monad
 
-variable {m : Type → Type} [Monad m] {α : Type} (hash : Position → α → α → m α)
+variable {m : Type → Type} [Monad m] {α : Type}
+  (hash : (position : Position) → (left right : α) → m α)
 
 /-- A rebuild above level 0: the node given, or the hash of its children rebuilt from each side. -/
-theorem rebuild_go_succ (nodes : List (Position × α)) (l j : Nat) :
+theorem rebuild_go_succ
+    -- The nodes given, and the level and index of a node above level 0.
+    (nodes : List (Position × α)) (l j : Nat) :
+    -- The rebuild of the node at level `l + 1` and index `j` is the step below.
     rebuild.go hash nodes (l + 1) j =
-      (match nodes.lookup ⟨l + 1, j⟩ with
+      -- It looks the node up among the nodes given.
+      (match nodes.lookup { level := l + 1, index := j } with
+      -- A node given there is the result.
       | some node => pure (some node)
+      -- With no node given there, an empty list of nodes gives no result.
       | none =>
         if nodes.isEmpty then pure none else do
-          match ← rebuild.go hash (nodes.filter fun e => (⟨l, 2 * j⟩ : Position).covers e.1)
+          -- Else it rebuilds the left child from the nodes given at or below that child.
+          match ← rebuild.go hash
+              (nodes.filter fun e => ({ level := l, index := 2 * j } : Position).covers e.1)
               l (2 * j) with
+          -- With no left child, there is no result.
           | none => pure none
           | some a =>
+            -- With a left child `a`, it rebuilds the right child from the other nodes given.
             match ← rebuild.go hash
-                (nodes.filter fun e => !(⟨l, 2 * j⟩ : Position).covers e.1) l (2 * j + 1) with
+                (nodes.filter fun e => !({ level := l, index := 2 * j } : Position).covers e.1)
+                l (2 * j + 1) with
+            -- With no right child, there is no result.
             | none => pure none
-            | some b => some <$> hash ⟨l + 1, j⟩ a b) := by
+            -- With a right child `b`, the result is the hash of `a` and `b` at the node.
+            | some b => some <$> hash { level := l + 1, index := j } a b) := by
   rw [rebuild.go]
   simp only [List.partition_eq_filter_filter, Function.comp_def]
   rfl
@@ -943,17 +976,19 @@ theorem rebuild_go_nil_pure : ∀ l j, rebuild.go hash ([] : List (Position × �
 
 /-- Lifting both positions by `k` levels keeps whether one covers the other. -/
 theorem Position.covers_lift (k : Nat) (a p : Position) :
-    (⟨a.level + k, a.index⟩ : Position).covers ⟨p.level + k, p.index⟩ = a.covers p := by
+    ({ level := a.level + k, index := a.index } : Position).covers
+        { level := p.level + k, index := p.index } = a.covers p := by
   simp only [Position.covers, Nat.add_sub_add_right, Nat.add_le_add_iff_right]
 
 /-- Lifting every node given by `k` levels lifts the rebuild, for a hash that ignores levels.
 
 So two multiproofs can be compared in the taller of their two trees, in any monad. -/
 theorem rebuild_go_lift_monad [LawfulMonad m] (k : Nat)
-    (ignores : ∀ p : Position, hash ⟨p.level + k, p.index⟩ = hash p)
+    (ignores : ∀ p : Position, hash { level := p.level + k, index := p.index } = hash p)
     :
     ∀ l j (nodes : List (Position × α)),
-      rebuild.go hash (nodes.map fun e => ((⟨e.1.level + k, e.1.index⟩ : Position), e.2))
+      rebuild.go hash
+          (nodes.map fun e => (({ level := e.1.level + k, index := e.1.index } : Position), e.2))
         (l + k) j = rebuild.go hash nodes l j := by
   -- The lift commutes with the filter of each child.
   have filters : ∀ (nodes : List (Position × α)) (l j : Nat) (keep : Bool → Bool),
@@ -1013,10 +1048,12 @@ theorem rebuild_go_lift_monad [LawfulMonad m] (k : Nat)
 end Monad
 
 /-- Lifting every node given by `k` levels lifts the rebuild, for a hash that ignores levels. -/
-theorem rebuild_go_lift {α : Type} (hash : Position → α → α → Id α) (k : Nat)
-    (ignores : ∀ p : Position, hash ⟨p.level + k, p.index⟩ = hash p)
+theorem rebuild_go_lift {α : Type} (hash : (position : Position) → (left right : α) → Id α)
+    (k : Nat)
+    (ignores : ∀ p : Position, hash { level := p.level + k, index := p.index } = hash p)
     (nodes : List (Position × α)) (l j : Nat) :
-    (rebuild.go hash (nodes.map fun e => ((⟨e.1.level + k, e.1.index⟩ : Position), e.2))
+    (rebuild.go hash
+        (nodes.map fun e => (({ level := e.1.level + k, index := e.1.index } : Position), e.2))
       (l + k) j).run = (rebuild.go hash nodes l j).run := by
   rw [rebuild_go_lift_monad hash k ignores l j nodes]
 

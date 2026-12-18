@@ -625,8 +625,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           lake build --wfail KernelVectors Exports:shared known-answers check-decls \
-            check-accessors rule-history check-theorems proof-coverage \
-            CheckAccessorsTest RuleHistoryTest CheckTheoremsTest \
+            check-accessors rule-history doc-names named-fields check-theorems proof-coverage \
+            CheckAccessorsTest RuleHistoryTest DocNamesTest CheckTheoremsTest \
             CheckTheoremsAttributesTest ProofCoverageTest
           # `CheckDeclsTest` plants intentional `sorry` findings, so build it without `--wfail`.
           lake build CheckDeclsTest
@@ -673,6 +673,13 @@ jobs:
             fi
           fi
           uv run --no-project --python 3.12 python scripts/check_theorems_baseline.py --base "$baseline_base"
+
+      # Each definition and theorem statement that a pull request adds builds a structure with
+      # its named fields, as CONTRIBUTING.md asks, and not with the anonymous constructor.
+      # The tool elaborates each changed file that adds a `⟨`, so it knows what each one builds.
+      - name: named fields
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: uv run --no-project --python 3.12 python scripts/check_named_fields.py --base HEAD^1 --github
 
       # Run the other checkers, fixture scripts and regressions concurrently.
       # No Lean check here builds in the root package; a fixture package builds in a temporary one.
@@ -898,14 +905,24 @@ jobs:
           name: ethlib-gas-coverage
           path: .lake/build/bin
 
-      - name: gas coverage fixtures
+      # Collect the gas, block and transaction tests together, so that the first test of the
+      # execution archive unpacks the paths of all of them in one pass.
+      # The step has no `-m archive`, because some gas tests have no marker.
+      - name: gas coverage and execution fixtures
         if: matrix.python == '3.12'
         env:
           ETHLIB_ARCHIVES: ${{ runner.temp }}/archives
           ETHLIB_REQUIRE_GAS_COVERAGE: '1'
         run: |
           chmod +x .lake/build/bin/gas-coverage
-          uv run --no-sync pytest bindings/python/tests/parity/test_gas_coverage.py
+          uv run --no-sync pytest \
+            bindings/python/tests/parity/test_gas_coverage.py \
+            bindings/python/tests/blocks/test_blob_schedules.py::test_headers_of_every_fixture \
+            bindings/python/tests/blocks/test_block_size_archive.py \
+            bindings/python/tests/blocks/test_header_archive.py \
+            bindings/python/tests/blocks/test_receipts_archive.py \
+            bindings/python/tests/transactions/test_inclusion_archive.py \
+            bindings/python/tests/transactions/test_settlement_archive.py
 
       - name: verify the legacy archive before saving
         id: verify-legacy-archive
@@ -932,11 +949,18 @@ jobs:
           key: ethlib-legacy-archive-${{ steps.legacy-pin.outputs.sha256 }}
 
       # The pinned history files check the layout that the format documents leave open.
-      - name: pinned history files
+      # The body checks use the same era1 file.
+      # The ENR fork identifiers and the fork digests use the mainnet beacon genesis state.
+      - name: pinned mainnet files
         if: matrix.python == '3.12'
         env:
           ETHLIB_ARCHIVES: ${{ runner.temp }}/archives
-        run: uv run --no-sync pytest -m archive bindings/python/tests/history
+        run: >-
+          uv run --no-sync pytest -m archive
+          bindings/python/tests/history
+          bindings/python/tests/eth
+          bindings/python/tests/consensus/test_enr_fork_id.py
+          bindings/python/tests/consensus/test_fork_digest.py
 
       # The embedded KZG trusted setup, against its pinned setup file of under 1 MB.
       - name: pinned KZG trusted setup

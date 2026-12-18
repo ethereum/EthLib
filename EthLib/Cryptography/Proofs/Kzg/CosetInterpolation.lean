@@ -282,24 +282,25 @@ theorem polynomialCoeff_eq_of_eval_eq_on {p q : PolynomialCoeff} {xs : Array Fr}
     rw [← getElem!_pos p i hi1, ← getElem!_pos q i hi2,
       ← coeff_coefficientPolynomial, ← coeff_coefficientPolynomial, hpoly_eq]
 
-/-- On a valid cell, `interpolateCosetEvals` and `interpolatePolynomialcoeff` return the same polynomial.
-
-Let `cosetForCell cellIndex = .ok coset` and `h = (rootsOfUnityBrp 8192)[64 * cellIndex]!`.
-
-For any 64-element vector `evals`, both methods succeed with one 64-coefficient polynomial `p`.
-
-Moreover `evaluatePolynomialcoeff p coset[j]! = evals[j]!` for every `j < 64`.
--/
+/-- On a valid cell, the coset interpolation and Lagrange interpolation return one polynomial. -/
 theorem interpolateCosetEvals_eq_interpolatePolynomialcoeff
+    -- A cell, its coset and 64 values.
     {cellIndex : CellIndex} {coset : Coset} {evals : CosetEvals}
+    -- The cell index is valid, with coset `coset`.
     (hcoset : cosetForCell cellIndex = .ok coset)
+    -- The vector `evals` holds 64 values.
     (hevals : evals.size = FIELD_ELEMENTS_PER_CELL) :
+    -- There is a polynomial `p` with the four facts below.
     ∃ p,
+      -- Coset interpolation with shift entry `64 * cellIndex` of the bit-reversed domain gives `p`.
       interpolateCosetEvals
         (rootsOfUnityBrp FIELD_ELEMENTS_PER_EXT_BLOB)[FIELD_ELEMENTS_PER_CELL * cellIndex]!
         evals = .ok p ∧
+      -- Lagrange interpolation of `evals` on the coset also returns `p`.
       interpolatePolynomialcoeff coset evals = .ok p ∧
+      -- The polynomial `p` has 64 coefficients.
       p.size = FIELD_ELEMENTS_PER_CELL ∧
+      -- It takes the value `evals[j]!` at the point `coset[j]!`, for every `j < 64`.
       ∀ j < FIELD_ELEMENTS_PER_CELL, evaluatePolynomialcoeff p coset[j]! = evals[j]! := by
   have hci : cellIndex < CELLS_PER_EXT_BLOB :=
     cosetForCell_ok_iff.mp ⟨coset, hcoset⟩

@@ -196,20 +196,25 @@ private theorem finalizes_exists_ok {source gap : Epoch}
   · exact ⟨source + gap == currentEpoch, by simp [addChecked_of_lt fits, liftArith, liftAccessor,
       Except.mapError, bind, Except.bind, pure, Except.pure]⟩
 
-/-- The votes are weighed when the products fit, the roots succeed and the sums of epochs fit.
-
-The roots are those of the first blocks of the previous and the current epoch.
-
-The products are the target balances times three and the active balance times two.
-
-The sums are the previous justified epoch plus three and the current one plus two. -/
-private theorem weighJustificationAndFinalization_exists_ok {total previous current : Gwei}
+/-- The votes are weighed when the products fit, the roots succeed and the sums of epochs fit. -/
+private theorem weighJustificationAndFinalization_exists_ok
+    -- The active balance, and the target balances of the previous and the current epoch.
+    {total previous current : Gwei}
+    -- The root of the first block of the previous epoch is read.
     (previousRoot : ∃ root, getBlockRoot state (getPreviousEpoch state) = .ok root)
+    -- The root of the first block of the current epoch is read.
     (currentRoot : ∃ root, getBlockRoot state (getCurrentEpoch state) = .ok root)
-    (totalFits : total.toNat * 2 < 2 ^ 64) (previousFits : previous.toNat * 3 < 2 ^ 64)
+    -- The active balance times two is below `2^64`.
+    (totalFits : total.toNat * 2 < 2 ^ 64)
+    -- The target balance of the previous epoch times three is below `2^64`.
+    (previousFits : previous.toNat * 3 < 2 ^ 64)
+    -- The target balance of the current epoch times three is below `2^64`.
     (currentFits : current.toNat * 3 < 2 ^ 64)
+    -- The previous justified epoch plus three is below `2^64`.
     (oldPrevious : state.previousJustifiedCheckpoint.epoch.toNat + 3 < 2 ^ 64)
+    -- The current justified epoch plus two is below `2^64`.
     (oldCurrent : state.currentJustifiedCheckpoint.epoch.toNat + 2 < 2 ^ 64) :
+    -- Weighing the votes succeeds.
     ∃ after, weighJustificationAndFinalization state total previous current = .ok after := by
   unfold weighJustificationAndFinalization
   dsimp only
@@ -323,40 +328,35 @@ theorem getMatchingTargetAttestations_exists_ok (before : fork < .altair) {epoch
       fun attestation member => Array.mem_of_mem_filter member⟩
     simp [empty, read, liftAccessor, Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- Justification and finalization succeed at the last slot of an epoch, under bounds on the state.
-
-From Altair each list of participation flags must have one entry for each validator.
-
-Before Altair the committee and the signers of each recent pending attestation must succeed.
-
-The invariant of the state transition does not carry either of these two yet. -/
+/-- Justification and finalization succeed at the last slot of an epoch, under bounds. -/
 theorem processJustificationAndFinalization_total
-    -- An epoch of the preset must have two slots at least.
-    --
-    -- Its buffer of block roots must reach the epoch before.
+    -- An epoch of the preset has two slots at least, and its root buffer reaches the epoch before.
     (roots : preset.RootsReachPreviousEpoch)
     -- The step runs at the last slot of an epoch.
     (last : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     -- The slot plus the length of that buffer must be below 2^64.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
-    -- The registry must stay within its limit, and the checkpoints must be in order.
-    (within : state.RegistryWithinLimit) (ordered : CheckpointsOrdered state)
+    -- The registry must hold at most the number of validators that the preset allows.
+    (within : state.RegistryWithinLimit)
+    -- The finalized, previous justified and current justified epochs must be in order.
+    (ordered : CheckpointsOrdered state)
     -- The current justified checkpoint must be at most the previous epoch.
     (settled : JustifiedSettled state)
     -- Three times the sum of one increment and all effective balances must be below 2^64.
     (summed : 3 * (preset.EFFECTIVE_BALANCE_INCREMENT.toNat + effectiveBalanceSum state) < 2 ^ 64)
-    (sized : ParticipationMatches state) (resolved : PendingResolved config state) :
+    -- From Altair, each list of participation flags must have one entry for each validator.
+    (sized : ParticipationMatches state)
+    -- Before Altair, the committee and the signers of each recent pending attestation succeed.
+    (resolved : PendingResolved config state) :
+    -- Justification and finalization succeed.
     ∃ after, processJustificationAndFinalization config state = .ok after := by
   by_cases early : getCurrentEpoch state ≤ GENESIS_EPOCH + 1
   · by_cases altair : .altair ≤ fork
     · exact ⟨state, processJustificationAndFinalization_early_altair altair early⟩
     · exact ⟨state, processJustificationAndFinalization_early (Nat.lt_of_not_le altair) early⟩
   -- The step reads the root of the first block of a recent epoch.
-  --
   -- It matches targets against that root, or justifies that epoch.
-  --
   -- With two slots an epoch, the first slot of the current epoch is before the slot of the state.
-  --
   -- The first slot of the previous epoch is within the buffer of block roots.
   have previousRoot := getBlockRoot_exists_ok roots last room (.inl rfl)
   have currentRoot := getBlockRoot_exists_ok roots last room (.inr rfl)
@@ -370,7 +370,6 @@ theorem processJustificationAndFinalization_total
       effectiveBalanceSum state := by
     rcases totalHigh with rfl | le <;> omega
   -- The step adds a gap to a checkpoint epoch.
-  --
   -- The invariant keeps the justified epochs at most the previous epoch, so the sums of epochs fit.
   have epochs : state.previousJustifiedCheckpoint.epoch.toNat + 3 < 2 ^ 64 ∧
       state.currentJustifiedCheckpoint.epoch.toNat + 2 < 2 ^ 64 := by
@@ -395,9 +394,7 @@ theorem processJustificationAndFinalization_total
     unfold processJustificationAndFinalizationAltair
     simp only [early, ↓reduceIte]
     -- From Altair the votes are flags, one per validator.
-    --
     -- So the lists of flags must match the registry.
-    --
     -- The step sums the balances that vote for the previous and the current targets.
     obtain ⟨previous, previousOk, previousIn⟩ := getUnslashedParticipatingIndices_exists_ok
       within altair TIMELY_TARGET_FLAG_INDEX (by decide) (.inl rfl) sized
@@ -416,9 +413,7 @@ theorem processJustificationAndFinalization_total
   · simp only [altair, early, ↓reduceDIte, ↓reduceIte]
     have before : fork < .altair := Nat.lt_of_not_le altair
     -- Before Altair the votes are pending attestations, whose signers come from committees.
-    --
     -- The committee and the signers of each one are taken to succeed.
-    --
     -- Its signers are then members of a committee, so validators of the registry.
     obtain ⟨previous, previousOk, previousIn⟩ :=
       getMatchingTargetAttestations_exists_ok before (.inl rfl) previousRoot

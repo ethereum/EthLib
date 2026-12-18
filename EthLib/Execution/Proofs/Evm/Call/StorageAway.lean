@@ -301,7 +301,7 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     exact ⟨(kc.1.2 hne).trans (hrun.1.trans htail.1), fun hx =>
       htail.2 (unmarked_incorporateChild (kc.2.2 hne hx) (hrun.2 (kc.2.2 hne hx)))⟩
   | bodyFrame selected _ _ ih => exact ih (fun r hr => away r (.body selected hr)) trivial
-  | @call message state entry substate entrySubstate meter ended log entered _ parent ih =>
+  | @call message state entry substate entrySubstate meter ended log entered _ sameBlockState ih =>
     have hrun := ih (fun r hr => away r (.call entered hr)) trivial
     simp only [BurnStart.state, BurnStart.substate, startFrame] at hrun ⊢
     have hentry := keptOrWipedEmpty_entered entered funded
@@ -312,10 +312,10 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
     refine ⟨?_, hrun.2⟩
     rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
     · -- A call that fails gives back the state it was sent from.
-      exact .of_sameOutside (sameOutside_restoreTxState parent) List.not_mem_nil
+      exact .of_sameOutside (sameOutside_restoreTxState sameBlockState) List.not_mem_nil
     · exact hentry.trans hrun.1
   | @createRollback message state prepared substate meter evm after log preparation run deposit
-      rolled parent ih =>
+      rolled sameBlockState ih =>
     obtain ⟨frame, hm, hreach⟩ := run.reaches_initFrame preparation funded.2
     have htarget : message.currentTarget ≠ address := hm ▸ away frame hreach
     have hrun := ih (fun r hr => away r (.create preparation hr)) (fun ht hv hc => by
@@ -323,7 +323,7 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
       exact funded.1 ht hv hc)
     simp only [BurnStart.state, BurnStart.substate] at hrun ⊢
     rw [rolled, (createdAccounts_depositCode deposit).2]
-    exact ⟨.of_sameOutside (sameOutside_restoreTxState parent) List.not_mem_nil, hrun.2⟩
+    exact ⟨.of_sameOutside (sameOutside_restoreTxState sameBlockState) List.not_mem_nil, hrun.2⟩
   | @createKeep message state prepared substate meter evm after log preparation run deposit
       kept ih =>
     obtain ⟨frame, hm, hreach⟩ := run.reaches_initFrame preparation funded.2
@@ -348,37 +348,39 @@ theorem RunBurns.keptOrWipedEmpty {start : BurnStart fork Meter} {ended : Evm fo
 
 variable [LawfulGasMeter Meter]
 
-/-- A call that reaches no frame at `address` keeps its storage, or wipes an empty account.
-
-A move of value from `address` must start where the account has a nonce.
-
-An account empty at the end was empty at the start, and the call marks it only if it was marked. -/
-theorem keptOrWipedEmpty_processMessage_of_away {message : Message fork}
+/-- A call that reaches no frame at `address` keeps its storage, or wipes an empty account. -/
+theorem keptOrWipedEmpty_processMessage_of_away
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
+    {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- The call runs to the frame `ended`.
     (h : processMessage fork message state substate meter held = .ok ended)
+    -- No frame that the run of the call reaches runs at `address`.
     (away : RunsAway address (.call message state substate meter))
     (funded : SenderHasNonce address message state) :
     KeptOrWipedEmpty address state ended.val.state ∧
+      -- The call marks `address` for deletion only if it was marked at the start.
       (address ∉ substate.accountsToDelete → address ∉ ended.val.substate.accountsToDelete) := by
   obtain ⟨log, run⟩ := (processMessage_runBurns message.gas).1 message state substate meter held
     rfl ended h
   exact run.keptOrWipedEmpty away funded
 
-/-- A creation that reaches no frame at `address` keeps its storage, or wipes an empty account.
-
-A move of value from `address` must start where the account has a nonce.
-
-The creation must run the code of no account.
-
-An account empty at the end was empty at the start, and the creation marks it only if it was. -/
-theorem keptOrWipedEmpty_processCreateMessage_of_away {message : Message fork}
+/-- A creation that reaches no frame at `address` keeps its storage, or wipes an empty account. -/
+theorem keptOrWipedEmpty_processCreateMessage_of_away
+    -- The message `message` starts from `state` and `substate`, with the meter `meter`.
+    {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- The creation runs to the frame `ended`.
     (h : processCreateMessage fork message state substate meter held = .ok ended)
+    -- No frame that the run of the creation reaches runs at `address`.
     (away : RunsAway address (.create message state substate meter))
     (funded : SenderHasNonce address message state) (creates : message.codeAddress = none) :
     KeptOrWipedEmpty address state ended.val.state ∧
+      -- The creation marks `address` for deletion only if it was marked at the start.
       (address ∉ substate.accountsToDelete → address ∉ ended.val.substate.accountsToDelete) := by
   obtain ⟨log, run⟩ := (processMessage_runBurns message.gas).2 message state substate meter held
     rfl ended h

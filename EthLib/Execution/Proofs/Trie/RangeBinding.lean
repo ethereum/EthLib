@@ -23,6 +23,7 @@ The relevant sections are "AccountRange (0x01)" and "StorageRanges (0x03)".
 namespace EthLib.Execution.Trie
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Serialization.Rlp
 
 /-! ## The proof of one key that a range gives -/
@@ -89,7 +90,8 @@ def rangeKeyProof (hash : ByteArray → Hash32) (root start : Hash32)
     (entries : List (Hash32 × ByteArray)) (proof : List ByteArray) (key : Hash32) :
     List ByteArray :=
   if proof.isEmpty then
-    let trie : Trie := ⟨false, entries.map fun (entryKey, value) => (⟨entryKey.toArray⟩, value)⟩
+    let trie : Trie :=
+      { secured := false, data := entries.map fun (entryKey, value) => (⟨entryKey.toArray⟩, value) }
     match getProof hash trie ⟨key.toArray⟩ with
     | .ok single => single
     | .error _ => []
@@ -143,7 +145,7 @@ theorem findRangeCollision_of_eq (hash : ByteArray → Hash32) {trie : Trie}
 theorem findRangeCollision_whole (hash : ByteArray → Hash32) (root start key : Hash32)
     (entries : List (Hash32 × ByteArray)) :
     findRangeCollision hash
-      ⟨false, entries.map fun (entryKey, value) => (⟨entryKey.toArray⟩, value)⟩
+      { secured := false, data := entries.map fun (entryKey, value) => (⟨entryKey.toArray⟩, value) }
       root start entries [] key = none := by
   simp only [findRangeCollision, rangeKeyProof, List.isEmpty_nil, ↓reduceIte]
   split
@@ -226,25 +228,39 @@ private theorem resolve_referencedNodes (hash : ByteArray → Hash32)
             rfl
       · simp [lookupNode, hempty, hsize] at h
 
-/-- The walk down the proof that a range gives one key, below one call of the range check.
-
-It gives the value that the entries of the call give the key, and leaves the nodes after the proof.
-
-The key's path continues the path of the call, and follows the first end.
-
-It precedes the last end, or the check shows no key after the range in the subtree. -/
-private theorem follow_rangeProofBelow (hash : ByteArray → Hash32)
-    {nodes : List (Hash32 × ByteArray)} (hnodes : ∀ node ∈ nodes, node.1 = hash node.2)
-    {left : List Nibble} {right : Option (List Nibble)} {full : List Nibble} (hleft : left ≤ full) :
+/-- The walk down the proof that a range gives one key, below one call of the range check. -/
+private theorem follow_rangeProofBelow
+    -- The hash and the proof nodes, each paired with a hash.
+    (hash : ByteArray → Hash32)
+    {nodes : List (Hash32 × ByteArray)}
+    -- Each proof node is paired with its own hash.
+    (hnodes : ∀ node ∈ nodes, node.1 = hash node.2)
+    -- The two ends of the range, and the full path of the key.
+    {left : List Nibble} {right : Option (List Nibble)} {full : List Nibble}
+    -- The path of the key is at least the first end.
+    (hleft : left ≤ full) :
+    -- The budget, node, path and entries of a call, its result, the rest and the walk's budget.
     (fuel : Nat) → {reference : Item} → {pre : List Nibble} →
       {entries : List (List Nibble × ByteArray)} → {path : List Nibble} → {result : Bool} →
       {fuel' : Nat} →
+      -- The range check of the subtree at the path `pre` passes with `result`.
       checkSubtree hash nodes left right fuel reference pre entries = .ok result →
-      full = pre ++ path → (right.all (full ≤ ·) ∨ result = false) →
-      (∀ entry ∈ entries, pre <+: entry.1) → (entries.map Prod.fst).Nodup →
-      (∀ entry ∈ entries, entry.2.size ≠ 0) → path.length < fuel' →
+      -- The full path of the key is `pre` followed by `path`.
+      full = pre ++ path →
+      -- The key is at most the last end, if any, or the call shows no key after it in the subtree.
+      (right.all (full ≤ ·) ∨ result = false) →
+      -- The path of each entry starts with `pre`.
+      (∀ entry ∈ entries, pre <+: entry.1) →
+      -- No two entries have one path.
+      (entries.map Prod.fst).Nodup →
+      -- No value is the empty byte string.
+      (∀ entry ∈ entries, entry.2.size ≠ 0) →
+      -- The rest of the path is shorter than the budget `fuel'` of the walk.
+      path.length < fuel' →
+      -- For any nodes `rest`, the walk follows the key's path on its proof, then `rest`.
       ∀ rest, follow hash fuel' reference path
           (rangeProofBelow hash nodes left right fuel reference pre entries path ++ rest) =
+        -- It gives the value that the entries give the key, and leaves the nodes `rest`.
         .ok (lookupAt entries pre.length path, rest)
   | 0, _, _, _, _, _, _, hcheck, _, _, _, _, _, _ => by cases hcheck
   | fuel + 1, reference, pre, entries, path, result, fuel', hcheck, hfull, hright, hpre, hnodup,
@@ -476,18 +492,25 @@ private theorem verifyProof_of_follow (hash : ByteArray → Hash32) {root : Hash
 
 /-! ## Soundness -/
 
-/-- The single-key check accepts the proof that an accepted range gives a key between its ends.
-
-It gives the key the value that the entries give it.
-
-When the range check shows no key after the range, the key need only follow the start. -/
-theorem verifyProof_rangeKeyProof (hash : ByteArray → Hash32) {root' start : Hash32}
-    {entries : List (Hash32 × ByteArray)} {proof : List ByteArray} {more : Bool}
-    (hverify : verifyRange hash root' start entries proof = .ok more) (key : Hash32)
+/-- The single-key check accepts the proof that an accepted range gives a key between its ends. -/
+theorem verifyProof_rangeKeyProof
+    -- The hash, the root, the starting key, the entries and the proof nodes.
+    (hash : ByteArray → Hash32) {root' start : Hash32}
+    {entries : List (Hash32 × ByteArray)} {proof : List ByteArray}
+    -- Whether the range check shows a key after the range.
+    {more : Bool}
+    -- The range check accepts the range.
+    (hverify : verifyRange hash root' start entries proof = .ok more)
+    -- A 32-byte key.
+    (key : Hash32)
+    -- The path of the key is at least the path of the starting key.
     (hstart : bytesToNibbleList ⟨start.toArray⟩ ≤ bytesToNibbleList ⟨key.toArray⟩)
+    -- The check shows no key after the range, or the key is at most the last entry, if any.
     (hlast : more = false ∨ entries.getLast?.all fun last =>
       bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.1.toArray⟩) :
+    -- The check of one key in a plain trie accepts the proof of the key that the range gives.
     verifyProof hash root' false ⟨key.toArray⟩ (rangeKeyProof hash root' start entries proof key) =
+      -- It gives the value of the first entry with that key, or none.
       .ok ((entries.find? fun entry => entry.1 = key).map Prod.snd) := by
   unfold verifyRange at hverify
   simp only [Bind.bind, Except.bind] at hverify
@@ -571,31 +594,33 @@ theorem verifyProof_rangeKeyProof (hash : ByteArray → Hash32) {root' start : H
             fun h => by rw [h]⟩
   · simp [hsorted, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hverify
 
-/-- Soundness of a range: an accepted range gives each key between its ends the trie's value.
-
-So the range holds every 32-byte key of the trie there, and no other such key.
-
-Otherwise the search returns a collision between the two proofs of the key. -/
-theorem verifyRange_sound (hash : ByteArray → Hash32) {data : List (ByteArray × ByteArray)}
+/-- Soundness of a range: an accepted range gives each key between its ends the trie's value. -/
+theorem verifyRange_sound
+    -- The hash, the data of the trie, the root, the starting key, the entries and the proof.
+    (hash : ByteArray → Hash32) {data : List (ByteArray × ByteArray)}
     {root' start : Hash32} {entries : List (Hash32 × ByteArray)} {proof : List ByteArray}
+    -- Whether the check shows a key after the range, which the theorem does not say the trie holds.
     {more : Bool}
-    -- The trie is any plain trie with the root, with distinct keys.
-    --
-    -- Its keys are not hashed again.
-    --
-    -- Each is a 32-byte hash, as in the range.
-    (hroot : root hash ⟨false, data⟩ = .ok root') (hkeys : (data.map Prod.fst).Nodup)
-    (hverify : verifyRange hash root' start entries proof = .ok more) (key : Hash32)
+    -- The plain trie of `data`, whose keys are not hashed again, has the root `root'`.
+    (hroot : root hash { secured := false, data } = .ok root')
+    -- The keys of the trie are distinct.
+    (hkeys : (data.map Prod.fst).Nodup)
+    -- The range check accepts the range.
+    (hverify : verifyRange hash root' start entries proof = .ok more)
+    -- A key that is a 32-byte hash, as in the range.
+    (key : Hash32)
+    -- The path of the key is at least the path of the starting key.
     (hstart : bytesToNibbleList ⟨start.toArray⟩ ≤ bytesToNibbleList ⟨key.toArray⟩)
-    -- When the range check shows no key after the range, each key need only follow the start.
-    --
-    -- When it shows a key after the range, the theorem does not say that the trie holds one.
+    -- The check shows no key after the range, or the key is at most the last entry, if any.
     (hlast : more = false ∨ entries.getLast?.all fun last =>
       bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.1.toArray⟩) :
-    valueAt hash ⟨false, data⟩ ⟨key.toArray⟩ =
+    -- The range gives the key the trie's value, so it holds exactly the trie's 32-byte keys there.
+    valueAt hash { secured := false, data } ⟨key.toArray⟩ =
         (entries.find? fun entry => entry.1 = key).map Prod.snd ∨
-      -- Otherwise the search returns a collision between the two proofs of the key.
-      ∃ pair, findRangeCollision hash ⟨false, data⟩ root' start entries proof key = some pair ∧
+      -- Otherwise the search returns a pair from the two proofs of the key.
+      ∃ pair, findRangeCollision hash { secured := false, data } root' start entries proof key =
+          some pair ∧
+        -- That pair is a collision of the hash.
         IsCollision hash pair := by
   obtain ⟨honest, hhonest⟩ := getProof_ok hash hroot ⟨key.toArray⟩
   rcases verifyProof_sound hash hroot hhonest hkeys
@@ -608,31 +633,39 @@ theorem verifyRange_sound (hash : ByteArray → Hash32) {data : List (ByteArray 
 
 /-! ## A secured trie -/
 
-/-- Soundness of a range against a secured trie, such as a state or storage trie.
-
-The keys of the range are hashes, since the trie stores each key under its hash.
-
-An accepted range gives each hash between its ends the value of the trie's key with that hash.
-
-Otherwise a search returns a collision, in the proofs or among the keys. -/
-theorem verifyRange_sound_secured (hash : ByteArray → Hash32) {data : List (ByteArray × ByteArray)}
+/-- Soundness of a range against a secured trie, such as a state or storage trie. -/
+theorem verifyRange_sound_secured
+    -- The hash, the data of the trie, the root, the starting key, the entries and the proof.
+    (hash : ByteArray → Hash32) {data : List (ByteArray × ByteArray)}
     {root' start : Hash32} {entries : List (Hash32 × ByteArray)} {proof : List ByteArray}
+    -- Whether the range check shows a key after the range.
     {more : Bool}
+    -- The secured trie of `data`, which stores each key under its hash, has the root `root'`.
+    (hroot : root hash { secured := true, data } = .ok root')
     -- The keys of the trie must be distinct.
-    (hroot : root hash ⟨true, data⟩ = .ok root') (hkeys : (data.map Prod.fst).Nodup)
-    (hverify : verifyRange hash root' start entries proof = .ok more) (key : Hash32)
+    (hkeys : (data.map Prod.fst).Nodup)
+    -- The range check accepts the range.
+    (hverify : verifyRange hash root' start entries proof = .ok more)
+    -- A hash, as the keys of the range are hashes of the trie's keys.
+    (key : Hash32)
+    -- The path of the hash is at least the path of the starting key.
     (hstart : bytesToNibbleList ⟨start.toArray⟩ ≤ bytesToNibbleList ⟨key.toArray⟩)
-    -- When the range check shows no key after the range, each hash need only follow the start.
+    -- The check shows no key after the range, or the hash is at most the last entry, if any.
     (hlast : more = false ∨ entries.getLast?.all fun last =>
       bytesToNibbleList ⟨key.toArray⟩ ≤ bytesToNibbleList ⟨last.1.toArray⟩) :
+    -- The range gives the hash the value of the trie's first key with that hash, if any.
     (data.find? fun entry => hash entry.1 = key).map Prod.snd =
         (entries.find? fun entry => entry.1 = key).map Prod.snd ∨
-      -- Otherwise the range search returns a collision in the plain trie of the hashed keys.
+      -- Otherwise the range search returns a pair from the plain trie of the hashed keys.
       (∃ pair, findRangeCollision hash
-        ⟨false, data.map fun entry => (⟨(hash entry.1).toArray⟩, entry.2)⟩
-        root' start entries proof key = some pair ∧ IsCollision hash pair) ∨
+        { secured := false, data := data.map fun entry => (⟨(hash entry.1).toArray⟩, entry.2) }
+        root' start entries proof key = some pair ∧
+        -- That pair is a collision of the hash.
+        IsCollision hash pair) ∨
       -- Or the trie has two keys with one hash, which the key search returns.
-      ∃ pair, findPathCollision hash ⟨true, data⟩ = some pair ∧ IsCollision hash pair := by
+      ∃ pair, findPathCollision hash { secured := true, data } = some pair ∧
+        -- That pair is a collision of the hash.
+        IsCollision hash pair := by
   cases hcollision : findPathCollision hash ⟨true, data⟩ with
   | some pair => exact .inr (.inr ⟨pair, rfl, findPathCollision_valid hash hcollision⟩)
   | none =>

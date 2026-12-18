@@ -132,6 +132,16 @@ def test_make_receipts_rejects(results: bytes, message: str, code: int) -> None:
     assert error.value.code == code
 
 
+@pytest.mark.parametrize("type_byte", [0x05, 0x7F], ids=["type-5", "type-0x7f"])
+def test_make_receipts_rejects_a_byte_of_no_transaction_type(type_byte: int) -> None:
+    # One result of the type byte, status 1, 21000 gas and no logs: the RLP list of the four.
+    result = bytes([0xC6, type_byte, 0x01, 0x82, 0x52, 0x08, 0xC0])
+    # No error type covers this check of the binding, so its code is 0.
+    with raises(blocks.BlockError, "type is no transaction type") as error:
+        blocks.make_receipts("pectra", b"\xc7" + result)
+    assert error.value.code == 0
+
+
 def test_make_receipts_rejects_results_of_another_type() -> None:
     # The results are read in Lean, so text in place of bytes fails there with code 0.
     with raises(blocks.BlockError, "expected bytes") as error:

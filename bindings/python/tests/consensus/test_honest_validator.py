@@ -360,7 +360,7 @@ def test_no_sync_committee_before_altair():
 
 # ---- Gloas ----------------------------------------------------------------------------------
 
-# Mainnet does not schedule Gloas yet, so the tests start it at epoch 0.
+# Mainnet leaves Gloas at the far future epoch for now, so the tests start it at epoch 0.
 GLOAS = {"GLOAS_FORK_EPOCH": "0"}
 GLOAS_FORK_VERSION = bytes([7, 0, 0, 0])
 DOMAIN_PTC_ATTESTER = bytes([12, 0, 0, 0])

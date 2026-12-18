@@ -15,6 +15,7 @@ The message runs its own code, so it is the same.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork)
+open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -52,7 +53,7 @@ private theorem accessDelegation_withCode (evm : Evm fork Meter) (code : ByteArr
     accessDelegation { evm with code, validJumpDestinations := jumps } address known =
       (fun p => (p.1, { p.2 with code, validJumpDestinations := jumps })) <$>
         accessDelegation evm address known := by
-  simp only [accessDelegation, bindDelegation, accountCode]
+  simp only [accessDelegation, bindDelegation, TransactionState.getAccountCode]
   swap_code
 
 /-- The payment of a call runs the same on other code, which it keeps. -/

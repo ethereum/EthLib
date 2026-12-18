@@ -158,17 +158,18 @@ theorem getBlockSignature_eq_of_requestSigningRoot_altair {state : BeaconState p
       (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
-/-- The root of the header of a block is the root of the block signature.
-
-The header holds the root of the body of the block, so it has the root of the block.
-
-So a signer that sees only the header signs the root that the proposer's block needs. -/
+/-- The root of the header of a block is the root of the block signature. -/
 theorem getBlockSignature_eq_of_requestSigningRoot_header {block : BeaconBlock preset fork}
+    -- The body root is any root, and the header version `version` is Bellatrix or later.
     {bodyRoot : Root} {version : { v : ConsensusVersion // .bellatrix ≤ v }}
+    -- The root of the body of the block is `bodyRoot`.
     (bodied : SszType.hashTreeRoot block.body = .ok bodyRoot)
+    -- The request carries the fork info of the state.
     (forked : signing.forkInfo = .ofState state)
+    -- The request for the header of the block, with that body root, has the signing root `root`.
     (rooted : requestSigningRoot (preset := preset) config (.blockV2 signing (.header version
       ⟨block.slot, block.proposerIndex, block.parentRoot, block.stateRoot, bodyRoot⟩)) = .ok root) :
+    -- The block signature of the block is the signature of `root`.
     getBlockSignature config state block key =
       (Signatures.sign key (bytesOfVector root)).mapError .bls := by
   -- The header and the block have one root, so they have one signing root under any domain.
@@ -193,16 +194,18 @@ theorem getEpochSignature_eq_of_requestSigningRoot {body : RandaoReveal}
   rw [← epoched]
   exact signAtEpoch_eq_of_forkInfoDomain forked rooted
 
-/-- The root of a sync committee message is the root its member signs, in the current epoch.
-
-The member signs in the current epoch of the state, so the slot of the message must be in it. -/
+/-- The root of a sync committee message is the root its member signs, in the current epoch. -/
 theorem getSyncCommitteeMessage_map_signature_eq_of_requestSigningRoot
     {body : SyncCommitteeMessageData}
     {validatorIndex : ValidatorIndex}
+    -- The slot of the message is in the current epoch of the state, where the member signs.
     (current : computeEpochAtSlot preset body.slot = getCurrentEpoch state)
+    -- The request carries the fork info of the state.
     (forked : signing.forkInfo = .ofState state)
+    -- The request for the message has the signing root `root`.
     (rooted : requestSigningRoot (preset := preset) config
       (.syncCommitteeMessage signing body) = .ok root) :
+    -- The signature of the message of the member is the signature of `root`.
     (getSyncCommitteeMessage config state body.beaconBlockRoot validatorIndex key).map
         (·.signature) = (Signatures.sign key (bytesOfVector root)).mapError .bls := by
   have signs : signAtEpoch config state DOMAIN_SYNC_COMMITTEE (getCurrentEpoch state)
@@ -264,19 +267,20 @@ theorem isValidDepositSignature_of_requestSigningRoot {checks : SignatureChecks}
   simp [isValidDepositSignature, isValidDepositMessageSignature, liftSsz, domained, rooted,
     Except.mapError, bind, Except.bind, pure, Except.pure]
 
-/-- The root of a voluntary exit is the root that the check of an exit verifies.
-
-The request carries only its fork info, so its exit version must be that of the exit domain.
-
-From Deneb that is the version of Capella, and before Deneb the version of the state. -/
+/-- The root of a voluntary exit is the root that the check of an exit verifies. -/
 theorem voluntaryExitDomain_of_requestSigningRoot {body : VoluntaryExit}
+    -- The fork info of the request is on the chain of the state.
     (chain : signing.forkInfo.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    -- Its exit version is Capella from Deneb, else the state's version at the exit epoch.
     (version : exitForkVersion config signing.forkInfo body.epoch =
       if .dencun ≤ fork then config.CAPELLA_FORK_VERSION
       else state.forkVersions.versionAt body.epoch)
+    -- The request for the exit has the signing root `root`.
     (rooted : requestSigningRoot (preset := preset) config (.voluntaryExit signing body) =
       .ok root) :
+    -- The exit domain of the state at the epoch of the exit is some `domain`.
     ∃ domain, voluntaryExitDomain config state body.epoch = .ok domain ∧
+      -- The signing root of the exit under that domain is `root`.
       computeSigningRoot body domain = .ok root := by
   unfold requestSigningRoot at rooted
   obtain ⟨domain, domained, rooted⟩ := bind_ok_iff.mp rooted
@@ -315,17 +319,17 @@ theorem exitForkVersion_of_capella {info : ForkInfo} {epoch : Epoch}
 
 /-! ## The kinds that Gloas adds -/
 
-/-- The root of a bid is the root of the builder's bid signature, on the chain of a state.
-
-The builder signs at the fork version that the schedule gives the epoch of the bid.
-
-So the fork info must give that version at that epoch, on the chain of the state. -/
+/-- The root of a bid is the root of the builder's bid signature, on the chain of a state. -/
 theorem getExecutionPayloadBidSignature_eq_of_requestSigningRoot {signerFork : Fork}
     {state : BeaconState preset signerFork} {body : ExecutionPayloadBid preset .glamsterdam}
+    -- The fork info of the request is on the chain of the state.
     (chain : signing.forkInfo.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    -- At the epoch of the bid, the fork info gives the version of the fork schedule.
     (version : signing.forkInfo.fork.versionAt (computeEpochAtSlot preset body.slot) =
       config.computeForkVersion (computeEpochAtSlot preset body.slot))
+    -- The request for the bid has the signing root `root`.
     (rooted : requestSigningRoot config (.executionPayloadBid signing body) = .ok root) :
+    -- The signature of the builder on the bid is the signature of `root`.
     getExecutionPayloadBidSignature config state body key =
       (Signatures.sign key (bytesOfVector root)).mapError .bls := by
   unfold requestSigningRoot at rooted
@@ -340,21 +344,19 @@ theorem getExecutionPayloadBidSignature_eq_of_requestSigningRoot {signerFork : F
   rw [built]
   exact mapError_ok_bind _ _ _
 
-/-- The root of an envelope is the root of the builder's envelope signature.
-
-The builder signs in the current epoch of the state.
-
-The request signs in the epoch of the slot of its payload.
-
-So the two epochs must take the same fork version. -/
+/-- The root of an envelope is the root of the builder's envelope signature. -/
 theorem getExecutionPayloadEnvelopeSignature_eq_of_requestSigningRoot
     {state : BeaconState preset .glamsterdam}
     {body : ExecutionPayloadEnvelope preset .glamsterdam}
+    -- The epoch of the payload, where the request signs, has the version of the current epoch.
     (sameVersion : state.forkVersions.versionAt
         (computeEpochAtSlot preset (body.payload.slotNumber (by decide))) =
       state.forkVersions.versionAt (computeEpochAtSlot preset state.slot))
+    -- The request carries the fork info of the state.
     (forked : signing.forkInfo = .ofState state)
+    -- The request for the envelope has the signing root `root`.
     (rooted : requestSigningRoot config (.executionPayloadEnvelope signing body) = .ok root) :
+    -- The signature of the builder on the envelope is the signature of `root`.
     getExecutionPayloadEnvelopeSignature config state body key =
       (Signatures.sign key (bytesOfVector root)).mapError .bls := by
   unfold requestSigningRoot at rooted

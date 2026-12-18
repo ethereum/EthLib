@@ -21,12 +21,19 @@ variable {preset : Preset} {fork : Fork}
 
 /-- A builder serves a request exactly when the four rules hold. -/
 theorem isEligibleForBid_ok_true_iff {state : BeaconState preset fork}
+    -- The builder's state, its registry, and the slot, parent hash and key of the request.
     {range : HasBuilderApi fork} {registry : Registry} {slot : Slot} {parentHash : Hash32}
     {pubkey : BLSPubkey} :
+    -- The builder serves the request exactly when the four rules below hold.
     isEligibleForBid state range registry slot parentHash pubkey = .ok true ↔
-      slot = state.slot ∧ (registry.find? pubkey).isSome ∧
+      -- The request is for the slot of the state.
+      slot = state.slot ∧
+      -- The builder keeps a registration for the key.
+      (registry.find? pubkey).isSome ∧
+      -- The key is that of the proposer of the slot, and its validator is found.
       (∃ index proposer, getBeaconProposerIndex state = .ok index ∧
         getValidator state index = .ok proposer ∧ proposer.pubkey = pubkey) ∧
+      -- The parent hash is the block hash of the latest payload header of the state.
       parentHash = (state.latestExecutionPayloadHeader range).blockHash := by
   unfold isEligibleForBid
   by_cases hs : slot = state.slot
@@ -76,12 +83,16 @@ theorem getBid_header (payload : ExecutionPayload preset fork) (value : U256) (p
 
 /-- Every payload has a bid, when from Gloas its transactions and withdrawals are sized. -/
 theorem getBid_total (payload : ExecutionPayload preset fork)
+    -- From Gloas, every count in the transactions of the payload fits the 256-bit word of its root.
     (transactionsSized : .glamsterdam ≤ fork → SszType.Sized payload.transactions)
+    -- From Gloas, every count in the withdrawals of the payload fits the 256-bit word of its root.
     (withdrawalsSized :
       .glamsterdam ≤ fork → ∀ capella, SszType.Sized (payload.withdrawals capella))
+    -- The value of the bid, the key of the builder, the commitments and the requests.
     (value : U256)
     (pubkey : BLSPubkey) (blobKzgCommitments : Since .dencun fork (BlobKZGCommitments preset fork))
     (executionRequests : Since .pectra fork (ExecutionRequests preset fork)) :
+    -- The bid on the payload is made.
     ∃ bid, getBid payload value pubkey blobKzgCommitments executionRequests = .ok bid := by
   obtain ⟨header, made⟩ :=
     ExecutionPayload.header_total payload transactionsSized withdrawalsSized
@@ -103,19 +114,23 @@ theorem processBid_ok_iff {config : Config} {checks : SignatureChecks}
   (try rename_i b; cases b) <;>
   simp [*, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
 
-/-- A bid on a payload that extends the state and pays the registered fee recipient is accepted.
-
-This holds when the signature of the bid verifies. -/
+/-- A bid on a payload that extends the state and pays the registered fee recipient is accepted. -/
 theorem processBid_getBid {config : Config} {checks : SignatureChecks}
+    -- The proposer's state, the payload and the parts of the bid on it.
     {state : BeaconState preset fork} {range : HasBuilderApi fork}
     {payload : ExecutionPayload preset fork} {value : U256} {pubkey : BLSPubkey}
     {blobKzgCommitments : Since .dencun fork (BlobKZGCommitments preset fork)}
     {executionRequests : Since .pectra fork (ExecutionRequests preset fork)}
     {bid : BuilderBid preset fork} {signature : BLSSignature} {feeRecipient : ExecutionAddress}
+    -- The bid is the one made on the payload.
     (made : getBid payload value pubkey blobKzgCommitments executionRequests = .ok bid)
+    -- The payload extends the latest payload header of the state.
     (onParent : payload.parentHash = (state.latestExecutionPayloadHeader range).blockHash)
+    -- The payload pays the fee recipient that the proposer registered last.
     (pays : payload.feeRecipient = feeRecipient)
+    -- The signature of the bid verifies under the key of the builder.
     (signs : verifyBuilderBidSignature config checks ⟨bid, signature⟩ = .ok true) :
+    -- The proposer accepts the signed bid.
     processBid config checks state range ⟨bid, signature⟩ feeRecipient = .ok () := by
   cases built : payload.header with
   | error fault => simp [getBid, built, bind, Except.bind] at made

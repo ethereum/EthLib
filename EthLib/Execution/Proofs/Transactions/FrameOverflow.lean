@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.Overflow
-public import EthLib.Execution.Proofs.Evm.Call.Parent
+public import EthLib.Execution.Proofs.Evm.Call.BlockState
 public import EthLib.Execution.Proofs.Transactions.FrameSupply
 
 /-!
@@ -55,7 +55,7 @@ theorem attemptApproval_supply_le {state state' : TransactionState} {view : Fram
 
 /-- The supply of the state is at most `bound`, and the state is in the block `parent`. -/
 def SupplyAtMost (parent : BlockState) (bound : Nat) (state : TransactionState) : Prop :=
-  state.supply ≤ bound ∧ state.parent = parent
+  state.supply ≤ bound ∧ state.blockState = parent
 
 variable {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
   {precompiles : Address → Option Address}
@@ -72,25 +72,26 @@ theorem frameSteps_supplyAtMost (parent : BlockState) (bound : Nat) :
     rw [SupplyAtMost, TransactionState.supply_eq_of_getAccountOptional (hw.getAccountOptional hp)]
     exact ⟨valid.1, hp.trans valid.2⟩
   approve _ valid h := ⟨Nat.le_trans (attemptApproval_supply_le h) valid.1,
-    (rel_of_approved (P := fun a b => b.parent = a.parent) (fun _ => rfl)
-      (fun hab hbc => hbc.trans hab) TransactionState.parent_incrementNonce
-      TransactionState.parent_setAccountBalance h).trans
+    (rel_of_approved (P := fun a b => b.blockState = a.blockState) (fun _ => rfl)
+      (fun hab hbc => hbc.trans hab) TransactionState.blockState_incrementNonce
+      TransactionState.blockState_setAccountBalance h).trans
       valid.2⟩
   call valid hprep hrun := by
     -- The first frame only records reads.
-    have hrel := framePrepare_rel (R := fun a b => b.supply = a.supply ∧ b.parent = a.parent)
-      (fun _ => ⟨rfl, rfl⟩) (fun hab hbc => ⟨hbc.1.trans hab.1, hbc.2.trans hab.2⟩)
-      (fun _ _ => ⟨rfl, rfl⟩) hprep
+    have hrel :=
+      framePrepare_rel (R := fun a b => b.supply = a.supply ∧ b.blockState = a.blockState)
+        (fun _ => ⟨rfl, rfl⟩) (fun hab hbc => ⟨hbc.1.trans hab.1, hbc.2.trans hab.2⟩)
+        (fun _ _ => ⟨rfl, rfl⟩) hprep
     exact ⟨Nat.le_trans (supply_processMessage_le hrun) (hrel.1 ▸ valid.1),
-      (parent_processMessage hrun).trans (hrel.2.trans valid.2)⟩
+      (blockState_processMessage hrun).trans (hrel.2.trans valid.2)⟩
   writePending _ _ _ _ valid := by
     -- The write of the pending codes keeps the supply and the block.
     rw [SupplyAtMost, TransactionState.supply_writePendingCode,
-      TransactionState.parent_writePendingCode]
+      TransactionState.blockState_writePendingCode]
     exact valid
   setDelegate _ _ valid h := by
     -- A write of code keeps the supply and the block.
-    rw [SupplyAtMost, TransactionState.supply_setCode h, TransactionState.parent_setCode h]
+    rw [SupplyAtMost, TransactionState.supply_setCode h, TransactionState.blockState_setCode h]
     exact valid
   restore vrun vpoint _ := ⟨by
     rw [TransactionState.supply_restoreTxState (vrun.2.trans vpoint.2.symm)]
@@ -110,7 +111,7 @@ theorem processFrameTransaction_ne_balanceOverflow (hfork : .glamsterdam ≤ for
       precompiles ≠ .error (.aborted (.state (.balanceOverflow address))) := by
   intro h
   have steps := frameSteps_supplyAtMost (fork := fork) (blockEnv := blockEnv) (env := env)
-    (gasPrice := fees.gasPrice) (precompiles := precompiles) state.parent state.supply
+    (gasPrice := fees.gasPrice) (precompiles := precompiles) state.blockState state.supply
   unfold processFrameTransaction at h
   rcases bind_eq_error h with h | ⟨run, hrun, h⟩
   -- A frame aborts only in a call that starts with room.

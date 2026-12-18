@@ -20,6 +20,13 @@ Source: [EIP-8016][eip8016].
 
 namespace EthLib.Serialization.Ssz
 
+/-- The option that a value of a compatible union holds: its position, and its untyped value. -/
+structure UnionChoice where
+  /-- The position of the option among the options, from `0` in declaration order. -/
+  position : Nat
+  /-- The untyped value of the option. -/
+  value : Value
+
 /-- The options of a compatible union, as a sum of SSZ types nested to the right. -/
 class SszOptions (β : Type) where
   -- The options, in declaration order, form a sum such as `α ⊕ (β ⊕ γ)`.
@@ -29,19 +36,19 @@ class SszOptions (β : Type) where
   -- The sum gives the option types and values, and the union type converts to and from it.
   /-- The option types, in order. -/
   descs : List Desc
-  /-- The position of the option that a value holds, and the untyped value of that option. -/
-  toChoice : β → Nat × Value
+  /-- The option that a value holds. -/
+  toChoice : β → UnionChoice
   /-- The position of the option that a value holds is one of the options. -/
-  toChoice_lt : ∀ b, (toChoice b).1 < descs.length
+  toChoice_lt : ∀ b, (toChoice b).position < descs.length
   /-- The option at a position that an untyped value stands for, or why it stands for none. -/
-  ofChoice : Nat → Value → Except Err β
+  ofChoice : (position : Nat) → (value : Value) → Except Err β
 
 open SszType
 
 /-- The last option of a compatible union. -/
 instance (priority := low) {α : Type} [SszType α] : SszOptions α where
   descs := [desc α]
-  toChoice a := (0, toValue a)
+  toChoice a := { position := 0, value := toValue a }
   toChoice_lt _ := Nat.zero_lt_one
   ofChoice
     | 0, value => ofValue value
@@ -52,8 +59,11 @@ instance (priority := low) {α : Type} [SszType α] : SszOptions α where
 instance {α β : Type} [SszType α] [SszOptions β] : SszOptions (α ⊕ β) where
   descs := desc α :: SszOptions.descs β
   toChoice
-    | .inl a => (0, toValue a)
-    | .inr b => Prod.map (· + 1) id (SszOptions.toChoice b)
+    | .inl a => { position := 0, value := toValue a }
+    -- The options of the rest come one position later.
+    | .inr b =>
+      let choice := SszOptions.toChoice b
+      { choice with position := choice.position + 1 }
   toChoice_lt
     | .inl _ => Nat.succ_pos _
     | .inr b => Nat.succ_lt_succ (SszOptions.toChoice_lt b)
@@ -77,7 +87,7 @@ def SszType.compatibleUnion {σ β : Type} [SszOptions β] (selectors : List Nat
   toValue s :=
     -- The value of the option held, under the selector at the position of that option.
     let choice := SszOptions.toChoice (options s)
-    .union (selectors[choice.1]'(paired ▸ SszOptions.toChoice_lt _)) choice.2
+    .union (selectors[choice.position]'(paired ▸ SszOptions.toChoice_lt _)) choice.value
   ofValue
     | .union selector value =>
       -- EIP-8016: a selector that names no option is refused.

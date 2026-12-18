@@ -231,9 +231,10 @@ def proposerPayloadAttributesEventGloas (config : Config) (checks : SignatureChe
   let (update, attributes) ← prepareExecutionPayloadGloas config checks store head state forks.1
     safeBlockHash finalizedBlockHash suggestedFeeRecipient targetGasLimit
   -- The state on which the proposer builds: the parent payload applies when it builds on it.
-  let (base, _, _) ← payloadParentGloas config checks store head state forks.1
+  let parent ← payloadParentGloas config checks store head state forks.1
   -- No parent block number from Gloas, so the number of a terminal block is never read.
-  payloadAttributesEvent base ⟨Nat.le_trans (by decide) forks.1, forks.2⟩ update attributes 0
+  payloadAttributesEvent parent.state ⟨Nat.le_trans (by decide) forks.1, forks.2⟩ update
+    attributes 0
 
 /-- The state of the head, advanced to the slot of a proposal, with the upgrades on the way.
 
@@ -301,8 +302,8 @@ def dataJson (e : PayloadAttributesEvent fork) : Json :=
 /-- The event of the stream, with the consensus version of the fork beside its data. -/
 def toApiEvent (e : PayloadAttributesEvent fork) : ApiEvent :=
   -- The version is the beacon fork at the proposal slot, beside the data.
-  ⟨.payloadAttributes,
-    { version := fork.consensusVersion?, data := e.dataJson : ApiEnvelope }.toJson⟩
+  { topic := .payloadAttributes
+    data := { version := fork.consensusVersion?, data := e.dataJson : ApiEnvelope }.toJson }
 
 end PayloadAttributesEvent
 

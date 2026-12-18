@@ -91,9 +91,9 @@ def newPayloadOf (args : PyValue × PyValue) : Result PyValue := do
   let some version := newPayloadVersion method | rejectArgument none s!"no method {method}"
   let params := request.getObjValD "params"
   -- A JSON-RPC error has the code of its Engine API error: 32602 or 38005.
-  let (status, reason) ← toResult "engine error" (newPayloadWithoutState config version params)
+  let answer ← toResult "engine error" (newPayloadWithoutState config version params)
   -- The result is the value of the JSON of the payload status.
-  return .ofJson (statusJson status reason)
+  return .ofJson (statusJson answer.payloadStatus answer.reason)
 
 /-- The payload status of an `engine_newPayload` request, without the parent's state.
 
@@ -139,12 +139,12 @@ def newPayloadOnChainOf
     | rejectArgument none "request: no method"
   let some version := newPayloadVersion method | rejectArgument none s!"no method {method}"
   let params := request.getObjValD "params"
-  let (status, reason, next) ← toResult "engine error"
+  let answer ← toResult "engine error"
     (newPayloadOnChain transition totalDifficulty chain version params)
-  let status := PyValue.ofJson (statusJson status reason)
-  match next with
+  let status := PyValue.ofJson (statusJson answer.payloadStatus answer.reason)
+  match answer.imported with
   | none => return (status, none, none)
-  | some (block, post) =>
+  | some { block, postState := post } =>
     -- An account whose code the state after the block lacks fails with the code of its state error.
     let accounts ← toResult none (Execution.Blocks.Exports.accountsItem post)
     let encoded : Except _ (ByteArray × ByteArray) := do

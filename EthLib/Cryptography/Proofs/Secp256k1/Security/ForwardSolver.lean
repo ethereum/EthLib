@@ -34,24 +34,31 @@ def extractForward (scheme : Scheme F G A M) (X : G) (z z' : M × F × F) : F :=
   else forwardKey scheme z z' (-1)
 
 omit [DecidableEq F] in
-/-- **Two valid forgeries on one point that divide apart give the key.**
-
-Take the key `x g`, with a nonzero base point and a semi-injective encoding.
-
-Take two forgeries `(m, t, s)` and `(m', t', s')` with `t`, `s`, `t'`, `s'` nonzero.
-
-Say `U = H(m) g + t x g` and `U' = H(m') g + t' x g` are nonzero.
-
-Say also that the points `U / s` and `U' / s'` share their encoding.
-
-If `H(m) / t ≠ H(m') / t'`, the key from the two forgeries is `x`. -/
-theorem extractForward_eq {scheme : Scheme F G A M} (hg : scheme.g ≠ 0)
-    (hsemi : scheme.SemiInjective) {x : F} {z z' : M × F × F}
-    (ht : z.2.1 ≠ 0) (hs : z.2.2 ≠ 0) (ht' : z'.2.1 ≠ 0) (hs' : z'.2.2 ≠ 0)
+/-- **Two valid forgeries on one point that divide apart give the key.** -/
+theorem extractForward_eq
+    -- The scheme, and its base point is nonzero.
+    {scheme : Scheme F G A M} (hg : scheme.g ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- The key is `x g`, and two forgeries `(m, t, s)` and `(m', t', s')`.
+    {x : F} {z z' : M × F × F}
+    -- The scalar `t` is nonzero.
+    (ht : z.2.1 ≠ 0)
+    -- The scalar `s` is nonzero.
+    (hs : z.2.2 ≠ 0)
+    -- The scalar `t'` is nonzero.
+    (ht' : z'.2.1 ≠ 0)
+    -- The scalar `s'` is nonzero.
+    (hs' : z'.2.2 ≠ 0)
+    -- The point `U = H(m) g + t x g` is nonzero.
     (hU : scheme.hash z.1 • scheme.g + z.2.1 • x • scheme.g ≠ 0)
+    -- The point `U' = H(m') g + t' x g` is nonzero.
     (hU' : scheme.hash z'.1 • scheme.g + z'.2.1 • x • scheme.g ≠ 0)
+    -- The points `U / s` and `U' / s'` share their encoding.
     (hpt : forgeryPoint scheme (x • scheme.g) z = forgeryPoint scheme (x • scheme.g) z')
+    -- The forgeries divide apart: `H(m) / t` and `H(m') / t'` differ.
     (hdiv : scheme.hash z.1 / z.2.1 ≠ scheme.hash z'.1 / z'.2.1) :
+    -- The key from the two forgeries is `x`.
     extractForward scheme (x • scheme.g) z z' = x := by
   have hinj := smul_left_injective F hg
   obtain ⟨m, t, s⟩ := z
@@ -115,25 +122,26 @@ def forwardSolver (scheme : Scheme F G A M) (adversary : KeyOnlyAdversary F G A 
 
 variable [UniformAnswerMeasure (Unit →ₒ A)]
 
-/-- **A fork whose forgeries divide apart gives the discrete logarithm.**
-
-Draw the key uniformly, and fork the key-only run at the forgery's query.
-
-Say the fork returns forgeries `(m, t, s)` and `(m', t', s')` with `H(m) / t ≠ H(m') / t'`.
-
-That happens at most as often as the solver above finds the discrete logarithm of the key.
-
-Here `q` bounds only the fork index, so no bound on the queries of the forger is assumed.
-
-The base point must be nonzero, and the encoding semi-injective. -/
-theorem prEvent_contextFork_div_ne_le_dlog {scheme : Scheme F G A M} (hg : scheme.g ≠ 0)
-    (hsemi : scheme.SemiInjective) (adversary : KeyOnlyAdversary F G A M) (q : ℕ) :
+/-- **A fork whose forgeries divide apart gives the discrete logarithm.** -/
+theorem prEvent_contextFork_div_ne_le_dlog
+    -- The scheme, and its base point is nonzero.
+    {scheme : Scheme F G A M} (hg : scheme.g ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- The key-only forger.
+    (adversary : KeyOnlyAdversary F G A M)
+    -- The bound `q` on the fork index only, so no bound on the queries of the forger is assumed.
+    (q : ℕ) :
+    -- Draw the key uniformly, and fork the key-only run at the forgery's query.
     Pr{let x ← liftComp ($ᵗ F : ProbComp F) (OutsideSpec A)
        let r ← contextFork (keyOnlyOutsideRun scheme adversary (x • scheme.g)) (forkBound q)
          (.inr ()) (forkIndex scheme (x • scheme.g) q)}[
+      -- The fork returns two forgeries `(m, t, s)` and `(m', t', s')`.
       ∃ tr₁ tr₂, r = some (tr₁, tr₂) ∧
+        -- They divide apart: `H(m) / t` and `H(m') / t'` differ.
         scheme.hash tr₁.forgery.1 / tr₁.forgery.2.1 ≠
           scheme.hash tr₂.forgery.1 / tr₂.forgery.2.1] ≤
+      -- That happens at most as often as the forward solver finds the discrete logarithm.
       Pr{let b ← DiffieHellman.dlogExperiment scheme.g (forwardSolver scheme adversary q)}[
         b = true] := by
   -- Their `Q` is `q + 1` here.

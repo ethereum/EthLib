@@ -27,7 +27,7 @@ open EthLib.Execution.Fees.BlobBaseFee
 /-- Two errors with one code come from one constructor. -/
 theorem InclusionError.code_injective (e₁ e₂ : InclusionError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
-  -- A wrapped transaction error has a code of at most 22, and every other code is above 200.
+  -- A wrapped transaction error has a code of at most 16, and every other code is above 200.
   have apart : ∀ (e : TransactionError) (f : InclusionError), (∀ t, f ≠ .transaction t) →
       (InclusionError.transaction e).code ≠ f.code := by
     intro e f hf hc
@@ -77,19 +77,19 @@ theorem checkBlockGas_ok_iff {fork : Fork} {env : BlockEnvironment fork} {used :
   by_cases hg : fork ≥ .glamsterdam <;>
     simp [hg, bind_ok_iff, failIf_ok_iff, decide_eq_false_iff_not, Nat.not_lt]
 
-/-- A sender may send a transaction exactly when it passes the nonce, balance and code rules.
-
-The nonce is the sender's.
-
-The balance covers the most that its gas and blobs can cost, and the value.
-
-The code of the sender exists, and it is empty or, from Pectra, a delegation indicator. -/
+/-- A sender may send a transaction exactly when it passes the nonce, balance and code rules. -/
 theorem checkSender_ok_iff {fork : Fork} {state : TransactionState} {sender : Address}
+    -- The transaction and the unit value of a check that passes.
     {tx : Transaction} {u : Unit} :
+    -- The check of the sender passes exactly when the parts below hold.
     checkSender fork state sender tx = .ok u ↔
+      -- The nonce of the transaction is the sender's.
       tx.nonce.toNat = (state.getAccount sender).nonce ∧
+        -- The balance covers the most that its gas and blobs can cost, and the value.
         tx.maxGasFee + tx.value.toNat ≤ (state.getAccount sender).balance.toNat ∧
+        -- The code of the sender exists, as `code`.
         ∃ code, state.getCode (state.getAccount sender).codeHash = .ok code ∧
+          -- Its code hash is that of empty code, or, from Pectra, `code` is a delegation indicator.
           ((state.getAccount sender).codeHash = State.EMPTY_CODE_HASH ∨
             (fork ≥ .pectra ∧ Evm.isValidDelegation code = true)) := by
   simp only [checkSender, Bool.false_eq_true, ↓reduceIte, bind_ok_iff, failIf_ok_iff,
@@ -98,14 +98,15 @@ theorem checkSender_ok_iff {fork : Fork} {state : TransactionState} {sender : Ad
   · rintro ⟨hLow, hHigh, hBal, code, hCode, hEoa⟩
     refine ⟨by omega, hBal, code, ?_, ?_⟩
     · cases hc : state.getCode (state.getAccount sender).codeHash with
-      | error e => simp [hc, Except.mapError] at hCode
-      | ok c => simp_all [Except.mapError]
+      | error e => simp [hc, Except.mapError, TransactionState.getAccountCode] at hCode
+      | ok c => simp_all [Except.mapError, TransactionState.getAccountCode]
     · by_cases hEmpty : (state.getAccount sender).codeHash = State.EMPTY_CODE_HASH
       · exact .inl hEmpty
       · right
         simpa [hEmpty] using hEoa
   · rintro ⟨hNonce, hBal, code, hCode, hEoa⟩
-    refine ⟨by omega, by omega, hBal, code, by simp [hCode, Except.mapError], ?_⟩
+    refine ⟨by omega, by omega, hBal, code,
+      by simp [hCode, Except.mapError, TransactionState.getAccountCode], ?_⟩
     rcases hEoa with hempty | ⟨hp, hd⟩
     · simp [hempty]
     · simp [hp, hd]
@@ -269,25 +270,24 @@ theorem checkInclusion_eq_result {fork : Fork} {chainId : UInt64} {env : BlockEn
       run.contentsOk, run.blobFeeOk, (), run.checkSender_ok, ?_⟩
     simp
 
-/-- A transaction may enter its block exactly when it passes every rule of the check.
-
-The result then holds the sender, the intrinsic gas, the price per gas and the blob gas. -/
+/-- A transaction may enter its block exactly when it passes every rule of the check. -/
 theorem checkInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
+    -- The block environment, the gas used so far, the state, the transaction and a result.
     {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState}
     {tx : Transaction} {inc : Included} :
+    -- The check succeeds with the result `inc` exactly when the parts below hold.
     checkInclusion chainId env used state tx = .ok inc ↔
       -- It signs no chain or the chain of the network.
       checkChainId fork chainId tx = .ok () ∧
       -- Its signature names the sender.
       recoverSender fork tx = .ok inc.sender ∧
-      -- It passes the gas, nonce and fee rules.
+      -- It passes the gas, nonce and fee rules, which give the intrinsic gas of the result.
       validateTransaction fork inc.sender tx = .ok inc.intrinsicGas ∧
-      -- Its gas, capped at 2^24 from Glamsterdam, fits in the gas left of the block.
-      --
-      -- From Glamsterdam, the gas left of the block is execution gas.
+      -- Its gas, capped at 2^24 from Glamsterdam, fits in the gas left, execution gas from then on.
       executionCapacity fork tx ≤ env.gasLimit - used.execution ∧
       -- From Glamsterdam, its gas limit also fits in the state gas left.
       (fork ≥ .glamsterdam → tx.gas.toNat ≤ env.gasLimit - used.state) ∧
+      -- The blob gas of the result is the blob gas of the transaction.
       inc.blobGasUsed = calculateTotalBlobGas tx ∧
       -- Its blob gas fits in the blob gas left.
       inc.blobGasUsed ≤ maxBlobGasPerBlock env - used.blob ∧
@@ -297,13 +297,15 @@ theorem checkInclusion_eq_ok_iff {fork : Fork} {chainId : UInt64}
       checkContents fork tx = .ok () ∧
       -- When it uses blob gas, its maximum fee per blob gas covers the price per blob gas.
       (0 < inc.blobGasUsed → blobGasPriceOf env ≤ tx.maxFeePerBlobGas) ∧
+      -- The price per gas of the result is the effective gas price at the base fee.
       inc.gasPrice = effectiveGasPrice (baseFeeOf env) tx ∧
       -- Its nonce is the sender's.
       tx.nonce.toNat = (state.getAccount inc.sender).nonce ∧
       -- The sender holds its cost.
       tx.maxGasFee + tx.value.toNat ≤ (state.getAccount inc.sender).balance.toNat ∧
-      -- The code of the sender exists, and it is empty or, from Pectra, a delegation indicator.
+      -- The code of the sender exists, as `code`.
       ∃ code, state.getCode (state.getAccount inc.sender).codeHash = .ok code ∧
+        -- Its code hash is that of empty code, or, from Pectra, `code` is a delegation indicator.
         ((state.getAccount inc.sender).codeHash = State.EMPTY_CODE_HASH ∨
           (fork ≥ .pectra ∧ Evm.isValidDelegation code = true)) := by
   constructor
@@ -333,10 +335,10 @@ theorem checkInclusion_validateTransaction {fork : Fork} {chainId : UInt64}
   exact run.intrinsicGasOk
 
 /-- A transaction that may enter its block has a type that exists at the fork of the block. -/
-theorem checkInclusion_typeAddedAt_le {fork : Fork} {chainId : UInt64} {env : BlockEnvironment fork}
+theorem checkInclusion_type_since_le {fork : Fork} {chainId : UInt64} {env : BlockEnvironment fork}
     {used : BlockGas} {state : TransactionState} {tx : Transaction} {inc : Included}
-    (h : checkInclusion chainId env used state tx = .ok inc) : tx.typeAddedAt ≤ fork :=
-  validateTransaction_typeAddedAt_le (checkInclusion_validateTransaction h)
+    (h : checkInclusion chainId env used state tx = .ok inc) : tx.type.since ≤ fork :=
+  validateTransaction_type_since_le (checkInclusion_validateTransaction h)
 
 /-! ## What a passing transaction pays -/
 
@@ -384,11 +386,12 @@ theorem checkInclusion_no_overdraw {fork : Fork} {chainId : UInt64}
 /-- The blob fee is at most the blob gas times the maximum fee per blob gas in exactly two cases.
 
 The transaction has no blob gas, or the base fee per blob gas is at most that maximum fee. -/
-theorem calculateDataFee_le_calculateTotalBlobGas_mul_iff (schedule : BlobSchedule)
+theorem calculateDataFee_le_calculateTotalBlobGas_mul_iff (blobSchedule : BlobSchedule)
     (excessBlobGas : Nat) (tx : Transaction) :
-    calculateDataFee schedule excessBlobGas tx ≤ calculateTotalBlobGas tx * tx.maxFeePerBlobGas ↔
+    calculateDataFee blobSchedule excessBlobGas tx ≤
+        calculateTotalBlobGas tx * tx.maxFeePerBlobGas ↔
       calculateTotalBlobGas tx = 0 ∨
-        getBaseFeePerBlobGas schedule excessBlobGas ≤ tx.maxFeePerBlobGas := by
+        getBaseFeePerBlobGas blobSchedule excessBlobGas ≤ tx.maxFeePerBlobGas := by
   rw [← Nat.sub_eq_zero_iff_le, calculateDataFee, ← Nat.mul_sub_left_distrib]
   simp only [Nat.mul_eq_zero, Nat.sub_eq_zero_iff_le]
 

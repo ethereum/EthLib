@@ -78,7 +78,9 @@ def parts (token : String) : Option Parts :=
   -- A single period separates each from the next, so exactly two periods.
   match token.toList.splitOn '.' with
   | [header, claims, signature] =>
-    some ⟨String.ofList header, String.ofList claims, String.ofList signature⟩
+    some { header := String.ofList header
+           claims := String.ofList claims
+           signature := String.ofList signature }
   -- Any other count of parts is not the compact form, so step 1 fails.
   | _ => none
 
@@ -221,7 +223,7 @@ def build (secret : ByteArray) (time : Nat) : Except JwtError String := do
   -- That check never fails, so a 32-byte secret always gives a token.
   match issuedAt headerPart (claimsPart time) with
   | .ok parsed =>
-    if parsed = ⟨time, 0⟩ then
+    if parsed = { mantissa := time, exponent := 0 } then
       -- RFC 7515 §5.1, steps 5, 6 and 8: sign the signing input, then join the three parts.
       return compact headerPart (claimsPart time) (signature secret headerPart (claimsPart time))
     else throw .serialization

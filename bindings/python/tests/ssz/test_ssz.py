@@ -115,6 +115,14 @@ def _node(left: bytes, right: bytes) -> bytes:
 
 ZERO = _chunk("")
 
+UINT64 = {"uint": 8}
+
+
+def _le64(*values: int) -> str:
+    """The hex of each value as eight bytes, lowest byte first."""
+    return "".join(value.to_bytes(8, "little").hex() for value in values)
+
+
 # Each type, value and its root, built by hand from the Merkleization rules of SSZ.
 ROOTS = [
     # A basic value is its bytes, padded to one chunk, with no hashing.
@@ -141,6 +149,25 @@ ROOTS = [
         {"vector": [UINT16, 17]},
         {"seq": [{"uint": 1}] * 17},
         _node(_chunk("0100" * 16), _chunk("0100")),
+    ),
+    # A Vector[uint64, 9] of 1 to 9 fills two chunks with four elements each, and a third with 9.
+    # Three chunks take a tree of four leaves, the last one zero.
+    (
+        {"vector": [UINT64, 9]},
+        {"seq": [{"uint": n} for n in range(1, 10)]},
+        _node(
+            _node(_chunk(_le64(1, 2, 3, 4)), _chunk(_le64(5, 6, 7, 8))),
+            _node(_chunk(_le64(9)), ZERO),
+        ),
+    ),
+    # Only the ninth element differs, so only the partial chunk changes.
+    (
+        {"vector": [UINT64, 9]},
+        {"seq": [{"uint": n} for n in (*range(1, 9), 10)]},
+        _node(
+            _node(_chunk(_le64(1, 2, 3, 4)), _chunk(_le64(5, 6, 7, 8))),
+            _node(_chunk(_le64(10)), ZERO),
+        ),
     ),
     # The variable field of a container is rooted by its own rule, length included.
     (

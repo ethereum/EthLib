@@ -103,7 +103,7 @@ theorem stepRules_keepsPlain : StepRules fork (KeepsPlain (fork := fork) (Meter 
 /-- APPROVE keeps each nonce or code, the block, the message, the code and the created accounts. -/
 theorem keepsPlain_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
     KeepsPlain evm after :=
-  ⟨⟨⟨keepsNonceOrCode_approveStep h, parent_approveStep h⟩, (approveStep_eq_ok h).2.1,
+  ⟨⟨⟨keepsNonceOrCode_approveStep h, blockState_approveStep h⟩, (approveStep_eq_ok h).2.1,
       (approveStep_eq_ok h).2.2.1⟩,
     createsPlain_of_eq (createdAccounts_approveStep h)⟩
 
@@ -119,26 +119,30 @@ theorem CodeAtNonceOrCode.keeps {a b : Evm fork Meter} (ha : CodeAtNonceOrCode a
   rw [hab.1.2.1]
   exact hab.1.1.1.2 _ (ha (hab.1.2.2 ▸ hs))
 
-/-- A message that a step sends meets the hypothesis that its kind of message asks for.
-
-A call runs code only at an account with a nonce or code.
-
-A creation goes to an address with no nonce or code.
-
-The step must run code only at an account with a nonce or code, and its caller must keep them. -/
+/-- A message that a step sends meets the hypothesis that its kind of message asks for. -/
 theorem childRelByKind_of_step
+    -- The relations of a call and of a creation with the frame that ends it.
     {Mcall Mcreate : Message fork → TransactionState → Substate → Meter → Evm fork Meter → Prop}
+    -- The frame, the caller, the child, the message and the resume function of the step.
     {evm caller child : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hinv : CodeAtNonceOrCode evm) (h : step fork evm = .ok (.child caller message resume))
+    -- The frame runs code only at an account with a nonce or code.
+    (hinv : CodeAtNonceOrCode evm)
+    -- The step sends `message` from the frame `caller`.
+    (h : step fork evm = .ok (.child caller message resume))
+    -- The caller lowers no nonce, and keeps a nonce or code wherever the frame has one.
     (hcaller : KeepsNonceOrCode evm.state caller.state)
+    -- The child meets the relation of its kind under the hypothesis that this kind asks for.
     (hchild : ChildRelByKind
+      -- A call meets its relation when it runs code only at an account with a nonce or code.
       (fun message state substate meter ended =>
         (message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget) →
           Mcall message state substate meter ended)
+      -- A creation meets its relation when it goes to an address with no nonce or code.
       (fun message state substate meter ended =>
         ¬HasNonceOrCode state message.currentTarget → Mcreate message state substate meter ended)
       caller message child) :
+    -- The child meets the relation of its kind with no extra hypothesis.
     ChildRelByKind Mcall Mcreate caller message child := by
   have hcur : HasNonceOrCode evm.state evm.message.currentTarget :=
     hinv (code_size_ne_zero_of_step_child h)

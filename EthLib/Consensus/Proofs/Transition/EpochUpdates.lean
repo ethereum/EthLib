@@ -41,11 +41,13 @@ theorem updatedEffectiveBalance_cases {largest balance effectiveBalance result :
     (computed : updatedEffectiveBalance preset largest balance effectiveBalance = .ok result) :
     result = effectiveBalance ∨
       result = min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) largest := by
-  simp only [updatedEffectiveBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-  obtain ⟨_, _, _, _, leaves, _, rfl⟩ := computed
-  cases leaves
-  · exact .inl rfl
-  · exact .inr rfl
+  simp only [updatedEffectiveBalance, bind_ok_iff] at computed
+  obtain ⟨_, _, _, _, _, _, leaves, _, computed⟩ := computed
+  split at computed
+  · split at computed
+    · cases computed
+    · exact .inr (Except.ok.inj computed).symm
+  · exact .inl (Except.ok.inj computed).symm
 
 /-- The downward band of hysteresis, in Gwei: a quarter of an increment on mainnet. -/
 abbrev Preset.downwardBand (preset : Preset) : Nat :=
@@ -57,23 +59,31 @@ abbrev Preset.upwardBand (preset : Preset) : Nat :=
   (preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT).toNat *
     preset.HYSTERESIS_UPWARD_MULTIPLIER.toNat
 
-/-- A successful update either keeps the old value inside the band, or leaves the band.
-
-Inside the band, the balance is at most the old value plus the upward band.
-
-Also inside the band, the old value is at most the balance plus the downward band.
-
-Outside the band, the result is the balance rounded down to an increment, at most the largest. -/
+/-- A successful update either keeps the old value inside the band, or leaves the band. -/
 theorem updatedEffectiveBalance_split {largest balance effectiveBalance result : Gwei}
+    -- The update from `balance`, the cap `largest` and the old value gives `result`.
     (computed : updatedEffectiveBalance preset largest balance effectiveBalance = .ok result) :
+    -- Inside the band, the result is the old value.
     (result = effectiveBalance ∧
+      -- The balance is at most the old value plus the upward band.
       balance.toNat ≤ effectiveBalance.toNat + preset.upwardBand ∧
+      -- The old value is at most the balance plus the downward band.
       effectiveBalance.toNat ≤ balance.toNat + preset.downwardBand) ∨
+    -- Outside the band, the result is the balance rounded down to an increment, at most `largest`.
     (result = min (balance - balance % preset.EFFECTIVE_BALANCE_INCREMENT) largest ∧
+      -- The balance is more than the downward band below the old value.
       (balance.toNat + preset.downwardBand < effectiveBalance.toNat ∨
+        -- Or the balance is more than the upward band above the old value.
         effectiveBalance.toNat + preset.upwardBand < balance.toNat)) := by
   simp only [updatedEffectiveBalance, leavesBand, liftAccessor, liftArith, Except.mapError, bind,
     Except.bind, pure, Except.pure] at computed
+  rcases hq : divChecked preset.EFFECTIVE_BALANCE_INCREMENT preset.HYSTERESIS_QUOTIENT with
+    _ | hysteresis
+  · simp [hq] at computed
+  -- A quotient that is not zero gives the step that the bands read.
+  obtain rfl : hysteresis = preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT :=
+    UInt64.toNat_inj.mp (by rw [(divChecked_ok_iff.mp hq).2, UInt64.toNat_div])
+  simp only [hq] at computed
   rcases hd : mulChecked (preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT)
     preset.HYSTERESIS_DOWNWARD_MULTIPLIER with _ | down
   · simp [hd] at computed
@@ -90,9 +100,11 @@ theorem updatedEffectiveBalance_split {largest balance effectiveBalance result :
   have sumNat := (addChecked_ok_iff.mp hs).2
   simp only [hs] at computed
   by_cases lt : sum < effectiveBalance
-  · simp [lt] at computed
+  · simp only [lt, ↓reduceIte] at computed
+    split at computed
+    · cases computed
     have := UInt64.lt_iff_toNat_lt.mp lt
-    exact .inr ⟨computed.symm, .inl (by omega)⟩
+    exact .inr ⟨(Except.ok.inj computed).symm, .inl (by omega)⟩
   · simp [lt] at computed
     rcases hs2 : addChecked effectiveBalance up with _ | sum2
     · simp [hs2] at computed
@@ -100,9 +112,11 @@ theorem updatedEffectiveBalance_split {largest balance effectiveBalance result :
     simp only [hs2] at computed
     have := Nat.not_lt.mp (fun h => lt (UInt64.lt_iff_toNat_lt.mpr h))
     by_cases lt2 : sum2 < balance
-    · simp [lt2] at computed
+    · simp only [lt2, decide_true, ↓reduceIte] at computed
+      split at computed
+      · cases computed
       have := UInt64.lt_iff_toNat_lt.mp lt2
-      exact .inr ⟨computed.symm, .inr (by omega)⟩
+      exact .inr ⟨(Except.ok.inj computed).symm, .inr (by omega)⟩
     · simp [lt2] at computed
       have := Nat.not_lt.mp (fun h => lt2 (UInt64.lt_iff_toNat_lt.mpr h))
       exact .inl ⟨computed.symm, by omega, by omega⟩
@@ -235,6 +249,79 @@ theorem updatedEffectiveBalance_band {largest balance effectiveBalance result : 
       have := Nat.min_eq_left le
       omega
 
+/-- With a zero increment and a positive hysteresis quotient, the update keeps the value or fails.
+
+It fails with a division by zero exactly when the balance differs from the effective balance. -/
+private theorem updatedEffectiveBalance_of_increment_eq_zero
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
+    {largest balance effectiveBalance : Gwei} :
+    updatedEffectiveBalance preset largest balance effectiveBalance =
+      if balance = effectiveBalance then .ok effectiveBalance
+      else .error (.accessor (.arith .divisionByZero)) := by
+  -- The hysteresis step is zero over a positive quotient, so both bands are zero.
+  have step : divChecked preset.EFFECTIVE_BALANCE_INCREMENT preset.HYSTERESIS_QUOTIENT = .ok 0 :=
+    divChecked_ok_iff.mpr ⟨quotient, by simp [zero]⟩
+  have band (multiplier : Gwei) : mulChecked 0 multiplier = .ok 0 :=
+    mulChecked_ok_iff.mpr ⟨by simp, by simp⟩
+  have sum (amount : Gwei) : addChecked amount 0 = .ok amount :=
+    addChecked_ok_iff.mpr ⟨by simpa using amount.toNat_lt, by simp⟩
+  simp only [updatedEffectiveBalance, leavesBand, step, band, sum, liftArith, liftAccessor,
+    Except.mapError, bind, Except.bind, pure, Except.pure]
+  -- With bands of zero, a balance leaves them exactly when it is not the effective balance.
+  rcases Nat.lt_trichotomy balance.toNat effectiveBalance.toNat with lt | eq | gt
+  · have lt := UInt64.lt_iff_toNat_lt.mpr lt
+    simp only [lt, ↓reduceIte, zero, (UInt64.ne_of_lt lt)]
+    rfl
+  · obtain rfl := UInt64.toNat_inj.mp eq
+    simp
+  · have gt := UInt64.lt_iff_toNat_lt.mpr gt
+    simp only [UInt64.not_lt.mpr (UInt64.le_of_lt gt), gt, ↓reduceIte, decide_true, zero,
+      (UInt64.ne_of_lt gt).symm]
+    rfl
+
+/-- The update of an effective balance divides by zero exactly on a zero divisor that it uses.
+
+A zero hysteresis quotient gives that error at once.
+
+A zero increment makes both bands zero, so each balance other than the effective one gives it. -/
+theorem updatedEffectiveBalance_eq_divisionByZero_iff {largest balance effectiveBalance : Gwei} :
+    updatedEffectiveBalance preset largest balance effectiveBalance =
+        .error (.accessor (.arith .divisionByZero)) ↔
+      -- The hysteresis step divides the increment by the quotient.
+      preset.HYSTERESIS_QUOTIENT = 0 ∨
+        -- The rounding of a balance that leaves the band then takes a remainder by the increment.
+        (preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∧ balance ≠ effectiveBalance) := by
+  by_cases quotient : preset.HYSTERESIS_QUOTIENT = 0
+  · simp [quotient, updatedEffectiveBalance, divChecked, liftArith, liftAccessor, Except.mapError,
+      bind, Except.bind]
+  by_cases zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0
+  · rw [updatedEffectiveBalance_of_increment_eq_zero zero quotient]
+    by_cases same : balance = effectiveBalance <;> simp [same, quotient, zero]
+  -- With both divisors positive, the update fails only with an overflow of a band or of a sum.
+  simp only [quotient, zero, false_and, or_self, iff_false]
+  rw [updatedEffectiveBalance, divChecked_ok_iff.mpr ⟨quotient, UInt64.toNat_div _ _⟩]
+  simp only [leavesBand, liftArith, liftAccessor, Except.mapError, bind, Except.bind, pure,
+    Except.pure]
+  cases down : mulChecked (preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT)
+      preset.HYSTERESIS_DOWNWARD_MULTIPLIER with
+  | error fault => rw [(mulChecked_error_iff.mp down).1]; simp
+  | ok downward =>
+    cases up : mulChecked (preset.EFFECTIVE_BALANCE_INCREMENT / preset.HYSTERESIS_QUOTIENT)
+        preset.HYSTERESIS_UPWARD_MULTIPLIER with
+    | error fault => rw [(mulChecked_error_iff.mp up).1]; simp
+    | ok upward =>
+      simp only
+      cases low : addChecked balance downward with
+      | error fault => rw [(addChecked_error_iff.mp low).1]; simp
+      | ok lowered =>
+        simp only
+        by_cases below : lowered < effectiveBalance
+        · simp [below, zero]
+        · simp only [below, ↓reduceIte]
+          cases high : addChecked effectiveBalance upward with
+          | error fault => rw [(addChecked_error_iff.mp high).1]; simp
+          | ok raised => by_cases above : raised < balance <;> simp [above, zero]
+
 /-- The increment of the mainnet preset is positive and at most its upward band. -/
 theorem Preset.incrementWithinUpwardBand_mainnet : Preset.mainnet.IncrementWithinUpwardBand := by
   decide
@@ -325,11 +412,146 @@ theorem processEffectiveBalanceUpdates_induction (P : BeaconState preset fork �
   unfold processEffectiveBalanceUpdates at computed
   exact foldlM_ok_invariant P step holds computed
 
+/-- With a zero quotient and a balance for each validator, the update keeps the state or fails.
+
+It keeps the state on an empty registry, and fails with a division by zero on any other. -/
+theorem processEffectiveBalanceUpdates_eq_of_hysteresisQuotient_eq_zero
+    (zero : preset.HYSTERESIS_QUOTIENT = 0)
+    -- The registry and the balances have one entry for each validator.
+    (matched : BalancesMatch state) :
+    processEffectiveBalanceUpdates state =
+      if state.validators.data.size = 0 then .ok state
+      else .error (.accessor (.arith .divisionByZero)) := by
+  unfold processEffectiveBalanceUpdates
+  split
+  · rename_i empty
+    rw [empty]
+    rfl
+  · -- The first validator and its balance are read before the division by the quotient.
+    rename_i nonempty
+    obtain ⟨count, size⟩ := Nat.exists_eq_succ_of_ne_zero nonempty
+    have first : 0 < state.validators.data.size := by omega
+    have owned : 0 < state.balances.data.size := by
+      unfold BalancesMatch at matched
+      omega
+    rw [size, List.range_succ_eq_map, List.foldlM_cons, updateEffectiveBalance,
+      getValidatorAt_eq_ok_iff.mpr (Array.getElem?_eq_getElem first),
+      getBalanceAt_eq_ok_iff.mpr (Array.getElem?_eq_getElem owned)]
+    simp only [liftAccessor, Except.mapError, bind, Except.bind,
+      updatedEffectiveBalance_eq_divisionByZero_iff.mpr (.inl zero)]
+
+/-- With a zero increment and a nonzero hysteresis quotient, one update keeps the state or fails. -/
+private theorem updateEffectiveBalance_of_increment_eq_zero
+    -- The increment is zero.
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- The hysteresis quotient is not zero.
+    (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
+    {index : Nat} {validator : Validator} {balance : Gwei}
+    -- The registry holds `validator` at `index`.
+    (found : state.validators.data[index]? = some validator)
+    -- The balance at `index` is `balance`.
+    (owned : state.balances.data[index]? = some balance) :
+    -- The update at `index` keeps the state when the balance equals the effective balance.
+    updateEffectiveBalance state index =
+      if balance = validator.effectiveBalance then .ok state
+      -- Otherwise it fails with a division by zero.
+      else .error (.accessor (.arith .divisionByZero)) := by
+  rw [updateEffectiveBalance, getValidatorAt_eq_ok_iff.mpr found,
+    getBalanceAt_eq_ok_iff.mpr owned]
+  simp only [liftAccessor, Except.mapError, bind, Except.bind,
+    updatedEffectiveBalance_of_increment_eq_zero zero quotient]
+  by_cases kept : balance = validator.effectiveBalance
+  · -- The validator written back is the one read, so the registry stays.
+    simp only [kept, ↓reduceIte]
+    obtain ⟨inside, rfl⟩ := Array.getElem?_eq_some_iff.mp found
+    have same : state.validators.set index state.validators.data[index] inside =
+        state.validators :=
+      RootedForkList.ext (by rw [RootedForkList.data_set, Array.set_getElem_self])
+    simp only [BeaconState.setValidatorAt, inside, ↓reduceDIte, BeaconState.putValidator, same]
+  · simp only [kept, ↓reduceIte]
+
+open Classical in
+/-- With a zero increment and a nonzero hysteresis quotient, updates keep the state or fail. -/
+private theorem foldlM_updateEffectiveBalance_of_increment_eq_zero
+    -- The increment is zero.
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- The hysteresis quotient is not zero.
+    (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
+    -- The registry and the balances have one entry for each validator, and `l` lists positions.
+    (matched : BalancesMatch state) (l : List Nat)
+    -- Every position of `l` is in the registry.
+    (inside : ∀ j ∈ l, j < state.validators.data.size) :
+    -- The result of the updates at the positions of `l` depends on one test.
+    l.foldlM updateEffectiveBalance state =
+      -- The test asks for a position of `l` whose validator and balance form `pair`.
+      if ∃ j ∈ l, ∃ pair, (state.validators.data.zip state.balances.data)[j]? = some pair ∧
+          -- The test also asks that the balance of `pair` differ from its effective balance.
+          pair.2 ≠ pair.1.effectiveBalance then
+        -- When the test holds, the updates fail with a division by zero.
+        .error (.accessor (.arith .divisionByZero))
+      -- Otherwise the updates keep the state.
+      else .ok state := by
+  -- Each update keeps the state or fails, as its validator and balance say.
+  refine foldlM_eq_ite_of_step (fun j mem kept => ?_) (fun j mem differs => ?_)
+  all_goals
+    have lt := inside j mem
+    have owned : j < state.balances.data.size := by
+      unfold BalancesMatch at matched
+      omega
+    have entry : (state.validators.data.zip state.balances.data)[j]? =
+        some (state.validators.data[j], state.balances.data[j]) :=
+      Array.getElem?_zip_eq_some.mpr
+        ⟨Array.getElem?_eq_getElem lt, Array.getElem?_eq_getElem owned⟩
+    rw [updateEffectiveBalance_of_increment_eq_zero zero quotient
+      (Array.getElem?_eq_getElem lt) (Array.getElem?_eq_getElem owned)]
+  -- A validator that matches its balance keeps the state.
+  · exact ite_eq_left (Classical.not_not.mp fun other => kept ⟨_, entry, other⟩)
+  -- Any other fails with a division by zero.
+  · obtain ⟨pair, found, other⟩ := differs
+    rw [entry, Option.some.injEq] at found
+    subst found
+    exact ite_eq_right other
+
+/-- With a zero increment and a positive quotient, the whole update keeps the state or fails. -/
+theorem processEffectiveBalanceUpdates_eq_of_increment_eq_zero
+    -- The increment is zero.
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- The hysteresis quotient is not zero.
+    (quotient : preset.HYSTERESIS_QUOTIENT ≠ 0)
+    -- The registry and the balances have one entry for each validator.
+    (matched : BalancesMatch state) :
+    -- The result of the update depends on one test.
+    processEffectiveBalanceUpdates state =
+      -- A pair is a validator of the registry and its balance.
+      if ∃ pair ∈ state.validators.data.zip state.balances.data,
+          -- The test asks for a pair whose balance differs from its effective balance.
+          pair.2 ≠ pair.1.effectiveBalance then
+        -- When the test holds, the update fails with a division by zero.
+        .error (.accessor (.arith .divisionByZero))
+      -- Otherwise the update keeps the state.
+      else .ok state := by
+  unfold processEffectiveBalanceUpdates
+  rw [foldlM_updateEffectiveBalance_of_increment_eq_zero zero quotient matched _
+    (fun j mem => List.mem_range.mp mem)]
+  -- A pair of the two lists is one at a position of the registry, and conversely.
+  by_cases differs : ∃ pair ∈ state.validators.data.zip state.balances.data,
+      pair.2 ≠ pair.1.effectiveBalance
+  · obtain ⟨pair, mem, other⟩ := differs
+    obtain ⟨j, entry⟩ := Array.mem_iff_getElem?.mp mem
+    have lt := (Array.getElem?_eq_some_iff.mp (Array.getElem?_zip_eq_some.mp entry).1).1
+    rw [ite_eq_left ⟨j, List.mem_range.mpr lt, pair, entry, other⟩,
+      ite_eq_left ⟨pair, mem, other⟩]
+  · rw [ite_eq_right differs, ite_eq_right]
+    rintro ⟨j, -, pair, entry, other⟩
+    exact differs ⟨pair, Array.mem_of_getElem? entry, other⟩
+
 /-! ## Registry updates and slashings -/
 
 /-- Joining the activation queue changes at most the activation eligibility epoch. -/
 theorem queueForActivation_ok {validator queued : Validator}
+    -- Joining the activation queue turns `validator` into `queued`.
     (computed : queueForActivation state validator = .ok queued) :
+    -- The validator `queued` is `validator` with some activation eligibility epoch `epoch`.
     ∃ epoch, queued = { validator with activationEligibilityEpoch := epoch } ∧
       -- An eligible validator gets the epoch after the current one.
       (isEligibleForActivationQueue preset fork validator = true →
@@ -534,19 +756,24 @@ theorem foldlM_activateValidator_activationEpochs {indices : List ValidatorIndex
 
 /-- Before Electra, the registry updates are a pass over the validators, then activations.
 
-The activations take the head of the queue after the first pass, as many as the limit allows.
-
-From Deneb that limit is capped, as [EIP-7514] specifies.
+From Deneb the limit of activations is capped, as [EIP-7514] specifies.
 
 [EIP-7514]: https://eips.ethereum.org/EIPS/eip-7514#specification
 -/
-theorem processRegistryUpdates_ok_of_lt_electra {config : Config} (before : fork < .pectra)
+theorem processRegistryUpdates_ok_of_lt_electra {config : Config}
+    -- The fork is before Electra.
+    (before : fork < .pectra)
+    -- The registry updates take `state` to `after`.
     (computed : processRegistryUpdates config state = .ok after) :
+    -- Some state `updated` and some limit `limit` witness the updates.
     ∃ (updated : BeaconState preset fork) (limit : UInt64),
+      -- The pass over the validators takes `state` to `updated`.
       (List.range state.validators.data.size).foldlM (updateRegistryEntry config) state =
         .ok updated ∧
+      -- The limit of activations, read from `updated`, is `limit`, capped from Deneb.
       (if .dencun ≤ fork then getValidatorActivationChurnLimit config updated
         else getValidatorChurnLimit config updated) = .ok limit ∧
+      -- The activations of the first `limit` of the queue of `updated` give `after`.
       ((activationQueue updated).take limit.toNat).foldlM activateValidator updated =
         .ok after := by
   have notElectra : ¬Fork.pectra ≤ fork := Nat.not_le_of_lt before
@@ -555,35 +782,39 @@ theorem processRegistryUpdates_ok_of_lt_electra {config : Config} (before : fork
   obtain ⟨updated, first, limit, limitOk, last⟩ := computed
   exact ⟨updated, limit, first, limitOk, last⟩
 
-/-- Before Electra, the registry writes activation epochs only in a bounded queue prefix.
-
-The queue and the limit are read after the first pass, as the step reads them.
-
-Before Deneb the limit is the validator churn limit.
-
-From Deneb it is capped, as [EIP-7514] says.
-
-[EIP-7514]: https://eips.ethereum.org/EIPS/eip-7514#specification
--/
+/-- Before Electra, the registry writes activation epochs only in a bounded queue prefix. -/
 theorem processRegistryUpdates_activationEpochs {config : Config}
+    -- The fork is before Electra.
     (before : fork < .pectra)
+    -- The registry updates take `state` to `after`.
     (computed : processRegistryUpdates config state = .ok after) :
+    -- Some state `updated` and some limits `churn` and `limit` witness the updates.
     ∃ (updated : BeaconState preset fork) (churn limit : UInt64),
+      -- The pass over the validators takes `state` to `updated`.
       (List.range state.validators.data.size).foldlM (updateRegistryEntry config) state =
         .ok updated ∧
+      -- The validator churn limit, read from `updated` after the first pass, is `churn`.
       getValidatorChurnLimit config updated = .ok churn ∧
+      -- From Deneb, https://eips.ethereum.org/EIPS/eip-7514#specification caps the limit `limit`.
       (if .dencun ≤ fork then getValidatorActivationChurnLimit config updated
+        -- Before Deneb, the limit `limit` is the validator churn limit, read from `updated`.
         else getValidatorChurnLimit config updated) = .ok limit ∧
-      -- The queue sorts by eligibility epoch, then by validator index.
+      -- The selection is the first `limit` of the queue, sorted by eligibility epoch, then index.
       let selected := (activationQueue updated).take limit.toNat
+      -- At most `limit` validators are selected.
       selected.length ≤ limit.toNat ∧
+      -- The limit is at most the churn limit.
       limit ≤ churn ∧
+      -- From Deneb the limit is at most `MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT`.
       (.dencun ≤ fork → limit ≤ config.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT) ∧
+      -- A validator index outside the selection keeps its activation epoch.
       (∀ index, index ∉ selected →
         activationEpochAt after index = activationEpochAt state index) ∧
-      -- With an empty prefix, the step does not compute an activation epoch at all.
+      -- Each selected validator gets one activation epoch `epoch`.
       (∀ index, index ∈ selected → ∃ epoch,
+        -- That epoch is computed from the current epoch, only when some validator is selected.
         computeActivationExitEpoch preset (getCurrentEpoch state) = .ok epoch ∧
+          -- The activation epoch of the selected validator in `after` is `epoch`.
           activationEpochAt after index = .ok epoch) ∧
       -- Each selected validator had the far-future activation epoch, 2^64 - 1, before the step.
       (∀ index, index ∈ selected → activationEpochAt state index = .ok FAR_FUTURE_EPOCH) := by
@@ -618,21 +849,25 @@ theorem processRegistryUpdates_activationEpochs {config : Config}
     exact activationEpochAt_of_mem_activationQueue
       (updated.validators.size_le (Nat.lt_trans before (by decide))) (List.mem_of_mem_take member)
 
-/-- Before Electra, the limit of activations bounds each list of distinct changed indices.
-
-That limit is read after the first pass.
-
-A changed index is one whose activation epoch differs after the step. -/
+/-- Before Electra, the limit of activations bounds each list of distinct changed indices. -/
 theorem processRegistryUpdates_changedActivationCount {config : Config}
+    -- The fork is before Electra.
     (before : fork < .pectra)
+    -- The registry updates take `state` to `after`.
     (computed : processRegistryUpdates config state = .ok after) :
+    -- Some state `updated` and some limit `limit` witness the updates.
     ∃ (updated : BeaconState preset fork) (limit : UInt64),
+      -- The pass over the validators takes `state` to `updated`.
       (List.range state.validators.data.size).foldlM (updateRegistryEntry config) state =
         .ok updated ∧
+      -- The limit of activations, read from `updated`, is `limit`, capped from Deneb.
       (if .dencun ≤ fork then getValidatorActivationChurnLimit config updated
         else getValidatorChurnLimit config updated) = .ok limit ∧
+      -- Take a list `changed` of distinct validator indices.
       ∀ changed : List ValidatorIndex, changed.Nodup →
+        -- Each index of `changed` has another activation epoch after the updates.
         (∀ index ∈ changed, activationEpochAt after index ≠ activationEpochAt state index) →
+        -- The list is at most `limit` long.
         changed.length ≤ limit.toNat := by
   obtain ⟨updated, _, limit, first, _, limitOk, bounded, _, _, unchanged, _, _⟩ :=
     processRegistryUpdates_activationEpochs before computed
@@ -641,20 +876,27 @@ theorem processRegistryUpdates_changedActivationCount {config : Config}
   refine Nat.le_trans (distinct.length_le_of_subset fun index member => ?_) bounded
   exact Classical.byContradiction fun outside => differ index member (unchanged index outside)
 
-/-- Before Electra, unless the computed epoch is the far future, exactly the prefix changes.
-
-That exception guards against an epoch that reaches 2^64 - 1, not a protocol condition. -/
+/-- Before Electra, unless the computed epoch is the far future, exactly the prefix changes. -/
 theorem processRegistryUpdates_changedActivationEpochs_exact {config : Config}
+    -- The fork is before Electra.
     (before : fork < .pectra)
+    -- The registry updates take `state` to `after`.
     (computed : processRegistryUpdates config state = .ok after) :
+    -- Some state `updated` and some limit `limit` witness the updates.
     ∃ (updated : BeaconState preset fork) (limit : UInt64),
+      -- The pass over the validators takes `state` to `updated`.
       (List.range state.validators.data.size).foldlM (updateRegistryEntry config) state =
         .ok updated ∧
+      -- The limit of activations, read from `updated`, is `limit`, capped from Deneb.
       (if .dencun ≤ fork then getValidatorActivationChurnLimit config updated
         else getValidatorChurnLimit config updated) = .ok limit ∧
+      -- The selected indices are the first `limit` of the queue of `updated`.
       let selected := (activationQueue updated).take limit.toNat
+      -- The activation epoch computed from the epoch of `state` is `epoch`.
       ∀ epoch, computeActivationExitEpoch preset (getCurrentEpoch state) = .ok epoch →
+        -- That epoch is not the far future.
         epoch ≠ FAR_FUTURE_EPOCH →
+        -- An index has another activation epoch after the updates exactly when it is selected.
         ∀ index, activationEpochAt after index ≠ activationEpochAt state index ↔
           index ∈ selected := by
   obtain ⟨updated, _, limit, first, _, limitOk, _, _, _, unchanged, written, unactivated⟩ :=
@@ -797,25 +1039,32 @@ instance (preset : Preset) (epoch : Epoch) (validator : Validator) :
   unfold SlashingPenaltyDue
   infer_instance
 
-/-- A step that either lowers one balance by a due penalty, or keeps the state when none is due.
-
-The registry and the slot stay.
-
-The balance at its position loses the penalty if it is due, stopping at zero.
-
-The other balances stay. -/
+/-- A step that either lowers one balance by a due penalty, or keeps the state when none is due. -/
 private theorem slashingStep_balances {last next : BeaconState preset fork} {j : Nat}
+    -- The position `j` is below `2^64`.
     (small : j < 2 ^ 64) {validator : Validator} {penalty : Gwei}
+    -- The registry of `last` holds `validator` at `j`.
     (found : getValidatorAt last j = .ok validator)
+    -- Either the penalty of `validator` is due.
     (cases : (SlashingPenaltyDue preset (getCurrentEpoch last) validator ∧
+        -- In that case, decreasing the balance at `j` by `penalty` gives `next`.
         decreaseBalance last j.toUInt64 penalty = .ok next) ∨
-      (¬ SlashingPenaltyDue preset (getCurrentEpoch last) validator ∧ next = last)) :
-    next.validators = last.validators ∧ next.slot = last.slot ∧
+      -- Or the penalty is not due.
+      (¬ SlashingPenaltyDue preset (getCurrentEpoch last) validator ∧
+        -- In that case, `next` is `last`.
+        next = last)) :
+    -- The registry stays.
+    next.validators = last.validators ∧
+      -- The slot stays.
+      next.slot = last.slot ∧
+      -- The registry holds `validator` at `j`.
       (last.validators.data[j]? = some validator ∧
+        -- The balance at `j` loses the penalty if it is due, stopping at zero.
         next.balances.data[j]? = last.balances.data[j]?.map fun balance =>
           if SlashingPenaltyDue preset (getCurrentEpoch last) validator then
             saturatingSub balance penalty
           else balance) ∧
+      -- The other balances stay.
       ∀ k, k ≠ j → next.balances.data[k]? = last.balances.data[k]? := by
   have same : j.toUInt64.toNat = j := by
     rw [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt small]
@@ -842,14 +1091,14 @@ private theorem slashingPenaltyDue_iff {state : BeaconState preset fork} {valida
     computed)
   simp [SlashingPenaltyDue, slashed, sum]
 
-/-- A successful penalty step used before Electra finds the validator at its position.
-
-When the penalty is not due, the step keeps the state. -/
+/-- A successful penalty step used before Electra finds the validator at its position. -/
 private theorem applySlashingPenalty_cases {total adjusted : Gwei}
     {last next : BeaconState preset fork} {j : Nat}
+    -- The penalty step used before Electra at position `j` takes `last` to `next`.
     (computed : applySlashingPenalty last total adjusted j = .ok next) :
+    -- The validator at position `j` of `last` is `validator`.
     ∃ validator, getValidatorAt last j = .ok validator ∧
-      -- When the penalty is due, both checked products are below `2^64`.
+      -- In the first case the penalty is due, and both checked products are below `2^64`.
       ((SlashingPenaltyDue preset (getCurrentEpoch last) validator ∧
           -- The first is the effective balance in increments times the adjusted slashed balance.
           validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
@@ -861,6 +1110,7 @@ private theorem applySlashingPenalty_cases {total adjusted : Gwei}
           (j < 2 ^ 64 → decreaseBalance last j.toUInt64
             (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT * adjusted / total *
               preset.EFFECTIVE_BALANCE_INCREMENT) = .ok next)) ∨
+        -- In the other case the penalty is not due, and the step keeps the state.
         (¬ SlashingPenaltyDue preset (getCurrentEpoch last) validator ∧ next = last)) := by
   simp only [applySlashingPenalty, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨validator, found, computed⟩ := computed
@@ -873,7 +1123,13 @@ private theorem applySlashingPenalty_cases {total adjusted : Gwei}
     split at computed
     · rename_i isDue
       simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff] at computed
-      obtain ⟨numerator, product, penalty, scaled, validatorIndex, converted, lowered⟩ := computed
+      obtain ⟨numerator, ⟨quotient, divided, product⟩, penalty, ⟨share, shared, scaled⟩,
+        validatorIndex, converted, lowered⟩ := computed
+      -- Both checked quotients succeed, so each is the quotient of the 64-bit values.
+      obtain rfl : quotient = validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT :=
+        UInt64.toNat_inj.mp (by rw [(divChecked_ok_iff.mp divided).2, UInt64.toNat_div])
+      obtain rfl : share = numerator / total :=
+        UInt64.toNat_inj.mp (by rw [(divChecked_ok_iff.mp shared).2, UInt64.toNat_div])
       obtain ⟨fits, value⟩ := mulChecked_ok_iff.mp product
       have scaledFits := (mulChecked_ok_iff.mp scaled).1
       rw [UInt64.toNat_div] at fits value
@@ -892,17 +1148,16 @@ private theorem applySlashingPenalty_cases {total adjusted : Gwei}
     simp only [pure, Except.pure, Except.ok.injEq] at computed
     exact .inr ⟨fun due => notSlashed due.1, computed.symm⟩
 
-/-- A successful penalty step used from Electra finds the validator at its position.
-
-When the penalty is not due, the step keeps the state. -/
+/-- A successful penalty step used from Electra finds the validator at its position. -/
 private theorem applySlashingPenaltyElectra_cases {perIncrement : Gwei}
     {last next : BeaconState preset fork} {j : Nat}
+    -- The penalty step used from Electra at position `j` takes `last` to `next`.
     (computed : applySlashingPenaltyElectra last perIncrement j = .ok next) :
+    -- The validator at position `j` of `last` is `validator`.
     ∃ validator, getValidatorAt last j = .ok validator ∧
-      -- When the penalty is due, its checked product is below `2^64`.
-      --
-      -- That product is the given penalty per increment, times the effective balance in increments.
+      -- In the first case the penalty is due.
       ((SlashingPenaltyDue preset (getCurrentEpoch last) validator ∧
+          -- The penalty per increment times the effective balance in increments fits 64 bits.
           perIncrement.toNat *
             (validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) <
               2 ^ 64 ∧
@@ -910,6 +1165,7 @@ private theorem applySlashingPenaltyElectra_cases {perIncrement : Gwei}
           (j < 2 ^ 64 → decreaseBalance last j.toUInt64
             (perIncrement * (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT)) =
               .ok next)) ∨
+        -- In the other case the penalty is not due, and the step keeps the state.
         (¬ SlashingPenaltyDue preset (getCurrentEpoch last) validator ∧ next = last)) := by
   simp only [applySlashingPenaltyElectra, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨validator, found, computed⟩ := computed
@@ -922,7 +1178,11 @@ private theorem applySlashingPenaltyElectra_cases {perIncrement : Gwei}
     split at computed
     · rename_i isDue
       simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff] at computed
-      obtain ⟨penalty, product, validatorIndex, converted, lowered⟩ := computed
+      obtain ⟨penalty, ⟨quotient, divided, product⟩, validatorIndex, converted, lowered⟩ :=
+        computed
+      -- The checked quotient succeeds, so it is the quotient of the 64-bit values.
+      obtain rfl : quotient = validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT :=
+        UInt64.toNat_inj.mp (by rw [(divChecked_ok_iff.mp divided).2, UInt64.toNat_div])
       have fits := (mulChecked_ok_iff.mp product).1
       rw [UInt64.toNat_div] at fits
       have product := Except.ok.inj
@@ -937,19 +1197,18 @@ private theorem applySlashingPenaltyElectra_cases {perIncrement : Gwei}
     simp only [pure, Except.pure, Except.ok.injEq] at computed
     exact .inr ⟨fun due => notSlashed due.1, computed.symm⟩
 
-/-- For the penalty step used before Electra, a successful due penalty has both products fit.
-
-The first is the effective balance in increments, times the given adjusted slashed balance.
-
-The second divides it by the given active balance, then multiplies by the increment.
-
-Each is below `2^64`. -/
+/-- For the penalty step used before Electra, a successful due penalty has both products fit. -/
 theorem applySlashingPenalty_no_overflow {total adjusted : Gwei} {j : Nat}
+    -- The registry holds `validator` at `j`.
     {validator : Validator} (found : getValidatorAt state j = .ok validator)
+    -- The slashing penalty of `validator` is due.
     (due : SlashingPenaltyDue preset (getCurrentEpoch state) validator)
+    -- The penalty step at `j`, with the active balance `total` and `adjusted`, gives `after`.
     (computed : applySlashingPenalty state total adjusted j = .ok after) :
+    -- The effective balance in increments, times `adjusted`, is below `2^64`.
     validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
         adjusted.toNat < 2 ^ 64 ∧
+      -- That product over `total`, times the increment, is below `2^64`.
       (validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
         adjusted.toNat / total.toNat) * preset.EFFECTIVE_BALANCE_INCREMENT.toNat < 2 ^ 64 := by
   obtain ⟨other, foundOther, cases⟩ := applySlashingPenalty_cases computed
@@ -973,24 +1232,135 @@ theorem applySlashingPenaltyElectra_no_overflow {perIncrement : Gwei} {j : Nat}
   · exact fits
   · exact absurd due notDue
 
-/-- The penalty step used before Electra lowers the balance of one validator when it is due.
+/-- The due epoch of a penalty step, when its sum is below `2^64`. -/
+private theorem dueEpoch_ok
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64) :
+    liftAccessor (liftArith (addChecked (getCurrentEpoch state)
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2))) =
+      .ok (getCurrentEpoch state + preset.EPOCHS_PER_SLASHINGS_VECTOR / 2) := by
+  rw [addChecked_of_lt halfway]
+  rfl
 
-This holds when the step succeeds at a position below `2^64`. -/
+/-- Index conversion and balance reduction cannot return the division-by-zero error. -/
+private theorem lowered_ne_divisionByZero (j : Nat) (penalty : Gwei) :
+    (do
+      let validatorIndex ← liftAccessor (liftArith (ofNatChecked j))
+      liftAccessor (decreaseBalance state validatorIndex penalty)) ≠
+      (.error (.accessor (.arith .divisionByZero)) :
+        Except TransitionError (BeaconState preset fork)) := by
+  intro failed
+  -- The index converts below `2^64`, and overflows from there on.
+  by_cases small : j < 2 ^ 64
+  · rw [ofNatChecked_of_lt small] at failed
+    simp only [liftArith, liftAccessor, Except.mapError, bind, Except.bind] at failed
+    -- The reduction succeeds at an index of the balances, and is out of range past them.
+    by_cases inside : j.toUInt64.toNat < state.balances.data.size
+    · rw [decreaseBalance_eq_ok_iff.mpr ⟨inside, rfl⟩] at failed
+      cases failed
+    · rw [decreaseBalance_eq_error_of_le _ (Nat.le_of_not_lt inside)] at failed
+      cases failed
+  · rw [(ofNatChecked_error_iff (fault := .overflow)).mpr ⟨rfl, Nat.le_of_not_lt small⟩] at failed
+    cases failed
+
+/-- A due penalty step used before Electra divides by zero exactly on a zero divisor it reaches. -/
+theorem applySlashingPenalty_eq_divisionByZero_iff_of_due {total adjusted : Gwei} {j : Nat}
+    -- The validator lookup at position `j` succeeds with `validator`.
+    {validator : Validator} (found : getValidatorAt state j = .ok validator)
+    -- The current epoch plus half the length of the slashings vector is below `2^64`.
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
+    -- The slashing penalty of `validator` is due at the current epoch.
+    (due : SlashingPenaltyDue preset (getCurrentEpoch state) validator) :
+    -- The step divides by zero exactly when one of the two cases below holds.
+    applySlashingPenalty state total adjusted j = .error (.accessor (.arith .divisionByZero)) ↔
+      -- The increment is zero, and the step first divides the effective balance by it.
+      preset.EFFECTIVE_BALANCE_INCREMENT = 0 ∨
+        -- Or the given active balance is zero, and the step divides the numerator by it.
+        (total = 0 ∧
+          -- The numerator, the effective balance in increments times `adjusted`, fits 64 bits.
+          validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+            adjusted.toNat < 2 ^ 64) := by
+  unfold applySlashingPenalty
+  rw [liftAccessor_ok.mpr found]
+  simp only [bind, Except.bind, due.1, ↓reduceIte, dueEpoch_ok halfway, due.2]
+  -- A zero increment fails at the first quotient.
+  by_cases zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0
+  · simp [zero, divChecked, liftArith, liftAccessor, Except.mapError]
+  rw [divChecked_ok_iff.mpr ⟨zero, UInt64.toNat_div _ _⟩]
+  simp only [zero, false_or]
+  -- A numerator that does not fit fails with an overflow, before the second quotient.
+  by_cases fits : validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+      adjusted.toNat < 2 ^ 64
+  · rw [mulChecked_of_lt (by rw [UInt64.toNat_div]; exact fits)]
+    simp only [fits, and_true, liftArith, liftAccessor, Except.mapError]
+    -- A zero active balance then fails at the second quotient.
+    by_cases totalZero : total = 0
+    · simp [totalZero, divChecked]
+    rw [divChecked_ok_iff.mpr ⟨totalZero, UInt64.toNat_div _ _⟩]
+    simp only [totalZero, iff_false]
+    -- Past both quotients, the step fails only with an overflow or an index out of range.
+    cases scaled : mulChecked (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT *
+        adjusted / total) preset.EFFECTIVE_BALANCE_INCREMENT with
+    | error fault =>
+      rw [(mulChecked_error_iff.mp scaled).1]
+      simp
+    | ok penalty =>
+      simpa [liftArith, liftAccessor, Except.mapError, bind, Except.bind] using
+        lowered_ne_divisionByZero (state := state) j penalty
+  · rw [(mulChecked_error_iff (fault := .overflow)).mpr
+      ⟨rfl, by rw [UInt64.toNat_div]; exact Nat.le_of_not_lt fits⟩]
+    simp only [fits, and_false]
+    simp [liftArith, liftAccessor, Except.mapError]
+
+/-- A due penalty step used from Electra divides by zero exactly when the increment is zero. -/
+theorem applySlashingPenaltyElectra_eq_divisionByZero_iff_of_due {perIncrement : Gwei} {j : Nat}
+    -- The registry holds `validator` at `j`.
+    {validator : Validator} (found : getValidatorAt state j = .ok validator)
+    -- The current epoch plus half the length of the slashings vector is below `2^64`.
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
+    -- The slashing penalty of `validator` is due.
+    (due : SlashingPenaltyDue preset (getCurrentEpoch state) validator) :
+    -- The penalty step at `j` fails with a division by zero.
+    applySlashingPenaltyElectra state perIncrement j =
+        .error (.accessor (.arith .divisionByZero)) ↔
+      -- That happens exactly when the increment is zero.
+      preset.EFFECTIVE_BALANCE_INCREMENT = 0 := by
+  unfold applySlashingPenaltyElectra
+  rw [liftAccessor_ok.mpr found]
+  simp only [bind, Except.bind, due.1, ↓reduceIte, dueEpoch_ok halfway, due.2]
+  -- A zero increment fails at the quotient.
+  by_cases zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0
+  · simp [zero, divChecked, liftArith, liftAccessor, Except.mapError]
+  rw [divChecked_ok_iff.mpr ⟨zero, UInt64.toNat_div _ _⟩]
+  simp only [zero, iff_false, liftArith, liftAccessor, Except.mapError]
+  -- Past the quotient, the step fails only with an overflow or an index out of range.
+  cases product : mulChecked perIncrement
+      (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT) with
+  | error fault =>
+    rw [(mulChecked_error_iff.mp product).1]
+    simp
+  | ok penalty =>
+    simpa [liftArith, liftAccessor, Except.mapError, bind, Except.bind] using
+      lowered_ne_divisionByZero (state := state) j penalty
+
+/-- The penalty step used before Electra lowers the balance of one validator when it is due. -/
 theorem applySlashingPenalty_balances {total adjusted : Gwei} {last next : BeaconState preset fork}
+    -- The position `j` is below `2^64`.
     {j : Nat} (small : j < 2 ^ 64)
+    -- The penalty step used before Electra at position `j` takes `last` to `next`.
     (computed : applySlashingPenalty last total adjusted j = .ok next) :
     -- The registry and the slot stay.
     next.validators = last.validators ∧ next.slot = last.slot ∧
       -- The validator at that position exists.
       (∃ validator, last.validators.data[j]? = some validator ∧
         -- Its balance loses the penalty if it is due, stopping at zero.
-        --
-        -- The penalty is its effective balance in increments times the adjusted slashed balance.
-        --
-        -- That product is divided by the given active balance, then counted back in increments.
         next.balances.data[j]? = last.balances.data[j]?.map fun balance =>
           if SlashingPenaltyDue preset (getCurrentEpoch last) validator then
+            -- The penalty is its effective balance in increments, times `adjusted`.
             saturatingSub balance (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT *
+              -- That product is divided by `total`, then counted back in increments.
               adjusted / total * preset.EFFECTIVE_BALANCE_INCREMENT)
           else balance) ∧
       -- The other balances stay.
@@ -1000,22 +1370,21 @@ theorem applySlashingPenalty_balances {total adjusted : Gwei} {last next : Beaco
     (cases.imp (fun ⟨due, _, _, lowered⟩ => ⟨due, lowered small⟩) id)
   exact ⟨kept, slot, ⟨validator, registered, entry⟩, others⟩
 
-/-- The penalty step used from Electra lowers the balance of one validator when it is due.
-
-This holds when the step succeeds at a position below `2^64`. -/
+/-- The penalty step used from Electra lowers the balance of one validator when it is due. -/
 theorem applySlashingPenaltyElectra_balances {perIncrement : Gwei}
+    -- The position `j` is below `2^64`.
     {last next : BeaconState preset fork} {j : Nat} (small : j < 2 ^ 64)
+    -- The penalty step used from Electra at position `j` takes `last` to `next`.
     (computed : applySlashingPenaltyElectra last perIncrement j = .ok next) :
     -- The registry and the slot stay.
     next.validators = last.validators ∧ next.slot = last.slot ∧
       -- The validator at that position exists.
       (∃ validator, last.validators.data[j]? = some validator ∧
         -- Its balance loses the penalty if it is due, stopping at zero.
-        --
-        -- The penalty is the given penalty per increment times its effective balance in increments.
         next.balances.data[j]? = last.balances.data[j]?.map fun balance =>
           if SlashingPenaltyDue preset (getCurrentEpoch last) validator then
             saturatingSub balance
+              -- The penalty is `perIncrement` times its effective balance in increments.
               (perIncrement * (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT))
           else balance) ∧
       -- The other balances stay.
@@ -1025,24 +1394,22 @@ theorem applySlashingPenaltyElectra_balances {perIncrement : Gwei}
     (cases.imp (fun ⟨due, _, lowered⟩ => ⟨due, lowered small⟩) id)
   exact ⟨kept, slot, ⟨validator, registered, entry⟩, others⟩
 
-/-- The penalty step used before Electra lowers one balance by its penalty in natural numbers.
-
-This holds when the step succeeds at a position below `2^64`. -/
+/-- The penalty step used before Electra lowers one balance by its penalty in natural numbers. -/
 theorem applySlashingPenalty_balances_toNat {total adjusted : Gwei}
+    -- The position `j` is below `2^64`.
     {last next : BeaconState preset fork} {j : Nat} (small : j < 2 ^ 64)
+    -- The penalty step used before Electra at position `j` takes `last` to `next`.
     (computed : applySlashingPenalty last total adjusted j = .ok next) :
     -- The registry and the slot stay.
     next.validators = last.validators ∧ next.slot = last.slot ∧
       -- The validator at that position exists.
       (∃ validator, last.validators.data[j]? = some validator ∧
         -- Its balance loses the penalty if it is due, stopping at zero.
-        --
-        -- The penalty is its effective balance in increments times the adjusted slashed balance.
-        --
-        -- That product is divided by the given active balance, then multiplied by the increment.
         next.balances.data[j]?.map UInt64.toNat = last.balances.data[j]?.map fun balance =>
           balance.toNat - if SlashingPenaltyDue preset (getCurrentEpoch last) validator then
+            -- The penalty is its effective balance in increments, times `adjusted`.
             validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+              -- That product is divided by `total`, then multiplied by the increment.
               adjusted.toNat / total.toNat * preset.EFFECTIVE_BALANCE_INCREMENT.toNat
           else 0) ∧
       -- The other balances stay.
@@ -1061,21 +1428,20 @@ theorem applySlashingPenalty_balances_toNat {total adjusted : Gwei}
       UInt64.toNat_div, Nat.mod_eq_of_lt numeratorFits, Nat.mod_eq_of_lt penaltyFits]
   · simp only [Function.comp_apply, due, ↓reduceIte, Nat.sub_zero]
 
-/-- The penalty step used from Electra lowers one balance by its penalty in natural numbers.
-
-This holds when the step succeeds at a position below `2^64`. -/
+/-- The penalty step used from Electra lowers one balance by its penalty in natural numbers. -/
 theorem applySlashingPenaltyElectra_balances_toNat {perIncrement : Gwei}
+    -- The position `j` is below `2^64`.
     {last next : BeaconState preset fork} {j : Nat} (small : j < 2 ^ 64)
+    -- The penalty step used from Electra at position `j` takes `last` to `next`.
     (computed : applySlashingPenaltyElectra last perIncrement j = .ok next) :
     -- The registry and the slot stay.
     next.validators = last.validators ∧ next.slot = last.slot ∧
       -- The validator at that position exists.
       (∃ validator, last.validators.data[j]? = some validator ∧
         -- Its balance loses the penalty if it is due, stopping at zero.
-        --
-        -- The penalty is the given penalty per increment times its effective balance in increments.
         next.balances.data[j]?.map UInt64.toNat = last.balances.data[j]?.map fun balance =>
           balance.toNat - if SlashingPenaltyDue preset (getCurrentEpoch last) validator then
+            -- The penalty is `perIncrement` times its effective balance in increments.
             perIncrement.toNat *
               (validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
           else 0) ∧
@@ -1108,26 +1474,27 @@ private abbrev LosesPenaltyToNat (preset : Preset) (penalty : Validator → Nat)
   new.map UInt64.toNat = old.map fun balance =>
     balance.toNat - if SlashingPenaltyDue preset epoch validator then penalty validator else 0
 
-/-- A fold of slashing steps over the registry relates each balance to its old value.
-
-The validators are those of the first state, and the relation holds at its epoch. -/
+/-- A fold of slashing steps over the registry relates each balance to its old value. -/
 private theorem foldlM_slashingSteps_balances {ε : Type}
     {step : BeaconState preset fork → Nat → Except ε (BeaconState preset fork)}
     (Entry : Epoch → Validator → Option Gwei → Option Gwei → Prop)
+    -- Each position of the registry fits 64 bits.
     (indexable : state.RegistryIndexable)
-    -- Each step relates the balance at its position below `2^64` to its old value.
-    --
-    -- The relation depends on the epoch of the step and on the validator at that position.
-    --
-    -- Each step keeps the registry, the slot and the other balances.
+    -- Each step at a position below `2^64` keeps the registry and the slot.
     (stepped : ∀ {last next : BeaconState preset fork} {j : Nat}, j < 2 ^ 64 →
       step last j = .ok next → next.validators = last.validators ∧ next.slot = last.slot ∧
+        -- Such a step relates the old and new balance at its position, by its epoch and validator.
         (∃ validator, last.validators.data[j]? = some validator ∧
           Entry (getCurrentEpoch last) validator last.balances.data[j]? next.balances.data[j]?) ∧
+        -- Such a step keeps the other balances.
         ∀ k, k ≠ j → next.balances.data[k]? = last.balances.data[k]?)
+    -- The fold over the positions of the registry gives `after`.
     (computed : (List.range state.validators.data.size).foldlM step state = .ok after) (i : Nat) :
+    -- At a position `i` of the registry, the first state holds some validator `validator`.
     (i < state.validators.data.size → ∃ validator, state.validators.data[i]? = some validator ∧
+      -- The relation, at the epoch of the first state, holds between the old and new balances.
       Entry (getCurrentEpoch state) validator state.balances.data[i]? after.balances.data[i]?) ∧
+    -- The balances past the registry stay.
     (state.validators.data.size ≤ i → after.balances.data[i]? = state.balances.data[i]?) := by
   have bound : state.validators.data.size ≤ 2 ^ 64 := indexable
   refine (foldlM_range_balances
@@ -1143,26 +1510,27 @@ private theorem foldlM_slashingSteps_balances {ε : Type}
   exact ⟨⟨kept.trans sameRegistry, slot.trans sameSlot⟩,
     ⟨validator, sameRegistry ▸ registered, entry⟩, others⟩
 
-/-- Before Electra, the slashings lower the balance of each validator by its penalty when it is due.
-
-This holds when the step succeeds. -/
-theorem processSlashings_balances_of_lt_electra (before : fork < .pectra)
+/-- Before Electra, the slashings lower the balance of each validator by its due penalty. -/
+theorem processSlashings_balances_of_lt_electra
+    -- The fork is before Electra.
+    (before : fork < .pectra)
+    -- The slashings take `state` to `after`.
     (computed : processSlashings state = .ok after) :
-    -- The penalty uses the active balance and the sum of the recent slashed balances.
-    ∃ total sum, getTotalActiveBalance state = .ok total ∧ slashingsSum state = .ok sum ∧
-      -- The sum is scaled by the multiplier of the fork, then capped by the active balance.
-      --
-      -- The penalty is the effective balance in increments, times that adjusted balance.
-      --
-      -- That product is divided by the active balance, then counted back in increments.
-      --
-      -- The balance stops at zero when the penalty is larger.
+    -- The total active balance is `total`.
+    ∃ total sum, getTotalActiveBalance state = .ok total ∧
+      -- The sum of the recent slashed balances is `sum`.
+      slashingsSum state = .ok sum ∧
+      -- At each position `i` of the registry, the state holds some validator `validator`.
       ∀ i, (i < state.validators.data.size → ∃ validator,
         state.validators.data[i]? = some validator ∧
+        -- Its balance loses the penalty if it is due, stopping at zero.
         after.balances.data[i]? = state.balances.data[i]?.map fun balance =>
           if SlashingPenaltyDue preset (getCurrentEpoch state) validator then
+            -- The penalty is the effective balance in increments, times the adjusted balance.
             saturatingSub balance (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT *
+              -- The adjusted balance is `sum` times the multiplier of the fork, capped by `total`.
               min (sum * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER) total / total *
+              -- The quotient by `total` is counted back in increments.
               preset.EFFECTIVE_BALANCE_INCREMENT)
           else balance) ∧
       -- The balances past the registry stay.
@@ -1181,27 +1549,30 @@ theorem processSlashings_balances_of_lt_electra (before : fork < .pectra)
     foldlM_slashingSteps_balances (LosesPenalty preset _) within.indexable
       applySlashingPenalty_balances applied⟩
 
-/-- From Electra, the slashings lower the balance of each validator by its penalty when it is due.
-
-This holds when the step succeeds on a registry whose positions fit 64 bits. -/
-theorem processSlashings_balances_of_electra (electra : .pectra ≤ fork)
-    (indexable : state.RegistryIndexable) (computed : processSlashings state = .ok after) :
-    -- The penalty uses the active balance and the sum of the recent slashed balances.
-    ∃ total sum, getTotalActiveBalance state = .ok total ∧ slashingsSum state = .ok sum ∧
-      -- The sum is scaled by the multiplier of the fork, then capped by the active balance.
-      --
-      -- The penalty per increment is that adjusted balance over the active balance in increments.
-      --
-      -- The penalty is the penalty per increment, times the effective balance in increments.
-      --
-      -- The balance stops at zero when the penalty is larger.
+/-- From Electra, the slashings lower the balance of each validator by its due penalty. -/
+theorem processSlashings_balances_of_electra
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each position of the registry fits 64 bits.
+    (indexable : state.RegistryIndexable)
+    -- The slashings take `state` to `after`.
+    (computed : processSlashings state = .ok after) :
+    -- The total active balance is `total`.
+    ∃ total sum, getTotalActiveBalance state = .ok total ∧
+      -- The sum of the recent slashed balances is `sum`.
+      slashingsSum state = .ok sum ∧
+      -- At each position `i` of the registry, the state holds some validator `validator`.
       ∀ i, (i < state.validators.data.size → ∃ validator,
         state.validators.data[i]? = some validator ∧
+        -- Its balance loses the penalty if it is due, stopping at zero.
         after.balances.data[i]? = state.balances.data[i]?.map fun balance =>
           if SlashingPenaltyDue preset (getCurrentEpoch state) validator then
             saturatingSub balance
+              -- The adjusted balance is `sum` times the multiplier of the fork, capped by `total`.
               (min (sum * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER) total /
+                -- The adjusted balance over the active increments is the penalty per increment.
                 (total / preset.EFFECTIVE_BALANCE_INCREMENT) *
+                -- The penalty is that amount times the effective balance in increments.
                 (validator.effectiveBalance / preset.EFFECTIVE_BALANCE_INCREMENT))
           else balance) ∧
       -- The balances past the registry stay.
@@ -1223,32 +1594,31 @@ theorem processSlashings_balances_of_electra (electra : .pectra ≤ fork)
     foldlM_slashingSteps_balances (LosesPenalty preset _) indexable
       applySlashingPenaltyElectra_balances applied⟩
 
-/-- Before Electra, the slashings lower each balance by its penalty in natural numbers.
-
-This holds when the step succeeds. -/
-theorem processSlashings_balances_toNat_of_lt_electra (before : fork < .pectra)
+/-- Before Electra, the slashings lower each balance by its penalty in natural numbers. -/
+theorem processSlashings_balances_toNat_of_lt_electra
+    -- The fork is before Electra.
+    (before : fork < .pectra)
+    -- The slashings take `state` to `after`.
     (computed : processSlashings state = .ok after) :
-    ∃ total sum, getTotalActiveBalance state = .ok total ∧ slashingsSum state = .ok sum ∧
-      -- The sum of the recent slashed balances times the multiplier of the fork is below `2^64`.
-      --
-      -- This holds even when no penalty is due.
+    -- The total active balance is `total`.
+    ∃ total sum, getTotalActiveBalance state = .ok total ∧
+      -- The sum of the recent slashed balances is `sum`.
+      slashingsSum state = .ok sum ∧
+      -- The sum times the multiplier of the fork is below `2^64`, even when no penalty is due.
       sum.toNat * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat < 2 ^ 64 ∧
-      -- The adjusted balance is that scaled sum, capped by the active balance.
-      --
-      -- The penalty is the effective balance in increments, times the adjusted balance.
-      --
-      -- That product is divided by the active balance, then multiplied by the increment.
-      --
-      -- A penalty that is not due is zero.
-      --
-      -- The balance stops at zero when the penalty is larger.
+      -- At each position `i` of the registry, the state holds some validator `validator`.
       ∀ i, (i < state.validators.data.size → ∃ validator,
         state.validators.data[i]? = some validator ∧
+        -- Its balance loses the penalty, stopping at zero.
         after.balances.data[i]?.map UInt64.toNat = state.balances.data[i]?.map fun balance =>
           balance.toNat - if SlashingPenaltyDue preset (getCurrentEpoch state) validator then
+            -- The penalty is the effective balance in increments, times the adjusted balance.
             validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
+              -- The adjusted balance is that scaled sum, capped by the active balance.
               min (sum.toNat * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat)
+                -- That product is divided by the active balance, then multiplied by the increment.
                 total.toNat / total.toNat * preset.EFFECTIVE_BALANCE_INCREMENT.toNat
+          -- A penalty that is not due is zero.
           else 0) ∧
       -- The balances past the registry stay.
       (state.validators.data.size ≤ i → after.balances.data[i]? = state.balances.data[i]?) := by
@@ -1266,32 +1636,33 @@ theorem processSlashings_balances_toNat_of_lt_electra (before : fork < .pectra)
   simp only [UInt64.toNat_min, value] at balances
   exact ⟨total, sum, totalOk, sumOk, fits, balances⟩
 
-/-- From Electra, the slashings lower each balance by its penalty in natural numbers.
-
-This holds when the step succeeds on a registry whose positions fit 64-bit indices. -/
-theorem processSlashings_balances_toNat_of_electra (electra : .pectra ≤ fork)
-    (indexable : state.RegistryIndexable) (computed : processSlashings state = .ok after) :
-    ∃ total sum, getTotalActiveBalance state = .ok total ∧ slashingsSum state = .ok sum ∧
-      -- The sum of the recent slashed balances times the multiplier of the fork is below `2^64`.
-      --
-      -- This holds even when no penalty is due.
+/-- From Electra, the slashings lower each balance by its penalty in natural numbers. -/
+theorem processSlashings_balances_toNat_of_electra
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- Each position of the registry fits 64 bits.
+    (indexable : state.RegistryIndexable)
+    -- The slashings take `state` to `after`.
+    (computed : processSlashings state = .ok after) :
+    -- The total active balance is `total`.
+    ∃ total sum, getTotalActiveBalance state = .ok total ∧
+      -- The sum of the recent slashed balances is `sum`.
+      slashingsSum state = .ok sum ∧
+      -- The sum times the multiplier of the fork is below `2^64`, even when no penalty is due.
       sum.toNat * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat < 2 ^ 64 ∧
-      -- The adjusted balance is that scaled sum, capped by the active balance.
-      --
-      -- The penalty per increment is the adjusted balance over the active balance in increments.
-      --
-      -- The penalty is the penalty per increment, times the effective balance in increments.
-      --
-      -- A penalty that is not due is zero.
-      --
-      -- The balance stops at zero when the penalty is larger.
+      -- At each position `i` of the registry, the state holds some validator `validator`.
       ∀ i, (i < state.validators.data.size → ∃ validator,
         state.validators.data[i]? = some validator ∧
+        -- Its balance loses the penalty, stopping at zero.
         after.balances.data[i]?.map UInt64.toNat = state.balances.data[i]?.map fun balance =>
           balance.toNat - if SlashingPenaltyDue preset (getCurrentEpoch state) validator then
+            -- The adjusted balance is that scaled sum, capped by the active balance.
             min (sum.toNat * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat)
+                -- The adjusted balance over the active increments is the penalty per increment.
                 total.toNat / (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) *
+              -- The penalty is that amount times the effective balance in increments.
               (validator.effectiveBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+          -- A penalty that is not due is zero.
           else 0) ∧
       -- The balances past the registry stay.
       (state.validators.data.size ≤ i → after.balances.data[i]? = state.balances.data[i]?) := by
@@ -1306,6 +1677,130 @@ theorem processSlashings_balances_toNat_of_electra (electra : .pectra ≤ fork)
   simp only [(divChecked_ok_iff.mp divided).2, (divChecked_ok_iff.mp counted).2, UInt64.toNat_min,
     value] at balances
   exact ⟨total, sum, totalOk, sumOk, fits, balances⟩
+
+/-- With a zero increment, a penalty step used before Electra keeps the state or fails. -/
+private theorem applySlashingPenalty_of_increment_eq_zero
+    -- The increment is zero.
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) {total adjusted : Gwei} {j : Nat}
+    -- The registry holds `validator` at `j`.
+    {validator : Validator} (found : getValidatorAt state j = .ok validator)
+    -- The current epoch plus half the length of the slashings vector is below `2^64`.
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64) :
+    -- The penalty step at `j` fails with a division by zero when the penalty is due.
+    applySlashingPenalty state total adjusted j =
+      if SlashingPenaltyDue preset (getCurrentEpoch state) validator then
+        .error (.accessor (.arith .divisionByZero))
+      -- Otherwise it keeps the state.
+      else .ok state := by
+  by_cases due : SlashingPenaltyDue preset (getCurrentEpoch state) validator
+  · rw [ite_eq_left due]
+    exact (applySlashingPenalty_eq_divisionByZero_iff_of_due found halfway due).2 (.inl zero)
+  · rw [ite_eq_right due]
+    unfold applySlashingPenalty
+    rw [liftAccessor_ok.mpr found]
+    simp only [bind, Except.bind]
+    -- A validator with no due penalty is not slashed, or has another withdrawable epoch.
+    by_cases slashed : validator.slashed = true
+    · have notDue : getCurrentEpoch state + preset.EPOCHS_PER_SLASHINGS_VECTOR / 2 ≠
+          validator.withdrawableEpoch := fun reached => due ⟨slashed, reached⟩
+      simp [slashed, dueEpoch_ok halfway, notDue, pure, Except.pure]
+    · simp [slashed, pure, Except.pure]
+
+open Classical in
+/-- With a zero increment, penalty steps used before Electra keep the state or fail. -/
+private theorem foldlM_applySlashingPenalty_of_increment_eq_zero
+    -- The increment is zero.
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) {total adjusted : Gwei}
+    -- The current epoch plus half the length of the slashings vector is below `2^64`.
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64)
+    -- Every position of the list `l` is in the registry.
+    (l : List Nat) (inside : ∀ j ∈ l, j < state.validators.data.size) :
+    -- The result of the penalty steps at the positions of `l` depends on one test.
+    l.foldlM (applySlashingPenalty · total adjusted ·) state =
+      -- The test asks for a position of `l` whose validator in the registry is `validator`.
+      if ∃ j ∈ l, ∃ validator, state.validators.data[j]? = some validator ∧
+          -- The test also asks that the slashing penalty of `validator` be due.
+          SlashingPenaltyDue preset (getCurrentEpoch state) validator then
+        -- When the test holds, the penalty steps fail with a division by zero.
+        .error (.accessor (.arith .divisionByZero))
+      -- Otherwise the penalty steps keep the state.
+      else .ok state := by
+  -- Each penalty keeps the state or fails, as its validator says.
+  refine foldlM_eq_ite_of_step (fun j mem calm => ?_) (fun j mem due => ?_)
+  all_goals
+    have lt := inside j mem
+    rw [applySlashingPenalty_of_increment_eq_zero zero
+      (getValidatorAt_eq_ok_iff.mpr (Array.getElem?_eq_getElem lt)) halfway]
+  · exact ite_eq_right fun due => calm ⟨_, Array.getElem?_eq_getElem lt, due⟩
+  · obtain ⟨validator, found, due⟩ := due
+    rw [Array.getElem?_eq_getElem lt, Option.some.injEq] at found
+    subst found
+    exact ite_eq_left due
+
+/-- Before Electra, with a zero increment, the slashings fail exactly when a penalty is due. -/
+theorem processSlashings_eq_of_increment_eq_zero_of_lt_electra
+    -- The fork is before Electra.
+    (before : fork < .pectra)
+    -- The increment is zero.
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) {total sum : Gwei}
+    -- The total active balance is `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
+    -- The sum of the recent slashed balances is `sum`.
+    (sumOk : slashingsSum state = .ok sum)
+    -- The sum times the multiplier of the fork is below `2^64`.
+    (scaled : sum.toNat * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat < 2 ^ 64)
+    -- The current epoch plus half the length of the slashings vector is below `2^64`.
+    (halfway : (getCurrentEpoch state).toNat +
+      (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat < 2 ^ 64) :
+    -- The result of the slashings depends on one test.
+    processSlashings state =
+      -- The test asks for a validator `validator` of the registry.
+      if ∃ validator ∈ state.validators.data,
+          -- The test also asks that the slashing penalty of `validator` be due.
+          SlashingPenaltyDue preset (getCurrentEpoch state) validator then
+        -- When the test holds, the slashings fail with a division by zero.
+        .error (.accessor (.arith .divisionByZero))
+      -- Otherwise the slashings keep the state.
+      else .ok state := by
+  have notElectra : ¬ .pectra ≤ fork := Nat.not_le_of_lt before
+  unfold processSlashings
+  rw [show liftAccessor (getTotalActiveBalance state) = .ok total by rw [totalOk]; rfl, sumOk]
+  simp only [bind, Except.bind, mulChecked_of_lt scaled, notElectra, ↓reduceIte, liftArith,
+    liftAccessor, Except.mapError]
+  rw [foldlM_applySlashingPenalty_of_increment_eq_zero zero halfway _
+    (fun j mem => List.mem_range.mp mem)]
+  -- A due validator of the registry is one at a position of the registry, and conversely.
+  by_cases anyDue : ∃ validator ∈ state.validators.data,
+      SlashingPenaltyDue preset (getCurrentEpoch state) validator
+  · obtain ⟨validator, mem, due⟩ := anyDue
+    obtain ⟨j, registered⟩ := Array.mem_iff_getElem?.mp mem
+    rw [ite_eq_left ⟨j, List.mem_range.mpr (Array.getElem?_eq_some_iff.mp registered).1,
+      validator, registered, due⟩, ite_eq_left ⟨validator, mem, due⟩]
+  · rw [ite_eq_right anyDue, ite_eq_right]
+    rintro ⟨j, -, validator, registered, due⟩
+    exact anyDue ⟨validator, Array.mem_of_getElem? registered, due⟩
+
+/-- From Electra, with a zero increment, the slashings fail with a division by zero. -/
+theorem processSlashings_eq_error_of_increment_eq_zero_of_electra
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The increment is zero.
+    (zero : preset.EFFECTIVE_BALANCE_INCREMENT = 0) {total sum : Gwei}
+    -- The total active balance is `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
+    -- The sum of the recent slashed balances is `sum`.
+    (sumOk : slashingsSum state = .ok sum)
+    -- The sum times the multiplier of the fork is below `2^64`.
+    (scaled :
+      sum.toNat * (parameters preset fork).PROPORTIONAL_SLASHING_MULTIPLIER.toNat < 2 ^ 64) :
+    -- The slashings fail with a division by zero, even when no penalty is due.
+    processSlashings state = .error (.accessor (.arith .divisionByZero)) := by
+  unfold processSlashings
+  rw [show liftAccessor (getTotalActiveBalance state) = .ok total by rw [totalOk]; rfl, sumOk]
+  simp [bind, Except.bind, mulChecked_of_lt scaled, electra, zero, divChecked, liftArith,
+    liftAccessor, Except.mapError]
 
 /-! ## Resets and rotations -/
 
@@ -1345,19 +1840,6 @@ theorem processParticipationRecordUpdates_eq (before : fork < .altair) :
         currentEpochAttestations := state.currentEpochAttestations } = state := by
   exact ⟨_, rfl, rfl, rfl, rfl⟩
 
-/-- Adding one to an epoch succeeds when the next epoch fits in 64 bits. -/
-private theorem liftArith_addChecked_one_ok {epoch : Epoch} (fits : epoch.toNat + 1 < 2 ^ 64) :
-    liftAccessor (liftArith (addChecked epoch 1)) = .ok (epoch + 1) := by
-  rw [addChecked_of_lt (by simpa using fits)]
-  rfl
-
-/-- Adding one to an epoch overflows when the epoch is the largest 64-bit value. -/
-private theorem liftArith_addChecked_one_error {epoch : Epoch}
-    (overflow : epoch.toNat + 1 = 2 ^ 64) :
-    liftAccessor (liftArith (addChecked epoch 1)) = .error (.accessor (.arith .overflow)) := by
-  rw [addChecked_error_iff.mpr ⟨rfl, by simp; omega⟩]
-  rfl
-
 /-- Before Heze, the reset of the deposit votes fails exactly on epoch overflow or a period of 0. -/
 theorem processEth1DataReset_eq_error_iff {before : fork < .hegota} {error : TransitionError} :
     processEth1DataReset before state = .error error ↔
@@ -1368,7 +1850,7 @@ theorem processEth1DataReset_eq_error_iff {before : fork < .hegota} {error : Tra
   by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
   · have noOverflow : ¬ (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by omega
     unfold processEth1DataReset
-    rw [liftArith_addChecked_one_ok fits]
+    rw [liftAccessor_liftArith_addChecked_one_ok fits]
     by_cases zero : preset.EPOCHS_PER_ETH1_VOTING_PERIOD = 0
     · simp [bind, Except.bind, zero, noOverflow, fits, eq_comm, throw, throwThe,
         MonadExceptOf.throw]
@@ -1378,20 +1860,24 @@ theorem processEth1DataReset_eq_error_iff {before : fork < .hegota} {error : Tra
       have := (getCurrentEpoch state).toNat_lt
       omega
     unfold processEth1DataReset
-    rw [liftArith_addChecked_one_error overflow]
+    rw [liftAccessor_liftArith_addChecked_one_error overflow]
     simp [bind, Except.bind, overflow, eq_comm]
 
 /-- When the next epoch fits and the slashings buffer is nonempty, the reset zeroes its entry. -/
 private theorem processSlashingsReset_of_fits
+    -- The next epoch is below `2^64`.
     (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
+    -- The slashings vector is not empty.
     (nonzero : preset.EPOCHS_PER_SLASHINGS_VECTOR ≠ 0) :
+    -- The reset succeeds and changes only the slashings.
     processSlashingsReset state = .ok
       { state with
+        -- The entry of the next epoch becomes zero.
         slashings := state.slashings.set
           ((getCurrentEpoch state + 1) % preset.EPOCHS_PER_SLASHINGS_VECTOR).toNat
           0 (toNat_mod_lt nonzero) } := by
   unfold processSlashingsReset
-  rw [liftArith_addChecked_one_ok fits]
+  rw [liftAccessor_liftArith_addChecked_one_ok fits]
   simp only [bind, Except.bind]
   rw [writeCircularRooted_of_ne_zero _ _ _ nonzero]
   rfl
@@ -1402,7 +1888,7 @@ private theorem processSlashingsReset_of_zero
     (zero : preset.EPOCHS_PER_SLASHINGS_VECTOR = 0) :
     processSlashingsReset state = .error (.accessor (.arith .divisionByZero)) := by
   unfold processSlashingsReset
-  rw [liftArith_addChecked_one_ok fits]
+  rw [liftAccessor_liftArith_addChecked_one_ok fits]
   simp only [bind, Except.bind]
   rw [writeCircularRooted_of_eq_zero _ _ _ zero]
   rfl
@@ -1412,7 +1898,7 @@ private theorem processSlashingsReset_of_overflow
     (overflow : (getCurrentEpoch state).toNat + 1 = 2 ^ 64) :
     processSlashingsReset state = .error (.accessor (.arith .overflow)) := by
   unfold processSlashingsReset
-  rw [liftArith_addChecked_one_error overflow]
+  rw [liftAccessor_liftArith_addChecked_one_error overflow]
   rfl
 
 /-- The slashings reset fails exactly on 64-bit epoch overflow or an empty slashings buffer. -/
@@ -1437,10 +1923,14 @@ theorem processSlashingsReset_eq_error_iff {error : TransitionError} :
 
 /-- When the next epoch fits and the buffer of mixes is nonempty, the reset copies the mix. -/
 private theorem processRandaoMixesReset_of_fits
+    -- The next epoch is below `2^64`.
     (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
+    -- The vector of mixes is not empty.
     (nonzero : preset.EPOCHS_PER_HISTORICAL_VECTOR ≠ 0) :
+    -- The reset succeeds and changes only the mixes.
     processRandaoMixesReset state = .ok
       { state with
+        -- The entry of the next epoch becomes the mix of the current epoch.
         randaoMixes := state.randaoMixes.set
           ((getCurrentEpoch state + 1) % preset.EPOCHS_PER_HISTORICAL_VECTOR).toNat
           (state.randaoMixes.elements[
@@ -1449,7 +1939,7 @@ private theorem processRandaoMixesReset_of_fits
           (toNat_mod_lt nonzero) } := by
   unfold processRandaoMixesReset getRandaoMix readCircular
   dsimp only
-  rw [liftArith_addChecked_one_ok fits]
+  rw [liftAccessor_liftArith_addChecked_one_ok fits]
   simp only [bind, Except.bind]
   simp only [liftAccessor, Except.mapError]
   rw [dite_eq_right nonzero]
@@ -1464,7 +1954,7 @@ private theorem processRandaoMixesReset_of_zero
     processRandaoMixesReset state = .error (.accessor (.arith .divisionByZero)) := by
   unfold processRandaoMixesReset getRandaoMix readCircular
   dsimp only
-  rw [liftArith_addChecked_one_ok fits]
+  rw [liftAccessor_liftArith_addChecked_one_ok fits]
   simp only [bind, Except.bind]
   rw [dite_eq_left zero]
   rfl
@@ -1475,7 +1965,7 @@ private theorem processRandaoMixesReset_of_overflow
     processRandaoMixesReset state = .error (.accessor (.arith .overflow)) := by
   unfold processRandaoMixesReset
   dsimp only
-  rw [liftArith_addChecked_one_error overflow]
+  rw [liftAccessor_liftArith_addChecked_one_error overflow]
   rfl
 
 /-- The RANDAO reset fails exactly on 64-bit epoch overflow or an empty buffer of mixes. -/
@@ -1683,23 +2173,27 @@ private theorem spanLength_pos {current next : Epoch} (sum : next.toNat = curren
   rw [(nextEpoch_span_iff sum), empty] at span
   simp at span
 
-/-- Before Capella, a successful update of the historical roots changes only them.
-
-The next epoch fits in 64 bits, and a span has an epoch.
-
-When it starts a span of slots, the root of the block roots and state roots joins the list.
-
-Otherwise the state is unchanged. -/
-theorem processHistoricalRootsUpdate_eq (before : fork < .shapella)
+/-- Before Capella, a successful update of the historical roots changes only them. -/
+theorem processHistoricalRootsUpdate_eq
+    -- The fork is before Capella.
+    (before : fork < .shapella)
+    -- The update of the historical roots takes `state` to `after`.
     (computed : processHistoricalRootsUpdate state before = .ok after) :
+    -- The next epoch is below `2^64`.
     (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+      -- A span of historical roots holds at least one epoch.
       preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0 ∧
+      -- When the next epoch starts a span, a root is added.
       if ((getCurrentEpoch state).toNat + 1) %
           (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH).toNat = 0 then
+        -- The root of the block roots and the state roots is `root`.
         ∃ root, SszType.hashTreeRoot (HistoricalBatch.mk state.blockRoots state.stateRoots) =
             .ok root ∧
+          -- The list of historical roots gains `root` at its end.
           after.historicalRoots.data = state.historicalRoots.data.push root ∧
+          -- The rest of the state stays.
           { after with historicalRoots := state.historicalRoots } = state
+      -- Otherwise the state is unchanged.
       else after = state := by
   cases next : addChecked (getCurrentEpoch state) 1 with
   | error fault =>
@@ -1733,22 +2227,31 @@ theorem processHistoricalRootsUpdate_eq (before : fork < .shapella)
       simp only [mt boundary.mpr span, ↓reduceIte]
       simpa [pure, Except.pure] using computed.symm
 
-/-- Before Capella, the update of the historical roots fails exactly in three cases.
-
-The next epoch overflows, or else a span has no epoch.
-
-Otherwise it fails when the next epoch starts a span and the list is full. -/
-theorem processHistoricalRootsUpdate_eq_error_iff (before : fork < .shapella)
+/-- Before Capella, the update of the historical roots fails exactly in three cases. -/
+theorem processHistoricalRootsUpdate_eq_error_iff
+    -- The fork is before Capella.
+    (before : fork < .shapella)
     {error : TransitionError} :
+    -- The update fails with `error` exactly in one of three cases.
     processHistoricalRootsUpdate state before = .error error ↔
-      (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
+      -- The error is an overflow.
+      (error = .accessor (.arith .overflow) ∧
+        -- In that case the next epoch is `2^64`.
+        (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
+      -- Or the error is a division by zero.
       (error = .accessor (.arith .divisionByZero) ∧
+        -- In that case the next epoch is below `2^64`.
         (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        -- A span of historical roots holds no epoch.
         preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH = 0) ∨
+      -- Or the error says that the list is full.
       (error = .historicalRootsFull preset.HISTORICAL_ROOTS_LIMIT.toNat ∧
+        -- In that case the next epoch is below `2^64`.
         (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        -- The next epoch starts a span.
         ((getCurrentEpoch state).toNat + 1) %
           (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH).toNat = 0 ∧
+        -- The list holds at least the limit of historical roots.
         preset.HISTORICAL_ROOTS_LIMIT.toNat ≤ state.historicalRoots.data.size) := by
   by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
   · have noOverflow : ¬ (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by omega
@@ -1782,31 +2285,33 @@ theorem processHistoricalRootsUpdate_eq_error_iff (before : fork < .shapella)
       have := (getCurrentEpoch state).toNat_lt
       omega
     unfold processHistoricalRootsUpdate
-    rw [liftArith_addChecked_one_error overflow]
+    rw [liftAccessor_liftArith_addChecked_one_error overflow]
     simp [bind, Except.bind, overflow, eq_comm]
 
-/-- From Capella, a successful update of the historical summaries changes only them.
-
-The next epoch fits in 64 bits, and a span has an epoch.
-
-When it starts a span of slots, one summary joins the list.
-
-It holds the root of the block roots, then the root of the state roots.
-
-Otherwise the state is unchanged. -/
-theorem processHistoricalSummariesUpdate_eq {capella : .shapella ≤ fork}
+/-- From Capella, a successful update of the historical summaries changes only them. -/
+theorem processHistoricalSummariesUpdate_eq
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    -- The update of the historical summaries takes `state` to `after`.
     (computed : processHistoricalSummariesUpdate state capella = .ok after) :
+    -- The next epoch fits in 64 bits.
     (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+      -- A span of slots has at least one epoch.
       preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH ≠ 0 ∧
+      -- The rest depends on whether the next epoch starts a span of slots.
       if ((getCurrentEpoch state).toNat + 1) %
           (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH).toNat = 0 then
-        -- The summary holds the root of the block roots, then the root of the state roots.
+        -- The hash tree root of the block roots is `blocks`.
         ∃ blocks states, SszType.hashTreeRoot state.blockRoots = .ok blocks ∧
+          -- The hash tree root of the state roots is `states`.
           SszType.hashTreeRoot state.stateRoots = .ok states ∧
+          -- One summary joins the list, with the root of the block roots, then of the state roots.
           (after.historicalSummaries capella).data =
             (state.historicalSummaries capella).data.push
               { blockSummaryRoot := blocks, stateSummaryRoot := states } ∧
+          -- Apart from the summaries, the state is unchanged.
           { after with historicalSummaries := state.historicalSummaries } = state
+      -- Otherwise the state is unchanged.
       else after = state := by
   cases next : addChecked (getCurrentEpoch state) 1 with
   | error fault =>
@@ -1841,22 +2346,31 @@ theorem processHistoricalSummariesUpdate_eq {capella : .shapella ≤ fork}
       simp only [mt boundary.mpr span, ↓reduceIte]
       simpa [pure, Except.pure] using computed.symm
 
-/-- From Capella, the update of the historical summaries fails exactly in three cases.
-
-The next epoch overflows, or else a span has no epoch.
-
-Otherwise it fails when the next epoch starts a span and the list is full. -/
-theorem processHistoricalSummariesUpdate_eq_error_iff {capella : .shapella ≤ fork}
+/-- From Capella, the update of the historical summaries fails exactly in three cases. -/
+theorem processHistoricalSummariesUpdate_eq_error_iff
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
     {error : TransitionError} :
+    -- The update fails with `error` exactly in one of three cases.
     processHistoricalSummariesUpdate state capella = .error error ↔
-      (error = .accessor (.arith .overflow) ∧ (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
+      -- The error is an overflow.
+      (error = .accessor (.arith .overflow) ∧
+        -- In that case the next epoch is `2^64`.
+        (getCurrentEpoch state).toNat + 1 = 2 ^ 64) ∨
+      -- Or the error is a division by zero.
       (error = .accessor (.arith .divisionByZero) ∧
+        -- In that case the next epoch is below `2^64`.
         (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        -- A span of historical roots holds no epoch.
         preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH = 0) ∨
+      -- Or the error says that the list is full.
       (error = .historicalSummariesFull preset.HISTORICAL_ROOTS_LIMIT.toNat ∧
+        -- In that case the next epoch is below `2^64`.
         (getCurrentEpoch state).toNat + 1 < 2 ^ 64 ∧
+        -- The next epoch starts a span.
         ((getCurrentEpoch state).toNat + 1) %
           (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH).toNat = 0 ∧
+        -- The list holds at least the limit of historical roots.
         preset.HISTORICAL_ROOTS_LIMIT.toNat ≤ (state.historicalSummaries capella).data.size) := by
   by_cases fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64
   · have noOverflow : ¬ (getCurrentEpoch state).toNat + 1 = 2 ^ 64 := by omega
@@ -1889,7 +2403,7 @@ theorem processHistoricalSummariesUpdate_eq_error_iff {capella : .shapella ≤ f
       have := (getCurrentEpoch state).toNat_lt
       omega
     unfold processHistoricalSummariesUpdate
-    rw [liftArith_addChecked_one_error overflow]
+    rw [liftAccessor_liftArith_addChecked_one_error overflow]
     simp [bind, Except.bind, overflow, eq_comm]
 
 /-! ## Hysteresis after the update of the effective balances -/

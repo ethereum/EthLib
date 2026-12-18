@@ -228,6 +228,54 @@ theorem advanceSlots_slot :
     rw [advanceSlots_slot count rest, advanceSlot_slot first]
     omega
 
+/-- Some count of slots keeps a relation that each slot keeps. -/
+theorem relation_of_advanceSlots
+    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t) :
+    ∀ {count : Nat} {state after : BeaconState preset fork},
+      advanceSlots config checks count state = .ok after → R state after
+  | 0, state, after, computed => by
+    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
+    exact computed ▸ refl state
+  | count + 1, state, after, computed => by
+    simp only [advanceSlots, bind_ok_iff] at computed
+    obtain ⟨next, nextOk, rest⟩ := computed
+    exact trans (slot nextOk) (relation_of_advanceSlots R refl trans slot rest)
+
+/-- Some count of slots keeps a property of the state that each slot keeps. -/
+theorem invariant_of_advanceSlots (P : BeaconState preset fork → Prop)
+    (slot : ∀ {s t : BeaconState preset fork}, P s → advanceSlot config checks s = .ok t → P t)
+    {count : Nat} (holds : P state)
+    (computed : advanceSlots config checks count state = .ok after) : P after :=
+  relation_of_advanceSlots (fun s t => P s → P t) (fun _ => id) (fun one two => two ∘ one)
+    (fun ok held => slot held ok) computed holds
+
+/-- Moving to a slot gives a state exactly when the slot is later and the slot steps give it. -/
+theorem processSlots_ok_iff {slot : Slot} :
+    processSlots config checks state slot = .ok after ↔
+      state.slot < slot ∧
+        advanceSlots config checks (slot.toNat - state.slot.toNat) state = .ok after := by
+  simp only [processSlots, bind_ok_iff, ensure_ok_iff]
+  exact ⟨fun ⟨_, later, advanced⟩ => ⟨later, advanced⟩,
+    fun ⟨later, advanced⟩ => ⟨(), later, advanced⟩⟩
+
+/-- Advancing to a later slot keeps a relation that each slot keeps. -/
+theorem relation_of_processSlots
+    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t)
+    {slotTo : Slot} (computed : processSlots config checks state slotTo = .ok after) :
+    R state after :=
+  relation_of_advanceSlots R refl trans slot (processSlots_ok_iff.mp computed).2
+
+/-- Advancing to a later slot keeps a property of the state that each slot keeps. -/
+theorem invariant_of_processSlots (P : BeaconState preset fork → Prop)
+    (slot : ∀ {s t : BeaconState preset fork}, P s → advanceSlot config checks s = .ok t → P t)
+    {slotTo : Slot} (holds : P state)
+    (computed : processSlots config checks state slotTo = .ok after) : P after :=
+  invariant_of_advanceSlots P slot holds (processSlots_ok_iff.mp computed).2
+
 /-- Advancing to a slot that is not after the slot of the state fails. -/
 theorem processSlots_of_le {slot : Slot} (notAfter : slot ≤ state.slot) :
     processSlots config checks state slot = .error (.slotNotAfter slot state.slot) := by
@@ -240,8 +288,7 @@ The state then ends exactly at that slot. -/
 theorem processSlots_slot {slot : Slot}
     (computed : processSlots config checks state slot = .ok after) :
     state.slot < slot ∧ after.slot = slot := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨_, later, advanced⟩ := computed
+  obtain ⟨later, advanced⟩ := processSlots_ok_iff.mp computed
   refine ⟨later, UInt64.toNat_inj.mp ?_⟩
   rw [advanceSlots_slot _ advanced]
   have := UInt64.lt_iff_toNat_lt.mp later
@@ -396,21 +443,26 @@ theorem processBlockExecution_eq_result {body : BeaconBlockBody preset fork}
       rw [skipped]
       rfl
 
-/-- A successful execution part of a block keeps a relation that its withdrawals keep.
-
-The relation must hold from the state to itself and be transitive.
-
-It must also hold across any write of the fields written after the withdrawals. -/
+/-- A successful execution part of a block keeps a relation that its withdrawals keep. -/
 theorem processBlockExecution_of_writes
-    (step : BeaconState preset fork → BeaconState preset fork → Prop) (refl : step state state)
+    -- A relation between two states of the fork.
+    (step : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation holds from `state` to itself.
+    (refl : step state state)
+    -- The relation is transitive.
     (trans : ∀ {first second third}, step first second → step second third → step first third)
+    -- It holds across the withdrawals from `state`, from Capella on.
     (withdrawals : ∀ {withdrawn} {capella : .shapella ≤ fork}
       {payload : Until .glamsterdam fork (ExecutionPayload preset fork)},
       processWithdrawals state capella payload = .ok withdrawn → step state withdrawn)
+    -- It holds across any write of the fields written after the withdrawals.
     (writes : ∀ (middle : BeaconState preset fork) (written : BlockExecutionWrites preset fork),
       step middle (written.apply middle))
+    -- A block body, from Bellatrix on.
     {body : BeaconBlockBody preset fork} {bellatrix : .bellatrix ≤ fork}
+    -- The execution part of the block takes `state` to `after`.
     (computed : processBlockExecution config checks engine state body bellatrix = .ok after) :
+    -- The relation holds from `state` to `after`.
     step state after := by
   obtain ⟨run, rfl⟩ := processBlockExecution_ok computed
   -- Before Capella no withdrawals run, so the state they leave is the state itself.
@@ -655,41 +707,24 @@ theorem stateTransition_eq_result {signed : SignedBeaconBlock preset fork} {vali
     stateTransition config checks engine state signed validateResult = .ok run.result := by
   simp only [stateTransition, run.advancedOk, run.applied, bind, Except.bind]
 
-/-- Some count of slots keeps a relation that each slot keeps. -/
-private theorem relation_of_advanceSlots
-    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
-    (trans : ∀ {s m t}, R s m → R m t → R s t)
-    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t) :
-    ∀ {count : Nat} {state after : BeaconState preset fork},
-      advanceSlots config checks count state = .ok after → R state after
-  | 0, state, after, computed => by
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ refl state
-  | count + 1, state, after, computed => by
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact trans (slot nextOk) (relation_of_advanceSlots R refl trans slot rest)
-
-/-- Advancing to a later slot keeps a relation that each slot keeps. -/
-theorem relation_of_processSlots
-    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
-    (trans : ∀ {s m t}, R s m → R m t → R s t)
-    (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t)
-    {slotTo : Slot} (computed : processSlots config checks state slotTo = .ok after) :
-    R state after := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨-, -, advanced⟩ := computed
-  exact relation_of_advanceSlots R refl trans slot advanced
-
 /-- The state transition of a block keeps a relation that each slot and each block keep. -/
 theorem relation_of_stateTransition
-    (R : BeaconState preset fork → BeaconState preset fork → Prop) (refl : ∀ s, R s s)
+    -- A relation between two states of the fork.
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation is reflexive.
+    (refl : ∀ s, R s s)
+    -- The relation is transitive.
     (trans : ∀ {s m t}, R s m → R m t → R s t)
+    -- It holds across each slot.
     (slot : ∀ {s t : BeaconState preset fork}, advanceSlot config checks s = .ok t → R s t)
+    -- It holds across the processing of any block.
     (block : ∀ {s t : BeaconState preset fork} {b : BeaconBlock preset fork},
       processBlock config checks engine s b = .ok t → R s t)
+    -- A signed block, and whether to validate the result.
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
+    -- The state transition takes `state` to `after`.
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
+    -- The relation holds from `state` to `after`.
     R state after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   exact trans (relation_of_processSlots R refl trans slot run.advancedOk)

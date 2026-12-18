@@ -318,8 +318,12 @@ The extensions of the second win, if it has some.
 
 So the extensions keep their last occurrence, across the occurrences of the control field. -/
 def Control.merge (a b : Control) : Control :=
-  ⟨a.ihave ++ b.ihave, a.iwant ++ b.iwant, a.graft ++ b.graft, a.prune ++ b.prune,
-    a.idontwant ++ b.idontwant, b.extensions.or a.extensions⟩
+  { ihave := a.ihave ++ b.ihave
+    iwant := a.iwant ++ b.iwant
+    graft := a.graft ++ b.graft
+    prune := a.prune ++ b.prune
+    idontwant := a.idontwant ++ b.idontwant
+    extensions := b.extensions.or a.extensions }
 
 /-- A partial message. -/
 def decodePartial (bytes : ByteArray) : Except RpcError PartialMessagesExtension := do
@@ -369,9 +373,10 @@ So an RPC without extensions encodes as it did before them.
 /-- The bytes of a subscription change. -/
 def SubOpts.encode (s : SubOpts) : ByteArray :=
   -- The two flags of the partial message extension only when true.
-  serialize ([⟨1, .varint (if s.subscribe then 1 else 0)⟩, stringRecord 2 s.topicId] ++
-    (if s.requestsPartial then [⟨3, .varint 1⟩] else []) ++
-    if s.supportsSendingPartial then [⟨4, .varint 1⟩] else [])
+  serialize
+    ([{ field := 1, value := .varint (if s.subscribe then 1 else 0) }, stringRecord 2 s.topicId] ++
+      (if s.requestsPartial then [{ field := 3, value := .varint 1 }] else []) ++
+      if s.supportsSendingPartial then [{ field := 4, value := .varint 1 }] else [])
 
 /-- The bytes of a message: its data, then its topic. -/
 def Message.encode (m : Message) : ByteArray :=
@@ -397,7 +402,7 @@ def PeerInfo.encode (p : PeerInfo) : ByteArray :=
 /-- The bytes of a PRUNE message. -/
 def Prune.encode (m : Prune) : ByteArray :=
   serialize (stringRecord 1 m.topicId :: m.peers.map (lenRecord 2 ∘ PeerInfo.encode) ++
-    [⟨3, .varint m.backoff⟩])
+    [{ field := 3, value := .varint m.backoff }])
 
 /-- The bytes of an IDONTWANT message. -/
 def IDontWant.encode (m : IDontWant) : ByteArray :=
@@ -406,7 +411,7 @@ def IDontWant.encode (m : IDontWant) : ByteArray :=
 /-- The bytes of the extensions of a control message. -/
 def ControlExtensions.encode (e : ControlExtensions) : ByteArray :=
   -- The flag only when true.
-  serialize (if e.partialMessages then [⟨10, .varint 1⟩] else [])
+  serialize (if e.partialMessages then [{ field := 10, value := .varint 1 }] else [])
 
 /-- The bytes of the control messages of an RPC. -/
 def Control.encode (c : Control) : ByteArray :=
@@ -449,10 +454,16 @@ def SubOpts.sendsPartial (s : SubOpts) : Bool :=
   -- Partial messages: a node that requests partial messages must support sending them.
   s.subscribe && (s.supportsSendingPartial || s.requestsPartial)
 
+/-- The topic of a partial message, when its bytes are UTF-8. -/
+def PartialMessagesExtension.topic? (x : PartialMessagesExtension) : Option String :=
+  String.fromUTF8? x.topicId
+
 /-- Whether only the first RPC of a stream carries extensions, if any does.
 
-Two extensions within one RPC are not seen here, since the decoder keeps the last one. -/
+The proofs make this check the router's rule on the RPCs of one peer that it reads. -/
 def checkExtensionsOrder (rpcs : List Rpc) : Bool :=
+  -- Two extensions within one RPC are not seen here, since the decoder keeps the last one.
+  --
   -- v1.3: the Extensions control message is in the first message on the stream, and never again.
   rpcs.drop 1 |>.all (·.control.extensions.isNone)
 

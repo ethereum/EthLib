@@ -151,12 +151,22 @@ theorem simulatePayload_rejects {j : Json} {fs : List (String × Json)}
   | error e => simp [hl, pure, Except.pure] at hp
   | ok r => exact hm r hl
 
+/-- An accepted request has at least one block. -/
+theorem simulatePayload_blockStateCalls_ne_nil {j : Json} {p : SimulatePayload}
+    (h : simulatePayload j = .ok p) : p.blockStateCalls ≠ [] := by
+  unfold simulatePayload at h
+  simp only [bind, Except.bind] at h
+  repeat' split at h
+  all_goals first | contradiction | skip
+  cases h
+  simpa using ‹¬(_ : List BlockStateCall).isEmpty = true›
+
 /-! ## The defaults of a call -/
 
 /-- A call keeps its type, or takes the type of a simulation. -/
 theorem GenericTransaction.withDefaults_type (tx : GenericTransaction) (nonce gas : Nat) :
-    (tx.withDefaults nonce gas).type = some (tx.type.getD tx.simulateType) := by
-  cases h : tx.type <;> simp [GenericTransaction.withDefaults, GenericTransaction.simulateType, h]
+    (tx.withDefaults nonce gas).type = some (tx.type.getD tx.simulateKind.toByte) :=
+  rfl
 
 /-- A call keeps its nonce, or takes the given one. -/
 theorem GenericTransaction.withDefaults_nonce (tx : GenericTransaction) (nonce gas : Nat) :
@@ -300,17 +310,20 @@ theorem checkOrder_planBlocks_of_none {blockTime : Nat} (hbt : 0 < blockTime)
     exact ih _ _ (fun c hc => hcs c (List.mem_cons_of_mem _ hc)) (by dsimp only; omega)
       (by dsimp only; omega)
 
-/-- The order check passes exactly when the numbers and the times strictly increase.
-
-The sequence starts at the base block and holds every block, gap blocks included.
-
-Each number and each time must also be below `2^64`. -/
-theorem checkOrder_planBlocks_iff {blockTime : Nat} (hbt : 0 < blockTime)
+/-- The order check passes exactly when the numbers and the times strictly increase. -/
+theorem checkOrder_planBlocks_iff {blockTime : Nat}
+    -- The block time is positive.
+    (hbt : 0 < blockTime)
+    -- Take the number and the time of the base block, and the blocks of the request.
     (number time : Nat) (cs : List BlockStateCall) :
+    -- The order check of the plan after the base block passes exactly when two facts hold.
     checkOrder blockTime number time (planBlocks blockTime number time cs) = .ok () ↔
+      -- Along the sequence, each number and each time is less than every later one.
       List.Pairwise (fun x y => x.1 < y.1 ∧ x.2 < y.2)
+        -- The sequence starts at the base block and holds every block, gap blocks included.
         ((number, time) :: expandBlocks blockTime number time
           (planBlocks blockTime number time cs)) ∧
+      -- Each number and each time of a planned block, gap blocks included, is less than `2^64`.
       ∀ x ∈ expandBlocks blockTime number time (planBlocks blockTime number time cs),
         x.1 < 2 ^ 64 ∧ x.2 < 2 ^ 64 := by
   induction cs generalizing number time with

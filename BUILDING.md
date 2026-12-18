@@ -247,7 +247,7 @@ The job runs even when a shard fails, so every check still reports, and the job 
 The job summary reports the wall time and the CPU work of each build and test stage.
 The exports are measured before the bindings are installed, to keep their timing separate from the uv package build.
 The `ethlib-build-timing` artifact holds the logs, the timing records, the module tables and the report of the `build` job.
-The `ethlib-suites-timing` artifact holds the logs and the report of the `suites` job.
+Each `suites` job uploads `ethlib-suites-timing-python-<version>`, with its logs, its timing records and its report.
 The `ethlib-spec-timing` artifact holds the logs and the timing records of the `spec-exports` job.
 Each proof shard uploads `ethlib-shard-timing-<shard>`, with its build log, its timing record and its report.
 The report gives the number of modules that the shard rebuilt, and the 20 slowest.
@@ -341,8 +341,13 @@ site/build.sh
 cd site && npx astro preview
 ```
 
-The script needs Node, at the version in `site/.node-version`, and a built library.
-With `SITE_SKIP_LAKE=1` it skips `lake build`, and with `SITE_NO_CAP=1` it runs without the memory cap, as CI does.
+The script needs Bash 4.4 or newer, Python 3.12 or newer, and Node at the version in `site/.node-version`.
+Bash 3.2, the default on macOS, has no `mapfile`.
+Bash before 4.4 fails on an empty array under `set -u`.
+With `SITE_SKIP_LAKE=1` the script uses the existing build of the library and its proofs instead of running `lake build`.
+With `SITE_NO_CAP=1` it runs without the memory cap, which needs a systemd user session.
+CI sets both variables.
+On macOS, put a newer Bash first on `PATH` and set `SITE_NO_CAP=1`, since macOS has no systemd.
 
 ### How the site is built
 
@@ -376,6 +381,12 @@ The choice is only among the definitions that the page's own module declares.
 So a theorem never leaves the page of its file, and never shows on the page of a definition that it only uses.
 A theorem about no such definition shows after the definitions, in the section of its file.
 `site/model.py` fails when a declaration would show on no page or on two.
+
+An instance of a class whose fields are proofs, such as `LawfulCodec`, also lists under each definition that it covers, on any page.
+It covers the types and the instances that its class is applied to, and each named function that a field of such an instance holds.
+So the instance that proves the RLP codec of a header lawful lists under `Header.toItem` and `Header.ofItem`.
+The list shows each law of the class for that instance, with the function in place of the field.
+It leaves out the definition that the instance shows under already.
 
 ### Branches and previews
 

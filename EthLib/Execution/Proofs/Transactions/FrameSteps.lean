@@ -46,12 +46,13 @@ variable {fork : Fork}
 
 /-! ## The checks -/
 
+
 /-- The checks of a frame transaction only read, so they keep the writes and the block. -/
 theorem checkFrameInclusion_sameWrites {chainId : UInt64} {env : BlockEnvironment fork}
     {used : BlockGas} {state : TransactionState} {tx : FrameTransaction}
     {included : FrameIncluded fork}
     (h : checkFrameInclusion chainId env used state tx = .ok included) :
-    SameWrites included.state state ∧ included.state.parent = state.parent := by
+    SameWrites included.state state ∧ included.state.blockState = state.blockState := by
   rw [checkFrameInclusion_state h]
   exact ⟨SameWrites.recordAccountRead _ _, rfl⟩
 

@@ -119,7 +119,7 @@ def Acc6.val (t : Acc6) : Nat := t.low.val + 2^384 * t.top.toNat
   let s3 := addWithCarry a.w3 b.w3 s2.hi
   let s4 := addWithCarry a.w4 b.w4 s3.hi
   let s5 := addWithCarry a.w5 b.w5 s4.hi
-  ⟨⟨s0.lo, s1.lo, s2.lo, s3.lo, s4.lo, s5.lo⟩, s5.hi⟩
+  { low := ⟨s0.lo, s1.lo, s2.lo, s3.lo, s4.lo, s5.lo⟩, top := s5.hi }
 
 /-- The six words of `a - b mod 2^384`, with the borrow as the top word. -/
 @[inline] def diff6 (a b : Words6) : Acc6 :=
@@ -129,7 +129,7 @@ def Acc6.val (t : Acc6) : Nat := t.low.val + 2^384 * t.top.toNat
   let d3 := subWithBorrow a.w3 b.w3 d2.hi
   let d4 := subWithBorrow a.w4 b.w4 d3.hi
   let d5 := subWithBorrow a.w5 b.w5 d4.hi
-  ⟨⟨d0.lo, d1.lo, d2.lo, d3.lo, d4.lo, d5.lo⟩, d5.hi⟩
+  { low := ⟨d0.lo, d1.lo, d2.lo, d3.lo, d4.lo, d5.lo⟩, top := d5.hi }
 
 /-- `t - p` when `t ≥ p`, else `t`. -/
 @[inline] def reduce6 (p t : Words6) : Words6 :=

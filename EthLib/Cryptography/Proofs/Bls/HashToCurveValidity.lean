@@ -59,7 +59,9 @@ open WeierstrassCurve.Jacobian in
 /-- On a finite point, `psi` rescales the image of the affine form by the conjugate of `Z`. -/
 theorem rep_psi (P : G2) (hz : P.z.isZero = false) :
     G2.rep (psi P) = P.z.conjugate •
-      G2.rep ⟨c1Psi * P.toAffine.1.conjugate, c2Psi * P.toAffine.2.conjugate, Fp2.one⟩ := by
+      G2.rep { x := c1Psi * P.toAffine.1.conjugate
+               y := c2Psi * P.toAffine.2.conjugate
+               z := Fp2.one } := by
   have hc : P.z.conjugate ≠ 0 := fun h0 => by
     rw [← Fp2.conjugate_isZero, Fp2.isZero_iff.mpr h0] at hz
     cases hz
@@ -75,7 +77,8 @@ theorem rep_psi (P : G2) (hz : P.z.isZero = false) :
 
 open WeierstrassCurve.Jacobian in
 private theorem rep_psi2 (P : G2) (hz : P.z.isZero = false) :
-    G2.rep (psi2 P) = P.z • G2.rep ⟨c1Psi2 * P.toAffine.1, -P.toAffine.2, Fp2.one⟩ := by
+    G2.rep (psi2 P) =
+        P.z • G2.rep { x := c1Psi2 * P.toAffine.1, y := -P.toAffine.2, z := Fp2.one } := by
   have hz0 : P.z ≠ 0 := fun h0 => by rw [Fp2.isZero_iff.mpr h0] at hz; cases hz
   have hi := mul_inv_cancel₀ hz0
   unfold psi2
@@ -186,7 +189,8 @@ theorem expandMessageXmd_of_size_eq_zero (msg dst : ByteArray) (lenInBytes : Nat
   simp only [hdst, ↓reduceIte]
   rfl
 
-private theorem expandMessageXmd_256_ok (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
+/-- The message expansion succeeds on every message and nonempty tag, for 256 bytes. -/
+theorem expandMessageXmd_256_ok (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ uniform, expandMessageXmd msg dst 256 = .ok uniform := by
   unfold expandMessageXmd
   dsimp only [bind, Except.bind, pure, Except.pure]
@@ -199,8 +203,7 @@ theorem hashToFieldFp2_two_ok (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
     ∃ us : Vector Fp2 2, hashToFieldFp2 msg dst 2 = .ok us := by
   obtain ⟨uniform, hunif⟩ := expandMessageXmd_256_ok msg dst hdst
   unfold hashToFieldFp2
-  dsimp only
-  rw [hunif]
+  rw [show 2 * 2 * 64 = 256 from rfl, hunif]
   dsimp only [bind, Except.bind, pure, Except.pure]
   exact ⟨_, rfl⟩
 
@@ -217,7 +220,6 @@ theorem hashToG2_total (msg dst : ByteArray) (hdst : dst.size ≠ 0) :
 theorem hashToG2_of_size_eq_zero (msg dst : ByteArray) (hdst : dst.size = 0) :
     (hashToG2 msg dst : Except BlsError G2) = .error .expandMessageEmptyDst := by
   unfold hashToG2 hashToFieldFp2
-  dsimp only
   rw [expandMessageXmd_of_size_eq_zero msg dst _ hdst]
   rfl
 

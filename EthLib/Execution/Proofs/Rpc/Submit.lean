@@ -43,7 +43,7 @@ theorem startsWithList_of_decodeTransaction_frame {fork : Fork} {bytes : ByteArr
   obtain ⟨he, -⟩ := encodeTransaction_of_decodeTransaction h
   simp only [encodeTransaction, map_ok_iff] at he
   obtain ⟨payload, hp, rfl⟩ := he
-  have hx : ((typedBytes FrameTransactions.FRAME_TX_TYPE payload).data.toList.drop 1).toArray =
+  have hx : ((typedBytes .frame payload).data.toList.drop 1).toArray =
       payload.data := by
     simp [typedBytes]
   unfold Network.startsWithList
@@ -72,13 +72,15 @@ theorem isFrame_of_decodeTransaction {fork : Fork} {bytes : ByteArray} {tx : Tra
   have hget : bytes.data[0]? = some bytes[0] := Array.getElem?_eq_getElem (by simpa using h0)
   rw [hget, Option.some.injEq] at h6
   -- A legacy transaction starts with a byte of at least `0xc0`, so it is not 6.
-  have hne : tx.type ≠ 0 := fun hz => by
+  have hne : tx.type ≠ .legacy := fun hz => by
     have := hLegacy.mp hz
     rw [h6] at this
     exact absurd this (by decide)
   have ht := hTyped hne
   rw [h6] at ht
-  cases tx <;> simp_all [Transaction.type, Transaction.isFrame, FrameTransactions.FRAME_TX_TYPE]
+  cases tx <;>
+    simp_all [Transaction.type, Transaction.isFrame, TxType.toByte,
+      FrameTransactions.FRAME_TX_TYPE]
 
 /-- The raw form decodes to a network form exactly when the decoder of that form reads it.
 
@@ -89,12 +91,12 @@ That transaction is not a blob transaction, and it carries no blobs.
 theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : RawTransaction) :
     decodeRawTransaction fork bytes = .ok raw ↔
       match raw with
-      | .plain tx => decodeTransaction fork bytes = .ok tx ∧ tx.type ≠ 3 ∧ tx.blobHashes = []
+      | .plain tx => decodeTransaction fork bytes = .ok tx ∧ tx.type ≠ .blob ∧ tx.blobHashes = []
       | .network w => decodeNetwork fork bytes = .ok w := by
   -- A decoded transaction is a blob transaction exactly when its first byte is 3.
   have head {tx : Transaction} (h : decodeTransaction fork bytes = .ok tx) :
-      tx.type = 3 ↔ bytes.data[0]? = some 3 :=
-    type_eq_three_iff_of_encodeTransaction (encodeTransaction_of_decodeTransaction h).1
+      tx.type = .blob ↔ bytes.data[0]? = some 3 :=
+    type_eq_blob_iff_of_encodeTransaction (encodeTransaction_of_decodeTransaction h).1
   -- Bytes that decode to a network form meet one of the two guards of the network form.
   have net {w : NetworkBlobTransaction} (h : decodeNetwork fork bytes = .ok w) :
       (bytes.data[0]? = some 3 ∧ .dencun ≤ fork) ∨
@@ -148,13 +150,12 @@ theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : 
   have hn := noNet hc hf
   rcases hd : decodeTransaction fork bytes with e | tx
   · cases raw <;> simp [Except.mapError, bind, Except.bind, hn]
-  · -- The plain form, checked for blobs.
-    have hType : tx.type ≠ 3 := fun h3 => hc ⟨(head hd).mp h3, by
+  ·
+    have hType : tx.type ≠ .blob := fun h3 => hc ⟨(head hd).mp h3, by
+      -- A blob transaction decodes only from Dencun, so the guard would have held.
       have hFork := (encodeTransaction_of_decodeTransaction hd).2
       have : tx.typeAddedAt = .dencun := by
-        revert h3
-        cases tx <;> simp [Transaction.typeAddedAt, Transaction.type, typeFork,
-          FrameTransactions.FRAME_TX_TYPE]
+        cases tx <;> first | rfl | simp [Transaction.type] at h3
       exact this ▸ hFork⟩
     cases raw with
     | network w =>
@@ -168,7 +169,7 @@ theorem decodeRawTransaction_eq_ok_iff (fork : Fork) (bytes : ByteArray) (raw : 
       | frame f =>
         by_cases hb : f.blobVersionedHashes = []
         · simp [Except.mapError, bind, Except.bind, hb, pure, Except.pure, Transaction.blobHashes,
-            Transaction.type, FrameTransactions.FRAME_TX_TYPE]
+            Transaction.type]
           rintro rfl
           simp [hb]
         · have hb' : f.blobVersionedHashes.isEmpty = false := by

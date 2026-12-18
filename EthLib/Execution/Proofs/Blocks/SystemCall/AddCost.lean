@@ -21,25 +21,33 @@ open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
 open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.Blocks.SystemContract
 
-namespace RequestContract
+namespace QueueContract
 
-variable (c : RequestContract) {fork : Fork} {message : Message fork} {gas : Nat}
+variable (c : QueueContract) {fork : Fork} {message : Message fork} {gas : Nat}
   {state : TransactionState} {substate : Substate} {returnData : ByteArray}
 
-/-- From Shapella, a call that pays the fee adds its request, within a bound on the gas.
-
-The bound is the fee path, for a loop of `m` steps, then the reads and writes of the storage. -/
+/-- From Shapella, a call that pays the fee adds its request, within a bound on the gas. -/
 theorem costs_add {system revert n m : Nat}
+    -- From byte 0, the code holds the fee path, with the jump targets `system` and `revert`.
     (hfee : FeePathCode c.code system c.feeFraction revert c.inputSize)
-    (hadd : AddPathCode c.code n c.inputSize)
-    -- The loop of the code fixes the fee at an excess of 0 to 1 wei.
-    (hmin : c.minFee = 1) (hfork : .shapella ≤ fork)
-    (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hstatic : message.isStatic = false)
+    -- From byte 143, the code holds the add path of a request of `n` input words.
+    (hadd : AddPathCode c.code 0 n c.inputSize)
+    -- The fee is that of EIP-7002, from the stored excess alone.
+    (hexcess : c.FeeOfExcess)
+    -- The code fixes the fee at an excess of 0 to 1 wei.
+    (hmin : c.minFee = 1)
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The caller is not the system address.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
+    -- The frame is not static.
+    (hstatic : message.isStatic = false)
     -- The frame is not pure: a proof frame halts on CALLER, by EIP-8141.
     (hpure : message.txEnv.pure = false)
-    -- The account of the contract exists, and the input has the size of a request.
+    -- The account of the contract exists.
     (hacc : (state.getAccountOptional message.currentTarget).isSome = true)
-    (hsize : message.data.size = c.inputSize)
+    -- The input has the size of a request.
+    (hsize : message.calldata.size = c.inputSize)
     -- The loop of the fee stops within `m` steps with no overflow, unless the inhibitor holds.
     (hfits : storageOf state message.currentTarget 0 ≠ EXCESS_INHIBITOR →
       FeeFits c.minFee c.feeFraction (storageOf state message.currentTarget 0).toNat m)
@@ -47,19 +55,24 @@ theorem costs_add {system revert n m : Nat}
     (hpays : c.pays (storageOf state message.currentTarget) message.value = true)
     -- The frame starts with at least the gas of the bound.
     (hgas : 2266 + 87 * m + 25000 * storageGasScale fork * (n + 4) ≤ gas) :
-    -- From Glamsterdam, this one-counter frame is a model for the proof, not the meter of EIP-8037.
-    Costs (Step fork) (At c.code message 0 [] .empty gas state substate returnData)
+    -- The steps run from the start of the code to a frame that adds the request, within a bound.
+    Costs (Step fork)
+      -- The start frame has one counter: from Glamsterdam a model, not the meter of EIP-8037.
+      (At c.code message 0 [] .empty gas state substate returnData)
+      -- The run ends in a stopped frame.
       (fun evm => evm.running = false ∧
-        Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
-          (requestLog message.caller message.data) state substate evm)
+        -- The frame has no error or output, the storage after the add, and the log of the request.
+        Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.calldata)
+          (requestLog message.caller message.calldata) state substate evm)
+      -- The bound is the fee path, for a loop of `m` steps, then the reads and writes of storage.
       (2266 + 87 * m + 25000 * storageGasScale fork * (n + 4)) := by
   -- The storage part of the bound, as one term for `omega`.
   generalize hK : 25000 * storageGasScale fork * (n + 4) = K at hgas ⊢
   have hspec := c.spec_pay (m := m) (returnData := returnData) (P := fun evm =>
-      Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.data)
-        (requestLog message.caller message.data) state substate evm ∧
-      gas ≤ evm.gas + (2266 + 87 * m + K)) hfee hmin hfork hcaller hsize hpure hfits (by omega)
-    fun _ g ss (hg : gas - (2266 + 87 * m) ≤ g) hlogs => by
+      Added (n + 1) message.currentTarget (requestWordsOf n message.caller message.calldata)
+        (requestLog message.caller message.calldata) state substate evm ∧
+      gas ≤ evm.gas + (2266 + 87 * m + K)) hfee hexcess hmin hfork hcaller hsize hpure hfits
+    (by omega) fun _ g ss (hg : gas - (2266 + 87 * m) ≤ g) hlogs => by
       refine Spec.consequence (hadd.spec_add
         (S := state.recordStorageRead message.currentTarget (U256.toBeBytes 0)) hfork
         hstatic hpure hacc hsize (by rw [hK]; omega)) (fun _ h => h) ?_
@@ -75,6 +88,6 @@ theorem costs_add {system revert n m : Nat}
   · simp only [hpays, ↓reduceIte] at hq
     exact ⟨hs, hq.1⟩
 
-end RequestContract
+end QueueContract
 
 end EthLib.Execution.Blocks.RequestQueue

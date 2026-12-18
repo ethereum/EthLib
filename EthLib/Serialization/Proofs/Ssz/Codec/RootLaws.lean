@@ -64,14 +64,22 @@ theorem hashTreeRootAt_eq_hashTreeRoot (shape : Desc) (value : Value) (budget : 
   exact hashTreeRootAt_budget_eq shape value budget shape.nesting enough (Nat.le_refl _)
 
 /-- A successful value root comes from a complete layout and a successful contents tree. -/
-theorem hashTreeRoot_materializes (shape : Desc) (value : Value) (root : Bytes)
+theorem hashTreeRoot_materializes
+    -- `shape`, `value` and `root` are a type, a value and a root.
+    (shape : Desc) (value : Value) (root : Bytes)
+    -- The root of the value is `root`.
     (success : hashTreeRoot shape value = .ok root) :
+    -- There are a layout, its nodes and the root of its tree.
     ∃ layout chunks contents,
+      -- The layout of the value is `layout`.
       merkleLayout shape value = .ok layout ∧
+      -- Its leaves become the nodes `chunks`, with a budget one less than the nesting of the type.
       layoutChunksAt (shape.nesting - 1) layout = .ok chunks ∧
+      -- The tree over them, progressive with no limit or else bounded, has root `contents`.
       (match layout.limit with
         | none => Except.ok (merkleizeProgressiveUnchecked chunks.toList)
         | some capacity => merkleizeBoundedUnchecked chunks (some capacity)) = .ok contents ∧
+      -- The root is `contents`, hashed with the word of the layout if it has one.
       root = (match layout.mixin with
         | none => contents
         | some word => mixIn contents word) := by
@@ -211,14 +219,25 @@ theorem layoutChunksAt_window (budget : Nat) (layout : MerkleLayout)
         List.extract_toArray, List.extract_eq_take_drop]
 
 /-- A one-leaf interval roots exactly that nested value, or returns zero for an empty slot. -/
-theorem layoutChunksAt_singleton (budget : Nat) (layout : MerkleLayout)
-    (slots : List (Option (Desc × Value))) (nested : layout.leaves = .nested slots)
-    (index : Nat) (inside : index < slots.length) :
+theorem layoutChunksAt_singleton
+    -- `budget` is a recursion budget, and `layout` is a layout.
+    (budget : Nat) (layout : MerkleLayout)
+    -- `slots` lists the nested leaves by position.
+    (slots : List (Option (Desc × Value)))
+    -- The leaves of the layout are nested, at those positions.
+    (nested : layout.leaves = .nested slots)
+    -- `index` is a position of a slot.
+    (index : Nat)
+    -- The position is less than the count of positions.
+    (inside : index < slots.length) :
+    -- The leaves from `index` up to but not including `index + 1` come from these steps.
     layoutChunksAt budget layout index (some (index + 1)) =
       (do
+        -- An empty position gives the zero node, and a value its root at the budget.
         let root ← match slots[index] with
           | none => pure zeroChunk
           | some (child, inner) => hashTreeRootAt budget child inner
+        -- The result is that one node.
         pure #[root]) := by
   -- A one-position half-open interval retains exactly the selected slot after its prefix is removed.
   simp only [layoutChunksAt_eq, nested, Option.getD_some, Nat.add_sub_cancel_left,

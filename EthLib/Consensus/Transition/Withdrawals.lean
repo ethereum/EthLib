@@ -117,6 +117,16 @@ structure ExpectedWithdrawals where
   processedSweepWithdrawalsCount : UInt64
   deriving Repr
 
+/-- A part of the expected withdrawals: its withdrawals, the next index and the entries it read. -/
+structure WithdrawalsPart where
+  /-- The withdrawals of the part, in their order. -/
+  withdrawals : Array Withdrawal
+  /-- The withdrawal index that the next withdrawal takes. -/
+  withdrawalIndex : WithdrawalIndex
+  /-- The number of entries that the part read: queued withdrawals, builders or validators. -/
+  processedCount : Nat
+  deriving Repr
+
 /-- The withdrawals with one more at their end, at the next withdrawal index, which then grows.
 
 An index of 2^64 is an error. -/
@@ -125,7 +135,11 @@ def appendWithdrawal (withdrawals : Array Withdrawal) (withdrawalIndex : Withdra
     Except AccessorError (Array Withdrawal × WithdrawalIndex) := do
   -- The withdrawal takes the next withdrawal index `w`, which becomes `w + 1`.
   let next ← liftArith (addChecked withdrawalIndex 1)
-  return (withdrawals.push ⟨withdrawalIndex, index, address, amount⟩, next)
+  return (withdrawals.push
+    { index := withdrawalIndex
+      validatorIndex := index
+      address
+      amount }, next)
 
 /-- From Gloas: the queued builder withdrawals that the next payload pays, in their order.
 
@@ -134,19 +148,19 @@ The prior withdrawals must leave at least one place in the payload.
 The result is the withdrawals, the next withdrawal index and the number of queued ones read. -/
 def getBuilderWithdrawals (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (withdrawalIndex : WithdrawalIndex) (prior : Array Withdrawal) :
-    Except TransitionError (Array Withdrawal × WithdrawalIndex × Nat) := do
+    Except TransitionError WithdrawalsPart := do
   -- The limit is `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, and the prior withdrawals stay within it.
   let limit ← liftAccessor (liftArith (subChecked preset.MAX_WITHDRAWALS_PER_PAYLOAD 1))
   ensure (prior.size ≤ limit.toNat) (.priorWithdrawalsAtLimit prior.size limit.toNat)
   let rec loop (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
       (withdrawalIndex : WithdrawalIndex) (processed : Nat) :
-      Except TransitionError (Array Withdrawal × WithdrawalIndex × Nat) :=
+      Except TransitionError WithdrawalsPart :=
     match queue with
-    | [] => return (withdrawals, withdrawalIndex, processed)
+    | [] => return { withdrawals, withdrawalIndex, processedCount := processed }
     | pending :: rest =>
       -- The reading stops once the withdrawals reach the limit.
       if limit.toNat ≤ prior.size + withdrawals.size then
-        return (withdrawals, withdrawalIndex, processed)
+        return { withdrawals, withdrawalIndex, processedCount := processed }
       else do
         -- Each pays its amount to its address, under the index that names its builder.
         let (withdrawals, withdrawalIndex) ← liftAccessor (appendWithdrawal withdrawals
@@ -178,7 +192,7 @@ The prior withdrawals must leave at least one place in the payload.
 The result is the withdrawals, the next withdrawal index and the number of builders visited. -/
 def getBuildersSweepWithdrawals (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (withdrawalIndex : WithdrawalIndex) (prior : Array Withdrawal) :
-    Except TransitionError (Array Withdrawal × WithdrawalIndex × Nat) := do
+    Except TransitionError WithdrawalsPart := do
   let epoch := getCurrentEpoch state
   let count := (state.builders gloas).data.size
   -- The limit is `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, and the prior withdrawals stay within it.
@@ -186,13 +200,13 @@ def getBuildersSweepWithdrawals (state : BeaconState preset fork) (gloas : .glam
   ensure (prior.size ≤ limit.toNat) (.priorWithdrawalsAtLimit prior.size limit.toNat)
   let rec loop (visits : Nat) (withdrawals : Array Withdrawal) (withdrawalIndex : WithdrawalIndex)
       (index : BuilderIndex) (processed : Nat) :
-      Except TransitionError (Array Withdrawal × WithdrawalIndex × Nat) :=
+      Except TransitionError WithdrawalsPart :=
     match visits with
-    | 0 => return (withdrawals, withdrawalIndex, processed)
+    | 0 => return { withdrawals, withdrawalIndex, processedCount := processed }
     | visits + 1 =>
       -- The sweep stops once the withdrawals reach the limit.
       if limit.toNat ≤ prior.size + withdrawals.size then
-        return (withdrawals, withdrawalIndex, processed)
+        return { withdrawals, withdrawalIndex, processedCount := processed }
       else do
         -- The balance left after the earlier withdrawals of the payload.
         let builder ← liftAccessor (getBuilder state gloas index)
@@ -218,7 +232,7 @@ The prior withdrawals must stay within the limit, which leaves at least one plac
 The result is the withdrawals, the next withdrawal index and the number of queued ones read. -/
 def getPendingPartialWithdrawals (state : BeaconState preset fork) (electra : .pectra ≤ fork)
     (withdrawalIndex : WithdrawalIndex) (prior : Array Withdrawal) :
-    Except TransitionError (Array Withdrawal × WithdrawalIndex × Nat) := do
+    Except TransitionError WithdrawalsPart := do
   let epoch := getCurrentEpoch state
   -- The limit is the prior count plus `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP`.
   --
@@ -229,13 +243,13 @@ def getPendingPartialWithdrawals (state : BeaconState preset fork) (electra : .p
   ensure (prior.size ≤ limit) (.priorWithdrawalsAtLimit prior.size limit)
   let rec loop (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
       (withdrawalIndex : WithdrawalIndex) (processed : Nat) :
-      Except TransitionError (Array Withdrawal × WithdrawalIndex × Nat) :=
+      Except TransitionError WithdrawalsPart :=
     match queue with
-    | [] => return (withdrawals, withdrawalIndex, processed)
+    | [] => return { withdrawals, withdrawalIndex, processedCount := processed }
     | pending :: rest =>
       -- The reading stops at a withdrawal not yet withdrawable, or once at the limit.
       if epoch < pending.withdrawableEpoch ∨ limit ≤ prior.size + withdrawals.size then
-        return (withdrawals, withdrawalIndex, processed)
+        return { withdrawals, withdrawalIndex, processedCount := processed }
       else do
         -- The balance `b` left after the earlier withdrawals of the payload.
         let index := pending.validatorIndex
@@ -259,7 +273,7 @@ The prior withdrawals must leave a place.
 The result is the withdrawals, the next withdrawal index and the number of validators visited. -/
 def getValidatorsSweepWithdrawals (state : BeaconState preset fork) (capella : .shapella ≤ fork)
     (withdrawalIndex : WithdrawalIndex) (prior : Array Withdrawal) :
-    Except TransitionError (Array Withdrawal × WithdrawalIndex × Nat) := do
+    Except TransitionError WithdrawalsPart := do
   let epoch := getCurrentEpoch state
   let count := state.validators.data.size
   -- The limit is `MAX_WITHDRAWALS_PER_PAYLOAD`, and the prior withdrawals leave a place.
@@ -267,13 +281,13 @@ def getValidatorsSweepWithdrawals (state : BeaconState preset fork) (capella : .
   ensure (prior.size < limit) (.priorWithdrawalsAtLimit prior.size limit)
   let rec loop (visits : Nat) (withdrawals : Array Withdrawal) (withdrawalIndex : WithdrawalIndex)
       (index : ValidatorIndex) (processed : Nat) :
-      Except TransitionError (Array Withdrawal × WithdrawalIndex × Nat) :=
+      Except TransitionError WithdrawalsPart :=
     match visits with
-    | 0 => return (withdrawals, withdrawalIndex, processed)
+    | 0 => return { withdrawals, withdrawalIndex, processedCount := processed }
     | visits + 1 =>
       -- The sweep stops once the withdrawals reach the limit.
       if limit ≤ prior.size + withdrawals.size then
-        return (withdrawals, withdrawalIndex, processed)
+        return { withdrawals, withdrawalIndex, processedCount := processed }
       else do
         -- The balance `b` left after the earlier withdrawals of the payload.
         let validator ← liftAccessor (getValidator state index)
@@ -310,32 +324,38 @@ def getExpectedWithdrawals (state : BeaconState preset fork) (capella : .shapell
   -- The withdrawal indices start at the next withdrawal index of the state.
   let start := state.nextWithdrawalIndex capella
   -- From Gloas the queued builder withdrawals come first, as EIP-7732 specifies.
-  let (builders, withdrawalIndex, builderCount) ←
+  let builders ←
     (if gloas : .glamsterdam ≤ fork then getBuilderWithdrawals state gloas start #[]
-    else pure (#[], start, 0))
+    else pure { withdrawals := #[], withdrawalIndex := start, processedCount := 0 })
   -- From Electra the queued partial withdrawals follow.
-  let (partials, withdrawalIndex, partialCount) ←
+  let partials ←
     (if electra : .pectra ≤ fork then
-      getPendingPartialWithdrawals state electra withdrawalIndex builders
-    else pure (#[], withdrawalIndex, 0))
+      getPendingPartialWithdrawals state electra builders.withdrawalIndex builders.withdrawals
+    else
+      pure { withdrawals := #[], withdrawalIndex := builders.withdrawalIndex, processedCount := 0 })
   -- The partial withdrawals follow the builder withdrawals.
-  let prior := builders ++ partials
+  let prior := builders.withdrawals ++ partials.withdrawals
   -- From Gloas the sweep of builders follows.
-  let (buildersSweep, withdrawalIndex, buildersSweepCount) ←
+  let buildersSweep ←
     (if gloas : .glamsterdam ≤ fork then
-      getBuildersSweepWithdrawals state gloas withdrawalIndex prior
-    else pure (#[], withdrawalIndex, 0))
+      getBuildersSweepWithdrawals state gloas partials.withdrawalIndex prior
+    else
+      pure { withdrawals := #[], withdrawalIndex := partials.withdrawalIndex, processedCount := 0 })
   -- The withdrawals of the sweep of builders follow.
-  let prior := prior ++ buildersSweep
+  let prior := prior ++ buildersSweep.withdrawals
   -- The sweep of validators always comes last.
-  let (sweep, _, sweepCount) ←
-    getValidatorsSweepWithdrawals state capella withdrawalIndex prior
+  let sweep ← getValidatorsSweepWithdrawals state capella buildersSweep.withdrawalIndex prior
   -- The parts count in naturals, and each count fails here if it reaches `2^64`.
-  let builderCount ← liftAccessor (liftArith (Uint64.ofNatChecked builderCount))
-  let partialCount ← liftAccessor (liftArith (Uint64.ofNatChecked partialCount))
-  let buildersSweepCount ← liftAccessor (liftArith (Uint64.ofNatChecked buildersSweepCount))
-  let sweepCount ← liftAccessor (liftArith (Uint64.ofNatChecked sweepCount))
-  return ⟨prior ++ sweep, builderCount, partialCount, buildersSweepCount, sweepCount⟩
+  let builderCount ← liftAccessor (liftArith (Uint64.ofNatChecked builders.processedCount))
+  let partialCount ← liftAccessor (liftArith (Uint64.ofNatChecked partials.processedCount))
+  let buildersSweepCount ←
+    liftAccessor (liftArith (Uint64.ofNatChecked buildersSweep.processedCount))
+  let sweepCount ← liftAccessor (liftArith (Uint64.ofNatChecked sweep.processedCount))
+  return { withdrawals := prior ++ sweep.withdrawals
+           processedBuilderWithdrawalsCount := builderCount
+           processedPartialWithdrawalsCount := partialCount
+           processedBuildersSweepCount := buildersSweepCount
+           processedSweepWithdrawalsCount := sweepCount }
 
 /-! ## Processing the withdrawals -/
 

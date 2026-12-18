@@ -33,7 +33,7 @@ def pathSegments (path : String) : List String :=
 /-- The response with HTTP 404 for a path that is not served. -/
 def notFound : Response :=
   -- EthLib's choice: the source lists no response for a path that it does not define.
-  ⟨404, errorResponseJson ⟨"Path not found"⟩⟩
+  { status := 404, body := errorResponseJson ⟨"Path not found"⟩ }
 
 /-- A call on the key that a segment of a path names; a segment that is no key gets HTTP 400. -/
 def withPubkey (segment : String) (state : KeyState)

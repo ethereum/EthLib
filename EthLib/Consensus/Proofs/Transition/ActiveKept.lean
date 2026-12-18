@@ -346,7 +346,7 @@ private theorem blockKeeps_slashValidator {slashedIndex : ValidatorIndex}
       BlockKeeps run.marked { run.marked with slashings := run.slashings }).trans <|
     (blockKeeps_decreaseBalance run.loweredOk).trans <|
     (blockKeeps_increaseBalance run.raisedOk).trans <|
-    (blockKeeps_increaseBalance run.lastOk).trans ?_
+    (blockKeeps_increaseBalance run.whistleblowerPaidOk).trans ?_
   rw [done, run.result_writes]
   exact BlockKeeps.refl _
 
@@ -476,16 +476,21 @@ private theorem consolidationEpoch_lt {electra : .pectra ≤ fork} {balance : Gw
   have early := (computeConsolidationEpochAndUpdateChurn_first computed).1
   omega
 
-/-- The source of a consolidation had not started to exit, and exits after the fixed epoch.
-
-It must be the validator at its index. -/
-private theorem blockKeeps_queueConsolidation {electra : .pectra ≤ fork}
+/-- The source of a consolidation had not started to exit, and exits after the fixed epoch. -/
+private theorem blockKeeps_queueConsolidation
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {sourceIndex : ValidatorIndex} {source : Validator} {targetIndex : ValidatorIndex}
+    -- The source is the validator at its index.
     (found : state.validators.data[sourceIndex.toNat]? = some source)
+    -- The source has no assigned exit.
     (far : source.exitEpoch = FAR_FUTURE_EPOCH)
+    -- The source is active in the current epoch.
     (active : isActiveValidator source (getCurrentEpoch state) = true)
+    -- Queueing the consolidation takes `state` to `after`.
     (computed :
       queueConsolidation config state electra sourceIndex source targetIndex = .ok after) :
+    -- The step keeps the slot and activity, and from Altair starts exits of activated ones only.
     BlockKeeps state after := by
   obtain ⟨run, rfl⟩ := queueConsolidation_steps computed
   have later := consolidationEpoch_lt run.churned
@@ -765,10 +770,12 @@ private theorem blockKeeps_processBlock {block : BeaconBlock preset fork}
     (fun _ ok => blockKeeps_processParentExecutionPayload ok)
     (fun ok => blockKeeps_processBlockHeader ok) (fun _ ok => blockKeeps_processBlockExecution ok)
     (fun ok => blockKeeps_processRandao ok) (fun _ ok => blockKeeps_processEth1Data ok)
-  -- From Altair to Heze the sync aggregate comes last, and at the other forks nothing.
+  -- From Altair the sync aggregate comes last.
   have tail : BlockKeeps run.operated run.result := run.syncedStep_of BlockKeeps BlockKeeps.refl
     fun _ synced => blockKeeps_processSyncAggregate synced
   exact head.trans <| (blockKeeps_processOperations run.operatedOk).trans tail
+
+
 
 theorem stepKeeps_processBlock {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
@@ -1223,20 +1230,21 @@ private theorem beforeVotes_processEth1Data {before : fork < .hegota}
   BeforeVotes.of_mixes (frame_processEth1Data computed) (stepKeeps_processEth1Data computed)
     (payloadInputs_processEth1Data computed).randaoMixes
 
-/-- Where a list of attestations starts, each has the attesters of an earlier state.
-
-The start must have the slot of the earlier state, and keep its activity up to its current epoch.
-
-Of the RANDAO mixes, the start may differ from it at most at the one of its current epoch.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+/-- Where a list of attestations starts, each has the attesters of an earlier state. -/
 theorem getAttestingIndices_eq_of_foldlM {first last : BeaconState preset fork}
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (slotEq : first.slot = state.slot) (active : ActiveKept (getCurrentEpoch state) state first)
+    -- The start `first` has the slot of `state`.
+    (slotEq : first.slot = state.slot)
+    -- The start `first` keeps the activity of `state` up to the current epoch of `state`.
+    (active : ActiveKept (getCurrentEpoch state) state first)
+    -- Of the RANDAO mixes, `first` differs from `state` at most at the one of its current epoch.
     (mixes : MixesKeptBut (getCurrentEpoch state) state first)
     {parentSlot : Slot} {attestations : List (Attestation preset fork)}
+    -- The attestations, processed in order from `first`, give `last`.
     (attested :
       attestations.foldlM (processAttestation config checks · parentSlot ·) first = .ok last) :
+    -- At `first`, the attesters of each attestation are those of `state`.
     ∀ attestation ∈ attestations,
       getAttestingIndices config first attestation =
         getAttestingIndices config state attestation := by
@@ -1269,11 +1277,15 @@ theorem getAttestingIndices_eq_of_foldlM {first last : BeaconState preset fork}
 private theorem beforeVotes_attestationsStart {engine : ExecutionEngine preset fork}
     {state input proposersDone first : BeaconState preset fork}
     {block : BeaconBlock preset fork}
+    -- The block starts its operations at `input`, from `state`.
     (started : OperationsInput config checks engine state block input)
+    -- The proposer slashings of the block take `input` to `proposersDone`.
     (proposers : block.body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) input = .ok proposersDone)
+    -- The attester slashings of the block take `proposersDone` to `first`.
     (slashings : block.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposersDone = .ok first) :
+    -- The step from `state` to `first` is a step before votes.
     BeforeVotes state first :=
   (started.step_of BeforeVotes BeforeVotes.refl BeforeVotes.trans
     (fun _ ok => BeforeVotes.of_mixes (frame_processParentExecutionPayload ok)
@@ -1288,48 +1300,51 @@ private theorem beforeVotes_attestationsStart {engine : ExecutionEngine preset f
     (foldlM_ok_steps BeforeVotes BeforeVotes.refl BeforeVotes.trans
       (fun _ _ _ ok => beforeVotes_processAttesterSlashing ok) slashings).1
 
-/-- Where the attestations of a block start, each has the attesters of the state before it.
-
-The start is the state after the operations input and the slashings of the block.
-
-The attestations succeed when they are processed in order from that start.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+/-- Where the attestations of a block start, each has the attesters of the state before it. -/
 theorem getAttestingIndices_attestationsStart
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {engine : ExecutionEngine preset fork} {state : BeaconState preset fork}
     {block : BeaconBlock preset fork}
     {input proposersDone first last : BeaconState preset fork}
+    -- The block starts its operations at `input`, from `state`.
     (started : OperationsInput config checks engine state block input)
+    -- The proposer slashings of the block take `input` to `proposersDone`.
     (proposers : block.body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) input = .ok proposersDone)
+    -- The attester slashings of the block take `proposersDone` to `first`.
     (slashings : block.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposersDone = .ok first)
+    -- The attestations of the block, processed in order from `first`, give `last`.
     (attested : block.body.attestations.data.toList.foldlM
       (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok last)
     {attestation : Attestation preset fork}
+    -- The attestation is one of the block.
     (member : attestation ∈ block.body.attestations.data.toList) :
+    -- At `first`, its attesters are those of `state`.
     getAttestingIndices config first attestation = getAttestingIndices config state attestation :=
   let head := beforeVotes_attestationsStart started proposers slashings
   getAttestingIndices_eq_of_foldlM apart head.frame.slot
     (head.step.2.2.mono (getCurrentEpoch_le_activityFixedEpoch _)) head.mixes attested
     attestation member
 
-/-- A block runs its attestations in order, between two block frames.
-
-Where they start, the attesters of each of them are those of the state before the block.
-
-There must be more than `MIN_SEED_LOOKAHEAD + 2` epochs of mixes. -/
+/-- A block runs its attestations in order, between two block frames. -/
 theorem processBlock_attestationSplit
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {block : BeaconBlock preset fork}
+    -- The block takes `state` to `after`.
     (computed : processBlock config checks engine state block = .ok after) :
+    -- From `state` to some `first` is a block frame.
     ∃ first last, BlockFrame state first ∧
+      -- At `first`, the attesters of each attestation are those of `state`.
       (∀ attestation ∈ block.body.attestations.data,
         getAttestingIndices config first attestation =
           getAttestingIndices config state attestation) ∧
+      -- The attestations, processed in order from `first`, give `last`.
       block.body.attestations.data.toList.foldlM
         (processAttestation config checks · state.latestBlockHeader.slot ·) first = .ok last ∧
+      -- From `last` to `after` is a block frame.
       BlockFrame last after := by
   obtain ⟨input, proposersDone, first, last, started, proposers, slashings, attested, tail⟩ :=
     processBlock_folds computed
@@ -1337,23 +1352,26 @@ theorem processBlock_attestationSplit
     fun _ member => getAttestingIndices_attestationsStart apart started proposers slashings
       attested (Array.mem_toList_iff.mpr member), attested, tail⟩
 
-/-- A state at which a block runs an attestation is a frame of the state before the block.
-
-It follows the steps before the operations, the slashings, then any attestations.
-
-It keeps activity up to the fixed epoch and writes at most the mix of the current epoch. -/
+/-- A state at which a block runs an attestation is a frame of the state before the block. -/
 theorem kept_attestationsPrefix {engine : ExecutionEngine preset fork}
     {state : BeaconState preset fork} {block : BeaconBlock preset fork}
     {input proposersDone first mid : BeaconState preset fork}
+    -- The block starts its operations at `input`, from `state`.
     (started : OperationsInput config checks engine state block input)
+    -- The proposer slashings of the block take `input` to `proposersDone`.
     (proposers : block.body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) input = .ok proposersDone)
+    -- The attester slashings of the block take `proposersDone` to `first`.
     (slashings : block.body.attesterSlashings.data.toList.foldlM
       (processAttesterSlashing config checks) proposersDone = .ok first)
     {parentSlot : Slot} {earlier : List (Attestation preset fork)}
     -- Any attestations, such as those of the block that run before it.
     (attested : earlier.foldlM (processAttestation config checks · parentSlot ·) first = .ok mid) :
-    Frame state mid ∧ ActiveKept (activityFixedEpoch state) state mid ∧
+    -- From `state` to `mid` is a frame.
+    Frame state mid ∧
+      -- It keeps activity up to the fixed epoch.
+      ActiveKept (activityFixedEpoch state) state mid ∧
+      -- It writes at most the RANDAO mix of the current epoch.
       MixesKeptBut (getCurrentEpoch state) state mid := by
   let Votes := fun (s t : BeaconState preset fork) =>
     Frame s t ∧ StepKeeps s t ∧ MixesKeptBut (getCurrentEpoch s) s t

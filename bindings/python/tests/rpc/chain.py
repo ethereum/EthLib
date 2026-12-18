@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from ethlib.chain import active_fork
+from ethlib.cryptography import secp256k1
 from ethlib.cryptography.keccak import keccak256
 from ethlib.execution import blocks, rpc
 from ethlib.serialization import rlp
@@ -61,6 +62,32 @@ def scalar(value: str | int) -> bytes:
     return number.to_bytes((number.bit_length() + 7) // 8, "big")
 
 
+# A key whose account does not exist on the test chain, so its next nonce is 0.
+POOL_KEY: Final = bytes(31) + b"\x07"
+
+
+def pool_transfer(nonce: int, value: int = 0) -> tuple[dict[str, Any], str]:
+    """A signed legacy transfer of POOL_KEY with no chain id: its object and its hash."""
+    to = bytes(19) + b"\x01"
+    fields = [scalar(nonce), scalar(10**9), scalar(21_000), to, scalar(value), b""]
+    signature = secp256k1.sign(POOL_KEY, keccak256(rlp.encode(fields)))
+    r, s, v = signature[:32], signature[32:64], signature[64]
+    signed = fields + [scalar(27 + v), r.lstrip(b"\0"), s.lstrip(b"\0")]
+    tx = {
+        "type": "0x0",
+        "nonce": hex(nonce),
+        "gasPrice": hex(10**9),
+        "gas": hex(21_000),
+        "to": "0x" + to.hex(),
+        "value": hex(value),
+        "input": "0x",
+        "v": hex(27 + v),
+        "r": hex(int.from_bytes(r, "big")),
+        "s": hex(int.from_bytes(s, "big")),
+    }
+    return tx, "0x" + keccak256(rlp.encode(signed)).hex()
+
+
 def _hex(value: str) -> bytes:
     return bytes.fromhex(value.removeprefix("0x"))
 
@@ -74,7 +101,7 @@ def chain_config(config: Mapping[str, Any]) -> dict[str, Any]:
         for key, fork in GENESIS_FORKS.items()
     ]
     # Each blob schedule starts at the time of the fork whose name it carries.
-    schedules = [
+    blob_schedules = [
         ["time", config[f"{name}Time"], s["target"], s["max"], s["baseFeeUpdateFraction"]]
         for name, s in config["blobSchedule"].items()
     ]
@@ -82,7 +109,7 @@ def chain_config(config: Mapping[str, Any]) -> dict[str, Any]:
         "chainId": config["chainId"],
         "depositContractAddress": config["depositContractAddress"],
         "activations": activations,
-        "blobSchedules": schedules,
+        "blobSchedules": blob_schedules,
         # The FORK_NEXT_VALUE of EIP-3675; without it, the fork ID would omit the Merge.
         "mergeForkBlock": config["mergeNetsplitBlock"],
     }
@@ -173,17 +200,10 @@ def genesis_block(config: dict[str, Any], coinbase: bytes | None = None) -> rpc.
     genesis = json.loads((FIXTURES / "genesis.json").read_text())
     fork = active_fork(config, int(genesis["number"], 16), int(genesis["timestamp"], 16))
     assert fork is not None
-    block = blocks.genesis_block(
-        fork,
-        genesis_state(genesis["alloc"]),
-        coinbase=_hex(genesis["coinbase"]) if coinbase is None else coinbase,
-        difficulty=int(genesis["difficulty"], 16),
-        gas_limit=int(genesis["gasLimit"], 16),
-        timestamp=int(genesis["timestamp"], 16),
-        extra_data=_hex(genesis["extraData"]),
-        mix_hash=_hex(genesis["mixHash"]),
-        nonce=int(genesis["nonce"], 16).to_bytes(8, "big"),
-    )
+    # The fee recipient of the file is replaced when the caller gives one.
+    if coinbase is not None:
+        genesis["coinbase"] = "0x" + coinbase.hex()
+    block = blocks.genesis_block_of_file(fork, genesis)
     return fork, block
 
 

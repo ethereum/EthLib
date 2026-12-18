@@ -64,7 +64,7 @@ def listKeysJson (keys : List ListedKey) : Json :=
 
 /-- The call `GET /eth/v1/keystores`, with HTTP 200, which leaves the state as it was. -/
 def getKeystores (state : KeyState) : Response × KeyState :=
-  (⟨200, listKeysJson (listKeys state)⟩, state)
+  ({ status := 200, body := listKeysJson (listKeys state) }, state)
 
 /-! ## Deleting keys -/
 
@@ -182,6 +182,6 @@ def deleteKeystores (text : JsonText) (state : KeyState) (body : Json) : Respons
   | .ok request =>
     let (response, state) := deleteKeys state request
     -- Flow, step 1: after it, the response is HTTP 200; the source: it should never be 404.
-    (⟨200, deleteKeysJson text response⟩, state)
+    ({ status := 200, body := deleteKeysJson text response }, state)
 
 end EthLib.Consensus.KeymanagerApi

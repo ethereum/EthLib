@@ -31,16 +31,23 @@ variable [Field F] [DecidableEq F] [AddCommGroup G] [Module F G] [DecidableEq G]
 /-! ## The game with `Π` programmed -/
 
 omit [DecidableEq G] [DecidableEq M] in
-/-- A nonzero nonce, with `Π` programmed, programs the query of its point with a uniform answer.
-
-The answer `b` gives `t = ψ(b)`, and the signature or the failure of the nonce under the key. -/
-theorem simulateQ_programPermImpl_signNonceQ_run (scheme : Scheme F G A M) (x : F) (m : M)
+/-- A nonzero nonce, with `Π` programmed, programs the query of its point with a uniform answer. -/
+theorem simulateQ_programPermImpl_signNonceQ_run
+    -- The scheme, the key `x` and the message `m`.
+    (scheme : Scheme F G A M) (x : F) (m : M)
+    -- A nonzero nonce `k`, and the starting state.
     {k : F} (hk : k ≠ 0) (s : ProgrammedCache A × PermCache A) :
+    -- The nonce run with `Π` programmed is as follows.
     (simulateQ programPermImpl (signNonceQ scheme x m k)).run s =
+      -- From the answer `b`, the nonce takes `t = ψ(b)`.
       (fun b => ((let t := scheme.reduce b
+          -- The nonce takes `u = H(m) + x t`.
           let u := scheme.hash m + x * t
+          -- A zero `k`, `t` or `u` fails, else the signature is `t` and the normal form of `u / k`.
           if k = 0 ∨ t = 0 ∨ u = 0 then none else some (t, scheme.normalize (u / k))),
+        -- The pair of the encoding of `k g` and `b` joins the cache, tagged as programmed.
         (((scheme.encode (k • scheme.g), b), true) :: s.1, s.2))) <$>
+        -- The answer `b` is drawn uniformly at the encoding of `k g`.
         uniformOutside [] (scheme.encode (k • scheme.g)) := by
   simp only [signNonceQ, hk, ite_false, conversionQ, simulateQ_map, StateT.run_map]
   have hq : (simulateQ programPermImpl (query (spec := unifSpec + PermSpec A)

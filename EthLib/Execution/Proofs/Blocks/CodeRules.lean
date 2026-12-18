@@ -240,13 +240,19 @@ private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
   · exact touched _ _
 
 /-- A run of a transaction keeps the origin of the code hashes of its block. -/
-private theorem keepsCodeOrigin_runTransaction {Meter : Type} [GasMeter Meter]
-    [LawfulGasMeter Meter] {env : BlockEnvironment fork} {block : BlockState}
+private theorem keepsCodeOrigin_runTransaction
+    -- A lawful gas meter of type `Meter`.
+    {Meter : Type} [GasMeter Meter]
+    [LawfulGasMeter Meter]
+    -- The environment, the block state, the checked transaction, the precompiles and lifted rules.
+    {env : BlockEnvironment fork} {block : BlockState}
     {included : Transactions.Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : Transactions.LiftedRules}
     {output : Transactions.TransactionOutput}
+    -- The transaction runs on `block` and gives `output`.
     (h : Transactions.runTransaction Meter env block included tx precompiles lifted =
       .ok output) :
+    -- The final state keeps the origin of the code hashes of `block`.
     KeepsCodeOrigin fork (TransactionState.ofBlock block) output.state := by
   rw [Transactions.runTransaction_unfold] at h
   obtain ⟨target, -, h⟩ := Base.bind_ok_iff.mp h
@@ -266,7 +272,7 @@ private theorem keepsCodeOrigin_runTransaction {Meter : Type} [GasMeter Meter]
 The type of the transaction must exist at the fork. -/
 private theorem keeps_processTransaction {env : BlockEnvironment fork} {block : BlockState}
     {included : Transactions.Included} {tx : Transaction}
-    {output : Transactions.TransactionOutput} (hfork : tx.typeAddedAt ≤ fork)
+    {output : Transactions.TransactionOutput} (hfork : tx.type.since ≤ fork)
     (h : Transactions.processTransaction env block included tx = .ok output) :
     Keeps fork (TransactionState.ofBlock block) output.state := by
   refine ⟨?_, fun codeHash code hc =>
@@ -280,7 +286,7 @@ private theorem keeps_processTransaction {env : BlockEnvironment fork} {block : 
 private theorem keeps_systemCall {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (h : systemCall env block target data = .ok out) :
-    Keeps fork (TransactionState.ofBlock block) out.state := by
+    Keeps fork (TransactionState.ofBlock block) out.postState := by
   simp only [systemCall_unfold] at h
   split at h <;>
   · obtain ⟨call, hcall, h⟩ := Base.bind_ok_iff.mp h
@@ -293,7 +299,7 @@ private theorem keeps_systemCall {env : BlockEnvironment fork} {block : BlockSta
 
 Each code that it wrote meets the rules of the fork, or is a delegation indicator from Pectra.
 
-Each account has no code, a written code, or the code hash that it had in `pre`. -/
+Each account has no code, a written code, or the code hash it had in `pre`. -/
 private def Carried (pre : State) (fork : Fork) (block : BlockState) : Prop :=
   (∀ (codeHash : Hash32) (code : ByteArray), block.codeWrites[codeHash]? = some code →
     TxCodeRules fork code) ∧
@@ -310,8 +316,8 @@ private theorem carried_start (pre : State) : Carried pre fork ⟨pre, ∅, ∅,
 
 /-- The block that a transaction joins reads each written code from the transaction first. -/
 private theorem codeWrites_incorporateTxIntoBlock (tx : TransactionState) (codeHash : Hash32) :
-    tx.incorporateTxIntoBlock.parent.codeWrites[codeHash]? =
-      tx.codeWrites[codeHash]?.or tx.parent.codeWrites[codeHash]? := by
+    tx.incorporateTxIntoBlock.blockState.codeWrites[codeHash]? =
+      tx.codeWrites[codeHash]?.or tx.blockState.codeWrites[codeHash]? := by
   simp only [TransactionState.incorporateTxIntoBlock, TransactionState.ofBlock]
   rw [State.getElem?_foldl_of_step (F := fun _ code _ => some code)]
   · cases tx.codeWrites[codeHash]? <;> rfl
@@ -321,14 +327,14 @@ private theorem codeWrites_incorporateTxIntoBlock (tx : TransactionState) (codeH
 /-- A transaction state that keeps the origin and the rules carries the codes once it joins. -/
 private theorem Carried.incorporate {pre : State} {block : BlockState} {tx : TransactionState}
     (carried : Carried pre fork block) (keeps : Keeps fork (.ofBlock block) tx) :
-    Carried pre fork tx.incorporateTxIntoBlock.parent := by
-  have hparent : tx.parent = block := keeps.1.parent
-  have hw : ∀ codeHash, tx.incorporateTxIntoBlock.parent.codeWrites[codeHash]? =
+    Carried pre fork tx.incorporateTxIntoBlock.blockState := by
+  have hblockState : tx.blockState = block := keeps.1.blockState
+  have hw : ∀ codeHash, tx.incorporateTxIntoBlock.blockState.codeWrites[codeHash]? =
       tx.codeWrites[codeHash]?.or block.codeWrites[codeHash]? := fun codeHash => by
-    rw [codeWrites_incorporateTxIntoBlock, hparent]
+    rw [codeWrites_incorporateTxIntoBlock, hblockState]
   -- A code written in the transaction or in the block is written in the block after.
   have mem : ∀ codeHash, codeHash ∈ tx.codeWrites ∨ codeHash ∈ block.codeWrites →
-      codeHash ∈ tx.incorporateTxIntoBlock.parent.codeWrites := by
+      codeHash ∈ tx.incorporateTxIntoBlock.blockState.codeWrites := by
     intro codeHash hh
     rw [Std.ExtTreeMap.mem_iff_isSome_getElem?, hw]
     rcases hh with hh | hh <;> rw [Std.ExtTreeMap.mem_iff_isSome_getElem?] at hh
@@ -363,10 +369,10 @@ private theorem Carried.incorporate {pre : State} {block : BlockState} {tx : Tra
     · simp [TransactionState.ofBlock] at hother
 
 /-- A call that keeps the origin and the rules carries the codes once it joins the body. -/
-private theorem Carried.join {pre : State} {body body' : BodyState} {tx : TransactionState}
-    (carried : Carried pre fork body.block) (keeps : Keeps fork (.ofBlock body.block) tx)
-    (h : body.join tx = .ok body') : Carried pre fork body'.block := by
-  obtain ⟨_, -, rfl⟩ := BodyState.join_eq_ok h
+private theorem Carried.joinCall {pre : State} {body body' : BodyState} {tx : TransactionState}
+    (carried : Carried pre fork body.blockState) (keeps : Keeps fork (.ofBlock body.blockState) tx)
+    (h : body.joinCall tx = .ok body') : Carried pre fork body'.blockState := by
+  obtain ⟨_, -, rfl⟩ := BodyState.joinCall_eq_ok h
   exact carried.incorporate keeps
 
 /-- A step that keeps the origin and the rules on a block state carries the codes. -/
@@ -381,10 +387,10 @@ private theorem Carried.runAsTransaction {pre : State} {block block' : BlockStat
 /-- A system call that joins the body carries the codes. -/
 private theorem Carried.systemCall {pre : State} {env : BlockEnvironment fork}
     {body body' : BodyState} {target : Address} {data : ByteArray} {out : SystemCallOutput}
-    (carried : Carried pre fork body.block)
-    (hcall : systemCall env body.block target data = .ok out)
-    (hjoin : body.join out.state = .ok body') : Carried pre fork body'.block :=
-  carried.join (keeps_systemCall hcall) hjoin
+    (carried : Carried pre fork body.blockState)
+    (hcall : systemCall env body.blockState target data = .ok out)
+    (hjoin : body.joinCall out.postState = .ok body') : Carried pre fork body'.blockState :=
+  carried.joinCall (keeps_systemCall hcall) hjoin
 
 /-- A fold of creations of ether keeps the origin and the rules. -/
 private theorem keeps_foldlM_createEther {α : Type} {f : α → Address} {g : α → U256}
@@ -408,10 +414,10 @@ private theorem Carried.daoTransfer {pre : State} {config : ChainConfig} {number
 
 /-- The system calls at the start of a block carry the codes. -/
 private theorem Carried.startSystemCalls {pre : State} {env : BlockEnvironment fork}
-    {parentHash : Hash32} {body body' : BodyState} (carried : Carried pre fork body.block)
-    (h : startSystemCalls env parentHash body = .ok body') : Carried pre fork body'.block := by
+    {parentHash : Hash32} {body body' : BodyState} (carried : Carried pre fork body.blockState)
+    (h : startSystemCalls env parentHash body = .ok body') : Carried pre fork body'.blockState := by
   obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
-  have first : Carried pre fork mid.block := by
+  have first : Carried pre fork mid.blockState := by
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
       exact carried.systemCall hout hjoin
@@ -429,8 +435,9 @@ private theorem Carried.applyTransaction {pre : State} {env : BlockEnvironment f
     (carried : Carried pre fork before.block)
     (h : applyTransaction env index before tx = .ok after) : Carried pre fork after.block := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
-  exact Carried.join (body := before.body.beginIndex (index + 1)) carried
-    (keeps_processTransaction (Transactions.checkInclusion_typeAddedAt_le txRun.includedOk)
+  exact Carried.joinCall (body := before.body.beginBlockAccessIndex
+    (UInt32.ofNat (index + 1))) carried
+    (keeps_processTransaction (Transactions.checkInclusion_type_since_le txRun.includedOk)
       txRun.outOk)
     txRun.bodyOk
 
@@ -438,7 +445,7 @@ private theorem Carried.applyTransaction {pre : State} {env : BlockEnvironment f
 
 It keeps the origin and the rules. -/
 private theorem keeps_of_reads {tx tx' : TransactionState} (hr : tx.ReadsLe tx')
-    (hp : tx'.parent = tx.parent) (hw : tx'.codeWrites = tx.codeWrites)
+    (hp : tx'.blockState = tx.blockState) (hw : tx'.codeWrites = tx.codeWrites)
     (ha : tx'.accountWrites = tx.accountWrites) (hpc : tx'.pendingCode = tx.pendingCode) :
     Keeps fork tx tx' := by
   have hacc : ∀ x, tx'.getAccount x = tx.getAccount x := fun x => by
@@ -482,7 +489,7 @@ private theorem frameSteps_keeps (block : BlockState) {blockEnv : BlockEnvironme
   setDelegate hf hz valid h := valid.trans ⟨.setCode h,
     .setCode (Transactions.txCodeRules_of_messageCodeRules (.inr ⟨hf, _, hz, rfl⟩)) h⟩
   restore vrun vpoint hr := vpoint.trans
-    ⟨.restoreTxState hr (vrun.1.parent.trans vpoint.1.parent.symm), .of_codeWrites rfl⟩
+    ⟨.restoreTxState hr (vrun.1.blockState.trans vpoint.1.blockState.symm), .of_codeWrites rfl⟩
 
 /-- A frame transaction that enters the body carries the codes. -/
 private theorem Carried.applyFrameTransaction {pre : State} {env : BlockEnvironment fork}
@@ -495,14 +502,15 @@ private theorem Carried.applyFrameTransaction {pre : State} {env : BlockEnvironm
   have hrm := Transactions.checkFrameInclusion_readsMore hcheck
   have kin : Keeps fork (TransactionState.ofBlock before.block) included.state :=
     ⟨.of_readsMore hrm, .of_codeWrites (by rw [hrm.rest]; rfl)⟩
-  exact Carried.join (body := before.body.beginIndex (index + 1)) carried
+  exact Carried.joinCall (body := before.body.beginBlockAccessIndex
+    (UInt32.ofNat (index + 1))) carried
     ((frameSteps_keeps before.block).processFrameTransaction
       (fun valid h => valid.trans (keeps_createEther h)) hout kin) hjoin
 
 /-- The transactions of a block carry the codes. -/
 private theorem Carried.applyTransactions {pre : State} {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
-    (carried : Carried pre fork body.block)
+    (carried : Carried pre fork body.blockState)
     (h : applyTransactions env body transactions = .ok output) :
     Carried pre fork output.block :=
   applyTransactions_invariant (fun b : BodyOutput fork => Carried pre fork b.block)
@@ -514,14 +522,14 @@ private theorem Carried.applyTransactions {pre : State} {env : BlockEnvironment 
 /-- The requests of a block carry the codes. -/
 private theorem Carried.blockRequests {pre : State} {depositContract : Address}
     {env : BlockEnvironment fork} {body : BodyState} {logs : List Log}
-    {result : BodyState × List ByteArray} (carried : Carried pre fork body.block)
+    {result : RequestsOutput} (carried : Carried pre fork body.blockState)
     (h : blockRequests depositContract env body logs = .ok result) :
-    Carried pre fork result.1.block := by
+    Carried pre fork result.body.blockState := by
   obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
   by_cases hp : .pectra ≤ fork
   · obtain ⟨_, read, -, hread, rfl⟩ := hPectra hp
     exact Base.foldlM_ok_invariant
-      (fun st : BodyState × List ByteArray => Carried pre fork st.1.block)
+      (fun st : RequestsOutput => Carried pre fork st.body.blockState)
       (fun _ _ _ fit hstep => by
         obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
         exact fit.systemCall (checkedSystemCall_ok hout).2.1 hjoin)
@@ -552,15 +560,15 @@ private theorem Carried.applyBody {pre : State} {config : ChainConfig}
   have afterTxs : Carried pre fork run.txs.block :=
     ((carried.daoTransfer run.transferredOk).startSystemCalls (body := .init _)
       run.startedOk).applyTransactions run.txsOk
-  have afterWithdrawn : Carried pre fork run.withdrawn.block := by
+  have afterWithdrawn : Carried pre fork run.withdrawn.blockState := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
-      exact Carried.join (body := run.txs.body.beginIndex _) afterTxs
+      exact Carried.joinCall (body := run.txs.body.beginBlockAccessIndex _) afterTxs
         (keeps_foldlM_createEther htx) hj
     · rw [run.withdrawnBefore hShapella]
       exact afterTxs
   exact
-    (afterWithdrawn.blockRequests (result := (run.requested, _)) run.requestedOk).runAsTransaction
+    (afterWithdrawn.blockRequests (result := ⟨run.requested, _⟩) run.requestedOk).runAsTransaction
     (fun _ hp => keeps_payRewards hp) run.rewardedOk
 
 /-! ## The block -/
@@ -577,14 +585,17 @@ theorem stateTransition_codeRules {chain : BlockChain} {fork : Fork}
     {checkSeal : Bool} {post : State}
     (h : stateTransition chain block checkSeal = .ok post) {address : Address} {account : Account}
     (hpost : post.getAccountOptional address = some account)
+    -- The account is new, or its code hash differs from the one before the block.
     (changed : ∀ before, chain.state.getAccountOptional address = some before →
       before.codeHash ≠ account.codeHash)
+    -- The code of `account` after the block is `code`.
     {code : ByteArray} (hcode : post.getCode account.codeHash = .ok code) :
+    -- That code meets the rules of a deployed code, or from Pectra is a delegation indicator.
     TxCodeRules fork code := by
   obtain ⟨run, rfl⟩ := stateTransition_steps h
   obtain ⟨_, -, hbody, -⟩ := runBody_eq_ok.mp run.bodyOk
   -- The state after the block is the state that the output of its body gives.
-  dsimp only [StateTransitionRun.result, BodyResult.post] at hpost hcode
+  dsimp only [StateTransitionRun.result, BodyResult.postState] at hpost hcode
   have carried := (carried_start chain.state).applyBody hbody
   rw [State.BlockState.getAccountOptional_applyChanges] at hpost
   rw [State.BlockState.getCode_applyChanges] at hcode

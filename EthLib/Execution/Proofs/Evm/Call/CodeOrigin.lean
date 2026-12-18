@@ -67,7 +67,7 @@ theorem PendingFrom.of_sub {tx tx' : TransactionState}
   fun address _ hp _ => .inr (.inr ⟨address, h _ _ hp⟩)
 
 /-- A code read at a hash that the second state did not write is the code of the first. -/
-theorem getCode_eq_of_not_mem {tx tx' : TransactionState} (hp : tx'.parent = tx.parent)
+theorem getCode_eq_of_not_mem {tx tx' : TransactionState} (hp : tx'.blockState = tx.blockState)
     (hw : ∀ codeHash, codeHash ∈ tx.codeWrites → codeHash ∈ tx'.codeWrites) {codeHash : Hash32}
     (hn : codeHash ∉ tx'.codeWrites) : tx'.getCode codeHash = tx.getCode codeHash := by
   have h' : tx'.codeWrites[codeHash]? = none :=
@@ -85,7 +85,7 @@ structure KeepsCodeOrigin (fork : Fork) (tx tx' : TransactionState) : Prop where
   /-- Every read of the first state is a read of the second. -/
   readsLe : tx.ReadsLe tx'
   /-- The block stays. -/
-  parent : tx'.parent = tx.parent
+  blockState : tx'.blockState = tx.blockState
   /-- Every written code stays. -/
   codeWrites : ∀ codeHash, codeHash ∈ tx.codeWrites → codeHash ∈ tx'.codeWrites
   /-- Each code hash comes from the first state. -/
@@ -171,7 +171,7 @@ theorem KeepsCodeOrigin.refl (tx : TransactionState) : KeepsCodeOrigin fork tx t
 /-- Two states in a row that each keep the origin of the code hashes keep it together. -/
 theorem KeepsCodeOrigin.trans {a b c : TransactionState} (hab : KeepsCodeOrigin fork a b)
     (hbc : KeepsCodeOrigin fork b c) : KeepsCodeOrigin fork a c :=
-  ⟨hab.readsLe.trans hbc.readsLe, hbc.parent.trans hab.parent,
+  ⟨hab.readsLe.trans hbc.readsLe, hbc.blockState.trans hab.blockState,
     fun h hh => hbc.codeWrites h (hab.codeWrites h hh),
     fun x => (hbc.codeHash x).trans hab.codeHash hab.pending hbc.codeWrites,
     hab.pending.trans hbc.codeWrites hbc.pending⟩
@@ -280,7 +280,7 @@ theorem KeepsCodeOrigin.modifyState {tx tx' : TransactionState} {address : Addre
   obtain ⟨updated, hupd, hself, hother⟩ := TransactionState.modifyState_eq_ok h
   have hw := codeWrites_modifyState h
   have hpc := TransactionState.pendingCode_modifyState h
-  refine ⟨readsLe_modifyState h, TransactionState.parent_modifyState h, fun _ hc => hw ▸ hc,
+  refine ⟨readsLe_modifyState h, TransactionState.blockState_modifyState h, fun _ hc => hw ▸ hc,
     fun x => ?_, .of_sub fun _ _ hp => hpc ▸ hp⟩
   unfold HashFrom
   rw [hw]
@@ -352,7 +352,7 @@ theorem KeepsCodeOrigin.setStorage {tx tx' : TransactionState} {address : Addres
     · cases h
     · cases h
       rfl
-  refine ⟨readsLe_setStorage h, TransactionState.parent_setStorage h, fun _ hc => ?_,
+  refine ⟨readsLe_setStorage h, TransactionState.blockState_setStorage h, fun _ hc => ?_,
     fun x => .inr (.inr (.inl (hsame x))), .of_sub fun _ _ hp => hpc ▸ hp⟩
   unfold TransactionState.setStorage at h
   split at h
@@ -380,7 +380,7 @@ theorem KeepsCodeOrigin.setCode {tx tx' : TransactionState} {address : Address}
 
 Its block, reads, written codes and pending code hashes are those of `tx`. -/
 private theorem KeepsCodeOrigin.of_codeHash {tx tx' : TransactionState} {address : Address}
-    {codeHash : Hash32} (hp : tx'.parent = tx.parent) (hr : tx.ReadsLe tx')
+    {codeHash : Hash32} (hp : tx'.blockState = tx.blockState) (hr : tx.ReadsLe tx')
     (hw : tx'.codeWrites = tx.codeWrites) (hpc : tx'.pendingCode = tx.pendingCode)
     (hother : ∀ x, x ≠ address → (tx'.getAccount x).codeHash = (tx.getAccount x).codeHash)
     (hself : (tx'.getAccount address).codeHash = (tx.getAccount address).codeHash ∨
@@ -492,9 +492,9 @@ theorem keepsCodeOrigin_writePendingCode (tx : TransactionState) :
       (ht.trans (.adoptCode_of_pending hk hp))
       ((TransactionState.adoptCode_fields t p.1 p.2).2.2.2.2.2.2.2.2.trans hpc)
 
-/-- A rollback to a snapshot on the same block keeps the snapshot's origin of the code hashes. -/
+/-- A rollback to a snapshot on the same block state keeps the snapshot's origin of each hash. -/
 theorem KeepsCodeOrigin.restoreTxState {tx snapshot : TransactionState}
-    (hr : snapshot.ReadsLe tx) (hp : tx.parent = snapshot.parent) :
+    (hr : snapshot.ReadsLe tx) (hp : tx.blockState = snapshot.blockState) :
     KeepsCodeOrigin fork snapshot (tx.restoreTxState snapshot) := by
   -- The written codes never shrink, since a rollback restores those of its snapshot.
   have hs := sameWrites_restoreTxState tx snapshot
@@ -518,7 +518,7 @@ private theorem KeepsCodeOrigin.touchAccount (tx : TransactionState) (address : 
     unfold TransactionState.touchAccount
     split <;> rfl
   exact ⟨⟨fun x hx => hacc ▸ hx, fun x k hk => hst ▸ hk⟩,
-    TransactionState.parent_touchAccount tx address, fun _ hc => hw ▸ hc,
+    TransactionState.blockState_touchAccount tx address, fun _ hc => hw ▸ hc,
     fun x => .inr (.inr (.inl (hsame x))), .of_sub fun _ _ h => hpc ▸ h⟩
 
 omit [GasMeter Meter] in
@@ -576,8 +576,8 @@ private theorem keepsCodeOrigin_rollbackOnError {snapshot : TransactionState}
     {ended : Evm fork Meter} (hk : KeepsCodeOrigin fork snapshot ended.state) :
     KeepsCodeOrigin fork snapshot (rollbackOnError snapshot ended).state := by
   rcases rollbackOnError_cases snapshot ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
-  -- A rollback restores a snapshot with the same block.
-  · exact .restoreTxState hk.readsLe hk.parent
+  -- A rollback restores a snapshot with the same block state.
+  · exact .restoreTxState hk.readsLe hk.blockState
   · exact hk
 
 /-- A preparation of a creation keeps the origin of the code hashes. -/
@@ -601,7 +601,7 @@ private theorem keepsCodeOrigin_depositCode {state prepared : TransactionState}
   have hprep := keepsCodeOrigin_prepareCreation hp
   rcases (depositCode_cases hd).2.2 with hs | hs | hs | ⟨codeHash, hpending, hs⟩
   · rw [hs]
-    exact .restoreTxState (hprep.readsLe.trans hk.readsLe) (hk.parent.trans hprep.parent)
+    exact .restoreTxState (hprep.readsLe.trans hk.readsLe) (hk.blockState.trans hprep.blockState)
   · rw [hs]
     exact hprep.trans hk
   -- A creation gives its address the hash of a code that it writes first.
@@ -612,14 +612,28 @@ private theorem keepsCodeOrigin_depositCode {state prepared : TransactionState}
     exact ((hprep.trans hk).trans (.adoptCode_of_pending hf hp)).trans (.clearPendingCode _ _)
 
 /-- By induction on gas, calls and creations keep the origin of the code hashes. -/
-private theorem keepsCodeOrigin_induction [LawfulGasMeter Meter] (n : Nat) :
+private theorem keepsCodeOrigin_induction [LawfulGasMeter Meter]
+    -- The gas of the message.
+    (n : Nat) :
+    -- The first part covers every call, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The call ends with `ended`, whether its frame ends with an error or not.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- The end state keeps the block state, the written codes and the origin of each hash.
         KeepsCodeOrigin fork state ended.val.state) ∧
+    -- The second part covers every creation, with any message, state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The meter holds at most the gas of the message.
+      (held : GasMeter.gasHeld meter ≤ message.gas),
+      -- The message has the gas `n`.
+      message.gas = n →
+      -- The creation ends with `ended`, whether its frame ends with an error or not.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The end state keeps the block state, the written codes and the origin of each hash.
         KeepsCodeOrigin fork state ended.val.state) :=
   stepRules_keepsCodeOrigin.processMessage_of_approve keepsCodeOrigin_approveStep
     (M := fun _ state _ _ ended => KeepsCodeOrigin fork state ended.state)

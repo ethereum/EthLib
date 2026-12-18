@@ -184,12 +184,17 @@ theorem getBlockRootAtSlot_initializeBeaconStateFromEth1 {fork : Fork}
 
 /-- The genesis state built from deposits has each justified checkpoint below its later roots. -/
 theorem RootsAbove.of_initializeBeaconStateFromEth1 {fork : Fork}
+    -- A state `state`, the eth1 block hash and its timestamp.
     {state : BeaconState preset fork} {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
+    -- The deposits of genesis.
     {deposits : Array Deposit}
+    -- The fork is Phase 0.
     {phase0 : fork = .phase0}
+    -- Genesis from those inputs gives `state`.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state) :
+    -- Each justified checkpoint of `state` is below the roots it records from its epoch.
     RootsAbove block state := by
   obtain ⟨-, previous, current⟩ := initializeBeaconStateFromEth1_checkpoints computed
   refine ⟨fun current => ?_, fun current => ?_, fun _ slot root _ read =>

@@ -20,7 +20,7 @@ The search runs in any monad, so a random oracle can answer its hash calls.
 
 namespace EthLib.Cryptography.Merkle
 
-variable {α : Type} (hash : Position → α → α → Id α)
+variable {α : Type} (hash : (position : Position) → (left right : α) → Id α)
 
 /-- A candidate second preimage: a pair offered as the children of an honest node.
 
@@ -51,7 +51,7 @@ The search runs in any monad, so a random oracle can answer its hashes.
 
 On each level it hashes the climb's pair first, then computes the honest nodes. -/
 def findSecondPreimage {m : Type → Type} [Monad m] [DecidableEq α]
-    (hash : Position → α → α → m α) (leaves : Nat → m α) :
+    (hash : (position : Position) → (left right : α) → m α) (leaves : Nat → m α) :
     (p : Position) → (b : α) → (t : List α) → m (Option (SecondPreimage α))
   | p, b, v :: t => do
     -- The climb orders its node with its next sibling and hashes the pair into the parent.
@@ -68,21 +68,28 @@ def findSecondPreimage {m : Type → Type} [Monad m] [DecidableEq α]
   -- The result is `none` when the siblings run out first.
   | _, _, [] => pure none
 
-/-- One level of the search, written without the monad, to rewrite with in proofs.
-
-In the identity monad each hash call is a value, so the step is plain `let`s and an `if`.
-
-It holds by definition. -/
-theorem findSecondPreimage_cons [DecidableEq α] (leaves : Nat → Id α) (p : Position) (b v : α)
-    (t : List α) :
+/-- One level of the search, written without the monad, to rewrite with in proofs. -/
+theorem findSecondPreimage_cons [DecidableEq α]
+    -- The leaves of the honest tree.
+    (leaves : Nat → Id α)
+    -- A position, the node of the climb, its next sibling, and its other siblings.
+    (p : Position) (b v : α) (t : List α) :
+    -- In the identity monad, one level of the search is the step below.
     findSecondPreimage hash leaves p b (v :: t) =
+      -- The climb orders its node with its next sibling into a pair.
       (let y := ordered p b v
+       -- The climb hashes the pair into the parent.
        let parent := (hash p.parent y.1 y.2).run
+       -- The first condition is that the pair is not the honest children.
        if y ≠ ((node hash leaves p.parent.left).run, (node hash leaves p.parent.right).run) ∧
+           -- The second condition is that the parent is the honest parent.
            parent = (node hash leaves p.parent).run then
+         -- When both conditions hold, the search returns the pair at the parent.
          some ⟨p.parent, y⟩
+       -- Otherwise the climb goes on from its parent.
        else findSecondPreimage hash leaves p.parent parent t :
          Option (SecondPreimage α)) :=
+  -- In the identity monad each hash call is a value, so the step holds by definition.
   rfl
 
 /-- What the search returns is a real second preimage, at a node above the start of the climb.

@@ -81,7 +81,11 @@ def withParsed {α : Type} (parsed : Except BeaconApi.ErrorMessage α)
 def stateRead {preset : Preset} (fork : Fork) (config : Config) (store : Store preset)
     (id : BeaconApi.StateId) : Option (ApiRead × ForkedBeaconState preset) :=
   (BeaconApi.resolveStateId config fork store id).map fun (root, forked) =>
-    (⟨root, forked.state.slot, BeaconApi.isFinalizedRoot fork store root, none⟩, forked)
+    ({ root
+       slot := forked.state.slot
+       finalized := BeaconApi.isFinalizedRoot fork store root
+       index := none },
+      forked)
 
 /-- The answer to a query against a store. -/
 def answerQuery {preset : Preset} (fork : Fork) (config : Config) (store : Store preset) :
@@ -91,7 +95,10 @@ def answerQuery {preset : Preset} (fork : Fork) (config : Config) (store : Store
   | .block text => withParsed (BeaconApi.parseBlockId text) fun id =>
     (BeaconApi.resolveBlockId config fork store id).bind fun root =>
       store.blocks[root]?.map fun block =>
-        ⟨root, block.slot, BeaconApi.isFinalizedRoot fork store root, none⟩
+        { root
+          slot := block.slot
+          finalized := BeaconApi.isFinalizedRoot fork store root
+          index := none }
   | .validator stateText validatorText =>
     let ids := do
       return (← BeaconApi.parseStateId stateText, ← BeaconApi.parseValidatorId fork validatorText)

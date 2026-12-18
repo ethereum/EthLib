@@ -25,44 +25,74 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- An honest vote before the call's slot, for a block above the root, keeps the root held.
-
-Every up-to-date honest store holds the root from the call up to `time`.
-
-Otherwise two honest stores collide, or a held state's justification conflicts with a finality.
-
-It assumes that no two different keys of the run to the anchor derive one legacy key.
-
-Such a derivation at the upgrade to PQ would be a collision of SHAKE256 at 36 bytes. -/
-theorem Execution.rootHeld_of_honest_vote {Δ : ℕ} {anchor : Store preset} {time : ℕ}
-    {horizon : Epoch} {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
+/-- An honest vote before the call's slot, for a block above the root, keeps the root held. -/
+theorem Execution.rootHeld_of_honest_vote
+    -- A delay, an anchor store, a time bound and an epoch horizon.
+    {Δ : ℕ} {anchor : Store preset} {time : ℕ}
+    {horizon : Epoch}
+    -- The genesis state `g` reaches the anchor state by a run.
+    {g : ForkedBeaconState preset} (pre : Run config checks g ⟨fork, anchorState⟩)
     (keys : ¬ LegacyKeyCollision pre.legacyKeys)
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
+    -- The execution is synchronous with delay `Δ`.
+    (sync : e.Synchronous Δ)
+    -- Slots last a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- A vote sent at its deadline and delayed by `Δ` arrives before the next slot starts.
     (fits : DelayFits fork config genesisTimeMs Δ)
-    (admitted : BlocksAdmitted e 0 Δ time) (prompt : Prompt e time)
+    -- Up to `time`, delayed blocks pass the remaining checks of the honest block handlers.
+    (admitted : BlocksAdmitted e 0 Δ time)
+    -- Up to `time`, honest stores are up to date at each slot start and just before it.
+    (prompt : Prompt e time)
+    -- The anchor store is the store of the anchor state and block.
     (anchorStore : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- That slot starts an epoch.
     (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- The honest stores start from the anchor store.
     (anchored : ∀ w ∈ J, e.start w = anchor)
+    -- Up to `time`, the current epoch of each honest store is at most the horizon.
     (inHorizon : HonestStoreEpochsBounded (e := e) horizon time)
+    -- Up to `time`, honest stores hold only blocks with nonzero state roots.
     (roots : HeldBlockStateRootsNonzero (e := e) time)
-    (anchorParent : AnchorParentAbsent (e := e) time) (params : DirectSafety.Parameters preset)
-    (genesis : Genesis config checks g) (upgrade : HeldStatesBeforeUpgrade (e := e) time)
+    -- Up to `time`, honest stores do not hold the parent of the anchor block.
+    (anchorParent : AnchorParentAbsent (e := e) time)
+    -- The preset meets the conditions of the direct safety proof.
+    (params : DirectSafety.Parameters preset)
+    -- The genesis state `g` is built from deposits.
+    (genesis : Genesis config checks g)
+    -- Up to `time`, every held honest state is before the next fork.
+    (upgrade : HeldStatesBeforeUpgrade (e := e) time)
+    -- Up to `time`, every run to a held honest state meets the stake floor of direct safety.
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
+    -- Up to `time`, eligible held states have more than 3/2 of one increment in active stake.
     (floor : HeldTerminalStakeFloor (e := e) horizon time)
+    -- The caller `u` is honest.
     {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} {slot : Slot} {begin : UInt64}
+    -- The slot `slot` starts at the time `begin`.
     (beginOk : computeTimeAtSlotMs config genesisTimeMs slot = .ok begin)
-    (atBegin : (e.world n).time = begin.toNat) (within : (e.world n).time ≤ time)
+    -- The call happens after `n` events, at the start of `slot`.
+    (atBegin : (e.world n).time = begin.toNat)
+    -- The call is at `time` or before.
+    (within : (e.world n).time ≤ time)
     {root : Root} {block : ForkedBeaconBlock preset} {rootState : BeaconState preset fork}
+    -- The caller holds the block `block` at `root`.
     (known : ((e.world n).state u).blocks[root]? = some block)
+    -- The caller holds the state `rootState` at `root`.
     (stored : ((e.world n).state u).blockStates[root]? = some ⟨fork, rootState⟩)
+    -- The epoch of `slot` is at most two after the current justified epoch of `rootState`.
     (recent : (computeEpochAtSlot preset slot).toNat ≤
       rootState.currentJustifiedCheckpoint.epoch.toNat + 2)
+    -- An honest validator sent a vote by the call, of a slot before `slot`, for `root` or above it.
     (vote : ∃ v ∈ J, ∃ i, (e.world i).time ≤ (e.world n).time ∧ ∃ m ∈ (e.world i).sent, ∃ data,
       (v, data) ∈ statements config checks anchorState anchorBlock m ∧ data.slot < slot ∧
       ((e.world n).state u).isAncestor fork ⟨data.beaconBlockRoot, .pending⟩ ⟨root, .pending⟩ =
         .ok true) :
+    -- Every up-to-date honest store holds the root from the call up to `time`.
     HonestHoldsFrom (e := e) root (e.world n).time time ∨ HonestCollision (e := e) time ∨
+      -- Or an honest finality conflicts with the justification of a held state, with evidence.
       HeldStateFinalityEvidence (e := e) pre time := by
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := params.slots
   have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by

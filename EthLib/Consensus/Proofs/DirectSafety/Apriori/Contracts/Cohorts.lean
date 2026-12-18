@@ -248,21 +248,27 @@ theorem NewCohortCuts.exists {x y : ForkedBeaconState preset}
   NewCohortCuts.exists_of_indexable tail ledger high unique
     (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early))
     (.inl (Nat.lt_trans early (by decide))) twoSlots endpoint
-/-- A charged key of the new cohort is active at `x` and leaves the active set by `y`.
-
-The registry at the end of the branch must fit 64-bit indices.
-
-The run does not cross the upgrade to PQ. -/
+/-- A charged key of the new cohort is active at `x` and leaves the active set by `y`. -/
 theorem NewCohortCuts.charged_cohort_of_indexable
+    -- The branch `tail` runs from `x` to `y`.
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The cuts `ledger` of the branch.
     {ledger : LedgerCuts tail}
+    -- The new cohort of the branch, on those cuts.
     (allocation : NewCohortCuts tail high ledger)
-    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The registry at the end of the branch must fit 64-bit indices.
+    (indexable : y.state.RegistryIndexable)
     (within : PqUncrossed x.fork y.fork)
+    -- The key `i` is on the boundary or departed, so its departure is charged.
     {i : Nat} (member : i ∈ allocation.boundary ∪ allocation.departed) :
+    -- The index is inside the registry at `x`.
     i < x.state.validators.data.size ∧
+      -- The key reads as `v` at `x` and as `w` at `y`.
       ∃ v w, x.state.validators.data[i]? = some v ∧
         y.state.validators.data[i]? = some w ∧
+        -- It is active at `x`, with no exit epoch there.
         isActiveValidator v (getCurrentEpoch x.state) = true ∧
         v.exitEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
         isActiveValidator w (getCurrentEpoch y.state) = false := by
@@ -309,6 +315,7 @@ theorem NewCohortCuts.charged_cohort_of_indexable
       unfold recentKeys
       exact Finset.mem_filter.mpr ⟨Finset.mem_union_left _ keyActive,
         not_slashedAt unique (by simpa using Array.mem_of_getElem? final) clean⟩
+  -- At `y` its exit epoch is set, and it is not active.
   have assigned : w.exitEpoch ≠ FAR_FUTURE_EPOCH := by
     obtain ⟨c, chosen, _⟩ := allocation.actualCharge i member
     have actual := (ledger.stops i).selected
@@ -324,34 +331,59 @@ theorem NewCohortCuts.charged_cohort_of_indexable
     rw [kept.exitEpoch assigned]
     exact assigned
   exact ⟨index, v, w, found, final, first.1.1, unset, assigned, inactive⟩
+/-- Before Gloas, a charged key of the new cohort is active at `x` and inactive at `y`. -/
 theorem NewCohortCuts.charged_cohort
+    -- The branch `tail` runs from `x` to `y`.
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The cuts `ledger` of the branch.
     {ledger : LedgerCuts tail}
+    -- The new cohort of the branch, on those cuts.
     (allocation : NewCohortCuts tail high ledger)
-    (unique : PubkeysDistinct y.state) (early : y.fork < .glamsterdam)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The branch ends before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- The key `i` is on the boundary or departed, so its departure is charged.
     {i : Nat} (member : i ∈ allocation.boundary ∪ allocation.departed) :
+    -- The index is inside the registry at `x`.
     i < x.state.validators.data.size ∧
+      -- The key reads as `v` at `x` and as `w` at `y`.
       ∃ v w, x.state.validators.data[i]? = some v ∧
         y.state.validators.data[i]? = some w ∧
+        -- It is active at `x`, with no exit epoch there.
         isActiveValidator v (getCurrentEpoch x.state) = true ∧
+        -- At `y` its exit epoch is set, and it is not active.
         v.exitEpoch = FAR_FUTURE_EPOCH ∧ w.exitEpoch ≠ FAR_FUTURE_EPOCH ∧
         isActiveValidator w (getCurrentEpoch y.state) = false :=
   allocation.charged_cohort_of_indexable unique
     (BeaconState.RegistryWithinLimit.indexable (y.state.validators.size_le early))
     (.inl (Nat.lt_trans early (by decide))) member
+/-- A charged key of the new cohort has the reads that bound the loss of a stopped key. -/
 private theorem NewCohortCuts.stopped_inputs
+    -- The branch `tail` runs from `x` to `y`.
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The cuts `ledger` of the branch, and its new cohort on them.
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)
-    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The registry at `y` fits 64-bit indices.
+    (indexable : y.state.RegistryIndexable)
     (within : PqUncrossed x.fork y.fork)
+    -- The epoch of `y` is at most `high + 1`.
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The key `i` is on the boundary or departed, so its departure is charged.
     (member : i ∈ cohort.boundary ∪ cohort.departed) :
+    -- The index survives the round trip through a 64-bit integer.
     (UInt64.ofNat i).toNat = i ∧
+      -- The stop of the key selects a charge `c`, whose amount is the charge of the key.
       ∃ c v w u, (ledger.stops i).charge = some c ∧ cohort.charge i = c.amount ∧
         x.state.validators.data[i]? = some v ∧ y.state.validators.data[i]? = some w ∧
+        -- The key reads as `v` at `x`, as `w` at `y` and as `u` at its stop.
         (ledger.stops i).state.state.validators.data[i]? = some u ∧
         v.slashed = false ∧ w.slashed = false ∧ u.slashed = false ∧
+        -- The key has an activation epoch at `x`.
         v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
+        -- The epoch of the stop is at most `high + 1`.
         (getCurrentEpoch (ledger.stops i).state.state).toNat ≤ high + 1 := by
   obtain ⟨inside, v, w, before, after, active, _, _, _⟩ :=
     cohort.charged_cohort_of_indexable unique indexable within member
@@ -365,6 +397,7 @@ private theorem NewCohortCuts.stopped_inputs
       exact (Finset.mem_sdiff.mp departed).1
   rw [cohort.exactUniverse, Finset.mem_filter] at inCohort
   have clean : w.slashed = false := by simpa [after] using inCohort.2.2
+  -- The three reads are unslashed.
   have unslashed : v.slashed = false := by
     have selected := inCohort.2.1
     simp only [before, Option.any_some, Bool.and_eq_true] at selected
@@ -484,30 +517,60 @@ theorem short_window_of_guard
         (preset.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat :=
   short_window_of_guardWith guard endpoint rest
 
+/-- An unslashed key has a floor account along a prefix of a guarded branch. -/
 private theorem prefix_account_regime
+    -- A run `shared` reaches `x` from `g`, and a prefix `pre` of a branch reaches `outer`.
     (shared : Run config checks g x) (pre : Run config checks x outer)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps of effective balance.
+    (caps : CapOrder preset)
+    -- The guard of the window holds at `x`, with a Gloas flag `gloas`.
     {gloas : Bool} (guard : aprioriGuardAtWith config gloas x high)
+    -- The branch starts at Electra or later, or `outer` is before Electra.
     (regime : .pectra ≤ x.fork ∨ outer.fork < .pectra)
+    -- From Gloas, the registry at `outer` has at most `2 ^ 40` keys.
     (small : .glamsterdam ≤ outer.fork → outer.state.validators.data.size ≤ 2 ^ 40)
     (within : PqUncrossed x.fork outer.fork)
+    -- The epoch of `outer` is at most `high + 1`.
     (endpoint : (getCurrentEpoch outer.state).toNat ≤ high + 1)
+    -- The epoch of `outer` is at most `localHigh + 1`.
     (localEndpoint : (getCurrentEpoch outer.state).toNat ≤ localHigh + 1)
+    -- The key at index `i`, with validators `v` and `u`.
     (i : ValidatorIndex) (v u : Validator)
+    -- The key reads as `v` at `x`.
     (initial : x.state.validators.data[i.toNat]? = some v)
+    -- The key reads as `u` at `outer`.
     (final : outer.state.validators.data[i.toNat]? = some u)
-    (unslashed : v.slashed = false) (clean : u.slashed = false)
+    -- The key is unslashed at `x`.
+    (unslashed : v.slashed = false)
+    -- The key is unslashed at `outer`.
+    (clean : u.slashed = false)
+    -- The key has an activation epoch at `x`.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The exit epoch of the key at `outer` is after `localHigh + 1`.
     (retained : localHigh + 1 < u.exitEpoch.toNat)
+    -- The prefix replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : pre.balanceEvents high = .ok events) :
+    -- A floor trace leads from the key at `x` to an account.
     ∃ account, FloorTrace
+        -- The floor is the lesser of the effective balance and the balance at `x`, on a base 0.
         (min (effectiveAt x i.toNat) (actualBalanceAt x i.toNat)) 0
+        -- The slashing quotient is the guarded one.
         (minSlashingPenaltyQuotient preset (preElectraEpochs config x high))
-        ⟨actualBalanceAt x i.toNat, 0, effectiveAt x i.toNat, none⟩ account ∧
+        -- The trace starts at the balance at `x`, no debt, the effective balance as mark, no slash.
+        { balance := actualBalanceAt x i.toNat
+          debt := 0
+          high := effectiveAt x i.toNat
+          slashedHigh := none } account ∧
+      -- The account holds the balance at `outer`.
       account.balance = actualBalanceAt outer i.toNat ∧
+      -- Its debt is the penalty and partial withdrawal debits of the key in the events.
       account.debt = (events.map (floorPenaltyDebit i.toNat)).sum +
         (events.map (floorPartialDebit i)).sum ∧
+      -- Its high-water mark covers the effective balance at `outer`.
       effectiveAt outer i.toNat ≤ account.high ∧ account.slashedHigh = none ∧
+      -- The floor and the mark stay within the cap of effective balance of the key at `outer`.
       max (min (effectiveAt x i.toNat) (actualBalanceAt x i.toNat)) account.high ≤
         (maxEffectiveBalanceAtFork preset outer.fork u).toNat := by
   have parameters := guard
@@ -556,34 +619,63 @@ private theorem prefix_account_regime
   have same := Option.some.inj (located.symm.trans final)
   subst last
   exact ⟨account, trace, balance, debt, covered, unmarked, capped⟩
+/-- A first drop at a slot step of a guarded branch yields the first update of the key. -/
 private theorem firstUpdate_of_guarded_slot_regime
+    -- The branch `tail` runs from `x` to `y`.
     {g x outer after y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- A run `shared` reaches `x` from `g`, and a prefix `pre` of the branch reaches `outer`.
     (shared : Run config checks g x) (pre : Run config checks x outer)
+    -- The rest `post` of the branch runs from `after` to `y`.
     (post : Run config checks after y)
+    -- One slot, with the upgrades due at the slot it reaches, leads from `outer` to `after`.
     (ok : advanceSlotAcross config checks outer = .ok after)
+    -- The prefix, that slot step and the rest make up the branch.
     (split : (pre.snoc (.slot ok)).append post = tail)
+    -- The state `g` is a genesis state.
     (genesis : Genesis (config := config) (checks := checks) g)
-    (caps : CapOrder preset) (aligned : MaxEffectiveBalancesAligned preset)
+    -- The preset orders its caps of effective balance.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- The guard of the window holds at `x`, with a Gloas flag `gloas`.
     {gloas : Bool} (guard : aprioriGuardAtWith config gloas x high)
+    -- The branch starts at Electra or later, or `after` is before Electra.
     (regime : .pectra ≤ x.fork ∨ after.fork < .pectra)
+    -- From Gloas, the registry at `after` has at most `2 ^ 40` keys.
     (small : .glamsterdam ≤ after.fork → after.state.validators.data.size ≤ 2 ^ 40)
     (within : PqUncrossed x.fork after.fork)
+    -- The epoch of `after` is at most `high + 1`.
     (endpoint : (getCurrentEpoch after.state).toNat ≤ high + 1)
+    -- The epoch of `after` is at most `localHigh + 1`.
     (localEndpoint : (getCurrentEpoch after.state).toNat ≤ localHigh + 1)
+    -- The key at index `i`, with validators `v`, `u` and `w`.
     (i : ValidatorIndex) (v u w : Validator)
+    -- The key reads as `v` at `x`.
     (initial : x.state.validators.data[i.toNat]? = some v)
+    -- The key reads as `u` at `outer`.
     (located : outer.state.validators.data[i.toNat]? = some u)
+    -- The key reads as `w` at `after`.
     (final : after.state.validators.data[i.toNat]? = some w)
-    (unslashed : v.slashed = false) (clean : w.slashed = false)
+    -- The key is unslashed at `x`.
+    (unslashed : v.slashed = false)
+    -- The key is unslashed at `after`.
+    (clean : w.slashed = false)
+    -- The key has an activation epoch at `x`.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The exit epoch of the key at `after` is after `localHigh + 1`.
     (retained : localHigh + 1 < w.exitEpoch.toNat)
     {advanced : BeaconState preset outer.fork}
+    -- The slot alone, before the upgrades, takes `outer` to `advanced`.
     (advanceOk : advanceSlot config checks outer.state = .ok advanced)
+    -- The slot lowers the effective balance of the key.
     (decreases : effectiveAt ⟨outer.fork, advanced⟩ i.toNat < effectiveAt outer i.toNat)
+    -- Along the balance path of the prefix, the effective balance of the key never falls.
     (ordered : ∀ j a b, pre.balancePath[j]? = some a →
       pre.balancePath[j + 1]? = some b → effectiveAt a i.toNat ≤ effectiveAt b i.toNat)
     {prefixEvents : List (BalanceEvent preset)}
+    -- The prefix replays the events of each step that starts at an epoch of at most `high + 1`.
     (prefixReplay : pre.balanceEvents high = .ok prefixEvents) :
+    -- The branch holds the first update that lowers the effective balance of the key.
     Nonempty (FirstUpdate tail high i.toNat) := by
   have edge : Run config checks outer after := Run.nil.snoc (.slot ok)
   have outerEpoch := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps edge.chainSteps)
@@ -614,18 +706,33 @@ private theorem firstUpdate_of_guarded_slot_regime
       (step_regime regime pre .nil) (within.suffix (fork_le_of_chainSteps pre.chainSteps)) replay)
     trace balance unflagged debt capped covered
   exact ⟨first⟩
+/-- An unslashed key that drops on a guarded branch and exits after it has a first update. -/
 private theorem firstUpdate_of_firstDown_regime
+    -- A run `shared` reaches `x` from `g`, and the branch `tail` continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
+    -- The branch starts at Electra or later, or ends before Electra.
     (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- The key at index `i`, with validators `v` and `w`.
     (i : ValidatorIndex) (v w : Validator)
+    -- The key reads as `v` at `x`.
     (initial : x.state.validators.data[i.toNat]? = some v)
+    -- The key reads as `w` at `y`.
     (final : y.state.validators.data[i.toNat]? = some w)
-    (unslashed : v.slashed = false) (clean : w.slashed = false)
+    -- The key is unslashed at `x`.
+    (unslashed : v.slashed = false)
+    -- The key is unslashed at `y`.
+    (clean : w.slashed = false)
+    -- The key has an activation epoch at `x`.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The epoch of `y` is at most `localHigh + 1`.
     (localEndpoint : (getCurrentEpoch y.state).toNat ≤ localHigh + 1)
+    -- The exit epoch of the key at `y` is after `localHigh + 1`.
     (retained : localHigh + 1 < w.exitEpoch.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The effective balance of the key drops on the branch.
     (drop : FirstDown tail i.toNat) : Nonempty (FirstUpdate tail high i.toNat) := by
   obtain ⟨genesis, _parameters, caps, aligned, _flag, endpoint, guard, small, pqGuard⟩ := supported
   obtain ⟨j, before, after, one, two, decreases, ordered⟩ := drop
@@ -664,17 +771,33 @@ private theorem firstUpdate_of_firstDown_regime
     nextValidator initial located found unslashed unmarked activated
     (prefix_exit_gt_of_endpoint post caps nextValidator w found final retained) advanceOk lower
     (noEarlier_of_localized_decrease tail pre (.slot ok) post split offset ordered) prefixReplay
+/-- A charged key that drops before its stop has a first update on the run to the stop. -/
 private theorem Stop.firstUpdate_of_firstDown_regime
+    -- The stop of key `i` on the branch is before the step that charges its exit, or at `y`.
     {i : ValidatorIndex} {tail : Run config checks x y} (stop : Stop tail i.toNat)
+    -- The stop selects the charge `c`.
     (chosen : stop.charge = some c)
+    -- A run `shared` reaches `x` from `g`.
     (shared : Run config checks g x)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
-    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The key reads as `v` at `x`.
     (v u : Validator) (initial : x.state.validators.data[i.toNat]? = some v)
+    -- The key reads as `u` at its stop.
     (final : stop.state.state.validators.data[i.toNat]? = some u)
-    (unslashed : v.slashed = false) (clean : u.slashed = false)
+    -- The key is unslashed at `x`.
+    (unslashed : v.slashed = false)
+    -- The key is unslashed at its stop.
+    (clean : u.slashed = false)
+    -- The key has an activation epoch at `x`.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The steps of the run to the stop that start by epoch `high + 1` replay to `events`.
     (replayed : stop.pre.balanceEvents high = .ok events)
+    -- The effective balance of the key drops on that run.
     (drop : FirstDown stop.pre i.toNat) : Nonempty (FirstUpdate stop.pre high i.toNat) := by
   have localSupported : SupportedWith gloas shared stop.pre high := by
     rw [← stop.split] at supported
@@ -693,17 +816,31 @@ private theorem effectiveAt_eq_of_epoch_zero
   have same : getCurrentEpoch y.state = getCurrentEpoch x.state :=
     UInt64.toNat_inj.mp (by omega)
   exact run_same_epoch_effective tail same i inside
+/-- An unslashed key that exits after `y` and drops on the branch has a first update. -/
 private theorem firstUpdate_of_retained_firstDown_regime
+    -- A run `shared` reaches `x` from `g`, and the branch `tail` continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
+    -- The branch starts at Electra or later, or ends before Electra.
     (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- The key at index `i`, with validators `v` and `w`.
     (i : ValidatorIndex) (v w : Validator)
+    -- The key reads as `v` at `x`.
     (initial : x.state.validators.data[i.toNat]? = some v)
+    -- The key reads as `w` at `y`.
     (final : y.state.validators.data[i.toNat]? = some w)
-    (unslashed : v.slashed = false) (clean : w.slashed = false)
+    -- The key is unslashed at `x`.
+    (unslashed : v.slashed = false)
+    -- The key is unslashed at `y`.
+    (clean : w.slashed = false)
+    -- The key has an activation epoch at `x`.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- Its exit epoch is after the epoch of `y`.
     (active : (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The effective balance of the key drops on the branch.
     (drop : FirstDown tail i.toNat) : Nonempty (FirstUpdate tail high i.toNat) := by
   by_cases zero : (getCurrentEpoch y.state).toNat = 0
   · obtain ⟨j, before, after, one, two, decreases, _ordered⟩ := drop
@@ -742,21 +879,38 @@ private theorem firstUpdate_of_retained_firstDown_regime
     exact firstUpdate_of_firstDown_regime shared tail supported regime i v w
       initial final unslashed clean activated
       (localHigh := (getCurrentEpoch y.state).toNat - 1) (by omega) (by omega) replayed drop
+/-- After epoch 0, the drop of a key unslashed at both ends and exiting after `y` is bounded. -/
 private theorem retained_effective_loss_positive_regime
+    -- A run `shared` reaches `x` from `g`, and the branch `tail` continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
+    -- The branch starts at Electra or later, or ends before Electra.
     (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- The epoch of `y` is positive.
     (positiveEpoch : 0 < (getCurrentEpoch y.state).toNat)
+    -- The key at index `i`, with validators `v` and `w`.
     (i : ValidatorIndex) (v w : Validator)
+    -- The key reads as `v` at `x`.
     (initial : x.state.validators.data[i.toNat]? = some v)
+    -- The key reads as `w` at `y`.
     (final : y.state.validators.data[i.toNat]? = some w)
-    (unslashed : v.slashed = false) (clean : w.slashed = false)
+    -- The key is unslashed at `x`.
+    (unslashed : v.slashed = false)
+    -- The key is unslashed at `y`.
+    (clean : w.slashed = false)
+    -- The key has an activation epoch at `x`.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- Its exit epoch is after the epoch of `y`.
     (active : (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events) :
+    -- The effective balance at `x` is at most that at `y` plus its excess over the balance at `x`.
     effectiveAt x i.toNat ≤ effectiveAt y i.toNat +
       (effectiveAt x i.toNat - actualBalanceAt x i.toNat) +
+      -- The bound adds the penalty and partial withdrawal debits of the key in the events.
       ((events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum) +
+      -- It adds one increment if the effective balance of the key drops on the branch.
       (if FirstDown tail i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
   obtain ⟨genesis, _parameters, caps, _aligned, _flag, endpoint, guard, small, pqGuard⟩ :=
     supported
@@ -803,20 +957,36 @@ private theorem retained_effective_loss_positive_regime
   apply effective_loss_le_of_unslashed_traces shared tail genesis caps increment
     v initial activated _ 0 (minSlashingPenaltyQuotient preset (preElectraEpochs config x high))
   simpa only [debt] using path
+/-- A key unslashed at both ends and exiting after `y` loses at most slack, debits and increment. -/
 private theorem retained_effective_loss_regime
+    -- A run `shared` reaches `x` from `g`, and the branch `tail` continues it to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
+    -- The branch starts at Electra or later, or ends before Electra.
     (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- The key at index `i`, with validators `v` and `w`.
     (i : ValidatorIndex) (v w : Validator)
+    -- The key reads as `v` at `x`.
     (initial : x.state.validators.data[i.toNat]? = some v)
+    -- The key reads as `w` at `y`.
     (final : y.state.validators.data[i.toNat]? = some w)
-    (unslashed : v.slashed = false) (clean : w.slashed = false)
+    -- The key is unslashed at `x`.
+    (unslashed : v.slashed = false)
+    -- The key is unslashed at `y`.
+    (clean : w.slashed = false)
+    -- The key has an activation epoch at `x`.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- Its exit epoch is after the epoch of `y`.
     (active : (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events) :
+    -- The effective balance at `x` is at most that at `y` plus its excess over the balance at `x`.
     effectiveAt x i.toNat ≤ effectiveAt y i.toNat +
       (effectiveAt x i.toNat - actualBalanceAt x i.toNat) +
+      -- The bound adds the penalty and partial withdrawal debits of the key in the events.
       ((events.map (floorPenaltyDebit i.toNat)).sum + (events.map (floorPartialDebit i)).sum) +
+      -- It adds one increment if the effective balance of the key drops on the branch.
       (if FirstDown tail i.toNat then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
   by_cases zero : (getCurrentEpoch y.state).toNat = 0
   · have inside : i.toNat < x.state.validators.data.size :=
@@ -848,16 +1018,33 @@ private theorem NewCohortCuts.stopped_replay
     simpa only [after, Option.any_some, inactive] using Bool.false_ne_true
   exact replay_and_drop_of_heq (ledger.headRun i) (ledger.stops i).pre
     (ledger.stoppedCut i absent).1 (ledger.stoppedCut i absent).2
+/-- A retained key of the new cohort is active at `y`, and its cut is the end of the branch. -/
 private theorem NewCohortCuts.retained_replay
+    -- The branch `tail` runs from `x` to `y`.
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The cuts `ledger` of the branch, and its new cohort on them.
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)
-    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
-    (member : i ∈ cohort.cohort) (supported : i ∈ cohort.supported)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The registry at `y` fits 64-bit indices.
+    (indexable : y.state.RegistryIndexable)
+    -- The key `i` is in the cohort.
+    (member : i ∈ cohort.cohort)
+    -- It is supported: its key at `y` is unslashed and active at the current or previous epoch.
+    (supported : i ∈ cohort.supported)
+    -- It is not on the boundary.
     (notBoundary : i ∉ cohort.boundary) :
-    (∃ w, y.state.validators.data[i]? = some w ∧ w.slashed = false ∧
+    -- The key reads as some `w` at `y`.
+    (∃ w, y.state.validators.data[i]? = some w ∧
+      -- It is unslashed at `y`.
+      w.slashed = false ∧
+      -- It is active at `y`.
       isActiveValidator w (getCurrentEpoch y.state) = true ∧
+      -- Its exit epoch is after the epoch of `y`.
       (getCurrentEpoch y.state).toNat < w.exitEpoch.toNat) ∧
+    -- The run to its cut replays the same events as the branch.
     (ledger.headRun i).balanceEvents high = tail.balanceEvents high ∧
+      -- The key drops on the run to its cut exactly when it drops on the branch.
       (FirstDown (ledger.headRun i) i ↔ FirstDown tail i) := by
   have endpoint := member
   rw [cohort.exactUniverse, Finset.mem_filter] at endpoint
@@ -883,17 +1070,33 @@ private theorem NewCohortCuts.retained_replay
   have cut := ledger.retainedCut i (by simpa [found] using active)
   exact ⟨⟨w, found, clean, active, cutoff⟩,
     replay_and_drop_of_heq (ledger.headRun i) tail cut.1 cut.2⟩
+/-- A key with no exit at `x` that drops before its stop has a first update on the way. -/
 private theorem Stop.source_firstUpdate_regime
+    -- The stop of key `i` on the branch is before the step that charges its exit, or at `y`.
     {i : ValidatorIndex} {tail : Run config checks x y} (stop : Stop tail i.toNat)
+    -- A run `shared` reaches `x` from `g`.
     (shared : Run config checks g x)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
-    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The key reads as `v` at `x`.
     (v u : Validator) (initial : x.state.validators.data[i.toNat]? = some v)
+    -- The key reads as `u` at its stop.
     (final : stop.state.state.validators.data[i.toNat]? = some u)
-    (unslashed : v.slashed = false) (clean : u.slashed = false)
+    -- The key is unslashed at `x`.
+    (unslashed : v.slashed = false)
+    -- The key is unslashed at its stop.
+    (clean : u.slashed = false)
+    -- The key has an activation epoch at `x`.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- The key has no exit epoch at `x`.
     (unset : v.exitEpoch = FAR_FUTURE_EPOCH)
+    -- The steps of the run to the stop that start by epoch `high + 1` replay to `events`.
     (replayed : stop.pre.balanceEvents high = .ok events)
+    -- The effective balance of the key drops on that run.
     (drop : FirstDown stop.pre i.toNat) : Nonempty (FirstUpdate stop.pre high i.toNat) := by
   cases chosen : stop.charge with
   | some c =>
@@ -920,14 +1123,27 @@ private theorem Stop.source_firstUpdate_regime
     rw [exit]
     exact Nat.lt_trans (Nat.lt_succ_self _)
       (getCurrentEpoch_succ_lt_farFuture twoSlots stop.state.state)
+/-- A key active with no exit at `x` that drops before its stop has a first update on the way. -/
 private theorem Stop.source_firstUpdate_of_reference_regime
+    -- The stop of key `i` on the branch is before the step that charges its exit, or at `y`.
     {tail : Run config checks x y} (stop : Stop tail i)
+    -- A run `shared` reaches `x` from `g`.
     (shared : Run config checks g x)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
-    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (inside : i < x.state.validators.data.size) (reference : NewReference x i)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The index `i` is inside the registry at `x`.
+    (inside : i < x.state.validators.data.size)
+    -- The key is active and unslashed at `x`, with no exit epoch.
+    (reference : NewReference x i)
+    -- The key is present and unslashed at its stop.
     (clean : ((stop.state.state.validators.data[i]?).map (·.slashed)).getD true = false)
+    -- The steps of the run to the stop that start by epoch `high + 1` replay to `events`.
     (replayed : stop.pre.balanceEvents high = .ok events)
+    -- The effective balance of the key drops on that run.
     (drop : FirstDown stop.pre i) : Nonempty (FirstUpdate stop.pre high i) := by
   obtain ⟨v, initial⟩ : ∃ v, x.state.validators.data[i]? = some v :=
     ⟨x.state.validators.data[i], Array.getElem?_eq_some_iff.mpr ⟨inside, rfl⟩⟩
@@ -946,24 +1162,40 @@ private theorem Stop.source_firstUpdate_of_reference_regime
   subst i
   exact stop.source_firstUpdate_regime (i := index) shared supported regime twoSlots v u
     initial final unslashed cleanU activated reference.2 replayed drop
+/-- A key active at `x` that drops before its stop has a first update, its debits past the band. -/
 private theorem source_falling_resources_regime
+    -- Each key `i` has a stop on the branch `tail` from `x` to `y`.
     {tail : Run config checks x y} (stops : (i : Nat) → Stop tail i)
+    -- A run `shared` reaches `x` from `g`.
     (shared : Run config checks g x)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
-    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The steps of the branch that start by epoch `high + 1` replay to `events`.
     (replayed : tail.balanceEvents high = .ok events) :
+    -- The falling keys are in the registry at `x`, active and unslashed there, with no exit epoch.
     let falling := (Finset.range x.state.validators.data.size).filter (fun i =>
       NewReference x i ∧
+      -- Each is present and unslashed at its stop.
       ((stops i).state.state.validators.data[i]?.map (·.slashed)).getD true = false ∧
+      -- Its effective balance drops on the run to its stop.
       FirstDown (stops i).pre i)
+    -- Each falling key has a first update on the run to its stop, with amounts `a` and `p`.
     ∃ (first : ∀ i, i ∈ falling → FirstUpdate (stops i).pre high i) (a p : Nat → Nat),
+      -- The amount `a i` is the slack of the key at `x` plus its penalty debits up to the update.
       (∀ i (member : i ∈ falling), a i = (effectiveAt x i - actualBalanceAt x i) +
         (((first i member).prefixEvents ++ (first i member).events).map (floorPenaltyDebit i)).sum)
           ∧
+      -- The amount `p i` is its partial withdrawal debits up to the update.
       (∀ i (member : i ∈ falling), p i =
         (((first i member).prefixEvents ++ (first i member).events).map
           (floorPartialDebit (UInt64.ofNat i))).sum) ∧
+      -- For each falling key, `a i + p i` is more than the downward band.
       (∀ i ∈ falling, preset.downwardBand < a i + p i) ∧
+      -- The events up to each update form a prefix of `events`.
       (∀ i (member : i ∈ falling), ((first i member).prefixEvents ++ (first i member).events)
         <+: events) := by
   dsimp only
@@ -1002,30 +1234,45 @@ private theorem source_falling_resources_regime
     exact ((first i member).events_prefix
       ((UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
         (stops i).post.chainSteps)).trans supported.2.2.2.2.2.1) (reads i)).trans (included i)
+/-- The debits of a set of keys active at `x` fit the slack, the penalties and the withdrawals. -/
 private theorem source_resource_budgets
+    -- The branch `tail` runs from `x` to `y`, and a run `shared` reaches `x` from `g`.
     {tail : Run config checks x y} (shared : Run config checks g x)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- A set `carrier` of keys, each with a list of events and two debits `a` and `p`.
     (carrier : Finset Nat) (parts : Nat → List (BalanceEvent preset)) (a p : Nat → Nat)
+    -- Each carrier key is inside the registry at `x`.
     (indices : ∀ i ∈ carrier, i < x.state.validators.data.size)
+    -- Each carrier key is active and unslashed at `x`.
     (active : ∀ i ∈ carrier, ∃ v, x.state.validators.data[i]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true ∧ v.slashed = false)
+    -- The events of each carrier key are a prefix of the events of the branch.
     (included : ∀ i ∈ carrier, parts i <+: events)
+    -- The debit `a` is the slack at `x` plus the penalty debits of the key in its events.
     (exactA : ∀ i ∈ carrier, a i = (effectiveAt x i - actualBalanceAt x i) +
       ((parts i).map (floorPenaltyDebit i)).sum)
+    -- The debit `p` is the partial withdrawal debits of the key in its events.
     (exactP : ∀ i ∈ carrier, p i = ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum)
+    -- The penalty debits of the unslashed keys active at `x` fit the penalties of the flag `gloas`.
     (penaltyBound : (events.map fun e =>
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
           else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1))
+    -- The partial withdrawal debits of all keys fit the withdrawal budget of the flag `gloas`.
     (partialBound : (events.map fun e =>
       ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum ≤
       withdrawalBudgetWith (config := config) gloas x high) :
+    -- The debits `a` sum to at most the slack at `x` plus the penalties of the window.
     (∑ i ∈ carrier, a i) ≤ startSlack x +
         windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) ∧
+      -- The debits `p` sum to at most the withdrawal budget.
       (∑ i ∈ carrier, p i) ≤ withdrawalBudgetWith (config := config) gloas x high ∧ carrier.card ≤
+          -- The carrier has at most as many keys as are active at `x`.
           referenceCount x := by
   have activeOnly (i : Nat) (member : i ∈ carrier) : ∃ v,
       x.state.validators.data[i]? = some v ∧
@@ -1062,35 +1309,55 @@ private theorem source_resource_budgets
       included
     rw [Finset.sum_congr rfl exactP]
     exact partials.trans partialBound
+/-- Keys active at `x` whose debits pass the downward band fit the count and rounding budgets. -/
 private theorem source_rounding_of_resources
+    -- The branch `tail` runs from `x` to `y`, and a run `shared` reaches `x` from `g`.
     {tail : Run config checks x y} (shared : Run config checks g x)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
-    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- A set `carrier` of keys, each with a list of events and two debits `a` and `p`.
     (carrier : Finset Nat) (parts : Nat → List (BalanceEvent preset)) (a p : Nat → Nat)
+    -- Each carrier key is inside the registry at `x`.
     (indices : ∀ i ∈ carrier, i < x.state.validators.data.size)
+    -- Each carrier key is active and unslashed at `x`.
     (active : ∀ i ∈ carrier, ∃ v, x.state.validators.data[i]? = some v ∧
       isActiveValidator v (getCurrentEpoch x.state) = true ∧ v.slashed = false)
+    -- The events of each carrier key are a prefix of the events of the branch.
     (included : ∀ i ∈ carrier, parts i <+: events)
+    -- The debit `a` is the slack at `x` plus the penalty debits of the key in its events.
     (exactA : ∀ i ∈ carrier, a i = (effectiveAt x i - actualBalanceAt x i) +
       ((parts i).map (floorPenaltyDebit i)).sum)
+    -- The debit `p` is the partial withdrawal debits of the key in its events.
     (exactP : ∀ i ∈ carrier, p i = ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum)
+    -- The two debits of each carrier key exceed the downward band of hysteresis.
     (gap : ∀ i ∈ carrier, preset.downwardBand < a i + p i)
+    -- The penalty debits of the unslashed keys active at `x` fit the penalties of the flag `gloas`.
     (penaltyBound : (events.map fun e =>
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
           else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1))
+    -- The partial withdrawal debits of all keys fit the withdrawal budget of the flag `gloas`.
     (partialBound : (events.map fun e =>
       ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum ≤
       withdrawalBudgetWith (config := config) gloas x high) :
+    -- The debits `a` sum to at most the slack at `x` plus the penalties of the window.
     (∑ i ∈ carrier, a i) ≤ startSlack x +
         windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) ∧
+      -- The debits `p` sum to at most the withdrawal budget.
       (∑ i ∈ carrier, p i) ≤ withdrawalBudgetWith (config := config) gloas x high ∧
+      -- The carrier has at most the final key count of the window.
       carrier.card ≤
           finalKeyCount preset (referenceStake x) (referenceCount x)
           (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)) ∧
+      -- One increment per carrier key fits the rounding budget.
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat * carrier.card ≤
           roundingBudgetWith (config := config) gloas x high := by
   obtain ⟨aBound, pBound, count⟩ := source_resource_budgets shared supported replayed
@@ -1151,38 +1418,56 @@ private theorem source_rounding_of_resources
   apply Nat.mul_le_mul_left
   exact le_min finalCountBound
     (le_min resource (le_min (count.trans (Nat.le_add_left _ _)) sweepBound))
+/-- The falling keys of the stops have debits and a count that fit the budgets of the flag. -/
 private theorem source_numeric_ledger_regime
+    -- The branch `tail` runs from `x` to `y`, and each key `i` has a stop on it.
     {tail : Run config checks x y} (stops : (i : Nat) → Stop tail i)
+    -- A run `shared` reaches `x` from `g`.
     (shared : Run config checks g x)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
-    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The penalty debits of the unslashed keys active at `x` fit the penalties of the flag `gloas`.
     (penaltyBound : (events.map fun e =>
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
           else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1))
+    -- The partial withdrawal debits of all keys fit the withdrawal budget of the flag `gloas`.
     (partialBound : (events.map fun e =>
       ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum ≤
       withdrawalBudgetWith (config := config) gloas x high) :
+    -- A falling key is active with no exit at `x`, unslashed at `x` and its stop, and drops by it.
     let falling := (Finset.range x.state.validators.data.size).filter (fun i =>
       NewReference x i ∧
       ((stops i).state.state.validators.data[i]?.map (·.slashed)).getD true = false ∧
       FirstDown (stops i).pre i)
+    -- Each falling key has a first update before its stop, and debits `a` and `p`.
     ∃ (first : ∀ i, i ∈ falling → FirstUpdate (stops i).pre high i) (a p : Nat → Nat),
+      -- The debit `a` is the slack at `x` plus the penalty debits up to the first update.
       (∀ i (member : i ∈ falling), a i = (effectiveAt x i - actualBalanceAt x i) +
         (((first i member).prefixEvents ++ (first i member).events).map (floorPenaltyDebit i)).sum)
           ∧
+      -- The debit `p` is the partial withdrawal debits up to the first update.
       (∀ i (member : i ∈ falling), p i =
         (((first i member).prefixEvents ++ (first i member).events).map
           (floorPartialDebit (UInt64.ofNat i))).sum) ∧
+      -- The debits `a` sum to at most the slack at `x` plus the penalties of the window.
       (∑ i ∈ falling, a i) ≤ startSlack x +
           windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) ∧
+      -- The debits `p` sum to at most the withdrawal budget.
       (∑ i ∈ falling, p i) ≤ withdrawalBudgetWith (config := config) gloas x high ∧
+      -- The falling keys are at most the final key count of the window.
       falling.card ≤
           finalKeyCount preset (referenceStake x) (referenceCount x)
           (stakeCeilingAtWith config gloas x high (driftHorizon x high + 1)) ∧
+      -- One increment per falling key fits the rounding budget.
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat * falling.card ≤
           roundingBudgetWith (config := config) gloas x high := by
   dsimp only
@@ -1219,18 +1504,31 @@ private theorem firstUpdate_of_heq
   have equal := eq_of_heq same
   subst two
   exact first
+/-- A cohort key that drops on the run to its cut has a first update on that run. -/
 private theorem LedgerCuts.firstUpdate_regime
+    -- The branch `tail` runs from `x` to `y`, and `ledger` holds its cuts.
     {tail : Run config checks x y} (ledger : LedgerCuts tail)
+    -- A run `shared` reaches `x` from `g`.
     (shared : Run config checks g x)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
-    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The index `i` is inside the registry at `x`.
     (inside : i < x.state.validators.data.size)
+    -- The key is active and unslashed at `x`, with no exit or one after the window.
     (reference : (x.state.validators.data[i]?).any (fun v =>
       isActiveValidator v (getCurrentEpoch x.state) && !v.slashed &&
       decide (v.exitEpoch = FAR_FUTURE_EPOCH ∨ horizonEnd x high < v.exitEpoch.toNat)))
+    -- The key is present and unslashed at its cut.
     (clean : ((ledger.cut i).state.validators.data[i]?.map (·.slashed)).getD true = false)
+    -- The steps of the run to the cut that start by epoch `high + 1` replay to `events`.
     (replayed : (ledger.headRun i).balanceEvents high = .ok events)
+    -- The effective balance of the key drops on that run.
     (drop : FirstDown (ledger.headRun i) i) :
+    -- That run holds the first update that lowers the effective balance of the key.
     Nonempty (FirstUpdate (ledger.headRun i) high i) := by
   obtain ⟨v, initial⟩ : ∃ v, x.state.validators.data[i]? = some v :=
     ⟨x.state.validators.data[i], Array.getElem?_eq_some_iff.mpr ⟨inside, rfl⟩⟩
@@ -1293,26 +1591,42 @@ private theorem LedgerCuts.firstUpdate_regime
     exact firstUpdate_of_heq _ _ cut.1 cut.2
       ((ledger.stops i).source_firstUpdate_of_reference_regime shared supported regime twoSlots
         inside source stopClean (reads.1 ▸ replayed) (reads.2.mp drop))
+/-- A key active at `x` that drops before its cut has a first update, its debits past the band. -/
 private theorem LedgerCuts.falling_resources_regime
+    -- The branch `tail` runs from `x` to `y`, and `ledger` holds its cuts.
     {tail : Run config checks x y} (ledger : LedgerCuts tail)
+    -- A run `shared` reaches `x` from `g`.
     (shared : Run config checks g x)
+    -- The branch is supported with a Gloas flag `gloas`: genesis, preset, end, guard and registry.
     {gloas : Bool} (supported : SupportedWith gloas shared tail high)
-    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The steps of the branch that start by epoch `high + 1` replay to `events`.
     (replayed : tail.balanceEvents high = .ok events) :
+    -- The falling keys are active and unslashed at `x`, with no exit or one after the window.
     let falling := (Finset.range x.state.validators.data.size).filter (fun i =>
       (x.state.validators.data[i]?).any (fun v => isActiveValidator v (getCurrentEpoch x.state) &&
         !v.slashed && decide
             (v.exitEpoch = FAR_FUTURE_EPOCH ∨ horizonEnd x high < v.exitEpoch.toNat)) ∧
+      -- Each is present and unslashed at its cut.
       ((ledger.cut i).state.validators.data[i]?.map (·.slashed)).getD true = false ∧
+      -- Its effective balance drops on the run to its cut.
       FirstDown (ledger.headRun i) i)
+    -- Each falling key has a first update on the run to its cut, with amounts `a` and `p`.
     ∃ (first : ∀ i, i ∈ falling → FirstUpdate (ledger.headRun i) high i) (a p : Nat → Nat),
+      -- The amount `a i` is the slack of the key at `x` plus its penalty debits up to the update.
       (∀ i (member : i ∈ falling), a i = (effectiveAt x i - actualBalanceAt x i) +
         (((first i member).prefixEvents ++ (first i member).events).map (floorPenaltyDebit i)).sum)
           ∧
+      -- The amount `p i` is its partial withdrawal debits up to the update.
       (∀ i (member : i ∈ falling), p i =
         (((first i member).prefixEvents ++ (first i member).events).map
           (floorPartialDebit (UInt64.ofNat i))).sum) ∧
+      -- For each falling key, `a i + p i` is more than the downward band.
       (∀ i ∈ falling, preset.downwardBand < a i + p i) ∧
+      -- The events up to each update form a prefix of `events`.
       (∀ i (member : i ∈ falling), ((first i member).prefixEvents ++ (first i member).events)
         <+: events) := by
   dsimp only
@@ -1353,23 +1667,32 @@ private theorem LedgerCuts.falling_resources_regime
     exact ((first i member).events_prefix
       ((UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
         (ledger.suffix i).chainSteps)).trans supported.2.2.2.2.2.1) (reads i)).trans (included i)
-/-- The cuts of a branch that starts at Electra or ends before it extend to a round ledger.
-
-The penalty and partial totals must fit the budgets of the Gloas flag `gloas`. -/
+/-- The cuts of a branch that starts at Electra or ends before it extend to a round ledger. -/
 theorem LedgerCuts.roundLedger_regimeWith (gloas : Bool)
+    -- The branch `tail` runs from `x` to `y`, and `ledger` holds its cuts.
     {tail : Run config checks x y} (ledger : LedgerCuts tail)
-    (shared : Run config checks g x) (supported : SupportedWith gloas shared tail high)
-    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The branch is supported with the Gloas flag `gloas`: genesis, preset, end, guard, registry.
+    (supported : SupportedWith gloas shared tail high)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The penalty debits of the unslashed keys active at `x` fit the penalties of the flag `gloas`.
     (penaltyBound : (events.map fun e =>
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
           else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1))
+    -- The partial withdrawal debits of all keys fit the withdrawal budget of the flag `gloas`.
     (partialBound : (events.map fun e =>
       ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum ≤
       withdrawalBudgetWith (config := config) gloas x high) :
+    -- A round ledger with the budgets of the flag `gloas` extends the cuts.
     ∃ result : RoundLedgerWith gloas tail high, result.toLedgerCuts = ledger := by
   let falling := (Finset.range x.state.validators.data.size).filter (fun i =>
     (x.state.validators.data[i]?).any (fun v => isActiveValidator v (getCurrentEpoch x.state) &&
@@ -1432,65 +1755,110 @@ theorem LedgerCuts.roundLedger_regimeWith (gloas : Bool)
     simp only [falling, Finset.mem_filter, Finset.mem_range]
   · intro i
     simp only [sourceFalling, Finset.mem_filter, Finset.mem_range]
+/-- The cuts of a branch from Electra or ending before it extend to a round ledger without Gloas. -/
 theorem LedgerCuts.roundLedger_regime
+    -- The branch `tail` runs from `x` to `y`, and `ledger` holds its cuts.
     {tail : Run config checks x y} (ledger : LedgerCuts tail)
-    (shared : Run config checks g x) (supported : Supported shared tail high)
-    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The branch is supported and ends before Gloas: genesis, preset, epoch bound and guard.
+    (supported : Supported shared tail high)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The penalty debits of the unslashed keys active at `x` fit the penalties of the window.
     (penaltyBound : (events.map fun e =>
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
           else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenalties (config := config) x high (driftHorizon x high + 1))
+    -- The partial withdrawal debits of all keys in the events fit the withdrawal budget.
     (partialBound : (events.map fun e =>
       ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum ≤ withdrawalBudget (config := config) x high) :
+    -- A round ledger with the budgets read without Gloas extends the cuts.
     ∃ result : RoundLedger tail high, result.toLedgerCuts = ledger :=
   ledger.roundLedger_regimeWith false shared supported.toWith regime twoSlots replayed
     penaltyBound partialBound
-/-- The cuts of a branch from Electra extend to a round ledger.
-
-The penalty and partial totals must fit the budgets of the Gloas flag `gloas`. -/
+/-- The cuts of a branch from Electra extend to a round ledger. -/
 theorem LedgerCuts.roundLedger_electraWith (gloas : Bool)
+    -- The branch `tail` runs from `x` to `y`, and `ledger` holds its cuts.
     {tail : Run config checks x y} (ledger : LedgerCuts tail)
-    (shared : Run config checks g x) (supported : SupportedWith gloas shared tail high)
-    (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The branch is supported with the Gloas flag `gloas`: genesis, preset, end, guard, registry.
+    (supported : SupportedWith gloas shared tail high)
+    -- The branch starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The penalty debits of the unslashed keys active at `x` fit the penalties of the flag `gloas`.
     (penaltyBound : (events.map fun e =>
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
           else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1))
+    -- The partial withdrawal debits of all keys fit the withdrawal budget of the flag `gloas`.
     (partialBound : (events.map fun e =>
       ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum ≤
       withdrawalBudgetWith (config := config) gloas x high) :
+    -- A round ledger with the budgets of the flag `gloas` extends the cuts.
     ∃ result : RoundLedgerWith gloas tail high, result.toLedgerCuts = ledger :=
   ledger.roundLedger_regimeWith gloas shared supported (.inl electra) twoSlots replayed
     penaltyBound partialBound
+/-- The cuts of a branch from Electra extend to a round ledger, with the budgets without Gloas. -/
 theorem LedgerCuts.roundLedger_electra
+    -- The branch `tail` runs from `x` to `y`, and `ledger` holds its cuts.
     {tail : Run config checks x y} (ledger : LedgerCuts tail)
-    (shared : Run config checks g x) (supported : Supported shared tail high)
-    (electra : .pectra ≤ x.fork) (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The branch is supported and ends before Gloas: genesis, preset, epoch bound and guard.
+    (supported : Supported shared tail high)
+    -- The branch starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     (replayed : tail.balanceEvents high = .ok events)
+    -- The penalty debits of the unslashed keys active at `x` fit the penalties of the window.
     (penaltyBound : (events.map fun e =>
       ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map fun i =>
         if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
           else floorPenaltyDebit i.toNat e).sum).sum ≤
       windowPenalties (config := config) x high (driftHorizon x high + 1))
+    -- The partial withdrawal debits of all keys in the events fit the withdrawal budget.
     (partialBound : (events.map fun e =>
       ∑ i ∈ Finset.range e.before.state.validators.data.size,
         floorPartialDebit (UInt64.ofNat i) e).sum ≤ withdrawalBudget (config := config) x high) :
+    -- A round ledger with the budgets read without Gloas extends the cuts.
     ∃ result : RoundLedger tail high, result.toLedgerCuts = ledger :=
   ledger.roundLedger_electraWith false shared supported.toWith electra twoSlots replayed
     penaltyBound partialBound
+/-- A retained key of the new cohort is falling exactly when it drops on the branch. -/
 private theorem NewCohortCuts.retained_falling_iff {gloas : Bool}
+    -- The branch `tail` runs from `x` to `y`.
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The round ledger of the branch, with the budgets of the Gloas flag `gloas`.
     {ledger : RoundLedgerWith gloas tail high}
+    -- The new cohort of the branch, on the cuts of the ledger.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
-    (member : i ∈ cohort.cohort) (supported : i ∈ cohort.supported)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The registry at `y` fits 64-bit indices.
+    (indexable : y.state.RegistryIndexable)
+    -- The key `i` is in the cohort.
+    (member : i ∈ cohort.cohort)
+    -- It is supported: its key at `y` is unslashed and active at the current or previous epoch.
+    (supported : i ∈ cohort.supported)
+    -- It is not on the boundary, so it stays active at `y`.
     (notBoundary : i ∉ cohort.boundary) :
+    -- The key is falling in the ledger exactly when it drops on the run to its cut.
     i ∈ ledger.falling ↔ FirstDown (ledger.headRun i) i := by
   obtain ⟨⟨w, found, clean, active, _cutoff⟩, _replay, _drop⟩ :=
     cohort.retained_replay unique indexable member supported notBoundary
@@ -1505,17 +1873,35 @@ private theorem NewCohortCuts.retained_falling_iff {gloas : Bool}
     fun drop => ⟨Finset.mem_range.mp inCohort.1, inCohort.2.1, unmarked, drop⟩⟩
 /-- A retained key of the new cohort loses at most its debit, with the Gloas flag `gloas`. -/
 theorem NewCohortCuts.retained_debit_regimeWith {gloas : Bool}
+    -- The branch `tail` runs from `x` to `y`.
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The round ledger of the branch, with the budgets of the Gloas flag `gloas`.
     {ledger : RoundLedgerWith gloas tail high}
+    -- The new cohort of the branch, on the cuts of the ledger.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (shared : Run config checks g x) (supported : SupportedWith gloas shared tail high)
-    (unique : PubkeysDistinct y.state) (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
-    (member : i ∈ cohort.cohort) (retained : i ∈ cohort.supported)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The branch is supported with the Gloas flag `gloas`: genesis, preset, end, guard, registry.
+    (supported : SupportedWith gloas shared tail high)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- The key `i` is in the cohort.
+    (member : i ∈ cohort.cohort)
+    -- It is supported: its key at `y` is unslashed and active at the current or previous epoch.
+    (retained : i ∈ cohort.supported)
+    -- It is not on the boundary, so it stays active at `y`.
     (notBoundary : i ∉ cohort.boundary)
+    -- The steps of the run to the cut of the key that start by epoch `high + 1` replay to `events`.
     (replayed : (ledger.headRun i).balanceEvents high = .ok events) :
+    -- The effective balance at `x` is at most that at `y` plus the debit of the key.
     effectiveAt x i ≤ effectiveAt y i +
+      -- The debit is the slack at `x` plus the penalty debits of the key in the events.
       ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
+        -- It adds the partial withdrawal debits of the key in the events.
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
+        -- It adds one increment if the key is falling in the ledger.
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
   have indexable := (run_justified_separated (shared.append tail) supported.1).1.registryIndexable
   obtain ⟨⟨w, final, clean, _active, cutoff⟩, replayEq, dropEq⟩ :=
@@ -1542,42 +1928,88 @@ theorem NewCohortCuts.retained_debit_regimeWith {gloas : Bool}
   by_cases drop : i ∈ ledger.falling
   · simpa only [drop, ↓reduceIte, Nat.add_assoc] using bound
   · simpa only [drop, ↓reduceIte, Nat.add_assoc] using bound
+/-- A retained key of the new cohort loses at most its debit, read without Gloas. -/
 theorem NewCohortCuts.retained_debit_regime
+    -- The branch `tail` runs from `x` to `y`.
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The round ledger of the branch without Gloas, and the new cohort on its cuts.
     {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (shared : Run config checks g x) (supported : Supported shared tail high)
-    (unique : PubkeysDistinct y.state) (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
-    (member : i ∈ cohort.cohort) (retained : i ∈ cohort.supported)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The branch is supported and ends before Gloas: genesis, preset, epoch bound and guard.
+    (supported : Supported shared tail high)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- The key `i` is in the cohort.
+    (member : i ∈ cohort.cohort)
+    -- It is supported: its key at `y` is unslashed and active at the current or previous epoch.
+    (retained : i ∈ cohort.supported)
+    -- It is not on the boundary, so it stays active at `y`.
     (notBoundary : i ∉ cohort.boundary)
+    -- The steps of the run to the cut of the key that start by epoch `high + 1` replay to `events`.
     (replayed : (ledger.headRun i).balanceEvents high = .ok events) :
+    -- The effective balance at `x` is at most that at `y` plus the debit of the key.
     effectiveAt x i ≤ effectiveAt y i +
+      -- The debit is the slack at `x` plus the penalty debits of the key in the events.
       ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
+        -- It adds the partial withdrawal debits of the key in the events.
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
+        -- It adds one increment if the key is falling in the ledger.
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) :=
   cohort.retained_debit_regimeWith shared supported.toWith unique regime member retained
     notBoundary replayed
+/-- A retained key of the new cohort, on a branch from Electra, loses at most its debit. -/
 theorem NewCohortCuts.retained_debit_electra
+    -- The branch `tail` runs from `x` to `y`.
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The round ledger of the branch without Gloas, and the new cohort on its cuts.
     {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (shared : Run config checks g x) (supported : Supported shared tail high)
-    (unique : PubkeysDistinct y.state) (electra : .pectra ≤ x.fork)
-    (member : i ∈ cohort.cohort) (retained : i ∈ cohort.supported)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The branch is supported and ends before Gloas: genesis, preset, epoch bound and guard.
+    (supported : Supported shared tail high)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The branch starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- The key `i` is in the cohort.
+    (member : i ∈ cohort.cohort)
+    -- It is supported: its key at `y` is unslashed and active at the current or previous epoch.
+    (retained : i ∈ cohort.supported)
+    -- It is not on the boundary, so it stays active at `y`.
     (notBoundary : i ∉ cohort.boundary)
+    -- The steps of the run to the cut of the key that start by epoch `high + 1` replay to `events`.
     (replayed : (ledger.headRun i).balanceEvents high = .ok events) :
+    -- The effective balance at `x` is at most that at `y` plus the debit of the key.
     effectiveAt x i ≤ effectiveAt y i +
+      -- The debit is the slack at `x` plus the penalty debits of the key in the events.
       ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
+        -- It adds the partial withdrawal debits of the key in the events.
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
+        -- It adds one increment if the key is falling in the ledger.
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
   exact cohort.retained_debit_regime shared supported unique (.inl electra) member retained
     notBoundary replayed
+/-- A stopped key of the new cohort is falling exactly when it drops before its stop. -/
 private theorem NewCohortCuts.stopped_falling_iff {gloas : Bool}
+    -- The branch `tail` runs from `x` to `y`.
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The round ledger of the branch, with the budgets of the Gloas flag `gloas`.
     {ledger : RoundLedgerWith gloas tail high}
+    -- The new cohort of the branch, on the cuts of the ledger.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The registry at `y` fits 64-bit indices.
+    (indexable : y.state.RegistryIndexable)
     (within : PqUncrossed x.fork y.fork)
+    -- The epoch of `y` is at most `high + 1`.
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The key `i` is on the boundary or departed, so its departure is charged.
     (member : i ∈ cohort.boundary ∪ cohort.departed) :
+    -- The key is falling in the ledger exactly when it drops on the run to its cut.
     i ∈ ledger.falling ↔ FirstDown (ledger.headRun i) i := by
   obtain ⟨_, v, w, before, after, _active, _unset, _assigned, inactive⟩ :=
     cohort.charged_cohort_of_indexable unique indexable within member
@@ -1602,29 +2034,56 @@ private theorem NewCohortCuts.stopped_falling_iff {gloas : Bool}
     exact clean
   exact ⟨fun falling => falling.2.2.2,
     fun drop => ⟨Finset.mem_range.mp inCohort.1, inCohort.2.1, unmarked, drop⟩⟩
+/-- A stopped key of the new cohort loses at most its charge and debits along its cut. -/
 private theorem NewCohortCuts.stopped_loss_of_replay
+    -- The branch `tail` runs from `x` to `y`.
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The cuts `ledger` of the branch, and its new cohort on them.
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)
+    -- A run `shared` reaches `x` from `g`.
     (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps of effective balance.
+    (caps : CapOrder preset)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The registry at `y` fits 64-bit indices.
+    (indexable : y.state.RegistryIndexable)
+    -- From Gloas, the registry at `y` has at most `2 ^ 40` keys.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (within : PqUncrossed x.fork y.fork) (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    (within : PqUncrossed x.fork y.fork)
+    -- The increment of effective balance is positive.
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The guard of the window holds at `x`, with a Gloas flag `gloas`.
     {gloas : Bool} (guard : aprioriGuardAtWith config gloas x high)
+    -- The epoch of `y` is at most `high + 1`.
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The key `i` is on the boundary or departed, so its departure is charged.
     (member : i ∈ cohort.boundary ∪ cohort.departed)
+    -- The steps of the run to the cut of the key that start by epoch `high + 1` replay to `events`.
     (replayed : (ledger.headRun i).balanceEvents high = .ok events)
+    -- The slash term of the floor trace has a free base and a positive quotient.
     (base quotient : Nat) (positive : 0 < quotient)
+    -- Each step of the run up to the stop of the key meets two guards.
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n (ledger.stops i).state),
       (pre.snoc step).append post = (ledger.stops i).pre →
+      -- The quotient is at most the minimum slashing penalty quotient at the fork of `m`.
       quotient ≤ (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
+      -- The step records no event of the upgrade into Electra.
       ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing) :
+    -- The effective balance at `x` is at most the charge plus its excess over the balance there.
     effectiveAt x i ≤ cohort.charge i + (effectiveAt x i - actualBalanceAt x i) +
+      -- The bound adds the penalty debits of the key in the events.
       ((events.map (floorPenaltyDebit i)).sum +
+        -- It adds the partial withdrawal debits of the key in the events.
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum) +
+      -- It adds one increment if the effective balance drops on the run to the cut.
       (if FirstDown (ledger.headRun i) i then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0) := by
   obtain ⟨sameReplay, sameDrop⟩ := cohort.stopped_replay unique indexable within member
   rw [sameReplay] at replayed
@@ -1646,30 +2105,58 @@ private theorem NewCohortCuts.stopped_loss_of_replay
         guards pre step post split⟩)
   rw [amount]
   simpa only [indexEq] using bound
+/-- A stopped key of the new cohort loses at most its charge and its debit in the ledger. -/
 private theorem NewCohortCuts.stopped_debit_of_replay {gloas : Bool}
+    -- The branch `tail` runs from `x` to `y`.
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The round ledger of the branch, with the budgets of the Gloas flag `gloas`.
     {ledger : RoundLedgerWith gloas tail high}
+    -- The new cohort of the branch, on the cuts of the ledger.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
+    -- A run `shared` reaches `x` from `g`.
     (shared : Run config checks g x)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
-    (unique : PubkeysDistinct y.state) (indexable : y.state.RegistryIndexable)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The preset orders its caps of effective balance.
+    (caps : CapOrder preset)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The registry at `y` fits 64-bit indices.
+    (indexable : y.state.RegistryIndexable)
+    -- From Gloas, the registry at `y` has at most `2 ^ 40` keys.
     (small : .glamsterdam ≤ y.fork → y.state.validators.data.size ≤ 2 ^ 40)
-    (within : PqUncrossed x.fork y.fork) (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    (within : PqUncrossed x.fork y.fork)
+    -- The increment of effective balance is positive.
+    (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The withdrawability delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The guard of the window holds at `x`, with the flag `gloas`.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- The epoch of `y` is at most `high + 1`.
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The key `i` is on the boundary or departed, so its departure is charged.
     (member : i ∈ cohort.boundary ∪ cohort.departed)
+    -- The steps of the run to the cut of the key that start by epoch `high + 1` replay to `events`.
     (replayed : (ledger.headRun i).balanceEvents high = .ok events)
+    -- The slash term of the floor trace has a free base and a positive quotient.
     (base quotient : Nat) (positive : 0 < quotient)
+    -- Each step of the run up to the stop of the key meets two guards.
     (guards : ∀ {m n : ForkedBeaconState preset} (pre : Run config checks x m)
       (step : Step config checks m n) (post : Run config checks n (ledger.stops i).state),
       (pre.snoc step).append post = (ledger.stops i).pre →
+      -- The quotient is at most the minimum slashing penalty quotient at the fork of `m`.
       quotient ≤ (EthLib.Consensus.parameters preset m.fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat ∧
+      -- The step records no event of the upgrade into Electra.
       ∀ events, step.balanceEvents = .ok events → ∀ e ∈ events, e.source ≠ .crossing) :
+    -- The effective balance at `x` is at most the charge of the key plus its debit.
     effectiveAt x i ≤ cohort.charge i +
+      -- The debit is the slack at `x` plus the penalty debits of the key in the events.
       ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
+        -- It adds the partial withdrawal debits of the key in the events.
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
+        -- It adds one increment if the key is falling in the ledger.
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
   have bound := cohort.stopped_loss_of_replay shared genesis caps unique indexable small within
     increment
@@ -1681,17 +2168,33 @@ private theorem NewCohortCuts.stopped_debit_of_replay {gloas : Bool}
   · simpa only [drop, ↓reduceIte, Nat.add_assoc] using bound
 /-- A stopped key of the new cohort loses at most its charge and debit, with the Gloas flag. -/
 theorem NewCohortCuts.stopped_debit_regimeWith {gloas : Bool}
+    -- The branch `tail` runs from `x` to `y`.
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The round ledger of the branch, with the budgets of the Gloas flag `gloas`.
     {ledger : RoundLedgerWith gloas tail high}
+    -- The new cohort of the branch, on the cuts of the ledger.
     (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (shared : Run config checks g x) (supported : SupportedWith gloas shared tail high)
-    (unique : PubkeysDistinct y.state) (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The branch is supported with the Gloas flag `gloas`: genesis, preset, end, guard, registry.
+    (supported : SupportedWith gloas shared tail high)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The key `i` is on the boundary or departed, so its departure is charged.
     (member : i ∈ cohort.boundary ∪ cohort.departed)
+    -- The steps of the run to the cut of the key that start by epoch `high + 1` replay to `events`.
     (replayed : (ledger.headRun i).balanceEvents high = .ok events) :
+    -- The effective balance at `x` is at most the charge of the key plus its debit.
     effectiveAt x i ≤ cohort.charge i +
+      -- The debit is the slack at `x` plus the penalty debits of the key in the events.
       ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
+        -- It adds the partial withdrawal debits of the key in the events.
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
+        -- It adds one increment if the key is falling in the ledger.
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
   obtain ⟨genesis, _parameters, caps, _aligned, _flag, endpoint, guard, small, pqGuard⟩ :=
     supported
@@ -1711,49 +2214,95 @@ theorem NewCohortCuts.stopped_debit_regimeWith {gloas : Bool}
       (step_regime regime pre (post.append (ledger.stops i).post))
       ((post.append (ledger.stops i).post).pqUncrossed_prefix
         (pre.pqUncrossed_suffix pqGuard.1)) addedOk
+/-- A stopped key of the new cohort loses at most its charge and debit, read without Gloas. -/
 theorem NewCohortCuts.stopped_debit_regime
+    -- The branch `tail` runs from `x` to `y`.
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The round ledger of the branch without Gloas, and the new cohort on its cuts.
     {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (shared : Run config checks g x) (supported : Supported shared tail high)
-    (unique : PubkeysDistinct y.state) (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The branch is supported and ends before Gloas: genesis, preset, epoch bound and guard.
+    (supported : Supported shared tail high)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The branch starts at Electra or later, or ends before Electra.
+    (regime : .pectra ≤ x.fork ∨ y.fork < .pectra)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The key `i` is on the boundary or departed, so its departure is charged.
     (member : i ∈ cohort.boundary ∪ cohort.departed)
+    -- The steps of the run to the cut of the key that start by epoch `high + 1` replay to `events`.
     (replayed : (ledger.headRun i).balanceEvents high = .ok events) :
+    -- The effective balance at `x` is at most the charge of the key plus its debit.
     effectiveAt x i ≤ cohort.charge i +
+      -- The debit is the slack at `x` plus the penalty debits of the key in the events.
       ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
+        -- It adds the partial withdrawal debits of the key in the events.
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
+        -- It adds one increment if the key is falling in the ledger.
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) :=
   cohort.stopped_debit_regimeWith shared supported.toWith unique regime twoSlots member replayed
+/-- A stopped key of the new cohort loses at most its charge and debit, from Electra. -/
 theorem NewCohortCuts.stopped_debit_electra
+    -- The branch `tail` runs from `x` to `y`.
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The round ledger of the branch without Gloas, and the new cohort on its cuts.
     {ledger : RoundLedger tail high} (cohort : NewCohortCuts tail high ledger.toLedgerCuts)
-    (shared : Run config checks g x) (supported : Supported shared tail high)
-    (unique : PubkeysDistinct y.state) (electra : .pectra ≤ x.fork)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The branch is supported and ends before Gloas: genesis, preset, epoch bound and guard.
+    (supported : Supported shared tail high)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The branch starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The key `i` is on the boundary or departed, so its departure is charged.
     (member : i ∈ cohort.boundary ∪ cohort.departed)
+    -- The steps of the run to the cut of the key that start by epoch `high + 1` replay to `events`.
     (replayed : (ledger.headRun i).balanceEvents high = .ok events) :
+    -- The effective balance at `x` is at most the charge of the key plus its debit.
     effectiveAt x i ≤ cohort.charge i +
+      -- The debit is the slack at `x` plus the penalty debits of the key in the events.
       ((effectiveAt x i - actualBalanceAt x i) + (events.map (floorPenaltyDebit i)).sum +
+        -- It adds the partial withdrawal debits of the key in the events.
         (events.map (floorPartialDebit (UInt64.ofNat i))).sum +
+        -- It adds one increment if the key is falling in the ledger.
         (if i ∈ ledger.falling then preset.EFFECTIVE_BALANCE_INCREMENT.toNat else 0)) := by
   exact cohort.stopped_debit_regime shared supported unique (.inl electra) twoSlots member
     replayed
-/-- The charges and partial debits of the new cohort fit the departure budget of the flag `gloas`.
-
-The flag must be set if the branch reaches Gloas.
-
-The floor is read only at earlier states of the branch. -/
+/-- The new cohort's charges and partial debits fit the departure budget of the flag `gloas`. -/
 theorem NewCohortCuts.ledger_budget_of_ceilingWith
+    -- The branch `tail` runs from `x` to `y`.
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The cuts `ledger` of the branch.
     {ledger : LedgerCuts tail}
+    -- The new cohort of the branch, on those cuts.
     (allocation : NewCohortCuts tail high ledger)
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (electra : .pectra ≤ x.fork) (gloas : Bool) (flag : gloas = false → y.fork < .glamsterdam)
-    (pq : PqGuard shared tail) (unique : PubkeysDistinct y.state)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- The Gloas flag `gloas` chooses the budgets.
+    (gloas : Bool)
+    -- The flag must be set if the branch reaches Gloas.
+    (flag : gloas = false → y.fork < .glamsterdam)
+    (pq : PqGuard shared tail)
+    -- The keys at `y` are distinct.
+    (unique : PubkeysDistinct y.state)
+    -- The epoch of `y` is at most `high + 1`.
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
+    -- The guard of the window holds at `x`, with the flag `gloas`.
     (guard : aprioriGuardAtWith config gloas x high)
+    -- Each largest effective balance of the preset is a whole number of increments.
     (maxAligned : MaxEffectiveBalancesAligned preset)
+    -- One increment of effective balance is at most the ceiling at the start of the window.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAtWith config gloas x high 0)
+    -- Each run from `x` the flag allows, in the window, has other credits within the allowance.
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
       (gloas = false → u.fork < .glamsterdam) → PqUncrossed x.fork u.fork →
         (getCurrentEpoch u.state).toNat ≤ high + 1 →
@@ -1761,18 +2310,24 @@ theorem NewCohortCuts.ledger_budget_of_ceilingWith
           whistleblowerAllowanceWith preset config gloas (referenceCount x)
             (scheduledActivationCount x) (unassignedPreStake x) (fundingCarry x)
             (exitedSlashableCount x) (driftHorizon x high) (preElectraEpochs config x high))
+    -- The total active balance meets the floor at each earlier epoch of the branch the flag allows.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → Run config checks u y →
       (gloas = false → u.fork < .glamsterdam) →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAtWith config gloas x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Each key `i` has a list of events `parts i`.
     ∃ parts : Nat → List (BalanceEvent preset),
+      -- These are the events that the run to the cut of the key replays.
       (∀ i, (ledger.headRun i).balanceEvents high = .ok (parts i)) ∧
+      -- The charges of the stopped keys and the partial debits of the cohort fit the budget.
       (∑ i ∈ allocation.boundary ∪ allocation.departed, allocation.charge i) +
         (∑ i ∈ allocation.cohort,
           ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) ≤
+            -- The budget is the departure budget plus the partial withdrawals due in the window.
             departureBudgetAtWith (config := config) gloas x high +
                 duePartialWithdrawals x (driftHorizon x high) := by
   have prefixes (i : Nat) : ∃ part,
@@ -1798,46 +2353,77 @@ theorem NewCohortCuts.ledger_budget_of_ceilingWith
     allocation.charged_cohort_of_indexable unique indexable pq.1 member
   exact ⟨c, chosen, amount, ((ledger.stops i).inactive_charge_cutoff chosen pq.1
     ⟨v, before, active⟩ (by simpa only [after, Option.any_some] using inactive)).trans endpoint⟩
+/-- The charges and partial debits of the new cohort fit the departure budget, before Gloas. -/
 theorem NewCohortCuts.ledger_budget_of_ceiling
+    -- The branch `tail` runs from `x` to `y`.
     {g x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The cuts `ledger` of the branch.
     {ledger : LedgerCuts tail}
+    -- The new cohort of the branch, on those cuts.
     (allocation : NewCohortCuts tail high ledger)
-    (shared : Run config checks g x) (genesis : Genesis (config := config) (checks := checks) g)
-    (electra : .pectra ≤ x.fork) (early : y.fork < .glamsterdam)
+    -- A run `shared` reaches `x` from `g`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The branch starts at Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- The branch ends before Gloas.
+    (early : y.fork < .glamsterdam)
+    -- The keys at `y` are distinct.
     (unique : PubkeysDistinct y.state)
+    -- The epoch of `y` is at most `high + 1`.
     (endpoint : (getCurrentEpoch y.state).toNat ≤ high + 1)
-    (guard : aprioriGuardAt config x high) (maxAligned : MaxEffectiveBalancesAligned preset)
+    -- The guard of the window holds at `x`.
+    (guard : aprioriGuardAt config x high)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (maxAligned : MaxEffectiveBalancesAligned preset)
+    -- One increment of effective balance is at most the ceiling at the start of the window.
     (unit : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ stakeCeilingAt config x high 0)
+    -- Each run from `x` before Gloas in the window has other credits within the allowance.
     (others : ∀ {u : ForkedBeaconState preset} (head : Run config checks x u),
       u.fork < .glamsterdam → (getCurrentEpoch u.state).toNat ≤ high + 1 → ∀ found,
         head.balanceEvents high = .ok found → (found.map otherCredit).sum ≤
           whistleblowerAllowance preset config (referenceCount x) (scheduledActivationCount x)
             (unassignedPreStake x) (fundingCarry x) (exitedSlashableCount x)
             (driftHorizon x high) (preElectraEpochs config x high))
+    -- The active stake meets the floor at each state reached from `x` before Gloas and before `y`.
     (floor : ∀ {u : ForkedBeaconState preset}, Run config checks x u → u.fork < .glamsterdam →
       (getCurrentEpoch u.state).toNat < (getCurrentEpoch y.state).toNat → ∀ total,
         getTotalActiveBalance u.state = .ok total →
         stakeFloorAt config x high
           ((getCurrentEpoch u.state).toNat - (getCurrentEpoch x.state).toNat) ≤ total.toNat)
+    -- The branch replays the events of each step that starts at an epoch of at most `high + 1`.
     {events : List (BalanceEvent preset)} (replayed : tail.balanceEvents high = .ok events) :
+    -- Each key `i` has a list of events `parts i`.
     ∃ parts : Nat → List (BalanceEvent preset),
+      -- These are the events that the run to the cut of the key replays.
       (∀ i, (ledger.headRun i).balanceEvents high = .ok (parts i)) ∧
+      -- The charges of the stopped keys and the partial debits of the cohort fit the budget.
       (∑ i ∈ allocation.boundary ∪ allocation.departed, allocation.charge i) +
         (∑ i ∈ allocation.cohort,
           ((parts i).map (floorPartialDebit (UInt64.ofNat i))).sum) ≤
+            -- The budget is the departure budget plus the partial withdrawals due in the window.
             departureBudgetAt (config := config) x high +
                 duePartialWithdrawals x (driftHorizon x high) :=
   allocation.ledger_budget_of_ceilingWith shared genesis electra false (fun _ => early)
     (.of_lt_pq (Nat.lt_trans early (by decide))) unique
     endpoint guard maxAligned unit (fun head flag _ => others head (flag rfl))
     (fun path _ flag => floor path (flag rfl)) replayed
+/-- The slack and the penalty debits of the new cohort fit those of the keys active at `x`. -/
 theorem NewCohortCuts.slack_penalty_bounds
+    -- The branch `tail` runs from `x` to `y`.
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The cuts `ledger` of the branch, and its new cohort on them.
     {ledger : LedgerCuts tail} (cohort : NewCohortCuts tail high ledger)
+    -- The registry at `x` fits 64-bit indices.
     (indexable : x.state.RegistryIndexable)
+    -- Each key `i` has a list of events `parts i`, taken from a list `events`.
     (parts : Nat → List (BalanceEvent preset)) (events : List (BalanceEvent preset))
+    -- The events of each cohort key are a prefix of `events`.
     (included : ∀ i ∈ cohort.cohort, parts i <+: events) :
+    -- The slack of the cohort at `x` is at most the slack of the active keys at `x`.
     (∑ i ∈ cohort.cohort, (effectiveAt x i - actualBalanceAt x i)) ≤ startSlack x ∧
+      -- The penalty debits of the cohort are at most those of the unslashed keys active at `x`.
       (∑ i ∈ cohort.cohort, ((parts i).map (floorPenaltyDebit i)).sum) ≤
         (events.map fun e => ((getActiveValidatorIndices x.state (getCurrentEpoch x.state)).map
           fun i => if (x.state.validators.data[i.toNat]?.map (·.slashed)).getD true then 0
@@ -1872,18 +2458,28 @@ theorem NewCohortCuts.slack_penalty_bounds
   exact prefixes.trans total
 /-- The loss of the new cohort plus its boundary stake fits its budgets, with the Gloas flag. -/
 theorem NewCohortAllocationWith.loss_boundary_bound {gloas : Bool}
+    -- The branch `tail` runs from `x` to `y`.
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The round ledger of the branch, with the budgets of the Gloas flag `gloas`.
     {ledger : RoundLedgerWith gloas tail high}
+    -- The allocation of the new cohort of the branch, on that ledger.
     (allocation : NewCohortAllocationWith gloas tail high ledger owned tokens)
+    -- Every boundary key is supported.
     (boundarySupported : allocation.boundary ⊆ allocation.supported) :
+    -- The loss of each cohort key is its effective balance at `x`, less that at `y` if supported.
     (∑ i ∈ allocation.cohort,
       (effectiveAt x i - if i ∈ allocation.supported then effectiveAt y i else 0)) +
+      -- The boundary stake is the effective balance at `y` of the boundary keys.
       (∑ i ∈ allocation.boundary, effectiveAt y i) ≤
+    -- The bound starts with the departure budget of the flag `gloas`.
     departureBudgetAtWith (config := config) gloas x high +
+      -- It adds the partial withdrawals due in the window.
       duePartialWithdrawals x (driftHorizon x high) +
+        -- It adds the slack at `x`, the penalties of the window and the rounding budget.
         startSlack x +
       windowPenaltiesWith (config := config) gloas x high (driftHorizon x high + 1) +
           roundingBudgetWith (config := config) gloas x high +
+      -- It adds the growth of each boundary key from `x` to `y`.
       (∑ i ∈ allocation.boundary, (effectiveAt y i - effectiveAt x i)) := by
   have boundarySubset : allocation.boundary ⊆ allocation.cohort := by
     rw [allocation.exactBoundary]
@@ -1903,18 +2499,28 @@ theorem NewCohortAllocationWith.loss_boundary_bound {gloas : Bool}
   have queue := allocation.queueBudget
   have debits := allocation.debitBudget
   omega
+/-- The loss of the new cohort plus its boundary stake fits its budgets, read without Gloas. -/
 theorem NewCohortAllocation.loss_boundary_bound
+    -- The branch `tail` runs from `x` to `y`.
     {x y : ForkedBeaconState preset} {tail : Run config checks x y}
+    -- The round ledger of the branch, with the budgets read without Gloas.
     {ledger : RoundLedger tail high}
+    -- The allocation of the new cohort of the branch, on that ledger.
     (allocation : NewCohortAllocation tail high ledger owned tokens)
+    -- Every boundary key is supported.
     (boundarySupported : allocation.boundary ⊆ allocation.supported) :
+    -- The loss of each cohort key is its effective balance at `x`, less that at `y` if supported.
     (∑ i ∈ allocation.cohort,
       (effectiveAt x i - if i ∈ allocation.supported then effectiveAt y i else 0)) +
+      -- The boundary stake is the effective balance at `y` of the boundary keys.
       (∑ i ∈ allocation.boundary, effectiveAt y i) ≤
+    -- The bound starts with the departure budget and the partial withdrawals due in the window.
     departureBudgetAt (config := config) x high + duePartialWithdrawals x (driftHorizon x high) +
+        -- It adds the slack at `x`, the penalties of the window and the rounding budget.
         startSlack x +
       windowPenalties (config := config) x high (driftHorizon x high + 1) +
           roundingBudget (config := config) x high +
+      -- It adds the growth of each boundary key from `x` to `y`.
       (∑ i ∈ allocation.boundary, (effectiveAt y i - effectiveAt x i)) :=
   NewCohortAllocationWith.loss_boundary_bound allocation boundarySupported
 

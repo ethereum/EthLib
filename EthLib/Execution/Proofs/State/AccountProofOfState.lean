@@ -15,6 +15,7 @@ The answer that a state gives passes the check against its root, unless the hash
 namespace EthLib.Execution.State
 
 open EthLib.Base
+open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Execution.Trie
 open EthLib.Serialization.Rlp
 
@@ -48,7 +49,7 @@ theorem findAnswerCollision_valid (hash : ByteArray → Hash32) {state : State} 
 
 /-- The search finds nothing in a state with no account and no storage, for no slot. -/
 theorem findAnswerCollision_empty (hash : ByteArray → Hash32) (address : Address) :
-    findAnswerCollision hash ⟨∅, ∅, ∅⟩ address [] = none := by
+    findAnswerCollision hash { accounts := ∅, storage := ∅, code := ∅ } address [] = none := by
   have hstate : (∅ : Std.ExtTreeMap Address Account).keys = [] :=
     Std.ExtTreeMap.keys_eq_nil_iff.mpr rfl
   have hstorage : (∅ : Std.ExtTreeMap Bytes32 U256).keys = [] :=

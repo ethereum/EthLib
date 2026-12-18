@@ -108,7 +108,7 @@ Otherwise the checkpoint stays as it is, and no root is read. -/
 def justifyCheckpoint (state : BeaconState preset fork) (justified : Bool) (epoch : Epoch)
     (checkpoint : Checkpoint) : Except TransitionError Checkpoint :=
   -- A justified epoch `e` gives the checkpoint of `e` and the block root at its first slot.
-  if justified then do return ⟨epoch, ← liftAccessor (getBlockRoot state epoch)⟩
+  if justified then do return { epoch, root := ← liftAccessor (getBlockRoot state epoch) }
   else pure checkpoint
 
 /-- Whether a finalization rule applies.

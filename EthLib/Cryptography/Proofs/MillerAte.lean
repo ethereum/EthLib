@@ -574,24 +574,35 @@ theorem ratioAt_chordRatio_ne_zero {G : AddSubgroup W.Point}
 The proof does not go through the Tate pairing.
 -/
 
-/-- Linearity in `Q`, before the final exponentiation.
-
-Let `pi` map the group `G` into itself, and fix no point of `G` but `O`.
-
-Take three quotients through `G`, with the divisors `sum_j c_j ((pi^j Q) - (O))`.
-
-Here `Q` is `Q₁`, `Q₂` and `Q₁ + Q₂`.
-
-At a point `P` fixed by `pi`, the values differ by `g_{Q₁,Q₂}(P)` to the power `sum_j c_j q^j`.
--/
-theorem ratioAt_mul_ratioAt_right {q : ℕ} (hσ : ∀ z, σ z = z ^ q) {G : AddSubgroup W.Point}
-    (hGπ : ∀ R ∈ G, mapPoint σ hW R ∈ G) (hG : ∀ R ∈ G, mapPoint σ hW R = R → R = 0)
-    {Q₁ Q₂ : W.Point} (h₁ : Q₁ ∈ G) (h₂ : Q₂ ∈ G) {L : List (ℕ × ℤ)} {M₁ M₂ M₃ : LineRatio W}
-    (hM₁ : LinesIn G M₁) (hM₂ : LinesIn G M₂) (hM₃ : LinesIn G M₃)
+/-- Linearity in `Q`, before the final exponentiation. -/
+theorem ratioAt_mul_ratioAt_right
+    -- The map `σ` of the field is `z -> z^q`.
+    {q : ℕ} (hσ : ∀ z, σ z = z ^ q)
+    -- The map `pi` sends the group `G` of points into itself.
+    {G : AddSubgroup W.Point} (hGπ : ∀ R ∈ G, mapPoint σ hW R ∈ G)
+    -- The map `pi` fixes no point of `G` but `O`.
+    (hG : ∀ R ∈ G, mapPoint σ hW R = R → R = 0)
+    -- The point `Q₁` is in `G`.
+    {Q₁ Q₂ : W.Point} (h₁ : Q₁ ∈ G)
+    -- The point `Q₂` is in `G`.
+    (h₂ : Q₂ ∈ G)
+    -- The list `L` holds the pairs `(j, c_j)`, and `M₁`, `M₂`, `M₃` are quotients of line products.
+    {L : List (ℕ × ℤ)} {M₁ M₂ M₃ : LineRatio W}
+    -- Each line of the first quotient passes through two points of `G`.
+    (hM₁ : LinesIn G M₁)
+    -- Each line of the second quotient passes through two points of `G`.
+    (hM₂ : LinesIn G M₂)
+    -- Each line of the third quotient passes through two points of `G`.
+    (hM₃ : LinesIn G M₃)
+    -- The first quotient has the divisor `sum_j c_j ((pi^j Q₁) - (O))`.
     (hd₁ : ratioDivisor M₁ = ateDivisor (mapPoint σ hW) Q₁ L)
+    -- The second quotient has the same divisor for `Q₂`.
     (hd₂ : ratioDivisor M₂ = ateDivisor (mapPoint σ hW) Q₂ L)
+    -- The third quotient has the same divisor for `Q₁ + Q₂`.
     (hd₃ : ratioDivisor M₃ = ateDivisor (mapPoint σ hW) (Q₁ + Q₂) L)
+    -- The point `P` is fixed by `pi`.
     {P : W.Point} (hP : mapPoint σ hW P = P) :
+    -- At `P`, the first two values multiply to the third times `g_{Q₁,Q₂}(P)^(sum_j c_j q^j)`.
     ratioAt M₁ P * ratioAt M₂ P =
       ratioAt M₃ P * ratioAt (chordRatio Q₁ Q₂) P ^ ateExponent q L := by
   have hPG : P ∈ G → P = 0 := fun h => hG P h hP
@@ -607,24 +618,29 @@ theorem ratioAt_mul_ratioAt_right {q : ℕ} (hσ : ∀ z, σ z = z ^ q) {G : Add
   rwa [ratioAt_add, ratioAt_add, ratioAt_ateChords hσ Q₁ Q₂ hP
     ((LinesIn.chordRatio h₁ h₂).ratioAt_ne_zero hPG)] at he
 
-/-- Linearity in `P`, before the final exponentiation.
-
-Let `pi` fix no point of the group `G` but `O`, and let `Q` be in `G`.
-
-Take a quotient through `G`, with the divisor `sum_j c_j ((pi^j Q) - (O))`.
-
-Let `P₁` and `P₂` be fixed by `pi`.
-
-The product of the values at `P₁` and `P₂` is the value at `P₁ + P₂`, times two factors.
-
-One is a sign, and the other is `g_{P₁,P₂}(Q)` to the power `sum_j c_j q^j`. -/
-theorem ratioAt_mul_ratioAt_left {q : ℕ} (hσ : ∀ z, σ z = z ^ q) {G : AddSubgroup W.Point}
-    (hG : ∀ R ∈ G, mapPoint σ hW R = R → R = 0) {Q : W.Point} (hQ : Q ∈ G)
-    {L : List (ℕ × ℤ)} {M : LineRatio W} (hM : LinesIn G M)
+/-- Linearity in `P`, before the final exponentiation. -/
+theorem ratioAt_mul_ratioAt_left
+    -- The map `σ` of the field is `z -> z^q`.
+    {q : ℕ} (hσ : ∀ z, σ z = z ^ q)
+    -- The map `pi` fixes no point of the group `G` of points but `O`.
+    {G : AddSubgroup W.Point} (hG : ∀ R ∈ G, mapPoint σ hW R = R → R = 0)
+    -- The point `Q` is in `G`.
+    {Q : W.Point} (hQ : Q ∈ G)
+    -- The list `L` holds the pairs `(j, c_j)`, and `M` is a quotient of products of lines.
+    {L : List (ℕ × ℤ)} {M : LineRatio W}
+    -- Each line of the quotient passes through two points of `G`.
+    (hM : LinesIn G M)
+    -- The quotient has the divisor `sum_j c_j ((pi^j Q) - (O))`.
     (hd : ratioDivisor M = ateDivisor (mapPoint σ hW) Q L)
-    {P₁ P₂ : W.Point} (hP₁ : mapPoint σ hW P₁ = P₁) (hP₂ : mapPoint σ hW P₂ = P₂) :
+    -- The point `P₁` is fixed by `pi`.
+    {P₁ P₂ : W.Point} (hP₁ : mapPoint σ hW P₁ = P₁)
+    -- The point `P₂` is fixed by `pi`.
+    (hP₂ : mapPoint σ hW P₂ = P₂) :
+    -- The product of the values at `P₁` and `P₂` is the value at `P₁ + P₂`, times two factors.
     ratioAt M P₁ * ratioAt M P₂ =
+      -- A sign from the orders at `O` of `M` and `g_{P₁,P₂}`, times the value at `P₁ + P₂`.
       (-1) ^ (ratioDivisor M 0 * ratioDivisor (chordRatio P₁ P₂) 0) * ratioAt M (P₁ + P₂) *
+        -- The other factor is `g_{P₁,P₂}(Q)` to the power `sum_j c_j q^j`.
         ratioAt (chordRatio P₁ P₂) Q ^ ateExponent q L := by
   set Fix := AddMonoidHom.eqLocus (mapPoint σ hW) (AddMonoidHom.id W.Point)
   have hFix : ∀ R, R ∈ Fix ↔ mapPoint σ hW R = R := fun _ => Iff.rfl
@@ -684,18 +700,37 @@ theorem pow_ratioAt_add_left {q : ℕ} (hσ : ∀ z, σ z = z ^ q) {G : AddSubgr
     exact hkill _ (ratioAt_chordRatio_ne_zero hG hQ hP₁ hP₂)
   rw [h, hε, hy, one_mul, mul_one]
 
-/-- Linearity in `Q`, after the final exponentiation `z -> z^N`.
-
-`z^(N n)` is 1 for every nonzero `z`, with `n = sum_j c_j q^j`. -/
-theorem pow_ratioAt_add_right {q : ℕ} (hσ : ∀ z, σ z = z ^ q) {G : AddSubgroup W.Point}
-    (hGπ : ∀ R ∈ G, mapPoint σ hW R ∈ G) (hG : ∀ R ∈ G, mapPoint σ hW R = R → R = 0)
-    {Q₁ Q₂ : W.Point} (h₁ : Q₁ ∈ G) (h₂ : Q₂ ∈ G) {L : List (ℕ × ℤ)} {M₁ M₂ M₃ : LineRatio W}
-    (hM₁ : LinesIn G M₁) (hM₂ : LinesIn G M₂) (hM₃ : LinesIn G M₃)
+/-- Linearity in `Q`, after the final exponentiation `z -> z^N`. -/
+theorem pow_ratioAt_add_right
+    -- The map `σ` of the field is `z -> z^q`.
+    {q : ℕ} (hσ : ∀ z, σ z = z ^ q)
+    -- The map `pi` sends the group `G` of points into itself.
+    {G : AddSubgroup W.Point} (hGπ : ∀ R ∈ G, mapPoint σ hW R ∈ G)
+    -- The map `pi` fixes no point of `G` but `O`.
+    (hG : ∀ R ∈ G, mapPoint σ hW R = R → R = 0)
+    -- The point `Q₁` is in `G`.
+    {Q₁ Q₂ : W.Point} (h₁ : Q₁ ∈ G)
+    -- The point `Q₂` is in `G`.
+    (h₂ : Q₂ ∈ G)
+    -- The list `L` holds the pairs `(j, c_j)`, and `M₁`, `M₂`, `M₃` are quotients of line products.
+    {L : List (ℕ × ℤ)} {M₁ M₂ M₃ : LineRatio W}
+    -- Each line of the first quotient passes through two points of `G`.
+    (hM₁ : LinesIn G M₁)
+    -- Each line of the second quotient passes through two points of `G`.
+    (hM₂ : LinesIn G M₂)
+    -- Each line of the third quotient passes through two points of `G`.
+    (hM₃ : LinesIn G M₃)
+    -- The first quotient has the divisor `sum_j c_j ((pi^j Q₁) - (O))`.
     (hd₁ : ratioDivisor M₁ = ateDivisor (mapPoint σ hW) Q₁ L)
+    -- The second quotient has the same divisor for `Q₂`.
     (hd₂ : ratioDivisor M₂ = ateDivisor (mapPoint σ hW) Q₂ L)
+    -- The third quotient has the same divisor for `Q₁ + Q₂`.
     (hd₃ : ratioDivisor M₃ = ateDivisor (mapPoint σ hW) (Q₁ + Q₂) L)
+    -- The point `P` is fixed by `pi`.
     {P : W.Point} (hP : mapPoint σ hW P = P)
+    -- The power `z^(N n)` is 1 for every nonzero `z`, with `n = sum_j c_j q^j`.
     {N : ℕ} (hkill : ∀ z : K, z ≠ 0 → z ^ ((N : ℤ) * ateExponent q L) = 1) :
+    -- To the power `N`, the value of the third quotient at `P` is the product of the first two.
     ratioAt M₃ P ^ N = ratioAt M₁ P ^ N * ratioAt M₂ P ^ N := by
   have h := congrArg (· ^ N)
     (ratioAt_mul_ratioAt_right hσ hGπ hG h₁ h₂ hM₁ hM₂ hM₃ hd₁ hd₂ hd₃ hP)

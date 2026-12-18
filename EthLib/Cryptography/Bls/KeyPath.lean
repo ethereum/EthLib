@@ -114,8 +114,10 @@ def parsePath (text : String) : Except KeyPathError Path := do
       let purpose ← parseIndex purpose
       -- Purpose: `purpose` is set to `12381`.
       if purpose != PURPOSE then throw (.invalidPurpose purpose)
-      return ⟨← parseIndex coinType, ← parseIndex account, ← parseIndex use,
-        ← subpath.mapM parseIndex⟩
+      return { coinType := ← parseIndex coinType
+               account := ← parseIndex account
+               use := ← parseIndex use
+               subpath := ← subpath.mapM parseIndex }
     | _ => throw (.tooShort parts.length)
   | [] => throw (.invalidRoot "")
 
@@ -126,11 +128,11 @@ def Path.toString (path : Path) : String :=
 /-- The Ethereum withdrawal path, ERC-2334, Validator keys. -/
 def withdrawalPath (index : UInt32) : Path :=
   -- `m/12381/3600/i/0`, with the coin type `3600`.
-  ⟨3600, index, 0, []⟩
+  { coinType := 3600, account := index, use := 0, subpath := [] }
 
 /-- The signing key is child zero of the withdrawal key, ERC-2334, Validator keys. -/
 def signingPath (index : UInt32) : Path :=
   -- `m/12381/3600/i/0/0`.
-  ⟨3600, index, 0, [0]⟩
+  { coinType := 3600, account := index, use := 0, subpath := [0] }
 
 end EthLib.Cryptography.Bls.KeyPath

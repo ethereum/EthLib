@@ -67,8 +67,8 @@ def newPayloadVersion (fork : Fork) : Nat :=
 
 /-- A withdrawal of the beacon chain, as the execution layer reads it. -/
 def executionWithdrawal (w : Consensus.Withdrawal) : Execution.Blocks.Withdrawal :=
-  -- `WithdrawalV1`: `index`, `validatorIndex`, `address` and `amount`, in that order.
-  ⟨w.index, w.validatorIndex, w.address, w.amount⟩
+  -- `WithdrawalV1`: `index`, `validatorIndex`, `address` and `amount`.
+  { index := w.index, validatorIndex := w.validatorIndex, address := w.address, amount := w.amount }
 
 /-- The transactions of a payload of the beacon chain, as byte arrays in order. -/
 def beaconTransactions (p : Consensus.ExecutionPayload preset fork) : List ByteArray :=

@@ -28,9 +28,9 @@ Each entry holds a slot, the index of its proposer and its signed registration: 
 
 A slot whose proposer has no registration has no entry, by [`validators.yaml`].
 
-The source says "scheduled to propose", but not how a relay learns that schedule.
+The source says "scheduled to propose", but not how a relay learns that proposer schedule.
 
-So the rule here holds for any schedule, and from Fulu the lookahead gives one: [EIP-7917].
+So the rule here holds for any proposer schedule, and from Fulu the lookahead gives one: [EIP-7917].
 
 The data API lists the [delivered payloads] and the [received bids].
 
@@ -123,7 +123,7 @@ structure ValidatorsResponseEntry where
 instance : SszType ValidatorsResponseEntry :=
   .container ["slot", "validator_index", "entry"]
     (fun e => (e.slot, e.validatorIndex, e.entry))
-    (fun (slot, validatorIndex, entry) => ⟨slot, validatorIndex, entry⟩)
+    (fun (slot, validatorIndex, entry) => { slot, validatorIndex, entry })
 
 /-- The JSON writes the slot and the index as decimal strings, as `Uint64` values of the API. -/
 instance : BeaconApi.ApiSpelling ValidatorsResponseEntry := .unmarked
@@ -136,40 +136,41 @@ def InTwoEpochs (preset : Preset) (epoch : Epoch) (slot : Slot) : Prop :=
   epoch.toNat * preset.SLOTS_PER_EPOCH.toNat ≤ slot.toNat ∧
     slot.toNat < (epoch.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat
 
-/-- Whether a list is what a relay serves for an epoch and the next, by a schedule of proposers.
+/-- Whether a list is what a relay serves for an epoch and the next, by a proposer schedule.
 
-The schedule gives the proposer of a slot, and the key map gives the key of a validator.
+The proposer schedule gives the proposer of a slot, and the key map gives the key of a validator.
 
 Every entry lies in the two epochs, and names the proposer of its slot and its registration.
 
 Every slot of the two epochs whose proposer has a registration has exactly one entry. -/
-structure ValidatorsResponse.Sound (preset : Preset) (schedule : Slot → Option ValidatorIndex)
+structure ValidatorsResponse.Sound (preset : Preset)
+    (proposerSchedule : Slot → Option ValidatorIndex)
     (keyOf : ValidatorIndex → Option BLSPubkey) (registry : Registry) (epoch : Epoch)
     (response : ValidatorsResponse) : Prop where
   /-- Each entry lies in the two epochs and names the proposer of its slot and its registration. -/
   listed : ∀ entry ∈ response, InTwoEpochs preset epoch entry.slot ∧
-    schedule entry.slot = some entry.validatorIndex ∧
+    proposerSchedule entry.slot = some entry.validatorIndex ∧
     ∃ key, keyOf entry.validatorIndex = some key ∧ registry.find? key = some entry.entry
   /-- Each slot of the two epochs whose proposer has a registration has exactly one entry. -/
   complete : ∀ slot index key signed, InTwoEpochs preset epoch slot →
-    schedule slot = some index → keyOf index = some key → registry.find? key = some signed →
+    proposerSchedule slot = some index → keyOf index = some key → registry.find? key = some signed →
     response.countP (·.slot = slot) = 1
 
-/-- The entries of a schedule for a count of slots from a first slot, in the order of the slots. -/
-def scheduledEntries (schedule : Slot → Option ValidatorIndex)
+/-- The entries of a proposer schedule for a count of slots from a first slot, in slot order. -/
+def scheduledEntries (proposerSchedule : Slot → Option ValidatorIndex)
     (keyOf : ValidatorIndex → Option BLSPubkey) (registry : Registry) (first count : Nat) :
     ValidatorsResponse :=
   (List.range count).filterMap fun offset =>
     -- A slot is a 64-bit integer, so a slot number of 2^64 or more has no entry.
     if fits : first + offset < 2 ^ 64 then do
       let slot : Slot := ⟨⟨first + offset, fits⟩⟩
-      -- The validator with the duty to propose in the slot, by the schedule.
-      let index ← schedule slot
+      -- The validator with the duty to propose in the slot, by the proposer schedule.
+      let index ← proposerSchedule slot
       -- Its signed registration: a slot without a registered validator is omitted.
       let key ← keyOf index
       let entry ← registry.find? key
       -- Each entry includes the slot and the validator with the duty.
-      some ⟨slot, index, entry⟩
+      some { slot, validatorIndex := index, entry }
     else none
 
 /-- From Fulu: the list of validators that a relay serves, by the lookahead of its state.
@@ -209,8 +210,18 @@ instance : SszType BidTraceV2 :=
       b.trace.value, b.blockNumber, b.numTx))
     (fun (slot, parentHash, blockHash, builderPubkey, proposerPubkey, proposerFeeRecipient,
         gasLimit, gasUsed, value, blockNumber, numTx) =>
-      ⟨⟨slot, parentHash, blockHash, builderPubkey, proposerPubkey, proposerFeeRecipient,
-        gasLimit, gasUsed, value⟩, blockNumber, numTx⟩)
+      { trace :=
+          { slot
+            parentHash
+            blockHash
+            builderPubkey
+            proposerPubkey
+            proposerFeeRecipient
+            gasLimit
+            gasUsed
+            value }
+        blockNumber
+        numTx })
 
 /-- The JSON writes the integers as decimal strings, as `Uint64` and `Uint256` values of the API. -/
 instance : BeaconApi.ApiSpelling BidTraceV2 := .unmarked
@@ -282,7 +293,7 @@ def ofJson (document : Lean.Json) : Except Err BidTraceV2WithTimestamp := do
   let some timestampMs := (document.getObjVal? "timestamp_ms").toOption
     | throw (.missingField "timestamp_ms")
   let bid ← BeaconApi.ofApiJson BidTraceV2 (.obj ((fields.erase "timestamp_ms").erase "timestamp"))
-  return ⟨bid, ← readInt64 timestamp, ← readInt64 timestampMs⟩
+  return { bid, timestamp := ← readInt64 timestamp, timestampMs := ← readInt64 timestampMs }
 
 end BidTraceV2WithTimestamp
 
@@ -393,12 +404,12 @@ The key is the text of the `pubkey` query parameter. -/
 def getValidatorRegistration (registry : Registry) (pubkey : Option String) : RegistrationAnswer :=
   match pubkey with
   -- The parameter is required: without it, 400, with the message of the source's example.
-  | none => .badRequest ⟨400, "missing pubkey argument", none⟩
+  | none => .badRequest { code := 400, message := "missing pubkey argument", stacktraces := none }
   | some text =>
     -- A key is `0x` and 96 hex digits, so 48 bytes.
     match parseHexBytes 48 text with
     -- A key that does not read gets 400, with a message of EthLib's, since the source gives none.
-    | none => .badRequest ⟨400, "invalid pubkey argument", none⟩
+    | none => .badRequest { code := 400, message := "invalid pubkey argument", stacktraces := none }
     | some key =>
       -- The latest registration that the relay holds for the key.
       match registry.find? ⟨key⟩ with

@@ -46,14 +46,14 @@ variable {ν β : Type*}
 
 /-- The checkpoint of the model: the block of the root, with the epoch as a natural number. -/
 def Checkpoint.toFfg (block : Root → β) (c : Checkpoint) : Models.Ffg.Checkpoint β :=
-  ⟨block c.root, c.epoch.toNat⟩
+  { block := block c.root, epoch := c.epoch.toNat }
 
 /-- The vote of the model that a validator casts when it signs attestation data.
 
 It links the source checkpoint of the data to its target checkpoint. -/
 def AttestationData.toFfgVote (block : Root → β) (validator : ν) (data : AttestationData) :
     Vote ν β :=
-  ⟨validator, data.source.toFfg block, data.target.toFfg block⟩
+  { validator, source := data.source.toFfg block, target := data.target.toFfg block }
 
 /-- The votes of the model that a set of signed attestation data casts.
 
@@ -203,25 +203,19 @@ theorem exists_isSlashableAttestationData_of_slashable {block : Root → β}
   exact ⟨data1, data2, signed1, signed2, isSlashableAttestationData_of_ffg broken⟩
 
 open scoped Classical in
-/-- Accountable safety for signed attestations.
-
-Take the votes of the model that the signed attestation data cast.
-
-Take two finalized checkpoints of the model whose blocks conflict.
-
-Then some validators of `V` each signed two attestation data that the beacon chain slashes.
-
-Together they hold at least one third of the stake of `V`.
-
-The theorem takes one validator set and one stake for every vote, a special case of the model. -/
+/-- Accountable safety for signed attestations. -/
 theorem accountable_safety_isSlashableAttestationData [Preorder β] {V : Finset ν} {w : ν → ℕ}
     {genesis : β} {block : Root → β} {signed : Set (ν × AttestationData)}
     {c₁ c₂ : Models.Ffg.Checkpoint β}
-    -- The votes of the model are those that the signed attestation data cast.
+    -- The first checkpoint is finalized, with the votes that the signed attestation data cast.
     (finalized₁ : Finalized (fun _ => V) w genesis (ffgVotes block signed) c₁)
+    -- The second is too, and both take one set `V` and one stake `w`, a special case of the model.
     (finalized₂ : Finalized (fun _ => V) w genesis (ffgVotes block signed) c₂)
+    -- The blocks of the two checkpoints conflict.
     (conflicting : Conflicting c₁.block c₂.block) :
+    -- The validators of `V` that signed slashable data hold at least one third of its stake.
     stake w V ≤ 3 * stake w {validator ∈ V | ∃ data1 data2, (validator, data1) ∈ signed ∧
+      -- Each of them signed two attestation data that the beacon chain slashes.
       (validator, data2) ∈ signed ∧ isSlashableAttestationData data1 data2 = true} :=
   -- Each of these validators signed two attestations that an attester slashing can hold.
   (accountable_safety finalized₁ finalized₂ conflicting).trans <|

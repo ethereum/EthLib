@@ -86,7 +86,7 @@ instance : ToPy SyncHeader := ⟨fun h => toPy (h.slot, h.beaconRoot, h.executio
 
 /-- A header is a tuple of its slot and its two roots. -/
 instance : FromPy SyncHeader := ⟨fun v =>
-  (fun (slot, beaconRoot, executionRoot) => ⟨slot, beaconRoot, executionRoot⟩) <$>
+  (fun (slot, beaconRoot, executionRoot) => { slot, beaconRoot, executionRoot }) <$>
     fromPy (α := UInt64 × Root × Root) v⟩
 
 instance : LawfulPy SyncHeader where
@@ -110,7 +110,7 @@ def headerRecord {preset : Preset} {fork : Fork} (config : Config)
     (header : LightClientHeader preset fork) : Result SyncHeader := do
   let beacon ← toResult "root rejected" (SszType.hashTreeRoot header.beacon)
   let execution ← toResult "light client" (getLcExecutionRoot config header)
-  return ⟨header.beacon.slot, beacon, execution⟩
+  return { slot := header.beacon.slot, beaconRoot := beacon, executionRoot := execution }
 
 /-- The headers of a sync, step by step, from a bootstrap for a trusted block root.
 
@@ -256,7 +256,9 @@ def genesisBlockExport (name fork state : ByteArray) : Result ByteArray := do
   let root ← toResult "root rejected" (SszType.hashTreeRoot state)
   let block ← toResult "default rejected" (BeaconBlock.genesis preset fork root)
   let signed : SignedBeaconBlock preset fork :=
-    ⟨block, fun _ => Vector.replicate _ 0, fun _ => Vector.replicate _ 0⟩
+    { message := block
+      signature := fun _ => Vector.replicate _ 0
+      xmssSignature := fun _ => Vector.replicate _ 0 }
   toResult "value rejected" (SszType.serialize signed)
 
 /-- The bootstrap that a full node serves for a block, from the block and its post state. -/

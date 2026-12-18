@@ -31,7 +31,7 @@ theorem gindex_bounds {g : Nat} (named : 1 ≤ g) :
 
 /-- A node of the tree of height `H` lies below its root. -/
 abbrev InTree (H : Nat) (p : Position) : Prop :=
-  (⟨H, 0⟩ : Position).IsAncestor p
+  ({ level := H, index := 0 } : Position).IsAncestor p
 
 /-- A node lies in the tree exactly when its level is at most `H` and its index is in range. -/
 theorem inTree_iff {H : Nat} {p : Position} :
@@ -156,7 +156,7 @@ theorem gindexPosition_ancestor {H g : Nat} (named : 1 ≤ g) (deep : Nat.log2 g
 /-- Moving an index to a tree `k` levels taller lifts its position by `k` levels. -/
 theorem gindexPosition_lift {H g : Nat} (deep : Nat.log2 g ≤ H) (k : Nat) :
     gindexPosition (H + k) g =
-      ⟨(gindexPosition H g).level + k, (gindexPosition H g).index⟩ :=
+      { level := (gindexPosition H g).level + k, index := (gindexPosition H g).index } :=
   Position.ext (by simp [gindexPosition]; omega) rfl
 
 /-! ## Heights -/

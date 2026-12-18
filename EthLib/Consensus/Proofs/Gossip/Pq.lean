@@ -243,23 +243,31 @@ theorem validateAggregateInCommittee_eq_accept_iff_exists_of_pq (pq : .pq ≤ fo
     intro ε α x g a
     cases x <;> simp [Except.mapError]
   simp only [validateAggregateInCommittee, bindOk, mapOk, ValidationResult.andThenM_eq_ok_accept,
-    ignoreUnless_eq_accept, rejectUnless_eq_accept, votedBlockOutcome_eq_accept,
-    aggregateSignaturesOutcome_eq_accept_iff_exists_of_pq pq]
+    ignoreUnless_eq_accept, rejectUnless_eq_accept, votedBlockOutcome_eq_accept]
   constructor
   · rintro ⟨root, rootOf, fresh, newEpoch, ⟨known, hasState⟩, headState, headOf, inHead, _,
-      clock, rfl, inEpoch, state, head, inRange, ⟨active, shuffled⟩, shuffleOf, committee,
-      committeeOf, size, participants, participantsOf, nonempty, rest⟩
-    exact ⟨root, headState, state, active, shuffled, committee, participants, rootOf,
-      by simpa using fresh, by simpa using newEpoch, known, hasState, headOf,
-      by simpa using inHead, clock, by simpa using inEpoch, head, by simpa using inRange,
-      shuffleOf, committeeOf, by simpa using size, participantsOf, by simpa using nonempty, rest⟩
+      clock, rfl, inEpoch, state, head, inRange, rest⟩
+    rcases shuffleOf : attesterShuffle state
+        (computeEpochAtSlot preset signed.message.aggregate.data.slot) with _ | ⟨active, shuffled⟩
+    · simp [shuffleOf, pq, bindOk, mapOk] at rest
+    · simp only [shuffleOf, pq, ↓reduceIte, bindOk, mapOk, Except.ok.injEq, exists_eq_left',
+        aggregateSignaturesOutcome_eq_accept_iff_exists_of_pq pq] at rest
+      obtain ⟨committee, committeeOf, size, participants, participantsOf, nonempty, rest⟩ := rest
+      exact ⟨root, headState, state, active, shuffled, committee, participants, rootOf,
+        by simpa using fresh, by simpa using newEpoch, known, hasState, headOf,
+        by simpa using inHead, clock, by simpa using inEpoch, head, by simpa using inRange,
+        shuffleOf, committeeOf, by simpa using size, participantsOf, by simpa using nonempty,
+        rest⟩
   · rintro ⟨root, headState, state, active, shuffled, committee, participants, rootOf, fresh,
       newEpoch, known, hasState, headOf, inHead, clock, inEpoch, head, inRange, shuffleOf,
       committeeOf, size, participantsOf, nonempty, rest⟩
-    exact ⟨root, rootOf, by simpa using fresh, by simpa using newEpoch, ⟨known, hasState⟩,
+    refine ⟨root, rootOf, by simpa using fresh, by simpa using newEpoch, ⟨known, hasState⟩,
       headState, headOf, by simpa using inHead, accept, clock, rfl, by simpa using inEpoch,
-      state, head, by simpa using inRange, (active, shuffled), shuffleOf, committee, committeeOf,
-      by simpa using size, participants, participantsOf, by simpa using nonempty, rest⟩
+      state, head, by simpa using inRange, ?_⟩
+    simp only [shuffleOf, pq, ↓reduceIte, bindOk, mapOk, Except.ok.injEq, exists_eq_left',
+      aggregateSignaturesOutcome_eq_accept_iff_exists_of_pq pq]
+    exact ⟨committee, committeeOf, by simpa using size, participants, participantsOf,
+      by simpa using nonempty, rest⟩
 
 /-- From PQ an aggregate passes the checks of its aggregator and of its proof exactly when:
 

@@ -287,19 +287,24 @@ source = "_info.filledwith of each fixture"
 
 [generators."rpctestgen on go-ethereum"]
 computes = "rpctestgen of execution-apis, recording the replies of a go-ethereum node"
-version = "last regenerated at execution-apis 1a1f8e12 with go-ethereum 2b7829ea6aed, and CI requires no change at the pin"
-source = "https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/tools/README.md"
+version = "go-ethereum c76d4bb6f04a, the version in tools/go.mod at the pin, set by execution-apis ae0e320; CI fills every fixture with it and requires no change, but in two eth_createAccessList files"
+source = "https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/tools/README.md"
 
 [generators."Engine API OpenRPC examples"]
 computes = "nothing: request examples written by the authors of the Engine API specification in its OpenRPC method files"
-version = "execution-apis ea956d3f, read with PyYAML 6.0.2"
-source = "https://github.com/ethereum/execution-apis/tree/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/engine/openrpc/methods"
+version = "execution-apis 074c220c, read with PyYAML 6.0.2"
+source = "https://github.com/ethereum/execution-apis/tree/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/openrpc/methods"
 imports = ["yaml"]
 
 [generators."execution-apis error groups"]
 computes = "nothing: the error groups of execution-apis, written by its authors"
-version = "execution-apis ea956d3f4e433b6896d5d7b23fd0e6f96aef424c"
-source = "https://github.com/ethereum/execution-apis/tree/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/error-groups"
+version = "execution-apis 074c220c6a19b89f5c75642c23a44e036c35a60c"
+source = "https://github.com/ethereum/execution-apis/tree/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups"
+
+[generators."EIP-7643 text"]
+computes = "nothing: the accumulator root and the epoch roots in the text of EIP-7643, copied by its authors"
+version = "EIP-7643 at EIPs edba685d"
+source = "bindings/python/tests/history/eip7643/eip-7643.md.txt"
 
 [generators."EIP-779 text"]
 computes = "nothing: the list of accounts in the text of EIP-779, copied by its author"
@@ -335,6 +340,11 @@ generator = "pyspec v1.7.0"
 [[directories."tests/consensus/gossip"]]
 cases = ["**"]
 generator = "pyspec v1.7.0"
+
+[[directories."tests/consensus/hoodi"]]
+cases = ["config.yaml"]
+generator = "not established"
+checked = "the consensus configuration of Hoodi, written by its maintainers; the tests compare each of its values with the Hoodi configuration in Lean, and the files record no generating tool"
 
 [[directories."tests/consensus/large_amounts"]]
 cases = ["minimal/**"]
@@ -420,7 +430,7 @@ generator = "not established"
 checked = "beacon-APIs at 64763d4 holds no program that writes the OpenAPI document or the types files, and the README names none"
 
 [[directories."tests/cryptography/bls"]]
-cases = ["sign/**", "verify/**", "aggregate/**", "fast_aggregate_verify/**", "aggregate_verify/**"]
+cases = ["sign/**", "verify/**", "aggregate/**", "fast_aggregate_verify/**", "aggregate_verify/**", "batch_verify/**"]
 generator = "bls12-381-tests v0.1.2"
 
 [[directories."tests/cryptography/bls"]]
@@ -465,6 +475,10 @@ generator = "NIST CAVS"
 cases = ["**"]
 generator = "Wycheproof"
 
+[[directories."bindings/python/tests/chacha20_poly1305/wycheproof"]]
+cases = ["**"]
+generator = "Wycheproof"
+
 [[directories."bindings/python/tests/hmac_kdf/wycheproof"]]
 cases = ["**"]
 generator = "Wycheproof"
@@ -472,6 +486,10 @@ generator = "Wycheproof"
 [[directories."bindings/python/tests/bls/wycheproof"]]
 cases = ["**"]
 generator = "Wycheproof, blsvecgen"
+
+[[directories."bindings/python/tests/x25519/wycheproof"]]
+cases = ["**"]
+generator = "Wycheproof"
 
 [[directories."bindings/python/tests/keccak/kat"]]
 cases = ["**"]
@@ -633,10 +651,15 @@ checked = "the file holds the header, body and receipts of mainnet block 1942658
 cases = ["**"]
 generator = "go-ethereum default genesis"
 
+[[directories."tests/execution/hoodi"]]
+cases = ["genesis.json"]
+generator = "not established"
+checked = "the genesis file of Hoodi, written by its maintainers; the tests check that the genesis block it gives has the genesis hash that the network publishes, and the file records no generating tool"
+
 [[directories."tests/execution/sepolia"]]
 cases = ["genesis.json", "config.yaml"]
 generator = "not established"
-checked = "the configuration files of Sepolia, written by its maintainers; the tests compare the fork times of genesis.json with the meta EIPs, and the fork hashes they give with EIP-7607, and the files record no generating tool"
+checked = "the configuration files of Sepolia, written by its maintainers; the tests compare the fork times of genesis.json with the meta EIPs, the fork hashes they give with EIP-7607, and each value of config.yaml with the Sepolia configuration in Lean, and the files record no generating tool"
 
 [[directories."tests/execution/sepolia"]]
 cases = ["terminal_header.rlp"]
@@ -672,11 +695,23 @@ cases = ["Constantinople/**"]
 generator = "aleth testeth"
 
 [[directories."tests/execution/legacytests"]]
-cases = ["Cancun/BlockchainTests/InvalidBlocks/**", "Cancun/BlockchainTests/TransitionTests/bcBerlinToLondon/**"]
+cases = [
+    "Cancun/BlockchainTests/InvalidBlocks/**",
+    "Cancun/BlockchainTests/TransitionTests/bcBerlinToLondon/**",
+    "Cancun/BlockchainTests/TransitionTests/bcMergeToShanghai/shanghaiBeforeTransition.json",
+]
 generator = "evmone-t8n under retesteth"
 
 [[directories."tests/execution/legacytests"]]
-cases = ["Cancun/BlockchainTests/TransitionTests/bcHomesteadToDao/**"]
+cases = [
+    "Cancun/BlockchainTests/GeneralStateTests/Cancun/stEIP4844-blobtransactions/createBlobhashTx.json",
+    "Cancun/BlockchainTests/GeneralStateTests/Pyspecs/cancun/eip4788_beacon_root/no_beacon_root_contract_at_transition.json",
+    "Cancun/BlockchainTests/GeneralStateTests/Pyspecs/cancun/eip4844_blobs/blob_type_tx_pre_fork.json",
+    "Cancun/BlockchainTests/GeneralStateTests/Pyspecs/cancun/eip7516_blobgasfee/blobbasefee_during_fork.json",
+    "Cancun/BlockchainTests/GeneralStateTests/Shanghai/stEIP3855-push0/push0Gas.json",
+    "Cancun/BlockchainTests/GeneralStateTests/stExtCodeHash/codeCopyZero_Paris.json",
+    "Cancun/BlockchainTests/TransitionTests/bcHomesteadToDao/**",
+]
 generator = "go-ethereum evm under retesteth"
 
 [[directories."tests/execution/ethereum_tests"]]
@@ -732,11 +767,16 @@ generator = "rpctestgen on go-ethereum"
 [[directories."bindings/python/tests/rpc/fixtures"]]
 cases = ["bal/*.json"]
 generator = "not established"
-checked = "tools/chain/bal/block-00057.json through block-00060.json at execution-apis ea956d3f name no generator or version"
+checked = "tools/chain/bal/block-00057.json through block-00060.json at execution-apis 074c220c name no generator or version"
 
 [[directories."bindings/python/tests/rpc/fixtures"]]
 cases = ["error-groups/*.yaml"]
 generator = "execution-apis error groups"
+
+[[directories."bindings/python/tests/rpc/fixtures"]]
+cases = ["eth/sign.yaml"]
+generator = "not established"
+checked = "src/eth/sign.yaml at execution-apis 074c220c names no tool for the signature of its example"
 
 [[directories."bindings/python/tests/consensus/deposit_tree"]]
 cases = ["**"]
@@ -767,6 +807,15 @@ checked = "the Test Cases section of EIP-8141 at ethereum/EIPs commit 4cebdca7, 
 cases = ["**"]
 generator = "not established"
 checked = "the Test Cases section of EIP-8141, which describes the vectors but names no program, and ethereum/EIPs commit e20631d9, which regenerates them with no script"
+
+[[directories."bindings/python/tests/history/eip7643"]]
+cases = ["**"]
+generator = "EIP-7643 text"
+
+[[directories."bindings/python/tests/history/header_proofs"]]
+cases = ["**"]
+generator = "not established"
+checked = "the headers with proofs of mainnet and the beacon data they reach; portal-spec-tests names no exporting tool"
 
 [[directories."bindings/python/tests/state/dao"]]
 cases = ["**"]

@@ -34,10 +34,19 @@ Its execution gas is capped by the gas of `message`.
 
 It carries `message`, with the current target of the frame, which its caller reads. -/
 def lowerMeter (evm : Evm fork StateGasMeter) (message : Message fork) : Evm fork Nat :=
-  ⟨evm.pc, evm.stack, evm.memory, evm.code, evm.validJumpDestinations,
-    min evm.gas.gasLeft message.gas, evm.running,
-    { message with currentTarget := evm.message.currentTarget }, evm.output, evm.returnData,
-    evm.state, evm.substate, evm.error⟩
+  { pc := evm.pc
+    stack := evm.stack
+    memory := evm.memory
+    code := evm.code
+    validJumpDestinations := evm.validJumpDestinations
+    gas := min evm.gas.gasLeft message.gas
+    running := evm.running
+    message := { message with currentTarget := evm.message.currentTarget }
+    output := evm.output
+    returnData := evm.returnData
+    state := evm.state
+    substate := evm.substate
+    error := evm.error }
 
 /-- A frame follows itself seen under one counter, with the message that it carries there. -/
 theorem followsMeter_lowerMeter (evm : Evm fork StateGasMeter) (message : Message fork) :
@@ -56,16 +65,22 @@ section Child
 
 variable {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
 
-/-- A call that has paid more than the gas of its message sends it, and resumes its caller.
-
-The caller and the message then hold less gas than the frame before the payment. -/
+/-- A call that has paid more than the gas of its message sends it, and resumes its caller. -/
 theorem finishCall_child_lt {kind : CallKind} {call : CallOperands} {callee : Callee}
+    -- Take the gas passed on, the state gas of a new account, the growth, the payment and frames.
     {subCall newAccount expandBy cost : Nat} {before evm caller : Evm fork Meter}
+    -- Take the message and the resume of the caller.
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (paid : Pays cost before evm) (lt : subCall < cost)
+    -- The frame `evm` holds at least `cost` less gas than `before`, and runs as it does.
+    (paid : Pays cost before evm)
+    -- The gas of the message is less than that payment.
+    (lt : subCall < cost)
+    -- The end of the call sends `message` from `caller`.
     (h : finishCall kind call callee subCall newAccount expandBy evm =
       .ok (.child caller message resume)) :
+    -- The caller and the message hold less gas than the frame before the payment.
     GasMeter.gasHeld caller.gas + message.gas < GasMeter.gasHeld before.gas ∧
+      -- The resume is that of a call from `caller`, for some output range.
       ∃ newAccount outputStart outputSize,
         resume = resumeCall fork caller newAccount outputStart outputSize := by
   unfold finishCall finishCallUsing at h
@@ -255,17 +270,24 @@ The frame under the state gas meter holds at most `bound`. -/
 def JointReady (p : Evm fork Nat × Evm fork StateGasMeter) : Prop :=
   LowReady p.1 ∧ (Carried p.1.error → MeterCovers p.1 p.2) ∧ GasMeter.gasHeld p.2.gas ≤ bound
 
-/-- From a ready pair whose first frame sends a message, the second sends a covering message.
-
-The two callers resume alike, from frames that follow each other. -/
+/-- From a ready pair whose first frame sends a message, the second sends a covering message. -/
 theorem JointReady.sends {low caller : Evm fork Nat} {high : Evm fork StateGasMeter}
+    -- Take the message of the frame under one counter and the resume of its caller.
     {message : Message fork} {resume : Evm fork Nat → Except EvmError (Evm fork Nat)}
-    (ready : JointReady bound (low, high)) (running : low.running = true)
+    -- The pair of `low` and `high` is ready.
+    (ready : JointReady bound (low, high))
+    -- The frame under one counter runs.
+    (running : low.running = true)
+    -- Its step sends `message` from `caller`.
     (sent : Evm.step fork low = .ok (.child caller message resume)) :
+    -- The step of the frame under the state gas meter sends a message from a caller.
     ∃ caller' message' resume', Evm.step fork high = .ok (.child caller' message' resume') ∧
       high.running = true ∧ FollowsMeter caller caller' ∧ MessageCovers message message' ∧
+      -- Take two children that follow each other, apart from their messages.
       ∀ child child', FollowsMeter child { child' with message := child.message } →
+        -- Their messages have the same current target.
         child'.message.currentTarget = child.message.currentTarget →
+        -- The two callers then resume alike from them, at the next instruction.
         Lifts low (low.pc + 1) (resume child) (resume' child') := by
   have covers : MeterCovers low high := ready.2.1 (.inl (ready.1.2 running))
   have lowReady : MeterReady low := ready.1.1
@@ -351,14 +373,26 @@ theorem jointEvent_before {p q : Evm fork Nat × Evm fork StateGasMeter}
 
 /-- Two pairs of the joint run that send the same message from the same caller are one pair. -/
 theorem jointEvent_unique {start p q : Evm fork Nat × Evm fork StateGasMeter}
+    -- Take the caller and the message that both pairs send.
     {caller : Evm fork Nat} {message : Message fork}
+    -- Take the resumes of the two pairs.
     {resume resume₂ : Evm fork Nat → Except EvmError (Evm fork Nat)}
+    -- The first pair of the joint run is ready.
     (startReady : JointReady bound start)
+    -- The joint run reaches `p` from that pair.
     (hp : Relation.ReflTransGen (JointStep runChild) start p)
+    -- The joint run reaches `q` from that pair.
     (hq : Relation.ReflTransGen (JointStep runChild) start q)
-    (pRuns : p.1.running = true) (qRuns : q.1.running = true)
+    -- The frame of `p` under one counter runs.
+    (pRuns : p.1.running = true)
+    -- The frame of `q` under one counter runs.
+    (qRuns : q.1.running = true)
+    -- The frame of `p` under one counter sends `message` from `caller`.
     (sp : Evm.step fork p.1 = .ok (.child caller message resume))
-    (sq : Evm.step fork q.1 = .ok (.child caller message resume₂)) : p = q := by
+    -- The frame of `q` under one counter sends the same message from the same caller.
+    (sq : Evm.step fork q.1 = .ok (.child caller message resume₂)) :
+    -- The two pairs are one.
+    p = q := by
   have unique : Relator.RightUnique (JointStep runChild) := fun _ _ _ hb hc => hb.deterministic hc
   rcases Relation.ReflTransGen.total_of_right_unique unique hp hq with pq | qp
   · exact jointEvent_before pq (JointReady.reaches hp startReady)
@@ -393,18 +427,29 @@ noncomputable def tableRunner (start : Evm fork Nat × Evm fork StateGasMeter) (
       | _ => .error (.forkNotYetSpecified fork)
     else .error (.forkNotYetSpecified fork)
 
-/-- On a message of a pair of the joint run, the runner under one counter ends the other message.
-
-It gives the frame that ends it, with the gas capped by the message under one counter. -/
+/-- On a message of a pair of the joint run, the runner under one counter ends the other message. -/
 theorem tableRunner_eq {start : Evm fork Nat × Evm fork StateGasMeter} {boundLow : Nat}
+    -- Take the frames and callers of the pair, under one counter and under the state gas meter.
     {low caller : Evm fork Nat} {high caller' : Evm fork StateGasMeter}
+    -- Take the two messages and the resume under one counter.
     {message message' : Message fork} {resume : Evm fork Nat → Except EvmError (Evm fork Nat)}
+    -- Take the resume under the state gas meter.
     {resume' : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
+    -- The first pair of the joint run is ready.
     (startReady : JointReady bound start)
+    -- The joint run reaches the pair of `low` and `high` from it.
     (reached : Relation.ReflTransGen (JointStep runChild) start (low, high))
-    (running : low.running = true) (sent : Evm.step fork low = .ok (.child caller message resume))
+    -- The frame under one counter runs.
+    (running : low.running = true)
+    -- Its step sends `message` from `caller`.
+    (sent : Evm.step fork low = .ok (.child caller message resume))
+    -- The step under the state gas meter sends `message'` from `caller'`.
     (sentH : Evm.step fork high = .ok (.child caller' message' resume'))
-    (lt : message'.gas < bound) (ltLow : message.gas < boundLow) :
+    -- The gas of `message'` is less than `bound`.
+    (lt : message'.gas < bound)
+    -- The gas of `message` is less than `boundLow`.
+    (ltLow : message.gas < boundLow) :
+    -- The runner under one counter gives the frame that ends `message'`, gas capped by `message`.
     tableRunner runChild start boundLow caller message ltLow =
       (fun child => ⟨lowerMeter child.1 message, gasHeld_lowerMeter_le _ _⟩) <$>
         runChild caller' message' lt := by
@@ -418,19 +463,28 @@ theorem tableRunner_eq {start : Evm fork Nat × Evm fork StateGasMeter} {boundLo
   rw [dite_eq_left_of_eq_true (eq_true h), same]
   simp only [sentH, dite_eq_left_of_eq_true (eq_true lt)]
 
-/-- A pair of the joint run that sends a message, as the runner under one counter sees it.
-
-Its frame that ends the message comes from the runner of the state gas meter, with the gas capped.
--/
+/-- A pair of the joint run that sends a message, as the runner under one counter sees it. -/
 theorem tableRunner_ok {start : Evm fork Nat × Evm fork StateGasMeter} {boundLow : Nat}
+    -- The caller and the message, whose gas is less than `boundLow`.
     {caller : Evm fork Nat} {message : Message fork} {ltLow : message.gas < boundLow}
+    -- A frame that holds at most the gas of the message.
     {child : { child : Evm fork Nat // GasMeter.gasHeld child.gas ≤ message.gas }}
+    -- The runner under one counter ends the message with `child`.
     (ran : tableRunner runChild start boundLow caller message ltLow = .ok child) :
+    -- There are a pair, its callers, messages and resumes, and the frame that ends the message.
     ∃ low high caller' message' resume resume' lt ended,
-      Relation.ReflTransGen (JointStep runChild) start (low, high) ∧ low.running = true ∧
+      -- The joint run reaches the pair from `start`.
+      Relation.ReflTransGen (JointStep runChild) start (low, high) ∧
+      -- The frame under one counter runs.
+      low.running = true ∧
+      -- Its step sends `message` from `caller`.
       Evm.step fork low = .ok (.child caller message resume) ∧
+      -- The step under the state gas meter sends `message'` from `caller'`.
       Evm.step fork high = .ok (.child caller' message' resume') ∧
-      runChild caller' message' lt = .ok ended ∧ child.1 = lowerMeter ended.1 message := by
+      -- The runner of the state gas meter ends `message'` with `ended`.
+      runChild caller' message' lt = .ok ended ∧
+      -- The frame `child` is `ended` seen under one counter, with the gas capped by `message`.
+      child.1 = lowerMeter ended.1 message := by
   unfold tableRunner at ran
   split at ran
   · rename_i h
@@ -471,17 +525,21 @@ theorem tableRunner_error {start : Evm fork Nat × Evm fork StateGasMeter} {boun
   · cases ran
     exact .inl rfl
 
-/-- The runner under one counter meets the assumption under one counter.
-
-The runner of the state gas meter meets its own assumption, which gives that one for capped frames.
--/
+/-- The runner under one counter meets the assumption under one counter. -/
 theorem tableRunner_meets {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- Take the assumption on the frames that end messages under the state gas meter.
     {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
+    -- Take the first pair of the joint run and the bound under one counter.
     {start : Evm fork Nat × Evm fork StateGasMeter} {boundLow : Nat}
-    (startReady : JointReady bound start) (meets : Meets calleeH runChild)
+    -- The first pair is ready.
+    (startReady : JointReady bound start)
+    -- The runner of the state gas meter meets its own assumption.
+    (meets : Meets calleeH runChild)
+    -- A frame that ends a covering message meets the assumption under one counter, gas capped.
     (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
       MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →
       callee caller message (lowerMeter child message)) :
+    -- The runner under one counter meets the assumption under one counter.
     Meets callee (tableRunner runChild start boundLow) := by
   refine ⟨fun caller message ltLow child ran => ?_, fun caller message ltLow e ran => ?_⟩
   · obtain ⟨low, high, caller', message', resume, resume', lt, ended, reached, runs, sent, sentH,
@@ -501,16 +559,25 @@ theorem tableRunner_meets {callee : Evm fork Nat → Message fork → Evm fork N
 
 /-! ## Runs carried to the state gas meter -/
 
-/-- A reach under the runner of one counter, from a pair of the joint run, carries.
-
-It ends in `Q`, or on a message that its runner fails, under each meter. -/
+/-- A reach under the runner of one counter, from a pair of the joint run, carries. -/
 theorem tableRunner_lift {Q : Evm fork Nat → Prop} {start : Evm fork Nat × Evm fork StateGasMeter}
-    {boundLow : Nat} (startReady : JointReady bound start)
-    (ends : ∀ low, Q low → Carried low.error) {low last : Evm fork Nat}
+    -- Take the bound under one counter.
+    {boundLow : Nat}
+    -- The first pair of the joint run is ready.
+    (startReady : JointReady bound start)
+    -- Each frame of `Q` has no error, or a revert.
+    (ends : ∀ low, Q low → Carried low.error)
+    -- Take two frames under one counter.
+    {low last : Evm fork Nat}
+    -- Under the runner of one counter, `low` reaches `last`.
     (r : Reaches (StepBy fork boundLow (tableRunner runChild start boundLow)) low last)
+    -- The frame `last` is in `Q`, or sends a message that the runner fails.
     (endsIn : Q last ∨ AbortsBy fork boundLow (tableRunner runChild start boundLow) last) :
+    -- Take any frame `high` that the joint run from `start` pairs with `low`.
     ∀ {high}, Relation.ReflTransGen (JointStep runChild) start (low, high) →
+      -- Under the runner of the state gas meter, `high` reaches a frame `high'`.
       ∃ high', Reaches (StepBy fork bound runChild) high high' ∧
+        -- It covers a frame of `Q`, or sends a message that its runner fails.
         ((∃ low', Q low' ∧ MeterCovers low' high') ∨ AbortsBy fork bound runChild high') := by
   induction r with
   | refl =>
@@ -574,28 +641,29 @@ end Joint
 
 /-! ## Triples carried to the state gas meter -/
 
-/-- A triple under an assumption, over checked code, holds under the state gas meter.
-
-The assumption under the state gas meter must give the one under one counter.
-
-It must do so for a frame that ends a covering message, seen under one counter with its gas capped.
-
-The frames of the postcondition must have no error, or a revert. -/
+/-- A triple under an assumption, over checked code, holds under the state gas meter. -/
 theorem HoareUnder.meterCovers {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- Take the assumption on the frames that end messages under the state gas meter.
     {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
+    -- Take the pre- and postcondition, and the triple under one counter.
     {P Q : Evm fork Nat → Prop} (h : HoareUnder fork callee P Q)
-    -- Each frame of the precondition has checked code, its flags, an opcode position and no error.
-    --
-    -- It reads no state gas pool.
+    -- Each frame of the precondition has checked code.
     (ready : ∀ low, P low → SupportedCode low.code = true ∧
+      -- Its flags of jump destinations are those of the scan of its code.
       low.validJumpDestinations = validJumpDestinations low.code ∧
-      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none ∧
+      -- Its counter is past the end of the code, or at an opcode position.
+      (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧
+      -- It has no error.
+      low.error = none ∧
+      -- It reads no state gas pool.
       PoolUnread low)
+    -- The frames of the postcondition have no error, or a revert.
     (ends : ∀ low, Q low → Carried low.error)
     -- A frame that ends a covering message meets the assumption under one counter, gas capped.
     (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
       MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →
       callee caller message (lowerMeter child message)) :
+    -- The triple holds under the state gas meter, from frames covering `P` to frames covering `Q`.
     HoareUnder (Meter := StateGasMeter) fork calleeH (Covered P)
       fun high => ∃ low, Q low ∧ MeterCovers low high := by
   rintro bound runChild meets high ⟨low, hp, follows, fits⟩ within
@@ -607,20 +675,26 @@ theorem HoareUnder.meterCovers {callee : Evm fork Nat → Message fork → Evm f
     (tableRunner_meets startReady meets compat) low hp (Nat.le_refl _)
   exact tableRunner_lift startReady ends reach endsIn .refl
 
-/-- A specification under an assumption, over checked code, holds under the state gas meter.
-
-The frames of the postcondition must stop with no error, or with a revert. -/
+/-- A specification under an assumption, over checked code, holds under the state gas meter. -/
 theorem SpecUnder.covered {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
+    -- Take the assumption on the frames that end messages under the state gas meter.
     {calleeH : Evm fork StateGasMeter → Message fork → Evm fork StateGasMeter → Prop}
+    -- Take the pre- and postcondition, and the specification under one counter.
     {P Q : Evm fork Nat → Prop} (h : SpecUnder fork callee P Q)
+    -- Each frame of the precondition has checked code.
     (ready : ∀ low, P low → SupportedCode low.code = true ∧
+      -- Its flags of jump destinations are those of the scan of its code.
       low.validJumpDestinations = validJumpDestinations low.code ∧
+      -- Its counter is past the end of the code, or at an opcode position.
       (low.code.size ≤ low.pc ∨ low.pc ∈ opcodePositions low.code) ∧ low.error = none ∧
       PoolUnread low)
+    -- The frames of the postcondition have no error, or a revert.
     (ends : ∀ low, Q low → Carried low.error)
+    -- A frame that ends a covering message meets the assumption under one counter, gas capped.
     (compat : ∀ caller caller' message message' child, FollowsMeter caller caller' →
       MessageCovers message message' → message'.gas < 2 ^ 256 → calleeH caller' message' child →
       callee caller message (lowerMeter child message)) :
+    -- Under the state gas meter, it holds from frames covering `P` to frames covering `Q`.
     SpecUnder (Meter := StateGasMeter) fork calleeH (Covered P) (Covered Q) :=
   (HoareUnder.meterCovers h ready (fun low hq => ends low hq.2) compat).consequence
     (fun _ hp => hp) fun _ ⟨low, ⟨stopped, hq⟩, covers⟩ => by

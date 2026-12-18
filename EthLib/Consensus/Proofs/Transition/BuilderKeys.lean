@@ -101,18 +101,28 @@ theorem putBuilder_same {state : BeaconState preset fork} (held : BuilderKeysHol
     · simp [BeaconState.putBuilder, here]
 
 /-- Adding a builder with a new key and an accepted deposit signature keeps a law of new keys. -/
-theorem addBuilderToRegistry (lawful : BuilderKeyLaw config checks law)
-    {state after : BeaconState preset fork} (held : BuilderKeysHold law state)
-    {gloas : .glamsterdam ≤ fork} {pubkey : BLSPubkey} {version : UInt8}
+theorem addBuilderToRegistry
+    -- The law holds for the empty list and is kept by each new key with an accepted signature.
+    (lawful : BuilderKeyLaw config checks law)
+    {state after : BeaconState preset fork}
+    -- The builder keys of `state` meet the law.
+    (held : BuilderKeysHold law state)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- These are the fields of the new builder and of its deposit message.
+    {pubkey : BLSPubkey} {version : UInt8}
     {executionAddress : ExecutionAddress} {amount : Gwei} {slot : Slot}
     {domainType : DomainType} {withdrawalCredentials : Bytes32} {depositAmount : Gwei}
     {signature : BLSSignature}
-    -- Assume the key is that of no builder, and the check accepts its deposit signature.
+    -- The key is that of no builder of `state`.
     (unknown : findBuilderByPubkey state gloas pubkey = none)
+    -- The check accepts the deposit signature of the key.
     (signed : isValidDepositMessageSignature config checks domainType pubkey withdrawalCredentials
       depositAmount signature = .ok true)
+    -- Adding the builder to the registry of `state` succeeds with the state `after`.
     (computed : addBuilderToRegistry state gloas pubkey version executionAddress amount slot =
       .ok after) :
+    -- The builder keys of `after` meet the law.
     BuilderKeysHold law after := by
   have fresh := findBuilderByPubkey_eq_none_iff.mp unknown
   unfold Consensus.addBuilderToRegistry at computed

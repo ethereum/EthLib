@@ -2,7 +2,7 @@ module
 
 public import EthLib.Execution.Blocks.Block
 public import EthLib.Execution.Blocks.DaoFork
-public import EthLib.Execution.Blocks.Validate
+public import EthLib.Execution.Blocks.Validity
 
 /-!
 # `Blocks.Ommers`

@@ -44,6 +44,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.Precompile
 public import EthLib.Execution.Proofs.Evm.Logic.NewAccount
 public import EthLib.Execution.Proofs.Evm.Logic.Branch
 public import EthLib.Execution.Proofs.Evm.Logic.Stack
+public import EthLib.Execution.Proofs.Evm.Logic.StackN
 -- A code can be stored as one number.
 public import EthLib.Execution.Proofs.Evm.Logic.NatCode
 -- A template lemma proves one shape of block at any offset of any code that holds its bytes.
@@ -55,6 +56,8 @@ public import EthLib.Execution.Proofs.Evm.Logic.GasMono
 public import EthLib.Execution.Proofs.Evm.Logic.RunMono
 public import EthLib.Execution.Proofs.Evm.Logic.NoAbort
 public import EthLib.Execution.Proofs.Evm.Logic.Fault
+-- The tables of the opcodes give the halts on a short stack and on a bad immediate byte.
+public import EthLib.Execution.Proofs.Evm.Logic.FaultTables
 -- By steps monotone in gas, a run with less gas follows the run with more gas, or it fails.
 public import EthLib.Execution.Proofs.Evm.Logic.LessGas
 -- Upper bounds on the gas of a run add along code and loops, and take the larger branch.

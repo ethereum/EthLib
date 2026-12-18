@@ -148,7 +148,7 @@ private theorem getCode_prepareCreation {state prepared : TransactionState} {tar
 It keeps the codes only when no frame of its run outputs a code that collides. -/
 private def CallStored (message : Message fork) (state : TransactionState)
     (substate : Substate) (meter : Meter) (ended : Evm fork Meter) : Prop :=
-  ended.message = message ∧ ended.state.parent = state.parent ∧
+  ended.message = message ∧ ended.state.blockState = state.blockState ∧
     (∃ log, RunBurns fork Meter (.call message state substate meter) ended log) ∧
     (OutputsApart (.call message state substate meter) → IndicatorsStored state →
       IndicatorsStored ended.state)
@@ -158,7 +158,7 @@ private def CallStored (message : Message fork) (state : TransactionState)
 It keeps the codes only when it runs the code of no account and no frame output collides. -/
 private def CreateStored (message : Message fork) (state : TransactionState)
     (substate : Substate) (meter : Meter) (ended : Evm fork Meter) : Prop :=
-  ended.state.parent = state.parent ∧
+  ended.state.blockState = state.blockState ∧
     (∃ log, RunBurns fork Meter (.create message state substate meter) ended log) ∧
     (OutputsApart (.create message state substate meter) → message.codeAddress = none →
       IndicatorsStored state → IndicatorsStored ended.state)
@@ -240,12 +240,22 @@ So the code that it deposits is an indicator, or has the hash of none. -/
 private theorem indicatorsStored_depositCode {message : Message fork}
     {state prepared : TransactionState} {substate : Substate} {meter : Meter}
     {evm after : Evm fork Meter} {log : BurnLog}
+    -- The init code runs from the prepared state and ends in the frame `evm`.
     (run : RunBurns fork Meter (.call message prepared substate meter) evm log)
-    (hparent : evm.state.parent = state.parent)
+    -- The frame keeps the block state of the state before the creation.
+    (hparent : evm.state.blockState = state.blockState)
+    -- No frame of the run outputs a code that collides with an indicator.
     (apart : OutputsApart (.call message prepared substate meter))
+    -- The init code runs the code of no account.
     (hcode : message.codeAddress = none)
-    (stored : IndicatorsStored state) (hstored : IndicatorsStored evm.state)
-    (hd : depositCode fork state evm = .ok after) : IndicatorsStored after.state := by
+    -- Before the creation, each code under the hash of an indicator is an indicator.
+    (stored : IndicatorsStored state)
+    -- So it is in the state of the frame.
+    (hstored : IndicatorsStored evm.state)
+    -- The deposit of the code of the frame gives `after`.
+    (hd : depositCode fork state evm = .ok after) :
+    -- After the deposit, each code under the hash of an indicator is still an indicator.
+    IndicatorsStored after.state := by
   have rolled : IndicatorsStored (evm.state.restoreTxState state) :=
     indicatorsStored_of_getCode (TransactionState.getCode_restoreTxState hparent) stored
   by_cases herr : evm.error = none
@@ -303,13 +313,13 @@ private theorem indicatorsStored_induction (n : Nat) :
         CreateStored message state substate meter ended.val) := by
   -- A frame keeps its message and the block, has a certificate, and keeps the codes.
   let F : Evm fork Meter → Evm fork Meter → Prop := fun evm after =>
-    after.message = evm.message ∧ after.state.parent = evm.state.parent ∧
+    after.message = evm.message ∧ after.state.blockState = evm.state.blockState ∧
       (∃ log, RunBurns fork Meter (.body evm) after log) ∧
       ((precompileAddress fork evm.message = none → OutputsApart (.frame evm)) →
         IndicatorsStored evm.state → IndicatorsStored after.state)
   have kept : ∀ {a b : Evm fork Meter}, StaticStep a b →
       (∃ log, RunBurns fork Meter (.body a) b log) → F a b := fun h burns =>
-    ⟨h.message, h.parent, burns, fun _ s => indicatorsStored_of_getCode h.tracker.getCode s⟩
+    ⟨h.message, h.blockState, burns, fun _ s => indicatorsStored_of_getCode h.tracker.getCode s⟩
   refine processMessage_frame_byKind (F := F) (Mcall := CallStored) (Mcreate := CreateStored)
     (fun {bound runChild evm after within} runs hpre hplain h => ?_)
     (fun evm selected plain skipped => kept (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
@@ -322,7 +332,7 @@ private theorem indicatorsStored_induction (n : Nat) :
       ⟨_, .verifierHalt evm selected enabled⟩)
     (fun {message state entry substate entrySubstate meter ended} hentry hrun => ?_)
     (fun {message state prepared substate meter evm after} hp hm hd => ?_) n
-  · have parents : KeepsParent runChild := by
+  · have parents : KeepsBlockState runChild := by
       intro caller message lt ended hran
       have hc := runs caller message lt ended hran
       unfold ChildRelByKind ChildRel at hc
@@ -332,13 +342,13 @@ private theorem indicatorsStored_induction (n : Nat) :
     obtain ⟨log, run⟩ := runBurns_runFrame
       (fun caller message lt ended hran =>
         runBurns_of_childStored (runs caller message lt ended hran)) h
-    exact ⟨message_runFrame h, parent_runFrame parents h, ⟨log, .bodyFrame hpre hplain run⟩,
+    exact ⟨message_runFrame h, blockState_runFrame parents h, ⟨log, .bodyFrame hpre hplain run⟩,
       fun apart stored => indicatorsStored_runFrame runs stored (apart hpre) h⟩
   · -- A call ends in its frame, or in the state it is sent from after a failure.
     obtain ⟨hmessage, hp, ⟨log, run⟩, hstored⟩ := hrun
-    have hparent : ended.state.parent = state.parent := hp.trans (parent_entered hentry)
+    have hparent : ended.state.blockState = state.blockState := hp.trans (blockState_entered hentry)
     refine ⟨(message_rollbackOnError state ended).trans hmessage,
-      (parent_rollbackOnError state ended).trans hparent, ⟨_, .call hentry run hparent⟩,
+      (blockState_rollbackOnError state ended).trans hparent, ⟨_, .call hentry run hparent⟩,
       fun apart stored => ?_⟩
     unfold rollbackOnError
     split
@@ -347,8 +357,9 @@ private theorem indicatorsStored_induction (n : Nat) :
         (indicatorsStored_of_getCode (getCode_entered hentry) stored)
   · -- A creation prepares the account, runs its init code, then deposits the code.
     obtain ⟨-, hp', ⟨log, run⟩, hstored⟩ := hm
-    have hparent : evm.state.parent = state.parent := hp'.trans (parent_prepareCreation hp)
-    refine ⟨(parent_depositCode hd).trans hparent, ?_, fun apart hcode stored => ?_⟩
+    have hparent : evm.state.blockState = state.blockState :=
+      hp'.trans (blockState_prepareCreation hp)
+    refine ⟨(blockState_depositCode hd).trans hparent, ?_, fun apart hcode stored => ?_⟩
     · rcases (depositCode_cases hd).2.2 with rolled | kept | coded | ⟨codeHash, -, adopted⟩
       · exact ⟨_, .createRollback hp run hd rolled hparent⟩
       · exact ⟨_, .createKeep hp run hd (.inl kept)⟩

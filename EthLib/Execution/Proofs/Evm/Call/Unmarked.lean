@@ -81,28 +81,34 @@ theorem stepRules_unmarked (address : Address) :
   incorporate h := ⟨fun hne => by rw [message_incorporateChild]; exact hne,
     fun hne hx => unmarked_incorporateChild hx (h.2 hne hx)⟩
 
-/-- Every message that returns a frame keeps a plain account unmarked, unless it runs code there.
-
-A call that runs code must run it at an account that holds code or was created.
-
-That holds at every fork, whether or not the message ends with an error. -/
+/-- Every message that returns a frame keeps a plain account unmarked, unless it runs code there. -/
 theorem unmarked_processMessage_induction [LawfulGasMeter Meter] (address : Address) (n : Nat) :
+    -- At any fork, every call from a message, a state, a substate and a meter meets the rest.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and that gas is `n`.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The call runs to the frame `ended`, which may have halted with an error.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
+        -- A call that runs code has a target that holds code or that the transaction created.
         (message.code.size ≠ 0 → CodeOrCreated state message.currentTarget) →
-        -- A call must run no code when its current target is that account.
-        --
-        -- The account must be plain in the state that the message starts from.
-        (message.currentTarget = address → message.code.size = 0) → PlainAccount address state →
-          -- If it is not marked at the start, it is not marked at the end.
+        -- A call must run no code when its current target is `address`.
+        (message.currentTarget = address → message.code.size = 0) →
+          -- The account at `address` must be plain in the state that the message starts from.
+          PlainAccount address state →
+          -- If `address` is not marked at the start, it is not marked at the end.
           address ∉ substate.accountsToDelete →
             address ∉ ended.val.substate.accountsToDelete) ∧
+    -- At any fork, every creation from a message, a state, a substate and a meter meets the rest.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+      -- The meter holds at most the gas of the message, and that gas is `n`.
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The creation runs to the frame `ended`, which may have halted with an error.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        -- A creation must not go to that account.
-        message.currentTarget ≠ address → PlainAccount address state →
+        -- A creation must not go to `address`.
+        message.currentTarget ≠ address →
+          -- The account at `address` must be plain in the state that the creation starts from.
+          PlainAccount address state →
+          -- If `address` is not marked at the start, it is not marked at the end.
           address ∉ substate.accountsToDelete →
             address ∉ ended.val.substate.accountsToDelete) := by
   have C := (stepRules_createsFresh (fork := fork) (Meter := Meter)).and stepRules_messageCode
@@ -112,6 +118,7 @@ theorem unmarked_processMessage_induction [LawfulGasMeter Meter] (address : Addr
     (b.message = a.message ∧ b.code = a.code ∧
       (CodeAtCodeOrCreated a → CreatesFresh (fun _ => False) a.state b.state)) ∧
       (CodeAtCodeOrCreated a → (a.message.currentTarget = address → a.code.size = 0) →
+        -- The account at `address` must be plain in the state that the message starts from.
         PlainAccount address a.state →
           address ∉ a.substate.accountsToDelete → address ∉ b.substate.accountsToDelete)
   have ofStatic : ∀ {a b : Evm fork Meter}, StaticStep a b → R a b := fun h =>
@@ -183,6 +190,7 @@ theorem unmarked_processMessage_induction [LawfulGasMeter Meter] (address : Addr
       refine ⟨⟨hm, hcode, fun _ => hf⟩, fun _ hinv' plain hx => ?_⟩
       have hne : evm.message.currentTarget ≠ address := fun heq => hsize (hinv' heq)
       have hcaller : address ∉ caller.substate.accountsToDelete := r.1.2.2 hne hx
+      -- The account at `address` must be plain in the state that the creation starts from.
       have pcaller : PlainAccount address caller.state :=
         PlainAccount.of_createsFresh hcf plain id
       rw [(sameContext_of_step_eq_child h hres).substate]
@@ -200,7 +208,6 @@ theorem unmarked_processMessage_induction [LawfulGasMeter Meter] (address : Addr
       · simp only [ht] at hc
         refine hc.2.2 (fun heq => ?_) pcaller hcaller
         -- CALLCODE and DELEGATECALL run at the account of their sender.
-        --
         -- No code there sends them.
         rcases step_eq_child_staticCode h (by simp [ht]) with he | sc
         · exact absurd (he ▸ heq) hne

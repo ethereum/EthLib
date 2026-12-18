@@ -588,6 +588,11 @@ eth_consensus_reqresp_parse_protocol_id(
 );
 
 extern lean_object*
+eth_consensus_reqresp_may_open_stream(
+  lean_object* args
+);
+
+extern lean_object*
 eth_consensus_reqresp_message(
   lean_object* args
 );
@@ -614,6 +619,16 @@ eth_consensus_reqresp_response_bounds(
 
 extern lean_object*
 eth_consensus_reqresp_decode_chunk(
+  lean_object* args
+);
+
+extern lean_object*
+eth_consensus_reqresp_read_stream(
+  lean_object* args
+);
+
+extern lean_object*
+eth_consensus_reqresp_handle_request(
   lean_object* args
 );
 
@@ -1638,6 +1653,14 @@ py_consensus_reqresp_parse_protocol_id(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_consensus_reqresp_parse_protocol_id, args, 1, CONSENSUS_ERROR);
+}
+
+PyObject*
+py_consensus_reqresp_may_open_stream(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_consensus_reqresp_may_open_stream, args, 2, CONSENSUS_ERROR);
 }
 
 PyObject*
@@ -2723,6 +2746,22 @@ py_consensus_reqresp_decode_chunk(
 }
 
 PyObject*
+py_consensus_reqresp_read_stream(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_consensus_reqresp_read_stream, args, 7, CONSENSUS_ERROR);
+}
+
+PyObject*
+py_consensus_reqresp_handle_request(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_consensus_reqresp_handle_request, args, 4, CONSENSUS_ERROR);
+}
+
+PyObject*
 py_consensus_reqresp_response_valid(
   PyObject* self,
   PyObject* args
@@ -2836,4 +2875,15 @@ py_consensus_get_execution_payload_envelope(
   if (!strs_bytes_args(args, 2, 3, a)) return NULL;
   return except_into_pybytes(
     eth_consensus_get_execution_payload_envelope(a[0], a[1], a[2], a[3], a[4]), SSZ_ERROR);
+}
+
+extern lean_object*
+eth_consensus_status_verdict(lean_object* verify_proof, lean_object* args);
+
+PyObject*
+py_consensus_status_verdict(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export_pq(eth_consensus_status_verdict, args, 13, FORK_CHOICE_ERROR);
 }

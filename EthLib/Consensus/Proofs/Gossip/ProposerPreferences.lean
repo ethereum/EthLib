@@ -49,35 +49,41 @@ variable {past future possible valid : Bool} {start dependentSlot : Slot}
   {block : ForkedBeaconBlock preset} {dependentState state : BeaconState preset fork}
   {proposer : ValidatorIndex}
 
-/-- Once its inputs are computed, preferences are valid exactly when every check passes.
-
-The inputs are the clock at the proposal slot and at the start of the lookahead.
-
-They also include the dependent block with its state, and that state at the start of the lookahead.
-
-The last ones are the proposer of the slot in that state, and the check of the signature.
-
-The dependent state is of the fork of the preferences. -/
+/-- Once its inputs are computed, preferences are valid exactly when every check passes. -/
 theorem validateProposerPreferences_eq_accept
+    -- The clock gives `past`: whether the proposal slot started more than the disparity ago.
     (clockPast : store.isPastSlot config signed.message.proposalSlot currentTimeMs = .ok past)
+    -- The first slot of the lookahead of the epoch of the proposal slot is `start`.
     (started : computeShufflingLookaheadStartSlot preset
       (computeEpochAtSlot preset signed.message.proposalSlot) = .ok start)
+    -- The clock gives `future`: whether `start` begins more than the disparity after the clock.
     (clockFuture : store.isFutureSlot config start currentTimeMs = .ok future)
+    -- The store holds `block` for the dependent root.
     (known : store.blocks[signed.message.dependentRoot]? = some block)
+    -- The store holds `dependentState` as the state after that block.
     (held : store.blockStates[signed.message.dependentRoot]? = some ⟨fork, dependentState⟩)
+    -- The dependent slot of the epoch of the proposal slot is `dependentSlot`.
     (dependent : computeShufflingDependentSlot preset
       (computeEpochAtSlot preset signed.message.proposalSlot) = .ok dependentSlot)
+    -- The check that the dependent root is a possible dependent block gives `possible`.
     (checked : store.isValidDependentRoot config fork signed.message.dependentRoot dependentSlot =
       .ok possible)
+    -- The state `dependentState`, advanced to `start` when it is earlier, is `state`.
     (advanced : lookaheadState config checks dependentState start = .ok state)
+    -- The lookahead of `state` from `start` names `proposer` for the proposal slot.
     (named : lookaheadProposer state (Nat.le_trans (by decide) gloas) start
       signed.message.proposalSlot = .ok proposer)
+    -- The check of the preferences signature in `state` gives `valid`.
     (signature : isValidProposerPreferencesSignature config checks state signed = .ok valid) :
+    -- The preferences are accepted exactly when all the facts below hold.
     validateProposerPreferences config checks seen store gloas signed currentTimeMs = .ok accept ↔
+      -- No valid preferences for their proposal slot and dependent root were seen yet.
       seen.proposerPreferencesFor
           (signed.message.proposalSlot, signed.message.dependentRoot) = none ∧
+        -- The epoch of the proposal slot is at least the Gloas fork epoch.
         config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset signed.message.proposalSlot ∧
         past = false ∧ future = false ∧ block.slot ≤ dependentSlot ∧ possible = true ∧
+        -- The validator of the preferences is `proposer`.
         proposer = signed.message.validatorIndex ∧ valid = true := by
   unfold validateProposerPreferences
   -- A state of the fork of the preferences crosses no upgrade, so it holds the key itself.

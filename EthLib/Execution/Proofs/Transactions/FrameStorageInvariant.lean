@@ -36,7 +36,7 @@ variable {fork : Fork} {address : Address} {code : ByteArray} {Inv : (Bytes32 �
 
 /-- A state with the same writes in the same block keeps the account that holds `code`. -/
 theorem _root_.EthLib.Execution.Evm.KeepsAt.of_sameWrites {tx tx' : TransactionState}
-    (h : SameWrites tx' tx) (hp : tx'.parent = tx.parent) : KeepsAt address code tx tx' :=
+    (h : SameWrites tx' tx) (hp : tx'.blockState = tx.blockState) : KeepsAt address code tx tx' :=
   .of_eq (h.getAccount hp address) (h.getCode hp) (funext (h.getStorage hp address))
 
 /-! ## The frames that the loop reaches -/
@@ -102,7 +102,7 @@ variable (address code Inv) in
 
 The transaction has not created it, and no code hash is pending there. -/
 def FrameGood (parent : BlockState) (state : TransactionState) : Prop :=
-  GoodAt address code Inv state ∧ state.parent = parent ∧ address ∉ state.createdAccounts ∧
+  GoodAt address code Inv state ∧ state.blockState = parent ∧ address ∉ state.createdAccounts ∧
     state.pendingCode[address]? = none
 
 /-- An approval keeps the invariant and the account at `address`, and the block of its state. -/
@@ -112,9 +112,9 @@ theorem FrameGood.attemptApproval (hyp : CodeHyp code) {parent : BlockState}
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st')
     (good : FrameGood address code Inv parent state) : FrameGood address code Inv parent state' :=
   ⟨good.1.of_attemptApproval hyp h,
-    (rel_of_approved (P := fun a b => b.parent = a.parent) (fun _ => rfl)
-      (fun hab hbc => hbc.trans hab) TransactionState.parent_incrementNonce
-      TransactionState.parent_setAccountBalance h).trans
+    (rel_of_approved (P := fun a b => b.blockState = a.blockState) (fun _ => rfl)
+      (fun hab hbc => hbc.trans hab) TransactionState.blockState_incrementNonce
+      TransactionState.blockState_setAccountBalance h).trans
       good.2.1,
     (rel_of_approved (P := fun a b => b.createdAccounts = a.createdAccounts) (fun _ => rfl)
       (fun hab hbc => hbc.trans hab) TransactionState.createdAccounts_modifyState
@@ -125,7 +125,7 @@ theorem FrameGood.attemptApproval (hyp : CodeHyp code) {parent : BlockState}
 
 /-- A state with the same writes, block, created accounts and pending hashes keeps the property. -/
 theorem FrameGood.of_sameWrites {parent : BlockState} {state state' : TransactionState}
-    (h : SameWrites state' state) (hp : state'.parent = state.parent)
+    (h : SameWrites state' state) (hp : state'.blockState = state.blockState)
     (hc : state'.createdAccounts = state.createdAccounts)
     (hpend : state'.pendingCode = state.pendingCode)
     (good : FrameGood address code Inv parent state) : FrameGood address code Inv parent state' :=
@@ -154,10 +154,10 @@ theorem FrameGood.call (hyp : CodeHyp code)
   obtain ⟨keeps, runs, -⟩ := prepareFirstFrame_keepsAt (address := address) hyp
     (fun _ ht => Option.some.inj (htarget.symm.trans ht) |>.symm)
     (fun _ hmem => absurd hmem List.not_mem_nil) hprep
-  have parent1 : first.state.parent = state.parent :=
-    rel_prepareFirstFrame (R := fun a b => b.parent = a.parent) (fun _ => rfl)
-      (fun hab hbc => hbc.trans hab) (fun _ _ => rfl) TransactionState.parent_modifyState
-      TransactionState.parent_setCode hprep
+  have parent1 : first.state.blockState = state.blockState :=
+    rel_prepareFirstFrame (R := fun a b => b.blockState = a.blockState) (fun _ => rfl)
+      (fun hab hbc => hbc.trans hab) (fun _ _ => rfl) TransactionState.blockState_modifyState
+      TransactionState.blockState_setCode hprep
   -- The run starts as a call.
   have far : NoCollision code (.call first.message first.state first.substate first.meter) := by
     unfold FirstFrame.start at apart
@@ -178,7 +178,7 @@ theorem FrameGood.call (hyp : CodeHyp code)
   have none1 : NoPendingAt address code first.state :=
     ⟨good1.1, by rw [pendingCode_prepareFirstFrame hprep]; exact good.2.2.2⟩
   refine ⟨goodAt_processMessage hyp indicators frames hrun far good1 (runs good.1.1),
-    (parent_processMessage hrun).trans (parent1.trans good.2.1), fun mem => ?_,
+    (blockState_processMessage hrun).trans (parent1.trans good.2.1), fun mem => ?_,
     (noPendingAt_processMessage hyp indicators hrun far none1).2⟩
   rcases fr.fresh address mem fresh1 with h0 | h0
   · exact hcode1 h0.2
@@ -257,7 +257,7 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
     · -- A frame that succeeds writes the pending code hashes.
       have g4 : FrameGood address code Inv parent (evm.state.writePendingCode fork) := by
         refine ⟨goodAt_writePendingCode g3.1 fun _ => .of_none g3.2.2.2,
-          (TransactionState.parent_writePendingCode fork _).trans g3.2.1,
+          (TransactionState.blockState_writePendingCode fork _).trans g3.2.1,
           fun hmem => g3.2.2.1 (by
             rwa [(TransactionState.writePendingCode_fields fork _).2.2.2.1] at hmem), ?_⟩
         -- The write clears the pending code hashes, from Hegotá.
@@ -291,7 +291,7 @@ theorem executeFrame_goodAt (hyp : CodeHyp code)
             exact hyp.hash_ne hh.symm
           exact ⟨g4.1.of_keepsAt (keepsAt_setCode hyp hset hne
               (indicators (hegota_le_of_runsSetDelegate hr) _)),
-            (TransactionState.parent_setCode hset).trans g4.2.1,
+            (TransactionState.blockState_setCode hset).trans g4.2.1,
             by rw [TransactionState.createdAccounts_setCode hset]; exact g4.2.2.1,
             by rw [TransactionState.pendingCode_setCode hset]; exact g4.2.2.2⟩
       · cases h
@@ -433,7 +433,7 @@ theorem processFrameTransaction_goodAt (hyp : CodeHyp code)
   unfold processFrameTransaction at h
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
   -- The loop starts with no batch.
-  have grun := runFrames_goodAt (parent := state.parent) hyp indicators frames _ _ _ run apart
+  have grun := runFrames_goodAt (parent := state.blockState) hyp indicators frames _ _ _ run apart
     ⟨⟨good, rfl, fresh, pending⟩, fun _ hp => nomatch hp⟩ hrun
   split at h
   · -- The payer gets the rest of the escrow, then the coinbase gets the tip.

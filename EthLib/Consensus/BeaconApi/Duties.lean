@@ -192,7 +192,7 @@ def attesterDuty (config : Config) (state : BeaconState preset fork) (epoch : Ep
   match ← (getCommitteeAssignment config state epoch index).mapError (dutyError epoch) with
   -- A validator in no committee of the epoch has no duty.
   | none => return none
-  | some (committee, committeeIndex, slot) =>
+  | some { committee, committeeIndex, slot } =>
     -- The fields of the attester duty, as the source defines it.
     return some {
       pubkey := dutyPubkey fork validator

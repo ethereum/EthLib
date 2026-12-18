@@ -263,27 +263,28 @@ theorem requiredEarliestSlot_toNat {config : Config} {fork : Base.Fork}
 
 /-! ## Backfill -/
 
-/-- A backfilled block is the parent of the block above it, at a lower slot.
-
-Unless it is the genesis block, the signature of its proposer verifies.
-
-The key is that of the proposer in the anchor state.
-
-The domain is that of proposers at the fork version of the epoch of the block. -/
+/-- A backfilled block is the parent of the block above it, at a lower slot. -/
 theorem backfillBlock_ok {blockFork : Base.Fork} {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {expected : Root} {childSlot : Slot}
     {signed : SignedBeaconBlock preset blockFork} {block : ResponseBlock}
+    -- The backfill accepts the block below a block with parent root `expected` at slot `childSlot`.
     (computed : backfillBlock config checks anchorState expected childSlot signed = .ok block) :
     ResponseBlock.ofSigned signed = .ok block ∧ block.root = expected ∧ block.slot < childSlot ∧
+      -- Unless it is at the genesis slot, the proposer, domain and signing root are found.
       (block.slot ≠ GENESIS_SLOT → ∃ proposer domain signingRoot,
+        -- The proposer is the validator of its index in the anchor state.
         getValidator anchorState signed.message.proposerIndex = .ok proposer ∧
+        -- The domain is that of proposers at the fork version of the epoch of the block.
         computeDomain config DOMAIN_BEACON_PROPOSER
           (config.computeForkVersion (computeEpochAtSlot preset signed.message.slot))
           anchorState.genesisValidatorsRoot = .ok domain ∧
+        -- The signing root is that of the block under the domain.
         computeSigningRoot signed.message domain = .ok signingRoot ∧
+        -- The signature verifies under the key of the proposer.
         checks.verifyAt proposer.pubkey proposer.xmssPubkey signingRoot signed.signature
           signed.xmssSignature = true) := by
   unfold backfillBlock at computed
+  -- The block `block` is what a check reads from the signed block.
   cases rooted : ResponseBlock.ofSigned signed with
   | error e => simp [rooted, Except.mapError, bind, Except.bind] at computed
   | ok made =>
@@ -347,16 +348,19 @@ theorem mem_backfillBlocks {config : Config} {checks : SignatureChecks}
       rw [(backfillBlock_ok checked).2.1]
       exact checked
 
-/-- The backfilled blocks form a chain in increasing order of slot, below the block above them.
-
-Each block names the one before it as its parent, and the block above names the last one. -/
+/-- The backfilled blocks form a chain in increasing order of slot, below the block above them. -/
 theorem chain_backfillBlocks {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} :
+    -- Signed blocks, the blocks that the backfill reads from them, and a block above.
     ∀ {expected : Root} {childSlot : Slot} {signedBlocks : List ((blockFork : Base.Fork) ×
         SignedBeaconBlock preset blockFork)} {blocks : List ResponseBlock} {above : ResponseBlock},
+      -- The backfill below the parent root `expected` and the slot `childSlot` gives `blocks`.
       backfillBlocks config checks anchorState expected childSlot signedBlocks = .ok blocks →
+      -- The block above has that parent root and that slot.
       above.parentRoot = expected → above.slot = childSlot →
+      -- Each block, the block above included, names the one before it as its parent.
       ResponseBlock.parentsLinked (blocks ++ [above]) = true ∧
+        -- The slots increase along the blocks and the block above.
         ResponseBlock.slotsAscending (blocks ++ [above]) = true
   | _, _, [], _, _, computed, _, _ => by
     simp only [backfillBlocks, pure, Except.pure, Except.ok.injEq] at computed
@@ -374,38 +378,44 @@ theorem chain_backfillBlocks {config : Config} {checks : SignatureChecks}
     exact ⟨allAdjacent_append_pair linked (by simp [named, rooted]),
       allAdjacent_append_pair ascending (by simp [atSlot, lower])⟩
 
-/-- The backfill below the anchor forms a chain in increasing order of slot, up to the anchor.
-
-The anchor block has the parent root and the slot of the latest block header of the state. -/
+/-- The backfill below the anchor forms a chain in increasing order of slot, up to the anchor. -/
 theorem chain_backfillFromAnchor {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork}
     {signedBlocks : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
     {blocks : List ResponseBlock} {anchor : ResponseBlock}
+    -- The backfill below the anchor state reads the blocks `blocks`.
     (computed : backfillFromAnchor config checks anchorState signedBlocks = .ok blocks)
+    -- The anchor block has the parent root of the latest block header of the state.
     (named : anchor.parentRoot = anchorState.latestBlockHeader.parentRoot)
+    -- The anchor block has the slot of that header.
     (atSlot : anchor.slot = anchorState.latestBlockHeader.slot) :
+    -- Each block, the anchor included, names the one before it as its parent.
     ResponseBlock.parentsLinked (blocks ++ [anchor]) = true ∧
+      -- The slots increase along the blocks and the anchor.
       ResponseBlock.slotsAscending (blocks ++ [anchor]) = true :=
   chain_backfillBlocks computed named atSlot
 
-/-- **A node whose blocks are its backfill, an anchor block and a chain above serves valid lists.**
-
-Each list of blocks that it serves by range is a valid response at the fork that serves it. -/
+/-- **A node whose blocks are its backfill, an anchor and a chain above serves valid lists.** -/
 theorem isValidBlocksByRangeResponse_of_backfillFromAnchor {config : Config}
     {checks : SignatureChecks} {anchorState : BeaconState preset fork}
     {signedBlocks : List ((blockFork : Base.Fork) × SignedBeaconBlock preset blockFork)}
     {backfilled above : List ResponseBlock} {anchor : ResponseBlock} {servedFork : Base.Fork}
     {history : BlockHistory} {request : BeaconBlocksByRangeRequest} {answer : List ResponseBlock}
+    -- The backfill below the anchor state reads the blocks `backfilled`.
     (computed : backfillFromAnchor config checks anchorState signedBlocks = .ok backfilled)
-    -- The anchor block has the parent root and the slot of the anchor state's latest block header.
+    -- The anchor block has the parent root of the anchor state's latest block header.
     (named : anchor.parentRoot = anchorState.latestBlockHeader.parentRoot)
+    -- The anchor block has the slot of that header.
     (atSlot : anchor.slot = anchorState.latestBlockHeader.slot)
-    -- The blocks above the anchor block form a chain in increasing order of slot from it.
+    -- From the anchor block up, each block above names the one before it as its parent.
     (aboveLinked : ResponseBlock.parentsLinked (anchor :: above) = true)
+    -- From the anchor block up, the slots of the blocks above increase.
     (aboveAscending : ResponseBlock.slotsAscending (anchor :: above) = true)
     -- The node's blocks are exactly the backfill, the anchor block, then the blocks above.
     (held : history.blocks = backfilled ++ anchor :: above)
+    -- At the fork `servedFork`, the node serves the list `answer` for the request by range.
     (served : serveBlocksByRange config servedFork history request = .blocks answer) :
+    -- The list is a valid response to the request at that fork.
     isValidBlocksByRangeResponse config servedFork request answer = true := by
   -- The backfill forms a chain up to the anchor block.
   obtain ⟨linked, ascending⟩ := chain_backfillFromAnchor computed named atSlot

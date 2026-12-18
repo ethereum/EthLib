@@ -88,13 +88,13 @@ def ReqRespProtocol.sizeLimit (preset : Preset) (config : Config) (chunkFork : F
 
 /-- The length bounds of one successful response chunk of a protocol version, for its fork. -/
 def responseBounds (preset : Preset) (config : Config) (chunkFork : Fork) (id : ProtocolId) :
-    Option (UInt64 × UInt64) :=
+    Option Networking.ReqResp.LengthBounds :=
   -- The least and the largest length of the type of the chunk, none when it has no type.
   (responseDesc preset config chunkFork id).map fun shape =>
     let bounds := Networking.ReqResp.payloadBounds config.MAX_PAYLOAD_SIZE shape
     -- With a size limit `L` for the protocol, the largest length `b` becomes `min(b, L)`.
     match id.protocol.sizeLimit preset config chunkFork with
-    | some limit => (bounds.1, min bounds.2 limit)
+    | some limit => { bounds with maxLength := min bounds.maxLength limit }
     | none => bounds
 
 end EthLib.Consensus

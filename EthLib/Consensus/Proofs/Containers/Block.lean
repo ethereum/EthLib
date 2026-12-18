@@ -8,6 +8,7 @@ public import EthLib.Consensus.Proofs.Containers.Execution
 public import EthLib.Consensus.Proofs.Containers.Requests
 public import EthLib.Consensus.Proofs.Containers.SyncCommittee
 public import EthLib.Serialization.Proofs.Ssz.Type.CompatibilityIndices
+public import EthLib.Serialization.Proofs.Ssz.Type.PathSteps
 public import EthLib.Serialization.Ssz.Typed.Gindex
 
 /-!
@@ -182,10 +183,16 @@ theorem ExecutionRequests.fieldPlace_voluntaryExits_pq :
 Each container has as many field types as names. -/
 theorem getGeneralizedIndex_eq_of_fieldPlace {leftActive rightActive : List Bool}
     {leftNames rightNames : List String} {leftFields rightFields : List Desc} {name : String}
-    {place : Nat} (leftSized : leftFields.length = leftNames.length)
+    {place : Nat}
+    -- The left container has as many field types as names.
+    (leftSized : leftFields.length = leftNames.length)
+    -- The right container has as many field types as names.
     (rightSized : rightFields.length = rightNames.length)
+    -- The left container puts the named field at the place.
     (leftPlaced : fieldPlace leftActive leftNames name = some place)
+    -- The right container puts the named field at the same place.
     (rightPlaced : fieldPlace rightActive rightNames name = some place) :
+    -- The path to the named field gives the same generalized index in both containers.
     getGeneralizedIndex (.progressiveContainer leftActive leftNames leftFields) [.field name] =
       getGeneralizedIndex (.progressiveContainer rightActive rightNames rightFields)
         [.field name] := by
@@ -333,6 +340,26 @@ theorem BeaconBlock.sized_of_body {block : BeaconBlock preset fork}
   simp [SszType.desc, SszType.toValue, SszFields.descs, SszFields.toValues] at member
   repeat' rcases member with rfl | member
   all_goals first | exact .byteVector _ _ | exact .uint _ _ | exact sized
+
+/-- A path in the body of a beacon block continues below node 12, where the body sits. -/
+theorem BeaconBlock.getGeneralizedIndex_body {rest : List PathStep} {inner whole : Nat}
+    (suffix : getGeneralizedIndex (SszType.desc (BeaconBlockBody preset fork)) rest = .ok inner)
+    (joined : gindexConcat 12 inner = .ok whole) :
+    getGeneralizedIndex (SszType.desc (BeaconBlock preset fork)) (.field "body" :: rest) =
+      .ok whole := by
+  have desc : SszType.desc (BeaconBlock preset fork) =
+      .container ["slot", "proposer_index", "parent_root", "state_root", "body"]
+        [SszType.desc Slot, SszType.desc ValidatorIndex, SszType.desc Root, SszType.desc Root,
+          SszType.desc (BeaconBlockBody preset fork)] := rfl
+  -- The body is field 4 of 5, so the tree has 8 leaves and the body is node 12.
+  have named : (SszType.desc (BeaconBlock preset fork)).resolveStep (.field "body") =
+      .ok (12, some (SszType.desc (BeaconBlockBody preset fork))) := by
+    rw [desc]
+    simpa [nextPow2, depthFor] using resolveStep_container
+      ["slot", "proposer_index", "parent_root", "state_root", "body"]
+      [SszType.desc Slot, SszType.desc ValidatorIndex, SszType.desc Root, SszType.desc Root,
+        SszType.desc (BeaconBlockBody preset fork)] "body" 4 _ rfl rfl
+  exact getGeneralizedIndex_step named suffix joined
 
 variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
   [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat] [NeZero preset.PTC_SIZE.toNat]

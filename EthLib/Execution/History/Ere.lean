@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Hex
 public import EthLib.Execution.History.Era1
+public import EthLib.Serialization.Rlp.Encode
 
 /-!
 # `Execution.History.Ere`
@@ -86,9 +87,9 @@ def ProofType.toNat : ProofType → Nat
 
 /-- The proof of a block, as its record holds it. -/
 inductive EreProof where
-  /-- A proof of the type `proofType`, and the SSZ bytes of its object, unread by EthLib. -/
+  /-- A proof of the type `proofType`, and the SSZ bytes of its object, unread by the reader. -/
   | typed (proofType : ProofType) (object : ByteArray)
-  /-- The proof of block 0, which EthLib ignores on every network: the data of its record. -/
+  /-- The proof record of block 0, unread, since a file does not name its network: its data. -/
   | genesis (data : ByteArray)
 
 /-- One block of a file, with the parts that the file holds. -/
@@ -180,54 +181,7 @@ inductive EreError where
   | difficultyAfterMerge (i : Nat)
   /-- The file holds history before the Merge, but no total difficulty. -/
   | totalDifficultyMissing
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def ereErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.History.EreError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each hash in hex. -/
-def EreError.reprPrec : EreError → Nat → Std.Format
-  | .e2store e, p => ereErrorFormat "e2store" [reprArg e] p
-  | .noIndex, p => ereErrorFormat "noIndex" [] p
-  | .misplacedRecord type, p => ereErrorFormat "misplacedRecord" [namedArg "type" type] p
-  | .noBlocks, p => ereErrorFormat "noBlocks" [] p
-  | .tooManyBlocks count, p => ereErrorFormat "tooManyBlocks" [namedArg "count" count] p
-  | .partCount type count blocks, p =>
-    ereErrorFormat "partCount"
-      [namedArg "type" type, namedArg "count" count, namedArg "blocks" blocks] p
-  | .indexSize size, p => ereErrorFormat "indexSize" [namedArg "size" size] p
-  | .componentRange count, p => ereErrorFormat "componentRange" [namedArg "count" count] p
-  | .componentCount counted held, p =>
-    ereErrorFormat "componentCount" [namedArg "counted" counted, namedArg "held" held] p
-  | .blockCount counted held, p =>
-    ereErrorFormat "blockCount" [namedArg "counted" counted, namedArg "held" held] p
-  | .startingNumber number, p => ereErrorFormat "startingNumber" [namedArg "number" number] p
-  | .componentOffset i k, p =>
-    ereErrorFormat "componentOffset" [namedArg "i" i, namedArg "k" k] p
-  | .wrongSize type size, p =>
-    ereErrorFormat "wrongSize" [namedArg "type" type, namedArg "size" size] p
-  | .frame i e, p => ereErrorFormat "frame" [namedArg "i" i, reprArg e] p
-  | .rlp i e, p => ereErrorFormat "rlp" [namedArg "i" i, reprArg e] p
-  | .proofType i type, p => ereErrorFormat "proofType" [namedArg "i" i, namedArg "type" type] p
-  | .blockNumber i expected actual, p =>
-    ereErrorFormat "blockNumber"
-      [namedArg "i" i, namedArg "expected" expected, namedArg "actual" actual] p
-  | .parentHash i expected actual, p =>
-    ereErrorFormat "parentHash"
-      [namedArg "i" i, namedArg "expected" expected, namedArg "actual" actual] p
-  | .totalDifficulty i expected actual, p =>
-    ereErrorFormat "totalDifficulty"
-      [namedArg "i" i, namedArg "expected" expected, namedArg "actual" actual] p
-  | .totalDifficultyAfterMerge, p => ereErrorFormat "totalDifficultyAfterMerge" [] p
-  | .accumulatorWithoutTotalDifficulty, p =>
-    ereErrorFormat "accumulatorWithoutTotalDifficulty" [] p
-  | .ssz e, p => ereErrorFormat "ssz" [reprArg e] p
-  | .accumulator expected actual, p =>
-    ereErrorFormat "accumulator" [namedArg "expected" expected, namedArg "actual" actual] p
-  | .difficultyAfterMerge i, p => ereErrorFormat "difficultyAfterMerge" [namedArg "i" i] p
-  | .totalDifficultyMissing, p => ereErrorFormat "totalDifficultyMissing" [] p
-
-instance : Repr EreError := ⟨EreError.reprPrec⟩
+  deriving ErrorRepr
 
 /-- The stable code of an error, one per constructor.
 
@@ -264,7 +218,7 @@ def EreError.code : EreError → UInt32
 /-- What a DynamicBlockIndex record holds. -/
 structure DynamicIndex where
   /-- The number of the first block. -/
-  start : Nat
+  startingNumber : Nat
   /-- The number of parts of each block that the index finds. -/
   componentCount : Nat
   /-- For each block, the offset of each of its parts from the start of the index record. -/
@@ -361,7 +315,9 @@ def readEreBlock (start i : Nat) (records : BlockRecords) : Except EreError (Ere
   let td ← t.mapM fun t => return BitVec.ofNat 256 (Base.ByteOrder.ofLE (← ereBytes32Of t))
   -- The Proof entry of block 0 MUST be ignored, on a network that starts with proof of stake.
   --
-  -- EthLib cannot tell such a network from the file, so it ignores the proof of block 0 always.
+  -- The reader cannot tell such a network from the file, so it keeps that record unread.
+  --
+  -- The check of header proofs reads it, on a network that starts before the Merge.
   let proof ← p.mapM fun p => if start + i = 0 then pure (.genesis p.data) else readProof i p
   return (⟨header, body, receipts, td, proof, difficulty⟩, parent)
 
@@ -498,7 +454,7 @@ def decodeEre (bytes : ByteArray) : Except EreError Ere := do
   -- `count` is the number of blocks.
   unless index.offsets.length = count do throw (.blockCount index.offsets.length count)
   -- The file's `starting-number` is `era-number * 8192`.
-  unless index.start % MAX_ERA1_BLOCKS = 0 do throw (.startingNumber index.start)
+  unless index.startingNumber % MAX_ERA1_BLOCKS = 0 do throw (.startingNumber index.startingNumber)
   -- Every index is the offset of a part of a block, from the start of the index record.
   --
   -- The part `k` of the index is the part whose type is `k` of the parts the file holds.
@@ -516,13 +472,13 @@ def decodeEre (bytes : ByteArray) : Except EreError Ere := do
   -- The blocks, numbered from `starting-number`, each checked against the one before by EthLib.
   let parts := headers.zip (bodies.zip ((partOf receipts count).zip
     ((partOf tds count).zip (partOf proofs count))))
-  let blocks ← readEreBlocks index.start 0 none parts
+  let blocks ← readEreBlocks index.startingNumber 0 none parts
   -- EthLib's reading, from EIP-3675: a block after the Merge has zero difficulty.
   --
   -- So once a block has zero difficulty, every later block has zero difficulty too.
   checkMerge 0 false blocks
   -- Total difficulties in every block exactly when the file holds a block before the Merge.
-  checkTotalDifficulties (!tds.isEmpty) (preMergeHistory index.start blocks)
+  checkTotalDifficulties (!tds.isEmpty) (preMergeHistory index.startingNumber blocks)
   -- `AccumulatorRoot` is optional and only defined for epochs with pre-merge data.
   --
   -- A file holds total difficulties exactly when it holds pre-merge data, so the root needs them.
@@ -536,7 +492,120 @@ def decodeEre (bytes : ByteArray) : Except EreError Ere := do
     let root ← preMergeRoot blocks
     unless root = accumulator do throw (.accumulator root accumulator)
     return accumulator
-  return ⟨index.start, components, index.offsets, blocks, others, accumulator⟩
+  return ⟨index.startingNumber, components, index.offsets, blocks, others, accumulator⟩
+
+/-! ### The writer -/
+
+/-- The data of a DynamicBlockIndex record that holds the index, 8 bytes per number.
+
+Each offset is written as its two's complement, its value modulo `2^64`. -/
+def encodeDynamicIndex (index : DynamicIndex) : ByteArray :=
+  -- `block-index := starting-number | indexes | indexes ... | component-count | count`.
+  ⟨(E2store.uint64Bytes index.startingNumber ++ index.offsets.flatten.flatMap E2store.int64Bytes ++
+    E2store.uint64Bytes index.componentCount ++ E2store.uint64Bytes index.offsets.length).toArray⟩
+
+/-- The Proof record of the block `i`.
+
+The proof of block 0, which the reader keeps unread, is written back as it was read. -/
+def ereProofRecord (i : Nat) : EreProof → Except EreError Record
+  | .genesis data => .ok ⟨PROOF, data⟩
+  -- `snappyFramed(rlp([proof-type, ssz(...)]))`.
+  | .typed proofType object => do
+    let bytes ← (Rlp.encode (.list [.scalar proofType.toNat, .bytes object])).mapError (.rlp i)
+    return ⟨PROOF, Networking.Snappy.encodeFrames bytes⟩
+
+/-- The Proof records of the blocks from the block `i` on, for the blocks that hold one. -/
+def ereProofRecords : Nat → List EreBlock → Except EreError (List Record)
+  | _, [] => .ok []
+  | i, block :: rest => do
+    let record ← block.proof.mapM (ereProofRecord i)
+    return record.toList ++ (← ereProofRecords (i + 1) rest)
+
+/-- The records of the parts of the blocks of an ere file, one run per part. -/
+structure EreRuns where
+  /-- The CompressedHeader records, one per block. -/
+  headers : List Record
+  /-- The CompressedBody records, one per block. -/
+  bodies : List Record
+  /-- The CompressedSlimReceipts records, of the blocks that hold receipts. -/
+  receipts : List Record
+  /-- The Proof records, of the blocks that hold a proof. -/
+  proofs : List Record
+  /-- The TotalDifficulty records, of the blocks that hold a total difficulty. -/
+  totalDifficulties : List Record
+
+/-- The runs of records that the writer makes of the blocks.
+
+Each part is in Snappy framing, and each total difficulty is 32 bytes, little-endian. -/
+def ereRuns (blocks : List EreBlock) : Except EreError EreRuns := do
+  let frames := Networking.Snappy.encodeFrames
+  return {
+    headers := blocks.map fun block => ⟨COMPRESSED_HEADER, frames block.header⟩
+    bodies := blocks.map fun block => ⟨COMPRESSED_BODY, frames block.body⟩
+    receipts := blocks.filterMap fun block =>
+      block.receipts.map fun receipts => ⟨COMPRESSED_SLIM_RECEIPTS, frames receipts⟩
+    proofs := ← ereProofRecords 0 blocks
+    totalDifficulties := blocks.filterMap fun block => block.totalDifficulty.map fun td =>
+      ⟨TOTAL_DIFFICULTY, ⟨(ByteOrder.toLE 32 td.toNat).toArray⟩⟩ }
+
+/-- The parts that the runs hold, by their types, in the order of the index, as the reader finds. -/
+def EreRuns.components (runs : EreRuns) : List UInt16 :=
+  componentTypes (!runs.receipts.isEmpty) (!runs.totalDifficulties.isEmpty) (!runs.proofs.isEmpty)
+
+/-- The records of an ere file before its index, with these runs of the parts of its blocks. -/
+def ereFrontRecords (ere : Ere) (runs : EreRuns) : List Record :=
+  -- The AccumulatorRoot record, if any, comes right before the index.
+  let acc := ere.accumulator.toList.map fun root => (⟨ACCUMULATOR, ⟨root.toArray⟩⟩ : Record)
+  -- The runs come in the order header, body, receipts, proofs, total difficulties.
+  (⟨E2store.VERSION, .empty⟩ :: runs.headers) ++ runs.bodies ++ runs.receipts ++ runs.proofs ++
+    runs.totalDifficulties ++ ere.others ++ acc
+
+/-- The offsets of the index of an ere file, for the runs of records that the writer makes.
+
+Each offset of a block counts from the start of the index record to the record of a part.
+
+It is meant for blocks that all hold the same parts, as the index has one column for each part. -/
+def ereOffsets (ere : Ere) (runs : EreRuns) : List (List Int) :=
+  let size := E2store.encodedSize
+  -- The index record starts where the records before it end.
+  let indexStart := size (ereFrontRecords ere runs)
+  -- The position of each record of the run of a part, after the 8 bytes of the Version record.
+  let run (type : UInt16) : List Nat :=
+    if type = COMPRESSED_HEADER then E2store.recordStarts 8 runs.headers
+    else if type = COMPRESSED_BODY then E2store.recordStarts (8 + size runs.headers) runs.bodies
+    else if type = COMPRESSED_SLIM_RECEIPTS then
+      E2store.recordStarts (8 + size runs.headers + size runs.bodies) runs.receipts
+    else if type = PROOF then
+      E2store.recordStarts (8 + size runs.headers + size runs.bodies + size runs.receipts)
+        runs.proofs
+    else
+      E2store.recordStarts
+        (8 + size runs.headers + size runs.bodies + size runs.receipts + size runs.proofs)
+        runs.totalDifficulties
+  -- Block `i` takes the record `i` of the run of each part, in the order of the parts.
+  runs.components.foldr
+    (fun type rows => List.zipWith (fun (start : Nat) row => ((start : Int) - indexStart) :: row)
+      (run type) rows)
+    (List.replicate ere.blocks.length [])
+
+/-- The bytes of an ere file, with the index of the parts of its blocks.
+
+The writer compresses each part anew, so it computes the offsets of the index from the new records.
+
+The parts that the file holds are those that its blocks hold, so the writer reads no list of them.
+
+It copies the accumulator, which the reader checks against the blocks before the Merge.
+
+It returns an error for a first number of `2^64` or more, which the index cannot hold.
+
+It also returns one for a proof object that RLP cannot hold or a record of `2^32` bytes or more. -/
+def encodeEre (ere : Ere) : Except EreError ByteArray := do
+  -- The index holds the first number in 8 bytes.
+  unless ere.startingNumber < 2 ^ 64 do throw (.e2store (.startTooLarge ere.startingNumber))
+  let runs ← ereRuns ere.blocks
+  -- The index names the parts that the runs hold.
+  let index := encodeDynamicIndex ⟨ere.startingNumber, runs.components.length, ereOffsets ere runs⟩
+  (E2store.encode (ereFrontRecords ere runs ++ [⟨DYNAMIC_BLOCK_INDEX, index⟩])).mapError .e2store
 
 /-! ### The name of a file -/
 

@@ -9,7 +9,7 @@ public import EthLib.Base.Proofs.Fork
 
 - The loop of `fake_exponential` stops before its bound.
 - The base fee per blob gas is monotone in the excess, and at least 1.
-- Under each mainnet schedule, it is below `2^256` exactly below a given excess.
+- Under each mainnet blob schedule, it is below `2^256` exactly below a given excess.
 - At every fork, the excess rises by at most `GAS_PER_BLOB * (max - target)` per block.
 - Under every blob schedule, the excess grows with the blob gas of the parent.
 -/
@@ -171,9 +171,10 @@ theorem fakeExponentialLoop_eq_partialSum (factor numerator denominator fuel : N
 /-- `fake_exponential` is the sum of the accumulators, divided by the denominator.
 
 Any `m` at which the accumulator is 0 gives the whole sum. -/
-theorem fakeExponential_eq_partialSum {factor numerator denominator m : Nat}
+theorem fakeExponential_eq_partialSum {factor numerator denominator m : Nat} {hd : 0 < denominator}
     (h : accum factor numerator denominator m = 0) :
-    fakeExponential factor numerator denominator = partialSum factor numerator denominator m / denominator := by
+    fakeExponential factor numerator denominator hd =
+      partialSum factor numerator denominator m / denominator := by
   have hfuel : accum factor numerator denominator (fakeExponentialFuel factor numerator denominator) = 0 :=
     accum_eq_zero_of_fuel_le (by omega)
   unfold fakeExponential
@@ -184,16 +185,16 @@ theorem fakeExponential_eq_partialSum {factor numerator denominator m : Nat}
   · rw [partialSum_eq_of_le hfuel hle]
 
 /-- At least `fakeExponentialFuel` steps give the same result: the bound never changes `fake_exponential`. -/
-theorem fakeExponential_eq_loop {factor numerator denominator fuel : Nat}
+theorem fakeExponential_eq_loop {factor numerator denominator fuel : Nat} {hd : 0 < denominator}
     (h : fakeExponentialFuel factor numerator denominator ≤ fuel) :
-    fakeExponential factor numerator denominator
+    fakeExponential factor numerator denominator hd
       = fakeExponentialLoop numerator denominator fuel 1 (factor * denominator) 0 / denominator := by
   have hacc : accum factor numerator denominator fuel = 0 := accum_eq_zero_of_fuel_le (by omega)
   rw [fakeExponential_eq_partialSum hacc, fakeExponentialLoop_eq_partialSum]
 
 /-- For a positive denominator, a numerator of 0 makes `fake_exponential` return its factor. -/
 theorem fakeExponential_zero (factor : Nat) {denominator : Nat} (hd : 0 < denominator) :
-    fakeExponential factor 0 denominator = factor := by
+    fakeExponential factor 0 denominator hd = factor := by
   -- The accumulators are `factor * denominator`, then 0.
   rw [fakeExponential_eq_partialSum (m := 1) (by simp [accum])]
   simp [partialSum, accum, Nat.mul_div_cancel _ hd]
@@ -227,8 +228,10 @@ theorem partialSum_le_of_le {factor numerator denominator j k : Nat} (h : j ≤ 
 /-- `fake_exponential` is monotone in its numerator.
 
 Both values are sums up to the later of the two bounds, and each term grows with the numerator. -/
-theorem fakeExponential_mono {factor numerator numerator' denominator : Nat} (h : numerator ≤ numerator') :
-    fakeExponential factor numerator denominator ≤ fakeExponential factor numerator' denominator := by
+theorem fakeExponential_mono {factor numerator numerator' denominator : Nat} {hd : 0 < denominator}
+    (h : numerator ≤ numerator') :
+    fakeExponential factor numerator denominator hd ≤
+      fakeExponential factor numerator' denominator hd := by
   -- At the later of the two bounds, both accumulators are 0.
   have h1 : fakeExponentialFuel factor numerator denominator
       ≤ max (fakeExponentialFuel factor numerator denominator) (fakeExponentialFuel factor numerator' denominator) + 1 :=
@@ -243,40 +246,41 @@ theorem fakeExponential_mono {factor numerator numerator' denominator : Nat} (h 
 /-! ## The base fee per blob gas -/
 
 /-- The base fee per blob gas is monotone in the excess blob gas. -/
-theorem getBaseFeePerBlobGas_mono (schedule : BlobSchedule) {excessBlobGas excessBlobGas' : Nat}
-    (h : excessBlobGas ≤ excessBlobGas') :
-    getBaseFeePerBlobGas schedule excessBlobGas ≤ getBaseFeePerBlobGas schedule excessBlobGas' :=
+theorem getBaseFeePerBlobGas_mono (blobSchedule : BlobSchedule)
+    {excessBlobGas excessBlobGas' : Nat} (h : excessBlobGas ≤ excessBlobGas') :
+    getBaseFeePerBlobGas blobSchedule excessBlobGas ≤
+      getBaseFeePerBlobGas blobSchedule excessBlobGas' :=
   fakeExponential_mono h
 
 /-- With an excess of 0, the base fee per blob gas is `MIN_BASE_FEE_PER_BLOB_GAS`. -/
-theorem getBaseFeePerBlobGas_zero (schedule : BlobSchedule) :
-    getBaseFeePerBlobGas schedule 0 = MIN_BASE_FEE_PER_BLOB_GAS :=
-  fakeExponential_zero _ schedule.baseFeeUpdateFraction_pos
+theorem getBaseFeePerBlobGas_zero (blobSchedule : BlobSchedule) :
+    getBaseFeePerBlobGas blobSchedule 0 = MIN_BASE_FEE_PER_BLOB_GAS :=
+  fakeExponential_zero _ blobSchedule.baseFeeUpdateFraction_pos
 
 /-- The base fee per blob gas is never below `MIN_BASE_FEE_PER_BLOB_GAS`. -/
-theorem le_getBaseFeePerBlobGas (schedule : BlobSchedule) (excessBlobGas : Nat) :
-    MIN_BASE_FEE_PER_BLOB_GAS ≤ getBaseFeePerBlobGas schedule excessBlobGas := by
-  rw [← getBaseFeePerBlobGas_zero schedule]
-  exact getBaseFeePerBlobGas_mono schedule (Nat.zero_le _)
+theorem le_getBaseFeePerBlobGas (blobSchedule : BlobSchedule) (excessBlobGas : Nat) :
+    MIN_BASE_FEE_PER_BLOB_GAS ≤ getBaseFeePerBlobGas blobSchedule excessBlobGas := by
+  rw [← getBaseFeePerBlobGas_zero blobSchedule]
+  exact getBaseFeePerBlobGas_mono blobSchedule (Nat.zero_le _)
 
 /-! ## The fee within 256 bits -/
 
 /-- An excess at which the fee first reaches a bound splits every excess in two.
 
 The fee is below the bound exactly below that excess, since it is monotone. -/
-theorem getBaseFeePerBlobGas_lt_iff_of_threshold {schedule : BlobSchedule}
-    {bound threshold : Nat} (below : getBaseFeePerBlobGas schedule (threshold - 1) < bound)
-    (reach : bound ≤ getBaseFeePerBlobGas schedule threshold) (excessBlobGas : Nat) :
-    getBaseFeePerBlobGas schedule excessBlobGas < bound ↔ excessBlobGas < threshold := by
+theorem getBaseFeePerBlobGas_lt_iff_of_threshold {blobSchedule : BlobSchedule}
+    {bound threshold : Nat} (below : getBaseFeePerBlobGas blobSchedule (threshold - 1) < bound)
+    (reach : bound ≤ getBaseFeePerBlobGas blobSchedule threshold) (excessBlobGas : Nat) :
+    getBaseFeePerBlobGas blobSchedule excessBlobGas < bound ↔ excessBlobGas < threshold := by
   constructor
   · -- From the threshold up, the fee is at least its value there.
     intro h
     refine Nat.lt_of_not_le fun hle => ?_
-    have := getBaseFeePerBlobGas_mono schedule hle
+    have := getBaseFeePerBlobGas_mono blobSchedule hle
     omega
   · -- Below the threshold, the fee is at most its value one step below.
     intro h
-    exact Nat.lt_of_le_of_lt (getBaseFeePerBlobGas_mono schedule (by omega)) below
+    exact Nat.lt_of_le_of_lt (getBaseFeePerBlobGas_mono blobSchedule (by omega)) below
 
 /-- The least excess blob gas at which the mainnet fee of a fork reaches `2^256`, from Dencun.
 
@@ -289,7 +293,7 @@ def blobBaseFeeOverflowExcess (fork : Fork) : Since .dencun fork Nat := fun _ =>
   else if fork ≥ .pectra then 888597562
   else 592398316
 
-/-- Under the mainnet schedule of a fork, the fee is below `2^256` exactly below its threshold.
+/-- Under the mainnet blob schedule of a fork, the fee is below `2^256` exactly below its threshold.
 
 So the threshold is exact: the fee one excess below it fits in 256 bits, and its own does not. -/
 theorem getBaseFeePerBlobGas_blobSchedule_lt_iff {fork : Fork} (h : .dencun ≤ fork)
@@ -297,9 +301,9 @@ theorem getBaseFeePerBlobGas_blobSchedule_lt_iff {fork : Fork} (h : .dencun ≤ 
     getBaseFeePerBlobGas (blobSchedule fork h) excessBlobGas < 2 ^ 256 ↔
       excessBlobGas < blobBaseFeeOverflowExcess fork h := by
   -- The kernel evaluates the fee on both sides of each threshold, in about 500 steps of the loop.
-  have key (schedule : BlobSchedule) (threshold : Nat)
-      (below : getBaseFeePerBlobGas schedule (threshold - 1) < 2 ^ 256)
-      (reach : 2 ^ 256 ≤ getBaseFeePerBlobGas schedule threshold) :=
+  have key (blobSchedule : BlobSchedule) (threshold : Nat)
+      (below : getBaseFeePerBlobGas blobSchedule (threshold - 1) < 2 ^ 256)
+      (reach : 2 ^ 256 ≤ getBaseFeePerBlobGas blobSchedule threshold) :=
     getBaseFeePerBlobGas_lt_iff_of_threshold below reach excessBlobGas
   unfold blobSchedule blobBaseFeeOverflowExcess
   by_cases h2 : fork ≥ .bpo2
@@ -317,18 +321,18 @@ theorem getBaseFeePerBlobGas_blobSchedule_lt_iff {fork : Fork} (h : .dencun ≤ 
 /-! ## The excess blob gas -/
 
 /-- The reserve condition of EIP-7918: a blob costs less than `BLOB_BASE_COST` execution gas. -/
-abbrev BelowReserve (schedule : BlobSchedule) (parentExcessBlobGas parentBaseFeePerGas : Nat) :
+abbrev BelowReserve (blobSchedule : BlobSchedule) (parentExcessBlobGas parentBaseFeePerGas : Nat) :
     Prop :=
   BLOB_BASE_COST * parentBaseFeePerGas >
-    GAS_PER_BLOB * getBaseFeePerBlobGas schedule parentExcessBlobGas
+    GAS_PER_BLOB * getBaseFeePerBlobGas blobSchedule parentExcessBlobGas
 
-variable {fork : Fork} {schedule : BlobSchedule}
+variable {fork : Fork} {blobSchedule : BlobSchedule}
 
 /-- Below the target, the excess is 0 at every fork, whatever the reserve price. -/
 theorem calcExcessBlobGas_of_lt {parentExcessBlobGas parentBlobGasUsed : Nat}
     (parentBaseFeePerGas : Nat)
-    (h : parentExcessBlobGas + parentBlobGasUsed < GAS_PER_BLOB * schedule.target.toNat) :
-    calcExcessBlobGas fork schedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
+    (h : parentExcessBlobGas + parentBlobGasUsed < GAS_PER_BLOB * blobSchedule.target.toNat) :
+    calcExcessBlobGas fork blobSchedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
       = 0 := by
   simp only [calcExcessBlobGas, h, ↓reduceIte]
 
@@ -338,9 +342,9 @@ It is at least 0.
 
 That is the rule before Fusaka, and the rule from Fusaka at or above the reserve price. -/
 theorem calcExcessBlobGas_eq_sub {parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat}
-    (h : ¬(fork ≥ .fusaka ∧ BelowReserve schedule parentExcessBlobGas parentBaseFeePerGas)) :
-    calcExcessBlobGas fork schedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
-      = parentExcessBlobGas + parentBlobGasUsed - GAS_PER_BLOB * schedule.target.toNat := by
+    (h : ¬(fork ≥ .fusaka ∧ BelowReserve blobSchedule parentExcessBlobGas parentBaseFeePerGas)) :
+    calcExcessBlobGas fork blobSchedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
+      = parentExcessBlobGas + parentBlobGasUsed - GAS_PER_BLOB * blobSchedule.target.toNat := by
   unfold BelowReserve at h
   simp only [calcExcessBlobGas, h, ↓reduceIte]
   -- Below the target both sides are 0, and from the target up they are the same subtraction.
@@ -350,55 +354,63 @@ theorem calcExcessBlobGas_eq_sub {parentExcessBlobGas parentBlobGasUsed parentBa
 theorem calcExcessBlobGas_of_lt_fusaka
     {parentExcessBlobGas parentBlobGasUsed : Nat} (parentBaseFeePerGas : Nat)
     (hFork : fork < .fusaka) :
-    calcExcessBlobGas fork schedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
-      = parentExcessBlobGas + parentBlobGasUsed - GAS_PER_BLOB * schedule.target.toNat :=
+    calcExcessBlobGas fork blobSchedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
+      = parentExcessBlobGas + parentBlobGasUsed - GAS_PER_BLOB * blobSchedule.target.toNat :=
   calcExcessBlobGas_eq_sub fun h => absurd h.1 (Nat.not_le_of_lt hFork)
 
-/-- From Fusaka, below the reserve price and from the target, the excess grows more slowly.
-
-It grows by `parentBlobGasUsed * (max - target) / max`. -/
+/-- From Fusaka, below the reserve price and from the target, the excess grows more slowly. -/
 theorem calcExcessBlobGas_of_below
-    {parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat} (hFork : fork ≥ .fusaka)
-    (ht : GAS_PER_BLOB * schedule.target.toNat ≤ parentExcessBlobGas + parentBlobGasUsed)
-    (h : BelowReserve schedule parentExcessBlobGas parentBaseFeePerGas) :
-    calcExcessBlobGas fork schedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
+    -- These are the parent's excess blob gas, blob gas used and base fee.
+    {parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat}
+    -- The fork is Fusaka or later.
+    (hFork : fork ≥ .fusaka)
+    -- The parent's excess plus its blob gas used is at least the target blob gas.
+    (ht : GAS_PER_BLOB * blobSchedule.target.toNat ≤ parentExcessBlobGas + parentBlobGasUsed)
+    -- A blob costs less than the reserve price of EIP-7918, at the parent's base fee.
+    (h : BelowReserve blobSchedule parentExcessBlobGas parentBaseFeePerGas) :
+    -- The excess is the parent's excess plus `parentBlobGasUsed * (max - target) / max`.
+    calcExcessBlobGas fork blobSchedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
       = parentExcessBlobGas +
-        parentBlobGasUsed * (schedule.max.toNat - schedule.target.toNat) / schedule.max.toNat := by
+        parentBlobGasUsed * (blobSchedule.max.toNat - blobSchedule.target.toNat) /
+          blobSchedule.max.toNat := by
   unfold BelowReserve at h
   simp only [calcExcessBlobGas, Nat.not_lt.mpr ht, hFork, h, and_self, ↓reduceIte]
 
 /-- From Fusaka, below the reserve price and at the target or above, the excess does not fall. -/
 theorem le_calcExcessBlobGas_of_below
     {parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat} (hFork : fork ≥ .fusaka)
-    (ht : GAS_PER_BLOB * schedule.target.toNat ≤ parentExcessBlobGas + parentBlobGasUsed)
-    (h : BelowReserve schedule parentExcessBlobGas parentBaseFeePerGas) :
+    (ht : GAS_PER_BLOB * blobSchedule.target.toNat ≤ parentExcessBlobGas + parentBlobGasUsed)
+    (h : BelowReserve blobSchedule parentExcessBlobGas parentBaseFeePerGas) :
     parentExcessBlobGas ≤
-      calcExcessBlobGas fork schedule parentExcessBlobGas parentBlobGasUsed
+      calcExcessBlobGas fork blobSchedule parentExcessBlobGas parentBlobGasUsed
         parentBaseFeePerGas := by
   rw [calcExcessBlobGas_of_below hFork ht h]
   exact Nat.le_add_right _ _
 
 /-- A parent within its maximum raises the excess by at most `GAS_PER_BLOB * (max - target)`. -/
 theorem calcExcessBlobGas_le (parentExcessBlobGas parentBaseFeePerGas : Nat)
-    {parentBlobGasUsed : Nat} (h : parentBlobGasUsed ≤ GAS_PER_BLOB * schedule.max.toNat) :
-    calcExcessBlobGas fork schedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
-      ≤ parentExcessBlobGas + GAS_PER_BLOB * (schedule.max.toNat - schedule.target.toNat) := by
+    {parentBlobGasUsed : Nat} (h : parentBlobGasUsed ≤ GAS_PER_BLOB * blobSchedule.max.toNat) :
+    calcExcessBlobGas fork blobSchedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
+      ≤ parentExcessBlobGas +
+        GAS_PER_BLOB * (blobSchedule.max.toNat - blobSchedule.target.toNat) := by
   by_cases hReserve :
-      fork ≥ .fusaka ∧ BelowReserve schedule parentExcessBlobGas parentBaseFeePerGas
+      fork ≥ .fusaka ∧ BelowReserve blobSchedule parentExcessBlobGas parentBaseFeePerGas
   · rcases Nat.lt_or_ge (parentExcessBlobGas + parentBlobGasUsed)
-        (GAS_PER_BLOB * schedule.target.toNat) with hlt | hge
+        (GAS_PER_BLOB * blobSchedule.target.toNat) with hlt | hge
     · rw [calcExcessBlobGas_of_lt _ hlt]
       exact Nat.zero_le _
     · rw [calcExcessBlobGas_of_below hReserve.1 hge hReserve.2]
       apply Nat.add_le_add_left
       -- The parent's blob gas is at most `GAS_PER_BLOB * max`, and the `max` cancels.
-      calc parentBlobGasUsed * (schedule.max.toNat - schedule.target.toNat) / schedule.max.toNat
-          ≤ GAS_PER_BLOB * schedule.max.toNat * (schedule.max.toNat - schedule.target.toNat) /
-              schedule.max.toNat :=
+      calc parentBlobGasUsed * (blobSchedule.max.toNat - blobSchedule.target.toNat) /
+            blobSchedule.max.toNat
+          ≤ GAS_PER_BLOB * blobSchedule.max.toNat *
+                (blobSchedule.max.toNat - blobSchedule.target.toNat) /
+              blobSchedule.max.toNat :=
             Nat.div_le_div_right (Nat.mul_le_mul_right _ h)
-        _ = GAS_PER_BLOB * (schedule.max.toNat - schedule.target.toNat) := by
+        _ = GAS_PER_BLOB * (blobSchedule.max.toNat - blobSchedule.target.toNat) := by
             rw [Nat.mul_right_comm,
-              Nat.mul_div_cancel _ (UInt64.lt_iff_toNat_lt.mp schedule.max_pos)]
+              Nat.mul_div_cancel _ (UInt64.lt_iff_toNat_lt.mp blobSchedule.max_pos)]
   · -- `GAS_PER_BLOB * (max - target)` is `GAS_PER_BLOB * max - GAS_PER_BLOB * target`.
     rw [calcExcessBlobGas_eq_sub hReserve, Nat.mul_sub]
     omega
@@ -408,13 +420,13 @@ theorem calcExcessBlobGas_le (parentExcessBlobGas parentBaseFeePerGas : Nat)
 The reserve condition reads the parent's excess and base fee, not its blob gas. -/
 theorem calcExcessBlobGas_mono_used (parentExcessBlobGas parentBaseFeePerGas : Nat)
     {parentBlobGasUsed parentBlobGasUsed' : Nat} (h : parentBlobGasUsed ≤ parentBlobGasUsed') :
-    calcExcessBlobGas fork schedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
-      ≤ calcExcessBlobGas fork schedule parentExcessBlobGas parentBlobGasUsed'
+    calcExcessBlobGas fork blobSchedule parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas
+      ≤ calcExcessBlobGas fork blobSchedule parentExcessBlobGas parentBlobGasUsed'
         parentBaseFeePerGas := by
   by_cases hReserve :
-      fork ≥ .fusaka ∧ BelowReserve schedule parentExcessBlobGas parentBaseFeePerGas
+      fork ≥ .fusaka ∧ BelowReserve blobSchedule parentExcessBlobGas parentBaseFeePerGas
   · rcases Nat.lt_or_ge (parentExcessBlobGas + parentBlobGasUsed)
-        (GAS_PER_BLOB * schedule.target.toNat) with hlt | hge
+        (GAS_PER_BLOB * blobSchedule.target.toNat) with hlt | hge
     · rw [calcExcessBlobGas_of_lt _ hlt]
       exact Nat.zero_le _
     · rw [calcExcessBlobGas_of_below hReserve.1 hge hReserve.2,
@@ -425,35 +437,35 @@ theorem calcExcessBlobGas_mono_used (parentExcessBlobGas parentBaseFeePerGas : N
 
 /-! ## The blob schedule of a chain
 
-A chain with no blob schedule of its own, as mainnet, Hoodi and Sepolia, has the forks' schedules.
+A chain with no blob schedule of its own, as mainnet, Hoodi and Sepolia, has those of the forks.
 -/
 
-/-- A chain that sets no blob schedule at a block gives the block the schedule of its fork. -/
+/-- A chain that sets no blob schedule at a block gives the block the blob schedule of its fork. -/
 theorem chainBlobSchedule_of_none {config : ChainConfig} {number timestamp : Nat}
     (h : config.blobScheduleAt number timestamp = none) :
-    chainBlobSchedule config fork number timestamp = blobSchedule fork := by
+    chainBlobSchedule config fork number timestamp = BlobBaseFee.blobSchedule fork := by
   funext hDencun
   simp [chainBlobSchedule, h]
 
-/-- A schedule that a chain sets at a block replaces the schedule of the fork. -/
+/-- A blob schedule that a chain sets at a block replaces the blob schedule of the fork. -/
 theorem chainBlobSchedule_of_some {config : ChainConfig} {number timestamp : Nat}
-    (h : config.blobScheduleAt number timestamp = some schedule) (hDencun : .dencun ≤ fork) :
-    chainBlobSchedule config fork number timestamp hDencun = schedule := by
+    (h : config.blobScheduleAt number timestamp = some blobSchedule) (hDencun : .dencun ≤ fork) :
+    chainBlobSchedule config fork number timestamp hDencun = blobSchedule := by
   simp [chainBlobSchedule, h]
 
 /-- Every block of mainnet has the blob schedule of its fork. -/
 theorem chainBlobSchedule_mainnet (number timestamp : Nat) :
-    chainBlobSchedule ChainConfig.mainnet fork number timestamp = blobSchedule fork :=
+    chainBlobSchedule ChainConfig.mainnet fork number timestamp = BlobBaseFee.blobSchedule fork :=
   chainBlobSchedule_of_none (ChainConfig.mainnet_blobScheduleAt number timestamp)
 
 /-- Every block of Hoodi has the blob schedule of its fork. -/
 theorem chainBlobSchedule_hoodi (number timestamp : Nat) :
-    chainBlobSchedule ChainConfig.hoodi fork number timestamp = blobSchedule fork :=
+    chainBlobSchedule ChainConfig.hoodi fork number timestamp = BlobBaseFee.blobSchedule fork :=
   chainBlobSchedule_of_none (ChainConfig.hoodi_blobScheduleAt number timestamp)
 
 /-- Every block of Sepolia has the blob schedule of its fork. -/
 theorem chainBlobSchedule_sepolia (number timestamp : Nat) :
-    chainBlobSchedule ChainConfig.sepolia fork number timestamp = blobSchedule fork :=
+    chainBlobSchedule ChainConfig.sepolia fork number timestamp = BlobBaseFee.blobSchedule fork :=
   chainBlobSchedule_of_none (ChainConfig.sepolia_blobScheduleAt number timestamp)
 
 end EthLib.Execution.Fees.BlobBaseFee

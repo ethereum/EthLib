@@ -221,31 +221,39 @@ theorem logStep_of_length_lt {n : Nat} {evm : Evm fork Meter}
     simp only
     rw [popTopics_of_length_lt (show rest.length < n from short')]
 
-/-- With its operands on the stack, LOGn pays, then fails in a static frame.
-
-It pays for the log and the growth of memory.
-
-Otherwise it consumes its operands and appends its log.
-
-The topics are the words below the range, top first; the data is read after memory grows. -/
+/-- With its operands on the stack, LOGn pays, then fails in a static frame or appends its log. -/
 theorem logStep_cons {evm : Evm fork Meter} {start size : U256}
-    {words rest : List U256} (stack : evm.stack.val = start :: size :: (words ++ rest)) :
+    {words rest : List U256}
+    -- The stack holds the start and the size of the range, then the topics, on top of `rest`.
+    (stack : evm.stack.val = start :: size :: (words ++ rest)) :
+    -- LOGn with as many topics as `words` runs as below.
     logStep words.length evm = (do
+      -- `growth` is the growth of memory that covers the range.
       let growth := extendMemory evm.memory.size [(start, size)]
+      -- It pays for the log and the growth of memory first.
       let gas ← GasMeter.charge evm.gas (logCost words.length size + growth.cost)
+      -- It then fails in a static frame.
       if evm.message.isStatic then throw .writeInStaticContext
       else
+        -- Memory grows to cover the range.
         let memory := memoryExtend evm.memory growth.expandBy
+        -- The log holds the current account, the topics top first, and the range of grown memory.
         let log : Log := ⟨evm.message.currentTarget, words.map U256.toBeBytes,
           memoryReadBytes memory start.toNat size.toNat⟩
         return { evm with
+          -- The operands leave the stack.
           stack := ⟨rest, by
+            -- The new stack is shorter than the old one, so it stays within the limit.
             have bounded := evm.stack.property
             rw [stack, List.length_cons, List.length_cons, List.length_append] at bounded
             omega⟩
+          -- The gas left is what remains after the charge.
           gas
+          -- Memory is the grown memory.
           memory
+          -- The program counter moves to the next opcode.
           pc := evm.pc + 1
+          -- The log is appended to the logs and to the record of logs for a simulation.
           substate := { evm.substate with
             logs := evm.substate.logs.push log
             simulatedLogs := evm.substate.simulatedLogs.push log } }) := by

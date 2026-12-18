@@ -14,10 +14,11 @@ Every collision the search returns is a pair that the rebuild records.
 
 namespace EthLib.Cryptography.Merkle
 
-variable {α β : Type} (hash : Position → α → α → Id α) (message : Position → α → α → β)
+variable {α β : Type} (hash : (position : Position) → (left right : α) → Id α)
+  (message : (position : Position) → (left right : α) → β)
 
 /-- The node hash that also appends a message for each pair it hashes. -/
-def recordingHash : Position → α → α → StateM (List β) α :=
+def recordingHash : (position : Position) → (left right : α) → StateM (List β) α :=
   fun p a b => do
     modify (· ++ [message p a b])
     pure (hash p a b).run
@@ -58,7 +59,7 @@ theorem rebuild_go_recording : ∀ (l j : Nat) (nodes : List (Position × α)) (
 /-- The search reads only the nodes below its start, so a filter keeping them changes nothing. -/
 theorem findMultiproofCollision_filter [DecidableEq α] {second : List (Position × α)} :
     ∀ (l j : Nat) (first : List (Position × α)) (P : Position × α → Bool),
-      (∀ e ∈ first, (⟨l, j⟩ : Position).IsAncestor e.1 → P e = true) →
+      (∀ e ∈ first, ({ level := l, index := j } : Position).IsAncestor e.1 → P e = true) →
         findMultiproofCollision hash (first.filter P) second l j =
           findMultiproofCollision hash first second l j := by
   intro l
@@ -147,7 +148,8 @@ theorem findMultiproofCollision_recorded [DecidableEq α] {second : List (Positi
 /-- Searching the two rebuilds in the other order swaps the two pairs of the collision. -/
 theorem findMultiproofCollision_swap [DecidableEq α] (first second : List (Position × α)) :
     ∀ l j, findMultiproofCollision hash second first l j =
-      (findMultiproofCollision hash first second l j).map fun c => ⟨c.position, c.y, c.x⟩
+      (findMultiproofCollision hash first second l j).map fun c =>
+        { position := c.position, x := c.y, y := c.x }
   | 0, _ => rfl
   | l + 1, j => by
     rw [findMultiproofCollision, findMultiproofCollision, Bool.or_comm,

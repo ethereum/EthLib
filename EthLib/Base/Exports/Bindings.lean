@@ -72,8 +72,8 @@ def noiseCipherAlias : PythonAlias := ⟨noiseTypesModule, "CipherState",
 
 /-- The Python type of a Noise XX handshake state, in the field order of its export. -/
 def noiseStateAlias : PythonAlias := ⟨noiseTypesModule, "HandshakeState",
-  "A Noise XX state: role, private keys, remote keys, step, chaining key, hash, cipher key " ++
-    "and nonce.",
+  "A Noise XX state: role, keys, remote keys, message index, chaining key, hash, cipher key, " ++
+    "nonce.",
   "tuple[bool, bytes, bytes, bytes | None, bytes | None, int, bytes, bytes, bytes | None, int]"⟩
 
 /-- The Python type of the authenticated remote that a libp2p Noise state stores. -/
@@ -472,11 +472,13 @@ def gossipParametersRecord : PythonRecord := ⟨gossipTypesModule, "GossipsubPar
 
 /-- The Python type of the choices of a gossipsub client at the gossip exports. -/
 def gossipChoicesRecord : PythonRecord := ⟨gossipTypesModule, "ClientChoicesValue",
-  "The values that gossipsub v1.1 leaves to the client.",
+  "The values that gossipsub v1.1 and the partial message extension leave to the client.",
   [("d_score", "int"), ("d_out", "int"), ("gossip_factor", "tuple[int, int]"),
     ("gossip_round_up", "bool"), ("flood_publish", "bool"), ("prune_backoff_s", "int"),
     ("unsubscribe_backoff_s", "int"), ("max_i_have_messages", "int"), ("max_i_have_length", "int"),
-    ("gossip_retransmission", "int"), ("max_i_dont_want_messages", "int")],
+    ("gossip_retransmission", "int"), ("max_i_dont_want_messages", "int"),
+    ("partial_requests", "list[str]"), ("partial_supports", "list[str]"),
+    ("partial_grace", "list[str]")],
   some `EthLib.Networking.Gossip.ClientChoices⟩
 
 /-- The Python type of the standing of a peer at the gossip exports. -/
@@ -584,6 +586,11 @@ def gossipCountsRecord : PythonRecord := ⟨gossipTypesModule, "GossipCountsValu
     ("idontwants", "list[tuple[bytes, int]]")],
   some `EthLib.Networking.Gossip.GossipCounts⟩
 
+/-- The Python type of what a peer said of partial messages on a topic. -/
+def gossipPartialModeAlias : PythonAlias := ⟨gossipTypesModule, "PartialMode",
+  "What a peer said of partial messages on a topic: neither, can send them, or asked for them.",
+  "Literal['neither', 'sends', 'requests']"⟩
+
 /-- The Python type of the state of a gossipsub router at the gossip exports. -/
 def gossipRouterStateRecord : PythonRecord := ⟨gossipTypesModule, "RouterStateValue",
   "The state of a router, with message IDs of 20 bytes and times in milliseconds.",
@@ -592,22 +599,29 @@ def gossipRouterStateRecord : PythonRecord := ⟨gossipTypesModule, "RouterState
     ("last_publish", "list[tuple[str, int]]"), ("backoff", "list[tuple[tuple[str, bytes], int]]"),
     ("outbound", "list[bytes]"), ("explicit", "list[bytes]"), ("mcache", "MessageCacheValue"),
     ("seen", "SeenCacheValue"), ("counts", "GossipCountsValue"),
-    ("dont_send", "list[tuple[bytes, SeenCacheValue]]")],
+    ("dont_send", "list[tuple[bytes, SeenCacheValue]]"),
+    ("peer_extensions", "list[tuple[bytes, ControlExtensionsValue | None]]"),
+    ("peer_partial", "list[tuple[tuple[bytes, str], PartialMode]]")],
   some `EthLib.Networking.Gossip.RouterState⟩
 
 /-- The Python type of an event of the peer score that a router step names. -/
 def gossipScoreEventAlias : PythonAlias := ⟨gossipTypesModule, "ScoreEvent",
-  "A score event: a mesh arrival or departure, a first or repeated delivery, or an early GRAFT.",
+  "A score event: a mesh change, a delivery, an early GRAFT, or a protocol violation.",
   "tuple[Literal['graft', 'prune', 'graft_in_backoff'], str] | " ++
-    "tuple[Literal['first'], str, bytes, ValidationResult] | " ++
-    "tuple[Literal['duplicate'], str, bytes]"⟩
+    "tuple[Literal['first_delivery'], str, bytes, ValidationResult] | " ++
+    "tuple[Literal['duplicate'], str, bytes] | " ++
+    "tuple[Literal['partial_delivery'], str, ValidationResult] | " ++
+    "Literal['extensions_after_first', 'unrequested_partial']"⟩
 
 /-- The Python type of what a router step sends and delivers at the gossip exports. -/
 def gossipOutRecord : PythonRecord := ⟨gossipTypesModule, "OutValue",
   "What the router sends and delivers on one step, in the order it was produced.",
   [("forward", "list[tuple[bytes, MessageValue]]"), ("answers", "list[tuple[bytes, MessageValue]]"),
     ("control", "list[tuple[bytes, ControlValue]]"), ("delivered", "list[MessageValue]"),
-    ("events", "list[tuple[bytes, ScoreEvent]]")],
+    ("events", "list[tuple[bytes, ScoreEvent]]"),
+    ("partials", "list[tuple[bytes, PartialMessagesExtensionValue]]"),
+    ("delivered_partials", "list[tuple[bytes, PartialMessagesExtensionValue]]"),
+    ("partial_gossip", "list[tuple[bytes, str]]"), ("partial_forward", "list[tuple[bytes, str]]")],
   some `EthLib.Networking.Gossip.RouterOutput⟩
 
 /-- Every Python type that the generator writes, in the order of definition. -/
@@ -638,8 +652,8 @@ def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseState
   .record gossipPeerInfoRecord, .record gossipPruneRecord, .record gossipIDontWantRecord,
   .record gossipControlExtensionsRecord, .record gossipControlRecord, .record gossipPartialRecord,
   .record gossipRpcRecord, .record gossipMessageCacheRecord, .record gossipSeenCacheRecord,
-  .record gossipCountsRecord, .record gossipRouterStateRecord, .alias gossipScoreEventAlias,
-  .record gossipOutRecord]
+  .record gossipCountsRecord, .alias gossipPartialModeAlias, .record gossipRouterStateRecord,
+  .alias gossipScoreEventAlias, .record gossipOutRecord]
 
 /-- The types as plain data: module, name, comment, then the alias type or the record. -/
 def pythonTypesData :
@@ -667,7 +681,9 @@ def pythonTypeImports : List PythonTypeImport := [
   ⟨"ethlib.networking.quic._tls_types", "State", "TlsState"⟩,
   ⟨"ethlib.networking.quic._tls_types", "Step", "TlsStep"⟩,
   ⟨"ethlib.networking.quic._tls_types", "FlightMessage", "TlsFlightMessage"⟩,
-  ⟨"ethlib.errors", "ForkChoiceError", "ForkChoiceError"⟩]
+  ⟨"ethlib.errors", "ForkChoiceError", "ForkChoiceError"⟩,
+  ⟨"ethlib.errors", "ReqRespError", "ReqRespError"⟩,
+  ⟨"ethlib.errors", "ConsensusError", "ConsensusError"⟩]
 
 /-- The shared imports as plain data: module, original name and native-stub name. -/
 def pythonTypeImportsData : List (String × String × String) :=
@@ -736,6 +752,10 @@ def bindings : List Binding := [
     [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,
   ⟨"bls_aggregate_verify", `EthLib.Cryptography.Bls.Signatures.aggregateVerify,
     "(pubkeys: Sequence[bytes], messages: Sequence[bytes], signature: bytes) -> bool",
+    [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,
+  ⟨"bls_batch_verify", `EthLib.Cryptography.Bls.Signatures.batchVerify,
+    "(pubkeys: Sequence[bytes], messages: Sequence[bytes], signatures: Sequence[bytes], " ++
+      "scalars: Sequence[bytes]) -> bool",
     [`EthLib.Cryptography.Bls.BlsError], some "BlsError"⟩,
   ⟨"bls_fast_aggregate_verify", `EthLib.Cryptography.Bls.Signatures.fastAggregateVerify,
     "(pubkeys: Sequence[bytes], message: bytes, signature: bytes) -> bool",
@@ -1072,6 +1092,9 @@ def bindings : List Binding := [
       "tuple[bytes, int | None, int | None, int | None] | None, " ++
       "tuple[bytes, int | None, int | None, int | None] | None]",
     [`EthLib.Networking.Enr.EnrError], some "EnrError"⟩,
+  ⟨"enr_multiaddrs", `EthLib.Networking.Enr.Exports.multiaddrsExport,
+    "(record: bytes) -> tuple[list[bytes], list[bytes]]",
+    [`EthLib.Networking.Enr.EnrError], some "EnrError"⟩,
   ⟨"discv5_log_distance", `EthLib.Networking.Discv5.logDistance,
     "(a: bytes, b: bytes) -> int",
     [], some "Discv5Error"⟩,
@@ -1316,6 +1339,13 @@ def bindings : List Binding := [
     "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
       "steps: list[ForkChoiceStep], verify: bool, optimistic_roots: list[bytes], " ++
       "config: dict[str, Any] | None) -> dict[str, Any]",
+    [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
+  ⟨"consensus_status_verdict", `EthLib.Consensus.Exports.statusVerdictOf,
+    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
+      "steps: list[ForkChoiceStep], verify: bool, config: dict[str, Any] | None, " ++
+      "local_digest: bytes, fork_digest: bytes, finalized_root: bytes, finalized_epoch: int, " ++
+      "head_root: bytes, head_slot: int) -> " ++
+      "tuple[Literal['keep', 'other_fork', 'other_finalized'], bytes | None]",
     [`EthLib.Consensus.ForkChoiceError], some "ForkChoiceError"⟩,
   ⟨"consensus_api_chain_heads", `EthLib.Consensus.Exports.apiChainHeadsExport,
     "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++
@@ -1933,6 +1963,9 @@ def bindings : List Binding := [
   ⟨"consensus_reqresp_parse_protocol_id", `EthLib.Consensus.ProtocolId.parse?,
     "(text: str) -> tuple[str, int]",
     [], some "ConsensusError"⟩,
+  ⟨"consensus_reqresp_may_open_stream", `EthLib.Consensus.mayOpenStream,
+    "(open_streams: list[str], protocol: str) -> bool",
+    [], some "ConsensusError"⟩,
   ⟨"consensus_reqresp_message", `EthLib.Consensus.Exports.reqRespMessageExport,
     "(name: str, fork: str, type: str, data: bytes) -> tuple[bytes, bytes]",
     [`EthLib.Serialization.Ssz.Err], some "SszError"⟩,
@@ -1954,6 +1987,18 @@ def bindings : List Binding := [
       "protocol: str, data: bytes) -> tuple[str, int, bytes, bytes]",
     [`EthLib.Consensus.BoundsError, `EthLib.Networking.ReqResp.ReqRespError],
     some "ConsensusError"⟩,
+  ⟨"consensus_reqresp_read_stream", `EthLib.Consensus.readResponseStreamAtFork,
+    "(name: str, config: dict[str, Any] | None, genesis_validators_root: bytes, fork: str, " ++
+      "protocol: str, max_chunks: int, data: bytes) -> " ++
+      "tuple[list[tuple[str, int, bytes, bytes]], " ++
+      "str | ConsensusError | tuple[int, bytes | ConsensusError]]",
+    [`EthLib.Consensus.BoundsError, `EthLib.Networking.ReqResp.ReqRespError],
+    some "ConsensusError"⟩,
+  ⟨"consensus_reqresp_handle_request", `EthLib.Consensus.Exports.reqRespHandleRequestExport,
+    "(name: str, fork: str, protocol: str, data: bytes) -> " ++
+      "tuple[bytes | ConsensusError, tuple[int, bytes, bytes] | None]",
+    [`EthLib.Consensus.BoundsError, `EthLib.Networking.ReqResp.ReqRespError,
+      `EthLib.Consensus.RequestError], some "ConsensusError"⟩,
   ⟨"consensus_reqresp_response_valid", `EthLib.Consensus.Exports.reqRespResponseValidExport,
     "(name: str, config: dict[str, Any] | None, fork: str, protocol: str, request: bytes, " ++
       "items: list[tuple[int | bytes, ...]], genesis_validators_root: bytes | None) -> bool",
@@ -1988,6 +2033,15 @@ def bindings : List Binding := [
   ⟨"reqresp_decode_response_chunk", `EthLib.Networking.ReqResp.decodeResponseChunk,
     "(max_payload_size: int, context_bytes: int, type_min: int, type_bound: int, data: bytes) -> \
       tuple[int, bytes, bytes]",
+    [`EthLib.Networking.ReqResp.ReqRespError], some "ReqRespError"⟩,
+  ⟨"reqresp_read_response_stream", `EthLib.Networking.ReqResp.Exports.readResponseStreamExport,
+    "(max_payload_size: int, context_bytes: int, type_min: int, type_bound: int, " ++
+      "max_chunks: int, data: bytes) -> tuple[list[tuple[int, bytes, bytes]], " ++
+      "str | ReqRespError | tuple[int, bytes | ReqRespError]]",
+    [`EthLib.Networking.ReqResp.ReqRespError], some "ReqRespError"⟩,
+  ⟨"reqresp_handle_request", `EthLib.Networking.ReqResp.Exports.handleRequestExport,
+    "(max_payload_size: int, bounds: tuple[int, int] | None, data: bytes) -> " ++
+      "tuple[bytes | ReqRespError, tuple[int, bytes, bytes] | None]",
     [`EthLib.Networking.ReqResp.ReqRespError], some "ReqRespError"⟩,
   ⟨"reqresp_encode_payload", `EthLib.Networking.ReqResp.encodePayload,
     "(ssz_bytes: bytes) -> bytes",
@@ -2177,9 +2231,9 @@ def bindings : List Binding := [
     "(text: str) -> tuple[bytes, str]",
     [`EthLib.Networking.DnsDisc.DnsError], some "DnsDiscError"⟩,
   ⟨"fork_id", `EthLib.Networking.Devp2p.Exports.forkIdExport,
-    "(schedule: bytes, number: int, timestamp: int) -> tuple[bytes, int]",
+    "(fork_schedule: bytes, number: int, timestamp: int) -> tuple[bytes, int]",
     [], some "ForkIdError"⟩,
-  ⟨"fork_id_schedule", `EthLib.Networking.Devp2p.Exports.scheduleExport,
+  ⟨"fork_id_schedule", `EthLib.Networking.Devp2p.Exports.forkScheduleExport,
     "(genesis_hash: bytes, genesis_time: int, merge_fork_block: int | None, " ++
       "forks: list[tuple[str, int, int]]) -> bytes",
     [], some "ForkIdError"⟩,
@@ -2189,14 +2243,14 @@ def bindings : List Binding := [
   ⟨"mainnet_fork_id", `EthLib.Networking.Devp2p.Exports.mainnetForkIdExport,
     "(number: int, timestamp: int) -> tuple[bytes, int]",
     [], some "ForkIdError"⟩,
-  ⟨"fork_id_validate", `EthLib.Networking.Devp2p.Schedule.validatePeerForkId,
-    "(schedule: bytes, number: int, timestamp: int, remote: bytes) -> bool",
+  ⟨"fork_id_validate", `EthLib.Networking.Devp2p.ForkSchedule.validatePeerForkId,
+    "(fork_schedule: bytes, number: int, timestamp: int, remote: bytes) -> bool",
     [`EthLib.Networking.Devp2p.ForkIdError], some "ForkIdError"⟩,
   ⟨"eth_message_decode", `EthLib.Execution.Network.Exports.decodeExport,
     "(version: int, id: int, data: bytes) -> bytes",
     [`EthLib.Execution.Network.EthError], some "EthWireError"⟩,
   ⟨"eth_check_status", `EthLib.Execution.Network.checkStatus,
-    "(version: int, schedule: bytes, number: int, timestamp: int, data: bytes) -> bool",
+    "(version: int, fork_schedule: bytes, number: int, timestamp: int, data: bytes) -> bool",
     [`EthLib.Execution.Network.EthError, `EthLib.Execution.Network.StatusError],
     some "EthWireError"⟩,
   ⟨"eth_check_headers", `EthLib.Execution.Network.Message.checkHeaderResponse,
@@ -2208,7 +2262,7 @@ def bindings : List Binding := [
     [`EthLib.Execution.Network.EthError, `EthLib.Execution.Network.PoolError],
     some "EthWireError"⟩,
   ⟨"eth_session", `EthLib.Execution.Network.Exports.ethSessionExport,
-    "(version: int, schedule: bytes, number: int, timestamp: int, " ++
+    "(version: int, fork_schedule: bytes, number: int, timestamp: int, " ++
       "events: list[tuple[bool, int, bytes]]) -> list[tuple[str, int]]",
     [`EthLib.Execution.Network.EthError, `EthLib.Execution.Network.StatusError,
       `EthLib.Execution.Network.EthSessionError],
@@ -2228,6 +2282,11 @@ def bindings : List Binding := [
   ⟨"eth_check_partial_receipts", `EthLib.Execution.Network.checkPartialReceipts,
     "(gas_limits: bytes, block_gas_limit: int, receipts: bytes) -> bool",
     [`EthLib.Execution.Network.PartialReceiptsError], some "EthWireError"⟩,
+  ⟨"eth_verify_cells", `EthLib.Execution.Network.Exports.verifyCellsExport,
+    "(mask: bytes, groups: list[list[bytes]], " ++
+      "transactions: list[tuple[list[bytes], list[bytes]]]) -> bool",
+    [`EthLib.Execution.Network.CellProofError, `EthLib.Execution.Network.CellsError],
+    some "EthWireError"⟩,
   ⟨"snap_message_decode", `EthLib.Execution.Network.Snap.Exports.decodeExport,
     "(version: int, id: int, data: bytes) -> bytes",
     [`EthLib.Execution.Network.SnapError], some "SnapError"⟩,
@@ -2257,6 +2316,13 @@ def bindings : List Binding := [
     "(data: bytes) -> tuple[int, list[tuple[bytes, bytes, bytes, int]], " ++
       "list[tuple[int, bytes]], bytes]",
     [`EthLib.Execution.History.Era1Error], some "Era1Error"⟩,
+  ⟨"era1_encode", `EthLib.Execution.History.Exports.encodeEra1Of,
+    "(starting_number: int, blocks: list[tuple[bytes, bytes, bytes, int]], " ++
+      "others: list[tuple[int, bytes]], accumulator: bytes) -> bytes",
+    [`EthLib.Execution.History.Era1Error], some "Era1Error"⟩,
+  ⟨"era1_accumulator_root", `EthLib.Execution.History.Exports.era1AccumulatorRootOf,
+    "(blocks: list[tuple[bytes, int]]) -> bytes",
+    [`EthLib.Execution.History.Era1Error], some "Era1Error"⟩,
   ⟨"e2hs_decode", `EthLib.Execution.History.Exports.decodeE2hsOf,
     "(data: bytes) -> tuple[int, list[tuple[bytes, bytes, bytes, bytes]], " ++
       "list[tuple[int, bytes]]]",
@@ -2264,12 +2330,47 @@ def bindings : List Binding := [
   ⟨"e2hs_file_name", `EthLib.Execution.History.Exports.e2hsFileNameOf,
     "(network: str, data: bytes) -> str",
     [`EthLib.Execution.History.E2hsError], some "E2hsError"⟩,
+  ⟨"e2hs_encode", `EthLib.Execution.History.Exports.encodeE2hsOf,
+    "(starting_number: int, blocks: list[tuple[bytes, bytes, bytes, bytes]], " ++
+      "others: list[tuple[int, bytes]]) -> bytes",
+    [`EthLib.Execution.History.E2hsError], some "E2hsError"⟩,
   ⟨"ere_decode", `EthLib.Execution.History.Exports.decodeEreOf,
     "(data: bytes) -> tuple[int, list[int], list[tuple[bytes, bytes, bytes | None, int | None, " ++
       "tuple[int | None, bytes] | None, int]], list[tuple[int, bytes]], bytes | None]",
     [`EthLib.Execution.History.EreError], some "EreError"⟩,
   ⟨"ere_file_name", `EthLib.Execution.History.Exports.ereFileNameOf,
     "(network: str, data: bytes) -> str",
+    [`EthLib.Execution.History.EreError], some "EreError"⟩,
+  ⟨"history_frozen_accumulator_root",
+    `EthLib.Execution.History.Exports.frozenAccumulatorRootOf,
+    "(epochs: list[bytes]) -> bytes",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_check_mainnet_epoch_roots", `EthLib.Execution.History.checkMainnetEpochRoots,
+    "(epochs: list[bytes]) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_verify_header_proof", `EthLib.Execution.History.verifyHeaderProof,
+    "(network: str, epoch_roots: list[bytes], historical_roots: list[bytes], " ++
+      "block_summary_roots: list[bytes], header: bytes, proof_type: int, proof: bytes) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_verify_ere_proof", `EthLib.Execution.History.verifyEreProof,
+    "(network: str, epoch_roots: list[bytes], historical_roots: list[bytes], " ++
+      "block_summary_roots: list[bytes], header: bytes, " ++
+      "proof: tuple[int | None, bytes] | None) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_verify_e2hs_proof", `EthLib.Execution.History.verifyE2hsProof,
+    "(network: str, epoch_roots: list[bytes], historical_roots: list[bytes], " ++
+      "block_summary_roots: list[bytes], header: bytes, proof: bytes) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"history_check_epoch_root", `EthLib.Execution.History.checkEpochRoot,
+    "(epoch_roots: list[bytes], starting_number: int, accumulator: bytes) -> None",
+    [`EthLib.Execution.History.HeaderProofError], some "HeaderProofError"⟩,
+  ⟨"ere_encode", `EthLib.Execution.History.Exports.encodeEreOf,
+    "(starting_number: int, blocks: list[tuple[bytes, bytes, " ++
+      "bytes | None, int | None, tuple[int | None, bytes] | None]], " ++
+      "others: list[tuple[int, bytes]], accumulator: bytes | None) -> bytes",
+    [`EthLib.Execution.History.EreError], some "EreError"⟩,
+  ⟨"ere_accumulator_root", `EthLib.Execution.History.Exports.ereAccumulatorRootOf,
+    "(blocks: list[tuple[bytes, int | None]]) -> bytes",
     [`EthLib.Execution.History.EreError], some "EreError"⟩,
   ⟨"era_decode", `EthLib.Consensus.History.Exports.decodeEraOf,
     "(name: str, config: dict[str, Any] | None, data: bytes) -> " ++
@@ -2456,6 +2557,23 @@ def bindings : List Binding := [
   ⟨"libp2p_decode_peer_id", `EthLib.Networking.Libp2p.Exports.decodePeerIdExport,
     "(peer_id: bytes) -> bytes",
     [`EthLib.Networking.Libp2p.IdentityError], some "Libp2pIdentityError"⟩,
+  ⟨"libp2p_peer_id_text", `EthLib.Networking.Libp2p.Exports.peerIdTextExport,
+    "(peer_id: bytes) -> str", [], some "Libp2pIdentityError"⟩,
+  ⟨"libp2p_peer_id_cid_text", `EthLib.Networking.Libp2p.Exports.peerIdCidTextExport,
+    "(peer_id: bytes) -> str", [], some "Libp2pIdentityError"⟩,
+  ⟨"libp2p_multihash_of_peer_id_text",
+    `EthLib.Networking.Libp2p.Exports.multihashOfPeerIdTextExport, "(text: str) -> bytes",
+    [`EthLib.Networking.Libp2p.PeerIdTextError], some "Libp2pIdentityError"⟩,
+  ⟨"libp2p_decode_peer_id_text", `EthLib.Networking.Libp2p.Exports.decodePeerIdTextExport,
+    "(text: str) -> bytes",
+    [`EthLib.Networking.Libp2p.IdentityError, `EthLib.Networking.Libp2p.PeerIdTextError],
+    some "Libp2pIdentityError"⟩,
+  ⟨"libp2p_multiaddr_from_text", `EthLib.Networking.Libp2p.Exports.multiaddrFromTextExport,
+    "(text: str) -> bytes",
+    [`EthLib.Networking.Libp2p.Multiaddr.MultiaddrError], some "MultiaddrError"⟩,
+  ⟨"libp2p_multiaddr_to_text", `EthLib.Networking.Libp2p.Exports.multiaddrToTextExport,
+    "(multiaddr: bytes) -> str",
+    [`EthLib.Networking.Libp2p.Multiaddr.MultiaddrError], some "MultiaddrError"⟩,
   ⟨"gossip_message_id", `EthLib.Networking.Gossip.messageId,
     "(fork: str, max_payload_size: int, topic: bytes, data: bytes) -> bytes",
     [], some "GossipError"⟩,
@@ -2497,6 +2615,23 @@ def bindings : List Binding := [
       "standing: list[tuple[bytes, StandingValue]], now: int, state: RouterStateValue) -> " ++
       "tuple[RouterStateValue, OutValue]",
     [], some "GossipError"⟩,
+  ⟨"gossip_disconnect", `EthLib.Networking.Gossip.Exports.disconnectOf,
+    "(peer: bytes, state: RouterStateValue) -> tuple[RouterStateValue, OutValue]",
+    [], some "GossipError"⟩,
+  ⟨"gossip_publish_partial", `EthLib.Networking.Gossip.Exports.publishPartialOf,
+    "(params: GossipsubParametersValue, choices: ClientChoicesValue, " ++
+      "standing: list[tuple[bytes, StandingValue]], now: int, topic: str, group_id: bytes, " ++
+      "parts: list[tuple[bytes, bytes | None, bytes | None]], state: RouterStateValue) -> " ++
+      "tuple[RouterStateValue, OutValue]",
+    [], some "GossipError"⟩,
+  ⟨"gossip_report_partial", `EthLib.Networking.Gossip.Exports.reportPartialOf,
+    "(reports: list[tuple[bytes, str, ValidationResult]], state: RouterStateValue) -> OutValue",
+    [], some "GossipError"⟩,
+  ⟨"gossip_send_partials", `EthLib.Networking.Gossip.Exports.sendPartialsOf,
+    "(params: GossipsubParametersValue, choices: ClientChoicesValue, " ++
+      "messages: list[tuple[bytes, PartialMessagesExtensionValue]], state: RouterStateValue) -> " ++
+      "OutValue",
+    [], some "GossipError"⟩,
   ⟨"receipt_reencode", `EthLib.Execution.Blocks.Exports.receiptReencodeExport,
     "(fork: str, receipt: bytes) -> bytes",
     [`EthLib.Serialization.Rlp.RlpError, `EthLib.Execution.Blocks.ReceiptError], some "BlockError"⟩,
@@ -2512,6 +2647,9 @@ def bindings : List Binding := [
   ⟨"tx_hash", `EthLib.Execution.Transactions.transactionHash,
     "(fork: str, tx: bytes) -> bytes",
     [`EthLib.Execution.Transactions.TransactionError], some "TransactionError"⟩,
+  ⟨"personal_digest", `EthLib.Execution.Transactions.personalDigest,
+    "(message: bytes) -> bytes",
+    [], none⟩,
   ⟨"tx_recover_sender", `EthLib.Execution.Transactions.recoverSender,
     "(fork: str, tx: bytes) -> bytes",
     [`EthLib.Execution.Transactions.TransactionError], some "TransactionError"⟩,
@@ -2592,6 +2730,9 @@ def bindings : List Binding := [
   ⟨"genesis_block", `EthLib.Execution.Blocks.Exports.genesisExport,
     "(fork: str, params: tuple[bytes, int, int, int, bytes, bytes, bytes, int, int, int], " ++
       "state: bytes) -> bytes",
+    [`EthLib.Execution.Blocks.BlockError], some "BlockError"⟩,
+  ⟨"genesis_block_of_file", `EthLib.Execution.Blocks.Exports.genesisOfFileExport,
+    "(fork: str, file: dict[str, Any]) -> bytes",
     [`EthLib.Execution.Blocks.BlockError], some "BlockError"⟩,
   ⟨"pq_registration_predeploys", `EthLib.Execution.Blocks.Exports.pqRegistrationPredeploysExport,
     "() -> bytes",
@@ -2765,11 +2906,29 @@ def bindings : List Binding := [
     "(view: tuple[dict[str, Any], bytes, list[tuple[str, bytes]], tuple[bytes, bytes, bytes], " ++
       "int, bool], numbers: list[int], requests: list[str]) -> list[str | None]",
     [`EthLib.Execution.Blocks.BlockError], some "RpcError"⟩,
+  ⟨"rpc_serve_filters", `EthLib.Execution.Rpc.Exports.serveFiltersExport,
+    "(steps: list[tuple[tuple[dict[str, Any], bytes, list[tuple[str, bytes]], " ++
+      "tuple[bytes, bytes, bytes], int, bool], list[bytes], list[str]]]) -> " ++
+      "list[list[str | None]]",
+    [`EthLib.Execution.Blocks.BlockError], some "RpcError"⟩,
+  ⟨"rpc_serve_testing", `EthLib.Engine.Exports.serveTestingExport,
+    "(view: tuple[dict[str, Any], bytes, list[tuple[str, bytes]], tuple[bytes, bytes, bytes], " ++
+      "int, bool], pruned: list[int], requests: list[str]) -> list[str | None]",
+    [`EthLib.Execution.Blocks.BlockError], some "RpcError"⟩,
+  ⟨"rpc_serve_subscriptions", `EthLib.Execution.Rpc.Exports.serveSubscriptionsExport,
+    "(steps: list[tuple[tuple[dict[str, Any], bytes, list[tuple[str, bytes]], " ++
+      "tuple[bytes, bytes, bytes], int, bool], list[str], list[str]]]) -> " ++
+      "list[tuple[list[str], list[str | None]]]",
+    [`EthLib.Execution.Blocks.BlockError], some "RpcError"⟩,
   ⟨"rpc_encode_block_access_list", `EthLib.Execution.Rpc.Exports.encodeBlockAccessListExport,
     "(value: object) -> bytes", [], some "RpcError"⟩,
   ⟨"rpc_apply_overrides", `EthLib.Execution.Rpc.Exports.applyOverridesExport,
     "(state: bytes, overrides: object) -> bytes",
     [`EthLib.Execution.State.StateInputError], some "RpcError"⟩,
+  ⟨"rpc_serve_pool", `EthLib.Execution.Rpc.Exports.servePoolExport,
+    "(view: tuple[dict[str, Any], bytes, list[tuple[str, bytes]], tuple[bytes, bytes, bytes], " ++
+      "int, bool], pool: list[str], requests: list[str]) -> list[str | None]",
+    [`EthLib.Execution.Blocks.BlockError], some "RpcError"⟩,
   ⟨"pyvalue_echo", `EthLib.Exports.pyValueEcho,
     "(value: object) -> object",
     [], some "BindingError"⟩

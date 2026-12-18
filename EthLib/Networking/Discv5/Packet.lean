@@ -255,7 +255,7 @@ def Packet.decode (destId : NodeId) (bytes : ByteArray) : Except PacketError Pac
   let message := rest.drop (STATIC_HEADER_SIZE + authdataSize)
   -- WHOAREYOU Packet: the `message` part is always empty.
   if flag = 1 ∧ message ≠ [] then throw (.whoareyouMessage message.length)
-  return ⟨maskingIv, ⟨nonce, authdata⟩, ⟨message.toArray⟩⟩
+  return { maskingIv, header := { nonce, authdata }, message := ⟨message.toArray⟩ }
 
 /-- The additional data of the message: the masking IV, then the unmasked header. -/
 def Packet.messageAd (p : Packet) : Except PacketError ByteArray := do
@@ -295,11 +295,11 @@ def sealPacket {ε : Type} (packetError : PacketError → ε) (encryptionError :
     (key : Aes.Key .aes128) (destId : NodeId) (maskingIv : Vector UInt8 16) (header : Header)
     (plaintext : ByteArray) : Except ε ByteArray := do
   -- `message-ad = masking-iv || header`.
-  let ad ← (Packet.messageAd ⟨maskingIv, header, .empty⟩).mapError packetError
+  let ad ← (Packet.messageAd { maskingIv, header, message := .empty }).mapError packetError
   -- `message` is AES-GCM of `message-pt` and `message-ad`, under `key` and the header's nonce.
   let message ← (encryptMessage key header.nonce plaintext ad).mapError encryptionError
   -- `packet = masking-iv || masked-header || message`.
-  (Packet.encode destId ⟨maskingIv, header, message⟩).mapError packetError
+  (Packet.encode destId { maskingIv, header, message }).mapError packetError
 
 /-- The plaintext of a decoded message packet, decrypted under `key`.
 

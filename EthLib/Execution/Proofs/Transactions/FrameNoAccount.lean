@@ -35,12 +35,12 @@ variable {fork : Fork}
 It also has a nonce or code at `address`. -/
 def FrameHasNonceOrCode (parent : BlockState) (address : Address)
     (state : TransactionState) : Prop :=
-  PendingCodesValid state ∧ state.parent = parent ∧ HasNonceOrCode state address
+  PendingCodesValid state ∧ state.blockState = parent ∧ HasNonceOrCode state address
 
 /-- A relation of states that keeps valid pending code hashes, a nonce or code, the block. -/
 private def KeepsAt (address : Address) (a b : TransactionState) : Prop :=
   (PendingCodesValid a → PendingCodesValid b) ∧
-    (HasNonceOrCode a address → HasNonceOrCode b address) ∧ b.parent = a.parent
+    (HasNonceOrCode a address → HasNonceOrCode b address) ∧ b.blockState = a.blockState
 
 /-- A record of a read keeps valid pending code hashes, a nonce or code, and the block. -/
 private theorem keepsAt_read (address : Address) (state : TransactionState) (other : Address) :
@@ -82,9 +82,9 @@ theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (parent : B
     have keeps : KeepsAt address _ _ := rel_of_approved (P := KeepsAt address)
       (KeepsAt.refl address) (fun hab hbc => hab.trans hbc)
       (fun h => ⟨pendingCodesValid_modifyState h, (keepsNonceOrCode_incrementNonce h).2 address,
-        TransactionState.parent_incrementNonce h⟩)
+        TransactionState.blockState_incrementNonce h⟩)
       (fun h => ⟨pendingCodesValid_modifyState h, (keepsNonceOrCode_setAccountBalance h).2 address,
-        TransactionState.parent_setAccountBalance h⟩)
+        TransactionState.blockState_setAccountBalance h⟩)
       h
     exact ⟨keeps.1 valid.1, keeps.2.2.trans valid.2.1, keeps.2.1 valid.2.2⟩
   call valid hprep hrun := by
@@ -92,11 +92,11 @@ theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (parent : B
     have keeps : KeepsAt address _ _ := framePrepare_rel (R := KeepsAt address)
       (KeepsAt.refl address) (fun hab hbc => hab.trans hbc) (keepsAt_read address) hprep
     exact ⟨pendingCodesValid_processMessage hrun (keeps.1 valid.1),
-      (parent_processMessage hrun).trans (keeps.2.2.trans valid.2.1),
+      (blockState_processMessage hrun).trans (keeps.2.2.trans valid.2.1),
       (keepsNonceOrCode_processMessage hfork hrun).2 address (keeps.2.1 valid.2.2)⟩
   writePending _ _ _ _ valid := by
     refine ⟨pendingCodesValid_writePendingCode valid.1,
-      (TransactionState.parent_writePendingCode fork _).trans valid.2.1,
+      (TransactionState.blockState_writePendingCode fork _).trans valid.2.1,
       ?_⟩
     have v := valid.2.2
     by_cases hlt : fork < .hegota
@@ -110,7 +110,7 @@ theorem frameSteps_hasNonceOrCode (hfork : .spuriousDragon ≤ fork) (parent : B
         (fun t ht => ht)
   -- The indicator of EIP-7851 is code, so the account of the write keeps a nonce or code.
   setDelegate hf _ valid h :=
-    ⟨pendingCodesValid_setCode h valid.1, (TransactionState.parent_setCode h).trans valid.2.1,
+    ⟨pendingCodesValid_setCode h valid.1, (TransactionState.blockState_setCode h).trans valid.2.1,
       (keepsNonceOrCode_setCode_of_ne_empty (nonempty hf _) h).2 address valid.2.2⟩
   restore vrun vpoint _ := by
     -- The rollback reads every account of the earlier state.

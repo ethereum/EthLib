@@ -44,11 +44,12 @@ structure MultiState (n : ℕ) (F G₁ D M : Type) where
   dep : Security.State F (G₁ × D)
 
 /-- The empty state, at the start of the game. -/
-def MultiState.init : MultiState n F G₁ D M := ⟨Security.MultiState.init, Security.State.init⟩
+def MultiState.init : MultiState n F G₁ D M :=
+  { msg := Security.MultiState.init, dep := Security.State.init }
 
 /-- The state of the game against key `i` alone: the same hashes, and the requests to `i`. -/
 def MultiState.toState (i : Fin n) (st : MultiState n F G₁ D M) : State F G₁ D M :=
-  ⟨st.msg.toState i, st.dep⟩
+  { msg := st.msg.toState i, dep := st.dep }
 
 variable [DecidableEq M] [DecidableEq G₁] [DecidableEq D] [CommRing F] [SampleableType F]
   [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -348,21 +349,29 @@ theorem multiForgeAdvantage_le (scheme : Scheme G₁ G₂) (adversary : MultiAdv
       obtain ⟨⟨j, m'⟩, ⟨hm', rfl⟩, rfl⟩ := hm
       exact hm'
 
-/-- **Unforgeability of BLS aggregates registered by deposits against `n` honest keys.**
-
-Assume at most `q >= 1` message and `qD` deposit hash calls, and `2 * qD + 1 <= ringChar F`.
-
-Assume the scheme is sound and every element of `G1` is a multiple of `g1`.
-
-The advantage is at most `n` times the one-key co-CDH bound. -/
-theorem multiForgeAdvantage_le_coCdhAdvantage {F : Type} [Field F] [SampleableType F]
-    [Module F G₁] [Module F G₂] [DecidableEq G₂] (scheme : Scheme G₁ G₂) (hsound : scheme.Sound F)
-    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁) (adversary : MultiAdversary n G₁ G₂ M D)
-    {q qD : ℕ} (hq0 : 0 < q) (hchar : 2 * qD + 1 ≤ ringChar F)
+/-- **Unforgeability of BLS aggregates registered by deposits against `n` honest keys.** -/
+theorem multiForgeAdvantage_le_coCdhAdvantage
+    -- A field of scalars, acting on both groups.
+    {F : Type} [Field F] [SampleableType F]
+    [Module F G₁] [Module F G₂] [DecidableEq G₂]
+    -- The scheme is sound: its test decides co-Diffie-Hellman tuples.
+    (scheme : Scheme G₁ G₂) (hsound : scheme.Sound F)
+    -- Every element of `G1` is a multiple of `g1`.
+    (hgen : ∀ x : G₁, ∃ sk : F, x = sk • scheme.g₁)
+    -- An adversary against `n` honest keys.
+    (adversary : MultiAdversary n G₁ G₂ M D)
+    -- The budget `q` of message hash calls is at least 1.
+    {q qD : ℕ} (hq0 : 0 < q)
+    -- The characteristic of `F` is at least `2 * qD + 1`.
+    (hchar : 2 * qD + 1 ≤ ringChar F)
+    -- With signing and verification, every run makes at most `q` message and `qD` deposit hashes.
     (hq : MultiHashCallBound F scheme adversary q qD) :
+    -- The forging advantage is at most `n` times the one-key bound.
     multiForgeAdvantage F scheme adversary ≤
+      -- That one-key bound is `q` times the co-CDH advantage of the reduction on the guess.
       n * (q * coCdhAdvantage F scheme.g₁ scheme.g₂
         (Pop.reduction (F := F) scheme.g₂ ((adversary.guess F scheme.g₁).toPop F) q) +
+        -- Plus `(q + 4 * qD + 1) / |F|`.
         ((q + 4 * qD + 1 : ℕ) : ℝ≥0∞) * (Nat.card F : ℝ≥0∞)⁻¹) :=
   (multiForgeAdvantage_le F scheme adversary).trans
     (mul_le_mul_right

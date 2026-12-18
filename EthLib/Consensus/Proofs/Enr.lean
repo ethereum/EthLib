@@ -295,18 +295,27 @@ theorem readConsensusEntries_consensusPairs {config : Config} {genesisValidators
     {syncnets : Syncnets} {cgc : UInt64}
     {pairs : List (ByteArray × Serialization.Rlp.Item)} {eth2 : EnrForkId} {nfd : ForkDigest}
     {sk : Fn} {seq : UInt64} {r : Enr}
+    -- The node's consensus entries at the epoch are the pairs `pairs`.
     (hp : consensusPairs config genesisValidatorsRoot epoch attnets syncnets cgc = .ok pairs)
+    -- The node's `eth2` value at the epoch is `eth2`.
     (heth2 : enrForkId config genesisValidatorsRoot epoch = .ok eth2)
+    -- The node's `nfd` value at the epoch is `nfd`.
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
+    -- The record `r` is signed with the key `sk`, at sequence number `seq`, over those pairs.
     (hr : makeRecordV4 sk seq pairs = .ok r) :
+    -- Read at the fork of the epoch, `r` gives back `eth2` and the attestation subnets.
     readConsensusEntries (config.attestationSubnetCount (config.consensusForkAtEpoch epoch))
         (config.consensusForkAtEpoch epoch) r =
-      .ok ⟨eth2, some attnets,
-        if .altair ≤ config.consensusForkAtEpoch epoch ∧
-            config.consensusForkAtEpoch epoch < .pq then some syncnets
-        else none,
-        if .fusaka ≤ config.consensusForkAtEpoch epoch then some cgc else none,
-        if .fusaka ≤ config.consensusForkAtEpoch epoch then some nfd else none⟩ := by
+      .ok
+        { eth2
+          attnets := some attnets
+          -- From Altair, the sync committee subnets read back too.
+          syncnets := if .altair ≤ config.consensusForkAtEpoch epoch ∧
+            config.consensusForkAtEpoch epoch < .pq then some syncnets else none
+          -- From Fulu, the custody group count reads back.
+          cgc := if .fusaka ≤ config.consensusForkAtEpoch epoch then some cgc else none
+          -- From Fulu, `nfd` reads back.
+          nfd := if .fusaka ≤ config.consensusForkAtEpoch epoch then some nfd else none } := by
   simp only [consensusPairs, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hp
   obtain ⟨eth2', h1, eth2Bytes, heb, attB, hab, synB, hsb, nfd', h2, hpairs⟩ := hp
   rw [heth2, Except.ok.injEq] at h1
@@ -379,10 +388,15 @@ private theorem lookup_fulu_of_consensusPairs {config : Config} {genesisValidato
     {syncnets : Syncnets}
     {cgc : UInt64} {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest}
     {sk : Fn} {seq : UInt64} {r : Enr}
+    -- The consensus entries at `epoch`, with the subnets and the custody group count, are `pairs`.
     (hp : consensusPairs config genesisValidatorsRoot epoch attnets syncnets cgc = .ok pairs)
+    -- The digest of the next fork at `epoch` is `nfd`.
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
+    -- The signed v4 record of `sk` with sequence number `seq` and these pairs is `r`.
     (hr : makeRecordV4 sk seq pairs = .ok r)
+    -- Fulu has an epoch, maybe after `epoch`, and a node writes these entries once it has one.
     (scheduled : config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH) :
+    -- The record holds the custody group count `cgc` under the key `cgc`.
     lookup r .cgc = some (.scalar cgc.toNat) ∧ lookup r .nfd = some (.bytes ⟨nfd.toArray⟩) := by
   simp only [consensusPairs, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hp
   obtain ⟨_, _, _, _, _, _, _, _, nfd', h2, hpairs⟩ := hp
@@ -397,35 +411,41 @@ private theorem lookup_fulu_of_consensusPairs {config : Config} {genesisValidato
     simp +decide [hw, ha] at lCgc lNfd <;>
     exact ⟨lCgc, lNfd⟩
 
-/-- Once Fulu has an epoch, a record built from the consensus pairs holds the `cgc` written.
-
-This holds at every epoch, before Fulu too, as a node must write it once Fulu has an epoch. -/
+/-- Once Fulu has an epoch, a record built from the consensus pairs holds the `cgc` written. -/
 theorem lookup_cgc_of_consensusPairs {config : Config} {genesisValidatorsRoot : Root}
     {epoch : Epoch}
     {attnets : Attnets (config.attestationSubnetCount (config.consensusForkAtEpoch epoch))}
     {syncnets : Syncnets}
     {cgc : UInt64} {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest}
     {sk : Fn} {seq : UInt64} {r : Enr}
+    -- The consensus entries at `epoch`, with the subnets and the custody group count, are `pairs`.
     (hp : consensusPairs config genesisValidatorsRoot epoch attnets syncnets cgc = .ok pairs)
+    -- The digest of the next fork at `epoch` is `nfd`.
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
+    -- The signed v4 record of `sk` with sequence number `seq` and these pairs is `r`.
     (hr : makeRecordV4 sk seq pairs = .ok r)
+    -- Fulu has an epoch, maybe after `epoch`, and a node writes these entries once it has one.
     (scheduled : config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH) :
+    -- The record holds the custody group count `cgc` under the key `cgc`.
     lookup r .cgc = some (.scalar cgc.toNat) :=
   (lookup_fulu_of_consensusPairs hp hnfd hr scheduled).1
 
-/-- Once Fulu has an epoch, a record built from the consensus pairs holds the `nfd` written.
-
-This holds at every epoch, before Fulu too, as a node must write it once Fulu has an epoch. -/
+/-- Once Fulu has an epoch, a record built from the consensus pairs holds the `nfd` written. -/
 theorem lookup_nfd_of_consensusPairs {config : Config} {genesisValidatorsRoot : Root}
     {epoch : Epoch}
     {attnets : Attnets (config.attestationSubnetCount (config.consensusForkAtEpoch epoch))}
     {syncnets : Syncnets}
     {cgc : UInt64} {pairs : List (ByteArray × Serialization.Rlp.Item)} {nfd : ForkDigest}
     {sk : Fn} {seq : UInt64} {r : Enr}
+    -- The consensus entries at `epoch`, with the subnets and the custody group count, are `pairs`.
     (hp : consensusPairs config genesisValidatorsRoot epoch attnets syncnets cgc = .ok pairs)
+    -- The digest of the next fork at `epoch` is `nfd`.
     (hnfd : nextForkDigest config genesisValidatorsRoot epoch = .ok nfd)
+    -- The signed v4 record of `sk` with sequence number `seq` and these pairs is `r`.
     (hr : makeRecordV4 sk seq pairs = .ok r)
+    -- Fulu has an epoch, maybe after `epoch`, and a node writes these entries once it has one.
     (scheduled : config.FULU_FORK_EPOCH ≠ FAR_FUTURE_EPOCH) :
+    -- The record holds the bytes of `nfd` under the key `nfd`.
     lookup r .nfd = some (.bytes ⟨nfd.toArray⟩) :=
   (lookup_fulu_of_consensusPairs hp hnfd hr scheduled).2
 

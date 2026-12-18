@@ -71,7 +71,7 @@ structure BuilderRequestAuth where
 
 instance : SszType BuilderRequestAuth :=
   .container ["data", "slot"] (fun a => (a.data, a.slot))
-    (fun (data, slot) => ⟨data, slot⟩)
+    (fun (data, slot) => { data, slot })
 
 /-- From Gloas: request authentication signed by the proposer whose key the endpoint names. -/
 structure SignedBuilderRequestAuth where
@@ -82,7 +82,7 @@ structure SignedBuilderRequestAuth where
 
 instance : SszType SignedBuilderRequestAuth :=
   .container ["message", "signature"] (fun a => (a.message, a.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 /-- From Gloas: a proposer's cap on the execution payment counted in a builder's bid. -/
 structure BuilderPreferences where
@@ -104,7 +104,7 @@ structure BuilderPreferencesRequest where
 
 instance : SszType BuilderPreferencesRequest :=
   .container ["preferences", "auth"] (fun p => (p.preferences, p.auth))
-    (fun (preferences, auth) => ⟨preferences, auth⟩)
+    (fun (preferences, auth) => { preferences, auth })
 
 /-- The fee recipient and the gas limit that a validator registers with builders. -/
 structure ValidatorRegistrationV1 where
@@ -121,7 +121,8 @@ structure ValidatorRegistrationV1 where
 instance : SszType ValidatorRegistrationV1 :=
   .container ["fee_recipient", "gas_limit", "timestamp", "pubkey"]
     (fun r => (r.feeRecipient, r.gasLimit, r.timestamp, r.pubkey))
-    (fun (feeRecipient, gasLimit, timestamp, pubkey) => ⟨feeRecipient, gasLimit, timestamp, pubkey⟩)
+    (fun (feeRecipient, gasLimit, timestamp, pubkey) =>
+      { feeRecipient, gasLimit, timestamp, pubkey })
 
 /-- A registration with the signature of its validator. -/
 structure SignedValidatorRegistrationV1 where
@@ -133,7 +134,7 @@ structure SignedValidatorRegistrationV1 where
 
 instance : SszType SignedValidatorRegistrationV1 :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 /-- The offer of a builder: the header of a payload, its value to the proposer, and its key.
 
@@ -163,7 +164,7 @@ instance : SszType (BuilderBid preset fork) :=
   .container (names fork)
     (fun b => (b.header, b.blobKzgCommitments, b.executionRequests, b.value, b.pubkey))
     (fun (header, blobKzgCommitments, executionRequests, value, pubkey) =>
-      ⟨header, blobKzgCommitments, executionRequests, value, pubkey⟩)
+      { header, blobKzgCommitments, executionRequests, value, pubkey })
 
 end BuilderBid
 
@@ -176,7 +177,7 @@ structure SignedBuilderBid (preset : Preset) (fork : Fork) where
 
 instance : SszType (SignedBuilderBid preset fork) :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 /-- The bound on the proofs of a blobs bundle at a fork.
 
@@ -217,7 +218,7 @@ def names : List String := ["commitments", "proofs", "blobs"]
 
 instance : SszType (BuilderBlobsBundle preset fork) :=
   .container names (fun b => (b.commitments, b.proofs, b.blobs))
-    (fun (commitments, proofs, blobs) => ⟨commitments, proofs, blobs⟩)
+    (fun (commitments, proofs, blobs) => { commitments, proofs, blobs })
 
 end BuilderBlobsBundle
 
@@ -244,7 +245,7 @@ def names : List String := ["execution_payload", "blobs_bundle"]
 
 instance : SszType (ExecutionPayloadAndBlobsBundle preset fork) :=
   .container names (fun p => (p.executionPayload, p.blobsBundle))
-    (fun (executionPayload, blobsBundle) => ⟨executionPayload, blobsBundle⟩)
+    (fun (executionPayload, blobsBundle) => { executionPayload, blobsBundle })
 
 end ExecutionPayloadAndBlobsBundle
 
@@ -341,9 +342,19 @@ instance : SszType (BlindedBeaconBlockBody preset fork) :=
     (fun (randaoReveal, eth1Data, graffiti, proposerSlashings, attesterSlashings, attestations,
         deposits, voluntaryExits, syncAggregate, executionPayloadHeader, blsToExecutionChanges,
         blobKzgCommitments, executionRequests) =>
-      ⟨randaoReveal, eth1Data, graffiti, proposerSlashings, attesterSlashings, attestations,
-        deposits, voluntaryExits, syncAggregate, executionPayloadHeader, blsToExecutionChanges,
-        blobKzgCommitments, executionRequests⟩)
+      { randaoReveal
+        eth1Data
+        graffiti
+        proposerSlashings
+        attesterSlashings
+        attestations
+        deposits
+        voluntaryExits
+        syncAggregate
+        executionPayloadHeader
+        blsToExecutionChanges
+        blobKzgCommitments
+        executionRequests })
 
 end BlindedBeaconBlockBody
 
@@ -364,7 +375,7 @@ instance : SszType (BlindedBeaconBlock preset fork) :=
   .container ["slot", "proposer_index", "parent_root", "state_root", "body"]
     (fun b => (b.slot, b.proposerIndex, b.parentRoot, b.stateRoot, b.body))
     (fun (slot, proposerIndex, parentRoot, stateRoot, body) =>
-      ⟨slot, proposerIndex, parentRoot, stateRoot, body⟩)
+      { slot, proposerIndex, parentRoot, stateRoot, body })
 
 /-- A blinded beacon block with the signature of its proposer. -/
 structure SignedBlindedBeaconBlock (preset : Preset) (fork : Fork) where
@@ -375,6 +386,6 @@ structure SignedBlindedBeaconBlock (preset : Preset) (fork : Fork) where
 
 instance : SszType (SignedBlindedBeaconBlock preset fork) :=
   .container ["message", "signature"] (fun s => (s.message, s.signature))
-    (fun (message, signature) => ⟨message, signature⟩)
+    (fun (message, signature) => { message, signature })
 
 end EthLib.Consensus

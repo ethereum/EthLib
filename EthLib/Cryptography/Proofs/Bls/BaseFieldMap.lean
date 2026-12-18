@@ -26,10 +26,10 @@ namespace Fp2
 open Cryptography.Fp2 (c0 c1 beq isZero conjugate inverse)
 
 /-- The map of base fields, applied to both coordinates. -/
-def map (f : Hom F G) (a : Fp2 F) : Fp2 G := ⟨f a.c0, f a.c1⟩
+def map (f : Hom F G) (a : Fp2 F) : Fp2 G := { c0 := f a.c0, c1 := f a.c1 }
 
 /-- The map of an element given by its two coordinates. -/
-theorem map_mk (f : Hom F G) (c0 c1 : F) : map f ⟨c0, c1⟩ = ⟨f c0, f c1⟩ := rfl
+theorem map_mk (f : Hom F G) (c0 c1 : F) : map f { c0, c1 } = { c0 := f c0, c1 := f c1 } := rfl
 
 theorem map_zero (f : Hom F G) : map f zero = zero := by
   simp only [map, zero, f.map_zero]
@@ -148,7 +148,8 @@ end Fp2
 namespace Fp6
 
 /-- The map of base fields, applied to the three coordinates in `Fp2`. -/
-def map (f : Hom F G) (a : Fp6 F) : Fp6 G := ⟨a.c0.map f, a.c1.map f, a.c2.map f⟩
+def map (f : Hom F G) (a : Fp6 F) : Fp6 G :=
+  { c0 := a.c0.map f, c1 := a.c1.map f, c2 := a.c2.map f }
 
 theorem map_zero (f : Hom F G) : map f zero = zero := by
   simp only [map, zero, Fp2.map_zero]
@@ -208,7 +209,7 @@ end Fp6
 namespace Fp12
 
 /-- The map of base fields, applied to the two coordinates in `Fp6`. -/
-def map (f : Hom F G) (a : Fp12 F) : Fp12 G := ⟨a.c0.map f, a.c1.map f⟩
+def map (f : Hom F G) (a : Fp12 F) : Fp12 G := { c0 := a.c0.map f, c1 := a.c1.map f }
 
 theorem map_zero (f : Hom F G) : map f zero = zero := by
   simp only [map, zero, Fp6.map_zero]
@@ -275,7 +276,7 @@ theorem map_cyclotomicPow (f : Hom F G) (a : Fp12 F) (e : Nat) :
 
 /-- The map of base fields, applied to the four kept coefficients. -/
 private def Compressed.map (f : Hom F G) (g : Compressed F) : Compressed G :=
-  ⟨g.a1.map f, g.a2.map f, g.a4.map f, g.a5.map f⟩
+  { a1 := g.a1.map f, a2 := g.a2.map f, a4 := g.a4.map f, a5 := g.a5.map f }
 
 /-- The map of base fields, applied to the numerators and the denominator. -/
 private def mapTriple (f : Hom F G) (n : Fp2 F × Fp2 F × Fp2 F) : Fp2 G × Fp2 G × Fp2 G :=

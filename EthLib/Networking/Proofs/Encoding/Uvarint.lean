@@ -7,7 +7,7 @@ import EthLib.Base.Proofs.CodeInjective
 /-!
 # Proofs: multiformats unsigned varints
 
-- A value below `2^63` encodes in at most nine bytes.
+- A value below `2^63` encodes in at most nine bytes, and every value in at least one.
 - Decoding reads back such a value from an encoding, whatever bytes follow it.
 - The decoder accepts only these encodings, so each value has exactly one.
 - Two errors with one code come from one constructor.
@@ -35,6 +35,11 @@ theorem encode_length_le {n : Nat} (h : n < bound) : (encode n).length ≤ maxLe
   show (encodeAux (UInt64.ofNat n).toNat _).length ≤ maxLength
   rw [hv]
   exact Varint.length_encodeAux_le_of_lt (k := 8) hn
+
+/-- An unsigned varint is at least one byte. -/
+theorem encode_ne_nil (n : Nat) : encode n ≠ [] := by
+  simp only [encode, Encoding.Varint.encode, Encoding.Varint.maxLength, Encoding.Varint.encodeAux]
+  split <;> simp
 
 /-- Decoding an encoding followed by any bytes returns the value and those bytes. -/
 theorem decode_encode {n : Nat} (h : n < bound) (rest : List UInt8) :

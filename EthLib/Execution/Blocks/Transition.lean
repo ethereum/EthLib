@@ -4,6 +4,7 @@ public import EthLib.Execution.Blocks.DaoFork
 public import EthLib.Execution.Blocks.Ommers
 public import EthLib.Execution.Blocks.Rewards
 public import EthLib.Execution.Blocks.Roots
+public import EthLib.Execution.Blocks.Size
 public import EthLib.Execution.Blocks.SystemCall
 public import EthLib.Execution.Transactions.FrameInclusion
 public import EthLib.Execution.Transactions.FrameProcess
@@ -153,15 +154,15 @@ structure BodyOutput (fork : Fork) where
   /-- The gas that the transactions used, after their refunds, which the receipts add up. -/
   cumulativeGasUsed : Nat
   /-- The receipt of each transaction, with the type of the transaction. -/
-  receipts : List (UInt8 × Receipt fork)
+  receipts : List (TxType × Receipt fork)
   /-- The logs of the transactions, oldest first. -/
   logs : List Log
   /-- The result of each transaction, oldest first, which no rule of the block reads. -/
-  results : List TransactionResult
+  transactionResults : List TransactionResult
 
 /-- The block state, with the writes of the body so far. -/
 def BodyOutput.block {fork : Fork} (output : BodyOutput fork) : BlockState :=
-  output.body.block
+  output.body.blockState
 
 /-- What a simulation changes in the run of a body.
 
@@ -180,23 +181,26 @@ structure BodyOverrides where
 
 /-- Run the transaction `tx`, the `index`-th of its block, after the transactions before it.
 
-It runs in the monad `N`, with the runs of the observer, which then sees its output.
+It runs in the monad `N`, and the observer sees each event of its frames, then its output.
 
 It fails when the transaction cannot enter the block. -/
-def applyTransactionWith {fork : Fork} {M N : Type → Type} [Monad N] [MonadExceptOf BlockError N]
-    (obs : BodyObserver M N fork) (env : BlockEnvironment fork) (index : Nat)
-    (before : BodyOutput fork) (tx : Transaction) (overrides : BodyOverrides := {}) :
-    N (BodyOutput fork) := do
+def applyTransactionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
+    [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
+    (env : BlockEnvironment fork) (index : Nat) (before : BodyOutput fork) (tx : Transaction)
+    (overrides : BodyOverrides := {}) : N (BodyOutput fork) := do
   -- The transaction must be able to enter the block.
   let included ← liftExcept ((checkInclusion env.chainId env before.gas
     (.ofBlock before.block) tx (overrides.senders index) overrides.lifted).mapError
     (BlockError.invalidTransaction index))
-  let out ← obs.abort (obs.runTransaction env before.block included tx overrides.precompiles
-    overrides.lifted)
+  let out ← obs.abort (processTransactionWith obs.observeTransaction env before.block included tx
+    overrides.precompiles overrides.lifted)
   obs.onTransaction index included tx out
   -- The transaction runs at position `index + 1` of the block access list.
-  let body ←
-    liftExcept (((before.body.beginIndex (index + 1)).join out.state).mapError BlockError.state)
+  --
+  -- From Fusaka, EIP-7934 keeps a checked block below 2^32 - 1 transactions, so it fits 32 bits.
+  let body ← liftExcept
+    (((before.body.beginBlockAccessIndex (UInt32.ofNat (index + 1))).joinCall out.state).mapError
+      BlockError.state)
   -- The block counts the gas of the transaction by its counts of gas.
   let gas := before.gas.add out.blockGas
   -- The receipts add up the gas used after the refunds, as EIP-8037 keeps it.
@@ -204,14 +208,15 @@ def applyTransactionWith {fork : Fork} {M N : Type → Type} [Monad N] [MonadExc
   -- Before Byzantium, the receipt holds the state root after the transaction.
   let outcome : Outcome fork ← if h : .byzantium ≤ fork then pure (.status h out.error.isNone)
     else liftExcept (.postState (Nat.lt_of_not_le h) <$>
-      (stateRoot keccak256 body.block.applyChanges).mapError BlockError.trie)
+      (stateRoot keccak256 body.blockState.applyChanges).mapError BlockError.trie)
   return { body, gas, cumulativeGasUsed
            receipts :=
              before.receipts ++ [(tx.type, makeReceipt outcome cumulativeGasUsed out.logs.toList)]
            logs := before.logs ++ out.logs.toList
            -- The result of the transaction is also recorded.
-           results := before.results ++
-             [⟨out.messageOutput, out.gasBeforeRefund, out.error, out.simulatedLogs.toList⟩] }
+           transactionResults := before.transactionResults ++
+             [{ output := out.messageOutput, gasBeforeRefund := out.gasBeforeRefund
+                error := out.error, simulatedLogs := out.simulatedLogs.toList }] }
 
 /-- Run the transaction `tx`, the `index`-th of its block, after the transactions before it.
 
@@ -246,17 +251,18 @@ def applyFrameTransaction {fork : Fork} {N : Type → Type} [Monad N] [MonadExce
         BlockError.invalidTransaction index (.transaction (.frameExecution reason))
       | .aborted e => BlockError.aborted e)
   -- The transaction runs at position `index + 1` of the block access list.
-  let body ←
-    liftExcept (((before.body.beginIndex (index + 1)).join out.state).mapError BlockError.state)
+  let body ← liftExcept
+    (((before.body.beginBlockAccessIndex (UInt32.ofNat (index + 1))).joinCall out.state).mapError
+      BlockError.state)
   -- EIP-8141: the block counts the execution gas and the state gas of the settlement.
   --
   -- It counts the blob gas of the transaction too.
   let gas := before.gas.add ⟨out.settlement.executionGas, out.settlement.stateGas,
-    Fees.BlobBaseFee.calculateTotalBlobGas (.frame tx)⟩
+    calculateTotalBlobGas (.frame tx)⟩
   -- The receipts add up the gas that the payer paid.
   let cumulativeGasUsed := before.cumulativeGasUsed + out.settlement.gasUsed
   return { body, gas, cumulativeGasUsed
-           receipts := before.receipts ++ [(FrameTransactions.FRAME_TX_TYPE,
+           receipts := before.receipts ++ [(.frame,
              .frame included.since cumulativeGasUsed out.payer out.receipts)]
            logs := before.logs ++ out.logs
            -- The result has no output and no error of its own, since each frame has its status.
@@ -264,16 +270,19 @@ def applyFrameTransaction {fork : Fork} {N : Type → Type} [Monad N] [MonadExce
            -- Its gas before the refund is its execution gas held to the floor, plus its state gas.
            --
            -- A simulation reports the logs of its frames.
-           results := before.results ++
-             [⟨.empty, out.settlement.executionGas + out.settlement.stateGas, none, out.logs⟩] }
+           transactionResults := before.transactionResults ++
+             [{ output := .empty
+                gasBeforeRefund := out.settlement.executionGas + out.settlement.stateGas
+                error := none, simulatedLogs := out.logs }] }
 
 /-- Run the transaction `tx`, the `index`-th of its block, after the transactions before it.
 
 A frame transaction runs by the rules of EIP-8141, and any other by the rules of one call.
 
 It runs in the monad `N`, with the runs of the observer, which sees only the latter. -/
-def applyBodyTransactionWith {fork : Fork} {M N : Type → Type} [Monad N]
-    [MonadExceptOf BlockError N] (obs : BodyObserver M N fork) (env : BlockEnvironment fork)
+def applyBodyTransactionWith {fork : Fork} {M N : Type → Type} [Monad M]
+    [MonadExceptOf EvmError M] [Monad N] [MonadExceptOf BlockError N]
+    (obs : BodyObserver M N fork) (env : BlockEnvironment fork)
     (index : Nat) (before : BodyOutput fork) (tx : Transaction) (overrides : BodyOverrides := {}) :
     N (BodyOutput fork) :=
   match tx with
@@ -291,13 +300,15 @@ def applyBodyTransaction {fork : Fork} (env : BlockEnvironment fork) (index : Na
 
 /-- Run the transactions of a block in order, from the body so far.
 
-It runs in the monad `N`, with the runs of the observer, which then sees each output. -/
-def applyTransactionsWith {fork : Fork} {M N : Type → Type} [Monad N] [MonadExceptOf BlockError N]
-    (obs : BodyObserver M N fork) (env : BlockEnvironment fork) (body : BodyState)
-    (transactions : List Transaction) (overrides : BodyOverrides := {}) : N (BodyOutput fork) :=
+It runs in the monad `N`, and the observer sees each event of their frames and each output. -/
+def applyTransactionsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
+    [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
+    (env : BlockEnvironment fork) (body : BodyState) (transactions : List Transaction)
+    (overrides : BodyOverrides := {}) : N (BodyOutput fork) :=
   transactions.zipIdx.foldlM
     (fun before (tx, index) => applyBodyTransactionWith obs env index before tx overrides)
-    ⟨body, .zero, 0, [], [], []⟩
+    { body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := []
+      transactionResults := [] }
 
 /-- Run the transactions of a block in order, from the body so far.
 
@@ -312,7 +323,7 @@ def runAsTransaction (block : BlockState)
     (step : TransactionState → Except State.StateError TransactionState) :
     Except BlockError BlockState := do
   let tx ← (step (.ofBlock block)).mapError .state
-  return tx.incorporateTxIntoBlock.parent
+  return tx.incorporateTxIntoBlock.blockState
 
 /-- The block state at the start of a body at `fork`, after the DAO transfer if it runs there.
 
@@ -338,7 +349,7 @@ def daoTransfer (config : ChainConfig) (fork : Fork) (number : Nat) (start : Blo
 
 /-- The requests of a block at `fork`, after its transactions and withdrawals.
 
-It runs in the monad `N`, with the runs of the observer.
+It runs in the monad `N`, and the observer sees each event of the frames of the calls.
 
 The deposits come from the logs of the deposit contract at `depositContract`.
 
@@ -346,23 +357,23 @@ The other requests come from their contracts. -/
 def blockRequestsWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
     (depositContract : Address) (env : BlockEnvironment fork) (body : BodyState)
-    (logs : List Log) : N (BodyState × List ByteArray) := do
+    (logs : List Log) : N RequestsOutput := do
   if .pectra ≤ fork then
     -- The deposit requests, from the logs of the deposit contract.
     let deposits ← liftExcept ((depositRequests depositContract logs).mapError BlockError.deposit)
     -- A checked system call to the withdrawal contract, then to the consolidation contract.
     --
     -- From Glamsterdam, then to the builder deposit and exit contracts.
-    let (body, requests) ← readRequestsWith obs env body
+    let read ← readRequestsWith obs env body
     -- EIP-7685: the requests are in ascending order of request type, so the deposits come first.
-    return (body, requestList DEPOSIT_REQUEST_TYPE deposits ++ requests)
-  else return (body, [])
+    return { read with requestLists := requestList .deposit deposits ++ read.requestLists }
+  else return { body, requestLists := [] }
 
 /-- The requests of a block at `fork`, after its transactions and withdrawals.
 
 They are the requests with no observer, in the monad of errors. -/
 def blockRequests {fork : Fork} (depositContract : Address) (env : BlockEnvironment fork)
-    (body : BodyState) (logs : List Log) : Except BlockError (BodyState × List ByteArray) :=
+    (body : BodyState) (logs : List Log) : Except BlockError RequestsOutput :=
   blockRequestsWith .none depositContract env body logs
 
 /-- What the whole body of a block gives: the output of its transactions, and its requests. -/
@@ -384,7 +395,7 @@ def accessListHashOf (fork : Fork) (body : BodyState) (gasLimit : Nat)
     Except BlockError (Option Hash32) := do
   if fork ≥ .glamsterdam then
     -- The block access list, from the reads and writes of the body.
-    let bal := body.builder.build
+    let bal := body.accessListBuilder.build
     -- The list must fit the gas limit of the block, unless the simulation lifts the cap.
     if enforceItemCap then (BlockAccessList.check bal gasLimit).mapError .blockAccessList
     -- The hash of the list.
@@ -395,7 +406,7 @@ def accessListHashOf (fork : Fork) (body : BodyState) (gasLimit : Nat)
 
 /-- Run the body of the block `block` on the block state `start`, at `fork`.
 
-It runs in the monad `N`, with the runs of the observer, which also sees each transaction.
+It runs in the monad `N`, and the observer sees each event of its frames and each transaction.
 
 The body runs the system calls, the transactions, the withdrawals and the requests, in that order.
 
@@ -419,27 +430,31 @@ def applyBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf E
   -- EIP-7928: the operations after the `N` transactions use index `N + 1`.
   --
   -- The index is kept at every fork, and only a body from Glamsterdam builds the list.
-  let body := output.body.beginIndex (block.transactions.length + 1)
+  --
+  -- From Fusaka, EIP-7934 keeps a checked block below 2^32 - 1 transactions, so it fits 32 bits.
+  let body := output.body.beginBlockAccessIndex (UInt32.ofNat (block.transactions.length + 1))
   -- EIP-4895, from Shapella: the withdrawals apply after all the transactions.
   --
   -- The root of the withdrawals is computed with the other roots.
   let body ← if h : .shapella ≤ fork then do
-      let tx ← liftExcept ((withdrawalState fork body.block (block.withdrawals h)).mapError
+      let tx ← liftExcept ((withdrawalState fork body.blockState (block.withdrawals h)).mapError
         BlockError.state)
-      liftExcept ((body.join tx).mapError BlockError.state)
+      liftExcept ((body.joinCall tx).mapError BlockError.state)
     else pure body
   -- The requests of EIP-7685, from Pectra; the builder requests join at Glamsterdam.
-  let (body, requests) ← blockRequestsWith obs config.depositContractAddress env body output.logs
+  let requestsOutput ← blockRequestsWith obs config.depositContractAddress env body output.logs
+  let body := requestsOutput.body
+  let requests := requestsOutput.requestLists
   -- Before Paris, the Berlin paper's stage that applies the rewards, after the transactions.
   --
   -- The beneficiary and the ommers get their rewards here.
   let ommers := block.ommers.map fun ommer => (ommer.2.coinbase, ommer.2.number)
-  let state ← liftExcept (runAsTransaction body.block fun tx =>
+  let state ← liftExcept (runAsTransaction body.blockState fun tx =>
     payRewards fork tx block.header.coinbase block.header.number ommers)
   -- From Glamsterdam: the block access list, its gas limit check, then its hash.
   let accessListHash ←
     liftExcept (accessListHashOf fork body block.header.gasLimit overrides.enforceItemCap)
-  return { output with body := { body with block := state }, requests, accessListHash }
+  return { output with body := { body with blockState := state }, requests, accessListHash }
 
 /-- Run the body of the block `block` on the block state `start`, at `fork`.
 
@@ -474,11 +489,11 @@ def checkBlock {fork : Fork} (config : ChainConfig) (checkSeal : Bool)
   --
   -- A parent at a later fork than the block fails as a wrong parent hash.
   if hFork : parent.fork ≤ fork then
-    let schedule :=
+    let blobSchedule :=
       Fees.BlobBaseFee.chainBlobSchedule config fork block.header.number
         block.header.timestamp.toNat
-    if checkSeal then validateHeader hFork parent.header block.header schedule
-    else checkHeaderWithoutSeal hFork parent.header block.header schedule
+    if checkSeal then validateHeader hFork parent.header block.header blobSchedule
+    else checkHeaderWithoutSeal hFork parent.header block.header blobSchedule
   else throw (.wrongParentHash parent.header.hash.toOption block.header.parentHash)
   -- EIP-779: the blocks 1920000 to 1920009 must have `dao-hard-fork` as their extra data.
   --
@@ -498,13 +513,13 @@ They are the transactions root, the state root and the receipts root.
 From Shapella, the withdrawals root joins them. -/
 structure OutputRoots where
   /-- The root of the transactions. -/
-  transactions : Hash32
+  transactionsRoot : Hash32
   /-- The root of the state after the block. -/
-  state : Hash32
+  stateRoot : Hash32
   /-- The root of the receipts. -/
-  receipts : Hash32
+  receiptRoot : Hash32
   /-- The root of the withdrawals, from Shapella. -/
-  withdrawals : Option Hash32
+  withdrawalsRoot : Option Hash32
 
 /-- The withdrawals root of a block at `fork`, from Shapella, or none before. -/
 def withdrawalsRootOf {fork : Fork} (withdrawals : Since .shapella fork (List Withdrawal)) :
@@ -551,20 +566,20 @@ def outputChecks {fork : Fork} (header : Header fork) (output : BlockOutput fork
   -- The gas used equals that of the header.
   [(decide (gasUsed = header.gasUsed), .wrongGasUsed header.gasUsed gasUsed),
     -- The transactions root equals that of the header.
-    (decide (roots.transactions = header.transactionsRoot),
-      .wrongTransactionsRoot header.transactionsRoot roots.transactions),
+    (decide (roots.transactionsRoot = header.transactionsRoot),
+      .wrongTransactionsRoot header.transactionsRoot roots.transactionsRoot),
     -- The state root equals that of the header.
-    (decide (roots.state = header.stateRoot), .wrongStateRoot header.stateRoot roots.state),
+    (decide (roots.stateRoot = header.stateRoot), .wrongStateRoot header.stateRoot roots.stateRoot),
     -- The receipts root equals that of the header.
-    (decide (roots.receipts = header.receiptRoot),
-      .wrongReceiptRoot header.receiptRoot roots.receipts),
+    (decide (roots.receiptRoot = header.receiptRoot),
+      .wrongReceiptRoot header.receiptRoot roots.receiptRoot),
     -- The logs Bloom equals that of the header.
     (decide (logsBloom output.logs = header.bloom),
       .wrongBloom header.bloom (logsBloom output.logs))] ++
   -- From Shapella, the withdrawals root equals that of the header.
   (if h : .shapella ≤ fork then
-    [(decide (roots.withdrawals = some (header.withdrawalsRoot h)),
-      .wrongWithdrawalsRoot (header.withdrawalsRoot h) roots.withdrawals)]
+    [(decide (roots.withdrawalsRoot = some (header.withdrawalsRoot h)),
+      .wrongWithdrawalsRoot (header.withdrawalsRoot h) roots.withdrawalsRoot)]
   else []) ++
   -- From Dencun, the blob gas used equals that of the header.
   (if h : .dencun ≤ fork then
@@ -590,7 +605,7 @@ structure BodyResult (fork : Fork) where
   roots : OutputRoots
 
 /-- The state after a block whose body gave `result`. -/
-def BodyResult.post {fork : Fork} (result : BodyResult fork) : State :=
+def BodyResult.postState {fork : Fork} (result : BodyResult fork) : State :=
   result.output.block.applyChanges
 
 /-- Run the body of `block` on the chain `chain` with the observer `obs`, and compute its roots.
@@ -615,8 +630,10 @@ def runBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf Evm
   -- The caller supplies the checks of the protocol verifiers.
   let env := blockEnvironment chain.config hashes block.header blobGasPrice
     verifiers
-  -- A simulation runs the body with its overrides.
-  let output ← applyBodyWith obs chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ overrides
+  -- The body starts from the state of the chain with no write, and a simulation gives overrides.
+  let output ← applyBodyWith obs chain.config env block
+    { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅
+      storageClears := ∅ } overrides
   -- By default the state root commits to the whole state after the block.
   --
   -- A caller that holds only a part of the state can give the root from the writes of the block.
@@ -624,7 +641,7 @@ def runBodyWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf Evm
   -- Before Byzantium the roots in the receipts still come from the whole state.
   let roots ← outputRootsWith block.transactions block.withdrawals output
     (stateRootOf output.block)
-  return ⟨output, roots⟩
+  return { output, roots }
 
 /-- Run the body of `block` on the state of the chain `chain`, and compute the roots it gives.
 
@@ -634,9 +651,7 @@ The body reads none of the header fields that it gives: the roots, the gas count
 
 Nor does it read the requests hash and the block access list hash.
 
-So a builder can run it before it fills those fields.
-
-The protocol verifiers are those of the chain. -/
+So a builder can run it before it fills those fields. -/
 def runBody (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
     (overrides : BodyOverrides := {}) (blobGasPrice : Option Nat := none) :
     Except BlockError (BodyResult fork) :=
@@ -646,12 +661,12 @@ def runBody (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
 def fillHeader {fork : Fork} (header : Header fork) (output : BlockOutput fork)
     (roots : OutputRoots) : Header fork :=
   { header with
-    stateRoot := roots.state
-    transactionsRoot := roots.transactions
-    receiptRoot := roots.receipts
+    stateRoot := roots.stateRoot
+    transactionsRoot := roots.transactionsRoot
+    receiptRoot := roots.receiptRoot
     bloom := logsBloom output.logs
     gasUsed := output.gas.gasUsed
-    withdrawalsRoot := fun _ => roots.withdrawals.getD 0
+    withdrawalsRoot := fun _ => roots.withdrawalsRoot.getD 0
     blobGasUsed := fun _ => output.gas.blob.toUInt64
     requestsHash := fun _ => requestsHash output.requests
     blockAccessListHash := fun _ => output.accessListHash.getD 0 }
@@ -660,7 +675,7 @@ def fillHeader {fork : Fork} (header : Header fork) (output : BlockOutput fork)
 
 /-- Run the state transition of `block` with an observer, and give the result of its body.
 
-The observer runs the system calls and the transactions of the body, before the output checks.
+The observer sees the system calls and the transactions of the body, before the output checks.
 
 The fork of the block must be the active fork of the chain at its number and its time.
 
@@ -670,7 +685,7 @@ The header must match the state root that `stateRootOf` gives, by default that o
 
 A caller that gives another function must show that it gives the root of the whole state.
 
-The caller supplies the checks of the protocol verifiers, by default those of the chain. -/
+From Hegotá it fails, since the rules of that fork are not yet specified here. -/
 def stateTransitionWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf EvmError M]
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork) (chain : BlockChain)
     (block : Block fork Transaction) (checkSeal : Bool := true)
@@ -701,10 +716,10 @@ The fork of the block must be the active fork of the chain at its number and its
 
 With `checkSeal` off, the proof of work is left out, as for chains that run without one.
 
-The protocol verifiers are those of the chain. -/
+From Hegotá it fails, since the rules of that fork are not yet specified here. -/
 def stateTransition (chain : BlockChain) {fork : Fork} (block : Block fork Transaction)
     (checkSeal : Bool := true) : Except BlockError State :=
   -- The changes of the block apply to the state of the chain.
-  BodyResult.post <$> stateTransitionWith .none chain block checkSeal
+  BodyResult.postState <$> stateTransitionWith .none chain block checkSeal
 
 end EthLib.Execution.Blocks

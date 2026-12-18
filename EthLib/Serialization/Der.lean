@@ -49,14 +49,15 @@ structure Value where
   content : ByteArray
   encoded : ByteArray
 
-/-- The tag of one value, and where it lies in its input.
-
-The value starts at `offset`, its contents at `start`, and it ends before `stop`. -/
+/-- The tag of one value, and where it lies in its input. -/
 structure Header where
   tag : UInt8
-  offset : Nat
-  start : Nat
-  stop : Nat
+  /-- The offset of the first octet of the encoding of the value, its identifier octet. -/
+  encodingStart : Nat
+  /-- The offset of the first octet of its contents. -/
+  contentStart : Nat
+  /-- The offset after the last octet of its contents, where the value ends. -/
+  contentEnd : Nat
 
 /-- Read the low-tag-number tag and the length at offset `pos` (X.690 §§8.1.2, 8.1.3, 10.1).
 
@@ -103,12 +104,17 @@ def headerAt (input : ByteArray) (pos stop : Nat) : Except Error Header := do
           pure (length, 2 + count)
     -- §8.1.1.1 and §8.1.3.3: the contents octets follow the length octets, as many as it gives.
     if left < header + length then throw (.truncated (header + length) left)
-    return ⟨tag, pos, pos + header, pos + header + length⟩
+    return { tag
+             encodingStart := pos
+             contentStart := pos + header
+             contentEnd := pos + header + length }
   else throw (.truncated 2 left)
 
 /-- The value that a header describes, with its contents and its whole encoding. -/
 def Header.value (header : Header) (input : ByteArray) : Value :=
-  ⟨header.tag, input.extract header.start header.stop, input.extract header.offset header.stop⟩
+  { tag := header.tag
+    content := input.extract header.contentStart header.contentEnd
+    encoded := input.extract header.encodingStart header.contentEnd }
 
 /-- Read the low-tag-number tag, length and value at offset `pos` (X.690 §§8.1.2, 8.1.3, 10.1).
 
@@ -116,7 +122,7 @@ It gives the value and the offset after it. -/
 def readAt (input : ByteArray) (pos : Nat) : Except Error (Value × Nat) := do
   let header ← headerAt input pos input.size
   -- Only the value is cut from the input, so a read costs its own size, not the input's.
-  return (header.value input, header.stop)
+  return (header.value input, header.contentEnd)
 
 /-- Read one low-tag-number tag, length and value, and give the bytes after it.
 
@@ -154,7 +160,7 @@ where
       else match headerAt input pos stop with
         | .error e => .error e
         -- The loop is a tail call, so a long list of siblings takes no stack.
-        | .ok header => go fuel header.stop (header :: read)
+        | .ok header => go fuel header.contentEnd (header :: read)
 
 /-- Read siblings, with at most one value per input byte. -/
 def children (input : ByteArray) : Except Error (List Value) := do
@@ -195,7 +201,9 @@ def ascending (input : ByteArray) : List Header → Bool
     match rest with
     | [] => true
     | second :: _ =>
-      encodingLe input first.offset first.stop second.offset second.stop && ascending input rest
+      encodingLe input first.encodingStart first.contentEnd
+          second.encodingStart second.contentEnd &&
+        ascending input rest
 
 /-- A DER INTEGER, rejecting redundant sign octets (X.690 §8.3). -/
 def integer (value : Value) : Except Error Int := do
@@ -369,7 +377,7 @@ where
     | 0, _ :: _ => .error .value
     | fuel + 1, header :: rest =>
       if header.tag = 48 ∨ header.tag = 49 then
-        match components input header.tag header.start header.stop with
+        match components input header.tag header.contentStart header.contentEnd with
         | .error e => .error e
         -- The components go before the values that remain, so the walk keeps the order.
         --

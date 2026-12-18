@@ -64,7 +64,7 @@ def deriveKeys (secret challengeData : ByteArray) (nodeIdA nodeIdB : NodeId) :
   -- RFC 5869 with HMAC-SHA-256, and 32 bytes of output.
   let keyData ← Hkdf.hkdf challengeData secret info 32
   -- `initiator-key = key-data[:16]` and `recipient-key = key-data[16:]`.
-  return ⟨keyData.extract 0 16, keyData.extract 16 32⟩
+  return { initiatorKey := keyData.extract 0 16, recipientKey := keyData.extract 16 32 }
 
 /-- The hash that an ID signature signs.
 

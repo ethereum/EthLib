@@ -157,11 +157,17 @@ theorem getAttestationComponentDeltas_absent {attestations : Array (PendingAttes
 /-- A fold of steps that keep one entry of the deltas, from zeros, leaves that entry zero. -/
 private theorem foldlM_getD_zero {step : Array Gwei × Array Gwei → ValidatorIndex →
       Except TransitionError (Array Gwei × Array Gwei)}
+    -- A choice `pick` of the rewards or the penalties, and a position `j`.
     (pick : Array Gwei × Array Gwei → Array Gwei) {j : Nat}
+    -- Each step keeps the entry at `j` of the chosen deltas.
     (keeps : ∀ deltas index next, step deltas index = .ok next →
       (pick next).getD j 0 = (pick deltas).getD j 0)
     {indices : List ValidatorIndex} {start result : Array Gwei × Array Gwei}
-    (zero : (pick start).getD j 0 = 0) (computed : indices.foldlM step start = .ok result) :
+    -- The entry at `j` starts at zero.
+    (zero : (pick start).getD j 0 = 0)
+    -- The fold of the steps over `indices` takes `start` to `result`.
+    (computed : indices.foldlM step start = .ok result) :
+    -- The entry at `j` of `result` is zero.
     (pick result).getD j 0 = 0 :=
   foldlM_ok_invariant (fun deltas => (pick deltas).getD j 0 = 0)
     (fun deltas index next before done => (keeps deltas index next done).trans before) zero computed
@@ -208,16 +214,18 @@ theorem addFlagDelta_reward {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
       obtain ⟨_, _, _, _, rfl⟩ := computed
       rfl
 
-/-- One step of the flag deltas keeps the penalty of a validator that set the flag.
-
-It keeps every penalty for the head flag. -/
+/-- One step of the flag deltas keeps the penalty of a validator that set the flag. -/
 theorem addFlagDelta_penalty {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {participated : Array Bool} {total participatingIncrements activeIncrements : Gwei}
     {deltas next : Array Gwei × Array Gwei} {index : ValidatorIndex}
+    -- One step of the flag deltas at `index` takes `deltas` to `next`.
     (computed : addFlagDelta state flagIndex participated total participatingIncrements
       activeIncrements deltas index = .ok next)
+    -- The validator at position `j` set the flag.
     {j : Nat} (exempt : participated.getD j false = true ∨
+      -- Or the flag is the head flag.
       flagIndex.val.toUInt64 = TIMELY_HEAD_FLAG_INDEX) :
+    -- The penalty at `j` stays.
     next.2.getD j 0 = deltas.2.getD j 0 := by
   obtain ⟨rewards, penalties⟩ := deltas
   simp only [addFlagDelta, bind_ok_iff] at computed
@@ -246,16 +254,20 @@ theorem addFlagDelta_penalty {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
         exact unset set
       · exact notHead head
 
-/-- From Altair, a validator that did not set a flag in the previous epoch earns no reward for it.
-
-This holds in a leak and outside one. -/
-theorem getFlagIndexDeltas_absent {altair : .altair ≤ fork}
+/-- From Altair, a validator without a flag in the previous epoch earns no reward for it. -/
+theorem getFlagIndexDeltas_absent
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
+    -- The deltas of the flag are `rewards` and `penalties`, in a leak or outside one.
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
     {participating : List ValidatorIndex}
+    -- The active unslashed validators that set the flag in the previous epoch are `participating`.
     (flagged : getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
       (getPreviousEpoch state) = .ok participating)
+    -- No validator of `participating` is at position `index`.
     {index : Nat} (absent : ∀ participant ∈ participating, participant.toNat ≠ index) :
+    -- The reward at `index` is zero.
     rewards.getD index 0 = 0 := by
   simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok, flagged] at computed
   obtain ⟨_, found, _, _, _, _, _, _, folded⟩ := computed
@@ -270,14 +282,21 @@ theorem getFlagIndexDeltas_absent {altair : .altair ≤ fork}
     (replicate_getD_zero _ _) folded
 
 /-- From Altair, a validator that set a flag in the previous epoch pays no penalty for it. -/
-theorem getFlagIndexDeltas_present {altair : .altair ≤ fork}
+theorem getFlagIndexDeltas_present
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
+    -- The deltas of the flag are `rewards` and `penalties`.
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
     {participating : List ValidatorIndex}
+    -- The active unslashed validators that set the flag in the previous epoch are `participating`.
     (flagged : getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
       (getPreviousEpoch state) = .ok participating)
+    -- The validator `index` is one of them.
     {index : ValidatorIndex} (present : index ∈ participating)
+    -- It is a position of the registry.
     (inside : index.toNat < state.validators.data.size) :
+    -- The penalty at `index` is zero.
     penalties.getD index.toNat 0 = 0 := by
   simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok, flagged] at computed
   obtain ⟨_, found, _, _, _, _, _, _, folded⟩ := computed
@@ -327,20 +346,22 @@ theorem addFlagDelta_leak {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
   obtain ⟨leak, leaked, -⟩ := computed
   exact ⟨leak, leaked⟩
 
-/-- One step of the flag deltas at a validator that set the flag adds what it earns to its reward.
-
-It earns nothing in a leak.
-
-Otherwise it earns the weight of the flag in its base reward, scaled by the share that set it. -/
+/-- A flag-delta step at a validator that set the flag adds what it earns to its reward. -/
 theorem addFlagDelta_reward_of_set {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {participated : Array Bool} {total participatingIncrements activeIncrements base : Gwei}
     {deltas next : Array Gwei × Array Gwei} {index : ValidatorIndex} {leak : Bool}
+    -- One step of the flag deltas at `index` takes `deltas` to `next`.
     (computed : addFlagDelta state flagIndex participated total participatingIncrements
       activeIncrements deltas index = .ok next)
+    -- The validator `index` set the flag.
     (set : participated.getD index.toNat false = true)
+    -- Its base reward is `base`.
     (based : getBaseReward state total index = .ok base)
+    -- The leak test reads `leak`.
     (leaking : isInInactivityLeak state = .ok leak) :
+    -- The reward at `index` grows by nothing in a leak.
     (next.1.getD index.toNat 0).toNat = (deltas.1.getD index.toNat 0).toNat + if leak then 0 else
+      -- Outside a leak it grows by `base * weight * participating / (active * denominator)`.
       base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * participatingIncrements.toNat /
         (activeIncrements.toNat * WEIGHT_DENOMINATOR.toNat) := by
   obtain ⟨rewards, penalties⟩ := deltas
@@ -547,29 +568,35 @@ theorem mem_getEligibleValidatorIndices_of_active {eligible : List ValidatorInde
     index ∈ eligible :=
   (mem_getEligibleValidatorIndices_iff computed).mpr ⟨validator, found, .inl active⟩
 
-/-- From Altair, take a validator active and unslashed in the previous epoch that set a flag in it.
-
-It earns nothing for the flag in a leak.
-
-That needs each position of the registry to fit 64 bits. -/
-theorem getFlagIndexDeltas_reward {altair : .altair ≤ fork}
+/-- From Altair, a validator that set a flag earns nothing for it in a leak, else its share. -/
+theorem getFlagIndexDeltas_reward
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
+    -- Each position of the registry fits 64 bits.
     (indexable : state.RegistryIndexable)
+    -- The deltas of the flag are `rewards` and `penalties`.
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
     {participating : List ValidatorIndex}
+    -- The active unslashed validators that set the flag in the previous epoch are `participating`.
     (flagged : getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
       (getPreviousEpoch state) = .ok participating)
     {participatingBalance total : Gwei}
+    -- The total balance of `participating` is `participatingBalance`.
     (weighed : getTotalBalance state participating = .ok participatingBalance)
+    -- The total active balance of the current epoch is `total`.
     (active : getTotalActiveBalance state = .ok total)
+    -- The validator `index` is one of `participating`.
     {index : ValidatorIndex} (present : index ∈ participating) :
+    -- The base reward of `index` under the total `total` is some `base`.
     ∃ base leak, getBaseReward state total index = .ok base ∧
+      -- The leak check of the state gives some `leak`.
       isInInactivityLeak state = .ok leak ∧
-      -- Otherwise it earns the flag's weight in its base reward, scaled by the share that set it.
-      --
-      -- The share is the balance that set the flag over the active balance, in whole increments.
+      -- The reward at `index` is zero in a leak.
       (rewards.getD index.toNat 0).toNat = if leak then 0 else
+        -- Otherwise it is the flag's weight in `base`, scaled by the share that set the flag.
         base.toNat * PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat *
+          -- The share is the balance that set the flag over the active one, in whole increments.
           (participatingBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) /
           (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) := by
   simp only [getFlagIndexDeltas, bind_ok_iff, liftAccessor_ok, flagged] at computed
@@ -647,17 +674,22 @@ theorem addInactivityScorePenalty_matched {config : Config} {altair : .altair �
       exact addDelta_getD_of_ne ok fun same => unmatched (same ▸ matched)
     · cases computed
 
-/-- From Altair, a validator with a timely target in the previous epoch pays no inactivity penalty.
-
-This holds in a leak and outside one. -/
-theorem getInactivityPenaltyDeltas_target {config : Config} (altair : .altair ≤ fork)
+/-- From Altair, a validator with a timely previous target pays no inactivity penalty. -/
+theorem getInactivityPenaltyDeltas_target {config : Config}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
     {rewards penalties : Array Gwei}
+    -- The inactivity deltas are `rewards` and `penalties`, in a leak or outside one.
     (computed : getInactivityPenaltyDeltas config state = .ok (rewards, penalties))
     {matching : List ValidatorIndex}
+    -- The unslashed validators with a timely target in the previous epoch are `matching`.
     (timely : getUnslashedParticipatingIndices state altair TIMELY_TARGET_FLAG_INDEX
       (getPreviousEpoch state) = .ok matching)
+    -- The validator `index` is one of them.
     {index : ValidatorIndex} (present : index ∈ matching)
+    -- It is a position of the registry.
     (inside : index.toNat < state.validators.data.size) :
+    -- The penalty at `index` is zero.
     penalties.getD index.toNat 0 = 0 := by
   unfold getInactivityPenaltyDeltas at computed
   dsimp only at computed
@@ -737,6 +769,53 @@ theorem isInInactivityLeak_ok_iff {leak : Bool} :
 
 /-! ## The earliest inclusion of each signer -/
 
+/-- A vote replaces the previous one exactly when its inclusion delay is strictly smaller.
+
+With no previous vote, the new vote is always kept. -/
+theorem keepEarliest_eq_some_iff {vote chosen : PendingAttestation preset}
+    {previous : Option (PendingAttestation preset)} :
+    keepEarliest vote previous = some chosen ↔
+      (previous = some chosen ∧ chosen.inclusionDelay ≤ vote.inclusionDelay) ∨
+        (vote = chosen ∧
+          ∀ old, previous = some old → vote.inclusionDelay < old.inclusionDelay) := by
+  cases previous with
+  | none => simp [keepEarliest]
+  | some old =>
+    simp only [keepEarliest, Option.some.injEq, forall_eq']
+    by_cases earlier : vote.inclusionDelay < old.inclusionDelay
+    · simp only [earlier, ↓reduceIte, Option.some.injEq, and_true, iff_or_self, and_imp]
+      rintro rfl later
+      exact absurd later (UInt64.not_le.mpr earlier)
+    · simp only [earlier, ↓reduceIte, Option.some.injEq, and_false, or_false, iff_self_and]
+      rintro rfl
+      exact UInt64.not_lt.mp earlier
+
+/-- A signer has a given registry position exactly when its index is that position. -/
+theorem signerPosition?_eq_some_iff {size : Nat} {index : ValidatorIndex} {i : Fin size} :
+    signerPosition? size index = some i ↔ index.toNat = i.val := by
+  unfold signerPosition?
+  split
+  · simp [Fin.ext_iff]
+  · have := i.isLt
+    simp only [reduceCtorEq, false_iff]
+    omega
+
+/-- The pass updates, in order, the registry position of each signer of each vote. -/
+theorem earliestInclusions_eq_foldl (size : Nat)
+    (signed : Array (PendingAttestation preset × List ValidatorIndex)) :
+    earliestInclusions size signed =
+      (signed.toList.foldl (init := Vector.replicate size none) fun best (attestation, signers) =>
+        (signers.filterMap (signerPosition? size)).foldl (init := best) fun best i =>
+          best.set i.val (keepEarliest attestation best[i.val])).toArray := by
+  unfold earliestInclusions
+  rw [← Array.foldl_toList]
+  simp only [List.foldl_filterMap]
+  congr 2
+  funext best pair
+  congr 1
+  funext best index
+  cases signerPosition? size index <;> rfl
+
 /-- The earliest inclusions have one entry for each validator.
 
 An entry that holds an attestation holds the attestation of one of the signed pairs. -/
@@ -746,52 +825,45 @@ theorem earliestInclusions_size_and_mem {size : Nat}
       ∀ (i : Nat) (a : PendingAttestation preset),
         (earliestInclusions size signed)[i]? = some (some a) →
           ∃ signers, (a, signers) ∈ signed.toList := by
-  let Inv (best : Array (Option (PendingAttestation preset))) : Prop :=
-    best.size = size ∧ ∀ (i : Nat) (a : PendingAttestation preset), best[i]? = some (some a) →
+  let Inv (best : Vector (Option (PendingAttestation preset)) size) : Prop :=
+    ∀ (i : Nat) (a : PendingAttestation preset), best[i]? = some (some a) →
       ∃ signers, (a, signers) ∈ signed.toList
-  suffices h : Inv (earliestInclusions size signed) from h
-  unfold earliestInclusions
-  rw [← Array.foldl_toList]
+  rw [earliestInclusions_eq_foldl]
+  refine ⟨Vector.size_toArray _, ?_⟩
+  simp only [Vector.getElem?_toArray]
   -- The start holds no attestation.
-  refine List.foldlRecOn (motive := Inv) _ _ ⟨by simp, fun i a found => ?_⟩ ?_
-  · rw [Array.getElem?_replicate] at found
+  refine List.foldlRecOn (motive := Inv) _ _ (fun i a found => ?_) ?_
+  · rw [Vector.getElem?_replicate] at found
     split at found <;> cases found
-  rintro best ⟨sized, kept⟩ ⟨attestation, signers⟩ pair
-  refine List.foldlRecOn (motive := Inv) signers _ ⟨sized, kept⟩
-    fun best ⟨sized, kept⟩ index _ => ?_
-  -- Each way of updating the entry of a signer keeps the size and the origin of the entries.
-  have put : ∀ i, Inv (best.setIfInBounds i (some attestation)) := by
-    intro i
-    refine ⟨by simpa using sized, fun j a found => ?_⟩
-    rw [Array.getElem?_setIfInBounds] at found
-    split at found
-    · split at found
-      · exact ⟨signers, by cases found; exact pair⟩
-      · cases found
-    · exact kept j a found
-  show Inv (match best.getD index.toNat none with
-    | some kept => if attestation.inclusionDelay < kept.inclusionDelay then
-        best.setIfInBounds index.toNat (some attestation) else best
-    | none => best.setIfInBounds index.toNat (some attestation))
-  split
-  · split
-    · exact put _
-    · exact ⟨sized, kept⟩
-  · exact put _
+  rintro best kept ⟨attestation, signers⟩ pair
+  refine List.foldlRecOn (motive := Inv) _ _ kept ?_
+  intro best kept index _ j a found
+  -- Only the signer can gain an entry, and only for this vote.
+  rw [Vector.getElem?_set] at found
+  split at found
+  · rename_i same
+    subst same
+    simp only [Option.some.injEq] at found
+    rcases keepEarliest_eq_some_iff.mp found with ⟨entry, _⟩ | ⟨rfl, _⟩
+    · exact kept _ _ (by rw [Vector.getElem?_eq_getElem index.isLt, entry])
+    · exact ⟨signers, pair⟩
+  · exact kept j a found
 
 /-! ## Balances after the rewards and penalties -/
 
 /-- The deltas apply exactly at a valid position with both entries and no overflow. -/
 theorem applyDeltas_eq_ok_iff {rewards penalties : Array Gwei} {position : Nat} :
+    -- The deltas at `position` give `after` exactly when the facts below hold.
     applyDeltas rewards penalties state position = .ok after ↔
-      -- Its position is below `2^64`, and it names a balance.
-      position < 2 ^ 64 ∧ position < rewards.size ∧ position < penalties.size ∧
+      -- The position is below `2^64`.
+      position < 2 ^ 64 ∧
+      -- The rewards and the penalties each have an entry at the position.
+      position < rewards.size ∧ position < penalties.size ∧
+      -- The position names a balance of the state.
       ∃ inside : position < state.balances.data.size,
         -- That balance plus the reward stays below `2^64`.
         state.balances.data[position].toNat + (rewards.getD position 0).toNat < 2 ^ 64 ∧
-          -- The new balance is the old one plus the reward, minus the penalty.
-          --
-          -- It is zero if the penalty is larger.
+          -- The new balance is the old one plus the reward, minus the penalty, stopping at zero.
           after = state.putBalance position inside
             (saturatingSub (state.balances.data[position] + rewards.getD position 0)
               (penalties.getD position 0)) := by
@@ -845,34 +917,27 @@ theorem processRewardsAndPenalties_frame {config : Config}
     obtain ⟨_, _, applied⟩ := computed
     exact applyAllDeltas_frame applied
 
-/-- A fold over the first positions whose step acts on the balance at its own position.
-
-Each step from a state with a kept property gives a state with that property.
-
-It relates the old and new entries at its position, and keeps the other entries.
-
-The fold then gives a state with that property.
-
-It relates the old and new entries at each of those positions, and keeps the entries past them. -/
+/-- A fold over the first positions whose step acts on the balance at its own position. -/
 theorem foldlM_range_balances {ε : Type}
     {step : BeaconState preset fork → Nat → Except ε (BeaconState preset fork)}
     (Keep : BeaconState preset fork → Prop) (Relates : Nat → Option Gwei → Option Gwei → Prop)
     {count : Nat}
-    -- Each step from a state with a kept property gives a state with that property.
-    --
-    -- It relates the old and new entries at its position, and keeps the other entries.
+    -- Each step below `count` from a state with the kept property gives a state with it.
     (stepped : ∀ {last next : BeaconState preset fork} {j : Nat}, j < count → Keep last →
       step last j = .ok next → Keep next ∧
+        -- Such a step relates the old and new entries at its position.
         Relates j last.balances.data[j]? next.balances.data[j]? ∧
+        -- Such a step keeps the entries at the other positions.
         ∀ k, k ≠ j → next.balances.data[k]? = last.balances.data[k]?)
+    -- The start state has the kept property.
     (kept : Keep state)
+    -- The fold over the positions below `count` gives `after`.
     (computed : (List.range count).foldlM step state = .ok after) :
-    -- The fold then gives a state with that property.
-    --
-    -- It relates the old and new entries at each of those positions.
-    --
-    -- It keeps the entries past them.
-    Keep after ∧ ∀ i, (i < count → Relates i state.balances.data[i]? after.balances.data[i]?) ∧
+    -- The state `after` has the kept property.
+    Keep after ∧
+      -- At each position below `count`, the old and new entries are related.
+      ∀ i, (i < count → Relates i state.balances.data[i]? after.balances.data[i]?) ∧
+      -- At each position from `count` on, the entry is kept.
       (count ≤ i → after.balances.data[i]? = state.balances.data[i]?) := by
   induction count generalizing after with
   | zero =>
@@ -916,34 +981,30 @@ private theorem foldlM_applyDeltas_balances {rewards penalties : Array Gwei} {co
   · simp [BeaconState.putBalance, inside]
   · simp [BeaconState.putBalance, Ne.symm ne]
 
-/-- Applying some deltas changes the balance of each validator.
-
-A missing reward or penalty would have made the step fail. -/
+/-- Applying some deltas changes the balance of each validator. -/
 theorem applyAllDeltas_balances {rewards penalties : Array Gwei}
+    -- Applying the deltas gives `after`, so no reward or penalty of a validator is missing.
     (computed : applyAllDeltas state (rewards, penalties) = .ok after) (i : Nat) :
-    -- It becomes the old balance plus the reward, minus the penalty.
-    --
-    -- It is zero if the penalty is larger.
-    --
-    -- That old balance exists, and adding the reward to it stays below `2^64`.
+    -- A validator `i` of the registry has some old balance `balance`.
     (i < state.validators.data.size → ∃ balance, state.balances.data[i]? = some balance ∧
+      -- Adding the reward to that balance stays below `2^64`.
       balance.toNat + (rewards.getD i 0).toNat < 2 ^ 64 ∧
+      -- The new balance is the old one plus the reward, minus the penalty, stopping at zero.
       after.balances.data[i]? =
         some (saturatingSub (balance + rewards.getD i 0) (penalties.getD i 0))) ∧
     -- The balances past the registry stay.
     (state.validators.data.size ≤ i → after.balances.data[i]? = state.balances.data[i]?) :=
   foldlM_applyDeltas_balances computed i
 
-/-- A list of deltas acts on each balance in the order of the list.
-
-This holds when the deltas apply. -/
+/-- A list of deltas that applies acts on each balance in the order of the list. -/
 theorem foldlM_applyAllDeltas_balances {deltas : List (Array Gwei × Array Gwei)}
+    -- Applying each set of deltas of the list in turn gives `after`.
     (computed : deltas.foldlM applyAllDeltas state = .ok after) (i : Nat) :
-    -- Each one adds the reward of the validator, then subtracts its penalty, stopping at zero.
+    -- Each set of deltas adds the reward at `i`, then subtracts the penalty, stopping at zero.
     (i < state.validators.data.size → after.balances.data[i]? =
       state.balances.data[i]?.map fun balance => deltas.foldl (fun balance delta =>
         saturatingSub (balance + delta.1.getD i 0) (delta.2.getD i 0)) balance) ∧
-    -- Each of those sums stays below `2^64`, so a checked addition of each reward succeeds.
+    -- At `i`, the fold with checked additions succeeds and ends at that same balance.
     (i < state.validators.data.size → ∀ balance, state.balances.data[i]? = some balance →
       deltas.foldlM (fun balance delta => (addChecked balance (delta.1.getD i 0)).map
           fun raised => saturatingSub raised (delta.2.getD i 0)) balance =
@@ -974,20 +1035,21 @@ theorem foldlM_applyAllDeltas_balances {deltas : List (Array Gwei × Array Gwei)
       rw [List.foldlM_cons, addChecked_of_lt fits]
       exact later.2.1 lt _ raised
 
-/-- Before Altair and after the first epoch, rewards and penalties apply the attestation deltas.
-
-This holds when the step succeeds. -/
+/-- Before Altair and after the first epoch, rewards and penalties apply the attestation deltas. -/
 theorem processRewardsAndPenalties_balances_of_lt_altair {config : Config}
-    (before : fork < .altair) (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The current epoch is not the genesis epoch.
+    (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- The rewards and penalties take `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after) :
+    -- The attestation deltas of the state are some `rewards` and `penalties`.
     ∃ rewards penalties, getAttestationDeltas config state before = .ok (rewards, penalties) ∧
-      -- The balance of each validator becomes the old balance plus the reward, minus the penalty.
-      --
-      -- It stops at zero when the penalty is larger.
-      --
-      -- That old balance exists, and adding the reward to it stays below `2^64`.
+      -- A validator `i` of the registry has some old balance `balance`.
       ∀ i, (i < state.validators.data.size → ∃ balance, state.balances.data[i]? = some balance ∧
+        -- Adding the reward to that balance stays below `2^64`.
         balance.toNat + (rewards.getD i 0).toNat < 2 ^ 64 ∧
+        -- The new balance is the old one plus the reward, minus the penalty, stopping at zero.
         after.balances.data[i]? =
           some (saturatingSub (balance + rewards.getD i 0) (penalties.getD i 0))) ∧
       -- The balances past the registry stay.
@@ -998,26 +1060,27 @@ theorem processRewardsAndPenalties_balances_of_lt_altair {config : Config}
   obtain ⟨⟨rewards, penalties⟩, found, applied⟩ := computed
   exact ⟨rewards, penalties, found, applyAllDeltas_balances applied⟩
 
-/-- From Altair and after the first epoch, rewards and penalties apply the deltas of each flag.
-
-They then apply the inactivity deltas.
-
-This holds when the step succeeds. -/
+/-- From Altair and after the first epoch, the step applies flag deltas, then inactivity deltas. -/
 theorem processRewardsAndPenalties_balances_of_altair {config : Config}
-    (altair : .altair ≤ fork) (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The current epoch is not the genesis epoch.
+    (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- The rewards and penalties take `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after) :
+    -- There are deltas `flagDeltas` of the flags and `inactivityDeltas` of inactivity.
     ∃ flagDeltas inactivityDeltas,
+      -- The deltas of each flag, in the order of the flags, are `flagDeltas`.
       (List.finRange PARTICIPATION_FLAG_WEIGHTS.length).mapM (getFlagIndexDeltas state altair) =
         .ok flagDeltas ∧
+      -- The inactivity deltas are `inactivityDeltas`.
       getInactivityPenaltyDeltas config state = .ok inactivityDeltas ∧
-      -- Each set of deltas adds a validator's reward to its balance, then subtracts its penalty.
-      --
-      -- The balance stops at zero when the penalty is larger.
+      -- Each set of deltas adds the reward at `i`, then subtracts the penalty, stopping at zero.
       ∀ i, (i < state.validators.data.size → after.balances.data[i]? =
         state.balances.data[i]?.map fun balance =>
           (flagDeltas ++ [inactivityDeltas]).foldl (fun balance delta =>
             saturatingSub (balance + delta.1.getD i 0) (delta.2.getD i 0)) balance) ∧
-      -- Each of those sums stays below `2^64`, so a checked addition of each reward succeeds.
+      -- At `i`, the fold with checked additions succeeds and ends at that same balance.
       (i < state.validators.data.size → ∀ balance, state.balances.data[i]? = some balance →
         (flagDeltas ++ [inactivityDeltas]).foldlM (fun balance delta =>
             (addChecked balance (delta.1.getD i 0)).map
@@ -1129,16 +1192,19 @@ theorem toNat_foldlM_addChecked_saturatingSub {deltas : List (Array Gwei × Arra
     rw [ih (balance := _) folded, List.map_cons, List.foldl_cons, applyRewardPenaltyNat,
       toNat_saturatingSub, sum]
 
-/-- When a list of delta sets applies, a balance in the registry obeys an equation.
-
-The final balance plus the penalties is the old balance plus the rewards plus the unpaid total. -/
+/-- When a list of delta sets applies, a balance in the registry obeys an equation. -/
 theorem foldlM_applyAllDeltas_balance_unpaid {deltas : List (Array Gwei × Array Gwei)} {i : Nat}
+    -- The position `i` is below the size of the registry.
     {balance : Gwei} (inside : i < state.validators.data.size)
+    -- The balance at `i` is `balance`.
     (held : state.balances.data[i]? = some balance)
+    -- Applying each set of deltas of the list in turn gives `after`.
     (computed : deltas.foldlM applyAllDeltas state = .ok after) :
+    -- The balance at `i` after the fold is some `result`.
     ∃ result, after.balances.data[i]? = some result ∧
       -- The reward and the penalty of the validator in each set, in the order they apply.
       let amounts := deltas.map fun delta => ((delta.1.getD i 0).toNat, (delta.2.getD i 0).toNat)
+      -- The final balance plus the penalties is the old one plus the rewards plus the unpaid total.
       result.toNat + (amounts.map Prod.snd).sum =
         balance.toNat + (amounts.map Prod.fst).sum + unpaidPenalty balance.toNat amounts := by
   obtain ⟨balances, checked, _⟩ := foldlM_applyAllDeltas_balances computed i
@@ -1148,22 +1214,32 @@ theorem foldlM_applyAllDeltas_balance_unpaid {deltas : List (Array Gwei × Array
   rw [toNat_foldlM_addChecked_saturatingSub (checked inside balance held)]
   exact unpaidPenalty_balance _ _
 
-/-- From Altair and after the first epoch, the unpaid total closes a balance of a successful step.
-
-Its final value plus the penalties is the old one plus the rewards plus the unpaid total. -/
+/-- From Altair and after the first epoch, the unpaid total closes a balance after the step. -/
 theorem processRewardsAndPenalties_balance_unpaid_of_altair {config : Config} {i : Nat}
-    {balance : Gwei} (altair : .altair ≤ fork) (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
-    (inside : i < state.validators.data.size) (held : state.balances.data[i]? = some balance)
+    {balance : Gwei}
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The current epoch is not the genesis epoch.
+    (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- The position `i` is below the size of the registry.
+    (inside : i < state.validators.data.size)
+    -- The balance at `i` is `balance`.
+    (held : state.balances.data[i]? = some balance)
+    -- The rewards and penalties take `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after) :
+    -- There are deltas of the flags, deltas of inactivity and a final balance `result`.
     ∃ flagDeltas inactivityDeltas result,
+      -- The deltas of each flag, in the order of the flags, are `flagDeltas`.
       (List.finRange PARTICIPATION_FLAG_WEIGHTS.length).mapM (getFlagIndexDeltas state altair) =
         .ok flagDeltas ∧
+      -- The inactivity deltas are `inactivityDeltas`.
       getInactivityPenaltyDeltas config state = .ok inactivityDeltas ∧
+      -- The balance at `i` after the step is `result`.
       after.balances.data[i]? = some result ∧
       -- The reward and the penalty of the validator in each flag's set, then in the inactivity set.
       let amounts := (flagDeltas ++ [inactivityDeltas]).map fun delta =>
         ((delta.1.getD i 0).toNat, (delta.2.getD i 0).toNat)
-      -- The final balance plus the penalties is the old balance plus the rewards plus the unpaid.
+      -- The final balance plus the penalties is the old one plus the rewards plus the unpaid total.
       result.toNat + (amounts.map Prod.snd).sum =
         balance.toNat + (amounts.map Prod.fst).sum + unpaidPenalty balance.toNat amounts := by
   simp only [processRewardsAndPenalties, later, altair, ↓reduceIte, ↓reduceDIte,
@@ -1172,19 +1248,28 @@ theorem processRewardsAndPenalties_balance_unpaid_of_altair {config : Config} {i
   obtain ⟨result, found, unpaid⟩ := foldlM_applyAllDeltas_balance_unpaid inside held applied
   exact ⟨flags, inactivity, result, flagged, penalized, found, unpaid⟩
 
-/-- Before Altair and after the first epoch, the unpaid total closes a balance of a successful step.
-
-Its final value plus the penalty is the old one plus the reward plus the unpaid total. -/
+/-- Before Altair and after the first epoch, the unpaid total closes a balance after the step. -/
 theorem processRewardsAndPenalties_balance_unpaid_of_lt_altair {config : Config} {i : Nat}
-    {balance : Gwei} (before : fork < .altair) (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
-    (inside : i < state.validators.data.size) (held : state.balances.data[i]? = some balance)
+    {balance : Gwei}
+    -- The fork is before Altair.
+    (before : fork < .altair)
+    -- The current epoch is not the genesis epoch.
+    (later : getCurrentEpoch state ≠ GENESIS_EPOCH)
+    -- The position `i` is below the size of the registry.
+    (inside : i < state.validators.data.size)
+    -- The balance at `i` is `balance`.
+    (held : state.balances.data[i]? = some balance)
+    -- The rewards and penalties take `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after) :
+    -- There are some attestation deltas and a final balance `result`.
     ∃ rewards penalties result,
+      -- The attestation deltas of the state are `rewards` and `penalties`.
       getAttestationDeltas config state before = .ok (rewards, penalties) ∧
+      -- The balance at `i` after the step is `result`.
       after.balances.data[i]? = some result ∧
       -- The attestation deltas sum every reward and every penalty into one pair, applied once.
       let amounts := [((rewards.getD i 0).toNat, (penalties.getD i 0).toNat)]
-      -- The final balance plus the penalty is the old balance plus the reward plus the unpaid.
+      -- The final balance plus the penalty is the old one plus the reward plus the unpaid total.
       result.toNat + (amounts.map Prod.snd).sum =
         balance.toNat + (amounts.map Prod.fst).sum + unpaidPenalty balance.toNat amounts := by
   obtain ⟨rewards, penalties, deltas, balances⟩ :=
@@ -1208,30 +1293,34 @@ private theorem sum_map_mul_le {n scale factor divisor : Nat} {f g : Nat → Nat
   rw [sum_map_mul_left]
   exact Nat.mul_le_mul_left _ (sum_map_div_le _ _ _)
 
-/-- From Altair, take the rewards of one flag over the registry.
-
-In all they are at most the weight of the flag in the base reward per increment.
-
-That needs each position of the registry to fit 64 bits. -/
-theorem getFlagIndexDeltas_rewards_le {altair : .altair ≤ fork}
+/-- From Altair, a flag's rewards sum to at most its weight in the base reward per increment. -/
+theorem getFlagIndexDeltas_rewards_le
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
+    -- Each position of the registry fits 64 bits.
     (indexable : state.RegistryIndexable)
+    -- The deltas of the flag are `rewards` and `penalties`.
     (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
     {participating : List ValidatorIndex}
+    -- The active unslashed validators that set the flag in the previous epoch are `participating`.
     (flagged : getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
       (getPreviousEpoch state) = .ok participating)
     {participatingBalance total perIncrement : Gwei}
+    -- The total balance of `participating` is `participatingBalance`.
     (weighed : getTotalBalance state participating = .ok participatingBalance)
+    -- The total active balance of the current epoch is `total`.
     (active : getTotalActiveBalance state = .ok total)
+    -- The base reward per increment is `perIncrement`.
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement) :
-    -- Both sides are multiplied by 64 per active increment, so with none the bound says nothing.
+    -- The rewards of the flag are summed over the positions of the registry.
     ((List.range state.validators.data.size).map fun index =>
         (rewards.getD index 0).toNat).sum *
+        -- Both sides carry 64 per active increment, so with none the bound says nothing.
         (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) ≤
-      -- The weight counts once for each increment that set the flag in the previous epoch.
-      --
-      -- It is scaled by those increments over the active ones, a ratio that can exceed one.
+      -- The bound is the weight of the flag times the base reward per increment.
       PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
+        -- It is multiplied by the participating increments squared, which can exceed the active.
         (participatingBalance.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2 := by
   obtain ⟨named, small, balance⟩ := getTotalBalance_ok_iff.mp weighed
   -- The effective balance of each validator that set the flag, and zero elsewhere.
@@ -1359,33 +1448,39 @@ private theorem DeltasRaise.foldlM_applyAllDeltas_le {measure : BeaconState pres
     simp only [List.map_cons, List.sum_cons]
     omega
 
-/-- From Altair, the step raises such a measure by at most the sum of three bounds.
-
-Each bound is the weight of its flag in the base reward per increment.
-
-That needs each position of the registry to fit 64 bits. -/
+/-- From Altair, the step raises a measure of states by at most the sum of three bounds. -/
 theorem processRewardsAndPenalties_measure_le {config : Config}
+    -- The deltas at one position raise `measure` by at most the reward there.
     {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
-    (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- Each position of the registry fits 64 bits.
+    (indexable : state.RegistryIndexable)
+    -- The rewards and penalties take `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after)
+    -- The total active balance of the current epoch is `total`.
     {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
+    -- The base reward per increment is `perIncrement`.
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
     {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    -- Each flag has as `indices` the active unslashed validators that set it in the previous epoch.
     (weighed : ∀ flagIndex, ∃ indices,
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
           (getPreviousEpoch state) = .ok indices ∧
+        -- Their total balance is the participating balance of the flag.
         getTotalBalance state indices = .ok (participatingBalance flagIndex)) :
-    -- Both sides are multiplied by 64 per active increment, so with none the bound says nothing.
+    -- The scaled measure after the step is at most the scaled measure before plus the bounds.
     measure after *
+        -- Both sides carry 64 per active increment, so with none the bound says nothing.
         (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) ≤
       measure state *
           (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) +
         ((List.finRange PARTICIPATION_FLAG_WEIGHTS.length).map fun flagIndex =>
-          -- Each bound counts once for each increment that set the flag in the previous epoch.
-          --
-          -- It is scaled by those increments over the active ones, a ratio that can exceed one.
+          -- Each bound is the weight of its flag in the base reward per increment.
           PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
+            -- It is multiplied by the increments that set the flag in the previous epoch, squared.
             ((participatingBalance flagIndex).toNat /
+              -- That count can exceed the active count, and the bounds of all flags are summed.
               preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2).sum := by
   by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
   · rw [processRewardsAndPenalties_genesis config genesis] at computed
@@ -1417,32 +1512,37 @@ theorem processRewardsAndPenalties_measure_le {config : Config}
   rw [Nat.add_mul, ← sum_map_mul_right _ _ flagDeltas] at scaled
   exact Nat.le_trans scaled (Nat.add_le_add_left flags _)
 
-/-- From Altair, the step raises the sum of the balances by at most the sum of three bounds.
-
-Each bound is the weight of its flag in the base reward per increment.
-
-That needs each position of the registry to fit 64 bits. -/
+/-- From Altair, the step raises the sum of the balances by at most the sum of three bounds. -/
 theorem processRewardsAndPenalties_balanceSum_le {config : Config}
-    (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- Each position of the registry fits 64 bits.
+    (indexable : state.RegistryIndexable)
+    -- The rewards and penalties take `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after)
+    -- The total active balance of the current epoch is `total`.
     {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
+    -- The base reward per increment is `perIncrement`.
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
     {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    -- Each flag has as `indices` the active unslashed validators that set it in the previous epoch.
     (weighed : ∀ flagIndex, ∃ indices,
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
           (getPreviousEpoch state) = .ok indices ∧
+        -- Their total balance is the participating balance of the flag.
         getTotalBalance state indices = .ok (participatingBalance flagIndex)) :
-    -- Both sides are multiplied by 64 per active increment, so with none the bound says nothing.
+    -- The scaled balance sum after the step is at most the scaled sum before plus the bounds.
     balanceSum after *
+        -- Both sides carry 64 per active increment, so with none the bound says nothing.
         (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) ≤
       balanceSum state *
           (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * WEIGHT_DENOMINATOR.toNat) +
         ((List.finRange PARTICIPATION_FLAG_WEIGHTS.length).map fun flagIndex =>
-          -- Each bound counts once for each increment that set the flag in the previous epoch.
-          --
-          -- It is scaled by those increments over the active ones, a ratio that can exceed one.
+          -- Each bound is the weight of its flag in the base reward per increment.
           PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat * perIncrement.toNat *
+            -- It is multiplied by the increments that set the flag in the previous epoch, squared.
             ((participatingBalance flagIndex).toNat /
+              -- That count can exceed the active count, and the bounds of all flags are summed.
               preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2).sum :=
   processRewardsAndPenalties_measure_le deltasRaise_balanceSum altair indexable computed active
     per weighed
@@ -1453,29 +1553,34 @@ private theorem sum_flag_weights :
       PARTICIPATION_FLAG_WEIGHTS[flagIndex].toNat).sum = 54 := by
   decide
 
-/-- From Altair, take a step where no flag was set by more balance than is active.
-
-The flags are those of the previous epoch, and the active balance is that of the current one.
-
-Then the step raises such a measure by at most 54/64 of the base reward per increment.
-
-It counts once for each active increment.
-
-That needs each position of the registry to fit 64 bits, and an increment above zero. -/
+/-- From Altair, the rewards pass raises a measure by at most 54/64 of the base rewards. -/
 theorem processRewardsAndPenalties_measure_le_of_participating_le {config : Config}
+    -- The deltas at one position raise `measure` by at most the reward there.
     {measure : BeaconState preset fork → Nat} (raise : DeltasRaise measure)
-    (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- Each position of the registry fits 64 bits.
+    (indexable : state.RegistryIndexable)
+    -- The rewards and penalties take `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after)
+    -- The total active balance of the current epoch is `total`.
     {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
+    -- The base reward per increment is `perIncrement`.
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
     {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    -- Each flag has as `indices` the active unslashed validators that set it in the previous epoch.
     (weighed : ∀ flagIndex, ∃ indices,
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
           (getPreviousEpoch state) = .ok indices ∧
+        -- Their total balance is the participating balance of the flag.
         getTotalBalance state indices = .ok (participatingBalance flagIndex))
+    -- No flag has a participating balance above `total`.
     (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
+    -- The increment is above zero.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) :
+    -- The measure rises by at most `increments * perIncrement * 54 / 64`.
     measure after ≤ measure state +
+      -- Here `increments` is the number of whole increments in `total`.
       total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat * 54 / 64 := by
   have bound :=
     processRewardsAndPenalties_measure_le raise altair indexable computed active per weighed
@@ -1515,28 +1620,32 @@ theorem processRewardsAndPenalties_measure_le_of_participating_le {config : Conf
   have cancelled := Nat.le_of_mul_le_mul_right combined positive
   omega
 
-/-- From Altair, take a step where no flag was set by more balance than is active.
-
-The flags are those of the previous epoch, and the active balance is that of the current one.
-
-Then the step raises the sum of the balances by at most 54/64 of the base reward per increment.
-
-It counts once for each active increment.
-
-That needs each position of the registry to fit 64 bits, and an increment above zero. -/
+/-- From Altair, the rewards pass raises the balance sum by at most 54/64 of the base rewards. -/
 theorem processRewardsAndPenalties_balanceSum_le_of_participating_le {config : Config}
-    (altair : .altair ≤ fork) (indexable : state.RegistryIndexable)
+    -- The fork is Altair or later.
+    (altair : .altair ≤ fork)
+    -- Each position of the registry fits 64 bits.
+    (indexable : state.RegistryIndexable)
+    -- The rewards and penalties take `state` to `after`.
     (computed : processRewardsAndPenalties config state = .ok after)
+    -- The total active balance of the current epoch is `total`.
     {total perIncrement : Gwei} (active : getTotalActiveBalance state = .ok total)
+    -- The base reward per increment is `perIncrement`.
     (per : getBaseRewardPerIncrement preset total = .ok perIncrement)
     {participatingBalance : Fin PARTICIPATION_FLAG_WEIGHTS.length → Gwei}
+    -- Each flag has as `indices` the active unslashed validators that set it in the previous epoch.
     (weighed : ∀ flagIndex, ∃ indices,
       getUnslashedParticipatingIndices state altair flagIndex.val.toUInt64
           (getPreviousEpoch state) = .ok indices ∧
+        -- Their total balance is the participating balance of the flag.
         getTotalBalance state indices = .ok (participatingBalance flagIndex))
+    -- No flag has a participating balance above `total`.
     (kept : ∀ flagIndex, participatingBalance flagIndex ≤ total)
+    -- The increment is above zero.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) :
+    -- The sum of the balances rises by at most `increments * perIncrement * 54 / 64`.
     balanceSum after ≤ balanceSum state +
+      -- Here `increments` is the number of whole increments in `total`.
       total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * perIncrement.toNat * 54 / 64 :=
   processRewardsAndPenalties_measure_le_of_participating_le deltasRaise_balanceSum altair
     indexable computed active per weighed kept increment

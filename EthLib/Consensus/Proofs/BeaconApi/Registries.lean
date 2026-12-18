@@ -172,11 +172,16 @@ theorem resolveValidatorId_index {state : BeaconState preset fork} {i index : Va
 /-- Before PQ, a public key names the first position of the registry whose validator holds it. -/
 theorem resolveValidatorId_pubkey {state : BeaconState preset fork} (before : ¬.pq ≤ fork)
     {pubkey : BLSPubkey} {index : ValidatorIndex} :
+    -- The key names the index exactly when the parts below hold.
     resolveValidatorId state (.pubkey pubkey) = some index ↔
+      -- The registry holds a validator at some position.
       ∃ position validator, state.validators.data[position]? = some validator ∧
+        -- That validator holds the key.
         validator.pubkey = pubkey ∧
+        -- No validator at an earlier position holds it.
         (∀ j < position, ∀ other, state.validators.data[j]? = some other →
           other.pubkey ≠ pubkey) ∧
+        -- The index is that position, as a 64-bit number.
         index = UInt64.ofNat position :=
   resolveRegistryId_pubkey before
 
@@ -285,19 +290,21 @@ theorem selectValidators_nodup (state : BeaconState preset fork) (ids : List Val
     (selectValidators state ids).Nodup :=
   selectIndices_nodup _ _ _
 
-/-- The validators answer holds each requested index that has a balance.
-
-Its status at the current epoch must pass the filter.
-
-Its entry has the record and the balance of the state. -/
+/-- The validators answer holds each requested index that has a balance and passes the filter. -/
 theorem stateValidators_mem {state : BeaconState preset fork} {ids : List ValidatorId}
     {filter : StatusFilter} {entry : ValidatorResponse} :
+    -- The answer holds the entry exactly when the parts below hold.
     entry ∈ stateValidators state ids filter ↔
+      -- With no identifiers, any index of the registry is requested; else one names the index.
       ((ids = [] ∧ entry.index.toNat < state.validators.data.size) ∨
           ∃ id ∈ ids, resolveValidatorId state id = some entry.index) ∧
+        -- The entry has the record of the state at its index.
         state.validators.data[entry.index.toNat]? = some entry.validator ∧
+        -- It has the balance of the state at its index.
         state.balances.data[entry.index.toNat]? = some entry.balance ∧
+        -- Its status is that of the validator at the current epoch.
         entry.status = validatorStatus entry.validator entry.balance (getCurrentEpoch state) ∧
+        -- That status passes the filter.
         filter.passes entry.status = true := by
   unfold stateValidators
   simp only [List.mem_filterMap, mem_selectValidators]
@@ -483,16 +490,21 @@ theorem IsIdentitiesAnswer.mem_iff {state : BeaconState preset fork} {ids : List
 
 /-! ## Builders -/
 
-/-- The builders answer holds each requested builder whose status passes the filter.
-
-Its entry has the record of the state, and the status that the state gives it. -/
-theorem stateBuilders_mem {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+/-- The builders answer holds each requested builder whose status passes the filter. -/
+theorem stateBuilders_mem {state : BeaconState preset fork}
+    -- The state is from Gloas.
+    {gloas : .glamsterdam ≤ fork}
     {ids : List BuilderId} {filter : List BuilderStatus} {entry : BuilderResponse} :
+    -- The answer holds the entry exactly when the parts below hold.
     entry ∈ stateBuilders state gloas ids filter ↔
+      -- With no identifiers, any index of the registry is requested; else one names the index.
       ((ids = [] ∧ entry.index.toNat < (state.builders gloas).data.size) ∨
           ∃ id ∈ ids, resolveBuilderId state gloas id = some entry.index) ∧
+        -- The entry has the record of the state at its index.
         (state.builders gloas).data[entry.index.toNat]? = some entry.builder ∧
+        -- Its status is the one that the state gives the builder.
         builderStatus state gloas entry.index = .ok entry.status ∧
+        -- That status passes the filter.
         builderStatusPasses filter entry.status = true := by
   unfold stateBuilders
   simp only [List.mem_filterMap, mem_selectIndices]
@@ -532,13 +544,20 @@ theorem resolveBuilderId_index {state : BeaconState preset fork} {gloas : .glams
   resolveRegistryId_index
 
 /-- Before PQ, a public key names the first position of the registry whose builder holds it. -/
-theorem resolveBuilderId_pubkey {state : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
+theorem resolveBuilderId_pubkey {state : BeaconState preset fork}
+    -- The state is from Gloas.
+    {gloas : .glamsterdam ≤ fork}
     (before : ¬.pq ≤ fork) {pubkey : BLSPubkey} {index : BuilderIndex} :
+    -- The key names the index exactly when the parts below hold.
     resolveBuilderId state gloas (.pubkey pubkey) = some index ↔
+      -- The registry of builders holds a builder at some position.
       ∃ position builder, (state.builders gloas).data[position]? = some builder ∧
+        -- That builder holds the key.
         builder.pubkey = pubkey ∧
+        -- No builder at an earlier position holds it.
         (∀ j < position, ∀ other, (state.builders gloas).data[j]? = some other →
           other.pubkey ≠ pubkey) ∧
+        -- The index is that position, as a 64-bit number.
         index = UInt64.ofNat position :=
   resolveRegistryId_pubkey before
 

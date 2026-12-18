@@ -34,20 +34,22 @@ def decode_message(version: int, message_id: int, data: bytes) -> bytes:
     return _native.eth_message_decode(version, message_id, data)
 
 
-def check_status(version: int, schedule: bytes, number: int, timestamp: int, data: bytes) -> None:
+def check_status(
+    version: int, fork_schedule: bytes, number: int, timestamp: int, data: bytes
+) -> None:
     """Accept the Status `data` of a peer on eth/`version` at a head, or raise EthWireError."""
-    _native.eth_check_status(version, schedule, number, timestamp, data)
+    _native.eth_check_status(version, fork_schedule, number, timestamp, data)
 
 
 def session(
     version: int,
-    schedule: bytes,
+    fork_schedule: bytes,
     number: int,
     timestamp: int,
     events: Sequence[tuple[bool, int, bytes]],
 ) -> list[tuple[str, int]]:
     """The verdict and the pending request count after each eth message sent or received."""
-    return _native.eth_session(version, schedule, number, timestamp, list(events))
+    return _native.eth_session(version, fork_schedule, number, timestamp, list(events))
 
 
 def check_headers(version: int, request: bytes, response: bytes) -> None:
@@ -63,6 +65,24 @@ def check_body(fork: str, header: bytes, body: bytes) -> None:
 def check_pooled(version: int, fork: str, request: bytes, response: bytes) -> None:
     """Accept the PooledTransactions `response` to the GetPooledTransactions `request` at `fork`."""
     _native.eth_check_pooled(version, fork, request, response)
+
+
+def verify_cells(
+    mask: bytes,
+    groups: Sequence[Sequence[bytes]],
+    transactions: Sequence[tuple[Sequence[bytes], Sequence[bytes]]],
+) -> bool:
+    """Whether every group of cells of a Cells response opens the commitments of its transaction."""
+    # The mask is the bitmap of the response, and the transactions follow the order of the response.
+    # Each transaction gives its commitments and its cell proofs, 128 for each commitment.
+    # A cell that does not open returns False; any other fault raises EthWireError.
+    # Code 409 is a commitment or proof that is no point, or a cell value of p or more.
+    # The peer sends the cells and the proofs, so code 409 may be its fault.
+    return _native.eth_verify_cells(
+        mask,
+        [list(group) for group in groups],
+        [(list(commitments), list(proofs)) for commitments, proofs in transactions],
+    )
 
 
 def wire_hash(fork: str, tx: bytes) -> bytes:
@@ -117,5 +137,6 @@ __all__ = [
     "receipts_match",
     "session",
     "snap",
+    "verify_cells",
     "wire_hash",
 ]

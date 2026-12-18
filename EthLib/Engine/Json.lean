@@ -5,6 +5,7 @@ public import EthLib.Base.Hex
 public import EthLib.Serialization.JsonRpc
 public import EthLib.Execution.Rpc.Json
 public import EthLib.Engine.Payload
+public import EthLib.Execution.Blocks.Validity
 
 /-!
 # `Engine.Json`
@@ -128,7 +129,7 @@ def anyPayload (j : Json) : Decode AnyPayload := do
     some <$> uint64 "blobGasUsed" (← get "blobGasUsed") else pure none
   let excessBlobGas ← if version ≥ 3 then
     some <$> uint64 "excessBlobGas" (← get "excessBlobGas") else pure none
-  return ⟨version, common, withdrawals, blobGasUsed, excessBlobGas⟩
+  return { version, common, withdrawals, blobGasUsed, excessBlobGas }
 
 /-- The two fields that version 4 of an execution payload appends to version 3. -/
 def amsterdamFields : List String := ["blockAccessList", "slotNumber"]
@@ -269,7 +270,7 @@ def payloadStatusOfJson (j : Json) : Decode (PayloadStatus × Option String) := 
   let latestValidHash ← lift ((fs.lookup "latestValidHash").mapM (fixedBytes "latestValidHash" 32))
   -- `validationError`: `String|null`.
   let validationError ← lift ((fs.lookup "validationError").mapM (string "validationError"))
-  return (⟨status, latestValidHash⟩, validationError)
+  return ({ status, latestValidHash }, validationError)
 
 end EthLib.Engine.Json
 

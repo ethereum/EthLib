@@ -34,6 +34,7 @@ public import EthLib.Cryptography.Proofs.Bls.SimpleSwuModel
 public import EthLib.Cryptography.Proofs.Bls.ExpandMessage
 public import EthLib.Cryptography.Proofs.Bls.Isogeny
 public import EthLib.Cryptography.Proofs.Bls.HashToCurveValidity
+public import EthLib.Cryptography.Proofs.Bls.HashToFieldUniform
 public import EthLib.Cryptography.Proofs.Bls.TwistFrobenius
 public import EthLib.Cryptography.Proofs.Bls.CofactorAlgebra
 public import EthLib.Cryptography.Proofs.Bls.CofactorCardinality
@@ -44,6 +45,8 @@ public import EthLib.Cryptography.Proofs.Bls.CofactorPrimes
 public import EthLib.Cryptography.Proofs.Bls.CofactorSpan
 public import EthLib.Cryptography.Proofs.Bls.CofactorSubgroupLanding
 public import EthLib.Cryptography.Proofs.Bls.CofactorEffective
+public import EthLib.Cryptography.Proofs.Bls.CofactorOnto
+public import EthLib.Cryptography.Proofs.Bls.HashToG2Indifferentiable
 public import EthLib.Cryptography.Proofs.Bls.G2SubgroupSpan
 public import EthLib.Cryptography.Proofs.Bls.PairingCongr
 public import EthLib.Cryptography.Proofs.Bls.PairingFactor
@@ -71,6 +74,7 @@ public import EthLib.Cryptography.Proofs.Bls.KeyPath
 public import EthLib.Cryptography.Proofs.Bls.SignaturesCorrect
 public import EthLib.Cryptography.Proofs.Bls.AggregatePerm
 public import EthLib.Cryptography.Proofs.Bls.SignaturesUnique
+public import EthLib.Cryptography.Proofs.Bls.BatchVerify
 public import EthLib.Cryptography.Proofs.Bls.Security
 public import EthLib.Cryptography.Proofs.Bls.Errors
 

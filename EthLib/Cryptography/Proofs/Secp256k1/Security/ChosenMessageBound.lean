@@ -11,6 +11,8 @@ Theorem 1 of the source bounds a chosen-message forger, by a key-only forger.
 
 With Theorem 2 of the source, the second bound here has no key-only forger.
 
+Both bounds depart from the source in the ways that the comments of their proofs list.
+
 Source: [Fersch, Kiltz, Poettering, CCS 2016][fkp], Theorems 1 and 2, Figures 4 to 6.
 
 [fkp]: https://doi.org/10.1145/2976749.2978413
@@ -27,31 +29,32 @@ variable {F G A M : Type}
 variable [Field F] [DecidableEq F] [AddCommGroup G] [Module F G] [DecidableEq G] [DecidableEq M]
   [FinEnum F] [SampleableType F] [FinEnum A]
 
-/-- **The bound on a chosen-message forger, by a key-only forger.**
-
-The forger asks for `Π` or its inverse at most `q_Π` times, and for signatures at most `q_S` times.
-
-Both query bounds hold on every key.
-
-Its advantage is at most the sum of four terms.
-
-They are the key-only forger's advantage, the solver's, the finder's, and the bound on a conflict.
-
-The base point must be nonzero, and the encoding semi-injective.
-
-The normal form must keep or negate `s`.
-
-The bound departs from their Theorem 1 in the ways that the comments of its proof list. -/
-theorem forgeAdvantage_le_keyOnly {scheme : Scheme F G A M} (hg : scheme.g ≠ 0)
-    (hsemi : scheme.SemiInjective) (hnorm : scheme.NormalizeSign) (fuel : ℕ)
+/-- **The bound on a chosen-message forger, by a key-only forger.** -/
+theorem forgeAdvantage_le_keyOnly
+    -- The scheme, and its base point is nonzero.
+    {scheme : Scheme F G A M} (hg : scheme.g ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- The normal form keeps or negates `s`.
+    (hnorm : scheme.NormalizeSign)
+    -- The signer tries at most `fuel` nonces per message.
+    (fuel : ℕ)
+    -- The forger, and its two query bounds `q_Π` and `q_S`.
     (adversary : Adversary F G A M) {qPerm qSign : ℕ}
+    -- On every key, it asks for `Π` or its inverse at most `q_Π` times.
     (hPerm : ∀ X, IsQueryBoundP (adversary.main X) (isPermQuery · = true) qPerm)
+    -- On every key, it asks for signatures at most `q_S` times.
     (hSign : ∀ X, IsQueryBoundP (adversary.main X) (isSignQuery · = true) qSign) :
+    -- The advantage of the forger is at most the sum of four terms.
     forgeAdvantage scheme fuel adversary ≤
+      -- The advantage of the key-only forger built from it.
       keyOnlyAdvantage scheme (keylessForger scheme fuel adversary) +
+        -- The advantage of the solver of the discrete logarithm built from it.
         Pr{let b ← DiffieHellman.dlogExperiment scheme.g (keylessSolver scheme fuel adversary)}[
           b = true] +
+        -- The advantage of the collision finder built from it.
         collisionAdvantage scheme (collisionFinder scheme fuel adversary) +
+        -- The bound on a conflict in the cache of `Π`.
         conflictBound F A fuel qPerm qSign := by
   -- This is their Theorem 1.
   --
@@ -134,55 +137,55 @@ theorem forgeAdvantage_le_keyOnly {scheme : Scheme F G A M} (hg : scheme.g ≠ 0
 
 variable [SampleableType A] [UniformAnswerMeasure (Unit →ₒ A)]
 
-/-- **The bound on a chosen-message forger.**
-
-The forger asks for `Π` or its inverse at most `q_Π` times, and for signatures at most `q_S` times.
-
-Both query bounds hold on every key.
-
-Its advantage is at most the bound by a key-only forger.
-
-There the key-only forger's advantage is bounded in turn.
-
-That adds `C(q_Π + 1, 2) / |A|` and `(q_Π + 1) / |A|`.
-
-That bound charges two more solvers of the discrete logarithm.
-
-It also charges a reduction to division resistance.
-
-All four adversaries and the finder are built from the forger.
-
-The base point must be nonzero, and `2` must be nonzero in the scalars.
-
-The encoding must be semi-injective, and opposite points must share their encoding.
-
-The normal form must keep or negate `s`.
-
-The test of the inverse solver must agree with a search.
-
-That search is over the nonzero multiples of the base point.
-
-The bound has the departures of both bounds, which the comments of the two proofs list. -/
-theorem forgeAdvantage_le {scheme : Scheme F G A M} {inImage : A → Bool}
-    (hImage : ∀ α, inImage α = encodesPoint scheme α) (hg : scheme.g ≠ 0) (h2 : (2 : F) ≠ 0)
-    (hsemi : scheme.SemiInjective) (hneg : scheme.EncodeNeg) (hnorm : scheme.NormalizeSign)
-    (fuel : ℕ) (adversary : Adversary F G A M) {qPerm qSign : ℕ}
+/-- **The bound on a chosen-message forger.** -/
+theorem forgeAdvantage_le
+    -- The scheme, and the test of the inverse solver.
+    {scheme : Scheme F G A M} {inImage : A → Bool}
+    -- The test agrees with a search over the nonzero multiples of the base point.
+    (hImage : ∀ α, inImage α = encodesPoint scheme α)
+    -- The base point is nonzero.
+    (hg : scheme.g ≠ 0)
+    -- The element `2` is nonzero in the scalars.
+    (h2 : (2 : F) ≠ 0)
+    -- The encoding is semi-injective.
+    (hsemi : scheme.SemiInjective)
+    -- Opposite points share their encoding.
+    (hneg : scheme.EncodeNeg)
+    -- The normal form keeps or negates `s`.
+    (hnorm : scheme.NormalizeSign)
+    -- The signer tries at most `fuel` nonces per message.
+    (fuel : ℕ)
+    -- The forger, and its two query bounds `q_Π` and `q_S`.
+    (adversary : Adversary F G A M) {qPerm qSign : ℕ}
+    -- On every key, it asks for `Π` or its inverse at most `q_Π` times.
     (hPerm : ∀ X, IsQueryBoundP (adversary.main X) (isPermQuery · = true) qPerm)
+    -- On every key, it asks for signatures at most `q_S` times.
     (hSign : ∀ X, IsQueryBoundP (adversary.main X) (isSignQuery · = true) qSign) :
+    -- The key-only forger built from it, which the next two solvers and the reduction are built on.
     let forger := keylessForger scheme fuel adversary
+    -- The advantage of the forger is at most the following sum.
     forgeAdvantage scheme fuel adversary ≤
+      -- The key-only forger's bound adds `C(q_Π + 1, 2) / |A|`.
       ((qPerm + 1).choose 2 : ℝ≥0∞) / FinEnum.card A +
+        -- It adds the advantage of the inverse solver of the discrete logarithm.
         Pr{let b ← DiffieHellman.dlogExperiment scheme.g (inverseSolver scheme inImage forger)}[
           b = true] +
+        -- It adds `(q_Π + 1) / |A|`.
         (qPerm + 1 : ℝ≥0∞) / FinEnum.card A +
+        -- It adds the square root of the product of `q_Π + 1` and a sum of two terms.
         ((qPerm + 1 : ℝ≥0∞) *
+          -- The advantage of the forward solver of the discrete logarithm, which works from a fork.
           (Pr{let b ← DiffieHellman.dlogExperiment scheme.g (forwardSolver scheme forger qPerm)}[
               b = true] +
+            -- And `q_Π + 1` times the advantage of the reduction to division resistance.
             (qPerm + 1) * divisionAdvantage scheme (divisionReduction scheme forger qPerm))) ^
           (2⁻¹ : ℝ) +
+        -- The advantage of the solver of the discrete logarithm built from the forger.
         Pr{let b ← DiffieHellman.dlogExperiment scheme.g (keylessSolver scheme fuel adversary)}[
           b = true] +
+        -- The advantage of the collision finder built from the forger.
         collisionAdvantage scheme (collisionFinder scheme fuel adversary) +
+        -- The bound on a conflict in the cache of `Π`.
         conflictBound F A fuel qPerm qSign := by
   intro forger
   -- Bound the key-only forger in turn, by their Theorem 2.

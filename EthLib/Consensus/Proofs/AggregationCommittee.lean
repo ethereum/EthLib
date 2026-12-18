@@ -431,7 +431,7 @@ theorem computeAggregationCommittees_spec {state : BeaconState preset fork} {slo
   refine ⟨size, fun index lt => ?_⟩
   obtain ⟨committee, cut, drew⟩ := each index lt
   refine ⟨seed, committee, rfl, ?_, drew⟩
-  rw [getBeaconCommittee_eq, shuffleOk]
+  rw [getBeaconCommittee_eq_of_attesterShuffle shuffleOk]
   exact cut
 
 /-- Each member of an aggregation committee of a slot is in its beacon committee. -/

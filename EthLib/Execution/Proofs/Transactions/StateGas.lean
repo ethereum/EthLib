@@ -69,11 +69,15 @@ private theorem Spends.commit (meter : StateGasMeter) : Spends meter (GasMeter.c
 
 /-- The starting reservoir of a message counts as state gas, and it leaves at most its gas. -/
 private theorem processMessageCall_gas {chainId : Nat} {message : Message fork}
+    -- Take the states, the authorizations, the paid first writes and the output.
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    -- The message call gives `output`.
     (h : processMessageCall (Meter := StateGasMeter) chainId message state substate auths paid =
       .ok output) :
+    -- The starting reservoir is at most the reservoir left plus the state gas used.
     (message.reservoir : Int) ≤ output.reservoir + output.stateGasUsed ∧
+      -- The gas left, reservoir left and state gas used sum to at most the gas and reservoir sent.
       (output.gasLeft + output.reservoir : Int) + output.stateGasUsed ≤
         message.gas + message.reservoir := by
   rw [processMessageCall_unfold] at h
@@ -193,30 +197,35 @@ theorem processTransaction_blockGas_state_le_of_glamsterdam {env : BlockEnvironm
 /-- From Glamsterdam, a transaction adds as state gas at most its gas used before its refund. -/
 theorem processTransaction_stateGas_le_of_glamsterdam {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
-    (hGlam : .glamsterdam ≤ fork) (h : processTransaction env block included tx = .ok out) :
+    -- The fork is Glamsterdam or later.
+    (hGlam : .glamsterdam ≤ fork)
+    -- The transaction runs to the output `out`.
+    (h : processTransaction env block included tx = .ok out) :
+    -- The gas past the intrinsic gas splits into the execution gas and the reservoir.
     let gas := allocateGas fork tx included.intrinsicGas
-    -- The run named here is that of the transaction: its target, paid state, message and call.
+    -- The run of the transaction has a target, a state after buying gas, a message and an output.
     ∃ target bought message output,
+      -- The message goes to `target`.
       messageTarget included.sender
           ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
         .ok target ∧
+      -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧
+      -- The transaction gives `message`, with the execution gas.
       transactionMessage env
-          ⟨included.sender, included.gasPrice, fun _ => tx.blobHashes, some, none⟩
+          { origin := included.sender
+            gasPrice := included.gasPrice
+            blobVersionedHashes := fun _ => tx.blobHashes
+            precompiles := some }
           included.sender target gas.execution tx = .ok message ∧
+      -- The message call, with the reservoir, gives `output`.
       processMessageCall (Meter := StateGasMeter) env.chainId.toNat
           { message with reservoir := gas.reservoir } bought
           (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
           (paidWrites included.sender target tx) = .ok output ∧
-      -- A net state gas below zero counts as 0, so the bound holds for it too.
+      -- The block counts the net state gas of the run, with a value below zero counted as 0.
       out.blockGas.state = output.stateGasUsed.toNat ∧
-      -- The gas used before the refund is the gas limit minus the gas left and the reservoir left.
-      --
-      -- The execution gas of the block is that gas used minus the state gas.
-      --
-      -- So it never floors at zero.
-      --
-      -- Another theorem proves that the gas left and the reservoir left never exceed the gas limit.
+      -- That state gas is at most the gas limit minus the gas left and the reservoir left.
       out.blockGas.state ≤ tx.gas.toNat - (output.gasLeft + output.reservoir) := by
   obtain ⟨target, bought, message, output, hTarget, hBought, hMessage, hOutput, -, hBlock⟩ :=
     processTransaction_gasUsed_of_glamsterdam hGlam h
@@ -229,6 +238,26 @@ theorem processTransaction_stateGas_le_of_glamsterdam {env : BlockEnvironment fo
   dsimp only at hheld
   rw [hmg] at hheld
   rw [hBlock]
+  dsimp only
+  -- So the execution gas of the block, the gas used less the state gas, never floors at zero.
+  omega
+
+/-- From Glamsterdam, a transaction adds at most five fourths of its gas used to each of two counts.
+
+They are its execution gas and its state gas; the refund is at most a fifth of the gas before it. -/
+theorem processTransaction_blockGas_le_gasUsed_of_glamsterdam {env : BlockEnvironment fork}
+    {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
+    (hGlam : .glamsterdam ≤ fork) (h : processTransaction env block included tx = .ok out) :
+    4 * out.blockGas.execution ≤ 5 * out.gasUsed ∧
+      4 * out.blockGas.state ≤ 5 * out.gasUsed := by
+  obtain ⟨_, _, message, output, -, -, hMessage, hOutput, hUsed, hBlock⟩ :=
+    processTransaction_gasUsed_of_glamsterdam hGlam h
+  have hsum := allocateGas_add fork tx included.intrinsicGas
+  have hmg := gas_transactionMessage hMessage
+  have hheld := processMessageCall_spent_le hOutput
+  dsimp only at hheld
+  rw [hmg] at hheld
+  rw [hBlock, hUsed]
   dsimp only
   omega
 

@@ -30,6 +30,7 @@ namespace EthLib.Execution.Network
 open EthLib.Base
 open EthLib.Serialization.Rlp
 open EthLib.Execution.Blocks
+open EthLib.Execution.Transactions (TxType)
 
 /-- The message ID of GetReceipts. -/
 def GET_RECEIPTS_ID : Nat := 0x0f
@@ -102,27 +103,30 @@ def ofItem (item : Item) : Except RlpError (WireReceipt fork) := do
 
 instance : Codec (WireReceipt fork) := ⟨toItem, ofItem⟩
 
-/-- The consensus form of a receipt.
+/-- The consensus form of a receipt, or an error for a type byte that no type has.
 
 It is its type, and the receipt with the Bloom filter of its logs. -/
-def toConsensus : WireReceipt fork → UInt8 × Receipt fork
-  -- The Bloom filter comes back from the logs, as eth/69 leaves it out.
-  | .regular t outcome gas logs _ => (t, makeReceipt outcome gas logs)
+def toConsensus : WireReceipt fork → Except ReceiptError (TxType × Receipt fork)
+  | .regular t outcome gas logs _ =>
+    match TxType.ofByte? t with
+    -- The Bloom filter comes back from the logs, as eth/69 leaves it out.
+    | some type => .ok (type, makeReceipt outcome gas logs)
+    -- No transaction has that type, so no receipt has it.
+    | none => .error (.unsupportedType t)
   -- A frame receipt has no Bloom filter of its own.
-  | .frame since gas payer frames =>
-    (FrameTransactions.FRAME_TX_TYPE, .frame since gas payer frames)
+  | .frame since gas payer frames => .ok (.frame, .frame since gas payer frames)
 
 /-- The receipt that eth/69 sends for a receipt in consensus form: the filter left out.
 
 From Hegotá, a receipt of one call with the type of a frame transaction has no wire form.
 
 Nor has a frame receipt with any other type. -/
-def ofConsensus : UInt8 × Receipt fork → Option (WireReceipt fork)
+def ofConsensus : TxType × Receipt fork → Option (WireReceipt fork)
   | (t, .regular outcome gas _ logs) =>
-    if h : Fork.hegota ≤ fork ∧ t = FrameTransactions.FRAME_TX_TYPE then none
-    else some (.regular t outcome gas logs fun hf ht => h ⟨hf, ht⟩)
+    if h : Fork.hegota ≤ fork ∧ t.toByte = FrameTransactions.FRAME_TX_TYPE then none
+    else some (.regular t.toByte outcome gas logs fun hf ht => h ⟨hf, ht⟩)
   | (t, .frame since gas payer frames) =>
-    if t = FrameTransactions.FRAME_TX_TYPE then some (.frame since gas payer frames) else none
+    if t = .frame then some (.frame since gas payer frames) else none
 
 end WireReceipt
 
@@ -134,7 +138,7 @@ On eth/68, a legacy receipt is its RLP list, and a typed one the byte string `ty
 From eth/69 on, the receipt gets the Bloom filter of its logs back.
 -/
 def consensusOfItem (version : EthVersion) (fork : Fork) (item : Item) :
-    Except ReceiptError (UInt8 × Receipt fork) :=
+    Except ReceiptError (TxType × Receipt fork) :=
   -- The fields of a receipt depend on the fork of its block.
   --
   -- So the messages carry each receipt as its RLP item.
@@ -144,13 +148,15 @@ def consensusOfItem (version : EthVersion) (fork : Fork) (item : Item) :
   -- On eth/68, `legacy-receipt` as a list, or `typed-receipt = tx-type || rlp(legacy-receipt)`.
   if version = .eth68 then
     match item with
-    | .list _ => do withType 0 (← (Codec.ofItem item).mapError .decoding)
+    | .list _ => do withType .legacy (← (Codec.ofItem item).mapError .decoding)
     | .bytes b =>
       -- A legacy receipt crosses the wire as a list, so a byte string must hold a typed one.
       if b.data.toList.head?.all (· < 0xc0) then decodeReceipt fork b
       else .error (.decoding .bytesAsList)
   -- From eth/69, the list of EIP-7642, with the Bloom filter recomputed from its logs.
-  else ((WireReceipt.toConsensus (fork := fork)) <$> Codec.ofItem item).mapError .decoding
+  else do
+    let wire : WireReceipt fork ← (Codec.ofItem item).mapError .decoding
+    wire.toConsensus
 
 /--
 Whether the receipts of a block, as a version sends them, match the receipts root of its header.

@@ -145,7 +145,7 @@ theorem ofFp_c0_add_ofFp_c1_mul_i (a : Fp2) : ofFp a.c0 + ofFp a.c1 * i = a := b
 
 It is not a cube in `Fp2`, so `Fp6` adjoins a cube root of it.
 -/
-def xi : Fp2 := ⟨1, 1⟩
+def xi : Fp2 := { c0 := 1, c1 := 1 }
 
 @[simp]
 theorem mulByOnePlusI_eq (a : Fp2) : a.mulByOnePlusI = a * xi := by
@@ -363,15 +363,25 @@ private theorem two_mul_inverse : (2 : ZMod Fp.modulus) * Fp.toZMod (Fp.ofNat 2)
   push_toZMod at h
   exact h
 
-private theorem sqrt_branch_gen_aux {invFn : Fp → Fp}
+private theorem sqrt_branch_gen_aux
+    -- An inverse map on `Fp`.
+    {invFn : Fp → Fp}
+    -- The map inverts each nonzero element.
     (hinv : ∀ x : Fp, x ≠ 0 → Fp.toZMod x * Fp.toZMod (invFn x) = 1)
+    -- The coordinates `a0` and `a1` of the input, a root `s'` of its norm, `c0` and `inv2`.
     {a0 a1 s' c0 inv2 : Fp}
+    -- The coordinate `a1` is not zero.
     (ha1 : a1 ≠ 0)
+    -- The square of `s'` is the norm `a0^2 + a1^2`.
     (hs : s' * s' = a0 * a0 + a1 * a1)
+    -- The element `inv2` is the inverse of 2.
     (h2inv : (2 : ZMod Fp.modulus) * Fp.toZMod inv2 = 1)
+    -- The square of `c0` is `(a0 + s') / 2`.
     (hc0 : c0 * c0 = (a0 + s') * inv2) :
+    -- The element `w` is the inverse of `2 * c0`.
     let w := invFn (Fp.ofNat 2 * c0)
-    (⟨c0, a1 * w⟩ : Fp2) * ⟨c0, a1 * w⟩ = ⟨a0, a1⟩ := by
+    -- The square of `c0 + a1 w i` is `a0 + a1 i`.
+    ({ c0, c1 := a1 * w } : Fp2) * { c0, c1 := a1 * w } = { c0 := a0, c1 := a1 } := by
   intro w
   have hs' := congrArg Fp.toZMod hs
   have hc0' := congrArg Fp.toZMod hc0
@@ -443,8 +453,8 @@ private theorem sqrt_branch_neg_aux {a0 a1 s r t : Fp}
     (ha1 : a1 ≠ 0) (hs : s * s = a0 * a0 + a1 * a1)
     (ht : (2 : ZMod Fp.modulus) * Fp.toZMod t = 1)
     (hr : r * r = -((a0 + s) * t)) :
-    (⟨a1 * (Fp.ofNat 2 * r).inverse, r⟩ : Fp2) *
-      ⟨a1 * (Fp.ofNat 2 * r).inverse, r⟩ = ⟨a0, a1⟩ := by
+    ({ c0 := a1 * (Fp.ofNat 2 * r).inverse, c1 := r } : Fp2) *
+      { c0 := a1 * (Fp.ofNat 2 * r).inverse, c1 := r } = { c0 := a0, c1 := a1 } := by
   have hs' := congrArg Fp.toZMod hs
   have hr' := congrArg Fp.toZMod hr
   push_toZMod at hs' hr'
@@ -585,7 +595,7 @@ theorem one_isZero : (one : Fp2).isZero = false :=
   Bool.eq_false_iff.mpr fun h => one_ne_zero (isZero_iff.mp h)
 
 /-- A natural number is the element with that real part and a zero imaginary part. -/
-theorem natCast_eq (n : Nat) : (n : Fp2) = ⟨Fp.ofNat n, Fp.zero⟩ := by
+theorem natCast_eq (n : Nat) : (n : Fp2) = { c0 := Fp.ofNat n, c1 := Fp.zero } := by
   induction n with
   | zero =>
     rw [Nat.cast_zero, Fp.zero_def]
@@ -603,7 +613,8 @@ theorem natCast_eq (n : Nat) : (n : Fp2) = ⟨Fp.ofNat n, Fp.zero⟩ := by
       exact Fp.toZMod.injective (by rw [Fp.toZMod_add, Fp.toZMod_zero, add_zero])
 
 /-- A numeral is the element with that real part and a zero imaginary part. -/
-theorem numeral_eq (n : Nat) [n.AtLeastTwo] : (OfNat.ofNat n : Fp2) = ⟨Fp.ofNat n, Fp.zero⟩ :=
+theorem numeral_eq (n : Nat) [n.AtLeastTwo] :
+    (OfNat.ofNat n : Fp2) = { c0 := Fp.ofNat n, c1 := Fp.zero } :=
   natCast_eq n
 
 /-- The division of the field multiplies by the library's inverse. -/

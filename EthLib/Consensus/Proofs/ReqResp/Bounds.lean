@@ -38,12 +38,12 @@ theorem requestBounds_eq {shape : Desc} (h : requestDesc preset config fork id =
 theorem withinBounds_of_decodePayload_request {shape : Desc} {lo hi : UInt64}
     {bs data : ByteArray} (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
     (h : requestDesc preset config fork id = some shape)
-    (hb : requestBounds preset config fork id = some (lo, hi))
+    (hb : requestBounds preset config fork id = some { minLength := lo, maxLength := hi })
     (hd : decodePayload config.MAX_PAYLOAD_SIZE lo hi bs = .ok data) :
     shape.minSize ≤ data.size ∧ ∀ bound, shape.maxSize = some bound → data.size ≤ bound := by
   rw [requestBounds_eq h, Option.some.injEq] at hb
-  obtain ⟨rfl, rfl⟩ : (payloadBounds config.MAX_PAYLOAD_SIZE shape).1 = lo ∧
-      (payloadBounds config.MAX_PAYLOAD_SIZE shape).2 = hi := by
+  obtain ⟨rfl, rfl⟩ : (payloadBounds config.MAX_PAYLOAD_SIZE shape).minLength = lo ∧
+      (payloadBounds config.MAX_PAYLOAD_SIZE shape).maxLength = hi := by
     rw [hb]
     exact ⟨rfl, rfl⟩
   exact withinBounds_of_decodePayload hcap hd
@@ -55,11 +55,11 @@ theorem decodePayload_request {α : Type} [SszType α] [LawfulSszType α] {a : �
     {data : ByteArray} (hcap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 63)
     (h : requestDesc preset config fork id = some (SszType.desc α))
     (wrote : SszType.serialize a = .ok data) (within : data.size ≤ config.MAX_PAYLOAD_SIZE.toNat) :
-    ∃ lo hi, requestBounds preset config fork id = some (lo, hi) ∧
+    ∃ lo hi, requestBounds preset config fork id = some { minLength := lo, maxLength := hi } ∧
       decodePayload config.MAX_PAYLOAD_SIZE lo hi (encodePayload data) = .ok data ∧
       SszType.deserialize α data = .ok a := by
-  refine ⟨(payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).1,
-    (payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).2,
+  refine ⟨(payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).minLength,
+    (payloadBounds config.MAX_PAYLOAD_SIZE (SszType.desc α)).maxLength,
     requestBounds_eq h, ?_, SszType.deserialize_serialize wrote⟩
   have untyped := SszType.serialize_ok_iff.mp wrote
   have := decodePayload_encodePayload_of_serialize hcap (LawfulSszType.fits a) untyped within

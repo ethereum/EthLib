@@ -35,8 +35,9 @@ private theorem slashValidatorRun_fields (run : SlashValidatorRun config s index
       run.result.slashings = run.slashings := by
   obtain ⟨_, lowered⟩ := decreaseBalance_eq_ok_iff.mp run.loweredOk
   have whole := run.result_writes.trans (congrArg run.writes.apply
-    ((increaseBalance_frame run.lastOk).trans
-      (congrArg (fun t : BeaconState preset fork => { t with balances := run.last.balances })
+    ((increaseBalance_frame run.whistleblowerPaidOk).trans
+      (congrArg (fun t : BeaconState preset fork =>
+          { t with balances := run.whistleblowerPaid.balances })
         ((increaseBalance_frame run.raisedOk).trans
           (congrArg (fun t : BeaconState preset fork => { t with balances := run.raised.balances })
             lowered)))))

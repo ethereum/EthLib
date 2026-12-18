@@ -257,8 +257,12 @@ def queuePreActivation {fork : Fork} (state : BeaconState preset fork) (electra 
   -- Its whole balance waits as a pending deposit, with the key and credentials of the validator.
   --
   -- The deposit has the signature of the point at infinity and the slot `GENESIS_SLOT`.
-  let deposit : PendingDeposit := ⟨validator.pubkey, validator.withdrawalCredentials, balance,
-    Cryptography.Bls.Signatures.G2_POINT_AT_INFINITY, GENESIS_SLOT⟩
+  let deposit : PendingDeposit :=
+    { pubkey := validator.pubkey
+      withdrawalCredentials := validator.withdrawalCredentials
+      amount := balance
+      signature := Cryptography.Bls.Signatures.G2_POINT_AT_INFINITY
+      slot := GENESIS_SLOT }
   let pending ← liftAccessor (appendWithinLimit (state.pendingDeposits electra) deposit)
   -- Its balance and effective balance become 0.
   --
@@ -632,7 +636,7 @@ def upgradeToHeze (config : Config) (pre : BeaconState preset .glamsterdam) :
   --
   -- A network that starts at Fulu or later never sets the start index of the requests.
   --
-  -- The fields of the deposit contract go, the PQ data starts empty, and the others carry over.
+  -- The fields of the deposit contract go, and the others carry over.
   pure (upgradeHezeFields config pre)
 
 end EthLib.Consensus

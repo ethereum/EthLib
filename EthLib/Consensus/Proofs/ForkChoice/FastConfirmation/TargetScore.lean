@@ -70,30 +70,27 @@ private theorem filterM_unslashed_eq {stateFork : Fork} {state : BeaconState pre
   rw [Toolchain.List.filterM_eq, aux _ _ inside]
   simp [bind, Except.bind, pure, Except.pure]
 
-/-- The estimate of the votes for the current target, in full.
-
-The target and the pulled-up state of the head must be computed.
-
-The counted validators are the active ones of that state that are not slashed.
-
-For each of them with a latest vote and not an equivocator, the checkpoint of its vote is computed.
-
-The estimate is the sum of the balances of those whose checkpoint is the target.
-
-That sum must fit in 64 bits. -/
+/-- The estimate of the votes for the current target, in full. -/
 theorem getCurrentTargetScore_eq_ok_iff {head : Root} {score : Gwei} :
+    -- The estimate of the votes for the current target of `head` is `score`.
     store.getCurrentTargetScore config fork head = .ok score ↔
+      -- Exactly then, a target, a state and a list `counted` of validator indices exist.
       ∃ (target : Checkpoint) (stateFork : Fork) (state : BeaconState preset stateFork)
         (counted : List ValidatorIndex),
+        -- The current target in the chain of `head` is computed as `target`.
         store.getCurrentTarget config fork head = .ok target ∧
+        -- The pulled-up state of `head` is computed as `state`.
         store.getPulledUpHeadState config head = .ok ⟨stateFork, state⟩ ∧
+        -- The active validators of its current epoch that are not slashed there are `counted`.
         counted = (getActiveValidatorIndices state (getCurrentEpoch state)).filter
           (fun index => state.validators.data[index.toNat]?.any fun validator =>
             !validator.slashed) ∧
+        -- Each counted non-equivocator with a latest vote has the checkpoint of its vote computed.
         (∀ index ∈ counted, ∀ message, store.latestMessages[index]? = some message →
           index ∉ store.equivocatingIndices →
             ∃ checkpoint, store.getCheckpointForBlock fork message.root (message.epoch preset) =
               .ok checkpoint) ∧
+        -- The 64-bit `score` sums the balances of the counted non-equivocators voting for `target`.
         score.toNat = (counted.map fun index =>
           match store.latestMessages[index]? with
           | none => 0

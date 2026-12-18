@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.BeaconApi.Outcome
 public import EthLib.Consensus.Gossip.Message
 public import EthLib.Consensus.HonestValidator
 
@@ -37,21 +38,6 @@ namespace EthLib.Consensus.BeaconApi
 open Base Networking.Gossip Cryptography.Kzg
 
 variable {preset : Preset} {fork : Fork}
-
-/-- The answer to a submitted list: every item passed, or the items that failed.
-
-Each failure gives the position of its item in the list, and a message. -/
-inductive SubmitOutcome where
-  /-- Every item passed. -/
-  | accepted
-  /-- Some items failed, each with its position and a message. -/
-  | failed (failures : List (Nat × String))
-  deriving DecidableEq, Repr
-
-/-- The position and the message of each item that failed, none for a success. -/
-def SubmitOutcome.failures : SubmitOutcome → List (Nat × String)
-  | .accepted => []
-  | .failed failures => failures
 
 /-- An item of a submission: the gossip messages that publish it, one for each of its subnets.
 
@@ -128,8 +114,7 @@ def submitList (context : SubmitContext preset fork) (seen : Seen)
     (items : List (SubmitItem preset fork)) : SubmitOutcome × Seen :=
   -- The index of an item counts from 0, the first item of the list.
   let (failures, seen) := submitFrom context 0 seen items
-  -- The source: code 200 when every item passed, else code 400 with the failed items.
-  (if failures.isEmpty then .accepted else .failed failures, seen)
+  (.ofFailures failures, seen)
 
 /-! ## Subnets
 

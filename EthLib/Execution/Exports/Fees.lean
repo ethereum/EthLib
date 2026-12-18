@@ -21,11 +21,12 @@ public section
 
 namespace EthLib.Execution.Fees.Exports
 
-open EthLib.Base (Fork)
-open EthLib.Exports (Result PyValue UnreadArgument executionForkOfName pyExport rejectArgument
-  toResult)
+open EthLib.Base (BlobSchedule Fork)
+open EthLib.Exports (Result PyValue UnreadArgument executionForkOfName)
+open EthLib.Exports (pyExport rejectArgument toResult)
 open EthLib.Execution.Fees.BaseFee (calculateBaseFeePerGas)
 open EthLib.Execution.Fees.BlobBaseFee
+open EthLib.Execution.Transactions (calculateDataFee)
 
 /-- The blob schedule of a named fork, from Dencun on. -/
 def blobScheduleOfName (name : String) : Result (Fork × BlobSchedule) := do
@@ -47,17 +48,20 @@ def baseFeePerGasExport (args : PyValue) : Result PyValue :=
 
 /-- `factor * e^(numerator / denominator)`, the integer approximation of EIP-4844.
 
-A denominator of 0 gives 0, where the EIP divides by 0 and fails. -/
+A denominator of 0 fails with code 0, as the EIP fails on its division by 0. -/
 @[export eth_fees_fake_exponential]
 def fakeExponentialExport (args : PyValue) : Result PyValue :=
   pyExport (fun ((factor, numerator, denominator) : Nat × Nat × Nat) =>
-    pure (fakeExponential factor numerator denominator)) args
+    if hd : 0 < denominator then
+      pure (fakeExponential factor numerator denominator hd)
+    else
+      rejectArgument none "the denominator is 0") args
 
 /-- The base fee per blob gas at an excess, under the blob schedule of a fork. -/
 def baseFeePerBlobGasOf (args : String × Nat) : Result Nat := do
   let (fork, excess) := args
-  let (_, schedule) ← blobScheduleOfName fork
-  pure (getBaseFeePerBlobGas schedule excess)
+  let (_, blobSchedule) ← blobScheduleOfName fork
+  pure (getBaseFeePerBlobGas blobSchedule excess)
 
 /-- The base fee per blob gas at an excess, under the blob schedule of a fork.
 
@@ -69,8 +73,8 @@ def baseFeePerBlobGasExport (args : PyValue) : Result PyValue :=
 /-- The excess blob gas of a block at a fork, from its parent's excess, blob gas and base fee. -/
 def excessBlobGasOf (args : String × Nat × Nat × Nat) : Result Nat := do
   let (fork, excess, used, baseFee) := args
-  let (fork, schedule) ← blobScheduleOfName fork
-  pure (calcExcessBlobGas fork schedule excess used baseFee)
+  let (fork, blobSchedule) ← blobScheduleOfName fork
+  pure (calcExcessBlobGas fork blobSchedule excess used baseFee)
 
 /-- The excess blob gas of a block at a fork, from its parent's excess, blob gas and base fee.
 
@@ -82,11 +86,11 @@ def excessBlobGasExport (args : PyValue) : Result PyValue :=
 /-- The fee of the blobs of a transaction, decoded at a fork, at an excess blob gas. -/
 def blobDataFeeOf (args : String × Nat × ByteArray) : Result Nat := do
   let (fork, excess, tx) := args
-  let (fork, schedule) ← blobScheduleOfName fork
+  let (fork, blobSchedule) ← blobScheduleOfName fork
   -- A transaction that does not decode at the fork fails with code 0.
   let tx ← toResult none ((Transactions.decodeTransaction fork tx).mapError
     fun e => UnreadArgument.mk s!"transaction rejected: {reprStr e}")
-  pure (calculateDataFee schedule excess tx)
+  pure (calculateDataFee blobSchedule excess tx)
 
 /-- The fee of the blobs of a transaction, decoded at a fork, at an excess blob gas.
 

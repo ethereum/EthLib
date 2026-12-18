@@ -94,18 +94,22 @@ theorem stateRoot_resolveStateId_root
   rw [hr] at this
   exact this
 
-/-- The genesis state from deposits has each finality checkpoint at epoch 0 with the zero root.
-
-Only Phase 0 has a genesis state from deposits. -/
+/-- The genesis state from deposits has each finality checkpoint at epoch 0 with the zero root. -/
 theorem finalityCheckpoints_genesis {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
     {deposits : Array Deposit} {state : BeaconState preset fork}
+    -- The fork of the state is Phase 0.
     {phase0 : fork = .phase0}
+    -- The state is the genesis state that the deposits build, which only Phase 0 has.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok state) :
+    -- Its finality checkpoints are the three below.
     finalityCheckpoints state =
+      -- The previous justified checkpoint is at epoch 0, with the zero root.
       { previousJustified := ⟨0, Vector.replicate 32 0⟩
+        -- The current justified checkpoint is at epoch 0, with the zero root.
         currentJustified := ⟨0, Vector.replicate 32 0⟩
+        -- The finalized checkpoint is at epoch 0, with the zero root.
         finalized := ⟨0, Vector.replicate 32 0⟩ } := by
   obtain ⟨-, previous, current⟩ := initializeBeaconStateFromEth1_checkpoints computed
   obtain ⟨-, finalized⟩ := initializeBeaconStateFromEth1_finality computed
@@ -241,25 +245,25 @@ theorem GenesisCheckpointsZero.of_initializeBeaconStateFromEth1 {eth1BlockHash :
   · rw [current]
   · rw [finalized]
 
-/-- Along a chain from genesis, a state before finalization reports epoch 0 and the zero root.
-
-The genesis state is the one that deposits build.
-
-Before finalization, the finalized epoch of the state is still 0.
-
-A justified checkpoint at epoch 0 is reported with the zero root too. -/
+/-- Along a chain from genesis, a state before finalization reports epoch 0 and the zero root. -/
 theorem finalityCheckpoints_of_genesis_chainSteps {eth1BlockHash : Hash32}
     {eth1Timestamp : UInt64} {deposits : Array Deposit} {genesis : BeaconState preset fork}
     {last : ForkedBeaconState preset}
+    -- The fork of the genesis state is Phase 0.
     {phase0 : fork = .phase0}
+    -- The genesis state is the one that the deposits build, in Phase 0.
     (computed :
       initializeBeaconStateFromEth1 config checks eth1BlockHash eth1Timestamp deposits phase0 =
         .ok genesis)
+    -- A chain of slots, upgrades and blocks leads from the genesis state to the state `last`.
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last) :
+    -- A finalized checkpoint at epoch 0 is reported with the zero root.
     (last.state.finalizedCheckpoint.epoch = 0 →
         (finalityCheckpoints last.state).finalized = ⟨0, Vector.replicate 32 0⟩) ∧
+      -- A previous justified checkpoint at epoch 0 is reported with the zero root.
       (last.state.previousJustifiedCheckpoint.epoch = 0 →
         (finalityCheckpoints last.state).previousJustified = ⟨0, Vector.replicate 32 0⟩) ∧
+      -- A current justified checkpoint at epoch 0 is reported with the zero root.
       (last.state.currentJustifiedCheckpoint.epoch = 0 →
         (finalityCheckpoints last.state).currentJustified = ⟨0, Vector.replicate 32 0⟩) := by
   have start : GenesisCheckpointsZero (⟨fork, genesis⟩ : ForkedBeaconState preset).state :=

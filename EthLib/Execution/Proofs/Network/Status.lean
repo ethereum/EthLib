@@ -126,7 +126,7 @@ A range is in order when it does not start after it ends.
 
 The forks of the node must fit rule 1a, and its head must be a real block.
 -/
-theorem checkStatus_own {version : EthVersion} {s : Schedule} {number timestamp : Nat}
+theorem checkStatus_own {version : EthVersion} {s : ForkSchedule} {number timestamp : Nat}
     (hs : s.Separated) (hn : number ≤ TIMESTAMP_THRESHOLD) (networkId : Nat) (genesis : Hash32)
     {r : BlockRange} (hr : r.earliest ≤ r.latest) :
     checkStatus version s number timestamp
@@ -138,27 +138,28 @@ theorem checkStatus_own {version : EthVersion} {s : Schedule} {number timestamp 
 /-- A Status of the eth/69 form gets one verdict for all the ranges in order that it may carry.
 
 So a node rejects no peer for how far the range of its Status reaches. -/
-theorem checkStatus_range {version : EthVersion} {s : Schedule} {number timestamp : Nat}
+theorem checkStatus_range {version : EthVersion} {s : ForkSchedule} {number timestamp : Nat}
     (v networkId : Nat) (genesis : Hash32) (forkId : ForkId) {r r' : BlockRange}
     (hr : r.Valid) (hr' : r'.Valid) :
     checkStatus version s number timestamp (.eth69 v networkId genesis forkId r) =
       checkStatus version s number timestamp (.eth69 v networkId genesis forkId r') := by
   simp [checkStatus, Status.version, Status.forkId, hr, hr']
 
-/-- A node accepts a Status exactly when three conditions hold.
-
-The Status carries the version of the node, and its fork identifier passes the check of the node.
-
-From eth/69, the announced range does not start after it ends, so a range of one block passes.
-
-The conditions do not read the network ID or the genesis hash. -/
-theorem checkStatus_eq_ok_iff {version : EthVersion} {s : Schedule} {number timestamp : Nat}
+/-- A node accepts a Status exactly when three conditions hold. -/
+theorem checkStatus_eq_ok_iff {version : EthVersion} {s : ForkSchedule} {number timestamp : Nat}
+    -- Let `status` be the Status of the peer.
     {status : Status} :
+    -- The node accepts the Status, whatever its network ID and genesis hash.
     checkStatus version s number timestamp status = .ok () ↔
+      -- The Status carries the version of the node.
       status.version = version.number ∧
+        -- Its fork identifier passes the check of the node.
         s.validatePeerForkId number timestamp status.forkId = .ok () ∧
+        -- The third condition depends on the form of the Status.
         match status with
+        -- The eth/68 form carries no range, so it needs nothing more.
         | .eth68 .. => True
+        -- From eth/69, the range does not start after it ends, so a range of one block passes.
         | .eth69 _ _ _ _ r => r.earliest ≤ r.latest := by
   unfold checkStatus
   by_cases hv : status.version = version.number

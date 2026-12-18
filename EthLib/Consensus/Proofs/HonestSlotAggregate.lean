@@ -102,24 +102,27 @@ private theorem committeeAttesters_honest {honest : Finset ValidatorIndex}
     obtain ⟨seat, inside, rfl⟩ := Array.mem_iff_getElem.mp member
     exact ⟨seat, inside, rfl, by rw [read seat inside, decide_eq_true_iff]; exact honestMember⟩
 
-/-- From Electra, committees of a slot with honest members, and bits for those members, pass.
-
-Each committee is read at its position, below the count of the slot, and has an honest member.
-
-The bits from the offset are those of the committees in turn, one per member, set when honest.
-
-The total size is then the size of the bits. -/
-private theorem attestationCommitteesSize_honest (within : state.RegistryWithinLimit)
+/-- From Electra, committees of a slot with honest members, and bits for those members, pass. -/
+private theorem attestationCommitteesSize_honest
+    -- The registry holds at most the number of validators that the preset allows.
+    (within : state.RegistryWithinLimit)
     {honest : Finset ValidatorIndex} {data : AttestationData}
+    -- The target epoch of the data is the epoch of its slot.
     (slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot) {bits : Array Bool}
+    -- Some committees, each with its position.
     (selected : List (Nat × Array ValidatorIndex))
+    -- Each position is below the count of the slot.
     (good : ∀ pair ∈ selected,
       pair.1 < (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)).toNat ∧
+        -- The committee is read at its position.
         getBeaconCommittee config state data.slot pair.1.toUInt64 = .ok pair.2 ∧
+        -- The committee has an honest member.
         honestSigners honest pair.2 ≠ [])
     {before : List Bool}
+    -- From the offset, the bits give each committee in turn one bit per member, set when honest.
     (split : bits.toList = before ++ selected.flatMap fun pair =>
       List.ofFn fun seat : Fin pair.2.size => decide (pair.2[seat] ∈ honest)) :
+    -- The total size of the committees, from the offset, is the size of the bits.
     attestationCommitteesSize config state data bits fork (selected.map (·.1.toUInt64))
       before.length = .ok bits.size := by
   induction selected generalizing before with
@@ -142,22 +145,24 @@ private theorem attestationCommitteesSize_honest (within : state.RegistryWithinL
     simp only [liftAccessor, mapError_ok_bind, ensure, Uint64.toUInt64_lt_of_lt below, ↓reduceIte,
       ok_bind, attestersOk, ne_eq, someAttester, not_false_eq_true, rest']
 
-/-- From Electra, bits for the honest members of committees of a slot show those members.
-
-Each committee is read at its position, and the shuffle of the epoch of the slot has a value.
-
-The bits from the offset are those of the committees in turn, one per member, set when honest. -/
+/-- From Electra, bits for the honest members of committees of a slot show those members. -/
 private theorem committeesAttestersOf_honest {honest : Finset ValidatorIndex} {slot : Slot}
     {active : Array ValidatorIndex} {shuffled : Array UInt64}
+    -- The shuffle of the epoch of the slot has a value.
     (shuffleOk : attesterShuffle state (computeEpochAtSlot preset slot) = .ok (active, shuffled))
+    -- Some committees, each with its position.
     {bits : Array Bool} (selected : List (Nat × Array ValidatorIndex))
+    -- Each committee is read at its position.
     (good : ∀ pair ∈ selected, getBeaconCommittee config state slot pair.1.toUInt64 = .ok pair.2)
     {before : List Bool}
+    -- From the offset, the bits give each committee in turn one bit per member, set when honest.
     (split : bits.toList = before ++ selected.flatMap fun pair =>
       List.ofFn fun seat : Fin pair.2.size => decide (pair.2[seat] ∈ honest)) :
+    -- The attesters of the committees, from the offset, have a value.
     ∃ attesters, committeesAttestersOf preset slot bits
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)) active shuffled
         (selected.map (·.1.toUInt64)) before.length = .ok attesters ∧
+      -- They are the honest members of the committees.
       ∀ index, index ∈ attesters ↔ ∃ pair ∈ selected, index ∈ honestSigners honest pair.2 := by
   induction selected generalizing before with
   | nil => exact ⟨[], rfl, by simp⟩
@@ -234,25 +239,28 @@ private theorem map_zip_snd {β : Type} {keys : List CommitteeIndex}
   simpa [List.map_map, Function.comp_def] using
     congrArg (List.map f) (List.map_snd_zip (l₁ := keys) (l₂ := aggregates) lengths.ge)
 
-/-- From Electra, the on-chain aggregate of aggregates whose committees are in order.
-
-Each aggregate names one committee, and the committees are in order.
-
-The bits are those of the aggregates in turn, and before PQ the signature aggregates theirs.
-
-The data is that of one of them, and the committee bits mark their committees. -/
-private theorem computeOnChainAggregate_of_ordered {electra : .pectra ≤ fork}
+/-- From Electra, the on-chain aggregate of aggregates whose committees are in order. -/
+private theorem computeOnChainAggregate_of_ordered
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {keys : List CommitteeIndex} {aggregates : List (Attestation preset fork)}
     {attestation : Attestation preset fork}
+    -- Each aggregate names exactly one committee, its entry of `keys`.
     (named : List.Forall₂ (fun key aggregate =>
       getCommitteeIndices (aggregate.committeeBits electra) = [key]) keys aggregates)
+    -- The keys are in order.
     (ordered : keys.Pairwise (· ≤ ·))
+    -- The on-chain aggregate of the aggregates is `attestation`.
     (joined : computeOnChainAggregate electra aggregates = .ok (some attestation)) :
+    -- The bits are those of the aggregates in turn.
     attestation.aggregationBits.bits =
         (aggregates.map (·.aggregationBits.bits)).foldl (· ++ ·) #[] ∧
+      -- The signature is the aggregate of their signatures.
       (∀ before : fork < .pq, Signatures.aggregate (aggregates.map (·.signature before)).toArray =
         .ok (attestation.signature before)) ∧
+      -- The data is that of one of them.
       (∃ first ∈ aggregates, attestation.data = first.data) ∧
+      -- The committee bits mark their committees.
       attestation.committeeBits electra =
         ⟨Vector.ofFn fun index : Fin (maxCommitteesPerSlot preset fork).toNat =>
           keys.contains index.val.toUInt64⟩ := by
@@ -291,23 +299,26 @@ private theorem computeOnChainAggregate_of_ordered {electra : .pectra ≤ fork}
     · simp [throw, throwThe, MonadExceptOf.throw] at joined
   · simp [throw, throwThe, MonadExceptOf.throw] at joined
 
-/-- From Electra, aggregates whose committees are in order join on chain.
-
-There is at least one, and their bits together fit those of an attestation.
-
-Before PQ their signatures must aggregate, and not to the point at infinity.
-
-From PQ they carry no signature, so nothing more is needed. -/
-private theorem computeOnChainAggregate_exists_ok {electra : .pectra ≤ fork}
+/-- From Electra, aggregates whose committees are in order join on chain. -/
+private theorem computeOnChainAggregate_exists_ok
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {keys : List CommitteeIndex} {aggregates : List (Attestation preset fork)}
+    -- Each aggregate names exactly one committee, its entry of `keys`.
     (named : List.Forall₂ (fun key aggregate =>
       getCommitteeIndices (aggregate.committeeBits electra) = [key]) keys aggregates)
-    (ordered : keys.Pairwise (· ≤ ·)) (nonempty : aggregates ≠ [])
+    -- The keys are in order.
+    (ordered : keys.Pairwise (· ≤ ·))
+    -- There is at least one aggregate.
+    (nonempty : aggregates ≠ [])
+    -- Their bits together fit those of an attestation.
     (fits : ((aggregates.map (·.aggregationBits.bits)).foldl (· ++ ·) #[]).size ≤
       maxAttesters preset fork)
+    -- Their signatures aggregate, and not to the point at infinity.
     (signed : ∀ bls : fork < .pq, ∃ signature,
       Signatures.aggregate (aggregates.map (·.signature bls)).toArray = .ok signature ∧
         signature ≠ Signatures.G2_POINT_AT_INFINITY) :
+    -- The on-chain aggregate of the aggregates is some attestation.
     ∃ attestation, computeOnChainAggregate electra aggregates = .ok (some attestation) := by
   have lengths := named.length_eq
   obtain ⟨first, headed⟩ : ∃ first, (keys.zip aggregates).head? = some first := by
@@ -351,26 +362,26 @@ private theorem flatMap_filter_nonempty {α β : Type} (f : α → List β) (l :
     · simp [ih]
     · simp [List.isEmpty_iff.mp empty, ih]
 
-/-- The committees of a slot with an honest member, each with its position.
-
-Each is read at its position, below the count, and has an honest member.
-
-Their positions increase strictly, and their honest signers are those of all the committees.
-
-They are some of the committees, in order. -/
+/-- The committees of a slot with an honest member, each with its position. -/
 private theorem selected_spec {honest : Finset ValidatorIndex} {slot : Slot} {count : Nat}
+    -- The committees of the slot, `count` of them.
     {committees : List (Array ValidatorIndex)} (lengths : committees.length = count)
+    -- Each committee is read at its position.
     (each : ∀ (position : Nat) (below : position < committees.length),
       getBeaconCommittee config state slot position.toUInt64 = .ok committees[position]) :
+    -- Each selected committee is read at its position, below the count, and has an honest member.
     (∀ pair ∈ ((List.range count).zip committees).filter
         (fun pair => !(honestSigners honest pair.2).isEmpty),
       pair.1 < count ∧ getBeaconCommittee config state slot pair.1.toUInt64 = .ok pair.2 ∧
         honestSigners honest pair.2 ≠ []) ∧
+    -- Their positions increase strictly.
     ((((List.range count).zip committees).filter
         (fun pair => !(honestSigners honest pair.2).isEmpty)).map (·.1)).Pairwise (· < ·) ∧
+    -- Their honest signers are those of all the committees.
     (((List.range count).zip committees).filter
         (fun pair => !(honestSigners honest pair.2).isEmpty)).flatMap
       (fun pair => honestSigners honest pair.2) = committees.flatMap (honestSigners honest) ∧
+    -- They are some of the committees, in order.
     ((((List.range count).zip committees).filter
         (fun pair => !(honestSigners honest pair.2).isEmpty)).map (·.2)).Sublist committees := by
   have firsts : ((List.range count).zip committees).map (·.1) = List.range count :=
@@ -410,36 +421,41 @@ private theorem flatMap_honestSigners_sublist (honest : Finset ValidatorIndex)
 
 /-! ## The honest attestations of the committees -/
 
-/-- From Electra, the honest attestations of committees read at their positions.
-
-Each names its committee alone and holds the data.
-
-Its bits are one per member of its committee, set when that member is honest.
-
-Before PQ its signature aggregates the signatures of the honest signers of its committee. -/
-private theorem honestAttestations_spec (electra : .pectra ≤ fork)
+/-- From Electra, the honest attestations of committees read at their positions. -/
+private theorem honestAttestations_spec
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The honest validators, the secret key of each validator, and the data.
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
     {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData} {domain : Domain} {root : Root}
+    -- The domain of attesters at the target epoch is `domain`.
     (domained :
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain)
+    -- The signing root of the data under that domain is `root`.
     (rooted : computeSigningRoot data domain = .ok root)
     {selected : List (Nat × Array ValidatorIndex)}
     {aggregates : List (Attestation preset fork)}
+    -- Each committee is read at its position.
     (good : ∀ pair ∈ selected, getBeaconCommittee config state data.slot pair.1.toUInt64 =
       .ok pair.2)
+    -- The aggregates are the honest attestations of the committees, in turn.
     (made : List.Forall₂ (fun pair aggregate =>
       honestAttestation config state honest key prover xmssKey xmssLeaf data pair.1.toUInt64
         = .ok aggregate)
         selected aggregates) :
+    -- Each aggregate names its committee alone.
     List.Forall₂ (fun key aggregate =>
         getCommitteeIndices (aggregate.committeeBits electra) = [key])
       (selected.map (·.1.toUInt64)) aggregates ∧
+    -- Each aggregate holds the data.
     (∀ aggregate ∈ aggregates, aggregate.data = data) ∧
+    -- Its bits are one per member of its committee, set when that member is honest.
     aggregates.map (·.aggregationBits.bits) = selected.map (fun pair =>
       Array.ofFn fun seat : Fin pair.2.size => decide (pair.2[seat] ∈ honest)) ∧
+    -- Its signature aggregates the signatures of the root by the honest signers of its committee.
     ∀ before : fork < .pq, List.Forall₂ (fun keys joint => ∃ signatures,
         List.Forall₂ (fun secret signature =>
           Signatures.sign secret (Base.bytesOfVector root) = .ok signature) keys signatures ∧
@@ -486,9 +502,11 @@ private theorem honestAttestations_spec (electra : .pectra ≤ fork)
 /-- The committees of a slot with an honest member, by index, from the committees of the slot. -/
 private theorem honestCommittees_eq {honest : Finset ValidatorIndex} {slot : Slot}
     {committees : List (Array ValidatorIndex)}
+    -- The committees of the slot, read at each position below the count, are `committees`.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee config state slot position.toUInt64) = .ok committees) :
+    -- The committees with an honest member are given by their positions among `committees`.
     honestCommittees config state honest slot = .ok ((((List.range
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).zip
       committees).filter fun pair => !(honestSigners honest pair.2).isEmpty).map
@@ -511,28 +529,29 @@ private theorem committees_each {slot : Slot} {count : Nat}
   have read := each position (by rw [List.length_range]; omega)
   rwa [List.getElem_range] at read
 
-/-- The committees of a slot with an honest member, each with its position, as they are selected.
-
-Each is read at its position, below the count, and has an honest member.
-
-Their positions increase strictly, also as 64-bit indices.
-
-Their honest signers are those of all the committees, and they are some of the committees. -/
+/-- The committees of a slot with an honest member, each with its position, as they are selected. -/
 private theorem selected_exists {honest : Finset ValidatorIndex} {slot : Slot}
     {committees : List (Array ValidatorIndex)}
+    -- The committees of the slot, read at each position below the count, are `committees`.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat).mapM
       (fun position => getBeaconCommittee config state slot position.toUInt64) = .ok committees) :
+    -- The committees with an honest member, each with its position, are some `selected`.
     ∃ selected : List (Nat × Array ValidatorIndex),
       honestCommittees config state honest slot = .ok (selected.map (·.1.toUInt64)) ∧
+      -- Each is read at its position, below the count, and has an honest member.
       (∀ pair ∈ selected,
         pair.1 < (getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot)).toNat ∧
         getBeaconCommittee config state slot pair.1.toUInt64 = .ok pair.2 ∧
         honestSigners honest pair.2 ≠ []) ∧
+      -- Their positions increase strictly.
       (selected.map (·.1)).Pairwise (· < ·) ∧
+      -- Their positions, as 64-bit indices, are in order.
       (selected.map (·.1.toUInt64)).Pairwise (· ≤ ·) ∧
+      -- Their honest signers are those of all the committees.
       selected.flatMap (fun pair => honestSigners honest pair.2) =
         committees.flatMap (honestSigners honest) ∧
+      -- They are some of the committees, in order.
       (selected.map (·.2)).Sublist committees := by
   obtain ⟨lengths, each⟩ := committees_each committeesOk
   obtain ⟨good, increasing, flat, sub⟩ := selected_spec (honest := honest) lengths each
@@ -558,11 +577,15 @@ theorem toNat_getCommitteeCountPerSlot_le (valid : config.CommitteeCountsValid p
 /-- A committee at an index below the count is one of the committees read in turn. -/
 theorem mem_of_mapM_getBeaconCommittee {slot : Slot} {count : Nat}
     {committees : List (Array ValidatorIndex)}
+    -- The committees read at each position below `count` are `committees`.
     (committeesOk : (List.range count).mapM
       (fun position => getBeaconCommittee config state slot position.toUInt64) = .ok committees)
     {committeeIndex : CommitteeIndex} {committee : Array ValidatorIndex}
+    -- The index is below `count`.
     (below : committeeIndex.toNat < count)
+    -- The committee at the index is `committee`.
     (committeeOk : getBeaconCommittee config state slot committeeIndex = .ok committee) :
+    -- That committee is one of `committees`.
     committee ∈ committees := by
   obtain ⟨lengths, each⟩ := mapM_eq_ok_iff.mp committeesOk
   rw [List.length_range] at lengths
@@ -701,45 +724,39 @@ private theorem honestSlotAggregate_exists_ok_core (valid : config.CommitteeCoun
       (flatKeys ▸ slotApart domain root domained rooted)
     exact ⟨signature, aggregated, fun infinity => apart (infinity ▸ aggregated)⟩
 
-/-- From Electra, the honest aggregate of a slot is built when its committees have values.
-
-The largest number of committees of a slot is positive.
-
-Some committee of the slot has an honest member.
-
-The committees of the slot together fit the bits of an attestation.
-
-The honest signatures of the data in each committee do not aggregate to the point at infinity.
-
-Neither do those of all the honest members of the slot.
-
-The committee counts of the configuration must be valid, though only PQ reads them.
-
-The signers are BLS, so the theorem holds before PQ. -/
+/-- From Electra, the honest aggregate of a slot is built when its committees have values. -/
 theorem honestSlotAggregate_exists_ok (valid : config.CommitteeCountsValid preset)
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork) (beforePq : fork < .pq)
+    -- The largest number of committees of a slot is positive.
     (positive : 0 < maxCommitteesPerSlot preset fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
     {xmssKey : ValidatorIndex → Since .pq fork Bytes32}
     {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData} {committees : List (Array ValidatorIndex)}
+    -- The committees of the slot, read at each position below the count, are `committees`.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)).toNat).mapM
       (fun position => getBeaconCommittee config state data.slot position.toUInt64) =
         .ok committees)
+    -- The committees of the slot together fit the bits of an attestation.
     (fits : (committees.map Array.size).sum ≤ maxAttesters preset fork)
+    -- Some committee of the slot has an honest member.
     (someHonest : ∃ committee ∈ committees, honestSigners honest committee ≠ [])
+    -- The honest signatures of the data in a committee do not aggregate to the point at infinity.
     (committeesApart : ∀ committee ∈ committees, honestSigners honest committee ≠ [] →
       ∀ domain root,
         getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
         computeSigningRoot data domain = .ok root →
           Signatures.Apart ((honestSigners honest committee).map key) (Base.bytesOfVector root))
+    -- Neither do those of all the honest members of the slot.
     (slotApart : ∀ domain root,
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
       computeSigningRoot data domain = .ok root →
         Signatures.Apart ((committees.flatMap (honestSigners honest)).map key)
           (Base.bytesOfVector root)) :
+    -- The honest aggregate of the slot is built.
     ∃ attestation,
       honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
         = .ok attestation := by
@@ -811,33 +828,46 @@ theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
     {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData} {committees : List (Array ValidatorIndex)}
     {attestation : Attestation preset fork}
+    -- The committees of the slot, read at each position below the count, are `committees`.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)).toNat).mapM
       (fun position => getBeaconCommittee config state data.slot position.toUInt64) =
         .ok committees)
-    (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
-      = .ok attestation) :
-    attestation.data = data ∧ ∃ selected : List (Nat × Array ValidatorIndex),
+    -- The honest aggregate of the slot is `attestation`.
+    (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data =
+      .ok attestation) :
+    -- It holds the data.
+    attestation.data = data ∧
+      -- It covers some committees of the slot, each with its position.
+      ∃ selected : List (Nat × Array ValidatorIndex),
+      -- Each is read at its position, below the count, and has an honest member.
       (∀ pair ∈ selected,
         pair.1 < (getCommitteeCountPerSlot config state
           (computeEpochAtSlot preset data.slot)).toNat ∧
         getBeaconCommittee config state data.slot pair.1.toUInt64 = .ok pair.2 ∧
         honestSigners honest pair.2 ≠ []) ∧
+      -- Their honest members are those of all the committees of the slot.
       selected.flatMap (fun pair => honestSigners honest pair.2) =
         committees.flatMap (honestSigners honest) ∧
+      -- Its committee bits name the covered committees, in order of their positions.
       getCommitteeIndices (attestation.committeeBits electra) = selected.map (·.1.toUInt64) ∧
+      -- Its bits are one per member of the covered committees in turn, set when honest.
       attestation.aggregationBits.bits.toList = selected.flatMap (fun pair =>
         List.ofFn fun seat : Fin pair.2.size => decide (pair.2[seat] ∈ honest)) ∧
+      -- Its signers are the honest members of the committees of the slot.
       (∃ indices, getAttestingIndices config state attestation = .ok indices ∧
         ∀ index, index ∈ indices ↔ index ∈ committees.flatMap (honestSigners honest)) ∧
+      -- Take the attester domain at the target epoch and the signing root of the data.
       (∀ (before : fork < .pq) domain root,
         getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
         computeSigningRoot data domain = .ok root →
+        -- Each covered committee has a joint of the signatures of its honest members.
         ∃ joints, List.Forall₂ (fun keys joint => ∃ signatures,
             List.Forall₂ (fun secret signature =>
               Signatures.sign secret (Base.bytesOfVector root) = .ok signature) keys signatures ∧
             Signatures.aggregate signatures.toArray = .ok joint)
           (selected.map fun pair => (honestSigners honest pair.2).map key) joints ∧
+          -- The signature aggregates those joints.
           Signatures.aggregate joints.toArray = .ok (attestation.signature before)) ∧
       selected ≠ [] ∧
       honestCommittees config state honest data.slot = .ok (selected.map (·.1.toUInt64)) := by
@@ -903,8 +933,12 @@ theorem honestSlotAggregate_spec (electra : .pectra ≤ fork)
     · -- Some aggregate is joined, so some committee is covered.
       rw [List.forall₂_nil_left_iff.mp made] at firstMember
       cases firstMember
+    -- The first committee has an honest member, so it is nonempty and read the shuffle.
+    obtain ⟨signer, signerMem⟩ :=
+      List.exists_mem_of_ne_nil _ (good pair List.mem_cons_self).2.2
     obtain ⟨active, shuffled, shuffleOk⟩ :=
       attesterShuffle_ok_of_getBeaconCommittee (good pair List.mem_cons_self).2.1
+        (Array.size_pos_of_mem (mem_honestSigners.mp signerMem).1)
     obtain ⟨attesters, attestersOk, members⟩ := committeesAttestersOf_honest shuffleOk
       (pair :: rest) (fun pair member => (good pair member).2.1) split
     refine ⟨sortedSet attesters, ?_, fun index => ?_⟩
@@ -978,8 +1012,7 @@ private theorem committeesAttesterGroupsOf_honest {honest : Finset ValidatorInde
     have there := ih (fun other member => good other (List.mem_cons_of_mem _ member)) split
     rw [List.length_append, List.length_ofFn] at there
     have committeeOf := good pair List.mem_cons_self
-    rw [getBeaconCommittee_eq, shuffleOk] at committeeOf
-    simp only [bind, Except.bind] at committeeOf
+    rw [getBeaconCommittee_eq_of_attesterShuffle shuffleOk] at committeeOf
     simp only [List.map_cons, committeesAttesterGroupsOf, committeeOf, here, there, bind,
       Except.bind, pure, Except.pure]
 
@@ -1060,8 +1093,12 @@ theorem getAttestationStatements_honestSlotAggregate (electra : .pectra ≤ fork
   obtain ⟨sameData, selected, good, -, indices, split, -, -, nonempty, covered⟩ :=
     honestSlotAggregate_spec electra committeesOk built
   obtain ⟨first, rest, rfl⟩ := List.exists_cons_of_ne_nil nonempty
+  -- The first committee has an honest member, so it is nonempty and read the shuffle.
+  obtain ⟨signer, signerMem⟩ :=
+    List.exists_mem_of_ne_nil _ (good first List.mem_cons_self).2.2
   obtain ⟨active, shuffled, shuffleOk⟩ :=
     attesterShuffle_ok_of_getBeaconCommittee (good first List.mem_cons_self).2.1
+      (Array.size_pos_of_mem (mem_honestSigners.mp signerMem).1)
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
   obtain ⟨root, rooted⟩ :=
@@ -1247,30 +1284,9 @@ theorem honestSlotProofs_spec (pq : .pq ≤ fork)
     proves domained rooted good related made
   exact ⟨parts, by rw [stated, flat], verified, proved⟩
 
-/-- From Electra, the honest aggregate of a slot is accepted.
-
-Each honest member of each committee of the slot then holds the timely target flag.
-
-That needs the state to hold the target root for the first slot of the target epoch.
-
-The data and the state meet the checks of the attestation step, and the state is within a budget.
-
-The active validators of the epoch times its committees must fit in 64 bits.
-
-Then the committees of the slot do not overlap.
-
-The registry holds each honest validator, and before PQ its BLS key too.
-
-Before PQ the secret keys of the honest members of the committees of the slot must not sum to zero.
-
-From Gloas the index of the data is the payload vote, 0 for a vote at its own slot.
-
-From Gloas each payment has room, and the buffer of block roots reaches two epochs back.
-
-From PQ the data must also meet the least inclusion delay of PQ.
-
-Before PQ the signature check is that of BLS, and from PQ the step checks no signature. -/
+/-- From Electra, the honest aggregate of a slot is accepted, and flags its honest members. -/
 theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
+    -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
     {honest : Finset ValidatorIndex} {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
@@ -1278,47 +1294,70 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData} {committees : List (Array ValidatorIndex)}
     {attestation : Attestation preset fork} (parentSlot : Slot)
+    -- An epoch has two slots at least, and the buffer of block roots reaches the epoch before.
     (roots : preset.RootsReachPreviousEpoch)
+    -- From Gloas, the buffer of block roots reaches two epochs back.
     (gloasRoots : .glamsterdam ≤ fork →
       2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The slot plus the length of the buffer of block roots fits in 64 bits.
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
+    -- The effective balance increment is not zero.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
+    -- The increment times the base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
+    -- The state is within the budget.
     (holds : WithinBudget budget scoreBound state)
+    -- From Altair, the lists of participation flags have one entry for each validator.
     (participation : ParticipationMatches state)
+    -- From Gloas, each pending payment has room for the validators that may still weigh it.
     (paid : PaymentRoom state)
+    -- The budget plus 64 base reward ceilings per validator fits in 64 bits.
     (room : budget + state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
+    -- The target epoch is the previous or the current epoch.
     (recent : data.target.epoch = getPreviousEpoch state ∨
       data.target.epoch = getCurrentEpoch state)
+    -- The target epoch is the epoch of the slot of the data.
     (slotEpoch : data.target.epoch = computeEpochAtSlot preset data.slot)
+    -- The slot of the data is before the slot of the state.
     (past : data.slot.toNat < state.slot.toNat)
+    -- The slot of the data plus the inclusion delay is at most the slot of the state.
     (early : fork < .pq →
       data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
     (earlyPq : .pq ≤ fork →
       data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY_PQ.toNat ≤ state.slot.toNat)
+    -- From Gloas the index is the payload vote, 0 at its own slot, and before Gloas it is 0.
     (indexed : if .glamsterdam ≤ fork then
         data.index < 2 ∧ (isAttestationSameSlot state data = .ok true → data.index = 0)
       else data.index = 0)
+    -- The committees of the slot, read at each position below the count, are `committees`.
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)).toNat).mapM
       (fun position => getBeaconCommittee config state data.slot position.toUInt64) =
         .ok committees)
+    -- The number of active validators times the number of committees of the epoch fits in 64 bits.
     (shuffleRoom : (getActiveValidatorIndices state (computeEpochAtSlot preset data.slot)).length *
       ((getCommitteeCountPerSlot config state (computeEpochAtSlot preset data.slot)).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
+    -- The source is the justified checkpoint of the epoch of the target.
     (source : data.source = if data.target.epoch = getCurrentEpoch state then
         state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
+    -- The registry holds the public key of the secret key of each honest validator.
     (registered : ∀ index ∈ honest, ∃ validator,
       getValidator state index = .ok validator ∧
         (fork < .pq → validator.pubkey = Signatures.skToPk (key index)))
+    -- The secret keys of the honest members of the committees of the slot do not sum to zero.
     (sum : fork < .pq →
       (((committees.flatMap (honestSigners honest)).map key).map (·.val)).sum ≠ 0)
+    -- The proposer is a validator of the registry.
     (proposer : ∃ index, getBeaconProposerIndex state = .ok index ∧
       index.toNat < state.validators.data.size)
+    -- The honest aggregate of the slot is `attestation`.
     (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
       = .ok attestation) :
+    -- The attestation step, with the BLS check, accepts it with a state `after`.
     ∃ after, processAttestation config .bls state parentSlot attestation = .ok after ∧
+      -- When the state holds the target root, each honest member holds the timely target flag.
       (getBlockRoot state data.target.epoch = .ok data.target.root →
         ∀ committee ∈ committees, ∀ index ∈ committee, index ∈ honest →
           TargetFlagAt (recentParticipation after (Nat.le_trans (by decide) electra)
@@ -1396,10 +1435,10 @@ theorem processAttestation_honestSlotAggregate {budget scoreBound : Nat}
     flags _ computed rooted index ((membersAll index).mpr ?_)⟩
   exact List.mem_flatMap.mpr ⟨committee, member, mem_honestSigners.mpr ⟨seated, honestMember⟩⟩
 
-/-- From Electra, the honest aggregate of a slot holds its data.
-
-Each of its signers is an honest member of a committee of the slot, below the count. -/
-theorem honestSlotAggregate_signers (electra : .pectra ≤ fork)
+/-- From Electra, the honest aggregate of a slot holds its data, and only honest signers. -/
+theorem honestSlotAggregate_signers
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     {honest : Finset ValidatorIndex}
     {key : ValidatorIndex → Signatures.SecretKey}
     {prover : XMSSProver}
@@ -1407,10 +1446,13 @@ theorem honestSlotAggregate_signers (electra : .pectra ≤ fork)
     {xmssLeaf : ValidatorIndex → Epoch → Since .pq fork UInt64}
     {data : AttestationData}
     {attestation : Attestation preset fork}
+    -- The honest aggregate of the slot is `attestation`.
     (built : honestSlotAggregate electra config state honest key prover xmssKey xmssLeaf data
       = .ok attestation) :
+    -- Each of its signers is honest.
     attestation.data = data ∧ ∀ indices, getAttestingIndices config state attestation =
       .ok indices →
+      -- It is a member of a committee of the slot, below the count.
       ∀ index ∈ indices, index ∈ honest ∧ ∃ committeeIndex committee,
         committeeIndex < getCommitteeCountPerSlot config state
           (computeEpochAtSlot preset data.slot) ∧

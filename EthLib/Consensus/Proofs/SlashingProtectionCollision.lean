@@ -40,22 +40,28 @@ def AttestationSignerCovers (signingRootOf : AttestationData → Root) (pubkey :
     (start.attestationsOf pubkey ≠ [] ∧ ∀ attestation ∈ start.attestationsOf pubkey,
       old.source.epoch ≤ attestation.sourceEpoch ∧ old.target.epoch < attestation.targetEpoch)
 
-/-- A vote that the signer accounts for is not slashable with a vote that it signs, in either order.
-
-Otherwise SHA-256 collides on their signing data, and the collision search returns it. -/
+/-- A covered vote and a signed vote are not slashable in either order, unless SHA-256 collides. -/
 theorem notSlashable_or_collision_of_attestationSignerCovers
     {signingRootOf : AttestationData → Root} {pubkey : BLSPubkey} {start finish : Interchange}
     {steps : List AttestationSignerStep}
+    -- The signer runs the steps from the file `start`, passes every check and ends at `finish`.
     (signed : importAndSignAttestations signingRootOf pubkey start steps = .ok finish)
     {old data : AttestationData}
+    -- The run accounts for the vote `old`.
     (covered : AttestationSignerCovers signingRootOf pubkey start steps old)
+    -- The run has a step that signs the vote `data`.
     (member : .signAttestation data ∈ steps) {oldDomain domain : Domain}
-    -- The root that the signer takes for each vote is its signing root in a domain.
+    -- The root that the signer takes for the vote `old` is its signing root in a domain.
     (oldRooted : computeSigningRoot old oldDomain = .ok (signingRootOf old))
+    -- The root that the signer takes for the vote `data` is its signing root in a domain.
     (rooted : computeSigningRoot data domain = .ok (signingRootOf data)) :
+    -- Either the two votes are not slashable, in either order.
     (isSlashableAttestationData old data = false ∧ isSlashableAttestationData data old = false) ∨
+      -- Or the search over the messages of the two signing roots returns a pair `x` and `y`.
       ∃ x y, findMessageCollision (signingMessages old oldDomain) (signingMessages data domain) =
-        some (x, y) ∧ MessageCollision x y := by
+        some (x, y) ∧
+        -- The pair is two different 64-byte messages with one SHA-256 digest.
+        MessageCollision x y := by
   by_cases quiet :
       isSlashableAttestationData old data = false ∧ isSlashableAttestationData data old = false
   · exact .inl quiet
@@ -91,16 +97,24 @@ theorem notSlashable_or_collision_of_importAndSignAttestations
     {steps : List AttestationSignerStep}
     -- The signer may import files between its votes.
     (signed : importAndSignAttestations signingRootOf pubkey start steps = .ok finish)
+    -- The two votes each have a domain, and the two domains may differ.
     {data1 data2 : AttestationData} {domain1 domain2 : Domain}
-    (member1 : .signAttestation data1 ∈ steps) (member2 : .signAttestation data2 ∈ steps)
-    -- The root that the signer takes for each vote is its signing root in a domain.
-    --
-    -- The two domains may differ.
+    -- The run has a step that signs the vote `data1`.
+    (member1 : .signAttestation data1 ∈ steps)
+    -- The run has a step that signs the vote `data2`.
+    (member2 : .signAttestation data2 ∈ steps)
+    -- The root that the signer takes for the vote `data1` is its signing root in its domain.
     (rooted1 : computeSigningRoot data1 domain1 = .ok (signingRootOf data1))
+    -- The root that the signer takes for the vote `data2` is its signing root in its domain.
     (rooted2 : computeSigningRoot data2 domain2 = .ok (signingRootOf data2)) :
-    isSlashableAttestationData data1 data2 = false ∨ ∃ x y,
+    -- Either the vote `data1` is not slashable with the vote `data2`.
+    isSlashableAttestationData data1 data2 = false ∨
+      -- Or the search over the messages of the two signing roots returns a pair `x` and `y`.
+      ∃ x y,
       findMessageCollision (signingMessages data1 domain1) (signingMessages data2 domain2) =
-        some (x, y) ∧ MessageCollision x y :=
+        some (x, y) ∧
+        -- The pair is two different 64-byte messages with one SHA-256 digest.
+        MessageCollision x y :=
   (notSlashable_or_collision_of_attestationSignerCovers signed (.inl member1) member2 rooted1
     rooted2).imp And.left id
 
@@ -109,17 +123,26 @@ theorem eq_or_collision_of_importAndSignBlocks {signingRootOf : BeaconBlockHeade
     {pubkey : BLSPubkey} {start finish : Interchange} {steps : List BlockSignerStep}
     -- The signer may import files between its headers.
     (signed : importAndSignBlocks signingRootOf pubkey start steps = .ok finish)
+    -- The two headers each have a domain, and the two domains may differ.
     {header1 header2 : BeaconBlockHeader} {domain1 domain2 : Domain}
-    (member1 : .signBlock header1 ∈ steps) (member2 : .signBlock header2 ∈ steps)
+    -- The run has a step that signs the header `header1`.
+    (member1 : .signBlock header1 ∈ steps)
+    -- The run has a step that signs the header `header2`.
+    (member2 : .signBlock header2 ∈ steps)
+    -- The two headers have one slot.
     (sameSlot : header1.slot = header2.slot)
-    -- The root that the signer takes for each header is its signing root in a domain.
-    --
-    -- The two domains may differ.
+    -- The root that the signer takes for the header `header1` is its signing root in its domain.
     (rooted1 : computeSigningRoot header1 domain1 = .ok (signingRootOf header1))
+    -- The root that the signer takes for the header `header2` is its signing root in its domain.
     (rooted2 : computeSigningRoot header2 domain2 = .ok (signingRootOf header2)) :
-    header1 = header2 ∨ ∃ x y,
+    -- Either the two headers are equal.
+    header1 = header2 ∨
+      -- Or the search over the messages of the two signing roots returns a pair `x` and `y`.
+      ∃ x y,
       findMessageCollision (signingMessages header1 domain1) (signingMessages header2 domain2) =
-        some (x, y) ∧ MessageCollision x y := by
+        some (x, y) ∧
+        -- The pair is two different 64-byte messages with one SHA-256 digest.
+        MessageCollision x y := by
   by_cases equal : header1 = header2
   · exact .inl equal
   -- The record gives the two headers of one slot one signing root.

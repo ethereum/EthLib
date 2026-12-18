@@ -78,7 +78,7 @@ except_into_buffer(
   size_t out_len
 );
 
-/* Read the `UInt8` boolean of a successful result into `out_ok`.
+/* Read the `Bool` or `UInt8` flag of a successful result into `out_ok`.
  *
  * Returns 0 on success, and 1 with a Python exception set otherwise. */
 int
@@ -119,7 +119,7 @@ except_into_pyint(
   PyObject* error_class
 );
 
-/* The `UInt8` boolean of a successful result as a Python `bool`, or NULL with an exception set. */
+/* The `Bool` or `UInt8` flag as a Python `bool`, or NULL with an exception set. */
 PyObject*
 except_into_pybool(
   lean_object* result,
@@ -167,6 +167,7 @@ extern PyObject* MULTISTREAM_ERROR;
 extern PyObject* MPLEX_ERROR;
 extern PyObject* YAMUX_ERROR;
 extern PyObject* LIBP2P_IDENTITY_ERROR;
+extern PyObject* MULTIADDR_ERROR;
 extern PyObject* TLS_CERTIFICATE_ERROR;
 extern PyObject* GOSSIP_ERROR;
 extern PyObject* DISCV5_ERROR;
@@ -179,6 +180,7 @@ extern PyObject* ETH_WIRE_ERROR;
 extern PyObject* SNAP_ERROR;
 extern PyObject* ERA1_ERROR;
 extern PyObject* ERE_ERROR;
+extern PyObject* HEADER_PROOF_ERROR;
 extern PyObject* E2HS_ERROR;
 extern PyObject* ERA_ERROR;
 extern PyObject* TRANSACTION_ERROR;
@@ -266,6 +268,7 @@ PyObject* py_bls_sign                                     (PyObject* self, PyObj
 PyObject* py_bls_verify                                   (PyObject* self, PyObject* args);
 PyObject* py_bls_aggregate                                (PyObject* self, PyObject* args);
 PyObject* py_bls_aggregate_verify                         (PyObject* self, PyObject* args);
+PyObject* py_bls_batch_verify                             (PyObject* self, PyObject* args);
 PyObject* py_bls_fast_aggregate_verify                    (PyObject* self, PyObject* args);
 PyObject* py_bls_pop_prove                                (PyObject* self, PyObject* args);
 PyObject* py_bls_pop_verify                               (PyObject* self, PyObject* args);
@@ -380,6 +383,7 @@ PyObject* py_enr_sign_v4                                  (PyObject* self, PyObj
 PyObject* py_enr_make_record_v4                           (PyObject* self, PyObject* args);
 PyObject* py_enr_eth_fork_id                              (PyObject* self, PyObject* args);
 PyObject* py_enr_endpoints                                (PyObject* self, PyObject* args);
+PyObject* py_enr_multiaddrs                               (PyObject* self, PyObject* args);
 PyObject* py_enr_consensus_entries                        (PyObject* self, PyObject* args);
 
 PyObject* py_discv5_log_distance                          (PyObject* self, PyObject* args);
@@ -450,6 +454,7 @@ PyObject* py_consensus_api_light_client_latest(PyObject* self, PyObject* args);
 PyObject* py_consensus_api_attestation_data      (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_payload_attestation_data(PyObject* self, PyObject* args);
 PyObject* py_consensus_api_fork_choice           (PyObject* self, PyObject* args);
+PyObject* py_consensus_status_verdict            (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_chain_heads           (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_syncing               (PyObject* self, PyObject* args);
 PyObject* py_consensus_api_chain_events          (PyObject* self, PyObject* args);
@@ -601,12 +606,15 @@ PyObject* py_consensus_compute_shuffled_permutation      (PyObject* self, PyObje
 PyObject* py_consensus_compute_shuffled_index            (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_protocol_ids               (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_parse_protocol_id          (PyObject* self, PyObject* args);
+PyObject* py_consensus_reqresp_may_open_stream           (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_message                    (PyObject* self, PyObject* args);
 PyObject* py_consensus_compute_min_epochs_for_block_requests(PyObject* self, PyObject* args);
 PyObject* py_consensus_gossip_topics                      (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_request_bounds             (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_response_bounds            (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_decode_chunk               (PyObject* self, PyObject* args);
+PyObject* py_consensus_reqresp_read_stream                (PyObject* self, PyObject* args);
+PyObject* py_consensus_reqresp_handle_request             (PyObject* self, PyObject* args);
 PyObject* py_consensus_reqresp_response_valid             (PyObject* self, PyObject* args);
 PyObject* py_consensus_gossip_topic_bound                 (PyObject* self, PyObject* args);
 PyObject* py_consensus_gossip_decode_at_topic             (PyObject* self, PyObject* args);
@@ -618,6 +626,8 @@ PyObject* py_consensus_compute_subscribed_subnets         (PyObject* self, PyObj
 PyObject* py_reqresp_max_compressed_len                   (PyObject* self, PyObject* args);
 PyObject* py_reqresp_decode_payload                       (PyObject* self, PyObject* args);
 PyObject* py_reqresp_decode_response_chunk                (PyObject* self, PyObject* args);
+PyObject* py_reqresp_read_response_stream                 (PyObject* self, PyObject* args);
+PyObject* py_reqresp_handle_request                       (PyObject* self, PyObject* args);
 PyObject* py_reqresp_encode_payload                       (PyObject* self, PyObject* args);
 PyObject* py_reqresp_encode_response_chunk                (PyObject* self, PyObject* args);
 PyObject* py_block_header_hash                            (PyObject* self, PyObject* args);
@@ -690,6 +700,12 @@ PyObject* py_yamux_session                                (PyObject* self, PyObj
 PyObject* py_libp2p_public_key                            (PyObject* self, PyObject* args);
 PyObject* py_libp2p_peer_id                               (PyObject* self, PyObject* args);
 PyObject* py_libp2p_decode_peer_id                        (PyObject* self, PyObject* args);
+PyObject* py_libp2p_peer_id_text                          (PyObject* self, PyObject* args);
+PyObject* py_libp2p_peer_id_cid_text                      (PyObject* self, PyObject* args);
+PyObject* py_libp2p_multihash_of_peer_id_text             (PyObject* self, PyObject* args);
+PyObject* py_libp2p_decode_peer_id_text                   (PyObject* self, PyObject* args);
+PyObject* py_libp2p_multiaddr_from_text                   (PyObject* self, PyObject* args);
+PyObject* py_libp2p_multiaddr_to_text                     (PyObject* self, PyObject* args);
 PyObject* py_gossip_message_id                            (PyObject* self, PyObject* args);
 PyObject* py_gossip_decode_payload                        (PyObject* self, PyObject* args);
 PyObject* py_gossip_rpc_decode                            (PyObject* self, PyObject* args);
@@ -700,6 +716,10 @@ PyObject* py_gossip_join                                  (PyObject* self, PyObj
 PyObject* py_gossip_leave                                 (PyObject* self, PyObject* args);
 PyObject* py_gossip_publish                               (PyObject* self, PyObject* args);
 PyObject* py_gossip_heartbeat                             (PyObject* self, PyObject* args);
+PyObject* py_gossip_disconnect                            (PyObject* self, PyObject* args);
+PyObject* py_gossip_publish_partial                       (PyObject* self, PyObject* args);
+PyObject* py_gossip_send_partials                         (PyObject* self, PyObject* args);
+PyObject* py_gossip_report_partial                        (PyObject* self, PyObject* args);
 
 PyObject* py_rlpx_ecies_encrypt                           (PyObject* self, PyObject* args);
 PyObject* py_rlpx_ecies_decrypt                           (PyObject* self, PyObject* args);
@@ -733,6 +753,7 @@ PyObject* py_eth_receipts_match                           (PyObject* self, PyObj
 PyObject* py_eth_check_body                               (PyObject* self, PyObject* args);
 PyObject* py_eth_access_lists_answer                      (PyObject* self, PyObject* args);
 PyObject* py_eth_check_partial_receipts                   (PyObject* self, PyObject* args);
+PyObject* py_eth_verify_cells                             (PyObject* self, PyObject* args);
 PyObject* py_snap_message_decode                          (PyObject* self, PyObject* args);
 PyObject* py_snap_codes_answer                            (PyObject* self, PyObject* args);
 PyObject* py_snap_access_lists_answer                     (PyObject* self, PyObject* args);
@@ -741,16 +762,28 @@ PyObject* py_snap_full_account                            (PyObject* self, PyObj
 PyObject* py_snap_verify_account_range                    (PyObject* self, PyObject* args);
 PyObject* py_snap_verify_storage_ranges                   (PyObject* self, PyObject* args);
 PyObject* py_era1_decode                                  (PyObject* self, PyObject* args);
+PyObject* py_era1_encode                                  (PyObject* self, PyObject* args);
+PyObject* py_era1_accumulator_root                        (PyObject* self, PyObject* args);
 PyObject* py_e2hs_decode                                  (PyObject* self, PyObject* args);
 PyObject* py_e2hs_file_name                               (PyObject* self, PyObject* args);
+PyObject* py_e2hs_encode                                  (PyObject* self, PyObject* args);
 PyObject* py_ere_decode                                   (PyObject* self, PyObject* args);
 PyObject* py_ere_file_name                                (PyObject* self, PyObject* args);
+PyObject* py_history_frozen_accumulator_root              (PyObject* self, PyObject* args);
+PyObject* py_history_check_mainnet_epoch_roots            (PyObject* self, PyObject* args);
+PyObject* py_history_verify_header_proof                  (PyObject* self, PyObject* args);
+PyObject* py_history_verify_ere_proof                     (PyObject* self, PyObject* args);
+PyObject* py_history_verify_e2hs_proof                    (PyObject* self, PyObject* args);
+PyObject* py_history_check_epoch_root                     (PyObject* self, PyObject* args);
+PyObject* py_ere_encode                                   (PyObject* self, PyObject* args);
+PyObject* py_ere_accumulator_root                         (PyObject* self, PyObject* args);
 PyObject* py_era_decode                                   (PyObject* self, PyObject* args);
 PyObject* py_receipt_reencode                             (PyObject* self, PyObject* args);
 PyObject* py_receipt_logs_bloom                           (PyObject* self, PyObject* args);
 PyObject* py_block_make_receipts                          (PyObject* self, PyObject* args);
 PyObject* py_tx_type                                      (PyObject* self, PyObject* args);
 PyObject* py_tx_hash                                      (PyObject* self, PyObject* args);
+PyObject* py_personal_digest                              (PyObject* self, PyObject* args);
 PyObject* py_tx_recover_sender                            (PyObject* self, PyObject* args);
 PyObject* py_tx_intrinsic_gas                             (PyObject* self, PyObject* args);
 PyObject* py_tx_check                                     (PyObject* self, PyObject* args);
@@ -772,6 +805,7 @@ PyObject* py_block_check_header                           (PyObject* self, PyObj
 PyObject* py_block_dao_extra_data_valid                   (PyObject* self, PyObject* args);
 PyObject* py_state_transition                             (PyObject* self, PyObject* args);
 PyObject* py_genesis_block                                (PyObject* self, PyObject* args);
+PyObject* py_genesis_block_of_file                        (PyObject* self, PyObject* args);
 PyObject* py_pq_registration_predeploys                   (PyObject* self, PyObject* args);
 
 PyObject* py_precompile_run                               (PyObject* self, PyObject* args);
@@ -823,6 +857,10 @@ PyObject* py_rpc_read_param                              (PyObject* self, PyObje
 PyObject* py_rpc_error_groups                            (PyObject* self, PyObject* args);
 PyObject* py_rpc_pruned_history_unavailable              (PyObject* self, PyObject* args);
 PyObject* py_rpc_serve                                   (PyObject* self, PyObject* args);
+PyObject* py_rpc_serve_filters                           (PyObject* self, PyObject* args);
+PyObject* py_rpc_serve_testing                           (PyObject* self, PyObject* args);
+PyObject* py_rpc_serve_pool                              (PyObject* self, PyObject* args);
+PyObject* py_rpc_serve_subscriptions                     (PyObject* self, PyObject* args);
 PyObject* py_rpc_encode_block_access_list                (PyObject* self, PyObject* args);
 PyObject* py_rpc_apply_overrides                         (PyObject* self, PyObject* args);
 

@@ -219,20 +219,24 @@ private theorem commitment_of_validate (p : Bytes48 × Nat) (r : KZGCommitment)
     simp [hb, pure, Except.pure] at hr
     exact hr.symm
 
-/-- **An accepted outer check is an accepted core check.**
-
-The cells, the proofs and the cell indices are as many as the commitments.
-
-Each cell index is below 128, and each cell decodes to field elements.
-
-The core check accepts the commitments without repeats, with the index of each cell's commitment.
--/
-theorem verifyCellKzgProofBatch_eq_ok {setup : TrustedSetup} {bs : Array Bytes48}
+/-- **An accepted outer check is an accepted core check.** -/
+theorem verifyCellKzgProofBatch_eq_ok
+    -- A setup, the commitment bytes of each cell, the cell indices, the cells and the proofs.
+    {setup : TrustedSetup} {bs : Array Bytes48}
     {cellIndices : Array CellIndex} {cells : Array Cell} {ps : Array Bytes48} {b : Bool}
+    -- The outer check returns the verdict `b`.
     (h : verifyCellKzgProofBatch setup bs cellIndices cells ps = .ok b) :
-    cells.size = bs.size ∧ ps.size = bs.size ∧ cellIndices.size = bs.size ∧
+    -- The cells are as many as the commitments.
+    cells.size = bs.size ∧
+      -- The proofs are as many as the commitments.
+      ps.size = bs.size ∧
+      -- The cell indices are as many as the commitments.
+      cellIndices.size = bs.size ∧
+      -- Each cell index is below 128.
       (∀ k < cellIndices.size, cellIndices[k]! < CELLS_PER_EXT_BLOB) ∧
+      -- Each cell decodes to field elements.
       ∃ evals, cells.mapM cellToCosetEvals = .ok evals ∧
+        -- The core check returns `b` on the distinct commitments and each cell's commitment index.
         verifyCellKzgProofBatchImpl setup (dedupCommitments bs).1 (dedupCommitments bs).2
           cellIndices evals (ps.map KZGProof.mk) = .ok b := by
   unfold verifyCellKzgProofBatch at h
@@ -340,35 +344,31 @@ private theorem firstRepeatIndex_eq_none_of_any {commitments : Array KZGCommitme
   intro p hp
   simpa [Array.idxOf?_toList] using Array.any_eq_false'.mp h p hp
 
-/-- **The core check returns a verdict.**
-
-The cells, their values and the proofs are as many as the commitment indices.
-
-Each commitment index names a commitment, and no commitment repeats.
-
-The commitments and the proofs decode.
-
-Each cell index is below 128.
-
-Each cell has 64 values.
-
-Then the core check returns a verdict, with no error. -/
-theorem verifyCellKzgProofBatchImpl_ok {s : TrustedSetup} {commitments : Array KZGCommitment}
+/-- **The core check returns a verdict.** -/
+theorem verifyCellKzgProofBatchImpl_ok
+    -- A setup, the commitments, and per cell a commitment index, a cell index, values and a proof.
+    {s : TrustedSetup} {commitments : Array KZGCommitment}
     {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
     {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof} {G Q : Array G1}
+    -- The cell indices are as many as the commitment indices.
     (h₁ : cellIndices.size = commitmentIndices.size)
-    (h₂ : cosetsEvals.size = commitmentIndices.size) (h₃ : proofs.size = commitmentIndices.size)
+    -- The values are as many as the commitment indices.
+    (h₂ : cosetsEvals.size = commitmentIndices.size)
+    -- The proofs are as many as the commitment indices.
+    (h₃ : proofs.size = commitmentIndices.size)
+    -- Each commitment index names a commitment.
     (h₄ : ∀ i ∈ commitmentIndices, i < commitments.size)
+    -- No commitment repeats.
     (h₅ : (commitments.zipIdx.any fun (c, i) => commitments.idxOf? c ≠ some i) = false)
-    -- The commitments and the proofs decode.
-    --
-    -- Each cell index is below 128.
-    --
-    -- Each cell has 64 values.
+    -- The commitments decode to the points `G`.
     (hG : commitments.mapM (uncompressG1 ·.bytes) = .ok G)
+    -- The proofs decode to the points `Q`.
     (hQ : proofs.mapM (uncompressG1 ·.bytes) = .ok Q)
+    -- Each cell index is below 128.
     (hci : ∀ i ∈ cellIndices, i < CELLS_PER_EXT_BLOB)
+    -- Each cell has 64 values.
     (hev : ∀ e ∈ cosetsEvals, e.size = FIELD_ELEMENTS_PER_CELL) :
+    -- The core check returns a verdict, with no error.
     ∃ b, verifyCellKzgProofBatchImpl s commitments commitmentIndices cellIndices cosetsEvals
       proofs = .ok b := by
   have h₄' : commitmentIndices.any (· ≥ commitments.size) = false :=
@@ -483,22 +483,26 @@ theorem cellToCosetEvals_inj {a a' : Cell} {e : CosetEvals} (h : cellToCosetEval
 
 /-! ## The outer check returns a verdict -/
 
-/-- **The outer check returns a verdict.**
-
-The cells, the proofs and the cell indices are as many as the commitments.
-
-Each cell index is below 128, and each cell decodes to field elements.
-
-Each commitment and each proof passes KZG validation.
-
-Then the outer check returns a verdict, with no error. -/
-theorem verifyCellKzgProofBatch_exists_ok {s : TrustedSetup} {bs : Array Bytes48}
+/-- **The outer check returns a verdict.** -/
+theorem verifyCellKzgProofBatch_exists_ok
+    -- A setup, the commitment bytes of each cell, the cell indices, the cells and the proofs.
+    {s : TrustedSetup} {bs : Array Bytes48}
     {cellIndices : Array CellIndex} {cells : Array Cell} {ps : Array Bytes48}
-    (h₁ : cells.size = bs.size) (h₂ : ps.size = bs.size) (h₃ : cellIndices.size = bs.size)
+    -- The cells are as many as the commitments.
+    (h₁ : cells.size = bs.size)
+    -- The proofs are as many as the commitments.
+    (h₂ : ps.size = bs.size)
+    -- The cell indices are as many as the commitments.
+    (h₃ : cellIndices.size = bs.size)
+    -- Each cell index is below 128.
     (hci : ∀ i ∈ cellIndices, i < CELLS_PER_EXT_BLOB)
-    -- Each commitment and each proof passes KZG validation.
-    (hbs : ∀ b ∈ bs, validateKzgG1 b = true) (hps : ∀ p ∈ ps, validateKzgG1 p = true)
+    -- Each commitment passes KZG validation.
+    (hbs : ∀ b ∈ bs, validateKzgG1 b = true)
+    -- Each proof passes KZG validation.
+    (hps : ∀ p ∈ ps, validateKzgG1 p = true)
+    -- Each cell decodes to field elements.
     (hcells : ∀ c ∈ cells, ∃ e, cellToCosetEvals c = .ok e) :
+    -- The outer check returns a verdict, with no error.
     ∃ b, verifyCellKzgProofBatch s bs cellIndices cells ps = .ok b := by
   have h₄ : cellIndices.any (· ≥ CELLS_PER_EXT_BLOB) = false :=
     Array.any_eq_false'.mpr fun i hi => by simpa using hci i hi
@@ -676,27 +680,25 @@ noncomputable def CellBatch.errorPoly (x : CellBatch) (τ : Fr) (c w : Bytes48 �
   cellErrorPoly τ (fun i => c x.commitments[i]!.bytes) (fun k => w x.proofs[k]!.bytes)
     x.commitmentIndices x.cellIndices x.cosetsEvals
 
-/-- **The verdict of the outer check, as a root.**
-
-Assume a well-formed setup of the secret `τ`.
-
-Let each commitment decode to a point that represents the scalar `c` of its bytes.
-
-Let each proof decode to a point that represents the scalar `w` of its bytes.
-
-Let the outer check return the verdict `b`.
-
-Then `b` is true exactly when the challenge is a root of the error polynomial of the batch. -/
-theorem verifyCellKzgProofBatch_ok_iff_root {s : TrustedSetup}
-    {τ : Fr} (hs : s.WellFormed τ) (y : CellBatchInput) {c w : Bytes48 → Fr}
+/-- **The verdict of the outer check, as a root.** -/
+theorem verifyCellKzgProofBatch_ok_iff_root
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- The inputs of the outer check, and the scalars of commitment and proof bytes.
+    (y : CellBatchInput) {c w : Bytes48 → Fr}
     -- Each commitment that decodes gives a point that represents the scalar `c` of its bytes.
     (hC : ∀ k < y.commitments.size, ∀ P, uncompressG1 y.commitments[k]! = .ok P →
       G1.Represents P (c y.commitments[k]!))
     -- Each proof that decodes gives a point that represents the scalar `w` of its bytes.
     (hP : ∀ k < y.proofs.size, ∀ P, uncompressG1 y.proofs[k]! = .ok P →
-      G1.Represents P (w y.proofs[k]!)) {b : Bool}
+      G1.Represents P (w y.proofs[k]!))
+    -- A verdict.
+    {b : Bool}
     -- The outer check returns the verdict `b`.
     (h : verifyCellKzgProofBatch s y.commitments y.cellIndices y.cells y.proofs = .ok b) :
+    -- The verdict is true exactly when the challenge is a root of the error polynomial.
     b = true ↔ (y.toCellBatch.errorPoly τ c w).eval y.toCellBatch.challenge = 0 := by
   obtain ⟨-, -, -, -, evals, hev, hI⟩ := verifyCellKzgProofBatch_eq_ok h
   have hx : decodeCells y.cells = evals := decodeCells_of_ok hev
@@ -728,32 +730,32 @@ theorem verifyCellKzgProofBatch_ok_iff_root {s : TrustedSetup}
   have := verifyCellKzgProofBatchImpl_ok_iff_root hs hG hQ hC' hP' hI
   simpa only [CellBatch.errorPoly, CellBatch.challenge, CellBatchInput.toCellBatch, hx] using this
 
-/-- **An accepted batch of cells is valid, or its challenge is a root.**
-
-Assume a well-formed setup of the secret `τ`.
-
-Let each commitment decode to a point that represents the scalar `c` of its bytes.
-
-Let each proof decode to a point that represents the scalar `w` of its bytes.
-
-If the outer check accepts, then every cell is valid for its own commitment.
-
-Otherwise the error polynomial of the batch is not zero, and the challenge is one of its roots. -/
-theorem verifyCellKzgProofBatch_valid_or_root {s : TrustedSetup}
-    {τ : Fr} (hs : s.WellFormed τ) (y : CellBatchInput) {c w : Bytes48 → Fr}
+/-- **An accepted batch of cells is valid, or its challenge is a root.** -/
+theorem verifyCellKzgProofBatch_valid_or_root
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- The inputs of the outer check, and the scalars of commitment and proof bytes.
+    (y : CellBatchInput) {c w : Bytes48 → Fr}
     -- Each commitment that decodes gives a point that represents the scalar `c` of its bytes.
     (hC : ∀ k < y.commitments.size, ∀ P, uncompressG1 y.commitments[k]! = .ok P →
       G1.Represents P (c y.commitments[k]!))
     -- Each proof that decodes gives a point that represents the scalar `w` of its bytes.
     (hP : ∀ k < y.proofs.size, ∀ P, uncompressG1 y.proofs[k]! = .ok P →
       G1.Represents P (w y.proofs[k]!))
+    -- The outer check accepts.
     (h : verifyCellKzgProofBatch s y.commitments y.cellIndices y.cells y.proofs = .ok true) :
+    -- Either every cell `k` is valid for its own commitment.
     (∀ k < y.cells.size,
+        -- Its commitment minus its interpolant at `τ` is `w (τ^64 - h^64)`, for its shift `h`.
         c y.commitments[k]! - (cellInterpolant y.cellIndices[k]!
           y.toCellBatch.cosetsEvals[k]!).eval τ =
         w y.proofs[k]! * (τ ^ FIELD_ELEMENTS_PER_CELL -
           cellShift y.cellIndices[k]! ^ FIELD_ELEMENTS_PER_CELL)) ∨
+      -- Or the error polynomial of the batch is not zero.
       (y.toCellBatch.errorPoly τ c w ≠ 0 ∧
+        -- And the challenge is one of its roots.
         (y.toCellBatch.errorPoly τ c w).eval y.toCellBatch.challenge = 0) := by
   by_cases hzero : y.toCellBatch.errorPoly τ c w = 0
   · obtain ⟨h₁, -, h₃, -⟩ := verifyCellKzgProofBatch_eq_ok h
@@ -767,27 +769,15 @@ theorem verifyCellKzgProofBatch_valid_or_root {s : TrustedSetup}
     rwa [hd] at hv
   · exact Or.inr ⟨hzero, (verifyCellKzgProofBatch_ok_iff_root hs y hC hP h).mp rfl⟩
 
-/-- **Binding of the outer batch check of cells.**
-
-Take a model of the target group and a well-formed setup of the secret `τ`.
-
-Let each commitment decode to a point that represents the scalar `c` of its bytes.
-
-Let each proof decode to a point that represents the scalar `w` of its bytes.
-
-Let the outer check accept.
-
-Let two of its cells have one cell index, and commitments of one scalar.
-
-Let their proofs decode to `P` and `P'`.
-
-Then one of three cases holds.
-
-- The two cells are equal.
-- The search on the two cells returns a bilinear strong Diffie–Hellman solution for `τ`.
-- The challenge is a root of the error polynomial of the batch, which is not zero. -/
-theorem verifyCellKzgProofBatch_binding {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
-    {s : TrustedSetup} {τ : Fr} (hs : s.WellFormed τ)
+/-- **Binding of the outer batch check of cells.** -/
+theorem verifyCellKzgProofBatch_binding
+    -- A model `M` of the target group.
+    {GT : Type} [CommMonoid GT] (M : TargetGroup GT)
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- The inputs of the outer check, and the scalars of commitment and proof bytes.
     (y : CellBatchInput) {c w : Bytes48 → Fr}
     -- Each commitment that decodes gives a point that represents the scalar `c` of its bytes.
     (hC : ∀ k < y.commitments.size, ∀ P, uncompressG1 y.commitments[k]! = .ok P →
@@ -797,16 +787,26 @@ theorem verifyCellKzgProofBatch_binding {GT : Type} [CommMonoid GT] (M : TargetG
       G1.Represents P (w y.proofs[k]!))
     -- The outer check accepts.
     (h : verifyCellKzgProofBatch s y.commitments y.cellIndices y.cells y.proofs = .ok true)
-    -- Two cells of the batch have one cell index, and commitments with one scalar.
-    {k k' : Nat} (hk : k < y.cells.size) (hk' : k' < y.cells.size)
+    -- The index `k` is a cell of the batch.
+    {k k' : Nat} (hk : k < y.cells.size)
+    -- The index `k'` is a cell of the batch.
+    (hk' : k' < y.cells.size)
+    -- Their commitments have one scalar.
     (hc : c y.commitments[k]! = c y.commitments[k']!)
+    -- They have one cell index, and two points `P` and `P'`.
     (hj : y.cellIndices[k]! = y.cellIndices[k']!) {P P' : G1}
-    -- Their proofs decode to `P` and `P'`.
-    (hPk : uncompressG1 y.proofs[k]! = .ok P) (hPk' : uncompressG1 y.proofs[k']! = .ok P') :
+    -- The proof of cell `k` decodes to `P`.
+    (hPk : uncompressG1 y.proofs[k]! = .ok P)
+    -- The proof of cell `k'` decodes to `P'`.
+    (hPk' : uncompressG1 y.proofs[k']! = .ok P') :
+    -- Either the two cells are equal.
     y.cells[k]! = y.cells[k']! ∨
+      -- Or the search on the two cells returns a bilinear strong Diffie-Hellman solution for `τ`.
       (∃ sol, findBsdh M s y.cellIndices[k]! y.toCellBatch.cosetsEvals[k]!
         y.toCellBatch.cosetsEvals[k']! P P' = some sol ∧ IsBsdhSolution M τ sol) ∨
+      -- Or the error polynomial of the batch is not zero.
       (y.toCellBatch.errorPoly τ c w ≠ 0 ∧
+        -- And the challenge is one of its roots.
         (y.toCellBatch.errorPoly τ c w).eval y.toCellBatch.challenge = 0) := by
   obtain ⟨h₁, h₂, h₃, hci, evals, hev, -⟩ := verifyCellKzgProofBatch_eq_ok h
   have hx : y.toCellBatch.cosetsEvals = evals := decodeCells_of_ok hev

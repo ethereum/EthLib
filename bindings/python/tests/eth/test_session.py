@@ -34,7 +34,7 @@ GENESIS = bytes.fromhex("d4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0
 LATEST_HASH = bytes(range(32))
 
 # The chain of EIP-2124 "Test Cases": mainnet up to Petersburg.
-SCHEDULE = forkid.schedule(
+FORK_SCHEDULE = forkid.fork_schedule(
     GENESIS,
     0,
     [
@@ -90,7 +90,7 @@ def _announcement(*txs: tuple[bytes, bytes]) -> bytes:
 
 
 def _run(*events: tuple[bool, int, bytes]) -> list[tuple[str, int]]:
-    return session(69, SCHEDULE, HEAD, 0, events)
+    return session(69, FORK_SCHEDULE, HEAD, 0, events)
 
 
 STATUS_IN = (RECEIVED, STATUS, _status())
@@ -330,13 +330,13 @@ def test_malformed_message(direction: bool) -> None:
 
 def test_unknown_version() -> None:
     with raises(EthWireError, "eth/67 is not a version that EthLib specifies") as info:
-        session(67, SCHEDULE, HEAD, 0, [])
+        session(67, FORK_SCHEDULE, HEAD, 0, [])
     assert info.value.code == 0
 
 
 def test_head_before_every_fork() -> None:
     # The session hashes transactions at the fork of the head, so the head must reach one.
-    late = forkid.schedule(GENESIS, 0, [("frontier", BLOCK, 10)])
+    late = forkid.fork_schedule(GENESIS, 0, [("frontier", BLOCK, 10)])
     with raises(EthWireError, "the head reaches no fork of the schedule") as info:
         session(69, late, 9, 0, [])
     assert info.value.code == 0
@@ -347,7 +347,7 @@ def test_head_before_every_fork() -> None:
 )
 def test_frame_broadcast_at_the_fork_of_the_head(fork: str, verdict: str) -> None:
     # From Hegotá, a type-6 payload goes whole only if it decodes; before Hegotá no rule reads it.
-    late = forkid.schedule(GENESIS, 0, [("frontier", BLOCK, 0), (fork, TIME, 100)])
+    late = forkid.fork_schedule(GENESIS, 0, [("frontier", BLOCK, 0), (fork, TIME, 100)])
     fork_hash, fork_next = forkid.fork_id(late, 1, 200)
     status = rlp.encode(
         [_p(69), _p(1), GENESIS, [fork_hash, _p(fork_next)], _p(0), _p(1), LATEST_HASH]
@@ -365,7 +365,7 @@ def test_frame_broadcast_at_the_fork_of_the_head(fork: str, verdict: str) -> Non
 
 def test_head_at_pq() -> None:
     # PQ changes only the consensus layer, and the execution exports reject it.
-    pq = forkid.schedule(GENESIS, 0, [("frontier", BLOCK, 0), ("pq", TIME, 100)])
+    pq = forkid.fork_schedule(GENESIS, 0, [("frontier", BLOCK, 0), ("pq", TIME, 100)])
     with raises(EthWireError, "fork pq not yet specified") as info:
         session(69, pq, 1, 200, [])
     assert info.value.code == 0

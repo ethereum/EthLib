@@ -54,7 +54,7 @@ namespace TransactionState
 
 They are those of the state before the block, and those that the block or the transaction wrote. -/
 def addresses (tx : TransactionState) : List Address :=
-  (tx.parent.preState.accounts.keys ++ tx.parent.accountWrites.keys ++
+  (tx.blockState.preState.accounts.keys ++ tx.blockState.accountWrites.keys ++
     tx.accountWrites.keys).eraseDups
 
 /-- The balance of the account at an address, in wei, or 0 for an address with no account. -/
@@ -80,7 +80,7 @@ theorem mem_addresses_of_balanceOf_ne_zero {tx : TransactionState} {address : Ad
       exact .inl (.inr (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr (by rw [hw]; rfl)))
     · refine .inl (.inl (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr ?_))
       unfold State.getAccountOptional at h
-      cases hp : tx.parent.preState.accounts[address]? with
+      cases hp : tx.blockState.preState.accounts[address]? with
       | none => rw [hp] at h; exact absurd rfl h
       | some _ => rfl
 
@@ -382,9 +382,10 @@ theorem supply_clearAccountPreservingBalance {fork : Fork} {tx tx' : Transaction
 
 /-! ## The rollback and the end of a transaction -/
 
-/-- A rollback to a snapshot of the same block gives back the supply of the snapshot. -/
+/-- A rollback to a snapshot on the same block state gives back the supply of the snapshot. -/
 theorem supply_restoreTxState {tx snapshot : TransactionState}
-    (h : tx.parent = snapshot.parent) : (tx.restoreTxState snapshot).supply = snapshot.supply :=
+    (h : tx.blockState = snapshot.blockState) :
+      (tx.restoreTxState snapshot).supply = snapshot.supply :=
   supply_eq_of_getAccountOptional (getAccountOptional_restoreTxState h)
 
 /-- The end of a transaction moves its writes into its block and keeps the supply. -/

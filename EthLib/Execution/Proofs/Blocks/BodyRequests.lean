@@ -31,15 +31,15 @@ theorem size_of_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
   by_cases hp : .pectra ≤ fork
   case neg =>
     -- Before Pectra a body produces no request.
-    have hNone := congrArg Prod.snd ((blockRequests_eq_ok hRequests).1 hp)
+    have hNone := congrArg RequestsOutput.requestLists ((blockRequests_eq_ok hRequests).1 hp)
     simp only at hNone
     simp [hNone] at hr
   obtain ⟨deposits, read, _, hRead, hResult⟩ := (blockRequests_eq_ok hRequests).2 hp
   have hRead' : readRequests env withdrawn = .ok read :=
     (readRequests_of_pectra hp).trans hRead
   -- The deposits come first, then the requests that the contracts give.
-  have hOut := congrArg Prod.snd hResult
-  change output.requests = requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2 at hOut
+  have hOut := congrArg RequestsOutput.requestLists hResult
+  change output.requests = requestList RequestType.deposit deposits ++ read.requestLists at hOut
   rw [hOut] at hr
   rcases List.mem_append.mp hr with hd | hs
   · exact (mem_requestList hd).1
@@ -50,8 +50,8 @@ theorem type_ne_pq_of_applyBody {config : ChainConfig} {env : BlockEnvironment f
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (hf : .glamsterdam ≤ fork) (early : fork < .hegota)
     (h : applyBody config env block start = .ok output) :
-    ∀ r ∈ output.requests, r.data[0]? ≠ some VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE ∧
-      r.data[0]? ≠ some BUILDER_PQ_REGISTRATION_REQUEST_TYPE := by
+    ∀ r ∈ output.requests, r.data[0]? ≠ some RequestType.validatorPqRegistration.toByte ∧
+      r.data[0]? ≠ some RequestType.builderPqRegistration.toByte := by
   obtain ⟨_, _, _, withdrawn, _, _, _, _, _, _, hRequests, _⟩ := applyBody_eq_ok h
   have hp : .pectra ≤ fork := Nat.le_trans (by decide : Fork.pectra ≤ .glamsterdam) hf
   obtain ⟨deposits, read, _, hRead, hResult⟩ := (blockRequests_eq_ok hRequests).2 hp
@@ -59,10 +59,13 @@ theorem type_ne_pq_of_applyBody {config : ChainConfig} {env : BlockEnvironment f
     (readRequests_of_pectra hp).trans hRead
   -- Before Hegotá the contracts give only the types 1 to 4.
   have hTypes := (readRequests_requests hRead').2
-  rw [requestContracts_types_of_glamsterdam hf early] at hTypes
-  have hOut := congrArg Prod.snd hResult
+  have hBytes := congrArg (List.map RequestType.toByte)
+    (requestContracts_types_of_glamsterdam hf early)
+  simp only [List.map_map, Function.comp_def] at hBytes
+  rw [hBytes] at hTypes
+  have hOut := congrArg RequestsOutput.requestLists hResult
   intro r hr
-  change output.requests = requestList DEPOSIT_REQUEST_TYPE deposits ++ read.2 at hOut
+  change output.requests = requestList RequestType.deposit deposits ++ read.requestLists at hOut
   rw [hOut] at hr
   rcases List.mem_append.mp hr with hd | hs
   · -- A deposit request has type 0.

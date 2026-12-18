@@ -179,75 +179,58 @@ theorem leakEpochs_mono {floor bias divisor amount larger : Nat} (le : amount �
     omega
   omega
 
-/-- An absent validator in a leak: its effective balance falls to a threshold.
-
-Absent means eligible and without the timely target flag, while its effective balance is high.
-
-The traces count the epochs of the leak.
-
-While the effective balance is above the threshold, each epoch is a leak epoch.
-
-In it the score gains the bias, and the balance pays the effective balance times the new score.
-
-That product is divided by the divisor, and the balance stops at zero.
-
-In every epoch of the traces the balance does not rise, so the validator never votes again.
-
-The largest effective balance stays fixed.
-
-If the leak takes enough over at least one epoch, the effective balance is at most the threshold.
-
-The traces are assumptions, not derived from the state transition. -/
-theorem effectiveBalance_le_of_leak {balance settled effective : Nat → Gwei}
-    {score : Nat → Nat} {largest : Gwei} {bias divisor threshold epochs : Nat}
+/-- An absent validator in a leak: its effective balance falls to a threshold. -/
+theorem effectiveBalance_le_of_leak
+    -- The traces of balances are assumptions, not derived from the state transition.
+    {balance settled effective : Nat → Gwei}
+    -- The trace of scores is an assumption too, beside a largest effective balance.
+    {score : Nat → Nat} {largest : Gwei}
+    -- The score bias, the divisor, the threshold and the number of epochs are whole numbers.
+    {bias divisor threshold epochs : Nat}
     -- The increment must be positive and at most the upward band, as on mainnet.
     (bands : preset.IncrementWithinUpwardBand)
-    -- The first effective balance, the largest and the threshold are whole numbers of increments.
-    --
-    -- So an effective balance above the threshold is at least the threshold plus an increment.
+    -- The first effective balance is a whole number of increments.
     (startAligned : effective 0 % preset.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- The largest effective balance is a whole number of increments.
     (largestAligned : largest % preset.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- The threshold is a whole number of increments.
     (thresholdAligned : threshold % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
-    -- The traces count the epochs of the leak.
+    -- The traces count the epochs of the leak, at least one.
     (started : 0 < epochs)
     -- At the start, the balance is within the upward band of the effective balance.
-    --
-    -- Otherwise the effective balance is at least the largest.
     (startAbove : (balance 0).toNat ≤ (effective 0).toNat + preset.upwardBand ∨
+      -- Otherwise the effective balance is at least the largest.
       largest ≤ effective 0)
     -- In every epoch of the traces the balance does not rise, so the validator never votes again.
     (stays : ∀ t < epochs, (settled t).toNat ≤ (balance t).toNat)
-    -- While the effective balance is above the threshold, each epoch is a leak epoch.
-    --
-    -- In it the score gains the bias.
-    --
-    -- Once the effective balance is at most the threshold, the validator may leave the leak.
-    --
-    -- The leak may also end then.
-    (scored : ∀ t < epochs, threshold < (effective t).toNat → score (t + 1) = score t + bias)
-    -- The balance pays the effective balance times the new score.
-    --
-    -- That product is divided by the divisor, and the balance stops at zero.
-    --
-    -- The penalty may be larger, and later steps of the epoch may lower the balance further.
-    (penalized : ∀ t < epochs, threshold < (effective t).toNat → (settled t).toNat ≤
-      (balance t).toNat - (effective t).toNat * (score t + bias) / divisor)
-    -- The effective balance then follows the balance at that point, with its hysteresis.
-    --
-    -- It falls only once the balance is more than a quarter of an increment below it, on mainnet.
-    --
-    -- The largest effective balance stays fixed: one fork and one kind of credentials.
+    -- Above the threshold it is eligible and lacks the target flag; at or below, its leak may end.
+    (scored : ∀ t < epochs,
+      -- Each epoch with the effective balance above the threshold is a leak epoch.
+      threshold < (effective t).toNat →
+      -- In such an epoch the score gains the bias.
+      score (t + 1) = score t + bias)
+    -- In each leak epoch the balance pays at least a penalty, and the balance stops at zero.
+    (penalized : ∀ t < epochs, threshold < (effective t).toNat →
+      -- The settled balance may be lower: the penalty may be larger, or later steps take more.
+      (settled t).toNat ≤
+        -- The penalty is the effective balance times the new score, over the divisor, rounded down.
+        (balance t).toNat - (effective t).toNat * (score t + bias) / divisor)
+    -- In every epoch of the traces the effective balance is updated from the settled balance.
     (updated : ∀ t < epochs,
-      updatedEffectiveBalance preset largest (settled t) (effective t) = .ok (effective (t + 1)))
-    -- The balance may fall again before the next epoch, and it is assumed never to rise.
-    --
-    -- So no reward, deposit or consolidation reaches this validator during the traces.
-    (between : ∀ t < epochs, (balance (t + 1)).toNat ≤ (settled t).toNat)
+      -- The largest effective balance stays fixed: one fork and one kind of credentials.
+      updatedEffectiveBalance preset largest (settled t) (effective t) =
+        -- On mainnet, a fall needs the balance over a quarter increment below the old value.
+        .ok (effective (t + 1)))
+    -- The traces assume that no reward, deposit or consolidation reaches this validator.
+    (between : ∀ t < epochs,
+      -- The balance may fall again before the next epoch, and it is assumed never to rise.
+      (balance (t + 1)).toNat ≤ (settled t).toNat)
     -- Enough leaves less than the threshold plus an increment, less the downward band.
     (enough : (balance 0).toNat -
         leakLoss (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat) (score 0) bias divisor
           epochs + preset.downwardBand <
       threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat) :
+    -- After the traces, the effective balance is at most the threshold.
     (effective epochs).toNat ≤ threshold := by
   have incPos := bands.1
   have inv : ∀ t ≤ epochs, (balance t).toNat ≤ (effective t).toNat + preset.upwardBand ∨
@@ -292,6 +275,7 @@ theorem effectiveBalance_le_of_leak {balance settled effective : Nat → Gwei}
         exact this
       exact toNat _ (updatedEffectiveBalance_aligned largestAligned prev (updated t (by omega)))
   generalize preset.EFFECTIVE_BALANCE_INCREMENT.toNat = inc at *
+  -- By alignment, an effective balance above the threshold is at least one increment more.
   have big : ∀ t ≤ epochs, threshold + inc ≤
       (effective t).toNat := by
     intro t ht
@@ -359,39 +343,62 @@ theorem effectiveBalance_le_of_leak {balance settled effective : Nat → Gwei}
     have := big (n + 1) (Nat.le_refl _)
     omega
 
-/-- After explicit leak epochs, the effective balance of an absent validator is at most a threshold.
-
-It is at most the threshold in any epoch of the leak from that number on.
-
-That number depends on the start balance, the threshold, the score bias, the divisor and the preset.
-
-The hypotheses are those of the bound above.
-
-The bias and the divisor must be positive.
-
-The threshold plus an increment must exceed the downward band. -/
-theorem effectiveBalance_le_of_leakEpochs {balance settled effective : Nat → Gwei}
-    {score : Nat → Nat} {largest : Gwei} {bias divisor threshold epochs : Nat}
-    -- The bias and the divisor must be positive.
-    (biasPos : 0 < bias) (divisorPos : 0 < divisor)
+/-- After explicit leak epochs, an absent validator's effective balance is at most a threshold. -/
+theorem effectiveBalance_le_of_leakEpochs
+    -- As in the bound above, the balance traces are assumed, not derived from the transition.
+    {balance settled effective : Nat → Gwei}
+    -- The trace of scores is an assumption too, beside a largest effective balance.
+    {score : Nat → Nat} {largest : Gwei}
+    -- The score bias, the divisor, the threshold and the number of epochs are whole numbers.
+    {bias divisor threshold epochs : Nat}
+    -- The bias must be positive.
+    (biasPos : 0 < bias)
+    -- The divisor must be positive.
+    (divisorPos : 0 < divisor)
     -- The threshold plus an increment must exceed the downward band.
     (wide : preset.downwardBand < threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The increment must be positive and at most the upward band, as on mainnet.
     (bands : preset.IncrementWithinUpwardBand)
+    -- The first effective balance is a whole number of increments.
     (startAligned : effective 0 % preset.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- The largest effective balance is a whole number of increments.
     (largestAligned : largest % preset.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- The threshold is a whole number of increments.
     (thresholdAligned : threshold % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- At the start, the balance is within the upward band of the effective balance.
     (startAbove : (balance 0).toNat ≤ (effective 0).toNat + preset.upwardBand ∨
+      -- Otherwise the effective balance is at least the largest.
       largest ≤ effective 0)
+    -- In every epoch of the traces the balance does not rise, so the validator never votes again.
     (stays : ∀ t < epochs, (settled t).toNat ≤ (balance t).toNat)
-    (scored : ∀ t < epochs, threshold < (effective t).toNat → score (t + 1) = score t + bias)
-    (penalized : ∀ t < epochs, threshold < (effective t).toNat → (settled t).toNat ≤
-      (balance t).toNat - (effective t).toNat * (score t + bias) / divisor)
+    -- Above the threshold it is eligible and lacks the target flag; at or below, its leak may end.
+    (scored : ∀ t < epochs,
+      -- Each epoch with the effective balance above the threshold is a leak epoch.
+      threshold < (effective t).toNat →
+      -- In such an epoch the score gains the bias.
+      score (t + 1) = score t + bias)
+    -- In each leak epoch the balance pays at least a penalty, and the balance stops at zero.
+    (penalized : ∀ t < epochs, threshold < (effective t).toNat →
+      -- The settled balance may be lower: the penalty may be larger, or later steps take more.
+      (settled t).toNat ≤
+        -- The penalty is the effective balance times the new score, over the divisor, rounded down.
+        (balance t).toNat - (effective t).toNat * (score t + bias) / divisor)
+    -- In every epoch of the traces the effective balance is updated from the settled balance.
     (updated : ∀ t < epochs,
-      updatedEffectiveBalance preset largest (settled t) (effective t) = .ok (effective (t + 1)))
-    (between : ∀ t < epochs, (balance (t + 1)).toNat ≤ (settled t).toNat)
+      -- The largest effective balance stays fixed: one fork and one kind of credentials.
+      updatedEffectiveBalance preset largest (settled t) (effective t) =
+        -- On mainnet, a fall needs the balance over a quarter increment below the old value.
+        .ok (effective (t + 1)))
+    -- The traces assume that no reward, deposit or consolidation reaches this validator.
+    (between : ∀ t < epochs,
+      -- The balance may fall again before the next epoch, and it is assumed never to rise.
+      (balance (t + 1)).toNat ≤ (settled t).toNat)
+    -- The traces last at least an explicit number of epochs, so the bound holds from it on.
     (long : leakEpochs (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat) bias divisor
+      -- The amount is the start balance plus the downward band and one, less the bound's floor.
       ((balance 0).toNat + preset.downwardBand + 1 -
         (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤ epochs) :
+    -- After the traces, the effective balance is at most the threshold.
     (effective epochs).toNat ≤ threshold := by
   -- An effective balance at most the ejection balance only starts the exit.
   --

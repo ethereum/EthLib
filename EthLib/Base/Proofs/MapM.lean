@@ -310,6 +310,36 @@ theorem mapM_eq_ok_iff {xs : List α} {ys : List β} :
         intro i hi
         exact hget (i + 1) (by simpa using hi)
 
+/-- In `Except`, a monadic all over a list returns `true` exactly when every item returns `true`. -/
+theorem allM_eq_ok_true_iff {p : α → Except ε Bool} {xs : List α} :
+    xs.allM p = .ok true ↔ ∀ x ∈ xs, p x = .ok true := by
+  induction xs with
+  | nil => simp [pure, Except.pure]
+  | cons x xs ih =>
+    rw [List.allM_cons, List.forall_mem_cons, ← ih]
+    cases hx : p x with
+    | error e => simp [bind, Except.bind]
+    | ok b => cases b <;> simp [bind, Except.bind, pure, Except.pure]
+
+/-- In `Except`, a monadic all over a list that fails returns the error of one of its items. -/
+theorem allM_eq_error {p : α → Except ε Bool} {xs : List α} {e : ε} (h : xs.allM p = .error e) :
+    ∃ x ∈ xs, p x = .error e := by
+  induction xs with
+  | nil => simp [pure, Except.pure] at h
+  | cons x xs ih =>
+    rw [List.allM_cons] at h
+    cases hx : p x with
+    | error e' =>
+      rw [hx] at h
+      cases h
+      exact ⟨x, List.mem_cons_self, hx⟩
+    | ok b =>
+      rw [hx] at h
+      cases b
+      · simp [bind, Except.bind, pure, Except.pure] at h
+      · obtain ⟨y, hy, hpy⟩ := ih (by simpa [bind, Except.bind] using h)
+        exact ⟨y, List.mem_cons_of_mem x hy, hpy⟩
+
 /-- A successful map sends each input to the output in the same place. -/
 theorem mapM_ok_of_mem_zip {xs : List α} {ys : List β} (h : xs.mapM f = .ok ys) {x : α} {y : β}
     (mem : (x, y) ∈ xs.zip ys) : f x = .ok y := by
@@ -691,6 +721,34 @@ theorem foldlM_ne_error_of_step {g : β → α → Except ε β} {e : ε}
   foldlM_error_of_step (fun _ => True) (· ≠ e) (fun _ _ _ _ _ => trivial)
     (fun b x _ _ he => by rintro rfl; exact step b x he) trivial h rfl
 
+/-- A fold whose steps each keep the accumulator or fail with one error fails exactly when one does.
+
+A property of each item says which of the two its step does. -/
+theorem foldlM_eq_ite_of_step {g : β → α → Except ε β} {p : α → Prop} {b : β} {e : ε} :
+    ∀ {xs : List α} [Decidable (∃ x ∈ xs, p x)],
+      (∀ x ∈ xs, ¬ p x → g b x = .ok b) → (∀ x ∈ xs, p x → g b x = .error e) →
+      xs.foldlM g b = if ∃ x ∈ xs, p x then .error e else .ok b
+  | [], _, _, _ => by simp [pure, Except.pure]
+  | x :: xs, _, keep, fail => by
+    rw [List.foldlM_cons]
+    by_cases hx : p x
+    · rw [fail x List.mem_cons_self hx, ite_eq_left ⟨x, List.mem_cons_self, hx⟩]
+      rfl
+    -- The item keeps the accumulator, so the rest of the fold decides.
+    · have : Decidable (∃ y ∈ xs, p y) := Classical.propDecidable _
+      rw [keep x List.mem_cons_self hx]
+      change xs.foldlM g b = _
+      rw [foldlM_eq_ite_of_step (fun y mem => keep y (List.mem_cons_of_mem x mem))
+        (fun y mem => fail y (List.mem_cons_of_mem x mem))]
+      by_cases rest : ∃ y ∈ xs, p y
+      · obtain ⟨y, mem, hy⟩ := rest
+        rw [ite_eq_left ⟨y, mem, hy⟩, ite_eq_left ⟨y, List.mem_cons_of_mem x mem, hy⟩]
+      · rw [ite_eq_right rest, ite_eq_right]
+        rintro ⟨y, mem, hy⟩
+        rcases List.mem_cons.mp mem with rfl | mem
+        · exact hx hy
+        · exact rest ⟨y, mem, hy⟩
+
 /-- A fold succeeds when each step succeeds and keeps an invariant that holds at the start. -/
 theorem foldlM_exists_ok_of_invariant {σ : Type} {g : σ → α → Except ε σ}
     (P : σ → Prop) {xs : List α} (step : ∀ acc, ∀ x ∈ xs, P acc → ∃ r, g acc x = .ok r ∧ P r) :
@@ -722,20 +780,25 @@ theorem foldlM_exists_ok_of_distinct {α σ ε : Type} {step : σ → α → Exc
         (ready y (List.mem_cons_of_mem _ member))
     exact ⟨out, by rw [List.foldlM_cons, stepped]; exact folded⟩
 
-/-- A successful fold reaches each of its steps, and the result of each step relates to the end.
-
-The relation must be reflexive and transitive, and each successful step must meet it. -/
+/-- A successful fold reaches each of its steps, and the result of each step relates to the end. -/
 theorem foldlM_ok_steps {g : β → α → Except ε β} (R : β → β → Prop)
-    (refl : ∀ b, R b b) (trans : ∀ {a b c}, R a b → R b c → R a c)
+    -- The relation `R` is reflexive.
+    (refl : ∀ b, R b b)
+    -- The relation `R` is transitive.
+    (trans : ∀ {a b c}, R a b → R b c → R a c)
+    -- Each successful step relates its start to its result.
     (step : ∀ b x b', g b x = .ok b' → R b b') :
+    -- The fold of `xs` from `b` succeeds with `b'`.
     ∀ {xs : List α} {b b' : β}, xs.foldlM g b = .ok b' →
       -- The start relates to the end.
-      --
-      -- For the step at index `i`, from 0, the fold of the first `i` inputs succeeds.
-      --
-      -- That step succeeds, and its result relates to the end.
-      R b b' ∧ ∀ i (hi : i < xs.length), ∃ mid next,
-        (xs.take i).foldlM g b = .ok mid ∧ g mid xs[i] = .ok next ∧ R next b'
+      R b b' ∧
+      -- For the step at index `i`, from 0, the fold of the first `i` inputs succeeds with `mid`.
+      ∀ i (hi : i < xs.length), ∃ mid next,
+        (xs.take i).foldlM g b = .ok mid ∧
+        -- That step succeeds with `next`.
+        g mid xs[i] = .ok next ∧
+        -- The result `next` relates to the end.
+        R next b'
   | [], b, _, computed => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
     exact ⟨computed ▸ refl b, fun i hi => absurd hi (Nat.not_lt_zero i)⟩
@@ -775,20 +838,25 @@ theorem foldlM_ok_of_mem {g : β → α → Except ε β} {xs : List α} {x : α
   obtain ⟨after, step, -⟩ := bind_ok_iff.mp rest
   exact ⟨pre, post, before, after, split, earlier, step⟩
 
-/-- A successful fold over inputs with distinct keys changes a view only at the key `k`.
-
-Each step must keep an invariant, and change the view only when its input has the key `k`. -/
+/-- A successful fold over inputs with distinct keys changes a view only at the key `k`. -/
 theorem foldlM_ok_pointwise {γ κ : Type} {g : β → α → Except ε β} (P : β → Prop)
     (view : β → γ) (key : α → κ) (k : κ) (H : α → γ → γ) :
+    -- No two inputs have the same key.
     ∀ {xs : List α}, (xs.map key).Nodup →
+    -- Each successful step from a state with the invariant `P` keeps the invariant.
     (∀ x ∈ xs, ∀ b b', P b → g b x = .ok b' → P b') →
+    -- A successful step from a state with `P` on an input of a key other than `k` keeps the view.
     (∀ x ∈ xs, ∀ b b', P b → g b x = .ok b' → key x ≠ k → view b' = view b) →
+    -- A successful step from a state with `P` on an input `x` of key `k` applies `H x` to the view.
     (∀ x ∈ xs, ∀ b b', P b → g b x = .ok b' → key x = k → view b' = H x (view b)) →
-    ∀ {b b' : β}, P b → xs.foldlM g b = .ok b' →
+    -- The start holds the invariant.
+    ∀ {b b' : β}, P b →
+    -- The fold from the start succeeds with the end `b'`.
+    xs.foldlM g b = .ok b' →
       -- The end keeps the invariant.
-      --
+      P b' ∧
       -- With no input of key `k`, the end has the view of the start.
-      P b' ∧ ((∀ x ∈ xs, key x ≠ k) → view b' = view b) ∧
+      ((∀ x ∈ xs, key x ≠ k) → view b' = view b) ∧
         -- With one, the end has the view that its step makes from the view of the start.
         (∀ x ∈ xs, key x = k → view b' = H x (view b))
   | [], _, _, _, _, b, b', holds, computed => by
@@ -838,18 +906,26 @@ theorem foldlM_eq_ok_foldl {σ : Type} {g : σ → α → Except ε σ} {step : 
     simp only [bind, Except.bind]
     exact ih (fun acc y member => pureStep acc y (List.mem_cons_of_mem x member)) _
 
-/-- A fold over inputs with distinct keys, whose steps cannot fail, changes a view only at `k`.
-
-The conditions and the result are those of the fold whose steps can fail. -/
+/-- A fold over inputs with distinct keys, whose steps cannot fail, changes a view only at `k`. -/
 theorem foldl_pointwise {γ κ : Type} (g : β → α → β) (P : β → Prop) (view : β → γ)
     (key : α → κ) (k : κ) (H : α → γ → γ) {xs : List α}
+    -- No two inputs have the same key.
     (distinct : (xs.map key).Nodup)
+    -- Each step keeps the invariant `P`.
     (keeps : ∀ x ∈ xs, ∀ b, P b → P (g b x))
+    -- A step whose input has another key than `k` keeps the view.
     (other : ∀ x ∈ xs, ∀ b, P b → key x ≠ k → view (g b x) = view b)
+    -- A step whose input has the key `k` applies `H` of that input to the view.
     (self : ∀ x ∈ xs, ∀ b, P b → key x = k → view (g b x) = H x (view b)) {b : β}
+    -- The start holds the invariant.
     (holds : P b) :
-    P (xs.foldl g b) ∧ ((∀ x ∈ xs, key x ≠ k) → view (xs.foldl g b) = view b) ∧
+    -- The end keeps the invariant.
+    P (xs.foldl g b) ∧
+      -- With no input of key `k`, the end has the view of the start.
+      ((∀ x ∈ xs, key x ≠ k) → view (xs.foldl g b) = view b) ∧
+      -- With one, the end has the view that its step makes from the view of the start.
       (∀ x ∈ xs, key x = k → view (xs.foldl g b) = H x (view b)) :=
+  -- The result is that of the fold whose steps can fail, with steps that never do.
   foldlM_ok_pointwise (ε := Empty) (g := fun b x => .ok (g b x)) P view key k H distinct
     (fun x hx b _ hb h => by cases h; exact keeps x hx b hb)
     (fun x hx b _ hb h => by cases h; exact other x hx b hb)

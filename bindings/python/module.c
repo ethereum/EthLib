@@ -79,6 +79,7 @@ PyObject* MULTISTREAM_ERROR;
 PyObject* MPLEX_ERROR;
 PyObject* YAMUX_ERROR;
 PyObject* LIBP2P_IDENTITY_ERROR;
+PyObject* MULTIADDR_ERROR;
 PyObject* TLS_CERTIFICATE_ERROR;
 PyObject* GOSSIP_ERROR;
 PyObject* DISCV5_ERROR;
@@ -91,6 +92,7 @@ PyObject* ETH_WIRE_ERROR;
 PyObject* SNAP_ERROR;
 PyObject* ERA1_ERROR;
 PyObject* ERE_ERROR;
+PyObject* HEADER_PROOF_ERROR;
 PyObject* E2HS_ERROR;
 PyObject* ERA_ERROR;
 PyObject* TRANSACTION_ERROR;
@@ -507,6 +509,7 @@ static PyMethodDef methods[] = {
   {"bls_verify", py_bls_verify, METH_VARARGS, DOC_bls_verify},
   {"bls_aggregate", py_bls_aggregate, METH_VARARGS, DOC_bls_aggregate},
   {"bls_aggregate_verify", py_bls_aggregate_verify, METH_VARARGS, DOC_bls_aggregate_verify},
+  {"bls_batch_verify", py_bls_batch_verify, METH_VARARGS, DOC_bls_batch_verify},
   {"bls_fast_aggregate_verify", py_bls_fast_aggregate_verify, METH_VARARGS, DOC_bls_fast_aggregate_verify},
   {"bls_pop_prove", py_bls_pop_prove, METH_VARARGS, DOC_bls_pop_prove},
   {"bls_pop_verify", py_bls_pop_verify, METH_VARARGS, DOC_bls_pop_verify},
@@ -619,6 +622,7 @@ static PyMethodDef methods[] = {
   {"enr_consensus_entries", py_enr_consensus_entries, METH_VARARGS, DOC_enr_consensus_entries},
   {"enr_eth_fork_id", py_enr_eth_fork_id, METH_VARARGS, DOC_enr_eth_fork_id},
   {"enr_endpoints", py_enr_endpoints, METH_VARARGS, DOC_enr_endpoints},
+  {"enr_multiaddrs", py_enr_multiaddrs, METH_VARARGS, DOC_enr_multiaddrs},
   {"discv5_log_distance", py_discv5_log_distance, METH_VARARGS, DOC_discv5_log_distance},
   {"discv5_ecdh", py_discv5_ecdh, METH_VARARGS, DOC_discv5_ecdh},
   {"discv5_derive_keys", py_discv5_derive_keys, METH_VARARGS, DOC_discv5_derive_keys},
@@ -722,6 +726,8 @@ static PyMethodDef methods[] = {
    DOC_consensus_api_payload_attestation_data},
   {"consensus_api_fork_choice", py_consensus_api_fork_choice, METH_VARARGS,
    DOC_consensus_api_fork_choice},
+  {"consensus_status_verdict", py_consensus_status_verdict, METH_VARARGS,
+   DOC_consensus_status_verdict},
   {"consensus_api_chain_heads", py_consensus_api_chain_heads, METH_VARARGS,
    DOC_consensus_api_chain_heads},
   {"consensus_api_syncing", py_consensus_api_syncing, METH_VARARGS,
@@ -1035,6 +1041,8 @@ static PyMethodDef methods[] = {
    DOC_consensus_reqresp_protocol_ids},
   {"consensus_reqresp_parse_protocol_id", py_consensus_reqresp_parse_protocol_id, METH_VARARGS,
    DOC_consensus_reqresp_parse_protocol_id},
+  {"consensus_reqresp_may_open_stream", py_consensus_reqresp_may_open_stream, METH_VARARGS,
+   DOC_consensus_reqresp_may_open_stream},
   {"consensus_reqresp_message", py_consensus_reqresp_message, METH_VARARGS,
    DOC_consensus_reqresp_message},
   {"consensus_compute_min_epochs_for_block_requests",
@@ -1048,6 +1056,10 @@ static PyMethodDef methods[] = {
    DOC_consensus_reqresp_response_bounds},
   {"consensus_reqresp_decode_chunk", py_consensus_reqresp_decode_chunk, METH_VARARGS,
    DOC_consensus_reqresp_decode_chunk},
+  {"consensus_reqresp_read_stream", py_consensus_reqresp_read_stream, METH_VARARGS,
+   DOC_consensus_reqresp_read_stream},
+  {"consensus_reqresp_handle_request", py_consensus_reqresp_handle_request, METH_VARARGS,
+   DOC_consensus_reqresp_handle_request},
   {"consensus_reqresp_response_valid", py_consensus_reqresp_response_valid, METH_VARARGS,
    DOC_consensus_reqresp_response_valid},
   {"consensus_gossip_topic_bound", py_consensus_gossip_topic_bound, METH_VARARGS,
@@ -1066,6 +1078,9 @@ static PyMethodDef methods[] = {
   {"reqresp_max_compressed_len", py_reqresp_max_compressed_len, METH_VARARGS, DOC_reqresp_max_compressed_len},
   {"reqresp_decode_payload", py_reqresp_decode_payload, METH_VARARGS, DOC_reqresp_decode_payload},
   {"reqresp_decode_response_chunk", py_reqresp_decode_response_chunk, METH_VARARGS, DOC_reqresp_decode_response_chunk},
+  {"reqresp_read_response_stream", py_reqresp_read_response_stream, METH_VARARGS,
+   DOC_reqresp_read_response_stream},
+  {"reqresp_handle_request", py_reqresp_handle_request, METH_VARARGS, DOC_reqresp_handle_request},
   {"reqresp_encode_payload", py_reqresp_encode_payload, METH_VARARGS, DOC_reqresp_encode_payload},
   {"reqresp_encode_response_chunk", py_reqresp_encode_response_chunk, METH_VARARGS,
    DOC_reqresp_encode_response_chunk},
@@ -1141,6 +1156,7 @@ static PyMethodDef methods[] = {
   {"eth_check_body", py_eth_check_body, METH_VARARGS, DOC_eth_check_body},
   {"eth_access_lists_answer", py_eth_access_lists_answer, METH_VARARGS, DOC_eth_access_lists_answer},
   {"eth_check_partial_receipts", py_eth_check_partial_receipts, METH_VARARGS, DOC_eth_check_partial_receipts},
+  {"eth_verify_cells", py_eth_verify_cells, METH_VARARGS, DOC_eth_verify_cells},
   {"snap_message_decode", py_snap_message_decode, METH_VARARGS, DOC_snap_message_decode},
   {"snap_codes_answer", py_snap_codes_answer, METH_VARARGS, DOC_snap_codes_answer},
   {"snap_access_lists_answer", py_snap_access_lists_answer, METH_VARARGS, DOC_snap_access_lists_answer},
@@ -1149,10 +1165,21 @@ static PyMethodDef methods[] = {
   {"snap_verify_account_range", py_snap_verify_account_range, METH_VARARGS, DOC_snap_verify_account_range},
   {"snap_verify_storage_ranges", py_snap_verify_storage_ranges, METH_VARARGS, DOC_snap_verify_storage_ranges},
   {"era1_decode", py_era1_decode, METH_VARARGS, DOC_era1_decode},
+  {"era1_encode", py_era1_encode, METH_VARARGS, DOC_era1_encode},
+  {"era1_accumulator_root", py_era1_accumulator_root, METH_VARARGS, DOC_era1_accumulator_root},
   {"e2hs_decode", py_e2hs_decode, METH_VARARGS, DOC_e2hs_decode},
   {"e2hs_file_name", py_e2hs_file_name, METH_VARARGS, DOC_e2hs_file_name},
+  {"e2hs_encode", py_e2hs_encode, METH_VARARGS, DOC_e2hs_encode},
   {"ere_decode", py_ere_decode, METH_VARARGS, DOC_ere_decode},
   {"ere_file_name", py_ere_file_name, METH_VARARGS, DOC_ere_file_name},
+  {"history_frozen_accumulator_root", py_history_frozen_accumulator_root, METH_VARARGS, DOC_history_frozen_accumulator_root},
+  {"history_check_mainnet_epoch_roots", py_history_check_mainnet_epoch_roots, METH_VARARGS, DOC_history_check_mainnet_epoch_roots},
+  {"history_verify_header_proof", py_history_verify_header_proof, METH_VARARGS, DOC_history_verify_header_proof},
+  {"history_verify_ere_proof", py_history_verify_ere_proof, METH_VARARGS, DOC_history_verify_ere_proof},
+  {"history_verify_e2hs_proof", py_history_verify_e2hs_proof, METH_VARARGS, DOC_history_verify_e2hs_proof},
+  {"history_check_epoch_root", py_history_check_epoch_root, METH_VARARGS, DOC_history_check_epoch_root},
+  {"ere_encode", py_ere_encode, METH_VARARGS, DOC_ere_encode},
+  {"ere_accumulator_root", py_ere_accumulator_root, METH_VARARGS, DOC_ere_accumulator_root},
   {"era_decode", py_era_decode, METH_VARARGS, DOC_era_decode},
   {"snappy_decompress", py_snappy_decompress, METH_VARARGS, DOC_snappy_decompress},
   {"snappy_compress", py_snappy_compress, METH_VARARGS, DOC_snappy_compress},
@@ -1209,6 +1236,12 @@ static PyMethodDef methods[] = {
   {"tls_certificate_verify_p256", py_tls_certificate_verify_p256, METH_VARARGS, DOC_tls_certificate_verify_p256},
   {"libp2p_peer_id", py_libp2p_peer_id, METH_VARARGS, DOC_libp2p_peer_id},
   {"libp2p_decode_peer_id", py_libp2p_decode_peer_id, METH_VARARGS, DOC_libp2p_decode_peer_id},
+  {"libp2p_peer_id_text", py_libp2p_peer_id_text, METH_VARARGS, DOC_libp2p_peer_id_text},
+  {"libp2p_peer_id_cid_text", py_libp2p_peer_id_cid_text, METH_VARARGS, DOC_libp2p_peer_id_cid_text},
+  {"libp2p_multihash_of_peer_id_text", py_libp2p_multihash_of_peer_id_text, METH_VARARGS, DOC_libp2p_multihash_of_peer_id_text},
+  {"libp2p_decode_peer_id_text", py_libp2p_decode_peer_id_text, METH_VARARGS, DOC_libp2p_decode_peer_id_text},
+  {"libp2p_multiaddr_from_text", py_libp2p_multiaddr_from_text, METH_VARARGS, DOC_libp2p_multiaddr_from_text},
+  {"libp2p_multiaddr_to_text", py_libp2p_multiaddr_to_text, METH_VARARGS, DOC_libp2p_multiaddr_to_text},
   {"gossip_message_id", py_gossip_message_id, METH_VARARGS, DOC_gossip_message_id},
   {"gossip_decode_payload", py_gossip_decode_payload, METH_VARARGS, DOC_gossip_decode_payload},
   {"gossip_rpc_decode", py_gossip_rpc_decode, METH_VARARGS, DOC_gossip_rpc_decode},
@@ -1219,11 +1252,16 @@ static PyMethodDef methods[] = {
   {"gossip_leave", py_gossip_leave, METH_VARARGS, DOC_gossip_leave},
   {"gossip_publish", py_gossip_publish, METH_VARARGS, DOC_gossip_publish},
   {"gossip_heartbeat", py_gossip_heartbeat, METH_VARARGS, DOC_gossip_heartbeat},
+  {"gossip_disconnect", py_gossip_disconnect, METH_VARARGS, DOC_gossip_disconnect},
+  {"gossip_publish_partial", py_gossip_publish_partial, METH_VARARGS, DOC_gossip_publish_partial},
+  {"gossip_report_partial", py_gossip_report_partial, METH_VARARGS, DOC_gossip_report_partial},
+  {"gossip_send_partials", py_gossip_send_partials, METH_VARARGS, DOC_gossip_send_partials},
   {"receipt_reencode", py_receipt_reencode, METH_VARARGS, DOC_receipt_reencode},
   {"receipt_logs_bloom", py_receipt_logs_bloom, METH_VARARGS, DOC_receipt_logs_bloom},
   {"block_make_receipts", py_block_make_receipts, METH_VARARGS, DOC_block_make_receipts},
   {"tx_type", py_tx_type, METH_VARARGS, DOC_tx_type},
   {"tx_hash", py_tx_hash, METH_VARARGS, DOC_tx_hash},
+  {"personal_digest", py_personal_digest, METH_VARARGS, DOC_personal_digest},
   {"tx_recover_sender", py_tx_recover_sender, METH_VARARGS, DOC_tx_recover_sender},
   {"tx_intrinsic_gas", py_tx_intrinsic_gas, METH_VARARGS, DOC_tx_intrinsic_gas},
   {"tx_check", py_tx_check, METH_VARARGS, DOC_tx_check},
@@ -1246,6 +1284,8 @@ static PyMethodDef methods[] = {
    DOC_block_dao_extra_data_valid},
   {"state_transition", py_state_transition, METH_VARARGS, DOC_state_transition},
   {"genesis_block", py_genesis_block, METH_VARARGS, DOC_genesis_block},
+  {"genesis_block_of_file", py_genesis_block_of_file, METH_VARARGS,
+   DOC_genesis_block_of_file},
   {"pq_registration_predeploys", py_pq_registration_predeploys, METH_VARARGS,
    DOC_pq_registration_predeploys},
   {"precompile_run", py_precompile_run, METH_VARARGS, DOC_precompile_run},
@@ -1313,6 +1353,11 @@ static PyMethodDef methods[] = {
   {"rpc_pruned_history_unavailable", py_rpc_pruned_history_unavailable, METH_VARARGS,
    DOC_rpc_pruned_history_unavailable},
   {"rpc_serve", py_rpc_serve, METH_VARARGS, DOC_rpc_serve},
+  {"rpc_serve_filters", py_rpc_serve_filters, METH_VARARGS, DOC_rpc_serve_filters},
+  {"rpc_serve_testing", py_rpc_serve_testing, METH_VARARGS, DOC_rpc_serve_testing},
+  {"rpc_serve_pool", py_rpc_serve_pool, METH_VARARGS, DOC_rpc_serve_pool},
+  {"rpc_serve_subscriptions", py_rpc_serve_subscriptions, METH_VARARGS,
+   DOC_rpc_serve_subscriptions},
   {"rpc_encode_block_access_list", py_rpc_encode_block_access_list, METH_VARARGS,
    DOC_rpc_encode_block_access_list},
   {"rpc_apply_overrides", py_rpc_apply_overrides, METH_VARARGS,
@@ -1379,6 +1424,7 @@ PyInit__native(void) {
     YAMUX_ERROR = PyObject_GetAttrString(errors, "YamuxError");
     TLS_CERTIFICATE_ERROR = PyObject_GetAttrString(errors, "TlsCertificateError");
     LIBP2P_IDENTITY_ERROR = PyObject_GetAttrString(errors, "Libp2pIdentityError");
+    MULTIADDR_ERROR = PyObject_GetAttrString(errors, "MultiaddrError");
     GOSSIP_ERROR = PyObject_GetAttrString(errors, "GossipError");
     DISCV5_ERROR = PyObject_GetAttrString(errors, "Discv5Error");
     RLPX_ERROR = PyObject_GetAttrString(errors, "RlpxError");
@@ -1390,6 +1436,7 @@ PyInit__native(void) {
     SNAP_ERROR = PyObject_GetAttrString(errors, "SnapError");
     ERA1_ERROR = PyObject_GetAttrString(errors, "Era1Error");
     ERE_ERROR = PyObject_GetAttrString(errors, "EreError");
+    HEADER_PROOF_ERROR = PyObject_GetAttrString(errors, "HeaderProofError");
     E2HS_ERROR = PyObject_GetAttrString(errors, "E2hsError");
     ERA_ERROR = PyObject_GetAttrString(errors, "EraError");
     TRANSACTION_ERROR = PyObject_GetAttrString(errors, "TransactionError");

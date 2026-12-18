@@ -32,15 +32,15 @@ private theorem keeps_of_blocks_eq {later : Node} (hb : later.blocks = node.bloc
   ⟨fun h _ => by rw [hb]; exact h, fun h => by rw [hb] at h; exact h, hc⟩
 
 /-- Recording a block over a new or accepted hash keeps the blocks. -/
-private theorem keeps_record {hash : Hash32} {b : KnownBlock}
+private theorem keeps_recordBlock {hash : Hash32} {b : KnownBlock}
     (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true) :
-    Keeps node (node.record hash b) := by
+    Keeps node (node.recordBlock hash b) := by
   refine ⟨fun {x c} hc hca => ?_, lookup_eq_none_of_grows (grows_insert _ _ _), rfl⟩
   have hne : x ≠ hash := by
     rintro rfl
     rw [hFresh c hc] at hca
     cases hca
-  rw [record_lookup_of_ne _ _ hne]
+  rw [recordBlock_lookup_of_ne _ _ hne]
   exact hc
 
 /-- A run over a new or accepted hash keeps the blocks. -/
@@ -54,9 +54,9 @@ private theorem keeps_executeOn {hash : Hash32}
   · exact Keeps.refl _
   · simp only [recordExecution]
     split
-    · exact keeps_record hFresh
+    · exact keeps_recordBlock hFresh
     · split
-      · exact keeps_record hFresh
+      · exact keeps_recordBlock hFresh
       · exact Keeps.refl _
 
 /-- Validation keeps the blocks. -/
@@ -88,37 +88,38 @@ private theorem ValidParents.of_blocks_eq {node' : Node} {root : Hash32}
     exact hv.parent hash b post h hval⟩
 
 /-- Recording a block over a new or accepted hash keeps each valid block valid. -/
-private theorem validPostState_record {hash x : Hash32} {b : KnownBlock} {s : Execution.State.State}
+private theorem validPostState_recordBlock {hash x : Hash32} {b : KnownBlock}
+    {s : Execution.State.State}
     (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
-    (h : node.validPostState x = some s) : (node.record hash b).validPostState x = some s := by
+    (h : node.validPostState x = some s) : (node.recordBlock hash b).validPostState x = some s := by
   obtain ⟨c, hc, hv⟩ := validPostState_eq_some_iff.mp h
   have hne : x ≠ hash := by
     rintro rfl
     have := hFresh c hc
     simp [hv, Validity.isAccepted] at this
-  exact validPostState_eq_some_iff.mpr ⟨c, by rw [record_lookup_of_ne _ _ hne]; exact hc, hv⟩
+  exact validPostState_eq_some_iff.mpr ⟨c, by rw [recordBlock_lookup_of_ne _ _ hne]; exact hc, hv⟩
 
 /-- Recording a block over a new or accepted hash keeps the valid parents.
 
 A valid recorded block needs a known valid parent, or the root hash as its parent. -/
-private theorem ValidParents.record {root hash : Hash32} {b : KnownBlock}
+private theorem ValidParents.recordBlock {root hash : Hash32} {b : KnownBlock}
     (hv : node.ValidParents root)
     (hFresh : ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true)
     (hValid : ∀ post, b.validity = .valid post →
       (∃ s, node.validPostState b.toRecentBlock.header.parentHash = some s) ∨
         b.toRecentBlock.header.parentHash = root) :
-    (node.record hash b).ValidParents root := by
+    (node.recordBlock hash b).ValidParents root := by
   refine ⟨fun x c post hc hval => ?_⟩
   by_cases hx : x = hash
   · subst hx
-    simp only [Node.record, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hc
+    simp only [Node.recordBlock, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at hc
     subst hc
     rcases hValid post hval with ⟨s, hs⟩ | h
-    · exact .inl ⟨s, validPostState_record hFresh hs⟩
+    · exact .inl ⟨s, validPostState_recordBlock hFresh hs⟩
     · exact .inr h
-  · rw [record_lookup_of_ne _ _ hx] at hc
+  · rw [recordBlock_lookup_of_ne _ _ hx] at hc
     rcases hv.parent x c post hc hval with ⟨s, hs⟩ | h
-    · exact .inl ⟨s, validPostState_record hFresh hs⟩
+    · exact .inl ⟨s, validPostState_recordBlock hFresh hs⟩
     · exact .inr h
 
 /-- A run on a known valid parent, over a new or accepted hash, keeps the valid parents. -/
@@ -133,9 +134,9 @@ private theorem ValidParents.executeOn {root hash : Hash32}
   · exact hv
   · simp only [recordExecution]
     split
-    · exact hv.record hFresh fun _ _ => .inl ⟨post, hp⟩
+    · exact hv.recordBlock hFresh fun _ _ => .inl ⟨post, hp⟩
     · split
-      · exact hv.record hFresh fun _ h => by cases h
+      · exact hv.recordBlock hFresh fun _ h => by cases h
       · exact hv
 
 /-- The answer by the parent, over a new or accepted hash, keeps the valid parents. -/
@@ -149,9 +150,9 @@ private theorem ValidParents.newPayloadOnParent {root hash : Hash32}
   · rename_i blk pow post hp
     split
     · exact hv.executeOn hFresh (validPostState_eq_some_iff.mpr ⟨_, hp, rfl⟩)
-    · exact hv.record hFresh fun _ h => by cases h
-  · exact hv.record hFresh fun _ h => by cases h
-  · exact hv.record hFresh fun _ h => by cases h
+    · exact hv.recordBlock hFresh fun _ h => by cases h
+  · exact hv.recordBlock hFresh fun _ h => by cases h
+  · exact hv.recordBlock hFresh fun _ h => by cases h
   · exact hv
 
 /-- A step of `engine_newPayload` keeps the valid parents. -/
@@ -198,7 +199,7 @@ private theorem ValidParents.validateChain {root : Hash32} (hv : node.ValidParen
       split
       · rename_i post hp
         exact hv'.executeOn hFresh (validPostState_eq_some_iff.mpr ⟨_, hp, rfl⟩)
-      · exact hv'.record hFresh fun _ h => by cases h
+      · exact hv'.recordBlock hFresh fun _ h => by cases h
       · exact hv'
     · exact hv
 
@@ -344,20 +345,23 @@ theorem Keeps.chainAt_eq {later : Node} {root hash : Hash32} {s : Execution.Stat
     (after : Execution.State.State) : later.chainAt hash after = node.chainAt hash after := by
   simp only [chainAt, hk.config, hk.recentTo_eq hv hRoot hs]
 
-/-- The chain that ends at a valid block, with any state after it, is the same in later nodes.
-
-The nodes are reached from a starting block.
-
-It assumes that the last node knows no block under the parent hash of the starting block.
-
-Such a block would close a cycle of block hashes. -/
+/-- The chain that ends at a valid block, with any state after it, is the same in later nodes. -/
 theorem Reachable.chainAt_eq {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat} {start later : Node}
     {hash : Hash32} {state : Execution.State.State}
+    -- The node `start` knows only the block `anchor`, valid with the state `post`, as its head.
     (hStart : Node.ofAnchor config transition anchor post total = some start)
-    (hr : Reachable start node) (hLater : Reachable node later)
+    -- The steps reach `node` from `start`.
+    (hr : Reachable start node)
+    -- The steps reach `later` from `node`.
+    (hLater : Reachable node later)
+    -- The node `later` knows no block under the parent hash of `anchor`, which would close a cycle.
     (hRoot : later.blocks[anchor.header.parentHash]? = none)
-    (hValid : node.validPostState hash = some state) (after : Execution.State.State) :
+    -- The node `node` knows the block `hash` as valid, with the state `state` after it.
+    (hValid : node.validPostState hash = some state)
+    -- The state `after` is any state after the block.
+    (after : Execution.State.State) :
+    -- The chain that ends at the block, with that state, is the same in both nodes.
     later.chainAt hash after = node.chainAt hash after := by
   exact hLater.keeps.chainAt_eq (hr.validParents (validParents_of_ofAnchor hStart)) hRoot hValid
     after

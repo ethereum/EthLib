@@ -133,16 +133,21 @@ theorem bls12G2Add_g2ToBytes {p0 p1 : G2} (h0 : G2.Valid p0) (h1 : G2.Valid p1) 
 
 /-! ## The generators -/
 
-/-- G1ADD succeeds on two copies of the G1 generator, with gas equal to its price.
-
-Its output decodes to `g_1 + g_1`. -/
+/-- G1ADD succeeds on two copies of the G1 generator, and its output decodes to `g_1 + g_1`. -/
 theorem exists_bls12G1Add_ok :
+    -- The padded encoding of the G1 generator.
     let enc := padG1 (g1ToBytes G1.generator)
+    -- The input holds that encoding twice.
     let data : ByteArray := ⟨(enc ++ enc).toArray⟩
+    -- There is an output `out`, with its raw bytes `raw` and its point `q`.
     ∃ out raw q,
+      -- G1ADD on that input, with gas equal to its price, returns `out`.
       bls12G1Add data GAS_G1ADD = .ok out ∧
+      -- The output has zero padding, and its raw bytes are `raw`.
       unpadG1 out.data.toList = .ok raw ∧
+      -- The bytes `raw` decode to the point `q`, without the subgroup check.
       bytesToG1 raw false = .ok q ∧
+      -- The point `q` is `g_1 + g_1` on the curve.
       G1.toPoint q = G1.toPoint G1.generator + G1.toPoint G1.generator := by
   have hg := G1.valid_generator
   have hsum := G1.valid_add hg hg
@@ -152,16 +157,21 @@ theorem exists_bls12G1Add_ok :
   · exact unpadG1_padG1 (by simp [g1ToBytes])
   · rw [hqt, G1.toPoint_add hg hg]
 
-/-- G2ADD succeeds on two copies of the G2 generator, with gas equal to its price.
-
-Its output decodes to `g_2 + g_2`. -/
+/-- G2ADD succeeds on two copies of the G2 generator, and its output decodes to `g_2 + g_2`. -/
 theorem exists_bls12G2Add_ok :
+    -- The padded encoding of the G2 generator.
     let enc := padG2 (g2ToBytes G2.generator)
+    -- The input holds that encoding twice.
     let data : ByteArray := ⟨(enc ++ enc).toArray⟩
+    -- There is an output `out`, with its raw bytes `raw` and its point `q`.
     ∃ out raw q,
+      -- G2ADD on that input, with gas equal to its price, returns `out`.
       bls12G2Add data GAS_G2ADD = .ok out ∧
+      -- The output has zero padding, and its raw bytes are `raw`.
       unpadG2 out.data.toList = .ok raw ∧
+      -- The bytes `raw` decode to the point `q`, without the subgroup check.
       bytesToG2 raw false = .ok q ∧
+      -- The point `q` is `g_2 + g_2` on the curve.
       G2.toPoint q = G2.toPoint G2.generator + G2.toPoint G2.generator := by
   have hg := G2.valid_generator
   have hsum := G2.valid_add hg hg

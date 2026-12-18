@@ -78,48 +78,7 @@ inductive EvmError where
   | protocolVerifierCall (address : Base.Address)
   /-- A creation returns data while SETSELFDELEGATE has an indicator pending for its account. -/
   | selfDelegateWithOutput
-  deriving DecidableEq
-
-/-- A constructor of the error, named in full, applied to its arguments. -/
-def evmErrorFormat (name : String) (args : List Std.Format) (prec : Nat) : Std.Format :=
-  constructorFormat ("EthLib.Execution.Evm.EvmError." ++ name) args prec
-
-/-- The form of the error in Lean syntax, with each value named and each address in hex. -/
-def EvmError.reprPrec : EvmError → Nat → Std.Format
-  | .stackUnderflow, p => evmErrorFormat "stackUnderflow" [] p
-  | .stackOverflow, p => evmErrorFormat "stackOverflow" [] p
-  | .outOfGas, p => evmErrorFormat "outOfGas" [] p
-  | .invalidOpcode code, p => evmErrorFormat "invalidOpcode" [namedArg "code" code] p
-  | .invalidJumpDest destination, p =>
-    evmErrorFormat "invalidJumpDest" [namedArg "destination" destination] p
-  | .writeInStaticContext, p => evmErrorFormat "writeInStaticContext" [] p
-  | .outOfBoundsRead offset size available, p =>
-    evmErrorFormat "outOfBoundsRead"
-      [namedArg "offset" offset, namedArg "size" size, namedArg "available" available] p
-  | .invalidParameter immediate, p =>
-    evmErrorFormat "invalidParameter" [namedArg "immediate" immediate] p
-  | .invalidContractPrefix, p => evmErrorFormat "invalidContractPrefix" [] p
-  | .addressCollision address, p =>
-    evmErrorFormat "addressCollision" [namedArg "address" address] p
-  | .precompile address, p => evmErrorFormat "precompile" [namedArg "address" address] p
-  | .revert, p => evmErrorFormat "revert" [] p
-  | .state e, p => evmErrorFormat "state" [reprArg e] p
-  | .unspecifiedOpcode code, p => evmErrorFormat "unspecifiedOpcode" [namedArg "code" code] p
-  | .encoding e, p => evmErrorFormat "encoding" [reprArg e] p
-  | .forkNotYetSpecified fork, p =>
-    evmErrorFormat "forkNotYetSpecified" [namedArg "fork" fork] p
-  | .wordOverflow value, p => evmErrorFormat "wordOverflow" [namedArg "value" value] p
-  | .unknownBlockHash number, p =>
-    evmErrorFormat "unknownBlockHash" [namedArg "number" number] p
-  | .unavailable, p => evmErrorFormat "unavailable" [] p
-  | .selfDelegateWithoutDelegation, p => evmErrorFormat "selfDelegateWithoutDelegation" [] p
-  | .selfDelegateToZero, p => evmErrorFormat "selfDelegateToZero" [] p
-  | .impureInstruction code, p => evmErrorFormat "impureInstruction" [namedArg "code" code] p
-  | .protocolVerifierCall address, p =>
-    evmErrorFormat "protocolVerifierCall" [namedArg "address" address] p
-  | .selfDelegateWithOutput, p => evmErrorFormat "selfDelegateWithOutput" [] p
-
-instance : Repr EvmError := ⟨EvmError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- Whether an error aborts the whole execution, instead of halting one frame.
 
@@ -127,7 +86,7 @@ A state that lacks data aborts, and so does an opcode whose instruction is not y
 
 So does a creation whose address has no preimage, which no nonce below 2^256 gives.
 
-So does an operation at a fork whose rules are not yet specified.
+So does a transaction at a fork whose rules are not yet specified.
 
 So does a value of the environment that no word holds, and a block hash that the node lacks. -/
 def EvmError.aborts : EvmError → Bool

@@ -41,8 +41,9 @@ def SET_CODE_TX_MAGIC : UInt8 := 0x05
 It is the Keccak-256 hash of `0x05`, then the encoding of the chain, the address and the nonce. -/
 def authorizationHash (auth : Authorization) : Except RlpError Hash32 :=
   -- Step 3: `msg = keccak(MAGIC || rlp([chain_id, address, nonce]))`.
-  hashTypedItems SET_CODE_TX_MAGIC
-    [Codec.toItem auth.chainId, Codec.toItem auth.address, Codec.toItem auth.nonce]
+  return Cryptography.Hash.Keccak.keccak256 (⟨#[SET_CODE_TX_MAGIC]⟩ ++
+    (← encode (.list [Codec.toItem auth.chainId, Codec.toItem auth.address,
+      Codec.toItem auth.nonce])))
 
 /-- The authority whose signature an authorization carries, or none for an invalid signature.
 
@@ -73,19 +74,12 @@ def authorizationInScope (chainId : Nat) (auth : Authorization) : Bool :=
 
 /-- Whether the authority may take an authorization: its code and its nonce allow it.
 
-Its code is empty or an indicator of EIP-7702, and its nonce is the nonce of the authorization.
-
-From Hegotá, an authority whose code is an indicator of [EIP-7851][eip7851] is skipped.
-
-[eip7851]: https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#validation
--/
+Its code is empty or a delegation indicator, and its nonce is the nonce of the authorization. -/
 def authorityAccepts (state : TransactionState) (authority : Address) (auth : Authorization) :
     Except StateError Bool := do
   let account := state.getAccount authority
-  let code ← state.getCode account.codeHash
+  let code ← state.getAccountCode authority
   -- Step 5: the code of the authority is empty or already delegated.
-  --
-  -- EIP-7851: an indicator that starts `0xef0101` fails this check, so its key authorizes nothing.
   --
   -- Step 6: the nonce of the authority equals the nonce of the authorization.
   return (code.size = 0 || isValidDelegation code) && account.nonce = auth.nonce.toNat
@@ -195,8 +189,6 @@ def chargeAuthorization (done : Delegations Meter) (authority : Address) (auth :
   -- The authority must also have had no delegation indicator at the start of the transaction.
   --
   -- And no earlier authorization of the transaction may have set one for that authority.
-  --
-  -- An indicator of EIP-7851 at the start counts too, but its authority never pays: it is skipped.
   if auth.address ≠ NULL_ADDRESS ∧ !isValidDelegation before ∧ authority ∉ done.delegated then
     GasMeter.chargeState meter AUTH_BASE_STATE_GAS
   else pure meter

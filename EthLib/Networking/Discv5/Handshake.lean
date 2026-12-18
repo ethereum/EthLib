@@ -97,7 +97,7 @@ def initiateHandshake (ephemeralKey staticKey : Fn) (challengeData : ByteArray)
   --
   -- `id-signature-input = id-signature-text || challenge-data || ephemeral-pubkey || node-id-B`.
   let idSignature ← (idSign staticKey challengeData ephemeralPubkey nodeIdB).mapError .signing
-  return ⟨ephemeralPubkey, idSignature, keys⟩
+  return { ephemeralPubkey, idSignature, keys }
 
 /-- Step 4, for node B: the session keys, once the ID signature of node A verifies.
 
@@ -157,7 +157,7 @@ def sealHandshake (ephemeralKey staticKey : Fn) (challengeData : ByteArray)
   --
   -- `authdata = authdata-head || id-signature || eph-pubkey || record`, with `src-id = node-id-A`.
   let header : Header :=
-    ⟨nonce, .handshake nodeIdA init.idSignature init.ephemeralPubkey record⟩
+    { nonce, authdata := .handshake nodeIdA init.idSignature init.ephemeralPubkey record }
   -- Step 3: the request is re-sent, encrypted under the new `initiator-key`.
   --
   -- `message` is AES-GCM of `message-pt` and `message-ad`, under `initiator-key` and `nonce`.
@@ -186,6 +186,6 @@ def openHandshake (staticKey : Fn) (challengeData : ByteArray) (nodeIdB : NodeId
     idSignature
   -- Step 4: node B decrypts and authenticates the message under the new `initiator-key`.
   let plaintext ← openPacket .packet .decryption (sessionKey keys.initiatorKey) packet
-  return ⟨srcId, record, plaintext, keys⟩
+  return { srcId, record, message := plaintext, keys }
 
 end EthLib.Networking.Discv5

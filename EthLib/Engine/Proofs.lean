@@ -5,10 +5,12 @@ public import EthLib.Engine.Proofs.Block
 public import EthLib.Engine.Proofs.BuildPayload
 public import EthLib.Engine.Proofs.Capabilities
 public import EthLib.Engine.Proofs.ConsensusRoute
+public import EthLib.Engine.Proofs.DepositContract
 public import EthLib.Engine.Proofs.ExecutionEngine
 public import EthLib.Engine.Proofs.ForkchoiceUpdated
 public import EthLib.Engine.Proofs.GetBlobs
 public import EthLib.Engine.Proofs.GetPayload
+public import EthLib.Engine.Proofs.HeaderProofGindex
 public import EthLib.Engine.Proofs.Json
 public import EthLib.Engine.Proofs.Jwt
 public import EthLib.Engine.Proofs.LeanVM
@@ -27,6 +29,7 @@ public import EthLib.Engine.Proofs.Node.View
 public import EthLib.Engine.Proofs.PayloadBodies
 public import EthLib.Engine.Proofs.PreparePayload
 public import EthLib.Engine.Proofs.RpcView
+public import EthLib.Engine.Proofs.Testing
 public import EthLib.Engine.Proofs.TransitionConfiguration
 
 /-!

@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.ErrorsMeet
 public import EthLib.Execution.Proofs.Evm.Call.NoncesFit
 public import EthLib.Execution.Proofs.Evm.Interpreter
 import EthLib.Execution.Proofs.Evm.Call.ContractAddress
+import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!
 # Proofs: a call or a creation aborts only with an error of the state
@@ -66,62 +67,15 @@ private abbrev Fine {α : Type} (r : Except EvmError α) : Prop :=
 
 /-- Every failure of the state, as an error of the frame, is fine. -/
 private theorem Fine.mapError_state {α : Type} (x : Except State.StateError α) :
-    Fine (x.mapError EvmError.state) := by
+    Fine (x.mapError EvmError.state) :=
+  ErrorsMeet.mapError fun _ _ => trivial
+
+/-- A result whose errors halt only one frame is fine. -/
+private theorem Fine.of_noAbort {α : Type} {r : Except EvmError α}
+    (h : Base.ErrorsMeet (·.aborts = false) r) : Fine r := by
   intro e he
-  cases hx : x with
-  | error e' => rw [hx] at he; cases he; trivial
-  | ok a => rw [hx] at he; cases he
-
-omit [GasMeter Meter] in
-/-- A pop is fine. -/
-private theorem fine_popWord (evm : Evm fork Meter) : Fine (popWord evm) := by
-  refine ErrorsMeet.bind (fun e h => ?_) fun _ _ => ErrorsMeet.pure _
-  rw [(Stack.pop_eq_error_iff.mp h).2]
-  trivial
-
-omit [GasMeter Meter] in
-/-- A push is fine. -/
-private theorem fine_pushWord (evm : Evm fork Meter) (x : Base.U256) : Fine (pushWord evm x) := by
-  refine ErrorsMeet.bind (fun e h => ?_) fun _ _ => ErrorsMeet.pure _
-  rw [(Stack.push_eq_error_iff.mp h).2]
-  trivial
-
-/-- A charge of gas is fine. -/
-private theorem fine_chargeGas [LawfulGasMeter Meter] (evm : Evm fork Meter) (amount : Nat) :
-    Fine (chargeGas evm amount) := by
-  refine ErrorsMeet.bind (fun e h => ?_) fun _ _ => ErrorsMeet.pure _
-  rw [LawfulGasMeter.charge_error h]
-  trivial
-
-/-- A charge of state gas is fine. -/
-private theorem fine_chargeStateGas [LawfulGasMeter Meter] (evm : Evm fork Meter)
-    (amount : Nat) : Fine (chargeStateGas evm amount) := by
-  refine ErrorsMeet.bind (fun e h => ?_) fun _ _ => ErrorsMeet.pure _
-  rw [LawfulGasMeter.chargeState_error h]
-  trivial
-
-/-- A charge of gas and of memory is fine. -/
-private theorem fine_chargeGasAndMemory [LawfulGasMeter Meter] (evm : Evm fork Meter)
-    (cost : Nat) (ranges : List (Base.U256 × Base.U256)) :
-    Fine (chargeGasAndMemory evm cost ranges) :=
-  ErrorsMeet.bind (fine_chargeGas _ _) fun _ _ => ErrorsMeet.pure _
-
-/-- A check of gas is fine. -/
-private theorem fine_checkGas (evm : Evm fork Meter) (amount : Nat) :
-    Fine (checkGas evm amount) := by
-  unfold checkGas
-  split
-  · exact ErrorsMeet.throw trivial
-  · exact ErrorsMeet.pure _
-
-omit [GasMeter Meter] in
-/-- The pops of the topics of a log are fine. -/
-private theorem fine_popTopics (n : Nat) : ∀ evm : Evm fork Meter, Fine (popTopics evm n) := by
-  induction n with
-  | zero => exact fun _ => ErrorsMeet.pure _
-  | succ n ih =>
-    exact fun _ => ErrorsMeet.bind (fine_popWord _) fun _ _ =>
-      ErrorsMeet.bind (ih _) fun _ _ => ErrorsMeet.pure _
+  have ha := h e he
+  cases e <;> first | trivial | cases ha
 
 /-- The rest of an instruction that keeps its reads is fine when the rest is. -/
 private theorem Fine.keepReads {α : Type} {evm : Evm fork Meter} {halted : Evm fork Meter → α}
@@ -148,13 +102,12 @@ local macro "fine" : tactic =>
   `(tactic| repeat' (first
     | exact ErrorsMeet.ok _
     | exact ErrorsMeet.pure _
-    | exact fine_popWord _
-    | exact fine_pushWord _ _
-    | exact fine_chargeGas _ _
-    | exact fine_chargeStateGas _ _
-    | exact fine_chargeGasAndMemory _ _ _
-    | exact fine_checkGas _ _
-    | exact fine_popTopics _ _
+    | exact Fine.of_noAbort (errorsMeet_popWord _)
+    | exact Fine.of_noAbort (errorsMeet_pushWord _ _)
+    | exact Fine.of_noAbort (errorsMeet_chargeGas _ _)
+    | exact Fine.of_noAbort (errorsMeet_chargeStateGas _ _)
+    | exact Fine.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _)
+    | exact Fine.of_noAbort (errorsMeet_checkGas _ _)
     | exact fine_available _
     | exact Fine.mapError_state _
     | exact ErrorsMeet.throw trivial
@@ -165,46 +118,6 @@ local macro "fine" : tactic =>
     | split))
 
 /-! ## The instructions that send no message -/
-
-/-- Each instruction that only touches the stack is fine. -/
-private theorem fine_stackOnlyStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : stackOnlyStep fork op = some run) (evm : Evm fork Meter) : Fine (run evm) := by
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | (simp only [unaryOp, binaryOp, ternaryOp, expStep, keccak256Step, popStep, pushN, dupN,
-        swapN, dupnStep, swapnStep, exchangeStep]
-       fine)
-
-/-- Each instruction of control flow is fine. -/
-private theorem fine_controlFlowStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : controlFlowStep op = some run) (evm : Evm fork Meter) : Fine (run evm) := by
-  cases op <;> simp only [controlFlowStep, Option.some.injEq, reduceCtorEq] at hstep <;>
-    subst hstep <;> simp only [stopStep, jumpStep, jumpiStep, readFrame, jumpdestStep] <;> fine
-
-/-- Each instruction of memory and of the input data is fine. -/
-private theorem fine_memoryDataStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : memoryDataStep op = some run) (evm : Evm fork Meter) : Fine (run evm) := by
-  cases op <;> simp only [memoryDataStep, Option.some.injEq, reduceCtorEq] at hstep <;>
-    subst hstep <;>
-    simp only [mloadStep, mstoreStep, mstore8Step, mcopyStep, calldataloadStep, copyToMemory,
-      returndatacopyStep, readFrame] <;> fine
-
-/-- Each instruction that returns is fine. -/
-private theorem fine_returnOpStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : returnOpStep fork op = some run) (evm : Evm fork Meter) : Fine (run evm) := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | (simp only [returnStep, revertStep, haltWithOutput]; fine)
 
 /-- Each instruction of the environment is fine when the numbers it pushes fit a word. -/
 private theorem fine_environmentStep [LawfulGasMeter Meter] {op : Op}
@@ -230,26 +143,9 @@ private theorem fine_accountStep [LawfulGasMeter Meter] {op : Op}
     (try subst hstep)
   all_goals first
     | cases hstep
-    | (simp only [balanceStep, extcodehashStep, extcodesizeStep, extcodecopyStep, accountCode,
+    | (simp only [balanceStep, extcodehashStep, extcodesizeStep, extcodecopyStep,
+        TransactionState.getAccountCode,
         readFrame]; fine)
-
-/-- Each instruction of a log is fine. -/
-private theorem fine_logOpStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : logOpStep op = some run) (evm : Evm fork Meter) : Fine (run evm) := by
-  cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  subst hstep
-  simp only [logStep]
-  fine
-
-/-- Each instruction of transient storage is fine. -/
-private theorem fine_transientStorageStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : transientStorageStep fork op = some run) (evm : Evm fork Meter) :
-    Fine (run evm) := by
-  cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
-    simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
-    simp only [tloadStep, tstoreStep] <;> fine
 
 /-- Each instruction of storage is fine. -/
 private theorem fine_storageStep [LawfulGasMeter Meter] {op : Op}
@@ -276,16 +172,15 @@ private theorem fine_setselfdelegateOpStep [LawfulGasMeter Meter] {op : Op}
   unfold setselfdelegateStep
   split
   · exact ErrorsMeet.throw trivial
-  refine ErrorsMeet.bind (fine_popWord _) fun _ _ => ?_
-  refine ErrorsMeet.bind (fine_chargeGas _ _) fun _ _ => ?_
-  refine ErrorsMeet.bind ?_ fun _ _ => ?_
-  · unfold accountCode
-    exact Fine.mapError_state _
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun _ _ => ?_
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_chargeGas _ _)) fun _ _ => ?_
+  refine ErrorsMeet.bind (Fine.mapError_state _) fun _ _ => ?_
   split
   · exact ErrorsMeet.throw trivial
   split
   · exact ErrorsMeet.throw trivial
-  · exact ErrorsMeet.bind (fine_chargeGas _ _) fun _ _ => ErrorsMeet.pure _
+  · exact ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_chargeGas _ _)) fun _ _ =>
+      ErrorsMeet.pure _
 
 /-- Each instruction of a frame transaction is fine. -/
 private theorem fine_frameStep [LawfulGasMeter Meter] {op : Op}
@@ -305,32 +200,12 @@ private theorem fine_frameStep [LawfulGasMeter Meter] {op : Op}
 private theorem fine_instruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) (evm : Evm fork Meter)
-    (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) : Fine (run evm) := by
-  unfold Evm.instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact fine_stackOnlyStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact fine_controlFlowStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact fine_memoryDataStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact fine_returnOpStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  -- An instruction aborts on a number from its environment that no word holds.
-  · exact fine_environmentStep hf hwords
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact fine_accountStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact fine_storageStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact fine_transientStorageStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact fine_logOpStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact fine_selfdestructOpStep hf evm
-  rcases orElse_eq_some hrun with hf | hf
-  · exact fine_frameStep hf evm
-  · exact fine_setselfdelegateOpStep hf evm
+    (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) : Fine (run evm) :=
+  errorsMeet_instruction (fun e h => by cases e <;> first | trivial | cases h) hrun
+    -- An instruction of the environment aborts on a number that no word holds.
+    (fine_environmentStep · hwords)
+    (fine_accountStep · evm) (fine_storageStep · evm) (fine_selfdestructOpStep · evm)
+    (fine_frameStep · evm) (fine_setselfdelegateOpStep · evm)
 
 /-! ## The calls and the creations -/
 
@@ -338,7 +213,8 @@ private theorem fine_instruction [LawfulGasMeter Meter] {op : Op}
 private theorem fine_callStep [LawfulGasMeter Meter] {kind : CallKind} (evm : Evm fork Meter) :
     Fine (callStep kind evm) := by
   simp only [callStep_eq, popCallOperands, popCallValue, accessDelegation,
-    bindDelegation, accountCode, payCall_eq, finishCall, finishCallUsing, genericCall, skipCall]
+    bindDelegation, TransactionState.getAccountCode, payCall_eq, finishCall, finishCallUsing,
+    genericCall, skipCall]
   fine
 
 /-- The launch of a creation from a frame whose nonces fit is fine.
@@ -372,11 +248,12 @@ private theorem fine_createStep [LawfulGasMeter Meter] {create2 : Bool} {evm : E
   dsimp only
   split
   · exact ErrorsMeet.bind (ErrorsMeet.throw trivial) fun _ h => by cases h
-  refine ErrorsMeet.bind (fine_popWord _) fun ⟨_, e1⟩ h1 => ?_
-  refine ErrorsMeet.bind (fine_popWord _) fun ⟨_, e2⟩ h2 => ?_
-  refine ErrorsMeet.bind (fine_popWord _) fun ⟨_, e3⟩ h3 => ?_
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e1⟩ h1 => ?_
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e2⟩ h2 => ?_
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e3⟩ h3 => ?_
   refine ErrorsMeet.bind (by unfold popSalt; fine) fun ⟨_, e4⟩ h4 => ?_
-  refine ErrorsMeet.bind (fine_chargeGasAndMemory _ _ _) fun e5 h5 => ?_
+  refine ErrorsMeet.bind (Fine.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _))
+    fun e5 h5 => ?_
   dsimp only at h2 h3 h4 h5
   have salted : SameContext e3 e4 := by
     unfold popSalt at h4
@@ -410,32 +287,9 @@ private theorem fine_messageInstruction [LawfulGasMeter Meter] {op : Op}
 /-- A step from a frame whose nonces fit is fine when the numbers it pushes fit a word. -/
 private theorem fine_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (hfit : evm.state.NoncesFit) (hwords : WordsFit evm.message.blockEnv evm.message.txEnv) :
-    Fine (step fork evm) := by
-  unfold step stepWith
-  dsimp (config := { zeta := false }) only [id]
-  split
-  · dsimp only
-    split
-    · exact ErrorsMeet.throw trivial
-    · rename_i op decoded
-      split
-      · exact ErrorsMeet.throw trivial
-      split
-      · exact ErrorsMeet.map _ (fine_instruction (by assumption) evm hwords)
-      · rename_i hi
-        split
-        · exact fine_messageInstruction (by assumption) hfit
-        · rename_i hm
-          -- Every opcode of a fork has an instruction there.
-          --
-          -- So no step fails for an unspecified opcode.
-          rcases instruction_or_messageInstruction_isSome (Meter := Meter)
-            (since_le_of_ofByte_eq_some decoded) with h | h
-          · rw [hi] at h
-            cases h
-          · rw [hm] at h
-            cases h
-  · exact ErrorsMeet.map _ (ErrorsMeet.ok _)
+    Fine (step fork evm) :=
+  errorsMeet_step (fun _ => trivial) (fun _ => trivial)
+    (fine_instruction · evm hwords) (fine_messageInstruction · hfit)
 
 /-- A step from a frame whose nonces fit aborts only with an error of the state.
 
@@ -458,7 +312,6 @@ private theorem fine_resume [LawfulGasMeter Meter] {evm caller child : Evm fork 
   · simp only [resumeCreate]
     fine
 
-
 /-- Every successful step keeps every nonce within the bound, APPROVE included. -/
 private theorem step_noncesFit {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : step fork evm = .ok result) :
@@ -466,10 +319,9 @@ private theorem step_noncesFit {evm : Evm fork Meter} {result : StepResult fork 
       (fun caller _ child => caller.state.NoncesFit → child.state.NoncesFit) evm :=
   stepRules_noncesFit.step_of_approve (fun _ ha => noncesFit_approveStep ha) h
 
-/-- A run of a frame whose nonces fit fails only with an error of the state.
-
-The numbers that the environment of the frame pushes as words must fit them. -/
+/-- A run of a frame whose nonces fit fails only with an error of the state. -/
 private theorem runFrame_state [LawfulGasMeter Meter] {bound : Nat}
+    -- The runner of the messages that the frame sends.
     {runChild : MessageRunner fork Meter bound}
     -- From such a state, each message that the runner runs must fail only with a state error.
     (never : ∀ caller message lt e, caller.state.NoncesFit →
@@ -484,10 +336,17 @@ private theorem runFrame_state [LawfulGasMeter Meter] {bound : Nat}
       -- For a creation, this is needed only when its address starts with a nonce of at most 1.
       (message.target = none → (caller.state.getAccount message.currentTarget).nonce ≤ 1) →
       ended.val.state.NoncesFit)
+    -- The frame, whose gas is within the bound of the runner.
     {evm : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
-    (hfit : evm.state.NoncesFit) (hwords : WordsFit evm.message.blockEnv evm.message.txEnv)
+    -- Every nonce of the state of the frame is at most `2^64 - 1`.
+    (hfit : evm.state.NoncesFit)
+    -- The numbers that the environment of the frame pushes as words are below `2^256`.
+    (hwords : WordsFit evm.message.blockEnv evm.message.txEnv)
+    -- The error of the run.
     (e : EvmError)
+    -- The run of the frame fails with that error.
     (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .error e) :
+    -- The error is an error of the state.
     ∃ error, e = .state error := by
   revert hfit hwords h
   refine runFrame_induct
@@ -556,21 +415,26 @@ private theorem noncesFit_moveEther {tx tx' : TransactionState} {sender recipien
 
 /-- Every call and creation from a state whose nonces fit fails only with an error of the state.
 
-A creation must start at an address whose nonce is below `2^64 - 1`.
-
-The numbers that the environment of the message pushes as words must fit them.
-
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
-private theorem processMessage_state_of_gas [LawfulGasMeter Meter] (n : Nat) :
+private theorem processMessage_state_of_gas [LawfulGasMeter Meter]
+    -- The gas of the message.
+    (n : Nat) :
+    -- A call with gas `n` from a state whose nonces are at most `2^64 - 1` is considered.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n → state.NoncesFit →
+      -- The numbers that the environment of the message pushes as words are below `2^256`.
       WordsFit message.blockEnv message.txEnv →
+      -- If the call fails, its error is an error of the state.
       ∀ e, processMessage fork message state substate meter held = .error e →
         ∃ error, e = .state error) ∧
+    -- A creation with gas `n` from a state whose nonces are at most `2^64 - 1` is considered.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n → state.NoncesFit →
+      -- The numbers that the environment of the message pushes as words are below `2^256`.
       WordsFit message.blockEnv message.txEnv →
+      -- The address of the creation has a nonce less than `2^64 - 1`.
       (state.getAccount message.currentTarget).nonce < MAX_NONCE →
+      -- If the creation fails, its error is an error of the state.
       ∀ e, processCreateMessage fork message state substate meter held = .error e →
         ∃ error, e = .state error) := by
   induction n using Nat.strongRecOn with
@@ -650,9 +514,7 @@ private theorem processMessage_state_of_gas [LawfulGasMeter Meter] (n : Nat) :
             | (rename_i hrun; cases hdo; exact ran start hrun)
       · cases h
     refine ⟨call, fun message state substate meter held hn hfit hwords htarget e h => ?_⟩
-    rw [processCreateMessage_unfold] at h
-    rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · exact absurd hp prepareCreation_ne_error
+    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     have marked : ((state.destroyStorage message.currentTarget).markAccountCreated
         message.currentTarget).NoncesFit :=
       NoncesFit.of_nonceLe (NonceLe.of_getAccountOptional fun _ => rfl) hfit
@@ -660,21 +522,7 @@ private theorem processMessage_state_of_gas [LawfulGasMeter Meter] (n : Nat) :
       rcases prepareCreation_eq_ok hprep with ⟨-, hinc⟩ | ⟨-, rfl⟩
       · exact noncesFit_incrementNonce marked (Nat.ne_of_lt htarget) hinc
       · exact marked
-    rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, -, h⟩
-    · exact call message prepared substate meter held hn ready hwords e hm
-    split at h
-    split at h
-    · rename_i hdep
-      cases h
-      unfold depositCode at hdep
-      dsimp only at hdep
-      repeat' split at hdep
-      all_goals first
-        | (cases hdep; done)
-        | (rcases Base.bind_eq_error hdep with hs | ⟨_, -, hs⟩
-           · exact mapError_state_eq_error hs
-           · cases hs)
-    · cases h
+    exact call message prepared substate meter held hn ready hwords e hm
 
 /-- A call from a state whose nonces fit fails only with an error of the state.
 

@@ -145,10 +145,10 @@ def dataCost (fork : Fork) (data : ByteArray) : Nat :=
 
 /-- The gas for the addresses and the storage keys of an access list, in that order. -/
 def accessListCharges (fork : Fork) (accessList : List Access) : Nat × Nat :=
-  let schedule := gasSchedule fork
+  let forkGas := gasSchedule fork
   -- Group `sum_j (G_accesslistaddress + ||T_A[j]_s|| G_accessliststorage)` by kind of entry.
-  (schedule.TX_ACCESS_LIST_ADDRESS * accessList.length,
-    schedule.TX_ACCESS_LIST_STORAGE_KEY * (accessList.map fun a => a.slots.length).sum)
+  (forkGas.TX_ACCESS_LIST_ADDRESS * accessList.length,
+    forkGas.TX_ACCESS_LIST_STORAGE_KEY * (accessList.map fun a => a.slots.length).sum)
 
 /-- The price of an access list at `fork`, per address and per storage key.
 
@@ -189,7 +189,7 @@ inductive BaseCostCase where
   /-- A contract creation. -/
   | creation
   /-- A call to the sender. -/
-  | self
+  | selfCall
   /-- A call to another address with zero value. -/
   | otherNoValue
   /-- A call to another address with nonzero value. -/
@@ -204,7 +204,7 @@ def baseCostCase (fork : Fork) (sender : Address) (tx : Transaction) : BaseCostC
     match tx.to with
     | none => .creation
     | some to =>
-      if to = sender then .self
+      if to = sender then .selfCall
       else if tx.value = 0 then .otherNoValue
       else .otherValue
   else .fixed
@@ -221,7 +221,7 @@ def BaseCostCase.cost (baseCase : BaseCostCase) (fork : Fork) : Nat :=
   -- A creation pays `CREATE_ACCESS`, 12000 gas, which also covers the write of its value.
   | .creation => TX_BASE_COST + CREATE_ACCESS
   -- A call to the sender pays only for the sender, even if it sends value.
-  | .self => TX_BASE_COST
+  | .selfCall => TX_BASE_COST
   -- A call to another account pays `COLD_ACCOUNT_ACCESS`, 3000 gas.
   | .otherNoValue => TX_BASE_COST + (gasSchedule fork).COLD_ACCOUNT_ACCESS
   -- For a call to another account with nonzero value, add `TX_VALUE_COST`, 6000 gas.
@@ -429,9 +429,9 @@ structure LiftedRules where
   gasCap : Bool := false
   /-- Lift the cap at `2^32 - 1` on the gas limit, which a simulation does in both modes. -/
   totalGasCap : Bool := false
-  /-- Let a transaction with a maximum fee per gas of 0 pay for its gas at a base fee of 0.
+  /-- Waive the fee for gas, or for blob gas, whose own fee cap is 0.
 
-  It then passes the check of the base fee, and pays nothing for its gas. -/
+  The check of that cap against its price passes, and the transaction pays nothing for that gas. -/
   zeroFee : Bool := false
   deriving DecidableEq, Repr
 
@@ -494,7 +494,7 @@ def validateTransaction (fork : Fork) (sender : Address) (tx : Transaction)
   -- First at every fork: the type exists at the fork.
   --
   -- Decoding rejects an unknown type too.
-  ensure (tx.typeAddedAt ≤ fork) (.unsupportedType tx.type)
+  ensure (tx.type.since ≤ fork) (.unsupportedType tx.type.toByte)
   -- A frame transaction has no single call, so none of these rules covers it.
   ensure (tx.isFrame = false) .frameTransaction
   if fork ≥ .glamsterdam then

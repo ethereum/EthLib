@@ -274,6 +274,10 @@ class Libp2pIdentityError(EthLibError, ValueError):
     """A secp256k1 key, peer ID or secret of a libp2p identity was rejected."""
 
 
+class MultiaddrError(EthLibError, ValueError):
+    """A multiaddr in binary or text form was rejected."""
+
+
 class GossipError(EthLibError, ValueError):
     """A gossip message or RPC was rejected, or its fork has no name; code 0 is a bad argument."""
 
@@ -321,15 +325,19 @@ class SnapError(EthLibError, ValueError):
 
 
 class Era1Error(EthLibError, ValueError):
-    """An era1 file was rejected, with the code of its fault, or 0 for a bad argument."""
+    """An era1 file was rejected or not written, with its fault's code, or 0 for a bad argument."""
 
 
 class E2hsError(EthLibError, ValueError):
-    """An e2hs file was rejected, with the code of its fault, or 0 for a bad argument."""
+    """An e2hs file was rejected or not written, with its fault's code, or 0 for a bad argument."""
 
 
 class EreError(EthLibError, ValueError):
-    """An ere file was rejected, with the code of its fault, or 0 for a bad argument."""
+    """An ere file was rejected or not written, with its fault's code, or 0 for a bad argument."""
+
+
+class HeaderProofError(EthLibError, ValueError):
+    """A header proof or an epoch root was rejected, with its code, or 0 for a bad argument."""
 
 
 class EraError(EthLibError, ValueError):
@@ -444,6 +452,7 @@ __all__ = [
     "MplexError",
     "YamuxError",
     "Libp2pIdentityError",
+    "MultiaddrError",
     "TlsCertificateError",
     "GossipError",
     "Discv5Error",
@@ -457,6 +466,7 @@ __all__ = [
     "Era1Error",
     "E2hsError",
     "EreError",
+    "HeaderProofError",
     "EraError",
     "TransactionError",
     "TrieError",

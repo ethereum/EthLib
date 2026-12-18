@@ -102,24 +102,37 @@ theorem traceTransaction_failed {fork : Fork} (config : TraceConfig)
 
 /-! ## The trace of a block -/
 
-/-- The fold of the block trace runs the transactions as the body does, and adds their traces.
-
-The trace at each position is the trace of that transaction, after the transactions before it. -/
+/-- The fold of the block trace runs the transactions as the body does, and adds their traces. -/
 private theorem foldlM_trace {fork : Fork} {α : Type}
-    (trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α)
+    -- The tracer of a transaction is `trace`.
+    (trace : TransactionTracer fork α)
+    -- The environment of the block is `env`.
     (env : BlockEnvironment fork) :
+    -- The transactions with their indices, the outputs at the start and at the end, and traces.
     ∀ (pairs : List (Transaction × Nat)) (before after : BodyOutput fork)
       (traces traces' : List α),
+      -- The fold of the block trace goes from `before` and `traces` to `after` and `traces'`.
       pairs.foldlM (fun (before, traces) (tx, index) => do
+          -- Each step first traces the transaction on the output before it.
           let t ← trace env index before tx
+          -- The step then applies the transaction to that output, as the body does.
           let after ← applyTransaction env index before tx
           return (after, traces ++ [t])) (before, traces) = .ok (after, traces') →
+      -- The fold of the body goes from `before` to `after`.
       pairs.foldlM (fun before (tx, index) => applyTransaction env index before tx) before =
           .ok after ∧
-        ∃ added, traces' = traces ++ added ∧ added.length = pairs.length ∧
-          ∀ i t, added[i]? = some t → ∃ tx index mid, pairs[i]? = some (tx, index) ∧
+        -- The traces `traces'` are `traces` with a list `added` after them.
+        ∃ added, traces' = traces ++ added ∧
+          -- That list has one trace per transaction.
+          added.length = pairs.length ∧
+          -- The parts below hold for each trace `t` at a position `i` of `added`.
+          ∀ i t, added[i]? = some t →
+            -- The pair at that position is a transaction `tx` with its index.
+            ∃ tx index mid, pairs[i]? = some (tx, index) ∧
+            -- The transactions before it run in the body from `before` to `mid`.
             (pairs.take i).foldlM (fun before (tx, index) => applyTransaction env index before tx)
               before = .ok mid ∧
+            -- The trace `t` is the trace of `tx` after them.
             trace env index mid tx = .ok t := by
   intro pairs
   induction pairs with
@@ -152,17 +165,20 @@ private theorem foldlM_trace {fork : Fork} {α : Type}
         rw [List.take_succ_cons, List.foldlM_cons]
         exact bind_ok_iff.mpr ⟨mid, hnext, hf⟩
 
-/-- A fold of the body that runs has a fold of the block trace, from any traces.
-
-The trace of a transaction must succeed whenever the body runs it. -/
+/-- A fold of the body that runs has a fold of the block trace, from any traces. -/
 private theorem foldlM_trace_of_ok {fork : Fork} {α : Type}
-    {trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α}
+    -- The tracer of a transaction is `trace`, and the environment of the block is `env`.
+    {trace : TransactionTracer fork α}
     {env : BlockEnvironment fork}
+    -- The trace of a transaction succeeds whenever the body runs it.
     (traces_ok : ∀ {index before after tx}, applyTransaction env index before tx = .ok after →
       ∃ t, trace env index before tx = .ok t) :
+    -- The transactions with their indices, the outputs at the start and at the end, and traces.
     ∀ (pairs : List (Transaction × Nat)) (before after : BodyOutput fork) (traces : List α),
+      -- The fold of the body goes from `before` to `after`.
       pairs.foldlM (fun before (tx, index) => applyTransaction env index before tx) before =
           .ok after →
+      -- The fold of the block trace goes from `before` and `traces` to `after` and some traces.
       ∃ traces', pairs.foldlM (fun (before, traces) (tx, index) => do
           let t ← trace env index before tx
           let after ← applyTransaction env index before tx
@@ -210,7 +226,7 @@ private theorem foldlM_applyBodyTransaction {fork : Fork} {env : BlockEnvironmen
 Each entry is the trace of that transaction alone, after the transactions before it. -/
 theorem traceBlockWith_eq_ok {chain : BlockChain} {fork : Fork} {α : Type}
     {block : Block fork Transaction}
-    {trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α}
+    {trace : TransactionTracer fork α}
     {traces : List α} (h : traceBlockWith chain block trace = .ok traces) :
     traces.length = block.transactions.length ∧
       ∀ i (hi : i < traces.length),
@@ -253,14 +269,19 @@ The tracer of a transaction must succeed whenever the body runs that transaction
 
 From Hegotá, the block must hold no frame transaction, which has no trace yet. -/
 theorem traceBlockWith_ok {chain : BlockChain} {fork : Fork} {α : Type}
+    -- The block, the tracer, the environment, the body state and the output are given.
     {block : Block fork Transaction}
-    {trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α}
+    {trace : TransactionTracer fork α}
     {env : BlockEnvironment fork} {body : BodyState} {output : BodyOutput fork}
+    -- The tracer of a transaction succeeds whenever the body runs that transaction.
     (traces_ok : ∀ {index before after tx}, applyTransaction env index before tx = .ok after →
       ∃ t, trace env index before tx = .ok t)
+    -- The start of the body gives the environment `env` and the body state `body`.
     (start : bodyStart chain block = .ok (env, body))
     (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
+    -- The transactions of the block run from `body` to `output`.
     (h : applyTransactions env body block.transactions = .ok output) :
+    -- The trace of the block succeeds.
     ∃ traces, traceBlockWith chain block trace = .ok traces := by
   have hfold := applyTransactions_fold_regular regular h
   obtain ⟨traces, ht⟩ := foldlM_trace_of_ok traces_ok _ _ _ [] hfold
@@ -277,19 +298,21 @@ theorem traceBlock_ok (config : TraceConfig) {chain : BlockChain} {fork : Fork}
     ∃ traces, traceBlock config chain block = .ok traces :=
   traceBlockWith_ok (traceTransaction_ok config env) start regular h
 
-/-- A block that passes its transition has a trace, with one entry per receipt of its body.
-
-From Byzantium, each entry failed exactly when the receipt of its transaction says so.
-
-From Hegotá, the block must hold no frame transaction, which has no trace yet. -/
+/-- A block that passes its transition has a trace, with one entry per receipt of its body. -/
 theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {fork : Fork}
+    -- The block, whether the seal is checked, and the state after the block.
     {block : Block fork Transaction}
     (regular : fork < .hegota ∨ ∀ tx ∈ block.transactions, tx.isFrame = false)
     {checkSeal : Bool} {post : State.State}
+    -- The transition of the block succeeds with `post`.
     (h : stateTransition chain block checkSeal = .ok post) :
+    -- The trace of the block succeeds with `traces`.
     ∃ traces result, traceBlock config chain block = .ok traces ∧
+      -- The body has one receipt per entry of the trace.
       runBody chain block = .ok result ∧ result.output.receipts.length = traces.length ∧
+      -- From Byzantium, take the entry at a position `i` of the trace.
       ∀ (since : .byzantium ≤ fork) i (hi : i < traces.length),
+        -- Its receipt says success exactly when the entry did not fail.
         result.output.receipts[i]?.bind (·.2.outcome?) =
           some (.status since (!traces[i].failed)) := by
   obtain ⟨run, -⟩ := stateTransition_steps h
@@ -389,19 +412,6 @@ theorem record_storage {fork : Fork} {Meter : Type} [GasMeter Meter] (config : T
   · refine .inr ⟨_, rfl, fun hs => touchedSlot_isSome (evm := evm) ?_⟩
     cases h : touchedSlot (stepOp evm) evm result <;> simp_all
 
-/-- Leaving out the entry of one account keeps the entry of every other account. -/
-private theorem lookup_filter_ne {β : Type} {a b : Address} (hab : a ≠ b) :
-    ∀ (l : List (Address × β)), (l.filter (·.1 != b)).lookup a = l.lookup a
-  | [] => rfl
-  | (k, v) :: rest => by
-    by_cases hk : k = b
-    · subst hk
-      have hka : (a == k) = false := by simpa using hab
-      simp [List.filter, List.lookup, hka, lookup_filter_ne hab rest]
-    · have hkb : (k != b) = true := by simpa using hk
-      simp only [List.filter, hkb, List.lookup]
-      split <;> simp [lookup_filter_ne hab rest]
-
 /-- A step that fails leaves the slots that the logger has seen for each account as they were.
 
 Only the order of the accounts may change. -/
@@ -430,7 +440,7 @@ theorem record_slots_of_stepError {fork : Fork} {Meter : Type} [GasMeter Meter]
       · subst ha
         simp [List.lookup, hd]
       · have hne : (a == evm.message.currentTarget) = false := by simpa using ha
-        simp [List.lookup, hne, lookup_filter_ne ha]
+        simp [List.lookup, hne, List.lookup_filter_bne_of_ne _ ha]
     · rfl
 
 /-- With the storage disabled, a step leaves the slots that the logger has seen as they were. -/

@@ -41,22 +41,7 @@ inductive PowError where
   | wrongMixDigest (expected : ByteArray) (actual : Bytes32)
   /-- The result `result` of Ethash is above `target`, `2^256` over the difficulty. -/
   | resultAboveTarget (result target : Nat)
-  deriving DecidableEq
-
-/-- The form of a proof-of-work error in Lean syntax, with its arguments.
-
-Each value has its name, and each byte string is in hex. -/
-def PowError.reprPrec : PowError → Nat → Std.Format
-  | .encoding error, p =>
-    constructorFormat "EthLib.Execution.Blocks.PowError.encoding" [reprArg error] p
-  | .wrongMixDigest expected actual, p =>
-    constructorFormat "EthLib.Execution.Blocks.PowError.wrongMixDigest"
-      [namedArg "expected" expected, namedArg "actual" actual] p
-  | .resultAboveTarget result target, p =>
-    constructorFormat "EthLib.Execution.Blocks.PowError.resultAboveTarget"
-      [namedArg "result" result, namedArg "target" target] p
-
-instance : Repr PowError := ⟨PowError.reprPrec⟩
+  deriving DecidableEq, ErrorRepr
 
 /-- The stable code of an error, one per constructor, for the C exports.
 

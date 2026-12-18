@@ -92,16 +92,19 @@ private theorem card_filter_byte_pairs (P : Nat × Nat → Prop) [DecidablePred 
       by simpa only [lowNat, highNat] using accepted,
       by simp [lowNat, highNat]⟩
 
-/-- Before Electra, the draw accepts with probability `(⌊e * (2^8 - 1) / M⌋ + 1) / 2^8`.
-
-The digest is uniform, `e` is the balance and `M` the largest effective balance of the preset.
-
-It needs `0 < M`, `e ≤ M`, and `M * (2^8 - 1) < 2^64`. -/
+/-- Before Electra, the draw accepts with probability `(⌊e * (2^8 - 1) / M⌋ + 1) / 2^8`. -/
 theorem prEvent_drawAccepts_uniform_of_before_pectra (preset : Preset) (fork : Base.Fork)
-    (before : ¬ .pectra ≤ fork) (i : Nat) (e : Gwei)
+    -- The fork is before Electra.
+    (before : ¬ .pectra ≤ fork)
+    -- The number `i` of the draw and the balance `e`.
+    (i : Nat) (e : Gwei)
+    -- The largest effective balance `M` of the preset is positive.
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- The balance is at most `M`.
     (balance : e.toNat ≤ preset.MAX_EFFECTIVE_BALANCE.toNat)
+    -- `M` times `2^8 - 1` fits in 64 bits.
     (fits : preset.MAX_EFFECTIVE_BALANCE.toNat * (2 ^ 8 - 1) < 2 ^ 64) :
+    -- On a uniform digest, the draw accepts with that chance.
     Pr{let random ← $ᵗ Bytes32}[drawAccepts preset fork random i e = .ok true] =
       ((e.toNat * (2 ^ 8 - 1) / preset.MAX_EFFECTIVE_BALANCE.toNat + 1 : Nat) : ℝ≥0∞) /
         2 ^ 8 := by
@@ -123,16 +126,19 @@ theorem prEvent_drawAccepts_uniform_of_before_pectra (preset : Preset) (fork : B
   simp only [← FinEnum.card_eq_fintypeCard (α := UInt8), FinEnum.card_UInt8,
     Nat.cast_pow, Nat.cast_ofNat]
 
-/-- From Electra, the draw accepts with probability `(⌊e * (2^16 - 1) / M⌋ + 1) / 2^16`.
-
-The digest is uniform, `e` is the balance and `M` the largest effective balance of the preset.
-
-It needs `0 < M`, `e ≤ M`, and `M * (2^16 - 1) < 2^64`. -/
+/-- From Electra, the draw accepts with probability `(⌊e * (2^16 - 1) / M⌋ + 1) / 2^16`. -/
 theorem prEvent_drawAccepts_uniform_of_pectra (preset : Preset) (fork : Base.Fork)
-    (electra : .pectra ≤ fork) (i : Nat) (e : Gwei)
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The number `i` of the draw and the balance `e`.
+    (i : Nat) (e : Gwei)
+    -- The largest effective balance `M` of the preset is positive.
     (positive : 0 < preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat)
+    -- The balance is at most `M`.
     (balance : e.toNat ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat)
+    -- `M` times `2^16 - 1` fits in 64 bits.
     (fits : preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat * (2 ^ 16 - 1) < 2 ^ 64) :
+    -- On a uniform digest, the draw accepts with that chance.
     Pr{let random ← $ᵗ Bytes32}[drawAccepts preset fork random i e = .ok true] =
       ((e.toNat * (2 ^ 16 - 1) / preset.MAX_EFFECTIVE_BALANCE_ELECTRA.toNat + 1 : Nat) : ℝ≥0∞) /
         2 ^ 16 := by
@@ -164,11 +170,21 @@ theorem prEvent_drawAccepts_uniform_of_pectra (preset : Preset) (fork : Base.For
 
 /-- Events read from two disjoint ranges of a uniform vector have the product chance. -/
 private theorem prEvent_uniformSample_vector_two_ranges_comp {R α β : Type} [Finite R]
-    [Nonempty R] [SampleableType R] {m : Nat} (a k b l : Nat) (first : a + k ≤ m)
-    (second : b + l ≤ m) (apart : a + k ≤ b ∨ b + l ≤ a) (F : Vector R k → α)
-    (G : Vector R l → β) (P : α → Prop) (Q : β → Prop) :
+    [Nonempty R] [SampleableType R] {m : Nat}
+    -- The first range starts at `a` with length `k`, the second at `b` with length `l`.
+    (a k b l : Nat)
+    -- The first range lies inside the vector of length `m`.
+    (first : a + k ≤ m)
+    -- The second range lies inside it too.
+    (second : b + l ≤ m)
+    -- The two ranges do not overlap.
+    (apart : a + k ≤ b ∨ b + l ≤ a)
+    -- The maps `F` and `G` read each range, and `P` and `Q` are events on what they read.
+    (F : Vector R k → α) (G : Vector R l → β) (P : α → Prop) (Q : β → Prop) :
+    -- The chance, on a uniform vector, that both events hold.
     Pr{let v ← $ᵗ (Vector R m)}[P (F (Vector.ofFn fun j : Fin k => v[a + j.val])) ∧
         Q (G (Vector.ofFn fun j : Fin l => v[b + j.val]))] =
+      -- It equals the chance of the first event times the chance of the second.
       Pr{let v ← $ᵗ (Vector R m)}[P (F (Vector.ofFn fun j : Fin k => v[a + j.val]))] *
         Pr{let v ← $ᵗ (Vector R m)}[Q (G (Vector.ofFn fun j : Fin l => v[b + j.val]))] := by
   refine (prEvent_uniformSample_vector_two_ranges a k b l first second apart

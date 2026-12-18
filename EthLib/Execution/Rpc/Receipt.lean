@@ -11,17 +11,17 @@ The receipt of a transaction of a block, as the receipt methods return it.
 
 The object adds to the receipt of the block the values that the node computes from the block.
 
-Sources, at commit `ea956d3` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - [`receipt.yaml`][receipt]: the object `ReceiptInfo`, with its logs as objects `Log`
 - [EIP-7778][eip-7778]: the gas of a block before the refunds, from Glamsterdam
 - [EIP-8037][eip-8037]: the gas that the senders paid, which the receipts count apart
 - the notes of [`eth_simulateV1`][simulate]: the position of a log in its block
 
-[receipt]: https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/src/schemas/receipt.yaml
+[receipt]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/receipt.yaml
 [eip-7778]: https://eips.ethereum.org/EIPS/eip-7778#specification
 [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#receipt-semantics
-[simulate]: https://github.com/ethereum/execution-apis/blob/ea956d3f4e433b6896d5d7b23fd0e6f96aef424c/docs-api/docs/ethsimulatev1-notes.mdx
+[simulate]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx
 -/
 
 @[expose] public section
@@ -55,21 +55,21 @@ structure LogInfo where
   /-- The timestamp of the block. -/
   blockTimestamp : Nat
 
-/-- The object of a log as JSON, which a node never reports as removed. -/
-def logInfoJson (l : LogInfo) : Json :=
+/-- The object of a log as JSON, with whether a reorg removed it from the canonical chain. -/
+def logInfoJson (removed : Bool) (l : LogInfo) : Json :=
   -- The object writes every field, as the fixtures do.
   --
   -- The schema requires the address, the data, the topics and the transaction hash.
   --
-  -- Only the text of subscriptions explains removal, for reorgs.
+  -- Only the text of subscriptions explains the flag: a reorg took the log off the chain.
   --
-  -- A log of a block that the node holds is not removed, so false, as the fixtures show.
+  -- A caller passes false for a log of a block on the chain, as the fixtures show.
   Json.mkObj [("address", dataJson l.log.address.toList),
     ("topics", listJson hash32Json l.log.topics), ("data", dataJson l.log.data.toList),
     ("blockNumber", quantityJson l.blockNumber), ("transactionHash", hash32Json l.transactionHash),
     ("transactionIndex", quantityJson l.transactionIndex), ("blockHash", hash32Json l.blockHash),
     ("blockTimestamp", quantityJson l.blockTimestamp), ("logIndex", quantityJson l.logIndex),
-    ("removed", .bool false)]
+    ("removed", .bool removed)]
 
 /-- The outcome of a transaction: the state root after it, or whether it succeeded. -/
 def outcomeOf {fork : Fork} : Outcome fork → Hash32 ⊕ Bool
@@ -86,7 +86,7 @@ def outcomeFields : Hash32 ⊕ Bool → List (String × Json)
 /-- A receipt of a transaction of a block, with the values that the node computes for it. -/
 structure ReceiptInfo where
   /-- The type of the transaction. -/
-  type : UInt8
+  type : TxType
   /-- The hash of the transaction. -/
   transactionHash : Hash32
   /-- The index of the transaction in the block, from 0. -/
@@ -123,13 +123,13 @@ def receiptInfoJson (r : ReceiptInfo) : Json :=
   -- The schema requires ten, and leaves the type, the recipient and the created address optional.
   --
   -- It also leaves the root, the status and the blob fields optional.
-  Json.mkObj ([("type", byteJson r.type), ("transactionHash", hash32Json r.transactionHash),
+  Json.mkObj ([("type", byteJson r.type.toByte), ("transactionHash", hash32Json r.transactionHash),
     ("transactionIndex", quantityJson r.transactionIndex), ("blockHash", hash32Json r.blockHash),
     ("blockNumber", quantityJson r.blockNumber), ("from", dataJson r.sender.toList),
     ("to", optionJson (fun (a : Address) => dataJson a.toList) r.to),
     ("cumulativeGasUsed", quantityJson r.cumulativeGasUsed), ("gasUsed", quantityJson r.gasUsed),
     ("contractAddress", optionJson (fun (a : Address) => dataJson a.toList) r.contractAddress),
-    ("logs", listJson logInfoJson r.logs), ("logsBloom", dataJson r.logsBloom.toList),
+    ("logs", listJson (logInfoJson false) r.logs), ("logsBloom", dataJson r.logsBloom.toList),
     ("effectiveGasPrice", quantityJson r.effectiveGasPrice)] ++ outcomeFields r.outcome ++
     match r.blob with
     -- The blob gas and its price, for a blob transaction only.
@@ -185,7 +185,7 @@ def receiptInfo (r : BlockRecord) (config : ChainConfig) (index before firstLog 
   -- EIP-4844: a blob transaction uses `2^17` blob gas per blob, at the price of the block.
   let blob := match tx with
     | .blob _ =>
-      some (Fees.BlobBaseFee.GAS_PER_BLOB * tx.blobHashes.length, r.blobGasPrice config)
+      some (GAS_PER_BLOB * tx.blobHashes.length, r.blobGasPrice config)
     | _ => none
   -- The schema: the cumulative gas sums the gas of this and the earlier transactions.
   --

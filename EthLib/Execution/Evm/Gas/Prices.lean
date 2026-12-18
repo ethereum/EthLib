@@ -177,13 +177,11 @@ def TX_VALUE_COST : Nat := 6000
 EIP-8037 defines it as a sum of four parts:
 
 - 1616 for the 101 bytes of an authorization of EIP-7702, at 16 gas per byte
-- 3000 for the signature recovery of ECRECOVER, which recovers the authority
+- 3000 for ECRECOVER, which recovers the authority
 - 3000 for a cold access to the authority, the price of EIP-8038
 - 200 for two warm accesses to store values in the authority
 
-The price of that recovery is in the precompiles, and this file does not import them.
-
-It stays 3000 from Hegotá, where EIP-8151 lowers the price of the precompile to 2800.
+The price of ECRECOVER is in the precompiles, and this file does not import them.
 
 So the definition keeps the number, and a proof checks the sum. -/
 def EXECUTION_PER_AUTH_BASE_COST : Nat := 7816
@@ -314,6 +312,7 @@ def OPCODE_EXCHANGE : Nat := VERY_LOW
 def OPCODE_TLOAD : Nat := WARM_ACCESS
 /-- The price of TSTORE, from EIP-1153. -/
 def OPCODE_TSTORE : Nat := WARM_ACCESS
+
 /-- The price of TXPARAM, from EIP-8141. -/
 def OPCODE_TXPARAM : Nat := BASE
 /-- The price of FRAMEDATALOAD, from EIP-8141, that of CALLDATALOAD. -/
@@ -545,7 +544,7 @@ def gasSchedule (fork : Fork) : GasSchedule :=
     --
     -- So the value keeps its own numbers, and each rule that reads it checks the fork.
     MAX_INIT_CODE_SIZE := if fork ≥ .glamsterdam then 131072 else 49152
-    -- `R_block` of §11.3 of the Berlin paper, in wei.
+    -- `R_block` of the Berlin Yellow Paper, equation (176), in wei.
     BLOCK_REWARD :=
       -- `R_block = 10^18 × 5` before Byzantium.
       if fork < .byzantium then 5 * WEI_PER_ETHER
@@ -575,7 +574,7 @@ namespace GasCosts
 
 /-- The price to access and write the account that a contract creation deploys, from EIP-8038.
 
-It is the price of a creation in the schedule of Glamsterdam.
+It is the price of a creation in the gas schedule of Glamsterdam.
 
 That price is the write of an account plus a cold access to it, 9000 + 3000 = 12000.
 

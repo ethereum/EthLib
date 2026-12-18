@@ -197,13 +197,15 @@ It fails only when an RLP payload has 2^64 bytes or more.
 -/
 def encodeNetwork (fork : Fork) (w : NetworkBlobTransaction) : Except RlpError ByteArray :=
   -- EIP-2718: the type byte, then the payload that EIP-4844 wraps, the RLP of the list.
-  typedBytes w.tx.type <$> Serialization.Rlp.encode (w.toItem fork)
+  (⟨#[w.tx.type]⟩ ++ ·) <$> Serialization.Rlp.encode (w.toItem fork)
 
 /-- Whether the type `type` has a network form at `fork`.
 
 The type 3 of EIP-4844 and the type 6 of EIP-8141 have one from the fork that adds them. -/
 def hasNetworkForm (fork : Fork) (type : UInt8) : Bool :=
-  (type = 3 || type = FrameTransactions.FRAME_TX_TYPE) && (typeFork type).any (· ≤ fork)
+  match TxType.ofByte? type with
+  | some txType => (txType == .blob || txType == .frame) && decide (txType.since ≤ fork)
+  | none => false
 
 /--
 The network form of a transaction with blobs that `bytes` encodes at `fork`.

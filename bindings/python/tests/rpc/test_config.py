@@ -141,10 +141,10 @@ def test_bpo_configurations() -> None:
 def test_chain_blob_schedule_at_fork() -> None:
     """A chain blob schedule at a fork time sets the blob parameters of that configuration."""
     chain = at_block(54)
-    schedule = ["time", 570, 14, 22, 11684671]
+    blob_schedule = ["time", 570, 14, 22, 11684671]
     chain = replace(
         chain,
-        config={**chain.config, "blobSchedules": [*chain.config["blobSchedules"], schedule]},
+        config={**chain.config, "blobSchedules": [*chain.config["blobSchedules"], blob_schedule]},
     )
     report = answer(chain)["result"]
     assert report["current"]["blobSchedule"]["max"] == 21
@@ -154,12 +154,12 @@ def test_chain_blob_schedule_at_fork() -> None:
 
 
 def test_chain_blob_schedule_without_fork() -> None:
-    """EIP-7892 ties each blob schedule to a fork, so a schedule at no fork time is refused."""
+    """EIP-7892 ties each blob schedule to a fork, so a blob schedule at no fork time is refused."""
     chain = at_block(54)
-    schedule = ["time", 555, 14, 22, 11684671]
+    blob_schedule = ["time", 555, 14, 22, 11684671]
     chain = replace(
         chain,
-        config={**chain.config, "blobSchedules": [*chain.config["blobSchedules"], schedule]},
+        config={**chain.config, "blobSchedules": [*chain.config["blobSchedules"], blob_schedule]},
     )
     assert error(chain) == with_detail(INTERNAL_ERROR, "eth_config: blob schedule without a fork")
 
@@ -359,8 +359,8 @@ def test_pending_fork_block() -> None:
 def test_blob_schedule_by_block() -> None:
     """EIP-7892 ties each blob schedule to a fork, so one at a block after genesis is refused."""
     chain = genesis_chain()
-    schedules = [["block", 10, 3, 6, 3338477]]
-    chain = replace(chain, config={**chain.config, "blobSchedules": schedules})
+    blob_schedules = [["block", 10, 3, 6, 3338477]]
+    chain = replace(chain, config={**chain.config, "blobSchedules": blob_schedules})
     assert error(chain) == with_detail(INTERNAL_ERROR, "eth_config: blob schedule without a fork")
 
 

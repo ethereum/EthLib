@@ -68,11 +68,16 @@ noncomputable def cellErrorPoly (τ : Fr) (c w : Nat → Fr)
     (cellInterpolant cellIndices[k]! cosetsEvals[k]!)) cellIndices.size
 
 /-- The error polynomial of cells is zero exactly when every cell is valid. -/
-theorem cellErrorPoly_eq_zero_iff (τ : Fr) (c w : Nat → Fr)
+theorem cellErrorPoly_eq_zero_iff
+    -- A secret `τ`, the scalars `c` of the commitments and `w` of the proofs.
+    (τ : Fr) (c w : Nat → Fr)
+    -- The commitment index, the cell index and the values of each cell.
     (commitmentIndices : Array CommitmentIndex) (cellIndices : Array CellIndex)
     (cosetsEvals : Array CosetEvals) :
+    -- The error polynomial of the cells is zero exactly when every cell `k` is valid.
     cellErrorPoly τ c w commitmentIndices cellIndices cosetsEvals = 0 ↔
       ∀ k < cellIndices.size,
+        -- Its commitment minus its interpolant at `τ` is `w k (τ^64 - h^64)`, for its shift `h`.
         c commitmentIndices[k]! - (cellInterpolant cellIndices[k]! cosetsEvals[k]!).eval τ =
           w k * (τ ^ FIELD_ELEMENTS_PER_CELL -
             cellShift cellIndices[k]! ^ FIELD_ELEMENTS_PER_CELL) := by
@@ -153,18 +158,24 @@ def interpolationValue (x shift : Fr) (evals : CosetEvals) : Fr :=
   | .ok p => evalPolyAt p x
   | .error _ => 0
 
-/-- The sum of the interpolations of the check, scaled by the powers of the challenge.
-
-It keeps 64 coefficients, and its value at `x` is the sum of the scaled values. -/
+/-- The sum of the interpolations of the check, scaled by the powers of the challenge. -/
 theorem sumInterp_spec (x : Fr) :
+    -- The claim is for every list `L` of entries (shift, values, scalar), start sum and result.
     ∀ (L : List (Fr × CosetEvals × Fr)) (init acc : PolynomialCoeff),
+      -- The start sum has `FIELD_ELEMENTS_PER_CELL` coefficients, which is 64.
       init.size = FIELD_ELEMENTS_PER_CELL →
+      -- The fold that adds each scaled interpolation of `L` to the start sum returns `acc`.
       L.foldlM (fun sumInterp (e : Fr × CosetEvals × Fr) => do
+          -- The fold interpolates the values of the entry on the coset of its shift.
           let interp ← interpolateCosetEvals e.1 e.2.1
+          -- The fold multiplies that interpolation by the scalar of the entry.
           let scaled ← multiplyPolynomialcoeff #[e.2.2] interp
           pure (addPolynomialcoeff sumInterp scaled)) init = .ok acc →
+      -- The result `acc` keeps `FIELD_ELEMENTS_PER_CELL` coefficients.
       acc.size = FIELD_ELEMENTS_PER_CELL ∧
+        -- Each entry of `L` has `FIELD_ELEMENTS_PER_CELL` values.
         (∀ e ∈ L, e.2.1.size = FIELD_ELEMENTS_PER_CELL) ∧
+        -- At `x`, the result is the start sum plus each scalar times its interpolation's value.
         evalPolyAt acc x =
           evalPolyAt init x + (L.map fun e => e.2.2 * interpolationValue x e.1 e.2.1).sum
   | [], init, acc, hinit, h => by
@@ -274,30 +285,30 @@ private theorem cell_identity {ll rlc rli rlp t : Fr} :
     ll * t + (rlc + -rli + rlp) * -1 = 0 ↔ rlc - rli + rlp - ll * t = 0 :=
   ⟨fun h => by linear_combination -h, fun h => by linear_combination -h⟩
 
-/-- **The batch check of cells as a scalar identity.**
-
-Assume a well-formed setup of the secret `τ`.
-
-Let the commitments decode to points that represent `c i`.
-
-Let the proofs decode to points that represent `w k`.
-
-Let the batch check return the verdict `b`.
-
-Then `b` is true exactly when the challenge is a root of the error polynomial of the cells. -/
-theorem verifyCellKzgProofBatchImpl_ok_iff_root {s : TrustedSetup}
-    {τ : Fr} (hs : s.WellFormed τ) {commitments : Array KZGCommitment}
+/-- **The batch check of cells as a scalar identity.** -/
+theorem verifyCellKzgProofBatchImpl_ok_iff_root
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- The commitments, and for each cell a commitment index, a cell index, values and a proof.
+    {commitments : Array KZGCommitment}
     {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
     {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof} {commitmentsG1 proofsG1 : Array G1}
+    -- The scalars `c` of the commitments and `w` of the proofs, and a verdict.
     {c w : Nat → Fr} {b : Bool}
-    -- The commitments and the proofs decode.
+    -- The commitments decode to the points `commitmentsG1`.
     (hCd : commitments.mapM (uncompressG1 ·.bytes) = .ok commitmentsG1)
+    -- The proofs decode to the points `proofsG1`.
     (hPd : proofs.mapM (uncompressG1 ·.bytes) = .ok proofsG1)
-    -- The points represent `c i` and `w k`.
+    -- Each point of commitment `i` represents `c i`.
     (hC : ∀ i < commitmentsG1.size, G1.Represents commitmentsG1[i]! (c i))
+    -- Each point of proof `k` represents `w k`.
     (hP : ∀ k < proofsG1.size, G1.Represents proofsG1[k]! (w k))
+    -- The batch check returns the verdict `b`.
     (h : verifyCellKzgProofBatchImpl s commitments commitmentIndices cellIndices cosetsEvals
       proofs = .ok b) :
+    -- The verdict is true exactly when the challenge is a root of the error polynomial.
     b = true ↔ (cellErrorPoly τ c w commitmentIndices cellIndices cosetsEvals).eval
       (computeVerifyCellKzgProofBatchChallenge commitments commitmentIndices cellIndices
         cosetsEvals proofs) = 0 := by
@@ -467,48 +478,67 @@ theorem verifyCellKzgProofBatchImpl_ok_iff_root {s : TrustedSetup}
   rw [pow_zero]
   exact cell_identity
 
-/-- **An accepted batch check of cells has its challenge as a root.**
-
-Under the hypotheses of the scalar identity, let the batch check accept.
-
-Then its challenge is a root of the error polynomial of the cells. -/
-theorem verifyCellKzgProofBatchImpl_root {s : TrustedSetup} {τ : Fr}
-    (hs : s.WellFormed τ) {commitments : Array KZGCommitment}
+/-- **An accepted batch check of cells has its challenge as a root.** -/
+theorem verifyCellKzgProofBatchImpl_root
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- The commitments, and for each cell a commitment index, a cell index, values and a proof.
+    {commitments : Array KZGCommitment}
     {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
     {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof} {commitmentsG1 proofsG1 : Array G1}
+    -- The scalars `c` of the commitments and `w` of the proofs.
     {c w : Nat → Fr}
+    -- The commitments decode to the points `commitmentsG1`.
     (hCd : commitments.mapM (uncompressG1 ·.bytes) = .ok commitmentsG1)
+    -- The proofs decode to the points `proofsG1`.
     (hPd : proofs.mapM (uncompressG1 ·.bytes) = .ok proofsG1)
+    -- Each point of commitment `i` represents `c i`.
     (hC : ∀ i < commitmentsG1.size, G1.Represents commitmentsG1[i]! (c i))
+    -- Each point of proof `k` represents `w k`.
     (hP : ∀ k < proofsG1.size, G1.Represents proofsG1[k]! (w k))
+    -- The batch check accepts.
     (h : verifyCellKzgProofBatchImpl s commitments commitmentIndices cellIndices cosetsEvals
       proofs = .ok true) :
+    -- The challenge is a root of the error polynomial of the cells.
     (cellErrorPoly τ c w commitmentIndices cellIndices cosetsEvals).eval
       (computeVerifyCellKzgProofBatchChallenge commitments commitmentIndices cellIndices
         cosetsEvals proofs) = 0 :=
   (verifyCellKzgProofBatchImpl_ok_iff_root hs hCd hPd hC hP h).mp rfl
 
-/-- **An accepted batch of cells is valid, or its challenge is a root.**
-
-Under the hypotheses of the scalar identity, every cell of an accepted batch is valid.
-
-Otherwise the error polynomial of the cells is not zero, and the challenge is one of its roots. -/
-theorem verifyCellKzgProofBatchImpl_valid_or_root {s : TrustedSetup}
-    {τ : Fr} (hs : s.WellFormed τ) {commitments : Array KZGCommitment}
+/-- **An accepted batch of cells is valid, or its challenge is a root.** -/
+theorem verifyCellKzgProofBatchImpl_valid_or_root
+    -- A trusted setup of a secret `τ`.
+    {s : TrustedSetup} {τ : Fr}
+    -- The setup is well formed for the secret `τ`.
+    (hs : s.WellFormed τ)
+    -- The commitments, and for each cell a commitment index, a cell index, values and a proof.
+    {commitments : Array KZGCommitment}
     {commitmentIndices : Array CommitmentIndex} {cellIndices : Array CellIndex}
     {cosetsEvals : Array CosetEvals} {proofs : Array KZGProof} {commitmentsG1 proofsG1 : Array G1}
+    -- The scalars `c` of the commitments and `w` of the proofs.
     {c w : Nat → Fr}
+    -- The commitments decode to the points `commitmentsG1`.
     (hCd : commitments.mapM (uncompressG1 ·.bytes) = .ok commitmentsG1)
+    -- The proofs decode to the points `proofsG1`.
     (hPd : proofs.mapM (uncompressG1 ·.bytes) = .ok proofsG1)
+    -- Each point of commitment `i` represents `c i`.
     (hC : ∀ i < commitmentsG1.size, G1.Represents commitmentsG1[i]! (c i))
+    -- Each point of proof `k` represents `w k`.
     (hP : ∀ k < proofsG1.size, G1.Represents proofsG1[k]! (w k))
+    -- The batch check accepts.
     (h : verifyCellKzgProofBatchImpl s commitments commitmentIndices cellIndices cosetsEvals
       proofs = .ok true) :
+    -- Either every cell `k` is valid.
     (∀ k < cellIndices.size,
+        -- Its commitment minus its interpolant at `τ` is `w k (τ^64 - h^64)`, for its shift `h`.
         c commitmentIndices[k]! - (cellInterpolant cellIndices[k]! cosetsEvals[k]!).eval τ =
           w k * (τ ^ FIELD_ELEMENTS_PER_CELL -
             cellShift cellIndices[k]! ^ FIELD_ELEMENTS_PER_CELL)) ∨
+      -- Or the error polynomial of the cells is not zero.
       (cellErrorPoly τ c w commitmentIndices cellIndices cosetsEvals ≠ 0 ∧
+        -- And the challenge is one of its roots.
         (cellErrorPoly τ c w commitmentIndices cellIndices cosetsEvals).eval
           (computeVerifyCellKzgProofBatchChallenge commitments commitmentIndices cellIndices
             cosetsEvals proofs) = 0) := by
@@ -527,25 +557,24 @@ structure CellBatch where
   proofs : Array KZGProof
 deriving DecidableEq
 
-/-- **The bound for batches of at most `n` cells.**
-
-The hash of the batch check is a random oracle on its inputs.
-
-In a batch `x`, let commitment `i` represent `c x i`, and proof `k` represent `w x k`.
-
-The adversary makes `q` queries, then outputs a batch of at most `n` cells.
-
-The event is that the challenge is a root of the error polynomial of the batch, which is not zero.
-
-Its probability is at most `(q + 1) (n - 1) / r`. -/
-theorem prEvent_cellErrorPoly_root_le (τ : Fr) (c w : CellBatch → Nat → Fr) {n : Nat}
+/-- **The bound for batches of at most `n` cells.** -/
+theorem prEvent_cellErrorPoly_root_le
+    -- The secret, and in a batch `x` the scalar `c x i` of commitment `i` and `w x k` of proof `k`.
+    (τ : Fr) (c w : CellBatch → Nat → Fr) {n : Nat}
+    -- An adversary with the hash of the batch check as a random oracle on its inputs.
     (adversary : OracleComp (CellBatch →ₒ Fr) CellBatch) {q : Nat}
+    -- The adversary makes at most `q` queries.
     (hq : OracleComp.IsTotalQueryBound adversary q) :
+    -- The adversary outputs a batch, and the oracle, from an empty table, hashes it to `p.2`.
     Pr{let p ← (simulateQ OracleSpec.randomOracle (batchRomExperiment adversary)).run' ∅}[
+        -- The batch has at most `n` cells.
         p.1.cellIndices.size ≤ n ∧
+        -- Its error polynomial is not zero.
         cellErrorPoly τ (c p.1) (w p.1) p.1.commitmentIndices p.1.cellIndices p.1.cosetsEvals ≠ 0 ∧
+        -- Its challenge is a root of that polynomial.
         (cellErrorPoly τ (c p.1) (w p.1) p.1.commitmentIndices p.1.cellIndices
           p.1.cosetsEvals).eval p.2 = 0] ≤
+      -- The probability is at most `(q + 1) (n - 1) / r`, for `r` the order of `Fr`.
       (q + 1) * ((n - 1 : Nat) / Fr.modulus) :=
   prEvent_batchRomRoot_le
     (fun x => cellErrorPoly τ (c x) (w x) x.commitmentIndices x.cellIndices x.cosetsEvals)

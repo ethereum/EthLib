@@ -107,7 +107,7 @@ private theorem loadKept_slashValidator {slashedIndex : ValidatorIndex}
     (loadKept_setValidator run.markedOk).trans <| LoadKept.trans LoadKept.of_validators <|
     (loadKeptLaws.decreaseBalance run.loweredOk).trans <|
     (loadKeptLaws.increaseBalance run.raisedOk).trans <|
-    (loadKeptLaws.increaseBalance run.lastOk).trans ?_
+    (loadKeptLaws.increaseBalance run.whistleblowerPaidOk).trans ?_
   rw [run.result_writes]
   exact LoadKept.of_validators
 

@@ -4,6 +4,7 @@ public import EthLib.Base.Exports.PyDerive
 public import EthLib.Base.Exports.PyValue
 public import EthLib.Networking.Libp2p.Mplex
 public import EthLib.Networking.Libp2p.MplexSession
+public import EthLib.Networking.Libp2p.Multiaddr
 public import EthLib.Networking.Libp2p.Multistream
 public import EthLib.Networking.Libp2p.PeerId
 public import EthLib.Networking.Libp2p.Upgrade
@@ -15,7 +16,9 @@ public import EthLib.Networking.Libp2p.YamuxSession
 
 C-ABI exports for the libp2p codecs, callable from the Python C extension.
 
-They cover multistream-select messages, mplex and yamux frames, and secp256k1 peer IDs.
+They cover multistream-select messages, mplex and yamux frames, and peer IDs and their text forms.
+
+They also read and write multiaddrs.
 
 They also run each peer of a multistream-select negotiation, and the upgrade of a TCP connection.
 
@@ -375,5 +378,49 @@ def peerIdExport (args : PyValue) : Result PyValue :=
 def decodePeerIdExport (args : PyValue) : Result PyValue :=
   pyExport (fun (id : ByteArray) => toResult "libp2p identity rejected" do
     return encodePublicKey (← decodePeerId id)) args
+
+/-- A rejected peer ID text reaches Python with its code, and its message is the printed error. -/
+instance : ExportError PeerIdTextError where
+  code := PeerIdTextError.code
+  message := reprStr
+
+/-- The legacy text of a peer ID: its multihash in base58btc. -/
+@[export eth_libp2p_peer_id_text]
+def peerIdTextExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (id : ByteArray) => pure (peerIdText id)) args
+
+/-- The text of a peer ID as a CIDv1 of multicodec `libp2p-key`, in lowercase base32. -/
+@[export eth_libp2p_peer_id_cid_text]
+def peerIdCidTextExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (id : ByteArray) => pure (peerIdCidText id)) args
+
+/-- The multihash that a peer ID text names, in either form, checked as a peer ID. -/
+@[export eth_libp2p_multihash_of_peer_id_text]
+def multihashOfPeerIdTextExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (text : String) => toResult "libp2p peer ID text rejected" do
+    multihashOfText text) args
+
+/-- The key protobuf that a secp256k1 peer ID names, in either text form. -/
+@[export eth_libp2p_decode_peer_id_text]
+def decodePeerIdTextExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (text : String) => toResult "libp2p peer ID text rejected" do
+    return encodePublicKey (← decodePeerIdText text)) args
+
+/-- A rejected multiaddr reaches Python with its code, and its message is the printed error. -/
+instance : ExportError Multiaddr.MultiaddrError where
+  code := Multiaddr.MultiaddrError.code
+  message := reprStr
+
+/-- The binary form of the multiaddr that a text names. -/
+@[export eth_libp2p_multiaddr_from_text]
+def multiaddrFromTextExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (text : String) => toResult "libp2p multiaddr rejected" do
+    return (⟨(Multiaddr.encode (← Multiaddr.fromText text)).toArray⟩ : ByteArray)) args
+
+/-- The text form of the multiaddr that a binary form names. -/
+@[export eth_libp2p_multiaddr_to_text]
+def multiaddrToTextExport (args : PyValue) : Result PyValue :=
+  pyExport (fun (bytes : ByteArray) => toResult "libp2p multiaddr rejected" do
+    return Multiaddr.toText (← Multiaddr.decode bytes.data.toList)) args
 
 end EthLib.Networking.Libp2p.Exports

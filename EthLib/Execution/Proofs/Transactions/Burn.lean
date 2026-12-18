@@ -175,19 +175,19 @@ theorem runTransaction_transactionBurnsWith [LawfulGasMeter Meter]
   exact ⟨log, deletedBalances fork settled output,
     ⟨target, bought, message, output, settled, run, trace, rfl⟩⟩
 
-/-- A certificate of a run of a transaction gives the exact change of the supply.
-
-The supply at the end plus every loss of the run is the supply at the start.
-
-The losses are the burned fees, the burns of the message and the deleted balances.
-
-The gas limit must cover the least gas, and the price must cover the base fee. -/
+/-- A certificate of a run of a transaction gives the exact change of the supply. -/
 theorem TransactionBurnsWith.supply_eq [LawfulGasMeter Meter] {env : BlockEnvironment fork}
+    -- Fix the block state, what the checks of the transaction gave, the transaction and its output.
     {block : State.BlockState} {included : Included} {tx : Transaction} {out : TransactionOutput}
+    -- A log of burns, and the deleted balances.
     {log : BurnLog} {deleted : Nat}
+    -- The gas limit covers the least gas.
     (hMin : minimumGas fork included.sender tx ≤ tx.gas.toNat)
+    -- The price covers the base fee.
     (hPrice : baseFeeOf env ≤ effectiveGasPrice (baseFeeOf env) tx)
+    -- The log and the deleted balances certify the run with the meter `Meter`.
     (h : TransactionBurnsWith Meter env block included tx out log deleted) :
+    -- The end supply, burned fees, message burns and deleted balances sum to the start supply.
     out.state.supply + burnedFees env tx out.gasUsed + log.total + deleted =
       (TransactionState.ofBlock block).supply := by
   obtain ⟨target, bought, message, output, settled, run, trace, hdel⟩ := h
@@ -274,34 +274,24 @@ theorem TransactionBurns.eq_zero_of_glamsterdam {env : BlockEnvironment fork}
   rw [hdel]
   simp only [deletedBalances, ge_iff_le, hfork, ↓reduceIte]
 
-/-- A transaction that runs lowers the supply by exactly its losses, at every fork.
-
-The losses are its burned fees, its burns of SELFDESTRUCT and its deleted balances. -/
+/-- A transaction that runs lowers the supply by exactly its losses, at every fork. -/
 theorem processTransaction_supply_eq {env : BlockEnvironment fork} {block : State.BlockState}
+    -- Fix what the checks of the transaction gave, the transaction and its output.
     {included : Included} {tx : Transaction} {out : TransactionOutput}
-    -- The gas limit must cover the least gas.
-    --
-    -- The checks of the block make sure of it.
+    -- The gas limit covers the least gas, as the checks of the block make sure.
     (hMin : minimumGas fork included.sender tx ≤ tx.gas.toNat)
-    -- The price must cover the base fee.
-    --
-    -- The checks of the block make sure of it.
+    -- The price covers the base fee, as the checks of the block make sure.
     (hPrice : baseFeeOf env ≤ effectiveGasPrice (baseFeeOf env) tx)
+    -- The transaction runs and gives `out`.
     (h : processTransaction env block included tx = .ok out) :
-    -- The burns of SELFDESTRUCT and the deleted balances come from a certificate of the run.
-    --
-    -- Every certificate of the run gives the same two values, as a separate theorem proves.
-    --
-    -- A burn of SELFDESTRUCT counts only when no rollback drops it.
-    --
-    -- The log splits the total of the burns into burns, each from a step of SELFDESTRUCT.
+    -- A certificate of the run gives a log of SELFDESTRUCT burns and the deleted balances.
     ∃ log deleted, TransactionBurns env block included tx out log deleted ∧
-      -- The bound by the burned fees alone is an equality exactly when two amounts are 0.
-      --
-      -- They are the total of the log and the deleted balances.
+      -- The end supply, burned fees, unreverted burns and deleted balances sum to the start supply.
       out.state.supply + burnedFees env tx out.gasUsed + log.total + deleted =
         (TransactionState.ofBlock block).supply := by
+  -- Every certificate of the run gives the same two values, as a separate theorem proves.
   obtain ⟨log, deleted, burns⟩ := processTransaction_transactionBurns h
+  -- The supply equality of the certificate gives the conclusion.
   exact ⟨log, deleted, burns, burns.supply_eq hMin hPrice⟩
 
 end EthLib.Execution.Transactions

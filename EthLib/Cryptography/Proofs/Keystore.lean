@@ -12,6 +12,7 @@ public import EthLib.Cryptography.Proofs.Hash.Pbkdf2
 public import EthLib.Cryptography.Proofs.Hash.Scrypt
 public import EthLib.Cryptography.Proofs.Hash.Sha256
 import EthLib.Cryptography.Proofs.Unicode
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Proofs: ERC-2335 decryption
@@ -456,15 +457,25 @@ theorem readMetadata_mkObj (crypto : Lean.Json) (metadata : Metadata) :
       Except.map]
 
 /-- The document that encryption builds reads back as the store it describes. -/
-theorem readStore_mkObj {kdf : Kdf} {password key : ByteArray}
-    (derived : deriveKey password kdf = .ok key) (iv : Aes.Block) (metadata : Metadata)
+theorem readStore_mkObj
+    -- A key derivation function, a password and a key.
+    {kdf : Kdf} {password key : ByteArray}
+    -- The function derives `key` from `password`.
+    (derived : deriveKey password kdf = .ok key)
+    -- The initial value of the cipher, the metadata, the checksum and the encrypted message.
+    (iv : Aes.Block) (metadata : Metadata)
     (checksum : Vector UInt8 32) (message : ByteArray) :
+    -- The store is read from a document of the cryptographic modules and the metadata fields.
     readStore (Lean.Json.mkObj ([("crypto", Lean.Json.mkObj [
+      -- The module of the key derivation.
       ("kdf", kdf.toJson),
+      -- The module of the checksum, SHA-256 with the checksum in hex.
       ("checksum", moduleJson "sha256" [] (hexText checksum.toList)),
+      -- The module of the cipher, AES-128-CTR with the initial value and the message in hex.
       ("cipher", moduleJson "aes-128-ctr" [("iv", .str (hexText iv.toList))]
         (hexText message.toList))])] ++ metadata.fields)) =
-      .ok ⟨kdf, checksum, iv, message, metadata⟩ := by
+      -- It reads back as the store of these values.
+      .ok { kdf, checksum, iv, message, metadata } := by
   have read := readMetadata_mkObj (Lean.Json.mkObj [
     ("kdf", kdf.toJson),
     ("checksum", moduleJson "sha256" [] (hexText checksum.toList)),
@@ -481,11 +492,21 @@ theorem readStore_mkObj {kdf : Kdf} {password key : ByteArray}
 /-- What encryption writes, read back: the derived key and the store with its ciphertext. -/
 theorem readStore_of_encrypt {kdf : Kdf} {iv : Aes.Block} {metadata : Metadata}
     {password : String} {secret : ByteArray} {json : Lean.Json}
+    -- Encryption writes the document `json`.
     (written : encrypt kdf iv metadata password secret = .ok json) :
-    ∃ key, deriveKey (passwordBytes password) kdf = .ok key ∧ ∃ long : 32 ≤ key.size,
-      readStore json = .ok ⟨kdf,
-        passwordChecksum key (Aes.ctr (Aes.ciph .aes128 (aesKey key long)) 128 iv secret), iv,
-        Aes.ctr (Aes.ciph .aes128 (aesKey key long)) 128 iv secret, metadata⟩ := by
+    -- The password derives a key.
+    ∃ key, deriveKey (passwordBytes password) kdf = .ok key ∧
+      -- The key has at least 32 bytes.
+      ∃ long : 32 ≤ key.size,
+      -- The document reads back as a store.
+      readStore json = .ok
+        -- It keeps the key derivation, the initialization vector and the metadata.
+        { kdf, iv, metadata
+          -- Its checksum is the SHA-256 digest of key bytes 16 to 31 and the ciphertext.
+          checksum :=
+            passwordChecksum key (Aes.ctr (Aes.ciph .aes128 (aesKey key long)) 128 iv secret)
+          -- Its message is the secret under AES-128-CTR, keyed by the first 16 bytes of the key.
+          message := Aes.ctr (Aes.ciph .aes128 (aesKey key long)) 128 iv secret } := by
   unfold encrypt at written
   cases derived : deriveKey (passwordBytes password) kdf with
   | error error =>
@@ -546,5 +567,12 @@ theorem checkPubkey_eq_true_iff {secret : ByteArray} {metadata : Metadata}
   unfold checkPubkey
   rw [secretKey]
   cases metadata.pubkey <;> simp
+
+/-! ## Error codes -/
+
+/-- Two errors with one code come from one constructor. -/
+theorem KeystoreError.code_injective (e₁ e₂ : KeystoreError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective KeystoreError.code
 
 end EthLib.Cryptography.Keystore

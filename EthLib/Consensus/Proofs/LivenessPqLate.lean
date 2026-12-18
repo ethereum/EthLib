@@ -533,6 +533,8 @@ The active validators of the previous epoch times its committees fit in 64 bits.
 
 The committees of one slot of the previous epoch have values at the state.
 
+That slot is the last of its epoch, so its last committee is nonempty and reads the shuffle.
+
 The committee counts of the configuration must be valid, though only PQ reads them. -/
 theorem targetIndices_previous_of_gathered (valid : config.CommitteeCountsValid preset)
     {fork : Fork} {state : BeaconState preset fork} (altair : .altair ≤ fork)
@@ -546,6 +548,8 @@ theorem targetIndices_previous_of_gathered (valid : config.CommitteeCountsValid 
     (unslashed : ∀ i ∈ honest,
       (state.validators.data[i.toNat]?).map (·.slashed) = some false)
     {slot : Slot} (slotEpoch : computeEpochAtSlot preset slot = getPreviousEpoch state)
+    -- The slot is the last of its epoch.
+    (lastSlot : (slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     {committees : List (Array ValidatorIndex)}
     (committeesOk : (List.range
         (getCommitteeCountPerSlot config state (getPreviousEpoch state)).toNat).mapM
@@ -581,12 +585,26 @@ theorem targetIndices_previous_of_gathered (valid : config.CommitteeCountsValid 
   obtain ⟨length, each⟩ := mapM_eq_ok_iff.mp committeesOk
   have countPos : 0 < (getCommitteeCountPerSlot config state (getPreviousEpoch state)).toNat :=
     UInt64.le_iff_toNat_le.mp (one_le_getCommitteeCountPerSlot valid state _)
-  have firstOk := each 0 (by simpa using countPos)
-  simp only [List.getElem_range] at firstOk
-  obtain ⟨seed, _, _, seedOk, _, _, -⟩ := getBeaconCommittee_ok firstOk
+  have lastOk := each ((getCommitteeCountPerSlot config state (getPreviousEpoch state)).toNat - 1)
+    (by simpa using countPos)
+  simp only [List.getElem_range] at lastOk
+  have lastIndex : ((getCommitteeCountPerSlot config state (getPreviousEpoch state)).toNat -
+      1).toUInt64 = getCommitteeCountPerSlot config state (computeEpochAtSlot preset slot) - 1 := by
+    rw [slotEpoch]
+    have one := one_le_getCommitteeCountPerSlot valid state (getPreviousEpoch state)
+    have oneNat := UInt64.le_iff_toNat_le.mp one
+    have below := UInt64.toNat_lt (getCommitteeCountPerSlot config state (getPreviousEpoch state))
+    apply UInt64.toNat_inj.mp
+    rw [UInt64.toNat_sub_of_le _ _ one]
+    simp only [Nat.toUInt64, UInt64.toNat_ofNat', UInt64.toNat_one] at oneNat ⊢
+    exact Nat.mod_eq_of_lt (by omega)
+  rw [lastIndex] at lastOk
+  obtain ⟨seed, _, _, seedOk, _, _, -⟩ := getBeaconCommittee_ok lastOk
   rw [slotEpoch] at seedOk
-  -- The shuffle of the epoch has a value, so it bounds the active validators or has no round.
-  obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee firstOk
+  -- The last committee of the last slot is nonempty, so its shuffle has a value.
+  have nonempty := size_pos_of_getBeaconCommittee_last valid lastOk lastSlot
+    (by rw [slotEpoch]; exact List.length_pos_of_mem epochActive)
+  obtain ⟨_, _, shuffleOk⟩ := attesterShuffle_ok_of_getBeaconCommittee lastOk nonempty
   rw [slotEpoch] at shuffleOk
   have small := length_getActiveValidatorIndices_le_of_attesterShuffle shuffleOk
   have rounds := shuffleRoundCount_le_of_attesterShuffle shuffleOk

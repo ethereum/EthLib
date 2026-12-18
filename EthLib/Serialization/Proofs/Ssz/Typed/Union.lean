@@ -24,13 +24,13 @@ class LawfulSszOptions (β : Type) [SszOptions β] : Prop where
   /-- Every option type is well formed. -/
   allWellFormed : Desc.allWellFormed (descs β) = .ok ()
   /-- A value holds the option at a position that the options declare, and fits its type. -/
-  toChoice_fits : ∀ b : β, ∃ option, (descs β)[(toChoice b).1]? = some option ∧
-    Fits option (toChoice b).2
+  toChoice_fits : ∀ b : β, ∃ option, (descs β)[(toChoice b).position]? = some option ∧
+    Fits option (toChoice b).value
   /-- Reading back the option that a value holds gives that value. -/
-  ofChoice_toChoice : ∀ b : β, ofChoice (toChoice b).1 (toChoice b).2 = .ok b
+  ofChoice_toChoice : ∀ b : β, ofChoice (toChoice b).position (toChoice b).value = .ok b
   /-- An option that reads back is the one that its typed value holds. -/
   toChoice_of_ofChoice : ∀ {position : Nat} {value : Value} {b : β},
-    ofChoice position value = .ok b → toChoice b = (position, value)
+    ofChoice position value = .ok b → toChoice b = { position, value }
   /-- The options never refuse a value that the type at its position admits. -/
   ofChoice_ne_error : ∀ {position : Nat} {value : Value} {option : Desc} {fault : Err},
     (descs β)[position]? = some option → Fits option value →
@@ -43,7 +43,9 @@ instance (priority := low) {α : Type} [SszType α] [LawfulSszType α] : LawfulS
   ofChoice_toChoice a := LawfulSszType.ofValue_toValue a
   toChoice_of_ofChoice {position value a} made := by
     cases position with
-    | zero => exact congrArg (0, ·) (LawfulSszType.toValue_of_ofValue made)
+    | zero =>
+      exact congrArg (fun value => ({ position := 0, value } : UnionChoice))
+        (LawfulSszType.toValue_of_ofValue made)
     | succ position => cases made
   ofChoice_ne_error {position value option fault} found fits := by
     cases position with
@@ -97,13 +99,23 @@ instance {α β : Type} [SszType α] [LawfulSszType α] [SszOptions β] [LawfulS
       | ok b => simp [ofChoice, read, Functor.map, Except.map]
 
 /-- A compatible union is lawful when its selectors are legal and its conversions are inverse. -/
-theorem LawfulSszType.compatibleUnion {σ β : Type} [SszOptions β] [LawfulSszOptions β]
+theorem LawfulSszType.compatibleUnion
+    -- Fix a union type and the sum of its options, whose options are lawful.
+    {σ β : Type} [SszOptions β] [LawfulSszOptions β]
+    -- Fix the selectors, and the conversions from the union to its options and back.
     {selectors : List Nat} {options : σ → β} {build : β → σ}
+    -- There is one selector per option.
     (paired : selectors.length = (descs β).length)
+    -- The selectors are not empty, have no repeat, and each lies from 1 to 127.
     (selected : selectors ≠ [] ∧ selectors.Nodup ∧
       ∀ selector ∈ selectors, minSelector ≤ selector ∧ selector ≤ maxSelector)
+    -- Every two options merkleize alike.
     (compatible : Desc.optionsCompatible selectors (descs β) = .ok ())
-    (left : ∀ s, build (options s) = s) (right : ∀ b, options (build b) = b) :
+    -- Converting to the options and back gives the union value.
+    (left : ∀ s, build (options s) = s)
+    -- Converting back and then to the options gives the option value.
+    (right : ∀ b, options (build b) = b) :
+    -- The union with these selectors and conversions is lawful.
     @LawfulSszType σ (SszType.compatibleUnion selectors paired options build) := by
   letI := SszType.compatibleUnion selectors paired options build
   obtain ⟨present, distinct, ranged⟩ := selected
@@ -122,10 +134,11 @@ theorem LawfulSszType.compatibleUnion {σ β : Type} [SszOptions β] [LawfulSszO
           exact bounds,
         LawfulSszOptions.allWellFormed, compatible⟩
   -- The option a value holds stands under the selector at its position, which names that option.
-  have chosen : ∀ b : β, ∃ inside : (toChoice b).1 < selectors.length,
-      ∃ option, (descs β)[(toChoice b).1]? = some option ∧ Fits option (toChoice b).2 := fun b => by
+  have chosen : ∀ b : β, ∃ inside : (toChoice b).position < selectors.length,
+      ∃ option, (descs β)[(toChoice b).position]? = some option ∧
+        Fits option (toChoice b).value := fun b => by
     obtain ⟨option, found, fits⟩ := LawfulSszOptions.toChoice_fits b
-    have inside : (toChoice b).1 < selectors.length := by
+    have inside : (toChoice b).position < selectors.length := by
       rw [paired]
       exact (List.getElem?_eq_some_iff.mp found).1
     exact ⟨inside, option, found, fits⟩

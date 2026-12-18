@@ -80,7 +80,7 @@ private theorem stateRel_runPrecompile {address : Nat} {evm after : Evm fork Fra
   · obtain ⟨-, rfl⟩ := FrameGasMeter.charge_eq_ok hc
     have pre : GasSpent evm { evm with
         gas := { evm.gas with gasLeft := evm.gas.gasLeft -
-          (Precompiles.price fork address evm.message.data).getD 0 },
+          (Precompiles.price fork address evm.message.calldata).getD 0 },
         output := output, running := false } := ⟨rfl, rfl, rfl, rfl, rfl, Nat.sub_le _ _⟩
     rcases checkSignerCode_eq_ok hk with ⟨e, -, rfl⟩ | ⟨gas', accessed, output', hc', rfl⟩
     · exact stateRel_exceptionalHalt pre _

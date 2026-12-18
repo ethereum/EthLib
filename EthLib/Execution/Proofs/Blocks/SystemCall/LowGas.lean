@@ -37,22 +37,26 @@ private theorem pure_of_lt_glamsterdam (hglam : fork < .glamsterdam) :
 
 /-! ## The beacon roots contract -/
 
-/-- A call from another address, with any gas, that ends with no error gets its root.
-
-It holds from Shapella up to BPO5.
-
-Up to BPO5 a frame counts its gas as one number, as the steps of the proof do. -/
-theorem BeaconRoots.get_of_runFrame (hfork : .shapella ≤ fork) (hglam : fork < .glamsterdam)
+/-- A call from another address, with any gas, that ends with no error gets its root. -/
+theorem BeaconRoots.get_of_runFrame
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The fork is BPO5 or earlier, so a frame counts its gas as one number, as the proof steps do.
+    (hglam : fork < .glamsterdam)
+    -- The caller is not the system address.
+    (hcaller : message.caller ≠ SYSTEM_ADDRESS)
     -- The input has fewer than `2^256` bytes.
-    (hcaller : message.caller ≠ SYSTEM_ADDRESS) (hsize : message.data.size < 2 ^ 256)
+    (hsize : message.calldata.size < 2 ^ 256)
+    -- The frame `evm` starts the code of the contract at byte 0, with an empty stack and memory.
     (start : At BeaconRoots.CODE message 0 [] .empty gas state substate returnData evm)
+    -- The gas that the frame holds is at most `bound`.
     (within : GasMeter.gasHeld evm.gas ≤ bound)
+    -- The run of the frame stops in the frame `stopped`.
     (hrun : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok stopped)
+    -- The stopped frame has no error.
     (hok : stopped.error = none) :
-    -- The storage holds a root for the input, and the frame returns it.
-    --
-    -- Its state reads as the state it starts from, so the storage of the contract is unchanged.
-    Answer state (BeaconRoots.getRoot (storageOf state message.currentTarget) message.data)
+    -- The frame returns the root stored for the input; its state reads as the start state.
+    Answer state (BeaconRoots.getRoot (storageOf state message.currentTarget) message.calldata)
       stopped :=
   -- The theorem with fixed gas asks for 5,100 gas, which covers every path of EIP-4788.
   SpecG.low (specG_get (gas := gas + 5100) hfork hcaller hsize (Nat.le_add_left _ _)
@@ -60,26 +64,31 @@ theorem BeaconRoots.get_of_runFrame (hfork : .shapella ≤ fork) (hglam : fork <
 
 /-! ## The history storage contract -/
 
-/-- A call from another address, with any gas, that ends with no error gets its hash.
-
-It holds from Shapella up to BPO5.
-
-Up to BPO5 a frame counts its gas as one number, as the steps of the proof do. -/
-theorem HistoryStorage.get_of_runFrame (hfork : .shapella ≤ fork) (hglam : fork < .glamsterdam)
+/-- A call from another address, with any gas, that ends with no error gets its hash. -/
+theorem HistoryStorage.get_of_runFrame
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The fork is BPO5 or earlier, so a frame counts its gas as one number, as the proof steps do.
+    (hglam : fork < .glamsterdam)
+    -- The caller is not the system address.
     (hcaller : message.caller ≠ SYSTEM_ADDRESS)
-    -- The block number is at least 1 and less than `2^256`.
-    (hnumber : 1 ≤ message.blockEnv.number) (hbound : message.blockEnv.number < 2 ^ 256)
+    -- The block number is at least 1.
+    (hnumber : 1 ≤ message.blockEnv.number)
+    -- The block number is less than `2^256`.
+    (hbound : message.blockEnv.number < 2 ^ 256)
     -- The input has fewer than `2^256` bytes.
-    (hsize : message.data.size < 2 ^ 256)
+    (hsize : message.calldata.size < 2 ^ 256)
+    -- The frame `evm` starts the code of the contract at byte 0, with an empty stack and memory.
     (start : At HistoryStorage.CODE message 0 [] .empty gas state substate returnData evm)
+    -- The gas that the frame holds is at most `bound`.
     (within : GasMeter.gasHeld evm.gas ≤ bound)
+    -- The run of the frame stops in the frame `stopped`.
     (hrun : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok stopped)
+    -- The stopped frame has no error.
     (hok : stopped.error = none) :
-    -- The storage holds a hash for the input, and the frame returns it.
-    --
-    -- Its state reads as the state it starts from, so the storage of the contract is unchanged.
+    -- The frame returns the hash stored for the input; its state reads as the start state.
     Answer state (HistoryStorage.getHash message.blockEnv.number
-      (storageOf state message.currentTarget) message.data) stopped :=
+      (storageOf state message.currentTarget) message.calldata) stopped :=
   -- The theorem with fixed gas asks for 5,000 gas, which covers every path of EIP-2935.
   SpecG.low (specG_get (gas := gas + 5000) hfork hcaller hnumber hbound hsize
     (Nat.le_add_left _ _) (pure_of_lt_glamsterdam hglam)) (start.addGas 5000) within hrun hok

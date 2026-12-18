@@ -51,8 +51,12 @@ def blockToLightClientHeader (config : Config) (block : SignedBeaconBlock preset
   -- Let `e` be the epoch of the slot of the block.
   let epoch := computeEpochAtSlot preset message.slot
   -- The beacon header of the block, with the root of its body.
-  let beacon : BeaconBlockHeader := ⟨message.slot, message.proposerIndex, message.parentRoot,
-    message.stateRoot, ← liftRoot (SszType.hashTreeRoot message.body)⟩
+  let beacon : BeaconBlockHeader :=
+    { slot := message.slot
+      proposerIndex := message.proposerIndex
+      parentRoot := message.parentRoot
+      stateRoot := message.stateRoot
+      bodyRoot := ← liftRoot (SszType.hashTreeRoot message.body) }
   if gloas : .glamsterdam ≤ fork then
     -- From Gloas, the parent block hash of the bid of the block.
     --
@@ -60,18 +64,27 @@ def blockToLightClientHeader (config : Config) (block : SignedBeaconBlock preset
     let bid := (message.body.signedExecutionPayloadBid gloas).message
     let branch ← branchVector _
       (← liftRoot (computeMerkleProof message.body EXECUTION_BLOCK_HASH_GINDEX_GLOAS))
-    return ⟨beacon, fun during => absurd gloas (Nat.not_le_of_lt during.2),
-      fun _ => bid.parentBlockHash, fun _ => branch⟩
+    return {
+      beacon
+      execution := fun during => absurd gloas (Nat.not_le_of_lt during.2)
+      executionBlockHash := fun _ => bid.parentBlockHash
+      executionBranch := fun _ => branch }
   else if before : ¬.shapella ≤ fork then
     -- Before Capella, the beacon header alone.
-    return ⟨beacon, fun during => absurd during.1 before, fun later => absurd later gloas,
-      fun later => absurd later before⟩
+    return {
+      beacon
+      execution := fun during => absurd during.1 before
+      executionBlockHash := fun later => absurd later gloas
+      executionBranch := fun later => absurd later before }
   else if epoch < config.CAPELLA_FORK_EPOCH then
     -- From Capella to Fulu, a block with `e < CAPELLA_FORK_EPOCH` gives the empty execution header.
     --
     -- Its branch is all zeros.
-    return ⟨beacon, fun _ => ExecutionPayloadHeader.empty preset fork,
-      fun later => absurd later gloas, fun _ => Vector.replicate _ ZERO_HASH⟩
+    return {
+      beacon
+      execution := fun _ => ExecutionPayloadHeader.empty preset fork
+      executionBlockHash := fun later => absurd later gloas
+      executionBranch := fun _ => Vector.replicate _ ZERO_HASH }
   else
     -- Otherwise the header of the execution payload of the block.
     let payload := message.body.executionPayload
@@ -86,7 +99,11 @@ def blockToLightClientHeader (config : Config) (block : SignedBeaconBlock preset
     -- The branch proves the payload at `EXECUTION_PAYLOAD_GINDEX` of the body.
     let branch ← branchVector _
       (← liftRoot (computeMerkleProof message.body EXECUTION_PAYLOAD_GINDEX))
-    return ⟨beacon, fun _ => header, fun later => absurd later gloas, fun _ => branch⟩
+    return {
+      beacon
+      execution := fun _ => header
+      executionBlockHash := fun later => absurd later gloas
+      executionBranch := fun _ => branch }
 
 /-- The header of the block whose post state is given, with the root of that state. -/
 def BeaconState.blockHeader (state : BeaconState preset fork) :

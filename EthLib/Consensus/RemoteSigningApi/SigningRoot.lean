@@ -35,7 +35,7 @@ open Base Serialization.Ssz
 /-- The fork info of a state: its fork versions and its root of the genesis validators. -/
 def ForkInfo.ofState {preset : Preset} {fork : Fork} (state : BeaconState preset fork) : ForkInfo :=
   -- The schema: the fork, with its two versions and its epoch, and the genesis validators root.
-  ⟨state.forkVersions, state.genesisValidatorsRoot⟩
+  { fork := state.forkVersions, genesisValidatorsRoot := state.genesisValidatorsRoot }
 
 /-- The fork version at which a remote signer signs a voluntary exit at an epoch, under a fork info.
 

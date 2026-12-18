@@ -57,19 +57,19 @@ theorem storageWordOfJson_wordJson (word : U256) :
 /-- Every `StorageChange` reads back from its JSON object. -/
 theorem storageChangeOfJson_storageChangeJson (c : StorageChange) :
     storageChangeOfJson (storageChangeJson c) = .ok c := by
-  let pairs : List (String × Json) := [("index", quantityJson c.index.toNat),
+  let pairs : List (String × Json) := [("index", quantityJson c.blockAccessIndex.toNat),
     ("value", wordJson c.value)]
   have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
   obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
   have f0 := field_of_perm (what := "block access list") hp hd
-    (k := "index") (v := quantityJson c.index.toNat) (by simp [pairs])
+    (k := "index") (v := quantityJson c.blockAccessIndex.toNat) (by simp [pairs])
   have f1 := field_of_perm (what := "block access list") hp hd
     (k := "value") (v := wordJson c.value) (by simp [pairs])
   unfold storageChangeOfJson storageChangeJson
   change (do
     let fs ← blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs)
     return {
-      index := ← uint32 "index" (← field "block access list" fs "index")
+      blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
       value := ← storageWordOfJson (← field "block access list" fs "value")
     } : Read StorageChange) = .ok c
   rw [hfs]
@@ -80,19 +80,19 @@ theorem storageChangeOfJson_storageChangeJson (c : StorageChange) :
 /-- Every `BalanceChange` reads back from its JSON object. -/
 theorem balanceChangeOfJson_balanceChangeJson (c : BalanceChange) :
     balanceChangeOfJson (balanceChangeJson c) = .ok c := by
-  let pairs : List (String × Json) := [("index", quantityJson c.index.toNat),
+  let pairs : List (String × Json) := [("index", quantityJson c.blockAccessIndex.toNat),
     ("value", quantityJson c.balance.toNat)]
   have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
   obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
   have f0 := field_of_perm (what := "block access list") hp hd
-    (k := "index") (v := quantityJson c.index.toNat) (by simp [pairs])
+    (k := "index") (v := quantityJson c.blockAccessIndex.toNat) (by simp [pairs])
   have f1 := field_of_perm (what := "block access list") hp hd
     (k := "value") (v := quantityJson c.balance.toNat) (by simp [pairs])
   unfold balanceChangeOfJson balanceChangeJson
   change (do
     let fs ← blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs)
     return {
-      index := ← uint32 "index" (← field "block access list" fs "index")
+      blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
       balance := ← uint256 "value" (← field "block access list" fs "value")
     } : Read BalanceChange) = .ok c
   rw [hfs]
@@ -103,19 +103,19 @@ theorem balanceChangeOfJson_balanceChangeJson (c : BalanceChange) :
 /-- Every `NonceChange` reads back from its JSON object. -/
 theorem nonceChangeOfJson_nonceChangeJson (c : NonceChange) :
     nonceChangeOfJson (nonceChangeJson c) = .ok c := by
-  let pairs : List (String × Json) := [("index", quantityJson c.index.toNat),
+  let pairs : List (String × Json) := [("index", quantityJson c.blockAccessIndex.toNat),
     ("value", quantityJson c.nonce.toNat)]
   have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
   obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
   have f0 := field_of_perm (what := "block access list") hp hd
-    (k := "index") (v := quantityJson c.index.toNat) (by simp [pairs])
+    (k := "index") (v := quantityJson c.blockAccessIndex.toNat) (by simp [pairs])
   have f1 := field_of_perm (what := "block access list") hp hd
     (k := "value") (v := quantityJson c.nonce.toNat) (by simp [pairs])
   unfold nonceChangeOfJson nonceChangeJson
   change (do
     let fs ← blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs)
     return {
-      index := ← uint32 "index" (← field "block access list" fs "index")
+      blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
       nonce := ← uint64 "value" (← field "block access list" fs "value")
     } : Read NonceChange) = .ok c
   rw [hfs]
@@ -126,19 +126,19 @@ theorem nonceChangeOfJson_nonceChangeJson (c : NonceChange) :
 /-- Every `CodeChange` reads back from its JSON object. -/
 theorem codeChangeOfJson_codeChangeJson (c : CodeChange) :
     codeChangeOfJson (codeChangeJson c) = .ok c := by
-  let pairs : List (String × Json) := [("index", quantityJson c.index.toNat),
+  let pairs : List (String × Json) := [("index", quantityJson c.blockAccessIndex.toNat),
     ("code", dataJson c.code.data.toList)]
   have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
   obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
   have f0 := field_of_perm (what := "block access list") hp hd
-    (k := "index") (v := quantityJson c.index.toNat) (by simp [pairs])
+    (k := "index") (v := quantityJson c.blockAccessIndex.toNat) (by simp [pairs])
   have f1 := field_of_perm (what := "block access list") hp hd
     (k := "code") (v := dataJson c.code.data.toList) (by simp [pairs])
   unfold codeChangeOfJson codeChangeJson
   change (do
     let fs ← blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs)
     return {
-      index := ← uint32 "index" (← field "block access list" fs "index")
+      blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
       code := ← bytes "code" (← field "block access list" fs "code") } : Read CodeChange) = .ok c
   rw [hfs]
   simp only [bind, Except.bind, f0, f1,
@@ -415,18 +415,34 @@ theorem Valid.check_accessList {v : ChainView} {checkSeal : Bool} (hv : v.Valid 
   obtain ⟨run, hOutput⟩ := applyBody_steps hout
   have hcheck := (accessListHashOf_eq_ok run.accessListHashOk hf).1
   -- The builder of the output is the builder after the requests.
-  rw [show run.requested.builder = result.output.body.builder by rw [hOutput], ← hkept bal hb]
+  rw [show run.requested.accessListBuilder = result.output.body.accessListBuilder by rw [hOutput],
+    ← hkept bal hb]
     at hcheck
   exact hcheck
 
 /-- A valid executed canonical block with a retained list has both answers, bound to its header. -/
-theorem Valid.blockAccessList_answers {v : ChainView} {checkSeal : Bool} (hv : v.Valid checkSeal)
-    {p : BlockParam} (hne : p ≠ .tag .pending) {i : Nat} (hi : i + 1 < v.canonical.length)
+theorem Valid.blockAccessList_answers {v : ChainView} {checkSeal : Bool}
+    -- The view follows the state transition, with the seal checked or not.
+    (hv : v.Valid checkSeal)
+    -- Take the block parameter.
+    {p : BlockParam}
+    -- The parameter is not the pending tag.
+    (hne : p ≠ .tag .pending)
+    -- The position `i + 1` is a canonical block after the lowest.
+    {i : Nat} (hi : i + 1 < v.canonical.length)
+    -- The parameter resolves to that block.
     (hp : v.resolve p = .ok (some v.canonical[i + 1]))
+    -- The fork of that block is Glamsterdam or later, and `bal` is an access list.
     (hf : .glamsterdam ≤ v.canonical[i + 1].fork) {bal : BlockAccessList}
+    -- The block retains the list `bal`.
     (hb : v.canonical[i + 1].accessList = some bal) :
+    -- Some bytes `raw` exist, and the JSON getter answers with the JSON form of `bal`.
     ∃ raw, v.blockAccessList p = .ok (blockAccessListJson bal) ∧
-      v.rawBlockAccessList p = .ok raw ∧ Codec.decode raw = .ok bal ∧
+      -- The raw getter answers with `raw`.
+      v.rawBlockAccessList p = .ok raw ∧
+      -- The bytes `raw` decode to `bal`.
+      Codec.decode raw = .ok bal ∧
+      -- The hash of `raw` is the access-list hash in the header of the block.
       keccak256 raw = v.canonical[i + 1].block.header.blockAccessListHash hf := by
   have hhash := hv.accessList_hash hi hf hb
   -- The checked transition already computed these same RLP bytes, so encoding succeeds.
@@ -441,17 +457,33 @@ theorem Valid.blockAccessList_answers {v : ChainView} {checkSeal : Bool} (hv : v
 
 /-- The dispatched replies recover a checked retained list whose raw bytes hash to its header. -/
 theorem Valid.dispatchMethod_blockAccessList_answers {v : ChainView} {checkSeal : Bool}
-    (hv : v.Valid checkSeal) {j : Json} {p : BlockParam}
-    (hj : blockNumberOrTagOrHash "block" j = .ok p) (hne : p ≠ .tag .pending)
+    -- The view follows the state transition, with the seal checked or not.
+    (hv : v.Valid checkSeal)
+    -- Take the JSON parameter and the block parameter.
+    {j : Json} {p : BlockParam}
+    -- The JSON parameter reads as the block number, tag or hash `p`.
+    (hj : blockNumberOrTagOrHash "block" j = .ok p)
+    -- The parameter is not the pending tag.
+    (hne : p ≠ .tag .pending)
+    -- The position `i + 1` is a canonical block after the lowest.
     {i : Nat} (hi : i + 1 < v.canonical.length)
+    -- The parameter resolves to that block.
     (hp : v.resolve p = .ok (some v.canonical[i + 1]))
+    -- The fork of that block is Glamsterdam or later, and `bal` is an access list.
     (hf : .glamsterdam ≤ v.canonical[i + 1].fork) {bal : BlockAccessList}
+    -- The block retains the list `bal`.
     (hb : v.canonical[i + 1].accessList = some bal) :
+    -- Some bytes `raw` exist, and the JSON method answers with the JSON form of `bal`.
     ∃ raw, v.dispatchMethod "eth_getBlockAccessList" [j] = .ok (blockAccessListJson bal) ∧
+      -- The raw method answers with `raw` as hex data.
       v.dispatchMethod "debug_getRawBlockAccessList" [j] = .ok (dataJson raw.data.toList) ∧
+      -- The JSON reader recovers `bal` from its JSON form.
       blockAccessListOfJson (blockAccessListJson bal) = .ok bal ∧
+      -- The bytes `raw` decode to `bal`.
       Codec.decode raw = .ok bal ∧
+      -- The list `bal` passes the order, uniqueness and size checks under the block gas limit.
       BlockAccessList.check bal v.canonical[i + 1].block.header.gasLimit = .ok () ∧
+      -- The hash of `raw` is the access-list hash in the header of the block.
       keccak256 raw = v.canonical[i + 1].block.header.blockAccessListHash hf := by
   obtain ⟨raw, hjson, hraw, hdecode, hhash⟩ := hv.blockAccessList_answers hne hi hp hf hb
   refine ⟨raw, ?_, ?_, blockAccessListOfJson_blockAccessListJson bal, hdecode,

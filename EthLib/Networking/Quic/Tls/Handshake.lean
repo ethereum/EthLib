@@ -373,7 +373,7 @@ def emit (state : State) (level : Level) (message : Message) :
   -- §4.1: the transcript takes the message exactly as sent, its header included.
   let transcript ← liftWireError (state.transcript.append data)
   -- RFC 9001 §4.1.3: TLS hands the bytes to QUIC with their encryption level.
-  return ({ state with transcript }, ⟨level, data⟩)
+  return ({ state with transcript }, { level, data })
 
 /-- Preserve an accepted incoming message byte for byte, RFC 9846 §4.1. -/
 def appendReceived (state : State) (input : FlightMessage) : Except Error State := do
@@ -409,7 +409,14 @@ def readMessage (expected : Level) (input : FlightMessage) : Except Error Messag
   liftWireError (Wire.exact (decodeList 32) input.data.data.toList)
 
 /-- Empty saved inputs before either endpoint receives a message. -/
-def initialState (phase : Phase) : State := ⟨phase, {}, none, none, none, [], none⟩
+def initialState (phase : Phase) : State :=
+  { phase
+    transcript := {}
+    hello := none
+    retry := none
+    negotiated := none
+    peerChain := []
+    request := none }
 
 /-- Build a key-share entry from the configured secret, RFC 9846 §4.3.8. -/
 def localShare (config : Config) (group : CodePoint) : Except Error KeyShareEntry := do
@@ -417,7 +424,7 @@ def localShare (config : Config) (group : CodePoint) : Except Error KeyShareEntr
   -- §§4.3.8.2 and 7.4.2: the key exchange bytes are the public value of the secret.
   let bytes ← (Crypto.keyShare group secret).mapError Error.crypto
   -- §4.3.8: the entry is the named group, then its key exchange bytes.
-  return ⟨group, bytes⟩
+  return { group, keyExchange := bytes }
 
 /-- Generate a TLS 1.3-only ClientHello without SNI, libp2p TLS Future Extensibility. -/
 def makeClientHello (config : Config) : Except Error ClientHello := do
@@ -436,7 +443,10 @@ def makeClientHello (config : Config) : Except Error ClientHello := do
   -- The session ID is empty, since RFC 9001 §8.4 forbids the middlebox compatibility mode.
   --
   -- libp2p tls.md, Future Extensibility: the client sends no server name.
-  return ⟨config.random, .empty, config.policy.cipherSuites, extensions⟩
+  return { random := config.random
+           legacySessionId := .empty
+           cipherSuites := config.policy.cipherSuites
+           extensions }
 
 /-- Send ClientHello and wait for ServerHello or one retry, RFC 9846 §4.2.2. -/
 def clientStart (config : Config) : Except Error Step := do
@@ -449,7 +459,7 @@ def clientStart (config : Config) : Except Error Step := do
   -- RFC 9001 §4.1.5: ClientHello travels at the Initial level.
   let (state, message) ← emit { initialState .serverHello with hello := some hello }
     .initial (.clientHello hello)
-  return ⟨state, [message], none⟩
+  return { state, output := [message], completion := none }
 
 /-- Wait for ClientHello with an explicit local policy and credentials. -/
 def serverStart (config : Config) : Except Error State := do
@@ -684,7 +694,7 @@ def authenticate (config : Config) (expected : Option ByteArray) (chain : List B
   checkSigningUsage peer.certificate
   return peer
 
-/-- Recompute the schedule from the saved inputs and check the saved certificate chain again.
+/-- Recompute the key schedule from the saved inputs and check the saved certificate chain again.
 
 The peer's proof of key possession comes only from the CertificateVerify step. -/
 def complete (config : Config) (expected : Option ByteArray) (state : State)
@@ -697,8 +707,9 @@ def complete (config : Config) (expected : Option ByteArray) (state : State)
   let peer ← authenticate config expected state.peerChain
   let negotiated := { negotiated with secrets }
   -- Appendix A: CONNECTED, with the peer ID that the certificate gives.
-  return ⟨{ state with phase := .complete, negotiated := some negotiated }, output,
-    some ⟨peer.peerId, state.peerChain, negotiated⟩⟩
+  return { state := { state with phase := .complete, negotiated := some negotiated }
+           output
+           completion := some { peerId := peer.peerId, peerChain := state.peerChain, negotiated } }
 
 /-- Start handshake traffic derivation at the exact ServerHello transcript boundary. -/
 def negotiate (state : State) (suite group : CodePoint) (shared : Vector UInt8 32) :
@@ -708,7 +719,14 @@ def negotiate (state : State) (suite group : CodePoint) (shared : Vector UInt8 3
   -- The application secrets wait for server Finished, so their transcript is empty here.
   let secrets ← (keySchedule (bytesOfVector shared) hello .empty).mapError fun _ =>
       Error.configuration
-  return { state with negotiated := some ⟨suite, group, shared, hello, .empty, secrets⟩ }
+  return { state with
+    negotiated := some
+      { suite
+        group
+        sharedSecret := shared
+        helloTranscript := hello
+        serverTranscript := .empty
+        secrets } }
 
 /-- Retain the transcript through server Finished before deriving application traffic secrets. -/
 def serverBoundary (state : State) : Except Error State := do
@@ -726,7 +744,9 @@ def certificateMessage (config : Config) : Message :=
   -- Each entry holds one certificate and no extensions.
   --
   -- libp2p tls.md, Peer Authentication: the chain is one certificate, as validation checks.
-  .certificate ⟨.empty, config.certificates.map fun data => ⟨data, []⟩⟩
+  .certificate
+      { context := .empty
+        entries := config.certificates.map fun data => { data, extensions := [] } }
 
 /-- Sign the transcript through Certificate, with the sender's role, RFC 9846 §4.5.2.
 
@@ -821,7 +841,11 @@ def serverFlight (config : Config) (state : State) (hello : ClientHello)
   --
   -- Appendix A.2: Send ServerHello, at the Initial level of RFC 9001 §4.1.5.
   let (state, sh) ← emit state .initial
-    (.serverHello ⟨config.random, hello.legacySessionId, suite, extensions⟩)
+    (.serverHello
+        { random := config.random
+          legacySessionIdEcho := hello.legacySessionId
+          cipherSuite := suite
+          extensions })
   -- Appendix A.2: K_send = handshake, from the transcript through ServerHello (§7.1).
   let state ← negotiate state suite group shared
   -- §4.4.1: EncryptedExtensions follows ServerHello immediately, at the Handshake level.
@@ -835,7 +859,7 @@ def serverFlight (config : Config) (state : State) (hello : ClientHello)
   -- §4.4.2: so CertificateRequest, with an empty context and the signature algorithms extension.
   let requestExtensions ← [Payload.signatureAlgorithms config.policy.signatureSchemes].mapM
     encodedPayload
-  let request : CertificateRequest := ⟨.empty, requestExtensions⟩
+  let request : CertificateRequest := { context := .empty, extensions := requestExtensions }
   let (state, cr) ← emit { state with request := some request } .handshake
     (.certificateRequest request)
   -- Appendix A.2: Send Certificate + CertificateVerify.
@@ -848,7 +872,9 @@ def serverFlight (config : Config) (state : State) (hello : ClientHello)
   -- Appendix A.2: K_send = application, from the transcript through server Finished (§7.1).
   let state ← serverBoundary state
   -- Appendix A.2: WAIT_FLIGHT2 with client authentication, so the next message is Certificate.
-  return ⟨{ state with phase := .clientCertificate }, [sh, ee, cr, certificate, cv, sf], none⟩
+  return { state := { state with phase := .clientCertificate }
+           output := [sh, ee, cr, certificate, cv, sf]
+           completion := none }
 
 /-- Process a ClientHello, requiring ALPN before choosing the remaining parameters.
 
@@ -893,13 +919,17 @@ def serverClientHello (config : Config) (state : State) (hello : ClientHello)
     ensure (state.retry.isNone = true) .illegalParameter
     -- §4.2.4: supported versions, then the key share that names the selected group.
     let extensions ← [Payload.selectedVersion 0x0304, .retryKeyShare group].mapM encodedPayload
-    let retry : Retry := ⟨suite, some group, none⟩
+    let retry : Retry := { suite, group := some group, cookie := none }
     -- §4.2.3: HelloRetryRequest is a ServerHello with the special random of a retry.
     --
     -- Appendix A.2: Send HelloRetryRequest, back to START.
     let (state, message) ← emit { state with hello := some hello, retry := some retry }
-      .initial (.serverHello ⟨retryRandom, hello.legacySessionId, suite, extensions⟩)
-    return ⟨state, [message], none⟩
+      .initial (.serverHello
+          { random := retryRandom
+            legacySessionIdEcho := hello.legacySessionId
+            cipherSuite := suite
+            extensions })
+    return { state, output := [message], completion := none }
 
 /-- Read an optional retry group without confusing its payload with ServerHello's key share. -/
 def retryGroup (extensions : List Extension) : Except Error (Option CodePoint) := do
@@ -953,11 +983,11 @@ def clientRetry (config : Config) (state : State) (hello : ClientHello)
   let hello := { hello with extensions }
   -- §4.1: the transcript replaces ClientHello1 with its hash, then takes the retry.
   let state ← appendReceived state input
-  let retry : Retry := ⟨server.cipherSuite, group, cookie⟩
+  let retry : Retry := { suite := server.cipherSuite, group, cookie }
   -- Appendix A.1: Recv HelloRetryRequest, back to START, then Send ClientHello and WAIT_SH.
   let (state, message) ← emit { state with hello := some hello, retry := some retry }
     .initial (.clientHello hello)
-  return ⟨state, [message], none⟩
+  return { state, output := [message], completion := none }
 
 /-- Check ServerHello or HelloRetryRequest against the client offer, RFC 9846 §§4.2.3 and 4.2.4. -/
 def clientServerHello (config : Config) (state : State) (server : ServerHello)
@@ -1009,7 +1039,9 @@ def clientServerHello (config : Config) (state : State) (server : ServerHello)
     let state ← appendReceived state input
     let state ← negotiate state server.cipherSuite share.group shared
     -- Appendix A.1: WAIT_EE.
-    return ⟨{ state with phase := .encryptedExtensions }, [], none⟩
+    return { state := { state with phase := .encryptedExtensions }
+             output := []
+             completion := none }
 
 /-- Check EncryptedExtensions and the libp2p ALPN choice, RFC 9846 §4.4.1 and RFC 7301 §3.1. -/
 def clientEncryptedExtensions (state : State) (extensions : List Extension)
@@ -1032,7 +1064,7 @@ def clientEncryptedExtensions (state : State) (extensions : List Extension)
   -- So only CertificateRequest may follow.
   --
   -- Appendix A.1 also lets WAIT_CERT_CR take Certificate; EthLib rejects it.
-  return ⟨{ state with phase := .certificateRequest }, [], none⟩
+  return { state := { state with phase := .certificateRequest }, output := [], completion := none }
 
 /-- Require handshake client authentication with an empty request context, RFC 9846 §4.4.2. -/
 def clientCertificateRequest (config : Config) (state : State) (request : CertificateRequest)
@@ -1051,7 +1083,9 @@ def clientCertificateRequest (config : Config) (state : State) (request : Certif
   let _ ← select config.policy.signatureSchemes offered
   -- Appendix A.1: Recv CertificateRequest, then WAIT_CERT.
   let state ← appendReceived state input
-  return ⟨{ state with phase := .serverCertificate, request := some request }, [], none⟩
+  return { state := { state with phase := .serverCertificate, request := some request }
+           output := []
+           completion := none }
 
 /-- Verify server Finished, then send the client's Certificate, CertificateVerify and Finished. -/
 def clientFinished (config : Config) (expected : ByteArray) (state : State)
@@ -1130,7 +1164,9 @@ def clientStep (config : Config) (expected : ByteArray) (state : State)
       let state ← receiveCertificate config (some expected) hello.extensions state certificate
       -- Recv Certificate, then WAIT_CV.
       let state ← appendReceived state input
-      return ⟨{ state with phase := .serverCertificateVerify }, [], none⟩
+      return { state := { state with phase := .serverCertificateVerify }
+               output := []
+               completion := none }
     | _ => throw .unexpectedMessage
   -- WAIT_CV: the server CertificateVerify.
   | .serverCertificateVerify =>
@@ -1143,7 +1179,7 @@ def clientStep (config : Config) (expected : ByteArray) (state : State)
       checkCertificateVerify config (some expected) true offered state algorithm signature
       -- Recv CertificateVerify, then WAIT_FINISHED.
       let state ← appendReceived state input
-      return ⟨{ state with phase := .serverFinished }, [], none⟩
+      return { state := { state with phase := .serverFinished }, output := [], completion := none }
     | _ => throw .unexpectedMessage
   -- WAIT_FINISHED: server Finished, then the second flight of the client.
   | .serverFinished =>
@@ -1153,7 +1189,7 @@ def clientStep (config : Config) (expected : ByteArray) (state : State)
   -- CONNECTED: RFC 9001 §4.5 carries NewSessionTicket after the handshake.
   | .complete =>
     receiveTicket input
-    return ⟨state, [], none⟩
+    return { state, output := [], completion := none }
   -- A phase of the server is not a state of the client.
   | _ => throw .unexpectedMessage
 
@@ -1183,7 +1219,9 @@ def serverStep (config : Config) (state : State) (input : FlightMessage) : Excep
       let state ← receiveCertificate config none request.extensions state certificate
       -- Recv Certificate, then WAIT_CV.
       let state ← appendReceived state input
-      return ⟨{ state with phase := .clientCertificateVerify }, [], none⟩
+      return { state := { state with phase := .clientCertificateVerify }
+               output := []
+               completion := none }
     | _ => throw .unexpectedMessage
   -- WAIT_CV: the client CertificateVerify.
   | .clientCertificateVerify =>
@@ -1195,7 +1233,7 @@ def serverStep (config : Config) (state : State) (input : FlightMessage) : Excep
       checkCertificateVerify config none false offered state algorithm signature
       -- Recv CertificateVerify, then WAIT_FINISHED.
       let state ← appendReceived state input
-      return ⟨{ state with phase := .clientFinished }, [], none⟩
+      return { state := { state with phase := .clientFinished }, output := [], completion := none }
     | _ => throw .unexpectedMessage
   -- WAIT_FINISHED: client Finished.
   | .clientFinished =>

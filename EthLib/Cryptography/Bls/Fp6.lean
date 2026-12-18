@@ -27,15 +27,17 @@ namespace Fp6
 
 variable {F : Type} [BaseField F]
 
-@[inline] def zero : Fp6 F := ⟨Fp2.zero, Fp2.zero, Fp2.zero⟩
-@[inline] def one  : Fp6 F := ⟨Fp2.one,  Fp2.zero, Fp2.zero⟩
-@[inline] def v    : Fp6 F := ⟨Fp2.zero, Fp2.one,  Fp2.zero⟩
+@[inline] def zero : Fp6 F := { c0 := Fp2.zero, c1 := Fp2.zero, c2 := Fp2.zero }
+@[inline] def one  : Fp6 F := { c0 := Fp2.one, c1 := Fp2.zero, c2 := Fp2.zero }
+@[inline] def v    : Fp6 F := { c0 := Fp2.zero, c1 := Fp2.one, c2 := Fp2.zero }
 
-@[inline] def ofFp2 (x : Fp2 F) : Fp6 F := ⟨x, Fp2.zero, Fp2.zero⟩
+@[inline] def ofFp2 (x : Fp2 F) : Fp6 F := { c0 := x, c1 := Fp2.zero, c2 := Fp2.zero }
 
-@[inline] def add (a b : Fp6 F) : Fp6 F := ⟨a.c0 + b.c0, a.c1 + b.c1, a.c2 + b.c2⟩
-@[inline] def sub (a b : Fp6 F) : Fp6 F := ⟨a.c0 - b.c0, a.c1 - b.c1, a.c2 - b.c2⟩
-@[inline] def neg (a : Fp6 F)   : Fp6 F := ⟨-a.c0, -a.c1, -a.c2⟩
+@[inline] def add (a b : Fp6 F) : Fp6 F :=
+  { c0 := a.c0 + b.c0, c1 := a.c1 + b.c1, c2 := a.c2 + b.c2 }
+@[inline] def sub (a b : Fp6 F) : Fp6 F :=
+  { c0 := a.c0 - b.c0, c1 := a.c1 - b.c1, c2 := a.c2 - b.c2 }
+@[inline] def neg (a : Fp6 F)   : Fp6 F := { c0 := -a.c0, c1 := -a.c1, c2 := -a.c2 }
 
 /-- The product, by the Karatsuba method of [Devegili et al.][dev], §4, with `β = 1 + i`.
 
@@ -58,7 +60,7 @@ def mul (a b : Fp6 F) : Fp6 F :=
   let c1 := (a.c0 + a.c1) * (b.c0 + b.c1) - t0 - t1 + t2.mulByOnePlusI
   -- §4: `c2 = (a0 + a2)(b0 + b2) - v0 + v1 - v2`.
   let c2 := (a.c0 + a.c2) * (b.c0 + b.c2) - t0 - t2 + t1
-  ⟨c0, c1, c2⟩
+  { c0, c1, c2 }
 
 instance : Add (Fp6 F) := ⟨add⟩
 instance : Sub (Fp6 F) := ⟨sub⟩
@@ -73,7 +75,7 @@ instance : Neg (Fp6 F) := ⟨neg⟩
 /-- Multiplication by `v` (cyclic shift + ξ-twist). -/
 @[inline] def mulByV (a : Fp6 F) : Fp6 F :=
   -- (c0 + c1·v + c2·v^2) · v = c0·v + c1·v^2 + c2·v^3 = ξ·c2 + c0·v + c1·v^2
-  ⟨a.c2.mulByOnePlusI, a.c0, a.c1⟩
+  { c0 := a.c2.mulByOnePlusI, c1 := a.c0, c2 := a.c1 }
 
 /-- The product with `b0 + b1 v`, an element with no `v^2` term.
 
@@ -87,12 +89,12 @@ It is the product, with five products in `Fp2` in place of six. -/
   let c1 := (a.c0 + a.c1) * (b0 + b1) - t0 - t1
   -- `c2 = a1 b1 + a2 b0`.
   let c2 := a.c2 * b0 + t1
-  ⟨c0, c1, c2⟩
+  { c0, c1, c2 }
 
 /-- The product with `b1 v`, with three products in `Fp2`. -/
 @[inline] def mulBy1 (a : Fp6 F) (b1 : Fp2 F) : Fp6 F :=
   -- `(a0 + a1 v + a2 v^2) b1 v = ξ a2 b1 + a0 b1 v + a1 b1 v^2`.
-  ⟨(a.c2 * b1).mulByOnePlusI, a.c0 * b1, a.c1 * b1⟩
+  { c0 := (a.c2 * b1).mulByOnePlusI, c1 := a.c0 * b1, c2 := a.c1 * b1 }
 
 /-- Multiplicative inverse via the norm of `Fp6` over `Fp2`.
 
@@ -106,7 +108,7 @@ def inverse (a : Fp6 F) : Fp6 F :=
   -- `a t = a0 t0 + ξ (a2 t1 + a1 t2)`, the norm of `a`, so `a^(-1) = t / (a t)`.
   let det := a.c0 * t0 + xi (a.c2 * t1) + xi (a.c1 * t2)
   let invDet := det.inverse
-  ⟨t0 * invDet, t1 * invDet, t2 * invDet⟩
+  { c0 := t0 * invDet, c1 := t1 * invDet, c2 := t2 * invDet }
 
 instance : Div (Fp6 F) := ⟨fun a b => a * b.inverse⟩
 

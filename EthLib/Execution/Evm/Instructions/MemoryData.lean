@@ -84,7 +84,7 @@ def calldataloadStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) :
   let (start, evm) ← popWord evm
   let evm ← chargeGas evm OPCODE_CALLDATALOAD
   -- CALLDATALOAD: `mu'_s[0] = I_d[mu_s[0] ... (mu_s[0] + 31)]`, with `I_d[x] = 0` past its end.
-  let evm ← pushWord evm (loadWord evm.message.data start.toNat 32)
+  let evm ← pushWord evm (loadWord evm.message.calldata start.toNat 32)
   return advance evm
 
 /-- A copy of `size` bytes of `source` from `offset` to memory at `start`.
@@ -143,8 +143,8 @@ def memoryDataStep : Op → Option (Evm fork Meter → Except EvmError (Evm fork
   | .calldataload => some calldataloadStep
   -- CALLDATASIZE: `mu'_s[0] = ||I_d||`.
   | .calldatasize =>
-    some (readFrame OPCODE_CALLDATASIZE fun evm => BitVec.ofNat 256 evm.message.data.size)
-  | .calldatacopy => some fun evm => copyToMemory OPCODE_CALLDATACOPY_BASE evm.message.data evm
+    some (readFrame OPCODE_CALLDATASIZE fun evm => BitVec.ofNat 256 evm.message.calldata.size)
+  | .calldatacopy => some fun evm => copyToMemory OPCODE_CALLDATACOPY_BASE evm.message.calldata evm
   -- CODESIZE: `mu'_s[0] = ||I_b||`.
   | .codesize => some (readFrame OPCODE_CODESIZE fun evm => BitVec.ofNat 256 evm.code.size)
   | .codecopy => some fun evm => copyToMemory OPCODE_CODECOPY_BASE evm.code evm

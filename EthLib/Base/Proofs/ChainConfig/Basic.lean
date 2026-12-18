@@ -24,13 +24,28 @@ variable {config : ChainConfig} {n t : Nat} {f : Fork}
 
 /-- The active fork of a configuration with one more fork in front. -/
 private theorem activeFork_cons (id : UInt64) (d : Address) (g : Fork) (a : Activation)
-    (l : List (Fork × Activation)) (bs : List (Option Fork × Activation × BlobSchedule)) :
-    activeFork ⟨id, d, (g, a) :: l, bs⟩ n t =
+    -- The rest of the configuration is the forks `l` after `g` at `a`, and the blob schedules `bs`.
+    (l : List (Fork × Activation)) (bs : List BlobScheduleActivation) :
+    -- The active fork of the longer configuration at block `n` and time `t` is as follows.
+    activeFork { chainId := id
+                 depositContractAddress := d
+                 activations := (g, a) :: l
+                 blobSchedules := bs } n t =
+      -- When the block has reached `a`, the fork `g` competes with the active fork of `l`.
       if a.reached n t then
-        match activeFork ⟨id, d, l, bs⟩ n t with
+        match activeFork { chainId := id
+                           depositContractAddress := d
+                           activations := l
+                           blobSchedules := bs } n t with
+        -- Of `g` and the active fork of `l`, the later one wins.
         | some other => if g ≤ other then some other else some g
+        -- With no active fork in `l`, the fork `g` is active.
         | none => some g
-      else activeFork ⟨id, d, l, bs⟩ n t := rfl
+      -- Otherwise the active fork is that of `l`.
+      else activeFork { chainId := id
+                        depositContractAddress := d
+                        activations := l
+                        blobSchedules := bs } n t := rfl
 
 /-- No fork is active exactly when the block has reached no activation. -/
 theorem activeFork_eq_none_iff :
@@ -149,26 +164,35 @@ theorem activeFork_ne_of_shadowed {g : Fork} (hlt : f < g)
 /-- A chain sets no blob schedule at a block exactly when the block reaches none of them. -/
 theorem blobScheduleAt_eq_none_iff :
     config.blobScheduleAt n t = none ↔
-      ∀ g a s, (g, a, s) ∈ config.blobSchedules → a.reached n t = false := by
+      ∀ entry ∈ config.blobSchedules, entry.activation.reached n t = false := by
   simp [blobScheduleAt, List.find?_eq_none]
 
-/-- The blob schedule that a chain sets at a block is one of its schedules.
+/-- The blob schedule that a chain sets at a block is one of its blob schedules.
 
-The block has reached the activation of that schedule. -/
+The block has reached the activation of that blob schedule. -/
 theorem mem_of_blobScheduleAt_eq_some {s : BlobSchedule}
     (h : config.blobScheduleAt n t = some s) :
-    ∃ g a, (g, a, s) ∈ config.blobSchedules ∧ a.reached n t = true := by
+    ∃ entry ∈ config.blobSchedules,
+      entry.blobSchedule = s ∧ entry.activation.reached n t = true := by
   simp only [blobScheduleAt, Option.map_eq_some_iff] at h
-  obtain ⟨⟨g, a, s'⟩, hf, rfl⟩ := h
+  obtain ⟨entry, hf, rfl⟩ := h
   have hr := List.find?_some hf
-  exact ⟨g, a, List.mem_reverse.mp (List.mem_of_find?_eq_some hf), hr⟩
+  exact ⟨entry, List.mem_reverse.mp (List.mem_of_find?_eq_some hf), rfl, hr⟩
 
-/-- A schedule at the end of the list that the block has reached holds, whatever comes before.
+/-- A blob schedule at the end of the list that the block has reached holds, whatever comes before.
 -/
-theorem blobScheduleAt_append_of_reached {g : Option Fork} {a : Activation} {s : BlobSchedule}
+theorem blobScheduleAt_append_of_reached {entry : BlobScheduleActivation}
+    -- The chain ID, the deposit contract and the forks of the configuration.
     (id : UInt64) (d : Address) (fs : List (Fork × Activation))
-    (l : List (Option Fork × Activation × BlobSchedule)) (hr : a.reached n t = true) :
-    blobScheduleAt ⟨id, d, fs, l ++ [(g, a, s)]⟩ n t = some s := by
+    -- The blob schedules before the last one, `entry`.
+    (l : List BlobScheduleActivation)
+    -- The block has reached the activation of `entry`.
+    (hr : entry.activation.reached n t = true) :
+    -- The blob schedule at the block is the one of `entry`.
+    blobScheduleAt { chainId := id
+                     depositContractAddress := d
+                     activations := fs
+                     blobSchedules := l ++ [entry] } n t = some entry.blobSchedule := by
   simp [blobScheduleAt, hr]
 
 /-- The forks are ordered exactly when no fork by block is later than a fork by timestamp. -/

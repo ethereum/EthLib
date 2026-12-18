@@ -43,17 +43,25 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- A run from genesis passes a boundary state at the start of the epoch of its last state. -/
 private theorem run_boundaryEpoch {g : ForkedBeaconState preset}
-    (genesis : Genesis config checks g) (bands : preset.IncrementWithinUpwardBand)
-    (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset) :
+    -- The state `g` is a genesis state.
+    (genesis : Genesis config checks g)
+    -- The increment is positive and at most the upward band of hysteresis.
+    (bands : preset.IncrementWithinUpwardBand)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The activation balance is at most the largest effective balance before Electra.
+    (activation : ActivationWithinMaxEffective preset) :
+    -- Take a run from genesis to a last state `x`.
     ∀ {x : ForkedBeaconState preset}, Run config checks g x →
-      -- The boundary state is genesis, or is after the epoch transition of the epoch's first slot.
-      --
-      -- It is then also after the upgrades of that slot.
+      -- A boundary state is genesis, or follows the transition and upgrades of the first slot.
       ∃ boundary : BeaconState preset x.fork,
         -- A last state at the first slot of an epoch has the boundary state at its own slot.
         (x.state.slot % preset.SLOTS_PER_EPOCH = 0 → boundary.slot = x.state.slot) ∧
+        -- The boundary state is in the epoch of the last state.
+        getCurrentEpoch boundary = getCurrentEpoch x.state ∧
         -- The bands of hysteresis hold at the boundary state.
-        getCurrentEpoch boundary = getCurrentEpoch x.state ∧ Hysteresis boundary ∧
+        Hysteresis boundary ∧
+        -- A run leads from genesis to the boundary state.
         Nonempty (Run config checks g ⟨x.fork, boundary⟩) ∧
         -- Only blocks at that slot lead from the boundary state to the last state.
         Nonempty (Run config checks ⟨x.fork, boundary⟩ x) := by
@@ -100,16 +108,26 @@ private theorem run_boundaryEpoch {g : ForkedBeaconState preset}
 
 /-- A run from genesis to a state at the first slot of an epoch passes the boundary state. -/
 private theorem run_boundaryState {g : ForkedBeaconState preset}
-    (genesis : Genesis config checks g) (bands : preset.IncrementWithinUpwardBand)
-    (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset) :
+    -- The state `g` is a genesis state.
+    (genesis : Genesis config checks g)
+    -- The increment is positive and at most the upward band of hysteresis.
+    (bands : preset.IncrementWithinUpwardBand)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The activation balance is at most the largest effective balance before Electra.
+    (activation : ActivationWithinMaxEffective preset) :
+    -- Take a run from genesis to a last state `x`.
     ∀ {x : ForkedBeaconState preset}, Run config checks g x →
+      -- The last state is at the first slot of an epoch.
       x.state.slot % preset.SLOTS_PER_EPOCH = 0 →
-      -- The boundary state is at the same slot.
-      --
-      -- It is after the epoch transition and the upgrades of the slot.
-      ∃ boundary : BeaconState preset x.fork, boundary.slot = x.state.slot ∧
+      -- A boundary state follows the epoch transition and the upgrades of the slot.
+      ∃ boundary : BeaconState preset x.fork,
+        -- The boundary state is at the slot of the last state.
+        boundary.slot = x.state.slot ∧
         -- The bands of hysteresis hold at the boundary state.
-        Hysteresis boundary ∧ Nonempty (Run config checks g ⟨x.fork, boundary⟩) ∧
+        Hysteresis boundary ∧
+        -- A run leads from genesis to the boundary state.
+        Nonempty (Run config checks g ⟨x.fork, boundary⟩) ∧
         -- Only blocks at that slot lead from the boundary state to the last state.
         Nonempty (Run config checks ⟨x.fork, boundary⟩ x) := by
   intro x run atStart
@@ -200,13 +218,18 @@ private theorem RunsTo.ofReach {first second : BeaconState preset fork}
   · exact RunsTo.ofProcessSlots processed
 
 /-- The anchor state runs to each state that an honest store holds, before the next fork. -/
-private theorem run_of_held (forward : Store.ForwardReachableWith config checks anchorState
+private theorem run_of_held
+    -- The handlers build the store from the anchor with one setting of the signature checks.
+    (forward : Store.ForwardReachableWith config checks anchorState
       anchorBlock store)
+    -- Each state that the store holds is at a slot before the next fork.
     (before : ∀ (root : Root) (state : BeaconState preset fork),
       store.blockStates[root]? = some ⟨fork, state⟩ → (∀ next ∈ config.nextConsensusFork fork,
         state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat))
     {root : Root} {state : BeaconState preset fork}
+    -- The store holds `state` at `root`.
     (stored : store.blockStates[root]? = some ⟨fork, state⟩) :
+    -- A run reaches `state` from the anchor state.
     Nonempty (Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩) :=
   forward.reachable.nonempty_run_of_blockState forward.blockStatesFromParents
     (fun next member root state stored => before root state stored next member) stored
@@ -226,25 +249,31 @@ private theorem eq_of_getCheckpointBlock {root checkpoint : Root} {epoch : Epoch
   rw [Store.getAncestor_of_le (node := ⟨root, .pending⟩) found atMost, Except.ok.injEq] at walk
   rw [← rooted, ← walk]
 
-/-- A held state whose chain reads a checkpoint runs on from the checkpoint's state at its start.
-
-The state may also have more slots processed, up to the start or later.
-
-The checkpoint's state at the start of its epoch is the lookahead of the checkpoint block's state.
-
-The lookahead exists: a block of the chain is at the start or later, or the slots reach it. -/
-private theorem lookahead_runsTo (anchorSlot : anchorBlock.slot = anchorState.slot)
+/-- A held state whose chain reads a checkpoint runs on from the checkpoint's state at its start. -/
+private theorem lookahead_runsTo
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The handlers build the store from the anchor with one setting of the signature checks.
     (forward : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     {checkpoint : Checkpoint} {start : Slot} {base : BeaconState preset fork}
+    -- The first slot of the checkpoint's epoch is `start`.
     (startOk : computeStartSlotAtEpoch preset checkpoint.epoch = .ok start)
+    -- The store holds the state `base` of the checkpoint block.
     (baseFound : store.blockStates[checkpoint.root]? = some ⟨fork, base⟩)
     {root : Root} {rootState state : BeaconState preset fork}
+    -- The store holds `rootState` at `root`.
     (stored : store.blockStates[root]? = some ⟨fork, rootState⟩)
+    -- The chain of `root` has the checkpoint's block at the checkpoint's epoch.
     (read : store.getCheckpointBlock fork root checkpoint.epoch = .ok checkpoint.root)
+    -- The state is `rootState`, or `rootState` with more slots processed.
     (reach : state = rootState ∨ ∃ slot, processSlots config checks rootState slot = .ok state)
+    -- The state is at `start` or later.
     (later : start ≤ state.slot) :
+    -- The checkpoint's state at `start` is `middle`, the lookahead of the checkpoint block's state.
     ∃ middle, lookaheadState config checks base start = .ok middle ∧
+      -- The state is at the slot of `middle` or later, and a run reaches it before the next fork.
       RunsTo config checks middle state := by
+  -- The lookahead exists: a block of the chain is at the start or later, or the slots reach it.
   obtain ⟨rootBlock, rootFound⟩ := forward.reachable.known_of_blockState stored
   have fromRoot : RunsTo config checks rootState state := RunsTo.ofReach reach
   by_cases far : start ≤ rootBlock.slot
@@ -273,19 +302,35 @@ private theorem lookahead_runsTo (anchorSlot : anchorBlock.slot = anchorState.sl
 
 /-- The lookahead of a held state to the start of an epoch follows a boundary state there. -/
 private theorem boundary_of_lookahead {g : ForkedBeaconState preset}
+    -- The state `g` is a genesis state, and a run leads from it to the anchor state.
     (genesis : Genesis config checks g) (history : Run config checks g ⟨fork, anchorState⟩)
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
-    (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The activation balance is at most the largest effective balance before Electra.
+    (activation : ActivationWithinMaxEffective preset)
     {start : Slot} {base middle : BeaconState preset fork}
+    -- The slot `start` is the first slot of an epoch.
     (atStart : start % preset.SLOTS_PER_EPOCH = 0)
+    -- The slot `start` is before the first slot of the epoch of each next fork.
     (startBefore : (∀ next ∈ config.nextConsensusFork fork,
       start.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat))
-    -- The held state is at the start or before it, and a run from the anchor reaches it.
-    (baseRun : Run config checks ⟨fork, anchorState⟩ ⟨fork, base⟩) (baseLe : base.slot ≤ start)
+    -- A run from the anchor reaches the held state.
+    (baseRun : Run config checks ⟨fork, anchorState⟩ ⟨fork, base⟩)
+    -- The held state is at the start or before it.
+    (baseLe : base.slot ≤ start)
+    -- The lookahead of the held state to the start is the state `middle`.
     (lookOk : lookaheadState config checks base start = .ok middle) :
-    middle.slot = start ∧ ∃ boundary : BeaconState preset fork,
-      -- The boundary state is at the start, within the bands of hysteresis, and genesis reaches it.
-      boundary.slot = start ∧ Hysteresis boundary ∧
+    -- The lookahead state is at the start.
+    middle.slot = start ∧
+    -- There is a boundary state.
+    ∃ boundary : BeaconState preset fork,
+      -- The boundary state is at the start.
+      boundary.slot = start ∧
+      -- The bands of hysteresis hold at the boundary state.
+      Hysteresis boundary ∧
+      -- Genesis reaches the boundary state.
       Nonempty (Run config checks g ⟨fork, boundary⟩) ∧
       -- At most one block, the held state's own when it is at the start, lies between the two.
       ∃ edge : Run config checks ⟨fork, boundary⟩ ⟨fork, middle⟩, edge.blockCount ≤ 1 ∧
@@ -334,26 +379,47 @@ private theorem slotDuration_pos_of_target {store : Store preset} {head : Root}
 
 /-- The target's lookahead reaches the pulled-up state before the next fork. -/
 private theorem call_lookahead_run
+    -- The stores check signatures with BLS, as the spec pulls the head state up with them.
     {e : Execution (honestForkChoice config .bls sources anchorState anchorBlock assignment
       genesisTimeMs) J}
+    -- A time bound, an anchor store and an epoch horizon.
     {limit : ℕ} {anchor : Store preset} {horizon : Epoch}
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The horizon is before the first epoch of the next fork, if there is one.
     (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
+    -- Up to `limit`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
-    {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ limit)
+    -- The caller `u` is honest.
+    {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- The call happens after `n` events, by the time `limit`.
+    (callTime : (e.world n).time ≤ limit)
     {head : Root} {pulled anc : BeaconState preset fork} {target : Checkpoint}
+    -- The caller's pulled-up state of `head` is `pulled`.
     (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩)
+    -- The caller's current target in the chain of `head` is `target`.
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
+    -- The caller holds the state `anc` of the target's block.
     (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩) :
+    -- The pulled-up state is in the target's epoch.
     getCurrentEpoch pulled = target.epoch ∧
+      -- Each slot whose epoch is at most the target's epoch is before the next fork.
       (∀ slot : Slot, slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ target.epoch.toNat →
         (∀ next ∈ config.nextConsensusFork fork,
           slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)) ∧
+      -- The first slot of the target's epoch is `start`.
       ∃ start : Slot, computeStartSlotAtEpoch preset target.epoch = .ok start ∧ anc.slot ≤ start ∧
+      -- The lookahead of `anc` to `start` is `middle`.
       ∃ middle, lookaheadState config .bls anc start = .ok middle ∧
+        -- A run reaches `anc` from the anchor state.
         Nonempty (Run config .bls ⟨fork, anchorState⟩ ⟨fork, anc⟩) ∧
+        -- A run reaches the pulled-up state from `middle`.
         Nonempty (Run config .bls ⟨fork, middle⟩ ⟨fork, pulled⟩) := by
   have forward := e.forwardReachableWith (anchorState := anchorState) (anchorBlock := anchorBlock)
     (fun a member => (start a member) ▸ Store.ForwardReachableWith.anchor anchored) n u caller
@@ -411,37 +477,69 @@ private theorem call_lookahead_run
 
 /-- A boundary state within the hysteresis bands reaches the pulled-up head state. -/
 private theorem call_runs
+    -- The stores check signatures with BLS, as the spec pulls the head state up with them.
     {e : Execution (honestForkChoice config .bls sources anchorState anchorBlock assignment
       genesisTimeMs) J}
+    -- A time bound, an anchor store and an epoch horizon.
     {limit : ℕ} {anchor : Store preset} {horizon : Epoch}
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The genesis state `g` is built from deposits.
     {g : ForkedBeaconState preset} (genesis : Genesis config .bls g)
+    -- A run with BLS checks reaches the anchor state from `g`.
     (history : Run config .bls g ⟨fork, anchorState⟩)
+    -- The horizon is before the first epoch of the next fork, if there is one.
     (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
+    -- Up to `limit`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
-    (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
-    {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ limit)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The activation balance is at most the largest effective balance before Electra.
+    (activation : ActivationWithinMaxEffective preset)
+    -- The caller `u` is honest.
+    {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- The call happens after `n` events, by the time `limit`.
+    (callTime : (e.world n).time ≤ limit)
     {head : Root} {pulled anc : BeaconState preset fork} {target : Checkpoint}
+    -- The caller's pulled-up state of `head` is `pulled`.
     (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩)
+    -- The caller's current target in the chain of `head` is `target`.
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
+    -- The caller holds the state `anc` of the target's block.
     (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩) :
+    -- The pulled-up state is in the target's epoch.
     getCurrentEpoch pulled = target.epoch ∧
+      -- Each slot whose epoch is at most the target's epoch is before the next fork.
       (∀ slot : Slot, slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ target.epoch.toNat →
         (∀ next ∈ config.nextConsensusFork fork,
           slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)) ∧
+      -- The first slot of the target's epoch is `start`.
       ∃ start : Slot, computeStartSlotAtEpoch preset target.epoch = .ok start ∧ anc.slot ≤ start ∧
+      -- A boundary state and a middle state exist.
       ∃ boundary middle : BeaconState preset fork,
+        -- The lookahead of `anc` to `start` is `middle`.
         lookaheadState config .bls anc start = .ok middle ∧ middle.slot = start ∧
+        -- The boundary state is at `start`.
         boundary.slot = start ∧ Hysteresis boundary ∧
+        -- A run from genesis reaches the boundary state.
         Nonempty (Run config .bls g ⟨fork, boundary⟩) ∧
+        -- From Electra, `middle` keeps the pending partial withdrawals of `anc`.
         (∀ electra : .pectra ≤ fork,
           middle.pendingPartialWithdrawals electra = anc.pendingPartialWithdrawals electra) ∧
+        -- A run `edge` goes from `boundary` to `middle`, and a run `tail` on to `pulled`.
         ∃ (edge : Run config .bls ⟨fork, boundary⟩ ⟨fork, middle⟩)
           (tail : Run config .bls ⟨fork, middle⟩ ⟨fork, pulled⟩),
+          -- The run `edge` has at most one block.
           edge.blockCount ≤ 1 ∧
+          -- Together the runs have at most one block per slot from the epoch's start to `pulled`.
           edge.blockCount + tail.blockCount ≤
             pulled.slot.toNat - target.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat + 1 := by
   obtain ⟨pulledEpoch, epochBoundaryOk, boundary, boundaryOk, ancLe, middle, lookOk, ⟨ancRun⟩,
@@ -468,56 +566,81 @@ private theorem runs_of_call
     {e : Execution (honestForkChoice config .bls sources anchorState anchorBlock assignment
       genesisTimeMs) J}
     {limit : ℕ} {anchor : Store preset} {horizon : Epoch}
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Slots last a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `g` is a genesis state.
     {g : ForkedBeaconState preset} (genesis : Genesis config .bls g)
+    -- A run leads from genesis to the anchor state.
     (history : Run config .bls g ⟨fork, anchorState⟩)
+    -- The horizon is before the first epoch of the next fork, if there is one.
     (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
+    -- Up to `limit`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
+    -- Through `limit`, a root that two honest stores hold names the same block in both.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ limit → (e.world j).time ≤ limit →
       ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
-    (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset)
-    {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ limit)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The activation balance is at most the largest effective balance before Electra.
+    (activation : ActivationWithinMaxEffective preset)
+    -- The caller `u` is honest.
+    {u : ValidatorIndex} (caller : u ∈ J)
+    -- The call's time is at most `limit`.
+    {n : ℕ} (callTime : (e.world n).time ≤ limit)
     {head : Root} {pulled anc : BeaconState preset fork} {target : Checkpoint}
-    -- The call is the pulled-up head state and the current target of an honest store.
+    -- The caller's pulled-up head state is `pulled`.
     (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩)
+    -- The caller's current target in the chain of the head is `target`.
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
+    -- The caller holds the state `anc` of the target block.
     (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩)
-    {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (receiveTime : (e.world k).time ≤ limit)
-    -- The receiver state is on the chain of a block of another honest store.
+    -- The receiver `w` is honest.
+    {w : ValidatorIndex} (receiver : w ∈ J)
+    -- The receiver's time is at most `limit`.
+    {k : ℕ} (receiveTime : (e.world k).time ≤ limit)
     {root : Root} {rootState state : BeaconState preset fork}
+    -- The receiver holds the state `rootState` of the block `root`.
     (stored : ((e.world k).state w).blockStates[root]? = some ⟨fork, rootState⟩)
     -- The checkpoint block of that chain for the target's epoch is the target.
     (read : ((e.world k).state w).getCheckpointBlock fork root target.epoch = .ok target.root)
+    -- The receiver state is that block's state, or that state run through slots to a later slot.
     (reach : state = rootState ∨ ∃ slot, processSlots config .bls rootState slot = .ok state)
-    (later : target.epoch ≤ getCurrentEpoch state) (inside : getCurrentEpoch state ≤ horizon) :
+    -- The receiver state is at or after the target's epoch.
+    (later : target.epoch ≤ getCurrentEpoch state)
+    -- The receiver state's epoch is at most the horizon.
+    (inside : getCurrentEpoch state ≤ horizon) :
+    -- The pulled-up head state is in the target's epoch.
     getCurrentEpoch pulled = target.epoch ∧
-      -- The boundary state is at the start of the target's epoch, and genesis reaches it.
+      -- There are a boundary state and a middle state.
       ∃ boundary middle : BeaconState preset fork,
+        -- The boundary state and the middle state are both in the target's epoch.
         getCurrentEpoch boundary = target.epoch ∧ getCurrentEpoch middle = target.epoch ∧
-        -- The boundary state is right after the epoch transition.
-        --
-        -- So the bands of hysteresis hold there.
+        -- Genesis reaches the boundary state.
         Hysteresis boundary ∧ Nonempty (Run config .bls g ⟨fork, boundary⟩) ∧
-        -- A middle state at the same slot holds the queue of partial withdrawals.
-        --
-        -- That queue is the one of the target block.
+        -- The middle state holds the queue of partial withdrawals of the target block's state.
         (∀ electra : .pectra ≤ fork,
           middle.pendingPartialWithdrawals electra = anc.pendingPartialWithdrawals electra) ∧
-        -- From the middle state, runs reach the pulled-up head state and the receiver state.
+        -- Runs lead from the boundary state to the middle state and on to the pulled-up head state.
         ∃ (edge : Run config .bls ⟨fork, boundary⟩ ⟨fork, middle⟩)
           (tail : Run config .bls ⟨fork, middle⟩ ⟨fork, pulled⟩),
-          -- At most one block lies between the boundary state and the middle state.
-          --
-          -- It is the target block itself, when that block is at the start of the epoch.
+          -- At most one block lies in between: the target block, when it starts the epoch.
           edge.blockCount ≤ 1 ∧
           -- After the boundary state, at most one block per slot leads to the pulled-up head state.
           edge.blockCount + tail.blockCount ≤
             pulled.slot.toNat - target.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat + 1 ∧
+          -- A run leads from the middle state to the receiver state.
           Nonempty (Run config .bls ⟨fork, middle⟩ ⟨fork, state⟩) ∧
           -- The anchor state runs on to the middle state.
           Nonempty (Run config .bls ⟨fork, anchorState⟩ ⟨fork, middle⟩) := by
@@ -562,58 +685,87 @@ private theorem runs_of_call
 
 /-! ## Runs of the pin's window -/
 
-/-- The runs and epochs of the pin's `Setting`, for one call and one counting state.
-
-It requires no lower bound on the fork.
-
-The finalized block's state `fin` is reached from genesis through the anchor state.
-
-The split state is reached from `fin`.
-
-From the split state, runs reach the pulled-up head state and the counting state.
-
-The split state is at or after the finalized epoch. -/
+/-- The runs and epochs that the pin's drift setting needs, for one call and one counting state. -/
 theorem setting_runs_of_call
+    -- The stores check signatures with BLS; no hypothesis bounds the fork from below.
     {e : Execution (honestForkChoice config .bls sources anchorState anchorBlock assignment
       genesisTimeMs) J}
+    -- A time bound, an anchor store and an epoch horizon.
     {limit : ℕ} {anchor : Store preset} {horizon : Epoch}
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The genesis state `g` is built from deposits.
     {g : ForkedBeaconState preset} (genesis : Genesis config .bls g)
+    -- A run with BLS checks reaches the anchor state from `g`.
     (history : Run config .bls g ⟨fork, anchorState⟩)
+    -- The horizon is before the first epoch of the next fork, if there is one.
     (window : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
+    -- Up to `limit`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
-    {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ} (callTime : (e.world n).time ≤ limit)
+    -- The caller `u` is honest.
+    {u : ValidatorIndex} (caller : u ∈ J) {n : ℕ}
+    -- The call happens after `n` events, by the time `limit`.
+    (callTime : (e.world n).time ≤ limit)
     {head : Root} {pulled anc fin : BeaconState preset fork} {target : Checkpoint}
+    -- The caller's pulled-up state of `head` is `pulled`.
     (pulledOk : ((e.world n).state u).getPulledUpHeadState config head = .ok ⟨fork, pulled⟩)
+    -- The caller's current target in the chain of `head` is `target`.
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
+    -- The caller holds the state `anc` of the target's block.
     (held : ((e.world n).state u).blockStates[target.root]? = some ⟨fork, anc⟩)
+    -- If the finalized epoch of `anc` is after the anchor's, the caller holds `fin` at its root.
     (finHeld : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
       ((e.world n).state u).blockStates[anc.finalizedCheckpoint.root]? = some ⟨fork, fin⟩)
+    -- If the finalized epoch of `anc` is at most the anchor's, `fin` is the anchor state.
     (finAnchor : anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState → fin = anchorState)
+    -- If that epoch is after the anchor's, the caller's target chain has the finalized block.
     (ancRead : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
       ((e.world n).state u).getCheckpointBlock fork target.root anc.finalizedCheckpoint.epoch =
         .ok anc.finalizedCheckpoint.root)
-    {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ} (receiveTime : (e.world k).time ≤ limit)
+    -- The receiver `w` is honest.
+    {w : ValidatorIndex} (receiver : w ∈ J) {k : ℕ}
+    -- The receiver's store is read after `k` events, by the time `limit`.
+    (receiveTime : (e.world k).time ≤ limit)
+    -- The caller and the receiver hold the same block at each root that both hold.
     (agree : ∀ (r : Root) (left right : ForkedBeaconBlock preset),
       ((e.world n).state u).blocks[r]? = some left →
       ((e.world k).state w).blocks[r]? = some right → left = right)
     {root : Root} {rootState counted : BeaconState preset fork}
+    -- The receiver holds `rootState` at `root`.
     (stored : ((e.world k).state w).blockStates[root]? = some ⟨fork, rootState⟩)
+    -- The counting state is `rootState`, or `rootState` with more slots processed.
     (reach : counted = rootState ∨ ∃ slot, processSlots config .bls rootState slot = .ok counted)
+    -- If the finalized epoch of `anc` is after the anchor's, the receiver's chain of `root` has it.
     (finRead : getCurrentEpoch anchorState < anc.finalizedCheckpoint.epoch →
       ((e.world k).state w).getCheckpointBlock fork root anc.finalizedCheckpoint.epoch =
         .ok anc.finalizedCheckpoint.root)
-    (later : target.epoch ≤ getCurrentEpoch counted) (inside : getCurrentEpoch counted ≤ horizon) :
+    -- The counting state is in the target's epoch or later.
+    (later : target.epoch ≤ getCurrentEpoch counted)
+    -- The epoch of the counting state is at most the horizon.
+    (inside : getCurrentEpoch counted ≤ horizon) :
+    -- The pulled-up state is in the target's epoch.
     getCurrentEpoch pulled = target.epoch ∧
+      -- A run reaches the finalized block's state `fin` from the anchor state.
       Nonempty (Run config .bls ⟨fork, anchorState⟩ ⟨fork, fin⟩) ∧
+      -- A split state exists.
       ∃ split : BeaconState preset fork,
+        -- A run from genesis reaches `fin`, through the anchor state.
         Nonempty (Run config .bls g ⟨fork, fin⟩) ∧
+        -- A run reaches the split state from `fin`.
         Nonempty (Run config .bls ⟨fork, fin⟩ ⟨fork, split⟩) ∧
+        -- A run reaches the pulled-up head state from the split state.
         Nonempty (Run config .bls ⟨fork, split⟩ ⟨fork, pulled⟩) ∧
+        -- A run reaches the counting state from the split state.
         Nonempty (Run config .bls ⟨fork, split⟩ ⟨fork, counted⟩) ∧
+        -- The split state is at or after the finalized epoch of `anc`.
         anc.finalizedCheckpoint.epoch ≤ getCurrentEpoch split ∧
+        -- The epoch of the pulled-up state is at most that of the counting state.
         getCurrentEpoch pulled ≤ getCurrentEpoch counted := by
   obtain ⟨sound, -, -⟩ := DirectSafety.run_justified_separated history genesis
   have slots := slotDuration_pos_of_target targetOk
@@ -723,54 +875,46 @@ theorem setting_runs_of_call
     exact ⟨⟨.nil⟩, fin, ⟨history⟩, ⟨.nil⟩, ⟨ancRun.append ancToMiddle⟩,
       ⟨rootRun.append rootToCounted⟩, UInt64.not_lt.mp guard⟩
 
-/-- The quorum of each call of an honest store drifts by at most its reserve, at every receiver.
-
-For each call, the bound holds or two honest stores collide on a root by the time bound. -/
+/-- The quorum of each call of an honest store drifts by at most its reserve, at every receiver. -/
 theorem Execution.quorumDriftWithin
     -- The bound needs BLS checks, because the spec pulls the head state up with them.
     {e : Execution (honestForkChoice config .bls sources anchorState anchorBlock assignment
       genesisTimeMs) J}
     {anchor : Store preset} {g : ForkedBeaconState preset} {horizon : Epoch} {limit : ℕ}
-    -- The anchor store comes from a successful read of the fork-choice store of the anchor.
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Every honest participant starts at the anchor store.
-    --
-    -- The anchor block is at the anchor state's slot.
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- Slots last a positive time.
-    --
     -- An epoch has at least one slot.
     (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The anchor state is reached by a run with BLS checks from a genesis built from deposits.
-    (genesis : Genesis config .bls g) (history : Run config .bls g ⟨fork, anchorState⟩)
-    -- From Gloas, an assumption on the anchor and the horizon.
-    --
-    -- Up to the horizon, the anchor's registry has room for an epoch of pending deposits per epoch.
-    --
-    -- Before Gloas it says nothing.
+    -- The state `g` is a genesis built from deposits.
+    (genesis : Genesis config .bls g)
+    -- The anchor state is reached from genesis by a run with BLS checks.
+    (history : Run config .bls g ⟨fork, anchorState⟩)
+    -- From Gloas, an assumption on the anchor and the horizon; before Gloas it says nothing.
     (room : .glamsterdam ≤ fork → AnchorRegistryRoom preset anchorState horizon)
     -- The fork is before PQ: the bounds read the pending deposits before PQ.
     (early : fork < .pq)
     -- The least inclusion delay is positive, as on mainnet and minimal.
     (delay : preset.InclusionDelayPositive)
-    -- An assumption on the run: the stores stay before the next fork through the horizon.
-    --
-    -- It keeps every run inside one fork, and says nothing about a run that crosses a fork.
+    -- An assumption: the horizon is before the next fork, so every run stays inside one fork.
     (forkWindow : ∀ next ∈ config.nextConsensusFork fork, horizon.toNat < next.2.toNat)
-    -- An assumption on the run: every honest store's current epoch stays within the horizon.
-    --
-    -- It ties the horizon to the time bound, and says nothing about stores past it.
+    -- An assumption: up to `limit`, the current epoch of each honest store is at most the horizon.
     (bounded : HonestStoreEpochsBounded (e := e) horizon limit)
-    -- The seed lookahead covers at least one epoch.
-    --
-    -- So activity in the next epoch is fixed in the current.
+    -- The seed lookahead is at least one epoch, so next-epoch activity is fixed in the current one.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The preset keeps the bands of hysteresis.
+    -- The increment is positive and at most the upward band of hysteresis.
     (bands : preset.IncrementWithinUpwardBand)
     -- The withdrawal delay is at least one epoch.
     (withdrawDelay : 1 ≤ config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- The caps are ordered, and the activation balance is at most the largest before Electra.
-    (caps : CapOrder preset) (activation : ActivationWithinMaxEffective preset) :
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The activation balance is at most the largest effective balance before Electra.
+    (activation : ActivationWithinMaxEffective preset) :
+    -- For each call, the bound holds or two honest stores collide on a root by the time bound.
     QuorumDriftWithin (e := e) horizon limit := by
   intro u caller n head pulled anc target callTime pulledOk targetOk held w receiver k root
     rootState state receiveTime stored read reach later near inside voters total pulledTotal
@@ -794,23 +938,36 @@ theorem Execution.quorumDriftWithin
 
 /-! ## The run from a call's source to a near receiver's justified state -/
 
-/-- A block at or above a call's parent reads the call's source block, or honest stores collide.
-
-So does the source's block itself, in a receiver that holds the parent. -/
+/-- A block at or above a call's parent reads the call's source block, or honest stores collide. -/
 theorem Execution.getCheckpointBlock_of_aboveParent {anchor : Store preset}
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    {last : ℕ} {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
-    (callTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
-    -- The call's source is a checkpoint on the parent's chain, and the receiver holds the parent.
+    {last : ℕ}
+    -- The caller `u` is honest.
+    {u w : ValidatorIndex} (caller : u ∈ J)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {n k : ℕ}
+    -- The call's time is at most `last`.
+    (callTime : (e.world n).time ≤ last)
+    -- The receiver's time is at most `last`.
+    (receiveTime : (e.world k).time ≤ last)
     {checkpoint : Checkpoint} {parentRoot top : Root} {parent : ForkedBeaconBlock preset}
+    -- The call's source is a checkpoint on the parent's chain in the caller's store.
     (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint parentRoot parent)
+    -- The receiver holds the parent.
     (receiverParent : ((e.world k).state w).blocks[parentRoot]? = some parent)
     -- In the receiver's store, the block is the parent or descends from it, or is the source's.
     (placed : ((e.world k).state w).isAncestor fork ⟨top, .pending⟩ ⟨parentRoot, .pending⟩ =
       .ok true ∨ top = checkpoint.root) :
+    -- In the receiver's store, the block's chain reads the source's block at the source's epoch.
     ((e.world k).state w).getCheckpointBlock fork top checkpoint.epoch = .ok checkpoint.root ∨
+      -- Or two honest stores collide on one root by `last`.
       HonestCollision (e := e) last := by
   rcases e.blocksAgree_or_collision last with agree | collision
   swap
@@ -837,31 +994,43 @@ theorem Execution.getCheckpointBlock_of_aboveParent {anchor : Store preset}
     obtain ⟨-, -, -, self⟩ := Store.getCheckpointBlock_self positive receiverRead
     exact self
 
-/-- A call's current target reads the call's source block in a receiver, or honest stores collide.
-
-The call's head descends from the parent, whose chain reads the source's block.
-
-The target is the head's block at an epoch not before the source's, so it reads that block too. -/
+/-- A call's current target reads its source block in a receiver, or honest stores collide. -/
 theorem Execution.getCheckpointBlock_of_currentTarget {anchor : Store preset}
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    {last : ℕ} {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
-    (callTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
-    -- The call's source is a checkpoint on the parent's chain, and the caller holds the parent.
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    {last : ℕ}
+    -- The caller `u` is honest.
+    {u w : ValidatorIndex} (caller : u ∈ J)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {n k : ℕ}
+    -- The call's time is at most `last`.
+    (callTime : (e.world n).time ≤ last)
+    -- The receiver's time is at most `last`.
+    (receiveTime : (e.world k).time ≤ last)
     {checkpoint : Checkpoint} {parentRoot head : Root} {parent : ForkedBeaconBlock preset}
+    -- The call's source is a checkpoint on the parent's chain in the caller's store.
     (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint parentRoot parent)
+    -- The caller holds the parent.
     (callerParent : ((e.world n).state u).blocks[parentRoot]? = some parent)
-    -- The call's head descends from the parent, and its current target is not before the source.
+    -- The call's head descends from the parent in the caller's store.
     (descends : ((e.world n).state u).isAncestor fork ⟨head, .pending⟩ ⟨parentRoot, .pending⟩ =
       .ok true)
     {target : Checkpoint}
+    -- The call's current target is the checkpoint of the current epoch on the head's chain.
     (targetOk : ((e.world n).state u).getCurrentTarget config fork head = .ok target)
+    -- The current target's epoch is at or after the source's epoch.
     (ordered : checkpoint.epoch ≤ target.epoch)
     -- The receiver holds the target's block.
     {block : ForkedBeaconBlock preset}
     (held : ((e.world k).state w).blocks[target.root]? = some block) :
+    -- In the receiver's store, the target's chain reads the source's block at the source's epoch.
     ((e.world k).state w).getCheckpointBlock fork target.root checkpoint.epoch =
       .ok checkpoint.root ∨
+      -- Or two honest stores collide on one root by `last`.
       HonestCollision (e := e) last := by
   rcases e.blocksAgree_or_collision last with agree | collision
   swap
@@ -890,45 +1059,63 @@ theorem Execution.getCheckpointBlock_of_currentTarget {anchor : Store preset}
   exact Store.getCheckpointBlock_of_same_blocks (reached w receiver k) same boundaryOk aboveAnchor
     ⟨block, held⟩ targetCallerRead
 
-/-- A near receiver's justified state follows a call's source, or two honest stores collide.
-
-It assumes that the receiver's justified block reads the source's block on its chain. -/
+/-- A near receiver's justified state follows a call's source, or two honest stores collide. -/
 theorem Execution.justifiedRun_of_sourceOnParentChain {anchor : Store preset}
+    -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    (start : ∀ w ∈ J, e.start w = anchor) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    (sound : Invariant anchorState) (slots : 0 < config.SLOT_DURATION_MS)
+    -- The honest stores start from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor state keeps the invariant of the state transition.
+    (sound : Invariant anchorState)
+    -- Slots last a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- An epoch has at least one slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- Through `last`, honest stores hold only blocks with nonzero state roots.
     {last : ℕ} (nonzero : HeldBlockStateRootsNonzero (e := e) last)
-    {u w : ValidatorIndex} (caller : u ∈ J) (receiver : w ∈ J) {n k : ℕ}
-    (callTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
+    -- The caller `u` is honest.
+    {u w : ValidatorIndex} (caller : u ∈ J)
+    -- The receiver `w` is honest.
+    (receiver : w ∈ J) {n k : ℕ}
+    -- The call's time is at most `last`.
+    (callTime : (e.world n).time ≤ last)
+    -- The receiver's time is at most `last`.
+    (receiveTime : (e.world k).time ≤ last)
     -- The call's source is a checkpoint on the parent's chain, recent for the parent.
     {checkpoint : Checkpoint} {source : BeaconState preset fork} {parentRoot : Root}
     {parent : ForkedBeaconBlock preset}
+    -- The caller's state of the source checkpoint is `source`.
     (sourceOk : ((e.world n).state u).checkpointState checkpoint = .ok ⟨fork, source⟩)
     (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint parentRoot parent)
     {state : BeaconState preset fork} {epoch : Epoch}
+    -- The receiver's state of its justified checkpoint is `state`.
     (stateOk : ((e.world k).state w).checkpointState
       ((e.world k).state w).justifiedCheckpoint = .ok ⟨fork, state⟩)
-    -- An assumption on the receiver's store: its justified block's chain reads the source's block.
-    --
-    -- Without it, the justified block can be an earlier ancestor of the source's block.
-    --
-    -- Justified on another branch, its state then follows no run from the source.
+    -- Assume the receiver's justified chain reads the source's block, not one of another branch.
     (justifiedRead : ((e.world k).state w).getCheckpointBlock fork
       ((e.world k).state w).justifiedCheckpoint.root checkpoint.epoch = .ok checkpoint.root)
+    -- The receiver's justified epoch is at or after the source's epoch.
     (ordered : checkpoint.epoch ≤ ((e.world k).state w).justifiedCheckpoint.epoch)
-    -- The receiver's epoch is at most two epochs after the parent's.
+    -- The receiver's current epoch is `epoch`.
     (epochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch)
+    -- The receiver's epoch is at most two epochs after the parent's.
     (near : epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2)
     -- The justified epoch is before the next fork.
     (forkWindow : ∀ next ∈ config.nextConsensusFork fork,
       ((e.world k).state w).justifiedCheckpoint.epoch.toNat < next.2.toNat) :
-    -- Both states start their epochs, at most four epochs apart, and a run joins them.
+    -- The source state is in the source's epoch.
     (getCurrentEpoch source = checkpoint.epoch ∧
+      -- The justified state is in the receiver's justified epoch.
       getCurrentEpoch state = ((e.world k).state w).justifiedCheckpoint.epoch ∧
+      -- The justified state is at most four epochs after the source state.
       (getCurrentEpoch state).toNat ≤ (getCurrentEpoch source).toNat + 4 ∧
+      -- A run leads from the source state to the justified state.
       Nonempty (Run config checks ⟨fork, source⟩ ⟨fork, state⟩)) ∨
+    -- Or two honest stores collide on one root by `last`.
     HonestCollision (e := e) last := by
   rcases e.blocksAgree_or_collision last with agree | collision
   swap

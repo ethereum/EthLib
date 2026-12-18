@@ -364,17 +364,26 @@ theorem outputByte_eq_squeeze512 (a : Keccak.State) (i : Fin 64) :
 
 /-! ## The hashes -/
 
-/-- A squeeze that reads the first `outBytes` output bytes of the absorbed state is the bit sponge.
-
-The output fits in one rate block, so FIPS 202 Algorithm 8 stops before another permutation.
-
-The proof covers every positive byte rate that is a multiple of 8. -/
-theorem sponge_eq_of_squeeze {rate outBytes : Nat} (hr : 0 < rate) (hlanes : 8 ∣ rate)
-    (hout : outBytes ≤ rate) (sq : Keccak.State → Vector UInt8 outBytes)
+/-- A squeeze of the first `outBytes` output bytes of the absorbed state is the bit sponge. -/
+theorem sponge_eq_of_squeeze
+    -- A rate in bytes and an output length in bytes.
+    {rate outBytes : Nat}
+    -- The rate is positive.
+    (hr : 0 < rate)
+    -- The rate is a multiple of 8 bytes, a whole number of lanes.
+    (hlanes : 8 ∣ rate)
+    -- The output fits in one rate block.
+    (hout : outBytes ≤ rate)
+    -- A squeeze of `outBytes` bytes from a state.
+    (sq : Keccak.State → Vector UInt8 outBytes)
+    -- Byte `i` of the squeeze is output byte `i` of the state in the bit model.
     (hsq : ∀ (a : Keccak.State) (i : Fin outBytes), (sq a)[i] = outputByte (ofLanes a) i.val)
+    -- A message.
     (msg : ByteArray) :
+    -- The squeeze reads the state that absorbs `msg` at this rate, with the suffix byte `0x01`.
     sq (Id.run (Keccak.Internal.spongeAbsorb (fun S => pure (Keccak.keccakF S)) rate 0x01 msg.size
       (Keccak.Internal.laneAt msg))) =
+      -- It gives the bit sponge of `msg` at a rate of `8 * rate` bits.
       sponge (rateBits := 8 * rate) (Nat.mul_pos (by decide) hr) (Nat.mul_le_mul_left 8 hout)
         msg := by
   apply Vector.ext
@@ -384,6 +393,7 @@ theorem sponge_eq_of_squeeze {rate outBytes : Nat} (hr : 0 < rate) (hlanes : 8 �
       (Keccak.Internal.laneAt msg)))
     ⟨i, hi⟩
   simp only [Fin.getElem_fin, absorbAll_eq hr hlanes] at out
+  -- The output fits in one rate block, so FIPS 202 Algorithm 8 stops before another permutation.
   simpa only [sponge, squeezeBytes, Vector.getElem_ofFn] using out
 
 /-- Byte `i` of the Keccak-256 digest of the model is output byte `i` of the absorbed state. -/

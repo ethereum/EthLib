@@ -122,16 +122,21 @@ def _root_.EthLib.Consensus.Run.balancePath {x : ForkedBeaconState preset} :
   | _, .nil => [x]
   | _, .snoc pre step => pre.balancePath ++ step.balancePath
 
-/-- A state on the balance path of a run is a state of the run, or the state inside a slot step.
-
-The state inside a slot step comes after the slot and its epoch transition, before the upgrades. -/
+/-- A state on the balance path of a run is a state of the run, or the state inside a slot step. -/
 theorem Run.mem_balancePath_split {z w : ForkedBeaconState preset}
+    -- A run from `z` to `w`, and a state `p` on its balance path.
     (r : Run config checks z w) {p : ForkedBeaconState preset} (member : p ∈ r.balancePath) :
+    -- The run splits at `p` into a run to `p` and a run from it.
     (∃ (rp : Run config checks z p) (rest : Run config checks p w), r = rp.append rest) ∨
+    -- Or the run has a slot step from `q` to `n` between a run to `q` and a run from `n`.
     (∃ (q n : ForkedBeaconState preset) (rq : Run config checks z q)
       (ok : advanceSlotAcross config checks q = .ok n) (rest : Run config checks n w)
       (adv : BeaconState preset q.fork), r = (rq.snoc (Step.slot ok)).append rest ∧
-        advanceSlot config checks q.state = .ok adv ∧ p = ⟨q.fork, adv⟩ ∧
+        -- The slot and its epoch transition take `q` to `adv`.
+        advanceSlot config checks q.state = .ok adv ∧
+        -- The state `p` is `adv`.
+        p = ⟨q.fork, adv⟩ ∧
+        -- The upgrades then take `adv` to `n`.
         processUpgrades config checks ⟨q.fork, adv⟩ = .ok n) := by
   induction r with
   | nil =>
@@ -466,7 +471,8 @@ theorem effectiveKept_slash {f : Fork} {s t : BeaconState preset f}
     (effectiveKept_setValidator run.validatorOk run.markedOk rfl)
     (frame_initiateValidatorExit run.exitedOk).registryGrows
   have second := EffectiveKept.trans (effectiveKept_decrease run.loweredOk)
-    (EffectiveKept.trans (effectiveKept_increase run.raisedOk) (effectiveKept_increase run.lastOk)
+    (EffectiveKept.trans (effectiveKept_increase run.raisedOk)
+      (effectiveKept_increase run.whistleblowerPaidOk)
       (frame_increaseBalance run.raisedOk).registryGrows)
     (frame_decreaseBalance run.loweredOk).registryGrows
   have middle := EffectiveKept.trans (effectiveKept_data (s := run.marked)
@@ -803,14 +809,13 @@ theorem hysteresis_of_processSlots (bands : preset.IncrementWithinUpwardBand)
     {slot : Slot} (computed : processSlots config checks state slot = .ok after)
     (boundary : slot % preset.SLOTS_PER_EPOCH = 0) : Hysteresis after := by
   obtain ⟨later, reached⟩ := processSlots_slot computed
-  simp only [Consensus.processSlots, bind_ok_iff, ensure_ok_iff] at computed
-  obtain ⟨-, -, advanced⟩ := computed
+  obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   have gap := UInt64.lt_iff_toNat_lt.mp later
   obtain ⟨count, counted⟩ : ∃ count, slot.toNat - state.slot.toNat = count + 1 :=
     ⟨slot.toNat - state.slot.toNat - 1, by omega⟩
   rw [counted] at advanced
   -- The last of the slot steps reaches the slot.
-  clear counted gap later
+  clear counted gap later computed
   induction count generalizing state with
   | zero =>
     obtain ⟨_, first, rest⟩ := bind_ok_iff.mp advanced
@@ -1132,31 +1137,33 @@ theorem advanceSlotAcross_of_same_epoch {middle last : ForkedBeaconState preset}
   rw [processEpochIfLastSlot_of_inside notFirst, Except.ok.injEq] at epochOk
   exact ⟨run.cached, run.next, run.cachedOk, by rw [AdvanceSlotRun.result, ← epochOk]⟩
 
-/-- Induct over a run inside one epoch, with the run so far.
-
-Inside one epoch no slot crosses an epoch boundary.
-
-So a slot step only processes the slot and sets it.
-
-A block step applies one signed block. -/
+/-- Induct over a run inside one epoch, with the run so far. -/
 theorem Run.induction_of_same_epoch {x : ForkedBeaconState preset}
+    -- A property of each state reached from `x` and of the run to it.
     (motive : (z : ForkedBeaconState preset) → Run config checks x z → Prop)
+    -- It holds for the empty run.
     (start : motive x .nil)
+    -- It passes through a block step, which applies one signed block.
     (blockStep : ∀ {f : Fork} {s t : BeaconState preset f} (engine : ExecutionEngine preset f)
       (signed : SignedBeaconBlock preset f) (due : upgradeDue config ⟨f, s⟩ = false)
       (ok : applySignedBlock config checks engine s signed true = .ok t)
       (pre : Run config checks x ⟨f, s⟩), motive ⟨f, s⟩ pre →
         motive ⟨f, t⟩ (pre.snoc (.block engine signed due ok)))
+    -- It passes through a slot step that only processes the slot and sets the next one.
     (slotStep : ∀ {middle last : ForkedBeaconState preset} {cached : BeaconState preset middle.fork}
       {next : Slot} (pre : Run config checks x middle)
       (ok : advanceSlotAcross config checks middle = .ok last),
       last = ⟨middle.fork, { cached with slot := next }⟩ →
       processSlot middle.state = .ok cached →
+      -- That slot step stays in the epoch of `middle`.
       getCurrentEpoch ({ cached with slot := next } : BeaconState preset middle.fork) =
         getCurrentEpoch middle.state → motive middle pre →
       motive last (pre.snoc (.slot ok)))
+    -- A run from `x` to `y`.
     {y : ForkedBeaconState preset} (tail : Run config checks x y)
+    -- The run stays in the epoch of `x`.
     (same : getCurrentEpoch y.state = getCurrentEpoch x.state) :
+    -- The property holds for `y` and the run.
     motive y tail := by
   refine Run.induction_of_same_period 1 motive start blockStep ?_ tail (by simp only [same])
   intro middle last pre ok inside prior
@@ -1236,12 +1243,20 @@ private theorem balanceDrift_gain {x y : ForkedBeaconState preset}
       omega
 
 private theorem balanceDrift_reference_update {f : Fork} {s t : BeaconState preset f}
-    (ok : processEffectiveBalanceUpdates s = .ok t) (i : Nat) (reference : Gwei)
+    -- The update of effective balances takes `s` to `t`.
+    (ok : processEffectiveBalanceUpdates s = .ok t)
+    -- A registry position `i` and a reference amount.
+    (i : Nat) (reference : Gwei)
+    -- The reference is a multiple of the increment.
     (aligned : reference.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The balance at `i` in `s` is at least the reference.
     (funded : reference.toNat ≤ actualBalanceAt ⟨f, s⟩ i)
+    -- The effective balance at `i` in `s` is at least the reference.
     (previous : reference.toNat ≤ effectiveAt ⟨f, s⟩ i)
+    -- The validator at `i` in `t` has a largest effective balance of at least the reference.
     (cap : ∀ v, t.validators.data[i]? = some v →
       reference ≤ maxEffectiveBalanceAtFork preset f v) :
+    -- The effective balance at `i` in `t` is at least the reference.
     reference.toNat ≤ effectiveAt ⟨f, t⟩ i := by
   rcases found : s.validators.data[i]? with _ | v
   -- Without a validator, the old effective balance reads as zero, and so does the reference.
@@ -1264,12 +1279,19 @@ private theorem balanceDrift_reference_update {f : Fork} {s t : BeaconState pres
         Base.rounded_mono preset.EFFECTIVE_BALANCE_INCREMENT.toNat funded
 
 private theorem balanceDrift_reference_epoch {f : Fork} {s t : BeaconState preset f}
+    -- The epoch transition takes `s` to `t`.
     (ok : processEpoch config checks s = .ok t)
+    -- The registry of `s` holds `v` at position `i`, and a reference amount.
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) (reference : Gwei)
+    -- The reference is a multiple of the increment.
     (aligned : reference.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The balance at `i` in `t` is at least the reference.
     (funded : reference.toNat ≤ actualBalanceAt ⟨f, t⟩ i)
+    -- The effective balance at `i` in `s` is at least the reference.
     (previous : reference.toNat ≤ effectiveAt ⟨f, s⟩ i)
+    -- The largest effective balance of `v` is at least the reference.
     (cap : reference ≤ maxEffectiveBalanceAtFork preset f v) :
+    -- The effective balance at `i` in `t` is at least the reference.
     reference.toNat ≤ effectiveAt ⟨f, t⟩ i := by
   obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch ok
   obtain ⟨w, located, monotone⟩ := processEpoch_validatorCap_mono ok i v found
@@ -1288,12 +1310,19 @@ private theorem balanceDrift_reference_epoch {f : Fork} {s t : BeaconState prese
   simpa only [effectiveAt, validators] using bound
 
 private theorem balanceDrift_reference_slot {f : Fork} {s t : BeaconState preset f}
+    -- Advancing a slot takes `s` to `t`.
     (ok : advanceSlot config checks s = .ok t)
+    -- The registry of `s` holds `v` at position `i`, and a reference amount.
     (i : Nat) (v : Validator) (found : s.validators.data[i]? = some v) (reference : Gwei)
+    -- The reference is a multiple of the increment.
     (aligned : reference.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The balance at `i` in `t` is at least the reference.
     (funded : reference.toNat ≤ actualBalanceAt ⟨f, t⟩ i)
+    -- The effective balance at `i` in `s` is at least the reference.
     (previous : reference.toNat ≤ effectiveAt ⟨f, s⟩ i)
+    -- The largest effective balance of `v` is at least the reference.
     (cap : reference ≤ maxEffectiveBalanceAtFork preset f v) :
+    -- The effective balance at `i` in `t` is at least the reference.
     reference.toNat ≤ effectiveAt ⟨f, t⟩ i := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
@@ -1391,23 +1420,26 @@ theorem balanceDrift_upgrades_active {s t : ForkedBeaconState preset}
       (balanceDrift_upgrade_active nextOk i v found activated)
   | case2 s notDue => cases ok; rfl
 
-/-- An effective balance stays at or above a reference while the balance does, at every fork.
-
-The balance path holds every state where an update of the effective balances reads the balance. -/
+/-- An effective balance stays at or above a reference while the balance does, at every fork. -/
 theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_balanceFloor
     {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (caps : CapOrder preset)
+    -- A run goes from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The registry of `x` holds `v` at position `i`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- The validator at `x` has an activation epoch.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) (reference : Gwei)
     -- The reference is a whole number of increments.
     (aligned : reference.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
-    -- The balance is at least the reference at every state of the balance path of the run.
+    -- On the balance path, read by updates, the balance is at least the reference.
     (floor : ∀ p ∈ tail.balancePath, reference.toNat ≤ actualBalanceAt p i)
     -- The reference is at most the effective balance at `x`.
     (previous : reference.toNat ≤ effectiveAt x i)
     -- The reference is also at most the cap of the validator at `x`.
     (cap : reference ≤ maxEffectiveBalanceAtFork preset x.fork v) :
+    -- The effective balance at `y` is at least the reference.
     reference.toNat ≤ effectiveAt y i := by
   induction tail with
   | nil => exact previous
@@ -1440,21 +1472,29 @@ theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_balanceFloor
         (by rwa [life.activationEpoch assigned])
       rwa [kept]
 
-/-- An effective-balance loss is at most a drop less the initial headroom, and one increment.
-
-The drop bounds how far the balance falls below its value at `x`, at every state of the path.
-
-The headroom is the actual balance above the effective balance. -/
+/-- An effective balance loses at most a drop less its initial headroom, plus under an increment. -/
 theorem effective_loss_from_floor {g x y : ForkedBeaconState preset}
-    (shared : Run config checks g x) (tail : Run config checks x y)
-    (genesis : Genesis (config := config) (checks := checks) g) (caps : CapOrder preset)
+    -- A run goes from `g` to `x`.
+    (shared : Run config checks g x)
+    -- A run goes from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The increment of effective balance is positive.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
+    -- The registry of `x` holds `v` at position `i`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator at `x` has an activation epoch.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH) (drop : Nat)
     -- Where an update of effective balances reads it, the balance is at least `x`'s less the drop.
     (floor : ∀ p ∈ tail.balancePath, actualBalanceAt x i ≤ actualBalanceAt p i + drop) :
+    -- The effective balance falls from `x` to `y` by at most the sum of two terms.
     effectiveAt x i - effectiveAt y i ≤
+      -- The first term is the drop less the headroom, the balance minus the effective one at `x`.
       (effectiveAt x i + drop - actualBalanceAt x i) +
+        -- The second term is one increment less one Gwei.
         (preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) := by
   let amount := min (effectiveAt x i) (actualBalanceAt x i - drop)
   let rounded := amount - amount % preset.EFFECTIVE_BALANCE_INCREMENT.toNat
@@ -1542,21 +1582,22 @@ private theorem balanceDrift_band_slot {f : Fork} {s t : BeaconState preset f}
   · rw [AdvanceSlotRun.result, same]
     rfl
 
-/-- An effective balance stays at its value at `x` while the balance stays in its bands.
-
-The bands reach the downward threshold below that value and the upward threshold above it.
-
-The balance path holds every state where an update of the effective balances reads the balance. -/
+/-- An effective balance stays at its value at `x` while the balance stays in its bands. -/
 theorem _root_.EthLib.Consensus.Run.effectiveAt_eq_of_balanceBand
     {x y : ForkedBeaconState preset}
+    -- A run goes from `x` to `y`.
     (tail : Run config checks x y)
+    -- The registry of `x` holds `v` at position `i`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- The validator at `x` has an activation epoch.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
-    -- At every state of the balance path, the balance lies within the bands around `x`'s value.
+    -- On the balance path, read by updates, the balance stays in the bands around `x`'s value.
     (band : ∀ p ∈ tail.balancePath,
+      -- The balance is at least the effective balance at `x` less the downward band.
       effectiveAt x i ≤ actualBalanceAt p i + preset.downwardBand ∧
+        -- The balance is at most the effective balance at `x` plus the upward band.
         actualBalanceAt p i ≤ effectiveAt x i + preset.upwardBand) :
+    -- The effective balance at `y` equals the effective balance at `x`.
     effectiveAt y i = effectiveAt x i := by
   induction tail with
   | nil => rfl
@@ -1591,16 +1632,27 @@ private abbrev CapAbove (reference : Nat) (p : ForkedBeaconState preset) (i : Na
     reference < (maxEffectiveBalanceAtFork preset p.fork w).toNat
 
 private theorem balanceDrift_escape_update {f : Fork} {s t : BeaconState preset f}
-    (ok : processEffectiveBalanceUpdates s = .ok t) (i reference : Nat)
+    -- The update of effective balances takes `s` to `t`.
+    (ok : processEffectiveBalanceUpdates s = .ok t)
+    -- A registry position `i` and a reference amount.
+    (i reference : Nat)
+    -- The reference is a multiple of the increment.
     (aligned : reference % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The effective balance at `i` in `s` is at least the reference.
     (previous : reference ≤ effectiveAt ⟨f, s⟩ i)
+    -- The validator at `i` in `t` has a largest effective balance of at least the reference.
     (cap : ∀ w, t.validators.data[i]? = some w →
       reference ≤ (maxEffectiveBalanceAtFork preset f w).toNat)
+    -- If the balance in `s` falls past the downward band, it is at least the reference.
     (fall : actualBalanceAt ⟨f, s⟩ i + preset.downwardBand < effectiveAt ⟨f, s⟩ i →
       reference ≤ actualBalanceAt ⟨f, s⟩ i) :
+    -- The effective balance at `i` in `t` is at least the reference.
     reference ≤ effectiveAt ⟨f, t⟩ i ∧ (reference < effectiveAt ⟨f, t⟩ i →
+      -- If it is above the reference, the effective balance in `s` was already above it.
       reference < effectiveAt ⟨f, s⟩ i ∨
+        -- Or the balance in `s` is more than the upward band above the reference.
         (reference + preset.upwardBand < actualBalanceAt ⟨f, s⟩ i ∧
+          -- And the validator at `i` in `t` has a cap above the reference.
           CapAbove reference ⟨f, t⟩ i)) := by
   rcases found : s.validators.data[i]? with _ | v
   -- Past the registry, both effective balances read as zero.
@@ -1639,16 +1691,26 @@ private theorem balanceDrift_escape_update {f : Fork} {s t : BeaconState preset 
         exact Or.inr ⟨by omega, _, read, under⟩
 
 private theorem balanceDrift_escape_epoch {f : Fork} {s t : BeaconState preset f}
+    -- The epoch transition takes `s` to `t`.
     (ok : processEpoch config checks s = .ok t) (i reference : Nat) (v : Validator)
+    -- The registry of `s` holds `v` at position `i`.
     (found : s.validators.data[i]? = some v)
+    -- The reference is a multiple of the increment.
     (aligned : reference % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The effective balance at `i` in `s` is at least the reference.
     (previous : reference ≤ effectiveAt ⟨f, s⟩ i)
+    -- The largest effective balance of `v` is at least the reference.
     (cap : reference ≤ (maxEffectiveBalanceAtFork preset f v).toNat)
+    -- If the balance in `t` falls past the downward band, it is at least the reference.
     (fall : actualBalanceAt ⟨f, t⟩ i + preset.downwardBand < effectiveAt ⟨f, s⟩ i →
       reference ≤ actualBalanceAt ⟨f, t⟩ i) :
+    -- The effective balance at `i` in `t` is at least the reference.
     reference ≤ effectiveAt ⟨f, t⟩ i ∧ (reference < effectiveAt ⟨f, t⟩ i →
+      -- If it is above the reference, the effective balance in `s` was already above it.
       reference < effectiveAt ⟨f, s⟩ i ∨
+        -- Or the balance in `t` is more than the upward band above the reference.
         (reference + preset.upwardBand < actualBalanceAt ⟨f, t⟩ i ∧
+          -- And the validator at `i` in `t` has a cap above the reference.
           CapAbove reference ⟨f, t⟩ i)) := by
   obtain ⟨before, after, kept, updated, validators, balances⟩ := balanceDrift_epoch ok
   obtain ⟨w, located, monotone⟩ := processEpoch_validatorCap_mono ok i v found
@@ -1673,16 +1735,26 @@ private theorem balanceDrift_escape_epoch {f : Fork} {s t : BeaconState preset f
   simpa only [validators] using read
 
 private theorem balanceDrift_escape_slot {f : Fork} {s t : BeaconState preset f}
+    -- Advancing a slot takes `s` to `t`.
     (ok : advanceSlot config checks s = .ok t) (i reference : Nat) (v : Validator)
+    -- The registry of `s` holds `v` at position `i`.
     (found : s.validators.data[i]? = some v)
+    -- The reference is a multiple of the increment.
     (aligned : reference % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The effective balance at `i` in `s` is at least the reference.
     (previous : reference ≤ effectiveAt ⟨f, s⟩ i)
+    -- The largest effective balance of `v` is at least the reference.
     (cap : reference ≤ (maxEffectiveBalanceAtFork preset f v).toNat)
+    -- If the balance in `t` falls past the downward band, it is at least the reference.
     (fall : actualBalanceAt ⟨f, t⟩ i + preset.downwardBand < effectiveAt ⟨f, s⟩ i →
       reference ≤ actualBalanceAt ⟨f, t⟩ i) :
+    -- The effective balance at `i` in `t` is at least the reference.
     reference ≤ effectiveAt ⟨f, t⟩ i ∧ (reference < effectiveAt ⟨f, t⟩ i →
+      -- If it is above the reference, the effective balance in `s` was already above it.
       reference < effectiveAt ⟨f, s⟩ i ∨
+        -- Or the balance in `t` is more than the upward band above the reference.
         (reference + preset.upwardBand < actualBalanceAt ⟨f, t⟩ i ∧
+          -- And the validator at `i` in `t` has a cap above the reference.
           CapAbove reference ⟨f, t⟩ i)) := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
@@ -1694,17 +1766,31 @@ private theorem balanceDrift_escape_slot {f : Fork} {s t : BeaconState preset f}
     exact ⟨previous, Or.inl⟩
 
 private theorem balanceDrift_escape_run {x y : ForkedBeaconState preset}
+    -- A run from `x` to `y`, and the caps on effective balances are ordered.
     (tail : Run config checks x y) (caps : CapOrder preset)
+    -- The registry of `x` holds `v` at position `i`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
+    -- The validator `v` has an activation epoch assigned.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
+    -- Its effective balance in `x` is a multiple of the increment.
     (aligned : effectiveAt x i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- Its effective balance in `x` is at most its largest effective balance.
     (cap : effectiveAt x i ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat)
+    -- No balance on the path is more than the downward band below that effective balance.
     (low : ∀ p ∈ tail.balancePath, effectiveAt x i ≤ actualBalanceAt p i + preset.downwardBand)
+    -- Take a state `p` of the path and a later state `q`.
     (escape : ∀ p q, [p, q].Sublist tail.balancePath →
+      -- Suppose `p` has a balance more than the upward band above that effective balance.
       effectiveAt x i + preset.upwardBand < actualBalanceAt p i →
-      CapAbove (effectiveAt x i) p i → effectiveAt x i ≤ actualBalanceAt q i) :
+      -- Suppose `p` has a cap above that effective balance.
+      CapAbove (effectiveAt x i) p i →
+      -- Then `q` has a balance of at least that effective balance.
+      effectiveAt x i ≤ actualBalanceAt q i) :
+    -- The effective balance at `i` in `y` is at least that in `x`.
     effectiveAt x i ≤ effectiveAt y i ∧ (effectiveAt x i < effectiveAt y i →
+      -- If it rises, some state of the path has a balance above it by more than the upward band.
       ∃ p ∈ tail.balancePath, effectiveAt x i + preset.upwardBand < actualBalanceAt p i ∧
+        -- That state gives the validator at `i` a cap above it.
         CapAbove (effectiveAt x i) p i) := by
   induction tail with
   | nil => exact ⟨Nat.le_refl _, fun above => absurd above (Nat.lt_irrefl _)⟩
@@ -1753,30 +1839,33 @@ private theorem balanceDrift_escape_run {x y : ForkedBeaconState preset}
         exact ⟨p, List.mem_append_left _ member, rest⟩
       · exact ⟨_, List.mem_append_right _ inPath, peak, capped⟩
 
-/-- An effective balance keeps at least its value at `x`, at every fork, unless it falls.
-
-It falls only past the downward threshold, or after a rise above the upward threshold.
-
-The balance path holds every state where an update of the effective balances reads the balance. -/
+/-- An effective balance keeps at least its value at `x`, at every fork, while it cannot fall. -/
 theorem _root_.EthLib.Consensus.Run.effectiveAt_ge_of_noEscape
     {x y : ForkedBeaconState preset}
-    (tail : Run config checks x y) (caps : CapOrder preset)
+    -- A run goes from `x` to `y`.
+    (tail : Run config checks x y)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The registry of `x` holds `v` at position `i`.
     (i : Nat) (v : Validator) (found : x.state.validators.data[i]? = some v)
     -- The validator at `x` has an activation epoch.
     (activated : v.activationEpoch ≠ FAR_FUTURE_EPOCH)
-    -- The effective balance at `x` is a whole number of increments, at most the cap at `x`.
+    -- The effective balance at `x` is a whole number of increments.
     (aligned : effectiveAt x i % preset.EFFECTIVE_BALANCE_INCREMENT.toNat = 0)
+    -- The effective balance at `x` is at most the cap of `v` at the fork of `x`.
     (cap : effectiveAt x i ≤ (maxEffectiveBalanceAtFork preset x.fork v).toNat)
-    -- At every state of the balance path, the balance is within the downward band.
+    -- On the balance path, read by updates, the balance is within the downward band of `x`'s value.
     (low : ∀ p ∈ tail.balancePath, effectiveAt x i ≤ actualBalanceAt p i + preset.downwardBand)
-    -- Take a state with a balance above the upward threshold and a cap above the value at `x`.
-    --
-    -- At every later state of the path, the balance stays at or above that value.
+    -- The conditions below apply to each state `p` and each later state `q` of the balance path.
     (escape : ∀ p q, [p, q].Sublist tail.balancePath →
+      -- Assume the balance at `p` is more than the upward band above the effective balance at `x`.
       effectiveAt x i + preset.upwardBand < actualBalanceAt p i →
+      -- Assume also that the validator at `i` in `p` has a cap above the effective balance at `x`.
       (∃ w, p.state.validators.data[i]? = some w ∧
         effectiveAt x i < (maxEffectiveBalanceAtFork preset p.fork w).toNat) →
+      -- Then the balance at `q` is at least the effective balance at `x`.
       effectiveAt x i ≤ actualBalanceAt q i) :
+    -- The effective balance at `y` is at least the effective balance at `x`.
     effectiveAt x i ≤ effectiveAt y i :=
   (balanceDrift_escape_run tail caps i v found activated aligned cap low escape).1
 
@@ -2336,12 +2425,18 @@ private theorem admissionFunded_slot {f : Fork} {s t : BeaconState preset f}
     exact admissionFunded_empty s
 
 private theorem balanceDrift_join_of_admission {g x y : ForkedBeaconState preset}
+    -- A run from `g` to `x`, a run from `x` to `y`, and a registry position `i`.
     (shared : Run config checks g x) (tail : Run config checks x y) (i : Nat)
+    -- The position `i` is past the registry of `x`.
     (newKey : x.state.validators.data.size ≤ i)
+    -- The registry and the balances of `x` have one entry for each validator.
     (matched : BalancesMatch x.state)
+    -- Each step after `g` from a registry that ends before `i` funds what it gives at `i`.
     (admitted : ∀ {a b : ForkedBeaconState preset}, Run config checks g a →
       (step : Step config checks a b) → a.state.validators.data.size ≤ i →
+      -- The larger of the effective balance and the balance it leaves is at most its increases.
       max (effectiveAt b i) (actualBalanceAt b i) ≤ pathCredits i step.balancePath) :
+    -- At `y`, the larger of the two is at most the increases at `i` along the run.
     max (effectiveAt y i) (actualBalanceAt y i) ≤ pathCredits i tail.balancePath := by
   induction tail with
   | nil =>
@@ -2453,24 +2548,28 @@ theorem getBeaconProposerIndex_of_kept {r w : BeaconState preset fork}
   rw [Array.getElem?_eq_getElem inside, Array.getElem?_eq_getElem inside', Option.map_some,
     Option.map_some, UInt64.toNat_inj.mp same]
 
-/-- The proposer read after the first steps of a slashing equals that of an earlier state.
-
-The two reads are equal whether they succeed or fail. -/
+/-- The proposer read after the first steps of a slashing equals that of an earlier state. -/
 theorem getBeaconProposerIndex_slashDebit
     {r u exited marked lowered : BeaconState preset fork} {index : ValidatorIndex}
     {current : Validator} {withdrawableEpoch : Epoch}
     {slashings : Serialization.Ssz.RootedVector Gwei preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat}
     {penalty : Gwei}
-    -- The state before the slashing keeps the slot, payload inputs and activity of the earlier one.
-    --
-    -- It also keeps the effective balances of the earlier state.
-    (keeps : StepKeeps r u) (inputs : PayloadInputs r u) (effective : EffectiveKept r u)
-    -- The first steps of the slashing are its exit, slashed mark, slashings write and debit.
+    -- From `r` to `u` the registry does not shrink, and the slot and activity stay.
+    (keeps : StepKeeps r u)
+    -- The states `r` and `u` agree on what the checks of a payload and of a bid read.
+    (inputs : PayloadInputs r u)
+    -- Each validator of `r` keeps its effective balance in `u`.
+    (effective : EffectiveKept r u)
+    -- The first step of the slashing, the exit of the validator at `index`, takes `u` to `exited`.
     (exitOk : initiateValidatorExit config u index = .ok exited)
+    -- The validator at `index` in `exited` is `current`.
     (currentOk : getValidator exited index = .ok current)
+    -- Writing `current` as slashed with `withdrawableEpoch` at `index` takes `exited` to `marked`.
     (markedOk : exited.setValidator index { current with slashed := true, withdrawableEpoch } =
       .ok marked)
+    -- The slashings write and the debit of `penalty` at `index` take `marked` to `lowered`.
     (lowerOk : decreaseBalance { marked with slashings } index penalty = .ok lowered) :
+    -- The proposer reads of `lowered` and `r` are equal, whether they succeed or fail.
     getBeaconProposerIndex lowered = getBeaconProposerIndex r := by
   have exitGrows := (frame_initiateValidatorExit exitOk).registryGrows
   have markedSize := (sameSizes_setValidator markedOk).1
@@ -2546,20 +2645,21 @@ private theorem effective_origin_step {m n : ForkedBeaconState preset}
     obtain rfl := processUpgrades_eq_of_window (z := ⟨m.fork, next⟩) upgraded stable
     exact effective_origin_slot advanced i inside
 
-/-- An existing effective balance ends equal to its start value, or it has a funded origin.
-
-A funded origin splits the run at a witness, whose effective balance equals the end value.
-
-There that effective balance is at most the witness's balance.
-
-The run stays on one fork or starts from Fulu and ends before Gloas. -/
+/-- An existing effective balance ends equal to its start value, or it has a funded origin. -/
 theorem Run.effective_origin {x y : ForkedBeaconState preset}
+    -- A run from `x` to `y`.
     (tail : Run config checks x y)
+    -- The run stays on one fork, or starts from Fulu and ends before Gloas.
     (stable : y.fork ≤ x.fork ∨ (.fusaka ≤ x.fork ∧ y.fork < .glamsterdam))
+    -- A position `i` of the registry of `x`.
     (i : Nat) (inside : i < x.state.validators.data.size) :
+    -- The effective balance at `i` ends equal to its start value.
     effectiveAt y i = effectiveAt x i ∨
+      -- Or the run splits at a witness `m`.
       ∃ (m : ForkedBeaconState preset) (pre : Run config checks x m) (post : Run config checks m y),
+        -- The effective balance at `i` in `m` equals the end value.
         pre.append post = tail ∧ effectiveAt y i = effectiveAt m i ∧
+          -- In `m` that effective balance is at most the balance.
           effectiveAt m i ≤ actualBalanceAt m i := by
   induction tail with
   | nil => exact .inl rfl

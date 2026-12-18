@@ -126,8 +126,7 @@ theorem processSlots_split {middle slot : Slot} (low : state.slot < middle)
     (high : middle < slot) (computed : processSlots config checks state slot = .ok after) :
     ∃ mid, processSlots config checks state middle = .ok mid ∧
       processSlots config checks mid slot = .ok after := by
-  simp only [processSlots, bind_ok_iff, ensure_ok_iff] at computed ⊢
-  obtain ⟨-, -, advanced⟩ := computed
+  obtain ⟨-, advanced⟩ := processSlots_ok_iff.mp computed
   have lowNat := UInt64.lt_iff_toNat_lt.mp low
   have highNat := UInt64.lt_iff_toNat_lt.mp high
   rw [show slot.toNat - state.slot.toNat =
@@ -136,21 +135,32 @@ theorem processSlots_split {middle slot : Slot} (low : state.slot < middle)
   have midSlot : mid.slot = middle := UInt64.toNat_inj.mp (by
     rw [advanceSlots_slot _ midOk]
     omega)
-  exact ⟨mid, ⟨(), low, midOk⟩, (), midSlot ▸ high, midSlot ▸ restOk⟩
+  exact ⟨mid, processSlots_ok_iff.mpr ⟨low, midOk⟩,
+    processSlots_ok_iff.mpr ⟨midSlot ▸ high, midSlot ▸ restOk⟩⟩
 
 /-- Compose a relation from an actual intermediate slot through the remaining slots and block. -/
 theorem relation_of_processSlots_of_stateTransition
+    -- A relation between two states of the fork.
     (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation is transitive.
     (trans : ∀ {s m t}, R s m → R m t → R s t)
+    -- It holds across the processing of slots up to any slot.
     (slots : ∀ {s t : BeaconState preset fork} {slot : Slot},
       processSlots config checks s slot = .ok t → R s t)
+    -- It holds across the processing of any block.
     (block : ∀ {s t : BeaconState preset fork} {b : BeaconBlock preset fork},
       processBlock config checks engine s b = .ok t → R s t)
+    -- An intermediate slot `middle`, its state `mid`, a signed block, and whether to validate.
     {middle : Slot}
     {mid : BeaconState preset fork} {signed : SignedBeaconBlock preset fork}
-    {validateResult : Bool} (midOk : processSlots config checks state middle = .ok mid)
+    {validateResult : Bool}
+    -- The slots up to `middle` take `state` to `mid`.
+    (midOk : processSlots config checks state middle = .ok mid)
+    -- The slot `middle` is at or before the slot of the block.
     (atOrAfter : middle ≤ signed.message.slot)
+    -- The state transition takes `state` to `after`.
     (computed : stateTransition config checks engine state signed validateResult = .ok after) :
+    -- The relation holds from `mid` to `after`.
     R mid after := by
   obtain ⟨run, rfl⟩ := stateTransition_steps computed
   have slotsOk := run.advancedOk
@@ -180,26 +190,25 @@ theorem runKept_of_processSlots_of_stateTransition {middle : Slot}
     (fun ok => runKept_processSlots ok) (fun ok => runKept_processBlock ok)
     midOk atOrAfter computed
 
-/-- A run keeps the active indices and the attester seed of each early enough epoch.
-
-The epoch is at most the start's current epoch plus `MIN_SEED_LOOKAHEAD`.
-
-The epoch must also be at most the fixed epoch of activity of the start.
-
-The run must end before the mix that the seed of the epoch reads is written again. -/
-private theorem RunKept.seedKept (run : RunKept state after)
+/-- A run keeps the active indices and the attester seed of each early enough epoch. -/
+private theorem RunKept.seedKept
+    -- The state `after` follows `state` by a run of slots and blocks within one fork.
+    (run : RunKept state after)
     {epoch : Epoch}
-    -- The seed of an epoch reads the mix `MIN_SEED_LOOKAHEAD + 1` epochs before it.
-    --
-    -- That mix is final if the epoch is at most `MIN_SEED_LOOKAHEAD` after the epoch of the start.
+    -- The epoch is at most the current epoch of `state` plus `MIN_SEED_LOOKAHEAD`.
     (final : epoch.toNat ≤ (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The epoch is at most the epoch up to which the activity of `state` is fixed.
     (fixed : epoch ≤ activityFixedEpoch state)
-    -- A run keeps that mix while it stays within the ring of mixes.
+    -- The run ends before the mix that the seed of the epoch reads is written again.
     (inRing : (getCurrentEpoch after).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- The active indices of the epoch are the same in both states.
     getActiveValidatorIndices after epoch = getActiveValidatorIndices state epoch ∧
+      -- The checked active indices of the epoch are the same in both states.
       getActiveValidatorIndicesChecked after epoch = getActiveValidatorIndicesChecked state epoch ∧
+      -- The attester seed of the epoch is the same in both states.
       getSeed after epoch DOMAIN_BEACON_ATTESTER = getSeed state epoch DOMAIN_BEACON_ATTESTER := by
+  -- The seed reads the mix `MIN_SEED_LOOKAHEAD + 1` epochs before the epoch, final by the bound.
   refine ⟨run.active.getActiveValidatorIndices_eq fixed,
     run.active.getActiveValidatorIndicesChecked_eq fixed,
     getSeed_eq_of_mix _ fun shifted reads => run.mixes shifted fun written low high same => ?_⟩
@@ -224,20 +233,25 @@ theorem RunKept.committeesKept (run : RunKept state after)
     (inRing : (getCurrentEpoch after).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     CommitteesKept config epoch state after :=
-  let ⟨active, checked, seed⟩ := run.seedKept final fixed inRing
-  CommitteesKept.of_seed Iff.rfl active checked seed
+  let ⟨_, checked, seed⟩ := run.seedKept final fixed inRing
+  CommitteesKept.of_seed Iff.rfl checked seed
 
-/-- A run keeps the attesters of each attestation of an early enough epoch.
-
-The bounds on the epoch are those of the committees. -/
-theorem RunKept.getAttestingIndices_eq (run : RunKept state after)
+/-- A run keeps the attesters of each attestation of an early enough epoch. -/
+theorem RunKept.getAttestingIndices_eq
+    -- The run moves no epoch back, never shrinks the registry, and keeps mixes and activity.
+    (run : RunKept state after)
+    -- An attestation.
     {attestation : Attestation preset fork}
+    -- The attestation epoch is at most the current epoch of `state` plus `MIN_SEED_LOOKAHEAD`.
     (final : (computeEpochAtSlot preset attestation.data.slot).toNat ≤
       (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The attestation epoch is at most the epoch up to which the activity of `state` is fixed.
     (fixed : computeEpochAtSlot preset attestation.data.slot ≤ activityFixedEpoch state)
+    -- The current epoch of `after` + lookahead + 1 is below the attestation epoch + mix length.
     (inRing : (getCurrentEpoch after).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       (computeEpochAtSlot preset attestation.data.slot).toNat +
         preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- The attesters of the attestation are the same in both states.
     getAttestingIndices config after attestation = getAttestingIndices config state attestation :=
   let ⟨active, checked, seed⟩ := run.seedKept final fixed inRing
   getAttestingIndices_eq_of_seed active checked seed
@@ -276,24 +290,26 @@ theorem RunKept.committees_count (run : RunKept state after) {epoch : Epoch}
   unfold getCommitteeCountPerSlot
   rw [run.active.getActiveValidatorIndices_eq fixed]
 
-/-- Two runs from one state agree on the committees of an epoch, and on their count per slot.
-
-The epoch must be at most the current epoch of the common state plus `MIN_SEED_LOOKAHEAD`.
-
-It must also be at most the fixed epoch of activity of the common state.
-
-Both runs must end before the mix that the seed of the epoch reads is written again. -/
+/-- Two runs from one state agree on the committees of an epoch, and on their count per slot. -/
 theorem RunKept.committees_agree {common other : BeaconState preset fork}
-    -- Both runs use one setting of the signature checks.
-    (one : RunKept common state) (two : RunKept common other) {epoch : Epoch}
+    -- The state `state` follows the common state by a run of slots and blocks within one fork.
+    (one : RunKept common state)
+    -- The state `other` follows the common state by a run of slots and blocks within one fork.
+    (two : RunKept common other) {epoch : Epoch}
+    -- The epoch is at most the current epoch of the common state plus `MIN_SEED_LOOKAHEAD`.
     (final : epoch.toNat ≤ (getCurrentEpoch common).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The epoch is at most the epoch up to which the activity of the common state is fixed.
     (fixed : epoch ≤ activityFixedEpoch common)
+    -- The run to `state` ends before the mix that the seed of the epoch reads is written again.
     (inRing : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The run to `other` ends before that mix is written again.
     (otherInRing : (getCurrentEpoch other).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- The committees of the epoch are the same in `state` and `other`.
     CommitteesKept config epoch state other ∧
       getCommitteeCountPerSlot config other epoch =
+        -- The number of committees per slot of the epoch is the same.
         getCommitteeCountPerSlot config state epoch := by
   obtain ⟨keptOne, countOne⟩ := one.committees_count final fixed inRing
   obtain ⟨keptTwo, countTwo⟩ := two.committees_count final fixed otherInRing

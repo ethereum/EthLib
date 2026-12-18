@@ -20,13 +20,21 @@ public import EthLib.Networking.Proofs.Discv4.Exchange
 public import EthLib.Networking.Proofs.DnsDisc
 public import EthLib.Networking.Proofs.Discv4.Packet
 public import EthLib.Networking.Proofs.Encoding.Base32
+public import EthLib.Networking.Proofs.Encoding.Base36
+public import EthLib.Networking.Proofs.Encoding.Base58
+public import EthLib.Networking.Proofs.Encoding.BaseX
 public import EthLib.Networking.Proofs.Encoding.ByteReader
+public import EthLib.Networking.Proofs.Encoding.IpAddress
+public import EthLib.Networking.Proofs.Encoding.IpAddressForms
+public import EthLib.Networking.Proofs.Encoding.Multibase
+public import EthLib.Networking.Proofs.Encoding.Multihash
 public import EthLib.Networking.Proofs.Encoding.Protobuf
 public import EthLib.Networking.Proofs.Encoding.Uvarint
 public import EthLib.Networking.Proofs.Encoding.Varint
 public import EthLib.Networking.Proofs.Enr.Address
 public import EthLib.Networking.Proofs.Enr.Consensus
 public import EthLib.Networking.Proofs.Enr.Eth
+public import EthLib.Networking.Proofs.Enr.Multiaddr
 public import EthLib.Networking.Proofs.Enr.Record
 public import EthLib.Networking.Proofs.Enr.Security
 public import EthLib.Networking.Proofs.Enr.V4
@@ -47,6 +55,7 @@ public import EthLib.Networking.Proofs.Gossip.Topic
 public import EthLib.Networking.Proofs.Gossip.Validation
 public import EthLib.Networking.Proofs.Libp2p.Mplex
 public import EthLib.Networking.Proofs.Libp2p.MplexSession
+public import EthLib.Networking.Proofs.Libp2p.Multiaddr
 public import EthLib.Networking.Proofs.Libp2p.Multistream
 public import EthLib.Networking.Proofs.Libp2p.Upgrade
 public import EthLib.Networking.Proofs.Libp2p.PeerId
@@ -63,6 +72,7 @@ public import EthLib.Networking.Proofs.Quic.Tls.Transcript
 public import EthLib.Networking.Proofs.Quic.Varint
 public import EthLib.Networking.Proofs.ReqResp.Bounds
 public import EthLib.Networking.Proofs.ReqResp.Encoding
+public import EthLib.Networking.Proofs.ReqResp.Stream
 public import EthLib.Networking.Proofs.Rlpx.Ecies
 public import EthLib.Networking.Proofs.Rlpx.Frame
 public import EthLib.Networking.Proofs.Rlpx.Handshake

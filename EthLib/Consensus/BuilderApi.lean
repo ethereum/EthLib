@@ -65,13 +65,20 @@ def BeaconBlockBody.blind (body : BeaconBlockBody preset fork) (range : HasBuild
   -- The header of the payload, its lists replaced by their roots.
   let header ← (body.executionPayload range).header
   -- The fields of the body in their order, with that header in place of the payload.
-  return ⟨body.randaoReveal (HasBuilderApi.lt_pq range), body.eth1Data, body.graffiti,
-    body.proposerSlashings,
-    body.attesterSlashings, body.attestations, body.deposits,
-    body.voluntaryExits (HasBuilderApi.lt_pq range),
-    fun altair => body.syncAggregate ⟨altair, HasBuilderApi.lt_pq range⟩, fun _ => header,
-    fun capella => body.blsToExecutionChanges ⟨capella, HasBuilderApi.lt_pq range⟩,
-    body.blobKzgCommitments, body.executionRequests⟩
+  return { randaoReveal := body.randaoReveal (HasBuilderApi.lt_pq range)
+           eth1Data := body.eth1Data
+           graffiti := body.graffiti
+           proposerSlashings := body.proposerSlashings
+           attesterSlashings := body.attesterSlashings
+           attestations := body.attestations
+           deposits := body.deposits
+           voluntaryExits := body.voluntaryExits (HasBuilderApi.lt_pq range)
+           syncAggregate := fun altair => body.syncAggregate ⟨altair, HasBuilderApi.lt_pq range⟩
+           executionPayloadHeader := fun _ => header
+           blsToExecutionChanges :=
+             fun capella => body.blsToExecutionChanges ⟨capella, HasBuilderApi.lt_pq range⟩
+           blobKzgCommitments := body.blobKzgCommitments
+           executionRequests := body.executionRequests }
 
 /-- From Bellatrix to Fulu: the block with the header of its payload in place of the payload.
 
@@ -79,8 +86,11 @@ It fails as the blinding of its body does, which never happens. -/
 def BeaconBlock.blind (block : BeaconBlock preset fork) (range : HasBuilderApi fork) :
     Except Err (BlindedBeaconBlock preset fork) := do
   -- The slot, the proposer and the two roots stay, and the body is blinded.
-  return ⟨block.slot, block.proposerIndex, block.parentRoot, block.stateRoot,
-    ← block.body.blind range⟩
+  return { slot := block.slot
+           proposerIndex := block.proposerIndex
+           parentRoot := block.parentRoot
+           stateRoot := block.stateRoot
+           body := ← block.body.blind range }
 
 /-- Why a blinded body does not unblind with a payload. -/
 inductive UnblindError where
@@ -105,20 +115,28 @@ def BlindedBeaconBlockBody.unblind (body : BlindedBeaconBlockBody preset fork)
     -- The header of the payload must be the header that the blinded body holds.
     if header = body.executionPayloadHeader range then
       -- The payload takes the place of that header, and every other field is copied as it is.
-      .ok ⟨fun _ => body.randaoReveal,
-        fun pq => absurd (HasBuilderApi.lt_pq range) (Nat.not_lt_of_le pq), body.eth1Data,
-        body.graffiti, body.proposerSlashings,
-        body.attesterSlashings, body.attestations, body.deposits, fun _ => body.voluntaryExits,
-        fun during => body.syncAggregate during.1, fun _ => payload,
-        fun during => body.blsToExecutionChanges during.1,
-        body.blobKzgCommitments, body.executionRequests,
-        -- The three fields from Gloas and the proof from PQ do not exist.
-        --
-        -- The range ends at Fulu.
-        fun gloas => absurd gloas (Nat.not_le_of_lt range.2),
-        fun gloas => absurd gloas.1 (Nat.not_le_of_lt range.2),
-        fun gloas => absurd gloas (Nat.not_le_of_lt range.2),
-        fun pq => absurd (Nat.le_trans (by decide) pq) (Nat.not_le_of_lt range.2)⟩
+      .ok
+        { randaoReveal := fun _ => body.randaoReveal
+          vrfReveal := fun pq => absurd (HasBuilderApi.lt_pq range) (Nat.not_lt_of_le pq)
+          eth1Data := body.eth1Data
+          graffiti := body.graffiti
+          proposerSlashings := body.proposerSlashings
+          attesterSlashings := body.attesterSlashings
+          attestations := body.attestations
+          deposits := body.deposits
+          voluntaryExits := fun _ => body.voluntaryExits
+          syncAggregate := fun during => body.syncAggregate during.1
+          executionPayload := fun _ => payload
+          blsToExecutionChanges := fun during => body.blsToExecutionChanges during.1
+          blobKzgCommitments := body.blobKzgCommitments
+          executionRequests := body.executionRequests
+          -- The three fields from Gloas and the proof from PQ do not exist.
+          --
+          -- The range ends at Fulu.
+          signedExecutionPayloadBid := fun gloas => absurd gloas (Nat.not_le_of_lt range.2)
+          payloadAttestations := fun gloas => absurd gloas.1 (Nat.not_le_of_lt range.2)
+          parentExecutionRequests := fun gloas => absurd gloas (Nat.not_le_of_lt range.2)
+          proof := fun pq => absurd (Nat.le_trans (by decide) pq) (Nat.not_le_of_lt range.2) }
     else .error (.headerMismatch (body.executionPayloadHeader range).blockHash payload.blockHash)
 
 /-- From Bellatrix to Fulu: the block that a blinded block and a revealed payload give. -/
@@ -126,8 +144,11 @@ def BlindedBeaconBlock.unblind (block : BlindedBeaconBlock preset fork)
     (range : HasBuilderApi fork) (payload : ExecutionPayload preset fork) :
     Except UnblindError (BeaconBlock preset fork) := do
   -- The slot, the proposer and the two roots stay, and the body is unblinded.
-  return ⟨block.slot, block.proposerIndex, block.parentRoot, block.stateRoot,
-    ← block.body.unblind range payload⟩
+  return { slot := block.slot
+           proposerIndex := block.proposerIndex
+           parentRoot := block.parentRoot
+           stateRoot := block.stateRoot
+           body := ← block.body.unblind range payload }
 
 /-- From Bellatrix to Fulu: the signed block that a signed blinded block and a payload give.
 
@@ -143,8 +164,10 @@ def SignedBlindedBeaconBlock.unblind (signed : SignedBlindedBeaconBlock preset f
   -- It keeps the signature of the blinded block, since the two blocks have the same root.
   --
   -- The fork is before PQ, so the signature is BLS, and the block has no leanXMSS signature.
-  return ⟨← signed.message.unblind range payload, fun _ => signed.signature,
-    fun later => absurd later (Nat.not_le.mpr range.lt_pq)⟩
+  return {
+    message := ← signed.message.unblind range payload
+    signature := fun _ => signed.signature
+    xmssSignature := fun later => absurd later (Nat.not_le.mpr range.lt_pq) }
 
 /-- The domain type of the messages of the Builder API, an application domain.
 

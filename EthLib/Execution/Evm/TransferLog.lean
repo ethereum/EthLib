@@ -27,7 +27,7 @@ Sources, at commit `1ca0818` of execution-apis:
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Address Fork Hash32 U256 toAddressMasked)
+open EthLib.Base (Address Fork Hash32 U256)
 open EthLib.Execution.Blocks (Log)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
@@ -35,11 +35,11 @@ open EthLib.Cryptography.Hash.Keccak (keccak256)
 
 System calls come from it, and the transfer logs of EIP-7708 name it as their address. -/
 def SYSTEM_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0xfffffffffffffffffffffffffffffffffffffffe)
+  Address.ofNat 0xfffffffffffffffffffffffffffffffffffffffe
 
 /-- The address `0xee…ee` of the transfer logs that a simulation reports before Glamsterdam. -/
 def SIMULATED_TRANSFER_ADDRESS : Address :=
-  toAddressMasked (BitVec.ofNat 256 0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee)
+  Address.ofNat 0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 
 /-- The first topic of a transfer log: the Keccak-256 hash of `Transfer(address,address,uint256)`.
 

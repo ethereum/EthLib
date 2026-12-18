@@ -292,7 +292,7 @@ def ackFields (ecnPresent : Bool) : Reader Ack := do
       let ce ← varint
       pure (some (ect0, ect1, ce))
     else pure none
-  return ⟨largest, delay, firstRange, rs, ecn⟩
+  return { largest, delay, firstRange, ranges := rs, ecn }
 
 /-- Read a frame's fields after its shortest one-byte type (§19). -/
 def decodeBody (kind : Nat) : Reader Frame := do

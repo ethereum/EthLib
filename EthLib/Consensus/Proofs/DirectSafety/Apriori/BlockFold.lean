@@ -24,21 +24,27 @@ open Cryptography.Bls
 
 /-! ## The block fold: composition and the carried pieces -/
 
-/-- Take an operation that keeps the registry, the balances and the slot.
-
-Let it also keep the pending consolidations and the consolidation churn.
-
-It does so through silent frame steps.
-
-Then it records nothing. -/
+/-- An operation of silent frame steps that keeps the fields the replay reads records nothing. -/
 private theorem operationReplay_carry {x : ForkedBeaconState preset} {high : Nat}
-    {rounding : Nat → Nat} {fork : Fork} {electra : .pectra ≤ fork}
+    {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {s t : BeaconState preset fork}
+    -- The operation leads from `s` to `t` through silent frame steps.
     (path : FramePath config checks ⟨fork, s⟩ ⟨fork, t⟩)
-    (registry : t.validators = s.validators) (balances : t.balances = s.balances)
-    (slot : t.slot = s.slot) (pending : t.pendingConsolidations = s.pendingConsolidations)
+    -- It keeps the registry.
+    (registry : t.validators = s.validators)
+    -- It keeps the balances.
+    (balances : t.balances = s.balances)
+    -- It keeps the slot.
+    (slot : t.slot = s.slot)
+    -- It keeps the pending consolidations.
+    (pending : t.pendingConsolidations = s.pendingConsolidations)
+    -- It keeps the earliest consolidation epoch.
     (earliest : t.earliestConsolidationEpoch = s.earliestConsolidationEpoch)
+    -- It keeps the consolidation balance to consume.
     (consume : t.consolidationBalanceToConsume = s.consolidationBalanceToConsume) :
+    -- The operation replays with no event and no site.
     OperationReplay (config := config) (checks := checks) x high rounding electra s t [] [] :=
   operationReplay_quiet path fun ordered _ =>
     ⟨RegistryStep.of_validators (congrArg (·.data) registry) slot ordered, balances, pending,
@@ -65,34 +71,46 @@ private def GuardedReplay (guard : Ownership → Prop) (x : ForkedBeaconState pr
     OperationReplayAt (config := config) (checks := checks) x high rounding electra s t added
       sites queue owned eventPosition paymentPosition callPosition
 
+/-- An operation's replay for every ownership is its replay under any guard. -/
 private theorem OperationReplay.guarded {x : ForkedBeaconState preset} {high : Nat}
-    {rounding : Nat → Nat} {fork : Fork} {electra : .pectra ≤ fork}
+    {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {s t : BeaconState preset fork} {added : List (BalanceEvent preset)}
+    -- The guard `guard` is any condition on the input ownership.
     {sites : List (ForkedBeaconState preset)} (guard : Ownership → Prop)
+    -- The operation replays from `s` to `t` for every input ownership.
     (replay : OperationReplay (config := config) (checks := checks) x high rounding electra s t
       added sites) :
+    -- It replays for every input ownership that meets `guard`.
     GuardedReplay (config := config) (checks := checks) guard x high rounding electra s t added
       sites :=
   fun queue owned eventPosition paymentPosition callPosition _ =>
     replay queue owned eventPosition paymentPosition callPosition
 
-/-- Two operations in sequence replay as one.
-
-The run facts of the menu carry from the first operation's input to its output.
-
-The guard holds of every ownership whose originals are below one that meets it. -/
+/-- Two operations in sequence replay as one. -/
 private theorem GuardedReplay.append {guard : Ownership → Prop} {x : ForkedBeaconState preset}
-    {high : Nat} {rounding : Nat → Nat} {fork : Fork} {electra : .pectra ≤ fork}
+    {high : Nat} {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {s m t : BeaconState preset fork} {first second : List (BalanceEvent preset)}
     {firstSites secondSites : List (ForkedBeaconState preset)}
+    -- The first operation replays from `s` to `m`.
     (one : GuardedReplay (config := config) (checks := checks) guard x high rounding electra s m
       first firstSites)
+    -- The second operation replays from `m` to `t`.
     (two : GuardedReplay (config := config) (checks := checks) guard x high rounding electra m t
       second secondSites)
+    -- The guard holds of every ownership whose originals are below one that meets it.
     (lower : ∀ o o' : Ownership, guard o → (∀ i, o'.original i ≤ o.original i) → guard o')
+    -- The first operation keeps the current epoch.
     (epoch : getCurrentEpoch m = getCurrentEpoch s)
+    -- Matched sizes, ordered exits and the registry's growth from `x` carry from `s` to `m`.
     (facts : BalancesMatch s → ExitsOrdered s → RegistryLifecycle x.state s →
-      BalancesMatch m ∧ ExitsOrdered m ∧ RegistryLifecycle x.state m) :
+      BalancesMatch m ∧
+      ExitsOrdered m ∧
+      RegistryLifecycle x.state m) :
+    -- One operation replays from `s` to `t`, with the events and the sites of both in turn.
     GuardedReplay (config := config) (checks := checks) guard x high rounding electra s t
       (first ++ second) (firstSites ++ secondSites) := by
   intro queue owned eventPosition paymentPosition callPosition held reserve assignment erasure
@@ -128,11 +146,16 @@ private theorem GuardedReplay.append {guard : Ownership → Prop} {x : ForkedBea
 /-- An operation's replay stays valid with more sites. -/
 private theorem GuardedReplay.sites_mono {guard : Ownership → Prop}
     {x : ForkedBeaconState preset} {high : Nat} {rounding : Nat → Nat} {fork : Fork}
-    {electra : .pectra ≤ fork} {s t : BeaconState preset fork} {added : List (BalanceEvent preset)}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    {s t : BeaconState preset fork} {added : List (BalanceEvent preset)}
     {sites wider : List (ForkedBeaconState preset)}
+    -- The operation replays from `s` to `t` with the sites `sites`.
     (replay : GuardedReplay (config := config) (checks := checks) guard x high rounding electra s
       t added sites)
+    -- Each site of `sites` is in `wider`.
     (included : ∀ site ∈ sites, site ∈ wider) :
+    -- The operation replays with the sites `wider`.
     GuardedReplay (config := config) (checks := checks) guard x high rounding electra s t added
       wider := by
   intro queue owned eventPosition paymentPosition callPosition held reserve assignment erasure
@@ -217,15 +240,30 @@ private theorem processBlockExecution_consolidations {fork : Fork} {s t : Beacon
 
 /-- The execution part of a block records one withdrawals event, with no credit. -/
 private theorem operationReplay_execution {x : ForkedBeaconState preset} {high : Nat}
-    {rounding : Nat → Nat} {fork : Fork} (electra : .pectra ≤ fork)
+    {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     {s t : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {body : BeaconBlockBody preset fork}
-    {bellatrix : .bellatrix ≤ fork} {debit : Nat}
+    -- The fork is Bellatrix or later.
+    {bellatrix : .bellatrix ≤ fork}
+    {debit : Nat}
+    -- The execution part of the block leads from `s` to `t`.
     (ok : processBlockExecution config checks engine s body bellatrix = .ok t)
-    (bounded : (⟨.withdrawals, ⟨fork, s⟩, ⟨fork, t⟩, 0, debit⟩ : BalanceEvent preset).credits ≤
+    -- No balance grows from `s` to `t`.
+    (bounded : ({ source := .withdrawals
+                  before := ⟨fork, s⟩
+                  after := ⟨fork, t⟩
+                  creditLimit := 0
+                  debitLimit := debit } : BalanceEvent preset).credits ≤
       0) :
+    -- It replays as one withdrawals event with no credit and the debit limit `debit`, no site.
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
-      [⟨.withdrawals, ⟨fork, s⟩, ⟨fork, t⟩, 0, debit⟩] [] := by
+      [{ source := .withdrawals
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := 0
+         debitLimit := debit }] [] := by
   intro queue owned eventPosition paymentPosition callPosition reserve assignment erasure _
     retired cover future _ _ _ _ _ slashed fresh
   let e : BalanceEvent preset := ⟨.withdrawals, ⟨fork, s⟩, ⟨fork, t⟩, 0, debit⟩
@@ -282,26 +320,42 @@ private theorem operationReplay_execution {x : ForkedBeaconState preset} {high :
   · intro called member
     cases member
 
-/-- Take an operation that keeps the registry, the slot and the pending consolidations.
-
-Let it also keep the consolidation churn and record one bounded credit, not a deposit.
-
-Then it replays as that event.
-
-The ownership grows by the event's credit tokens. -/
+/-- An operation that keeps the fields the replay reads replays as its one bounded credit event. -/
 private theorem operationReplay_credit {x : ForkedBeaconState preset} {high : Nat}
-    {rounding : Nat → Nat} {fork : Fork} (electra : .pectra ≤ fork)
+    {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     {s t : BeaconState preset fork} {source : BalanceSource} {credit debit : Nat}
-    (notDeposit : source ≠ .deposits) (notTransfer : source ≠ .consolidations)
-    (registry : t.validators = s.validators) (slot : t.slot = s.slot)
+    -- The event is not a deposit.
+    (notDeposit : source ≠ .deposits)
+    -- The event is not a consolidation.
+    (notTransfer : source ≠ .consolidations)
+    -- The operation keeps the registry.
+    (registry : t.validators = s.validators)
+    -- It keeps the slot.
+    (slot : t.slot = s.slot)
+    -- It keeps the pending consolidations.
     (pending : t.pendingConsolidations = s.pendingConsolidations)
+    -- It keeps the earliest consolidation epoch.
     (earliest : t.earliestConsolidationEpoch = s.earliestConsolidationEpoch)
+    -- It keeps the consolidation balance to consume.
     (consume : t.consolidationBalanceToConsume = s.consolidationBalanceToConsume)
+    -- If the registry and the balances have one entry per validator at `s`, so do they at `t`.
     (sizes : BalancesMatch s → BalancesMatch t)
-    (bounded : (⟨source, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ : BalanceEvent preset).credits ≤
+    -- The balance gains from `s` to `t` are at most the credit limit `credit`.
+    (bounded : ({ source
+                  before := ⟨fork, s⟩
+                  after := ⟨fork, t⟩
+                  creditLimit := credit
+                  debitLimit := debit } : BalanceEvent preset).credits ≤
       credit) :
+    -- The operation replays as that one event, with no site; the ownership grows by its credit.
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
-      [⟨source, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] [] := by
+      [{ source
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit }] [] := by
   intro queue owned eventPosition paymentPosition callPosition reserve assignment erasure prior
     retired cover future matchedS _ _ _ _ slashed fresh
   let e : BalanceEvent preset := ⟨source, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩
@@ -341,40 +395,70 @@ private theorem operationReplay_credit {x : ForkedBeaconState preset} {high : Na
   · intro called member
     cases member
 
-/-- A recorded fold replays as one operation when each of its steps does.
-
-Each step records one event at its input, and the run facts of the menu carry across it.
-
-A step may read the items before it, which reach its input from the fold's start `start`. -/
+/-- A recorded fold replays as one operation when each of its steps does. -/
 private theorem GuardedReplay.recordFold {guard : Ownership → Prop}
     {x : ForkedBeaconState preset} {high : Nat}
-    {rounding : Nat → Nat} {fork : Fork} {electra : .pectra ≤ fork} {α : Type}
+    {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    {α : Type}
     {source : BalanceSource} {wide : List (ForkedBeaconState preset)}
     {limits : α → BeaconState preset fork → Except TransitionError (Nat × Nat)}
     {action : α → BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
     {all : List α} {start : BeaconState preset fork}
+    -- Take a step on an item of `all` with the items `done` before it and `rest` after it.
     (step : ∀ (done rest : List α) (item : α) (a b : BeaconState preset fork)
       (credit debit : Nat), all = done ++ item :: rest →
+      -- The items before it reach its input `a` from the fold's start `start`.
       done.foldlM (fun a i => action i a) start = .ok a →
-      limits item a = .ok (credit, debit) → action item a = .ok b →
-      (⟨source, ⟨fork, a⟩, ⟨fork, b⟩, credit, debit⟩ : BalanceEvent preset).credits ≤ credit →
+      -- Its limits at `a` are `credit` and `debit`.
+      limits item a = .ok (credit, debit) →
+      -- Its action leads from `a` to `b`.
+      action item a = .ok b →
+      -- Its balance gains are at most `credit`.
+      ({ source
+         before := ⟨fork, a⟩
+         after := ⟨fork, b⟩
+         creditLimit := credit
+         debitLimit := debit } : BalanceEvent preset).credits ≤ credit →
+      -- The step replays as its one event, recorded at its input, with the sites `wide`.
       GuardedReplay (config := config) (checks := checks) guard x high rounding electra a b
-        [⟨source, ⟨fork, a⟩, ⟨fork, b⟩, credit, debit⟩] wide ∧
+        [{ source
+           before := ⟨fork, a⟩
+           after := ⟨fork, b⟩
+           creditLimit := credit
+           debitLimit := debit }] wide ∧
+      -- The step keeps the current epoch.
       getCurrentEpoch b = getCurrentEpoch a ∧
+      -- Matched sizes, ordered exits and the registry's growth from `x` carry from `a` to `b`.
       (BalancesMatch a → ExitsOrdered a → RegistryLifecycle x.state a →
-        BalancesMatch b ∧ ExitsOrdered b ∧ RegistryLifecycle x.state b))
+        BalancesMatch b ∧
+        ExitsOrdered b ∧
+        RegistryLifecycle x.state b))
+    -- The guard holds of every ownership whose originals are below one that meets it.
     (lower : ∀ o o' : Ownership, guard o → (∀ i, o'.original i ≤ o.original i) → guard o') :
+    -- Take the items `items` that follow the items `done` in `all`.
     ∀ (items done : List α) (s t : BeaconState preset fork)
       (prior events : List (BalanceEvent preset)), all = done ++ items →
+      -- The items `done` reach `s` from `start`.
       done.foldlM (fun a i => action i a) start = .ok s →
+      -- The recorded fold of `items` leads from `s` to `t`, and from `prior` to `events`.
       items.foldlM (fun pre item => recordBalance source (limits item) (action item) pre)
         (s, prior) = .ok (t, events) →
+      -- Each event's balance changes are within its limits.
       EventsBounded events →
+      -- The fold appends the events `added`.
       ∃ added, events = prior ++ added ∧
+        -- These events replay as one guarded operation from `s` to `t`, with the sites `wide`.
         GuardedReplay (config := config) (checks := checks) guard x high rounding electra s t
-          added wide ∧ getCurrentEpoch t = getCurrentEpoch s ∧
+          added wide ∧
+        -- The current epoch stays.
+        getCurrentEpoch t = getCurrentEpoch s ∧
+        -- Matched sizes, ordered exits and the registry's growth from `x` carry from `s` to `t`.
         (BalancesMatch s → ExitsOrdered s → RegistryLifecycle x.state s →
-          BalancesMatch t ∧ ExitsOrdered t ∧ RegistryLifecycle x.state t) := by
+          BalancesMatch t ∧
+          ExitsOrdered t ∧
+          RegistryLifecycle x.state t) := by
   intro items
   induction items with
   | nil =>
@@ -410,17 +494,22 @@ private theorem GuardedReplay.recordFold {guard : Ownership → Prop}
       obtain ⟨matched₁, exits₁, life₁⟩ := facts₁ matched exits life
       exact facts matched₁ exits₁ life₁
 
-/-- From Altair, an attestation keeps the registry, the slot and the consolidation queue and churn.
-
-It writes the flags, the proposer's balance and, from Gloas, the builder payments. -/
+/-- From Altair, an attestation keeps the registry, the slot, the consolidation queue and churn. -/
 private theorem processAttestation_kept {fork : Fork}
     {s t : BeaconState preset fork} {parentSlot : Slot} {attestation : Attestation preset fork}
+    -- The fork is Altair or later.
     (altair : .altair ≤ fork)
+    -- The attestation leads from `s` to `t`.
     (ok : processAttestation config checks s parentSlot attestation = .ok t) :
-    t.validators = s.validators ∧ t.slot = s.slot ∧
+    -- The registry stays.
+    t.validators = s.validators ∧
+      -- The slot stays.
+      t.slot = s.slot ∧
+      -- The pending consolidations and the consolidation churn stay.
       t.pendingConsolidations = s.pendingConsolidations ∧
       t.earliestConsolidationEpoch = s.earliestConsolidationEpoch ∧
       t.consolidationBalanceToConsume = s.consolidationBalanceToConsume := by
+  -- The attestation writes the flags, the proposer's balance and, from Gloas, the builder payments.
   rw [processAttestation_of_altair altair] at ok
   -- The step ends with the proposer reward, then the builder payments.
   obtain ⟨run, rfl⟩ := processAttestationAltair_steps ok
@@ -435,20 +524,34 @@ private theorem processAttestation_kept {fork : Fork}
 /-- The attestations of a block replay as one operation, one rewards event each. -/
 private theorem guardedReplay_attestations {guard : Ownership → Prop}
     {x : ForkedBeaconState preset} {high : Nat}
-    {rounding : Nat → Nat} {fork : Fork} (electra : .pectra ≤ fork)
+    {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The attestations read the parent slot `parentSlot`, and `credit` gives each one's limits.
     (parentSlot : Slot) (credit : Attestation preset fork →
       BeaconState preset fork → Except TransitionError (Nat × Nat))
+    -- The guard holds of every ownership whose originals are below one that meets it.
     (lower : ∀ o o' : Ownership, guard o → (∀ i, o'.original i ≤ o.original i) → guard o') :
+    -- Take attestations `items`, from `s` to `t`, with the events `prior` before them.
     ∀ (items : List (Attestation preset fork)) (s t : BeaconState preset fork)
       (prior events : List (BalanceEvent preset)),
+      -- The recorded fold of the attestations, one rewards event each, ends with `events`.
       items.foldlM (fun pre item => recordBalance .rewards (credit item)
         (processAttestation config checks · parentSlot item) pre) (s, prior) = .ok (t, events) →
+      -- Each event's balance changes are within its limits.
       EventsBounded events →
+      -- The fold appends the events `added`.
       ∃ added, events = prior ++ added ∧
+        -- These events replay as one guarded operation from `s` to `t`, with no site.
         GuardedReplay (config := config) (checks := checks) guard x high rounding electra s t
-          added [] ∧ getCurrentEpoch t = getCurrentEpoch s ∧
+          added [] ∧
+        -- The current epoch stays.
+        getCurrentEpoch t = getCurrentEpoch s ∧
+        -- Matched sizes, ordered exits and the registry's growth from `x` carry from `s` to `t`.
         (BalancesMatch s → ExitsOrdered s → RegistryLifecycle x.state s →
-          BalancesMatch t ∧ ExitsOrdered t ∧ RegistryLifecycle x.state t) := by
+          BalancesMatch t ∧
+          ExitsOrdered t ∧
+          RegistryLifecycle x.state t) := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   intro items s t prior events ok bounded
   refine GuardedReplay.recordFold (all := items) (start := s) ?_ lower items [] s t prior events
@@ -466,14 +569,30 @@ private theorem guardedReplay_attestations {guard : Ownership → Prop}
 
 /-- The sync aggregate records one sync event. -/
 private theorem operationReplay_sync {x : ForkedBeaconState preset} {high : Nat}
-    {rounding : Nat → Nat} {fork : Fork} (electra : .pectra ≤ fork)
-    {s t : BeaconState preset fork} {altair : .altair ≤ fork ∧ fork < .pq}
+    {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    {s t : BeaconState preset fork}
+    -- The fork is Altair or later.
+    {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
-    {credit debit : Nat} (ok : processSyncAggregate config checks s altair aggregate = .ok t)
-    (bounded : (⟨.sync, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩ : BalanceEvent preset).credits ≤
+    {credit debit : Nat}
+    -- The sync aggregate leads from `s` to `t`.
+    (ok : processSyncAggregate config checks s altair aggregate = .ok t)
+    -- The balance gains from `s` to `t` are at most the credit limit `credit`.
+    (bounded : ({ source := .sync
+                  before := ⟨fork, s⟩
+                  after := ⟨fork, t⟩
+                  creditLimit := credit
+                  debitLimit := debit } : BalanceEvent preset).credits ≤
       credit) :
+    -- The aggregate replays as one sync event with the limits `credit` and `debit`, and no site.
     OperationReplay (config := config) (checks := checks) x high rounding electra s t
-      [⟨.sync, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] [] := by
+      [{ source := .sync
+         before := ⟨fork, s⟩
+         after := ⟨fork, t⟩
+         creditLimit := credit
+         debitLimit := debit }] [] := by
   have frame := frame_processSyncAggregate ok
   obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok
   exact operationReplay_credit electra (fun same => by cases same) (fun same => by cases same)
@@ -484,9 +603,19 @@ theorem recordBalance_single {fork : Fork} {source : BalanceSource}
     {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
     {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
     {s t : BeaconState preset fork} {prior events : List (BalanceEvent preset)}
+    -- Recording takes the state `s` with events `prior` to the state `t` with events `events`.
     (ok : recordBalance source limits action (s, prior) = .ok (t, events)) :
-    ∃ credit debit, limits s = .ok (credit, debit) ∧ action s = .ok t ∧
-      events = prior ++ [⟨source, ⟨fork, s⟩, ⟨fork, t⟩, credit, debit⟩] := by
+    -- The limits at `s` are some credit limit `credit` and debit limit `debit`.
+    ∃ credit debit, limits s = .ok (credit, debit) ∧
+      -- The action takes `s` to `t`.
+      action s = .ok t ∧
+      -- The events are `prior` and one event of `source` from `s` to `t` with those limits.
+      events = prior ++
+        [{ source
+           before := ⟨fork, s⟩
+           after := ⟨fork, t⟩
+           creditLimit := credit
+           debitLimit := debit }] := by
   simp only [recordBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
   obtain ⟨⟨credit, debit⟩, limitsOk, post, actionOk, same⟩ := ok
   simp only [Prod.mk.injEq] at same
@@ -524,18 +653,24 @@ private theorem blockAssigned_lower {rounding : Nat → Nat} {f h : Fork}
 
 /-- One consolidation request of a block, under the block's assignment bound. -/
 private theorem guardedReplay_consolidationRequest {x : ForkedBeaconState preset} {high : Nat}
-    {rounding : Nat → Nat} {fork : Fork} (electra : .pectra ≤ fork)
+    {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The withdrawability delay is at least one epoch.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The activation balance is at most the maximum effective balance of Electra.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     {S T a b : BeaconState preset fork} {request : ConsolidationRequest}
     {wide : List (ForkedBeaconState preset)}
+    -- The consolidation request leads from `a` to `b`.
     (ok : processConsolidationRequest config a electra request = .ok b)
-    -- It goes through the lifecycle from the block input to the request.
-    --
-    -- The effective balances are kept over that span.
-    (lifeSA : RegistryLifecycle S a) (keptSA : EffectiveKept S a)
-    -- It then goes through the lifecycle from the request to the block output.
+    -- The registry goes through the lifecycle from the block input `S` to the request input `a`.
+    (lifeSA : RegistryLifecycle S a)
+    -- Each validator of `S` keeps its effective balance at `a`.
+    (keptSA : EffectiveKept S a)
+    -- The registry then goes through the lifecycle from the request output to the block output.
     (lifeBT : RegistryLifecycle b T)
+    -- The registry at `x` has at most as many entries as the registry at `S`.
     (sizeX : x.state.validators.data.size ≤ S.validators.data.size)
     -- An accepted request reads the churn at its input, which is a site of the block.
     (siteIn : (b.pendingConsolidations electra).data.size ≠
@@ -543,10 +678,18 @@ private theorem guardedReplay_consolidationRequest {x : ForkedBeaconState preset
     -- Its request bound comes from the block's bound.
     GuardedReplay (config := config) (checks := checks) (BlockAssigned rounding S T) x high
       rounding electra a b
-      [⟨.excess, ⟨fork, a⟩, ⟨fork, b⟩, 0,
-        match findValidatorByPubkey a request.sourcePubkey with
-        | none => 0
-        | some i => actualBalanceAt ⟨fork, a⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat⟩]
+      [{ source := .excess
+         before := ⟨fork, a⟩
+         after := ⟨fork, b⟩
+         creditLimit := 0
+         debitLimit :=
+           match findValidatorByPubkey a request.sourcePubkey with
+           -- With no source in the registry, the debit limit is zero.
+           | none => 0
+           -- Otherwise it is the balance of the source above the activation balance.
+           | some i =>
+             actualBalanceAt ⟨fork, a⟩ i.val -
+               preset.MIN_ACTIVATION_BALANCE.toNat }]
       wide := by
   intro queue owned eventPosition paymentPosition callPosition held reserve assignment erasure
     _ retired cover future _ _ life _ _ slashed fresh
@@ -604,15 +747,28 @@ private theorem keptSame {f : Fork} {a b : BeaconState preset f}
   ⟨.of_data (congrArg (·.data) same), effectiveKept_data (congrArg (·.data) same)⟩
 
 /-- Before Gloas, the replay of a block is one operation under the block's assignment bound. -/
-private theorem blockReplay_early (x : ForkedBeaconState preset) (high : Nat)
-    (rounding : Nat → Nat) {fork : Fork} (electra : .pectra ≤ fork) (early : fork < .glamsterdam)
+private theorem blockReplay_early
+    -- The window starts at `x`, with the epoch bound `high` and the rounding `rounding`.
+    (x : ForkedBeaconState preset) (high : Nat)
+    (rounding : Nat → Nat) {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is before Gloas.
+    (early : fork < .glamsterdam)
+    -- The withdrawability delay is at least one epoch.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The activation balance is at most the maximum effective balance of Electra.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- A signed block runs on `s` with the execution engine `engine`.
     {s t : BeaconState preset fork} (engine : ExecutionEngine preset fork)
+    -- No fork upgrade is due at the slot of `s`.
     (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, s⟩ = false)
+    -- The block, with its signature and state root checked, leads from `s` to `t`.
     (ok : applySignedBlock config checks engine s signed true = .ok t)
     {events : List (BalanceEvent preset)}
+    -- The replay of the block step records the balance events `events`.
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
+    -- The block replays as one operation over these events and its consolidation sites.
     BlockOperationReplay (config := config) (checks := checks) x high rounding electra s t
       events (Step.block (checks := checks) engine signed due ok).consolidationSites := by
   have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) electra
@@ -867,14 +1023,20 @@ private abbrev Stage (guard : Ownership → Prop) (x : ForkedBeaconState preset)
 
 /-- Two stages in sequence form one stage. -/
 private theorem Stage.append {guard : Ownership → Prop} {x : ForkedBeaconState preset}
-    {high : Nat} {rounding : Nat → Nat} {fork : Fork} {electra : .pectra ≤ fork}
+    {high : Nat} {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {s m t : BeaconState preset fork} {first second : List (BalanceEvent preset)}
     {firstSites secondSites : List (ForkedBeaconState preset)}
+    -- The first stage leads from `s` to `m`.
     (one : Stage (config := config) (checks := checks) guard x high rounding electra s m first
       firstSites)
+    -- The second stage leads from `m` to `t`.
     (two : Stage (config := config) (checks := checks) guard x high rounding electra m t second
       secondSites)
+    -- The guard holds of every ownership whose originals are below one that meets it.
     (lower : ∀ o o' : Ownership, guard o → (∀ i, o'.original i ≤ o.original i) → guard o') :
+    -- One stage leads from `s` to `t`, with the events and the sites of both in turn.
     Stage (config := config) (checks := checks) guard x high rounding electra s t
       (first ++ second) (firstSites ++ secondSites) := by
   obtain ⟨replay₁, epoch₁, facts₁⟩ := one
@@ -886,12 +1048,19 @@ private theorem Stage.append {guard : Ownership → Prop} {x : ForkedBeaconState
 
 /-- A stage stays valid with equal events and more sites. -/
 private theorem Stage.recast {guard : Ownership → Prop} {x : ForkedBeaconState preset}
-    {high : Nat} {rounding : Nat → Nat} {fork : Fork} {electra : .pectra ≤ fork}
+    {high : Nat} {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
     {s t : BeaconState preset fork} {added added' : List (BalanceEvent preset)}
     {sites wider : List (ForkedBeaconState preset)}
+    -- A stage from `s` to `t` records `added` and reads at `sites`.
     (stage : Stage (config := config) (checks := checks) guard x high rounding electra s t added
       sites)
-    (same : added = added') (included : ∀ site ∈ sites, site ∈ wider) :
+    -- The list `added'` is the same list of events.
+    (same : added = added')
+    -- Each site of `sites` is in `wider`.
+    (included : ∀ site ∈ sites, site ∈ wider) :
+    -- The stage records `added'` and reads at `wider`.
     Stage (config := config) (checks := checks) guard x high rounding electra s t added'
       wider := by
   subst same
@@ -931,17 +1100,22 @@ private theorem Stage.kept {guard : Ownership → Prop} {x : ForkedBeaconState p
   Stage.silent (operationReplay_carry path kept.1 kept.2.1 kept.2.2.1 kept.2.2.2.1
     kept.2.2.2.2.1 kept.2.2.2.2.2) frame (.of_data (congrArg (·.data) kept.1))
 
-/-- From Gloas, the requests of builders of a parent payload record nothing.
-
-They keep the registry. -/
+/-- From Gloas, the builder requests of a parent payload record nothing and keep the registry. -/
 private theorem stage_builderRequests {guard : Ownership → Prop} {x : ForkedBeaconState preset}
-    {high : Nat} {rounding : Nat → Nat} {fork : Fork} {electra : .pectra ≤ fork}
+    {high : Nat} {rounding : Nat → Nat} {fork : Fork}
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork}
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork) {s m t : BeaconState preset fork}
     {deposits : List BuilderDepositRequest} {exits : List BuilderExitRequest}
+    -- The builder deposit requests lead from `s` to `m`.
     (depositsOk : deposits.foldlM (processBuilderDepositRequest config checks · gloas ·) s =
       .ok m)
+    -- The builder exit requests then lead from `m` to `t`.
     (exitsOk : exits.foldlM (processBuilderExitRequest config · gloas ·) m = .ok t) :
+    -- The requests form a stage from `s` to `t` that records no event and reads no site.
     Stage (config := config) (checks := checks) guard x high rounding electra s t [] [] ∧
+      -- The registry of validators stays.
       t.validators = s.validators := by
   have refl : ∀ a : BeaconState preset fork, SixKept a a := fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   -- Each request writes only the registry of builders.
@@ -1005,15 +1179,28 @@ private theorem gloasWithdrawalLimits_credit {fork : Fork} {gloas : .glamsterdam
   · exact (Prod.mk.inj (Except.ok.inj ok)).1.symm
 
 /-- From Gloas, the replay of a block is one operation under the block's assignment bound. -/
-private theorem blockReplay_gloas (x : ForkedBeaconState preset) (high : Nat)
-    (rounding : Nat → Nat) {fork : Fork} (electra : .pectra ≤ fork) (gloas : .glamsterdam ≤ fork)
+private theorem blockReplay_gloas
+    -- The window starts at `x`, with the epoch bound `high` and the rounding `rounding`.
+    (x : ForkedBeaconState preset) (high : Nat)
+    (rounding : Nat → Nat) {fork : Fork}
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The withdrawability delay is at least one epoch.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The activation balance is at most the maximum effective balance of Electra.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- A signed block runs on `s` with the execution engine `engine`.
     {s t : BeaconState preset fork} (engine : ExecutionEngine preset fork)
+    -- No fork upgrade is due at the slot of `s`.
     (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, s⟩ = false)
+    -- The block, with its signature and state root checked, leads from `s` to `t`.
     (ok : applySignedBlock config checks engine s signed true = .ok t)
     {events : List (BalanceEvent preset)}
+    -- The replay of the block step records the balance events `events`.
     (replayed : (Step.block engine signed due ok).balanceEvents = .ok events) :
+    -- The block replays as one operation over these events and its consolidation sites.
     BlockOperationReplay (config := config) (checks := checks) x high rounding electra s t
       events (Step.block (checks := checks) engine signed due ok).consolidationSites := by
   have capella : Fork.shapella ≤ fork := Nat.le_trans (by decide) electra
@@ -1328,23 +1515,26 @@ theorem blockReplay_proved :
 
 end
 
-/-- The pending deposits of an epoch read at most the exit flow of that epoch.
-
-The flow is that of the Gloas flag `gloas`. -/
+/-- The pending deposits of an epoch read at most the exit flow of that epoch. -/
 private theorem deposit_churn_le_exits {gloas : Bool} {g x a : ForkedBeaconState preset}
     (shared : Run config checks g x) (pre : Run config checks x a) (high : Nat)
+    -- The branch from `x` to `a` is supported with the Gloas flag `gloas` and the bound `high`.
     (supported : SupportedWith gloas shared pre high)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The state `x` is at Electra or later.
     (electra : .pectra ≤ x.fork) (cached reset : BeaconState preset a.fork) (churn : Gwei)
-    -- The deposits read the churn after the six stages before them.
-    --
-    -- That state has the validators and the slot of the epoch's input `a`.
-    (validators : cached.validators = a.state.validators) (slot : cached.slot = a.state.slot)
-    -- Those stages keep activity and effective balances.
+    -- The state `cached` has the validators of the epoch's input `a`.
+    (validators : cached.validators = a.state.validators)
+    -- It has the slot of `a`.
+    (slot : cached.slot = a.state.slot)
+    -- The six stages before the deposits lead from `cached` to `reset`.
     (trace : EpochTrace (EpochStage.action config checks)
       [.justification, .inactivity, .rewards, .registry, .slashings, .eth1Reset] cached reset)
-    -- So that churn reads the total active balance at `a`, which the ceiling bounds.
+    -- The deposits read the churn `churn` at `reset`, after those six stages.
     (churnOk : depositChurnLimitAtFork config reset = .ok churn) :
+    -- The churn is at most the exit flow with the flag `gloas` at the epoch of `a`.
+    --
     -- From Electra the flow of an epoch is the exit churn envelope of the ceiling.
     churn.toNat ≤ exitFlowAtWith (config := config) gloas x high
       ((getCurrentEpoch a.state).toNat - (getCurrentEpoch x.state).toNat) := by
@@ -1352,8 +1542,11 @@ private theorem deposit_churn_le_exits {gloas : Bool} {g x a : ForkedBeaconState
   have unit := ceiling_unit_of_guardWith shared genesis pq.sharedKeys aligned electra guard
   have ceiling := (ceilingFloor_electraWith shared pre high gloas supported twoSlots electra).1
   -- The deposits read at most the exit churn envelope of the total at `a`.
+  --
+  -- The stages keep activity and effective balances, so the churn reads the total at `a`.
   obtain ⟨total, readA, rate⟩ :=
     depositChurn_le_exitChurnFor_of_stages flag cached reset validators slot trace churnOk
+  -- The ceiling bounds that total.
   have bounded := total_le_of_read (u := a) readA
     (unit.trans (ceilingAtWith_mono electra gloas high (Nat.zero_le _))) ceiling
   have notBefore : ¬ x.fork < .pectra := Nat.not_lt_of_ge electra
@@ -1364,18 +1557,21 @@ private theorem deposit_churn_le_exits {gloas : Bool} {g x a : ForkedBeaconState
   rw [flow]
   exact rate.trans (exitChurnFor_mono gloas bounded)
 
-/-- From Electra, take the deposit credits of a branch plus its final carry.
-
-They fit its starting carry and the exit flow of each epoch of the window.
-
-The branch is supported with the Gloas flag `gloas`, and the flow is that of the flag. -/
+/-- From Electra, the deposit credits of a branch and its final carry fit the window's exit flow. -/
 theorem depositExits_provedWith {gloas : Bool} {g x y : ForkedBeaconState preset}
+    -- A run leads from `g` to the branch start `x`, and the branch `tail` from `x` to `y`.
     (shared : Run config checks g x) (tail : Run config checks x y) (high : Nat)
+    -- The branch is supported with the Gloas flag `gloas`, up to the epoch bound `high`.
     (supported : SupportedWith gloas shared tail high)
+    -- An epoch has at least two slots.
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The branch starts at Electra or later.
     (electra : .pectra ≤ x.fork) (events : List (BalanceEvent preset))
+    -- The replay of the branch records the balance events `events`.
     (replayed : tail.balanceEvents high = .ok events) :
+    -- The deposit credits of the events plus the deposit carry at `y` are bounded.
     (events.map funding_deposit_credit).sum + fundingCarry y ≤
+      -- The bound is the carry at `x` plus the exit flow of each window epoch under `gloas`.
       fundingCarry x +
           ((List.range (driftHorizon x high + 1)).map
             (exitFlowAtWith (config := config) gloas x high)).sum := by

@@ -31,16 +31,25 @@ private theorem toList_extract_recent (recent : Array RecentBlock) :
 /-- The next record, on recent blocks kept in an array, is the one on all the records before. -/
 private theorem nextRecord_eq (verifiers : Evm.ProofVerifiers) (config : ChainConfig)
     (checkSeal : Bool) (lowest : BlockRecord)
+    -- The array `recent` holds recent blocks, and `records` holds the records so far.
     (recent : Array RecentBlock) (records : List BlockRecord)
-    (hrecent : recent.toList = records.map BlockRecord.recent) (block : String × ByteArray) :
+    -- The array of recent blocks holds the recent block of each record, in order.
+    (hrecent : recent.toList = records.map BlockRecord.recent)
+    -- The block is the name of its fork and its RLP form.
+    (block : String × ByteArray) :
+    -- The next record, after the last record or the lowest, is the run below.
     nextRecord verifiers config checkSeal recent (records.getLast?.getD lowest) block = (do
+      -- The previous record is the last record, or the lowest when there is none.
       let prev := records.getLast?.getD lowest
+      -- The block is read from its fork name and its RLP form.
       let ⟨_, block⟩ ← blockOf config block.1 block.2
       let chain : BlockChain :=
-        { config, state := prev.state, recent := records.map BlockRecord.recent, verifiers }
+        { config, state := prev.postState, recent := records.map BlockRecord.recent, verifiers }
       let state ← toResult s!"block {block.header.number}" (stateTransition chain block checkSeal)
+      -- The hash of the header is computed.
       let hash ← toResult none
         (block.header.hash.mapError fun e => UnreadArgument.mk s!"block hash: {reprStr e}")
+      -- The record comes from the chain, the block, its hash and the state of the run.
       toResult s!"block {block.header.number}" (BlockRecord.ofRun chain block hash state)) := by
   unfold nextRecord
   refine bind_congr fun ⟨fork, block⟩ => ?_
@@ -49,7 +58,7 @@ private theorem nextRecord_eq (verifiers : Evm.ProofVerifiers) (config : ChainCo
   · -- From Paris, the chain keeps the last 255 recent blocks, and the run reads only those.
     simp only [h, ite_true, toList_extract_recent, hrecent]
     let chain : BlockChain :=
-      { config, state := (records.getLast?.getD lowest).state
+      { config, state := (records.getLast?.getD lowest).postState,
         recent := records.map BlockRecord.recent, verifiers }
     have hst := Blocks.stateTransition_drop_recent chain block checkSeal h
     have hrun := fun o p => Blocks.runBody_drop_recent chain block o p
@@ -61,19 +70,27 @@ private theorem nextRecord_eq (verifiers : Evm.ProofVerifiers) (config : ChainCo
 /-- A run over records and their recent blocks in arrays is a run over the list of records. -/
 private theorem foldlM_records (verifiers : Evm.ProofVerifiers) (config : ChainConfig)
     (checkSeal : Bool) (lowest : BlockRecord)
+    -- The function `step` is a step of a run over the list of records.
     (step : List BlockRecord → String × ByteArray → Result (List BlockRecord))
+    -- Each step appends the next record, on the recent blocks of all the records before it.
     (hstep : ∀ records block, step records block = (do
       let record ← nextRecord verifiers config checkSeal (records.map BlockRecord.recent).toArray
         (records.getLast?.getD lowest) block
       return records ++ [record]))
+    -- The list `rest` holds the blocks still to run; the arrays hold the records and recent blocks.
     (rest : List (String × ByteArray)) (records : Array BlockRecord) (recent : Array RecentBlock)
+    -- The array of recent blocks holds the recent block of each record, in order.
     (hrecent : recent.toList = records.toList.map BlockRecord.recent) :
+    -- The run over the arrays goes through the blocks one at a time.
     (do
       let (records, _) ← rest.foldlM (init := (records, recent))
         fun (records, recent) block => do
           let record ←
+            -- Each block gives the next record after the last one in the array.
             nextRecord verifiers config checkSeal recent (records.back?.getD lowest) block
+          -- The record and its recent block join the arrays.
           return (records.push record, recent.push record.recent)
+      -- The list of records that it returns is the run of the step over the list of records.
       return records.toList) = rest.foldlM step records.toList := by
   induction rest generalizing records recent with
   | nil => rfl
@@ -90,18 +107,25 @@ private theorem foldlM_records (verifiers : Evm.ProofVerifiers) (config : ChainC
 -/
 theorem recordsOf_eq (verifiers : Evm.ProofVerifiers) (config : ChainConfig) (checkSeal : Bool)
     (lowest : BlockRecord)
+    -- The list `rest` holds the blocks after the lowest, each a fork name and an RLP form.
     (rest : List (String × ByteArray)) :
+    -- The records of the view are those of a run that starts from the lowest record.
     recordsOf verifiers config checkSeal lowest rest =
       rest.foldlM (init := [lowest]) fun records block => do
+        -- The previous record is the last record, or the lowest when there is none.
         let prev := records.getLast?.getD lowest
+        -- The block is read from its fork name and its RLP form.
         let ⟨_, block⟩ ← blockOf config block.1 block.2
         let chain : BlockChain :=
-        { config, state := prev.state, recent := records.map BlockRecord.recent, verifiers }
+        { config, state := prev.postState, recent := records.map BlockRecord.recent, verifiers }
         let state ← toResult s!"block {block.header.number}" (stateTransition chain block checkSeal)
+        -- The hash of the header is computed.
         let hash ← toResult none
           (block.header.hash.mapError fun e => UnreadArgument.mk s!"block hash: {reprStr e}")
+        -- The record comes from the chain, the block, its hash and the state of the run.
         let record ← toResult s!"block {block.header.number}"
           (BlockRecord.ofRun chain block hash state)
+        -- The record joins the end of the list.
         return records ++ [record] := by
   unfold recordsOf
   -- The run starts from the lowest record and its recent block.

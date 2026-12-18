@@ -93,7 +93,7 @@ def packetExport (args : PyValue) : Result PyValue :=
 
 Each pair gives the client secret first.
 
-The no-PSK schedule and transcript boundaries are those of RFC 9846 §7.1. -/
+The no-PSK key schedule and transcript boundaries are those of RFC 9846 §7.1. -/
 @[export eth_quic_tls_key_schedule]
 def keyScheduleExport (args : PyValue) : Result PyValue :=
   pyExport (fun (sharedSecret, helloTranscript, serverTranscript) => do

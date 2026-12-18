@@ -167,20 +167,28 @@ private theorem bI_toList (b0 dstPrime prev : ByteArray) (hb0 : b0.size = 32)
     Spec.block, ByteArray.data_append, ByteArray.data_append, Array.toList_append,
     Array.toList_append, i2osp_toList, strxor_toList, hp]
 
-/-- The loop of the code computes the blocks `b_1` to `b_(n + 1)` of the model.
-
-The buffer holds their bytes, and the second component is `b_(n + 1)`, which the next step reads.
--/
-private theorem foldl_bI (b0 dstPrime : ByteArray) (hb0 : b0.size = 32)
-    (hdp : dstPrime.size < 2 ^ 60) (n : Nat) (out prev : ByteArray)
+/-- The loop of the code computes the blocks `b_1` to `b_(n + 1)` of the model. -/
+private theorem foldl_bI
+    -- The block `b_0` and the tag `DST_prime`, which ends with the length byte of the tag.
+    (b0 dstPrime : ByteArray)
+    -- The block `b_0` has 32 bytes.
+    (hb0 : b0.size = 32)
+    -- The tag `DST_prime` has fewer than 2^60 bytes.
+    (hdp : dstPrime.size < 2 ^ 60)
+    -- The number `n` of steps, the starting buffer `out` and the starting block `prev`.
+    (n : Nat) (out prev : ByteArray)
+    -- The starting buffer holds exactly the bytes of `b_1`.
     (ho : out.data.toList = Spec.block b0.data.toList dstPrime.data.toList 1)
+    -- The block starts as `b_1`.
     (hp : prev.data.toList = Spec.block b0.data.toList dstPrime.data.toList 1) :
+    -- The buffer after the loop holds the bytes of `b_1` to `b_(n + 1)`, in order.
     (((List.range' 2 n).foldl
         (fun (r : ByteArray × ByteArray) i =>
           (r.1 ++ bI b0 dstPrime r.2 i, bI b0 dstPrime r.2 i)) (out, prev)).1.data.toList
         = (List.range (n + 1)).flatMap fun i =>
-          Spec.block b0.data.toList dstPrime.data.toList (i + 1))
-      ∧ ((List.range' 2 n).foldl
+          Spec.block b0.data.toList dstPrime.data.toList (i + 1)) ∧
+      -- The block after the loop is `b_(n + 1)`, which the next step reads.
+      ((List.range' 2 n).foldl
           (fun (r : ByteArray × ByteArray) i =>
             (r.1 ++ bI b0 dstPrime r.2 i, bI b0 dstPrime r.2 i)) (out, prev)).2.data.toList
         = Spec.block b0.data.toList dstPrime.data.toList (n + 1) := by
@@ -338,7 +346,7 @@ theorem hashToFieldFp2_eq_spec (msg dst : ByteArray) (count : Nat)
         (fun us => us.toList.map fun u => (Fp.toZMod u.c0, Fp.toZMod u.c1))
       = Spec.hashToField msg.data.toList dst.data.toList count := by
   rw [Spec.hashToField, fieldBytes_eq, ← expandMessageXmd_eq_spec msg dst _ hmsg hdst]
-  unfold hashToFieldFp2
+  unfold hashToFieldFp2 elementsFromUniform
   dsimp only
   cases expandMessageXmd msg dst (count * 2 * 64) with
   | error e => rfl
@@ -350,5 +358,30 @@ theorem hashToFieldFp2_eq_spec (msg dst : ByteArray) (count : Nat)
     · intro i hi hj
       simp only [Vector.toList_ofFn, List.getElem_map, List.getElem_ofFn,
         List.getElem_range, toZMod_fpFromBytesL, Nat.zero_add, Nat.add_comm 1]
+
+/-- Each step of the expansion loop appends one block of 32 bytes. -/
+private theorem size_foldl_bI (b0 dp : ByteArray) (l : List ℕ) (x : ByteArray × ByteArray) :
+    (l.foldl (fun b a => (b.1 ++ bI b0 dp b.2 a, bI b0 dp b.2 a)) x).1.size =
+      x.1.size + 32 * l.length := by
+  induction l generalizing x with
+  | nil => simp
+  | cons a l ih =>
+    rw [List.foldl_cons, ih, ByteArray.size_append, bI, Hash.Sha256.hash_size,
+      List.length_cons]
+    ring
+
+/-- The message expansion returns as many bytes as it is asked for. -/
+theorem size_of_expandMessageXmd_eq_ok {msg dst u : ByteArray} {n : Nat}
+    (h : expandMessageXmd msg dst n = .ok u) : u.size = n := by
+  unfold expandMessageXmd at h
+  simp only [Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl,
+    Std.Legacy.Range.size, Hash.Sha256.DIGEST_SIZE_BYTES, pure_bind] at h
+  dsimp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+  -- The three checks fail with an error; the two choices of tag return the extracted bytes.
+  split_ifs at h <;> cases h
+  all_goals
+    rw [ByteArray.size_extract, size_foldl_bI, ByteArray.size_append, Hash.Sha256.hash_size,
+      List.length_range']
+    omega
 
 end EthLib.Cryptography.Bls.HashToCurve

@@ -43,35 +43,35 @@ structure ErrorGroup where
   deriving DecidableEq, Repr
 
 /-- The code of a request that is not valid JSON. -/
-def parseError : ErrorCode := ⟨-32700, "Parse error"⟩
+def parseError : ErrorCode := { code := -32700, message := "Parse error" }
 
 /-- The code of a request whose method the node does not serve. -/
-def methodNotFound : ErrorCode := ⟨-32601, "Method not found"⟩
+def methodNotFound : ErrorCode := { code := -32601, message := "Method not found" }
 
 /-- The code of a failure of the node, such as a transaction whose sender it cannot recover. -/
-def internalError : ErrorCode := ⟨-32603, "Internal error"⟩
+def internalError : ErrorCode := { code := -32603, message := "Internal error" }
 
 /-- The codes of JSON-RPC 2.0 itself. -/
 def rpcStandardErrors : ErrorGroup where
   name := "JSONRPCStandardErrors"
   -- The file declares no range, and the README of the groups gives `-32768` to `-32000`.
   range := none
-  errors := [parseError, ⟨-32600, "Invalid request"⟩, methodNotFound,
-    ⟨-32602, "Invalid params"⟩, internalError]
+  errors := [parseError, { code := -32600, message := "Invalid request" }, methodNotFound,
+    { code := -32602, message := "Invalid params" }, internalError]
 
 /-- The code of an input that the method rejects, such as a block that is not canonical. -/
-def invalidInput : ErrorCode := ⟨-32000, "Invalid input"⟩
+def invalidInput : ErrorCode := { code := -32000, message := "Invalid input" }
 
 /-- The code of a resource that the node does not find, such as an unknown block.
 
 Some methods list this code beside those of their groups, and it is already in this group. -/
-def resourceNotFound : ErrorCode := ⟨-32001, "Resource not found"⟩
+def resourceNotFound : ErrorCode := { code := -32001, message := "Resource not found" }
 
 /-- The code of a transaction that the node rejects for a reason that no other code names. -/
-def transactionRejected : ErrorCode := ⟨-32003, "Transaction rejected"⟩
+def transactionRejected : ErrorCode := { code := -32003, message := "Transaction rejected" }
 
 /-- The code of a method that the node does not support, or not for the request's state. -/
-def methodNotSupported : ErrorCode := ⟨-32004, "Method not supported"⟩
+def methodNotSupported : ErrorCode := { code := -32004, message := "Method not supported" }
 
 /-- The codes that JSON-RPC 2.0 leaves to servers, as the execution API uses them. -/
 def rpcNonStandardErrors : ErrorGroup where
@@ -79,21 +79,21 @@ def rpcNonStandardErrors : ErrorGroup where
   -- The file declares no range, and the README of the groups gives `-32099` to `-32000`.
   range := none
   errors := [invalidInput, resourceNotFound,
-    ⟨-32002, "Resource unavailable"⟩, transactionRejected,
-    methodNotSupported, ⟨-32005, "Limit exceeded"⟩,
-    ⟨-32006, "JSON-RPC version not supported"⟩]
+    { code := -32002, message := "Resource unavailable" }, transactionRejected,
+    methodNotSupported, { code := -32005, message := "Limit exceeded" },
+    { code := -32006, message := "JSON-RPC version not supported" }]
 
 /-- The code of a nonce below that of the sender. -/
-def nonceTooLow : ErrorCode := ⟨1, "Nonce too low"⟩
+def nonceTooLow : ErrorCode := { code := 1, message := "Nonce too low" }
 
 /-- The code of a nonce above that of the sender. -/
-def nonceTooHigh : ErrorCode := ⟨2, "Nonce too high"⟩
+def nonceTooHigh : ErrorCode := { code := 2, message := "Nonce too high" }
 
 /-- The code of an execution that ends with REVERT. -/
-def executionReverted : ErrorCode := ⟨3, "Execution reverted"⟩
+def executionReverted : ErrorCode := { code := 3, message := "Execution reverted" }
 
 /-- The code of an execution that meets an invalid opcode. -/
-def invalidOpcode : ErrorCode := ⟨4, "Invalid opcode"⟩
+def invalidOpcode : ErrorCode := { code := 4, message := "Invalid opcode" }
 
 /-- The codes of a failed execution. -/
 def executionErrors : ErrorGroup where
@@ -103,48 +103,52 @@ def executionErrors : ErrorGroup where
 
 /-- The code of a gas limit below the intrinsic gas of its transaction. -/
 def intrinsicGasTooLow : ErrorCode :=
-  ⟨800, "Intrinsic gas too low / Intrinsic gas exceeds gas limit"⟩
+  { code := 800, message := "Intrinsic gas too low / Intrinsic gas exceeds gas limit" }
 
 /-- The code of an execution that runs out of gas. -/
-def ranOutOfGas : ErrorCode := ⟨801, "Transaction ran out of gas"⟩
+def ranOutOfGas : ErrorCode := { code := 801, message := "Transaction ran out of gas" }
 
 /-- The code of a gas limit of a transaction above the gas limit of its block. -/
-def gasLimitAboveBlock : ErrorCode := ⟨803, "Tx gas limit exceeds max block gas limit"⟩
+def gasLimitAboveBlock : ErrorCode :=
+  { code := 803, message := "Tx gas limit exceeds max block gas limit" }
 
 /-- The code of a priority fee above the fee cap. -/
-def priorityFeeAboveCap : ErrorCode := ⟨804, "Max priority fee per gas higher than max fee per gas"⟩
+def priorityFeeAboveCap : ErrorCode :=
+  { code := 804, message := "Max priority fee per gas higher than max fee per gas" }
 
 /-- The code of a fee cap below the base fee of the block. -/
-def feeCapBelowBaseFee : ErrorCode := ⟨806, "Max fee per gas less than block base fee"⟩
+def feeCapBelowBaseFee : ErrorCode :=
+  { code := 806, message := "Max fee per gas less than block base fee" }
 
 /-- The code of a sender whose balance does not cover the fee and the value. -/
-def insufficientFunds : ErrorCode := ⟨809, "Insufficient funds for gas * price + value"⟩
+def insufficientFunds : ErrorCode :=
+  { code := 809, message := "Insufficient funds for gas * price + value" }
 
 /-- The codes of gas and fee faults. -/
 def gasErrors : ErrorGroup where
   name := "GasErrors"
   range := some (800, 999)
   errors := [intrinsicGasTooLow, ranOutOfGas,
-    ⟨802, "Gas price too low / Gas price below configured minimum"⟩,
+    { code := 802, message := "Gas price too low / Gas price below configured minimum" },
     gasLimitAboveBlock, priorityFeeAboveCap,
-    ⟨805, "Gas uint64 overflow"⟩, feeCapBelowBaseFee,
-    ⟨807, "Max priority fee per gas higher than 2^256-1"⟩,
-    ⟨808, "Max fee per gas higher than 2^256-1"⟩, insufficientFunds]
+    { code := 805, message := "Gas uint64 overflow" }, feeCapBelowBaseFee,
+    { code := 807, message := "Max priority fee per gas higher than 2^256-1" },
+    { code := 808, message := "Max fee per gas higher than 2^256-1" }, insufficientFunds]
 
 /-- The code of a transaction whose signature names no sender. -/
-def invalidSender : ErrorCode := ⟨1001, "Invalid sender"⟩
+def invalidSender : ErrorCode := { code := 1001, message := "Invalid sender" }
 
 /-- The codes of the transaction pool. -/
 def txPoolErrors : ErrorGroup where
   name := "TxPoolErrors"
   range := some (1000, 1199)
-  errors := [⟨1000, "Already known transaction"⟩, invalidSender]
+  errors := [{ code := 1000, message := "Already known transaction" }, invalidSender]
 
 /-- The codes of execution in a zero-knowledge prover. -/
 def zkExecutionErrors : ErrorGroup where
   name := "ZkExecutionErrors"
   range := some (2000, 2199)
-  errors := [⟨2000, "Out of counters"⟩]
+  errors := [{ code := 2000, message := "Out of counters" }]
 
 /-- Every group of the source. -/
 def errorGroups : List ErrorGroup :=
@@ -156,7 +160,8 @@ def errorGroups : List ErrorGroup :=
 Many methods that read blocks, transactions, receipts, logs or traces list it.
 
 No group holds it: the methods list it beside the codes of the groups. -/
-def prunedHistoryUnavailable : ErrorCode := ⟨4444, "Pruned history unavailable"⟩
+def prunedHistoryUnavailable : ErrorCode :=
+  { code := 4444, message := "Pruned history unavailable" }
 
 /-- The error object of a code, with no data, and its message followed by any `detail`.
 

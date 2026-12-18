@@ -95,13 +95,22 @@ private theorem Sized.of_kept {s t : BeaconState preset fork} (sized : Sized s)
   exact sized.inside
 
 /-- A step that keeps every list that the facts read keeps the facts. -/
-private theorem Sized.of_eq {s t : BeaconState preset fork} (sized : Sized s)
+private theorem Sized.of_eq
+    -- The state before the step has the facts.
+    {s t : BeaconState preset fork} (sized : Sized s)
+    -- The registry stays.
     (validators : t.validators = s.validators := by rfl)
+    -- The balances stay.
     (balances : t.balances = s.balances := by rfl)
+    -- The participation flags of the previous epoch stay.
     (previous : t.previousEpochParticipation = s.previousEpochParticipation := by rfl)
+    -- The participation flags of the current epoch stay.
     (current : t.currentEpochParticipation = s.currentEpochParticipation := by rfl)
+    -- The inactivity scores stay.
     (scores : t.inactivityScores = s.inactivityScores := by rfl)
+    -- The queue of pending consolidations stays.
     (consolidations : t.pendingConsolidations = s.pendingConsolidations := by rfl) :
+    -- The state after the step has the facts.
     Sized t :=
   sized.of_kept validators
     (fun matched => by unfold BalancesMatch; rw [validators, balances]; exact matched)
@@ -313,33 +322,40 @@ theorem advanceSlot_shaped (computed : advanceSlot config checks state = .ok aft
 /-- A run of slots within one fork keeps the shape of the state. -/
 theorem advanceSlots_shaped {count : Nat}
     (computed : advanceSlots config checks count state = .ok after)
-    (shaped : Shaped state) : Shaped after := by
-  induction count generalizing state with
-  | zero =>
-    simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ shaped
-  | succ count ih =>
-    simp only [advanceSlots, bind_ok_iff] at computed
-    obtain ⟨next, nextOk, rest⟩ := computed
-    exact ih rest (advanceSlot_shaped nextOk shaped)
+    (shaped : Shaped state) : Shaped after :=
+  invariant_of_advanceSlots Shaped (fun shaped ok => advanceSlot_shaped ok shaped) shaped computed
 
-/-- An upgrade from a fork at or after Altair keeps the shape.
-
-It must carry the registry, the flags and the scores.
-
-Each queued consolidation after it must be one queued before it. -/
-private theorem Shaped.of_carried {f h : Fork} {s : BeaconState preset f}
-    {t : BeaconState preset h} (shaped : Shaped s) (capped : EffectiveBalancesCapped t)
-    (matched : BalancesMatch t) (altair : .altair ≤ f) (forward : f ≤ h)
+/-- An upgrade from a fork at or after Altair keeps the shape. -/
+private theorem Shaped.of_carried
+    -- The state before the upgrade and the state after it, at two forks.
+    {f h : Fork} {s : BeaconState preset f}
+    {t : BeaconState preset h}
+    -- The state before has the shape.
+    (shaped : Shaped s)
+    -- Each effective balance after is within its cap.
+    (capped : EffectiveBalancesCapped t)
+    -- The balances after have one entry for each validator.
+    (matched : BalancesMatch t)
+    -- The fork before is Altair or later.
+    (altair : .altair ≤ f)
+    -- The fork after is not before the fork before.
+    (forward : f ≤ h)
+    -- The size of the registry stays.
     (validators : t.validators.data.size = s.validators.data.size)
+    -- The participation flags of the previous epoch stay.
     (previous : (t.previousEpochParticipation (Nat.le_trans altair forward)).data =
       (s.previousEpochParticipation altair).data)
+    -- The participation flags of the current epoch stay.
     (current : (t.currentEpochParticipation (Nat.le_trans altair forward)).data =
       (s.currentEpochParticipation altair).data)
+    -- The inactivity scores stay.
     (scores : (t.inactivityScores (Nat.le_trans altair forward)).data =
       (s.inactivityScores altair).data)
+    -- Each queued consolidation after the upgrade was queued before it.
     (consolidations : ∀ (electra : .pectra ≤ h), ∀ c ∈ (t.pendingConsolidations electra).data,
-      ∃ early : .pectra ≤ f, c ∈ (s.pendingConsolidations early).data) : Shaped t := by
+      ∃ early : .pectra ≤ f, c ∈ (s.pendingConsolidations early).data) :
+    -- The state after has the shape.
+    Shaped t := by
   refine ⟨matched, fun _ => ⟨?_, ?_⟩, fun _ => ?_, capped, fun electra c member => ?_⟩
   · rw [validators, ← (shaped.participationMatches altair).1]
     exact congrArg Array.size previous

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.ErrorsMeet
 public import EthLib.Execution.Proofs.Evm.Call.Codes
+import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!
 # Proofs: no call or creation aborts for a missing code, on a state that holds every code
@@ -28,42 +29,18 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 def NoMiss {α : Type} (r : Except EvmError α) : Prop :=
   ErrorsMeet (fun e => ∀ c, e ≠ .state (.missingCode c)) r
 
-omit [GasMeter Meter] in
-/-- A pop has no missing code. -/
-private theorem noMiss_popWord (evm : Evm fork Meter) : NoMiss (popWord evm) := by
-  refine ErrorsMeet.bind (fun _ h c he => ?_) fun _ _ => ErrorsMeet.pure _
-  subst he
-  cases (Stack.pop_eq_error_iff.mp h).2
-
-omit [GasMeter Meter] in
-/-- A push has no missing code. -/
-private theorem noMiss_pushWord (evm : Evm fork Meter) (x : Base.U256) :
-    NoMiss (pushWord evm x) := by
-  refine ErrorsMeet.bind (fun _ h c he => ?_) fun _ _ => ErrorsMeet.pure _
-  subst he
-  cases (Stack.push_eq_error_iff.mp h).2
-
-/-- A charge of gas has no missing code. -/
-private theorem noMiss_chargeGas [LawfulGasMeter Meter] (evm : Evm fork Meter) (amount : Nat) :
-    NoMiss (chargeGas evm amount) := by
-  refine ErrorsMeet.bind (fun _ h c he => ?_) fun _ _ => ErrorsMeet.pure _
-  subst he
-  -- A lawful meter fails a charge only for lack of gas, so no charge fails with a missing code.
-  cases LawfulGasMeter.charge_error h
-
-/-- A charge of state gas has no missing code. -/
-private theorem noMiss_chargeStateGas [LawfulGasMeter Meter] (evm : Evm fork Meter)
-    (amount : Nat) : NoMiss (chargeStateGas evm amount) := by
-  refine ErrorsMeet.bind (fun _ h c he => ?_) fun _ _ => ErrorsMeet.pure _
-  subst he
-  cases LawfulGasMeter.chargeState_error h
+/-- A result that never aborts has no missing code. -/
+private theorem NoMiss.of_noAbort {α : Type} {r : Except EvmError α}
+    (h : Base.ErrorsMeet (·.aborts = false) r) : NoMiss r := by
+  rintro e he c rfl
+  cases h _ he
 
 /-- A charge of state gas for a slot has no missing code. -/
 private theorem noMiss_chargeSlotStateGas [LawfulGasMeter Meter] (evm : Evm fork Meter)
     (address : Base.Address) (key : Base.Bytes32) (amount : Nat) :
     NoMiss (chargeSlotStateGas evm address key amount) := by
   unfold chargeSlotStateGas
-  refine ErrorsMeet.bind (noMiss_chargeStateGas _ _) fun _ _ => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_chargeStateGas _ _)) fun _ _ => ?_
   split
   · split <;> exact ErrorsMeet.pure _
   · exact ErrorsMeet.pure _
@@ -75,29 +52,7 @@ private theorem noMiss_available {α : Type} (x : Option α) : NoMiss (available
   subst he
   cases available_error h
 
-/-- A charge of gas and of memory has no missing code. -/
-private theorem noMiss_chargeGasAndMemory [LawfulGasMeter Meter] (evm : Evm fork Meter)
-    (cost : Nat) (ranges : List (Base.U256 × Base.U256)) :
-    NoMiss (chargeGasAndMemory evm cost ranges) :=
-  ErrorsMeet.bind (noMiss_chargeGas _ _) fun _ _ => ErrorsMeet.pure _
-
-/-- A check of gas has no missing code. -/
-private theorem noMiss_checkGas (evm : Evm fork Meter) (amount : Nat) :
-    NoMiss (checkGas evm amount) := by
-  unfold checkGas
-  split
-  · exact ErrorsMeet.throw nofun
-  · exact ErrorsMeet.pure _
-
 omit [GasMeter Meter] in
-/-- The pops of the topics of a log have no missing code. -/
-private theorem noMiss_popTopics (n : Nat) : ∀ evm : Evm fork Meter, NoMiss (popTopics evm n) := by
-  induction n with
-  | zero => exact fun _ => ErrorsMeet.pure _
-  | succ n ih =>
-    exact fun _ => ErrorsMeet.bind (noMiss_popWord _) fun _ _ =>
-      ErrorsMeet.bind (ih _) fun _ _ => ErrorsMeet.pure _
-
 /-- A result with no missing code is not a failure for a given missing code. -/
 private theorem NoMiss.ne {α : Type} {r : Except EvmError α} (h : NoMiss r) (c : Hash32) :
     r ≠ .error (.state (.missingCode c)) :=
@@ -154,12 +109,6 @@ private theorem setStorage_ne_missingCode (tx : TransactionState) (address : Bas
   unfold TransactionState.setStorage
   split <;> nofun
 
-/-- A write of code fails with no missing code. -/
-private theorem setCode_ne_missingCode (tx : TransactionState) (address : Base.Address)
-    (code : ByteArray) (c : Hash32) : tx.setCode fork address code ≠ .error (.missingCode c) := by
-  unfold TransactionState.setCode
-  exact modifyState_ne_missingCode (fun _ _ h => by cases h) c
-
 /-- A rise of a nonce fails with no missing code. -/
 private theorem incrementNonce_ne_missingCode (tx : TransactionState) (address : Base.Address)
     (c : Hash32) : tx.incrementNonce fork address ≠ .error (.missingCode c) :=
@@ -203,15 +152,14 @@ local macro "no_miss" : tactic =>
   `(tactic| repeat' (first
     | exact ErrorsMeet.ok _
     | exact ErrorsMeet.pure _
-    | exact noMiss_popWord _
-    | exact noMiss_pushWord _ _
-    | exact noMiss_chargeGas _ _
-    | exact noMiss_chargeStateGas _ _
+    | exact NoMiss.of_noAbort (errorsMeet_popWord _)
+    | exact NoMiss.of_noAbort (errorsMeet_pushWord _ _)
+    | exact NoMiss.of_noAbort (errorsMeet_chargeGas _ _)
+    | exact NoMiss.of_noAbort (errorsMeet_chargeStateGas _ _)
     | exact noMiss_chargeSlotStateGas _ _ _ _
     | exact noMiss_available _
-    | exact noMiss_chargeGasAndMemory _ _ _
-    | exact noMiss_checkGas _ _
-    | exact noMiss_popTopics _ _
+    | exact NoMiss.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _)
+    | exact NoMiss.of_noAbort (errorsMeet_checkGas _ _)
     | exact ErrorsMeet.throw nofun
     | exact ErrorsMeet.error nofun
     | refine ErrorsMeet.bind ?_ fun _ _ => ?_
@@ -225,46 +173,6 @@ local macro "no_miss" : tactic =>
 
 /-! ## The instructions that read no code -/
 
-/-- Each instruction that only touches the stack has no missing code. -/
-private theorem noMiss_stackOnlyStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : stackOnlyStep fork op = some run) (evm : Evm fork Meter) : NoMiss (run evm) := by
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | (simp only [unaryOp, binaryOp, ternaryOp, expStep, keccak256Step, popStep, pushN, dupN,
-        swapN, dupnStep, swapnStep, exchangeStep]
-       no_miss)
-
-/-- Each instruction of control flow has no missing code. -/
-private theorem noMiss_controlFlowStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : controlFlowStep op = some run) (evm : Evm fork Meter) : NoMiss (run evm) := by
-  cases op <;> simp only [controlFlowStep, Option.some.injEq, reduceCtorEq] at hstep <;>
-    subst hstep <;> simp only [stopStep, jumpStep, jumpiStep, readFrame, jumpdestStep] <;> no_miss
-
-/-- Each instruction of memory and of the input data has no missing code. -/
-private theorem noMiss_memoryDataStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : memoryDataStep op = some run) (evm : Evm fork Meter) : NoMiss (run evm) := by
-  cases op <;> simp only [memoryDataStep, Option.some.injEq, reduceCtorEq] at hstep <;>
-    subst hstep <;>
-    simp only [mloadStep, mstoreStep, mstore8Step, mcopyStep, calldataloadStep, copyToMemory,
-      returndatacopyStep, readFrame] <;> no_miss
-
-/-- Each instruction that returns has no missing code. -/
-private theorem noMiss_returnOpStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : returnOpStep fork op = some run) (evm : Evm fork Meter) : NoMiss (run evm) := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | (simp only [returnStep, revertStep, haltWithOutput]; no_miss)
-
 /-- Each instruction of the environment has no missing code. -/
 private theorem noMiss_environmentStep [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
@@ -275,24 +183,6 @@ private theorem noMiss_environmentStep [LawfulGasMeter Meter] {op : Op}
   all_goals first
     | cases hstep
     | (simp only [blockhashStep, blobhashStep, readNumber, readFrame]; no_miss)
-
-/-- Each instruction of a log has no missing code. -/
-private theorem noMiss_logOpStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : logOpStep op = some run) (evm : Evm fork Meter) : NoMiss (run evm) := by
-  cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  subst hstep
-  simp only [logStep]
-  no_miss
-
-/-- Each instruction of transient storage has no missing code. -/
-private theorem noMiss_transientStorageStep [LawfulGasMeter Meter] {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : transientStorageStep fork op = some run) (evm : Evm fork Meter) :
-    NoMiss (run evm) := by
-  cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep <;> split at hstep <;>
-    simp only [Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep <;>
-    simp only [tloadStep, tstoreStep] <;> no_miss
 
 /-- Each instruction of storage has no missing code. -/
 private theorem noMiss_storageStep [LawfulGasMeter Meter] {op : Op}
@@ -317,19 +207,20 @@ private theorem hasCodes_static {a b : Evm fork Meter} (h : StaticStep a b)
 
 omit [GasMeter Meter] in
 /-- A read of code from a state that holds every code has no missing code. -/
-private theorem noMiss_accountCode {evm : Evm fork Meter} (available : HasCodes evm.state)
-    (address : Base.Address) : NoMiss (accountCode evm address) := by
+private theorem noMiss_getAccountCode {evm : Evm fork Meter} (available : HasCodes evm.state)
+    (address : Base.Address) :
+    NoMiss ((evm.state.getAccountCode address).mapError EvmError.state) := by
   -- A run aborts with a missing code when it reads the code of a hash that the state lacks.
   obtain ⟨code, hc⟩ := available address
   intro c h
-  simp [accountCode, hc, Except.mapError] at h
+  simp [TransactionState.getAccountCode, hc, Except.mapError] at h
 
 /-- EXTCODESIZE from a state that holds every code has no missing code. -/
 private theorem noMiss_extcodesizeStep [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (available : HasCodes evm.state) : NoMiss (extcodesizeStep evm) := by
-  refine ErrorsMeet.bind (noMiss_popWord _) fun ⟨w, e1⟩ h1 => ?_
-  refine ErrorsMeet.bind (noMiss_chargeGas _ _) fun e2 h2 => ?_
-  refine ErrorsMeet.bind (noMiss_accountCode (hasCodes_static ?_ available) _) fun _ _ => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨w, e1⟩ h1 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_chargeGas _ _)) fun e2 h2 => ?_
+  refine ErrorsMeet.bind (noMiss_getAccountCode (hasCodes_static ?_ available) _) fun _ _ => ?_
   · exact (((StaticStep.of_sameContext (popWord_sameContext h1)).trans
       (staticStep_accessAddress e1 _)).trans (.of_sameContext (chargeGas_sameContext h2))).trans
       (staticStep_recordAccountRead _ _)
@@ -338,12 +229,13 @@ private theorem noMiss_extcodesizeStep [LawfulGasMeter Meter] {evm : Evm fork Me
 /-- EXTCODECOPY from a state that holds every code has no missing code. -/
 private theorem noMiss_extcodecopyStep [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (available : HasCodes evm.state) : NoMiss (extcodecopyStep evm) := by
-  refine ErrorsMeet.bind (noMiss_popWord _) fun ⟨_, e1⟩ h1 => ?_
-  refine ErrorsMeet.bind (noMiss_popWord _) fun ⟨_, e2⟩ h2 => ?_
-  refine ErrorsMeet.bind (noMiss_popWord _) fun ⟨_, e3⟩ h3 => ?_
-  refine ErrorsMeet.bind (noMiss_popWord _) fun ⟨_, e4⟩ h4 => ?_
-  refine ErrorsMeet.bind (noMiss_chargeGasAndMemory _ _ _) fun e5 h5 => ?_
-  refine ErrorsMeet.bind (noMiss_accountCode (hasCodes_static ?_ available) _) fun _ _ => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e1⟩ h1 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e2⟩ h2 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e3⟩ h3 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨_, e4⟩ h4 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _))
+    fun e5 h5 => ?_
+  refine ErrorsMeet.bind (noMiss_getAccountCode (hasCodes_static ?_ available) _) fun _ _ => ?_
   · exact (((((((StaticStep.of_sameContext (popWord_sameContext h1)).trans
       (.of_sameContext (popWord_sameContext h2))).trans
       (.of_sameContext (popWord_sameContext h3))).trans
@@ -369,11 +261,11 @@ private theorem noMiss_accountStep [LawfulGasMeter Meter] {op : Op}
 /-- The access to a delegate from a state that holds every code has no missing code. -/
 private theorem noMiss_accessDelegation {evm : Evm fork Meter} (available : HasCodes evm.state)
     (address : Base.Address) (known : Nat) : NoMiss (accessDelegation evm address known) := by
-  refine ErrorsMeet.bind (noMiss_accountCode available _) fun code _ => ?_
+  refine ErrorsMeet.bind (noMiss_getAccountCode available _) fun code _ => ?_
   dsimp only
   split
-  · refine ErrorsMeet.bind (noMiss_checkGas _ _) fun _ _ => ?_
-    refine ErrorsMeet.bind (noMiss_accountCode (hasCodes_static
+  · refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_checkGas _ _)) fun _ _ => ?_
+    refine ErrorsMeet.bind (noMiss_getAccountCode (hasCodes_static
       ((staticStep_accessAddress _ _).trans (staticStep_recordAccountRead _ _)) available) _)
       fun _ _ => ErrorsMeet.pure _
   · exact ErrorsMeet.pure _
@@ -402,20 +294,20 @@ private theorem noMiss_setselfdelegateOpStep [LawfulGasMeter Meter] {op : Op}
     cases he
     cases hc
   rw [ite_eq_right_of_eq_false _ _ (eq_false hs)]
-  refine ErrorsMeet.bind (noMiss_popWord _) fun ⟨w, e1⟩ h1 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_popWord _)) fun ⟨w, e1⟩ h1 => ?_
   have c1 : StaticStep evm e1 := .of_sameContext (popWord_sameContext h1)
   dsimp only
-  refine ErrorsMeet.bind (noMiss_chargeGas _ _) fun e2 h2 => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_chargeGas _ _)) fun e2 h2 => ?_
   have c2 : StaticStep evm e2 := c1.trans (.of_sameContext (chargeGas_sameContext h2))
   -- The code of the current account is in the state.
-  refine ErrorsMeet.bind (noMiss_accountCode (hasCodes_static c2 available) _) fun _ _ => ?_
+  refine ErrorsMeet.bind (noMiss_getAccountCode (hasCodes_static c2 available) _) fun _ _ => ?_
   split
   · exact NoMiss.of_ne fun c h => by
       simp [throw, throwThe, MonadExceptOf.throw] at h
   split
   · exact NoMiss.of_ne fun c h => by
       simp [throw, throwThe, MonadExceptOf.throw] at h
-  · refine ErrorsMeet.bind (noMiss_chargeGas _ _) fun _ _ => ?_
+  · refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_chargeGas _ _)) fun _ _ => ?_
     no_miss
 
 /-- Each instruction of a frame transaction has no missing code.
@@ -433,13 +325,13 @@ private theorem noMiss_frameStep [LawfulGasMeter Meter] {op : Op}
       intro e h c he
       subst he
       rcases Base.bind_eq_error h with h | ⟨⟨_, _⟩, -, h⟩
-      · exact noMiss_popWord _ _ h c rfl
+      · exact NoMiss.of_noAbort (errorsMeet_popWord _) _ h c rfl
       rcases Base.bind_eq_error h with h | ⟨⟨_, _⟩, -, h⟩
-      · exact noMiss_popWord _ _ h c rfl
+      · exact NoMiss.of_noAbort (errorsMeet_popWord _) _ h c rfl
       rcases Base.bind_eq_error h with h | ⟨⟨_, _⟩, -, h⟩
-      · exact noMiss_popWord _ _ h c rfl
+      · exact NoMiss.of_noAbort (errorsMeet_popWord _) _ h c rfl
       rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact noMiss_chargeGasAndMemory _ _ _ _ h c rfl
+      · exact NoMiss.of_noAbort (errorsMeet_chargeGasAndMemory _ _ _) _ h c rfl
       rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
       · cases available_error h
       rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
@@ -456,7 +348,7 @@ private theorem noMiss_frameStep [LawfulGasMeter Meter] {op : Op}
         cases h
         cases attemptApproval_aborted heq
       · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-        · exact noMiss_chargeStateGas _ _ _ h c rfl
+        · exact NoMiss.of_noAbort (errorsMeet_chargeStateGas _ _) _ h c rfl
         · cases h
     case txparam => simp only [txparamStep]; no_miss
     case framedataload => simp only [framedataloadStep]; no_miss
@@ -469,31 +361,11 @@ private theorem noMiss_frameStep [LawfulGasMeter Meter] {op : Op}
 private theorem noMiss_instruction [LawfulGasMeter Meter] {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run)
-    {evm : Evm fork Meter} (available : HasCodes evm.state) : NoMiss (run evm) := by
-  unfold Evm.instruction at hrun
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_stackOnlyStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_controlFlowStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_memoryDataStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_returnOpStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_environmentStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_accountStep hf available
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_storageStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_transientStorageStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_logOpStep hf evm
-  rcases orElse_eq_some hrun with hf | hrun
-  · exact noMiss_selfdestructOpStep hf evm
-  rcases orElse_eq_some hrun with hf | hf
-  · exact noMiss_frameStep hf evm
-  · exact noMiss_setselfdelegateOpStep hf available
+    {evm : Evm fork Meter} (available : HasCodes evm.state) : NoMiss (run evm) :=
+  errorsMeet_instruction (fun _ h c he => by cases he; cases h) hrun
+    (noMiss_environmentStep · evm) (noMiss_accountStep · available) (noMiss_storageStep · evm)
+    (noMiss_selfdestructOpStep · evm) (noMiss_frameStep · evm)
+    (noMiss_setselfdelegateOpStep · available)
 
 /-! ## The calls and the creations -/
 
@@ -508,7 +380,7 @@ private theorem noMiss_callStep [LawfulGasMeter Meter] {kind : CallKind} {evm : 
   · exact ErrorsMeet.bind (ErrorsMeet.throw nofun) fun _ h => by cases h
   split
   · exact ErrorsMeet.bind (ErrorsMeet.throw nofun) fun _ h => by cases h
-  refine ErrorsMeet.bind (noMiss_checkGas _ _) fun _ _ => ?_
+  refine ErrorsMeet.bind (NoMiss.of_noAbort (errorsMeet_checkGas _ _)) fun _ _ => ?_
   refine NoMiss.keepReads (ErrorsMeet.bind
     (noMiss_accessDelegation (hasCodes_static ?_ available) _ _) fun _ _ => ?_)
   · exact (((staticStep_popCallOperands h1).1.trans (staticStep_accessAddress e1 _)).trans
@@ -535,21 +407,9 @@ private theorem noMiss_messageInstruction [LawfulGasMeter Meter] {op : Op}
 /-- A step from a frame whose state holds every code never aborts for a missing code. -/
 theorem step_ne_missingCode [LawfulGasMeter Meter] {evm : Evm fork Meter}
     (available : HasCodes evm.state) (codeHash : Hash32) :
-    step fork evm ≠ .error (.state (.missingCode codeHash)) := by
-  unfold step stepWith
-  dsimp (config := { zeta := false }) only [id]
-  split
-  · dsimp only
-    split
-    · nofun
-    · split
-      · nofun
-      split
-      · exact NoMiss.ne (ErrorsMeet.map _ (noMiss_instruction (by assumption) available)) codeHash
-      · split
-        · exact (noMiss_messageInstruction (by assumption) available).ne codeHash
-        · nofun
-  · exact NoMiss.ne (ErrorsMeet.map _ (ErrorsMeet.ok _)) codeHash
+    step fork evm ≠ .error (.state (.missingCode codeHash)) :=
+  NoMiss.ne (errorsMeet_step (fun _ _ => nofun) (fun _ _ => nofun)
+    (noMiss_instruction · available) (noMiss_messageInstruction · available)) codeHash
 
 /-! ## A run of a frame -/
 
@@ -564,7 +424,6 @@ private theorem noMiss_resume [LawfulGasMeter Meter] {evm caller child : Evm for
   · simp only [resumeCreate]
     no_miss
 
-
 /-- Every successful step keeps the parent state and every code, APPROVE included. -/
 private theorem step_hasCodes {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : step fork evm = .ok result) :
@@ -572,22 +431,22 @@ private theorem step_hasCodes {evm : Evm fork Meter} {result : StepResult fork M
       (fun caller _ child => CodesKept fork caller.state child.state) evm :=
   stepRules_hasCodes.step_of_approve (fun _ ha => codesKept_approveStep ha) h
 
-/-- A run of a frame from a state that holds every code never aborts for a missing code.
-
-From Hegotá, the pending code hashes of that state must be valid.
-
-Each message that the runner runs from such a state must never abort for a missing code.
-
-Each message that the runner completes must leave such a state. -/
+/-- A run of a frame from a state that holds every code never aborts for a missing code. -/
 private theorem runFrame_ne_missingCode [LawfulGasMeter Meter] {bound : Nat}
+    -- The runner of the messages that the frame sends.
     {runChild : MessageRunner fork Meter bound}
+    -- Each message that the runner runs from a state with every code never aborts for one.
     (never : ∀ caller message lt, HasCodes caller.state →
       (.hegota ≤ fork → PendingCodesValid caller.state) → NoMiss (runChild caller message lt))
+    -- Each message that the runner completes from such a state leaves a state with every code.
     (keeps : ∀ caller message lt ended, runChild caller message lt = .ok ended →
       HasCodes caller.state → (.hegota ≤ fork → PendingCodesValid caller.state) →
       HasCodes ended.val.state ∧ (.hegota ≤ fork → PendingCodesValid ended.val.state))
+    -- The frame holds at most `bound` gas.
     {evm : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
+    -- The state of the frame holds every code.
     (available : HasCodes evm.state) (pending : .hegota ≤ fork → PendingCodesValid evm.state) :
+    -- The run of the frame never aborts for a missing code.
     NoMiss (runFrame (step fork) (step_decreases fork) bound runChild evm within) := by
   revert available pending
   refine runFrame_induct
@@ -628,13 +487,22 @@ From Hegotá, the pending code hashes of that state must be valid.
 The proof is by strong induction on the gas of the message, for calls and creations together. -/
 theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n → HasCodes state →
+      -- The meter holds at most the gas of the message, which has `n` gas.
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The state holds every code.
+      HasCodes state →
       (.hegota ≤ fork → PendingCodesValid state) →
+      -- The call does not abort for a missing code, whatever its hash.
       ∀ codeHash, processMessage fork message state substate meter held ≠
         .error (.state (.missingCode codeHash))) ∧
+    -- Second, take a creation with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n → HasCodes state →
+      -- The meter holds at most the gas of the message, which has `n` gas.
+      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      -- The state holds every code.
+      HasCodes state →
       (.hegota ≤ fork → PendingCodesValid state) →
+      -- The creation does not abort for a missing code, whatever its hash.
       ∀ codeHash, processCreateMessage fork message state substate meter held ≠
         .error (.state (.missingCode codeHash))) := by
   induction n using Nat.strongRecOn with
@@ -724,9 +592,7 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
     refine ⟨fun message state substate meter held hn available pending c =>
       NoMiss.ne (call message state substate meter held hn available pending) c,
       fun message state substate meter held hn available pending c h => ?_⟩
-    rw [processCreateMessage_unfold] at h
-    rcases Base.bind_eq_error h with hp | ⟨prepared, hprep, h⟩
-    · exact absurd hp prepareCreation_ne_error
+    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     have marked : HasCodes ((state.destroyStorage message.currentTarget).markAccountCreated
         message.currentTarget) := hasCodes_of_getCode (fun _ => rfl) (fun _ => .inl rfl) available
     have ready : HasCodes prepared ∧ (.hegota ≤ fork → PendingCodesValid prepared) := by
@@ -734,20 +600,7 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter] (n : Nat) :
       · exact ⟨hasCodes_incrementNonce hn marked,
           fun hf => pendingCodesValid_modifyState hn (pending hf)⟩
       · exact ⟨marked, pending⟩
-    rcases Base.bind_eq_error h with hm | ⟨⟨evm, used⟩, hrun, h⟩
-    · exact NoMiss.ne (call message prepared substate meter held hn ready.1 ready.2) c hm
-    dsimp only at h
-    split at h
-    · rename_i hdep
-      cases h
-      unfold depositCode at hdep
-      dsimp only at hdep
-      repeat' split at hdep
-      all_goals first
-        | (cases hdep; done)
-        | exact NoMiss.ne (ErrorsMeet.bind (NoMiss.mapError_state (setCode_ne_missingCode _ _ _))
-            (fun _ _ => ErrorsMeet.pure _)) c hdep
-    · cases h
+    exact NoMiss.ne (call message prepared substate meter held hn ready.1 ready.2) c hm
 
 /-- A call from a state that holds the code of every account never aborts for a missing code.
 
