@@ -185,36 +185,66 @@ theorem joinGroups_cons_append (g : UInt16) (gs : List UInt16) (s : List Char) :
   · intro hc
     exact colon_not_mem_hexGroup g (hc ▸ ht ▸ List.mem_cons_self)
 
+/-- Fields separated by colons are kept whole on the left of the split. -/
+theorem splitDoubleColon_intercalate_append :
+    ∀ fs : List (List Char), (∀ f ∈ fs, f ≠ [] ∧ ':' ∉ f) → fs ≠ [] → ∀ s,
+      splitDoubleColon ([':'].intercalate fs ++ s) =
+        (fun p => ([':'].intercalate fs ++ p.1, p.2)) <$> splitDoubleColon s
+  | [], _, h, _ => absurd rfl h
+  | [f], hf, _, s => by
+    simpa using splitDoubleColon_append (hf f (by simp)).2 s
+  | f :: f' :: fs, hf, _, s => by
+    obtain ⟨c, t, hct⟩ := List.exists_cons_of_ne_nil (hf f' (by simp)).1
+    have hc : c ≠ ':' := fun hc => (hf f' (by simp)).2 (hc ▸ hct ▸ List.mem_cons_self)
+    have hrest := splitDoubleColon_intercalate_append (f' :: fs)
+      (fun g hg => hf g (List.mem_cons_of_mem _ hg)) (by simp) s
+    obtain ⟨u, hu⟩ : ∃ u, [':'].intercalate (f' :: fs) ++ s = c :: u := by
+      cases fs <;> simp [List.intercalate_cons_cons, hct]
+    have hjoin : [':'].intercalate (f :: f' :: fs) ++ s =
+        f ++ ':' :: ([':'].intercalate (f' :: fs) ++ s) := by
+      simp [List.intercalate_cons_cons]
+    rw [hjoin, splitDoubleColon_append (hf f (by simp)).2, hu, splitDoubleColon_colon_cons hc,
+      ← hu, hrest]
+    simp [Function.comp_def, List.intercalate_cons_cons]
+
+/-- Fields separated by colons hold no double colon. -/
+theorem splitDoubleColon_intercalate {fs : List (List Char)}
+    (hf : ∀ f ∈ fs, f ≠ [] ∧ ':' ∉ f) :
+    splitDoubleColon ([':'].intercalate fs) = none := by
+  rcases fs with _ | ⟨f, fs⟩
+  · simp [splitDoubleColon]
+  · simpa [splitDoubleColon] using splitDoubleColon_intercalate_append _ hf (by simp) []
+
+/-- The split of fields, a double colon and more text is at that double colon. -/
+theorem splitDoubleColon_intercalate_colon {fs : List (List Char)}
+    (hf : ∀ f ∈ fs, f ≠ [] ∧ ':' ∉ f) (r : List Char) :
+    splitDoubleColon ([':'].intercalate fs ++ ':' :: ':' :: r) =
+      some ([':'].intercalate fs, r) := by
+  rcases fs with _ | ⟨f, fs⟩
+  · simp [splitDoubleColon]
+  · rw [splitDoubleColon_intercalate_append _ hf (by simp)]
+    simp [splitDoubleColon]
+
+/-- Groups in hexadecimal are fields that are not empty and hold no colon. -/
+private theorem hexGroups_wellFormed (gs : List UInt16) :
+    ∀ f ∈ gs.map hexGroup, f ≠ [] ∧ ':' ∉ f := by
+  simp [hexGroup_ne_nil, colon_not_mem_hexGroup]
+
 /-- Groups in hexadecimal are kept whole on the left of the split. -/
-theorem splitDoubleColon_joinGroups_append :
-    ∀ (gs : List UInt16), gs ≠ [] → ∀ s, splitDoubleColon (joinGroups gs ++ s) =
+theorem splitDoubleColon_joinGroups_append (gs : List UInt16) (nonempty : gs ≠ [])
+    (s : List Char) : splitDoubleColon (joinGroups gs ++ s) =
       (fun p => (joinGroups gs ++ p.1, p.2)) <$> splitDoubleColon s :=
-  fun
-  | [], h, _ => absurd rfl h
-  | [g], _, s => by
-    simpa [joinGroups] using splitDoubleColon_append (colon_not_mem_hexGroup g) s
-  | g :: g' :: gs, _, s => by
-    obtain ⟨c, t, hct, hc⟩ := joinGroups_cons_append g' gs s
-    rw [joinGroups_cons_cons, List.append_assoc, List.cons_append,
-      splitDoubleColon_append (colon_not_mem_hexGroup g), hct, splitDoubleColon_colon_cons hc,
-      ← hct, splitDoubleColon_joinGroups_append (g' :: gs) (by simp) s]
-    simp [Function.comp_def]
+  splitDoubleColon_intercalate_append _ (hexGroups_wellFormed gs) (by simpa using nonempty) s
 
 /-- The split of compressed text is at its double colon. -/
 theorem splitDoubleColon_joinGroups_colon (gs : List UInt16) (r : List Char) :
-    splitDoubleColon (joinGroups gs ++ ':' :: ':' :: r) = some (joinGroups gs, r) := by
-  rcases gs with _ | ⟨g, gs⟩
-  · simp [joinGroups, splitDoubleColon]
-  · rw [splitDoubleColon_joinGroups_append _ (by simp)]
-    simp [splitDoubleColon]
+    splitDoubleColon (joinGroups gs ++ ':' :: ':' :: r) = some (joinGroups gs, r) :=
+  splitDoubleColon_intercalate_colon (hexGroups_wellFormed gs) r
 
 /-- Groups in hexadecimal hold no double colon. -/
 theorem splitDoubleColon_joinGroups (gs : List UInt16) :
-    splitDoubleColon (joinGroups gs) = none := by
-  rcases gs with _ | ⟨g, gs⟩
-  · simp [joinGroups, splitDoubleColon]
-  · have := splitDoubleColon_joinGroups_append (g :: gs) (by simp) []
-    simpa [splitDoubleColon] using this
+    splitDoubleColon (joinGroups gs) = none :=
+  splitDoubleColon_intercalate (hexGroups_wellFormed gs)
 
 /-! ## Reading groups back -/
 
@@ -238,19 +268,24 @@ theorem parseFields_map_hexGroup (ipv4Tail : Bool) :
     · rfl
     · simp
 
+/-- Fields separated by colons read as the fields one by one. -/
+theorem parseGroups_intercalate (ipv4Tail : Bool) {fs : List (List Char)}
+    (hf : ∀ f ∈ fs, f ≠ [] ∧ ':' ∉ f) :
+    parseGroups ipv4Tail ([':'].intercalate fs) = parseFields ipv4Tail fs := by
+  rcases fs with _ | ⟨f, rest⟩
+  · rfl
+  have hsplit : ([':'].intercalate (f :: rest)).splitOn ':' = f :: rest :=
+    List.splitOn_intercalate ':' (fun l hl => (hf l hl).2) (by simp)
+  have hne : [':'].intercalate (f :: rest) ≠ [] := by
+    obtain ⟨c, t, hct⟩ := List.exists_cons_of_ne_nil (hf f (by simp)).1
+    cases rest <;> simp [List.intercalate_cons_cons, hct]
+  simp only [parseGroups, hne, ite_false, hsplit]
+
 /-- Groups in hexadecimal separated by colons read back as those groups. -/
 theorem parseGroups_joinGroups (ipv4Tail : Bool) (gs : List UInt16) :
     parseGroups ipv4Tail (joinGroups gs) = some gs := by
-  rcases gs with _ | ⟨g, gs⟩
-  · simp [parseGroups, joinGroups]
-  have hsplit : (joinGroups (g :: gs)).splitOn ':' = (g :: gs).map hexGroup :=
-    List.splitOn_intercalate ':' (by simp [colon_not_mem_hexGroup]) (by simp)
-  have hne : joinGroups (g :: gs) ≠ [] := by
-    obtain ⟨c, t, h, -⟩ := joinGroups_cons_append g gs []
-    simp only [List.append_nil] at h
-    simp [h]
-  simp only [parseGroups, hne, ite_false]
-  rw [hsplit, parseFields_map_hexGroup]
+  rw [joinGroups, parseGroups_intercalate ipv4Tail (hexGroups_wellFormed gs),
+    parseFields_map_hexGroup]
 
 /-! ## The first longest run of zero groups -/
 

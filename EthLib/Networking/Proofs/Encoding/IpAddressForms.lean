@@ -55,7 +55,8 @@ private theorem foldlM_hexValue_isSome {cs : List Char} {init r : Nat}
       · exact ih h d hd
 
 /-- A field that reads as a group is not empty and holds no colon and no dot. -/
-theorem parseHexGroup_eq_some {cs : List Char} {g : UInt16} (h : parseHexGroup cs = some g) :
+private theorem wellFormed_of_parseHexGroup {cs : List Char} {g : UInt16}
+    (h : parseHexGroup cs = some g) :
     cs ≠ [] ∧ ':' ∉ cs ∧ '.' ∉ cs := by
   unfold parseHexGroup at h
   split at h
@@ -91,7 +92,7 @@ theorem parseHexGroup_isSome {cs : List Char} (nonempty : cs ≠ []) (short : cs
   exact foldlM_hexValue_isSome_of 0 digits
 
 /-- The dotted decimal of two groups is not empty, and holds a dot and no colon. -/
-theorem ipv4Text_ipv4OfGroups (high low : UInt16) :
+private theorem ipv4Text_ipv4OfGroups (high low : UInt16) :
     ipv4Text (ipv4OfGroups high low) ≠ [] ∧ ':' ∉ ipv4Text (ipv4OfGroups high low) ∧
       '.' ∈ ipv4Text (ipv4OfGroups high low) := by
   have hdot : '.' ∈ ipv4Text (ipv4OfGroups high low) := by
@@ -103,66 +104,26 @@ theorem ipv4Text_ipv4OfGroups (high low : UInt16) :
   · cases hd
 
 /-- Every field of hexadecimal fields and a tail is not empty and holds no colon. -/
-theorem fields_wellFormed {ps : List (List Char × UInt16)}
+private theorem fields_wellFormed {ps : List (List Char × UInt16)}
     (hps : ∀ p ∈ ps, parseHexGroup p.1 = some p.2)
     (tail : Option (UInt16 × UInt16)) :
     ∀ f ∈ ps.map Prod.fst ++ ipv4TailFields tail, f ≠ [] ∧ ':' ∉ f := by
   intro f hf
   rcases List.mem_append.mp hf with hf | hf
   · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hf
-    exact ⟨(parseHexGroup_eq_some (hps p hp)).1, (parseHexGroup_eq_some (hps p hp)).2.1⟩
+    have field := wellFormed_of_parseHexGroup (hps p hp)
+    exact ⟨field.1, field.2.1⟩
   · rcases tail with _ | ⟨high, low⟩
     · cases hf
     · rw [ipv4TailFields, List.mem_singleton] at hf
       subst hf
       exact ⟨(ipv4Text_ipv4OfGroups high low).1, (ipv4Text_ipv4OfGroups high low).2.1⟩
 
-/-! ## Splitting at a double colon -/
-
-/-- Fields separated by colons are kept whole on the left of the split. -/
-theorem splitDoubleColon_intercalate_append :
-    ∀ fs : List (List Char), (∀ f ∈ fs, f ≠ [] ∧ ':' ∉ f) → fs ≠ [] → ∀ s,
-      splitDoubleColon ([':'].intercalate fs ++ s) =
-        (fun p => ([':'].intercalate fs ++ p.1, p.2)) <$> splitDoubleColon s
-  | [], _, h, _ => absurd rfl h
-  | [f], hf, _, s => by
-    simpa using splitDoubleColon_append (hf f (by simp)).2 s
-  | f :: f' :: fs, hf, _, s => by
-    obtain ⟨c, t, hct⟩ := List.exists_cons_of_ne_nil (hf f' (by simp)).1
-    have hc : c ≠ ':' := fun hc => (hf f' (by simp)).2 (hc ▸ hct ▸ List.mem_cons_self)
-    have hrest := splitDoubleColon_intercalate_append (f' :: fs)
-      (fun g hg => hf g (List.mem_cons_of_mem _ hg)) (by simp) s
-    obtain ⟨u, hu⟩ : ∃ u, [':'].intercalate (f' :: fs) ++ s = c :: u := by
-      cases fs <;> simp [List.intercalate_cons_cons, hct]
-    have hjoin : [':'].intercalate (f :: f' :: fs) ++ s =
-        f ++ ':' :: ([':'].intercalate (f' :: fs) ++ s) := by
-      simp [List.intercalate_cons_cons]
-    rw [hjoin, splitDoubleColon_append (hf f (by simp)).2, hu, splitDoubleColon_colon_cons hc,
-      ← hu, hrest]
-    simp [Function.comp_def, List.intercalate_cons_cons]
-
-/-- Fields separated by colons hold no double colon. -/
-theorem splitDoubleColon_intercalate {fs : List (List Char)}
-    (hf : ∀ f ∈ fs, f ≠ [] ∧ ':' ∉ f) :
-    splitDoubleColon ([':'].intercalate fs) = none := by
-  rcases fs with _ | ⟨f, fs⟩
-  · simp [splitDoubleColon]
-  · simpa [splitDoubleColon] using splitDoubleColon_intercalate_append _ hf (by simp) []
-
-/-- The split of fields, a double colon and more text is at that double colon. -/
-theorem splitDoubleColon_intercalate_colon {fs : List (List Char)}
-    (hf : ∀ f ∈ fs, f ≠ [] ∧ ':' ∉ f) (r : List Char) :
-    splitDoubleColon ([':'].intercalate fs ++ ':' :: ':' :: r) =
-      some ([':'].intercalate fs, r) := by
-  rcases fs with _ | ⟨f, fs⟩
-  · simp [splitDoubleColon]
-  · rw [splitDoubleColon_intercalate_append _ hf (by simp)]
-    simp [splitDoubleColon]
-
 /-! ## Reading the fields -/
 
 /-- Fields read one group each, and an IPv4 tail two, where the reader allows a tail. -/
-theorem parseFields_append_ipv4TailFields (ipv4Tail : Bool) {ps : List (List Char × UInt16)}
+private theorem parseFields_append_ipv4TailFields (ipv4Tail : Bool)
+    {ps : List (List Char × UInt16)}
     (hps : ∀ p ∈ ps, parseHexGroup p.1 = some p.2)
     (tail : Option (UInt16 × UInt16)) (allowed : tail = none ∨ ipv4Tail = true) :
     parseFields ipv4Tail (ps.map Prod.fst ++ ipv4TailFields tail) =
@@ -181,7 +142,7 @@ theorem parseFields_append_ipv4TailFields (ipv4Tail : Bool) {ps : List (List Cha
     · obtain ⟨hnil, htail⟩ := List.append_eq_nil_iff.mp hrest
       obtain rfl : ps = [] := List.map_eq_nil_iff.mp hnil
       rcases tail with _ | ⟨high, low⟩
-      · have hdot := (parseHexGroup_eq_some hg).2.2
+      · have hdot := (wellFormed_of_parseHexGroup hg).2.2
         simp [ipv4TailFields, ipv4TailGroups, parseFields, parseField, hdot, hg]
       · simp [ipv4TailFields] at htail
     · rw [hrest] at ih
@@ -190,27 +151,13 @@ theorem parseFields_append_ipv4TailFields (ipv4Tail : Bool) {ps : List (List Cha
       · simp
 
 /-- Fields separated by colons read as their groups, with a tail where the reader allows one. -/
-theorem parseGroups_intercalate (ipv4Tail : Bool) {ps : List (List Char × UInt16)}
+private theorem parseGroups_fields (ipv4Tail : Bool) {ps : List (List Char × UInt16)}
     (hps : ∀ p ∈ ps, parseHexGroup p.1 = some p.2)
     (tail : Option (UInt16 × UInt16)) (allowed : tail = none ∨ ipv4Tail = true) :
     parseGroups ipv4Tail ([':'].intercalate (ps.map Prod.fst ++ ipv4TailFields tail)) =
       some (ps.map Prod.snd ++ ipv4TailGroups tail) := by
-  have hwf := fields_wellFormed hps tail
-  have hfields := parseFields_append_ipv4TailFields ipv4Tail hps tail allowed
-  rcases hall : ps.map Prod.fst ++ ipv4TailFields tail with _ | ⟨f, rest⟩
-  · obtain ⟨hnil, htail⟩ := List.append_eq_nil_iff.mp hall
-    obtain rfl : ps = [] := List.map_eq_nil_iff.mp hnil
-    rcases tail with _ | ⟨high, low⟩
-    · rfl
-    · simp [ipv4TailFields] at htail
-  · rw [hall] at hwf hfields
-    have hsplit : ([':'].intercalate (f :: rest)).splitOn ':' = f :: rest :=
-      List.splitOn_intercalate ':' (fun l hl => (hwf l hl).2) (by simp)
-    have hne : [':'].intercalate (f :: rest) ≠ [] := by
-      obtain ⟨c, t, hct⟩ := List.exists_cons_of_ne_nil (hwf f (by simp)).1
-      cases rest <;> simp [List.intercalate_cons_cons, hct]
-    simp only [parseGroups, hne, ite_false, hsplit]
-    exact hfields
+  rw [parseGroups_intercalate ipv4Tail (fields_wellFormed hps tail)]
+  exact parseFields_append_ipv4TailFields ipv4Tail hps tail allowed
 
 /-! ## Completeness of the reader -/
 
@@ -235,7 +182,7 @@ theorem parseIpv6_intercalate {ps : List (List Char × UInt16)}
       Vector.toList = some (ps.map Prod.snd ++ ipv4TailGroups tail) := by
   unfold parseIpv6
   rw [String.toList_ofList, splitDoubleColon_intercalate (fields_wellFormed hps tail)]
-  simp only [parseGroups_intercalate true hps tail (.inr rfl), Option.bind_eq_bind,
+  simp only [parseGroups_fields true hps tail (.inr rfl), Option.bind_eq_bind,
     Option.bind_some]
   exact map_toList_of_length eight
 
@@ -259,9 +206,9 @@ theorem parseIpv6_intercalate_doubleColon {ls rs : List (List Char × UInt16)}
         (rs.map Prod.snd ++ ipv4TailGroups tail)) := by
   have hleft := fields_wellFormed hls none
   simp only [ipv4TailFields, List.append_nil] at hleft
-  have hparseLeft := parseGroups_intercalate false hls none (.inl rfl)
+  have hparseLeft := parseGroups_fields false hls none (.inl rfl)
   simp only [ipv4TailFields, ipv4TailGroups, List.append_nil] at hparseLeft
-  have hparseRight := parseGroups_intercalate true hrs tail (.inr rfl)
+  have hparseRight := parseGroups_fields true hrs tail (.inr rfl)
   unfold parseIpv6
   rw [String.toList_ofList, splitDoubleColon_intercalate_colon hleft]
   simp only [hparseLeft, hparseRight, Option.bind_eq_bind, Option.bind_some, List.length_map,
