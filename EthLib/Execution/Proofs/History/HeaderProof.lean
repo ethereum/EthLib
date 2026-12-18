@@ -460,7 +460,7 @@ theorem verifyEreProof_typed {config : ChainConfig} {roots : HistoryRoots} {head
 
 The record must also hold a typed proof, which passes for the header. -/
 theorem verifyEreProof_genesis_eq_ok_iff {config : ChainConfig} {roots : HistoryRoots}
-    -- These are the header and the data of the unread record.
+    -- These are the header and the data of the proof record of block 0.
     {header data : ByteArray} :
     -- The check passes exactly when three facts hold.
     verifyEreProof config roots header (some (.genesis data)) = .ok () ↔

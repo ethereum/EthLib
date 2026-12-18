@@ -31,7 +31,8 @@ open EthLib.Serialization.Rlp
 
 It recomposes each node on the path from the keys, and it is the form that the theorems state. -/
 def proofBelow (hash : ByteArray → Hash32) :
-    Nat → List (List Nibble × ByteArray) → Nat → List Nibble → Except RlpError (List ByteArray)
+    (fuel : Nat) → (obj : List (List Nibble × ByteArray)) → (level : Nat) → (path : List Nibble) →
+      Except RlpError (List ByteArray)
   -- The budget counts the nodes on the path, and one more than the length of `path` is enough.
   | 0, _, _, _ => pure []
   | fuel + 1, obj, level, path => do
@@ -394,7 +395,7 @@ private theorem encodeChild_ok {hash : ByteArray → Hash32} {node : Option Inte
 /-- Each child that a build step enters supplies its node and the proof below it. -/
 private theorem walks_composeStep {hash : ByteArray → Hash32}
     -- The build of a child from its keys and its level, as a node and a proof tree.
-    {recurse : List (List Nibble × ByteArray) → Nat →
+    {recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT RlpError Id (Option InternalNode × ProofNode)}
     -- The keys, the level of the node and the pair that the step builds.
     {obj : List (List Nibble × ByteArray)} {level : Nat} {pair : Option InternalNode × ProofNode}

@@ -349,6 +349,7 @@ structure HeaderFacts where
   number : Nat
   /-- The proof type that the fork of the header asks for. -/
   proofType : ProofType
+  deriving DecidableEq, Repr
 
 /-- The hash, number and expected proof type of a header, on a chain. -/
 def headerFacts (config : ChainConfig) (header : ByteArray) :

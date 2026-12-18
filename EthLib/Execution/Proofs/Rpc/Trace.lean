@@ -104,7 +104,7 @@ theorem traceTransaction_failed {fork : Fork} (config : TraceConfig)
 /-- The fold of the block trace runs the transactions as the body does, and adds their traces. -/
 private theorem foldlM_trace {fork : Fork} {α : Type}
     -- The tracer of a transaction is `trace`.
-    (trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α)
+    (trace : TransactionTracer fork α)
     -- The environment of the block is `env`.
     (env : BlockEnvironment fork) :
     -- The transactions with their indices, the outputs at the start and at the end, and traces.
@@ -167,7 +167,7 @@ private theorem foldlM_trace {fork : Fork} {α : Type}
 /-- A fold of the body that runs has a fold of the block trace, from any traces. -/
 private theorem foldlM_trace_of_ok {fork : Fork} {α : Type}
     -- The tracer of a transaction is `trace`, and the environment of the block is `env`.
-    {trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α}
+    {trace : TransactionTracer fork α}
     {env : BlockEnvironment fork}
     -- The trace of a transaction succeeds whenever the body runs it.
     (traces_ok : ∀ {index before after tx}, applyTransaction env index before tx = .ok after →
@@ -206,7 +206,7 @@ private theorem foldlM_trace_of_ok {fork : Fork} {α : Type}
 Each entry is the trace of that transaction alone, after the transactions before it. -/
 theorem traceBlockWith_eq_ok {chain : BlockChain} {fork : Fork} {α : Type}
     {block : Block fork Transaction}
-    {trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α}
+    {trace : TransactionTracer fork α}
     {traces : List α} (h : traceBlockWith chain block trace = .ok traces) :
     traces.length = block.transactions.length ∧
       ∀ i (hi : i < traces.length),
@@ -247,7 +247,7 @@ theorem traceBlock_eq_ok (config : TraceConfig) {chain : BlockChain} {fork : For
 theorem traceBlockWith_ok {chain : BlockChain} {fork : Fork} {α : Type}
     -- The block, the tracer, the environment, the body state and the output are given.
     {block : Block fork Transaction}
-    {trace : BlockEnvironment fork → Nat → BodyOutput fork → Transaction → Except BlockError α}
+    {trace : TransactionTracer fork α}
     {env : BlockEnvironment fork} {body : BodyState} {output : BodyOutput fork}
     -- The tracer of a transaction succeeds whenever the body runs that transaction.
     (traces_ok : ∀ {index before after tx}, applyTransaction env index before tx = .ok after →

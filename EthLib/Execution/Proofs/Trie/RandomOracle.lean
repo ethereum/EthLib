@@ -218,14 +218,15 @@ theorem evalWithAnswerFn_encodeInternalNodeM (f : QueryImpl HashOracle Id)
 /-- A step building a value beside each node, run against a table, is the step with that table. -/
 theorem evalWithAnswerFn_composeStepM {β : Type} (f : QueryImpl HashOracle Id) (empty : β)
     -- The builder of the value beside an extension.
-    (extension : List Nibble → Option ByteArray → β → β)
+    (extension : (segment : List Nibble) → (hashedEncoding : Option ByteArray) →
+      (childValue : β) → β)
     -- The builder of the value beside a branch.
     (branch : Vector (Option ByteArray × β) 16 → β)
     -- The nested calls, which query the oracle.
-    {recurse : List (List Nibble × ByteArray) → Nat →
+    {recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT Serialization.Rlp.RlpError (OracleComp HashOracle) (Option InternalNode × β)}
     -- The nested calls of the plain step.
-    {recurse' : List (List Nibble × ByteArray) → Nat →
+    {recurse' : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT Serialization.Rlp.RlpError Id (Option InternalNode × β)}
     -- Each nested call, run against the table, gives the nested call of the plain step.
     (hrecurse : ∀ obj level, evalWithAnswerFn f (recurse obj level).run = (recurse' obj level).run)
@@ -250,10 +251,10 @@ theorem evalWithAnswerFn_composeStepM {β : Type} (f : QueryImpl HashOracle Id) 
 /-- One step of the composition, run against a table, is the step with that table as the hash. -/
 theorem evalWithAnswerFn_patricializeStepM (f : QueryImpl HashOracle Id)
     -- The nested calls, which query the oracle.
-    {recurse : List (List Nibble × ByteArray) → Nat →
+    {recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT Serialization.Rlp.RlpError (OracleComp HashOracle) (Option InternalNode)}
     -- The nested calls of the plain step.
-    {recurse' : List (List Nibble × ByteArray) → Nat →
+    {recurse' : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       Except Serialization.Rlp.RlpError (Option InternalNode)}
     -- Each nested call, run against the table, gives the nested call of the plain step.
     (hrecurse : ∀ obj level, evalWithAnswerFn f (recurse obj level).run = recurse' obj level)

@@ -123,9 +123,9 @@ def commonPrefixLength : List Nibble → List Nibble → Nat
 That value comes from the values beside the children and the encodings held by hash. -/
 def composeStepM {m : Type → Type} [Monad m] {β : Type} (hash : ByteArray → m Hash32)
     (empty : β)
-    (extension : (sharedNibbles : List Nibble) → (childEncoding : Option ByteArray) →
+    (extension : (segment : List Nibble) → (hashedEncoding : Option ByteArray) →
       (childValue : β) → β)
-    (branch : Vector (Option ByteArray × β) 16 → β)
+    (branch : (children : Vector (Option ByteArray × β) 16) → β)
     (recurse : (obj : List (List Nibble × ByteArray)) → (level : Nat) →
       ExceptT RlpError m (Option InternalNode × β)) :
     (obj : List (List Nibble × ByteArray)) → (level : Nat) →
@@ -184,7 +184,7 @@ def patricializeStepM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash
     (obj : List (List Nibble × ByteArray)) (level : Nat) :
     ExceptT RlpError m (Option InternalNode) := do
   -- The step that builds nothing beside each node.
-  let built ← composeStepM hash () (fun _sharedNibbles _childEncoding _childValue => ())
+  let built ← composeStepM hash () (fun _segment _hashedEncoding _childValue => ())
     (fun _children => ()) (fun sub deeper => do return (← recurse sub deeper, ())) obj level
   return built.1
 

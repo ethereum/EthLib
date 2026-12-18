@@ -75,7 +75,7 @@ private theorem length_markedProofs_eq_count {mask : CellMask} {commitments proo
     {p : Bytes48 × Nat} (hp : p ∈ commitments.zipIdx) :
     ((((proofs.drop (CELLS_PER_EXT_BLOB * p.2)).take CELLS_PER_EXT_BLOB).zipIdx.filter
       (fun q => mask.has q.2)).map fun q =>
-        ({ commitment := p.1, cellIndex := q.2, proof := q.1 } : CellOpening)).length =
+        ({ commitment := p.1, cellIndex := q.2, proof := q.1 } : CellBatchEntry)).length =
       mask.count := by
   have hb : p.2 < commitments.length := by
     have := List.mem_zipIdx hp
@@ -413,7 +413,7 @@ theorem verifyCells_ne_proofCount_of_validateElided {setup : TrustedSetup} {mask
 
 /-- Each opening of a group takes one of the commitments and one of the cell proofs. -/
 theorem mem_of_mem_cellOpenings {mask : CellMask} {commitments proofs : List Bytes48}
-    {o : CellOpening} (h : o ∈ cellOpenings mask commitments proofs) :
+    {o : CellBatchEntry} (h : o ∈ cellOpenings mask commitments proofs) :
     o.commitment ∈ commitments ∧ o.proof ∈ proofs := by
   unfold cellOpenings at h
   simp only [List.mem_flatMap, List.mem_map, List.mem_filter] at h

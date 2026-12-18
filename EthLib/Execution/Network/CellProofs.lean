@@ -21,7 +21,7 @@ The cell proofs and their batch check are those of [EIP-7594][eip-7594].
 namespace EthLib.Execution.Network
 
 open EthLib.Base
-open EthLib.Cryptography.Kzg (Bytes48 KzgError TrustedSetup verifyCellKzgProofBatch)
+open EthLib.Cryptography.Kzg (Bytes48 CellIndex KzgError TrustedSetup verifyCellKzgProofBatch)
 open EthLib.Cryptography.Kzg.Constants (CELLS_PER_EXT_BLOB)
 
 /-- Why the cells of a response fail the cell check. -/
@@ -47,13 +47,14 @@ def CellProofError.code : CellProofError → UInt32
   | .kzg .. => 409
 
 /-- What the batch check reads of one cell: the commitment of its blob, its index and its proof. -/
-structure CellOpening where
+structure CellBatchEntry where
   /-- The commitment of the blob of the cell. -/
   commitment : Bytes48
   /-- The index of the cell in the extended blob, below 128. -/
-  cellIndex : Nat
+  cellIndex : CellIndex
   /-- The cell proof of the cell. -/
   proof : Bytes48
+  deriving DecidableEq, Repr
 
 /-- The commitment, the cell index and the cell proof of each cell of a group, in its order.
 
@@ -63,7 +64,7 @@ The cell of blob `b` at the `i`-th marked index is at place `popcount * b + i`, 
 
 The cell proofs of blob `b` are the 128 from place `128 b`, as EIP-7594 orders them. -/
 def cellOpenings (mask : CellMask) (commitments proofs : List Bytes48) :
-    List CellOpening :=
+    List CellBatchEntry :=
   commitments.zipIdx.flatMap fun (commitment, b) =>
     -- The 128 cell proofs of blob `b`, then those at the marked indices.
     let blobProofs := (proofs.drop (CELLS_PER_EXT_BLOB * b)).take CELLS_PER_EXT_BLOB
