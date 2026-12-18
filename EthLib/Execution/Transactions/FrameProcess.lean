@@ -39,7 +39,7 @@ open EthLib.Execution.Evm.GasCosts
 open EthLib.Execution.FrameTransactions
 open EthLib.Execution.State
 
-/-- The entry point `0xaa`, the caller of `DEFAULT`, `VERIFY` and `ASSERT` frames. -/
+/-- The entry point `0xaa`, the caller of `DEFAULT`, `VERIFY` and `PROOF` frames. -/
 def ENTRY_POINT : Address := toAddressMasked (BitVec.ofNat 256 0xaa)
 
 /-! ## One frame -/
