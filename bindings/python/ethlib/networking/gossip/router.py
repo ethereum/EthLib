@@ -1,4 +1,4 @@
-"""The gossipsub router: a received RPC, membership, publishing, the heartbeat and disconnection."""
+"""The gossipsub router: RPCs, membership, publishing, partial messages, heartbeat, disconnect."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -12,6 +12,7 @@ from ethlib.networking.gossip._types import (
     GossipsubParametersValue,
     MessageCacheValue,
     OutValue,
+    PartialMode,
     RouterStateValue,
     ScoreEvent,
     SeenCacheValue,
@@ -24,12 +25,15 @@ from ethlib.networking.gossip.rpc import (
     Control,
     ControlExtensions,
     Message,
+    PartialMessagesExtension,
     Rpc,
     _control,
     _extensions,
     _extensions_value,
     _message,
     _message_value,
+    _partial_message,
+    _partial_message_value,
     _rpc_value,
 )
 
@@ -71,6 +75,15 @@ class ClientChoices:
     gossip_retransmission: int
     # The cap of gossipsub v1.2 on the IDONTWANTs read from a peer per heartbeat; zero ignores them.
     max_idontwant_messages: int
+    # The topics on which this node asks for partial messages, and so can send them.
+    # The caller advertises the extension, and sets the flags of its own subscriptions to match.
+    partial_requests: tuple[str, ...] = ()
+    # The topics on which this node can send partial messages without asking for them.
+    partial_supports: tuple[str, ...] = ()
+    # The topics on which this node stopped asking, while a peer may not have read that yet.
+    # Partial message data on them names no score event.
+    # The router rejects choices that also list one of them in the requests.
+    partial_grace: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -111,6 +124,9 @@ class RouterState:
     dont_send: tuple[tuple[bytes, tuple[tuple[bytes, int], ...]], ...] = ()
     # Per peer whose first RPC arrived, graylisted or not: its extensions, or None without them.
     peer_extensions: tuple[tuple[bytes, ControlExtensions | None], ...] = ()
+    # Per peer and topic: what its latest subscription said of partial messages, if anything.
+    # The router reads it only for a peer whose first RPC advertised the extension.
+    peer_partial: tuple[tuple[tuple[bytes, str], PartialMode], ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -122,10 +138,20 @@ class Out:
     control: tuple[tuple[bytes, Control], ...] = ()
     delivered: tuple[Message, ...] = ()
     # The events of the peer score, each with the peer it concerns.
-    # An event is a mesh change, a first or repeated delivery, an early GRAFT, or late extensions.
+    # An event is a mesh change, a delivery, an early GRAFT, or a protocol violation.
+    # A delivery is of a full message, or of a part that the application validated.
+    # A violation is late extensions, or partial message data on a topic that did not ask for it.
     # Late extensions are those after the first RPC, which gossipsub v1.3 forbids.
-    # Their event is the bare "extensions_after_first", unlike the others, which are tuples.
+    # A violation is a bare string, unlike the other events, which are tuples.
     events: tuple[tuple[bytes, ScoreEvent], ...] = ()
+    # The partial messages sent, each with its peer, and those received, each with its sender.
+    partials: tuple[tuple[bytes, PartialMessagesExtension], ...] = ()
+    delivered_partials: tuple[tuple[bytes, PartialMessagesExtension], ...] = ()
+    # The gossip peers that get partial messages from the application in place of an IHAVE.
+    partial_gossip: tuple[tuple[bytes, str], ...] = ()
+    # The peers that a forward or a publish of a full message skipped, each with its topic.
+    # They asked for partial messages there, so the application sends them the parts.
+    partial_forward: tuple[tuple[bytes, str], ...] = ()
 
 
 # The native values are dicts whose keys are the Lean field names in snake case.
@@ -177,6 +203,9 @@ def _choices_value(choices: ClientChoices) -> ClientChoicesValue:
         "max_i_have_length": choices.max_ihave_length,
         "gossip_retransmission": choices.gossip_retransmission,
         "max_i_dont_want_messages": choices.max_idontwant_messages,
+        "partial_requests": list(choices.partial_requests),
+        "partial_supports": list(choices.partial_supports),
+        "partial_grace": list(choices.partial_grace),
     }
 
 
@@ -240,6 +269,7 @@ def _state_value(state: RouterState) -> RouterStateValue:
         "peer_extensions": [
             (peer, _extensions_value(extensions)) for peer, extensions in state.peer_extensions
         ],
+        "peer_partial": list(state.peer_partial),
     }
 
 
@@ -273,6 +303,7 @@ def _state(value: RouterStateValue) -> RouterState:
         peer_extensions=tuple(
             (peer, _extensions(extensions)) for peer, extensions in value["peer_extensions"]
         ),
+        peer_partial=tuple(value["peer_partial"]),
     )
 
 
@@ -298,7 +329,19 @@ def _out(value: OutValue) -> Out:
         control=tuple((peer, _control(c)) for peer, c in value["control"]),
         delivered=tuple(_message(m) for m in value["delivered"]),
         events=tuple((peer, event) for peer, event in value["events"]),
+        partials=tuple((peer, _partial_message(x)) for peer, x in value["partials"]),
+        delivered_partials=tuple(
+            (peer, _partial_message(x)) for peer, x in value["delivered_partials"]
+        ),
+        partial_gossip=tuple(value["partial_gossip"]),
+        partial_forward=tuple(value["partial_forward"]),
     )
+
+
+def _parts_value(
+    parts: Mapping[bytes, tuple[bytes | None, bytes | None]],
+) -> list[tuple[bytes, bytes | None, bytes | None]]:
+    return [(peer, data, metadata) for peer, (data, metadata) in parts.items()]
 
 
 def receive_rpc(
@@ -420,6 +463,65 @@ def heartbeat(
     return _state(new_state), _out(out)
 
 
+def publish_partial(
+    *,
+    params: GossipsubParameters,
+    choices: ClientChoices,
+    standing: Mapping[bytes, Standing],
+    now_ms: int,
+    topic: str,
+    group_id: bytes,
+    parts: Mapping[bytes, tuple[bytes | None, bytes | None]],
+    state: RouterState,
+) -> tuple[RouterState, Out]:
+    """The state after the application publishes a partial message, and where it goes."""
+    # The peers are those of a publish of the topic.
+    # A peer missing from the parts gets nothing.
+    # Each peer maps to its encoded parts, then its parts metadata, each None when absent.
+    # The router adds the topic and the group, and drops what a peer may not get.
+    new_state, out = _native.gossip_publish_partial(
+        _params_value(params),
+        _choices_value(choices),
+        _standing_value(standing),
+        now_ms,
+        topic,
+        group_id,
+        _parts_value(parts),
+        _state_value(state),
+    )
+    return _state(new_state), _out(out)
+
+
+def send_partials(
+    *,
+    params: GossipsubParameters,
+    choices: ClientChoices,
+    messages: Sequence[tuple[bytes, PartialMessagesExtension]],
+    state: RouterState,
+) -> Out:
+    """What the router sends of partial messages of the application, each to its peer."""
+    # The parameters serve only to check the client choices.
+    # A peer that did not ask for partial messages on the topic gets no partial message data.
+    out = _native.gossip_send_partials(
+        _params_value(params),
+        _choices_value(choices),
+        [(peer, _partial_message_value(x)) for peer, x in messages],
+        _state_value(state),
+    )
+    return _out(out)
+
+
+def report_partial(
+    *, reports: Sequence[tuple[bytes, str, ValidationResult]], state: RouterState
+) -> Out:
+    """The score events of the parts that the application validated, each with its sender."""
+    # Each report gives the sender, the topic and the result of the validation of its parts.
+    # Useful new parts count as a first delivery, and invalid parts as an invalid delivery.
+    # The router drops a report on a topic that this node has not joined.
+    out = _native.gossip_report_partial(list(reports), _state_value(state))
+    return _out(out)
+
+
 def disconnect(*, peer: bytes, state: RouterState) -> tuple[RouterState, Out]:
     """The state after a peer disconnects, and its departure from each mesh that held it."""
     # The router forgets the peer, so its next RPC counts as a first RPC again.
@@ -432,6 +534,7 @@ __all__ = [
     "GossipError",
     "GossipsubParameters",
     "Out",
+    "PartialMode",
     "RouterState",
     "ScoreEvent",
     "Standing",
@@ -442,5 +545,8 @@ __all__ = [
     "leave",
     "parameters",
     "publish",
+    "publish_partial",
     "receive_rpc",
+    "report_partial",
+    "send_partials",
 ]

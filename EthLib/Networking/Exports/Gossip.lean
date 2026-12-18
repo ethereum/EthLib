@@ -19,6 +19,10 @@ The Python C extension calls them.
 The router exports receive an RPC, join and leave a topic, publish, and run the heartbeat.
 
 Another router export disconnects a peer.
+
+Two more send the partial messages of the application: to chosen peers, or as a publish.
+
+Another names the score events of the parts that the application validated.
 -/
 
 public section
@@ -155,6 +159,8 @@ derive_py SeenCache
 derive_py_laws SeenCache
 derive_py GossipCounts
 derive_py_laws GossipCounts
+derive_py PartialMode
+derive_py_laws PartialMode
 derive_py RouterState
 derive_py_laws RouterState
 derive_py ScoreEvent
@@ -174,10 +180,13 @@ def parametersExport (args : PyValue) : Result PyValue :=
 derive_py ClientChoices
 derive_py_laws ClientChoices
 
-/-- The client choices, when they keep the bounds of gossipsub v1.1 for the parameters. -/
+/-- The client choices, when they keep their bounds for the parameters. -/
 def checkChoices (p : GossipsubParameters) (c : ClientChoices) : Result ClientChoices :=
   have : Decidable (c.Valid p) := by unfold ClientChoices.Valid; infer_instance
   if c.Valid p then pure c
+  -- A topic both in the grace list and in the requests breaks the one bound on partial messages.
+  else if c.partialGrace.any (· ∈ c.partialRequests) then
+    rejectArgument none "client choices with a partial grace topic that is also a partial request"
   else rejectArgument none "client choices outside the bounds of gossipsub v1.1"
 
 /-- The standing of a peer, from a table; a peer missing from it has every flag false.
@@ -203,7 +212,7 @@ A message whose ID has no validation result is ignored.
 
 In each table, the first entry for a key counts.
 
-Client choices outside the bounds of gossipsub v1.1 are rejected.
+Client choices outside their bounds are rejected.
 
 One rule for every message fits a router whose topics all carry digests of forks with that rule.
 
@@ -285,7 +294,7 @@ By EthLib's choice, that selection follows the order of the peers in the state.
 
 An eligible peer is neither explicit nor below the publish threshold.
 
-Client choices outside the bounds of gossipsub v1.1 are rejected. -/
+Client choices outside their bounds are rejected. -/
 def publishOf (args : String × UInt64 × GossipsubParameters × ClientChoices ×
     List (PeerId × Standing) × Nat × Message × RouterState) :
     Result (RouterState × RouterOutput) := do
@@ -300,6 +309,61 @@ def publishOf (args : String × UInt64 × GossipsubParameters × ClientChoices �
 def publishExport (args : PyValue) : Result PyValue :=
   pyExport publishOf args
 
+/-- The data and metadata that a peer gets of a group, from a table. -/
+def partsOf (parts : List (PeerId × Option ByteArray × Option ByteArray)) (peer : PeerId) :
+    Option ByteArray × Option ByteArray :=
+  -- The first entry for a peer counts, and a peer missing from the table gets neither.
+  match parts.lookup peer with
+  | some x => x
+  | none => (none, none)
+
+/-- The router after the application publishes a partial message of a group, and where it goes. -/
+def publishPartialOf (args : GossipsubParameters × ClientChoices × List (PeerId × Standing) ×
+    Nat × String × ByteArray × List (PeerId × Option ByteArray × Option ByteArray) ×
+    RouterState) :
+    Result (RouterState × RouterOutput) := do
+  -- The parameters, client choices, standings, time, topic, group, parts and state.
+  --
+  -- The time is in milliseconds, and the parts of each peer come as a table.
+  let (p, c, standings, now, topic, group, parts, s) := args
+  -- Client choices outside their bounds are rejected.
+  let c ← checkChoices p c
+  -- The peers are chosen as the publish export chooses them.
+  --
+  -- Each entry gives the data and the metadata of its peer, and the router adds topic and group.
+  return publishPartial p c Select.first (standingOf standings) now topic group (partsOf parts) s
+
+/-- The router after the application publishes a partial message, given its parameters and parts. -/
+@[export eth_gossip_publish_partial]
+def publishPartialExport (args : PyValue) : Result PyValue :=
+  pyExport publishPartialOf args
+
+/-- What the router sends of the partial messages of the application, each to its peer. -/
+def sendPartialsOf (args : GossipsubParameters × ClientChoices ×
+    List (PeerId × PartialMessagesExtension) × RouterState) : Result RouterOutput := do
+  -- The parameters, the client choices, the messages and the state.
+  let (p, c, msgs, s) := args
+  -- The parameters serve only to check the client choices.
+  let c ← checkChoices p c
+  return sendPartials c s msgs
+
+/-- What the router sends of the partial messages of the application, given the choices. -/
+@[export eth_gossip_send_partials]
+def sendPartialsExport (args : PyValue) : Result PyValue :=
+  pyExport sendPartialsOf args
+
+/-- The score events of the parts that the application validated, given the reports and state. -/
+def reportPartialOf (args : List (PeerId × String × ValidationResult) × RouterState) :
+    Result RouterOutput := do
+  -- Each report gives a peer, the topic of its part and the result of its validation.
+  let (reports, s) := args
+  return reportPartial s reports
+
+/-- The score events of the parts that the application validated, as Python values. -/
+@[export eth_gossip_report_partial]
+def reportPartialExport (args : PyValue) : Result PyValue :=
+  pyExport reportPartialOf args
+
 /-- The router after one heartbeat, and the control messages it sends.
 
 The arguments come in this order.
@@ -310,7 +374,7 @@ The arguments come in this order.
 
 Every choice among candidate peers takes the first ones, in the order of the candidates.
 
-Client choices outside the bounds of gossipsub v1.1 are rejected. -/
+Client choices outside their bounds are rejected. -/
 def heartbeatOf (args : GossipsubParameters × ClientChoices × List PeerId ×
     List (PeerId × Standing) × Nat × RouterState) : Result (RouterState × RouterOutput) := do
   let (p, c, ranking, standings, now, s) := args

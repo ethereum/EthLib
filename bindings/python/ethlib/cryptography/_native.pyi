@@ -13,7 +13,7 @@ from ethlib.execution.rpc._types import BlockParam, BlockTag, SignedCode
 from ethlib.serialization.rlp._types import Item
 from ethlib._types import JsonValue
 from ethlib.engine._types import ForkchoiceStatusName, PayloadStatusName
-from ethlib.networking.gossip._types import ClientChoicesValue, ControlExtensionsValue, ControlValue, GossipCountsValue, GossipsubParametersValue, GraftValue, IDontWantValue, IHaveValue, IWantValue, MessageCacheValue, MessageValue, OutValue, PartialMessagesExtensionValue, PeerInfoValue, PruneValue, RouterStateValue, RpcValue, ScoreEvent, SeenCacheValue, StandingValue, SubOptsValue, ValidationResult
+from ethlib.networking.gossip._types import ClientChoicesValue, ControlExtensionsValue, ControlValue, GossipCountsValue, GossipsubParametersValue, GraftValue, IDontWantValue, IHaveValue, IWantValue, MessageCacheValue, MessageValue, OutValue, PartialMessagesExtensionValue, PartialMode, PeerInfoValue, PruneValue, RouterStateValue, RpcValue, ScoreEvent, SeenCacheValue, StandingValue, SubOptsValue, ValidationResult
 from ethlib.networking.quic._codec_types import Header as QuicHeader
 from ethlib.networking.quic._codec_types import Frame as QuicFrame
 from ethlib.networking.quic._codec_types import PacketType as QuicPacketType
@@ -2193,6 +2193,18 @@ def gossip_heartbeat(params: GossipsubParametersValue, choices: ClientChoicesVal
 
 def gossip_disconnect(peer: bytes, state: RouterStateValue, /) -> tuple[RouterStateValue, OutValue]:
     """The router after a peer disconnects, and the events of the score that it names."""
+    ...
+
+def gossip_publish_partial(params: GossipsubParametersValue, choices: ClientChoicesValue, standing: list[tuple[bytes, StandingValue]] | tuple[tuple[bytes, StandingValue], ...], now: int, topic: str, group_id: bytes, parts: list[tuple[bytes, bytes | None, bytes | None]] | tuple[tuple[bytes, bytes | None, bytes | None], ...], state: RouterStateValue, /) -> tuple[RouterStateValue, OutValue]:
+    """The router after the application publishes a partial message of a group, and where it goes."""
+    ...
+
+def gossip_report_partial(reports: list[tuple[bytes, str, ValidationResult]] | tuple[tuple[bytes, str, ValidationResult], ...], state: RouterStateValue, /) -> OutValue:
+    """The score events of the parts that the application validated, given the reports and state."""
+    ...
+
+def gossip_send_partials(params: GossipsubParametersValue, choices: ClientChoicesValue, messages: list[tuple[bytes, PartialMessagesExtensionValue]] | tuple[tuple[bytes, PartialMessagesExtensionValue], ...], state: RouterStateValue, /) -> OutValue:
+    """What the router sends of the partial messages of the application, each to its peer."""
     ...
 
 def receipt_reencode(fork: str, receipt: bytes, /) -> bytes:

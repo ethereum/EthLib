@@ -449,6 +449,10 @@ def SubOpts.sendsPartial (s : SubOpts) : Bool :=
   -- Partial messages: a node that requests partial messages must support sending them.
   s.subscribe && (s.supportsSendingPartial || s.requestsPartial)
 
+/-- The topic of a partial message, when its bytes are UTF-8. -/
+def PartialMessagesExtension.topic? (x : PartialMessagesExtension) : Option String :=
+  String.fromUTF8? x.topicId
+
 /-- Whether only the first RPC of a stream carries extensions, if any does.
 
 The proofs make this check the router's rule on the RPCs of one peer that it reads. -/

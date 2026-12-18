@@ -190,9 +190,7 @@ def _control_value(control: Control) -> ControlValue:
     }
 
 
-def _partial(value: PartialMessagesExtensionValue | None) -> PartialMessagesExtension | None:
-    if value is None:
-        return None
+def _partial_message(value: PartialMessagesExtensionValue) -> PartialMessagesExtension:
     return PartialMessagesExtension(
         topic_id=value["topic_id"],
         group_id=value["group_id"],
@@ -201,17 +199,23 @@ def _partial(value: PartialMessagesExtensionValue | None) -> PartialMessagesExte
     )
 
 
-def _partial_value(
-    partial: PartialMessagesExtension | None,
-) -> PartialMessagesExtensionValue | None:
-    if partial is None:
-        return None
+def _partial_message_value(partial: PartialMessagesExtension) -> PartialMessagesExtensionValue:
     return {
         "topic_id": partial.topic_id,
         "group_id": partial.group_id,
         "partial_message": partial.partial_message,
         "parts_metadata": partial.parts_metadata,
     }
+
+
+def _partial(value: PartialMessagesExtensionValue | None) -> PartialMessagesExtension | None:
+    return None if value is None else _partial_message(value)
+
+
+def _partial_value(
+    partial: PartialMessagesExtension | None,
+) -> PartialMessagesExtensionValue | None:
+    return None if partial is None else _partial_message_value(partial)
 
 
 def decode(max_payload_size: int, data: bytes) -> Rpc:

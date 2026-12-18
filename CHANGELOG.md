@@ -5187,6 +5187,67 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python, the gossipsub router runs the partial message extension beside full messages (fixes [#6542](https://github.com/ethereum/EthLib/issues/6542)).
+  `PartialMode` and `RouterState.peerPartial` (new, `Networking/Gossip/Router.lean`) record what the last subscription change of a peer says of partial messages on a topic.
+  It asks for them, it can send them, or neither (`PartialMode.neither`).
+  `disconnect` forgets it.
+  `advertisesPartial` (new) states whether the first RPC of a peer advertised the extension, and the record counts only for such a peer.
+  `advertisesPartial_eq_true_iff` (new, `Networking/Proofs/Gossip/Router.lean`) states it as a fact of the recorded extensions.
+  `ClientChoices.partialRequests` and `ClientChoices.partialSupports` (new, default empty) name the topics on which this node asks for partial messages, and those on which it can only send them.
+  The caller advertises the extension and sets the flags of its own subscriptions to match.
+  `ClientChoices.partialGrace` (new, default empty) names the topics on which this node stopped asking while a peer may not have read that yet.
+  The caller moves a topic there from the requests when this node stops asking there or leaves it.
+  Only the score event reads it.
+  `ClientChoices.Valid` gains a bound: no topic is both in the grace list and in the requests.
+  `getsPartial` and `takesMetadata` (new) state whether a peer gets partial messages, or may get parts metadata, on a topic.
+  `receiveMessage` takes the client choices after the parameters.
+  A received or published full message no longer goes to a peer that gets partial messages on its topic.
+  `RouterOutput` gains four fields.
+  `partials` holds the partial messages to send, and `RouterOutput.rpcs` sends them too.
+  `deliveredPartials` holds those received for the application, each with its sender, when the sender advertised the extension.
+  `partialGossip` holds the peers and topics to which the application sends partial gossip in place of an IHAVE.
+  `partialForward` holds the peers and topics that a forward or a publish of a full message skipped, so the application sends them the parts.
+  `sendPartials` and `publishPartial` (new) send the partial messages of the application.
+  `publishPartial` takes, for each peer, its encoded parts and its parts metadata, each optional, and adds the topic and the group.
+  Data goes only to a peer that asked, metadata alone to a peer that can only send, and nothing to other peers.
+  `ScoreEvent.unrequestedPartial` (new) is named for partial message data from a peer that advertised the extension.
+  The data must be on a topic on which this node neither asks nor keeps a grace.
+  `ScoreState.apply` adds one to the behaviour penalty `P₇` for it.
+  `ScoreEvent.partialDelivery` (new) carries a topic and the result of the validation of parts by the application.
+  `ScoreState.apply` counts an accepted one as a first delivery on the topic, a rejected one as an invalid delivery, and ignores the rest.
+  `reportPartial` (new) names that event for each report of the application on a joined topic.
+  `PartialMessagesExtension.topic?` (new, `Networking/Gossip/Rpc.lean`) reads the topic of a partial message as UTF-8.
+  `gossipPeers` (new) chooses the gossip peers of a topic once, and the heartbeat splits them between IHAVEs and partial gossip.
+  `gossipOf` takes the chosen peers in place of the choice, the standings and the selector.
+  `partialGossipOf` (new) lists the chosen peers that get partial messages.
+  `applyPartial_lookup_self`, `applyPartial_unsubscribe`, `applyPartial_lookup_ne`, `getsPartial_takesMetadata_of_not_advertised` and `receiveRpc_peerPartial` (new, `Networking/Proofs/Gossip/Router.lean`) state the record.
+  `receiveRpc_deliveredPartials`, `receiveRpc_forward_full`, `receiveRpc_partialForward`, `receiveRpc_partialForward_delivered` and `receiveRpc_filter_unrequestedPartial` (new, same file) state the outputs of an RPC.
+  `receiveRpc_getsPartial_ne` (new, same file) states that an RPC changes whether this node sends partial messages to its sender alone.
+  `sendPartials_data`, `sendPartials_metadata`, `sendPartials_requested`, `sendPartials_sends` and `publishPartial_partials` (new, same file) state what the application sends to each peer.
+  `publish_forward_full`, `publish_partialForward` and `publish_partialForward_fanout` (new, `Networking/Proofs/Gossip/Membership.lean`), `heartbeat_gossip_partial`, `heartbeat_partialGossip`, `gossipOf_peers` and `partialGossipOf_peers` (new, `Networking/Proofs/Gossip/Heartbeat.lean`) cover publishing and gossip.
+  `apply_unrequestedPartial`, `afterStep_receiveRpc_partial_penalty` and `scored_receiveRpc_partial_penalty` (new, `Networking/Proofs/Gossip/Scoring.lean`) state that the event raises the behaviour penalty of the sender.
+  `apply_partialDelivery_accept`, `apply_partialDelivery_reject` and `apply_partialDelivery_ignore` (new, same file) state that a partial delivery changes the counters as a first delivery with the same result does.
+  `fromUTF8?_toByteArray` (new, `Base/Proofs/Bytes.lean`) states that the UTF-8 bytes of a text decode back to it.
+  Four statements change, since a peer that gets partial messages on the topic gets no full message.
+  `receiveRpc_forward_delivered` filters the forwards with `!getsPartial c s q m.topic` as a third test.
+  `publish_forward_fanout` (`Networking/Proofs/Gossip/Membership.lean`) was `(q, m) ∈ forward ↔ q ∈ s.explicit ∨ q ∈ fanout ∧ belowPublish = false`.
+  It is now `(q, m) ∈ forward ↔ (q ∈ s.explicit ∨ q ∈ fanout ∧ belowPublish = false) ∧ getsPartial c s q m.topic = false`.
+  `publish_flood` (same file) takes `getsPartial c s q m.topic = false` as a new hypothesis.
+  `gossipOf_length` (`Networking/Proofs/Gossip/Heartbeat.lean`) was `(gossipOf p c sel standing s' t).length = min ...`.
+  It is now `(gossipOf p c s' t (gossipPeers p c sel standing s' t)).length + (partialGossipOf c s' t (gossipPeers p c sel standing s' t)).length = min ...`, with the same right side.
+  In Python, `ClientChoices` gains `partial_requests`, `partial_supports` and `partial_grace`, `RouterState` gains `peer_partial`, and `Out` gains `partials`, `delivered_partials`, `partial_gossip` and `partial_forward`.
+  A partial mode is `"neither"`, `"sends"` or `"requests"`.
+  An event can be the bare string `"unrequested_partial"`, or a tuple that starts with `"partial_delivery"`.
+  `router.send_partials` and `router.publish_partial` (new) run `sendPartials` and `publishPartial`, through the exports `gossip_send_partials` and `gossip_publish_partial`.
+  `router.publish_partial` takes a map from each peer to its parts and its metadata, each `bytes` or `None`.
+  `router.report_partial` (new) runs `reportPartial` through the export `gossip_report_partial`.
+  Migration: pass the client choices to `receiveMessage`, and add the two new cases to a Lean `match` on `ScoreEvent`.
+  Pass the chosen peers to `gossipOf`, from `gossipPeers`.
+  A `RouterState`, `RouterOutput` or `ClientChoices` built by its anonymous constructor needs the new fields.
+  A proof that takes `ClientChoices.Valid` apart handles its last conjunct.
+  A Python caller that matches every event handles `"unrequested_partial"` and `"partial_delivery"`.
+  A Python caller keeps its grace topics apart from its requests, or the router rejects the choices.
+
 - In Lean, `sender_mem_processTransaction` (`Execution/Proofs/Transactions/NoninterferenceRun.lean`) holds at every fork, and no longer takes `.paris ≤ fork` ([#6589](https://github.com/ethereum/EthLib/pull/6589)).
   Migration: drop the bound from each call.
 

@@ -5,6 +5,7 @@ public import EthLib.Base.Proofs.Base64
 public import EthLib.Base.Proofs.Json.Document
 public import EthLib.Base.Proofs.Toolchain.JsonBasic
 public import EthLib.Base.Proofs.Json.Number
+import EthLib.Base.Proofs.Bytes
 import Mathlib.Tactic.ByContra
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -53,7 +54,7 @@ theorem parts_compact (header claims mac : String)
 
 private theorem objectFields_encode (text : String) :
     objectFields (Base64.encode text.toUTF8) = Json.fields text := by
-  simp [objectFields, Base64.decode_encode, String.fromUTF8?, String.fromUTF8, text.isValidUTF8]
+  simp [objectFields, Base64.decode_encode, fromUTF8?_toByteArray]
 
 /-- The builder's header names HS256 and no critical extension. -/
 theorem algorithm_headerPart : algorithm headerPart = .ok "HS256" := by

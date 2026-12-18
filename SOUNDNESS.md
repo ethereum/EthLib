@@ -4181,6 +4181,8 @@ The theorems state these properties.
   The first and the last RPC use the same parameters and the same message ID function.
 - An RPC forwards each message it delivers to the mesh of its topic and to the explicit peers, and nothing else (`receiveRpc_forward_delivered`).
   It skips each of them that does not want the message, by an IDONTWANT read before the RPC.
+  It also skips each of them that gets partial messages on the topic, by the record before the RPC.
+  An RPC changes that record for its sender alone (`receiveRpc_getsPartial_ne`), and the sender is skipped anyway.
   The mesh is the one before the RPC.
   The sender of the RPC is among them when it is a mesh or explicit peer that wants the message.
 - With a positive lifetime of the seen cache, an RPC delivers at most one message of each ID (`receiveRpc_delivered_nodup`).
@@ -4360,7 +4362,95 @@ EthLib reads the sources this way.
 - The MUST to ignore unknown extensions holds at the decoder, which skips the fields that the schema does not name.
 - v1.3 forbids a downscore for a message that the peer could have sent before it processed the latest subscription change of the receiver.
   The two rules of the Extensions message do not depend on subscriptions, so no such message breaks them.
-- The extension rules of the partial message extension are not modelled here.
+- The rules of the partial message extension follow in [The partial message extension in the gossipsub router](#the-partial-message-extension-in-the-gossipsub-router).
+
+### The partial message extension in the gossipsub router
+
+The router (`Networking/Gossip/Router.lean`) runs the [partial message extension](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md) beside full messages.
+The client choices name the topics on which this node asks for partial messages, and those on which it can only send them.
+The caller must advertise the extension in the first RPC of each stream, and set the flags of its own subscriptions to match those topics.
+A third list of the choices names the topics on which this node stopped asking, while a peer may not yet have read that change.
+When this node stops asking on a topic, or leaves it, the caller must move the topic from the first list to the third.
+The router state records what the last subscription change of each peer said on each topic.
+The peer asks for partial messages, it can send them, or neither.
+These flags count only if the peer advertised the extension in its first RPC.
+The application decides which parts to send, so the router takes them from it and applies the rules of [the behaviour table](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#behavior-table).
+The theorems in `Networking/Proofs/Gossip/Router.lean` state these properties.
+
+- A subscription change sets the entry of its peer and topic from its flags, and keeps every other entry (`applyPartial_lookup_self`, `applyPartial_lookup_ne`).
+  A subscription that asks for partial messages records that the peer asks, whatever its flag of support.
+  An unsubscription leaves no entry, whatever its flags, as the MUST of the extension asks (`applyPartial_unsubscribe`).
+  An RPC that the router reads applies its changes in order, and an ignored RPC changes nothing (`receiveRpc_peerPartial`).
+- A peer whose first RPC did not advertise the extension gets no partial message and no parts metadata, whatever its flags (`getsPartial_takesMetadata_of_not_advertised`).
+  So it gets full messages, as it would without the extension.
+  Its partial messages reach neither the application nor the score (`receiveRpc_deliveredPartials`, `receiveRpc_filter_unrequestedPartial`).
+- No full message goes to a peer that gets partial messages on its topic, whether forwarded (`receiveRpc_forward_full`) or published (`publish_forward_full`, `Networking/Proofs/Gossip/Membership.lean`).
+  [The Fulu partial columns](https://github.com/ethereum/consensus-specs/blob/b157da7840c539ab3bbf2ab4120c36ec7411b0aa/specs/fulu/partial-columns/p2p-interface.md#forwarding) ask the same for data column sidecars.
+- Each peer that a forward or a publish skips for that reason is listed, with the topic, for the application to send the parts.
+  The list holds exactly those peers (`receiveRpc_partialForward_delivered`, `publish_partialForward_fanout`), and each gets partial messages on its topic (`receiveRpc_partialForward`, `publish_partialForward`).
+- An RPC that the router reads passes its partial message to the application with its sender, whatever the mesh or topics (`receiveRpc_deliveredPartials`).
+  It does so when the first RPC of the sender advertised the extension.
+- No partial message data goes to a peer that did not ask for partial messages on its topic (`sendPartials_data`).
+  That is the MUST NOT of [the extension](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#changes-to-subopts-and-interaction-with-the-existing-gossipsub-mesh).
+- Each partial message that the router sends goes to a peer that may get parts metadata on its topic (`sendPartials_metadata`).
+- A peer that gets partial messages on the topic gets each nonempty partial message of the application whole (`sendPartials_requested`).
+  A peer that can only send gets the parts metadata alone, of each message that carries metadata (`sendPartials_sends`).
+- A partial message that the application publishes names the topic and group that the router was given (`publishPartial_partials`).
+  It goes only where the two rules above allow.
+- An RPC that the router reads names one event of unrequested partial data, exactly under the conditions below (`receiveRpc_filter_unrequestedPartial`).
+  The first RPC of the sender advertised the extension, and the partial message of the RPC carries data.
+  That data is on a topic on which this node neither asks for partial messages nor keeps a grace.
+  The event adds one to the behaviour penalty of the sender (`apply_unrequestedPartial`, `Networking/Proofs/Gossip/Scoring.lean`).
+  So the score of the RPC raises that penalty by at least one (`afterStep_receiveRpc_partial_penalty`, `scored_receiveRpc_partial_penalty`), as [v1.3](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#peer-scoring-on-protocol-violations) asks through `P₇`.
+- No IHAVE of a heartbeat goes to a peer that gets partial messages on its topic (`heartbeat_gossip_partial`, `Networking/Proofs/Gossip/Heartbeat.lean`).
+  The heartbeat lists that peer for [partial gossip](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#partial-message-gossip) instead (`heartbeat_partialGossip`).
+  One choice of gossip peers per topic serves both.
+  The IHAVEs go to the chosen peers that get full messages, and the partial gossip lists the other chosen peers (`gossipOf_peers`, `partialGossipOf_peers`).
+  So the two together reach the peers that the gossip of v1.1 would reach, and their lengths add up to its count (`gossipOf_length`).
+- The application reports each part that it validated, with its sender, its topic and the result (`reportPartial`).
+  A report on a joined topic names one partial delivery event, and the router drops a report on any other topic.
+  An accepted partial delivery changes the counters of every peer as a first delivery on the topic does (`apply_partialDelivery_accept`).
+  A rejected one counts as an invalid delivery, and an ignored one changes nothing (`apply_partialDelivery_reject`, `apply_partialDelivery_ignore`).
+
+The exports `gossip_send_partials` and `gossip_publish_partial` apply `sendPartials` and `publishPartial` when the client choices pass the check, so the theorems on them hold for both.
+The export `gossip_report_partial` applies `reportPartial`.
+The check rejects client choices with a topic both in the grace list and in the requests.
+
+EthLib reads the sources this way.
+
+- This node asks for partial messages on the topics that the client names.
+  A topic on which it asks is one on which it can send.
+  The [schema of the extension](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/extensions/extensions.proto) says of the flag of support: "If requestsPartial is true, this is assumed to be true".
+  So the router names no event for a subscription that asks without the flag of support.
+  The text on upgrading a topic says that such a peer requests, and "implicitly" supports, partial messages.
+- The flags of a peer count only once its first RPC advertised the extension, and this node advertises it too.
+  [EIP-8136](https://github.com/ethereum/EIPs/blob/17e50434e1fa956e166e6904da52d7d704b8ed87/EIPS/eip-8136.md#backwards-compatibility) says that the optimization "only takes effect when both nodes in a gossipsub exchange support this extension".
+  [v1.3](https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#the-extensions-control-message) says that "the specification of an extension describes how each peer combines the two sets".
+  [The Fulu partial columns](https://github.com/ethereum/consensus-specs/blob/b157da7840c539ab3bbf2ab4120c36ec7411b0aa/specs/fulu/partial-columns/p2p-interface.md#the-gossip-domain-gossipsub) rely on the extension, "which peers negotiate with the Extensions control message".
+- The router delivers and scores a partial message only when its sender advertised the extension in its first RPC.
+  As for its flags, the extension is not in effect with a peer that did not, by the text of EIP-8136 above.
+  v1.3 also downscores a message that violates a MUST or MUST NOT condition "of this document, or of an extension the peer advertises".
+- The grace list implements the exception to the SHOULD to downscore, and the MUST NOT of v1.3.
+  That MUST NOT forbids a downscore "for a message that the peer could have sent before it processed the receiver's latest subscription change".
+  The router cannot know which messages a peer sent before it read a subscription change.
+  So the caller must keep a topic in the grace list while a peer may not have read that this node stopped asking there.
+  Only the event reads the grace list.
+  Whether this node supports partial messages on a topic, and so what it sends, reads the other two lists alone.
+- Only partial message data on a topic not asked for is a violation.
+  Parts metadata alone is not, since the extension forbids only the data.
+  A topic whose bytes are not UTF-8 is one on which this node does not ask.
+- The router delivers a partial message to the application before any check of its topic, as the MUST to forward to the application asks.
+  The checks of the partial columns, such as those of the group ID, belong to the application.
+- [The Fulu partial columns](https://github.com/ethereum/consensus-specs/blob/b157da7840c539ab3bbf2ab4120c36ec7411b0aa/specs/fulu/partial-columns/p2p-interface.md#scoring) ask the client to report useful novel data as a first message delivery, and invalid data as an invalid message delivery.
+  The application decides what is useful, novel or invalid, so it reports each result to the router.
+  The partial columns add that clients "SHOULD limit the rate at which a peer gets the first message delivery reward".
+  That limit is the job of the caller, which chooses what to report.
+- The router sends partial messages only when the application asks, since the parts and their encoding are defined by the application.
+  It reacts neither to a received partial message nor to parts metadata.
+- The router drops a message with neither data nor metadata.
+- The partial gossip of a heartbeat lists a peer and a topic, whatever the message cache holds.
+  The application tells whether it has parts to announce, and drops an entry when it has no group of the topic to announce.
+- An IWANT answer stays a full message: the peer asked for that message by its ID.
 
 ### The gossipsub heartbeat, topic membership and publishing
 
@@ -4399,6 +4489,7 @@ The theorems in `Networking/Proofs/Gossip/Heartbeat.lean` state these properties
 - Join and leave name the arrival or departure of each peer of the mesh that they form or drop (`join_out`, `leave_out`).
 - No IHAVE goes to a peer below the gossip threshold, or in the mesh or fanout of its topic after the heartbeat.
 - When the gossip windows of a topic hold message IDs, the gossip of any state reaches `max D_lazy (share of the candidates)` of them, or all of them when there are fewer.
+  The peers that get partial messages on the topic count among them, as listed for partial gossip.
   The heartbeat sends that gossip for the state after the mesh and fanout are maintained.
 - A fanout topic not published to for more than `fanout_ttl` is gone.
 - With a lawful choice, a fanout topic within that lifetime stays after the heartbeat (`heartbeat_fanout_filled`).
@@ -4417,12 +4508,13 @@ If no mesh holds a peer twice before a leave, none does after it (`leave_mesh_no
 It also needs the fanout of the topic, and the peers that announced it, to list each peer once.
 With `receiveRpc_mesh_nodup` and `heartbeat_mesh_nodup`, every step of the router thus keeps the meshes free of a repeated peer, under the needs of each theorem.
 A published message goes only to explicit peers and to peers not below the publish threshold.
-With flood publishing, a message not in the seen cache goes to every such peer of the mesh and of the topic.
+With flood publishing, a message not in the seen cache goes to every such peer of the mesh and of the topic that gets full messages there.
 Three theorems cover a message not in the seen cache on a topic not joined, without flood publishing.
 When some fanout peer of the topic still announces it, the fanout keeps exactly the peers that do (`publish_fanout_cached`).
 Otherwise, with a lawful choice, the fanout takes peers of the topic that are neither explicit nor below the publish threshold (`publish_fanout_fill`).
 It takes `D` of them, or all of them when there are fewer.
 The message goes to a peer exactly when the peer is explicit, or is in the resulting fanout and not below the publish threshold (`publish_forward_fanout`).
+Either way, the peer must also get no partial messages on the topic.
 `publish_receiveRpc` proves that a message this node published is not forwarded or delivered again within the lifetime of the seen cache.
 It holds when only received RPCs come after the publish, and the last of them uses the parameters and the message ID function of the publish.
 
@@ -13554,12 +13646,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 614 operations and 27 size constants.
-The Python extension calls 614 of the operations and 27 of the constants.
+Lean exports 617 operations and 27 size constants.
+The Python extension calls 617 of the operations and 27 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-12691 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2870), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (174), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (241), `module.c` (1529), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (921), `x25519.c` (21).
+12736 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (373), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2870), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (368), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (258), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `libp2p.c` (241), `module.c` (1532), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (418), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (144), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `transactions.c` (242), `trie.c` (128), `wrappers.h` (924), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.
