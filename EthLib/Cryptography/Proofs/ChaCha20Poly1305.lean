@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.ChaCha20Poly1305
 public import EthLib.Base.Proofs.Bytes
 public import EthLib.Base.Proofs.Word32
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Proofs: the ChaCha20-Poly1305 boundaries, round trip and bytes
@@ -405,5 +406,12 @@ theorem pad16_eq_iff (bytes : ByteArray) (n : Nat) :
   · rintro ⟨h1, h2⟩
     have : (16 - bytes.size % 16) % 16 = n := by omega
     simp [pad16, this]
+
+/-! ## Error codes -/
+
+/-- Two errors with one code come from one constructor. -/
+theorem ChaCha20Poly1305Error.code_injective (e₁ e₂ : ChaCha20Poly1305Error)
+    (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective ChaCha20Poly1305Error.code
 
 end EthLib.Cryptography.ChaCha20Poly1305

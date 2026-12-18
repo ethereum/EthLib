@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, ten more error types that the bindings raise give their constructors distinct codes ([#6651](https://github.com/ethereum/EthLib/pull/6651)).
+  `code_injective` (new) states that two errors with one code come from one constructor.
+  It covers `AuthDataError`, `ChaCha20Poly1305Error`, `DepositTreeError`, `JwtError`, `KeymanagerError`, `KeyPathError`, `KeystoreError`, `MnemonicError`, `TlsCertError` and `WidthError`, each in the proof module of its type.
+  No existing statement changes.
+
 - In Lean, from Altair, the votes that the blocks of two epochs in a row include, from unslashed voters with two thirds of the active stake of each epoch, finalize the first epoch at its block root (first half of Part 3 of [#6516](https://github.com/ethereum/EthLib/issues/6516); the join with the inactivity leak stays open).
   `Run.finalized_of_included` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) takes a run inside each epoch, with any other blocks, and the slot steps that end them.
   `Run.justification_of_same_epoch` (new, `Consensus/Proofs/Transition/EpochReads.lean`) shows that a run inside one epoch keeps the current justified checkpoint and the bits of justification.

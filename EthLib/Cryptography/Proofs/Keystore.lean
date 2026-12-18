@@ -12,6 +12,7 @@ public import EthLib.Cryptography.Proofs.Hash.Pbkdf2
 public import EthLib.Cryptography.Proofs.Hash.Scrypt
 public import EthLib.Cryptography.Proofs.Hash.Sha256
 import EthLib.Cryptography.Proofs.Unicode
+import EthLib.Base.Proofs.CodeInjective
 
 /-!
 # Proofs: ERC-2335 decryption
@@ -556,5 +557,12 @@ theorem checkPubkey_eq_true_iff {secret : ByteArray} {metadata : Metadata}
   unfold checkPubkey
   rw [secretKey]
   cases metadata.pubkey <;> simp
+
+/-! ## Error codes -/
+
+/-- Two errors with one code come from one constructor. -/
+theorem KeystoreError.code_injective (e₁ e₂ : KeystoreError) (h : e₁.code = e₂.code) :
+    e₁.ctorIdx = e₂.ctorIdx := by
+  code_injective KeystoreError.code
 
 end EthLib.Cryptography.Keystore
