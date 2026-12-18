@@ -96,8 +96,8 @@ def configSystemContracts (config : ChainConfig) (fork : Fork) : List (String ×
 -/
 def configBlobsAtForks (s : ForkSchedule) : Bool :=
   -- EIP-7892 ties each blob schedule to a fork time; EthLib also accepts one by block at block 0.
-  s.config.blobSchedules.all fun (_, activation, _) =>
-    match activation with
+  s.config.blobSchedules.all fun entry =>
+    match entry.activation with
     | .block n => n == 0
     | .time t => t ≤ s.genesisTime || s.forkTimes.contains t
 
