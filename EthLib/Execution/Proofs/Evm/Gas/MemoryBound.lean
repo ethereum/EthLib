@@ -37,14 +37,21 @@ theorem size_le_of_memoryGasCost_le {size gas : Nat} (h : memoryGasCost size ≤
     Nat.le_sqrt.mpr (wordCount_mul_self_le h)
   exact Nat.le_trans (le_wordCount size) (Nat.mul_le_mul_left 32 hw)
 
+/-- A budget pays for at most `bound` bytes of memory when one more byte costs more than it. -/
+theorem size_le_of_memoryGasCost_le_of_lt {size gas bound : Nat}
+    -- One byte past `bound` costs more than the budget.
+    (more : gas < memoryGasCost (bound + 1))
+    -- The budget pays for `size` bytes.
+    (h : memoryGasCost size ≤ gas) :
+    size ≤ bound :=
+  Nat.le_of_not_lt fun above => Nat.lt_irrefl _
+    (Nat.lt_of_lt_of_le (Nat.lt_of_le_of_lt h more) (memoryGasCost_mono above))
+
 /-- A budget of `2^24` gas pays for at most 2,941,344 bytes of memory, which is 91,917 words. -/
 theorem size_le_of_memoryGasCost_le_txMax {size : Nat} (h : memoryGasCost size ≤ TX_MAX_GAS_LIMIT) :
-    size ≤ 2941344 := by
+    size ≤ 2941344 :=
   -- One more byte makes 91,918 words, which cost 16,777,548 gas, above `2^24`.
-  refine Nat.le_of_not_lt fun above => ?_
-  have more : memoryGasCost 2941345 ≤ memoryGasCost size := memoryGasCost_mono above
-  have cost : TX_MAX_GAS_LIMIT < memoryGasCost 2941345 := by decide
-  omega
+  size_le_of_memoryGasCost_le_of_lt (by decide) h
 
 /-! ## The growth of memory in a frame -/
 
