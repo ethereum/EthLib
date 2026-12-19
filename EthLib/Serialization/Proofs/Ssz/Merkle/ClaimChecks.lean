@@ -149,4 +149,62 @@ theorem getHelperIndices_ne_proofIncomplete (indices : List Nat) :
   cases checked : rejectRelated indices <;>
     simp_all [getHelperIndices, claimPositions, bind, Except.bind, pure, Except.pure]
 
+/-- Pending claims pass when each sits below the root with no claimed strict ancestor. -/
+theorem rejectClaimPaths_eq_ok_iff (indices : List Nat) :
+    ∀ pending : List Nat, rejectClaimPaths indices pending = .ok () ↔
+      ∀ claim ∈ pending, 2 ≤ claim ∧
+        ∀ ancestor ∈ pathOf (claim / 2), ancestor ∉ indices
+  | [] => by
+    constructor
+    · intro _ claim h
+      cases h
+    · intro _
+      rfl
+  | claim :: rest => by
+    have ih := rejectClaimPaths_eq_ok_iff indices rest
+    rw [rejectClaimPaths_cons]
+    by_cases zero : claim = 0
+    · subst zero
+      simp
+    by_cases one : claim = 1
+    · subst one
+      simp
+    have two : 2 ≤ claim := by omega
+    by_cases anc : ∃ a, a ∈ pathOf (claim / 2) ∧ a ∈ indices
+    · have found : (pathOf (claim / 2)).any (fun x => indices.contains x) = true := by
+        simp only [List.any_eq_true, List.contains_iff_mem]
+        exact anc
+      simp only [zero, one, found, ↓reduceIte]
+      constructor
+      · intro h
+        cases h
+      · intro h
+        obtain ⟨a, ha, hai⟩ := anc
+        exact absurd hai ((h claim List.mem_cons_self).2 a ha)
+    · have missing : (pathOf (claim / 2)).any (fun x => indices.contains x) = false := by
+        simp only [List.any_eq_false, List.contains_iff_mem]
+        exact fun a ha hai => anc ⟨a, ha, hai⟩
+      simp only [zero, one, missing, Bool.false_eq_true, ↓reduceIte, ih]
+      constructor
+      · intro h c hc
+        rcases List.mem_cons.mp hc with rfl | hc
+        · exact ⟨two, fun a ha hai => anc ⟨a, ha, hai⟩⟩
+        · exact h c hc
+      · intro h c hc
+        exact h c (List.mem_cons_of_mem claim hc)
+
+/-- A request passes when nonempty, duplicate-free, and an antichain below the root. -/
+theorem rejectRelated_eq_ok_iff (indices : List Nat) :
+    rejectRelated indices = .ok () ↔
+      indices ≠ [] ∧ indices.Nodup ∧
+        ∀ claim ∈ indices, 2 ≤ claim ∧
+          ∀ ancestor ∈ pathOf (claim / 2), ancestor ∉ indices := by
+  rw [rejectRelated_eq]
+  by_cases empty : indices = []
+  · subst empty
+    simp
+  by_cases nodup : indices.Nodup
+  · simp [empty, nodup, rejectClaimPaths_eq_ok_iff]
+  · simp [empty, nodup]
+
 end EthLib.Serialization.Ssz
