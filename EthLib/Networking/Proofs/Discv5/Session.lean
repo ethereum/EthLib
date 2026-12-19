@@ -130,4 +130,59 @@ theorem _root_.EthLib.Networking.Discv5.SessionError.code_injective
     (e₁ e₂ : SessionError) (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
   code_injective SessionError.code
 
+
+/-- Bytes read as a WHOAREYOU challenge iff `makeWhoareyou` writes them for some masking IV.
+
+No accepted challenge packet has a second spelling, and `challengeData` round-trips. -/
+theorem readWhoareyou_eq_ok_iff {nodeIdA : NodeId} {bytes : ByteArray}
+    {c : Challenge} :
+    readWhoareyou nodeIdA bytes = .ok c ↔
+      ∃ maskingIv, makeWhoareyou nodeIdA maskingIv c.nonce c.idNonce c.enrSeq
+        = .ok (bytes, c.challengeData) := by
+  obtain ⟨nonce, idNonce, enrSeq, challengeData⟩ := c
+  constructor
+  · intro h
+    unfold readWhoareyou at h
+    cases hd : Packet.decode nodeIdA bytes with
+    | error err => simp [hd, Except.mapError, bind, Except.bind] at h
+    | ok packet =>
+      simp only [hd, Except.mapError, bind, Except.bind] at h
+      cases ha : packet.header.authdata with
+      | message srcId => simp [ha, throw] at h
+      | handshake srcId idSignature ephemeralPubkey record => simp [ha, throw] at h
+      | whoareyou idNonce' enrSeq' =>
+        simp only [ha] at h
+        cases hm : packet.messageAd with
+        | error err => simp [hm] at h
+        | ok ad =>
+          simp only [hm, pure, Except.pure, Except.ok.injEq, Challenge.mk.injEq] at h
+          obtain ⟨hnonce, hidNonce, henrSeq, had⟩ := h
+          subst hnonce; subst hidNonce; subst henrSeq; subst had
+          have hflag : packet.header.authdata.flag = 1 := by rw [ha]; rfl
+          have hsize : packet.message.size = 0 :=
+            ((EthLib.Networking.Proofs.Discv5.Packet.Packet.decode_eq_ok_iff
+              nodeIdA bytes packet).mp hd).2 hflag
+          have hmessage : packet.message = .empty := by
+            have hdata : packet.message.data = #[] :=
+              Array.eq_empty_of_size_eq_zero hsize
+            have heta : packet.message = ⟨packet.message.data⟩ := rfl
+            rw [heta, hdata]
+            rfl
+          have hpacket : (⟨packet.maskingIv,
+                ⟨packet.header.nonce, .whoareyou idNonce' enrSeq'⟩, .empty⟩ : Packet)
+              = packet := by
+            obtain ⟨iv, ⟨n, a⟩, m⟩ := packet
+            simp only [] at ha hmessage ⊢
+            subst ha; subst hmessage
+            rfl
+          refine ⟨packet.maskingIv, ?_⟩
+          unfold makeWhoareyou
+          rw [hpacket]
+          simp only [hm, Except.mapError, bind, Except.bind,
+            EthLib.Networking.Proofs.Discv5.Packet.Packet.encode_of_decode hd,
+            pure, Except.pure]
+  · rintro ⟨maskingIv, hmake⟩
+    exact (EthLib.Networking.Proofs.Discv5.Session.readWhoareyou_makeWhoareyou
+      hmake).2
+
 end EthLib.Networking.Proofs.Discv5.Session
