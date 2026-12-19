@@ -670,47 +670,6 @@ private theorem getWeight_child_of_ok (before : fork < .glamsterdam) {root : Roo
   have := UInt64.le_iff_toNat_le.mp le
   exact ⟨s, boost, by omega⟩
 
-/-- In a computed tree, every child of a viable node ranks below it. -/
-private theorem filterNodeTree_child_rank :
-    ∀ {node : ForkChoiceNode} {nodes : List ForkChoiceNode},
-      store.filterNodeTree config node = .ok nodes → ∀ n ∈ nodes,
-        ∀ {children : List ForkChoiceNode}, store.getNodeChildren n = .ok children →
-          ∀ c ∈ children, store.nodeRank c < store.nodeRank n := by
-  intro node
-  induction hrank : store.nodeRank node using Nat.strongRecOn generalizing node with
-  | _ rank ih =>
-  intro nodes walk n mem nChildren nChildrenOk c cMem
-  rw [filterNodeTree, bind_ok_iff] at walk
-  obtain ⟨children, childrenOk, walk⟩ := walk
-  by_cases empty : children.isEmpty
-  · simp only [empty, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at walk
-    obtain ⟨isViable, -, rfl⟩ := walk
-    cases isViable
-    · cases mem
-    · rw [List.mem_singleton.mp mem, childrenOk, Except.ok.injEq] at nChildrenOk
-      subst nChildrenOk
-      rw [List.isEmpty_iff.mp empty] at cMem
-      cases cMem
-  simp only [empty, Bool.false_eq_true, ↓reduceIte, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at walk
-  obtain ⟨viable, viableOk, rfl⟩ := walk
-  by_cases none : viable.isEmpty
-  · simp [none] at mem
-  simp only [none, Bool.false_eq_true, ↓reduceIte] at mem
-  rcases List.mem_append.mp mem with mem | same
-  · obtain ⟨child, childMem, below, belowOk, nMem⟩ := (mem_of_flatMapM_ok viableOk n).mp mem
-    by_cases lowerRank : store.nodeRank child < store.nodeRank node
-    · simp only [lowerRank, ↓reduceDIte] at belowOk
-      exact ih _ (hrank ▸ lowerRank) rfl belowOk n nMem nChildrenOk c cMem
-    · simp [lowerRank, throw, throwThe, MonadExceptOf.throw] at belowOk
-  · rw [List.mem_singleton.mp same, childrenOk, Except.ok.injEq] at nChildrenOk
-    subst nChildrenOk
-    rw [List.mem_singleton.mp same]
-    obtain ⟨below, belowOk⟩ := flatMapM_ok_of_mem viableOk c cMem
-    by_cases lowerRank : store.nodeRank c < store.nodeRank node
-    · exact lowerRank
-    · simp [lowerRank, throw, throwThe, MonadExceptOf.throw] at belowOk
-
 /-- A child that ranks below its parent sits at a later slot. -/
 private theorem slot_lt_of_nodeRank_lt {root : Root} {block parent : BeaconBlock preset fork}
     (found : store.blocks[root]? = some block)

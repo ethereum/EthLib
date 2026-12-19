@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the head and the fork choice answer are now described on a store that lacks the state of its justified checkpoint ([#6816](https://github.com/ethereum/EthLib/pull/6816)).
+  `Store.getHead_of_missing_justified_of_lt_gloas` (new, `Consensus/Proofs/ForkChoice/Head.lean`) states that before Gloas, once the viable tree is computed, the head is the justified block when no node of another block leads to a viable leaf, and otherwise fails for the missing state.
+  `Store.getHead_eq_error_of_missing_justified_of_gloas` (new, same file) states that from Gloas the head fails when the viable tree holds a node and the store reads that the justified block is not from the previous slot.
+  `Store.getHead_root_of_missing_justified` (new, same file) states that at every fork any head is a node of the justified block.
+  `forkChoiceResponse_eq_error_iff_of_missing_justified` (new, `Consensus/Proofs/BeaconApi/Debug.lean`) states that the fork choice answer then fails with code 500 exactly when the store holds a block.
+  `Store.filterNodeTree_child_rank` (new, `Consensus/Proofs/ForkChoice/Head.lean`) was private in `Consensus/Proofs/ForkChoice/HeadTotality.lean`.
+  `Store.justifiedTally_of_missing_justified` and `Store.getWeight_pending_ne_ok_of_error_tally` (new, `Consensus/Proofs/ForkChoice/Head.lean`) give the failed tally and the weights it fails.
+  No existing statement changes.
+
 - In Lean, the index checks of a multiproof accept a request exactly when it is nonempty, has no repeated index, and no claim is zero, the root or an ancestor of another claim ([#6814](https://github.com/ethereum/EthLib/pull/6814)).
   `rejectRelated_eq_ok_iff` (new, `Serialization/Proofs/Ssz/Merkle/ClaimChecks.lean`) states it.
   `rejectClaimPaths_eq_ok_iff` (new, same file) states when the claims still to check pass: each is at least 2, and none of its strict ancestors below the root is claimed.
