@@ -13,7 +13,7 @@ The proposer of a proposer slashing stays slashed.
 
 Each activated validator named in both attestations of an attester slashing is not slashable.
 
-The gossip checks of both slashings in the p2p interface specification read this on the head.
+The gossip checks of the p2p interface specification read the head, so such evidence fails there.
 -/
 
 @[expose] public section
@@ -237,7 +237,7 @@ theorem proposerSlashing_slashed_of_run
     (votes.trans (rest.trans (tail.trans onward))))).slashedFlag_true
     (processProposerSlashing_slashed here)
 
-/-- **An activated validator that a block names in an attester slashing is not slashable later.**
+/-- **An activated validator in both attestations of a slashing of a block is not slashable later.**
 
 It was slashed by the block or before it, or it had exited and could withdraw.
 
@@ -247,7 +247,7 @@ theorem attesterSlashing_unslashable_of_run
     (caps : CapOrder preset)
     {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {signed : SignedBeaconBlock preset fork} {validate : Bool}
-    -- Every validator in `state` exits no later than it can withdraw.
+    -- Every validator in `state` exits no later than it can withdraw, as on every run from genesis.
     (ordered : ExitsOrdered state)
     -- The signed block is applied to `state` and produces `after`.
     (included : applySignedBlock config checks engine state signed validate = .ok after)
@@ -280,7 +280,7 @@ theorem processAttesterSlashing_noneSlashed_of_run
     (caps : CapOrder preset)
     {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {signed : SignedBeaconBlock preset fork} {validate : Bool}
-    -- Every validator in `state` exits no later than it can withdraw.
+    -- Every validator in `state` exits no later than it can withdraw, as on every run from genesis.
     (ordered : ExitsOrdered state)
     -- The signed block is applied to `state` and produces `after`.
     (included : applySignedBlock config checks engine state signed validate = .ok after)
