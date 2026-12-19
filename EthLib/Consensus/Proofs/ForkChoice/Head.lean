@@ -1382,6 +1382,369 @@ theorem heaviestChild_of_previousSlot
   cases extend <;> simp [chooseHeaviest, heavier, compareWeighted, compareLex, compareOn,
     Std.ReflCmp.compare_self, above, below]
 
+/-! ## Without the justified checkpoint state -/
+
+/-- Without the justified state, the justified tally fails with `unknownCheckpointState`. -/
+theorem justifiedTally_of_missing_justified
+    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none) :
+    store.justifiedTally = .error (.unknownCheckpointState store.justifiedCheckpoint) := by
+  simp [justifiedTally, checkpointState, missing, bind, Except.bind, throw, throwThe,
+    MonadExceptOf.throw]
+
+/-- A weight that needs the tally gives the error of the tally. -/
+theorem getWeight_of_error_tally {e : ForkChoiceError} {node : ForkChoiceNode}
+    (needed : fork < .glamsterdam ∨ store.isPreviousSlotPayloadDecision config node = .ok false) :
+    store.getWeight config (.error e) node = .error e := by
+  unfold getWeight
+  rcases needed with before | decided
+  · have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+    simp [later, bind, Except.bind, pure, Except.pure]
+  · by_cases gloas : .glamsterdam ≤ fork <;>
+      simp [gloas, decided, bind, Except.bind, pure, Except.pure]
+
+private theorem weighNode_of_error_tally {e : ForkChoiceError} {node : ForkChoiceNode}
+    (needed : fork < .glamsterdam ∨ store.isPreviousSlotPayloadDecision config node = .ok false) :
+    store.weighNode config (.error e) node = .error e := by
+  simp [weighNode, getWeight_of_error_tally needed, bind, Except.bind]
+
+/-- A pending node is never a payload decision. -/
+private theorem isPreviousSlotPayloadDecision_pending {root : Root} {b : Bool}
+    (read : store.isPreviousSlotPayloadDecision config { root } = .ok b) : b = false := by
+  simp only [isPreviousSlotPayloadDecision, bind_ok_iff, pure, Except.pure,
+    Except.ok.injEq] at read
+  obtain ⟨_, -, _, -, _, -, h⟩ := read
+  rw [← h]
+  simp
+
+/-- A pending node cannot be weighed when the tally is an error. -/
+theorem getWeight_pending_ne_ok_of_error_tally {e : ForkChoiceError} {root : Root} {w : Gwei} :
+    store.getWeight config (.error e) { root } ≠ .ok w := by
+  intro read
+  by_cases gloas : .glamsterdam ≤ fork
+  · cases d : store.isPreviousSlotPayloadDecision config { root } with
+    | error f => simp [getWeight, gloas, d, bind, Except.bind] at read
+    | ok b =>
+      obtain rfl := isPreviousSlotPayloadDecision_pending d
+      rw [getWeight_of_error_tally (.inr d)] at read
+      cases read
+  · rw [getWeight_of_error_tally (.inl (Nat.lt_of_not_le gloas))] at read
+    cases read
+
+private theorem mapM_error_of_all {α β ε : Type} {f : α → Except ε β} {e : ε} :
+    ∀ {xs : List α}, xs ≠ [] → (∀ x ∈ xs, f x = .error e) → xs.mapM f = .error e
+  | [], h, _ => absurd rfl h
+  | x :: _, _, h => by
+    rw [List.mapM_cons, h x List.mem_cons_self]
+    rfl
+
+/-- In a found tree, each child of the start ranks below it. -/
+private theorem nodeRank_child_lt {node child : ForkChoiceNode}
+    {nodes children : List ForkChoiceNode} (walk : store.filterNodeTree config node = .ok nodes)
+    (found : store.getNodeChildren node = .ok children) (mem : child ∈ children) :
+    store.nodeRank child < store.nodeRank node := by
+  rw [filterNodeTree, bind_ok_iff] at walk
+  obtain ⟨other, same, walk⟩ := walk
+  rw [found, Except.ok.injEq] at same
+  subst same
+  have nonempty : children.isEmpty = false := by
+    cases children with
+    | nil => cases mem
+    | cons => rfl
+  simp only [nonempty, Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at walk
+  obtain ⟨viable, below, -⟩ := walk
+  obtain ⟨y, hy⟩ := flatMapM_ok_of_mem below child mem
+  split at hy
+  · assumption
+  · simp [throw, throwThe, MonadExceptOf.throw] at hy
+
+/-- A found tree with a node besides its start has a viable child of the start. -/
+private theorem exists_viable_child_of_ne {node n : ForkChoiceNode}
+    {nodes children : List ForkChoiceNode} (walk : store.filterNodeTree config node = .ok nodes)
+    (found : store.getNodeChildren node = .ok children) (mem : n ∈ nodes) (ne : n ≠ node) :
+    ∃ child ∈ children, child ∈ nodes := by
+  refine filterNodeTree_child walk node (filterNodeTree_self walk (List.ne_nil_of_mem mem))
+    found ?_
+  rintro rfl
+  rw [filterNodeTree, found] at walk
+  obtain ⟨other, same, walk⟩ := bind_ok_iff.mp walk
+  cases same
+  simp only [List.isEmpty_nil, ↓reduceIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at walk
+  obtain ⟨isViable, -, rfl⟩ := walk
+  cases isViable
+  · cases mem
+  · exact ne (List.mem_singleton.mp mem)
+
+private theorem heaviestChild_eq_none_of_not_mem {tally : Except ForkChoiceError VoteTally}
+    {node : ForkChoiceNode} {nodes children : List ForkChoiceNode}
+    (found : store.getNodeChildren node = .ok children) (noChild : ∀ c ∈ children, c ∉ nodes) :
+    store.heaviestChild config tally nodes node = .ok none := by
+  have filtered : children.filter (· ∈ nodes) = [] :=
+    List.filter_eq_nil_iff.mpr fun c hc => by simpa using noChild c hc
+  simp [heaviestChild, found, filtered, bind, Except.bind, pure, Except.pure, chooseHeaviest]
+
+private theorem heaviestChild_of_error_tally {e : ForkChoiceError} {node : ForkChoiceNode}
+    {nodes children : List ForkChoiceNode} (found : store.getNodeChildren node = .ok children)
+    (hasChild : ∃ c ∈ children, c ∈ nodes)
+    (needed : ∀ c ∈ children, fork < .glamsterdam ∨
+      store.isPreviousSlotPayloadDecision config c = .ok false) :
+    store.heaviestChild config (.error e) nodes node = .error e := by
+  obtain ⟨c, hc, hn⟩ := hasChild
+  have all := mapM_error_of_all (f := store.weighNode config (.error e)) (e := e)
+    (xs := children.filter (· ∈ nodes))
+    (List.ne_nil_of_mem (List.mem_filter.mpr ⟨hc, by simpa using hn⟩))
+    (fun x hx => weighNode_of_error_tally (needed x (List.mem_filter.mp hx).1))
+  simp [heaviestChild, found, all, bind, Except.bind]
+
+private theorem getHeadFrom_of_heaviestChild_error {e : ForkChoiceError}
+    {tally : Except ForkChoiceError VoteTally} {nodes : List ForkChoiceNode}
+    {node : ForkChoiceNode} (failed : store.heaviestChild config tally nodes node = .error e) :
+    store.getHeadFrom config tally nodes node = .error e := by
+  rw [getHeadFrom, failed]
+  rfl
+
+private theorem getHeadFrom_of_heaviestChild_none {tally : Except ForkChoiceError VoteTally}
+    {nodes : List ForkChoiceNode} {node : ForkChoiceNode}
+    (noneChild : store.heaviestChild config tally nodes node = .ok none) :
+    store.getHeadFrom config tally nodes node = .ok node := by
+  rw [getHeadFrom, noneChild]
+  rfl
+
+private theorem getHead_eq_getHeadFrom_of_missing_justified {nodes : List ForkChoiceNode}
+    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none)
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    (walks : fork < .glamsterdam ∨ nodes ≠ []) :
+    store.getHead config =
+      store.getHeadFrom config (.error (.unknownCheckpointState store.justifiedCheckpoint))
+        nodes { root := store.justifiedCheckpoint.root } := by
+  have notEmpty : ¬ (.glamsterdam ≤ fork ∧ nodes.isEmpty = true) := by
+    rintro ⟨gloas, empty⟩
+    rcases walks with before | nonempty
+    · exact Nat.not_le_of_lt before gloas
+    · exact nonempty (List.isEmpty_iff.mp empty)
+  simp only [getHead, tree, notEmpty, justifiedTally_of_missing_justified missing,
+    bind, Except.bind, ↓reduceIte]
+
+private theorem getHead_of_missing_justified_lt_gloas {nodes : List ForkChoiceNode}
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The store lacks the justified checkpoint state.
+    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none)
+    -- The filtered node tree is `nodes`.
+    (tree : store.getFilteredNodeTree config = .ok nodes) :
+    -- If another block is viable, the head fails with `unknownCheckpointState`,
+    ((∃ n ∈ nodes, n.root ≠ store.justifiedCheckpoint.root) → store.getHead config =
+        .error (.unknownCheckpointState store.justifiedCheckpoint)) ∧
+      -- Otherwise the head stays at the justified block.
+      ((∀ n ∈ nodes, n.root = store.justifiedCheckpoint.root) → store.getHead config =
+        .ok { root := store.justifiedCheckpoint.root }) := by
+  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  obtain ⟨children, found⟩ : ∃ children, store.getNodeChildren
+      { root := store.justifiedCheckpoint.root } = .ok children :=
+    ⟨_, by simp only [getNodeChildren, later, false_and, ↓reduceIte]; rfl⟩
+  rw [getHead_eq_getHeadFrom_of_missing_justified missing tree (.inl before)]
+  constructor
+  · rintro ⟨n, mem, ne⟩
+    exact getHeadFrom_of_heaviestChild_error (heaviestChild_of_error_tally found
+      (exists_viable_child_of_ne tree found mem fun h => ne (by rw [h])) fun _ _ => .inl before)
+  · intro all
+    refine getHeadFrom_of_heaviestChild_none (heaviestChild_eq_none_of_not_mem found
+      fun c hc inNodes => ?_)
+    have lower := nodeRank_child_lt tree found hc
+    have pending := ((mem_getNodeChildren before found).mp hc).1
+    have sameNode : c = { root := store.justifiedCheckpoint.root } := by
+      obtain ⟨r, s⟩ := c
+      simp only at pending
+      have same := all _ inNodes
+      simp only at same
+      rw [pending, same]
+    rw [sameNode] at lower
+    exact Nat.lt_irrefl _ lower
+
+/-- Before Gloas, without the justified state, the head fails when another block is viable. -/
+theorem getHead_error_iff_of_missing_justified_lt_gloas {nodes : List ForkChoiceNode}
+    (before : fork < .glamsterdam)
+    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none)
+    (tree : store.getFilteredNodeTree config = .ok nodes) :
+    store.getHead config = .error (.unknownCheckpointState store.justifiedCheckpoint) ↔
+      ∃ n ∈ nodes, n.root ≠ store.justifiedCheckpoint.root := by
+  obtain ⟨fails, stays⟩ := getHead_of_missing_justified_lt_gloas before missing tree
+  refine ⟨fun failed => Classical.byContradiction fun all => ?_, fails⟩
+  rw [stays (by simpa using all)] at failed
+  cases failed
+
+/-- Before Gloas, without the justified state, the head stays at the justified block when alone. -/
+theorem getHead_ok_iff_of_missing_justified_lt_gloas {nodes : List ForkChoiceNode}
+    (before : fork < .glamsterdam)
+    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none)
+    (tree : store.getFilteredNodeTree config = .ok nodes) :
+    store.getHead config = .ok { root := store.justifiedCheckpoint.root } ↔
+      ∀ n ∈ nodes, n.root = store.justifiedCheckpoint.root := by
+  obtain ⟨fails, stays⟩ := getHead_of_missing_justified_lt_gloas before missing tree
+  refine ⟨fun got => Classical.byContradiction fun all => ?_, stays⟩
+  rw [fails (by simpa using all)] at got
+  cases got
+
+/-- The two payload nodes of a block are decided alike. -/
+private theorem isPreviousSlotPayloadDecision_full {root : Root} {b : Bool}
+    (read : store.isPreviousSlotPayloadDecision config
+      { root := root, payloadStatus := .empty } = .ok b) :
+    store.isPreviousSlotPayloadDecision config
+      { root := root, payloadStatus := .full } = .ok b := by
+  simpa [isPreviousSlotPayloadDecision] using read
+
+/-- From Gloas, without the justified state, the head fails if the justified block is older. -/
+theorem getHead_error_of_missing_justified_gloas {nodes : List ForkChoiceNode}
+    (gloas : .glamsterdam ≤ fork)
+    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none)
+    (tree : store.getFilteredNodeTree config = .ok nodes) (nonempty : nodes ≠ [])
+    (older : store.isPreviousSlotPayloadDecision config
+      { root := store.justifiedCheckpoint.root, payloadStatus := .empty } = .ok false) :
+    store.getHead config = .error (.unknownCheckpointState store.justifiedCheckpoint) := by
+  have found := getNodeChildren_of_pending (store := store) gloas
+    (node := { root := store.justifiedCheckpoint.root }) rfl
+  rw [getHead_eq_getHeadFrom_of_missing_justified missing tree (.inr nonempty)]
+  refine getHeadFrom_of_heaviestChild_error (heaviestChild_of_error_tally found ?_ ?_)
+  · exact filterNodeTree_child tree _ (filterNodeTree_self tree nonempty) found (by simp)
+  · intro c hc
+    right
+    rcases List.mem_cons.mp hc with rfl | hc
+    · exact older
+    · split at hc
+      · rw [List.mem_singleton.mp hc]
+        exact isPreviousSlotPayloadDecision_full older
+      · cases hc
+
+private theorem mem_children_of_heaviestChild {tally : Except ForkChoiceError VoteTally}
+    {node c : ForkChoiceNode} {nodes children : List ForkChoiceNode}
+    (found : store.getNodeChildren node = .ok children)
+    (best : store.heaviestChild config tally nodes node = .ok (some c)) : c ∈ children := by
+  obtain ⟨other, weighted, same, hw, choice⟩ := heaviestChild_eq best
+  rw [found, Except.ok.injEq] at same
+  subst same
+  obtain ⟨w, t, mem, -⟩ := chooseHeaviest_some choice
+  obtain ⟨source, member, pair⟩ := mapM_ok_mem hw _ mem
+  obtain ⟨rfl, -⟩ := weighNode_ok_iff.mp pair
+  exact (List.mem_filter.mp member).1
+
+/-- From Gloas, without a tally, the walk cannot leave an empty or full node for a viable child. -/
+private theorem heaviestChild_not_mem_of_pending_children {e : ForkChoiceError}
+    {node : ForkChoiceNode} {nodes children : List ForkChoiceNode} {best : Option ForkChoiceNode}
+    (pending : ∀ c ∈ children, c.payloadStatus = .pending)
+    (found : store.getNodeChildren node = .ok children)
+    (walk : store.heaviestChild config (.error e) nodes node = .ok best) :
+    ∀ c ∈ children, c ∉ nodes := by
+  intro c hc hn
+  obtain ⟨other, weighted, same, hw, -⟩ := heaviestChild_eq walk
+  rw [found, Except.ok.injEq] at same
+  subst same
+  obtain ⟨y, hy⟩ := mapM_ok_of_mem hw c (List.mem_filter.mpr ⟨hc, by simpa using hn⟩)
+  simp only [weighNode, bind_ok_iff] at hy
+  obtain ⟨w, hw, -⟩ := hy
+  obtain ⟨r, s⟩ := c
+  have status := pending _ hc
+  simp only at status
+  subst status
+  exact getWeight_pending_ne_ok_of_error_tally hw
+
+/-- From Gloas, without the justified state, a nonempty tree gives the best payload leaf. -/
+theorem getHead_ok_iff_of_missing_justified_gloas {nodes : List ForkChoiceNode}
+    {head : ForkChoiceNode}
+    -- The fork is at least Gloas.
+    (gloas : .glamsterdam ≤ fork)
+    -- The store lacks the justified checkpoint state.
+    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none)
+    -- The filtered node tree is `nodes`.
+    (tree : store.getFilteredNodeTree config = .ok nodes)
+    -- The filtered node tree is nonempty.
+    (nonempty : nodes ≠ []) :
+    -- The head is `head` when it is the heaviest payload child of the justified block,
+    store.getHead config = .ok head ↔
+      store.heaviestChild config (.error (.unknownCheckpointState store.justifiedCheckpoint)) nodes
+          { root := store.justifiedCheckpoint.root } = .ok (some head) ∧
+        -- And no viable child builds on `head`.
+        ∀ children, store.getNodeChildren head = .ok children → ∀ c ∈ children, c ∉ nodes := by
+  have found := getNodeChildren_of_pending (store := store) gloas
+    (node := { root := store.justifiedCheckpoint.root }) rfl
+  have viable := filterNodeTree_child tree _ (filterNodeTree_self tree nonempty) found (by simp)
+  have notPending : ∀ c, store.heaviestChild config
+      (.error (.unknownCheckpointState store.justifiedCheckpoint)) nodes
+      { root := store.justifiedCheckpoint.root } = .ok (some c) →
+      c.root = store.justifiedCheckpoint.root ∧ c.payloadStatus ≠ .pending := by
+    intro c best
+    rcases List.mem_cons.mp (mem_children_of_heaviestChild found best) with rfl | hc
+    · exact ⟨rfl, by simp⟩
+    · split at hc
+      · rw [List.mem_singleton.mp hc]
+        exact ⟨rfl, by simp⟩
+      · cases hc
+  rw [getHead_eq_getHeadFrom_of_missing_justified missing tree (.inr nonempty), getHeadFrom]
+  cases best : store.heaviestChild config
+      (.error (.unknownCheckpointState store.justifiedCheckpoint)) nodes
+      { root := store.justifiedCheckpoint.root } with
+  | error e => simp [bind, Except.bind]
+  | ok result =>
+    cases result with
+    | none =>
+      obtain ⟨children, same, noChild⟩ := getHeadFrom_leaf (getHeadFrom_of_heaviestChild_none best)
+      rw [found, Except.ok.injEq] at same
+      obtain ⟨c, hc, hn⟩ := viable
+      exact absurd hn (noChild c (same ▸ hc))
+    | some c =>
+      have lower := nodeRank_child_lt tree found (mem_children_of_heaviestChild found best)
+      obtain ⟨rootEq, status⟩ := notPending c best
+      obtain ⟨block, known⟩ := filterNodeTree_known tree
+      obtain ⟨children, below⟩ : ∃ children, store.getNodeChildren c = .ok children := by
+        obtain ⟨r, s⟩ := c
+        simp only at rootEq
+        subst rootEq
+        exact getNodeChildren_ok_of_known known
+      simp only [bind, Except.bind, lower, ↓reduceDIte, Except.ok.injEq, Option.some.injEq]
+      constructor
+      · intro walk
+        have stop : ∀ d ∈ children, d ∉ nodes := by
+          rw [getHeadFrom, bind_ok_iff] at walk
+          obtain ⟨next, step, -⟩ := walk
+          exact heaviestChild_not_mem_of_pending_children
+            (fun d hd => ((mem_getNodeChildren_of_gloas gloas status below).mp hd).1) below step
+        rw [getHeadFrom_of_heaviestChild_none (heaviestChild_eq_none_of_not_mem below stop),
+          Except.ok.injEq] at walk
+        subst walk
+        refine ⟨rfl, fun other same => ?_⟩
+        rw [below, Except.ok.injEq] at same
+        exact same ▸ stop
+      · rintro ⟨rfl, stop⟩
+        exact getHeadFrom_of_heaviestChild_none
+          (heaviestChild_eq_none_of_not_mem below (stop _ below))
+
+/-- At every fork, without the justified checkpoint state, any head is a node of that block. -/
+theorem getHead_root_of_missing_justified {head : ForkChoiceNode}
+    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none)
+    (got : store.getHead config = .ok head) :
+    head.root = store.justifiedCheckpoint.root := by
+  cases tree : store.getFilteredNodeTree config with
+  | error e => simp [getHead, tree, bind, Except.bind] at got
+  | ok nodes =>
+    by_cases gloas : .glamsterdam ≤ fork
+    · by_cases empty : nodes = []
+      · subst empty
+        rw [getHead_of_empty gloas tree, Except.ok.injEq] at got
+        rw [← got]
+      · have best := ((getHead_ok_iff_of_missing_justified_gloas gloas missing tree empty).mp got).1
+        have found := getNodeChildren_of_pending (store := store) gloas
+          (node := { root := store.justifiedCheckpoint.root }) rfl
+        rcases List.mem_cons.mp (mem_children_of_heaviestChild found best) with rfl | hc
+        · rfl
+        · split at hc
+          · rw [List.mem_singleton.mp hc]
+          · cases hc
+    · obtain ⟨fails, stays⟩ :=
+        getHead_of_missing_justified_lt_gloas (Nat.lt_of_not_le gloas) missing tree
+      by_cases all : ∀ n ∈ nodes, n.root = store.justifiedCheckpoint.root
+      · rw [stays all, Except.ok.injEq] at got
+        rw [← got]
+      · rw [fails (by simpa using all)] at got
+        cases got
+
 end Store
 
 end EthLib.Consensus

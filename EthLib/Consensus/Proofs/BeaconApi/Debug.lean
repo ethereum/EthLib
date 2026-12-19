@@ -748,4 +748,27 @@ theorem ptcCounts_preGloas_block {root : Root} {block : BeaconBlock preset fork}
   have below : ¬ .glamsterdam ≤ blockFork config block := Nat.not_le.mpr early
   simp [ptcCounts, isGloasBlock, found, below]
 
+/-- Without the justified checkpoint state, the fork choice answer fails with code 500. -/
+theorem forkChoiceResponse_error_of_missing_justified {optimistic : OptimisticStore preset fork}
+    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none) {root : Root}
+    (known : store.blocks.contains root = true) :
+    ∃ error, forkChoiceResponse config store optimistic = .error error ∧ error.code = 500 := by
+  unfold forkChoiceResponse
+  cases views : nodeViews config store optimistic with
+  | error e => exact ⟨_, rfl, rfl⟩
+  | ok views' =>
+    exfalso
+    have mem : ({ root } : ForkChoiceNode) ∈ viewNodes store config := by
+      rw [viewNodes, List.mem_filter, treeNodes, List.mem_flatMap]
+      refine ⟨⟨root, Std.TreeMap.mem_keys.mpr known, ?_⟩, by simp [isViewNode]⟩
+      unfold blockNodes
+      split <;> simp
+    have views : (viewNodes store config).mapM
+        (nodeView config store optimistic store.justifiedTally) = .ok views' := views
+    rw [Store.justifiedTally_of_missing_justified missing] at views
+    obtain ⟨v, hv⟩ := mapM_ok_of_mem views _ mem
+    simp only [nodeView, bind_ok_iff] at hv
+    obtain ⟨_, -, _, -, w, hw, -⟩ := hv
+    exact Store.getWeight_pending_ne_ok_of_error_tally hw
+
 end EthLib.Consensus.BeaconApi

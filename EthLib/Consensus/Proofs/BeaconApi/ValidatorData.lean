@@ -1433,4 +1433,14 @@ theorem syncCommitteeContributionResponse_eq_error_iff
   rw [syncCommitteeContributionResponse, dite_eq_left altair]
   exact apiJsonOr500_bind_eq_error_iff fun contribution _ => toApiJson_total contribution
 
+/-- Without the justified checkpoint state, attestation data votes for the justified block. -/
+theorem produceAttestationData_root_of_missing_justified {config : Config}
+    {store : Store preset fork} {optimistic : OptimisticStore preset fork}
+    {slot : Slot} {index : CommitteeIndex} {data : AttestationData}
+    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none)
+    (made : produceAttestationData config store optimistic slot index = .ok data) :
+    data.beaconBlockRoot = store.justifiedCheckpoint.root := by
+  obtain ⟨head, got, rootEq, -⟩ := produceAttestationData_head made
+  rw [rootEq, Store.getHead_root_of_missing_justified missing got]
+
 end EthLib.Consensus.BeaconApi
