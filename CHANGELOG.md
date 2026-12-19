@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the base32 decoder reports a length error exactly when a text ends in a group of one, three or six characters and its whole groups hold only characters of the alphabet ([#6805](https://github.com/ethereum/EthLib/pull/6805)).
+  `decodeList_eq_error_invalidLength_iff` (new, `Networking/Proofs/Encoding/Base32.lean`) states it from any start position.
+  The error gives the position just after the text.
+  [RFC 4648 §6](https://www.rfc-editor.org/rfc/rfc4648#section-6) has no group of that many characters.
+  `decodeGroup_eq_error_invalidLength_iff` (same file) states it for one group.
+  `exists_value_eq_ok_iff` (same file) states that characters write a number exactly when all of them are in the alphabet.
+  No existing statement changes.
+
 - In Lean, a node reads bytes as a discv5 WHOAREYOU challenge exactly when its peer writes them for that challenge ([#6804](https://github.com/ethereum/EthLib/pull/6804)).
   The peer writes them with the masking IV that starts them.
   The challenge data that the reader gives is the data that the peer keeps.
