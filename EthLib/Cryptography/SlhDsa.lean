@@ -35,7 +35,9 @@ abbrev Bytes := List UInt8
 
 /-! ## Parameter sets -/
 
-/-- A parameter set of FIPS 205 by its six primary parameters (Section 11, Table 2). -/
+/-- A parameter set of FIPS 205 by its six primary parameters (Section 11, Table 2).
+
+Only the sets of Table 2 are in scope; others, such as `lg_w = 0` or `d = 0`, give junk. -/
 structure Params where
   /-- The security parameter `n`: the bytes of every hash value. -/
   n : Nat

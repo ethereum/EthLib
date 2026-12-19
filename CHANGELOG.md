@@ -14,8 +14,10 @@ Not yet released.
   It is here for experiments next to leanSPHINCS, a close relative that EIP-8141 uses and that EthLib imports from lean-sphincs.
   No fork uses it, and it may be removed.
   Separately, the byte-at-a-time squeeze of a sponge equals whole blocks with a permutation between two, then a last block of at most `rate` bytes.
-  `squeezeBytes_eq_squeezeBlocks` (new, `Cryptography/Proofs/Hash/Keccak/Squeeze.lean`) states it for any permutation and positive rate, so also for SHAKE256.
-  `squeezeBytes_eq_copyStateBytes` and `squeezeBytes_add_of_blockEnd` (new, same file) state the steps within a block and at its end.
+  `squeezeBytes_eq_squeezeBlocks` (new, `Cryptography/Proofs/Hash/Keccak/Squeeze.lean`) states it for any state function and positive rate, with `squeezeBlocks` (new, same file) as the block-wise squeeze.
+  `squeezeBlocks_eq_squeezeBytes` (new, same file) reads any number of whole blocks and a last one back as the byte-at-a-time squeeze.
+  `shake256_eq_squeezeBlocks` (new, same file) is the case of SHAKE256, with blocks of 136 bytes.
+  `squeezeBytes_eq_copyStateBytes` and `squeezeBytes_add_of_blockEnd` (new, same file) state the steps within a block and at its end, with `copyStateBytes` (new, same file) as the copy of bytes of the state.
   No existing statement changes.
 
 - In Lean, from Hegotá, a verifier in the pure context of EIP-8141 may call exactly the precompiles other than ECRECOVER, which reads the code of the signer by EIP-8151 ([#6792](https://github.com/ethereum/EthLib/pull/6792)).

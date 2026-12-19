@@ -104,4 +104,17 @@ theorem squeezeBytes_eq_squeezeBlocks (f : State → State) (rate len : Nat) (S 
     rw [squeezeBlocks_eq_squeezeBytes _ _ _ _ _ _ (by omega),
       Nat.add_sub_cancel' (by omega)]
 
+/-- SHAKE256 is whole blocks of 136 bytes of the absorbed state, then a last block of 1 to 136.
+
+With no byte asked for, it is empty. -/
+theorem shake256_eq_squeezeBlocks (msg : ByteArray) (len : Nat) :
+    shake256 msg len =
+      squeezeBlocks keccakF RATE_256 (len - RATE_256 * ((len - 1) / RATE_256))
+        ((len - 1) / RATE_256)
+        -- The state after the message and its padding are absorbed.
+        (Id.run (Internal.spongeAbsorb (fun S => pure (keccakF S)) RATE_256 0x1F msg.size
+          (Internal.laneAt msg)))
+        (ByteArray.emptyWithCapacity len) := by
+  rw [shake256, squeezeBytes_eq_squeezeBlocks _ _ _ _ _ (by decide)]
+
 end EthLib.Cryptography.Hash.Keccak
