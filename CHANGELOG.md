@@ -11,8 +11,9 @@ Not yet released.
 
 - In Lean on the PQ branch, an experimental verifier of SLH-DSA with SHAKE, the pure form of FIPS 205 with a context string, for the six SHAKE parameter sets ([#6646](https://github.com/ethereum/EthLib/pull/6646)).
   `SlhDsa.verify` (new, `Cryptography/SlhDsa.lean`) is Algorithm 24, over the internal verification of Algorithm 20.
-  It is here for experiments next to leanSPHINCS, a close relative that EIP-8141 uses and that EthLib imports from lean-sphincs; no fork uses it, and it may be removed.
-  Squeezing a sponge is also whole blocks with a permutation between two, then a last block of 1 to `rate` bytes.
+  It is here for experiments next to leanSPHINCS, a close relative that EIP-8141 uses and that EthLib imports from lean-sphincs.
+  No fork uses it, and it may be removed.
+  Separately, the byte-at-a-time squeeze of a sponge equals whole blocks with a permutation between two, then a last block of at most `rate` bytes.
   `squeezeBytes_eq_squeezeBlocks` (new, `Cryptography/Proofs/Hash/Keccak/Squeeze.lean`) states it for any permutation and positive rate, so also for SHAKE256.
   `squeezeBytes_eq_copyStateBytes` and `squeezeBytes_add_of_blockEnd` (new, same file) state the steps within a block and at its end.
   No existing statement changes.

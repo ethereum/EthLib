@@ -9,22 +9,18 @@ Verification of SLH-DSA with SHAKE, the stateless hash-based signature of [FIPS 
 
 It covers the pure form with a context string, for the six SHAKE parameter sets of Table 2.
 
-Every hash is SHAKE256 of [FIPS 202][fips202].
-
-This module is experimental and lives only on the PQ branch, for experiments; it may be removed.
-
-No fork uses it, and nothing promises that it will reach the main branch.
+It is experimental and only on the PQ branch: no fork uses it, and it may be removed.
 
 The verifier of EIP-8141 is leanSPHINCS, which EthLib imports from [lean-sphincs][leansphincs].
 
-leanSPHINCS is a close relative: it keeps the hypertree, the FORS trees and the context framing.
+leanSPHINCS is a close relative: it keeps FORS, a hypertree and the context framing of FIPS 205.
 
-It differs in its hash, Keccak-256, in its 20-byte values and in its 22-byte compressed addresses.
+Its verifier hashes with Keccak-256, its tree values have 20 bytes, its addresses 22.
 
-Its one-time keys are WOTS+C: a fixed digit sum replaces the checksum chains of WOTS+.
+Its hypertree has layers of 5, 5 and 20 levels, its context is fixed, and its WOTS+C keys have no
+checksum chains.
 
 [fips205]: https://nvlpubs.nist.gov/nistpubs/fips/nist.fips.205.pdf
-[fips202]: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf
 [leansphincs]: https://github.com/ethereum/lean-sphincs/blob/27c690a43fef4df2077002ab50bbbd0fd5c79f49/formal/Scheme/Spec.lean
 -/
 
@@ -70,7 +66,9 @@ def Params.len2 (p : Params) : Nat := (p.len1 * (2 ^ p.lgW - 1)).log2 / p.lgW + 
 /-- The number `len = len1 + len2` of WOTS+ chains (Equation 5.3). -/
 def Params.len (p : Params) : Nat := p.len1 + p.len2
 
-/-- The bytes `m` of the message digest: the FORS indices, then the tree and the leaf indices. -/
+/-- The bytes `m` of the message digest: the FORS indices, then the tree and the leaf indices.
+
+The leaf index takes `⌈h / 8d⌉` bytes, as in Algorithm 20, when `d` divides `h`, as in Table 2. -/
 def Params.m (p : Params) : Nat :=
   octets (p.k * p.a) + octets (p.h - p.xmssHeight) + octets p.xmssHeight
 
@@ -142,7 +140,9 @@ def address (layer tree type keyPair word2 word3 : Nat) : Bytes :=
 
 /-! ## Hashes -/
 
-/-- The hashes `F`, `H` and `T_l` for SHAKE (Section 11.1): `n` bytes of SHAKE256 of all inputs. -/
+/-- The hashes `F`, `H` and `T_l` for SHAKE (Section 11.1): `n` bytes of SHAKE256 of all inputs.
+
+SHAKE256 is the one of [FIPS 202](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf). -/
 def tweakHash (p : Params) (seed adrs x : Bytes) : Bytes :=
   (shake256 (seed ++ adrs ++ x).toByteArray p.n).toList
 
@@ -190,7 +190,7 @@ def xmssPkFromSig (p : Params) (seed : Bytes) (layer tree leaf : Nat) (sig msg :
     Bytes :=
   let wotsBytes := p.len * p.n
   let node := wotsPkFromSig p seed layer tree leaf (sig.take wotsBytes) msg
-  -- A tree node has no key pair word, then its height and its position.
+  -- The address of a tree node has key pair 0, then its height and its position.
   climb p seed (address layer tree TREE 0) leaf p.xmssHeight node (sig.drop wotsBytes)
 
 /-- The FORS public key that a signature of the digest part `md` gives (Algorithm 17). -/
@@ -216,7 +216,7 @@ def hypertreeRoot (p : Params) (seed sig msg : Bytes) (tree leaf : Nat) : Bytes 
 
 /-- Internal verification of a framed message under a public key `PK.seed ‖ PK.root` (Algorithm 20).
 
-A public key of any length other than `2 n` bytes fails. -/
+A signature or a public key of the wrong length fails. -/
 def verifyInternal (p : Params) (msg sig pk : Bytes) : Bool :=
   if sig.length != p.sigBytes || pk.length != 2 * p.n then false
   else
