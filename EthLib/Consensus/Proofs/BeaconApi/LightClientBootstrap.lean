@@ -485,6 +485,65 @@ theorem bootstrapFor_of_lt_altair {config : Config} {store : Store preset fork}
           LightClientError.specifiedFork, altair, bind, Except.bind, Except.mapError]
     · simp [bootstrapFor, held, heldState, scheduled]
 
+/-- A created bootstrap reads the committee at an index as deep as that of its own fork. -/
+theorem createLightClientBootstrap_depth {config : Config} {state : BeaconState preset fork}
+    {block : SignedBeaconBlock preset fork} {bootstrap : LightClientBootstrap preset fork}
+    (created : createLightClientBootstrap config state block = .ok bootstrap) :
+    config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot ∧
+      ∃ gindex, currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
+        state.slot = .ok gindex ∧
+        Nat.log2 gindex = Nat.log2 (currentSyncCommitteeGindex fork) := by
+  unfold createLightClientBootstrap at created
+  simp only [bind_ok_iff] at created
+  obtain ⟨⟨altair⟩, -, ⟨⟩, fromAltair, -, -, -, -, -, -, -, -, -, -, gindex, indexed,
+    header, -, proof, proved, branch, fits, -⟩ := created
+  refine ⟨?_, gindex, indexed, ?_⟩
+  · unfold Base.ensure at fromAltair
+    split at fromAltair
+    · assumption
+    · cases fromAltair
+  · replace proved := LightClientError.liftRoot_ok.mp proved
+    have long := computeMerkleProof_length state (currentSyncCommitteeGindexAtSlot_named indexed)
+      proved
+    rw [← branchVector_toList fits, Vector.length_toList] at long
+    exact long.symm
+
+/-- A Fulu store refuses a root whose post state is before the Electra fork epoch.
+
+It holds under any fork schedule, including one that puts Electra after Fulu. -/
+theorem bootstrapFor_of_fulu_lt_electra {config : Config} {store : Store preset .fusaka}
+    {root : Root} {state : BeaconState preset .fusaka}
+    (heldState : store.blockStates[root]? = some state)
+    (early : computeEpochAtSlot preset state.slot < config.ELECTRA_FORK_EPOCH) :
+    bootstrapFor config store root = .error (noBootstrap root) := by
+  cases answer : bootstrapFor config store root with
+  | error e => exact congrArg Except.error (bootstrapFor_error answer)
+  | ok bootstrap =>
+    cases held : store.blocks[root]? with
+    | none =>
+      rw [bootstrapFor_of_missing (.inl held)] at answer
+      cases answer
+    | some block =>
+      unfold bootstrapFor at answer
+      simp only [held, heldState] at answer
+      by_cases scheduled :
+          config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = .fusaka
+      · simp only [scheduled] at answer
+        have created : createLightClientBootstrap config state
+            ⟨block, Vector.replicate 96 0⟩ = .ok bootstrap := by
+          revert answer
+          cases createLightClientBootstrap config state ⟨block, Vector.replicate 96 0⟩ <;>
+            simp [Except.mapError]
+        obtain ⟨-, gindex, indexed, deep⟩ := createLightClientBootstrap_depth created
+        have notElectra : ¬config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot :=
+          UInt64.not_le.mpr early
+        unfold currentSyncCommitteeGindexAtSlot at indexed
+        simp +decide [stateForkAtSlot, LightClientError.requireFork, bind, Except.bind, pure,
+          Except.pure, Functor.map, Except.map, notElectra, currentSyncCommitteeGindex] at indexed
+        subst indexed
+        simp +decide at deep
+      · simp [scheduled] at answer
+
 /-- On the mainnet and minimal presets, every encoding of a bootstrap stays below `2^32` bytes. -/
 theorem lightClientBootstrap_maxSize_lt (presets : preset = .mainnet ∨ preset = .minimal) :
     ∃ bound, (SszType.desc (LightClientBootstrap preset fork)).maxSize = some bound ∧

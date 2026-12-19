@@ -11016,8 +11016,8 @@ By `Config.le_consensusForkAtEpoch`, a fork that the fork schedule gives from th
 Both theorems also assume that the fork schedule puts Electra at or before Fulu.
 `stateForkAtSlot_gindices` then gives the index of the current sync committee of the fork of the store, at the slot of the block.
 From these checks, `createLightClientBootstrap_exists` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) gives the bootstrap, with the header of `blockToLightClientHeader_exists`.
-With Electra after Fulu, a Fulu store can refuse a root before the Electra fork epoch.
-No theorem states this refusal.
+With Electra after Fulu, a Fulu store refuses any root whose post state is before the Electra fork epoch (`bootstrapFor_of_fulu_lt_electra`, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`).
+Under any fork schedule, `bootstrapFor_ok_iff_of_reachable` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) states that a reachable store serves a root exactly when it holds the block and post state, the block sits from the Altair fork epoch on at the fork of the store, and at Fulu from the Electra fork epoch on.
 Both theorems assume a lawful state type and a preset whose sizes in the block are nonzero.
 After the step that `Store.Reachable` leaves out, each root whose block the store still holds keeps the answer that both theorems give.
 `bootstrapFor_onInvalidPayload` shows this, with the assumptions of both theorems read at the store before the step.
