@@ -3,80 +3,95 @@ module
 public import EthLib.Cryptography.Hash.Keccak.Shake
 
 /-!
-# Proofs: blockwise squeezing for SHAKE256
+# Proofs: squeezing a sponge block by block
 
-Relates byte-at-a-time `Internal.squeezeBytes` to 136-byte block extraction and a final prefix.
+FIPS 202 Algorithm 8 squeezes the output a byte at a time.
+
+The same output is whole blocks, with one permutation between two blocks, then part of a block.
+
+So an implementation that copies a block at a time, as SHAKE256 code often does, agrees with it.
 -/
 
 @[expose] public section
 
-namespace EthLib.Cryptography.Hash.Keccak.Squeeze
+namespace EthLib.Cryptography.Hash.Keccak
 
-open EthLib.Cryptography.Hash.Keccak
-
-/-- Copy `n` bytes from position `p` of a single Keccak state without permuting. -/
-def write (s : State) : Nat → Nat → ByteArray → ByteArray
+/-- The bytes `start` to `start + len - 1` of a state, appended to `out`, with no permutation. -/
+def copyStateBytes (S : State) : (len start : Nat) → ByteArray → ByteArray
   | 0, _, out => out
-  | n + 1, p, out => write s n (p + 1) (out.push (s.byte p))
+  | len + 1, start, out => copyStateBytes S len (start + 1) (out.push (S.byte start))
 
-theorem last (s : State) (n p : Nat) (out : ByteArray) (h : p + n ≤ 136) :
-    Internal.squeezeBytes keccakF 136 n s p out = write s n p out := by
-  induction n generalizing p out with
+/-- Squeezing that ends within the current block copies bytes of the state, with no permutation.
+
+This holds also when the last byte is the last of the block. -/
+theorem squeezeBytes_eq_copyStateBytes (f : State → State) (rate len start : Nat) (S : State)
+    (out : ByteArray) (h : start + len ≤ rate) :
+    Internal.squeezeBytes f rate len S start out = copyStateBytes S len start out := by
+  induction len generalizing start out with
   | zero => rfl
-  | succ n ih =>
-    rw [Internal.squeezeBytes, write]
-    by_cases hlt : p + 1 < 136
+  | succ len ih =>
+    rw [Internal.squeezeBytes, copyStateBytes]
+    by_cases hlt : start + 1 < rate
     · rw [ite_eq_left hlt]
       exact ih _ _ (by omega)
-    · have h0 : n = 0 := by omega
-      subst n
-      simp only [hlt, ↓reduceIte, write]
+    · -- The byte is the last of the block, so it is also the last byte asked for.
+      have h0 : len = 0 := by omega
+      subst len
+      simp only [hlt, ↓reduceIte, copyStateBytes]
 
-theorem split (s : State) (n p r : Nat) (out : ByteArray)
-    (h : p + n = 136) (hn : 0 < n) (hr : 0 < r) :
-    Internal.squeezeBytes keccakF 136 (n + r) s p out =
-      Internal.squeezeBytes keccakF 136 r (keccakF s) 0 (write s n p out) := by
-  induction n generalizing p out with
+/-- Squeezing past the end of the block copies its rest, permutes once, then goes on from byte 0. -/
+theorem squeezeBytes_add_of_blockEnd (f : State → State) (rate len start rest : Nat) (S : State)
+    (out : ByteArray)
+    -- The first `len` bytes are the rest of the block, and some are left after them.
+    (h : start + len = rate) (hlen : 0 < len) (hrest : 0 < rest) :
+    Internal.squeezeBytes f rate (len + rest) S start out =
+      Internal.squeezeBytes f rate rest (f S) 0 (copyStateBytes S len start out) := by
+  induction len generalizing start out with
   | zero => omega
-  | succ n ih =>
-    rw [Nat.succ_add, Internal.squeezeBytes, write]
-    by_cases hlt : p + 1 < 136
+  | succ len ih =>
+    rw [Nat.succ_add, Internal.squeezeBytes, copyStateBytes]
+    by_cases hlt : start + 1 < rate
     · rw [ite_eq_left hlt]
       exact ih _ _ (by omega) (by omega)
-    · have h0 : n = 0 := by omega
-      subst n
-      simp only [Nat.zero_add, hlt, Nat.ne_of_gt hr, ↓reduceIte, write]
+    · have h0 : len = 0 := by omega
+      subst len
+      simp only [Nat.zero_add, hlt, Nat.ne_of_gt hrest, ↓reduceIte, copyStateBytes]
 
-/-- Extract `k` full 136-byte blocks (permuting between blocks) and a final `f`-byte block. -/
-def blocks (f : Nat) : Nat → State → ByteArray → ByteArray
-  | 0, s, out => write s f 0 out
-  | k + 1, s, out => blocks f k (keccakF s) (write s 136 0 out)
+/-- Copy `blocks` whole blocks of `rate` bytes with a permutation after each, then `last` bytes. -/
+def squeezeBlocks (f : State → State) (rate last : Nat) : (blocks : Nat) → State → ByteArray →
+    ByteArray
+  | 0, S, out => copyStateBytes S last 0 out
+  | blocks + 1, S, out => squeezeBlocks f rate last blocks (f S) (copyStateBytes S rate 0 out)
 
-theorem blocks_eq (k f : Nat) (s : State) (out : ByteArray) (lo : 0 < f) (hi : f ≤ 136) :
-    blocks f k s out = Internal.squeezeBytes keccakF 136 (136 * k + f) s 0 out := by
-  induction k generalizing s out with
+/-- Whole blocks then a nonempty part of a block are the byte-at-a-time squeeze of their bytes. -/
+theorem squeezeBlocks_eq_squeezeBytes (f : State → State) (rate blocks last : Nat) (S : State)
+    (out : ByteArray) (hlast : 0 < last) (hrate : last ≤ rate) :
+    squeezeBlocks f rate last blocks S out =
+      Internal.squeezeBytes f rate (rate * blocks + last) S 0 out := by
+  induction blocks generalizing S out with
   | zero =>
-    simp only [Nat.mul_zero, Nat.zero_add, blocks]
-    exact (last _ _ _ _ (by omega)).symm
-  | succ k ih =>
-    rw [blocks, ih, show 136 * (k + 1) + f = 136 + (136 * k + f) by omega,
-      split _ 136 _ _ _ rfl (by decide) (by omega)]
+    simp only [Nat.mul_zero, Nat.zero_add, squeezeBlocks]
+    exact (squeezeBytes_eq_copyStateBytes _ _ _ _ _ _ (by omega)).symm
+  | succ blocks ih =>
+    rw [squeezeBlocks, ih, show rate * (blocks + 1) + last = rate + (rate * blocks + last) by
+        rw [Nat.mul_succ]; omega,
+      squeezeBytes_add_of_blockEnd _ _ _ _ _ _ _ (Nat.zero_add rate) (by omega) (by omega)]
 
-/-- Absorbed state for `SHAKE256` before squeezing. -/
-def initial (m : ByteArray) : State :=
-  Id.run (Internal.spongeAbsorb (fun s => pure (keccakF s)) RATE_256 0x1f m.size
-    (Internal.laneAt m))
+/-- Squeezing `len` bytes from byte 0 is whole blocks, then a last block of 1 to `rate` bytes.
 
-/-- Blockwise squeezing agrees with `shake256` for every message and output length. -/
-theorem shake_blocks (m : ByteArray) (n : Nat) :
-    let k := (n - 1) / 136
-    shake256 m n = blocks (n - 136 * k) k (initial m) (ByteArray.emptyWithCapacity n) := by
-  by_cases hn : n = 0
-  · subst n
-    rfl
-  · dsimp only
-    rw [blocks_eq _ _ _ _ (by omega) (by omega),
-      show 136 * ((n - 1) / 136) + (n - 136 * ((n - 1) / 136)) = n by omega]
-    rfl
+There are `(len - 1) / rate` whole blocks; with no byte asked for, there are none. -/
+theorem squeezeBytes_eq_squeezeBlocks (f : State → State) (rate len : Nat) (S : State)
+    (out : ByteArray) (hrate : 0 < rate) :
+    Internal.squeezeBytes f rate len S 0 out =
+      squeezeBlocks f rate (len - rate * ((len - 1) / rate)) ((len - 1) / rate) S out := by
+  rcases Nat.eq_zero_or_pos len with rfl | hlen
+  · simp only [Nat.zero_sub, Nat.zero_div, Nat.mul_zero, squeezeBlocks, copyStateBytes,
+      Internal.squeezeBytes]
+  · -- The whole blocks take at most `len - 1` bytes and leave at most `rate`.
+    have hdiv := Nat.div_add_mod (len - 1) rate
+    have hmod := Nat.mod_lt (len - 1) hrate
+    generalize (len - 1) / rate = blocks at *
+    rw [squeezeBlocks_eq_squeezeBytes _ _ _ _ _ _ (by omega) (by omega),
+      Nat.add_sub_cancel' (by omega)]
 
-end EthLib.Cryptography.Hash.Keccak.Squeeze
+end EthLib.Cryptography.Hash.Keccak

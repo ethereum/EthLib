@@ -5,14 +5,27 @@ public import EthLib.Cryptography.Hash.Keccak.Shake
 /-!
 # `Cryptography.SlhDsa`
 
-Parametric stateless hash-based signature verification covering:
+Verification of SLH-DSA with SHAKE, the stateless hash-based signature of [FIPS 205][fips205].
 
-- NIST FIPS 205 pure `SLH-DSA-SHAKE` (`128s`, `128f`, `192s`, `192f`, `256s`, `256f`), and
-- Ethereum `leanSPHINCS` (WOTS+C over Keccak-256).
+It covers the pure form with a context string, for the six SHAKE parameter sets of Table 2.
 
-Sources:
-- [NIST FIPS 205](https://nvlpubs.nist.gov/nistpubs/fips/nist.fips.205.pdf)
-- `ethereum/lean-sphincs` normative specification (`formal/Scheme/Spec.lean`, commit `d06a1ad1`).
+Every hash is SHAKE256 of [FIPS 202][fips202].
+
+This module is experimental and lives only on the PQ branch, for experiments; it may be removed.
+
+No fork uses it, and nothing promises that it will reach the main branch.
+
+The verifier of EIP-8141 is leanSPHINCS, which EthLib imports from [lean-sphincs][leansphincs].
+
+leanSPHINCS is a close relative: it keeps the hypertree, the FORS trees and the context framing.
+
+It differs in its hash, Keccak-256, in its 20-byte values and in its 22-byte compressed addresses.
+
+Its one-time keys are WOTS+C: a fixed digit sum replaces the checksum chains of WOTS+.
+
+[fips205]: https://nvlpubs.nist.gov/nistpubs/fips/nist.fips.205.pdf
+[fips202]: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf
+[leansphincs]: https://github.com/ethereum/lean-sphincs/blob/27c690a43fef4df2077002ab50bbbd0fd5c79f49/formal/Scheme/Spec.lean
 -/
 
 @[expose] public section
@@ -21,190 +34,211 @@ namespace EthLib.Cryptography.SlhDsa
 
 open EthLib.Cryptography.Hash.Keccak
 
-/-- Primary parameters for a FIPS 205 SLH-DSA-SHAKE parameter set (§5, Table 2). -/
+/-- Byte strings; a number in bytes is big-endian. -/
+abbrev Bytes := List UInt8
+
+/-! ## Parameter sets -/
+
+/-- A parameter set of FIPS 205 by its six primary parameters (Section 11, Table 2). -/
 structure Params where
+  /-- The security parameter `n`: the bytes of every hash value. -/
   n : Nat
+  /-- The height `h` of the hypertree. -/
   h : Nat
+  /-- The number `d` of layers of the hypertree. -/
   d : Nat
+  /-- The height `a` of each FORS tree. -/
   a : Nat
+  /-- The number `k` of FORS trees. -/
   k : Nat
+  /-- The bits `lg_w` of a WOTS+ digit. -/
   lgW : Nat
   deriving DecidableEq, Repr
 
-/-- Number of octets needed to hold `bits` bits (`⌈bits / 8⌉`). -/
+/-- The bytes that hold `bits` bits, rounded up. -/
 def octets (bits : Nat) : Nat := (bits + 7) / 8
 
-/-- Per-XMSS-tree height `h' = h / d`. -/
-def Params.hp (p : Params) : Nat := p.h / p.d
+/-- The height `h' = h / d` of each XMSS tree of the hypertree. -/
+def Params.xmssHeight (p : Params) : Nat := p.h / p.d
 
-/-- WOTS+ message chain count `len1 = ⌈8n / lg_w⌉`. -/
+/-- The number `len1 = ⌈8n / lg_w⌉` of WOTS+ chains for the message (Equation 5.1). -/
 def Params.len1 (p : Params) : Nat := (8 * p.n + p.lgW - 1) / p.lgW
 
-/-- WOTS+ checksum chain count `len2 = ⌊log_w(len1 · (w - 1))⌋ + 1`. -/
+/-- The number `len2 = ⌊log2(len1 (w - 1)) / lg_w⌋ + 1` of checksum chains (Equation 5.2). -/
 def Params.len2 (p : Params) : Nat := (p.len1 * (2 ^ p.lgW - 1)).log2 / p.lgW + 1
 
-/-- Total WOTS+ chains `len = len1 + len2`. -/
+/-- The number `len = len1 + len2` of WOTS+ chains (Equation 5.3). -/
 def Params.len (p : Params) : Nat := p.len1 + p.len2
 
-/-- Message digest length `m` in bytes (FIPS 205 §9). -/
+/-- The bytes `m` of the message digest: the FORS indices, then the tree and the leaf indices. -/
 def Params.m (p : Params) : Nat :=
-  octets (p.k * p.a) + octets (p.h - p.hp) + octets p.hp
+  octets (p.k * p.a) + octets (p.h - p.xmssHeight) + octets p.xmssHeight
 
-/-- Signature length in bytes (FIPS 205 Fig. 17). -/
+/-- The bytes `(1 + k (1 + a) + h + d len) n` of a signature (Algorithm 20, line 1). -/
 def Params.sigBytes (p : Params) : Nat :=
-  (1 + p.k * (p.a + 1) + p.h + p.d * p.len) * p.n
+  (1 + p.k * (1 + p.a) + p.h + p.d * p.len) * p.n
 
-/-- FIPS 205 Table 2 SHAKE parameter sets (`128s`, `128f`, `192s`, `192f`, `256s`, `256f`). -/
-def standard : List Params :=
-  [⟨16, 63, 7, 12, 14, 4⟩,
-   ⟨16, 66, 22, 6, 33, 4⟩,
-   ⟨24, 63, 7, 14, 17, 4⟩,
-   ⟨24, 66, 22, 8, 33, 4⟩,
-   ⟨32, 64, 8, 14, 22, 4⟩,
-   ⟨32, 68, 17, 9, 35, 4⟩]
+/-- SLH-DSA-SHAKE-128s of Table 2. -/
+def shake128s : Params := { n := 16, h := 63, d := 7, a := 12, k := 14, lgW := 4 }
 
-def shake128s : Params := ⟨16, 63, 7, 12, 14, 4⟩
-def shake128f : Params := ⟨16, 66, 22, 6, 33, 4⟩
-def shake192s : Params := ⟨24, 63, 7, 14, 17, 4⟩
-def shake192f : Params := ⟨24, 66, 22, 8, 33, 4⟩
-def shake256s : Params := ⟨32, 64, 8, 14, 22, 4⟩
-def shake256f : Params := ⟨32, 68, 17, 9, 35, 4⟩
+/-- SLH-DSA-SHAKE-128f of Table 2. -/
+def shake128f : Params := { n := 16, h := 66, d := 22, a := 6, k := 33, lgW := 4 }
 
-/-- Standardized FIPS 205 SHAKE parameter set predicate. -/
-def Params.valid (p : Params) : Prop := p ∈ standard
+/-- SLH-DSA-SHAKE-192s of Table 2. -/
+def shake192s : Params := { n := 24, h := 63, d := 7, a := 14, k := 17, lgW := 4 }
 
-/-- Verification profile: either a standardized FIPS 205 SHAKE set or `leanSPHINCS`. -/
-inductive Profile where
-  | fips (p : Params) (valid : p.valid)
-  | leanSphincs
+/-- SLH-DSA-SHAKE-192f of Table 2. -/
+def shake192f : Params := { n := 24, h := 66, d := 22, a := 8, k := 33, lgW := 4 }
 
-/-- All seven supported verification profiles. -/
-def profiles : List Profile :=
-  (standard.attach.map fun p => Profile.fips p.1 p.2) ++ [.leanSphincs]
+/-- SLH-DSA-SHAKE-256s of Table 2. -/
+def shake256s : Params := { n := 32, h := 64, d := 8, a := 14, k := 22, lgW := 4 }
 
-/-- Unified verification traversal parameters shared across FIPS 205 SHAKE and `leanSPHINCS`. -/
-structure Plan where
-  n : Nat
-  hs : List Nat
-  a : Nat
-  k : Nat
-  chains : Nat
-  mb : Nat
-  treeBits : Nat
-  leafBits : Nat
-  sigBytes : Nat
-  plusC : Bool
-  deriving DecidableEq, Repr
+/-- SLH-DSA-SHAKE-256f of Table 2. -/
+def shake256f : Params := { n := 32, h := 68, d := 17, a := 9, k := 35, lgW := 4 }
 
-/-- Lower a profile to its verification plan. -/
-def plan : Profile → Plan
-  | .fips p _ =>
-    ⟨p.n, List.replicate p.d p.hp, p.a, p.k, p.len, p.m,
-     p.h - p.hp, p.hp, p.sigBytes, false⟩
-  | .leanSphincs =>
-    ⟨20, [5, 5, 20], 10, 17, 40, 32, 25, 5, 6772, true⟩
+/-- The six SHAKE parameter sets of Table 2, small signatures first at each security level. -/
+def shakeParamSets : List Params :=
+  [shake128s, shake128f, shake192s, shake192f, shake256s, shake256f]
 
-/-- Domain-separation prefix (`0x00`, context length byte, and context bytes). -/
-def Plan.frame (p : Plan) : List UInt8 :=
-  if p.plusC then [0, 18] ++ "leanSPHINCS:160-v1".toUTF8.toList else [0, 0]
+/-! ## Byte strings and addresses -/
 
-/-- Address width in bytes: 22 for `leanSPHINCS`, 32 for FIPS 205 SHAKE. -/
-def Plan.aw (p : Plan) : Nat := if p.plusC then 22 else 32
+/-- The `width`-byte big-endian encoding of `x` modulo `256^width` (Algorithm 3). -/
+def toByte (x width : Nat) : Bytes :=
+  (List.range width).reverse.map fun i => (x >>> (8 * i)).toUInt8
 
-abbrev Bytes := List UInt8
+/-- The number that a byte string encodes, big-endian (Algorithm 2). -/
+def toInt (s : Bytes) : Nat := s.foldl (fun acc byte => 256 * acc + byte.toNat) 0
 
-/-- Big-endian `w`-byte encoding of `x`. -/
-def word (w x : Nat) : Bytes :=
-  (List.range w).reverse.map fun i => (x >>> (8 * i)).toUInt8
+/-- Digit `i` of `s` in base `2^b`, most significant first (Algorithm 4).
 
-/-- Big-endian natural number value of a byte list. -/
-def num (s : Bytes) : Nat := s.foldl (fun x b => 256 * x + b.toNat) 0
+It assumes that `s` has at least `(i + 1) b` bits. -/
+def base2b (s : Bytes) (b i : Nat) : Nat :=
+  (toInt s >>> (8 * s.length - (i + 1) * b)) % 2 ^ b
 
-/-- Subslice of length `n` starting at `off`. -/
-def slice (s : Bytes) (off n : Nat) : Bytes := (s.drop off).take n
+/-- The `len` bytes of `s` from byte `start` on. -/
+def slice (s : Bytes) (start len : Nat) : Bytes := (s.drop start).take len
 
-/-- Extract the `i`-th `bits`-wide digit from `s`, most-significant bit first (FIPS 205 Alg. 3). -/
-def baseDigit (s : Bytes) (bits i : Nat) : Nat :=
-  (num s >>> (8 * s.length - (i + 1) * bits)) % 2 ^ bits
+/-- The address type of a hash in a WOTS+ chain. -/
+def WOTS_HASH : Nat := 0
 
-/-- Underlying hash primitive: truncated Keccak-256 for `leanSPHINCS`, SHAKE256 for FIPS 205. -/
-def hashBytes (p : Plan) (s : Bytes) (n : Nat) : Bytes :=
-  if p.plusC then (keccak256 s.toByteArray).toList.take n
-  else (shake256 s.toByteArray n).toList
+/-- The address type of the compression of a WOTS+ public key. -/
+def WOTS_PK : Nat := 1
 
-/-- Tree coordinates `(layer, tree, leaf)`. -/
-structure Pos where
-  layer : Nat
-  tree : Nat
-  leaf : Nat
-  deriving DecidableEq, Repr
+/-- The address type of a node of an XMSS tree. -/
+def TREE : Nat := 2
 
-/-- Encode a fresh address (FIPS 205 §4.3 / `leanSPHINCS` 22-byte address). -/
-def addr (p : Plan) (u : Pos) (ty y z : Nat) : Bytes :=
-  let head :=
-    if p.plusC then word 1 u.layer ++ word 8 u.tree ++ word 1 ty
-    else word 4 u.layer ++ word 12 u.tree ++ word 4 ty
-  head ++ word 4 (if ty = 2 then 0 else u.leaf) ++ word 4 y ++ word 4 z
+/-- The address type of a node of a FORS tree. -/
+def FORS_TREE : Nat := 3
 
-/-- Tweakable hash `T_l` / `F` / `H` (FIPS 205 §11.1). -/
-def th (p : Plan) (seed : Bytes) (u : Pos) (ty y z : Nat) (x : Bytes) : Bytes :=
-  hashBytes p (seed ++ addr p u ty y z ++ x) p.n
+/-- The address type of the compression of the FORS roots. -/
+def FORS_ROOTS : Nat := 4
 
-/-- Authentication-path climb (FIPS 205 Algorithms 11 and 17). -/
-def climb (p : Plan) (seed : Bytes) (u : Pos) (ty idx h : Nat)
-    (value path : Bytes) : Bytes :=
-  (List.range h).foldl (fun acc j =>
-    let sib := slice path (j * p.n) p.n
-    let children := if (idx >>> j) % 2 = 0 then acc ++ sib else sib ++ acc
-    th p seed u ty (j + 1) (idx >>> (j + 1)) children) value
+/-- The 32-byte address of Section 4.2: the layer, the tree in 12 bytes, the type, then three words.
 
-/-- FORS public-key recovery from signature (FIPS 205 Algorithm 17). -/
-def fors (p : Plan) (seed : Bytes) (u : Pos) (md sig : Bytes) : Bytes :=
-  let roots := (List.range p.k).flatMap fun c =>
-    let idx := c * 2 ^ p.a + baseDigit md p.a c
-    let s := sig.drop (c * (1 + p.a) * p.n)
-    let v := th p seed u 3 0 idx (s.take p.n)
-    climb p seed u 3 idx p.a v (s.drop p.n)
-  th p seed u 4 0 0 roots
+The three words are the key pair and two words that the type gives a meaning, each 4 bytes. -/
+def address (layer tree type keyPair word2 word3 : Nat) : Bytes :=
+  toByte layer 4 ++ toByte tree 12 ++ toByte type 4 ++
+    toByte keyPair 4 ++ toByte word2 4 ++ toByte word3 4
 
-/-- WOTS+ / WOTS+C public-key recovery from signature (FIPS 205 Algorithm 8 / `leanSPHINCS`). -/
-def wots (p : Plan) (seed : Bytes) (u : Pos) (msg sig : Bytes) : Option Bytes := do
-  let c := if p.plusC then 4 else 0
-  let x := if p.plusC then th p seed u 7 0 0 (msg ++ sig.take c) else msg
-  let ds := (List.range (2 * p.n)).map (baseDigit x 4)
-  if p.plusC && ds.sum != 375 then return ← none
-  let cs := word 2 ((30 * p.n - ds.sum) <<< 4)
-  let digits := if p.plusC then ds else ds ++ (List.range 3).map (baseDigit cs 4)
-  let ends := digits.zipIdx.flatMap fun (start, i) =>
-    let v := slice sig (c + i * p.n) p.n
-    (List.range' start (15 - start)).foldl (fun a j => th p seed u 0 i j a) v
-  return th p seed u 1 0 0 ends
+/-! ## Hashes -/
 
-/-- Hypertree verification (FIPS 205 Algorithm 13 / `leanSPHINCS`). -/
-def hypertree (p : Plan) (seed sig value : Bytes) (index : Nat) : Option Bytes := do
-  let w := p.chains * p.n + (if p.plusC then 4 else 0)
-  let (v, _, _) ← p.hs.zipIdx.foldlM (fun (v, i, off) (height, l) => do
-    let u : Pos := ⟨l, i >>> height, i % (2 ^ height)⟩
-    let leaf ← wots p seed u v (slice sig off w)
-    let root := climb p seed u 2 u.leaf height leaf (sig.drop (off + w))
-    pure (root, u.tree, off + w + height * p.n)) (value, index, 0)
-  return v
+/-- The hashes `F`, `H` and `T_l` for SHAKE (Section 11.1): `n` bytes of SHAKE256 of all inputs. -/
+def tweakHash (p : Params) (seed adrs x : Bytes) : Bytes :=
+  (shake256 (seed ++ adrs ++ x).toByteArray p.n).toList
 
-/-- Pure SLH-DSA verification (FIPS 205 Algorithms 20 and 24) or `leanSPHINCS`. -/
-def verify (v : Profile) (pk msg sig : Bytes) : Bool :=
-  let p := plan v
-  if pk.length != 2 * p.n || sig.length != p.sigBytes || (p.plusC && msg.length != 40)
-  then false
+/-- The message hash `H_msg` for SHAKE (Section 11.1): `m` bytes of SHAKE256 of all inputs. -/
+def hashMessage (p : Params) (r seed root msg : Bytes) : Bytes :=
+  (shake256 (r ++ seed ++ root ++ msg).toByteArray p.m).toList
+
+/-! ## Recovery of public keys from a signature -/
+
+/-- The chain function (Algorithm 5): `steps` hashes along chain `i`, from position `start` on. -/
+def chain (p : Params) (seed : Bytes) (layer tree keyPair i : Nat) (x : Bytes)
+    (start steps : Nat) : Bytes :=
+  (List.range' start steps).foldl
+    (fun acc j => tweakHash p seed (address layer tree WOTS_HASH keyPair i j) acc) x
+
+/-- The WOTS+ public key that a signature of `msg` gives (Algorithm 8). -/
+def wotsPkFromSig (p : Params) (seed : Bytes) (layer tree keyPair : Nat) (sig msg : Bytes) :
+    Bytes :=
+  let w := 2 ^ p.lgW
+  -- The `len1` digits of the message, then the checksum of their distances to `w - 1`.
+  let digits := (List.range p.len1).map (base2b msg p.lgW)
+  let csum := (digits.map (w - 1 - ·)).sum
+  -- The checksum is shifted left so that its `len2` digits end on a byte boundary.
+  let csumBytes :=
+    toByte (csum <<< ((8 - p.len2 * p.lgW % 8) % 8)) (octets (p.len2 * p.lgW))
+  let allDigits := digits ++ (List.range p.len2).map (base2b csumBytes p.lgW)
+  -- Each chain goes from the digit to its end `w - 1`.
+  let ends := allDigits.zipIdx.flatMap fun (digit, i) =>
+    chain p seed layer tree keyPair i (slice sig (i * p.n) p.n) digit (w - 1 - digit)
+  tweakHash p seed (address layer tree WOTS_PK keyPair 0 0) ends
+
+/-- The root above a node at height 0 and position `index`, from its `height` siblings.
+
+The node at height `j + 1` sits at position `index / 2^(j + 1)`, as in Algorithms 11 and 17. -/
+def climb (p : Params) (seed : Bytes) (adrs : Nat → Nat → Bytes) (index height : Nat)
+    (node path : Bytes) : Bytes :=
+  (List.range height).foldl (fun acc j =>
+    let sibling := slice path (j * p.n) p.n
+    -- The bit `j` of the position says whether the node is the left or the right child.
+    let children := if (index >>> j) % 2 = 0 then acc ++ sibling else sibling ++ acc
+    tweakHash p seed (adrs (j + 1) (index >>> (j + 1))) children) node
+
+/-- The root of an XMSS tree that a signature of `msg` at leaf `leaf` gives (Algorithm 11). -/
+def xmssPkFromSig (p : Params) (seed : Bytes) (layer tree leaf : Nat) (sig msg : Bytes) :
+    Bytes :=
+  let wotsBytes := p.len * p.n
+  let node := wotsPkFromSig p seed layer tree leaf (sig.take wotsBytes) msg
+  -- A tree node has no key pair word, then its height and its position.
+  climb p seed (address layer tree TREE 0) leaf p.xmssHeight node (sig.drop wotsBytes)
+
+/-- The FORS public key that a signature of the digest part `md` gives (Algorithm 17). -/
+def forsPkFromSig (p : Params) (seed : Bytes) (tree keyPair : Nat) (sig md : Bytes) : Bytes :=
+  let roots := (List.range p.k).flatMap fun i =>
+    -- Tree `i` opens its leaf at position `indices[i]`, counted over all trees.
+    let index := i * 2 ^ p.a + base2b md p.a i
+    let part := sig.drop (i * (1 + p.a) * p.n)
+    let adrs := address 0 tree FORS_TREE keyPair
+    climb p seed adrs index p.a (tweakHash p seed (adrs 0 index) (part.take p.n)) (part.drop p.n)
+  tweakHash p seed (address 0 tree FORS_ROOTS keyPair 0 0) roots
+
+/-- The root of the hypertree that a signature of `msg` gives (Algorithm 13, without the check). -/
+def hypertreeRoot (p : Params) (seed sig msg : Bytes) (tree leaf : Nat) : Bytes :=
+  let xmssBytes := (p.len + p.xmssHeight) * p.n
+  let (root, _, _) := (List.range p.d).foldl (fun (node, tree, leaf) layer =>
+    -- Each layer signs the root below it; the next leaf is the low bits of the tree index.
+    let up := xmssPkFromSig p seed layer tree leaf (slice sig (layer * xmssBytes) xmssBytes) node
+    (up, tree >>> p.xmssHeight, tree % 2 ^ p.xmssHeight)) (msg, tree, leaf)
+  root
+
+/-! ## Verification -/
+
+/-- Internal verification of a framed message under a public key `PK.seed ‖ PK.root` (Algorithm 20).
+
+A public key of any length other than `2 n` bytes fails. -/
+def verifyInternal (p : Params) (msg sig pk : Bytes) : Bool :=
+  if sig.length != p.sigBytes || pk.length != 2 * p.n then false
   else
     let seed := pk.take p.n
     let root := pk.drop p.n
-    let d := hashBytes p (sig.take p.n ++ pk ++ p.frame ++ msg) p.mb
-    let b := octets (p.k * p.a)
-    let t := octets p.treeBits
-    let tree := num (slice d b t) % 2 ^ p.treeBits
-    let leaf := num (slice d (b + t) (octets p.leafBits)) % 2 ^ p.leafBits
-    let f := fors p seed ⟨0, tree, leaf⟩ (d.take b) (sig.drop p.n)
-    let ht := sig.drop ((1 + p.k * (1 + p.a)) * p.n)
-    hypertree p seed ht f (tree * 2 ^ p.leafBits + leaf) == some root
+    -- The signature is the randomizer, the FORS signature, then the hypertree signature.
+    let forsBytes := p.k * (1 + p.a) * p.n
+    let digest := hashMessage p (sig.take p.n) seed root msg
+    -- The digest is the FORS part, then the tree index, then the leaf index.
+    let mdBytes := octets (p.k * p.a)
+    let treeBits := p.h - p.xmssHeight
+    let tree := toInt (slice digest mdBytes (octets treeBits)) % 2 ^ treeBits
+    let leaf := toInt (slice digest (mdBytes + octets treeBits) (octets p.xmssHeight)) %
+      2 ^ p.xmssHeight
+    let forsPk := forsPkFromSig p seed tree leaf (slice sig p.n forsBytes) (digest.take mdBytes)
+    hypertreeRoot p seed (sig.drop (p.n + forsBytes)) forsPk tree leaf == root
+
+/-- Verification of pure SLH-DSA under a context string of at most 255 bytes (Algorithm 24).
+
+The message is framed as `0 ‖ |ctx| ‖ ctx ‖ M`. -/
+def verify (p : Params) (msg sig ctx pk : Bytes) : Bool :=
+  if 255 < ctx.length then false
+  else verifyInternal p ([0, ctx.length.toUInt8] ++ ctx ++ msg) sig pk
 
 end EthLib.Cryptography.SlhDsa
