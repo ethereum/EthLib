@@ -345,24 +345,12 @@ private theorem keeps_step_of_mod [LawfulGasMeter Meter] {evm : Evm fork Meter}
     {result : StepResult fork Meter} (hmod : evm.memory.size % 32 = 0)
     (running : evm.running = true) (h : step fork evm = .ok result) :
     StepResult.Keeps PotentialKept ChildPotential evm result := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · split at h
-      · rename_i hrun
-        obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-        exact potentialKept_instruction hrun hr running
-      · split at h
-        · rcases messageInstruction_eq_some ‹_› with ⟨_, rfl⟩ | ⟨_, rfl⟩
-          · exact keeps_callStep hmod h
-          · exact keeps_createStep hmod h
-        · cases h
-  · obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-    cases hr
-    exact fun ha => ⟨ha, Nat.le_refl _⟩
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
+  · exact fun ha => ⟨ha, Nat.le_refl _⟩
+  · exact potentialKept_instruction hrun hr running
+  · rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+    · exact keeps_callStep hmod h
+    · exact keeps_createStep hmod h
 
 /-- Each step of a running frame keeps its potential, from aligned memory.
 

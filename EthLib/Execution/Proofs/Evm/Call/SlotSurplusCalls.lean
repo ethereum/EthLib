@@ -399,27 +399,13 @@ theorem paysSlots_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork StateGasM
     (hcode : evm.code.size ≠ 0 → HasNonceOrCode evm.state evm.message.currentTarget)
     (h : step fork evm = .ok result) :
     StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · rename_i within
-    dsimp only at h
-    split at h
-    · cases h
-    · rename_i op decoded
-      split at h
-      · -- An instruction that gives the next frame pays by its own rule.
-        rename_i run hop
-        obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-        exact paysSlots_instruction hfork running (hcode (by omega)) hop hr
-      · split at h
-        · -- A call or a creation pays, given what its message pays.
-          rename_i run hcall
-          exact paysSlots_messageInstruction hfork running (hcode (by omega)) hcall h
-        · cases h
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ |
+    ⟨within, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hcall, h⟩⟩
   · -- Past the end of the code, the frame stops, and keeps its meter and its error.
-    obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-    cases hr
     exact PaysSlots.of_le running rfl le_rfl
+  · -- An instruction that gives the next frame pays by its own rule.
+    exact paysSlots_instruction hfork running (hcode (by omega)) hrun hr
+  · -- A call or a creation pays, given what its message pays.
+    exact paysSlots_messageInstruction hfork running (hcode (by omega)) hcall h
 
 end EthLib.Execution.Evm

@@ -235,26 +235,10 @@ private theorem shortCaller_messageInstruction {op : Op}
 /-- Every step sends its message from a frame that holds fewer words. -/
 private theorem shortCaller_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : step fork evm = .ok result) : ShortCaller evm result := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · split at h
-      · cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm with
-        | error => simp [hr, Functor.map, Except.map] at h
-        | ok after =>
-          simp only [hr, Functor.map, Except.map, Except.ok.injEq] at h
-          subst h
-          trivial
-      · split at h
-        · rename_i hcall
-          exact shortCaller_messageInstruction hcall h
-        · cases h
-  · simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h
-    subst h
-    trivial
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, ⟨_, _, -, -, rfl⟩ | ⟨_, -, hcall, h⟩⟩
+  · trivial
+  · trivial
+  · exact shortCaller_messageInstruction hcall h
 
 omit [GasMeter Meter] in
 /-- A push onto a stack with room never fails. -/

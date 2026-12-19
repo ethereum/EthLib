@@ -366,23 +366,10 @@ private theorem resultKept_messageInstruction {op : Op}
 /-- Each step keeps the error, or halts without abort, and so does the frame that resumes. -/
 private theorem resultKept_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : step fork evm = .ok result) : ResultKept evm result := by
-  unfold step stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · split at h
-      · rename_i hrun
-        obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-        exact errKept_instruction hrun hr
-      · split at h
-        · exact resultKept_messageInstruction ‹_› h
-        · cases h
-  · obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-    simp only [stopStep, Except.ok.injEq] at hr
-    subst hr
-    exact .inl rfl
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
+  · exact .inl rfl
+  · exact errKept_instruction hrun hr
+  · exact resultKept_messageInstruction hrun h
 
 /-! ## Runs and messages -/
 

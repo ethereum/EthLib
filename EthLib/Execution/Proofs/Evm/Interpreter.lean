@@ -98,6 +98,50 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
       obtain ⟨run, hrun⟩ := Option.isSome_iff_exists.mp hm
       exact .inr ⟨run, rfl, hrun, step_of_messageInstruction h decoded hi hrun⟩
 
+/-- A step succeeds exactly when it stops past the end of the code, or runs the opcode it reads.
+
+If that opcode has an instruction, the instruction gives the next frame.
+
+With no instruction, its call or creation gives the result. -/
+theorem step_eq_ok_iff {evm : Evm fork Meter} {result : StepResult fork Meter} :
+    -- The step of the frame succeeds with `result` exactly when
+    step fork evm = .ok result ↔
+      -- past the end of the code, the frame stops as STOP does and moves past the end,
+      (evm.code.size ≤ evm.pc ∧ result = .next (advance { evm with running := false })) ∨
+        -- or, inside the code, the byte at the counter decodes to the opcode `op`,
+        ∃ (_ : evm.pc < evm.code.size) (op : Op), Op.ofByte fork evm.code[evm.pc] = some op ∧
+          -- and its instruction gives the next frame `after`,
+          ((∃ run after, instruction fork op = some run ∧ run evm = .ok after ∧
+              result = .next after) ∨
+            -- or it has no instruction, and its call or creation gives `result`.
+            ∃ run, instruction (Meter := Meter) fork op = none ∧
+              messageInstruction fork op = some run ∧ run evm = .ok result) := by
+  constructor
+  · intro h
+    by_cases within : evm.pc < evm.code.size
+    · cases decoded : Op.ofByte fork evm.code[evm.pc] with
+      | none =>
+        rw [step_of_ofByte_eq_none within decoded] at h
+        cases h
+      | some op =>
+        refine .inr ⟨within, op, decoded, ?_⟩
+        rcases step_of_ofByte_eq_some within decoded with
+          ⟨run, hrun, he⟩ | ⟨run, hnone, hrun, he⟩
+        · rw [he] at h
+          obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
+          exact .inl ⟨run, after, hrun, hr, rfl⟩
+        · rw [he] at h
+          exact .inr ⟨run, hnone, hrun, h⟩
+    · rw [step_of_size_le (Nat.not_lt.mp within)] at h
+      cases h
+      exact .inl ⟨Nat.not_lt.mp within, rfl⟩
+  · rintro (⟨hle, rfl⟩ |
+      ⟨within, op, decoded, ⟨run, after, hrun, hr, rfl⟩ | ⟨run, hnone, hrun, hr⟩⟩)
+    · exact step_of_size_le hle
+    · rw [step_of_instruction within decoded hrun, hr]
+      rfl
+    · rw [step_of_messageInstruction within decoded hnone hrun, hr]
+
 /-! ## A property of the errors of a step -/
 
 /-- An instruction that gives the next frame meets a property of its errors.
