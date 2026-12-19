@@ -43,11 +43,11 @@ directories = [
 ]
 
 [repositories."ethereum/beacon-APIs"]
-commit = "64763d44e4ed09eef432c5b94d9688a444064b13"
+commit = "f181312900129a17a790babd144999cdb1b20f71"
 directories = ["tests/consensus/beacon_api"]
 
 [repositories."ethereum/builder-specs"]
-commit = "4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e"
+commit = "fdd16ac22577b012460588fef7c9e3e5f816c320"
 directories = ["tests/consensus/builder_api"]
 
 [repositories."flashbots/relay-specs"]

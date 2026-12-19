@@ -9,7 +9,7 @@ The answer of a beacon node to a submitted list: a success, or the items that fa
 
 It follows the [indexed error message] of the Beacon API.
 
-[indexed error message]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/http.yaml
+[indexed error message]: https://github.com/ethereum/beacon-APIs/blob/f181312900129a17a790babd144999cdb1b20f71/types/http.yaml
 -/
 
 @[expose] public section

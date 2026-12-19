@@ -23,8 +23,8 @@ EthLib does not write the flag; from Gloas the source reads it at the head of th
 
 SOUNDNESS.md records the points that the source leaves open.
 
-[duties endpoints]: https://github.com/ethereum/beacon-APIs/tree/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/duties
-[types]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/duty.yaml
+[duties endpoints]: https://github.com/ethereum/beacon-APIs/tree/f181312900129a17a790babd144999cdb1b20f71/apis/validator/duties
+[types]: https://github.com/ethereum/beacon-APIs/blob/f181312900129a17a790babd144999cdb1b20f71/types/duty.yaml
 -/
 
 @[expose] public section
@@ -350,7 +350,7 @@ For the Gloas fork epoch, the PTC root follows the [PTC duties endpoint][ptc].
 
 Up to the Fulu fork epoch, the second proposer root is that of the first version.
 
-[ptc]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/duties/ptc.yaml#L19-L27
+[ptc]: https://github.com/ethereum/beacon-APIs/blob/f181312900129a17a790babd144999cdb1b20f71/apis/validator/duties/ptc.yaml#L19-L27
 -/
 def dutiesResponse (config : Config) (state : BeaconState preset fork) (kind : DutyKind)
     (epoch : Epoch) (indices : List ValidatorIndex) (genesisRoot : Root) :

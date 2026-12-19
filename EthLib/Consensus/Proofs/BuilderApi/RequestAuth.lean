@@ -11,6 +11,8 @@ A submission of preferences for a slot that has passed always fails, and leaves 
 
 So does a submission from a key that the builder knows is not the proposer of the slot.
 
+So does a submission for a slot that the lookahead of a builder checking the proposer misses.
+
 A submission for a key and slot whose preferences the store keeps leaves the store as it was.
 -/
 
@@ -61,7 +63,7 @@ theorem allowedStatus_badSignature (status : Nat) :
 
 /-- A request that submits preferences for a passed slot fails on that slot, when its checks run. -/
 theorem preferencesFailures_of_passed {config : Config} {checks : SignatureChecks}
-    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Slot → Option BLSPubkey}
+    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Option (Slot → Option BLSPubkey)}
     {pubkey : BLSPubkey} {versionHeader : Option String} {request : BuilderPreferencesRequest}
     {failures : List AuthFailure} (passed : request.auth.message.slot < currentSlot)
     (checked : preferencesFailures config checks agreed currentSlot proposerOf pubkey
@@ -72,55 +74,109 @@ theorem preferencesFailures_of_passed {config : Config} {checks : SignatureCheck
   · simp [h, Functor.map, Except.map] at checked
   · cases b <;> simp [h, passed, Functor.map, Except.map] at checked <;> simp [← checked]
 
-/-- Preferences fail on the proposer exactly when the builder knows another proposer of the slot. -/
+/-- The checks of the proposer and of the lookahead fail exactly when they fail on their own.
+
+No other check of a request that submits preferences gives either failure. -/
+private theorem mem_preferencesFailures_proposer {config : Config} {checks : SignatureChecks}
+    -- The agreed data, the clock, the known proposers, the key, the header and the request.
+    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Option (Slot → Option BLSPubkey)}
+    {pubkey : BLSPubkey} {versionHeader : Option String} {request : BuilderPreferencesRequest}
+    {failures : List AuthFailure}
+    -- The checks of the request run, and list `failures`.
+    (checked : preferencesFailures config checks agreed currentSlot proposerOf pubkey
+      versionHeader request = .ok failures)
+    -- The failure is one of the two that the check of the proposer gives.
+    {failure : AuthFailure} (kind : failure = .outsideLookahead ∨ failure = .notProposer) :
+    -- It is among the failures exactly when the check of the proposer gives it.
+    failure ∈ failures ↔
+      failure ∈ proposerFailures proposerOf request.auth.message.slot pubkey := by
+  unfold preferencesFailures signatureFailures headerFailures dataFailures at checked
+  rcases h : verifyBuilderRequestAuthSignature config checks request.auth pubkey with e | b
+  · simp [h, Functor.map, Except.map] at checked
+  · cases b <;> simp [h, Functor.map, Except.map] at checked <;> subst checked <;>
+      rcases kind with rfl | rfl <;> simp <;> split <;> simp <;> split <;> simp
+
+/-- For a builder that checks the proposer, preferences fail on an uncovered slot, and only there.
+-/
+theorem outsideLookahead_mem_iff {config : Config} {checks : SignatureChecks}
+    {agreed : ByteArray}
+    -- The clock, the proposers the builder knows, the key of the path, the header and the request.
+    {currentSlot : Slot} {proposerOf : Slot → Option BLSPubkey} {pubkey : BLSPubkey}
+    {versionHeader : Option String} {request : BuilderPreferencesRequest}
+    {failures : List AuthFailure}
+    -- The checks of the request run, the proposer's among them, and list `failures`.
+    (checked : preferencesFailures config checks agreed currentSlot (some proposerOf) pubkey
+      versionHeader request = .ok failures) :
+    -- The check of the lookahead fails exactly when the builder knows no proposer of the slot.
+    .outsideLookahead ∈ failures ↔ proposerOf request.auth.message.slot = none := by
+  rw [mem_preferencesFailures_proposer checked (.inl rfl)]
+  rcases known : proposerOf request.auth.message.slot with _ | key
+  · simp [proposerFailures, known]
+  · by_cases same : key = pubkey <;> simp [proposerFailures, known, same]
+
+/-- For a builder that checks the proposer, preferences fail on it exactly when it knows another.
+-/
 theorem notProposer_mem_iff {config : Config} {checks : SignatureChecks} {agreed : ByteArray}
     -- The clock, the proposers the builder knows, the key of the path, the header and the request.
     {currentSlot : Slot} {proposerOf : Slot → Option BLSPubkey} {pubkey : BLSPubkey}
     {versionHeader : Option String} {request : BuilderPreferencesRequest}
     {failures : List AuthFailure}
-    -- The checks of the request run, and `failures` lists the checks that fail.
-    (checked : preferencesFailures config checks agreed currentSlot proposerOf pubkey
+    -- The checks of the request run, the proposer's among them, and list `failures`.
+    (checked : preferencesFailures config checks agreed currentSlot (some proposerOf) pubkey
       versionHeader request = .ok failures) :
     -- The check of the proposer fails exactly when the builder knows a proposer `key` of the slot.
     .notProposer ∈ failures ↔
       -- That proposer is not the key of the path.
       ∃ key, proposerOf request.auth.message.slot = some key ∧ key ≠ pubkey := by
-  unfold preferencesFailures signatureFailures headerFailures dataFailures at checked
-  rcases h : verifyBuilderRequestAuthSignature config checks request.auth pubkey with e | b
-  · simp [h, Functor.map, Except.map] at checked
-  · cases b <;> simp [h, Functor.map, Except.map] at checked <;> subst checked <;>
-      cases proposerOf request.auth.message.slot <;> simp <;> split <;> simp
+  rw [mem_preferencesFailures_proposer checked (.inr rfl)]
+  rcases known : proposerOf request.auth.message.slot with _ | key
+  · simp [proposerFailures, known]
+  · by_cases same : key = pubkey <;> simp [proposerFailures, known, same]
 
-/-- From Gloas, preferences fail on the proposer when the lookahead names another validator. -/
-theorem notProposer_mem_of_lookahead {config : Config} {checks : SignatureChecks}
+/-- A builder that skips the check of the proposer fails no request on the proposer or lookahead.
+-/
+theorem proposerChecks_not_mem_of_skip {config : Config} {checks : SignatureChecks}
+    -- The agreed data, the clock, the key of the path, the header and the request.
+    {agreed : ByteArray} {currentSlot : Slot} {pubkey : BLSPubkey}
+    {versionHeader : Option String} {request : BuilderPreferencesRequest}
+    {failures : List AuthFailure}
+    -- The checks run without the proposer's, and list `failures`.
+    (checked : preferencesFailures config checks agreed currentSlot none pubkey versionHeader
+      request = .ok failures) :
+    -- Neither the check of the lookahead nor that of the proposer fails.
+    .outsideLookahead ∉ failures ∧ .notProposer ∉ failures := by
+  rw [mem_preferencesFailures_proposer checked (.inl rfl),
+    mem_preferencesFailures_proposer checked (.inr rfl)]
+  simp [proposerFailures]
+
+/-- From Gloas, preferences fail on the lookahead for a slot outside the two epochs it covers.
+
+The lookahead holds the current and the next epoch of the builder's state. -/
+theorem outsideLookahead_mem_of_lookahead {config : Config} {checks : SignatureChecks}
     -- The agreed data, the clock and the builder's state.
     {agreed : ByteArray} {currentSlot : Slot} {preset : Preset} {fork : Fork}
     {state : BeaconState preset fork}
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
-    -- Take the keys, the header, the request, the validator index and the failures.
-    {pubkey key : BLSPubkey}
-    {versionHeader : Option String} {request : BuilderPreferencesRequest} {index : ValidatorIndex}
+    -- Take the key of the path, the header, the request and the failures.
+    {pubkey : BLSPubkey} {versionHeader : Option String} {request : BuilderPreferencesRequest}
     {failures : List AuthFailure}
-    -- The lookahead of the state names the validator `index` as the proposer of the slot.
-    (scheduled : lookaheadSchedule state (Nat.le_trans (by decide) gloas)
-      request.auth.message.slot = some index)
-    -- That validator has the key `key`.
-    (keyed : validatorPubkey? state index = some key)
-    -- That key is not the key of the path.
-    (other : key ≠ pubkey)
+    -- The slot of the request is not in the current or the next epoch of the state.
+    (uncovered : ¬(currentEpochStart state ≤ request.auth.message.slot.toNat ∧
+      request.auth.message.slot.toNat <
+        currentEpochStart state + 2 * preset.SLOTS_PER_EPOCH.toNat))
     -- The checks run, for a builder that reads the lookahead of its state, and list `failures`.
     (checked : preferencesFailures config checks agreed currentSlot
-      (lookaheadProposerKey state gloas) pubkey versionHeader request = .ok failures) :
-    -- The check of the proposer fails.
-    .notProposer ∈ failures :=
-  (notProposer_mem_iff checked).mpr
-    ⟨key, by simp [lookaheadProposerKey, scheduled, keyed], other⟩
+      (some (lookaheadProposerKey state gloas)) pubkey versionHeader request = .ok failures) :
+    -- The check of the lookahead fails.
+    .outsideLookahead ∈ failures :=
+  (outsideLookahead_mem_iff checked).mpr
+    (by simp [lookaheadProposerKey, lookaheadSchedule, uncovered])
 
 /-- The checks of a request that submits preferences do not read the preferences. -/
 theorem preferencesFailures_preferences (config : Config) (checks : SignatureChecks)
     -- The agreed data, the clock, the known proposers, the key, the header and the request.
-    (agreed : ByteArray) (currentSlot : Slot) (proposerOf : Slot → Option BLSPubkey)
+    (agreed : ByteArray) (currentSlot : Slot) (proposerOf : Option (Slot → Option BLSPubkey))
     (pubkey : BLSPubkey) (versionHeader : Option String) (request : BuilderPreferencesRequest)
     -- Any other preferences, which the signature does not cover.
     (preferences : BuilderPreferences) :
@@ -149,7 +205,7 @@ theorem PreferencesStore.get_keep (store : PreferencesStore) (pubkey : BLSPubkey
 /-- A submission that fails no check keeps its preferences under the key and its slot. -/
 theorem PreferencesStore.submit_of_accepted {config : Config} {checks : SignatureChecks}
     -- The agreed data, the clock, the known proposers, the key, the header and the request.
-    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Slot → Option BLSPubkey}
+    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Option (Slot → Option BLSPubkey)}
     {pubkey : BLSPubkey} {versionHeader : Option String} {request : BuilderPreferencesRequest}
     -- The store of preferences before the submission.
     (store : PreferencesStore)
@@ -166,7 +222,7 @@ theorem PreferencesStore.submit_of_accepted {config : Config} {checks : Signatur
 /-- A submission that some check fails leaves the store as it was. -/
 private theorem PreferencesStore.submit_of_failed {config : Config} {checks : SignatureChecks}
     -- The agreed data, the clock, the known proposers, the key, the header and the request.
-    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Slot → Option BLSPubkey}
+    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Option (Slot → Option BLSPubkey)}
     {pubkey : BLSPubkey} {versionHeader : Option String} {request : BuilderPreferencesRequest}
     {store after : PreferencesStore} {failure : AuthFailure}
     -- Whenever the checks run, the check `failure` is among those that fail.
@@ -190,7 +246,7 @@ private theorem PreferencesStore.submit_of_failed {config : Config} {checks : Si
 
 /-- A submission for a slot that has passed leaves the store as it was. -/
 theorem PreferencesStore.submit_of_passed {config : Config} {checks : SignatureChecks}
-    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Slot → Option BLSPubkey}
+    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Option (Slot → Option BLSPubkey)}
     {pubkey : BLSPubkey} {versionHeader : Option String} {request : BuilderPreferencesRequest}
     {store after : PreferencesStore} (passed : request.auth.message.slot < currentSlot)
     (submitted : store.submit config checks agreed currentSlot proposerOf pubkey versionHeader
@@ -209,17 +265,32 @@ theorem PreferencesStore.submit_of_notProposer {config : Config} {checks : Signa
     -- That key is not the key of the path.
     (other : key ≠ pubkey)
     -- The submission gives the store `after`.
-    (submitted : store.submit config checks agreed currentSlot proposerOf pubkey versionHeader
-      request = .ok after) :
+    (submitted : store.submit config checks agreed currentSlot (some proposerOf) pubkey
+      versionHeader request = .ok after) :
     -- The store is as it was.
     after = store :=
   submit_of_failed (fun _ checked => (notProposer_mem_iff checked).mpr ⟨key, scheduled, other⟩)
     submitted
 
+/-- A submission for a slot that the lookahead does not cover leaves the store unchanged. -/
+theorem PreferencesStore.submit_of_outsideLookahead {config : Config} {checks : SignatureChecks}
+    -- The agreed data, the clock, the known proposers, the key, the header and the request.
+    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Slot → Option BLSPubkey}
+    {pubkey : BLSPubkey} {versionHeader : Option String} {request : BuilderPreferencesRequest}
+    {store after : PreferencesStore}
+    -- The builder knows no proposer of the slot of the request.
+    (uncovered : proposerOf request.auth.message.slot = none)
+    -- The submission, with the check of the proposer, gives the store `after`.
+    (submitted : store.submit config checks agreed currentSlot (some proposerOf) pubkey
+      versionHeader request = .ok after) :
+    -- The store is as it was.
+    after = store :=
+  submit_of_failed (fun _ checked => (outsideLookahead_mem_iff checked).mpr uncovered) submitted
+
 /-- A submission for a key and slot whose preferences the store keeps leaves the store as it was. -/
 theorem PreferencesStore.submit_of_kept {config : Config} {checks : SignatureChecks}
     -- The agreed data, the clock, the known proposers, the key, the header and the request.
-    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Slot → Option BLSPubkey}
+    {agreed : ByteArray} {currentSlot : Slot} {proposerOf : Option (Slot → Option BLSPubkey)}
     {pubkey : BLSPubkey} {versionHeader : Option String} {request : BuilderPreferencesRequest}
     {store after : PreferencesStore} {kept : BuilderPreferences}
     -- The store keeps the preferences `kept` for the key and the slot of the request.

@@ -923,7 +923,7 @@ def consensus_is_eligible_for_bid(name: str, fork: str, state: bytes, registry: 
     """Whether a builder serves a request for a bid."""
     ...
 
-def consensus_process_bid(name: str, fork: str, config: dict[str, Any] | None, state: bytes, signed: bytes, fee_recipient: bytes, /) -> str | None:
+def consensus_process_bid(name: str, fork: str, config: dict[str, Any] | None, state: bytes, signed: bytes, /) -> str | None:
     """None when a proposer accepts a signed bid, or the name of the rule that refuses it."""
     ...
 

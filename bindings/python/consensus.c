@@ -1309,7 +1309,7 @@ py_consensus_process_bid(
   PyObject* self,
   PyObject* args
 ) {
-  return call_pyvalue_export(eth_consensus_process_bid, args, 6, SSZ_ERROR);
+  return call_pyvalue_export(eth_consensus_process_bid, args, 5, SSZ_ERROR);
 }
 
 PyObject*

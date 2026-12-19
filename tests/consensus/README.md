@@ -233,7 +233,7 @@ Their SHA-256 digests are:
 - `mainnet.tar.gz`: `cfeef216c5e7a6cf65ceb4bfb8149f8344e02e70bbcd5031a21b74a4c922e3e7`, 990,743,398 bytes.
 - `minimal.tar.gz`: `54a3df7b4cb2849a2d978d1ce2dda02ba9677d6ea6b1ec0ec0df45b0f3394d21`, 478,091,798 bytes.
 
-The directory `builder_api/` holds the examples of the Builder API, from `ethereum/builder-specs` at commit `4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e`.
+The directory `builder_api/` holds the examples of the Builder API, from `ethereum/builder-specs` at commit `fdd16ac22577b012460588fef7c9e3e5f816c320`.
 They are SSZ examples and their JSON forms in `examples/<fork>/`, copied byte for byte under their fork.
 From Bellatrix to Fulu, they are the files `signed_*`: every fork has a signed bid and a signed blinded block.
 Bellatrix also has a signed validator registration.
@@ -244,7 +244,7 @@ It checks signed roots against the roots of their message and signature, and Glo
 It also compares a few fields with the JSON form.
 The signatures of the examples are placeholders, so the tests of the signature checks sign their own messages.
 
-The directory `beacon_api/` holds the schemas of the Beacon API, from `ethereum/beacon-APIs` at commit `64763d44e4ed09eef432c5b94d9688a444064b13`.
+The directory `beacon_api/` holds the schemas of the Beacon API, from `ethereum/beacon-APIs` at commit `f181312900129a17a790babd144999cdb1b20f71`.
 A schema says how the JSON of the API spells a container: the keys of each object, and the pattern of each string.
 The files are copied byte for byte under their paths in that repository.
 `beacon_api/SHA256SUMS` records the digest of each file.

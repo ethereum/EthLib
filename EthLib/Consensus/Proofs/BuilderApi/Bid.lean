@@ -8,7 +8,7 @@ public import EthLib.Consensus.Proofs.Containers.Execution
 
 A builder serves a request exactly when its four rules hold.
 
-A proposer accepts a bid exactly when its three rules hold.
+A proposer accepts a bid exactly when its two rules hold.
 -/
 
 @[expose] public section
@@ -98,40 +98,38 @@ theorem getBid_total (payload : ExecutionPayload preset fork)
     ExecutionPayload.header_total payload transactionsSized withdrawalsSized
   exact ⟨_, by simp [getBid, made, bind, Except.bind, pure, Except.pure]; rfl⟩
 
-/-- A proposer accepts a bid exactly when the three rules hold. -/
+/-- A proposer accepts a bid exactly when the two rules hold.
+
+The fee recipient of the header is not among them. -/
 theorem processBid_ok_iff {config : Config} {checks : SignatureChecks}
     {state : BeaconState preset fork} {range : HasBuilderApi fork}
-    {signed : SignedBuilderBid preset fork} {feeRecipient : ExecutionAddress} :
-    processBid config checks state range signed feeRecipient = .ok () ↔
+    {signed : SignedBuilderBid preset fork} :
+    processBid config checks state range signed = .ok () ↔
       signed.message.header.parentHash = (state.latestExecutionPayloadHeader range).blockHash ∧
-      signed.message.header.feeRecipient = feeRecipient ∧
       verifyBuilderBidSignature config checks signed = .ok true := by
   unfold processBid
   by_cases hp : signed.message.header.parentHash =
       (state.latestExecutionPayloadHeader range).blockHash <;>
-  by_cases hf : signed.message.header.feeRecipient = feeRecipient <;>
   cases hv : verifyBuilderBidSignature config checks signed <;>
   (try rename_i b; cases b) <;>
   simp [*, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
 
-/-- A bid on a payload that extends the state and pays the registered fee recipient is accepted. -/
+/-- A signed bid on a payload that extends the state is accepted, whatever its fee recipient. -/
 theorem processBid_getBid {config : Config} {checks : SignatureChecks}
     -- The proposer's state, the payload and the parts of the bid on it.
     {state : BeaconState preset fork} {range : HasBuilderApi fork}
     {payload : ExecutionPayload preset fork} {value : U256} {pubkey : BLSPubkey}
     {blobKzgCommitments : Since .dencun fork (BlobKZGCommitments preset fork)}
     {executionRequests : Since .pectra fork (ExecutionRequests preset fork)}
-    {bid : BuilderBid preset fork} {signature : BLSSignature} {feeRecipient : ExecutionAddress}
+    {bid : BuilderBid preset fork} {signature : BLSSignature}
     -- The bid is the one made on the payload.
     (made : getBid payload value pubkey blobKzgCommitments executionRequests = .ok bid)
     -- The payload extends the latest payload header of the state.
     (onParent : payload.parentHash = (state.latestExecutionPayloadHeader range).blockHash)
-    -- The payload pays the fee recipient that the proposer registered last.
-    (pays : payload.feeRecipient = feeRecipient)
     -- The signature of the bid verifies under the key of the builder.
     (signs : verifyBuilderBidSignature config checks { message := bid, signature } = .ok true) :
     -- The proposer accepts the signed bid.
-    processBid config checks state range { message := bid, signature } feeRecipient = .ok () := by
+    processBid config checks state range { message := bid, signature } = .ok () := by
   cases built : payload.header with
   | error fault => simp [getBid, built, bind, Except.bind] at made
   | ok header =>
@@ -139,7 +137,7 @@ theorem processBid_getBid {config : Config} {checks : SignatureChecks}
     simp [getBid, built, bind, Except.bind, pure, Except.pure] at made
     exact made.symm
   subst bidOf
-  obtain ⟨parent, recipient⟩ := ExecutionPayload.header_parentHash_feeRecipient built
-  exact processBid_ok_iff.2 ⟨parent.trans onParent, recipient.trans pays, signs⟩
+  exact processBid_ok_iff.2 ⟨(ExecutionPayload.header_parentHash_feeRecipient built).1.trans
+    onParent, signs⟩
 
 end EthLib.Consensus.BuilderApi

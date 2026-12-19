@@ -13,10 +13,10 @@ The [builder specification] gives the rules for [preferences] and for [bid reque
 
 Its [validator document] gives the authentication data.
 
-[builder specification]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/builder.md
-[preferences]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/builder.md#builder-preferences
-[bid requests]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/builder.md#per-request-validator-inputs
-[validator document]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/validator.md#constructing-the-builderrequestauth
+[builder specification]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/builder.md
+[preferences]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/builder.md#builder-preferences
+[bid requests]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/builder.md#per-request-validator-inputs
+[validator document]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/validator.md#constructing-the-builderrequestauth
 -/
 
 @[expose] public section
@@ -37,6 +37,10 @@ inductive AuthFailure where
   | slotMismatch
   /-- The slot of the authentication is before the builder's current slot. -/
   | slotPassed
+  /-- The builder checks the proposer, and the lookahead of its state does not cover the slot.
+
+  The source makes this check a SHOULD, so a builder that skips it still conforms. -/
+  | outsideLookahead
   /-- The builder knows another proposer for the slot, as from the lookahead of its state.
 
   The source makes this check a SHOULD, so a builder that skips it still conforms. -/
@@ -112,25 +116,38 @@ def lookaheadProposerKey {preset : Preset} {fork : Fork} (state : BeaconState pr
     (gloas : .glamsterdam ≤ fork) (slot : Slot) : Option BLSPubkey :=
   lookaheadSchedule state (Nat.le_trans (by decide) gloas) slot >>= validatorPubkey? state
 
+/-- The failures of the check of the proposer of a slot, against the key of the path.
+
+A builder that skips the check gives none, and otherwise the proposer of each covered slot. -/
+def proposerFailures (proposerOf : Option (Slot → Option BLSPubkey)) (slot : Slot)
+    (pubkey : BLSPubkey) : List AuthFailure :=
+  match proposerOf with
+  -- The check is a SHOULD, so a builder may skip it.
+  | none => []
+  | some known =>
+    match known slot with
+    -- The lookahead does not cover the slot.
+    | none => [.outsideLookahead]
+    -- The lookahead names the proposer of the slot, which must be the key of the path.
+    | some key => if key = pubkey then [] else [.notProposer]
+
 /-- From Gloas: every check that fails on a request that submits preferences.
 
-The builder knows the key of the proposer of some slots, and none of the others.
+A builder that checks the proposer knows the key of the proposer of each slot its lookahead covers.
 
-A builder that skips the check of the proposer knows none. -/
+A builder that skips that check passes none. -/
 def preferencesFailures (config : Config) (checks : SignatureChecks) (agreed : ByteArray)
-    (currentSlot : Slot) (proposerOf : Slot → Option BLSPubkey) (pubkey : BLSPubkey)
+    (currentSlot : Slot) (proposerOf : Option (Slot → Option BLSPubkey)) (pubkey : BLSPubkey)
     (versionHeader : Option String) (request : BuilderPreferencesRequest) :
     Except Err (List AuthFailure) := do
   let slot := request.auth.message.slot
   let signature ← signatureFailures config checks pubkey request.auth
   -- The version header, then the data.
   return headerFailures versionHeader ++ dataFailures agreed request.auth.message ++
-    -- The slot of the authentication has not already passed.
-    --
-    -- The source defines a passed slot no more precisely, and EthLib takes one before the current.
+    -- The slot of the authentication is not before the current slot.
     (if slot < currentSlot then [.slotPassed] else []) ++
-    -- The builder knows no other proposer for the slot.
-    (if (proposerOf slot).all (· = pubkey) then [] else [.notProposer]) ++ signature
+    -- The lookahead covers the slot, and names the key of the path as its proposer.
+    proposerFailures proposerOf slot pubkey ++ signature
 
 /-- Whether a status may answer a request whose checks of the authentication fail as listed.
 
@@ -170,7 +187,7 @@ def keep (store : PreferencesStore) (pubkey : BLSPubkey) (slot : Slot)
 
 /-- From Gloas: the store after a request that submits preferences under the key of its path. -/
 def submit (store : PreferencesStore) (config : Config) (checks : SignatureChecks)
-    (agreed : ByteArray) (currentSlot : Slot) (proposerOf : Slot → Option BLSPubkey)
+    (agreed : ByteArray) (currentSlot : Slot) (proposerOf : Option (Slot → Option BLSPubkey))
     (pubkey : BLSPubkey) (versionHeader : Option String) (request : BuilderPreferencesRequest) :
     Except Err PreferencesStore := do
   let slot := request.auth.message.slot

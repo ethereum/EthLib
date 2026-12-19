@@ -5406,6 +5406,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- The Builder API follows `ethereum/builder-specs` at `fdd16ac` and the Beacon API its release `v5.0.0` ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+  - From Bellatrix to Fulu, a proposer no longer checks the fee recipient of a bid, since the builder may name its own address and pay the proposer with a transaction ([ethereum/builder-specs#203](https://github.com/ethereum/builder-specs/pull/203)).
+    `BuilderApi.processBid` (`Consensus/BuilderApi/Bid.lean`) loses its fee recipient argument, and `BidError.wrongFeeRecipient` is removed.
+    `processBid_ok_iff` (`Consensus/Proofs/BuilderApi/Bid.lean`) loses the conjunct on the fee recipient, and `processBid_getBid` its hypothesis `pays`.
+    `feeRecipient_unblind_of_processBid` (`Consensus/Proofs/BuilderApi/Flow.lean`) is removed, since an accepted bid no longer fixes the fee recipient; `parentHash_unblind_of_processBid` (new, same file) states that the unblinded payload extends the latest payload header of the state.
+    In Python, `process_bid` takes no `fee_recipient` and never answers `wrong_fee_recipient`.
+  - From Gloas, a builder that checks the proposer of preferences also refuses a slot that its lookahead does not cover ([ethereum/builder-specs#207](https://github.com/ethereum/builder-specs/pull/207)).
+    `BuilderApi.preferencesFailures` and `BuilderApi.PreferencesStore.submit` (`Consensus/BuilderApi/RequestAuth.lean`) take `Option (Slot → Option BLSPubkey)`: `none` skips the check, which the source makes a SHOULD.
+    `BuilderApi.AuthFailure.outsideLookahead` is a new failure, with status 400, and `proposerFailures` (new, same file) gives both failures of the check.
+    `notProposer_mem_iff`, `notProposer_mem_of_lookahead` and `PreferencesStore.submit_of_notProposer` (`Consensus/Proofs/BuilderApi/RequestAuth.lean`) take the builder's proposers under `some`.
+    `outsideLookahead_mem_iff`, `outsideLookahead_mem_of_lookahead`, `PreferencesStore.submit_of_outsideLookahead` and `proposerChecks_not_mem_of_skip` (new, same file) state the new rule.
+    In Python, `builder_preferences_failures` with a state lists `outside_lookahead` for such a slot.
+  Migration: drop the fee recipient argument of `processBid` and `process_bid`; pass `none` in place of `fun _ => none`, and `some f` in place of a function `f`.
 - In Lean, five names of the BLS pairing and the KZG setup now say what they hold ([#6827](https://github.com/ethereum/EthLib/pull/6827)).
   The definitions compute the same values, the lemmas state the same facts, and no Python name changes.
   - `millerLines`, one bit of the Miller loop for every pair, is `millerBit`, and `map_millerLines` is `map_millerBit` (`Cryptography/Bls/Pairing.lean`, `Cryptography/Proofs/Bls/PairingMap.lean`).

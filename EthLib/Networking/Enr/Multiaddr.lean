@@ -11,7 +11,7 @@ The multiaddrs of a node record, split into the addresses of libp2p and those of
 
 The beacon API keeps the two apart in a node [identity]: `p2p_addresses` and `discovery_addresses`.
 
-[identity]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/p2p.yaml#L9-L19
+[identity]: https://github.com/ethereum/beacon-APIs/blob/f181312900129a17a790babd144999cdb1b20f71/types/p2p.yaml#L9-L19
 -/
 
 @[expose] public section
