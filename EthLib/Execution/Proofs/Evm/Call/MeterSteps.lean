@@ -300,15 +300,9 @@ theorem popCallOperands_keeps (rules : MeterRules Q) {kind : CallKind}
 theorem accessDelegation_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}
     {address : Address} {known : Nat} {callee : Callee}
     (h : accessDelegation evm address known = .ok (callee, after)) : Q evm.gas after.gas := by
-  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (rules.accessAddress_keeps _ _ :)
-  · cases h
-    exact rules.refl _
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
+  · exact rules.refl _
+  · exact (rules.accessAddress_keeps _ _ :)
 
 /-- The payment of a call keeps the relation. -/
 theorem payCall_keeps (rules : MeterRules Q) {kind : CallKind} {call : CallOperands}

@@ -59,15 +59,9 @@ theorem staticStep_popCallOperands {kind : CallKind} {evm after : Evm fork Meter
 theorem staticStep_accessDelegation {evm after : Evm fork Meter} {address : Address}
     {known : Nat} {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     StaticStep evm after := by
-  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (staticStep_accessAddress _ _).trans (staticStep_recordAccountRead _ _)
-  · cases h
-    exact StaticStep.refl _
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
+  · exact StaticStep.refl _
+  · exact (staticStep_accessAddress _ _).trans (staticStep_recordAccountRead _ _)
 
 /-- The payment of a call is a static step. -/
 theorem staticStep_payCall {kind : CallKind} {call : CallOperands}

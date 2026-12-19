@@ -657,19 +657,32 @@ theorem popCallOperands_pays {kind : CallKind} {evm after : Evm fork Meter}
   exact (((((((popWord_pays h1).trans (popWord_pays h2)).trans p3).trans (popWord_pays h4)).trans
     (popWord_pays h5)).trans (popWord_pays h6)).trans (popWord_pays h7)).mono
 
+/-- A successful access keeps the frame, or accesses the delegate and records its read. -/
+theorem accessDelegation_steps {evm after : Evm fork Meter} {address : Address} {known : Nat}
+    {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
+    -- With no delegate, the frame is the one it started with.
+    callee.delegated = false ∧ after = evm ∨
+      -- With a delegate, the frame has accessed it and recorded its read.
+      callee.delegated = true ∧
+        after = recordAccountRead (accessAddress evm callee.codeAddress).2 callee.codeAddress := by
+  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  split at h
+  -- With a delegate, the gas check and the read of its code leave the frame as the access left it.
+  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact .inr ⟨rfl, rfl⟩
+  · cases h
+    exact .inl ⟨rfl, rfl⟩
+
 /-- The access to a delegate pays nothing. -/
 theorem accessDelegation_pays {evm after : Evm fork Meter} {address : Address} {known : Nat}
     {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     Pays 0 evm after := by
-  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (accessAddress_pays _ _).trans (recordAccountRead_pays _ _)
-  · cases h
-    exact .of_eq rfl rfl
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
+  · exact .of_eq rfl rfl
+  · exact (accessAddress_pays _ _).trans (recordAccountRead_pays _ _)
 
 /-- A call that runs no message gets back exactly its gas, and keeps running. -/
 theorem skipCall_gasHeld [LawfulGasMeter Meter] {evm after : Evm fork Meter}

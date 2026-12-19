@@ -80,15 +80,9 @@ private theorem stack_chargeStateGas {evm after : Evm fork Meter} {cost : Nat}
 private theorem stack_accessDelegation {evm after : Evm fork Meter} {address : Address}
     {known : Nat} {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     after.stack = evm.stack := by
-  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact stack_accessAddress _ _
-  · cases h
-    rfl
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
+  · rfl
+  · exact stack_accessAddress _ _
 
 /-- The payment of a call keeps the stack. -/
 private theorem stack_payCall {kind : CallKind} {call : CallOperands}

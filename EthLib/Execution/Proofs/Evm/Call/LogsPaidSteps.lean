@@ -450,15 +450,9 @@ end LogPrice
 theorem logs_accessDelegation {evm after : Evm fork Meter} {address : Address} {known : Nat}
     {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     after.substate.logs = evm.substate.logs := by
-  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact logs_accessAddress _ _
-  · cases h
-    rfl
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
+  · rfl
+  · exact logs_accessAddress _ _
 
 /-! ## The potential with the factor four -/
 
