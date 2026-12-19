@@ -10,7 +10,7 @@ import EthLib.Base.Proofs.CodeInjective
 - A value below `2^63` encodes in at most nine bytes, and every value in at least one.
 - Decoding reads back such a value from an encoding, whatever bytes follow it.
 - The decoder accepts only these encodings, so each value has exactly one.
-- It refuses a value as too large exactly for nine continued bytes then `0x01`.
+- An input is refused as too large exactly when it starts with nine continued bytes, then `0x01`.
 - Two errors with one code come from one constructor.
 -/
 
@@ -79,14 +79,13 @@ theorem _root_.EthLib.Networking.Encoding.Uvarint.UvarintError.code_injective
     (e₁ e₂ : UvarintError) (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
   code_injective UvarintError.code
 
-
 /-! ## Values past the practical maximum -/
 
 section
 
 open EthLib.Networking.Encoding
 
-/-- The value is too large exactly when the varint prefix decodes, to a value of `2^63` or more. -/
+/-- The decoder refuses `w` as too large exactly when the prefix decodes to `w` and `w ≥ 2^63`. -/
 private theorem decode_eq_tooLarge_iff_varint {bytes : List UInt8} {w : UInt64} :
     decode bytes = .error (.tooLarge w) ↔
       Varint.decode (Varint.split bytes).1 = .ok w ∧ bound ≤ w.toNat := by
@@ -99,9 +98,7 @@ private theorem decode_eq_tooLarge_iff_varint {bytes : List UInt8} {w : UInt64} 
           Except.pure, eq_comm] <;>
         rintro rfl <;> omega
 
-/-- Continued bytes then a last byte denote `2^63` to `2^64 - 1` exactly as nine bytes then `0x01`.
-
-Those values have no padding. -/
+/-- Up to nine bytes then a last byte denote `2^63` to `2^64 - 1` exactly for nine then `0x01`. -/
 private theorem bound_le_valueOf_iff {a : List UInt8} {x : UInt8} (hl : a.length < 10)
     (hx : x.toNat < Varint.continuation) :
     (bound ≤ Varint.valueOf (a ++ [x]) ∧ Varint.valueOf (a ++ [x]) < 2 ^ 64) ↔
@@ -109,23 +106,22 @@ private theorem bound_le_valueOf_iff {a : List UInt8} {x : UInt8} (hl : a.length
   have hxv : Varint.valueOf [x] = x.toNat := by
     simp only [Varint.valueOf, Varint.radix_eq]; rw [Varint.continuation_eq] at hx; omega
   have hva := Varint.valueOf_lt a
+  have h9 : (128 : Nat) ^ 9 = 2 ^ 63 := rfl
   rw [Varint.valueOf_append, hxv, Varint.radix_eq]
   rw [Varint.radix_eq] at hva
   rw [Varint.continuation_eq] at hx
   simp only [bound]
   constructor
   · rintro ⟨hb, ho⟩
-    -- Fewer than nine continued bytes leave the value below `2^63`.
+    -- Fewer than nine bytes before the last leave the value below `2^63`.
     have hlen : a.length = 9 := by
       refine Nat.le_antisymm (by omega) (Nat.le_of_not_lt fun hne => ?_)
       have hp : 128 ^ (a.length + 1) ≤ 128 ^ 9 := Nat.pow_le_pow_right (by omega) (by omega)
       have hm := Nat.mul_le_mul_left (128 ^ a.length) (show x.toNat ≤ 127 by omega)
       rw [Nat.pow_succ] at hp
-      have : (128 : Nat) ^ 9 = 2 ^ 63 := rfl
       omega
     rw [hlen] at hb ho hva
     -- With nine, the last byte counts `2^63` times, so it is 1.
-    have h9 : (128 : Nat) ^ 9 = 2 ^ 63 := rfl
     rw [h9] at hb ho hva
     refine ⟨hlen, UInt8.toNat_inj.mp ?_⟩
     rcases Nat.lt_or_ge x.toNat 2 with hx2 | hx2
@@ -137,17 +133,17 @@ private theorem bound_le_valueOf_iff {a : List UInt8} {x : UInt8} (hl : a.length
       omega
   · rintro ⟨hlen, rfl⟩
     rw [hlen] at hva ⊢
-    have h9 : (128 : Nat) ^ 9 = 2 ^ 63 := rfl
     rw [h9] at hva ⊢
     show 2 ^ 63 ≤ _ + 2 ^ 63 * 1 ∧ _ + 2 ^ 63 * 1 < 2 ^ 64
     omega
 
-/-- The decoder refuses a value as too large exactly for nine continued bytes then `0x01`.
+/-- An input is refused as too large exactly when it starts with nine continued bytes, then `0x01`.
 
 That varint is minimal and below `2^64`, but it takes a tenth byte, past the practical maximum.
 
-Any other tenth byte gives another error: `0x00` is padding, and `0x02` to `0x7f` overflow. -/
-theorem decode_tooLarge_iff (bytes : List UInt8) (w : UInt64) :
+Another tenth byte below `0x80` is refused otherwise: `0x00` pads, and `0x02` to `0x7f` overflow. -/
+theorem decode_eq_tooLarge_iff {bytes : List UInt8} {w : UInt64} :
+    -- The decoder refuses the value `w` as too large.
     decode bytes = .error (.tooLarge w) ↔
       -- The first nine bytes carry the continuation bit.
       (∀ c ∈ bytes.take 9, 0x80 ≤ c.toNat) ∧
