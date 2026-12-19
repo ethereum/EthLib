@@ -309,4 +309,157 @@ theorem toUpper_of_mem_encodeList {c : Char} {bytes : List UInt8} (h : c ∈ enc
   obtain ⟨v, rfl⟩ := mem_encodeList bytes h
   exact toUpper_encodeQuint v
 
+
+/-- The number of a list is read exactly when every character is in the alphabet. -/
+theorem value_ok_iff : ∀ (start acc : Nat) (cs : List Char),
+    (∃ n, value start acc cs = .ok n) ↔ ∀ c ∈ cs, decodeQuint c ≠ none
+  | start, acc, [] => by simp [value, pure, Except.pure]
+  | start, acc, c :: rest => by
+    cases h : decodeQuint c with
+    | none => simp [value, h, throw, throwThe, MonadExceptOf.throw]
+    | some v =>
+      have ih := value_ok_iff (start + 1) (acc * 32 + v) rest
+      simp only [value, h, List.mem_cons, forall_eq_or_imp, ne_eq, reduceCtorEq,
+        not_false_eq_true, true_and]
+      simpa using ih
+
+/-- Reading a number only ever fails at a character. -/
+theorem value_error : ∀ (start acc : Nat) (cs : List Char) (e : Base32Error),
+    value start acc cs = .error e → ∃ p c, e = .invalidChar p c
+  | start, acc, [], e, h => by simp [value, pure, Except.pure] at h
+  | start, acc, c :: rest, e, h => by
+    cases hc : decodeQuint c with
+    | none =>
+      simp [value, hc, throw, throwThe, MonadExceptOf.throw] at h
+      exact ⟨_, _, h.symm⟩
+    | some v =>
+      simp only [value, hc] at h
+      exact value_error (start + 1) (acc * 32 + v) rest e h
+
+/-- A group of at most eight characters fails on its length exactly when no size fits it. -/
+theorem decodeGroup_invalidLength_iff (start : Nat) (g : List Char) (n : Nat) :
+    decodeGroup start g = .error (.invalidLength n) ↔
+      n = start + g.length ∧ byteCount g.length = none := by
+  unfold decodeGroup
+  cases hb : byteCount g.length with
+  | none =>
+    simp [throw, throwThe, MonadExceptOf.throw, eq_comm]
+  | some size =>
+    cases hv : value start 0 g with
+    | error e =>
+      obtain ⟨p, c, rfl⟩ := value_error start 0 g e hv
+      simp [bind, Except.bind]
+    | ok m =>
+      by_cases hz : m % 2 ^ (5 * g.length - 8 * size) = 0
+      · simp [hz, bind, Except.bind, pure, Except.pure]
+      · simp [hz, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+
+/-- Eight characters are five bytes. -/
+theorem byteCount_eight : byteCount 8 = some 5 := rfl
+
+/-- A group of eight characters fails only at a character outside the alphabet. -/
+theorem decodeGroup_eight_error (start : Nat) (g : List Char) (hg : g.length = 8)
+    (e : Base32Error) (h : decodeGroup start g = .error e) : ∃ c ∈ g, decodeQuint c = none := by
+  unfold decodeGroup at h
+  rw [hg] at h
+  cases hv : value start 0 g with
+  | error e' =>
+    refine Classical.byContradiction fun hall => ?_
+    have hall' : ∀ c ∈ g, decodeQuint c ≠ none := fun c hc hn => hall ⟨c, hc, hn⟩
+    obtain ⟨m, hm⟩ := (value_ok_iff start 0 g).mpr hall'
+    rw [hm] at hv
+    cases hv
+  | ok m =>
+    have hz : m % 2 ^ (5 * 8 - 8 * 5) = 0 := Nat.mod_one m
+    simp only [byteCount_eight, hv, hz, bind, Except.bind, pure, Except.pure, ↓reduceIte,
+      reduceCtorEq] at h
+
+/-- Below eight characters, no size fits exactly the counts 1, 3 and 6. -/
+theorem byteCount_none_iff (k : Nat) (hk : k < 8) :
+    byteCount k = none ↔ (k % 8 = 1 ∨ k % 8 = 3 ∨ k % 8 = 6) := by
+  have key : ∀ k, k < 8 → (byteCount k = none ↔ (k % 8 = 1 ∨ k % 8 = 3 ∨ k % 8 = 6)) := by
+    decide
+  exact key k hk
+
+theorem frontier (start : Nat) (cs : List Char) (n : Nat) :
+    decodeList start cs = .error (.invalidLength n) ↔
+      n = start + cs.length ∧ (cs.length % 8 = 1 ∨ cs.length % 8 = 3 ∨ cs.length % 8 = 6) ∧
+      ∀ c ∈ cs.take (cs.length / 8 * 8), decodeQuint c ≠ none := by
+  by_cases hs : cs.length < 8
+  · rw [decodeList_of_length_lt hs, decodeGroup_invalidLength_iff,
+      byteCount_none_iff _ hs]
+    have : cs.length / 8 * 8 = 0 := by omega
+    simp [this]
+  obtain ⟨c0, c1, c2, c3, c4, c5, c6, c7, rest, rfl⟩ :
+      ∃ c0 c1 c2 c3 c4 c5 c6 c7 rest,
+        cs = c0 :: c1 :: c2 :: c3 :: c4 :: c5 :: c6 :: c7 :: rest := by
+    rcases cs with _ | ⟨c0, _ | ⟨c1, _ | ⟨c2, _ | ⟨c3, _ |
+      ⟨c4, _ | ⟨c5, _ | ⟨c6, _ | ⟨c7, rest⟩⟩⟩⟩⟩⟩⟩⟩ <;>
+      simp at hs
+    exact ⟨_, _, _, _, _, _, _, _, _, rfl⟩
+  have ih := frontier (start + 8) rest n
+  have hlen : (c0 :: c1 :: c2 :: c3 :: c4 :: c5 :: c6 :: c7 :: rest).length = rest.length + 8 := by
+    simp
+  have htake : (rest.length + 8) / 8 * 8 = rest.length / 8 * 8 + 8 := by omega
+  have hmod : (rest.length + 8) % 8 = rest.length % 8 := by omega
+  simp only [decodeList]
+  cases hg : decodeGroup start [c0, c1, c2, c3, c4, c5, c6, c7] with
+  | error e =>
+    obtain ⟨c, hc, hn⟩ := decodeGroup_eight_error start _ rfl e hg
+    simp only [bind, Except.bind, Except.error.injEq, hlen, htake, hmod]
+    have hmem : c ∈ List.take (rest.length / 8 * 8 + 8)
+        (c0 :: c1 :: c2 :: c3 :: c4 :: c5 :: c6 :: c7 :: rest) := by
+      simp only [List.take_succ_cons, List.mem_cons]
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+      rcases hc with h | h | h | h | h | h | h | h <;> simp [h]
+    constructor
+    · rintro rfl
+      have := (decodeGroup_invalidLength_iff start _ n).mp hg
+      simp [byteCount_eight] at this
+    · rintro ⟨-, -, hall⟩
+      exact absurd hn (hall c hmem)
+  | ok group =>
+    have hok : ∀ c ∈ [c0, c1, c2, c3, c4, c5, c6, c7], decodeQuint c ≠ none := by
+      intro c hc hn
+      unfold decodeGroup at hg
+      cases hv : value start 0 [c0, c1, c2, c3, c4, c5, c6, c7] with
+      | error e =>
+        simp [byteCount_eight, hv, bind, Except.bind] at hg
+      | ok m =>
+        exact (value_ok_iff start 0 _).mp ⟨m, hv⟩ c hc hn
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
+      forall_eq] at hok
+    cases hr : decodeList (start + 8) rest with
+    | error e =>
+      simp only [bind, Except.bind, hlen, htake, hmod]
+      rw [← hr, ih]
+      simp only [List.take_succ_cons, List.mem_cons, forall_eq_or_imp]
+      constructor
+      · rintro ⟨h1, h2, h3⟩
+        exact ⟨by omega, h2, hok.1, hok.2.1, hok.2.2.1, hok.2.2.2.1, hok.2.2.2.2.1,
+          hok.2.2.2.2.2.1, hok.2.2.2.2.2.2.1, hok.2.2.2.2.2.2.2, h3⟩
+      · rintro ⟨h1, h2, -, -, -, -, -, -, -, -, h3⟩
+        exact ⟨by omega, h2, h3⟩
+    | ok tail =>
+      simp only [bind, Except.bind, pure, Except.pure, reduceCtorEq, false_iff]
+      rintro ⟨h1, h2, h3⟩
+      have := ih.mpr ⟨by simp at h1; omega, by simpa [hmod] using h2, by
+        intro c hc
+        apply h3
+        simp only [List.length_cons, htake, List.take_succ_cons, List.mem_cons]
+        simp [hc]⟩
+      rw [hr] at this
+      cases this
+termination_by cs.length
+
+/-- `decodeList` fails with `invalidLength` iff `cs.length % 8 ∈ {1, 3, 6}` and prefix decodes. -/
+theorem decodeList_invalidLength_iff (cs : List Char) (n : Nat) :
+    EthLib.Networking.Encoding.Base32.decodeList 0 cs =
+        .error (EthLib.Networking.Encoding.Base32.Base32Error.invalidLength n) ↔
+      n = cs.length ∧ (cs.length % 8 = 1 ∨ cs.length % 8 = 3 ∨ cs.length % 8 = 6) ∧
+      ∀ c ∈ cs.take (cs.length / 8 * 8),
+        EthLib.Networking.Encoding.Base32.decodeQuint c ≠ none := by
+  rw [frontier]
+  simp
+
 end EthLib.Networking.Encoding.Base32
