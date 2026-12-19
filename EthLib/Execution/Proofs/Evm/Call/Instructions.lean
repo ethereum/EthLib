@@ -385,7 +385,7 @@ theorem accessAddress_message (evm : Evm fork Meter) (address : Base.Address) :
 theorem accessDelegation_message {evm after : Evm fork Meter} {address : Base.Address}
     {known : Nat} {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     after.message = evm.message := by
-  rcases accessDelegation_steps h with rfl | ⟨_, rfl⟩
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
   · rfl
   · exact accessAddress_message _ _
 
@@ -721,7 +721,7 @@ theorem size_resumeCall {caller child after : Evm fork Meter} {newAccount : Nat}
 theorem memory_accessDelegation {evm after : Evm fork Meter} {address : Base.Address}
     {known : Nat} {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     after.memory = evm.memory := by
-  rcases accessDelegation_steps h with rfl | ⟨_, rfl⟩
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
   · rfl
   · exact memory_accessAddress _ _
 
@@ -829,7 +829,7 @@ end Memory
 theorem gas_accessDelegation [GasMeter Meter] {evm after : Evm fork Meter}
     {address : Base.Address} {known : Nat} {callee : Callee}
     (h : accessDelegation evm address known = .ok (callee, after)) : after.gas = evm.gas := by
-  rcases accessDelegation_steps h with rfl | ⟨_, rfl⟩
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
   · rfl
   · exact (accessAddress_of_stack _ _ _).2
 

@@ -59,7 +59,7 @@ theorem staticStep_popCallOperands {kind : CallKind} {evm after : Evm fork Meter
 theorem staticStep_accessDelegation {evm after : Evm fork Meter} {address : Address}
     {known : Nat} {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     StaticStep evm after := by
-  rcases accessDelegation_steps h with rfl | ⟨_, rfl⟩
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
   · exact StaticStep.refl _
   · exact (staticStep_accessAddress _ _).trans (staticStep_recordAccountRead _ _)
 

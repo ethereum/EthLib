@@ -137,7 +137,7 @@ omit [LawfulGasMeter Meter] in
 theorem accessDelegation_moves {evm after : Evm fork Meter} {address : Address} {known : Nat}
     {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     Moves 0 0 0 evm after := by
-  rcases accessDelegation_steps h with rfl | ⟨_, rfl⟩
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
   · exact .refl _
   · exact ((accessAddress_moves _ _).trans (recordAccountRead_moves _ _)).weaken
 

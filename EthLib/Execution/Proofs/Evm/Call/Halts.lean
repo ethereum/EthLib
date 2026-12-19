@@ -270,10 +270,11 @@ private theorem error_popCallOperands {kind : CallKind} {evm : Evm fork Meter}
 private theorem error_accessDelegation {evm : Evm fork Meter} {address : Base.Address}
     {known : Nat} {r : Callee × Evm fork Meter} (h : accessDelegation evm address known = .ok r) :
     r.2.error = evm.error := by
-  simp only [accessDelegation, bindDelegation, accessAddress, TransactionState.getAccountCode,
-    checkGas, recordAccountRead] at h
-  repeat' (first | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h) | split at h)
-  all_goals first | (cases h; done) | (cases h; rfl)
+  obtain ⟨_, _⟩ := r
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
+  · rfl
+  · unfold recordAccountRead accessAddress
+    split <;> rfl
 
 /-- The payment of a call keeps the error. -/
 private theorem error_payCall {kind : CallKind} {call : CallOperands} {m x n : Nat}

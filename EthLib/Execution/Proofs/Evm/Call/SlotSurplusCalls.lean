@@ -155,7 +155,7 @@ private theorem surplusKept_popCallOperands {kind : CallKind} {evm after : Evm f
 private theorem surplusKept_accessDelegation {evm after : Evm fork StateGasMeter}
     {address : Address} {known : Nat} {callee : Callee}
     (h : accessDelegation evm address known = .ok (callee, after)) : SurplusKept evm after := by
-  rcases accessDelegation_steps h with rfl | ⟨_, rfl⟩
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
   · exact surplusKept_refl _
   · exact (surplusKept_accessAddress _ _).trans (surplusKept_recordAccountRead _ _)
 
