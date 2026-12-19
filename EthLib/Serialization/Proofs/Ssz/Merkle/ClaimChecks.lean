@@ -97,6 +97,19 @@ theorem rejectClaimPaths_append (indices : List Nat) :
     · rfl
     exact rejectClaimPaths_append indices rest second
 
+/-- Each claim passes exactly when below the root, with nothing claimed strictly between the two. -/
+theorem rejectClaimPaths_eq_ok_iff (indices : List Nat) :
+    ∀ pending : List Nat, rejectClaimPaths indices pending = .ok () ↔
+      ∀ claim ∈ pending, 2 ≤ claim ∧
+        ∀ ancestor ∈ pathOf (claim / 2), ancestor ∉ indices
+  | [] => by simp [rejectClaimPaths]
+  | claim :: rest => by
+    rw [rejectClaimPaths_cons, List.forall_mem_cons, ← rejectClaimPaths_eq_ok_iff indices rest]
+    -- Each refusal of the first claim breaks one condition, and otherwise the rest decide.
+    repeat' split
+    all_goals simp_all
+    all_goals grind
+
 /-- A list keeps its length after removing duplicates exactly when it has none. -/
 theorem eraseDups_length_iff (indices : List Nat) : indices.eraseDups.length = indices.length ↔ indices.Nodup := by
   constructor
@@ -127,6 +140,17 @@ theorem rejectRelated_eq (indices : List Nat) :
   · simp [rejectRelated, empty, nodup, scan]
   · simp [rejectRelated, empty, nodup, scan, bind, Except.bind, throw, throwThe,
       MonadExceptOf.throw]
+
+/-- A request passes exactly when nonempty, without repeats, and an antichain below the root. -/
+theorem rejectRelated_eq_ok_iff (indices : List Nat) :
+    rejectRelated indices = .ok () ↔
+      indices ≠ [] ∧ indices.Nodup ∧
+        ∀ claim ∈ indices, 2 ≤ claim ∧
+          ∀ ancestor ∈ pathOf (claim / 2), ancestor ∉ indices := by
+  rw [rejectRelated_eq, ← rejectClaimPaths_eq_ok_iff]
+  -- The first two refusals break the first two conditions, and the claim checks decide the rest.
+  repeat' split
+  all_goals simp_all
 
 /-- The index checks never report an incomplete reconstruction. -/
 theorem getHelperIndices_ne_proofIncomplete (indices : List Nat) :

@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the index checks of a multiproof accept a request exactly when it is nonempty, has no repeated index, and no claim is zero, the root or an ancestor of another claim ([#6814](https://github.com/ethereum/EthLib/pull/6814)).
+  `rejectRelated_eq_ok_iff` (new, `Serialization/Proofs/Ssz/Merkle/ClaimChecks.lean`) states it.
+  `rejectClaimPaths_eq_ok_iff` (new, same file) states when the claims still to check pass: each is at least 2, and none of its strict ancestors below the root is claimed.
+  No existing statement changes.
+
 - In Lean, a get of the builder configuration of a managed key answers HTTP 200, and setting its data back answers HTTP 202 and changes no answer of a get ([#6813](https://github.com/ethereum/EthLib/pull/6813)).
   `builderConfigCalls_get_then_set` (new, `Consensus/Proofs/KeymanagerApi/BuilderConfigRun.lean`) states it under two conditions, `ClientBuilderConfig.Settable` and `KeyState.BuilderConfigsSettable` (new, same file).
   They say that a set may store the builders of the client, and each stored configuration, within the bounds of `BuilderEntrySetting.WithinBounds` (new, same file).
