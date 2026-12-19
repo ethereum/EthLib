@@ -17,8 +17,9 @@ leanSPHINCS is a close relative: it keeps FORS, a hypertree and the context fram
 
 Its verifier hashes with Keccak-256, its tree values have 20 bytes, its addresses 22.
 
-Its hypertree has layers of 5, 5 and 20 levels, its context is fixed, and its WOTS+C keys have no
-checksum chains.
+Its hypertree has layers of 5, 5 and 20 levels, and its context is fixed.
+
+Its WOTS+C keys have no checksum chains.
 
 [fips205]: https://nvlpubs.nist.gov/nistpubs/fips/nist.fips.205.pdf
 [leansphincs]: https://github.com/ethereum/lean-sphincs/blob/27c690a43fef4df2077002ab50bbbd0fd5c79f49/formal/Scheme/Spec.lean

@@ -108,7 +108,9 @@ theorem squeezeBytes_eq_squeezeBlocks (f : State → State) (rate len : Nat) (S 
 
 With no byte asked for, it is empty. -/
 theorem shake256_eq_squeezeBlocks (msg : ByteArray) (len : Nat) :
+    -- The `len` bytes of SHAKE256 of the message.
     shake256 msg len =
+      -- Whole blocks of 136 bytes, then the rest of the bytes from one more block.
       squeezeBlocks keccakF RATE_256 (len - RATE_256 * ((len - 1) / RATE_256))
         ((len - 1) / RATE_256)
         -- The state after the message and its padding are absorbed.
