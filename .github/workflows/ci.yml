@@ -1116,6 +1116,10 @@ jobs:
 
       - run: uv run --no-project --python 3.12 python scripts/check_fixture_pins.py
 
+      # Each Lean link to an EIP that is not Final points to ethereum/EIPs at the pinned commit,
+      # except a link that scripts/check_eip_links_baseline.txt lists.
+      - run: uv run --no-project --python 3.12 python scripts/check_eip_links.py
+
       # Each Lean line that a pull request changes has at most 100 characters.
       # In a comment, no two sentence lines touch, and no sentence runs onto a second line.
       # Lines that the pull request does not change are not checked.

@@ -39,6 +39,12 @@ When the code and the specification disagree, the code is wrong until someone sh
 Cite the exact document and section in the code that implements it.
 For example: `RFC 9380 §5.3.1`, or `EIP-4844` with the name of its section.
 
+A Final EIP changes only to correct errata, so a link to a Final EIP may point to `eips.ethereum.org`.
+An EIP in any other status, such as Draft, Review, Last Call or Stagnant, can still change its rules.
+A link to such an EIP points to its file in `ethereum/EIPs`, at the commit that `tests/sources.toml` pins, such as `https://gh.072103.xyz/ethereum/EIPs/blob/<commit>/EIPS/eip-7928.md#specification`.
+So the link shows the text that the code follows, and a bump of the pin is one diff of every cited EIP.
+When an EIP becomes Final, its links move back to `eips.ethereum.org`.
+
 EthLib is a formal specification.
 `ethereum/execution-specs` and `ethereum/consensus-specs` are reference points, not formal specifications, so the code never cites them as the authority for a rule.
 You can read them to understand a rule and to check your work.
@@ -719,6 +725,27 @@ So a new vector directory, or a new library in the tests, comes with its generat
 
 The check downloads no archive.
 With `ETHLIB_ARCHIVES` set, it also checks the groups of each archive against the member list in that cache.
+
+When you link an EIP in a Lean file, also check the link:
+
+```bash
+uv run --no-project --python 3.12 python scripts/check_eip_links.py
+```
+
+It reads each link to `eips.ethereum.org` in the Lean files under `EthLib/`, and the status of its EIP in `scripts/check_eip_links_statuses.tsv`.
+It fails on a link to an EIP that is not Final, with the link to use in its place.
+The table records the statuses at the commit of `ethereum/EIPs` that `tests/sources.toml` pins, and the check fails when the two commits differ.
+So a bump of the pin also rebuilds the table, from a checkout of `ethereum/EIPs` at the new pin:
+
+```bash
+uv run --no-project --python 3.12 python scripts/check_eip_links.py --refresh path/to/EIPs
+```
+
+`scripts/check_eip_links_baseline.txt` lists the links that remain to pin, and may only shrink.
+A new link to an EIP that is not Final is pinned, never added to the list.
+A pull request that pins listed links lowers or removes their entries, or the check fails on the stale entry.
+
+When you change the check, also run `uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_eip_links.py'`.
 
 Then check the layout of the Lean lines that your branch changes:
 
