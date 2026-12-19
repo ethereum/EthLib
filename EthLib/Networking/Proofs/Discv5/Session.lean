@@ -66,17 +66,19 @@ theorem readWhoareyou_makeWhoareyou {nodeIdA : NodeId} {maskingIv : Vector UInt8
         simp only [readWhoareyou, hdec, ha, Except.mapError, bind, Except.bind, pure,
           Except.pure]
 
-/-- Node A reads bytes as a WHOAREYOU challenge exactly when node B writes them for its fields.
+/-- Node A reads bytes as a WHOAREYOU challenge exactly when node B writes them for that challenge.
 
-Node B writes them with some masking IV, and keeps the challenge data that node A reads.
+Node B writes them with the masking IV that starts them.
 
-So node A accepts no other encoding of a challenge. -/
-theorem readWhoareyou_eq_ok_iff {nodeIdA : NodeId} {bytes : ByteArray} {c : Challenge} :
+Node B keeps the challenge data that node A reads.
+
+So node A accepts only the bytes that node B writes. -/
+theorem readWhoareyou_eq_ok_iff {nodeIdA : NodeId} {bytes : ByteArray} {challenge : Challenge} :
     -- Node A reads the bytes as the challenge.
-    readWhoareyou nodeIdA bytes = .ok c ↔
-      -- Node B writes the same bytes and challenge data, for some masking IV.
-      ∃ maskingIv, makeWhoareyou nodeIdA maskingIv c.nonce c.idNonce c.enrSeq
-        = .ok (bytes, c.challengeData) := by
+    readWhoareyou nodeIdA bytes = .ok challenge ↔
+      -- Node B writes these bytes and this challenge data, for some masking IV.
+      ∃ maskingIv, makeWhoareyou nodeIdA maskingIv challenge.nonce challenge.idNonce
+        challenge.enrSeq = .ok (bytes, challenge.challengeData) := by
   refine ⟨fun h => ?_, fun ⟨_, hmake⟩ => (readWhoareyou_makeWhoareyou hmake).2⟩
   cases hd : Packet.decode nodeIdA bytes with
   | error err => simp [readWhoareyou, hd, Except.mapError, bind, Except.bind] at h

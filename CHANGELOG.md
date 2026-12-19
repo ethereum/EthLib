@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, node A reads bytes as a discv5 WHOAREYOU challenge exactly when node B writes them for that challenge, with some masking IV ([#6804](https://github.com/ethereum/EthLib/pull/6804)).
-  So the reader accepts no other encoding, and the challenge data it gives is the data node B keeps.
+- In Lean, a node reads bytes as a discv5 WHOAREYOU challenge exactly when its peer writes them for that challenge ([#6804](https://github.com/ethereum/EthLib/pull/6804)).
+  The peer writes them with the masking IV that starts them.
+  The challenge data that the reader gives is the data that the peer keeps.
+  So the reader accepts only the bytes that the peer writes.
   `readWhoareyou_eq_ok_iff` (new, `Networking/Proofs/Discv5/Session.lean`) states it.
   No existing statement changes.
 
