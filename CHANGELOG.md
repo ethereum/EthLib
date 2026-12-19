@@ -20,6 +20,8 @@ Not yet released.
   The two attester statements assume ordered balance caps and that each validator exits no later than it can withdraw.
   `SlashedPersistence.slashedFlag_true` (new, `Consensus/Proofs/Transition/SlashedPersistence.lean`) reads a kept slashed flag by its index.
   `registryLifecycle_operationsInput` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) states that the steps of a block before its operations keep the lifecycle of the registry.
+  No existing statement changes.
+
 - In Lean, the head and the fork choice answer are now described on a store that lacks the state of its justified checkpoint ([#6816](https://github.com/ethereum/EthLib/pull/6816)).
   `Store.getHead_of_missing_justified_of_lt_gloas` (new, `Consensus/Proofs/ForkChoice/Head.lean`) states that before Gloas, once the viable tree is computed, the head is the justified block when no node of another block leads to a viable leaf, and otherwise fails for the missing state.
   `Store.getHead_eq_error_of_missing_justified_of_gloas` (new, same file) states that from Gloas the head fails when the viable tree holds a node and the store reads that the justified block is not from the previous slot.
