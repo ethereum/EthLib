@@ -9,9 +9,7 @@ import EthLib.Consensus.Proofs.Preset
 
 From Gloas, the builder of a block owes the proposer the value of its bid.
 
-When the payload of the block is not delivered, the epoch transition pays the proposer instead.
-
-It does so when the same-slot votes for the block weigh at least the quorum.
+When the payload is not delivered, the epoch transition releases the payment on a quorum of votes.
 
 [EIP-7732] states this property as proposer unconditional payment.
 
@@ -26,7 +24,11 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- From Gloas, a payment whose new same-slot voters reach the quorum is paid at the next epoch end.
+/-- From Gloas, a payment that its new same-slot voters bring to the quorum is released.
+
+The release comes at the end of the epoch after the slot, and queues a withdrawal to the proposer.
+
+A slashing of the proposer cancels the payment, so the amount premise excludes it.
 
 The run starts after the slot, and the payment keeps a positive amount until that end. -/
 theorem Run.slotPaymentReleased_of_quorum

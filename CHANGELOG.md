@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, the weight of a builder payment grows along a run by at least the stake of its new same-slot voters, and a payment whose voters reach the quorum is released at the end of the next epoch (part of [#6515](https://github.com/ethereum/EthLib/issues/6515), [#6828](https://github.com/ethereum/EthLib/pull/6828)).
+- In Lean, from Gloas, the weight of a builder payment grows along a run by at least the stake of its new same-slot voters, and a payment whose weight at the start of the run plus that stake reaches the quorum is released at the end of the next epoch (part of [#6515](https://github.com/ethereum/EthLib/issues/6515), [#6828](https://github.com/ethereum/EthLib/pull/6828)).
   `Run.slotPaymentWeight_ge` (new, `Consensus/Proofs/PaymentWeight.lean`) takes a run that starts after the slot and ends with a positive amount for the payment.
   Each voter has no flag in the epoch of the slot at the start, a flag at the end, and only same-slot votes at the slot in that epoch.
   `Run.slotPaymentReleased_of_quorum` (new, `Consensus/Proofs/ProposerPayment.lean`) states that the slot step that ends the next epoch then releases the payment, when the quorum is at most that weight.

@@ -13024,11 +13024,12 @@ Honest duties follow the assignment of the network model, not the committees of 
 Along a run from Gloas that starts after the slot, the weight grows by at least the stake of a set of voters.
 Each voter starts the run with no flag in the epoch of the slot and ends it with a flag.
 Each vote of a voter that a block of the run carries, for a slot of that epoch, must be a same-slot vote at the slot.
-An honest validator meets this condition, since it signs one vote in each epoch.
+An honest member of a committee of the slot whose vote names the block of the slot meets this condition, since it signs one vote in each epoch.
 The stake is a balance that the caller gives, at most the effective balance of the voter on the state before each step.
+A run that crosses an epoch boundary thus needs the smaller of the effective balances on either side of it.
 The theorem assumes that the payment still has a positive amount at the end of the run.
 Two steps can empty the payment: a block that delivers the payload of the block of the slot, and a slashing of its proposer.
-The first moves the payment to the builder pending withdrawals, so the proposer is already paid.
+The first moves the payment to the builder pending withdrawals, so the withdrawal to the proposer is already queued.
 After either step the amount stays zero, since each later bid writes the payment of a later slot.
 The run must start after the slot, because the bid of the block of the slot writes its payment with no weight.
 
@@ -13036,10 +13037,19 @@ The run must start after the slot, because the bid of the block of the slot writ
 It takes the lower bound on a run that ends at the last slot of the epoch after the slot.
 The quorum that the epoch transition reads must be at most the weight at the start of the run plus the stake of the voters.
 Then the slot step that ends that epoch releases the payment: it appends the payment to the builder pending withdrawals.
-The theorem assumes the facts on the payments at the last state, which `PaymentFacts.chainSteps` gives on a chain from Gloas.
-No theorem yet derives its other premises from the network model, which #6515 tracks.
-That needs the honest same-slot votes for a timely block, their inclusion in time to set a flag, and honest committee members of the slot whose stake reaches the quorum.
-It also needs the payment to stay open, so its payload is not delivered and its proposer is not slashed.
+A later payload then pays that withdrawal; no theorem here states that the queue drains.
+The quorum is read on the state that the epoch transition reaches before its step of the payments, as `ReachesQuorum` reads it.
+No theorem yet shows that it equals the quorum read on the state before the slot step.
+The theorem assumes the facts on the payments at the last state.
+`PaymentFacts.chainSteps` gives them from the facts at a Gloas state, with at least two slots in an epoch and at most `2^40` entries in each registry.
+No theorem yet derives the other premises from the network model, which #6515 tracks.
+The honest same-slot votes need the block to head every honest store at the attestation deadline, which no theorem derives yet.
+Their inclusion must come in time to set a flag.
+The stake of the voters reaching the quorum is a premise even with full honest participation.
+The quorum is 60% of the active balance divided by the slots of an epoch, and the committees of a slot can hold less.
+The payment must also stay open.
+When its payload is delivered, a block already queues the payment through the parent payload step instead.
+When its proposer is slashed, the payment is cancelled, as the specification defines.
 
 `ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
 Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.

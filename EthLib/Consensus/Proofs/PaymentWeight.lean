@@ -21,6 +21,8 @@ From Gloas, a block's attesters of its own slot weigh the payment of its bid.
 
 Along a run, that weight grows only by validators that cast such a vote in a block of the run.
 
+While the payment keeps its amount, it also grows by at least the stake of each new such voter.
+
 [EIP-7732] adds the payments and their weights.
 
 [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#beacon-chain-changes
