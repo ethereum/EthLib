@@ -9,10 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, an address is a precompile address of a fork exactly when its number is a precompile of that fork ([#6800](https://github.com/ethereum/EthLib/pull/6800)).
+- In Lean, an address is a precompile address of a fork exactly when the fork has a precompile at its number ([#6800](https://github.com/ethereum/EthLib/pull/6800)).
   `mem_precompileAddresses_iff` (new, `Execution/Proofs/Transactions/Process.lean`) states it.
-  `mem_startAccessedAddresses_of_isPrecompile` (new, same file) uses it: from Berlin, a transaction starts with each such address accessed, as [EIP-2929](https://eips.ethereum.org/EIPS/eip-2929#specification) requires.
-  No existing statement changes.
+  `precompile_mem_startAccessedAddresses` (same file) now follows from it: from Berlin, a transaction starts with each such address accessed, as [EIP-2929](https://eips.ethereum.org/EIPS/eip-2929#specification) requires.
+  Its statement changes, as "Changes that break callers" says.
 
 - In Lean, `accessDelegation_steps` (new, `Execution/Evm/Call/Instructions.lean`) splits a successful access to a delegate into its two cases once, for the proofs about the frame after it ([#6798](https://github.com/ethereum/EthLib/pull/6798), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   With no delegate, the callee is not delegated and the frame is kept.
@@ -5297,6 +5297,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `precompile_mem_startAccessedAddresses` (`Execution/Proofs/Transactions/Process.lean`) takes an address instead of a number ([#6800](https://github.com/ethereum/EthLib/pull/6800)).
+  Its hypothesis `isPrecompile fork address.toU256.toNat = true` has the form of the hypotheses of the precompile proofs, and its conclusion names the address itself instead of the number masked to 20 bytes.
+  The two forms are equivalent, since every precompile number is below `2^160`.
 - A chain configuration that the exports read as JSON is now rejected, with code 0, when its forks or blob schedules are not in timeline order ([#6789](https://github.com/ethereum/EthLib/pull/6789)).
   The forks must be listed in fork order, each once, with activations that never decrease; the blob schedules must activate in the order listed.
   The error is `config: activations or blob schedules are not ordered`; the reader of a configuration file already checked this order on the configuration it builds.

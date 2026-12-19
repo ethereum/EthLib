@@ -74,18 +74,17 @@ theorem mem_ADDRESSES_of_isPrecompile {address : Nat}
   · exact mem_ADDRESSES_of_addedAt (by assumption)
   · simp at h
 
-/-- An address is a precompile address of a fork exactly when the fork has a precompile there.
-
-Every number of the table is below 2^160, so masking it to an address keeps it. -/
+/-- An address is a precompile address of a fork exactly when the fork has a precompile there. -/
 theorem mem_precompileAddresses_iff {address : Address} :
     -- The address is one of the precompile addresses of the fork.
     address ∈ precompileAddresses fork ↔
-      -- The table holds its number as the number of a precompile of the fork.
+      -- The fork has a precompile at the number of the address.
       Precompiles.isPrecompile fork address.toU256.toNat = true := by
   constructor
   · intro mem
     obtain ⟨number, hnumber, rfl⟩ := List.mem_map.1 mem
     obtain ⟨hmem, hprecompile⟩ := List.mem_filter.1 hnumber
+    -- Every number of the table is below `2^160`, so masking it to an address keeps it.
     have small : ∀ n ∈ Precompiles.ADDRESSES, n < 2 ^ 160 := by decide +kernel
     have := small number hmem
     rw [toNat_toU256_toAddressMasked, BitVec.toNat_ofNat]
@@ -96,17 +95,7 @@ theorem mem_precompileAddresses_iff {address : Address} :
     · rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, toAddressMasked_toU256]
 
 /-- From Berlin, a transaction starts with every precompile of its fork accessed. -/
-theorem precompile_mem_startAccessedAddresses {address : Nat} (h : .berlin ≤ fork)
-    (precompile : Precompiles.isPrecompile fork address) :
-    toAddressMasked (BitVec.ofNat 256 address) ∈
-      startAccessedAddresses fork coinbase sender target tx := by
-  refine mem_startAccessedAddresses_of_mem h ?_
-  simp only [Std.ExtTreeSet.mem_insertMany_list, List.contains_iff_mem]
-  exact .inr (List.mem_map_of_mem
-    (List.mem_filter.mpr ⟨mem_ADDRESSES_of_isPrecompile precompile, precompile⟩))
-
-/-- From Berlin, a transaction starts with each precompile address of its fork accessed. -/
-theorem mem_startAccessedAddresses_of_isPrecompile {address : Address} (h : .berlin ≤ fork)
+theorem precompile_mem_startAccessedAddresses {address : Address} (h : .berlin ≤ fork)
     -- The fork has a precompile at the number of the address.
     (precompile : Precompiles.isPrecompile fork address.toU256.toNat = true) :
     address ∈ startAccessedAddresses fork coinbase sender target tx := by
