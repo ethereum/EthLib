@@ -311,6 +311,34 @@ theorem currentSyncCommitteeGindex_eq_of_log2 {a b : Fork}
   unfold currentSyncCommitteeGindex at *
   split_ifs at * <;> simp_all
 
+/-- A created bootstrap builds its committee branch at the index of its own fork.
+
+The branch has the depth of that index, and no other layout has an index of that depth. -/
+theorem createLightClientBootstrap_currentSyncCommitteeGindex {config : Config}
+    {state : BeaconState preset fork} {block : SignedBeaconBlock preset fork}
+    {bootstrap : LightClientBootstrap preset fork}
+    -- The node builds the bootstrap `bootstrap` from the state and the block.
+    (created : createLightClientBootstrap config state block = .ok bootstrap) :
+    -- At the slot of the state, the client reads the committee at the index of the fork.
+    currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config state.slot =
+      .ok (currentSyncCommitteeGindex fork) := by
+  unfold createLightClientBootstrap at created
+  simp only [bind_ok_iff] at created
+  obtain ⟨_, -, ⟨⟩, -, -, -, -, -, -, -, -, -, -, -, gindex, indexed, _, -, _, proved, _, fits,
+    -⟩ := created
+  replace proved := LightClientError.liftRoot_ok.mp proved
+  have long := computeMerkleProof_length state (currentSyncCommitteeGindexAtSlot_named indexed)
+    proved
+  rw [← branchVector_toList fits, Vector.length_toList] at long
+  rw [indexed]
+  unfold currentSyncCommitteeGindexAtSlot at indexed
+  cases forked : stateForkAtSlot (preset := preset) (fork := fork) config state.slot with
+  | error => simp [forked, Functor.map, Except.map] at indexed
+  | ok layoutFork =>
+    simp only [forked, Functor.map, Except.map, Except.ok.injEq] at indexed
+    subst indexed
+    rw [currentSyncCommitteeGindex_eq_of_log2 long.symm]
+
 /-- A bootstrap that the node serves for a block starts a light client that trusts that block. -/
 theorem bootstrapFor_valid
     -- The sizes of the preset that the block and state hold are nonzero.
@@ -351,6 +379,7 @@ theorem bootstrapFor_valid
     cases createLightClientBootstrap config state ⟨block, Vector.replicate 96 0⟩ <;>
       simp [Except.mapError]
   clear served
+  have atIndex := createLightClientBootstrap_currentSyncCommitteeGindex created
   unfold createLightClientBootstrap at created
   simp only [bind_ok_iff] at created
   obtain ⟨⟨altair⟩, -, -, -, -, -, -, -, -, -, -, -, -, -, gindex, indexed, header, madeHeader,
@@ -368,18 +397,10 @@ theorem bootstrapFor_valid
       header.beacon.slot = .ok (currentSyncCommitteeGindex fork) := by
     rw [beacon]
     exact (stateForkAtSlot_gindices altair (Nat.le_refl _) scheduled ordered.2.2.1).2.1
-  -- The node built the branch at an index of the same depth, so at that same index.
+  -- The node built the branch at the index of the fork of the store.
   have sameIndex : gindex = currentSyncCommitteeGindex fork := by
-    have long := computeMerkleProof_length state (currentSyncCommitteeGindexAtSlot_named indexed)
-      proved
-    rw [← branchVector_toList fits, Vector.length_toList] at long
-    unfold currentSyncCommitteeGindexAtSlot at indexed
-    cases forked : stateForkAtSlot (preset := preset) (fork := fork) config state.slot with
-    | error => simp [forked, Functor.map, Except.map] at indexed
-    | ok layoutFork =>
-      simp only [forked, Functor.map, Except.map, Except.ok.injEq] at indexed
-      subst indexed
-      exact currentSyncCommitteeGindex_eq_of_log2 long.symm
+    rw [indexed] at atIndex
+    exact Except.ok.inj atIndex
   subst sameIndex
   -- A committee is a fixed number of keys, so it has a root.
   obtain ⟨node, nodeRooted⟩ := SszType.hashTreeRoot_total
@@ -484,6 +505,67 @@ theorem bootstrapFor_of_lt_altair {config : Config} {store : Store preset fork}
       · simp [bootstrapFor, held, heldState, scheduled, createLightClientBootstrap,
           LightClientError.specifiedFork, altair, bind, Except.bind, Except.mapError]
     · simp [bootstrapFor, held, heldState, scheduled]
+
+/-- A served bootstrap is the one built from the block and post state that the store holds. -/
+theorem bootstrapFor_created {config : Config} {store : Store preset fork} {root : Root}
+    {bootstrap : LightClientBootstrap preset fork}
+    -- The node serves the bootstrap `bootstrap` for the root.
+    (served : bootstrapFor config store root = .ok bootstrap) :
+    -- The store holds a block and a post state under the root.
+    ∃ block state, store.blocks[root]? = some block ∧ store.blockStates[root]? = some state ∧
+      -- The fork schedule gives the fork of the store at the slot of the block.
+      config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork ∧
+      -- The node built the bootstrap from that state and the block, with a zero signature.
+      createLightClientBootstrap config state ⟨block, Vector.replicate 96 0⟩ = .ok bootstrap := by
+  cases held : store.blocks[root]? with
+  | none =>
+    rw [bootstrapFor_of_missing (.inl held)] at served
+    cases served
+  | some block =>
+    cases heldState : store.blockStates[root]? with
+    | none =>
+      rw [bootstrapFor_of_missing (.inr heldState)] at served
+      cases served
+    | some state =>
+      unfold bootstrapFor at served
+      simp only [held, heldState] at served
+      by_cases scheduled :
+          config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork
+      · simp only [scheduled] at served
+        refine ⟨block, state, rfl, rfl, scheduled, ?_⟩
+        revert served
+        cases createLightClientBootstrap config state ⟨block, Vector.replicate 96 0⟩ <;>
+          simp [Except.mapError]
+      · simp [scheduled] at served
+
+/-- A store from Electra and before Gloas refuses a root whose post state is before Electra.
+
+It holds under any fork schedule, so also for a Fulu store when Electra comes after Fulu. -/
+theorem bootstrapFor_of_lt_electra {config : Config} {store : Store preset fork}
+    {root : Root} {state : BeaconState preset fork}
+    -- The fork of the store is from Electra and before Gloas.
+    (electra : .pectra ≤ fork) (beforeGloas : ¬.glamsterdam ≤ fork)
+    -- The store holds the post state `state` under the root.
+    (heldState : store.blockStates[root]? = some state)
+    -- That state is before the Electra fork epoch.
+    (early : computeEpochAtSlot preset state.slot < config.ELECTRA_FORK_EPOCH) :
+    -- The store answers the root with the error with code 404 that names it.
+    bootstrapFor config store root = .error (noBootstrap root) := by
+  cases answer : bootstrapFor config store root with
+  | error e => exact congrArg Except.error (bootstrapFor_error answer)
+  | ok bootstrap =>
+    obtain ⟨block, servedState, -, heldAgain, -, created⟩ := bootstrapFor_created answer
+    rw [heldState, Option.some.injEq] at heldAgain
+    subst heldAgain
+    -- Before the Electra fork epoch, such a client reads the index of Altair, not that of Electra.
+    have indexed := createLightClientBootstrap_currentSyncCommitteeGindex created
+    have notElectra : ¬config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot :=
+      UInt64.not_le.mpr early
+    have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) electra
+    unfold currentSyncCommitteeGindexAtSlot at indexed
+    simp +decide [stateForkAtSlot, LightClientError.requireFork, altair, beforeGloas,
+      notElectra, bind, Except.bind, pure, Except.pure, Functor.map, Except.map,
+      currentSyncCommitteeGindex, electra] at indexed
 
 /-- On the mainnet and minimal presets, every encoding of a bootstrap stays below `2^32` bytes. -/
 theorem lightClientBootstrap_maxSize_lt (presets : preset = .mainnet ∨ preset = .minimal) :
