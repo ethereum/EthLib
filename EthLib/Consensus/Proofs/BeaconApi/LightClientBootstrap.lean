@@ -311,7 +311,7 @@ theorem currentSyncCommitteeGindex_eq_of_log2 {a b : Fork}
   unfold currentSyncCommitteeGindex at *
   split_ifs at * <;> simp_all
 
-/-- A created bootstrap proves the current committee at the index of its own fork.
+/-- A created bootstrap builds its committee branch at the index of its own fork.
 
 The branch has the depth of that index, and no other layout has an index of that depth. -/
 theorem createLightClientBootstrap_currentSyncCommitteeGindex {config : Config}

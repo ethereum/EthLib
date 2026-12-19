@@ -14,15 +14,11 @@ import EthLib.Consensus.Proofs.ForkSchedule
 
 A bootstrap that the node serves from such a store starts a light client that trusts its block.
 
-Such a store also serves the bootstrap of each block of the fork of its slot, from Altair on.
+Such a store serves exactly the blocks from Altair on whose slot has the fork of the store.
 
 A Fulu store also needs the block to be from the Electra fork epoch on.
 
-It refuses every other block, under any fork schedule.
-
-An invalid payload keeps the answer of each root whose block stays in the store.
-
-So a bootstrap served after that step on a reachable store starts a light client too.
+An invalid payload keeps the answer of each root whose block stays, so the bootstrap still works.
 -/
 
 @[expose] public section

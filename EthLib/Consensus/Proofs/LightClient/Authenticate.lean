@@ -362,7 +362,7 @@ theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fo
   split_ifs <;>
     simp_all +decide [finalizedRootGindex, currentSyncCommitteeGindex, nextSyncCommitteeGindex]
 
-/-- At a slot of its own fork, a client reads the current committee at the index of that fork.
+/-- When a client reads the current committee at the index of its own fork, at a slot of that fork.
 
 Under any fork schedule, only a Fulu slot before the Electra fork epoch reads another index. -/
 theorem currentSyncCommitteeGindexAtSlot_eq_iff {config : Config} {slot : Slot}

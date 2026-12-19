@@ -11014,20 +11014,22 @@ So each kept state passes the check whose error is `stateNotAtBlock`.
 By `stateRoot_blockStates` and `BeaconBlock.hashTreeRoot_header`, it also passes the check whose error is `stateNotOfBlock`.
 By `Config.le_consensusForkAtEpoch`, a fork that the fork schedule gives from the Altair fork epoch on passes the check whose error is `forkNotSpecified`.
 Both theorems also assume that the fork schedule puts Electra at or before Fulu.
-`stateForkAtSlot_gindices` then gives the index of the current sync committee of the fork of the store, at the slot of the block.
+`currentSyncCommitteeGindexAtSlot_eq_iff` (`Consensus/Proofs/LightClient/Authenticate.lean`) then gives the index of the current sync committee of the fork of the store, at the slot of the block.
 From these checks, `createLightClientBootstrap_exists` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) gives the bootstrap, with the header of `blockToLightClientHeader_exists`.
 Both theorems assume a lawful state type and a preset whose sizes in the block are nonzero.
 After the step that `Store.Reachable` leaves out, each root whose block the store still holds keeps the answer that both theorems give.
 `bootstrapFor_onInvalidPayload` shows this, with the assumptions of both theorems read at the store before the step.
 
-`bootstrapFor_ok_iff_of_reachable` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) drops the order of Electra and Fulu, and keeps the other assumptions of both theorems.
-It states that a reachable store serves a root exactly when it holds the block and the post state of the root, the block is from the Altair fork epoch on, and the fork schedule gives the fork of the store at the slot of the block.
+`bootstrapFor_ok_iff_of_reachable` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) drops the assumption that the fork schedule puts Electra at or before Fulu.
+It keeps the other assumptions of both theorems, and states exactly when a reachable store serves a root.
+The store holds the block and the post state of the root, the block is from the Altair fork epoch on, and the fork schedule gives the fork of the store at the slot of the block.
 A Fulu store also needs the block to be from the Electra fork epoch on.
 Before that epoch, a Fulu client reads the current sync committee at the index of the layout of Altair, one level less deep than the branch of a Fulu bootstrap.
-`currentSyncCommitteeGindexAtSlot_eq_iff` (`Consensus/Proofs/LightClient/Authenticate.lean`) states that only this case reads another index than that of the fork.
+`currentSyncCommitteeGindexAtSlot_eq_iff` states that only this case reads an index other than that of the fork.
+That case needs a fork schedule that puts Electra after Fulu, which no network uses.
 `bootstrapFor_ok_of_reachable` follows from the characterization, since with Electra at or before Fulu each Fulu block is from the Electra fork epoch on.
-`bootstrapFor_of_fulu_lt_electra` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states the refusal for every Fulu store, reachable or not.
-It answers a root whose post state is before the Electra fork epoch with the error with code 404 that names it.
+`bootstrapFor_of_fulu_lt_electra` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states the refusal for every Fulu store, reachable or not, from the slot of the post state.
+It answers such a root with the error with code 404 that names it.
 
 `IsUpdatesAnswer` is the rule of the source for the updates answer.
 It holds known updates of consecutive periods of the range, with no gap, starting with the earliest known one, at most `min(128, count)` of them.
