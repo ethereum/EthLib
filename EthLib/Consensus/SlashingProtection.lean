@@ -114,7 +114,7 @@ inductive SlashingProtectionError where
   | sourceEpochTooLow (sourceEpoch minimum : Epoch)
   /-- A vote has a target epoch at most the least recorded target epoch, and is not a repeat. -/
   | targetEpochTooLow (targetEpoch minimum : Epoch)
-  /-- A file has the genesis validators root of another chain than the signer's. -/
+  /-- A file or a request has the genesis validators root of another chain than the record's. -/
   | wrongChain (expected actual : Root)
   deriving DecidableEq, Repr
 
@@ -557,6 +557,12 @@ The [schema of EIP-3076][schema] says that the root serves to uniquely identify 
 -/
 def sameChain (held file : Interchange) : Bool :=
   file.genesisValidatorsRoot == held.genesisValidatorsRoot
+
+/-- Refuse a genesis validators root other than the record's, which names the signer's chain.
+
+It is the test of the chain of a file, for a request that names a root. -/
+def checkChain (record : Interchange) (root : Root) : Except SlashingProtectionError Unit :=
+  ensure (root = record.genesisValidatorsRoot) (.wrongChain record.genesisValidatorsRoot root)
 
 /-- The record after importing a file of the signer's chain, or an error for another chain.
 

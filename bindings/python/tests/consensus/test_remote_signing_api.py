@@ -552,7 +552,7 @@ def _record(
     blocks: Sequence[tuple[int, str]] = (),
     genesis_validators_root: str = "0x" + "00" * 32,
 ) -> bytes:
-    """An EIP-3076 record that holds blocks of the test key, as (slot, signing root)."""
+    """An EIP-3076 record of a chain that holds blocks of the test key, as (slot, signing root)."""
     entry = {
         "pubkey": PUBKEY,
         "signed_blocks": [{"slot": str(slot), "signing_root": root} for slot, root in blocks],
@@ -577,9 +577,16 @@ SIGNED = sorted(WELL_SPELLED + ["AGGREGATION_SLOT"])
 def test_sign_example(name: str):
     example = _well_spelled(name)
     preset = sorted(_presets(name))[0]
-    gvr = example.get("fork_info", {}).get("genesis_validators_root", "0x" + "00" * 32)
+    genesis_validators_root = example.get("fork_info", {}).get(
+        "genesis_validators_root", "0x" + "00" * 32
+    )
     status, signature, _ = consensus.remote_signer_sign(
-        preset, CONFIG, [KEY], _record(genesis_validators_root=gvr), PUBKEY, example
+        preset,
+        CONFIG,
+        [KEY],
+        _record(genesis_validators_root=genesis_validators_root),
+        PUBKEY,
+        example,
     )
     assert status == 200
     root = consensus.signing_request_root(preset, CONFIG, example)
@@ -599,8 +606,8 @@ def test_sign_refuses_another_root():
 
 def test_sign_example_of_the_issue():
     example = copy.deepcopy(EXAMPLES["BLOCK_V2 (GLOAS)"])
-    gvr = example["fork_info"]["genesis_validators_root"]
-    record = _record([(0, example["signingRoot"])], genesis_validators_root=gvr)
+    genesis_validators_root = example["fork_info"]["genesis_validators_root"]
+    record = _record([(0, example["signingRoot"])], genesis_validators_root=genesis_validators_root)
     # A repeat of the recorded block of slot 0 is signed.
     status, signature, _ = consensus.remote_signer_sign(
         PRESET, CONFIG, [KEY], record, PUBKEY, example
@@ -623,9 +630,14 @@ def test_sign_example_of_the_issue():
 
 def test_sign_records_a_vote_and_refuses_a_double_vote():
     example = copy.deepcopy(EXAMPLES["ATTESTATION"])
-    gvr = example["fork_info"]["genesis_validators_root"]
+    genesis_validators_root = example["fork_info"]["genesis_validators_root"]
     status, _, record = consensus.remote_signer_sign(
-        PRESET, CONFIG, [KEY], _record(genesis_validators_root=gvr), PUBKEY, example
+        PRESET,
+        CONFIG,
+        [KEY],
+        _record(genesis_validators_root=genesis_validators_root),
+        PUBKEY,
+        example,
     )
     assert status == 200
     votes = json.loads(record)["data"][0]["signed_attestations"]
@@ -734,13 +746,24 @@ def test_exit_root_before_deneb_takes_its_own_version(epoch: int, before_fork: b
     assert root == _exit_root(epoch, domain)
 
 
-def test_sign_refuses_wrong_chain():
-    """A block or vote request for a foreign genesis_validators_root is refused with 412."""
-    for name in ("BLOCK_V2 (GLOAS)", "ATTESTATION"):
-        example = copy.deepcopy(EXAMPLES[name])
-        foreign_record = _record(genesis_validators_root="0x" + "ff" * 32)
-        status, signature, after = consensus.remote_signer_sign(
-            PRESET, CONFIG, [KEY], foreign_record, PUBKEY, example
-        )
-        assert (status, signature) == (412, None)
-        assert json.loads(after) == json.loads(foreign_record)
+@pytest.mark.parametrize("name", ["BLOCK_V2 (GLOAS)", "ATTESTATION"])
+def test_sign_refuses_wrong_chain(name: str):
+    """A block or a vote of another chain than the record's is refused with 412."""
+    example = copy.deepcopy(EXAMPLES[name])
+    foreign_record = _record(genesis_validators_root="0x" + "ff" * 32)
+    status, signature, after = consensus.remote_signer_sign(
+        PRESET, CONFIG, [KEY], foreign_record, PUBKEY, example
+    )
+    # The record is kept as it was.
+    assert (status, signature, json.loads(after)) == (412, None, json.loads(foreign_record))
+
+
+def test_sign_passes_another_chain_of_an_unrecorded_kind():
+    """A RANDAO reveal of another chain is signed, since the record holds only blocks and votes."""
+    foreign_record = _record(genesis_validators_root="0x" + "ff" * 32)
+    status, signature, after = consensus.remote_signer_sign(
+        PRESET, CONFIG, [KEY], foreign_record, PUBKEY, EXAMPLES["RANDAO_REVEAL"]
+    )
+    assert status == 200
+    assert signature is not None
+    assert json.loads(after) == json.loads(foreign_record)

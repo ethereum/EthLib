@@ -31,7 +31,9 @@ The signer holds secret keys only, so each public key is the one of a held secre
 structure SignerState where
   /-- The secret keys that have been loaded. -/
   keys : List Signatures.SecretKey
-  /-- The record of the messages that the keys have signed. -/
+  /-- The record of the messages that the keys have signed.
+
+  Its genesis validators root names the chain of the signer. -/
   slashingProtection : Interchange
 
 /-- The public keys of a signer, one for each secret key that it holds. -/
@@ -59,29 +61,28 @@ def BlockV2Body.slot {preset : Preset} : BlockV2Body preset → Slot
   | .phase0 block | .altair block => block.slot
   | .header _ blockHeader => blockHeader.slot
 
-/-- The rule of EIP-3076: a block or a vote is checked against the record, then recorded. -/
+/-- The rule of EIP-3076: a block or a vote of the record's chain is checked, then recorded. -/
 def eip3076Policy {preset : Preset} : SlashingPolicy preset := fun record pubkey request root =>
   match request with
+  -- Not in the conditions: a block or a vote names the chain of the record, as a file must.
+  --
   -- EIP-3076, conditions 1 and 2: refuse a block slashable with a recorded one.
   --
-  -- Also refuse a foreign chain or a slot at most the least recorded slot.
+  -- Also refuse a slot at most the least recorded slot, unless it repeats a signing.
   | .block signing block => do
-    unless signing.forkInfo.genesisValidatorsRoot == record.genesisValidatorsRoot do
-      throw (.wrongChain record.genesisValidatorsRoot signing.forkInfo.genesisValidatorsRoot)
+    record.checkChain signing.forkInfo.genesisValidatorsRoot
     record.checkBlock pubkey block.slot root
     -- Else the record takes its slot and signing root.
     return record.recordBlock pubkey block.slot root
   | .blockV2 signing body => do
-    unless signing.forkInfo.genesisValidatorsRoot == record.genesisValidatorsRoot do
-      throw (.wrongChain record.genesisValidatorsRoot signing.forkInfo.genesisValidatorsRoot)
+    record.checkChain signing.forkInfo.genesisValidatorsRoot
     record.checkBlock pubkey body.slot root
     return record.recordBlock pubkey body.slot root
   -- EIP-3076, conditions 3 to 5: refuse a vote slashable with a recorded one.
   --
-  -- Also refuse a foreign chain or a source or target epoch too low against the record.
+  -- Also refuse a source or a target epoch too low against the record, as the EIP sets.
   | .attestation signing data => do
-    unless signing.forkInfo.genesisValidatorsRoot == record.genesisValidatorsRoot do
-      throw (.wrongChain record.genesisValidatorsRoot signing.forkInfo.genesisValidatorsRoot)
+    record.checkChain signing.forkInfo.genesisValidatorsRoot
     record.checkAttestation pubkey data.source.epoch data.target.epoch root
     -- Else the record takes its source epoch, its target epoch and its signing root.
     return record.recordAttestation pubkey data.source.epoch data.target.epoch root

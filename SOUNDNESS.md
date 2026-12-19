@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1479 | 91 |
-| altair | 1498 | 92 |
-| bellatrix | 1507 | 92 |
-| shapella | 1517 | 92 |
-| dencun | 1530 | 92 |
-| pectra | 1555 | 92 |
-| fusaka | 1562 | 92 |
-| glamsterdam | 1674 | 97 |
+| phase0 | 1480 | 91 |
+| altair | 1499 | 92 |
+| bellatrix | 1508 | 92 |
+| shapella | 1518 | 92 |
+| dencun | 1531 | 92 |
+| pectra | 1556 | 92 |
+| fusaka | 1563 | 92 |
+| glamsterdam | 1675 | 97 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -12472,18 +12472,22 @@ The source fixes the status codes, 400 for a bad request, 404 for an unknown key
 `sign_signed` shows that a signature it returns verifies under the key of the path, for the root that the signer computes for the request.
 `sign_state_of_not_signed` shows that a call that does not sign leaves the state as it was.
 The instance from EIP-3076 checks and records blocks and votes, and lets every other kind pass.
+It first refuses a block or a vote whose fork info names another genesis validators root than the record, as an import refuses a file of another chain.
+`eip3076Policy_block_wrongChain`, `eip3076Policy_blockV2_wrongChain` and `eip3076Policy_attestation_wrongChain` show that such a request gives the error `wrongChain` with the root of the record, then that of the request.
+`protectAndSign_of_error` shows that the last step of the endpoint then answers with that error, of status 412, and keeps the state.
 `sign_block` and `sign_vote` show that each signed block or vote passed its check against the record before its call, and enters the record, and `sign_keeps` that no call removes a record.
 `signingRoot_eq_of_signedBlocks` shows that in any run of calls, two blocks of one slot signed for one key have one signing root, whatever the record the run starts with.
 `signingRoot_eq_of_signedVotes` shows the same for two votes signed for one key that `isSlashableAttestationData` forbids together.
 So a slashable pair from one signer needs a collision of the signing root, as for the signer of § Slashing protection.
 The Python suite signs each example that reads with a fixed key and checks the signature with `py_ecc`, checks a repeated, a conflicting and an unknown-key request for the `BLOCK_V2 (GLOAS)` example, and checks a refused double vote.
+It also checks that a block and a vote of another chain are refused with 412, and that a RANDAO reveal of another chain is signed.
 
 The signer answers with its signature as JSON under `signature`, or as the hex alone, and lists its keys as a JSON array of hex (`Consensus/RemoteSigningApi/Response.lean`).
 The JSON signature is a lawful container (`Consensus/Proofs/RemoteSigningApi/Response.lean`), so `ofApiJson_toApiJson` reads it back as written.
 `publicKeysJson_total` shows that the writer of a list of keys never fails, and `readPublicKeys_publicKeysJson` that the list reads back as written.
 The export of the public keys endpoint writes the key list; the JSON signature response has no export, since the export of the sign endpoint returns the signature as bytes.
 
-The source leaves fourteen points about the requests open, and EthLib reads each one as follows:
+The source leaves fifteen points about the requests open, and EthLib reads each one as follows:
 
 - The schema `Fork` writes `previous_version` and `current_version`, but the example of `AGGREGATION_SLOT` writes `previousVersion` and `currentVersion`, and the deprecated `BLOCK` example writes the fields of its fork and of its block in camel case.
   EthLib follows the schemas, so it refuses both examples.
@@ -12510,6 +12514,8 @@ The source leaves fourteen points about the requests open, and EthLib reads each
   EthLib refuses such a request with 400, since client and signer then disagree on what is signed.
 - The source does not say which kinds slashing protection covers.
   The instance of EIP-3076 covers blocks and votes only, so a payload attestation or an envelope is not protected.
+- The source does not say whether a signer refuses a request whose fork info names another chain than its record.
+  EthLib's instance of EIP-3076 refuses such a block or vote with 412, as an import refuses a file of another chain, and signs the other kinds.
 - The source does not order the checks of the sign endpoint when several fail; EthLib reads the request first, so a request that does not read gets 400 whatever its key.
 - The source says that the path holds the "BLS public key in hex format", with no pattern; EthLib requires the `0x` prefix and accepts hex digits in either case.
 - The schemas give each integer the type of a string.
