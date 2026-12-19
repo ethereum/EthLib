@@ -284,7 +284,7 @@ def validatePeerForkId (s : ForkSchedule) (number timestamp : Nat) (remote : For
       else throw .localIncompatibleOrStale
 
 /--
-The fork schedule of Ethereum mainnet: its chain configuration from Frontier to BPO2.
+The fork schedule of Ethereum mainnet: its chain configuration from Frontier to Glamsterdam.
 
 [EIP-1898][eip-1898] gives the hash of its genesis block.
 

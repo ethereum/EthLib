@@ -14,7 +14,9 @@ namespace EthLib.Base
 
 namespace ChainConfig
 
-/-- Ethereum mainnet, from Frontier to BPO2, with no blob schedule of its own.
+/-- Ethereum mainnet, from Frontier to Glamsterdam, with no blob schedule of its own.
+
+The mainnet row of [EIP-7773][eip-7773] gives Glamsterdam no time, so the genesis file does.
 
 Sources:
 
@@ -23,7 +25,9 @@ Sources:
 - [EIP-6953][eip-6953-pow]: the blocks from Homestead to Gray Glacier.
 - [EIP-3675][eip-3675] and [EIP-7643][eip-7643]: the block of Paris.
 - [EIP-6953][eip-6953-pos]: the time of Shapella.
-- The meta EIP of each later fork: EIP-7569, EIP-7600, EIP-7607, EIP-8134 and EIP-8135.
+- The meta EIP of each fork from Dencun to BPO2.
+  They are EIP-7569, EIP-7600, EIP-7607, EIP-8134 and EIP-8135.
+- The [genesis file][genesis]: the time of Glamsterdam, under the key `amsterdamTime`.
 
 [eip-155]: https://eips.ethereum.org/EIPS/eip-155#list-of-chain-ids
 [eip-6110]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6110.md#configuration
@@ -31,6 +35,8 @@ Sources:
 [eip-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#transition-block-validity
 [eip-7643]: https://eips.ethereum.org/EIPS/eip-7643#pre-pos-root
 [eip-6953-pos]: https://eips.ethereum.org/EIPS/eip-6953#post-merge-upgrades
+[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#activation
+[genesis]: https://github.com/eth-clients/mainnet/blob/3a84741ff96881da10c59bc120a3636a3a6a5ecc/metadata/genesis.json
 -/
 def mainnet : ChainConfig where
   -- EIP-155 lists chain ID 1 for mainnet.
@@ -60,12 +66,14 @@ def mainnet : ChainConfig where
     (.paris, .block 15537394),
     -- Shapella activates at the time of EIP-6953.
     (.shapella, .time 1681338455),
-    -- Each later fork activates at the time of its meta EIP.
+    -- Dencun to BPO2 activate at the times of their meta EIPs.
     (.dencun, .time 1710338135),
     (.pectra, .time 1746612311),
     (.fusaka, .time 1764798551),
     (.bpo1, .time 1765290071),
-    (.bpo2, .time 1767747671)]
+    (.bpo2, .time 1767747671),
+    -- The genesis key `amsterdamTime`, the first second of epoch 505600.
+    (.glamsterdam, .time 1800974423)]
 
 /-- The Hoodi test network, from Frontier to Glamsterdam, with no blob schedule of its own.
 

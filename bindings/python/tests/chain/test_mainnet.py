@@ -1,4 +1,4 @@
-"""The active fork of mainnet at the boundaries that the meta EIPs give."""
+"""The active fork of mainnet at the boundaries that the meta EIPs and its genesis file give."""
 
 import pytest
 
@@ -42,6 +42,14 @@ TIMES = [
     (1_767_747_671, "bpo1", "bpo2"),
 ]
 
+# The Glamsterdam time of the genesis file, under the key "amsterdamTime".
+# The mainnet row of the "Activation" table of EIP-7773 gives none.
+#
+# File: metadata/genesis.json
+# Repository: eth-clients/mainnet
+# Commit: 3a84741ff96881da10c59bc120a3636a3a6a5ecc
+GLAMSTERDAM = 1_800_974_423
+
 # A block number past Paris, for the forks by time.
 AFTER_PARIS = 20_000_000
 
@@ -62,12 +70,17 @@ def test_time_boundary(timestamp: int, before: str, fork: str) -> None:
     assert mainnet_active_fork(AFTER_PARIS, timestamp) == fork
 
 
+def test_glamsterdam_boundary() -> None:
+    assert mainnet_active_fork(AFTER_PARIS, GLAMSTERDAM - 1) == "bpo2"
+    assert mainnet_active_fork(AFTER_PARIS, GLAMSTERDAM) == "glamsterdam"
+
+
 def test_constantinople_is_never_active() -> None:
     assert mainnet_active_fork(7_280_000, 0) == "petersburg"
 
 
 def test_largest_inputs() -> None:
-    assert mainnet_active_fork(2**64 - 1, 2**64 - 1) == "bpo2"
+    assert mainnet_active_fork(2**64 - 1, 2**64 - 1) == "glamsterdam"
 
 
 @pytest.mark.parametrize("number, timestamp", [(2**64, 0), (0, 2**64)])

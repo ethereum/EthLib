@@ -509,8 +509,8 @@ theorem writable_mainnet : Writable ChainConfig.mainnet := by
   refine ⟨by decide, ?_, by simp [ChainConfig.mainnet], by simp [ChainConfig.mainnet]⟩
   intro f t h
   simp [ChainConfig.mainnet] at h
-  rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-    decide
+  rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+    ⟨rfl, rfl⟩ <;> decide
 
 /-- A file holds Hoodi whole, since Hoodi sets no blob schedule of its own. -/
 theorem writable_hoodi : Writable ChainConfig.hoodi := by

@@ -357,7 +357,7 @@ theorem mainnet_separated : mainnet.Separated := by
     obtain ⟨⟨f, hf⟩, -⟩ := mem_forkTimes mainnet ht
     simp only [mainnet, ChainConfig.mainnet, List.mem_cons, Prod.mk.injEq,
       reduceCtorEq, Activation.time.injEq, List.not_mem_nil, and_false, false_or, or_false] at hf
-    rcases hf with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;>
+    rcases hf with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;>
       simp [TIMESTAMP_THRESHOLD]
 
 /-- When its activations and `FORK_NEXT_VALUE` are below 2^64, so are its forks. -/

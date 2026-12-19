@@ -155,6 +155,13 @@ def test_blob_schedules_are_those_of_the_forks() -> None:
 # Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
 HOODI_GLAMSTERDAM = 1_797_361_944
 
+# The Glamsterdam time of mainnet, under the key "amsterdamTime".
+#
+# File: metadata/genesis.json
+# Repository: eth-clients/mainnet
+# Commit: 3a84741ff96881da10c59bc120a3636a3a6a5ecc
+MAINNET_GLAMSTERDAM = 1_800_974_423
+
 # Each chain with its own export, and blocks on both sides of its boundaries.
 CHAINS = [
     ("mainnet", mainnet_active_fork, [15_537_393, 15_537_394, 20_000_000]),
@@ -165,7 +172,7 @@ CHAINS = [
 BOUNDARY_TIMES = sorted(
     {0, 1_681_338_455, 1_710_338_135, 1_746_612_311, 1_764_798_551, 1_765_290_071}
     | {1_767_747_671, 1_742_999_832, 1_761_677_592, 1_762_365_720, 1_762_955_544}
-    | {HOODI_GLAMSTERDAM}
+    | {HOODI_GLAMSTERDAM, MAINNET_GLAMSTERDAM}
     | {time for time, _, _, _ in TIMES}
 )
 
