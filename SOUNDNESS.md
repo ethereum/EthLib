@@ -8246,12 +8246,15 @@ Likewise, a validator slashed before `x` and still active in the epoch of the ch
 Both terms charge the whole stake of a slashed validator, not its change: a slashed reference validator still in the set costs twice its stake at `x` plus its weight.
 So an FFG offence that a block of the window includes as an attester slashing puts each offender in the first term when it is in the reference set, and in the second when it is in the set of the checkpoint.
 The bound of `accountable_safety_of_change_slack` then charges its stake as change, in addition to or instead of accountable stake.
-`Run.stake_slashedIn_le` (`Consensus/Proofs/FfgSlashedNames.lean`) splits the stake of the first term along a run from `x` to the state of the weight.
-A reference validator slashed there is named by a slashing that a block of the run carries (`Run.slashedIn_subset`).
-The proposer slashings of the run name at most `MAX_PROPOSER_SLASHINGS` keys for each block.
-So their part of the term is at most that count times the largest stake.
-The stake of the keys that the attester slashings of the run name stays as it is.
-No theorem bounds that part or the second term.
+`Run.slashedIn_subset` (`Consensus/Proofs/FfgSlashedNames.lean`) follows a run from `x` to the state of the weight.
+A validator slashed there was slashed at `x`, or a slashing that a block of the run carries names it.
+The proposer slashings of the run name at most `MAX_PROPOSER_SLASHINGS` keys for each block (`Run.card_proposerNamed_le`).
+`Run.balanceAt_le` (same file) bounds each effective balance reached from genesis by `largestEffectiveBalance`, the largest cap of the preset.
+`Run.slashedTerms_le` (same file) bounds both terms, with the set of the checkpoint as `S`.
+Each key named by a proposer slashing counts three times at that cap.
+Each key of the set already slashed at `x` counts once at that cap, not at its stake at `x`, so this part is loose.
+The keys that the attester slashings of the run name keep both of their terms, under the stake of `x` and under the weight.
+No theorem bounds those two terms, so the caller still supplies `slashed`.
 A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
 
 `accountable_safety_slack_of_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) puts both bounds into `accountable_safety_of_change_slack` along a chain, for a state `x` from Electra, Gloas included.

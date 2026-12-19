@@ -9,10 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the reference validators that a run slashes are named by its slashings, and those of its proposer slashings are bounded in number ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
-  `Run.slashedIn_subset` (new, `Consensus/Proofs/FfgSlashedNames.lean`) states that a key unslashed at the start of a run and slashed at its end is in `Run.proposerNamed` or `Run.attesterNamed` (new, same file).
+- In Lean, the two slashed terms of the Casper FFG change bound are bounded by a count of keys, except the keys of attester slashings ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+  `Run.slashedIn_subset` (new, `Consensus/Proofs/FfgSlashedNames.lean`) states that a key slashed at the end of a run was slashed at its start or is in `Run.proposerNamed` or `Run.attesterNamed` (new, same file).
   `Run.card_proposerNamed_le` (new, same file) bounds the first set by the block steps of the run times `MAX_PROPOSER_SLASHINGS`.
-  `Run.stake_slashedIn_le` (new, same file) bounds the stake of those keys by that count times the largest weight, plus the stake of the second set.
+  `Run.stake_slashedIn_le` (new, same file) bounds the stake of the keys slashed at the end by the three parts.
+  `Run.balanceAt_le` (new, same file) bounds each effective balance reached from genesis by `largestEffectiveBalance`.
+  `Run.slashedTerms_le` (new, same file) bounds the two terms that `RunWindowBounds.slashedTerms` asks for by these counts times that cap, plus the terms of the keys of attester slashings.
   No existing statement changes.
 
 - In Lean, along a run a validator becomes slashed only through a slashing that a block of the run carries ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
