@@ -42,10 +42,10 @@ theorem size_le_of_memoryGasCost_le_of_lt {size gas bound : Nat}
     -- One byte past `bound` costs more than the budget.
     (more : gas < memoryGasCost (bound + 1))
     -- The budget pays for `size` bytes.
-    (h : memoryGasCost size ≤ gas) :
+    (paid : memoryGasCost size ≤ gas) :
     size ≤ bound :=
   Nat.le_of_not_lt fun above => Nat.lt_irrefl _
-    (Nat.lt_of_lt_of_le (Nat.lt_of_le_of_lt h more) (memoryGasCost_mono above))
+    (Nat.lt_of_lt_of_le (Nat.lt_of_le_of_lt paid more) (memoryGasCost_mono above))
 
 /-- A budget of `2^24` gas pays for at most 2,941,344 bytes of memory, which is 91,917 words. -/
 theorem size_le_of_memoryGasCost_le_txMax {size : Nat} (h : memoryGasCost size ≤ TX_MAX_GAS_LIMIT) :

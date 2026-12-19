@@ -13,9 +13,9 @@ The rules are the cap of `2^24` gas of [EIP-7825][eip7825] and the price `C_mem`
 
 That price is in Appendix H.1 of the [Yellow Paper][yp].
 
-Derived here: before each step, a frame has at most 2,941,344 bytes of memory, a size it can reach.
+Derived here: before each step, a frame has at most 2,941,344 bytes of memory.
 
-A valid transaction pays its base cost first, so its frames hold a little less.
+A frame with `2^24` gas reaches that size, and a frame of a valid transaction holds a little less.
 
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
