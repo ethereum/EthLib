@@ -296,7 +296,7 @@ private theorem walk_realized_mono {store : Store preset fork}
     -- The store holds the state `state` of the tip.
     (tipStored : store.blockStates[tip]? = some state)
     -- The tip descends from the block.
-    (descends : store.isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true) :
+    (descends : store.isAncestor { root := tip } { root } = .ok true) :
     -- The current justified epoch of `base` is at most that of `state`.
     base.currentJustifiedCheckpoint.epoch ≤ state.currentJustifiedCheckpoint.epoch := by
   obtain ⟨reached, walk, rooted⟩ := Store.getAncestor_of_isAncestor known descends
@@ -330,7 +330,7 @@ theorem Store.Reachable.realized_le_source {config : Config}
     -- The store holds the state `base` of that block.
     (stored : store.blockStates[root]? = some base)
     -- The tip descends from the block.
-    (descends : store.isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (descends : store.isAncestor { root := tip } { root } = .ok true)
     -- The voting source of the tip is `source`: its realized or its pulled-up justification.
     (read : store.getVotingSource config tip = .ok source) :
     -- The current justified epoch of `base` is at most the epoch of the source.

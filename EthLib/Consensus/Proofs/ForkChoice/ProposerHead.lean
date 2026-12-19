@@ -144,7 +144,7 @@ theorem isParentStrong_ok_iff {root : Root} {strong : Bool} :
         -- The root names the known block `block`.
         store.blocks[root]? = some block ∧
         -- The pending node of its parent holds the votes `votes`, counted in the justified state.
-        store.getAttestationScore ⟨block.parentRoot, .pending⟩ justified = .ok votes ∧
+        store.getAttestationScore { root := block.parentRoot } justified = .ok votes ∧
         -- The answer is whether the votes exceed the threshold.
         strong = decide (threshold < votes) := by
   simp only [isParentStrong, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
@@ -348,7 +348,7 @@ theorem isHeadWeak_ok_iff {root : Root} {weak : Bool} :
         -- The store holds the head block `block`.
         store.blocks[root]? = some block ∧
         -- Its votes and the balances of its equivocators come from the justified state.
-        store.getAttestationScore ⟨root, .pending⟩ justified = .ok votes ∧
+        store.getAttestationScore { root } justified = .ok votes ∧
         -- Its equivocators are those of the committees of its slot, in the state of the head.
         (List.range
             (getCommitteeCountPerSlot state (computeEpochAtSlot preset block.slot)).toNat).mapM
@@ -439,7 +439,7 @@ theorem getProposerHead_ok_iff {headNode chosen : ForkChoiceNode} {slot : Slot} 
               -- The second list is for a weak head of the previous slot whose proposer equivocated.
               (weak ∧ head.slot.toNat + 1 = slot.toNat ∧ equivocation)
           -- The parent node has the payload status that the head builds on.
-          then ⟨head.parentRoot, parentPayloadStatus head parent⟩
+          then { root := head.parentRoot, payloadStatus := parentPayloadStatus head parent }
           else headNode := by
   simp only [getProposerHead, bind_ok_iff, block_ok_iff]
   constructor
@@ -525,7 +525,7 @@ theorem getProposerHead_eq {headNode : ForkChoiceNode} {slot : Slot}
           -- Or the head is weak, one slot before `slot`, and its proposer equivocated.
           (weak ∧ head.slot.toNat + 1 = slot.toNat ∧ equivocation)
         -- Then the choice is the parent, with the payload status that the head builds on.
-        then ⟨head.parentRoot, parentPayloadStatus head parent⟩
+        then { root := head.parentRoot, payloadStatus := parentPayloadStatus head parent }
         -- Otherwise the choice is the head.
         else headNode) :=
   getProposerHead_ok_iff.mpr ⟨unboosted, head, parent, late, shuffling, competitive,
@@ -543,7 +543,7 @@ theorem getProposerHead_ok {headNode chosen : ForkChoiceNode} {slot : Slot}
     chosen = headNode ∨
       ∃ block parent, store.blocks[headNode.root]? = some block ∧
         store.blocks[block.parentRoot]? = some parent ∧
-        chosen = ⟨block.parentRoot, parentPayloadStatus block parent⟩ ∧
+        chosen = { root := block.parentRoot, payloadStatus := parentPayloadStatus block parent } ∧
         store.isHeadWeak config headNode.root = .ok true := by
   obtain ⟨_, head, parent, _, _, _, _, _, weak, _, _, known, parentKnown, _, _, _, _, _, _, _,
     weakFound, _, _, rfl⟩ := getProposerHead_ok_iff.mp found

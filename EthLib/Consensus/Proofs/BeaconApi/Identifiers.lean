@@ -156,7 +156,7 @@ theorem resolveBlockId_head (config : Config) (store : Store preset fork) :
 theorem resolveBlockId_slot {config : Config} {store : Store preset fork} {slot : Slot}
     {root : Root} (resolved : resolveBlockId config store (.slot slot) = some root) :
     ∃ head node block, store.getHead config = .ok head ∧
-      store.getAncestor ⟨head.root, .pending⟩ slot = .ok node ∧ node.root = root ∧
+      store.getAncestor { root := head.root } slot = .ok node ∧ node.root = root ∧
       store.blocks[root]? = some block ∧ block.slot = slot := by
   simp only [resolveBlockId, headRoot, blockAtSlot] at resolved
   cases hh : store.getHead config with
@@ -192,7 +192,7 @@ theorem blockStates_of_resolveStateId {config : Config} {store : Store preset fo
 theorem isFinalizedRoot_of_slot_le {store : Store preset fork} {head root : Root}
     {final ancestor : ForkChoiceNode} {block : BeaconBlock preset fork} {finalSlot : Slot}
     -- The ancestor of the head at the slot `finalSlot` is the node `final`.
-    (finalOnChain : store.getAncestor ⟨head, .pending⟩ finalSlot = .ok final)
+    (finalOnChain : store.getAncestor { root := head } finalSlot = .ok final)
     -- That node is the block of the finalized checkpoint.
     (finalRoot : final.root = store.finalizedCheckpoint.root)
     -- The store holds the block of `root`.
@@ -200,7 +200,7 @@ theorem isFinalizedRoot_of_slot_le {store : Store preset fork} {head root : Root
     -- That block is at or below the slot `finalSlot`.
     (le : block.slot ≤ finalSlot)
     -- The ancestor of the head at the slot of the block is that block.
-    (onChain : store.getAncestor ⟨head, .pending⟩ block.slot = .ok ancestor)
+    (onChain : store.getAncestor { root := head } block.slot = .ok ancestor)
     -- That ancestor has the root `root`.
     (ancestorRoot : ancestor.root = root) :
     -- The block is reported finalized.

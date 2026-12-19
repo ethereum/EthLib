@@ -83,12 +83,13 @@ theorem checkBlockVerified_bind_error_iff {α : Type} {optimistic : OptimisticSt
 
 /-- From Gloas, data with an index of 1 reads the full node of its block. -/
 theorem attestationNode_of_gloas_of_index {data : AttestationData} (gloas : .glamsterdam ≤ fork)
-    (one : data.index = 1) : attestationNode fork data = ⟨data.beaconBlockRoot, .full⟩ := by
+    (one : data.index = 1) :
+    attestationNode fork data = { root := data.beaconBlockRoot, payloadStatus := .full } := by
   simp [attestationNode, gloas, one]
 
 /-- Before Gloas, the data of an attestation reads the pending node of its block. -/
 theorem attestationNode_of_lt_gloas {data : AttestationData} (before : fork < .glamsterdam) :
-    attestationNode fork data = ⟨data.beaconBlockRoot, .pending⟩ := by
+    attestationNode fork data = { root := data.beaconBlockRoot } := by
   have notGloas : ¬ .glamsterdam ≤ fork := fun after => Nat.not_le_of_lt before after
   simp [attestationNode, notGloas]
 

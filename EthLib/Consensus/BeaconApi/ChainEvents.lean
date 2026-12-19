@@ -181,7 +181,7 @@ def commonAncestorSlot (store : Store preset fork) (node : ForkChoiceNode) :
   | steps + 1, root => do
     let block ← store.block root
     -- A block that is an ancestor of the node is the common ancestor.
-    if ← store.isAncestor node ⟨root, .pending⟩ then return block.slot
+    if ← store.isAncestor node { root } then return block.slot
     -- Else the walk goes on from the parent block, with one step less.
     else commonAncestorSlot store node steps block.parentRoot
 
@@ -249,12 +249,12 @@ def chainEvents (config : Config) (optimistic : OptimisticStore preset fork) (ge
     -- The source: the node has reorganized its chain.
     --
     -- EthLib reads it as an old head block that is not an ancestor of the new head.
-    unless ← lift (after.isAncestor newHead ⟨oldHead.root, .pending⟩) do
+    unless ← lift (after.isAncestor newHead { root := oldHead.root }) do
       let newBlock ← lift (after.block newHead.root)
       -- The slot of the latest common ancestor of the two heads, walking up from the old head.
       --
       -- EthLib's bound: slot(old head) + 1 steps, enough to reach slot 0, as parents are earlier.
-      let ancestor ← lift (commonAncestorSlot after ⟨newHead.root, .pending⟩
+      let ancestor ← lift (commonAncestorSlot after { root := newHead.root }
         (oldBlock.slot.toNat + 1) oldHead.root)
       -- The fields of the reorganization example, with depth = slot(old head) - slot(ancestor).
       --

@@ -87,7 +87,8 @@ def latestVerifiedAncestorOf
   let (preset, fork) ← optimisticPresetAndFork name.toUTF8 fork.toUTF8
   let status ← payloadStatusOf code.toUInt64
   let store ← optimisticStoreOf preset fork blocks optimisticRoots
-  let node ← toResult "optimistic sync" (store.latestVerifiedAncestor ⟨root, status⟩)
+  let node ← toResult "optimistic sync"
+      (store.latestVerifiedAncestor { root, payloadStatus := status })
   return (node.root, node.payloadStatus.code)
 
 /-- From Bellatrix: the latest node at or above a node that is verified or of genesis.
@@ -170,7 +171,7 @@ def isOptimisticNodeOf (args : String × String × ByteArray × ByteArray × Lis
   let anchorRoot ← toResult none ((SszType.hashTreeRoot anchorBlock).mapError fun e =>
     UnreadArgument.mk s!"block rejected: {reprStr e}")
   let optimistic : OptimisticStore preset fork :=
-    { optimisticRoots := roots, head := ⟨head, status⟩,
+    { optimisticRoots := roots, head := { root := head, payloadStatus := status },
       blocks := Std.TreeMap.ofList ((anchorRoot, anchorBlock) :: blocks) }
   toResult "optimistic sync" (isOptimisticNode config optimistic store)
 

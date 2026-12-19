@@ -225,7 +225,7 @@ theorem getAncestor_of_gt {node : ForkChoiceNode} {slot : Slot}
     (found : store.blocks[node.root]? = some block) (above : ¬ block.slot ≤ slot)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (parentLower : parent.slot < block.slot) :
-    store.getAncestor node slot = store.getAncestor ⟨block.parentRoot, .pending⟩ slot := by
+    store.getAncestor node slot = store.getAncestor { root := block.parentRoot } slot := by
   rw [getAncestor_step found above parentFound parentLower, parentPayloadStatus_of_lt before]
 
 /-- A block whose parent descends from a node descends from it too.
@@ -236,8 +236,8 @@ theorem isAncestor_of_parent {root : Root} {block parent : BeaconBlock preset fo
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (lower : parent.slot < block.slot)
-    (descends : store.isAncestor ⟨block.parentRoot, .pending⟩ ancestor = .ok true) :
-    store.isAncestor ⟨root, .pending⟩ ancestor = .ok true := by
+    (descends : store.isAncestor { root := block.parentRoot } ancestor = .ok true) :
+    store.isAncestor { root } ancestor = .ok true := by
   obtain ⟨_, held⟩ := held_of_isAncestor descends
   exact isAncestor_trans parentFound held
     (isAncestor_pending_parent_of_slot_lt found parentFound lower) descends
@@ -342,7 +342,7 @@ theorem getAncestor_root_eq {start node ancestor : ForkChoiceNode}
 theorem isAncestor_iff {root : Root} {node : ForkChoiceNode} {block : BeaconBlock preset fork}
     {result : Bool} (found : store.blocks[node.root]? = some block)
     (pending : node.payloadStatus = .pending)
-    (computed : store.isAncestor ⟨root, .pending⟩ node = .ok result) :
+    (computed : store.isAncestor { root } node = .ok result) :
     result = true ↔ (blockTree lower).Ancestor (some node.root) (some root) := by
   have known : store.block node.root = .ok block := block_ok_iff.mpr found
   cases walk : store.getAncestor ⟨root, .pending⟩ block.slot with
@@ -613,7 +613,7 @@ theorem filterNodeTree_parent {config : Config} (before : fork < .glamsterdam)
     {node : ForkChoiceNode} {nodes : List ForkChoiceNode} (pending : node.payloadStatus = .pending)
     (walk : store.filterNodeTree config node = .ok nodes) :
     ∀ n ∈ nodes, node ∈ nodes ∧ (n = node ∨ n.payloadStatus = .pending ∧
-      ∃ block, store.blocks[n.root]? = some block ∧ ⟨block.parentRoot, .pending⟩ ∈ nodes) := by
+      ∃ block, store.blocks[n.root]? = some block ∧ { root := block.parentRoot } ∈ nodes) := by
   intro n mem
   obtain ⟨nodeIn, -, parent⟩ := filterNodeTree_mem walk n mem
   refine ⟨nodeIn, parent.imp_right fun ⟨p, pMem, children, childrenOk, nMem⟩ => ?_⟩
@@ -638,7 +638,7 @@ private theorem filterNodeTree_parent_of_gloas {config : Config} (gloas : .glams
     {node : ForkChoiceNode} {nodes : List ForkChoiceNode} (start : node.payloadStatus = .pending)
     (walk : store.filterNodeTree config node = .ok nodes) :
     ∀ n ∈ nodes, n.payloadStatus = .pending → n = node ∨
-      ∃ block, store.blocks[n.root]? = some block ∧ ⟨block.parentRoot, .pending⟩ ∈ nodes := by
+      ∃ block, store.blocks[n.root]? = some block ∧ { root := block.parentRoot } ∈ nodes := by
   intro n mem nPending
   rcases (filterNodeTree_mem walk n mem).2.2 with rfl | ⟨p, pMem, children, childrenOk, nMem⟩
   · exact .inl rfl
@@ -683,10 +683,10 @@ The store holds the parent at an earlier slot, and the parent descends from that
 theorem isAncestor_parentRoot_of_ne {root ancestor : Root}
     {block : BeaconBlock preset fork}
     (found : store.blocks[root]? = some block)
-    (descends : store.isAncestor ⟨root, .pending⟩ ⟨ancestor, .pending⟩ = .ok true)
+    (descends : store.isAncestor { root } { root := ancestor } = .ok true)
     (ne : root ≠ ancestor) :
     ∃ parent, store.blocks[block.parentRoot]? = some parent ∧ parent.slot < block.slot ∧
-      store.isAncestor ⟨block.parentRoot, .pending⟩ ⟨ancestor, .pending⟩ = .ok true := by
+      store.isAncestor { root := block.parentRoot } { root := ancestor } = .ok true := by
   obtain ⟨ancestorBlock, ancestorFound⟩ := held_of_isAncestor descends
   obtain ⟨reached, walk, reachedRoot⟩ := getAncestor_of_isAncestor ancestorFound descends
   by_cases le : block.slot ≤ ancestorBlock.slot
@@ -726,14 +726,14 @@ theorem viable_of_ancestor {config : Config} {root member : Root}
     -- The filtered tree of the store is `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
     -- The block of `root` descends from the block of `member`.
-    (descends : store.isAncestor ⟨root, .pending⟩ ⟨member, .pending⟩ = .ok true)
+    (descends : store.isAncestor { root } { root := member } = .ok true)
     -- The justified block descends from `root`, or the pending node of `root` is in the tree.
-    (viable : store.isAncestor ⟨store.justifiedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true ∨ (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes) :
+    (viable : store.isAncestor { root := store.justifiedCheckpoint.root }
+        { root } = .ok true ∨ ({ root } : ForkChoiceNode) ∈ nodes) :
     -- The justified block descends from `member`.
-    store.isAncestor ⟨store.justifiedCheckpoint.root, .pending⟩ ⟨member, .pending⟩ = .ok true ∨
+    store.isAncestor { root := store.justifiedCheckpoint.root } { root := member } = .ok true ∨
       -- Or the pending node of `member` is in the tree.
-      (⟨member, .pending⟩ : ForkChoiceNode) ∈ nodes := by
+      ({ root := member } : ForkChoiceNode) ∈ nodes := by
   obtain ⟨memberBlock, memberFound⟩ := held_of_isAncestor descends
   rcases viable with below | inTree
   · -- The justified block descends from the root, so from the member too.
@@ -1107,7 +1107,7 @@ theorem mem_children_view {nodes : List ForkChoiceNode} (before : fork < .glamst
     {children : List ForkChoiceNode} (childrenOk : store.getNodeChildren node = .ok children)
     {root : Root} :
     some root ∈ Models.ForkChoice.children (view lower nodes) (some node.root) ↔
-      ⟨root, .pending⟩ ∈ children.filter (· ∈ nodes) := by
+      { root } ∈ children.filter (· ∈ nodes) := by
   have closed := filterNodeTree_ancestor (lower := lower) before tree
   have pendingNodes := filterNodeTree_parent before rfl tree
   simp only [Models.ForkChoice.mem_children, view, View.mem_ofBlocks, blockTree_isChild_iff,
@@ -1294,8 +1294,8 @@ theorem getHead_pending {head : ForkChoiceNode} (before : fork < .glamsterdam)
 /-- The head's ancestry at a pending node reads only the head's root, at every fork. -/
 theorem isAncestor_getHead_root {head : ForkChoiceNode} (found : store.getHead config = .ok head)
     (root : Root) :
-    store.isAncestor head ⟨root, .pending⟩ =
-      store.isAncestor ⟨head.root, .pending⟩ ⟨root, .pending⟩ := by
+    store.isAncestor head { root } =
+      store.isAncestor { root := head.root } { root } := by
   by_cases gloas : .glamsterdam ≤ fork
   · exact isAncestor_head_pending gloas head root
   have pending := getHead_pending (Nat.lt_of_not_le gloas) found
@@ -1360,8 +1360,10 @@ theorem getHeadFrom_descends {nodes : List ForkChoiceNode} {ancestor : ForkChoic
 That node is pending before Gloas, and empty from Gloas. -/
 theorem getHead_viable {head : ForkChoiceNode} (found : store.getHead config = .ok head) :
     store.isViableLeaf config head = .ok true ∨
-      store.getFilteredNodeTree config = .ok [] ∧ head = ⟨store.justifiedCheckpoint.root,
-        if .glamsterdam ≤ fork then .empty else .pending⟩ := by
+      store.getFilteredNodeTree config = .ok [] ∧
+        head =
+          { root := store.justifiedCheckpoint.root
+            payloadStatus := if .glamsterdam ≤ fork then .empty else .pending } := by
   obtain ⟨nodes, children, tree, childrenOk, leaf⟩ := getHead_leaf found
   simp only [getHead, tree, bind, Except.bind] at found
   split at found
@@ -1467,7 +1469,7 @@ private theorem getAncestor_ok_of_viable_ancestor {nodes : List ForkChoiceNode}
         -- That root is in the subtree of the justified block.
         (blockTree lower).Ancestor (some store.justifiedCheckpoint.root) (some root) →
         -- The walk from the pending node of `start` to the slot of that block succeeds.
-        ∃ ancestor, store.getAncestor ⟨start, .pending⟩ rootBlock.slot = .ok ancestor
+        ∃ ancestor, store.getAncestor { root := start } rootBlock.slot = .ok ancestor
   | 0, start, ⟨m, mMem, mRoot⟩, root, rootBlock, step, rootFound, _ => by
     cases step
     obtain ⟨-, ⟨startBlock, startFound⟩, -⟩ := filterNodeTree_mem tree m mMem

@@ -889,7 +889,7 @@ theorem Store.Reachable.getProposerHead_eq
             -- Or the head is weak, at the slot before `slot`, and its proposer equivocated.
             (weak ∧ head.slot.toNat + 1 = slot.toNat ∧ equivocation)
           -- Then the choice is the parent node, with the payload status that the head builds on.
-          then ⟨head.parentRoot, parentPayloadStatus head parent⟩
+          then { root := head.parentRoot, payloadStatus := parentPayloadStatus head parent }
           -- Else the choice is the head node.
           else headNode) := by
   have headContains : store.blocks.contains headNode.root = true := by

@@ -325,7 +325,7 @@ theorem getHead_anchor_of_epoch {config : Config} {store : Store preset fork}
     -- The parent root of the anchor block is not the anchor root.
     (parent : anchorBlock.parentRoot ≠ anchorRoot) :
     -- The head is the pending node of the anchor block.
-    store.getHead config = .ok ⟨anchorRoot, .pending⟩ := by
+    store.getHead config = .ok { root := anchorRoot } := by
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   have epochZero : getCurrentEpoch anchorState = 0 := by
     simp [getCurrentEpoch, computeEpochAtSlot, stateZero]
@@ -381,7 +381,7 @@ theorem getHead_anchor {config : Config} {store : Store preset fork}
     -- The parent root of the anchor block is not the anchor root.
     (parent : anchorBlock.parentRoot ≠ anchorRoot) :
     -- The head is the pending node of the anchor block.
-    store.getHead config = .ok ⟨anchorRoot, .pending⟩ :=
+    store.getHead config = .ok { root := anchorRoot } :=
   -- Slot zero is in epoch zero.
   getHead_anchor_of_epoch before blocks states justified finalized
     (by simp [Store.getCurrentStoreEpoch, current, computeEpochAtSlot, bind, Except.bind, pure,

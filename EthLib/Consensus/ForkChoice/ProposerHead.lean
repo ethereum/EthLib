@@ -96,7 +96,7 @@ def isParentStrong (root : Root) : Except ForkChoiceError Bool := do
     calculateCommitteeFraction justifiedState config.REORG_PARENT_WEIGHT_THRESHOLD
   let parentRoot := (← store.block root).parentRoot
   -- The weight of the pending node of the parent exceeds the threshold.
-  let parentWeight ← store.getAttestationScore ⟨parentRoot, .pending⟩ justifiedState
+  let parentWeight ← store.getAttestationScore { root := parentRoot } justifiedState
   return parentThreshold < parentWeight
 
 /-- Whether the proposer of a block proposed another known block in the same slot. -/
@@ -120,7 +120,8 @@ def getProposerHead (headNode : ForkChoiceNode) (slot : Slot) :
   let parentRoot := headBlock.parentRoot
   let parentBlock ← store.block parentRoot
   -- The parent node keeps the payload status that the head builds on, pending before Gloas.
-  let parentNode : ForkChoiceNode := ⟨parentRoot, parentPayloadStatus headBlock parentBlock⟩
+  let parentNode : ForkChoiceNode :=
+    { root := parentRoot, payloadStatus := parentPayloadStatus headBlock parentBlock }
   -- The head arrived after the attestations of its slot were due.
   let headLate ← store.isHeadLate headNode.root
   -- Before Fulu the slot does not start an epoch, where the proposer shuffling could change.

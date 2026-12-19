@@ -140,7 +140,7 @@ theorem getShufflingDependentRoot_eq_of_isAncestor {root common : Root} {epoch :
     {block : BeaconBlock preset fork} {dependentSlot : Slot}
     (slotOk : computeShufflingDependentSlot preset epoch = .ok dependentSlot)
     (found : store.blocks[common]? = some block) (notBefore : dependentSlot ≤ block.slot)
-    (descends : store.isAncestor ⟨root, .pending⟩ ⟨common, .pending⟩ = .ok true) :
+    (descends : store.isAncestor { root } { root := common } = .ok true) :
     store.getShufflingDependentRoot root epoch = store.getShufflingDependentRoot common epoch := by
   -- The walk from the block meets the common block at its slot.
   obtain ⟨reached, walk, sameRoot⟩ := getAncestor_of_isAncestor found descends
@@ -1180,11 +1180,11 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
           -- That block is at or after the dependent slot.
           dependentSlot ≤ block.slot ∧
           -- The head is `common` or descends from it.
-          ((e.world m).state signed.message.proposerIndex).isAncestor ⟨head.root, .pending⟩
-            ⟨common, .pending⟩ = .ok true ∧
+          ((e.world m).state signed.message.proposerIndex).isAncestor { root := head.root }
+            { root := common } = .ok true ∧
           -- The parent is `common` or descends from it.
           ((e.world m).state signed.message.proposerIndex).isAncestor
-            ⟨signed.message.parentRoot, .pending⟩ ⟨common, .pending⟩ = .ok true := by
+            { root := signed.message.parentRoot } { root := common } = .ok true := by
   have fits : store.genesisTimeMs.toNat + config.SLOT_DURATION_MS.toNat < 2 ^ 64 := by omega
   have notGloas : fork < .glamsterdam := Nat.lt_trans before (by decide)
   have notGloas' : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt notGloas
@@ -1755,11 +1755,11 @@ theorem exists_synchronous_receiver_execution {anchorState : BeaconState preset 
               -- That block is at or after the dependent slot.
               dependentSlot ≤ block.slot ∧
               -- The head is `common` or descends from it.
-              ((e.world m).state signed.message.proposerIndex).isAncestor ⟨head.root, .pending⟩
-                ⟨common, .pending⟩ = .ok true ∧
+              ((e.world m).state signed.message.proposerIndex).isAncestor { root := head.root }
+                { root := common } = .ok true ∧
               -- The parent is `common` or descends from it.
               ((e.world m).state signed.message.proposerIndex).isAncestor
-                ⟨signed.message.parentRoot, .pending⟩ ⟨common, .pending⟩ = .ok true) := by
+                { root := signed.message.parentRoot } { root := common } = .ok true) := by
   have short : Δ < config.SLOT_DURATION_MS.toNat :=
     Nat.lt_trans fast (UInt64.lt_iff_toNat_lt.mp inSlot)
   obtain ⟨e, -, start, -, -, proposal, -, sync, -, time, upToDate, accepted, unique, held,

@@ -40,7 +40,7 @@ def Store.votesBelow (store : Store preset fork) (config : Config) (checks : Sig
   {vote | ∃ (blockRoot : Root) (block : BeaconBlock preset fork)
       (parent advanced : BeaconState preset fork),
     store.blocks[blockRoot]? = some block ∧
-    store.isAncestor ⟨root, .pending⟩ ⟨blockRoot, .pending⟩ = .ok true ∧
+    store.isAncestor { root } { root := blockRoot } = .ok true ∧
     store.blockStates[block.parentRoot]? = some parent ∧
     processSlots config checks parent block.slot = .ok advanced ∧
     vote ∈ blockVotes advanced block}
@@ -407,7 +407,7 @@ private theorem Store.Reachable.processSlots_history_ancestor {store : Store pre
     -- The slot `query` is at or after the slot of the anchor state.
     (later : anchorState.slot ≤ query) :
     -- The ancestor of `root` at the slot `query` has the root `readRoot`.
-    (·.root) <$> store.getAncestor ⟨root, .pending⟩ query = .ok readRoot := by
+    (·.root) <$> store.getAncestor { root } query = .ok readRoot := by
   have lookahead : lookaheadState config checks state slot = .ok advanced :=
     lookaheadState_eq_ok_iff.mpr (.inl ⟨(processSlots_slot computed).1, computed⟩)
   by_cases old : query < state.slot
@@ -590,7 +590,8 @@ private theorem Store.ForwardReachableWith.target_run {store : Store preset fork
     -- That start is before the slot of the block.
     (before : start < block.slot)
     -- The ancestor of the block at the slot `start` has the target root.
-    (walk : (·.root) <$> store.getAncestor ⟨blockRoot, status⟩ start = .ok targetRoot)
+    (walk : (·.root) <$> store.getAncestor { root := blockRoot, payloadStatus := status } start =
+        .ok targetRoot)
     -- The store holds the state `base` for the target root.
     (baseFound : store.blockStates[targetRoot]? = some base) :
     -- The state `base`, advanced to the slot `start` unless already there or later, is `boundary`.

@@ -301,7 +301,8 @@ theorem envelopeEvent?_eq_some {gloas : .glamsterdam ≤ fork}
     envelopeEvent? config store optimistic gloas envelope = some event ↔
       (store.payloads gloas).contains envelope.beaconBlockRoot = false ∧
         event = .executionPayload gloas (payloadEvent gloas envelope)
-          (isNodeExecutionOptimistic config optimistic ⟨envelope.beaconBlockRoot, .full⟩) := by
+          (isNodeExecutionOptimistic config optimistic
+            { root := envelope.beaconBlockRoot, payloadStatus := .full }) := by
   unfold envelopeEvent?
   cases h : (store.payloads gloas).contains envelope.beaconBlockRoot
   · simp only [h, Bool.false_eq_true, ↓reduceIte, Option.some.injEq, true_and]

@@ -40,7 +40,8 @@ private theorem forkChoiceResponse_exists_ok_of_nodes
         ∃ w, store.getWeight config store.justifiedTally node = .ok w)
     -- Each shown node has a validity, at the status that the API names.
     (validity : ∀ node ∈ viewNodes store config,
-      ∃ v, nodeValidity optimistic ⟨node.root, viewStatus store config node⟩ = .ok v) :
+      ∃ v, nodeValidity
+          optimistic { root := node.root, payloadStatus := viewStatus store config node } = .ok v) :
     -- The response succeeds with some envelope.
     ∃ envelope, forkChoiceResponse config store optimistic = .ok envelope := by
   have views : ∃ views, nodeViews config store optimistic = .ok views := by

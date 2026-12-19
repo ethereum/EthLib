@@ -68,18 +68,19 @@ private theorem getHeadFrom_decided
     -- The given nodes, the root of the block, a payload status and the end of the walk.
     {nodes : List ForkChoiceNode} {root : Root} {status : PayloadStatus} {head : ForkChoiceNode}
     -- The walk steps from the pending node of the block to its node of status `status`.
-    (step : store.heaviestChild config tally nodes ⟨root, .pending⟩ = .ok (some ⟨root, status⟩))
+    (step : store.heaviestChild config tally nodes { root } =
+        .ok (some { root, payloadStatus := status }))
     -- That node has a lower rank than the pending node.
-    (rank : store.nodeRank ⟨root, status⟩ < store.nodeRank ⟨root, .pending⟩)
+    (rank : store.nodeRank { root, payloadStatus := status } < store.nodeRank { root })
     -- The end of the walk is the pending node of the block or descends from it.
-    (below : (nodeTree lower).Ancestor (ForkChoiceNode.toModel ⟨root, .pending⟩)
+    (below : (nodeTree lower).Ancestor (ForkChoiceNode.toModel { root })
       head.toModel) :
     -- Take any start whose walk ends at `head`.
     ∀ {start : ForkChoiceNode}, store.getHeadFrom config tally nodes start = .ok head →
       -- The start is the pending node of the block or one of its ancestors.
-      (nodeTree lower).Ancestor start.toModel (ForkChoiceNode.toModel ⟨root, .pending⟩) →
+      (nodeTree lower).Ancestor start.toModel (ForkChoiceNode.toModel { root }) →
       -- Then the walk from the node of status `status` also ends at `head`.
-      store.getHeadFrom config tally nodes ⟨root, status⟩ = .ok head := by
+      store.getHeadFrom config tally nodes { root, payloadStatus := status } = .ok head := by
   intro start walk above
   have walk := getHeadFrom_of_visited lower gloas below walk above
   rw [getHeadFrom, step] at walk
@@ -102,9 +103,10 @@ private theorem heaviestChild_full
     -- The payload of the block is to be extended.
     (extend : store.shouldExtendPayload config gloas root = .ok true)
     -- The full node of the block is among the given nodes.
-    (fullIn : ⟨root, .full⟩ ∈ nodes) :
+    (fullIn : { root, payloadStatus := .full } ∈ nodes) :
     -- The heaviest child of the pending node of the block is its full node.
-    store.heaviestChild config tally nodes ⟨root, .pending⟩ = .ok (some ⟨root, .full⟩) := by
+    store.heaviestChild config tally nodes { root } =
+        .ok (some { root, payloadStatus := .full }) := by
   -- At the next slot, the walk of the fork choice chooses between the empty and the full node.
   by_cases emptyIn : (⟨root, .empty⟩ : ForkChoiceNode) ∈ nodes
   · simpa using heaviestChild_of_previousSlot found nextOk current verified emptyIn fullIn extend
@@ -138,9 +140,10 @@ private theorem heaviestChild_empty
     -- The payload of the block is not to be extended.
     (extend : store.shouldExtendPayload config gloas root = .ok false)
     -- The empty node of the block is among the given nodes.
-    (emptyIn : ⟨root, .empty⟩ ∈ nodes) :
+    (emptyIn : { root, payloadStatus := .empty } ∈ nodes) :
     -- The heaviest child of the pending node of the block is its empty node.
-    store.heaviestChild config tally nodes ⟨root, .pending⟩ = .ok (some ⟨root, .empty⟩) := by
+    store.heaviestChild config tally nodes { root } =
+        .ok (some { root, payloadStatus := .empty }) := by
   by_cases both : store.isPayloadVerified gloas root = true ∧ ⟨root, .full⟩ ∈ nodes
   · simpa using heaviestChild_of_previousSlot found nextOk current both.1 emptyIn both.2 extend
   -- Otherwise the empty node is the only child left to weigh.
@@ -182,13 +185,13 @@ theorem isAncestor_full_getHead_of_shouldExtendPayload
     -- The nodes that lead to a viable leaf are `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
     -- The full node is among them, as the walk can only take a node that leads to a viable leaf.
-    (fullIn : ⟨root, .full⟩ ∈ nodes)
+    (fullIn : { root, payloadStatus := .full } ∈ nodes)
     -- The head of the store is `head`.
     (headOk : store.getHead config = .ok head)
     -- The head goes through the block.
-    (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
+    (through : store.isAncestor head { root } = .ok true) :
     -- Then the head goes through the full node of the block.
-    store.isAncestor head ⟨root, .full⟩ = .ok true := by
+    store.isAncestor head { root, payloadStatus := .full } = .ok true := by
   unfold getHead at headOk
   simp only [tree, bind, Except.bind] at headOk
   have notEmpty : ¬(.glamsterdam ≤ fork ∧ nodes.isEmpty) :=
@@ -229,15 +232,15 @@ theorem isAncestor_empty_getHead_of_not_shouldExtendPayload
     -- The nodes that lead to a viable leaf are `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
     -- The empty node of the block is among them.
-    (emptyIn : ⟨root, .empty⟩ ∈ nodes)
+    (emptyIn : { root, payloadStatus := .empty } ∈ nodes)
     -- The head of the store is `head`.
     (headOk : store.getHead config = .ok head)
     -- The head goes through the block.
-    (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
+    (through : store.isAncestor head { root } = .ok true) :
     -- Then the head goes through the empty node of the block.
-    store.isAncestor head ⟨root, .empty⟩ = .ok true ∧
+    store.isAncestor head { root, payloadStatus := .empty } = .ok true ∧
       -- Then the head does not go through the full node of the block.
-      store.isAncestor head ⟨root, .full⟩ = .ok false := by
+      store.isAncestor head { root, payloadStatus := .full } = .ok false := by
   have known : store.block root = .ok block := block_ok_iff.mpr found
   have empty : store.isAncestor head ⟨root, .empty⟩ = .ok true := by
     unfold getHead at headOk
@@ -297,13 +300,13 @@ theorem isAncestor_full_getHead_of_timely
     -- The nodes that lead to a viable leaf are `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
     -- The full node of the block is among them.
-    (fullIn : ⟨root, .full⟩ ∈ nodes)
+    (fullIn : { root, payloadStatus := .full } ∈ nodes)
     -- The head of the store is `head`.
     (headOk : store.getHead config = .ok head)
     -- The head goes through the block.
-    (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
+    (through : store.isAncestor head { root } = .ok true) :
     -- Then the head goes through the full node of the block.
-    store.isAncestor head ⟨root, .full⟩ = .ok true :=
+    store.isAncestor head { root, payloadStatus := .full } = .ok true :=
   isAncestor_full_getHead_of_shouldExtendPayload lower found nextOk current verified
     (shouldExtendPayload_of_timely found nextOk current verified timelyFound timely
       availableFound available) tree fullIn headOk through
@@ -345,13 +348,13 @@ theorem Reachable.isAncestor_full_getHead_of_timely
     -- The viable nodes are `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
     -- The full node of the block is among the viable nodes.
-    (fullIn : ⟨root, .full⟩ ∈ nodes)
+    (fullIn : { root, payloadStatus := .full } ∈ nodes)
     -- The head of the store is `head`.
     (headOk : store.getHead config = .ok head)
     -- The head goes through the block.
-    (through : store.isAncestor head ⟨root, .pending⟩ = .ok true) :
+    (through : store.isAncestor head { root } = .ok true) :
     -- Then the head goes through the full node of the block.
-    store.isAncestor head ⟨root, .full⟩ = .ok true :=
+    store.isAncestor head { root, payloadStatus := .full } = .ok true :=
   Store.isAncestor_full_getHead_of_timely (reachable.parentsBelow anchorSlot unknown) found nextOk
     current verified timelyFound timely availableFound available tree fullIn headOk
     through
