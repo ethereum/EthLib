@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a node reads bytes as a discv5 WHOAREYOU challenge exactly when its peer writes them for that challenge ([#6804](https://github.com/ethereum/EthLib/pull/6804)).
+  The peer writes them with the masking IV that starts them.
+  The challenge data that the reader gives is the data that the peer keeps.
+  So the reader accepts only the bytes that the peer writes.
+  `readWhoareyou_eq_ok_iff` (new, `Networking/Proofs/Discv5/Session.lean`) states it.
+  No existing statement changes.
+
 - In Lean, a creation gives the same state whether its value moves first or after the start of its message ([#6802](https://github.com/ethereum/EthLib/pull/6802)).
   Both theorems are in `Execution/Proofs/Evm/Call/CreateOrder.lean`, for a caller that is not the target and has a nonzero nonce.
   `prepareCreation_moveEther_comm` (new) states that, for a nonzero value, both orders give the same state, every field included.
