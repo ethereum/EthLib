@@ -215,10 +215,10 @@ theorem decode_eq_tooLarge_iff {bytes : List UInt8} {w : UInt64} :
     have hweq : w = UInt64.ofNat (Varint.valueOf (a ++ [0x01])) :=
       UInt64.toNat_inj.mp (by rw [hv, hw])
     subst hweq
-    rw [Varint.split_append_cons ha' h1 hl, hv]
-    refine ⟨?_, hb⟩
     have hg := Varint.groups_eq_ok_iff.mpr ⟨rfl, a, 0x01, rfl, ha', h1, hl⟩
-    simp [Varint.decode, hg, hnm, Nat.not_le.mpr ho]
+    rw [show a ++ 0x01 :: r = a ++ [0x01] ++ r by simp, Varint.split_append_of_groups_eq_ok r hg,
+      hv]
+    exact ⟨by simp [Varint.decode, hg, hnm, Nat.not_le.mpr ho], hb⟩
 
 end
 
