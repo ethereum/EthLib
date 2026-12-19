@@ -7,7 +7,7 @@ public import EthLib.Consensus.BuilderApi.RequestAuth
 
 A request for a bid fails no check exactly when its header, data, slot and signature all hold.
 
-A submission of preferences for a slot that has passed always fails, and leaves the store as it was.
+A submission of preferences for a slot before the current one always fails, and keeps the store.
 
 So does a submission from a key that the builder knows is not the proposer of the slot.
 

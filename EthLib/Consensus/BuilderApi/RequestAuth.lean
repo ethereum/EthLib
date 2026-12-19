@@ -120,7 +120,7 @@ def lookaheadProposerKey {preset : Preset} {fork : Fork} (state : BeaconState pr
 
 /-- The failures of the check of the proposer of a slot, against the key of the path.
 
-A builder that skips the check gives none, and otherwise the proposer of each covered slot. -/
+None when the builder skips the check, else one when it knows no proposer or another one. -/
 def proposerFailures (proposerOf : Option (Slot → Option BLSPubkey)) (slot : Slot)
     (pubkey : BLSPubkey) : List AuthFailure :=
   match proposerOf with

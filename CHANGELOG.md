@@ -5413,11 +5413,15 @@ Not yet released.
     `feeRecipient_unblind_of_processBid` (`Consensus/Proofs/BuilderApi/Flow.lean`) is removed, since an accepted bid no longer fixes the fee recipient; `parentHash_unblind_of_processBid` (new, same file) states that the unblinded payload extends the latest payload header of the state.
     In Python, `process_bid` takes no `fee_recipient` and never answers `wrong_fee_recipient`.
   - From Gloas, a builder that checks the proposer of preferences also refuses a slot that its lookahead does not cover ([ethereum/builder-specs#207](https://github.com/ethereum/builder-specs/pull/207)).
+    A covered slot whose proposer has no key in the registry is refused the same way; a valid state never holds one.
     `BuilderApi.preferencesFailures` and `BuilderApi.PreferencesStore.submit` (`Consensus/BuilderApi/RequestAuth.lean`) take `Option (Slot → Option BLSPubkey)`: `none` skips the check, which the source makes a SHOULD.
     `BuilderApi.AuthFailure.outsideLookahead` is a new failure, with status 400, and `proposerFailures` (new, same file) gives both failures of the check.
     `notProposer_mem_iff`, `notProposer_mem_of_lookahead` and `PreferencesStore.submit_of_notProposer` (`Consensus/Proofs/BuilderApi/RequestAuth.lean`) take the builder's proposers under `some`.
+    `preferencesFailures_preferences`, `preferencesFailures_of_passed`, `PreferencesStore.submit_of_accepted`, `PreferencesStore.submit_of_passed` and `PreferencesStore.submit_of_kept` take them as an `Option`, with the same statements.
     `outsideLookahead_mem_iff`, `outsideLookahead_mem_of_lookahead`, `outsideLookahead_not_mem_of_lookahead`, `PreferencesStore.submit_of_outsideLookahead` and `proposerChecks_not_mem_of_skip` (new, same file) state the new rule.
     In Python, `builder_preferences_failures` with a state lists `outside_lookahead` for such a slot.
+  Migration: drop the fee recipient argument of `processBid` and `process_bid`, and pass `none` in place of `fun _ => none`.
+  Pass `some f` in place of another function `f`; a slot where `f` gives `none` then fails with `outsideLookahead` instead of passing.
   Migration: drop the fee recipient argument of `processBid` and `process_bid`; pass `none` in place of `fun _ => none`, and `some f` in place of a function `f`.
 - In Lean, five names of the BLS pairing and the KZG setup now say what they hold ([#6827](https://github.com/ethereum/EthLib/pull/6827)).
   The definitions compute the same values, the lemmas state the same facts, and no Python name changes.
