@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `step_eq_ok` (new, `Execution/Proofs/Evm/Interpreter.lean`) states the three ways a step of a frame succeeds ([#6801](https://github.com/ethereum/EthLib/pull/6801), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  It follows from the laws that compute a step: past the end of the code, by an instruction, or by a call or creation.
+  Six existing proofs about a successful step read it in place of their own walk of the dispatch, and two in `OpTables.lean` read `step_of_ofByte_eq_some`.
+  No existing statement changes.
+
 - In Lean, an address is a precompile address of a fork exactly when the fork has a precompile at its number ([#6800](https://github.com/ethereum/EthLib/pull/6800)).
   `mem_precompileAddresses_iff` (new, `Execution/Proofs/Transactions/Process.lean`) states it.
   `precompile_mem_startAccessedAddresses` (same file) now follows from it: from Berlin, a transaction starts with each such address accessed, as [EIP-2929](https://eips.ethereum.org/EIPS/eip-2929#specification) requires.
