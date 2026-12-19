@@ -13,6 +13,8 @@ Not yet released.
   So a copy that directly follows the request changes nothing, when the withdrawability delay is positive.
   `processConsolidationRequest_replay_noop` (new, `Consensus/Proofs/Transition/ConsolidationReplay.lean`) states it.
   `findValidatorByPubkey_map_val_of_validatorKeys` (new, same file) shows that the first position with a key depends only on the keys of the registry.
+  No existing statement changes.
+
 - In Lean, an attester slashing that a state accepts fails on the state that it leaves, with the error that no validator is slashed ([#6794](https://github.com/ethereum/EthLib/pull/6794)).
   So before Electra, where a block holds two attester slashings, a block with two copies of one is invalid.
   `processAttesterSlashing_replay_noneSlashed` (new, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) states it.
