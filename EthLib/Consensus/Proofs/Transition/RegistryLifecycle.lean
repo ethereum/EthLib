@@ -754,18 +754,23 @@ theorem registryLifecycle_processOperations {body : BeaconBlockBody preset fork}
     RegistryLifecycle state after :=
   registryLifecycleBlockLaws.processOperations computed
 
+/-- The steps of a block before its operations keep the lifecycle of the registry. -/
+theorem registryLifecycle_operationsInput {block : BeaconBlock preset fork}
+    (started : OperationsInput config checks engine state block after) :
+    RegistryLifecycle state after :=
+  BlockInputLaws.walk
+    { refl := .refl
+      trans := fun one two => one.trans two
+      parentPayload := registryLifecycle_processParentExecutionPayload
+      header := registryLifecycle_processBlockHeader
+      execution := fun ok => .of_data (congrArg (·.data) (processBlockExecution_validators ok))
+      randao := registryLifecycle_processRandao
+      eth1 := registryLifecycle_processEth1Data } started
+
 theorem registryLifecycle_processBlock {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine state block = .ok after) :
     RegistryLifecycle state after :=
-  registryLifecycleBlockLaws.processBlock
-    (fun started => BlockInputLaws.walk
-      { refl := .refl
-        trans := fun one two => one.trans two
-        parentPayload := registryLifecycle_processParentExecutionPayload
-        header := registryLifecycle_processBlockHeader
-        execution := fun ok => .of_data (congrArg (·.data) (processBlockExecution_validators ok))
-        randao := registryLifecycle_processRandao
-        eth1 := registryLifecycle_processEth1Data } started)
+  registryLifecycleBlockLaws.processBlock registryLifecycle_operationsInput
     (fun ok => by
       obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok
       exact .of_data rfl) computed
