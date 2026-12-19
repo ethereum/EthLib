@@ -540,30 +540,13 @@ theorem staticTouchResult_step {evm : Evm fork Meter} {result : StepResult fork 
     (static : evm.message.isStatic = true) (hcode : evm.code = evm.message.code)
     (hhold : StaticCode evm.state evm.message) (h : step fork evm = .ok result) :
     StaticTouchResult evm result := by
-  unfold step stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · rename_i hlt
-    dsimp only at h
-    split at h
-    · cases h
-    · split at h
-      · rename_i hop
-        cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm with
-        | error => simp [hr, Functor.map, Except.map] at h
-        | ok after =>
-          simp only [hr, Functor.map, Except.map, Except.ok.injEq] at h
-          subst h
-          exact staticStep_instruction_of_isStatic hop static hr
-      · split at h
-        · rename_i hcall
-          refine staticTouchResult_messageInstruction hcall static (hhold ?_) h
-          rw [← hcode]
-          omega
-        · cases h
-  · simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h
-    subst h
-    exact StaticStep.of_sameContext (controlFlowStep_sameContext (op := .stop) rfl rfl)
+  rcases step_eq_ok h with ⟨-, rfl⟩ |
+    ⟨hlt, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hcall, h⟩⟩
+  · exact StaticStep.of_sameContext (controlFlowStep_sameContext (op := .stop) rfl rfl)
+  · exact staticStep_instruction_of_isStatic hrun static hr
+  · refine staticTouchResult_messageInstruction hcall static (hhold ?_) h
+    rw [← hcode]
+    omega
 
 section TouchLoop
 

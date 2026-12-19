@@ -100,7 +100,7 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
 
 /-- A step that succeeds either stops past the end of the code, or runs the opcode at the counter.
 
-That opcode gives the next frame by its instruction.
+If that opcode has an instruction, the instruction gives the next frame.
 
 With no instruction, its call or creation gives the result. -/
 theorem step_eq_ok {evm : Evm fork Meter} {result : StepResult fork Meter}
