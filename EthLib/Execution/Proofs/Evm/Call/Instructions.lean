@@ -910,7 +910,7 @@ theorem processMessage_callMessage_of_delegatedPrecompile [GasMeter Meter] [Lawf
       ended.val.gas = meter :=
   processMessage_of_disablePrecompiles (precompileAddress_of_precompiles rfl hmap hpre) hdel h
 
-/-- From Hegotá, a verifier in the pure context may call exactly the precompiles but ECRECOVER.
+/-- From Hegotá, a verifier in the pure context may call exactly the precompiles except ECRECOVER.
 
 These are 17 of the 18 precompiles: ECRECOVER reads the code of the signer, by EIP-8151. -/
 theorem pureCallee_iff_of_hegota_le (hfork : fork ≥ .hegota) (address : Base.Address) :
