@@ -5398,9 +5398,9 @@ Not yet released.
 
 ### Changes that break callers
 
-- Mainnet activates Glamsterdam at time 1800974423, the `amsterdamTime` of its genesis file at eth-clients/mainnet `3a84741` (PR_LINK, part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).
+- Mainnet activates Glamsterdam at time 1800974423, the `amsterdamTime` of its genesis file at eth-clients/mainnet `3a84741` ([#6823](https://github.com/ethereum/EthLib/pull/6823), part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).
   The mainnet row of EIP-7773 gives no time yet, so `ChainConfig.mainnet` (`Base/ChainConfig/Networks.lean`) follows the genesis file, as `ChainConfig.hoodi` does.
-  That time is the first second of epoch 505600, where `Config.mainnet` already starts Gloas; `forkTimesAgree_mainnet` (`Consensus/Proofs/Networks.lean`) now covers Glamsterdam, with the same statement.
+  That time is the first second of epoch 505600, where `Config.mainnet` already starts Gloas; `forkTimesAgree_mainnet` (`Consensus/Proofs/Networks.lean`) keeps its statement and now checks that time against that epoch.
   `chain.mainnet_active_fork` answers `glamsterdam` from that time, where it answered `bpo2`.
   From BPO2, `forkid.mainnet_fork_id` announces that time as the next fork, where it announced none, and from that time it gives a new fork hash.
 - In Lean, `addressOfHash` (`Execution/Evm/Call/ContractAddress.lean`) is now `Address.ofHash` (`Base/Address.lean`) ([#6824](https://github.com/ethereum/EthLib/pull/6824)).
