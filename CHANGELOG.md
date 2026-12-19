@@ -24,6 +24,22 @@ Not yet released.
   `pureCallee_iff_of_hegota_le` (new, `Execution/Proofs/Evm/Call/Instructions.lean`) states it: 17 of the 18 precompiles.
   No existing statement changes.
 
+- In Lean, from Glamsterdam, the changes of a committed block access list at positions up to `i` rebuild the balance, the nonce in 64 bits, the code hash and the storage after the system calls and the first `i` transactions ([#6783](https://github.com/ethereum/EthLib/pull/6783)).
+  `stateTransition_rebuild_upTo` (new, `Execution/Proofs/Blocks/AccessListRebuild.lean`) states it for every `i` up to the number of transactions, with the hypotheses of `stateTransition_rebuild`.
+  `stateTransition_rebuild_upTo_of_wipeAllowed` (new, `Execution/Proofs/Blocks/BodyFollow.lean`) states it with the hypotheses of `stateTransition_rebuild_of_wipeAllowed`.
+  `BlockAccessList.upTo` (new, `Execution/Proofs/Blocks/AccessListFollow.lean`) keeps, in each entry, only the changes at positions up to `j`.
+  `AccessListBuilder.SameChangesThrough` (new, same file) says that two builders hold the same changes at positions up to `j`, with `SameChangesThrough.refl` and `SameChangesThrough.trans`.
+  `AccessListBuilder.recordCall_sameChangesThrough` and `AccessListBuilder.sameChangesThrough_beginBlockAccessIndex` (new, same file) show that later steps keep them.
+  `AccessListBuilder.Tracks.balance_build_upTo`, `Tracks.nonce_build_upTo`, `Tracks.codeHash_build_upTo` and `Tracks.storage_build_upTo` (new, same file) read those values from the list up to a position.
+  No existing statement changes.
+
+- In Lean, the frame that ends each call or creation holds the logs it was given, then the transfer log of [EIP-7708](https://eips.ethereum.org/EIPS/eip-7708#specification) when it applies, then every later log ([#6780](https://github.com/ethereum/EthLib/pull/6780)).
+  The transfer log applies from Glamsterdam, when the message moves a positive value to another account.
+  A caller drops all of these logs when the message fails.
+  `processMessage_logs_prefix` and `processCreateMessage_logs_prefix` (new, `Execution/Proofs/Evm/Call/LogsGrow.lean`) state it.
+  `logs_prefix_step` and `logs_prefix_runFrame` (new, same file) show that each step and each run of a frame keeps its logs or appends to them.
+  No existing statement changes.
+
 - In Lean, under a preset with a nonempty logs bloom whose sync committee holds 89478485 keys or more, the SSZ answer of every light client bootstrap is the error with code 500 ([#6776](https://github.com/ethereum/EthLib/pull/6776), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `apiSszOr500_bootstrap_of_large` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states it.
   The committee then takes `2^32` bytes or more, and SSZ refuses such a part.

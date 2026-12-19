@@ -16,6 +16,8 @@ For each key of its storage, take its last change of word.
 
 Applied to the state before the block, these give the state after the block.
 
+The changes up to `i` give the state after the system calls and the first `i` transactions.
+
 A field with no change in the list keeps its value from before the block.
 
 So a client that holds a list with the hash in the header can apply it to the state before.
@@ -322,6 +324,183 @@ def TransactionsMeet (env : BlockEnvironment fork) (block : Block fork Transacti
       ⟨body, .zero, 0, [], [], []⟩ block.transactions.zipIdx before item →
       T before.body.blockState item.1
 
+/-- A fold that visits an element of a list visits it in any longer list that starts with it. -/
+private theorem foldVisits_append_left {α β ε : Type} {g : β → α → Except ε β} {init b : β}
+    {xs ys : List α} {x : α} (h : FoldVisits g init xs b x) : FoldVisits g init (xs ++ ys) b x := by
+  obtain ⟨pre, post, hxs, hpre⟩ := h
+  exact ⟨pre, post ++ ys, by rw [hxs]; simp, hpre⟩
+
+/-- A fold that visits an element of a later part of a list, from where `xs` ends, visits it. -/
+private theorem foldVisits_append_right {α β ε : Type} {g : β → α → Except ε β}
+    {init mid b : β} {xs ys : List α} {x : α} (hmid : xs.foldlM g init = .ok mid)
+    (h : FoldVisits g mid ys b x) : FoldVisits g init (xs ++ ys) b x := by
+  obtain ⟨pre, post, hys, hpre⟩ := h
+  exact ⟨xs ++ pre, post, by rw [hys]; simp, by rw [List.foldlM_append, hmid]; exact hpre⟩
+
+/-! ## The changes at earlier positions -/
+
+/-- Joining a call at a position past `j` keeps every change at a position of at most `j`. -/
+private theorem BodyState.joinCall_sameChangesThrough {body body' : BodyState}
+    {tx : TransactionState}
+    {j : BlockAccessIndex} (hjoin : body.joinCall tx = .ok body')
+    (hj : j < body.accessListBuilder.blockAccessIndex) :
+    AccessListBuilder.SameChangesThrough j body'.accessListBuilder body.accessListBuilder := by
+  obtain ⟨builder, hrecord, rfl⟩ := BodyState.joinCall_eq_ok hjoin
+  exact AccessListBuilder.recordCall_sameChangesThrough hrecord hj
+
+/-- The transactions from the index `m` keep every change at a position of at most `m`. -/
+private theorem applyTransactions_sameChangesThrough {env : BlockEnvironment fork}
+    {j : BlockAccessIndex} :
+    -- Take transactions `l`, a first index `m`, and the outputs before and after them.
+    ∀ (l : List Transaction) (m : Nat) (before out : BodyOutput fork),
+      -- The position `j` is at most `m`.
+      j.toNat ≤ m →
+      -- The index `m + l.length`, one past the last, is less than 2^32.
+      m + l.length < 2 ^ 32 →
+      -- The transactions run in order from `before`, at the indices from `m`, and give `out`.
+      (l.zipIdx m).foldlM (fun before (tx, index) => applyBodyTransaction env index before tx)
+        before = .ok out →
+      -- The builder of `out` holds the changes of the builder of `before` up to `j`.
+      AccessListBuilder.SameChangesThrough j out.body.accessListBuilder
+        before.body.accessListBuilder
+  | [], m, before, out, _, _, hfold => by
+    simp only [List.zipIdx_nil, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at hfold
+    subst hfold
+    exact .refl _ _
+  | tx :: l, m, before, out, hj, hlength, hfold => by
+    rw [List.zipIdx_cons, List.foldlM_cons, bind_ok_iff] at hfold
+    obtain ⟨next, hnext, hrest⟩ := hfold
+    simp only [List.length_cons] at hlength
+    have hm : m + 1 < 2 ^ 32 := by omega
+    have hlt : j < UInt32.ofNat (m + 1) := by
+      rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_ofNat_of_lt' hm]
+      omega
+    -- A transaction with one call and a frame transaction both join the body at position m + 1.
+    obtain ⟨txState, hjoin⟩ : ∃ txState,
+        (before.body.beginBlockAccessIndex (UInt32.ofNat (m + 1))).joinCall txState =
+          .ok next.body := by
+      rcases applyBodyTransaction_cases hnext with ⟨-, hnext⟩ | ⟨frame, rfl, -, hnext⟩
+      · obtain ⟨txRun, rfl⟩ := applyTransaction_steps hnext
+        exact ⟨_, txRun.bodyOk⟩
+      · obtain ⟨included, run, -, -, hJoin, -⟩ := applyFrameTransaction_eq_ok hnext
+        exact ⟨_, hJoin⟩
+    exact (applyTransactions_sameChangesThrough l (m + 1) _ out (by omega) (by omega) hrest).trans
+      ((BodyState.joinCall_sameChangesThrough hjoin hlt).trans
+        (AccessListBuilder.sameChangesThrough_beginBlockAccessIndex _ _ _ _))
+
+/-- The calls to the request contracts, past `j`, keep every change at a position of at most `j`. -/
+private theorem readRequests_sameChangesThrough {env : BlockEnvironment fork}
+    {body body' : BodyState}
+    {requests : List ByteArray} {j : BlockAccessIndex}
+    (hread : readRequests env body = .ok { body := body', requestLists := requests })
+    (hj : j < body.accessListBuilder.blockAccessIndex) :
+    AccessListBuilder.SameChangesThrough j body'.accessListBuilder body.accessListBuilder := by
+  by_cases hPectra : .pectra ≤ fork
+  · rw [readRequests_of_pectra hPectra] at hread
+    refine (foldlM_ok_invariant
+      (fun s : RequestsOutput => s.body.accessListBuilder.blockAccessIndex =
+          body.accessListBuilder.blockAccessIndex ∧
+        AccessListBuilder.SameChangesThrough j s.body.accessListBuilder body.accessListBuilder)
+      (fun s c s' hs hs' => ?_) ⟨rfl, .refl _ _⟩ hread).2
+    obtain ⟨out, -, hJoin, -⟩ := readRequest_eq_ok hs'
+    obtain ⟨builder, hrecord, hb⟩ := BodyState.joinCall_eq_ok hJoin
+    rw [hb]
+    refine ⟨(AccessListBuilder.recordCall_position hrecord).1.trans hs.1,
+      (AccessListBuilder.recordCall_sameChangesThrough hrecord ?_).trans hs.2⟩
+    rw [hs.1]
+    exact hj
+  · rw [readRequests_of_lt_pectra (Nat.lt_of_not_le hPectra)] at hread
+    cases hread
+    exact .refl _ _
+
+/-- The steps after the transactions keep the builder following the block, if `W` allows wipes.
+
+They run past each position of the transactions, so they keep every change there. -/
+private theorem ApplyBodyRun.afterTransactions_tracks
+    -- The chain configuration, the environment, the block, the start state and the overrides.
+    {config : ChainConfig} {env : BlockEnvironment fork} {block : Block fork Transaction}
+    {start : BlockState} {overrides : BodyOverrides}
+    -- A property `P` of block states, and the addresses `W` whose wipes are allowed.
+    {P : BlockState → Prop} {W : Address → Prop}
+    -- The condition `T` that a transaction may need of the block state where it runs.
+    {T : BlockState → Transaction → Prop}
+    -- A run of the body.
+    (run : ApplyBodyRun config env block start overrides)
+    -- The fork is Paris or later, so the rewards write nothing.
+    (hParis : .paris ≤ fork)
+    -- The calls of the body keep `P`, and the builder follows each call whose wipes `W` allows.
+    (hkeep : KeepsFollowable env P W T)
+    -- The block state after the transactions has the property `P`.
+    (hP : P run.txs.body.blockState)
+    -- The position of the builder after the transactions is before the steps after them.
+    (hlt : run.txs.body.accessListBuilder.blockAccessIndex <
+      UInt32.ofNat (block.transactions.length + 1)) :
+    -- The block state at the end keeps each wipe of the block state after the transactions.
+    ClearsLe run.txs.body.blockState run.result.block ∧
+      -- If `W` allows each wipe at the end, a builder that followed the block still follows it.
+      (WipesIn W run.result.block →
+        run.txs.body.accessListBuilder.Tracks start run.txs.body.blockState →
+        run.result.body.accessListBuilder.Tracks start run.result.block) ∧
+      -- The builder at the end holds every change before the steps after the transactions.
+      ∀ j, j < UInt32.ofNat (block.transactions.length + 1) →
+        AccessListBuilder.SameChangesThrough j run.result.body.accessListBuilder
+          run.txs.body.accessListBuilder := by
+  -- The withdrawals run at position n + 1.
+  have hW' : P run.withdrawn.blockState ∧ ClearsLe run.txs.body.blockState run.withdrawn.blockState
+    ∧
+      (WipesIn W run.withdrawn.blockState →
+        (run.txs.body.beginBlockAccessIndex
+          (UInt32.ofNat (block.transactions.length + 1))).accessListBuilder.Tracks start
+          (run.txs.body.beginBlockAccessIndex
+            (UInt32.ofNat (block.transactions.length + 1))).blockState →
+        run.withdrawn.accessListBuilder.Tracks start run.withdrawn.blockState) ∧
+      run.withdrawn.accessListBuilder.blockAccessIndex =
+        UInt32.ofNat (block.transactions.length + 1) ∧
+      ∀ j, j < UInt32.ofNat (block.transactions.length + 1) →
+        AccessListBuilder.SameChangesThrough j run.withdrawn.accessListBuilder
+          run.txs.body.accessListBuilder := by
+    by_cases hShapella : .shapella ≤ fork
+    · obtain ⟨tx, hTx, hJoin⟩ := run.withdrawnOk hShapella
+      obtain ⟨h₁, h₂, h₃, h₄⟩ :=
+        BodyState.joinCall_keeps (body := run.txs.body.beginBlockAccessIndex
+          (UInt32.ofNat (block.transactions.length + 1)))
+          (hkeep.withdrawals _ _ _ hP hTx) hJoin
+      exact ⟨h₁, h₂, h₃, h₄, fun j hj => (BodyState.joinCall_sameChangesThrough hJoin hj).trans
+        (AccessListBuilder.sameChangesThrough_beginBlockAccessIndex _ _ _ _)⟩
+    · rw [run.withdrawnBefore hShapella]
+      exact ⟨hP, fun _ h => h, fun _ h => h, rfl,
+        fun j _ => AccessListBuilder.sameChangesThrough_beginBlockAccessIndex _ _ _ _⟩
+  -- The requests run at the same position.
+  have hR : ClearsLe run.withdrawn.blockState run.requested.blockState ∧
+      (WipesIn W run.requested.blockState → run.withdrawn.accessListBuilder.Tracks start
+        run.withdrawn.blockState →
+        run.requested.accessListBuilder.Tracks start run.requested.blockState) ∧
+      ∀ j, j < UInt32.ofNat (block.transactions.length + 1) →
+        AccessListBuilder.SameChangesThrough j run.requested.accessListBuilder
+          run.withdrawn.accessListBuilder := by
+    obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
+    by_cases hp : .pectra ≤ fork
+    · obtain ⟨_, read, -, hRead, hResult⟩ := hPectra hp
+      rw [(RequestsOutput.mk.inj hResult).1]
+      have hRead' := (readRequests_of_pectra hp).trans hRead
+      obtain ⟨-, hC, hT⟩ := readRequests_tracks (base := start) hkeep hW'.1 hRead'
+      refine ⟨hC, hT, fun j hj => readRequests_sameChangesThrough hRead' ?_⟩
+      rw [hW'.2.2.2.1]
+      exact hj
+    · rw [(RequestsOutput.mk.inj (hNoPectra hp)).1]
+      exact ⟨fun _ h => h, fun _ h => h, fun j _ => .refl _ _⟩
+  -- From Paris the rewards write nothing.
+  have hRewards := run.rewardedOk
+  simp only [payRewards_of_paris_le hParis] at hRewards
+  obtain ⟨hacc, hsto, hclears⟩ := runAsTransaction_pure hRewards
+  refine ⟨hW'.2.1.trans (hR.1.trans hclears), fun hwipes h => ?_,
+    fun j hj => (hR.2.2 j hj).trans (hW'.2.2.2.2 j hj)⟩
+  -- Each block state after the transactions has its wipes among those at the end.
+  have w₄ : WipesIn W run.requested.blockState := WipesIn.of_clearsLe hwipes hclears
+  have w₃ : WipesIn W run.withdrawn.blockState := w₄.of_clearsLe hR.1
+  -- The builder of the output is the builder after the requests.
+  exact (hR.2.1 w₄ (hW'.2.2.1 w₃ (BodyState.tracks_beginBlockAccessIndex h hlt))).congr hacc hsto
+
 /-- From Dencun, the builder at the end of a body follows the block from its start. -/
 theorem applyBody_tracks
     -- The chain configuration, the environment, the block, the start state and the output.
@@ -365,46 +544,12 @@ theorem applyBody_tracks
     (block.transactions.length + 1) := by
     rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_ofNat_of_lt' hn]
     omega
-  have hW' : P run.withdrawn.blockState ∧ ClearsLe run.txs.body.blockState run.withdrawn.blockState
-    ∧
-      (WipesIn W run.withdrawn.blockState →
-        (run.txs.body.beginBlockAccessIndex
-          (UInt32.ofNat (block.transactions.length + 1))).accessListBuilder.Tracks start
-          (run.txs.body.beginBlockAccessIndex
-            (UInt32.ofNat (block.transactions.length + 1))).blockState →
-        run.withdrawn.accessListBuilder.Tracks start run.withdrawn.blockState) := by
-    by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨tx, hTx, hJoin⟩ := run.withdrawnOk hShapella
-      obtain ⟨h₁, h₂, h₃, -⟩ :=
-        BodyState.joinCall_keeps (body := run.txs.body.beginBlockAccessIndex
-          (UInt32.ofNat (block.transactions.length + 1)))
-          (hkeep.withdrawals _ _ _ hP₂ hTx) hJoin
-      exact ⟨h₁, h₂, h₃⟩
-    · rw [run.withdrawnBefore hShapella]
-      exact ⟨hP₂, fun _ h => h, fun _ h => h⟩
-  have hR : ClearsLe run.withdrawn.blockState run.requested.blockState ∧
-      (WipesIn W run.requested.blockState → run.withdrawn.accessListBuilder.Tracks start
-        run.withdrawn.blockState →
-        run.requested.accessListBuilder.Tracks start run.requested.blockState) := by
-    obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
-    by_cases hp : .pectra ≤ fork
-    · obtain ⟨_, read, -, hRead, hResult⟩ := hPectra hp
-      rw [(RequestsOutput.mk.inj hResult).1]
-      exact (readRequests_tracks hkeep hW'.1 ((readRequests_of_pectra hp).trans hRead)).2
-    · rw [(RequestsOutput.mk.inj (hNoPectra hp)).1]
-      exact ⟨fun _ h => h, fun _ h => h⟩
-  -- From Paris the rewards write nothing.
-  have hRewards := run.rewardedOk
-  simp only [payRewards_of_paris_le hParis] at hRewards
-  obtain ⟨hacc, hsto, hclears⟩ := runAsTransaction_pure hRewards
+  -- The withdrawals, the requests and the rewards keep the builder following the block.
+  obtain ⟨hC₃, hT₃, -⟩ := run.afterTransactions_tracks hParis hkeep hP₂ hlt
   -- Each block state of the body has its wipes among those at the end, which `W` allows.
-  have w₄ : WipesIn W run.requested.blockState := WipesIn.of_clearsLe hwipes hclears
-  have w₃ : WipesIn W run.withdrawn.blockState := w₄.of_clearsLe hR.1
-  have w₂ : WipesIn W run.txs.body.blockState := w₃.of_clearsLe hW'.2.1
+  have w₂ : WipesIn W run.txs.body.blockState := WipesIn.of_clearsLe hwipes hC₃
   have w₁ : WipesIn W run.started.blockState := w₂.of_clearsLe hC₂
-  have t₂ := hT₂ w₂ (hT₁ w₁ (AccessListBuilder.Tracks.init start))
-  -- The builder of the output is the builder after the requests.
-  exact (hR.2 w₄ (hW'.2.2 w₃ (BodyState.tracks_beginBlockAccessIndex t₂ hlt))).congr hacc hsto
+  exact hT₃ hwipes (hT₂ w₂ (hT₁ w₁ (AccessListBuilder.Tracks.init start)))
 
 /-- From Glamsterdam, the list that a block commits to rebuilds the state after the block. -/
 theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transaction}
@@ -489,5 +634,178 @@ theorem stateTransition_rebuild {chain : BlockChain} {block : Block fork Transac
     exact hT.codeHash_build address
   · rw [BlockState.getStorage_applyChanges]
     exact hT.storage_build address key
+
+/-- From Glamsterdam, the list that a block commits to gives the state after each transaction.
+
+Take the balance, 64-bit nonce, code hash and storage that the list holds up to position `i`.
+
+They are those of the state after the system calls and the first `i` transactions.
+
+Position n + 1 holds the calls after the transactions, which no `i` reaches. -/
+theorem stateTransition_rebuild_upTo
+    -- The chain, the block, the seal flag and the post state.
+    {chain : BlockChain} {block : Block fork Transaction}
+    {checkSeal : Bool} {post : State}
+    -- A property `P` of block states, and the addresses `W` whose wipes are allowed.
+    {P : BlockState → Prop} {W : Address → Prop}
+    -- The condition `T` that a transaction may need of the block state where it runs.
+    {T : BlockState → Transaction → Prop}
+    -- The fork is Glamsterdam or later.
+    (hFork : .glamsterdam ≤ fork)
+    -- The calls of the body keep `P`, and the builder follows each call whose wipes `W` allows.
+    (hkeep : ∀ hashes, recentHashes chain.recent = .ok hashes →
+      KeepsFollowable (blockEnvironment chain.config hashes block.header none
+          chain.verifiers) P W T)
+    -- Each transaction has `T` of the block state where the body runs it.
+    (htx : ∀ hashes, recentHashes chain.recent = .ok hashes →
+      TransactionsMeet (blockEnvironment chain.config hashes block.header none
+          chain.verifiers) block
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ } T)
+    -- The state before the block has that property.
+    (hstart : P
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- `W` holds at each address whose storage the body wipes, by a creation or a SELFDESTRUCT.
+    (hwipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
+      applyBody chain.config (blockEnvironment chain.config hashes block.header none
+          chain.verifiers) block
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ } = .ok output →
+      ∀ address ∈ output.block.storageClears, W address)
+    -- The block passes the transition, so the fork is before Hegotá, where the transition fails.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The transition reads the recent hashes `hashes`, the body gives `output`.
+    --
+    -- The system calls at the start give the body `started`.
+    ∃ hashes output started,
+      -- The hashes `hashes` come from the recent blocks of the chain.
+      recentHashes chain.recent = .ok hashes ∧
+      -- The body runs on the state of the chain, in the environment of the header.
+      applyBody chain.config (blockEnvironment chain.config hashes block.header none
+          chain.verifiers) block
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ } = .ok output ∧
+      -- The hash in the header is the hash of the list that the builder built after the body.
+      BlockAccessList.hash output.body.accessListBuilder.build =
+        .ok (block.header.blockAccessListHash hFork) ∧
+      -- The system calls at the start run on the state of the chain, and give `started`.
+      startSystemCalls (blockEnvironment chain.config hashes block.header none
+          chain.verifiers)
+        block.header.parentHash
+        (.init
+          { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+            storageClears := ∅ }) = .ok started ∧
+      -- Take a number `i` of transactions, at most their count, so below 2^32 - 1 and no wrap.
+      ∀ i ≤ block.transactions.length, ∃ mid : BodyOutput fork,
+        -- The first `i` transactions, from `started`, give `mid`.
+        applyTransactions (blockEnvironment chain.config hashes block.header none
+          chain.verifiers) started
+          (block.transactions.take i) = .ok mid ∧
+        -- Take an address; an account missing from a state reads as the empty account.
+        ∀ address,
+          -- The balance in `mid` is its last change up to `i`, or else its balance before.
+          ((mid.block.applyChanges.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
+            (output.body.accessListBuilder.build.upTo (UInt32.ofNat i)).balanceAfter address
+              ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).balance ∧
+          -- The 64-bit nonce in `mid` is its last change up to `i`, or else its nonce before.
+          UInt64.ofNat ((mid.block.applyChanges.getAccountOptional address).getD
+              EMPTY_ACCOUNT).nonce =
+            (output.body.accessListBuilder.build.upTo (UInt32.ofNat i)).nonceAfter address
+              (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
+          -- The code hash in `mid` is that of its last code change up to `i`, or else as before.
+          ((mid.block.applyChanges.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash =
+            (output.body.accessListBuilder.build.upTo (UInt32.ofNat i)).codeHashAfter address
+              ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash ∧
+          -- Each word of storage in `mid` is its last change up to `i`, or else its word before.
+          ∀ key, mid.block.applyChanges.getStorage address key =
+            (output.body.accessListBuilder.build.upTo (UInt32.ofNat i)).storageAfter address key
+              (chain.state.getStorage address key) := by
+  -- The checks of the block bound its transactions, so each position fits in 32 bits.
+  have hlength := length_transactions_lt_of_stateTransition (Nat.le_trans (by decide) hFork) h
+  have hParis : Fork.paris ≤ fork := Nat.le_trans (by decide) hFork
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨hashes, hHashes, hOutput, -⟩ := runBody_eq_ok.mp run.bodyOk
+  obtain ⟨value, hValue, hHash⟩ := applyBody_accessListHash hOutput hFork
+  rw [accessListHash_of_outputChecks hFork run.outputChecksOk] at hValue
+  generalize run.body.output = output at hOutput hHash
+  cases hValue
+  have hkeep' := hkeep hashes hHashes
+  have hwipes' := hwipes hashes output hHashes hOutput
+  have htx' := htx hashes hHashes
+  obtain ⟨brun, hbrun⟩ := applyBody_steps hOutput
+  -- From Paris the DAO transfer keeps the block state at the start.
+  have hState : brun.transferred = ⟨chain.state, ∅, ∅, ∅, ∅⟩ :=
+    (Except.ok.inj ((daoTransfer_of_paris_le hParis).symm.trans brun.transferredOk)).symm
+  have hStarted := brun.startedOk
+  rw [hState] at hStarted
+  refine ⟨hashes, output, brun.started, hHashes, hOutput, hHash, hStarted, fun i hi => ?_⟩
+  subst hbrun
+  -- The transactions split into the first `i` and the rest.
+  have hfold : (block.transactions.zipIdx 0).foldlM
+      (fun before (tx, index) =>
+        applyBodyTransaction (blockEnvironment chain.config hashes block.header none
+          chain.verifiers) index before tx)
+      ⟨brun.started, .zero, 0, [], [], []⟩ = .ok brun.txs := brun.txsOk
+  rw [← List.take_append_drop i block.transactions, List.zipIdx_append, List.foldlM_append,
+    bind_ok_iff, List.length_take, Nat.min_eq_left hi, Nat.zero_add] at hfold
+  obtain ⟨mid, hmid, hrest⟩ := hfold
+  -- The system calls run at position 0, and the first `i` transactions at the positions 1 to `i`.
+  obtain ⟨hP₁, hC₁, hT₁, hI₁⟩ := startSystemCalls_tracks (base := ⟨chain.state, ∅, ∅, ∅, ∅⟩)
+    hkeep' hstart hStarted
+  -- Each transaction of the block, so each of the first `i`, has `T` where it runs.
+  have hTx := htx' brun.started hStarted
+  rw [← List.take_append_drop i block.transactions, List.zipIdx_append, List.length_take,
+    Nat.min_eq_left hi, Nat.zero_add] at hTx
+  obtain ⟨hPm, hCm, hTm, hIm⟩ := applyTransactions_tracks (base := ⟨chain.state, ∅, ∅, ∅, ∅⟩)
+    hkeep' (block.transactions.take i) 0 ⟨brun.started, .zero, 0, [], [], []⟩ mid
+    (fun b item hv => hTx b item (foldVisits_append_left hv)) hP₁
+    (by rw [hI₁]; exact Nat.le_refl _) (by rw [List.length_take]; omega) hmid
+  rw [List.length_take, Nat.min_eq_left hi, Nat.zero_add] at hIm
+  -- The other transactions run at the positions `i + 1` to n.
+  obtain ⟨hPt, hCt, -, hIt⟩ := applyTransactions_tracks (base := ⟨chain.state, ∅, ∅, ∅, ∅⟩)
+    hkeep' (block.transactions.drop i) i mid brun.txs
+    (fun b item hv => hTx b item (foldVisits_append_right hmid hv)) hPm hIm
+    (by rw [List.length_drop]; omega) hrest
+  rw [List.length_drop] at hIt
+  have hn : block.transactions.length + 1 < 2 ^ 32 := by omega
+  have hlt : brun.txs.body.accessListBuilder.blockAccessIndex <
+      UInt32.ofNat (block.transactions.length + 1) := by
+    rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_ofNat_of_lt' hn]
+    omega
+  -- The steps after the transactions run at position n + 1.
+  obtain ⟨hCa, -, hSa⟩ := brun.afterTransactions_tracks hParis hkeep' hPt hlt
+  -- The state after the system calls and the first `i` transactions has its wipes among the last.
+  have wt : WipesIn W brun.txs.body.blockState := WipesIn.of_clearsLe hwipes' hCa
+  have wm : WipesIn W mid.body.blockState := wt.of_clearsLe hCt
+  have ws : WipesIn W brun.started.blockState := wm.of_clearsLe hCm
+  have hT := hTm wm (hT₁ ws (AccessListBuilder.Tracks.init _))
+  -- From Fusaka, a passing block has fewer than 2^32 - 1 transactions, so `i` fits 32 bits.
+  have hi' : (UInt32.ofNat i).toNat = i :=
+    UInt32.toNat_ofNat_of_lt' (show i < 2 ^ 32 by omega)
+  have hc : mid.body.accessListBuilder.blockAccessIndex ≤ UInt32.ofNat i := by
+    rw [UInt32.le_iff_toNat_le, hi']
+    exact hIm
+  -- The list keeps the changes after the system calls and the first `i` transactions.
+  have hsame : AccessListBuilder.SameChangesThrough (UInt32.ofNat i)
+      brun.result.body.accessListBuilder mid.body.accessListBuilder :=
+    (hSa _ (by rw [UInt32.lt_iff_toNat_lt, hi', UInt32.toNat_ofNat_of_lt' hn]; omega)).trans
+      (applyTransactions_sameChangesThrough _ i mid brun.txs (Nat.le_of_eq hi')
+        (by rw [List.length_drop]; omega) hrest)
+  refine ⟨mid, hmid, fun address => ?_⟩
+  -- An account missing from the state reads as the empty account.
+  have hacc : (mid.block.applyChanges.getAccountOptional address).getD EMPTY_ACCOUNT =
+      (TransactionState.ofBlock mid.block).getAccount address := by
+    rw [BlockState.getAccountOptional_applyChanges]
+    rfl
+  refine ⟨?_, ?_, ?_, fun key => ?_⟩
+  · rw [hacc]
+    exact hT.balance_build_upTo hc hsame address
+  · rw [hacc]
+    exact hT.nonce_build_upTo hc hsame address
+  · rw [hacc]
+    exact hT.codeHash_build_upTo hc hsame address
+  · rw [BlockState.getStorage_applyChanges]
+    exact hT.storage_build_upTo hc hsame address key
 
 end EthLib.Execution.Blocks
