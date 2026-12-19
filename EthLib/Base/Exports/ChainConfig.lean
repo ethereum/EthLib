@@ -127,6 +127,8 @@ The deposit contract address must be given, since no address is right for every 
 
 No fork by block number may come after a fork by timestamp in the timeline, as EIP-6122 requires.
 
+The forks, each listed once, and the blob schedules must activate in the order listed.
+
 The chain ID is a 64-bit number, so a larger one is rejected rather than reduced. -/
 def configOfJson (j : Json) : Result ChainConfig := do
   -- The JSON keys are the chain ID, the deposit contract, the activations and the blob schedules.
@@ -139,6 +141,8 @@ def configOfJson (j : Json) : Result ChainConfig := do
     | rejectArgument none "config: no activations"
   let activations ← activations.toList.mapM activationOfJson
   -- EIP-6122 puts forks by time after forks by block, so none comes before a fork by block.
+  --
+  -- The order check below implies this one, which gives the more specific message.
   unless blockForksPrecedeTimeForks activations do
     rejectArgument none "config: a fork by block comes after a fork by time"
   let blobSchedules ← match j.getObjValD "blobSchedules" with
@@ -148,7 +152,11 @@ def configOfJson (j : Json) : Result ChainConfig := do
   let config : ChainConfig := {
     chainId, depositContractAddress := depositContractAddress,
     activations := activations, blobSchedules := blobSchedules }
-  -- Forks and blob schedules must be in timeline order, as EIP-6122 requires.
+  -- The forks must be listed in timeline order, each once, with activations that never decrease.
+  --
+  -- The blob schedules must activate in the order listed, since the last one reached holds.
+  --
+  -- The reader of a configuration file checks the same order on the configuration it builds.
   unless decide config.Ordered do
     rejectArgument none "config: activations or blob schedules are not ordered"
   return config
