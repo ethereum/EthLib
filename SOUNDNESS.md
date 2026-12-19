@@ -5245,6 +5245,14 @@ So the reader reads the framed stream from those bytes alone: a chunk of the fra
 The decoder of a payload alone instead counts every byte after the prefix, and rejects a longer payload with `compressedTooLong`, so the two report different errors for such a payload.
 `readPayload_eq_ok_iff` shows that they accept the same payloads: the reader reads a payload at the front of a stream exactly when its bytes decode alone, and leaves the rest.
 
+The text does not say how a payload of zero bytes is framed.
+EthLib follows section 1 of the Snappy framing format, which the text cites: the first chunk must always be the stream identifier chunk.
+So the encoder writes the length prefix 0 and then the 10 bytes of the stream identifier.
+The 10 bytes stay within `max_compressed_len(0)`, which is 32.
+The decoders reject a length prefix 0 that no stream identifier follows.
+So they reject the payload `00` alone, which common framing decoders accept as empty data.
+[consensus-specs#5880](https://github.com/ethereum/consensus-specs/issues/5880) asks the question, and [consensus-specs#5925](https://github.com/ethereum/consensus-specs/pull/5925), which proposed an answer, was closed unmerged.
+
 `readSuccessChunk` reads the successful chunk whose bytes follow its code, with the checks of `decodeResponseChunk`, which reads a chunk alone.
 From Altair the context bytes of a successful chunk can select the SSZ type of its payload, and the text says that the length prefix must be checked against the bounds of that type before the payload is read.
 So the reader takes the bounds of a successful chunk as a function of its context bytes, which may also reject them.
@@ -6863,7 +6871,7 @@ The segment form assumes more than [#2056](https://github.com/ethereum/EthLib/is
   The viability hypothesis of #2056 gives no such bound, and the step reads it to show that near receivers read the source checkpoint.
 
 No counterexample shows that the form of #2056 fails without these premises.
-The theorem takes the step context (`StepCtx` and `Good`), as `walkMembers_cover` does; no endpoint over the premises of the run reads it yet.
+The theorem takes the step context (`StepCtx` and `Good`), as `walkMembers_cover` does; the form over the run derives that context from the run's premises, or gives the evidence.
 
 `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedRoot.lean` states where the confirmed block of a slot comes from.
 `Store.onFastConfirmation_confirmedRoot` shows that the rule starts from the block stored before, the finalized block or the observed justified block.
