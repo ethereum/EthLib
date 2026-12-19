@@ -257,12 +257,15 @@ The error is the one that stops the call before its message.
 
 `precompiles` gives the precompile that a call to each address runs.
 
+When `keepBaseFee` is true, a request without a fee keeps the base fee of `ce` instead of zero.
+
 The call ignores the field `type`, as the [text of the method][rules] requires.
 
 [rules]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml#L11-L24
 -/
 def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : State.State)
-    (choices : CallChoices) (precompiles : Address → Option Address := some) :
+    (choices : CallChoices) (precompiles : Address → Option Address := some)
+    (keepBaseFee : Bool := false) :
     Except RpcError CallSetup :=
   -- The text of the method ignores the type of the request, so the other fields decide the kind.
   --
@@ -285,7 +288,9 @@ def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : Stat
     -- The fixture `call-callenv-options-eip1559.io` names a fee, and expects the header's base fee.
     --
     -- A blob fee cap alone names no fee, so such a request pays neither fee.
-    let env := if tx.namesFee then ce.blockEnv else { ce.blockEnv with baseFeePerGas := fun _ => 0 }
+    let env :=
+      if keepBaseFee || tx.namesFee then ce.blockEnv
+      else { ce.blockEnv with baseFeePerGas := fun _ => 0 }
     -- The text of the method rejects empty blob hashes, or a blob fee cap without them: -32000.
     ensure (tx.blobVersionedHashes ≠ some []) (callRuleError "blobVersionedHashes: empty")
     ensure (¬(tx.maxFeePerBlobGas.isSome ∧ tx.blobVersionedHashes.isNone))

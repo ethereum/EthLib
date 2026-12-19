@@ -23,11 +23,19 @@ GAS: Final = 0x100000
 START: Final = GAS - 21000
 
 
-def _trace_request(overrides: dict[str, Any], *, with_log: bool = False, block: str = OSAKA) -> str:
+def _trace_request(
+    overrides: dict[str, Any],
+    *,
+    with_log: bool = False,
+    block: str = OSAKA,
+    block_overrides: dict[str, Any] | None = None,
+) -> str:
     """The text of a call trace request from the sender to the caller, with the state overrides."""
-    config = {"stateOverrides": overrides, "tracer": "callTracer"}
+    config: dict[str, Any] = {"stateOverrides": overrides, "tracer": "callTracer"}
     if with_log:
         config["tracerConfig"] = {"withLog": True}
+    if block_overrides is not None:
+        config["blockOverrides"] = block_overrides
     call = {"from": SENDER, "gas": hex(GAS), "to": CALLER}
     return request_text("debug_traceCall", [call, block, config])
 
@@ -123,6 +131,13 @@ COLLISIONS: Final = {
     "latest": _collision_request("latest", 12009),
 }
 
+# BASEFEE, PUSH1 0, MSTORE, PUSH1 32, PUSH1 0, RETURN: returns the 32-byte base fee.
+BASE_FEE_OVERRIDE: Final = _trace_request(
+    {CALLER: {"code": "0x4860005260206000f3"}},
+    block_overrides={"baseFeePerGas": "0x1234"},
+)
+BASE_FEE_DEFAULT: Final = _trace_request({CALLER: {"code": "0x4860005260206000f3"}})
+
 
 @pytest.fixture(scope="module")
 def answers() -> dict[str, dict[str, Any]]:
@@ -137,6 +152,8 @@ def answers() -> dict[str, dict[str, Any]]:
             EMPTY_ERROR_STRING,
             LOGS_UNDER_A_REVERTED_FRAME,
             *COLLISIONS.values(),
+            BASE_FEE_OVERRIDE,
+            BASE_FEE_DEFAULT,
         ]
     )
 
@@ -245,3 +262,9 @@ def test_collision_with_no_gas_left(answers: dict[str, dict[str, Any]], trace_re
         "gasUsed": "0x0",
         "input": "0x",
     }
+
+
+def test_base_fee_override_without_fee_fields(answers: dict[str, dict[str, Any]]) -> None:
+    """An explicit blockOverrides.baseFeePerGas is preserved on a fee-free debug_traceCall."""
+    assert _trace(answers, BASE_FEE_OVERRIDE)["output"] == "0x" + "1234".rjust(64, "0")
+    assert _trace(answers, BASE_FEE_DEFAULT)["output"] == "0x" + "00" * 32
