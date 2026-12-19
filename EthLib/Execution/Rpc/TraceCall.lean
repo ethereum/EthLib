@@ -100,7 +100,9 @@ def prepareTraceCall (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
   let ce : CallEnvironment :=
     { fork := ce.fork, blockEnv := config.blockOverrides.apply ce.blockEnv }
   let state := overrideState ce.fork r.postState config.stateOverrides
+  -- An explicit base fee override stays in the environment even when the request names no fee.
   prepareCallIn tx ce state choices (simulatedPrecompiles config.stateOverrides)
+    config.blockOverrides.baseFeePerGas.isSome
 
 /-- The answer of `debug_traceCall`: the trace of the call, with the tracer of `config`.
 
