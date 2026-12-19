@@ -15,6 +15,8 @@ Not yet released.
   `getHead_eq_error_iff_of_lt_gloas` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) gives the error.
   `getHead_ok_iff_of_lt_gloas` (new, same file) states that the head is computed exactly when the viable tree is, and each viable child of the justified block has a weight.
   `getWeight_ok_iff_of_lt_gloas` (new, same file) states exactly when a weight is computed before Gloas.
+  No existing statement changes.
+
 - In Lean, the roots for which a reachable store serves a light client bootstrap are now known exactly, under any fork schedule ([#6811](https://github.com/ethereum/EthLib/pull/6811)).
   By `bootstrapFor_ok_iff_of_reachable` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`), the store holds the block and post state of the root, the block is from the Altair fork epoch on, and the fork schedule gives the fork of the store at its slot.
   A Fulu store also needs the block from the Electra fork epoch on, which can fail only when the fork schedule puts Electra after Fulu.
