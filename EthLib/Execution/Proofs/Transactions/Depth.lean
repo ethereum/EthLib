@@ -199,7 +199,7 @@ theorem gasAtDepth_anti (G : Nat) {d d' : Nat} (h : d ≤ d') : gasAtDepth G d' 
   | refl => exact Nat.le_refl _
   | step _ ih => exact Nat.le_trans (gasAtDepth_succ_le G _) ih
 
-/-- The bound grows with the gas of the first frame. -/
+/-- The gas bound at each depth grows with the gas of the first frame. -/
 theorem gasAtDepth_mono {G G' : Nat} (h : G ≤ G') (d : Nat) : gasAtDepth G d ≤ gasAtDepth G' d := by
   induction d with
   | zero => exact h
@@ -347,11 +347,9 @@ theorem processTransactionWith_inv_of_gasAtDepth {fork : Fork}
 
 /-- From Fusaka, a valid transaction gives its message at most `2^24` gas less its base cost.
 
+The cap of `2^24` is that of [EIP-7825][eip7825].
+
 The base cost is 21000 before Glamsterdam and 12000 from Glamsterdam.
-
-From Fusaka to BPO5 the gas limit is at most `2^24`, as [EIP-7825][eip7825] asks.
-
-From Glamsterdam the execution gas is at most `2^24` less the intrinsic gas, as no rule is lifted.
 
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification -/
 theorem allocateGas_execution_le_of_valid {fork : Fork} (hfork : .fusaka ≤ fork)
@@ -362,12 +360,15 @@ theorem allocateGas_execution_le_of_valid {fork : Fork} (hfork : .fusaka ≤ for
     (allocateGas fork tx intrinsic).execution ≤
       TX_MAX_GAS_LIMIT - if fork < .glamsterdam then TX_BASE else TX_BASE_COST := by
   obtain ⟨rfl, -, -, -, cap, -⟩ := validateTransaction_eq_ok_iff.mp valid
+  -- The intrinsic gas is at least the base cost.
   by_cases hlt : fork < .glamsterdam
-  · simp only [hlt, ↓reduceIte]
+  · -- Up to BPO5 the gas limit is at most `2^24`.
+    simp only [hlt, ↓reduceIte]
     rw [allocateGas_of_lt hlt]
     exact Nat.le_trans (Nat.sub_le_sub_right (cap hfork hlt) _)
       (Nat.sub_le_sub_left (TX_BASE_le_intrinsicGas hlt sender tx) _)
-  · simp only [hlt, ↓reduceIte]
+  · -- From Glamsterdam the execution gas is at most `2^24` less the intrinsic gas.
+    simp only [hlt, ↓reduceIte]
     exact Nat.le_trans (allocateGas_execution_le (Nat.le_of_not_lt hlt) tx _)
       (Nat.sub_le_sub_left (TX_BASE_COST_le_intrinsicGas fork sender tx) _)
 

@@ -12661,6 +12661,7 @@ A frame with `2^24` gas reaches 2,941,344 bytes (`runFrame_reaches_txMax_memory`
 A valid transaction first pays its base cost of 21000, or 12000 from Glamsterdam, so its frames hold at most 2,939,488 bytes before Glamsterdam and 2,940,256 bytes from Glamsterdam (`processTransactionWith_inv_of_valid_memory`).
 A frame with `2^24 - 21000` gas reaches 2,939,488 bytes (`runFrame_reaches_txMax_sub_TX_BASE_memory`).
 Both witnesses run with the meter of the forks before Glamsterdam, and no theorem builds a transaction that gives its message that gas.
+From Glamsterdam the bound is one way: no theorem shows that a frame reaches 2,940,256 bytes.
 A simulation that lifts the cap of `2^24` loses the bound in bytes, but each frame still holds at most the gas of its message with the price of its memory.
 From Tangerine Whistle, the same frame bound holds with the gas of the transaction in place of `2^24` (`processTransactionWith_inv_of_gasAtDepth`).
 So the depth bound grows with that gas.

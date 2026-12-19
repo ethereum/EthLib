@@ -13,16 +13,9 @@ The rules are the cap of `2^24` gas of [EIP-7825][eip7825] and the price `C_mem`
 
 That price is in Appendix H.1 of the [Yellow Paper][yp].
 
-Derived here: before each step, a frame has at most 2,941,344 bytes of memory.
+Derived here: before each step, a frame has at most 2,941,344 bytes of memory, a size it can reach.
 
-A charge of gas and memory for a range past that, not empty, then runs out of gas.
-
-A frame with `2^24` gas reaches that size, so no smaller bound holds at that gas.
-
-A valid transaction first pays its base cost, so its frames hold at most 2,939,488 bytes before
-Glamsterdam and 2,940,256 bytes from Glamsterdam.
-
-A frame with `2^24 - 21000` gas reaches 2,939,488 bytes.
+A valid transaction pays its base cost first, so its frames hold a little less.
 
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
@@ -87,26 +80,30 @@ theorem processTransactionWith_inv_of_fusaka_memory {fork : Fork}
 
 /-- A frame of `PUSH0 PUSH3 MSTORE STOP` stops cleanly with memory up to the word it writes.
 
-`STOP` is applied by its instruction, as its rule forgets the memory. -/
+The last step uses the instruction of `STOP`, since the rule of `STOP` drops the memory. -/
 private theorem runFrame_mstore_stop {fork : Fork}
     -- The fork is Shapella or later, so `PUSH0` is an opcode.
     (hfork : .shapella ≤ fork)
-    -- The message runs a code of seven bytes.
+    -- The message runs the code `code`.
     (message : Message fork) {code : ByteArray} (hcode : message.code = code)
+    -- The code has seven bytes.
     (hsize : code.size = 7)
-    -- Byte 0 is `PUSH0`, byte 1 is `PUSH3`, byte 5 is `MSTORE` and byte 6 is `STOP`.
+    -- Byte 0 is `PUSH0` and byte 1 is `PUSH3`.
     (push0Byte : code[0] = 0x5f) (push3Byte : code[1] = 0x62)
+    -- Byte 5 is `MSTORE` and byte 6 is `STOP`.
     (mstoreByte : code[5] = 0x52) (stopByte : code[6] = 0x00)
     -- The three bytes after `PUSH3` hold the offset `word`.
     {word : U256} (pushed : Evm.pushData code 1 3 = word)
-    -- The growth of empty memory to cover the 32 bytes at `word` costs `price`, to `size` bytes.
+    -- The growth of empty memory to cover the 32 bytes at `word` costs `price`.
     {price size : Nat} (cost : (extendMemory (ByteArray.empty).size [(word, 32)]).cost = price)
+    -- The end of that word, rounded up to a multiple of 32, is `size`.
     (rounded : ceil32 (word.toNat + 32) = size)
     -- The message has the price and 8 gas for the four opcodes.
     (enough : price + 8 ≤ message.gas)
     -- The state, the substate, the step bound and the runner of child frames.
     (state : State.TransactionState) (substate : Substate) (bound : Nat)
     (runChild : MessageRunner fork Nat bound)
+    -- The gas that the frame starts with is within the step bound.
     (within : GasMeter.gasHeld
       (startFrame message state substate (GasMeter.start message.gas message.reservoir)).gas ≤
         bound) :
@@ -143,20 +140,24 @@ private theorem runFrame_mstore_stop {fork : Fork}
     reach _ (Evm.Logic.at_startFrame hcode state substate)
   exact ⟨after, Evm.Logic.runFrame_of_reaches reaches stopped within, stopped, rest⟩
 
-/-- A frame with `2^24` gas can reach 2,941,344 bytes of memory, so that bound is the least.
+/-- A frame with `2^24` gas can reach 2,941,344 bytes of memory, so no smaller bound holds there.
 
-Its code is `PUSH0 PUSH3 2941312 MSTORE STOP`, run with the plain meter of the forks before
-Glamsterdam. -/
+Its code is `PUSH0 PUSH3 2941312 MSTORE STOP`.
+
+It runs with the meter of the forks before Glamsterdam. -/
 theorem runFrame_reaches_txMax_memory {fork : Fork}
     -- The fork is Shapella or later, so `PUSH0` is an opcode.
     (hfork : .shapella ≤ fork)
-    -- The message runs the code `PUSH0 PUSH3 2941312 MSTORE STOP` with at least `2^24` gas.
+    -- The message of the frame.
     (message : Message fork)
+    -- Its code is `PUSH0 PUSH3 2941312 MSTORE STOP`.
     (hcode : message.code = { data := #[0x5f, 0x62, 0x2c, 0xe1, 0x80, 0x52, 0x00] })
+    -- It has at least `2^24` gas.
     (hgas : TX_MAX_GAS_LIMIT ≤ message.gas)
     -- The state, the substate, the step bound and the runner of child frames.
     (state : State.TransactionState) (substate : Substate) (bound : Nat)
     (runChild : MessageRunner fork Nat bound)
+    -- The gas that the frame starts with is within the step bound.
     (within : GasMeter.gasHeld
       (startFrame message state substate (GasMeter.start message.gas message.reservoir)).gas ≤
         bound) :
@@ -172,18 +173,22 @@ theorem runFrame_reaches_txMax_memory {fork : Fork}
 
 /-- A frame with `2^24 - 21000` gas can reach 2,939,488 bytes of memory.
 
-Its code is `PUSH0 PUSH3 2939456 MSTORE STOP`, run with the plain meter of the forks before
-Glamsterdam. -/
+Its code is `PUSH0 PUSH3 2939456 MSTORE STOP`.
+
+It runs with the meter of the forks before Glamsterdam. -/
 theorem runFrame_reaches_txMax_sub_TX_BASE_memory {fork : Fork}
     -- The fork is Shapella or later, so `PUSH0` is an opcode.
     (hfork : .shapella ≤ fork)
-    -- The message runs `PUSH0 PUSH3 2939456 MSTORE STOP` with at least `2^24 - 21000` gas.
+    -- The message of the frame.
     (message : Message fork)
+    -- Its code is `PUSH0 PUSH3 2939456 MSTORE STOP`.
     (hcode : message.code = { data := #[0x5f, 0x62, 0x2c, 0xda, 0x40, 0x52, 0x00] })
+    -- It has at least `2^24 - 21000` gas.
     (hgas : TX_MAX_GAS_LIMIT - TX_BASE ≤ message.gas)
     -- The state, the substate, the step bound and the runner of child frames.
     (state : State.TransactionState) (substate : Substate) (bound : Nat)
     (runChild : MessageRunner fork Nat bound)
+    -- The gas that the frame starts with is within the step bound.
     (within : GasMeter.gasHeld
       (startFrame message state substate (GasMeter.start message.gas message.reservoir)).gas ≤
         bound) :
@@ -199,11 +204,11 @@ theorem runFrame_reaches_txMax_sub_TX_BASE_memory {fork : Fork}
 
 /-! ## The bound of a valid transaction -/
 
-/-- From Fusaka, a frame of a valid transaction steps with memory below its fork bound.
+/-- From Fusaka, a frame of a valid transaction steps with at most the memory bound of its fork.
 
 The bound is 2,939,488 bytes before Glamsterdam and 2,940,256 bytes from Glamsterdam.
 
-The base cost, 21000 or 12000, leaves the message at most `2^24` gas less it. -/
+The message gets at most `2^24` gas less the base cost, 21000 or 12000. -/
 theorem processTransactionWith_inv_of_valid_memory {fork : Fork}
     -- The fork is Fusaka or later.
     (hfork : .fusaka ≤ fork)
