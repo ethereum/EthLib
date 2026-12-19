@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an address is a precompile address of a fork exactly when its number is a precompile of that fork ([#6800](https://github.com/ethereum/EthLib/pull/6800)).
+  `mem_precompileAddresses_iff` (new, `Execution/Proofs/Transactions/Process.lean`) states it.
+  `mem_startAccessedAddresses_of_isPrecompile` (new, same file) uses it: from Berlin, a transaction starts with each such address accessed, as [EIP-2929](https://eips.ethereum.org/EIPS/eip-2929#specification) requires.
+  No existing statement changes.
+
 - In Lean, `accessDelegation_steps` (new, `Execution/Evm/Call/Instructions.lean`) splits a successful access to a delegate into its two cases once, for the proofs about the frame after it ([#6798](https://github.com/ethereum/EthLib/pull/6798), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   With no delegate, the callee is not delegated and the frame is kept.
   With a delegate, the callee is delegated and the frame is the one after `accessAddress` and `recordAccountRead` of the address whose code the callee runs.
