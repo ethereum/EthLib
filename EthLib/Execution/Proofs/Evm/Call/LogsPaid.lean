@@ -267,28 +267,16 @@ That holds when each child has at most its gas, plus its allowance. -/
 private theorem keeps_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
     {result : StepResult fork Meter} (running : evm.running = true)
     (h : step fork evm = .ok result) : StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · split at h
-      · rename_i hrun
-        obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-        -- A LOG step adds a log and charges at least four times its weight.
-        --
-        -- From Glamsterdam, SELFDESTRUCT may add a transfer log, and its price covers it.
-        --
-        -- Every other instruction adds no log.
-        exact p.potential_instruction hrun hr running
-      · split at h
-        -- A step raises the gas held only by taking back gas it gave a child.
-        · exact keeps_messageInstruction ‹_› h
-        · cases h
-  · obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-    cases hr
-    exact Nat.le_refl _
+  rcases step_eq_ok h with ⟨-, rfl⟩ | ⟨_, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
+  · exact Nat.le_refl _
+  -- A LOG step adds a log and charges at least four times its weight.
+  --
+  -- From Glamsterdam, SELFDESTRUCT may add a transfer log, and its price covers it.
+  --
+  -- Every other instruction adds no log.
+  · exact p.potential_instruction hrun hr running
+  -- A step raises the gas held only by taking back gas it gave a child.
+  · exact keeps_messageInstruction hrun h
 
 /-! ## A run and a message -/
 
