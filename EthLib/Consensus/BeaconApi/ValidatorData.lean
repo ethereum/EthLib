@@ -73,16 +73,17 @@ From Gloas an index of 1 votes for the payload of the block, so the data reads t
 Any other data reads the pending node, which reads the same payload as the empty node. -/
 def attestationNode (fork : Fork) (data : AttestationData) : ForkChoiceNode :=
   -- From Gloas the index of the data is the payload vote: 1 for present, as EIP-7732 specifies.
-  if .glamsterdam ≤ fork ∧ data.index = 1 then ⟨data.beaconBlockRoot, .full⟩
+  if .glamsterdam ≤ fork ∧ data.index =
+      1 then { root := data.beaconBlockRoot, payloadStatus := .full }
   -- Any other data reads the pending node of its block, which reads the payload it builds on.
-  else ⟨data.beaconBlockRoot, .pending⟩
+  else { root := data.beaconBlockRoot }
 
 /-- Nothing when a block is verified, or the error with code 503.
 
 A request for a block resolves to its pending node, as for the other requests. -/
 def checkBlockVerified (config : Config) (optimistic : OptimisticStore preset fork)
     (root : Root) : Except ErrorMessage Unit :=
-  checkNodeVerified config optimistic ⟨root, .pending⟩
+  checkNodeVerified config optimistic { root }
 
 /-! ## Attestation data -/
 

@@ -126,12 +126,12 @@ def blockNodes (root : Root) : List ForkChoiceNode :=
   --
   -- From Gloas: the pending and empty nodes, then the full node once the payload is verified.
   if gloas : .glamsterdam ≤ fork then
-    ⟨root, .pending⟩ :: ⟨root, .empty⟩ ::
-      if store.isPayloadVerified gloas root then [⟨root, .full⟩] else []
+    { root } :: { root, payloadStatus := .empty } ::
+      if store.isPayloadVerified gloas root then [{ root, payloadStatus := .full }] else []
   -- The source: before Gloas a block has a single node, which the API calls full.
   --
   -- EthLib keeps it as the pending node, and the view shows it as full.
-  else [⟨root, .pending⟩]
+  else [{ root }]
 
 /-- The nodes of the tree, block by block in the order of roots. -/
 def treeNodes : List ForkChoiceNode :=
@@ -143,12 +143,12 @@ def parentLink (node : ForkChoiceNode) : Option ForkChoiceNode := do
   -- None when the store lacks the block of the node.
   let block ← store.blocks[node.root]?
   -- The source: from Gloas, the parent of an empty or a full node is the pending node of its block.
-  if .glamsterdam ≤ fork ∧ node.payloadStatus ≠ .pending then return ⟨node.root, .pending⟩
+  if .glamsterdam ≤ fork ∧ node.payloadStatus ≠ .pending then return { root := node.root }
   -- Otherwise the parent is the node of the parent block that the block builds on.
   --
   -- None when the store lacks the parent block.
   let parent ← store.blocks[block.parentRoot]?
-  return ⟨block.parentRoot, Store.parentPayloadStatus block parent⟩
+  return { root := block.parentRoot, payloadStatus := Store.parentPayloadStatus block parent }
 
 /-- The parent of a node in the tree, or none when the tree does not hold it. -/
 def treeParent (node : ForkChoiceNode) : Option ForkChoiceNode :=
@@ -300,7 +300,7 @@ def nodeView (config : Config) (store : Store preset fork)
     -- EthLib gives the weight of the head computation, from the votes of the tally.
     weight := ← store.getWeight config tally node
     -- The execution block that the node ends at follows the status that the API names.
-    validity := ← nodeValidity optimistic ⟨node.root, status⟩
+    validity := ← nodeValidity optimistic { root := node.root, payloadStatus := status }
     executionBlockHash := nodeBlockHash status block
     payloadAttesterCount := counts.attesterCount
     payloadAvailabilityYesCount := counts.availabilityYesCount
@@ -324,7 +324,7 @@ def chainHeads (config : Config) (store : Store preset fork)
     -- The status that the API names, which the source requires to be full before Gloas.
     let status := viewStatus store config leaf
     -- The flag reads the execution chain that this node ends at.
-    let validity ← nodeValidity optimistic ⟨leaf.root, status⟩
+    let validity ← nodeValidity optimistic { root := leaf.root, payloadStatus := status }
     return { root := leaf.root, slot := block.slot, payloadStatus := status,
              executionOptimistic := validity == .optimistic }
 

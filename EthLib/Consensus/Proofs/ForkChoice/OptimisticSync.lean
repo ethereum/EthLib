@@ -166,7 +166,8 @@ It keeps the status of the node. -/
 theorem latestVerifiedAncestor_of_lt_glamsterdam (before : fork < .glamsterdam)
     (node : ForkChoiceNode) :
     store.latestVerifiedAncestor node =
-      (store.latestVerifiedBlock node.root).map (⟨·, node.payloadStatus⟩) := by
+      (store.latestVerifiedBlock node.root).map
+          ({ root := ·, payloadStatus := node.payloadStatus }) := by
   have notGloas : ¬(Fork.glamsterdam ≤ fork) := Nat.not_le_of_lt before
   simp only [latestVerifiedAncestor, notGloas, ↓reduceDIte]
   cases store.latestVerifiedBlock node.root <;> rfl
@@ -402,7 +403,7 @@ The two stores must hold the same blocks. -/
 theorem mem_chain_iff_isAncestor {forkChoice : Store preset fork}
     (same : store.blocks = forkChoice.blocks) {root first : Root} {all : List Root}
     (chained : store.chain root = .ok all) :
-    first ∈ all ↔ forkChoice.isAncestor ⟨root, .pending⟩ ⟨first, .pending⟩ = .ok true := by
+    first ∈ all ↔ forkChoice.isAncestor { root } { root := first } = .ok true := by
   induction root using chain.induct (store := store) generalizing all with
   | case1 root unknown =>
     rw [chain_of_unknown store unknown] at chained
@@ -1022,7 +1023,7 @@ theorem latestVerifiedNode_of_full_optimistic (gloas : .glamsterdam ≤ fork)
     (found : store.blocks[node.root]? = some block) (full : node.payloadStatus = .full)
     (optimistic : store.isOptimisticPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.blockHash = true) :
-    store.latestVerifiedNode gloas node = store.latestVerifiedNode gloas ⟨node.root, .pending⟩ := by
+    store.latestVerifiedNode gloas node = store.latestVerifiedNode gloas { root := node.root } := by
   conv_rhs => rw [latestVerifiedNode]
   split
   next missing => simp_all
@@ -1063,7 +1064,7 @@ theorem latestVerifiedNode_climb
     store.latestVerifiedNode gloas node =
       store.latestVerifiedNode gloas
         -- That parent node has the payload status on which the block builds.
-        ⟨block.parentRoot, Store.parentPayloadStatus block parent⟩ := by
+        { root := block.parentRoot, payloadStatus := Store.parentPayloadStatus block parent } := by
   conv_lhs => rw [latestVerifiedNode]
   split
   · simp_all
@@ -1649,7 +1650,8 @@ private theorem mem_payloadsOnChain_iff
       -- Either no hash is expected and `first` is the root, the first block of the chain.
       (expected = none ∧ root = first) ∨
         -- Or the full node of `first` is an ancestor of the root, in the status the hash gives.
-        forkChoice.isAncestor ⟨root, expectedStatus gloas block expected⟩ ⟨first, .full⟩ =
+        forkChoice.isAncestor { root, payloadStatus := expectedStatus gloas block expected }
+            { root := first, payloadStatus := .full } =
           .ok true := by
   induction root using chain.induct (store := store) generalizing all block expected with
   | case1 root unknown =>
@@ -2076,7 +2078,7 @@ theorem hasNoViableBranch_eq_ok_true_iff
     (known : store.blocks.contains store.justifiedCheckpoint.root = true)
     {nodes : List ForkChoiceNode} (tree : store.getFilteredNodeTree config = .ok nodes) :
     store.hasNoViableBranch config = .ok true ↔
-      ¬∃ leaf, store.ViableLeafAbove config ⟨store.justifiedCheckpoint.root, .pending⟩ leaf := by
+      ¬∃ leaf, store.ViableLeafAbove config { root := store.justifiedCheckpoint.root } leaf := by
   rw [← filterNodeTree_eq_nil_iff tree]
   simp [hasNoViableBranch, known, tree, bind, Except.bind, pure, Except.pure]
 

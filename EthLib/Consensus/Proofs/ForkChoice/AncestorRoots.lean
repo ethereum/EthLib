@@ -232,11 +232,11 @@ The store must hold the parent, at an earlier slot than the block.
 Both nodes are pending, so this holds at every fork. -/
 theorem isAncestor_parentRoot_of_isAncestor {node root : Root}
     {block parent : BeaconBlock preset fork}
-    (descends : store.isAncestor ⟨node, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (descends : store.isAncestor { root := node } { root } = .ok true)
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (lower : parent.slot < block.slot) :
-    store.isAncestor ⟨node, .pending⟩ ⟨block.parentRoot, .pending⟩ = .ok true :=
+    store.isAncestor { root := node } { root := block.parentRoot } = .ok true :=
   isAncestor_trans found parentFound descends
     (isAncestor_pending_parent_of_slot_lt found parentFound lower)
 
@@ -250,16 +250,16 @@ private theorem parentRoot_of_getAncestorRoots_aux {head root terminal : Root}
       acc = older ++ member :: newer → store.block member = .ok block →
       block.parentRoot = older.getLast?.getD root)
     -- The head descends from every root of `acc`.
-    (accBelow : ∀ m ∈ acc, store.isAncestor ⟨head, .pending⟩ ⟨m, .pending⟩ = .ok true)
+    (accBelow : ∀ m ∈ acc, store.isAncestor { root := head } { root := m } = .ok true)
     -- When the store holds `root`, the head descends from it.
     (rootBelow : ∀ block : BeaconBlock preset fork, store.blocks[root]? = some block →
-      store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true) :
+      store.isAncestor { root := head } { root } = .ok true) :
     -- Each known root of `roots` has the root before it as parent, the first one `terminal`.
     (∀ (older newer : List Root) (member : Root) (block : BeaconBlock preset fork),
       roots = older ++ member :: newer → store.block member = .ok block →
       block.parentRoot = older.getLast?.getD terminal) ∧
     -- The head descends from every root of `roots`.
-    ∀ m ∈ roots, store.isAncestor ⟨head, .pending⟩ ⟨m, .pending⟩ = .ok true := by
+    ∀ m ∈ roots, store.isAncestor { root := head } { root := m } = .ok true := by
   fun_induction getAncestorRoots store root terminal acc generalizing roots with
   | case1 => cases walked
   | case2 root acc block found ih =>
@@ -313,8 +313,8 @@ The roots `acc` that the walk already holds must descend from `root`. -/
 private theorem isAncestor_terminal_of_getAncestorRoots_aux {root terminal : Root}
     {acc roots : List Root}
     (walked : store.getAncestorRoots root terminal acc = .ok roots)
-    (accAbove : ∀ m ∈ acc, store.isAncestor ⟨m, .pending⟩ ⟨root, .pending⟩ = .ok true) :
-    ∀ m ∈ roots, store.isAncestor ⟨m, .pending⟩ ⟨terminal, .pending⟩ = .ok true := by
+    (accAbove : ∀ m ∈ acc, store.isAncestor { root := m } { root } = .ok true) :
+    ∀ m ∈ roots, store.isAncestor { root := m } { root := terminal } = .ok true := by
   fun_induction getAncestorRoots store root terminal acc generalizing roots with
   | case1 => cases walked
   | case2 root acc block found ih =>
@@ -355,7 +355,7 @@ private theorem isAncestor_terminal_of_getAncestorRoots_aux {root terminal : Roo
 theorem isAncestor_terminal_of_getAncestorRoots {head terminal member : Root}
     {roots : List Root} (walked : store.getAncestorRoots head terminal = .ok roots)
     (mem : member ∈ roots) :
-    store.isAncestor ⟨member, .pending⟩ ⟨terminal, .pending⟩ = .ok true :=
+    store.isAncestor { root := member } { root := terminal } = .ok true :=
   isAncestor_terminal_of_getAncestorRoots_aux walked (by simp) member mem
 
 /-- Each root of a successful walk has the root before it as parent, or the terminal block.
@@ -370,8 +370,8 @@ theorem parentRoot_of_getAncestorRoots {head terminal member : Root}
     (walked : store.getAncestorRoots head terminal = .ok (older ++ member :: newer))
     (found : store.block member = .ok block) :
     block.parentRoot = older.getLast?.getD terminal ∧
-      store.isAncestor ⟨head, .pending⟩ ⟨member, .pending⟩ = .ok true ∧
-      store.isAncestor ⟨member, .pending⟩ ⟨terminal, .pending⟩ = .ok true := by
+      store.isAncestor { root := head } { root := member } = .ok true ∧
+      store.isAncestor { root := member } { root := terminal } = .ok true := by
   obtain ⟨parents, below⟩ := parentRoot_of_getAncestorRoots_aux (head := head) walked
     (by simp) (by simp) fun _ headFound => isAncestor_self headFound
   exact ⟨parents older newer member block rfl found, below member (by simp),

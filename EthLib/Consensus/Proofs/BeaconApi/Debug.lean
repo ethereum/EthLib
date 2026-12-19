@@ -233,7 +233,8 @@ theorem nodeView_execution {tally : Except ForkChoiceError VoteTally} {node : Fo
     {view : ForkChoiceNodeView} (made : nodeView config store optimistic tally node = .ok view) :
     ∃ block, store.blocks[node.root]? = some block ∧
       view.executionBlockHash = nodeBlockHash (viewStatus store config node) block ∧
-      nodeValidity optimistic ⟨node.root, viewStatus store config node⟩ = .ok view.validity := by
+      nodeValidity optimistic { root := node.root, payloadStatus := viewStatus store config node } =
+          .ok view.validity := by
   simp only [nodeView, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
   obtain ⟨block, blockOk, _, -, _, -, _, validityOk, rfl⟩ := made
   exact ⟨block, Store.block_ok_iff.mp blockOk, rfl, validityOk⟩
@@ -583,7 +584,8 @@ theorem chainHeads_ne_pending {heads : List ChainHead}
 theorem chainHeads_flag {heads : List ChainHead}
     (listed : chainHeads config store optimistic = .ok heads) {chainHead : ChainHead}
     (mem : chainHead ∈ heads) :
-    ∃ validity, nodeValidity optimistic ⟨chainHead.root, chainHead.payloadStatus⟩ = .ok validity ∧
+    ∃ validity, nodeValidity optimistic
+        { root := chainHead.root, payloadStatus := chainHead.payloadStatus } = .ok validity ∧
       chainHead.executionOptimistic = (validity == .optimistic) := by
   unfold chainHeads at listed
   rw [bind_ok_iff] at listed

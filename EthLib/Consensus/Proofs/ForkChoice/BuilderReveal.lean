@@ -67,10 +67,10 @@ theorem ProposalAt.extendsPayload_of_timely {anchor : Store preset fork}
     -- The store computes its viable nodes.
     (tree : ((e.world n).state v).getFilteredNodeTree config = .ok nodes)
     -- Its full node is among the viable nodes.
-    (fullIn : ⟨root, .full⟩ ∈ nodes)
+    (fullIn : { root, payloadStatus := .full } ∈ nodes)
     -- The head of that store goes through the block; under the duty, this is the first part below.
     (through : ∀ head, ((e.world n).state v).getHead config = .ok head →
-      ((e.world n).state v).isAncestor head ⟨root, .pending⟩ = .ok true) :
+      ((e.world n).state v).isAncestor head { root } = .ok true) :
     -- The proposed block has the block as its parent.
     signed.message.parentRoot = root ∧
       -- Its bid builds on the block hash of the bid of the block, so its parent is full.

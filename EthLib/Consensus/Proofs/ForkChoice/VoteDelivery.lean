@@ -133,7 +133,7 @@ private theorem HonestVoteData.target_read_of_history {store : Store preset fork
       store.blockStates[head.root]? = some headState →
       lookaheadState config checks headState slot = .ok state →
       getBlockRootAtSlot state first = .ok data.target.root → anchorState.slot ≤ first →
-      (·.root) <$> store.getAncestor ⟨head.root, .pending⟩ first = .ok data.target.root) :
+      (·.root) <$> store.getAncestor { root := head.root } first = .ok data.target.root) :
     -- The store computes a head `head`.
     ∃ head, store.getHead config = .ok head ∧
       -- The checkpoint block of `head` at the target epoch is the target root.

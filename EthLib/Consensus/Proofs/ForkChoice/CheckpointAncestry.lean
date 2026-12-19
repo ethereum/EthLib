@@ -52,7 +52,7 @@ private theorem getCheckpointBlock_of_le
     {root early late : Root} {earlyEpoch lateEpoch : Epoch} (ordered : earlyEpoch ≤ lateEpoch)
     (earlyBlock : store.getCheckpointBlock root earlyEpoch = .ok early)
     (lateBlock : store.getCheckpointBlock root lateEpoch = .ok late) :
-    store.isAncestor ⟨late, .pending⟩ ⟨early, .pending⟩ = .ok true ∧
+    store.isAncestor { root := late } { root := early } = .ok true ∧
       store.getCheckpointBlock late earlyEpoch = .ok early := by
   -- The earlier read of the root goes through the later checkpoint.
   have read : store.getCheckpointBlock late earlyEpoch = .ok early :=
@@ -696,7 +696,7 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {confi
       3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
         2 * Models.stake (DirectSafety.effectiveWeight state) (DirectSafety.activeKeys state)) :
     -- The block of `j` descends from the finalized block of the first store.
-    (store.isAncestor ⟨j.root, .pending⟩ ⟨earlier.finalizedCheckpoint.root, .pending⟩ = .ok true ∧
+    (store.isAncestor { root := j.root } { root := earlier.finalizedCheckpoint.root } = .ok true ∧
       -- That finalized block is the checkpoint block of `j` at the finalized epoch.
       store.getCheckpointBlock j.root earlier.finalizedCheckpoint.epoch =
         .ok earlier.finalizedCheckpoint.root) ∨
@@ -835,8 +835,8 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_between {confi
     -- Either the finalized epoch of `earlier` is at most the epoch of the anchor state.
     earlier.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState ∨
     -- Or the finalized checkpoint of `earlier` is an ancestor of `j` in the store.
-    (store.isAncestor ⟨j.root, .pending⟩
-        ⟨earlier.finalizedCheckpoint.root, .pending⟩ = .ok true ∧
+    (store.isAncestor { root := j.root }
+        { root := earlier.finalizedCheckpoint.root } = .ok true ∧
       -- It is also the checkpoint block of its epoch from `j`.
       store.getCheckpointBlock j.root
         earlier.finalizedCheckpoint.epoch = .ok earlier.finalizedCheckpoint.root) ∨
@@ -915,8 +915,8 @@ theorem Store.Reachable.finalized_ancestor_or_accountable {config : Config}
     -- The first alternative puts the finalized epoch at or before the epoch of the anchor state.
     store.finalizedCheckpoint.epoch ≤ getCurrentEpoch anchorState ∨
     -- The second alternative puts the finalized checkpoint on the justified chain.
-    (store.isAncestor ⟨store.justifiedCheckpoint.root, .pending⟩
-        ⟨store.finalizedCheckpoint.root, .pending⟩ = .ok true ∧
+    (store.isAncestor { root := store.justifiedCheckpoint.root }
+        { root := store.finalizedCheckpoint.root } = .ok true ∧
       -- It is the ancestor of the justified block at the first slot of the finalized epoch.
       store.getCheckpointBlock store.justifiedCheckpoint.root
         store.finalizedCheckpoint.epoch = .ok store.finalizedCheckpoint.root) ∨

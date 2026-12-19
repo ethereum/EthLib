@@ -607,7 +607,7 @@ def recordBlockTimeliness (root : Root) : Except ForkChoiceError (Store preset f
 def getShufflingDependentRoot (root : Root) (epoch : Epoch) : Except ForkChoiceError Root := do
   -- The root of the ancestor of the block at the dependent slot of the epoch.
   let slot ← (computeShufflingDependentSlot preset epoch).mapError .arith
-  return (← store.getAncestor ⟨root, .pending⟩ slot).root
+  return (← store.getAncestor { root } slot).root
 
 /-- From Gloas: whether a block may be the last block at or before a slot, on some branch.
 

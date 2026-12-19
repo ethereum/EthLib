@@ -473,7 +473,7 @@ theorem Store.Reachable.blockState_history_ancestor
     -- The walk may start with any payload status.
     (status : PayloadStatus) :
     -- The ancestor walk from `root` to slot `query` ends at `readRoot`.
-    (·.root) <$> store.getAncestor ⟨root, status⟩ query = .ok readRoot := by
+    (·.root) <$> store.getAncestor { root, payloadStatus := status } query = .ok readRoot := by
   obtain ⟨block, found⟩ := reachable.known_of_blockState stored
   obtain ⟨post, postOk, anchored, produced⟩ := reachable.blockStatesFromParents found
   rw [stored, Option.some.injEq] at postOk
@@ -621,7 +621,7 @@ theorem Store.Reachable.lookahead_history_ancestor_of_ne_anchor
     -- The query is at or after the anchor state.
     (later : anchorState.slot ≤ query) (status : PayloadStatus) :
     -- The walk from the root to `query` reaches the read root.
-    (·.root) <$> store.getAncestor ⟨root, status⟩ query = .ok readRoot := by
+    (·.root) <$> store.getAncestor { root, payloadStatus := status } query = .ok readRoot := by
   rcases lookaheadState_eq_ok_iff.mp computed with ⟨-, slotsOk⟩ | ⟨-, rfl⟩
   · by_cases old : query < state.slot
     · -- A read before the state's slot is a read of the state itself.
@@ -759,7 +759,7 @@ theorem Store.Reachable.currentJustified_of_isAncestor
     -- The store holds the state `tipState` at `tip`.
     (tipStored : store.blockStates[tip]? = some tipState)
     -- The tip descends from the root.
-    (descends : store.isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (descends : store.isAncestor { root := tip } { root } = .ok true)
     -- Both blocks lie in one epoch.
     (sameEpoch :
       computeEpochAtSlot preset tipBlock.slot = computeEpochAtSlot preset rootBlock.slot) :
@@ -841,7 +841,7 @@ theorem Store.Reachable.lookahead_history_ancestor_of_held
     -- The walk may start with any payload status.
     (status : PayloadStatus) :
     -- The ancestor walk from `root` to slot `query` ends at `readRoot`.
-    (·.root) <$> store.getAncestor ⟨root, status⟩ query = .ok readRoot := by
+    (·.root) <$> store.getAncestor { root, payloadStatus := status } query = .ok readRoot := by
   obtain ⟨block, found⟩ := reachable.known_of_blockState stored
   by_cases same : block = anchorBlock
   swap
@@ -896,7 +896,7 @@ theorem Store.Reachable.lookahead_history_ancestor
     -- The walk may start with any payload status.
     (status : PayloadStatus) :
     -- The ancestor walk from `root` to slot `query` ends at `readRoot`.
-    (·.root) <$> store.getAncestor ⟨root, status⟩ query = .ok readRoot :=
+    (·.root) <$> store.getAncestor { root, payloadStatus := status } query = .ok readRoot :=
   reachable.lookahead_history_ancestor_of_held anchorSlot nonzero reachable stored known computed
     read later status
 

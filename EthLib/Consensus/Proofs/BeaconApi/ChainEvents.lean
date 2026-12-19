@@ -230,7 +230,7 @@ theorem chainEvents_reorg_iff {config : Config} {genesisRoot : Root}
     (made : chainEvents config optimistic genesisRoot before after = .ok events)
     (oldHead : before.getHead config = .ok old) (newHead : after.getHead config = .ok new) :
     (∃ event, .chainReorg event ∈ events) ↔
-      headChanged old new = true ∧ after.isAncestor new ⟨old.root, .pending⟩ = .ok false := by
+      headChanged old new = true ∧ after.isAncestor new { root := old.root } = .ok false := by
   unfold chainEvents at made
   simp only [oldHead, newHead, Except.mapError, bind, Except.bind, pure, Except.pure] at made
   rcases ancestor : after.isAncestor new ⟨old.root, .pending⟩ with _ | flag <;>

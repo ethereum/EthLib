@@ -530,7 +530,8 @@ def getAncestor (node : ForkChoiceNode) (slot : Slot) : Except ForkChoiceError F
         --
         -- A parent at a slot no lower than its block fails, so that the walk ends.
         if _lower : parent.slot < block.slot then
-          getAncestor ⟨block.parentRoot, parentPayloadStatus block parent⟩ slot
+          getAncestor
+              { root := block.parentRoot, payloadStatus := parentPayloadStatus block parent } slot
         else throw (.parentSlotNotLower node.root)
 termination_by (store.blocks[node.root]?.map (·.slot.toNat)).getD 0
 decreasing_by
@@ -555,7 +556,7 @@ def isAncestor (node ancestor : ForkChoiceNode) : Except ForkChoiceError Bool :=
 def getCheckpointBlock (root : Root) (epoch : Epoch) : Except ForkChoiceError Root := do
   -- For the epoch `e`, the root of the ancestor of the pending node at `e * SLOTS_PER_EPOCH`.
   let start ← (computeStartSlotAtEpoch preset epoch).mapError .arith
-  return (← store.getAncestor ⟨root, .pending⟩ start).root
+  return (← store.getAncestor { root } start).root
 
 end Store
 

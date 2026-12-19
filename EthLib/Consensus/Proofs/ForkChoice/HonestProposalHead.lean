@@ -388,7 +388,7 @@ theorem getHead_eq_of_proposal
     -- The filtered node tree of that store is `nodes`.
     (tree : ((e.world k).state u).getFilteredNodeTree config = .ok nodes)
     -- The pending node of the block is in that tree.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- The proposer boost weighs `score`.
     (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
     -- The votes against the block weigh less than the boost.
@@ -396,7 +396,7 @@ theorem getHead_eq_of_proposal
     -- The store at `k` has the head `head`.
     {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config = .ok head) :
     -- That head is the pending node of the block.
-    head = ⟨root, .pending⟩ := by
+    head = { root } := by
   obtain ⟨lower, boosted, leaf⟩ := boosted_leaf_of_proposal anchored anchorSlot start honest
     receiver proposal rooted nonzero dueOk duePositive inSlot early held headed later stays unknown
   exact Store.getHead_eq_of_boost (lower := lower) before justifiedState tree viable boosted
@@ -460,7 +460,7 @@ theorem getHead_root_eq_of_proposal_of_gloas
     -- The filtered node tree of that store is `nodes`.
     (tree : ((e.world k).state u).getFilteredNodeTree config = .ok nodes)
     -- The pending node of the block is in that tree.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- Beyond the assumptions before Gloas, the boost applies, which also asks the parent.
     (applies : ((e.world k).state u).shouldApplyProposerBoost config gloas = .ok true)
     -- The proposer boost weighs `score`.
@@ -737,9 +737,9 @@ theorem Execution.dependentRoots_of_common {anchor : Store preset fork}
         -- The store holds `common`, at or after the dependent slot.
         ((e.world m).state u).blocks[common]? = some block ∧ dependentSlot ≤ block.slot ∧
         -- The head is `common` or descends from it.
-        ((e.world m).state u).isAncestor ⟨head.root, .pending⟩ ⟨common, .pending⟩ = .ok true ∧
+        ((e.world m).state u).isAncestor { root := head.root } { root := common } = .ok true ∧
         -- The parent is `common` or descends from it.
-        ((e.world m).state u).isAncestor ⟨parentRoot, .pending⟩ ⟨common, .pending⟩ = .ok true)) :
+        ((e.world m).state u).isAncestor { root := parentRoot } { root := common } = .ok true)) :
     -- That head reads the dependent root `dependent` for the epoch.
     ∃ head dependent, ((e.world m).state u).getHead config = .ok head ∧
       ((e.world m).state u).getShufflingDependentRoot head.root epoch = .ok dependent ∧
@@ -856,10 +856,10 @@ theorem getHead_eq_of_synchronous_proposal
           -- The receiver holds `common`, at or after the dependent slot.
           ((e.world m).state u).blocks[common]? = some block ∧ dependentSlot ≤ block.slot ∧
           -- The head is `common` or descends from it.
-          ((e.world m).state u).isAncestor ⟨head.root, .pending⟩ ⟨common, .pending⟩ = .ok true ∧
+          ((e.world m).state u).isAncestor { root := head.root } { root := common } = .ok true ∧
           -- The parent is `common` or descends from it.
-          ((e.world m).state u).isAncestor ⟨signed.message.parentRoot, .pending⟩
-            ⟨common, .pending⟩ = .ok true))
+          ((e.world m).state u).isAncestor { root := signed.message.parentRoot }
+            { root := common } = .ok true))
     -- The event `k` is at or after `k₀`.
     {k : ℕ} (later : k₀ ≤ k)
     -- The current slot of the receiver at `k` is still the slot of the block.
@@ -873,7 +873,7 @@ theorem getHead_eq_of_synchronous_proposal
     -- The filtered node tree of that store is `nodes`.
     (tree : ((e.world k).state u).getFilteredNodeTree config = .ok nodes)
     -- The pending node of the block is in that tree.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- The proposer boost weighs `score`.
     (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
     -- The votes against the block weigh less than the boost.
@@ -881,7 +881,7 @@ theorem getHead_eq_of_synchronous_proposal
     -- The store at `k` has the head `head`.
     {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config = .ok head) :
     -- The head is the pending node of the block.
-    head = ⟨root, .pending⟩ ∨
+    head = { root } ∨
       -- Or the receiver's finalized checkpoint is off the parent's chain, read by the proposer.
       ¬ ((e.world n).state v).FinalizedOnChain signed.message.parentRoot
         ((e.world k₀).state u).finalizedCheckpoint slot ∨
@@ -982,10 +982,10 @@ theorem getHead_root_eq_of_synchronous_proposal_of_gloas
           -- The receiver holds `common`, at or after the dependent slot.
           ((e.world m).state u).blocks[common]? = some block ∧ dependentSlot ≤ block.slot ∧
           -- The head is `common` or descends from it.
-          ((e.world m).state u).isAncestor ⟨head.root, .pending⟩ ⟨common, .pending⟩ = .ok true ∧
+          ((e.world m).state u).isAncestor { root := head.root } { root := common } = .ok true ∧
           -- The parent is `common` or descends from it.
-          ((e.world m).state u).isAncestor ⟨signed.message.parentRoot, .pending⟩
-            ⟨common, .pending⟩ = .ok true))
+          ((e.world m).state u).isAncestor { root := signed.message.parentRoot }
+            { root := common } = .ok true))
     -- The event `k` is at or after `k₀`.
     {k : ℕ} (later : k₀ ≤ k)
     -- The current slot of the receiver at `k` is still the slot of the block.
@@ -999,7 +999,7 @@ theorem getHead_root_eq_of_synchronous_proposal_of_gloas
     -- The filtered node tree of that store is `nodes`.
     (tree : ((e.world k).state u).getFilteredNodeTree config = .ok nodes)
     -- The pending node of the block is in that tree.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- The boost applies, which from Gloas also asks the parent of the block.
     (applies : ((e.world k).state u).shouldApplyProposerBoost config gloas = .ok true)
     -- The proposer boost weighs `score`.
