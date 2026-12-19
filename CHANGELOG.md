@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the two slashed terms of the Casper FFG change bound are bounded by a count of keys ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+- In Lean, the two slashed terms of the Casper FFG change bound are bounded by a count of keys ([#6831](https://github.com/ethereum/EthLib/pull/6831), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `Run.slashedIn_subset` (new, `Consensus/Proofs/FfgSlashedNames.lean`) states that a key slashed at the end of a run was slashed at its start or is in `Run.proposerNamed` or `Run.attesterNamed` (new, same file).
   `Run.card_proposerNamed_le` (new, same file) bounds the first set by the block steps of the run times `MAX_PROPOSER_SLASHINGS`.
   `Run.stake_slashedIn_le` (new, same file) bounds the stake of the keys slashed at the end by the three parts.
@@ -19,7 +19,7 @@ Not yet released.
   `Run.slashedTerms_le_count` (new, same file) uses it to bound the two terms by a count of keys times that cap, attester slashings included.
   No existing statement changes.
 
-- In Lean, along a run a validator becomes slashed only through a slashing that a block of the run carries ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+- In Lean, along a run a validator becomes slashed only through a slashing that a block of the run carries ([#6831](https://github.com/ethereum/EthLib/pull/6831), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `processBlock_slashed_of_slashed` (new, `Consensus/Proofs/LivenessVotes.lean`) states it for one block.
   A flag that the block sets is at the proposer of one of its proposer slashings.
   Otherwise it is at an index that both attestations of one of its attester slashings hold.
