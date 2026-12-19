@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, VCVio's `shake256` equals EthLib's `shake256` for every message and every output length in bytes.
+- In Lean, VCVio's `shake256` equals EthLib's `shake256` for every message and every output length in bytes ([#6830](https://github.com/ethereum/EthLib/pull/6830)).
   `shake256_eq` (new, `Cryptography/Proofs/Hash/Keccak/VcvioShake.lean`) states it.
   `lanes` (new, same file) converts an EthLib `State` to VCVio's 25-lane array in `x + 5 * y` order.
   `size_lanes` and `getElem!_lanes` (new, same file) give its length and its lanes at indices below 25.
