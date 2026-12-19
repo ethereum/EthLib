@@ -481,39 +481,26 @@ theorem readVarint_eq_overflow_iff {bytes : List UInt8} {value : Nat} :
   · rintro ⟨ha, ⟨x, h9, hx2, hx⟩, rfl⟩
     exact readVarint_eq_overflow ha h9 hx2 hx
 
-open EthLib.Networking.Encoding Protobuf
+/-! ## Length-delimited values -/
 
-/-- `Protobuf.readLen` fails with `e` iff `readVarint` fails with `e` or payload is truncated. -/
-theorem readLen_eq_error_iff (bytes : List UInt8) (e : ProtobufError) :
+/-- A length-delimited read fails exactly when its length fails or its payload is cut short. -/
+theorem readLen_eq_error_iff {bytes : List UInt8} {e : ProtobufError} :
+    -- The read fails with this error.
     readLen bytes = .error e ↔
+      -- Reading the length fails with it,
       readVarint bytes = .error e ∨
+        -- or the length reads, and fewer bytes than it follow.
         ∃ size rest, readVarint bytes = .ok (size, rest) ∧ rest.length < size.toNat ∧
+          -- The error gives the length and the number of bytes left.
           e = .truncated size.toNat rest.length := by
-  delta readLen readFixed
   cases hv : readVarint bytes with
-  | error e' =>
-    simp [bind, Except.bind]
+  | error => simp [readLen, hv, bind, Except.bind]
   | ok p =>
     obtain ⟨size, rest⟩ := p
-    have hf := ByteReader.vector_error_iff (ProtobufError.truncated size.toNat) size.toNat rest e
-    cases hr : ByteReader.vector (ProtobufError.truncated size.toNat) size.toNat rest with
-    | error e' =>
-      simp only [bind, Except.bind, hr, reduceCtorEq, false_or, Except.ok.injEq,
-        Prod.mk.injEq, Except.error.injEq]
-      rw [hr] at hf
-      constructor
-      · intro h
-        exact ⟨size, rest, ⟨rfl, rfl⟩, hf.mp (congrArg Except.error h)⟩
-      · rintro ⟨s, r, ⟨rfl, rfl⟩, h⟩
-        exact Except.error.inj (hf.mpr h)
-    | ok q =>
-      simp only [bind, Except.bind, pure, Except.pure, hr, reduceCtorEq, false_or,
-        Except.ok.injEq, Prod.mk.injEq, false_iff, not_exists, not_and]
-      rintro s r ⟨rfl, rfl⟩ h1 h2
-      have h := And.intro h1 h2
-      have h3 := hf.mpr h
-      rw [hr] at h3
-      cases h3
-
+    simp only [reduceCtorEq, Except.ok.injEq, Prod.mk.injEq, false_or, and_assoc,
+      exists_and_left, exists_eq_left']
+    rw [← Encoding.ByteReader.vector_error_iff, ← readFixed]
+    cases hr : readFixed size.toNat rest <;>
+      simp [readLen, hv, hr, bind, Except.bind, pure, Except.pure]
 
 end EthLib.Networking.Proofs.Encoding.Protobuf
