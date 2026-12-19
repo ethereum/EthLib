@@ -33,6 +33,15 @@ def Address.toU256 (a : Address) : U256 := BitVec.ofNat 256 (ByteOrder.ofBE a.to
 A larger number keeps only its value modulo 2^160. -/
 def Address.ofNat (n : Nat) : Address := ByteOrder.toBE 20 n
 
+/-- The address in a 32-byte hash: its last 20 bytes.
+
+The Yellow Paper takes `B_{96..255}` of a Keccak-256 hash.
+
+Section 7 does so for a new contract, and Appendix F for a public key. -/
+def Address.ofHash (hash : Vector UInt8 32) : Address :=
+  -- `B_{96..255}`: bytes 12 to 31 of the hash are its bits 96 to 255.
+  hash.drop 12
+
 /-- The address in a word: the last 20 of its 32 big-endian bytes.
 
 The opening of Appendix H of the Yellow Paper converts a word to an address this way.

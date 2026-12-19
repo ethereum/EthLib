@@ -5398,6 +5398,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `addressOfHash` (`Execution/Evm/Call/ContractAddress.lean`) is now `Address.ofHash` (`Base/Address.lean`) ([#6824](https://github.com/ethereum/EthLib/pull/6824)).
+  It is the same function: the last 20 bytes of a 32-byte hash, which the secp256k1 address now also uses.
+  Migration: write `Address.ofHash` for `addressOfHash`.
 - The sign endpoint with the rule of EIP-3076 refuses a block or a vote of another chain than its record with status 412, and keeps the record ([#6803](https://github.com/ethereum/EthLib/pull/6803)).
   A request is of another chain when its fork info names another genesis validators root.
   Before, it signed such a request and recorded it, so a request of another chain could block a later one of the signer's chain.
