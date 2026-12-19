@@ -82,21 +82,12 @@ private theorem step_eq_child_cases {evm caller : Evm fork Meter} {message : Mes
     (h : step fork evm = .ok (.child caller message resume)) :
     (∃ kind, callStep kind evm = .ok (.child caller message resume)) ∨
       ∃ create2, createStep create2 evm = .ok (.child caller message resume) := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · split at h
-      · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
-      · split at h
-        · rename_i hrun
-          rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
-          · exact .inl ⟨_, h⟩
-          · exact .inr ⟨_, h⟩
-        · cases h
-  · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
+  rcases step_eq_ok h with ⟨-, hc⟩ | ⟨_, _, _, ⟨_, _, -, -, hc⟩ | ⟨_, -, hrun, h⟩⟩
+  · cases hc
+  · cases hc
+  · rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+    · exact .inl ⟨_, h⟩
+    · exact .inr ⟨_, h⟩
 
 /-- A message of all but one 64th of what is left after a price of at least 100 fits the bound.
 
