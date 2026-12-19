@@ -108,6 +108,8 @@ Then come the path and the request.
 
 The result is the status, the signature when the status is 200, and the record after the call.
 
+A block or a vote whose fork info names another chain than the record gets 412.
+
 An unknown preset or configuration has code 0.
 
 So do a secret key that is not one and a record that does not read. -/

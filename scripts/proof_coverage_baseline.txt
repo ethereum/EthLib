@@ -3939,6 +3939,14 @@ touched dencun EthLib.Consensus.Interchange.checkBlock
 touched pectra EthLib.Consensus.Interchange.checkBlock
 touched fusaka EthLib.Consensus.Interchange.checkBlock
 touched glamsterdam EthLib.Consensus.Interchange.checkBlock
+touched phase0 EthLib.Consensus.Interchange.checkChain
+touched altair EthLib.Consensus.Interchange.checkChain
+touched bellatrix EthLib.Consensus.Interchange.checkChain
+touched shapella EthLib.Consensus.Interchange.checkChain
+touched dencun EthLib.Consensus.Interchange.checkChain
+touched pectra EthLib.Consensus.Interchange.checkChain
+touched fusaka EthLib.Consensus.Interchange.checkChain
+touched glamsterdam EthLib.Consensus.Interchange.checkChain
 touched phase0 EthLib.Consensus.Interchange.entriesOf
 touched altair EthLib.Consensus.Interchange.entriesOf
 touched bellatrix EthLib.Consensus.Interchange.entriesOf

@@ -1385,6 +1385,17 @@ theorem checkAttestation_of_importFile {held file : Interchange} {pubkey : BLSPu
     held.sameChain file = true ↔ file.genesisValidatorsRoot = held.genesisValidatorsRoot := by
   simp [Interchange.sameChain]
 
+/-- The check of the chain passes exactly when the root is the record's. -/
+theorem Interchange.checkChain_eq_ok_iff {record : Interchange} {root : Root} :
+    record.checkChain root = .ok () ↔ root = record.genesisValidatorsRoot :=
+  ensure_ok_iff
+
+/-- A root of another chain is refused with the root of the record, then the other root. -/
+theorem Interchange.checkChain_wrongChain {record : Interchange} {root : Root}
+    (other : root ≠ record.genesisValidatorsRoot) :
+    record.checkChain root = .error (.wrongChain record.genesisValidatorsRoot root) := by
+  simp [Interchange.checkChain, ensure, other]
+
 /-- A file of another chain is refused with the two roots, so the signer keeps its record. -/
 theorem importChecked_wrongChain {held file : Interchange}
     (other : file.genesisValidatorsRoot ≠ held.genesisValidatorsRoot) :

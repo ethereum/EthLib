@@ -5324,6 +5324,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- The sign endpoint with the rule of EIP-3076 refuses a block or a vote of another chain than its record with status 412, and keeps the record ([#6803](https://github.com/ethereum/EthLib/pull/6803)).
+  A request is of another chain when its fork info names another genesis validators root.
+  Before, it signed such a request and recorded it, so a request of another chain could block a later one of the signer's chain.
+  `Interchange.checkChain` (new, `Consensus/SlashingProtection.lean`) is the check; `checkChain_eq_ok_iff` and `checkChain_wrongChain` (new) state it.
+  `eip3076Policy_block_wrongChain`, `eip3076Policy_blockV2_wrongChain` and `eip3076Policy_attestation_wrongChain` (new, `Consensus/Proofs/RemoteSigningApi/Endpoints.lean`) state the refusal for each kind, and `protectAndSign_of_error` (new, same file) that a refusal is the answer, with the state kept.
+  Migration: a caller of `remote_signer_sign` passes a record whose genesis validators root is that of the chain of its requests.
 - In Lean, `gas_le_of_step_eq_child` (`Execution/Proofs/Evm/Call/ChildGas.lean`) and `processTransactionWith_inv_of_gasAtDepth` (`Execution/Proofs/Transactions/Depth.lean`) hold from Tangerine Whistle, and take `.tangerineWhistle ≤ fork` in place of `.berlin ≤ fork` ([#6799](https://github.com/ethereum/EthLib/pull/6799)).
   Migration: a caller with `h : .berlin ≤ fork` passes `Nat.le_trans (by decide) h`.
 - In Lean, `precompile_mem_startAccessedAddresses` (`Execution/Proofs/Transactions/Process.lean`) takes an address instead of a number ([#6800](https://github.com/ethereum/EthLib/pull/6800)).
