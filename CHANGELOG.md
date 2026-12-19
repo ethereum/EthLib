@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Altair, finality resumes after an inactivity leak once the blocks of two epochs in a row, from the end of the leak run on, include the votes of all the leak's voters but a missed set in each epoch ([#6826](https://github.com/ethereum/EthLib/pull/6826), leak part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
+  `finalized_of_leakRun_included` (new, `Consensus/Proofs/LeakFinality.lean`) states that either the leak run stops leaking or raises finality, or the slot step at the end of the second epoch finalizes the first at its block root.
+  It holds at every fork from Altair, Gloas included, for a leak run within one fork and under the guard of the a priori drift at the end of that run.
+  The voters in each missed set, such as the attesters of the last slot of an epoch, hold at most `removed`.
+  The voters' stake at the end of the leak run must cover three times `removed` besides the margin.
+  `Run.active_of_included` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) states that, from Altair, a voter whose vote for an epoch a block of that epoch includes is active in that epoch.
+  No existing statement changes.
+
 - In Lean, a slashing in a block leaves each validator it names unslashable at every later state of a run ([#6815](https://github.com/ethereum/EthLib/pull/6815)).
   The run may pass through slots, epochs, upgrades and blocks.
   A validator not yet activated at the block is the one exception.
