@@ -2,17 +2,18 @@ module
 
 public import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 public import EthLib.Consensus.Proofs.Transition.ValidatorStep
-public import EthLib.Consensus.Proofs.Transition.AttesterSlashingAccepted
-public import EthLib.Consensus.Proofs.Transition.BlockStep
+import EthLib.Consensus.Proofs.Transition.AttesterSlashingAccepted
 
 /-!
 # Slashing evidence spent across a run
 
-A slashing in a block spends its evidence at every later state of a run, in any fork.
+A slashing in a block is spent at every later state of a run, in any fork.
 
-Its proposer stays slashed, and each validator it names that was activated is not slashable.
+The proposer of a proposer slashing stays slashed.
 
-So the same evidence fails there, as in the gossip checks on the state of a later head.
+Each activated validator named in both attestations of an attester slashing is not slashable.
+
+The gossip checks of both slashings in the p2p interface specification read this on the head.
 -/
 
 @[expose] public section
@@ -23,12 +24,12 @@ open Base Internal
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 
-/-- The validator at a position is slashed, or has exited and can withdraw. -/
+/-- The validator at a position is spent: slashed, or exited and able to withdraw. -/
 private def SpentSlashingDone {f : Fork} (s : BeaconState preset f) (n : Nat) : Prop :=
   ∃ w, s.validators.data[n]? = some w ∧ (w.slashed = true ∨
     w.slashed = false ∧ w.exitEpoch ≤ getCurrentEpoch s ∧ w.withdrawableEpoch ≤ getCurrentEpoch s)
 
-/-- A step keeps each finished validator finished. -/
+/-- A step keeps each spent validator spent. -/
 private def SpentSlashingKeeps {f h : Fork} (s : BeaconState preset f)
     (t : BeaconState preset h) : Prop :=
   ∀ n, SpentSlashingDone s n → SpentSlashingDone t n
@@ -83,21 +84,17 @@ private theorem slashingFoldKeeps_attester {s t : BeaconState preset fork}
     spentSlashingKeeps_cap (CapStep.attesterSlashing ok).1
       (frame_processAttesterSlashing ok).toFrame⟩
 
-/-- A fold reaches each of its items, with the relation before it and after it. -/
+/-- A fold reaches each of its items, with what the slashings keep before it and after it. -/
 private theorem slashingFold_at {α ε : Type} {f : BeaconState preset fork → α → Except ε _}
     (each : ∀ s x t, f s x = .ok t → SlashingFoldKeeps s t) {items : List α}
     {s t : BeaconState preset fork} (ok : items.foldlM f s = .ok t) {x : α} (member : x ∈ items) :
     ∃ a b, SlashingFoldKeeps s a ∧ f a x = .ok b ∧ SlashingFoldKeeps b t := by
-  induction items generalizing s with
-  | nil => cases member
-  | cons first rest ih =>
-    simp only [List.foldlM, bind_ok_iff] at ok
-    obtain ⟨next, one, more⟩ := ok
-    rcases List.mem_cons.mp member with rfl | later
-    · exact ⟨s, next, .refl s, one,
-        foldlM_ok_rel SlashingFoldKeeps SlashingFoldKeeps.refl SlashingFoldKeeps.trans each more⟩
-    · obtain ⟨a, b, before, here, after⟩ := ih more later
-      exact ⟨a, b, (each _ _ _ one).trans before, here, after⟩
+  obtain ⟨i, inside, rfl⟩ := List.mem_iff_getElem.mp member
+  obtain ⟨a, b, before, here, after⟩ :=
+    (foldlM_ok_steps SlashingFoldKeeps SlashingFoldKeeps.refl SlashingFoldKeeps.trans each ok).2
+      i inside
+  exact ⟨a, b, foldlM_ok_rel _ SlashingFoldKeeps.refl SlashingFoldKeeps.trans each before, here,
+    after⟩
 
 private theorem spentSlashingKeeps_requests (caps : CapOrder preset)
     {s t : BeaconState preset fork} {body : BeaconBlockBody preset fork}
@@ -132,29 +129,17 @@ private theorem spentDone_unslashable {f : Fork} {s : BeaconState preset f} {i :
   · have late : ¬ getCurrentEpoch s < v.withdrawableEpoch := UInt64.not_lt.mpr withdrawn
     simp [isSlashableValidator, late]
 
-private theorem registryLifecycle_operationsInput {engine : ExecutionEngine preset fork}
-    {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
-    (started : OperationsInput config checks engine s block t) : RegistryLifecycle s t :=
-  BlockInputLaws.walk
-    { refl := .refl
-      trans := fun one two => one.trans two
-      parentPayload := registryLifecycle_processParentExecutionPayload
-      header := registryLifecycle_processBlockHeader
-      execution := fun ok => .of_data (congrArg (·.data) (processBlockExecution_validators ok))
-      randao := registryLifecycle_processRandao
-      eth1 := registryLifecycle_processEth1Data } started
-
-/-- After a block, each activated validator that its attester slashings name is finished. -/
+/-- After a block, each activated validator its attester slashings name in both is spent. -/
 private theorem spentDone_after_block
     -- The preset balance caps are ordered.
     (caps : CapOrder preset)
     {engine : ExecutionEngine preset fork} {s t : BeaconState preset fork}
     {block : BeaconBlock preset fork}
-    -- Every validator exits no later than it can withdraw.
+    -- Every validator in `s` exits no later than it can withdraw.
     (ordered : ExitsOrdered s)
     -- The block succeeds on `s` and produces `t`.
     (ok : processBlock config checks engine s block = .ok t) :
-    -- Every validator in an attester slashing that was activated at `s` is finished in `t`.
+    -- Each validator named in both attestations of one, if activated at `s`, is spent in `t`.
     ∀ a ∈ block.body.attesterSlashings.data.toList, ∀ i ∈ slashingIndices a, ∀ v,
       s.validators.data[i.toNat]? = some v → v.activationEpoch ≠ FAR_FUTURE_EPOCH →
       v.activationEpoch ≤ getCurrentEpoch s → SpentSlashingDone t i.toNat := by
@@ -192,7 +177,7 @@ private theorem spentDone_after_block
     (first.trans before).life).validators _ v found
   have epoch : getCurrentEpoch m = getCurrentEpoch s := by
     rw [getCurrentEpoch, getCurrentEpoch, frame.slot]
-  have started' : w.activationEpoch ≤ getCurrentEpoch m := by
+  have activatedAtMid : w.activationEpoch ≤ getCurrentEpoch m := by
     rw [life.activationEpoch set, epoch]
     exact activated
   refine finish _ (later.keeps _ ?_)
@@ -205,7 +190,7 @@ private theorem spentDone_after_block
     | false =>
       have withdrawn : w.withdrawableEpoch ≤ getCurrentEpoch m := by
         refine UInt64.not_lt.mp fun early => slashable ?_
-        simp [isSlashableValidator, flag, started', early]
+        simp [isSlashableValidator, flag, activatedAtMid, early]
       have order := frame.exitsOrdered ordered w (Array.mem_of_getElem? read)
       exact .inr ⟨rfl, UInt64.le_trans order withdrawn, withdrawn⟩
 
@@ -252,7 +237,7 @@ theorem proposerSlashing_slashed_of_run
     (votes.trans (rest.trans (tail.trans onward))))).slashedFlag_true
     (processProposerSlashing_slashed here)
 
-/-- **A validator activated at a block that slashes it by attestations is not slashable later.**
+/-- **An activated validator that a block names in an attester slashing is not slashable later.**
 
 It was slashed by the block or before it, or it had exited and could withdraw.
 
@@ -273,13 +258,13 @@ theorem attesterSlashing_unslashable_of_run
     (member : old ∈ signed.message.body.attesterSlashings.data.toList)
     -- `old` names the validator at `index` in both of its attestations.
     {index : ValidatorIndex} (named : index ∈ slashingIndices old)
-    -- That validator in `state`.
+    -- `validator` is the entry at `index` in `state`.
     {validator : Validator} (found : state.validators.data[index.toNat]? = some validator)
     -- Its activation epoch is assigned.
     (assigned : validator.activationEpoch ≠ FAR_FUTURE_EPOCH)
     -- It is activated at the epoch of `state`.
     (activated : validator.activationEpoch ≤ getCurrentEpoch state)
-    -- The validator at `index` in `last.state`.
+    -- `current` is the entry at `index` in `last.state`.
     {current : Validator} (now : getValidator last.state index = .ok current) :
     -- It is not slashable at the epoch of `last.state`.
     isSlashableValidator current (getCurrentEpoch last.state) = false := by
@@ -289,7 +274,7 @@ theorem attesterSlashing_unslashable_of_run
   exact spentDone_unslashable
     (spentSlashingKeeps_of (CapStep.run run caps).1 run.slashedPersistence _ done) now
 
-/-- Later in a run, conflicting attestations on activated validators already caught fail. -/
+/-- Later in a run, a valid attester slashing only on activated validators the block named fails. -/
 theorem processAttesterSlashing_noneSlashed_of_run
     -- The preset balance caps are ordered.
     (caps : CapOrder preset)
