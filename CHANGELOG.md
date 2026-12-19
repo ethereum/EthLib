@@ -19,6 +19,8 @@ Not yet released.
   `defaultAuthData_size_le` and `urlHost_name_length_le` (new, `Consensus/Proofs/BuilderApi/AuthData.lean`) bound the default data of a URL by the larger of the bytes of the URL and 41 bytes.
   `length_hexGroup_le`, `length_joinGroups_le`, `length_compressGroups_le` and `length_compressIpv6_le` (new, `Networking/Proofs/Encoding/IpAddress.lean`) bound IPv6 text, by 39 characters for an address.
   `SettingCalls.field_handle` (new, `Consensus/Proofs/KeymanagerApi/Settings.lean`) states that a call on a setting keeps each part of the state that its mappings leave.
+  No existing statement changes.
+
 - In Lean, before Gloas, the head of any store fails exactly when the viable tree fails, or the first comparison at the justified block does ([#6812](https://github.com/ethereum/EthLib/pull/6812)).
   A child's votes are at most its parent's, and the boost reaches it only when it reaches the parent.
   So once the weights of the children of the justified block are computed, no deeper weight fails.
