@@ -4,6 +4,8 @@ public import EthLib.Consensus.Proofs.Mutators
 public import EthLib.Consensus.Transition.Block
 import EthLib.Consensus.Proofs.Frames
 import EthLib.Consensus.Proofs.Transition.Block
+import EthLib.Consensus.Proofs.Transition.Invariants
+import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 
 /-!
 # Proofs: when a state accepts an attester slashing
@@ -19,6 +21,8 @@ Take two conflicting attestations that each name one slashable validator alone, 
 The state then accepts the slashing exactly when it can slash that validator.
 
 That last step can fail for reasons outside the slashing, such as checked arithmetic.
+
+An accepted slashing fails on the state it leaves, since it leaves none in both slashable.
 -/
 
 @[expose] public section
@@ -377,5 +381,75 @@ theorem processAttesterSlashing_eq_noneSlashed_iff {config : Config} {checks : S
       exact ⟨validator, read, quiet index member validator read⟩
     rw [unfolded, foldlM_slashIfSlashable_quiet named]
     rfl
+
+/-- A validator unslashed after an accepted attester slashing has the record it had before it. -/
+private theorem getValidator_of_unslashed {config : Config} {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
+    -- The attester slashing takes `state` to `after`.
+    (computed : processAttesterSlashing config checks state slashing = .ok after)
+    {index : ValidatorIndex} {validator : Validator}
+    -- The validator at the index after the slashing.
+    (found : getValidator after index = .ok validator)
+    -- That validator is not slashed.
+    (unslashed : validator.slashed = false) :
+    -- It is the validator at the index before the slashing.
+    getValidator state index = .ok validator := by
+  -- Each step slashes its own validator and keeps the record of every other.
+  refine foldlM_slashIfSlashable_rel
+    (fun s t => ∀ index validator, getValidator t index = .ok validator →
+      validator.slashed = false → getValidator s index = .ok validator)
+    (fun _ _ _ found _ => found)
+    (fun one two index validator found unslashed =>
+      one index validator (two index validator found unslashed) unslashed)
+    (fun {_ _ slashedIndex _} _ _ slashed index validator found unslashed => ?_)
+    (foldlM_slashIfSlashable_of_processAttesterSlashing computed) index validator found unslashed
+  by_cases same : index = slashedIndex
+  · subst same
+    have flag := (slashValidator_slashedFlag slashed).1
+    simp [slashedFlag, found, Except.map, unslashed] at flag
+  · rw [← getValidator_slashValidator_of_ne slashed same]
+    exact found
+
+/-- **An attester slashing that a state accepts fails on the state it leaves.**
+
+So before Electra, where a block holds two attester slashings, a block with two copies is invalid.
+
+The second copy fails its last check, since no validator in both attestations is slashable. -/
+theorem processAttesterSlashing_replay_noneSlashed {config : Config} {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
+    -- The attester slashing takes `state` to `after`.
+    (computed : processAttesterSlashing config checks state slashing = .ok after) :
+    -- The same slashing fails at `after`, with the count of the indices in both attestations.
+    processAttesterSlashing config checks after slashing =
+      .error (.noneSlashed (slashingIndices slashing).length) := by
+  obtain ⟨conflict, valid1, valid2⟩ := processAttesterSlashing_checks computed
+  have frame := (frame_processAttesterSlashing computed).toFrame
+  -- Each signer keeps its key, and the domain inputs stay, so both attestations stay valid.
+  have keys : ∀ index validator, getValidator state index = .ok validator →
+      ∃ current, getValidator after index = .ok current ∧ current.pubkey = validator.pubkey :=
+    fun _ _ found =>
+      have ⟨current, inside, key⟩ := validators_getElem?_of_validatorKeys_prefix
+        frame.pubkeysPrefix (getValidator_eq_ok_iff.mp found)
+      ⟨current, getValidator_eq_ok_iff.mpr inside, key⟩
+  have stays : ∀ {indexed : IndexedAttestation preset fork},
+      isValidIndexedAttestation config checks state indexed = .ok true →
+        isValidIndexedAttestation config checks after indexed = .ok true :=
+    fun valid => isValidIndexedAttestation_of_signerKeys valid (fun index _ => keys index)
+      (by rw [frame.forkVersions]) frame.genesisValidatorsRoot
+  refine (processAttesterSlashing_eq_noneSlashed_iff conflict (stays valid1) (stays valid2)).mpr ?_
+  intro index member validator found
+  cases unslashed : validator.slashed
+  · -- An unslashed validator had its record before, so it was not slashable then either.
+    have before := getValidator_of_unslashed computed found unslashed
+    have epoch : getCurrentEpoch after = getCurrentEpoch state := by
+      unfold getCurrentEpoch
+      rw [frame.slot]
+    rw [epoch]
+    cases slashable : isSlashableValidator validator (getCurrentEpoch state)
+    · rfl
+    · have flag := processAttesterSlashing_slashed_of_slashable computed member before slashable
+      simp [slashedFlag, found, Except.map, unslashed] at flag
+  · -- A slashed validator is not slashable.
+    simp [isSlashableValidator, unslashed]
 
 end EthLib.Consensus

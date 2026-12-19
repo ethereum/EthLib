@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an attester slashing that a state accepts fails on the state that it leaves, with the error that no validator is slashed ([#6794](https://github.com/ethereum/EthLib/pull/6794)).
+  So before Electra, where a block holds two attester slashings, a block with two copies of one is invalid.
+  `processAttesterSlashing_replay_noneSlashed` (new, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) states it.
+  No existing statement changes.
+
 - In Lean, the preservation proofs of the slashings share one walk for each fork-specific penalty step and one for the fold ([#6782](https://github.com/ethereum/EthLib/pull/6782), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   `applySlashingPenalty_rel` and `applySlashingPenaltyElectra_rel` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) show that a penalty step keeps every reflexive relation that each successful `decreaseBalance` keeps.
   `processSlashings_rel` (new, same file) shows the same for the slashings, when the relation is also transitive.
