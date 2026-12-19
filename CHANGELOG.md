@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the reference validators that a run slashes are named by its slashings, and those of its proposer slashings are bounded in number ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+  `Run.slashedIn_subset` (new, `Consensus/Proofs/FfgSlashedNames.lean`) states that a key unslashed at the start of a run and slashed at its end is in `Run.proposerNamed` or `Run.attesterNamed` (new, same file).
+  `Run.card_proposerNamed_le` (new, same file) bounds the first set by the block steps of the run times `MAX_PROPOSER_SLASHINGS`.
+  `Run.stake_slashedIn_le` (new, same file) bounds the stake of those keys by that count times the largest weight, plus the stake of the second set.
+  No existing statement changes.
+
 - In Lean, along a run a validator becomes slashed only through a slashing that a block of the run carries ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `processBlock_slashed_of_slashed` (new, `Consensus/Proofs/LivenessVotes.lean`) states it for one block.
   A flag that the block sets is at the proposer of one of its proposer slashings.
