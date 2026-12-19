@@ -265,14 +265,19 @@ def sqrtNegNormZ : F := BaseField.ofNat
 - If `u / v` is a square, it returns `true` and a square root of `u / v`.
 - Otherwise it returns `false` and a square root of `Z u / v`.
 
-That is the output of Appendix F.2.1.1, and [§4][utils] fixes no root, since the map sets the sign.
+The output is that of Appendix F.2.1.1, but the steps follow the [complex method][adj], Algorithm 8.
 
-It takes one power of the base field for the norms, then the root of the complex method.
+[§4][utils] fixes no root, since the map sets the sign.
 
 [ratio]: https://www.rfc-editor.org/rfc/rfc9380#appendix-F.2.1
 [utils]: https://www.rfc-editor.org/rfc/rfc9380#section-4
+[adj]: https://eprint.iacr.org/2012/685
 -/
 def sqrtRatio (u v : Fp2 F) : Bool × Fp2 F :=
+  -- Steps 4 to 8: `u v` is a square of `Fp2` exactly when its norm is a square of the base field.
+  --
+  -- Steps 10 to 17 then give the root from a root of the norm.
+  --
   -- The norms `N(u)` and `N(v)`, in the base field.
   let nu := u.c0 * u.c0 + u.c1 * u.c1
   let nv := v.c0 * v.c0 + v.c1 * v.c1
@@ -442,7 +447,11 @@ def isoMapG2 (p : Fp2 F × Fp2 F × Fp2 F) : G2 F :=
   --
   -- `x_den` is monic of degree 2, and `y_den` is monic of degree 3.
   if xDen.isZero || yDen.isZero then G2.zero else
-    -- Appendix G.1: `(X, Y, Z) = (xn * xd * yd^2, yn * yd^2 * xd^3, xd * yd)`.
+    -- Appendix G.1 calls these four values `xn`, `xd`, `yn` and `yd`.
+    --
+    -- The `xn` and `xd` above are the input point instead.
+    --
+    -- Appendix G.1: `(X, Y, Z) = (xNum * xDen * yDen^2, yNum * yDen^2 * xDen^3, xDen * yDen)`.
     let yDen2 := FieldOps.square yDen
     let z := xDen * yDen
     { x := xNum * xDen * yDen2, y := yNum * yDen2 * (FieldOps.square xDen * xDen), z }

@@ -149,9 +149,11 @@ def Fp.invCandidate (a : Limbs.T 12) : Option (Limbs.T 12) :=
   -- The six words of `p`, with a zero sign word above them.
   let p : Words7 := ⟨Fp.pLimbs.w0, Fp.pLimbs.w1, Fp.pLimbs.w2, Fp.pLimbs.w3, Fp.pLimbs.w4,
     Fp.pLimbs.w5, 0⟩
-  -- Theorem 11.2 needs `floor((49 * 381 + 57) / 17) = 1101` divsteps, for `p` below `2^381`.
+  -- Theorem 11.2 of Bernstein and Yang bounds the divsteps for `p` below `2^381`.
   --
-  -- So nineteen jumps, 1140 divsteps, always suffice.
+  -- The bound is `floor((49 * 381 + 57) / 17) = 1101` divsteps.
+  --
+  -- So 19 jumps of 60 divsteps, 1140 in all, always suffice.
   --
   -- The result lies in `[0, p)`, so its six low words hold it.
   --

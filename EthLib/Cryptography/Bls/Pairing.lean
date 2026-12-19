@@ -87,9 +87,14 @@ def MillerLine.eval (l : MillerLine F) (xp yp : F) (f : Fp12 F) : Fp12 F :=
   -- `xp` and `yp` lie in the base field, so their products take two products of it, not four.
   f.mulLine l.c0 (l.c2.mulFp xp) (l.c3.mulFp yp)
 
+/-- The lines of a Miller loop, one group per bit, from the highest bit down.
+
+The group of a bit holds the tangent, then the chord through `Q` when the bit is set. -/
+abbrev MillerLines (F : Type) [BaseField F] := List (List (MillerLine F))
+
 /-- Doubling step: `T ↦ 2T`, with the tangent at `T`.
 
-The line is the line derived above the line value, times `c w^3`.
+Its line is the tangent at the untwisted point of `T`, times `c w^3`.
 
 Here `c = 2 Y Z^3` for `T = (X, Y, Z)`. -/
 def doubleLine (T : G2 F) : G2 F × MillerLine F :=
@@ -107,15 +112,15 @@ def doubleLine (T : G2 F) : G2 F × MillerLine F :=
   -- A.2: `T := T + T`, with the line `Line_function(T, T, P)` read before `P` is known.
   --
   -- The doubling reuses `X^2`, `Y^2` and `3 X^2`, and keeps the point at infinity.
-  let T2 := if FieldOps.isZero T.z then T else T.doubleOf xx yy xx3
-  -- Away from infinity the `Z` of `2T` is `2 Y Z`, so `2 Y Z^3` is one product more.
+  let T2 := if FieldOps.isZero T.z then T else T.doubleFromSquares xx yy xx3
+  -- dbl-2009-l sets `Z3 = 2 Y Z` away from infinity, so `2 Y Z^3 = Z3 Z^2` is one product more.
   --
   -- At infinity both are 0.
   (T2, { c0 := xx3 * T.x - (yy + yy), c2 := -(xx3 * zz), c3 := T2.z * zz })
 
 /-- Addition step: `T ↦ T + Q`, with the line through `T` and `Q = (xq, yq)`.
 
-The line is the line derived above the line value, times `c w^3`.
+Its line is the line through the untwisted points of `T` and `Q`, times `c w^3`.
 
 Here `c = D` for the `D` below.
 
@@ -137,7 +142,7 @@ def addLine (T : G2 F) (xq yq : Fp2 F) : G2 F × MillerLine F :=
 /-- The lines of the loop of `s` at `Q = (xq, yq)`, from the point `T`, for bits `n - 1` to `0`.
 
 Each bit has its group: the tangent, then the chord through `Q` if the bit is set. -/
-def millerLinesFrom (s : Nat) (q : Fp2 F × Fp2 F) : Nat → G2 F → List (List (MillerLine F))
+def millerLinesFrom (s : Nat) (q : Fp2 F × Fp2 F) : Nat → G2 F → MillerLines F
   | 0, _ => []
   | n + 1, T =>
     -- A.2: the loop runs `i` from `L - 1` down to 0; here `i = n`.
@@ -153,21 +158,21 @@ def millerLinesFrom (s : Nat) (q : Fp2 F × Fp2 F) : Nat → G2 F → List (List
 The initial `T = Q` consumes the leading bit of `s`, so the lines start one bit below it.
 
 `Nat.log2 0 = 0`, so `s = 0` has no lines. -/
-def millerLinesOf (s : Nat) (q : Fp2 F × Fp2 F) : List (List (MillerLine F)) :=
+def millerLinesOf (s : Nat) (q : Fp2 F × Fp2 F) : MillerLines F :=
   -- A.2: `T := Q`, then the loop from `L - 1`, with `L` the top bit index of `s`.
   millerLinesFrom s q s.log2 { x := q.1, y := q.2, z := Fp2.one }
 
-/-- One bit of the loop for each pair, after the square of `f`.
+/-- One bit of the Miller loop for each pair, after the square of `f`.
 
 A pair holds the lines of its `Q` that remain and its point `P`.
 
 It multiplies `f` by the lines of its next bit, at `P`, then drops them. -/
-def millerLines : List (List (List (MillerLine F)) × (F × F)) → Fp12 F →
-    List (List (List (MillerLine F)) × (F × F)) × Fp12 F
+def millerBit : List (MillerLines F × (F × F)) → Fp12 F →
+    List (MillerLines F × (F × F)) × Fp12 F
   | [], f => ([], f)
   -- A pair with no lines left adds no factor.
   | ([], p) :: xs, f =>
-    let (xs, f) := millerLines xs f
+    let (xs, f) := millerBit xs f
     (([], p) :: xs, f)
   | (g :: ls, p) :: xs, f =>
     -- A.2: `f := f^2 * Line_function(T, T, P)`.
@@ -176,19 +181,19 @@ def millerLines : List (List (List (MillerLine F)) × (F × F)) → Fp12 F →
     --
     -- The square `f^2` is taken by the loop; here `f` takes the lines of the bit, at `P`.
     let f := g.foldl (fun f l => l.eval p.1 p.2 f) f
-    let (xs, f) := millerLines xs f
+    let (xs, f) := millerBit xs f
     ((ls, p) :: xs, f)
 
 /-- Walk `n` bits for all pairs at once.
 
 At each bit it squares `f` once, then multiplies it by the lines of the bit of each pair. -/
-def millerSteps : Nat → List (List (List (MillerLine F)) × (F × F)) → Fp12 F → Fp12 F
+def millerSteps : Nat → List (MillerLines F × (F × F)) → Fp12 F → Fp12 F
   | 0, _, f => f
   | n + 1, xs, f =>
     -- A.2: `f := f^2`.
     --
     -- Here one square serves all pairs, since `(f g)^2 = f^2 g^2`.
-    let (xs, f) := millerLines xs f.square
+    let (xs, f) := millerBit xs f.square
     millerSteps n xs f
 
 /-- The product of the Miller loops of `s` for the pairs `(Q, P)` of affine points.
@@ -311,7 +316,7 @@ def pairing (P : G1 F) (Q : G2 F) : Fp12 F :=
 /-- The lines of the Miller loop of `|x|` at a point `Q` of `G2`, or none at infinity.
 
 A check with a fixed `Q` can compute them once and pass them to every call. -/
-def pairingLines (Q : G2 F) : Option (List (List (MillerLine F))) :=
+def pairingLines (Q : G2 F) : Option (MillerLines F) :=
   if Q.isInfinity then none else some (millerLinesOf blsX Q.toAffine)
 
 /-- Returns `true` iff `∏ e(P_i, Q_i) = 1`, when each pair holds the lines of its `Q_i`.
@@ -323,7 +328,7 @@ One Miller loop runs over the pairs without a point at infinity.
 A pair with a point at infinity adds no factor.
 
 Then the cube of the final exponentiation applies to the conjugate of its product. -/
-def pairingCheckLines (pairs : Array (G1 F × Option (List (List (MillerLine F))))) : Bool :=
+def pairingCheckLines (pairs : Array (G1 F × Option (MillerLines F))) : Bool :=
   -- The conjugate of the product is the product of the factors of the pairs.
   let finite := pairs.toList.filterMap fun pl =>
     if pl.1.isInfinity then none else pl.2.map fun ls => (ls, pl.1.toAffine)

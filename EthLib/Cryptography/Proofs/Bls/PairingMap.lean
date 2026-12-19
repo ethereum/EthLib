@@ -37,9 +37,10 @@ theorem MillerLine.map_eval (f : Hom F G) (l : MillerLine F) (xp yp : F) (g : Fp
 theorem map_doubleLine (f : Hom F G) (T : G2 F) :
     Prod.map (G2.map f) (MillerLine.map f) (doubleLine T) = doubleLine (T.map f) := by
   -- The doubling in the step is the doubling of `G2`, with the squares it shares.
-  have hd : ∀ T : G2 F, (if FieldOps.isZero T.z then T else T.doubleOf (FieldOps.square T.x)
-      (FieldOps.square T.y) (FieldOps.square T.x + FieldOps.square T.x + FieldOps.square T.x)) =
-      T.double := fun _ => rfl
+  have hd : ∀ T : G2 F, (if FieldOps.isZero T.z then T
+      else T.doubleFromSquares (FieldOps.square T.x) (FieldOps.square T.y)
+        (FieldOps.square T.x + FieldOps.square T.x + FieldOps.square T.x)) = T.double :=
+      fun _ => rfl
   have hz : ∀ p : G2 F, Fp2.map f p.z = (G2.map f p).z := fun _ => rfl
   simp only [doubleLine, hd, Prod.map, MillerLine.map, hz, G2.map_double,
     Fp2.map_add, Fp2.map_sub, Fp2.map_mul, Fp2.map_neg, Fp2.map_square]
@@ -78,8 +79,8 @@ theorem map_millerLinesOf (f : Hom F G) (s : Nat) (q : Fp2 F × Fp2 F) :
   simp only [G2.map, G1.map, Fp2.hom, Fp2.map_one, Prod.map]
 
 /-- A pair of the Miller loop, with its lines and its point mapped. -/
-def millerPairMap (f : Hom F G) (x : List (List (MillerLine F)) × (F × F)) :
-    List (List (MillerLine G)) × (G × G) :=
+def millerPairMap (f : Hom F G) (x : MillerLines F × (F × F)) :
+    MillerLines G × (G × G) :=
   (x.1.map (List.map (MillerLine.map f)), Prod.map f f x.2)
 
 private theorem map_foldl_eval (f : Hom F G) (ls : List (MillerLine F)) (xp yp : F) (g : Fp12 F) :
@@ -89,27 +90,27 @@ private theorem map_foldl_eval (f : Hom F G) (ls : List (MillerLine F)) (xp yp :
   | nil => rfl
   | cons l ls ih => simp only [List.foldl_cons, List.map_cons, ih, MillerLine.map_eval]
 
-theorem map_millerLines (f : Hom F G) (xs : List (List (List (MillerLine F)) × (F × F)))
+theorem map_millerBit (f : Hom F G) (xs : List (MillerLines F × (F × F)))
     (g : Fp12 F) :
-    Prod.map (List.map (millerPairMap f)) (Fp12.map f) (millerLines xs g)
-      = millerLines (xs.map (millerPairMap f)) (g.map f) := by
+    Prod.map (List.map (millerPairMap f)) (Fp12.map f) (millerBit xs g)
+      = millerBit (xs.map (millerPairMap f)) (g.map f) := by
   induction xs generalizing g with
   | nil => rfl
   | cons x xs ih =>
     obtain ⟨ls, xp, yp⟩ := x
     cases ls with
-    | nil => simp only [millerLines, List.map_cons, List.map_nil, millerPairMap, Prod.map, ← ih]
+    | nil => simp only [millerBit, List.map_cons, List.map_nil, millerPairMap, Prod.map, ← ih]
     | cons g ls =>
-      simp only [millerLines, List.map_cons, millerPairMap, Prod.map, ← map_foldl_eval, ← ih]
+      simp only [millerBit, List.map_cons, millerPairMap, Prod.map, ← map_foldl_eval, ← ih]
 
-theorem map_millerSteps (f : Hom F G) (n : Nat) (xs : List (List (List (MillerLine F)) × (F × F)))
+theorem map_millerSteps (f : Hom F G) (n : Nat) (xs : List (MillerLines F × (F × F)))
     (g : Fp12 F) :
     (millerSteps n xs g).map f = millerSteps n (xs.map (millerPairMap f)) (g.map f) := by
   induction n generalizing xs g with
   | zero => rfl
   | succ n ih =>
     simp only [millerSteps]
-    rw [← Fp12.map_square, ← map_millerLines]
+    rw [← Fp12.map_square, ← map_millerBit]
     exact ih _ _
 
 theorem map_millerLoopAll (f : Hom F G) (s : Nat) (pairs : List ((Fp2 F × Fp2 F) × (F × F))) :

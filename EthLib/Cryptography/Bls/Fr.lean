@@ -151,9 +151,11 @@ attribute [irreducible] Fr.mulWords
 open Montgomery SafeGcd in
 /-- A candidate for the inverse mod `r` of the integer of the limbs, by the divsteps on words. -/
 def Fr.invCandidate (a : Limbs.T 8) : Option (Limbs.T 8) :=
-  -- Theorem 11.2 needs `floor((49 * 255 + 57) / 17) = 738` divsteps, for `r` below `2^255`.
+  -- Theorem 11.2 of Bernstein and Yang bounds the divsteps for `r` below `2^255`.
   --
-  -- So thirteen jumps, 780 divsteps, always suffice.
+  -- The bound is `floor((49 * 255 + 57) / 17) = 738` divsteps.
+  --
+  -- So 13 jumps of 60 divsteps, 780 in all, always suffice.
   --
   -- The result lies in `[0, r)`, so its four low words hold it.
   Signed.inverse Word64.Raw.fromWords Fr.pLimbs.words Fr.pinvWord 13 a.words
