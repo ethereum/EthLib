@@ -13,8 +13,8 @@ Not yet released.
   With no delegate, the callee is not delegated and the frame is kept.
   With a delegate, the callee is delegated and the frame is the one after `accessAddress` and `recordAccountRead` of the address whose code the callee runs.
   Eleven existing proofs about the frame after that access read it in place of their own walk.
-  The access keeps the frame, or leaves the frame after `accessAddress` and `recordAccountRead` of one delegate.
-  Seven existing proofs about the frame after that access read it in place of their own walk.
+  No existing statement changes.
+
 - In Lean, from Electra, a consolidation request on the state that it returned returns that state ([#6795](https://github.com/ethereum/EthLib/pull/6795)).
   So a copy that directly follows the request changes nothing, when the withdrawability delay is positive.
   `processConsolidationRequest_replay_noop` (new, `Consensus/Proofs/Transition/ConsolidationReplay.lean`) states it.
