@@ -1047,11 +1047,18 @@ theorem ascending_check_false {indices : List Nat} (sorted : indices.Pairwise (�
 
 /-- The entries of a row of 128 cells and 128 proofs: one for each column, in order. -/
 theorem matrixRowOfCells_eq_finRange (row : RowIndex) {cells : Array Cell} {proofs : Array KZGProof}
-    (cellsSize : cells.size = CELLS_PER_EXT_BLOB) (proofsSize : proofs.size = CELLS_PER_EXT_BLOB) :
+    -- The row has 128 cells.
+    (cellsSize : cells.size = CELLS_PER_EXT_BLOB)
+    -- The row has 128 proofs.
+    (proofsSize : proofs.size = CELLS_PER_EXT_BLOB) :
+    -- The entries of the row are one for each column, in order.
     matrixRowOfCells row cells proofs =
       (List.finRange CELLS_PER_EXT_BLOB).map fun c =>
-        ⟨cells[c.val]'(by simp [cellsSize]), proofs[c.val]'(by simp [proofsSize]),
-          c.val.toUInt64, row⟩ := by
+        -- The entry of column `c` holds the cell and the proof at `c`, the index `c` and the row.
+        { cell := cells[c.val]'(by simp [cellsSize])
+          kzgProof := proofs[c.val]'(by simp [proofsSize])
+          columnIndex := c.val.toUInt64
+          rowIndex := row } := by
   unfold matrixRowOfCells
   apply List.ext_getElem (by simp [cellsSize, proofsSize])
   intro i _ _
@@ -1062,11 +1069,18 @@ theorem matrixRowOfCells_eq_finRange (row : RowIndex) {cells : Array Cell} {proo
 The row has 128 cells and 128 proofs. -/
 theorem filter_matrixRowOfCells (keep : DataAvailability.ColumnIndex → Bool) (row : RowIndex)
     {cells : Array Cell} {proofs : Array KZGProof}
-    (cellsSize : cells.size = CELLS_PER_EXT_BLOB) (proofsSize : proofs.size = CELLS_PER_EXT_BLOB) :
+    -- The row has 128 cells.
+    (cellsSize : cells.size = CELLS_PER_EXT_BLOB)
+    -- The row has 128 proofs.
+    (proofsSize : proofs.size = CELLS_PER_EXT_BLOB) :
+    -- The entries that the filter keeps are one for each kept column, in order.
     (matrixRowOfCells row cells proofs).filter (fun e => keep e.columnIndex) =
       ((List.finRange CELLS_PER_EXT_BLOB).filter fun c => keep c.val.toUInt64).map fun c =>
-        ⟨cells[c.val]'(by simp [cellsSize]), proofs[c.val]'(by simp [proofsSize]),
-          c.val.toUInt64, row⟩ := by
+        -- The entry of column `c` holds the cell and the proof at `c`, the index `c` and the row.
+        { cell := cells[c.val]'(by simp [cellsSize])
+          kzgProof := proofs[c.val]'(by simp [proofsSize])
+          columnIndex := c.val.toUInt64
+          rowIndex := row } := by
   rw [matrixRowOfCells_eq_finRange row cellsSize proofsSize, List.filter_map]
   rfl
 
@@ -1119,8 +1133,10 @@ private theorem filter_matrixRowOfCells_fk20
         (fun e => keep e.columnIndex) =
       -- They are cell `c` and proof `c` at column `c` of the row, for each kept `c` in order.
       ((List.range CELLS_PER_EXT_BLOB).filter fun c => keep c.toUInt64).map fun c =>
-        ⟨(fk20CellsAndProofs setup p).1[c]!, (fk20CellsAndProofs setup p).2[c]!, c.toUInt64,
-          row⟩ := by
+        { cell := (fk20CellsAndProofs setup p).1[c]!
+          kzgProof := (fk20CellsAndProofs setup p).2[c]!
+          columnIndex := c.toUInt64
+          rowIndex := row } := by
   obtain ⟨cellsSize, proofsSize⟩ :=
     size_fk20CellsAndProofs setup (polynomialCoeff := p) (by rw [hp]; decide)
   have range : List.range CELLS_PER_EXT_BLOB = (List.finRange CELLS_PER_EXT_BLOB).map Fin.val :=
@@ -1285,12 +1301,18 @@ A check that returns a verdict has as many cells as commitments, so the column h
 The games of columns of PeerDAS state position-binding and code-binding for that check.
 -/
 theorem verifyDataColumnSidecarKzgProofs_eq_verify {preset : Preset} {fork : Fork}
+    -- A trusted setup and a sidecar.
     (setup : TrustedSetup) (sidecar : DataColumnSidecar preset fork)
+    -- The commitments of the bid, which the cells answer to from Gloas on.
     (bidCommitments : Since .glamsterdam fork (BlobKZGCommitments preset fork)) :
+    -- The proof check is the batch check, with an error read as false.
     verifyDataColumnSidecarKzgProofs setup sidecar bidCommitments =
-      (ColumnBatch.verify setup ⟨(sidecar.commitments bidCommitments).data.map (·.bytes),
-        sidecar.index.toNat, sidecar.column.data,
-        sidecar.kzgProofs.data.map (·.bytes)⟩).toOption.getD false :=
+      (ColumnBatch.verify setup
+          -- The batch holds the commitments, the index of the column, its cells and its proofs.
+          { commitments := (sidecar.commitments bidCommitments).data.map (·.bytes)
+            cellIndex := sidecar.index.toNat
+            cells := sidecar.column.data
+            proofs := sidecar.kzgProofs.data.map (·.bytes) }).toOption.getD false :=
   rfl
 
 /-- A column whose cells do not number its commitments fails its proof check.

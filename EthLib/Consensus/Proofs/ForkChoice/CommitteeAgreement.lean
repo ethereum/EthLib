@@ -28,7 +28,8 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 /-- A walk from another payload status of the start reaches the same root. -/
 private theorem Store.getAncestor_ok_of_status {node reached : ForkChoiceNode} {slot : Slot}
     (status : PayloadStatus) (walk : store.getAncestor fork node slot = .ok reached) :
-    ∃ other, store.getAncestor fork ⟨node.root, status⟩ slot = .ok other ∧
+    ∃ other,
+      store.getAncestor fork { root := node.root, payloadStatus := status } slot = .ok other ∧
       other.root = reached.root := by
   have same := Store.getAncestor_root (fork := fork) (store := store) node status slot
   rw [walk] at same
@@ -63,13 +64,13 @@ private theorem Store.ForwardReachableWith.runs_of_voteOrigin {checks : Signatur
     -- The store holds `block` at `root`.
     (found : store.blocks[root]? = some block)
     -- The head descends from the block at `root`.
-    (headDescends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (headDescends : store.isAncestor fork { root := head } { root } = .ok true)
     -- The attestation has the facts behind a vote of `validator`: block, target, committee, slot.
     (origin : store.VoteOrigin config validator attestation)
     -- The node `voted` has the root of the block that the attestation votes for.
     (votedRoot : voted.root = attestation.data.beaconBlockRoot)
     -- The node `voted` descends from the block at `root`.
-    (voteDescends : store.isAncestor fork voted ⟨root, .pending⟩ = .ok true)
+    (voteDescends : store.isAncestor fork voted { root } = .ok true)
     -- The store caches `targetState` as the state of the target of the attestation.
     (targetFound : store.checkpointStates[attestation.data.target]? = some ⟨fork, targetState⟩)
     -- The store holds `headState` at `head`.
@@ -163,13 +164,13 @@ theorem Store.ForwardReachableWith.committeesKept_of_voteOrigin {checks : Signat
     -- The store holds a block `block` at the root `root`.
     (found : store.blocks[root]? = some block)
     -- The head descends from that block.
-    (headDescends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (headDescends : store.isAncestor fork { root := head } { root } = .ok true)
     -- The vote passed the committee check in the state of its target.
     (origin : store.VoteOrigin config validator attestation)
     -- The node `voted` has the root of the block the vote is for.
     (votedRoot : voted.root = attestation.data.beaconBlockRoot)
     -- The voted node descends from the block at `root`.
-    (voteDescends : store.isAncestor fork voted ⟨root, .pending⟩ = .ok true)
+    (voteDescends : store.isAncestor fork voted { root } = .ok true)
     -- The epoch of the vote is at most one after the epoch of that block.
     (near : (computeEpochAtSlot preset attestation.data.slot).toNat ≤
       (computeEpochAtSlot preset block.slot).toNat + 1)
@@ -244,12 +245,12 @@ theorem Store.ForwardReachableWith.active_or_newlyActive_of_voteOrigin {checks :
     -- The store holds a block `block` at the root `root`.
     (found : store.blocks[root]? = some block)
     -- The head descends from that block.
-    (headDescends : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (headDescends : store.isAncestor fork { root := head } { root } = .ok true)
     -- The vote passed the committee check in the state of its target.
     (origin : store.VoteOrigin config validator attestation)
     -- The block the vote is for descends from the block at `root`.
-    (voteDescends : store.isAncestor fork ⟨attestation.data.beaconBlockRoot, .pending⟩
-      ⟨root, .pending⟩ = .ok true)
+    (voteDescends : store.isAncestor fork { root := attestation.data.beaconBlockRoot }
+      { root } = .ok true)
     -- The target epoch is at most two epochs after the epoch of that block.
     (horizon : attestation.data.target.epoch.toNat ≤
       (computeEpochAtSlot preset block.slot).toNat + 2)

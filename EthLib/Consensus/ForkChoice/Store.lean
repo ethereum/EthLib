@@ -730,7 +730,7 @@ def getCheckpointBlock (fork : Fork) (root : Root) (epoch : Epoch) :
     Except ForkChoiceError Root := do
   -- For the epoch `e`, the root of the ancestor of the pending node at `e * SLOTS_PER_EPOCH`.
   let start ← (computeStartSlotAtEpoch preset epoch).mapError .arith
-  return (← store.getAncestor fork ⟨root, .pending⟩ start).root
+  return (← store.getAncestor fork { root } start).root
 
 end Store
 

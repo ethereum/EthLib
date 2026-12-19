@@ -225,7 +225,8 @@ theorem builderConfigCalls_get_of_set
     -- Against the defaults of the client, `value` resolves to `resolved`.
     (resolves : value.resolve config.defaultBuilderConfig = .ok resolved) :
     -- The set answers HTTP 202 with no data.
-    (builderConfigCalls.handle config state "POST" pubkey body).1 = ⟨202, .null⟩ ∧
+    (builderConfigCalls.handle config state "POST" pubkey body).1 =
+        { status := 202, body := .null } ∧
       -- A get then answers `resolved` with HTTP 200.
       (builderConfigCalls.handle config (builderConfigCalls.handle config state "POST" pubkey
         body).2 "GET" pubkey other).1 = dataResponse (resolvedBuilderConfigJson resolved) := by
@@ -252,7 +253,8 @@ A get then answers as for a key never configured: the client's own configuration
 It answers HTTP 500 if that configuration does not resolve. -/
 theorem builderConfigCalls_get_of_delete {config : ClientConfig} {state : KeyState}
     {pubkey : BLSPubkey} {body other : Json} (managed : state.isManaged pubkey = true) :
-    (builderConfigCalls.handle config state "DELETE" pubkey body).1 = ⟨204, .null⟩ ∧
+    (builderConfigCalls.handle config state "DELETE" pubkey body).1 =
+        { status := 204, body := .null } ∧
       (builderConfigCalls.handle config (builderConfigCalls.handle config state "DELETE" pubkey
         body).2 "GET" pubkey other).1 = builderConfigGet config {} :=
   ⟨handle_delete_of_isManaged (calls := builderConfigCalls) managed,

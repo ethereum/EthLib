@@ -410,7 +410,7 @@ theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store pr
     -- The filtered node tree of that store is `nodes`.
     (tree : ((e.world k).state u).getFilteredNodeTree config fork = .ok nodes)
     -- The pending node of the block is in that tree.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- The proposer boost weighs `score`.
     (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
     -- The votes against the block weigh less than the boost.
@@ -418,7 +418,7 @@ theorem getHead_eq_of_proposal (before : fork < .glamsterdam) {anchor : Store pr
     -- The store at `k` has the head `head`.
     {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config fork = .ok head) :
     -- That head is the pending node of the block.
-    head = ⟨root, .pending⟩ := by
+    head = { root } := by
   obtain ⟨lower, boosted, leaf⟩ := boosted_leaf_of_proposal anchored anchorSlot start honest
     receiver proposal rooted nonzero dueOk duePositive inSlot early held headed later stays unknown
   exact Store.getHead_eq_of_boost (lower := lower) before justifiedState tree viable boosted
@@ -486,7 +486,7 @@ theorem getHead_root_eq_of_proposal_of_gloas
     -- The filtered node tree of that store is `nodes`.
     (tree : ((e.world k).state u).getFilteredNodeTree config fork = .ok nodes)
     -- The pending node of the block is in that tree.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- Beyond the assumptions before Gloas, the boost applies, which also asks the parent.
     (applies : ((e.world k).state u).shouldApplyProposerBoost config fork = .ok true)
     -- The proposer boost weighs `score`.
@@ -907,14 +907,14 @@ theorem getHead_eq_of_synchronous_proposal
     -- The filtered node tree of that store is `nodes`.
     (tree : ((e.world k).state u).getFilteredNodeTree config fork = .ok nodes)
     -- The pending node of the block is in that tree.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- The proposer boost weighs `score`.
     (proposerScore : ((e.world k).state u).getProposerScore config = .ok score)
     -- The votes against the block weigh less than the boost.
     (light : ∀ lower, ((e.world k).state u).stakeAgainst lower state root < score.toNat)
     {head : ForkChoiceNode} (found : ((e.world k).state u).getHead config fork = .ok head) :
     -- The head is the pending node of the block.
-    head = ⟨root, .pending⟩ ∨
+    head = { root } ∨
       -- Or the receiver's finalized checkpoint is off the parent's chain, read by the proposer.
       ¬ ((e.world n).state v).FinalizedOnChain fork signed.message.parentRoot
         ((e.world k₀).state u).finalizedCheckpoint slot ∨
@@ -1043,7 +1043,7 @@ theorem getHead_root_eq_of_synchronous_proposal_of_gloas (gloas : .glamsterdam �
     -- The filtered node tree of that store is `nodes`.
     (tree : ((e.world k).state u).getFilteredNodeTree config fork = .ok nodes)
     -- The pending node of the block is in that tree.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- The boost applies, which from Gloas also asks the parent of the block.
     (applies : ((e.world k).state u).shouldApplyProposerBoost config fork = .ok true)
     -- The proposer boost weighs `score`.

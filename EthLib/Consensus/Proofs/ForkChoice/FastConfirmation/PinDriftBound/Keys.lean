@@ -542,7 +542,7 @@ private theorem flagReward_le {f : Fork}
     (indexable : state.RegistryIndexable) {flag : Fin PARTICIPATION_FLAG_WEIGHTS.length}
     {rewards penalties : Array Gwei}
     -- The deltas of the flag are `rewards` and `penalties`.
-    (computed : getFlagIndexDeltas state altair flag = .ok (rewards, penalties))
+    (computed : getFlagIndexDeltas state altair flag = .ok { rewards, penalties })
     -- The total active balance is `total`.
     {total : Gwei} (active : getTotalActiveBalance state = .ok total) (P v : ℕ)
     -- The key `v` is in the registry.
@@ -718,28 +718,30 @@ private theorem replayRewards_credit_le {f : Fork}
     DirectSafety.Apriori.Internal.replayRewards_passes altair genesis replayed
   obtain ⟨-, -, total, -, -, active, -⟩ := getFlagIndexDeltas_getD indexable sourceOk
   have wd : WEIGHT_DENOMINATOR.toNat = 64 := by decide
-  have flagBound (flag : Fin PARTICIPATION_FLAG_WEIGHTS.length) {deltas : Array Gwei × Array Gwei}
+  have flagBound (flag : Fin PARTICIPATION_FLAG_WEIGHTS.length) {deltas : RewardsAndPenalties}
       (computed : getFlagIndexDeltas pass altair flag = .ok deltas) :=
-    flagReward_le altair indexable (flag := flag) (rewards := deltas.1) (penalties := deltas.2)
+    flagReward_le altair indexable (flag := flag) (rewards := deltas.rewards)
+      (penalties := deltas.penalties)
       computed active P v inside (rate.imp_right fun rate per perOk => rate total per active perOk)
   have one := flagBound ⟨0, by decide⟩ sourceOk
   have two := flagBound ⟨1, by decide⟩ targetOk
   have three := flagBound ⟨2, by decide⟩ headOk
-  have flows (deltas : Array Gwei × Array Gwei) {pre post : BalanceReplay preset f}
+  have flows (deltas : RewardsAndPenalties) {pre post : BalanceReplay preset f}
       (src : BalanceSource) (ok : replayDeltas src deltas pre = .ok post) :=
     (DirectSafety.Apriori.Internal.replayDeltas_flows src deltas ok v).2
   have s1 := flows source .penalties firstOk
   have s2 := flows target .penalties secondOk
   have s3 := flows head .penalties thirdOk
   have s4 := flows inactivity .inactivity last
-  have noReward : (inactivity.1.getD v 0).toNat = 0 := by
+  have noReward : (inactivity.rewards.getD v 0).toNat = 0 := by
     simp [getInactivityPenaltyDeltas_rewards inactivityOk]
   simp only [List.map_nil, List.sum_nil, Nat.zero_add] at s1
   have weights : PARTICIPATION_FLAG_WEIGHTS[(⟨0, by decide⟩ : Fin 3)].toNat +
       PARTICIPATION_FLAG_WEIGHTS[(⟨1, by decide⟩ : Fin 3)].toNat +
       PARTICIPATION_FLAG_WEIGHTS[(⟨2, by decide⟩ : Fin 3)].toNat = 54 := rfl
   have sum : (rewarded.2.map (DirectSafety.Apriori.Internal.rewardCredit v)).sum ≤
-      (source.1.getD v 0).toNat + (target.1.getD v 0).toNat + (head.1.getD v 0).toNat := by
+      (source.rewards.getD v 0).toNat + (target.rewards.getD v 0).toNat +
+          (head.rewards.getD v 0).toNat := by
     omega
   rw [wd] at one two three
   obtain ⟨b1, z1, i1⟩ := one

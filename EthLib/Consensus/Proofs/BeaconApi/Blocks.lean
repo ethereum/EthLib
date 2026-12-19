@@ -435,7 +435,7 @@ So a client never gets an envelope of another slot, or one committed to another 
 theorem cachedEnvelopeOf_ok {cache : Option (CachedEnvelope preset fork)} {slot : Slot}
     {root : Root} {envelope : ExecutionPayloadEnvelope preset fork}
     (answered : cachedEnvelopeOf cache slot root = .ok envelope) :
-    .glamsterdam ≤ fork ∧ cache = some ⟨slot, envelope⟩ ∧ envelope.beaconBlockRoot = root := by
+    .glamsterdam ≤ fork ∧ cache = some { slot, envelope } ∧ envelope.beaconBlockRoot = root := by
   unfold cachedEnvelopeOf at answered
   split at answered
   · rename_i gloas
@@ -455,7 +455,7 @@ theorem cachedEnvelopeOf_ok {cache : Option (CachedEnvelope preset fork)} {slot 
 theorem cachedEnvelopeOf_of_cached {slot : Slot} {root : Root}
     {envelope : ExecutionPayloadEnvelope preset fork} (gloas : .glamsterdam ≤ fork)
     (named : envelope.beaconBlockRoot = root) :
-    cachedEnvelopeOf (some ⟨slot, envelope⟩) slot root = .ok envelope := by
+    cachedEnvelopeOf (some { slot, envelope }) slot root = .ok envelope := by
   simp [cachedEnvelopeOf, gloas, named]
 
 /-- Every other answer of the proposer's envelope endpoint is the error with code 404. -/

@@ -212,29 +212,13 @@ theorem find_install (s : FilterTable) (kind : FilterKind) (v : ChainView)
   simp [find, install]
 
 /-- After an uninstall, the identifier names no filter. -/
-theorem find_uninstall (s : FilterTable) (id : Nat) : (s.uninstall id).2.find id = none := by
-  simp only [find, uninstall]
-  rw [List.lookup_eq_none_iff]
-  intro p hp
-  have := (List.mem_filter.mp hp).2
-  simp only [bne_iff_ne, ne_eq] at this ⊢
-  exact fun h => this h.symm
+theorem find_uninstall (s : FilterTable) (id : Nat) : (s.uninstall id).2.find id = none :=
+  List.lookup_filter_bne_self s.installed id
 
 /-- An uninstall leaves the filters of the other identifiers as they were. -/
 theorem find_uninstall_of_ne (s : FilterTable) {id id' : Nat} (hne : id' ≠ id) :
-    (s.uninstall id).2.find id' = s.find id' := by
-  simp only [find, uninstall]
-  induction s.installed with
-  | nil => rfl
-  | cons p rest ih =>
-    obtain ⟨i, g⟩ := p
-    by_cases hi : i = id
-    · subst hi
-      have : (id' == i) = false := by simpa using hne
-      simp [List.lookup, this, ih]
-    · have hb : (i != id) = true := by simpa using hi
-      simp only [List.filter_cons, hb, ↓reduceIte, List.lookup]
-      split <;> simp_all
+    (s.uninstall id).2.find id' = s.find id' :=
+  List.lookup_filter_bne_of_ne s.installed hne
 
 /-- A poll of an uninstalled identifier fails with the error of no filter. -/
 theorem poll_uninstall (s : FilterTable) (id : Nat) (v : ChainView) (arrivals : List Hash32) :

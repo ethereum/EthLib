@@ -344,7 +344,7 @@ private theorem getAttestationComponentDeltas_exists_le
       ∃ signers, getPendingAttestingIndices config state attestation = .ok signers) :
     -- The rewards and penalties of the vote succeed.
     ∃ rewards penalties,
-      getAttestationComponentDeltas config state attestations = .ok (rewards, penalties) ∧
+      getAttestationComponentDeltas config state attestations = .ok { rewards, penalties } ∧
       -- At each position `j` of the registry, two bounds hold.
       ∀ j < state.validators.data.size,
         -- The reward is at most the bound times the increments of the budget.
@@ -371,10 +371,10 @@ private theorem getAttestationComponentDeltas_exists_le
     simp only [getAttestationComponentDeltas, liftAccessor, totalOk, attestersOk, balanceOk,
       eligibleOk, Except.mapError, bind, Except.bind]
     refine foldlM_exists_ok_of_distinct UInt64.toNat
-      (fun (last : Array Gwei × Array Gwei) (index : ValidatorIndex) =>
-        index.toNat < state.validators.data.size ∧ index.toNat < last.1.size ∧
-          index.toNat < last.2.size ∧ last.1.getD index.toNat 0 = 0 ∧
-            last.2.getD index.toNat 0 = 0)
+      (fun (deltas : RewardsAndPenalties) (index : ValidatorIndex) =>
+        index.toNat < state.validators.data.size ∧ index.toNat < deltas.rewards.size ∧
+          index.toNat < deltas.penalties.size ∧ deltas.rewards.getD index.toNat 0 = 0 ∧
+            deltas.penalties.getD index.toNat 0 = 0)
       (fun ⟨rewards, penalties⟩ index ⟨lt, insideRewards, insidePenalties, zeroRewards,
           zeroPenalties⟩ => ?_) eligible _ distinct (fun index member => by
         have lt := eligibleLt index member
@@ -388,8 +388,9 @@ private theorem getAttestationComponentDeltas_exists_le
     obtain ⟨rewarded, rewardedOk⟩ := addDelta_exists_ok_of_zero reward insideRewards zeroRewards
     obtain ⟨penalized, penalizedOk⟩ :=
       addDelta_exists_ok_of_zero penalty insidePenalties zeroPenalties
-    refine ⟨(rewarded, penalized), ?_, fun other ne ⟨lt', insideRewards', insidePenalties',
-      zeroRewards', zeroPenalties'⟩ => ⟨lt', ?_, ?_, ?_, ?_⟩⟩
+    refine ⟨{ rewards := rewarded, penalties := penalized }, ?_,
+      fun other ne ⟨lt', insideRewards', insidePenalties', zeroRewards', zeroPenalties'⟩ =>
+        ⟨lt', ?_, ?_, ?_, ?_⟩⟩
     · simp only [based, deltaOk, rewardedOk, penalizedOk]
       rfl
     · rw [addDelta_size rewardedOk]
@@ -552,7 +553,7 @@ private theorem getInclusionDelayDeltas_exists_le
     -- Each recent pending attestation is as inclusion in a block stored it.
     (wellFormed : PendingWellFormed state) :
     -- The inclusion rewards and penalties succeed.
-    ∃ rewards penalties, getInclusionDelayDeltas config state before = .ok (rewards, penalties) ∧
+    ∃ rewards penalties, getInclusionDelayDeltas config state before = .ok { rewards, penalties } ∧
       -- Each reward is at most the bound at the budget.
       ∀ j, (rewards.getD j 0).toNat ≤ preset.baseRewardBoundBeforeAltair budget := by
   have sourceOk := getMatchingSourceAttestations_eq_ok (state := state) before (.inl rfl)
@@ -751,7 +752,7 @@ private theorem getInactivityPenaltyDeltas_exists_le
     -- Four times `ceiling` plus the largest cap times the epoch bound fits in 64 bits.
     (fits : 4 * ceiling + preset.largestEffectiveBalance * epochBound < 2 ^ 64) :
     -- The inactivity deltas succeed.
-    ∃ rewards penalties, getInactivityPenaltyDeltas config state = .ok (rewards, penalties) ∧
+    ∃ rewards penalties, getInactivityPenaltyDeltas config state = .ok { rewards, penalties } ∧
       -- Each penalty of the registry is at most four times `ceiling` plus that product.
       ∀ j < state.validators.data.size,
         (penalties.getD j 0).toNat ≤ 4 * ceiling + preset.largestEffectiveBalance * epochBound := by
@@ -988,7 +989,7 @@ theorem processRewardsAndPenalties_total_of_lt_altair
       have := (headLe j lt).2
       have := inactivityLe j lt
       omega
-  have deltasOk : getAttestationDeltas config state before = .ok (rewards, penalties) := by
+  have deltasOk : getAttestationDeltas config state before = .ok { rewards, penalties } := by
     simp only [getAttestationDeltas, getSourceDeltas, getTargetDeltas, getHeadDeltas, sourceOk,
       targetOk, headOk, sourceDeltas, targetDeltas, headDeltas, inclusionOk, inactivityOk,
       rewardsOk, penaltiesOk, bind, Except.bind, pure, Except.pure]

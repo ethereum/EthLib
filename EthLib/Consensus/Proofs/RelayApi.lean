@@ -525,7 +525,7 @@ theorem getValidatorRegistration_insert_monotone {preset : Preset} {fork : Fork}
 theorem getValidatorRegistration_malformed {registry : Registry} {text : String}
     (unread : Serialization.Ssz.parseHexBytes 48 text = none) :
     getValidatorRegistration registry (some text) =
-      .badRequest ⟨400, "invalid pubkey argument", none⟩ := by
+      .badRequest { code := 400, message := "invalid pubkey argument", stacktraces := none } := by
   simp [getValidatorRegistration, unread]
 
 /-- A key that the relay does not hold gets no status, since the source gives none. -/

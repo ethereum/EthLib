@@ -280,7 +280,7 @@ private theorem observedStart {Δ : ℕ} {anchor : Store preset} {limit : ℕ}
 /-- A block with an epoch descends from itself. -/
 private theorem isAncestor_self_of_blockEpoch {store : Store preset} {root : Root}
     {epoch : Epoch} (read : store.getBlockEpoch root = .ok epoch) :
-    store.isAncestor fork ⟨root, .pending⟩ ⟨root, .pending⟩ = .ok true := by
+    store.isAncestor fork { root } { root } = .ok true := by
   obtain ⟨block, found, -⟩ := found_of_blockEpoch read
   exact Store.isAncestor_self (node := ⟨root, .pending⟩) found
 
@@ -1686,8 +1686,8 @@ theorem Execution.segmentMembers_cover_of_run [DecidablePred (· ∈ J)] {Δ : �
     {historical : Root} {epoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}
     -- The historical block is at or below the base.
-    (historicalBelow : ((e.world n).state u).isAncestor fork ⟨base, .pending⟩
-      ⟨historical, .pending⟩ = .ok true)
+    (historicalBelow : ((e.world n).state u).isAncestor fork { root := base }
+      { root := historical } = .ok true)
     -- The caller's current epoch is `epoch`.
     (epochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
     -- The historical block's epoch is `historicalEpoch`.

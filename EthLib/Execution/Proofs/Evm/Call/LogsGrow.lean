@@ -83,7 +83,8 @@ private theorem logsGrow_step {evm : Evm fork Meter} {result : StepResult fork M
   -- APPROVE of EIP-8141 changes only the records of the frame transaction in the substate.
   rcases frameStepRules_logsGrow.step_of_approve (C := fun _ _ _ => True)
       (fun _ => logsGrow_incorporateChild _ _)
-      (fun _ ha => logsGrow_of_eq (by rw [(approveStep_writes ha).1])) h with ⟨-, after, rfl, hsd⟩ | ⟨-, keeps⟩
+      (fun _ ha => logsGrow_of_eq (by rw [(approveStep_writes ha).1])) h with
+      ⟨-, after, rfl, hsd⟩ | ⟨-, keeps⟩
   · exact frameStepRules_logsGrow.selfdestructStep
       (fun _ _ h => logsGrow_finishSelfdestruct h) hsd
   · exact keeps

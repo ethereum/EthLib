@@ -1229,12 +1229,12 @@ theorem Execution.rootInFilteredTree_of_checked_or_evidence [DecidablePred (· �
     -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
     -- In the receiver's store, the root descends from the justified block.
-    (descends : ((e.world k).state w).isAncestor fork ⟨root, .pending⟩
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    (descends : ((e.world k).state w).isAncestor fork { root }
+        { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true)
     -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root) :
     -- The pending node of the root is in the receiver's filtered tree.
-    (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∨
+    ({ root } : ForkChoiceNode) ∈ nodes ∨
       -- Or two honest stores collide on a root by `time`.
       HonestCollision (e := e) time ∨
       -- Or an honest store has two runs from the anchor that give direct-safety evidence.
@@ -1308,7 +1308,7 @@ theorem Execution.honestTargetVotes_signed_of_checked_or_evidence {anchor : Stor
     -- The block `origin` is in the target's epoch.
     (originEpochOk : ((e.world n).state u).getBlockEpoch origin = .ok target.epoch)
     -- In the caller's store, the head descends from the origin.
-    (descends : ((e.world n).state u).isAncestor fork ⟨head.root, .pending⟩ ⟨origin, .pending⟩ =
+    (descends : ((e.world n).state u).isAncestor fork { root := head.root } { root := origin } =
       .ok true)
     -- The epoch after the target's is `nextEpoch`.
     (nextOk : addChecked target.epoch 1 = .ok nextEpoch)

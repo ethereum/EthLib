@@ -66,6 +66,41 @@ theorem readWhoareyou_makeWhoareyou {nodeIdA : NodeId} {maskingIv : Vector UInt8
         simp only [readWhoareyou, hdec, ha, Except.mapError, bind, Except.bind, pure,
           Except.pure]
 
+/-- Node A reads bytes as a WHOAREYOU challenge exactly when node B writes them for that challenge.
+
+Node B writes them with the masking IV that starts them.
+
+Node B keeps the challenge data that node A reads.
+
+So node A accepts only the bytes that node B writes. -/
+theorem readWhoareyou_eq_ok_iff {nodeIdA : NodeId} {bytes : ByteArray} {challenge : Challenge} :
+    -- Node A reads the bytes as the challenge.
+    readWhoareyou nodeIdA bytes = .ok challenge ↔
+      -- Node B writes these bytes and this challenge data, for some masking IV.
+      ∃ maskingIv, makeWhoareyou nodeIdA maskingIv challenge.nonce challenge.idNonce
+        challenge.enrSeq = .ok (bytes, challenge.challengeData) := by
+  refine ⟨fun h => ?_, fun ⟨_, hmake⟩ => (readWhoareyou_makeWhoareyou hmake).2⟩
+  cases hd : Packet.decode nodeIdA bytes with
+  | error err => simp [readWhoareyou, hd, Except.mapError, bind, Except.bind] at h
+  | ok packet =>
+    obtain ⟨henc, hw⟩ := (Packet.decode_eq_ok_iff _ _ _).mp hd
+    obtain ⟨maskingIv, ⟨nonce, authdata⟩, message⟩ := packet
+    cases authdata with
+    | message srcId => simp [readWhoareyou, hd, Except.mapError, bind, Except.bind, throw] at h
+    | handshake srcId idSignature ephemeralPubkey record =>
+      simp [readWhoareyou, hd, Except.mapError, bind, Except.bind, throw] at h
+    | whoareyou idNonce enrSeq =>
+      -- A WHOAREYOU packet that decodes carries no message.
+      obtain rfl : message = .empty := ByteArray.ext (Array.eq_empty_of_size_eq_zero (hw rfl))
+      cases hm : Packet.messageAd ⟨maskingIv, ⟨nonce, .whoareyou idNonce enrSeq⟩, .empty⟩ with
+      | error err => simp [readWhoareyou, hd, hm, Except.mapError, bind, Except.bind] at h
+      | ok ad =>
+        simp only [readWhoareyou, hd, hm, Except.mapError, bind, Except.bind, pure, Except.pure,
+          Except.ok.injEq] at h
+        subst h
+        exact ⟨maskingIv, by simp [makeWhoareyou, hm, henc, Except.mapError, bind, Except.bind,
+          pure, Except.pure]⟩
+
 /-! ## Ordinary message packets -/
 
 /-- Node B reads node A's ordinary message packet back, under the session key of node A.

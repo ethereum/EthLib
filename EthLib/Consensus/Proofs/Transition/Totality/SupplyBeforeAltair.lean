@@ -86,7 +86,8 @@ private theorem four_mul_componentReward_le
     -- The matching votes, and the rewards and penalties of that kind of vote.
     {attestations : Array (PendingAttestation preset)} {rewards penalties : Array Gwei}
     -- The rewards and penalties of the vote are `rewards` and `penalties`.
-    (computed : getAttestationComponentDeltas config state attestations = .ok (rewards, penalties))
+    (computed :
+      getAttestationComponentDeltas config state attestations = .ok { rewards, penalties })
     -- The total active balance is `total`.
     {total : Gwei} (active : getTotalActiveBalance state = .ok total)
     -- The unslashed signers of the votes and their balance.
@@ -240,7 +241,7 @@ private theorem four_mul_inclusionRewards_le
     (before : fork < .altair)
     {rewards penalties : Array Gwei}
     -- The inclusion rewards and penalties are `rewards` and `penalties`.
-    (computed : getInclusionDelayDeltas config state before = .ok (rewards, penalties))
+    (computed : getInclusionDelayDeltas config state before = .ok { rewards, penalties })
     -- The total active balance is `total`.
     {total : Gwei} (active : getTotalActiveBalance state = .ok total)
     -- The source votes and their unslashed signers.
@@ -365,7 +366,7 @@ private theorem four_mul_componentReward_le_of_subset
     -- The votes of one kind, the source votes, and the rewards and penalties of that kind.
     {fewer attestations : Array (PendingAttestation preset)} {rewards penalties : Array Gwei}
     -- The rewards and penalties of the votes `fewer` are `rewards` and `penalties`.
-    (computed : getAttestationComponentDeltas config state fewer = .ok (rewards, penalties))
+    (computed : getAttestationComponentDeltas config state fewer = .ok { rewards, penalties })
     -- Each of those votes is a source vote.
     (sub : ∀ attestation ∈ fewer, attestation ∈ attestations)
     -- The total active balance is `total`.
@@ -406,7 +407,7 @@ private theorem sum_attestationRewards_le
     -- The increment is above zero, and the attestation rewards and penalties.
     (increment : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) {rewards penalties : Array Gwei}
     -- The attestation rewards and penalties are `rewards` and `penalties`.
-    (computed : getAttestationDeltas config state before = .ok (rewards, penalties))
+    (computed : getAttestationDeltas config state before = .ok { rewards, penalties })
     -- The total active balance is `total`.
     {total : Gwei} (active : getTotalActiveBalance state = .ok total)
     -- The source votes, their unslashed signers and the balance of those signers.
@@ -429,8 +430,8 @@ private theorem sum_attestationRewards_le
     targetOk, headOk, inclusionOk, inactivityOk, entries⟩ :=
     getAttestationDeltas_getD before computed
   have sourceDeltas :
-      getAttestationComponentDeltas config state attestations = .ok (sourceRewards,
-        sourcePenalties) := by
+      getAttestationComponentDeltas config state attestations =
+          .ok { rewards := sourceRewards, penalties := sourcePenalties } := by
     unfold getSourceDeltas at sourceOk
     rw [matching] at sourceOk
     exact sourceOk

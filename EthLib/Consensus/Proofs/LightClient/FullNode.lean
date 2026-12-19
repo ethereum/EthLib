@@ -107,6 +107,16 @@ theorem createLightClientBootstrap_stateAtBlock {config : Config} {state : Beaco
   obtain ⟨_, -, _, -, _, -, _, atBlock, -⟩ := created
   exact Base.ensure_ok_iff.mp atBlock
 
+/-- A bootstrap exists only for a state from the Altair fork epoch on. -/
+theorem createLightClientBootstrap_fromAltair {config : Config} {state : BeaconState preset fork}
+    {block : SignedBeaconBlock preset fork} {bootstrap : LightClientBootstrap preset fork}
+    (created : createLightClientBootstrap config state block = .ok bootstrap) :
+    config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot := by
+  unfold createLightClientBootstrap at created
+  simp only [bind_ok_iff] at created
+  obtain ⟨_, -, _, -, _, fromAltair, -⟩ := created
+  exact Base.ensure_ok_iff.mp fromAltair
+
 /-- An update has the slot of its block as its signature slot, and enough participants. -/
 theorem createLightClientUpdate_signature {config : Config} {signatureFork finalizedFork : Fork}
     {state : BeaconState preset signatureFork} {block : SignedBeaconBlock preset signatureFork}

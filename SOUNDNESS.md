@@ -11369,7 +11369,10 @@ So the last step never gives code 400.
 `producePayloadAttestationData_internal_iff` states that the payload attestation data answer refuses with code 500 exactly when the fork is from Gloas and `getHead` fails.
 `getEpochBoundaryBlockRoot_eq_ok_iff` states exactly when the root of the target has a value.
 `getHead_exists`, `getHead_exists_of_gloas`, `ForwardReachable.exists_getCurrentSlot` and `processSlots_exists_ok` give conditions under which the other steps succeed.
-No theorem states exactly when `getHead`, `getCurrentSlot` or `processSlots` fail.
+Before Gloas, `getHead_eq_error_iff_of_lt_gloas` and `getHead_ok_iff_of_lt_gloas` (`Consensus/Proofs/ForkChoice/HeadTotality.lean`) state exactly when `getHead` fails and succeeds, for every store.
+The viable tree or the first comparison at the justified block decides: a deeper comparison cannot fail once that one succeeds.
+`getWeight_ok_iff_of_lt_gloas` (same file) states exactly when a weight is computed before Gloas.
+No theorem states exactly when `getHead` fails from Gloas, or when `getCurrentSlot` or `processSlots` fail.
 So no theorem states exactly which stores make the two answers refuse with code 500.
 `produceAttestationData_ne_internal_of_forwardReachable` (`Consensus/Proofs/BeaconApi/ValidatorDataReachable.lean`) excludes code 500 from the attestation data answer on a store that the handlers build with a forward clock.
 It holds for every request.
@@ -11456,12 +11459,21 @@ By `Config.le_consensusForkAtEpoch`, a fork that the fork schedule gives from th
 Both theorems also assume that the fork schedule puts Electra at or before Fulu, and Gloas at or before Heze.
 `stateForkAtSlot_gindices` then gives the index of the current sync committee of the fork of the store, at the slot of the block.
 From these checks, `createLightClientBootstrap_exists` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) gives the bootstrap, with the header of `blockToLightClientHeader_exists`.
-With Electra after Fulu, a Fulu store can refuse a root before the Electra fork epoch.
-With Gloas after Heze, a Heze store can refuse a root before the Gloas fork epoch.
-No theorem states these refusals.
 Both theorems assume a lawful state type and a preset whose sizes in the block are nonzero.
 After the step that `Store.Reachable` leaves out, each root whose block the store still holds keeps the answer that both theorems give.
 `bootstrapFor_onInvalidPayload` shows this, with the assumptions of both theorems read at the store before the step.
+
+`bootstrapFor_ok_iff_of_reachable` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) drops the assumptions on the order of the fork epochs.
+It keeps the other assumptions of both theorems, and states exactly when a reachable store serves a root.
+The store holds the block and the post state of the root at its fork, the block is from the Altair fork epoch on, and the fork schedule gives the fork of the store at the slot of the block.
+The fork is before PQ, which has no sync committee.
+A Fulu store also needs the block to be from the Electra fork epoch on.
+A store from Heze also needs the block to be from the Gloas fork epoch on.
+Otherwise the client reads the current sync committee at the index of an older layout, of another depth than the branch of the bootstrap.
+`currentSyncCommitteeGindexAtSlot_eq_iff` (`Consensus/Proofs/LightClient/Authenticate.lean`) states that, at a slot whose fork the fork schedule gives as that of the client, only these cases read an index other than that of the fork.
+They need a fork schedule that puts Electra after Fulu, or Gloas after Heze, which no network uses.
+`bootstrapFor_of_lt_electra` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states the refusal for every store from Electra and before Gloas, reachable or not, from the slot of the post state.
+It answers such a root with the error with code 404 that names it.
 
 `IsUpdatesAnswer` is the rule of the source for the updates answer.
 It holds known updates of consecutive periods of the range, with no gap, starting with the earliest known one, at most `min(128, count)` of them.
@@ -12220,6 +12232,7 @@ Points that remain open:
   The flag of a head is set when its node ends at an optimistic payload, as in the fork choice answer.
 - The execution block hash is zero before Bellatrix, where a block has no payload.
 - The fork choice answer fails with code 500 when the store lacks a state after a block, the justified checkpoint state, or another input of the weights of the head computation.
+  When the justified checkpoint state is missing, `forkChoiceResponse_eq_error_iff_of_missing_justified` proves the code-500 failure exactly on the stores that hold a block, and `Store.getHead_root_of_missing_justified` proves that any head is a node of the justified block.
   Before Gloas, on a store that the handlers build, only the justified checkpoint state can be missing, under the bounds of the head computation (`forkChoiceResponse_exists_ok`).
   From Gloas, `forkChoiceResponse_exists_ok_of_gloas` also assumes that the committee windows and the head reads fit, every weight of the weak-head test at most the cap, the registries of the held states within the limit, every active equivocator registered in the justified state, and an optimistic store with the blocks of the store.
   The heads answer fails only when the optimistic store cannot read the payload chain of a block; the exports build that store from the blocks of the store.
@@ -12778,7 +12791,14 @@ The resolved entries keep the order of the list, one for each builder.
 `builderConfigCalls_get_of_set` shows that a set that the rules allow answers HTTP 202, and that a get then answers the configuration set, resolved.
 `builderConfigCalls_get_of_set_resolved` shows that a set of a resolved configuration, then a get, answers it again, when it is within the bounds of the schema and its entries differ in URL or data.
 Through the bindings, the data of a get meets these conditions, since the readers bound the stored values and apply the rules of a set to the configuration of the client too.
-No theorem shows that yet, since the configuration of a client in the Lean model carries no such invariant.
+`builderConfigCalls_get_then_set` (`Consensus/Proofs/KeymanagerApi/BuilderConfigRun.lean`) shows it in the Lean model, from two conditions.
+A set may store the builders of the client as the list of a key, and each configuration stored.
+There, a get of a managed key answers HTTP 200, never 500, and a set of its data answers HTTP 202.
+After that set, no get of any key changes its answer.
+`builderConfigsSettable_of_run` shows that every run of calls of the Keymanager API keeps the second condition, and `builderConfigCalls_get_then_set_of_run` combines the two.
+The first condition is an assumption on the configuration of the client, which the Lean model does not check.
+The bindings check it, since they read that configuration with `readClientBuilderConfig`, and `ClientBuilderConfig.settable_of_read` shows that the reader gives it.
+The bindings also start with no stored configuration, so the second condition holds there from the start.
 `builderConfigCalls_get_of_delete` applies `handle_delete_of_isManaged` and `handle_get_of_handle_delete` to the builder configuration.
 After HTTP 204, a get resolves the empty configuration against the client's own one, as for a key never configured, and answers HTTP 500 if the client's one does not resolve.
 A set is refused with HTTP 400 when two entries share their URL and their authentication data, omitted data compared as the default data of the URL, as the schema says.
@@ -12919,18 +12939,22 @@ The source fixes the status codes, 400 for a bad request, 404 for an unknown key
 `sign_signed` shows that a signature it returns verifies under the key of the path, for the root that the signer computes for the request.
 `sign_state_of_not_signed` shows that a call that does not sign leaves the state as it was.
 The instance from EIP-3076 checks and records blocks and votes, and lets every other kind pass.
+It first refuses a block or a vote whose fork info names another genesis validators root than the record, as an import refuses a file of another chain.
+`eip3076Policy_block_wrongChain`, `eip3076Policy_blockV2_wrongChain` and `eip3076Policy_attestation_wrongChain` show that such a request gives the error `wrongChain` with the root of the record, then that of the request.
+`protectAndSign_of_error` shows that the last step of the endpoint then answers with that error, of status 412, and keeps the state.
 `sign_block` and `sign_vote` show that each signed block or vote passed its check against the record before its call, and enters the record, and `sign_keeps` that no call removes a record.
 `signingRoot_eq_of_signedBlocks` shows that in any run of calls, two blocks of one slot signed for one key have one signing root, whatever the record the run starts with.
 `signingRoot_eq_of_signedVotes` shows the same for two votes signed for one key that `isSlashableAttestationData` forbids together.
 So a slashable pair from one signer needs a collision of the signing root, as for the signer of § Slashing protection.
 The Python suite signs each example that reads with a fixed key and checks the signature with `py_ecc`, checks a repeated, a conflicting and an unknown-key request for the `BLOCK_V2 (GLOAS)` example, and checks a refused double vote.
+It also checks that a block and a vote of another chain are refused with 412, and that a RANDAO reveal of another chain is signed.
 
 The signer answers with its signature as JSON under `signature`, or as the hex alone, and lists its keys as a JSON array of hex (`Consensus/RemoteSigningApi/Response.lean`).
 The JSON signature is a lawful container (`Consensus/Proofs/RemoteSigningApi/Response.lean`), so `ofApiJson_toApiJson` reads it back as written.
 `publicKeysJson_total` shows that the writer of a list of keys never fails, and `readPublicKeys_publicKeysJson` that the list reads back as written.
 The export of the public keys endpoint writes the key list; the JSON signature response has no export, since the export of the sign endpoint returns the signature as bytes.
 
-The source leaves fourteen points about the requests open, and EthLib reads each one as follows:
+The source leaves fifteen points about the requests open, and EthLib reads each one as follows:
 
 - The schema `Fork` writes `previous_version` and `current_version`, but the example of `AGGREGATION_SLOT` writes `previousVersion` and `currentVersion`, and the deprecated `BLOCK` example writes the fields of its fork and of its block in camel case.
   EthLib follows the schemas, so it refuses both examples.
@@ -12957,6 +12981,8 @@ The source leaves fourteen points about the requests open, and EthLib reads each
   EthLib refuses such a request with 400, since client and signer then disagree on what is signed.
 - The source does not say which kinds slashing protection covers.
   The instance of EIP-3076 covers blocks and votes only, so a payload attestation or an envelope is not protected.
+- The source does not say whether a signer refuses a request whose fork info names another chain than its record.
+  EthLib's instance of EIP-3076 refuses such a block or vote with 412, as an import refuses a file of another chain, and signs the other kinds.
 - The source does not order the checks of the sign endpoint when several fail; EthLib reads the request first, so a request that does not read gets 400 whatever its key.
 - The source says that the path holds the "BLS public key in hex format", with no pattern; EthLib requires the `0x` prefix and accepts hex digits in either case.
 - The schemas give each integer the type of a string.
@@ -13097,7 +13123,7 @@ A chain configuration or a test can still start from any excess.
 
 Fast implementations keep gas, memory offsets and the call depth in machine integers, and their shortcuts hold only under bounds on the gas of a frame.
 From Fusaka, a valid transaction gives its message at most `2^24` execution gas, unless a simulation without validation lifts it (`allocateGas_execution_le_txMax`, `Proofs/Transactions/Depth.lean`).
-From Berlin, a call or a creation pays at least 100 gas and passes on at most all but one 64th of the rest (`gas_le_of_step_eq_child`, `Proofs/Evm/Call/ChildGas.lean`).
+From Tangerine Whistle, a call or a creation pays at least 100 gas and passes on at most all but one 64th of the rest (`gas_le_of_step_eq_child`, `Proofs/Evm/Call/ChildGas.lean`).
 So from Fusaka every frame of a transaction that runs code holds at most `2^24` execution gas with the price of its memory.
 It is then at depth 501 or less, so the depth check of a call or a creation never fires (`processTransactionWith_inv_of_fusaka`).
 A range of memory that is not empty halts its frame out of gas past 2,941,344 bytes, when the frame holds at most `2^24` gas with the price of its memory (`chargeGasAndMemory_eq_error_of_txMax`, `Proofs/Evm/Gas/MemoryBound.lean`).
@@ -13106,11 +13132,17 @@ They rest on `potentialKept_step` and `processMessage_framePotential` (`Proofs/E
 That proof needs the size of memory to be a multiple of 32, which every frame keeps from its empty start.
 So from Fusaka, in a run that succeeds, a frame of such a transaction has at most 2,941,344 bytes of memory before each step (`processTransactionWith_inv_of_fusaka_memory`, `Proofs/Transactions/MemoryBound.lean`).
 There, a charge of gas and memory for a range past that halts the frame out of gas.
-The bound is one way: no theorem shows that a frame can reach 2,941,344 bytes.
+A frame with `2^24` gas reaches 2,941,344 bytes (`runFrame_reaches_txMax_memory`), so no smaller bound holds at that gas.
+A valid transaction first pays its base cost of 21000, or 12000 from Glamsterdam, so its frames hold at most 2,939,488 bytes before Glamsterdam and 2,940,256 bytes from Glamsterdam (`processTransactionWith_inv_of_valid_memory`).
+A frame with `2^24 - 21000` gas reaches 2,939,488 bytes (`runFrame_reaches_txMax_sub_TX_BASE_memory`).
+Both witnesses run with the meter of the forks before Glamsterdam, and no theorem builds a transaction that gives its message that gas.
+From Glamsterdam the bound is one way: no theorem shows that a frame reaches 2,940,256 bytes.
 A simulation that lifts the cap of `2^24` loses the bound in bytes, but each frame still holds at most the gas of its message with the price of its memory.
-From Berlin, the same frame bound holds with the gas of the transaction in place of `2^24` (`processTransactionWith_inv_of_gasAtDepth`), so the depth bound grows with that gas.
+From Tangerine Whistle, the same frame bound holds with the gas of the transaction in place of `2^24` (`processTransactionWith_inv_of_gasAtDepth`).
+So the depth bound grows with that gas.
 Before Fusaka no rule caps the gas of a transaction, only the gas limit of its block, which EthLib accepts up to any value.
-Before Berlin no theorem bounds the gas or the depth of a frame beyond the limit of 1024.
+Before Tangerine Whistle no theorem bounds the gas or the depth of a frame beyond the limit of 1024.
+Before that fork a call passes on all the gas it asks for, with the stipend if it sends value, and a creation all the gas it has left.
 
 A run of slots of the consensus state transition divides by constants of the preset and of the configuration, such as the slots of an epoch, the increment of an effective balance and the quotient of the churn limit.
 Python's integer division and remainder raise an error on a zero divisor, so the specification fails there.

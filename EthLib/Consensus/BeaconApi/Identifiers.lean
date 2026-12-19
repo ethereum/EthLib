@@ -186,7 +186,7 @@ def headRoot (config : Config) (fork : Base.Fork) (store : Store preset) : Optio
 def blockAtSlot (fork : Base.Fork) (store : Store preset) (start : Root) (slot : Slot) :
     Option Root := do
   -- The latest ancestor of the block at or below the slot.
-  let node ← (store.getAncestor fork ⟨start, .pending⟩ slot).toOption
+  let node ← (store.getAncestor fork { root := start } slot).toOption
   let block ← store.blocks[node.root]?
   -- It must be at the slot itself, so a slot with no block names none.
   if block.slot = slot then some node.root else none
@@ -274,7 +274,7 @@ def isFinalizedRoot (fork : Base.Fork) (store : Store preset) (root : Root) : Bo
   | none => false
   | some block =>
     -- The ancestor of the finalized block at the slot of the block is the block itself.
-    match store.getAncestor fork ⟨store.finalizedCheckpoint.root, .pending⟩ block.slot with
+    match store.getAncestor fork { root := store.finalizedCheckpoint.root } block.slot with
     | .ok node => node.root == root
     -- A block with no such ancestor is not reported finalized.
     | .error _ => false
@@ -307,6 +307,6 @@ For a block from Gloas, that node reads the payload that the block builds on.
 That payload is the one that the state of the block holds. -/
 def isExecutionOptimistic (config : Config) (optimistic : OptimisticStore preset fork)
     (root : Root) : Bool :=
-  isNodeExecutionOptimistic config optimistic ⟨root, .pending⟩
+  isNodeExecutionOptimistic config optimistic { root }
 
 end EthLib.Consensus.BeaconApi

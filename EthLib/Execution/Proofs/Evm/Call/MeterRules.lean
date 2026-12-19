@@ -37,24 +37,10 @@ That holds of the frame that sends a message, and of the frame that resumes from
 theorem step (rules : MeterRules Q) {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
     {evm : Evm fork Meter} {result : StepResult fork Meter} (h : step fork evm = .ok result) :
     StepResult.Keeps (fun a b => Q a.gas b.gas) C evm result := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · split at h
-      · cases h
-      · split at h
-        · rename_i hrun
-          obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-          exact rules.instruction_keeps hrun hr
-        · split at h
-          · exact rules.messageInstruction_keeps ‹_› h
-          · cases h
-  · obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-    cases hr
-    exact rules.refl _
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, -, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
+  · exact rules.refl _
+  · exact rules.instruction_keeps hrun hr
+  · exact rules.messageInstruction_keeps hrun h
 
 /-- A successful run of a frame keeps the relation, whatever runs its messages. -/
 theorem runFrame (rules : MeterRules Q) [LawfulGasMeter Meter] {bound : Nat}

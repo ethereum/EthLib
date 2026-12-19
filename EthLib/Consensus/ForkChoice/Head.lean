@@ -155,7 +155,7 @@ def getSupportedNode (fork : Fork) (message : ForkedLatestMessage) :
     -- Its store starts with no votes, and its update writes votes with a slot.
     | none => return ⟨message.root, .pending⟩
   -- Before Gloas the block of the vote, whatever the payload.
-  else return ⟨message.root, .pending⟩
+  else return { root := message.root }
 
 /-- The votes that count, grouped by the node that each one supports.
 
@@ -255,7 +255,7 @@ def isHeadWeak (fork : Fork) (headRoot : Root) : Except ForkChoiceError Bool := 
   let headBlock ← store.block headRoot
   let epoch := computeEpochAtSlot preset headBlock.slot
   -- The weight of the head starts at the votes for its pending node in the justified state.
-  let votes ← store.getAttestationScore fork ⟨headRoot, .pending⟩ justifiedState
+  let votes ← store.getAttestationScore fork { root := headRoot } justifiedState
   let mut headWeight : Nat := votes.toNat
   -- It adds the effective balance of each equivocator in the committees of the head's slot.
   --
@@ -329,7 +329,7 @@ def getWeight (fork : Fork) (tally : Except ForkChoiceError VoteTally) (node : F
   if !boost then return attestationScore else
   -- It adds to a node from which the boosted block descends.
   let proposerScore ←
-    if ← store.isAncestor fork ⟨store.proposerBoostRoot, .pending⟩ node then
+    if ← store.isAncestor fork { root := store.proposerBoostRoot } node then
       store.getProposerScore config
     else pure 0
   (addChecked attestationScore proposerScore).mapError .arith
@@ -358,8 +358,9 @@ def getNodeChildren (fork : Fork) (node : ForkChoiceNode) :
   --
   -- It also has the full node when the store has verified the payload.
   if .glamsterdam ≤ fork ∧ node.payloadStatus = .pending then
-    return ⟨node.root, .empty⟩ ::
-      if store.isPayloadVerified node.root then [⟨node.root, .full⟩] else []
+    return { root := node.root, payloadStatus := .empty } ::
+      if store.isPayloadVerified node.root then [{ root := node.root, payloadStatus := .full }]
+      else []
   else
     -- The known blocks whose parent is the node's block.
     let built := store.blocks.toList.filter fun (_, block) => block.parentRoot = node.root
@@ -367,10 +368,10 @@ def getNodeChildren (fork : Fork) (node : ForkChoiceNode) :
     if .glamsterdam ≤ fork ∧ !built.isEmpty then do
       let parent ← store.block node.root
       return built.filterMap fun (root, block) =>
-        if parentPayloadStatus fork block parent = node.payloadStatus then some ⟨root, .pending⟩
+        if parentPayloadStatus fork block parent = node.payloadStatus then some { root }
         else none
     -- Before Gloas, the pending nodes of those blocks.
-    else return built.map fun (root, _) => ⟨root, .pending⟩
+    else return built.map fun (root, _) => { root }
 
 /-- A rank that falls from a node to each child in a store that the handlers build.
 
@@ -422,7 +423,7 @@ termination_by store.nodeRank node
 /-- The nodes from the justified block that lead to a viable leaf. -/
 def getFilteredNodeTree (fork : Fork) : Except ForkChoiceError (List ForkChoiceNode) :=
   -- From the pending node of the justified block.
-  store.filterNodeTree config fork ⟨store.justifiedCheckpoint.root, .pending⟩
+  store.filterNodeTree config fork { root := store.justifiedCheckpoint.root }
 
 /-- The tiebreaker of a node, from Gloas the one of its payload status.
 
@@ -475,13 +476,14 @@ def getHead (fork : Fork) : Except ForkChoiceError ForkChoiceNode := do
   -- The nodes that lead to a viable leaf.
   let nodes ← store.getFilteredNodeTree config fork
   -- From Gloas, when none is viable, the head is the empty node of the justified block.
-  if .glamsterdam ≤ fork ∧ nodes.isEmpty then return ⟨store.justifiedCheckpoint.root, .empty⟩
+  if .glamsterdam ≤ fork ∧
+      nodes.isEmpty then return { root := store.justifiedCheckpoint.root, payloadStatus := .empty }
   -- Else the walk starts at the justified block, over the nodes left, as Gasper, Algorithm 4.2.
   --
   -- Each weight counts every vote, as `w(G, B, M)` does, where Gasper restricts it to `G'`.
   else
     store.getHeadFrom config fork (store.justifiedTally fork) nodes
-        ⟨store.justifiedCheckpoint.root, .pending⟩
+        { root := store.justifiedCheckpoint.root }
 
 end Store
 

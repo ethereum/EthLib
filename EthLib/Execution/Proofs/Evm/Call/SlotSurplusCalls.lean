@@ -199,15 +199,9 @@ private theorem surplusKept_popCallOperands {kind : CallKind} {evm after : Evm f
 private theorem surplusKept_accessDelegation {evm after : Evm fork StateGasMeter}
     {address : Address} {known : Nat} {callee : Callee}
     (h : accessDelegation evm address known = .ok (callee, after)) : SurplusKept evm after := by
-  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (surplusKept_accessAddress _ _).trans (surplusKept_recordAccountRead _ _)
-  · cases h
-    exact surplusKept_refl _
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
+  · exact surplusKept_refl _
+  · exact (surplusKept_accessAddress _ _).trans (surplusKept_recordAccountRead _ _)
 
 /-- From Glamsterdam, the payment of a call raises the surplus by the state gas of a new account.
 
@@ -456,29 +450,13 @@ theorem paysSlots_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork StateGasM
     (hcode : evm.code.size ≠ 0 → HasNonceOrCode evm.state evm.message.currentTarget)
     (h : step fork evm = .ok result) :
     StepResult.Keeps PaysSlots ChildPays evm result := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · rename_i within
-    dsimp only at h
-    split at h
-    · cases h
-    · rename_i op decoded
-      split at h
-      · cases h
-      split at h
-      · -- An instruction that gives the next frame pays by its own rule.
-        rename_i run hop
-        obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-        exact paysSlots_instruction hfork running (hcode (by omega)) hop hr
-      · split at h
-        · -- A call or a creation pays, given what its message pays.
-          rename_i run hcall
-          exact paysSlots_messageInstruction hfork running (hcode (by omega)) hcall h
-        · cases h
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ |
+    ⟨within, _, _, -, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hcall, h⟩⟩
   · -- Past the end of the code, the frame stops, and keeps its meter and its error.
-    obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-    cases hr
     exact PaysSlots.of_le running rfl le_rfl
+  · -- An instruction that gives the next frame pays by its own rule.
+    exact paysSlots_instruction hfork running (hcode (by omega)) hrun hr
+  · -- A call or a creation pays, given what its message pays.
+    exact paysSlots_messageInstruction hfork running (hcode (by omega)) hcall h
 
 end EthLib.Execution.Evm

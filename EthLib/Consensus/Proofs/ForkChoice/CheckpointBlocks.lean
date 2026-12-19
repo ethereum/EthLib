@@ -74,7 +74,7 @@ namespace Store
 /-- The chain of a block: at each slot, the root of its latest ancestor up to that slot. -/
 def ancestorRoots (store : Store preset) (fork : Fork) (root : Root) (slot : Slot)
     (ancestor : Root) : Prop :=
-  ∃ node, store.getAncestor fork ⟨root, .pending⟩ slot = .ok node ∧ node.root = ancestor
+  ∃ node, store.getAncestor fork { root } slot = .ok node ∧ node.root = ancestor
 
 end Store
 
@@ -1574,11 +1574,11 @@ theorem Store.getCheckpointBlock_of_shared_origin
     -- The store `A` holds the block of `origin`.
     (originHeld : A.blocks[origin]? = some originBlock)
     -- In `A`, the block `head` descends from `origin`.
-    (onChain : A.isAncestor fork ⟨head, .pending⟩ ⟨origin, .pending⟩ = .ok true)
+    (onChain : A.isAncestor fork { root := head } { root := origin } = .ok true)
     -- The block `origin` is in that epoch.
     (originEpoch : computeEpochAtSlot preset originBlock.slot = epoch)
     -- In `B`, the block `x` descends from `origin`.
-    (above : B.isAncestor fork ⟨x, .pending⟩ ⟨origin, .pending⟩ = .ok true) :
+    (above : B.isAncestor fork { root := x } { root := origin } = .ok true) :
     -- In `B`, the checkpoint block of `x` at the epoch is `checkpoint`.
     B.getCheckpointBlock fork x epoch = .ok checkpoint := by
   obtain ⟨boundary, checkpointBlock, boundaryOk, checkpointHeld, checkpointLe, -⟩ :=

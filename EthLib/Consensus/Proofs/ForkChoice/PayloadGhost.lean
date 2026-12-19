@@ -772,7 +772,7 @@ private theorem ghost_full_of_gloas {ν : Type} {V : Finset ν} {w : ν → ℕ}
     -- Some node is viable.
     (someViable : nodes ≠ [])
     -- The full node of each viable block is viable.
-    (fullViable : ∀ n ∈ nodes, ⟨n.root, .full⟩ ∈ nodes)
+    (fullViable : ∀ n ∈ nodes, { root := n.root, payloadStatus := .full } ∈ nodes)
     -- The model of nodes has the blocks of the view of nodes.
     (nodeBlocks : N.blocks = (nodeView lower fork nodes).blocks)
     -- The model of blocks has the blocks of the view of blocks.
@@ -853,7 +853,7 @@ theorem getHead_eq_ghost_full_of_gloas {nodes : List ForkChoiceNode} {head : For
     -- Some node is viable.
     (someViable : nodes ≠ [])
     -- The full node of each viable block is viable.
-    (fullViable : ∀ n ∈ nodes, ⟨n.root, .full⟩ ∈ nodes)
+    (fullViable : ∀ n ∈ nodes, { root := n.root, payloadStatus := .full } ∈ nodes)
     -- The head of the store is `head`.
     (found : store.getHead config fork = .ok head) :
     -- The head is a full node.
@@ -890,7 +890,7 @@ theorem getHead_eq_ghost_full_withBoost_of_gloas {nodes : List ForkChoiceNode}
     -- Some node is viable.
     (someViable : nodes ≠ [])
     -- The full node of each viable block is viable.
-    (fullViable : ∀ n ∈ nodes, ⟨n.root, .full⟩ ∈ nodes)
+    (fullViable : ∀ n ∈ nodes, { root := n.root, payloadStatus := .full } ∈ nodes)
     -- The head of the store is `head`.
     (found : store.getHead config fork = .ok head) :
     -- The head is a full node.
@@ -1046,7 +1046,9 @@ private theorem filterNodeTree_full (gloas : .glamsterdam ≤ fork)
     (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[node.root]? = some block → store.isViableLeaf config fork node = .ok true) :
     ∀ {node : ForkChoiceNode} {nodes : List ForkChoiceNode}, node.payloadStatus = .pending →
-      store.filterNodeTree config fork node = .ok nodes → ∀ n ∈ nodes, ⟨n.root, .full⟩ ∈ nodes := by
+      store.filterNodeTree config fork node = .ok nodes →
+      -- Each of those nodes has the full node of its block among them.
+      ∀ n ∈ nodes, ⟨n.root, .full⟩ ∈ nodes := by
   intro node
   induction hrank : store.nodeRank node using Nat.strongRecOn generalizing node with
   | _ rank ih =>
@@ -1084,7 +1086,7 @@ theorem justified_mem_getFilteredNodeTree {nodes : List ForkChoiceNode}
     (viable : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
       store.blocks[node.root]? = some block → store.isViableLeaf config fork node = .ok true)
     (tree : store.getFilteredNodeTree config fork = .ok nodes) :
-    ⟨store.justifiedCheckpoint.root, .pending⟩ ∈ nodes :=
+    { root := store.justifiedCheckpoint.root } ∈ nodes :=
   filterNodeTree_self_of_viable viable tree
 
 /-- From Gloas, the filtered tree holds the full node of each block that it holds. -/
@@ -1100,7 +1102,7 @@ theorem full_mem_getFilteredNodeTree {nodes : List ForkChoiceNode}
     -- The nodes from the justified block that lead to a viable leaf are `nodes`.
     (tree : store.getFilteredNodeTree config fork = .ok nodes) :
     -- For each node of `nodes`, the full node of its block is in `nodes` too.
-    ∀ n ∈ nodes, ⟨n.root, .full⟩ ∈ nodes :=
+    ∀ n ∈ nodes, { root := n.root, payloadStatus := .full } ∈ nodes :=
   filterNodeTree_full gloas verified viable rfl tree
 
 /-- From Gloas, when every payload is present and verified, the head is a full node. -/
@@ -1701,7 +1703,7 @@ private theorem nodePath_of_ancestor
     {root leaf : Root} {block : ForkedBeaconBlock preset}
     (found : store.blocks[root]? = some block)
     (above : (blockTree lower).Ancestor (some root) (some leaf)) :
-    store.NodePath fork ⟨root, .pending⟩ ⟨leaf, .pending⟩ := by
+    store.NodePath fork { root } { root := leaf } := by
   induction h : store.nodeRank ⟨root, .pending⟩ using Nat.strong_induction_on
       generalizing root block with
   | _ rank ih =>
@@ -1794,16 +1796,16 @@ theorem exists_leaf_above_mem_filterNodeTree
     -- The block `top` is `mid` or descends from it.
     (above : (blockTree lower).Ancestor (some mid) (some top))
     -- The walk over the viable nodes from the pending node of the start gives `nodes`.
-    (walk : store.filterNodeTree config fork ⟨start, .pending⟩ = .ok nodes) :
+    (walk : store.filterNodeTree config fork { root := start } = .ok nodes) :
     -- The block `leaf` is held.
     ∃ leaf leafBlock, store.blocks[leaf]? = some leafBlock ∧
       -- The block `leaf` is `top` or descends from it.
       (blockTree lower).Ancestor (some top) (some leaf) ∧
       -- The viability read of the pending node of `leaf` succeeds.
-      (∃ b, store.isViableLeaf config fork ⟨leaf, .pending⟩ = .ok b) ∧
+      (∃ b, store.isViableLeaf config fork { root := leaf } = .ok b) ∧
       -- When that read is true, the pending node of `mid` is in `nodes`.
-      (store.isViableLeaf config fork ⟨leaf, .pending⟩ = .ok true →
-        (⟨mid, .pending⟩ : ForkChoiceNode) ∈ nodes) := by
+      (store.isViableLeaf config fork { root := leaf } = .ok true →
+        ({ root := mid } : ForkChoiceNode) ∈ nodes) := by
   obtain ⟨startBlock, startRead⟩ := filterNodeTree_known walk
   have toMid := nodePath_of_ancestor verified startRead below
   have toTop := nodePath_of_ancestor verified midFound above
@@ -1828,7 +1830,7 @@ theorem isViableLeaf_eq_true
     {leaf : Root} {verdict : Bool}
     {epoch : Epoch} {source : Checkpoint}
     -- The read of the pending node of the leaf succeeds, so its sum does not overflow.
-    (read : store.isViableLeaf config fork ⟨leaf, .pending⟩ = .ok verdict)
+    (read : store.isViableLeaf config fork { root := leaf } = .ok verdict)
     -- The current epoch of the store is `epoch`.
     (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
     -- The voting source of the leaf is `source`.

@@ -139,11 +139,17 @@ They move it down by at most their penalties.
 
 Each addition of a reward is checked, so none wraps. -/
 private theorem foldlM_deltas_bounds {j : Nat} :
-    ∀ {deltas : List (Array Gwei × Array Gwei)} {balance result : Gwei},
-      deltas.foldlM (fun balance delta => (addChecked balance (delta.1.getD j 0)).map
-          fun raised => saturatingSub raised (delta.2.getD j 0)) balance = .ok result →
-        result.toNat ≤ balance.toNat + (deltas.map fun delta => (delta.1.getD j 0).toNat).sum ∧
-          balance.toNat ≤ result.toNat + (deltas.map fun delta => (delta.2.getD j 0).toNat).sum
+    -- For any deltas and any balances `balance` and `result`:
+    ∀ {deltas : List RewardsAndPenalties} {balance result : Gwei},
+      -- Applying the deltas in turn at position `j` takes `balance` to `result`.
+      deltas.foldlM (fun balance delta => (addChecked balance (delta.rewards.getD j 0)).map
+          fun raised => saturatingSub raised (delta.penalties.getD j 0)) balance = .ok result →
+        -- The balance rises by at most the sum of the rewards at `j`.
+        result.toNat ≤ balance.toNat + (deltas.map fun delta =>
+            (delta.rewards.getD j 0).toNat).sum ∧
+          -- It falls by at most the sum of the penalties at `j`.
+          balance.toNat ≤ result.toNat + (deltas.map fun delta =>
+              (delta.penalties.getD j 0).toNat).sum
   | [], balance, result, computed => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -152,7 +158,7 @@ private theorem foldlM_deltas_bounds {j : Nat} :
     rw [List.foldlM_cons, bind_ok_iff] at computed
     obtain ⟨next, stepped, folded⟩ := computed
     obtain ⟨up, down⟩ := foldlM_deltas_bounds folded
-    cases added : addChecked balance (delta.1.getD j 0) with
+    cases added : addChecked balance (delta.rewards.getD j 0) with
     | error failure =>
       rw [added] at stepped
       cases stepped

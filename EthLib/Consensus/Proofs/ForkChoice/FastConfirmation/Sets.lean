@@ -186,7 +186,7 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
       (store.tallyVotes fork balanceSource) root = .ok true)
     -- `W` must hold each supporter.
-    (supportersIn : store.supportersOf fork balanceSource ⟨root, .pending⟩ ⊆ W)
+    (supportersIn : store.supportersOf fork balanceSource { root } ⊆ W)
     -- `W` must hold each active member of the committees of the range.
     (membersIn : ∀ participants,
       store.getCommitteesBetweenSlots config fork head startSlot lastSlot = .ok participants →
@@ -213,7 +213,7 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
       -- Twice the stake is added, a validator weighing its effective balance in the source.
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
         -- The set holds the block's supporters in `J`, as the tally of the source counts them.
-        {v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩ | v ∈ J} := by
+        {v ∈ store.supportersOf fork balanceSource { root } | v ∈ J} := by
   -- The store reads the support, the threshold, the weight and the equivocators.
   obtain ⟨support, threshold, supportOk, thresholdOk, -⟩ :=
     exists_threshold_lt_of_isOneConfirmed confirmed
@@ -274,7 +274,7 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
       (store.tallyVotes fork balanceSource) root = .ok true)
     -- Each supporter must be a member of the committees of the range.
-    (supportersIn : ∀ v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩, v ∈ participants)
+    (supportersIn : ∀ v ∈ store.supportersOf fork balanceSource { root }, v ∈ participants)
     -- Each effective balance of the source must be a whole number of increments.
     (aligned : EffectiveBalancesAligned balanceSource)
     -- An increment must be a whole number of 100 Gwei, as 10^9 Gwei in the presets is.
@@ -292,7 +292,7 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
       -- Twice the stake is added, a validator weighing its effective balance in the source.
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
         -- This covers each supporter of the block's pending node in the tally of the source.
-        {v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩ | v ∈ J} := by
+        {v ∈ store.supportersOf fork balanceSource { root } | v ∈ J} := by
   refine lt_two_mul_honest_supportersOf_of_weighed indexable slotOk blockOk parentOk boostOk firstOk
     lastOk maximumOk discountOk adversaryOk rangeOk confirmed
     (fun v member => Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr
@@ -360,7 +360,7 @@ theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
       -- Twice the stake is added, a validator weighing its effective balance in the source.
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
         -- The set holds the block's supporters in `J`, as the tally of the source counts them.
-        {v ∈ store.supportersOf fork balanceSource ⟨root, .pending⟩ | v ∈ J} :=
+        {v ∈ store.supportersOf fork balanceSource { root } | v ∈ J} :=
   lt_two_mul_honest_supportersOf_of_weighed indexable slotOk blockOk parentOk boostOk firstOk lastOk
     maximumOk discountOk adversaryOk rangeOk confirmed
     (fun _ member => List.mem_toFinset.mpr (mem_getActiveValidatorIndices_of_isActiveAt
@@ -395,7 +395,7 @@ def parentVotersOf (fork : Fork) {stateFork : Fork} (balanceSource : BeaconState
       -- The supporters of a node also hold the validators that vote for its descendants.
       store.latestMessages[v]?.any fun message =>
         (store.getSupportedNode fork message).toOption.any
-          (· ∈ [⟨block.parentRoot, .pending⟩,
+          (· ∈ [{ root := block.parentRoot },
             ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩])
 
 /-- Membership in the voters for a parent of arXiv 2405.00549v4, Definition 5. -/
@@ -470,9 +470,9 @@ theorem exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount {head roo
             adversary.toNat ∧
       -- If the parent is earlier, both counted nodes are ancestors of the block's pending node.
       (parentBlock.slot < block.slot →
-        ∀ node ∈ [⟨block.parentRoot, .pending⟩,
+        ∀ node ∈ [{ root := block.parentRoot },
           ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩],
-          store.isAncestor fork ⟨root, .pending⟩ node = .ok true) := by
+          store.isAncestor fork { root } node = .ok true) := by
   have ancestry : parentBlock.slot < block.slot →
       ∀ node ∈ [⟨block.parentRoot, .pending⟩,
         ⟨block.parentRoot, parentPayloadStatus fork block parentBlock⟩],

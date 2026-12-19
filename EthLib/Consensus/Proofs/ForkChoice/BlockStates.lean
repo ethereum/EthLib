@@ -469,7 +469,7 @@ theorem Store.ReachableAt.blockState_history_ancestor
     -- The walk may start with any payload status.
     (status : PayloadStatus) :
     -- The ancestor walk from `root` to slot `query` ends at `readRoot`.
-    (·.root) <$> store.getAncestor fork ⟨root, status⟩ query = .ok readRoot := by
+    (·.root) <$> store.getAncestor fork { root, payloadStatus := status } query = .ok readRoot := by
   obtain ⟨forked, found⟩ := reachable.known_of_blockState stored
   obtain ⟨block, rfl⟩ := reachable.block_of_fork found
   obtain ⟨post, postOk, anchored, produced⟩ := reachable.blockStatesFromParents found
@@ -608,7 +608,7 @@ theorem Store.ReachableAt.lookahead_history_ancestor_of_ne_anchor
     -- The query is at or after the anchor state.
     (later : anchorState.slot ≤ query) (status : PayloadStatus) :
     -- The walk from the root to `query` reaches the read root.
-    (·.root) <$> store.getAncestor fork ⟨root, status⟩ query = .ok readRoot := by
+    (·.root) <$> store.getAncestor fork { root, payloadStatus := status } query = .ok readRoot := by
   rcases lookaheadState_eq_ok_iff.mp computed with ⟨-, slotsOk⟩ | ⟨-, rfl⟩
   · by_cases old : query < state.slot
     · -- A read before the state's slot is a read of the state itself.
@@ -843,7 +843,7 @@ theorem Store.ReachableAt.lookahead_history_ancestor_of_held
     -- The walk may start with any payload status.
     (status : PayloadStatus) :
     -- The ancestor walk from `root` to slot `query` ends at `readRoot`.
-    (·.root) <$> store.getAncestor fork ⟨root, status⟩ query = .ok readRoot := by
+    (·.root) <$> store.getAncestor fork { root, payloadStatus := status } query = .ok readRoot := by
   obtain ⟨forked, found⟩ := reachable.known_of_blockState stored
   obtain ⟨block, rfl⟩ := reachable.block_of_fork found
   by_cases same : block = anchorBlock
@@ -879,18 +879,27 @@ theorem Store.ReachableAt.lookahead_history_ancestor_of_held
 
 /-- A known history root in lookahead agrees with the ancestor walk after the anchor slot. -/
 theorem Store.ReachableAt.lookahead_history_ancestor
+    -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.ReachableAt config anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Every known block has a nonzero state root.
     (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0)
     {root readRoot : Root} {state advanced : BeaconState preset fork}
     {readBlock : ForkedBeaconBlock preset} {checks : SignatureChecks} {slot query : Slot}
+    -- The store holds `state` at `root`.
     (stored : store.blockStates[root]? = some ⟨fork, state⟩)
+    -- The store knows the block of `readRoot`.
     (known : store.blocks[readRoot]? = some readBlock)
+    -- The lookahead takes `state` to `slot`, giving `advanced`.
     (computed : lookaheadState config checks state slot = .ok advanced)
+    -- The history of `advanced` gives `readRoot` at slot `query`.
     (read : getBlockRootAtSlot advanced query = .ok readRoot)
+    -- The slot `query` is at or after the slot of the anchor state.
     (later : anchorState.slot ≤ query) (status : PayloadStatus) :
-    (·.root) <$> store.getAncestor fork ⟨root, status⟩ query = .ok readRoot :=
+    -- The ancestor walk from `root` to slot `query` ends at `readRoot`.
+    (·.root) <$> store.getAncestor fork { root, payloadStatus := status } query = .ok readRoot :=
   reachable.lookahead_history_ancestor_of_held anchorSlot nonzero reachable stored known computed
     read later status
 

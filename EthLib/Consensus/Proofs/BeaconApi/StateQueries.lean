@@ -106,11 +106,11 @@ theorem finalityCheckpoints_genesis {eth1BlockHash : Hash32} {eth1Timestamp : UI
     -- Its finality checkpoints are the three below.
     finalityCheckpoints state =
       -- The previous justified checkpoint is at epoch 0, with the zero root.
-      { previousJustified := ⟨0, Vector.replicate 32 0⟩
+      { previousJustified := { epoch := 0, root := Vector.replicate 32 0 }
         -- The current justified checkpoint is at epoch 0, with the zero root.
-        currentJustified := ⟨0, Vector.replicate 32 0⟩
+        currentJustified := { epoch := 0, root := Vector.replicate 32 0 }
         -- The finalized checkpoint is at epoch 0, with the zero root.
-        finalized := ⟨0, Vector.replicate 32 0⟩ } := by
+        finalized := { epoch := 0, root := Vector.replicate 32 0 } } := by
   obtain ⟨-, previous, current⟩ := initializeBeaconStateFromEth1_checkpoints computed
   obtain ⟨-, finalized⟩ := initializeBeaconStateFromEth1_finality computed
   simp only [finalityCheckpoints, previous, current, finalized]
@@ -259,13 +259,16 @@ theorem finalityCheckpoints_of_genesis_chainSteps {eth1BlockHash : Hash32}
     (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, genesis⟩ last) :
     -- A finalized checkpoint at epoch 0 is reported with the zero root.
     (last.state.finalizedCheckpoint.epoch = 0 →
-        (finalityCheckpoints last.state).finalized = ⟨0, Vector.replicate 32 0⟩) ∧
+        (finalityCheckpoints last.state).finalized =
+            { epoch := 0, root := Vector.replicate 32 0 }) ∧
       -- A previous justified checkpoint at epoch 0 is reported with the zero root.
       (last.state.previousJustifiedCheckpoint.epoch = 0 →
-        (finalityCheckpoints last.state).previousJustified = ⟨0, Vector.replicate 32 0⟩) ∧
+        (finalityCheckpoints last.state).previousJustified =
+            { epoch := 0, root := Vector.replicate 32 0 }) ∧
       -- A current justified checkpoint at epoch 0 is reported with the zero root.
       (last.state.currentJustifiedCheckpoint.epoch = 0 →
-        (finalityCheckpoints last.state).currentJustified = ⟨0, Vector.replicate 32 0⟩) := by
+        (finalityCheckpoints last.state).currentJustified =
+            { epoch := 0, root := Vector.replicate 32 0 }) := by
   have start : GenesisCheckpointsZero (⟨fork, genesis⟩ : ForkedBeaconState preset).state :=
     GenesisCheckpointsZero.of_initializeBeaconStateFromEth1 computed
   have holds := start.of_chainSteps steps

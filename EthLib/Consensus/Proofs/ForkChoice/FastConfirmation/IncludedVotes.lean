@@ -76,7 +76,7 @@ private theorem includedVotes_carry {config : Config} {checks : SignatureChecks}
         (parentState state after : BeaconState preset fork)
         (child : Root) (childBlock : ForkedBeaconBlock preset) (other : SignatureChecks),
       store.blockStates[parent]? = some ⟨fork, parentState⟩ →
-      store.getAncestor fork ⟨parent, status⟩ seedSlot = .ok seed →
+      store.getAncestor fork { root := parent, payloadStatus := status } seedSlot = .ok seed →
       store.blocks[child]? = some childBlock → childBlock.parentRoot = parent →
       -- The state is in the seed's epoch.
       getCurrentEpoch parentState = getCurrentEpoch seedState →
@@ -275,12 +275,12 @@ theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureCheck
             v ∈ indices)
     -- The voters are active at the target epoch in each block state above the seed.
     (active : ∀ (P : Root) (Ps : BeaconState preset fork), store.blockStates[P]? = some ⟨fork, Ps⟩ →
-      store.isAncestor fork ⟨P, .pending⟩ ⟨seed, .pending⟩ = .ok true →
+      store.isAncestor fork { root := P } { root := seed } = .ok true →
       ∀ v ∈ voters, v ∈ getActiveValidatorIndices Ps target.epoch)
     -- A counted state above the seed in its epoch weighs the voters at two thirds, unslashed.
     (quorum : ∀ (P : Root) (Ps W : BeaconState preset fork) (total : Gwei),
       store.blockStates[P]? = some ⟨fork, Ps⟩ →
-      store.isAncestor fork ⟨P, .pending⟩ ⟨seed, .pending⟩ = .ok true →
+      store.isAncestor fork { root := P } { root := seed } = .ok true →
       CountedState store config W →
       (W = Ps ∨ ∃ slot, processSlots config checks Ps slot = .ok W) →
       getCurrentEpoch W = getCurrentEpoch seedState →
@@ -290,7 +290,7 @@ theorem includedVotes_votingSource_ge {config : Config} {checks : SignatureCheck
     -- Take a tip and a checkpoint `source`.
     ∀ (tip : Root) (source : Checkpoint),
       -- The tip is at or above the seed.
-      store.isAncestor fork ⟨tip, .pending⟩ ⟨seed, .pending⟩ = .ok true →
+      store.isAncestor fork { root := tip } { root := seed } = .ok true →
       -- The voting source of the tip is `source`.
       store.getVotingSource config tip = .ok source →
       -- The epoch of `source` is at or after the target epoch.

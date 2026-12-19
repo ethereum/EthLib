@@ -207,7 +207,7 @@ variable {window : Nat}
 
 /-- The spans of no recorded vote, over a window from its first epoch. -/
 def empty (first : Epoch) : Spans window :=
-  ⟨first, .replicate window none, .replicate window none⟩
+  { first, minDistances := .replicate window none, maxDistances := .replicate window none }
 
 /-- The epoch at a position of the window.
 

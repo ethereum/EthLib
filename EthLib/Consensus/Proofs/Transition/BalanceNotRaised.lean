@@ -350,14 +350,6 @@ private theorem Lowered.of_kept {index : Nat} (kept : Kept state after) :
   ⟨kept.1, BalanceNotRaised.of_balances kept.2.1 index, kept.2.2.1, kept.2.2.2.1,
     kept.2.2.2.2.1⟩
 
-/-- A fold whose every step raises no balance at a position raises none there. -/
-private theorem Lowered.foldlM {index : Nat} {α ε : Type}
-    {step : BeaconState preset fork → α → Except ε (BeaconState preset fork)}
-    (lowered : ∀ s x s', step s x = .ok s' → Lowered index s s') {items : List α}
-    (computed : items.foldlM step state = .ok after) : Lowered index state after :=
-  foldlM_ok_invariant (Lowered index state) (fun _ _ _ before ok => before.trans (lowered _ _ _ ok))
-    (Lowered.of_kept (Kept.refl state)) computed
-
 /-- Lowering a balance keeps each validator and both queues. -/
 private theorem lowered_decreaseBalance {index : Nat} {position : ValidatorIndex} {delta : Gwei}
     (computed : decreaseBalance state position delta = .ok after) : Lowered index state after := by
@@ -366,54 +358,11 @@ private theorem lowered_decreaseBalance {index : Nat} {position : ValidatorIndex
   obtain ⟨_, rfl⟩ := decreaseBalance_eq_ok_iff.mp computed
   exact ⟨rfl, rfl, rfl⟩
 
-/-- A slashing penalty is a lowered balance, or nothing. -/
-private theorem lowered_applySlashingPenalty {index : Nat} {total adjusted : Gwei} {position : Nat}
-    (computed : applySlashingPenalty state total adjusted position = .ok after) :
-    Lowered index state after := by
-  simp only [applySlashingPenalty, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
-    split at computed
-    · simp only [bind_ok_iff, liftAccessor_ok] at computed
-      obtain ⟨_, _, _, _, _, _, lowered⟩ := computed
-      exact lowered_decreaseBalance lowered
-    · simp only [pure, Except.pure, Except.ok.injEq] at computed
-      exact computed ▸ Lowered.of_kept (Kept.refl _)
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ Lowered.of_kept (Kept.refl _)
-
-/-- From Electra, a slashing penalty is a lowered balance, or nothing. -/
-private theorem lowered_applySlashingPenaltyElectra {index : Nat} {perIncrement : Gwei}
-    {position : Nat}
-    (computed : applySlashingPenaltyElectra state perIncrement position = .ok after) :
-    Lowered index state after := by
-  simp only [applySlashingPenaltyElectra, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨_, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
-    split at computed
-    · simp only [bind_ok_iff, liftAccessor_ok] at computed
-      obtain ⟨_, _, _, _, lowered⟩ := computed
-      exact lowered_decreaseBalance lowered
-    · simp only [pure, Except.pure, Except.ok.injEq] at computed
-      exact computed ▸ Lowered.of_kept (Kept.refl _)
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ Lowered.of_kept (Kept.refl _)
-
 /-- The slashings keep each validator and both queues, and raise no balance. -/
 private theorem lowered_processSlashings {index : Nat}
-    (computed : processSlashings state = .ok after) : Lowered index state after := by
-  unfold processSlashings at computed
-  simp only [bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, applied⟩ := computed
-    exact Lowered.foldlM (fun _ _ _ ok => lowered_applySlashingPenaltyElectra ok) applied
-  · exact Lowered.foldlM (fun _ _ _ ok => lowered_applySlashingPenalty ok) computed
+    (computed : processSlashings state = .ok after) : Lowered index state after :=
+  processSlashings_rel (Lowered index) (fun s => Lowered.of_kept (Kept.refl s)) Lowered.trans
+    lowered_decreaseBalance computed
 
 /-- The slashings raise no balance, at every fork. -/
 theorem balanceNotRaised_processSlashings (computed : processSlashings state = .ok after)

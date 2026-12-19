@@ -325,7 +325,7 @@ private theorem applyDeltas {rewards penalties : Array Gwei} {index : Nat}
   exact of_writes ((writesRegistry_increaseBalance raised).trans
     (writesRegistry_decreaseBalance lowered))
 
-private theorem applyAllDeltas {deltas : Array Gwei × Array Gwei}
+private theorem applyAllDeltas {deltas : RewardsAndPenalties}
     (ok : Consensus.applyAllDeltas state deltas = .ok after) : SameSyncCommittees state after :=
   foldlM (fun _ _ _ ok => applyDeltas ok) ok
 
@@ -389,43 +389,10 @@ private theorem processRegistryUpdates
   exact (foldlM (fun _ _ _ ok => updateRegistryEntry ok) updated).trans
     (foldlM (fun _ _ _ ok => activateValidator ok) activated)
 
-private theorem applySlashingPenalty {total adjusted : Gwei} {index : Nat}
-    (ok : Consensus.applySlashingPenalty state total adjusted index = .ok after) :
-    SameSyncCommittees state after := by
-  simp only [Consensus.applySlashingPenalty, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · obtain ⟨_, _, ok⟩ := bind_ok_iff.mp ok
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, _, _, _, _, lowered⟩ := ok
-      exact of_writes (writesRegistry_decreaseBalance lowered)
-    · cases ok; exact .refl _
-  · cases ok; exact .refl _
-
-private theorem applySlashingPenaltyElectra {perIncrement : Gwei} {index : Nat}
-    (ok : Consensus.applySlashingPenaltyElectra state perIncrement index = .ok after) :
-    SameSyncCommittees state after := by
-  simp only [Consensus.applySlashingPenaltyElectra, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨_, _, ok⟩ := ok
-  split at ok
-  · obtain ⟨_, _, ok⟩ := bind_ok_iff.mp ok
-    split at ok
-    · simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨_, _, _, _, lowered⟩ := ok
-      exact of_writes (writesRegistry_decreaseBalance lowered)
-    · cases ok; exact .refl _
-  · cases ok; exact .refl _
-
 private theorem processSlashings (ok : Consensus.processSlashings state = .ok after) :
-    SameSyncCommittees state after := by
-  unfold Consensus.processSlashings at ok
-  simp only [bind_ok_iff] at ok
-  obtain ⟨_, _, _, _, _, _, ok⟩ := ok
-  split at ok
-  · obtain ⟨_, _, applied⟩ := bind_ok_iff.mp ok
-    exact foldlM (fun _ _ _ ok => applySlashingPenaltyElectra ok) applied
-  · exact foldlM (fun _ _ _ ok => applySlashingPenalty ok) ok
+    SameSyncCommittees state after :=
+  processSlashings_rel SameSyncCommittees SameSyncCommittees.refl SameSyncCommittees.trans
+    (fun lowered => of_writes (writesRegistry_decreaseBalance lowered)) ok
 
 private theorem processEffectiveBalanceUpdates
     (ok : Consensus.processEffectiveBalanceUpdates state = .ok after) :

@@ -79,7 +79,7 @@ def MemberObligations [DecidablePred (· ∈ J)] (u : ValidatorIndex) (n : ℕ) 
     ((e.world n).state u).getCommitteesBetweenSlots config fork head first beforeBlock =
       .ok parentParticipants →
     ((e.world n).state u).scoreFromTally fork (((e.world n).state u).tallyVotes fork source)
-      ⟨member, .pending⟩ = .ok support →
+      { root := member } = .ok support →
     ((e.world n).state u).computeEmptySlotSupportDiscount config fork head source member =
       .ok discount →
     ((e.world n).state u).getAdversarialWeight config fork head source member = .ok adversary →
@@ -222,7 +222,7 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
     (confirmed : ((e.world n).state u).isOneConfirmed config (optimistic n) head balanceSource
       (((e.world n).state u).tallyVotes fork balanceSource) root = .ok true)
     -- Each supporter of the block is a participant.
-    (supportersIn : ∀ v ∈ ((e.world n).state u).supportersOf fork balanceSource ⟨root, .pending⟩,
+    (supportersIn : ∀ v ∈ ((e.world n).state u).supportersOf fork balanceSource { root },
       v ∈ participants)
     -- Each effective balance of the source is a whole number of increments.
     (aligned : EffectiveBalancesAligned balanceSource)
@@ -235,7 +235,7 @@ theorem Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed
     -- Maximum support plus proposer score is below the discount plus twice the honest support.
     maximumSupport.toNat + proposerScore.toNat <
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
-        {v ∈ ((e.world n).state u).supportersOf fork balanceSource ⟨root, .pending⟩ | v ∈ J} :=
+        {v ∈ ((e.world n).state u).supportersOf fork balanceSource { root } | v ∈ J} :=
   Store.lt_two_mul_honest_supportersOf_of_isOneConfirmed indexable slotOk blockOk parentOk boostOk
     firstOk lastOk maximumOk discountOk adversaryOk rangeOk participantsOk confirmed supportersIn
     -- The store-level form of Lemmas 4 and 3 assumes that no known equivocator is honest.
@@ -372,7 +372,7 @@ private theorem parent_above {store : Store preset} {head start member : Root}
     (startFound : store.blocks[start]? = some startBlock)
     (walked : store.getAncestorRoots head start = .ok (members ++ later))
     (mem : member ∈ members) (blockOk : store.block member = .ok block) :
-    store.isAncestor fork ⟨block.parentRoot, .pending⟩ ⟨start, .pending⟩ = .ok true := by
+    store.isAncestor fork { root := block.parentRoot } { root := start } = .ok true := by
   obtain ⟨older, newer, split⟩ := List.append_of_mem (List.mem_append_left later mem)
   rw [split] at walked
   rw [(Store.parentRoot_of_getAncestorRoots (fork := fork) walked blockOk).1]
@@ -1018,7 +1018,7 @@ theorem justifiedRead_of_call
     -- The caller's store holds `parent` at the parent's root.
     (callerParent : ((e.world n).state u).blocks[parentRoot]? = some parent)
     -- In the caller's store, the call's head descends from the parent.
-    (descends : ((e.world n).state u).isAncestor fork ⟨head, .pending⟩ ⟨parentRoot, .pending⟩ =
+    (descends : ((e.world n).state u).isAncestor fork { root := head } { root := parentRoot } =
       .ok true)
     {target : Checkpoint}
     -- The caller's current target for the head is `target`.
@@ -1041,7 +1041,7 @@ theorem justifiedRead_of_call
     -- The receiver's store holds `parent` at the parent's root.
     (receiverParent : ((e.world k).state w).blocks[parentRoot]? = some parent)
     -- The receiver's head descends from the parent.
-    (receiverDescends : ((e.world k).state w).isAncestor fork receiverHead ⟨parentRoot, .pending⟩ =
+    (receiverDescends : ((e.world k).state w).isAncestor fork receiverHead { root := parentRoot } =
       .ok true)
     -- The receiver's current epoch is `epoch`.
     (epochOk : ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch)
@@ -1482,7 +1482,7 @@ def CallInvariant (margin limit : ℕ) (anchorRoot : Root) (u : ValidatorIndex) 
     ((e.world n).state u).getBlockEpoch root = .ok rootEpoch →
     epoch.toNat ≤ rootEpoch.toNat + 1 →
     ∃ (historical : Root) (historicalEpoch : Epoch) (epochStart : Slot) (epochStartTime : UInt64),
-      ((e.world n).state u).isAncestor fork ⟨root, .pending⟩ ⟨historical, .pending⟩ = .ok true ∧
+      ((e.world n).state u).isAncestor fork { root } { root := historical } = .ok true ∧
       ((e.world n).state u).getBlockEpoch historical = .ok historicalEpoch ∧
       epoch.toNat ≤ historicalEpoch.toNat + 1 ∧
       computeStartSlotAtEpoch preset epoch = .ok epochStart ∧
@@ -2133,7 +2133,7 @@ private theorem root_descends_of_walk {store : Store preset} {head start root m 
     {chain later : List Root}
     (walked : store.getAncestorRoots head start = .ok (chain ++ root :: later))
     (mem : m ∈ chain ++ [root]) :
-    store.isAncestor fork ⟨root, .pending⟩ ⟨m, .pending⟩ = .ok true := by
+    store.isAncestor fork { root } { root := m } = .ok true := by
   obtain ⟨rootBlock, -, rootFound, -, -⟩ :=
     Store.slot_lt_of_mem_getAncestorRoots (member := root) walked (by simp) (by simp)
   rcases List.mem_append.mp mem with inChain | isRoot
@@ -2194,8 +2194,8 @@ theorem segmentMembers_cover [DecidablePred (· ∈ J)] {Δ : ℕ} {anchor : Sto
     {historical : Root} {epoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}
     -- The historical block is at or below the base.
-    (historicalBelow : ((e.world n).state u).isAncestor fork ⟨base, .pending⟩
-      ⟨historical, .pending⟩ = .ok true)
+    (historicalBelow : ((e.world n).state u).isAncestor fork { root := base }
+      { root := historical } = .ok true)
     -- The caller's current epoch is `epoch`.
     (epochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
     -- The historical block's epoch is `historicalEpoch`.

@@ -40,7 +40,7 @@ def Store.votesBelow (store : Store preset) (fork : Fork) (config : Config)
   {vote | ∃ (blockRoot : Root) (block : BeaconBlock preset fork)
       (parent advanced : BeaconState preset fork),
     store.blocks[blockRoot]? = some ⟨fork, block⟩ ∧
-    store.isAncestor fork ⟨root, .pending⟩ ⟨blockRoot, .pending⟩ = .ok true ∧
+    store.isAncestor fork { root } { root := blockRoot } = .ok true ∧
     store.blockStates[block.parentRoot]? = some ⟨fork, parent⟩ ∧
     processSlots config checks parent block.slot = .ok advanced ∧
     vote ∈ blockVotes config advanced block}
@@ -383,21 +383,31 @@ private theorem getBlockRootAtSlot_of_processSlot {state counted : BeaconState p
 
 The anchor's latest header must be the anchor block's, with a zero state root. -/
 private theorem Store.ReachableAt.processSlots_history_ancestor {store : Store preset}
+    -- The handlers build the store from the anchor.
     (reachable : Store.ReachableAt config anchorState anchorBlock store)
+    -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The latest header of the anchor state is that of the anchor block, save the state root.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
       anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
+    -- The state root of that header is zero.
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
+    -- No block that the store holds has a zero state root.
     (nonzero : ∀ (r : Root) (b : ForkedBeaconBlock preset), store.blocks[r]? = some b →
       b.stateRoot ≠ Vector.replicate 32 0)
     {root readRoot : Root} {state advanced : BeaconState preset fork} {slot query : Slot}
+    -- The store holds the state `state` for the block `root`.
     (stored : store.blockStates[root]? = some ⟨fork, state⟩)
+    -- The slots process `state` to the later slot `slot`, which gives `advanced`.
     (computed : processSlots config checks state slot = .ok advanced)
+    -- The state `advanced` reads `readRoot` as the block root at the slot `query`.
     (read : getBlockRootAtSlot advanced query = .ok readRoot)
+    -- The slot `query` is at or after the slot of the anchor state.
     (later : anchorState.slot ≤ query) :
-    (·.root) <$> store.getAncestor fork ⟨root, .pending⟩ query = .ok readRoot := by
+    -- The ancestor of `root` at the slot `query` has the root `readRoot`.
+    (·.root) <$> store.getAncestor fork { root } query = .ok readRoot := by
   have lookahead : lookaheadState config checks state slot = .ok advanced :=
     lookaheadState_eq_ok_iff.mpr (.inl ⟨(processSlots_slot computed).1, computed⟩)
   by_cases old : query < state.slot
@@ -583,7 +593,8 @@ private theorem Store.ForwardReachableWith.target_run {store : Store preset}
     -- That start is before the slot of the block.
     (before : start < block.slot)
     -- The ancestor of the block at the slot `start` has the target root.
-    (walk : (·.root) <$> store.getAncestor fork ⟨blockRoot, status⟩ start = .ok targetRoot)
+    (walk : (·.root) <$>
+      store.getAncestor fork { root := blockRoot, payloadStatus := status } start = .ok targetRoot)
     -- The store holds the state `base` for the target root.
     (baseFound : store.blockStates[targetRoot]? = some ⟨fork, base⟩) :
     -- The state `base`, advanced to the slot `start` unless already there or later, is `boundary`.

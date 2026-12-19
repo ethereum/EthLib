@@ -263,11 +263,20 @@ theorem blobKzgCommitmentGindex_depth (named : preset = .mainnet ∨ preset = .m
 Its other fields are those of the block. -/
 theorem signedHeader_eq_ok_iff {signed : SignedBeaconBlock preset fork}
     {header : SignedBeaconBlockHeader fork} :
+    -- The signed header of the block is `header` exactly when the two facts below hold.
     signed.signedHeader = .ok header ↔
+      -- The body of the block has the body root of `header` as its root.
       SszType.hashTreeRoot signed.message.body = .ok header.message.bodyRoot ∧
-        header = ⟨⟨signed.message.slot, signed.message.proposerIndex, signed.message.parentRoot,
-          signed.message.stateRoot, header.message.bodyRoot⟩, signed.signature,
-          signed.xmssSignature⟩ := by
+        -- The message has the other fields of the block, and the signature is that of the block.
+        header =
+          { message :=
+              { slot := signed.message.slot
+                proposerIndex := signed.message.proposerIndex
+                parentRoot := signed.message.parentRoot
+                stateRoot := signed.message.stateRoot
+                bodyRoot := header.message.bodyRoot }
+            signature := signed.signature
+            xmssSignature := signed.xmssSignature } := by
   unfold SignedBeaconBlock.signedHeader
   cases rooted : SszType.hashTreeRoot signed.message.body with
   | error e => simp [bind, Except.bind]

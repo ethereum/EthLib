@@ -93,6 +93,7 @@ public theorem signerHead_of_duty {anchor : Store preset}
     (low : first ≤ (e.world k').time) (lt : (e.world k').time < T)
     (k'Bound : (e.world k').time ≤ time) {checkpointBlock : ForkedBeaconBlock preset}
     (checkpointKnown : ((e.world k).state w).blocks[data.target.root]? = some checkpointBlock) :
+    -- The signer's `head` descends from `root` and has the target as its checkpoint at the epoch.
     ∃ head, ((e.world k').state v).isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
       ((e.world k').state v).getCheckpointBlock fork head data.target.epoch =
         .ok data.target.root := by
@@ -244,7 +245,7 @@ public theorem justified_descends_of_duty {anchor : Store preset} {time T : ℕ}
     (afterCall : (e.world n).time ≤ (e.world k').time)
     (beforeStore : (e.world k').time < (e.world k).time) :
     ((e.world k).state w).isAncestor fork
-      ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
+      { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
       HonestCollision (e := e) time := by
   rcases e.blocksAgree_or_collision time with agree | collision
   swap

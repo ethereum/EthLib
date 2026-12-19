@@ -963,7 +963,7 @@ theorem Execution.getCheckpointBlock_of_aboveParent {anchor : Store preset}
     -- The receiver holds the parent.
     (receiverParent : ((e.world k).state w).blocks[parentRoot]? = some parent)
     -- In the receiver's store, the block is the parent or descends from it, or is the source's.
-    (placed : ((e.world k).state w).isAncestor fork ⟨top, .pending⟩ ⟨parentRoot, .pending⟩ =
+    (placed : ((e.world k).state w).isAncestor fork { root := top } { root := parentRoot } =
       .ok true ∨ top = checkpoint.root) :
     -- In the receiver's store, the block's chain reads the source's block at the source's epoch.
     ((e.world k).state w).getCheckpointBlock fork top checkpoint.epoch = .ok checkpoint.root ∨
@@ -1017,7 +1017,7 @@ theorem Execution.getCheckpointBlock_of_currentTarget {anchor : Store preset}
     -- The caller holds the parent.
     (callerParent : ((e.world n).state u).blocks[parentRoot]? = some parent)
     -- The call's head descends from the parent in the caller's store.
-    (descends : ((e.world n).state u).isAncestor fork ⟨head, .pending⟩ ⟨parentRoot, .pending⟩ =
+    (descends : ((e.world n).state u).isAncestor fork { root := head } { root := parentRoot } =
       .ok true)
     {target : Checkpoint}
     -- The call's current target is the checkpoint of the current epoch on the head's chain.

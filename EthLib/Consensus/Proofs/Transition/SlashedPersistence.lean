@@ -43,6 +43,19 @@ theorem of_data {f h : Fork} {s : BeaconState preset f} {t : BeaconState preset 
   intro i v found flag
   exact ⟨v, same.symm ▸ found, flag⟩
 
+/-- A validator slashed before is slashed after, read by its index. -/
+theorem slashedFlag_true {f h : Fork} {s : BeaconState preset f} {t : BeaconState preset h}
+    (kept : SlashedPersistence s t) {index : ValidatorIndex}
+    (flag : slashedFlag s index = .ok true) : slashedFlag t index = .ok true := by
+  unfold slashedFlag at flag ⊢
+  cases read : getValidator s index with
+  | error => rw [read] at flag; cases flag
+  | ok v =>
+    rw [read] at flag
+    obtain ⟨w, found, marked⟩ := kept _ v (getValidator_eq_ok_iff.mp read) (Except.ok.inj flag)
+    rw [getValidator_eq_ok_iff.mpr found]
+    exact congrArg Except.ok marked
+
 /-- A frame never clears a slashed flag or removes a registry entry. -/
 theorem of_frame (frame : Frame s t) : SlashedPersistence s t := by
   intro i v found flag

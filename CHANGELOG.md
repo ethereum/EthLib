@@ -9,6 +9,143 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a slashing in a block leaves each validator it names unslashable at every later state of a run ([#6815](https://github.com/ethereum/EthLib/pull/6815)).
+  The run may pass through slots, epochs, upgrades and blocks.
+  A validator not yet activated at the block is the one exception.
+  `proposerSlashing_slashed_of_run` (new, `Consensus/Proofs/Transition/SpentSlashing.lean`) states that the proposer of a proposer slashing in the block stays slashed.
+  `processProposerSlashing_notSlashable_of_run` (new, same file) states that a later well-formed proposer slashing on the same proposer fails as not slashable.
+  `attesterSlashing_unslashable_of_run` (new, same file) states that a validator named in both attestations of an attester slashing in the block, and activated at the block, is not slashable.
+  `processAttesterSlashing_noneSlashed_of_run` (new, same file) states that a later attester slashing on only such validators fails as slashing no one.
+  It needs two conflicting attestations, each valid at the later state.
+  The two attester statements assume ordered balance caps and that each validator exits no later than it can withdraw.
+  `SlashedPersistence.slashedFlag_true` (new, `Consensus/Proofs/Transition/SlashedPersistence.lean`) reads a kept slashed flag by its index.
+  `registryLifecycle_operationsInput` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) states that the steps of a block before its operations keep the lifecycle of the registry.
+  No existing statement changes.
+
+- In Lean, the head and the fork choice answer are now described on a store that lacks the state of its justified checkpoint ([#6816](https://github.com/ethereum/EthLib/pull/6816)).
+  `Store.getHead_of_missing_justified_of_lt_gloas` (new, `Consensus/Proofs/ForkChoice/Head.lean`) states that before Gloas, once the viable tree is computed, the head is the justified block when no node of another block leads to a viable leaf, and otherwise fails for the missing state.
+  `Store.getHead_eq_error_of_missing_justified_of_gloas` (new, same file) states that from Gloas the head fails when the viable tree holds a node and the store reads that the justified block is not from the previous slot.
+  `Store.getHead_root_of_missing_justified` (new, same file) states that at every fork any head is a node of the justified block.
+  `forkChoiceResponse_eq_error_iff_of_missing_justified` (new, `Consensus/Proofs/BeaconApi/Debug.lean`) states that the fork choice answer then fails with code 500 exactly when the store holds a block.
+  `Store.filterNodeTree_child_rank` (new, `Consensus/Proofs/ForkChoice/Head.lean`) was private in `Consensus/Proofs/ForkChoice/HeadTotality.lean`.
+  `Store.justifiedTally_of_missing_justified` and `Store.getWeight_pending_ne_ok_of_error_tally` (new, `Consensus/Proofs/ForkChoice/Head.lean`) give the failed tally and the weights it fails.
+  No existing statement changes.
+
+- In Lean, the index checks of a multiproof accept a request exactly when it is nonempty, has no repeated index, and no claim is zero, the root or an ancestor of another claim ([#6814](https://github.com/ethereum/EthLib/pull/6814)).
+  `rejectRelated_eq_ok_iff` (new, `Serialization/Proofs/Ssz/Merkle/ClaimChecks.lean`) states it.
+  `rejectClaimPaths_eq_ok_iff` (new, same file) states when the claims still to check pass: each is at least 2, and none of its strict ancestors below the root is claimed.
+  No existing statement changes.
+
+- In Lean, a get of the builder configuration of a managed key answers HTTP 200, and setting its data back answers HTTP 202 and changes no answer of a get ([#6813](https://github.com/ethereum/EthLib/pull/6813)).
+  `builderConfigCalls_get_then_set` (new, `Consensus/Proofs/KeymanagerApi/BuilderConfigRun.lean`) states it under two conditions, `ClientBuilderConfig.Settable` and `KeyState.BuilderConfigsSettable` (new, same file).
+  They say that a set may store the builders of the client, and each stored configuration, within the bounds of `BuilderEntrySetting.WithinBounds` (new, same file).
+  `builderConfigsSettable_handleRequest` and `builderConfigsSettable_of_run` (new, same file) show that every call and every run of the Keymanager API keep the second condition.
+  `builderConfigCalls_get_then_set_of_run` (new, same file) states the result after a run.
+  `ClientBuilderConfig.settable_of_read` and `BuilderConfigSetting.settable_of_read` (new, same file) show that what the readers accept meets the conditions.
+  `BuilderConfigSetting.resolve_of_settable` (new, same file) shows that such a configuration resolves within the bounds, to a form that the rules of a set allow.
+  `defaultAuthData_size_le` and `urlHost_name_length_le` (new, `Consensus/Proofs/BuilderApi/AuthData.lean`) bound the default data of a URL by the larger of the bytes of the URL and 41 bytes.
+  `length_hexGroup_le`, `length_joinGroups_le`, `length_compressGroups_le` and `length_compressIpv6_le` (new, `Networking/Proofs/Encoding/IpAddress.lean`) bound IPv6 text, by 39 characters for an address.
+  `SettingCalls.field_handle` (new, `Consensus/Proofs/KeymanagerApi/Settings.lean`) states that a call on a setting keeps each part of the state that its mappings leave.
+  No existing statement changes.
+
+- In Lean, before Gloas, the head of any store fails exactly when the viable tree fails, or the first comparison at the justified block does ([#6812](https://github.com/ethereum/EthLib/pull/6812)).
+  A child's votes are at most its parent's, and the boost reaches it only when it reaches the parent.
+  So once the weights of the children of the justified block are computed, no deeper weight fails.
+  `getHead_eq_error_iff_of_lt_gloas` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) gives the error.
+  `getHead_ok_iff_of_lt_gloas` (new, same file) states that the head is computed exactly when the viable tree is, and each viable child of the justified block has a weight.
+  `getWeight_ok_iff_of_lt_gloas` (new, same file) states exactly when a weight is computed before Gloas.
+  No existing statement changes.
+
+- In Lean, the roots for which a reachable store serves a light client bootstrap are now known exactly, under any fork schedule ([#6811](https://github.com/ethereum/EthLib/pull/6811)).
+  By `bootstrapFor_ok_iff_of_reachable` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`), the store holds the block and post state of the root, the block is from the Altair fork epoch on, and the fork schedule gives the fork of the store at its slot.
+  The fork of the store is before PQ.
+  A Fulu store also needs the block from the Electra fork epoch on, and a store from Heze from the Gloas fork epoch on; each can fail only when the fork schedule puts Electra after Fulu, or Gloas after Heze.
+  `bootstrapFor_of_lt_electra` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states that refusal for every store from Electra and before Gloas, reachable or not, from the slot of the post state.
+  `currentSyncCommitteeGindexAtSlot_eq_iff` (new, `Consensus/Proofs/LightClient/Authenticate.lean`) states when a client reads the current sync committee at the index of its own fork.
+  `createLightClientBootstrap_currentSyncCommitteeGindex`, `bootstrapFor_created` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) and `createLightClientBootstrap_fromAltair` (new, `Consensus/Proofs/LightClient/FullNode.lean`) state what a served bootstrap was built from.
+  No existing statement changes.
+
+- In Lean, a frame with `2^24` gas can reach 2,941,344 bytes of memory, so the bound of a frame at that gas is the least ([#6810](https://github.com/ethereum/EthLib/pull/6810)).
+  `runFrame_reaches_txMax_memory` (new, `Execution/Proofs/Transactions/MemoryBound.lean`) runs `PUSH0 PUSH3 MSTORE STOP` to that size, with the meter of the forks before Glamsterdam.
+  From Fusaka, in a run that succeeds, a frame of a valid transaction has at most 2,939,488 bytes of memory before Glamsterdam and 2,940,256 bytes from Glamsterdam, before each step (`processTransactionWith_inv_of_valid_memory`, new, same file).
+  There, a charge of gas and memory for a range past that, not empty, halts the frame out of gas.
+  `runFrame_reaches_txMax_sub_TX_BASE_memory` (new, same file) shows that a frame with `2^24 - 21000` gas reaches 2,939,488 bytes.
+  From Fusaka, `allocateGas_execution_le_of_valid` (new, `Execution/Proofs/Transactions/Depth.lean`) gives the message of a valid transaction at most `2^24` gas less the base cost of its fork.
+  `gasAtDepth_mono` (new, same file) states that the gas bound at each depth grows with the gas of the first frame.
+  `size_le_of_memoryGasCost_le_of_lt` (new, `Execution/Proofs/Evm/Gas/MemoryBound.lean`) states that a budget pays for at most `bound` bytes when `bound + 1` bytes cost more than it.
+  No existing statement changes.
+
+- In Lean, reading a length-delimited protobuf value fails exactly when its length varint fails, or fewer bytes than that length follow it ([#6809](https://github.com/ethereum/EthLib/pull/6809)).
+  `readLen_eq_error_iff` (new, `Networking/Proofs/Encoding/Protobuf.lean`) states it, and a short payload fails with the length and the number of bytes left.
+  No existing statement changes.
+
+- In Lean, the unsigned varint decoder of libp2p refuses a value as too large exactly when the input starts with nine continued bytes, then the byte `0x01` ([#6807](https://github.com/ethereum/EthLib/pull/6807)).
+  That ten-byte varint is minimal and below `2^64`, but [the format](https://github.com/multiformats/unsigned-varint/blob/dd184f1ce89c81808503bb719b5fcb13844d08f3/README.md#practical-maximum-of-9-bytes-for-security) allows at most nine bytes.
+  `decode_eq_tooLarge_iff` (new, `Networking/Proofs/Encoding/Uvarint.lean`) states it, and the error carries the value of the ten bytes.
+  No existing statement changes.
+
+- In Lean, the base32 decoder reports a length error exactly when a text ends in a group of one, three or six characters and its whole groups hold only characters of the alphabet ([#6805](https://github.com/ethereum/EthLib/pull/6805)).
+  `decodeList_eq_error_invalidLength_iff` (new, `Networking/Proofs/Encoding/Base32.lean`) states it from any start position.
+  The error gives the position just after the text.
+  [RFC 4648 §6](https://www.rfc-editor.org/rfc/rfc4648#section-6) has no group of that many characters.
+  `decodeGroup_eq_error_invalidLength_iff` (same file) states it for one group.
+  `exists_value_eq_ok_iff` (same file) states that characters write a number exactly when all of them are in the alphabet.
+  No existing statement changes.
+
+- In Lean, a node reads bytes as a discv5 WHOAREYOU challenge exactly when its peer writes them for that challenge ([#6804](https://github.com/ethereum/EthLib/pull/6804)).
+  The peer writes them with the masking IV that starts them.
+  The challenge data that the reader gives is the data that the peer keeps.
+  So the reader accepts only the bytes that the peer writes.
+  `readWhoareyou_eq_ok_iff` (new, `Networking/Proofs/Discv5/Session.lean`) states it.
+  No existing statement changes.
+
+- In Lean, a creation gives the same state whether its value moves first or after the start of its message ([#6802](https://github.com/ethereum/EthLib/pull/6802)).
+  Both theorems are in `Execution/Proofs/Evm/Call/CreateOrder.lean`, for a caller that is not the target and has a nonzero nonce.
+  `prepareCreation_moveEther_comm` (new) states that, for a nonzero value, both orders give the same state, every field included.
+  `prepareCreation_moveEther_comm_zero` (new) states that, for a zero value, both orders give the same accounts, storage, transient storage, code, created accounts, addresses with wiped storage and block state.
+  For a zero value, the records of reads and of writes differ, so it does not compare them.
+  No existing statement changes.
+
+- In Lean, `step_eq_ok_iff` (new, `Execution/Proofs/Evm/Interpreter.lean`) states exactly when a step of a frame succeeds ([#6801](https://github.com/ethereum/EthLib/pull/6801), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  It follows from the laws that compute a step: past the end of the code, by an instruction, or by a call or creation.
+  Eleven existing proofs about a successful step read it in place of their own walk of the dispatch, and two in `OpTables.lean` read `step_of_ofByte_eq_some`.
+  No existing statement changes.
+
+- In Lean, an address is a precompile address of a fork exactly when the fork has a precompile at its number ([#6800](https://github.com/ethereum/EthLib/pull/6800)).
+  `mem_precompileAddresses_iff` (new, `Execution/Proofs/Transactions/Process.lean`) states it.
+  `precompile_mem_startAccessedAddresses` (same file) now follows from it: from Berlin, a transaction starts with each such address accessed, as [EIP-2929](https://eips.ethereum.org/EIPS/eip-2929#specification) requires.
+  Its statement changes, as "Changes that break callers" says.
+
+- In Lean, `accessDelegation_steps` (new, `Execution/Evm/Call/Instructions.lean`) splits a successful access to a delegate into its two cases once, for the proofs about the frame after it ([#6798](https://github.com/ethereum/EthLib/pull/6798), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  With no delegate, the callee is not delegated and the frame is kept.
+  With a delegate, the callee is delegated and the frame is the one after `accessAddress` and `recordAccountRead` of the address whose code the callee runs.
+  Eleven existing proofs about the frame after that access read it in place of their own walk.
+  No existing statement changes.
+
+- In Lean, from Electra, a consolidation request on the state that it returned returns that state ([#6795](https://github.com/ethereum/EthLib/pull/6795)).
+  So a copy that directly follows the request changes nothing, when the withdrawability delay is positive.
+  `processConsolidationRequest_replay_noop` (new, `Consensus/Proofs/Transition/ConsolidationReplay.lean`) states it.
+  `findValidatorByPubkey_map_val_of_validatorKeys` (new, same file) shows that the first position with a key depends only on the keys of the registry.
+  No existing statement changes.
+
+- In Lean, an attester slashing that a state accepts fails on the state that it leaves, with the error that no validator is slashed ([#6794](https://github.com/ethereum/EthLib/pull/6794)).
+  So before Electra, where a block holds two attester slashings, a block with two copies of one is invalid.
+  `processAttesterSlashing_replay_noneSlashed` (new, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`) states it.
+  No existing statement changes.
+
+- In Lean, the preservation proofs of the slashings share one walk for each fork-specific penalty step and one for the fold ([#6782](https://github.com/ethereum/EthLib/pull/6782), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  `applySlashingPenalty_rel` and `applySlashingPenaltyElectra_rel` (new, `Consensus/Proofs/Transition/EpochUpdates.lean`) show that a penalty step keeps every reflexive relation that each successful `decreaseBalance` keeps.
+  `processSlashings_rel` (new, same file) shows the same for the slashings, when the relation is also transitive.
+  The proofs in `EpochUpdates.lean`, `Invariants.lean`, `BalanceNotRaised.lean`, `Committees.lean`, `SyncCommitteeProvenance.lean` and `PartialWithdrawalQueue.lean` read them.
+  They replace thirteen walks of a penalty step and seven walks of the fold.
+  No existing public statement changes.
+
+- In Lean, eight proofs about the RPC filter and subscription tables and the gossip router maps read `List.lookup_filter_bne_self` and `List.lookup_filter_bne_of_ne` (`Base/Proofs/List.lean`) ([#6781](https://github.com/ethereum/EthLib/pull/6781)).
+  After the pairs with a key are filtered out, a lookup finds no value for that key and the same value for every other key.
+  The proofs in `Execution/Proofs/Rpc/FilterChanges.lean`, `Execution/Proofs/Rpc/Subscribe.lean`, `Networking/Proofs/Gossip/Router.lean` and `Networking/Proofs/Gossip/Membership.lean` repeated these two list facts by hand.
+  They are `find_uninstall`, `find_uninstall_of_ne`, `find_unsubscribe`, `find_unsubscribe_of_ne`, `peersOf_filter_ne`, `backoffEnd_setBackoff`, `countOf_setCount_ne` and the private `peersOf_filter`.
+  No existing statement changes.
+
 - In Lean on the PQ branch, an experimental verifier of SLH-DSA with SHAKE, the pure form of FIPS 205 with a context string, for the six SHAKE parameter sets ([#6646](https://github.com/ethereum/EthLib/pull/6646)).
   `SlhDsa.verify` (new, `Cryptography/SlhDsa.lean`) is Algorithm 24, over the internal verification of Algorithm 20.
   It is here for experiments next to leanSPHINCS, a close relative that EIP-8141 uses and that EthLib imports from lean-sphincs.
@@ -6000,6 +6137,30 @@ Not yet released.
 
 ### Changes that break callers
 
+- The sign endpoint with the rule of EIP-3076 refuses a block or a vote of another chain than its record with status 412, and keeps the record ([#6803](https://github.com/ethereum/EthLib/pull/6803)).
+  A request is of another chain when its fork info names another genesis validators root.
+  Before, it signed such a request and recorded it, so a request of another chain could block a later one of the signer's chain.
+  `Interchange.checkChain` (new, `Consensus/SlashingProtection.lean`) is the check; `checkChain_eq_ok_iff` and `checkChain_wrongChain` (new) state it.
+  `eip3076Policy_block_wrongChain`, `eip3076Policy_blockV2_wrongChain` and `eip3076Policy_attestation_wrongChain` (new, `Consensus/Proofs/RemoteSigningApi/Endpoints.lean`) state the refusal for each kind, and `protectAndSign_of_error` (new, same file) that a refusal is the answer, with the state kept.
+  Migration: a caller of `remote_signer_sign` passes a record whose genesis validators root is that of the chain of its requests.
+- In Lean, `gas_le_of_step_eq_child` (`Execution/Proofs/Evm/Call/ChildGas.lean`) and `processTransactionWith_inv_of_gasAtDepth` (`Execution/Proofs/Transactions/Depth.lean`) hold from Tangerine Whistle, and take `.tangerineWhistle ≤ fork` in place of `.berlin ≤ fork` ([#6799](https://github.com/ethereum/EthLib/pull/6799)).
+  Migration: a caller with `h : .berlin ≤ fork` passes `Nat.le_trans (by decide) h`.
+- In Lean, `precompile_mem_startAccessedAddresses` (`Execution/Proofs/Transactions/Process.lean`) takes an address instead of a number ([#6800](https://github.com/ethereum/EthLib/pull/6800)).
+  Its hypothesis `isPrecompile fork address.toU256.toNat = true` has the form of the hypotheses of the precompile proofs, and its conclusion names the address itself instead of the number masked to 20 bytes.
+  The two forms are equivalent, since every precompile number is below `2^160`.
+- A chain configuration that the exports read as JSON is now rejected, with code 0, when its forks or blob schedules are not in timeline order ([#6789](https://github.com/ethereum/EthLib/pull/6789)).
+  The forks must be listed in fork order, each once, with activations that never decrease; the blob schedules must activate in the order listed.
+  The error is `config: activations or blob schedules are not ordered`; the reader of a configuration file already checked this order on the configuration it builds.
+  A base configuration given with an override file must now be in order itself.
+- In Lean, `readPayloadHeader`, `decodePayload`, `readPayload` and `decodeResponseChunk` take one `LengthBounds` in place of the smallest and largest length of the type (`Networking/ReqResp/Encoding.lean`, `Networking/ReqResp/Stream.lean`) ([#6787](https://github.com/ethereum/EthLib/pull/6787)).
+  The Python exports keep their arguments, and no Python name changes.
+  - `errorMessageBounds` (new, `Networking/ReqResp/Encoding.lean`) holds the bounds of an error message, and the readers read an error message at it.
+  - The lemmas about these readers, and the consensus lemmas that took or gave the two lengths `lo hi` of a protocol, take or give one `typeBounds : LengthBounds`.
+    The lemmas of a response chunk read its payload at `if c.code = .success then typeBounds else errorMessageBounds`.
+  - The gossip `decodePayload` (`Networking/Gossip/Payload.lean`) keeps its arguments.
+- In Lean, the delta functions of the epoch rewards return a `RewardsAndPenalties` (new, with fields `rewards` and `penalties`) instead of a pair of arrays ([#6788](https://github.com/ethereum/EthLib/pull/6788)).
+  This covers `getAttestationComponentDeltas`, the source, target, head, inclusion and inactivity deltas, `getFlagIndexDeltas` and `getAttestationDeltas`; `addFlagDelta`, `applyAllDeltas`, `netDelta` and `encodeDeltas` take one (`Consensus/Transition/EpochRewards.lean`).
+  The lemmas about them read the fields by name; the definitions compute the same values, the lemmas state the same facts, and no Python name changes.
 - On the PQ branch, Heze now compares all 40 bytes of each leanXMSS key and carries them through the PQ upgrade ([#6750](https://github.com/ethereum/EthLib/pull/6750), part of [#6690](https://github.com/ethereum/EthLib/issues/6690), [#5566](https://github.com/ethereum/EthLib/issues/5566) and [#5604](https://github.com/ethereum/EthLib/issues/5604)).
   Validators keep the next 40 bytes as their VRF root.
   Lean and Python callers must regenerate PQ states, signatures and proofs with the new widths.

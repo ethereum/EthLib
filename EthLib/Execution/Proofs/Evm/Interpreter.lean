@@ -117,6 +117,71 @@ theorem step_of_ofByte_eq_some {evm : Evm fork Meter} {op : Op} (h : evm.pc < ev
       obtain ⟨run, hrun⟩ := Option.isSome_iff_exists.mp hm
       exact .inr ⟨run, rfl, hrun, step_of_messageInstruction h decoded hi hrun admitted⟩
 
+/-- A step succeeds exactly when it stops past the end of the code, or runs the opcode it reads.
+
+A pure context must admit that opcode.
+
+If that opcode has an instruction, the instruction gives the next frame.
+
+With no instruction, its call or creation gives the result. -/
+theorem step_eq_ok_iff {evm : Evm fork Meter} {result : StepResult fork Meter} :
+    -- The step of the frame succeeds with `result` exactly when
+    step fork evm = .ok result ↔
+      -- past the end of the code, the frame stops as STOP does and moves past the end,
+      (evm.code.size ≤ evm.pc ∧ result = .next (advance { evm with running := false })) ∨
+        -- or, inside the code, the byte at the counter decodes to the opcode `op`,
+        ∃ (_ : evm.pc < evm.code.size) (op : Op), Op.ofByte fork evm.code[evm.pc] = some op ∧
+          -- a pure context of EIP-8141 admits that opcode,
+          (evm.message.txEnv.pure = true → op.pureAdmitted = true) ∧
+          -- and its instruction gives the next frame `after`,
+          ((∃ run after, instruction fork op = some run ∧ run evm = .ok after ∧
+              result = .next after) ∨
+            -- or it has no instruction, and its call or creation gives `result`.
+            ∃ run, instruction (Meter := Meter) fork op = none ∧
+              messageInstruction fork op = some run ∧ run evm = .ok result) := by
+  constructor
+  · intro h
+    by_cases within : evm.pc < evm.code.size
+    · cases decoded : Op.ofByte fork evm.code[evm.pc] with
+      | none =>
+        rw [step_of_ofByte_eq_none within decoded] at h
+        cases h
+      | some op =>
+        -- A pure context that does not admit the opcode fails the step.
+        have admitted : evm.message.txEnv.pure = true → op.pureAdmitted = true := by
+          intro hpure
+          cases hadm : op.pureAdmitted
+          · simp [step, stepWith, within, decoded, hpure, hadm, throw, throwThe,
+              MonadExceptOf.throw] at h
+          · rfl
+        refine .inr ⟨within, op, decoded, admitted, ?_⟩
+        rcases step_of_ofByte_eq_some within decoded admitted with
+          ⟨run, hrun, he⟩ | ⟨run, hnone, hrun, he⟩
+        · rw [he] at h
+          obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
+          exact .inl ⟨run, after, hrun, hr, rfl⟩
+        · rw [he] at h
+          exact .inr ⟨run, hnone, hrun, h⟩
+    · rw [step_of_size_le (Nat.not_lt.mp within)] at h
+      cases h
+      exact .inl ⟨Nat.not_lt.mp within, rfl⟩
+  · rintro (⟨hle, rfl⟩ |
+      ⟨within, op, decoded, admitted, ⟨run, after, hrun, hr, rfl⟩ | ⟨run, hnone, hrun, hr⟩⟩)
+    · exact step_of_size_le hle
+    · rw [step_of_instruction within decoded hrun admitted, hr]
+      rfl
+    · rw [step_of_messageInstruction within decoded hnone hrun admitted, hr]
+
+/-- A step that succeeds on an opcode runs in a context that admits it. -/
+theorem pureAdmitted_of_step_eq_ok {evm : Evm fork Meter} {op : Op}
+    {result : StepResult fork Meter} (hlt : evm.pc < evm.code.size)
+    (hop : Op.ofByte fork evm.code[evm.pc] = some op) (h : step fork evm = .ok result) :
+    evm.message.txEnv.pure = true → op.pureAdmitted = true := by
+  rcases step_eq_ok_iff.mp h with ⟨hle, -⟩ | ⟨_, _, hop', admitted, -⟩
+  · omega
+  · cases Option.some.inj (hop.symm.trans hop')
+    exact admitted
+
 /-! ## A property of the errors of a step -/
 
 /-- An instruction that gives the next frame meets a property of its errors.

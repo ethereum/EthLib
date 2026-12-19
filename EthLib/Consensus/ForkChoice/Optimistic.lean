@@ -115,7 +115,7 @@ def removeDescendants (fork : Fork) (first : Root) : Except ForkChoiceError (Sto
   if !store.blocks.contains first then return store
   -- The known blocks that have the block as an ancestor, itself included.
   let removed ← store.blocks.keys.filterMapM fun known => do
-    return if ← store.isAncestor fork ⟨known, .pending⟩ ⟨first, .pending⟩ then some known else none
+    return if ← store.isAncestor fork { root := known } { root := first } then some known else none
   return store.removeBlocks removed
 
 /-- From Gloas: the first block of a chain whose payload is invalid, from a block on the chain.
@@ -170,7 +170,8 @@ def removeFullDescendants (fork : Fork) (first : Root) :
   if !store.blocks.contains first then return store
   -- The known blocks that have the full node of the block as an ancestor.
   let removed ← store.blocks.keys.filterMapM fun known => do
-    return if ← store.isAncestor fork ⟨known, .pending⟩ ⟨first, .full⟩ then some known else none
+    return if ← store.isAncestor fork { root := known } { root := first, payloadStatus := .full }
+      then some known else none
   let kept := store.removeBlocks removed
   -- The votes for the block with its payload, and its payload, are dropped too.
   return { kept with

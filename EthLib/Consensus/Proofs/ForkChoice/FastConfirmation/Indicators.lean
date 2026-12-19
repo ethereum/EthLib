@@ -384,7 +384,7 @@ theorem computeAdversarialWeight_eq_ok {head : Root}
 theorem exists_threshold_lt_of_isOneConfirmed {head root : Root}
     {stateFork : Fork} {balanceSource : BeaconState preset stateFork} {tally : VoteTally}
     (confirmed : store.isOneConfirmed config optimistic head balanceSource tally root = .ok true) :
-    ∃ support threshold, store.scoreFromTally fork tally ⟨root, .pending⟩ = .ok support ∧
+    ∃ support threshold, store.scoreFromTally fork tally { root } = .ok support ∧
       store.computeSafetyThreshold config fork head root balanceSource = .ok threshold ∧
       threshold < support := by
   simp only [isOneConfirmed, bind_ok_iff, pure, Except.pure, Except.ok.injEq, Bool.and_eq_true,
@@ -397,7 +397,7 @@ theorem threshold_lt_of_isOneConfirmed {head root : Root}
     {stateFork : Fork} {balanceSource : BeaconState preset stateFork}
     {tally : VoteTally} {support threshold : Gwei}
     -- The support `S` of the block, from the tally, is `support`.
-    (supportOk : store.scoreFromTally fork tally ⟨root, .pending⟩ = .ok support)
+    (supportOk : store.scoreFromTally fork tally { root } = .ok support)
     -- The threshold is `threshold`, with `W` the committees since the block, all in rounded Gwei.
     (thresholdOk : store.computeSafetyThreshold config fork head root balanceSource = .ok threshold)
     -- The rule confirms the block.
@@ -728,10 +728,10 @@ theorem computeEmptySlotSupportDiscount_steps {head root : Root}
       ∃ parentNodes lastSlot parentSupport adversary,
         -- From Gloas the list holds the pending node and the block's ancestor at the parent's slot.
         (.glamsterdam ≤ fork → ∃ parentNode,
-          store.getAncestor fork ⟨root, .pending⟩ parentBlock.slot = .ok parentNode ∧
-            parentNodes = [⟨block.parentRoot, .pending⟩, parentNode]) ∧
+          store.getAncestor fork { root } parentBlock.slot = .ok parentNode ∧
+            parentNodes = [{ root := block.parentRoot }, parentNode]) ∧
         -- Before Gloas the list holds the pending node only.
-        (¬.glamsterdam ≤ fork → parentNodes = [⟨block.parentRoot, .pending⟩]) ∧
+        (¬.glamsterdam ≤ fork → parentNodes = [{ root := block.parentRoot }]) ∧
         -- The range of empty slots ends at `lastSlot`, the slot before the block.
         subChecked block.slot 1 = .ok lastSlot ∧
         -- The votes for those nodes from `firstSlot` to `lastSlot` are `parentSupport`.
@@ -945,7 +945,7 @@ theorem lt_two_mul_honest_support_of_isOneConfirmed {J : Set ValidatorIndex}
     -- The store computes the safety threshold `threshold` of the block.
     (thresholdOk : store.computeSafetyThreshold config fork head root balanceSource = .ok threshold)
     -- The support of the block from the tally is `support`.
-    (supportOk : store.scoreFromTally fork tally ⟨root, .pending⟩ = .ok support)
+    (supportOk : store.scoreFromTally fork tally { root } = .ok support)
     -- The rule confirms the block.
     (confirmed : store.isOneConfirmed config optimistic head balanceSource tally root = .ok true)
     -- The effective balances of the supporters in the source sum to the support of the block.

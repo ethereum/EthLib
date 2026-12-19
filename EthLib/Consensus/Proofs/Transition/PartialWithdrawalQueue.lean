@@ -114,7 +114,7 @@ theorem departureQueues_decrease {fork : Fork} {s t : BeaconState preset fork}
 
 /-- Applying reward deltas keeps both departure queues. -/
 theorem allDeltas_departureQueues {fork : Fork} {s t : BeaconState preset fork}
-    (electra : .pectra ≤ fork) {deltas : Array Gwei × Array Gwei}
+    (electra : .pectra ≤ fork) {deltas : RewardsAndPenalties}
     (ok : applyAllDeltas s deltas = .ok t) :
     departureQueues electra t = departureQueues electra s := by
   refine foldlM_ok_invariant (fun t => departureQueues electra t = departureQueues electra s)
@@ -143,24 +143,10 @@ theorem rewards_departureQueues {fork : Fork} {s t : BeaconState preset fork}
 /-- Epoch slashing penalties debit balances without spending departure capacity. -/
 theorem slashingPenalties_departureQueues {fork : Fork} {s t : BeaconState preset fork}
     (electra : .pectra ≤ fork) (ok : processSlashings s = .ok t) :
-    departureQueues electra t = departureQueues electra s := by
-  simp only [processSlashings, electra, ↓reduceIte, bind_ok_iff] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, folded⟩ := ok
-  refine foldlM_ok_invariant (fun t => departureQueues electra t = departureQueues electra s)
-    ?_ rfl folded
-  intro a index b kept stepped
-  unfold applySlashingPenaltyElectra at stepped
-  simp only [bind_ok_iff] at stepped
-  obtain ⟨_, _, stepped⟩ := stepped
-  split at stepped
-  · simp only [bind_ok_iff] at stepped
-    obtain ⟨_, _, stepped⟩ := stepped
-    split at stepped
-    · simp only [bind_ok_iff] at stepped
-      obtain ⟨_, _, _, _, decreased⟩ := stepped
-      exact (departureQueues_decrease electra (liftAccessor_ok.mp decreased)).trans kept
-    · cases stepped; exact kept
-  · cases stepped; exact kept
+    departureQueues electra t = departureQueues electra s :=
+  processSlashings_rel
+    (fun first last => departureQueues electra last = departureQueues electra first)
+    (fun _ => rfl) (fun one two => two.trans one) (departureQueues_decrease electra) ok
 
 /-- Adding a validator keeps both departure queues. -/
 theorem addValidator_departureQueues {fork : Fork} {s t : BeaconState preset fork}

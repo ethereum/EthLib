@@ -106,7 +106,7 @@ def TargetChecked (margin : ℕ) (anchorRoot : Root) (u : ValidatorIndex) (n : �
     ((e.world n).state u).getBlockEpoch root = .ok epoch ∧
     ((e.world n).state u).getBlockEpoch origin = .ok epoch ∧
     -- The block descends from an origin of its epoch.
-    ((e.world n).state u).isAncestor fork ⟨root, .pending⟩ ⟨origin, .pending⟩ = .ok true ∧
+    ((e.world n).state u).isAncestor fork { root } { root := origin } = .ok true ∧
     -- The origin is the anchor root, or an earlier call's head descends from it.
     (origin = anchorRoot ∨ ∃ head,
       -- That call was up to date at a slot start of the epoch, with the reserved count.
@@ -115,7 +115,7 @@ def TargetChecked (margin : ℕ) (anchorRoot : Root) (u : ValidatorIndex) (n : �
       ((e.world k).state u).getHead config fork = .ok head ∧
       -- It accepted the current-target test.
       ((e.world k).state u).willCurrentTargetBeJustified config fork head.root = .ok true ∧
-      ((e.world k).state u).isAncestor fork ⟨head.root, .pending⟩ ⟨origin, .pending⟩ = .ok true ∧
+      ((e.world k).state u).isAncestor fork { root := head.root } { root := origin } = .ok true ∧
       ReservedTargetVotes (e := e) margin u k head.root ∧
       ∃ slot begin, ((e.world k).state u).getCurrentSlot config = .ok slot ∧
         computeTimeAtSlotMs config genesisTimeMs slot = .ok begin ∧
@@ -133,7 +133,7 @@ def CallCheckpointInputs (margin : ℕ) (anchorRoot : Root) (u : ValidatorIndex)
   -- The call accepted its checks.
   ((e.world n).state u).FastConfirmationChecked fork config fcr head.root start root ∧
   -- The root is on the head's chain.
-  ((e.world n).state u).isAncestor fork ⟨head.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
+  ((e.world n).state u).isAncestor fork { root := head.root } { root } = .ok true ∧
   -- Off the epoch's first slot, the call's count is reserved.
   (∀ slot, ((e.world n).state u).getCurrentSlot config = .ok slot →
     isStartSlotAtEpoch preset slot = .ok false →
@@ -253,9 +253,9 @@ private theorem copy_ancestor {sender receiver : Store preset}
     -- The receiver holds a block at `a`.
     (aKnown : receiver.blocks[a]? = some aBlock)
     -- In the sender, the pending node of `a` descends from that of `b`.
-    (above : sender.isAncestor fork ⟨a, .pending⟩ ⟨b, .pending⟩ = .ok true) :
+    (above : sender.isAncestor fork { root := a } { root := b } = .ok true) :
     -- In the receiver, the pending node of `a` descends from that of `b` too.
-    receiver.isAncestor fork ⟨a, .pending⟩ ⟨b, .pending⟩ = .ok true := by
+    receiver.isAncestor fork { root := a } { root := b } = .ok true := by
   obtain ⟨block, held⟩ := Store.held_of_isAncestor above
   exact Store.isAncestor_of_same_blocks reached same held
     (senderReached.anchorSlot_le (UInt64.le_of_eq anchorSlot) held) ⟨aBlock, aKnown⟩ above
@@ -279,13 +279,13 @@ private theorem comparable_of_target_read {sender receiver : Store preset}
     -- The receiver holds the block of the checkpoint.
     (checkpointKnown : receiver.blocks[checkpoint.root]? = some checkpointBlock)
     -- In the sender, the head descends from the root.
-    (supports : sender.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (supports : sender.isAncestor fork { root := head } { root } = .ok true)
     -- In the sender, the block of the head's chain at the checkpoint's epoch is the checkpoint's.
     (read : sender.getCheckpointBlock fork head checkpoint.epoch = .ok checkpoint.root) :
     -- Either, in the receiver, the checkpoint's block descends from the root.
-    receiver.isAncestor fork ⟨checkpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
+    receiver.isAncestor fork { root := checkpoint.root } { root } = .ok true ∨
       -- Or the root descends from the checkpoint's block.
-      receiver.isAncestor fork ⟨root, .pending⟩ ⟨checkpoint.root, .pending⟩ = .ok true := by
+      receiver.isAncestor fork { root } { root := checkpoint.root } = .ok true := by
   obtain ⟨_, block, _, held, _, targetAbove⟩ := Store.isAncestor_of_getCheckpointBlock read
   obtain ⟨rb, rk⟩ := Store.held_of_isAncestor supports
   rcases Store.comparable_of_ancestors held rk targetAbove supports with h | h
@@ -476,9 +476,9 @@ private theorem comparable_of_duty {anchor : Store preset}
     -- It also holds the block of the vote's target.
     (checkpointKnown : ((e.world k).state w).blocks[data.target.root]? = some checkpointBlock) :
     -- Either, in the receiver's store, the target's block descends from the root.
-    ((e.world k).state w).isAncestor fork ⟨data.target.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
+    ((e.world k).state w).isAncestor fork { root := data.target.root } { root } = .ok true ∨
       -- Or the root descends from the target's block.
-      ((e.world k).state w).isAncestor fork ⟨root, .pending⟩ ⟨data.target.root, .pending⟩ =
+      ((e.world k).state w).isAncestor fork { root } { root := data.target.root } =
         .ok true := by
   have k'Bound : (e.world k').time ≤ time := by omega
   have reachedV := e.reachable (fun a ha => (start a ha) ▸ Store.ReachableAt.anchor anchored) k' v
@@ -762,10 +762,10 @@ private theorem justified_comparable_of_pin {anchor : Store preset} {Δ time T :
           data.target = ((e.world k).state w).justifiedCheckpoint ∧ data.slot < slot) :
     -- Either, in the receiver's store, its justified checkpoint's block descends from the root.
     ((e.world k).state w).isAncestor fork
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
+        { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
       -- Or the root descends from that block.
-      ((e.world k).state w).isAncestor fork ⟨root, .pending⟩
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true := by
+      ((e.world k).state w).isAncestor fork { root }
+        { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true := by
   have nBound : (e.world n).time ≤ time := callLe.trans high
   have kBound : (e.world k).time ≤ time := atTime ▸ high
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := params.slots
@@ -1099,10 +1099,10 @@ theorem Execution.justified_comparable_of_checked {anchor : Store preset} {Δ ti
     (early : ((e.world k).state w).justifiedCheckpoint.epoch ≤ callerEpoch) :
     -- Either, in the receiver's store, its justified checkpoint's block descends from the root.
     (((e.world k).state w).isAncestor fork
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
+        { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
       -- Or the root descends from that block.
-      ((e.world k).state w).isAncestor fork ⟨root, .pending⟩
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true) ∨
+      ((e.world k).state w).isAncestor fork { root }
+        { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true) ∨
       -- Or two honest stores hold different justified checkpoints of one epoch, with evidence.
       HonestCollision (e := e) time ∨ CrossStoreJustifiedEvidence (e := e) pre time := by
   -- Honest stores hold only states before the next fork, from the horizon.

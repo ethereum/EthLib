@@ -50,7 +50,7 @@ With no viable node, the pending node of the justified block stands alone. -/
 def viableLeaves {preset : Preset} (fork : Fork) (config : Config) (store : Store preset) :
     Except ForkChoiceError (List ForkChoiceNode) := do
   let nodes ← store.getFilteredNodeTree config fork
-  if nodes.isEmpty then return [⟨store.justifiedCheckpoint.root, .pending⟩]
+  if nodes.isEmpty then return [{ root := store.justifiedCheckpoint.root }]
   nodes.filterM fun node => do
     return (← store.getNodeChildren fork node).all (· ∉ nodes)
 

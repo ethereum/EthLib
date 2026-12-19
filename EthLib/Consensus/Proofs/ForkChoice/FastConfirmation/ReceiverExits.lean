@@ -186,7 +186,7 @@ private theorem Execution.headRun_of_sourceOnParentChain
     (onChain : SourceOnParentChain ((e.world n).state u) fork checkpoint parentRoot parent)
     {head : ForkChoiceNode}
     -- In the receiver's store, `head` descends from the parent.
-    (descends : ((e.world k).state w).isAncestor fork head ⟨parentRoot, .pending⟩ = .ok true) :
+    (descends : ((e.world k).state w).isAncestor fork head { root := parentRoot } = .ok true) :
     -- The receiver holds a state `headState` of the head's block.
     ∃ headState, ((e.world k).state w).blockStates[head.root]? = some ⟨fork, headState⟩ ∧
       -- The source is at the checkpoint's epoch.

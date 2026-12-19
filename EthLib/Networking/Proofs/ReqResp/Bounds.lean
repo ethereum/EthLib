@@ -39,8 +39,7 @@ theorem toNat_payloadBounds_snd (maxPayloadSize : UInt64) (shape : Desc) :
 /-- A payload that decodes at the bounds of a type has a length within the type's bounds. -/
 theorem withinBounds_of_decodePayload {maxPayloadSize : UInt64} {shape : Desc} {bs d : ByteArray}
     (hcap : maxPayloadSize.toNat < 2 ^ 63)
-    (h : decodePayload maxPayloadSize (payloadBounds maxPayloadSize shape).minLength
-      (payloadBounds maxPayloadSize shape).maxLength bs = .ok d) :
+    (h : decodePayload maxPayloadSize (payloadBounds maxPayloadSize shape) bs = .ok d) :
     shape.minSize ≤ d.size ∧ ∀ bound, shape.maxSize = some bound → d.size ≤ bound := by
   obtain ⟨hhigh, hlow, -⟩ := (decodePayload_eq_ok_iff hcap).mp h
   have hmin : (min (payloadBounds maxPayloadSize shape).maxLength maxPayloadSize).toNat ≤
@@ -63,8 +62,8 @@ theorem decodePayload_encodePayload_of_serialize {maxPayloadSize : UInt64} {shap
     {value : Value} {bytes : Bytes} (hcap : maxPayloadSize.toNat < 2 ^ 63)
     (fits : Fits shape value) (wrote : serialize shape value = .ok bytes)
     (within : bytes.size ≤ maxPayloadSize.toNat) :
-    decodePayload maxPayloadSize (payloadBounds maxPayloadSize shape).minLength
-      (payloadBounds maxPayloadSize shape).maxLength (encodePayload bytes) = .ok bytes := by
+    decodePayload maxPayloadSize (payloadBounds maxPayloadSize shape)
+      (encodePayload bytes) = .ok bytes := by
   obtain ⟨hlow, hhigh⟩ := withinBounds_of_serialize fits wrote
   apply decodePayload_encodePayload hcap
   · exact within

@@ -185,7 +185,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads [DecidablePred (· ∈ J)]
       -- Its head is `hd`.
       (S k w).getHead config fork = .ok hd →
       -- The confirmed root of the call is an ancestor of that head.
-      (S k w).isAncestor fork ⟨hd.root, .pending⟩ ⟨after.confirmedRoot, .pending⟩ = .ok true) ∨
+      (S k w).isAncestor fork { root := hd.root } { root := after.confirmedRoot } = .ok true) ∨
       -- Or two honest stores collide on one root by the limit.
       HonestCollision (e := e) limit ∨
       -- Or an honest store has two runs from the anchor that give direct-safety evidence.
@@ -376,7 +376,7 @@ theorem Execution.confirmedWalk_end_on_honest_heads_of_genesisRoom [DecidablePre
       -- Its head is `hd`.
       (S k w).getHead config fork = .ok hd →
       -- The confirmed root of the call is an ancestor of that head.
-      (S k w).isAncestor fork ⟨hd.root, .pending⟩ ⟨after.confirmedRoot, .pending⟩ = .ok true) ∨
+      (S k w).isAncestor fork { root := hd.root } { root := after.confirmedRoot } = .ok true) ∨
       -- Or two honest stores collide on one root by the limit.
       HonestCollision (e := e) limit ∨
       -- Or an honest store has two runs from the anchor that give direct-safety evidence.

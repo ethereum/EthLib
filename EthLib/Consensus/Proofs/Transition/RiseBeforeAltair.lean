@@ -281,7 +281,8 @@ theorem processRewardsAndPenalties_credit_le_of_lt_altair {state after : BeaconS
   have vote {fewer : Array (PendingAttestation preset)} {votes misses : Array Gwei}
       (sub : ∀ attestation ∈ fewer,
         attestation ∈ (state.previousEpochAttestations before).data)
-      (deltas : getAttestationComponentDeltas config state fewer = .ok (votes, misses))
+      (deltas : getAttestationComponentDeltas config state fewer =
+        .ok { rewards := votes, penalties := misses })
       {j : ℕ} (inside : j < state.validators.data.size) :
       (votes.getD j 0).toNat ≤ base j * max num den / den := by
     obtain ⟨read, few, weight, readOk, fewListed, fewWeighed, deltaFacts⟩ :=
@@ -321,7 +322,7 @@ theorem processRewardsAndPenalties_credit_le_of_lt_altair {state after : BeaconS
       attestation ∈ (state.previousEpochAttestations before).data :=
     fun attestation member => sourceEq ▸ member
   have sourceDeltas : getAttestationComponentDeltas config state attestations =
-      .ok (sourceRewards, sourcePenalties) := by
+      .ok { rewards := sourceRewards, penalties := sourcePenalties } := by
     unfold getSourceDeltas at sourceOk
     rw [matching] at sourceOk
     exact sourceOk

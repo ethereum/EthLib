@@ -392,7 +392,7 @@ def latestVerifiedNode (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
     else
       -- Else the node reads as a node of its block without its own payload.
       let current : ForkChoiceNode :=
-        if node.payloadStatus = .full then ⟨node.root, .pending⟩ else node
+        if node.payloadStatus = .full then { root := node.root } else node
       -- A node of the genesis block, whose parent root is zero, ends the walk.
       --
       -- It is the node itself when it builds on a payload that is not optimistic.
@@ -400,7 +400,7 @@ def latestVerifiedNode (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
       -- Else it is the pending node of its block.
       if block.parentRoot = Vector.replicate 32 0 then
         pure (if node.payloadStatus ≠ .full ∧ !store.isOptimisticPayload gloas bid.parentBlockHash
-          then node else ⟨node.root, .pending⟩)
+          then node else { root := node.root })
       -- The store must know a block that names the payload that the node builds on.
       else if !store.knowsPayload gloas bid.parentBlockHash then
         throw (.payloadNotVerified node.root)
@@ -428,7 +428,7 @@ From Gloas it walks the nodes of the fork choice. -/
 def latestVerifiedAncestor (node : ForkChoiceNode) : Except ForkChoiceError ForkChoiceNode :=
   if gloas : .glamsterdam ≤ fork then store.latestVerifiedNode gloas node
   -- Before Gloas, the walk of the chain of the block.
-  else return ⟨← store.latestVerifiedBlock node.root, node.payloadStatus⟩
+  else return { root := ← store.latestVerifiedBlock node.root, payloadStatus := node.payloadStatus }
 
 /-- The optimistic roots after the payload of a known block is found valid.
 

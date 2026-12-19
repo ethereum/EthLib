@@ -33,9 +33,13 @@ Its source is at most, and its target before, those of each such vote.
 def AttestationSignerCovers (signingRootOf : AttestationData → Root) (pubkey : BLSPubkey)
     (start : Interchange) (steps : List AttestationSignerStep) (old : AttestationData) : Prop :=
   .signAttestation old ∈ steps ∨
-    (⟨old.source.epoch, old.target.epoch, some (signingRootOf old)⟩ : SignedAttestationRecord) ∈
+    ({ sourceEpoch := old.source.epoch
+       targetEpoch := old.target.epoch
+       signingRoot := some (signingRootOf old) } : SignedAttestationRecord) ∈
       start.attestationsOf pubkey ∨
-    (⟨old.source.epoch, old.target.epoch, none⟩ : SignedAttestationRecord) ∈
+    ({ sourceEpoch := old.source.epoch
+       targetEpoch := old.target.epoch
+       signingRoot := none } : SignedAttestationRecord) ∈
       start.attestationsOf pubkey ∨
     (start.attestationsOf pubkey ≠ [] ∧ ∀ attestation ∈ start.attestationsOf pubkey,
       old.source.epoch ≤ attestation.sourceEpoch ∧ old.target.epoch < attestation.targetEpoch)

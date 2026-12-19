@@ -307,10 +307,11 @@ private theorem error_popCallOperands {kind : CallKind} {evm : Evm fork Meter}
 private theorem error_accessDelegation {evm : Evm fork Meter} {address : Base.Address}
     {known : Nat} {r : Callee × Evm fork Meter} (h : accessDelegation evm address known = .ok r) :
     r.2.error = evm.error := by
-  simp only [accessDelegation, bindDelegation, accessAddress, TransactionState.getAccountCode,
-    checkGas, recordAccountRead] at h
-  repeat' (first | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h) | split at h)
-  all_goals first | (cases h; done) | (cases h; rfl)
+  obtain ⟨_, _⟩ := r
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
+  · rfl
+  · unfold recordAccountRead accessAddress
+    split <;> rfl
 
 /-- The payment of a call keeps the error. -/
 private theorem error_payCall {kind : CallKind} {call : CallOperands} {m x n : Nat}
@@ -405,25 +406,10 @@ private theorem resultKept_messageInstruction {op : Op}
 /-- Each step keeps the error, or halts without abort, and so does the frame that resumes. -/
 private theorem resultKept_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : step fork evm = .ok result) : ResultKept evm result := by
-  unfold step stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    split at h
-    · cases h
-    · split at h
-      · rename_i hrun
-        obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-        exact errKept_instruction hrun hr
-      · split at h
-        · exact resultKept_messageInstruction ‹_› h
-        · cases h
-  · obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-    simp only [stopStep, Except.ok.injEq] at hr
-    subst hr
-    exact .inl rfl
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, -, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
+  · exact .inl rfl
+  · exact errKept_instruction hrun hr
+  · exact resultKept_messageInstruction hrun h
 
 /-! ## Runs and messages -/
 

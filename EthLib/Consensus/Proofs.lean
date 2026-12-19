@@ -143,6 +143,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.StarkSite
 public import EthLib.Consensus.Proofs.DirectSafety.SyncAggregateCalls
 public import EthLib.Consensus.Proofs.DirectSafety.WeakSubjectivity
 public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfig
+public import EthLib.Consensus.Proofs.KeymanagerApi.BuilderConfigRun
 public import EthLib.Consensus.Proofs.KeymanagerApi.DeleteKeys
 public import EthLib.Consensus.Proofs.KeymanagerApi.Disjoint
 public import EthLib.Consensus.Proofs.KeymanagerApi.Keyed
@@ -396,6 +397,7 @@ public import EthLib.Consensus.Proofs.Transition.BuilderRequests
 public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.ChainRoots
 public import EthLib.Consensus.Proofs.Transition.Committees
+public import EthLib.Consensus.Proofs.Transition.ConsolidationReplay
 public import EthLib.Consensus.Proofs.Transition.ConsolidationWindow
 public import EthLib.Consensus.Proofs.Transition.DepositCarry
 public import EthLib.Consensus.Proofs.Transition.DepositKeys
@@ -499,6 +501,7 @@ public import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 public import EthLib.Consensus.Proofs.Transition.SlashingAccepted
 public import EthLib.Consensus.Proofs.Transition.SlashingsHistory
 public import EthLib.Consensus.Proofs.Transition.Slot
+public import EthLib.Consensus.Proofs.Transition.SpentSlashing
 public import EthLib.Consensus.Proofs.Transition.StarkContracts
 public import EthLib.Consensus.Proofs.Transition.StarkStatements
 public import EthLib.Consensus.Proofs.Transition.StateTransition

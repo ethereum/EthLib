@@ -96,7 +96,7 @@ theorem remoteKeys_prefix_importRemoteKey (state : KeyState)
 theorem mem_remoteKeys_importRemoteKey {state : KeyState}
     {definition : ImportRemoteSignerDefinition}
     (imported : (importRemoteKey state definition).1 = .imported) :
-    ⟨definition.pubkey, definition.url, some false⟩ ∈
+    { pubkey := definition.pubkey, url := definition.url, readonly := some false } ∈
       (importRemoteKey state definition).2.remoteKeys := by
   unfold importRemoteKey at imported ⊢
   split at imported
@@ -139,7 +139,7 @@ theorem mem_remoteKeys_importRemoteKeys (state : KeyState)
     (definitions : List ImportRemoteSignerDefinition) (i : Nat)
     (definition : ImportRemoteSignerDefinition) (found : definitions[i]? = some definition)
     (imported : (importRemoteKeys state definitions).1[i]? = some .imported) :
-    ⟨definition.pubkey, definition.url, some false⟩ ∈
+    { pubkey := definition.pubkey, url := definition.url, readonly := some false } ∈
       (importRemoteKeys state definitions).2.remoteKeys := by
   induction definitions generalizing state i with
   | nil => simp at found

@@ -61,14 +61,16 @@ def maxCompressedLenExport (n : UInt64) : Result UInt64 :=
 @[export eth_reqresp_decode_payload]
 def decodePayloadExport (maxPayloadSize typeMin typeBound : UInt64) (bs : ByteArray) :
     Result ByteArray :=
-  toResult none (decodePayload maxPayloadSize typeMin typeBound bs)
+  toResult none
+    (decodePayload maxPayloadSize { minLength := typeMin, maxLength := typeBound } bs)
 
 /-- The code, the context bytes and the payload of one response chunk. -/
 def decodeResponseChunkOf (args : UInt64 × UInt64 × UInt64 × UInt64 × ByteArray) :
     Result (UInt8 × ByteArray × ByteArray) := do
   let (maxPayloadSize, contextBytes, typeMin, typeBound, bs) := args
   let chunk ← toResult none
-    (decodeResponseChunk maxPayloadSize contextBytes.toNat typeMin typeBound bs)
+    (decodeResponseChunk maxPayloadSize contextBytes.toNat
+      { minLength := typeMin, maxLength := typeBound } bs)
   return (chunk.code.toByte, chunk.context, chunk.payload)
 
 /-- The code, the context bytes and the payload of one response chunk.

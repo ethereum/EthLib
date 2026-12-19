@@ -284,6 +284,7 @@ theorem getAncestor_step {node : ForkChoiceNode} {slot : Slot}
     (found : store.blocks[node.root]? = some block) (above : ¬ block.slot ≤ slot)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (parentLower : parent.slot < block.slot) :
+    -- The walk goes on from the parent's node, with the payload status that the block builds on.
     store.getAncestor fork node slot =
       store.getAncestor fork ⟨block.parentRoot, parentPayloadStatus fork block parent⟩ slot := by
   conv => lhs; rw [getAncestor]
@@ -307,6 +308,7 @@ That block is at or below the slot, or it is above the slot with a known parent 
 In the second case the walk from the parent's node reaches the same ancestor. -/
 theorem getAncestor_ok_cases {node ancestor : ForkChoiceNode} {slot : Slot}
     (walk : store.getAncestor fork node slot = .ok ancestor) :
+    -- The block is known and at most the slot, or its parent's node walks to the same ancestor.
     ∃ block, store.blocks[node.root]? = some block ∧ (block.slot ≤ slot ∨
       ¬ block.slot ≤ slot ∧ ∃ parent, store.blocks[block.parentRoot]? = some parent ∧
         parent.slot < block.slot ∧
@@ -387,7 +389,7 @@ theorem getAncestor_parent_of_slot_lt {node : ForkChoiceNode}
 So from Gloas the walk reaches the blocks that the earlier walk reaches. -/
 theorem getAncestor_root (node : ForkChoiceNode) (status : PayloadStatus) (slot : Slot) :
     (·.root) <$> store.getAncestor fork node slot =
-      (·.root) <$> store.getAncestor fork ⟨node.root, status⟩ slot := by
+      (·.root) <$> store.getAncestor fork { root := node.root, payloadStatus := status } slot := by
   conv => lhs; rw [getAncestor]
   conv => rhs; rw [getAncestor]
   repeat' split
@@ -414,9 +416,10 @@ theorem getAncestor_le {node ancestor : ForkChoiceNode} {slot : Slot}
 
 /-- From Gloas, a node descends from the full node of a block exactly when its walk reaches it. -/
 theorem isAncestor_full_iff (gloas : .glamsterdam ≤ fork) {node : ForkChoiceNode} {first : Root} :
-    store.isAncestor fork node ⟨first, .full⟩ = .ok true ↔ ∃ firstBlock,
+    store.isAncestor fork node { root := first, payloadStatus := .full } = .ok true ↔ ∃ firstBlock,
       store.blocks[first]? = some firstBlock ∧
-      store.getAncestor fork node firstBlock.slot = .ok ⟨first, .full⟩ := by
+      store.getAncestor fork node firstBlock.slot =
+        .ok { root := first, payloadStatus := .full } := by
   simp only [isAncestor, gloas, ↓reduceIte, bind_ok_iff, block_ok_iff]
   constructor
   · rintro ⟨firstBlock, found, reached, walked, done⟩
@@ -626,7 +629,7 @@ theorem slot_le_of_isAncestor {node ancestor : ForkChoiceNode} {block : ForkedBe
 
 The payload status of the node that the walk reaches does not matter then. -/
 theorem isAncestor_pending (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) (root : Root) :
-    store.isAncestor fork node ⟨root, .pending⟩ = (do
+    store.isAncestor fork node { root } = (do
       let ancestorBlock ← store.block root
       return (← store.getAncestor fork node ancestorBlock.slot).root == root) := by
   simp only [isAncestor, gloas, ↓reduceIte, bind, Except.bind, pure, Except.pure]
@@ -639,8 +642,8 @@ theorem isAncestor_pending (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNod
 So a head given by its root, as a pending node, answers as the head that the fork choice finds. -/
 theorem isAncestor_head_pending (gloas : .glamsterdam ≤ fork) (head : ForkChoiceNode)
     (root : Root) :
-    store.isAncestor fork head ⟨root, .pending⟩ =
-      store.isAncestor fork ⟨head.root, .pending⟩ ⟨root, .pending⟩ := by
+    store.isAncestor fork head { root } =
+      store.isAncestor fork { root := head.root } { root } := by
   rw [isAncestor_pending gloas, isAncestor_pending gloas]
   simp only [bind, Except.bind]
   split
@@ -662,7 +665,7 @@ theorem isAncestor_pending_parent_of_slot_lt {node : ForkChoiceNode}
     (found : store.blocks[node.root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (lower : parent.slot < block.slot) :
-    store.isAncestor fork node ⟨block.parentRoot, .pending⟩ = .ok true := by
+    store.isAncestor fork node { root := block.parentRoot } = .ok true := by
   have walk := getAncestor_parent_of_slot_lt (fork := fork) found parentFound lower
   have descends := isAncestor_of_getAncestor walk
   by_cases gloas : .glamsterdam ≤ fork
@@ -675,7 +678,7 @@ theorem isAncestor_pending_parent_of_slot_lt {node : ForkChoiceNode}
 The walk stops at the slot of the block of that root. -/
 theorem getAncestor_of_isAncestor {node : ForkChoiceNode} {root : Root}
     {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
-    (descends : store.isAncestor fork node ⟨root, .pending⟩ = .ok true) :
+    (descends : store.isAncestor fork node { root } = .ok true) :
     ∃ reached, store.getAncestor fork node block.slot = .ok reached ∧ reached.root = root := by
   simp only [isAncestor, block_ok_iff.mpr found, bind, Except.bind] at descends
   cases walk : store.getAncestor fork node block.slot with
@@ -751,7 +754,7 @@ theorem getCheckpointBlock_of_isAncestor {node : ForkChoiceNode} {root checkpoin
     -- The store holds `block` at `root`.
     (known : store.blocks[root]? = some block)
     -- The node descends from the pending node of `root`.
-    (descends : store.isAncestor fork node ⟨root, .pending⟩ = .ok true)
+    (descends : store.isAncestor fork node { root } = .ok true)
     -- The first slot of `epoch` is `boundary`.
     (boundaryOk : computeStartSlotAtEpoch preset epoch = .ok boundary)
     -- The block is at that first slot or later.
@@ -786,7 +789,7 @@ theorem getCheckpointBlock_walk {root checkpoint : Root} {epoch : Epoch}
     (before : fork < .glamsterdam)
     (read : store.getCheckpointBlock fork root epoch = .ok checkpoint) :
     ∃ boundary, computeStartSlotAtEpoch preset epoch = .ok boundary ∧
-      store.getAncestor fork ⟨root, .pending⟩ boundary = .ok ⟨checkpoint, .pending⟩ := by
+      store.getAncestor fork { root } boundary = .ok { root := checkpoint } := by
   unfold getCheckpointBlock at read
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at read
   obtain ⟨boundary, boundaryOk, ancestor, walk, rootEq⟩ := read
@@ -801,7 +804,7 @@ theorem getCheckpointBlock_walk {root checkpoint : Root} {epoch : Epoch}
 theorem getCheckpointBlock_walk_root {root checkpoint : Root} {epoch : Epoch}
     (read : store.getCheckpointBlock fork root epoch = .ok checkpoint) :
     ∃ start ancestor, computeStartSlotAtEpoch preset epoch = .ok start ∧
-      store.getAncestor fork ⟨root, .pending⟩ start = .ok ancestor ∧
+      store.getAncestor fork { root } start = .ok ancestor ∧
         ancestor.root = checkpoint := by
   unfold getCheckpointBlock at read
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at read
@@ -815,7 +818,7 @@ theorem getCheckpointBlock_of_descendant {tip below checkpoint : Root}
     -- The store holds `belowBlock` at `below`.
     (belowFound : store.blocks[below]? = some belowBlock)
     -- The pending node of `tip` descends from the pending node of `below`.
-    (descends : store.isAncestor fork ⟨tip, .pending⟩ ⟨below, .pending⟩ = .ok true)
+    (descends : store.isAncestor fork { root := tip } { root := below } = .ok true)
     -- The first slot of `epoch` is `start`.
     (startOk : computeStartSlotAtEpoch preset epoch = .ok start)
     -- That first slot is at or before the slot of the ancestor.
@@ -842,7 +845,7 @@ theorem isAncestor_of_getCheckpointBlock {root checkpoint : Root} {epoch : Epoch
     (read : store.getCheckpointBlock fork root epoch = .ok checkpoint) :
     ∃ boundary block, computeStartSlotAtEpoch preset epoch = .ok boundary ∧
       store.blocks[checkpoint]? = some block ∧ block.slot ≤ boundary ∧
-      store.isAncestor fork ⟨root, .pending⟩ ⟨checkpoint, .pending⟩ = .ok true := by
+      store.isAncestor fork { root } { root := checkpoint } = .ok true := by
   by_cases gloas : .glamsterdam ≤ fork
   · -- From Gloas the walk reaches the checkpoint block, and a pending ancestor accepts any status.
     obtain ⟨boundary, ancestor, boundaryOk, walk, rfl⟩ := getCheckpointBlock_walk_root read
@@ -894,7 +897,7 @@ The ancestor is in the checkpoint's epoch or a later one. -/
 theorem getCheckpointBlock_of_ancestor_epoch {root above checkpoint : Root}
     {aboveBlock : ForkedBeaconBlock preset}
     (aboveFound : store.blocks[above]? = some aboveBlock)
-    (descends : store.isAncestor fork ⟨root, .pending⟩ ⟨above, .pending⟩ = .ok true) {epoch : Epoch}
+    (descends : store.isAncestor fork { root } { root := above } = .ok true) {epoch : Epoch}
     (le : epoch.toNat ≤ (computeEpochAtSlot preset aboveBlock.slot).toNat)
     (read : store.getCheckpointBlock fork above epoch = .ok checkpoint) :
     store.getCheckpointBlock fork root epoch = .ok checkpoint := by
@@ -931,7 +934,7 @@ theorem getCurrentStoreEpoch_eq {config : Config} {slot : Slot} {epoch : Epoch}
 /-- A walk from a node reaches, from the pending node of its root, a node with the same root. -/
 theorem getAncestor_pending_root {node ancestor : ForkChoiceNode} {slot : Slot}
     (walk : store.getAncestor fork node slot = .ok ancestor) :
-    ∃ reached, store.getAncestor fork ⟨node.root, .pending⟩ slot = .ok reached ∧
+    ∃ reached, store.getAncestor fork { root := node.root } slot = .ok reached ∧
       reached.root = ancestor.root := by
   have same := getAncestor_root (fork := fork) (store := store) node .pending slot
   rw [walk] at same
@@ -946,7 +949,7 @@ theorem isAncestor_of_getAncestor_root {root : Root} {node reached : ForkChoiceN
     {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (pending : node.payloadStatus = .pending)
     (walk : store.getAncestor fork node block.slot = .ok reached) (rootEq : reached.root = root) :
-    store.isAncestor fork node ⟨root, .pending⟩ = .ok true := by
+    store.isAncestor fork node { root } = .ok true := by
   by_cases gloas : .glamsterdam ≤ fork
   · simp [isAncestor_pending gloas, block_ok_iff.mpr found, walk, rootEq, bind, Except.bind,
       pure, Except.pure]
@@ -962,10 +965,10 @@ The block must be at or before the first slot of the checkpoint's epoch. -/
 theorem isAncestor_of_getCheckpointBlock_above
     {head root checkpoint : Root} {rootBlock : ForkedBeaconBlock preset} {epoch : Epoch}
     (rootKnown : store.blocks[root]? = some rootBlock)
-    (supports : store.isAncestor fork ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (supports : store.isAncestor fork { root := head } { root } = .ok true)
     (read : store.getCheckpointBlock fork head epoch = .ok checkpoint)
     (blockLe : rootBlock.slot.toNat ≤ epoch.toNat * preset.SLOTS_PER_EPOCH.toNat) :
-    store.isAncestor fork ⟨checkpoint, .pending⟩ ⟨root, .pending⟩ = .ok true := by
+    store.isAncestor fork { root := checkpoint } { root } = .ok true := by
   obtain ⟨boundary, ancestor, boundaryOk, boundaryWalk, rooted⟩ :=
     getCheckpointBlock_walk_root read
   have blockBelow : rootBlock.slot ≤ boundary := by
@@ -992,10 +995,10 @@ theorem held_of_isAncestor {node ancestor : ForkChoiceNode}
 theorem comparable_of_ancestors {head : ForkChoiceNode} {a b : Root}
     {aBlock bBlock : ForkedBeaconBlock preset}
     (aKnown : store.blocks[a]? = some aBlock) (bKnown : store.blocks[b]? = some bBlock)
-    (ha : store.isAncestor fork head ⟨a, .pending⟩ = .ok true)
-    (hb : store.isAncestor fork head ⟨b, .pending⟩ = .ok true) :
-    store.isAncestor fork ⟨a, .pending⟩ ⟨b, .pending⟩ = .ok true ∨
-      store.isAncestor fork ⟨b, .pending⟩ ⟨a, .pending⟩ = .ok true := by
+    (ha : store.isAncestor fork head { root := a } = .ok true)
+    (hb : store.isAncestor fork head { root := b } = .ok true) :
+    store.isAncestor fork { root := a } { root := b } = .ok true ∨
+      store.isAncestor fork { root := b } { root := a } = .ok true := by
   obtain ⟨ra, aw, aRoot⟩ := getAncestor_of_isAncestor aKnown ha
   obtain ⟨rb, bw, bRoot⟩ := getAncestor_of_isAncestor bKnown hb
   rcases UInt64.le_total bBlock.slot aBlock.slot with le | le
@@ -1014,8 +1017,8 @@ theorem comparable_of_ancestors {head : ForkChoiceNode} {a b : Root}
 theorem eq_of_isAncestor_antisymm
     {a b : Root} {aBlock bBlock : ForkedBeaconBlock preset}
     (aFound : store.blocks[a]? = some aBlock) (bFound : store.blocks[b]? = some bBlock)
-    (up : store.isAncestor fork ⟨a, .pending⟩ ⟨b, .pending⟩ = .ok true)
-    (down : store.isAncestor fork ⟨b, .pending⟩ ⟨a, .pending⟩ = .ok true) : a = b := by
+    (up : store.isAncestor fork { root := a } { root := b } = .ok true)
+    (down : store.isAncestor fork { root := b } { root := a } = .ok true) : a = b := by
   obtain ⟨aBlock', aFound', le⟩ := slot_le_of_isAncestor bFound up
   rw [aFound, Option.some.injEq] at aFound'
   subst aBlock'

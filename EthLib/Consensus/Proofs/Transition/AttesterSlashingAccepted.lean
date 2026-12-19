@@ -4,6 +4,9 @@ public import EthLib.Consensus.Proofs.Mutators
 public import EthLib.Consensus.Proofs.Transition.AttesterSlashingEpoch
 import EthLib.Consensus.Proofs.Frames
 import EthLib.Consensus.Proofs.Transition.Block
+import EthLib.Consensus.Proofs.Transition.Invariants
+import EthLib.Consensus.Proofs.Transition.StarkStatements
+import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 
 /-!
 # Proofs: when a state accepts an attester slashing
@@ -19,6 +22,8 @@ Take two conflicting attestations that each name one slashable validator alone, 
 The state then accepts the slashing exactly when it can slash that validator.
 
 That last step can fail for reasons outside the slashing, such as checked arithmetic.
+
+An accepted slashing fails on the state it leaves, since it leaves none in both slashable.
 -/
 
 @[expose] public section
@@ -412,5 +417,310 @@ theorem processAttesterSlashing_eq_noneSlashed_iff {config : Config} {checks : S
       exact ⟨validator, read, quiet index member validator read⟩
     rw [unfolded, foldlM_slashIfSlashable_quiet named]
     rfl
+
+/-- A validator unslashed after an accepted attester slashing has the record it had before it. -/
+private theorem getValidator_of_unslashed {config : Config} {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
+    -- The attester slashing takes `state` to `after`.
+    (computed : processAttesterSlashing config checks state slashing = .ok after)
+    {index : ValidatorIndex} {validator : Validator}
+    -- The validator at the index after the slashing.
+    (found : getValidator after index = .ok validator)
+    -- That validator is not slashed.
+    (unslashed : validator.slashed = false) :
+    -- It is the validator at the index before the slashing.
+    getValidator state index = .ok validator := by
+  -- Each step slashes its own validator and keeps the record of every other.
+  refine foldlM_slashIfSlashable_rel
+    (fun s t => ∀ index validator, getValidator t index = .ok validator →
+      validator.slashed = false → getValidator s index = .ok validator)
+    (fun _ _ _ found _ => found)
+    (fun one two index validator found unslashed =>
+      one index validator (two index validator found unslashed) unslashed)
+    (fun {_ _ slashedIndex _} _ _ slashed index validator found unslashed => ?_)
+    (foldlM_slashIfSlashable_of_processAttesterSlashing computed) index validator found unslashed
+  by_cases same : index = slashedIndex
+  · subst same
+    have flag := (slashValidator_slashedFlag slashed).1
+    simp [slashedFlag, found, Except.map, unslashed] at flag
+  · rw [← getValidator_slashValidator_of_ne slashed same]
+    exact found
+
+/-- Slashing one validator keeps slot, fork versions, genesis root, and registry keys.
+
+Any position not newly slashed keeps its slashed flag and withdrawable epoch. -/
+private theorem kept_slashValidator
+    -- The preset, fork, configuration, states, and slashed validator index.
+    {preset : Preset} {fork : Fork} {config : Config}
+    {state after : BeaconState preset fork} {index : ValidatorIndex}
+    -- Slashing the validator succeeds and leaves `after`.
+    (computed : slashValidator config state index = .ok after) :
+    -- The slot is preserved.
+    after.slot = state.slot ∧
+      -- The fork versions are preserved.
+      after.forkVersions = state.forkVersions ∧
+      -- The genesis validators root is preserved.
+      after.genesisValidatorsRoot = state.genesisValidatorsRoot ∧
+      -- The validator registry keeps its size.
+      after.validators.data.size = state.validators.data.size ∧
+      -- Every validator keeps its keys, activation epoch, and non-newly-slashed fields.
+      ∀ other old, getValidator state other = .ok old →
+        ∃ new, getValidator after other = .ok new ∧
+          new.pubkey = old.pubkey ∧ new.xmssPubkey = old.xmssPubkey ∧
+          new.activationEpoch = old.activationEpoch ∧
+          (new.slashed = true ∨
+            (new.slashed = old.slashed ∧ new.withdrawableEpoch = old.withdrawableEpoch)) := by
+  obtain ⟨run, rfl⟩ := slashValidator_ok computed
+  -- The fields outside the registry writes are read from the last state.
+  have fields : run.result.slot = state.slot ∧
+      run.result.forkVersions = state.forkVersions ∧
+      run.result.genesisValidatorsRoot = state.genesisValidatorsRoot := by
+    have kept := writesRegistry_slashValidator computed
+    obtain ⟨writes, written⟩ := kept
+    rw [written]
+    exact ⟨rfl, rfl, rfl⟩
+  refine ⟨fields.1, fields.2.1, fields.2.2, (sameSizes_slashValidator computed).1, ?_⟩
+  intro other old found
+  -- The registry of the result is the registry of the marked state.
+  have registry : run.result.validators = run.marked.validators := by
+    rw [run.validators_result, increaseBalance_validators run.whistleblowerPaidOk,
+      increaseBalance_validators run.raisedOk,
+      decreaseBalance_validators run.loweredOk]
+  by_cases same : other = index
+  · subst same
+    -- The exited record has the keys of the record before the exit.
+    have exitedKeys : run.validator.pubkey = old.pubkey ∧
+        run.validator.xmssPubkey = old.xmssPubkey ∧
+        run.validator.activationEpoch = old.activationEpoch := by
+      obtain ⟨validator, readOk, ⟨_, exitedEq⟩ | ⟨_, queued, exitEpoch,
+        withdrawableEpoch, queue, _, set⟩⟩ :=
+        initiateValidatorExit_ok run.exitedOk
+      · rw [found] at readOk
+        cases readOk
+        have read : getValidator run.exited other = .ok old := by
+          rw [exitedEq]
+          exact found
+        have eq : run.validator = old :=
+          Except.ok.inj (run.validatorOk.symm.trans read)
+        rw [eq]
+        exact ⟨rfl, rfl, rfl⟩
+      · rw [found] at readOk
+        cases readOk
+        have read : getValidator run.exited other =
+            .ok { old with exitEpoch, withdrawableEpoch } :=
+          getValidator_setValidator_self set
+        have eq : run.validator = { old with exitEpoch, withdrawableEpoch } :=
+          Except.ok.inj (run.validatorOk.symm.trans read)
+        rw [eq]
+        exact ⟨rfl, rfl, rfl⟩
+    -- The slashed position holds the exited record, marked slashed.
+    refine ⟨{ run.validator with
+      slashed := true
+      withdrawableEpoch := max run.validator.withdrawableEpoch run.withdrawable },
+      ?_, exitedKeys.1, exitedKeys.2.1, exitedKeys.2.2, .inl rfl⟩
+    rw [getValidator_of_validators_eq registry]
+    exact getValidator_setValidator_self run.markedOk
+  · -- Every other position is untouched by both validator writes.
+    refine ⟨old, ?_, rfl, rfl, rfl, .inr ⟨rfl, rfl⟩⟩
+    rw [getValidator_of_validators_eq registry,
+      getValidator_setValidator_of_ne run.markedOk same]
+    obtain ⟨validator, readOk, ⟨_, exitedEq⟩ | ⟨_, queued, exitEpoch,
+      withdrawableEpoch, queue, _, set⟩⟩ :=
+      initiateValidatorExit_ok run.exitedOk
+    · rw [exitedEq]
+      exact found
+    · rw [getValidator_setValidator_of_ne set same]
+      have queuedValidators : queued.validators = state.validators := by
+        obtain ⟨left, earliest, rfl⟩ := exitEpochAndUpdateChurnAtFork_eq queue
+        rfl
+      rw [getValidator_of_validators_eq queuedValidators]
+      exact found
+
+/-- Folding `slashIfSlashable` keeps slot, fork versions, genesis root, size, and keys.
+
+Any position not newly slashed keeps its slashed flag and withdrawable epoch. -/
+private theorem kept_fold
+    -- The preset, fork, configuration, states, indices, and slashing flags.
+    {preset : Preset} {fork : Fork} {config : Config}
+    {state after : BeaconState preset fork} {indices : List ValidatorIndex}
+    {flag last : Bool}
+    -- Folding `slashIfSlashable` over `indices` succeeds and leaves `after`.
+    (computed : indices.foldlM (slashIfSlashable config) (state, flag) =
+      .ok (after, last)) :
+    -- The slot is preserved.
+    after.slot = state.slot ∧
+      -- The fork versions are preserved.
+      after.forkVersions = state.forkVersions ∧
+      -- The genesis validators root is preserved.
+      after.genesisValidatorsRoot = state.genesisValidatorsRoot ∧
+      -- The validator registry keeps its size.
+      after.validators.data.size = state.validators.data.size ∧
+      -- Every validator keeps its keys, activation epoch, and non-newly-slashed fields.
+      ∀ other old, getValidator state other = .ok old →
+        ∃ new, getValidator after other = .ok new ∧
+          new.pubkey = old.pubkey ∧ new.xmssPubkey = old.xmssPubkey ∧
+          new.activationEpoch = old.activationEpoch ∧
+          (new.slashed = true ∨
+            (new.slashed = old.slashed ∧ new.withdrawableEpoch = old.withdrawableEpoch)) := by
+  apply foldlM_slashIfSlashable_rel
+    (fun s t : BeaconState preset fork => t.slot = s.slot ∧
+      t.forkVersions = s.forkVersions ∧
+      t.genesisValidatorsRoot = s.genesisValidatorsRoot ∧
+      t.validators.data.size = s.validators.data.size ∧
+      ∀ other old, getValidator s other = .ok old →
+        ∃ new, getValidator t other = .ok new ∧ new.pubkey = old.pubkey ∧
+          new.xmssPubkey = old.xmssPubkey ∧
+          new.activationEpoch = old.activationEpoch ∧
+          (new.slashed = true ∨
+            (new.slashed = old.slashed ∧
+              new.withdrawableEpoch = old.withdrawableEpoch))) _ _ _ computed
+  · intro s
+    exact ⟨rfl, rfl, rfl, rfl, fun other old found =>
+      ⟨old, found, rfl, rfl, rfl, .inr ⟨rfl, rfl⟩⟩⟩
+  · intro first second third one two
+    refine ⟨two.1.trans one.1, two.2.1.trans one.2.1,
+      two.2.2.1.trans one.2.2.1, two.2.2.2.1.trans one.2.2.2.1, ?_⟩
+    intro other old found
+    obtain ⟨middle, middleFound, middlePubkey, middleXmss, middleActivation,
+      middleCase⟩ := one.2.2.2.2 other old found
+    obtain ⟨new, newFound, newPubkey, newXmss, newActivation, newCase⟩ :=
+      two.2.2.2.2 other middle middleFound
+    refine ⟨new, newFound, newPubkey.trans middlePubkey,
+      newXmss.trans middleXmss, newActivation.trans middleActivation, ?_⟩
+    rcases newCase with slashed | ⟨slashedEq, withdrawableEq⟩
+    · exact .inl slashed
+    · rcases middleCase with middleSlashed | ⟨middleSlashedEq,
+        middleWithdrawableEq⟩
+      · exact .inl (slashedEq.trans middleSlashed)
+      · exact .inr ⟨slashedEq.trans middleSlashedEq,
+          withdrawableEq.trans middleWithdrawableEq⟩
+  · intro s next index validator found slashable slashed
+    exact kept_slashValidator slashed
+
+/-- An indexed attestation stays valid when fork versions, genesis root, size, and keys match.
+
+This holds in both the BLS and PQ leanXMSS regimes. -/
+private theorem valid_of_kept
+    -- The preset, fork, configuration, signature checks, and states.
+    {preset : Preset} {fork : Fork} {config : Config}
+    {checks : SignatureChecks} {state after : BeaconState preset fork}
+    -- The successor state preserves slot, fork versions, genesis root, size, and keys.
+    (kept : after.slot = state.slot ∧
+      after.forkVersions = state.forkVersions ∧
+      after.genesisValidatorsRoot = state.genesisValidatorsRoot ∧
+      after.validators.data.size = state.validators.data.size ∧
+      ∀ other old, getValidator state other = .ok old →
+        ∃ new, getValidator after other = .ok new ∧ new.pubkey = old.pubkey ∧
+          new.xmssPubkey = old.xmssPubkey ∧
+          new.activationEpoch = old.activationEpoch ∧
+          (new.slashed = true ∨
+            (new.slashed = old.slashed ∧
+              new.withdrawableEpoch = old.withdrawableEpoch)))
+    -- The indexed attestation.
+    {indexed : IndexedAttestation preset fork}
+    -- The indexed attestation is valid in `state`.
+    (valid : isValidIndexedAttestation config checks state indexed =
+      .ok true) :
+    -- The same indexed attestation remains valid in `after`.
+    isValidIndexedAttestation config checks after indexed = .ok true := by
+  by_cases before : fork < .pq
+  · -- Before PQ the BLS keys and the domain are what the check reads.
+    apply isValidIndexedAttestation_of_signerKeys before valid
+    · intro index member validator found
+      obtain ⟨new, newFound, pubkey, -, -, -⟩ := kept.2.2.2.2 index validator found
+      exact ⟨new, newFound, pubkey⟩
+    · rw [kept.2.1]
+    · exact kept.2.2.1
+  · -- From PQ the leanXMSS keys and the domain are what the check reads.
+    have shape : ¬ (indexed.attestingIndices.data.toList = [] ∨
+        indexed.attestingIndices.data.toList ≠
+          sortedSet indexed.attestingIndices.data.toList) := by
+      intro bad
+      simp only [isValidIndexedAttestation, bad, ↓reduceIte] at valid
+      cases valid
+    have keysEq : indexed.attestingIndices.data.toList.toArray.mapM
+        (fun index => do
+          return (← liftAccessor (getValidator after index)).xmssPubkey) =
+        indexed.attestingIndices.data.toList.toArray.mapM
+          (fun index => do
+            return (← liftAccessor (getValidator state index)).xmssPubkey) := by
+      rw [Array.mapM_eq_mapM_toList, Array.mapM_eq_mapM_toList]
+      refine congrArg _ ?_
+      apply mapM_congr
+      intro index member
+      cases found : getValidator state index with
+      | ok old =>
+        obtain ⟨new, newFound, -, xmss, -, -⟩ := kept.2.2.2.2 index old found
+        simp only [liftAccessor, newFound, Except.mapError, bind,
+          Except.bind, pure, Except.pure, xmss]
+      | error fault =>
+        have noneState : state.validators.data[index.toNat]? = none := by
+          cases read : state.validators.data[index.toNat]? with
+          | some validator =>
+            rw [getValidator_eq_ok_iff.mpr read] at found
+            cases found
+          | none => rfl
+        have noneAfter : after.validators.data[index.toNat]? = none := by
+          rw [Array.getElem?_eq_none_iff] at noneState ⊢
+          rw [kept.2.2.2.1]
+          exact noneState
+        have afterError : getValidator after index =
+            .error (.indexOutOfRange index) := by
+          unfold getValidator
+          rw [noneAfter]
+        have stateError : getValidator state index =
+            .error (.indexOutOfRange index) := by
+          unfold getValidator
+          rw [noneState]
+        rw [stateError] at found
+        cases found
+        simp only [liftAccessor, afterError, Except.mapError, bind,
+          Except.bind]
+    have domainEq : getDomain config after DOMAIN_BEACON_ATTESTER
+        (some indexed.data.target.epoch) =
+        getDomain config state DOMAIN_BEACON_ATTESTER
+          (some indexed.data.target.epoch) :=
+      getDomain_eq_of_eq kept.2.1 kept.2.2.1 _ _
+    simp only [isValidIndexedAttestation, shape, ↓reduceIte, before,
+      ↓reduceDIte, keysEq, domainEq] at valid ⊢
+    exact valid
+
+/-- **An attester slashing that a state accepts fails on the state it leaves.**
+
+So before Electra, where a block holds two attester slashings, a block with two copies is invalid.
+
+The second copy fails its last check, since no validator in both attestations is slashable. -/
+theorem processAttesterSlashing_replay_noneSlashed {config : Config} {checks : SignatureChecks}
+    {state after : BeaconState preset fork} {slashing : AttesterSlashing preset fork}
+    -- The attester slashing takes `state` to `after`.
+    (computed : processAttesterSlashing config checks state slashing = .ok after) :
+    -- The same slashing fails at `after`, with the count of the indices in both attestations.
+    processAttesterSlashing config checks after slashing =
+      .error (.noneSlashed (slashingIndices slashing).length) := by
+  obtain ⟨conflict, valid1, valid2⟩ := processAttesterSlashing_checks computed
+  have frame := (frame_processAttesterSlashing computed).toFrame
+  -- Each signer keeps its BLS and leanXMSS keys, and the domain inputs stay.
+  --
+  -- So both attestations stay valid, before PQ and from PQ.
+  have kept := kept_fold (foldlM_slashIfSlashable_of_processAttesterSlashing computed)
+  have stays : ∀ {indexed : IndexedAttestation preset fork},
+      isValidIndexedAttestation config checks state indexed = .ok true →
+        isValidIndexedAttestation config checks after indexed = .ok true :=
+    fun valid => valid_of_kept kept valid
+  refine (processAttesterSlashing_eq_noneSlashed_iff conflict (stays valid1) (stays valid2)).mpr ?_
+  intro index member validator found
+  cases unslashed : validator.slashed
+  · -- An unslashed validator had its record before, so it was not slashable then either.
+    have before := getValidator_of_unslashed computed found unslashed
+    have epoch : getCurrentEpoch after = getCurrentEpoch state := by
+      unfold getCurrentEpoch
+      rw [frame.slot]
+    rw [epoch]
+    cases slashable : isSlashableValidator validator (getCurrentEpoch state)
+    · rfl
+    · have flag := processAttesterSlashing_slashed_of_slashable computed member before slashable
+      simp [slashedFlag, found, Except.map, unslashed] at flag
+  · -- A slashed validator is not slashable.
+    simp [isSlashableValidator, unslashed]
 
 end EthLib.Consensus

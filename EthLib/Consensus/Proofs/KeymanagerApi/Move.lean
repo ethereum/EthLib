@@ -53,7 +53,9 @@ theorem checkBlock_of_move {slot : Slot} {root : Root}
     (deleted : deleteKeys old ⟨[pubkey]⟩ = (response, old'))
     -- The new client imports the keystore with the slashing protection data of that answer.
     (imported : importKeystores text limits new
-      ⟨[keystore], [password], some (.ok response.slashingProtection)⟩ = .ok (statuses, new'))
+      { keystores := [keystore]
+        passwords := [password]
+        slashingProtection := some (.ok response.slashingProtection) } = .ok (statuses, new'))
     -- The keystore gets the status imported.
     (status : statuses = [.imported])
     -- The keystore decodes, with its password, to the key `key`.
@@ -82,7 +84,9 @@ theorem checkAttestation_of_move {source target : Epoch} {root : Root}
     (deleted : deleteKeys old ⟨[pubkey]⟩ = (response, old'))
     -- The new client imports the keystore with the slashing protection data of that answer.
     (imported : importKeystores text limits new
-      ⟨[keystore], [password], some (.ok response.slashingProtection)⟩ = .ok (statuses, new'))
+      { keystores := [keystore]
+        passwords := [password]
+        slashingProtection := some (.ok response.slashingProtection) } = .ok (statuses, new'))
     -- The keystore gets the status imported.
     (status : statuses = [.imported])
     -- The keystore decodes, with its password, to the key `key`.

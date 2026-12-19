@@ -71,6 +71,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     {shift : ℕ} {support discount adversary : Gwei} (registry : source.RegistryIndexable)
     (aligned : EffectiveBalancesAligned source)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
+    -- The caller's tally of the votes of `source` scores the block's pending node at `support`.
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
       ⟨root, .pending⟩ = .ok support)
@@ -102,10 +103,12 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     (enough : HeldRunStakeFloor (e := e) pre horizon time)
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     (rootCovers : HonestHeadsCover (e := e) root (e.world n).time time)
+    -- The caller's head descends from the block.
     (headDescends : ((e.world n).state u).isAncestor fork ⟨head, .pending⟩
       ⟨root, .pending⟩ = .ok true)
     {historical : Root} {callerEpoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}
+    -- The parent of the block descends from the block `historical`.
     (historicalBelow : ((e.world n).state u).isAncestor fork ⟨block.parentRoot, .pending⟩
       ⟨historical, .pending⟩ = .ok true)
     (callerEpochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok callerEpoch)
@@ -123,6 +126,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
     {current : Slot} {receiverEpoch : Epoch} {score : Gwei}
     {window participants : Std.TreeSet ValidatorIndex}
     (receiverHeadOk : ((e.world k).state w).getHead config fork = .ok receiverHead)
+    -- The receiver's head descends from the parent of the block.
     (receiverParent : ((e.world k).state w).isAncestor fork receiverHead
       ⟨block.parentRoot, .pending⟩ = .ok true)
     (stateOk : ((e.world k).state w).checkpointState
@@ -143,11 +147,13 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor_with [Decidable
       exitAllowance)
     (absent : AnchorParentAbsent (e := e) time) {nodes : List ForkChoiceNode}
     (tree : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
+    -- The justified block descends from the block, or the tree has it and its epoch is ≤ `bound`.
     (route : ((e.world k).state w).isAncestor fork
         ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
       ((⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∧
         ((e.world k).state w).justifiedCheckpoint.epoch ≤ bound))
     (registries : .glamsterdam ≤ fork → HonestRegistriesWithinLimit (e := e) time) :
+    -- The receiver's head descends from the block, or honest stores collide, or evidence exists.
     (((e.world k).state w).isAncestor fork receiverHead ⟨root, .pending⟩ = .ok true ∨
       HonestCollision (e := e) time) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
@@ -221,7 +227,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT.toNat % 100 = 0)
     (supportOk : ((e.world n).state u).scoreFromTally fork
       (((e.world n).state u).tallyVotes fork source)
-      ⟨root, .pending⟩ = .ok support)
+      { root } = .ok support)
     (discountOk : ((e.world n).state u).computeEmptySlotSupportDiscount config fork
         head source root =
       .ok discount)
@@ -251,12 +257,12 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     (terminal : HeldTerminalStakeFloor (e := e) horizon time)
     -- The result extends the coverage of earlier honest heads, assumed from the call to that time.
     (rootCovers : HonestHeadsCover (e := e) root (e.world n).time time)
-    (headDescends : ((e.world n).state u).isAncestor fork ⟨head, .pending⟩
-      ⟨root, .pending⟩ = .ok true)
+    (headDescends : ((e.world n).state u).isAncestor fork { root := head }
+      { root } = .ok true)
     {historical : Root} {callerEpoch historicalEpoch : Epoch} {epochStart : Slot}
     {epochStartTime : UInt64}
-    (historicalBelow : ((e.world n).state u).isAncestor fork ⟨block.parentRoot, .pending⟩
-      ⟨historical, .pending⟩ = .ok true)
+    (historicalBelow : ((e.world n).state u).isAncestor fork { root := block.parentRoot }
+      { root := historical } = .ok true)
     (callerEpochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok callerEpoch)
     (historicalEpochOk : ((e.world n).state u).getBlockEpoch historical = .ok historicalEpoch)
     (near : callerEpoch.toNat ≤ historicalEpoch.toNat + 1)
@@ -273,7 +279,7 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     {window participants : Std.TreeSet ValidatorIndex}
     (receiverHeadOk : ((e.world k).state w).getHead config fork = .ok receiverHead)
     (receiverParent : ((e.world k).state w).isAncestor fork receiverHead
-      ⟨block.parentRoot, .pending⟩ = .ok true)
+      { root := block.parentRoot } = .ok true)
     (stateOk : ((e.world k).state w).checkpointState
       ((e.world k).state w).justifiedCheckpoint =
       .ok ⟨fork, state⟩)
@@ -292,15 +298,15 @@ public theorem Execution.isAncestor_getHead_of_historical_anchor [DecidablePred 
     (absent : AnchorParentAbsent (e := e) time) {nodes : List ForkChoiceNode}
     (tree : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
     (route : ((e.world k).state w).isAncestor fork
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
-      ((⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∧
+        { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
+      (({ root } : ForkChoiceNode) ∈ nodes ∧
         ((e.world k).state w).justifiedCheckpoint.epoch ≤ bound)) :
     -- The receiver's head descends from the block at the receiver's time.
     --
     -- The direct-safety evidence is relative to the anchor, and its drift counts from the anchor.
     --
     -- With enough churn since the anchor, it holds with no accountable key.
-    (((e.world k).state w).isAncestor fork receiverHead ⟨root, .pending⟩ = .ok true ∨
+    (((e.world k).state w).isAncestor fork receiverHead { root } = .ok true ∨
       ∃ a ∈ J, ∃ b ∈ J, ∃ i j, (e.world i).time ≤ time ∧ (e.world j).time ≤ time ∧
         ∃ r evidence, Store.findBlockCollision ((e.world i).state a) ((e.world j).state b) [r] =
           some evidence) ∨ HistoricalDirectSafetyEvidence (e := e) pre time := by

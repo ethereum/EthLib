@@ -208,7 +208,7 @@ theorem removeDescendants_eq {first : Root} {after : Store preset}
     (store.blocks.contains first = false ∧ after = store) ∨
       ∃ roots, store.blocks.contains first ∧
         (∀ root, root ∈ roots ↔ store.blocks.contains root ∧
-          store.isAncestor fork ⟨root, .pending⟩ ⟨first, .pending⟩ = .ok true) ∧
+          store.isAncestor fork { root } { root := first } = .ok true) ∧
         after = store.removeBlocks roots := by
   unfold removeDescendants at removed
   by_cases known : store.blocks.contains first
@@ -244,7 +244,7 @@ private theorem keys_filterMapM_isAncestor_ok
       orphan.slot ≤ block.slot) :
     -- The check whether each known block descends from the node succeeds on every key.
     ∃ out, store.blocks.keys.filterMapM (fun known => do
-      return if ← store.isAncestor fork ⟨known, .pending⟩ node then some known else none) =
+      return if ← store.isAncestor fork { root := known } node then some known else none) =
         Except.ok (ε := ForkChoiceError) out :=
   filterMapM_ok_of_forall fun other mem => by
     obtain ⟨otherBlock, otherFound⟩ := Option.isSome_iff_exists.mp
@@ -337,7 +337,7 @@ theorem ReachableAt.removeFullDescendants_ok {config : Config}
 /-- From Gloas, a known block does not descend from its own node with the payload. -/
 private theorem isAncestor_full_self {root : Root} {block : ForkedBeaconBlock preset}
     (gloas : .glamsterdam ≤ fork) (found : store.blocks[root]? = some block) :
-    store.isAncestor fork ⟨root, .pending⟩ ⟨root, .full⟩ = .ok false := by
+    store.isAncestor fork { root } { root, payloadStatus := .full } = .ok false := by
   simp [isAncestor, block_ok_iff.mpr found,
     getAncestor_of_le (node := ⟨root, .pending⟩) found (UInt64.le_refl _), gloas, bind,
     Except.bind, pure, Except.pure]
@@ -356,7 +356,7 @@ theorem removeFullDescendants_eq
       ∃ roots, store.blocks.contains first ∧
         -- The dropped roots are the known blocks that descend from the root with its payload.
         (∀ root, root ∈ roots ↔ store.blocks.contains root ∧
-          store.isAncestor fork ⟨root, .pending⟩ ⟨first, .full⟩ = .ok true) ∧
+          store.isAncestor fork { root } { root := first, payloadStatus := .full } = .ok true) ∧
         -- The root itself is not dropped.
         first ∉ roots ∧
         -- The store drops those blocks, the votes for the root with its payload, and its payload.
@@ -400,7 +400,7 @@ Each known parent must sit below its child. -/
 theorem mem_of_parentRoot_mem {roots : List Root} {node : ForkChoiceNode}
     (below : store.ParentsBelow)
     (member : ∀ root, root ∈ roots ↔ store.blocks.contains root ∧
-      store.isAncestor fork ⟨root, .pending⟩ node = .ok true)
+      store.isAncestor fork { root } node = .ok true)
     {root : Root} {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (parentMember : block.parentRoot ∈ roots) : root ∈ roots := by
   obtain ⟨contains, descends⟩ := (member _).mp parentMember
@@ -431,7 +431,8 @@ theorem removeFullDescendants_self (gloas : .glamsterdam ≤ fork) {first : Root
 
 /-- A vote for a node with its payload names a known block, and says the payload is present. -/
 private theorem getSupportedNode_full (gloas : .glamsterdam ≤ fork) {message : ForkedLatestMessage}
-    {root : Root} (supported : store.getSupportedNode fork message = .ok ⟨root, .full⟩) :
+    {root : Root}
+    (supported : store.getSupportedNode fork message = .ok { root, payloadStatus := .full }) :
     root = message.root ∧ message.payloadPresent = true ∧
       ∃ block, store.blocks[message.root]? = some block := by
   unfold getSupportedNode at supported
@@ -458,7 +459,7 @@ theorem removeFullDescendants_getSupportedNode (gloas : .glamsterdam ≤ fork) {
     {after : Store preset} (removed : store.removeFullDescendants fork first = .ok after)
     {validator : ValidatorIndex} {message : ForkedLatestMessage}
     (voted : after.latestMessages[validator]? = some message) :
-    after.getSupportedNode fork message ≠ .ok ⟨first, .full⟩ := by
+    after.getSupportedNode fork message ≠ .ok { root := first, payloadStatus := .full } := by
   intro supported
   obtain ⟨same, present, block, found⟩ := getSupportedNode_full gloas supported
   subst same
@@ -484,7 +485,8 @@ theorem removeFullDescendants_getSupportedNode (gloas : .glamsterdam ≤ fork) {
 Such a block descends from the node of the root without its payload. -/
 theorem removeFullDescendants_of_empty (gloas : .glamsterdam ≤ fork) {first root : Root}
     {after : Store preset} (removed : store.removeFullDescendants fork first = .ok after)
-    (onEmpty : store.isAncestor fork ⟨root, .pending⟩ ⟨first, .empty⟩ = .ok true) :
+    (onEmpty :
+      store.isAncestor fork { root } { root := first, payloadStatus := .empty } = .ok true) :
     after.blocks[root]? = store.blocks[root]? := by
   rcases removeFullDescendants_eq (gloas := gloas) removed with ⟨-, rfl⟩ | ⟨roots, -, mem, -, rfl⟩
   · rfl
@@ -873,7 +875,7 @@ private theorem parent_of_removeBlocks
     (below : store.ParentsBelow)
     -- The roots are the known blocks that descend from the node.
     (members : ∀ root, root ∈ roots ↔ store.blocks.contains root ∧
-      store.isAncestor fork ⟨root, .pending⟩ node = .ok true)
+      store.isAncestor fork { root } node = .ok true)
     {root : Root} {block parent : ForkedBeaconBlock preset}
     -- The block stays after the removal.
     (found : (store.removeBlocks roots).blocks[root]? = some block)

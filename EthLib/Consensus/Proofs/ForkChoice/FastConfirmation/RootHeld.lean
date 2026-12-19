@@ -88,7 +88,7 @@ theorem Execution.rootHeld_of_honest_vote
     -- An honest validator sent a vote by the call, of a slot before `slot`, for `root` or above it.
     (vote : ∃ v ∈ J, ∃ i, (e.world i).time ≤ (e.world n).time ∧ ∃ m ∈ (e.world i).sent, ∃ data,
       (v, data) ∈ statements config checks anchorState anchorBlock m ∧ data.slot < slot ∧
-      ((e.world n).state u).isAncestor fork ⟨data.beaconBlockRoot, .pending⟩ ⟨root, .pending⟩ =
+      ((e.world n).state u).isAncestor fork { root := data.beaconBlockRoot } { root } =
         .ok true) :
     -- Every up-to-date honest store holds the root from the call up to `time`.
     HonestHoldsFrom (e := e) root (e.world n).time time ∨ HonestCollision (e := e) time ∨

@@ -74,7 +74,7 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset}
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config fork = .ok head →
-      ((e.world n).state u).isAncestor fork head ⟨root, .pending⟩ = .ok true)
+      ((e.world n).state u).isAncestor fork head { root } = .ok true)
     -- The block of `root`.
     {rootBlock : ForkedBeaconBlock preset}
     -- The receiver's store holds that block at `root`.
@@ -84,7 +84,7 @@ theorem Execution.mem_supportersOf_of_latest_signed {anchor : Store preset}
     -- The voter is unslashed and active in `state`.
     (active : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset) :
     -- The receiver's store counts `v` among the supporters of `root`, read from `state`.
-    v ∈ ((e.world k).state w).supportersOf fork state ⟨root, .pending⟩ ∨
+    v ∈ ((e.world k).state w).supportersOf fork state { root } ∨
     -- Or two honest stores, by time `last`, hold different blocks at one root.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ last ∧ (e.world m).time ≤ last ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
@@ -213,7 +213,7 @@ private theorem blocks_or_justified_covers {Δ : ℕ}
     -- At the endpoint, the receiver's store holds the same block at `root`.
     (known : ((e.world endpoint).state w).blocks[root]? = some rootBlock)
     -- At event `n`, the voter's head descends from `root`.
-    (supports : ((e.world n).state v).isAncestor fork head ⟨root, .pending⟩ = .ok true)
+    (supports : ((e.world n).state v).isAncestor fork head { root } = .ok true)
     -- The finalized epoch read at the arrival starts by the slot of `root`, whose chain holds it.
     (compatible : ((∃ boundary,
       computeStartSlotAtEpoch preset ((e.world arrival).state w).finalizedCheckpoint.epoch =
@@ -227,14 +227,14 @@ private theorem blocks_or_justified_covers {Δ : ℕ}
           .ok ((e.world arrival).state w).finalizedCheckpoint.root) ∨
       -- Or, at the endpoint, that finalized checkpoint descends from `root`.
       ((e.world endpoint).state w).isAncestor fork
-        ⟨((e.world arrival).state w).finalizedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true) :
+        { root := ((e.world arrival).state w).finalizedCheckpoint.root }
+        { root } = .ok true) :
     -- The receiver holds the block of the voter's head at the arrival.
     (((e.world arrival).state w).blocks[head.root]? = some headBlock ∨
       -- Or, at the endpoint, the receiver's justified checkpoint descends from `root`.
       ((e.world endpoint).state w).isAncestor fork
-        ⟨((e.world endpoint).state w).justifiedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true ∧
+        { root := ((e.world endpoint).state w).justifiedCheckpoint.root }
+        { root } = .ok true ∧
       -- And then neither of the first two cases of compatibility holds.
       ¬ ((∃ boundary,
         computeStartSlotAtEpoch preset ((e.world arrival).state w).finalizedCheckpoint.epoch =
@@ -363,7 +363,7 @@ theorem Execution.latest_rank_of_voteAt {Δ time : ℕ}
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
     -- At event `n`, each head of the voter's store descends from `root`.
     (supports : ∀ head, ((e.world n).state v).getHead config fork = .ok head →
-      ((e.world n).state v).isAncestor fork head ⟨root, .pending⟩ = .ok true)
+      ((e.world n).state v).isAncestor fork head { root } = .ok true)
     -- The root must fit each finalized checkpoint that the receiver holds from the deadline on.
     (rootFinal : ∀ k' ≤ k, deadline ≤ (e.world k').time →
       -- The receiver's store is up to date at event `k'`.
@@ -383,16 +383,16 @@ theorem Execution.latest_rank_of_voteAt {Δ time : ℕ}
               .ok ((e.world k').state w).finalizedCheckpoint.root) ∨
       -- Or, at event `k`, that finalized checkpoint descends from `root`.
       ((e.world k).state w).isAncestor fork
-        ⟨((e.world k').state w).finalizedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true) :
+        { root := ((e.world k').state w).finalizedCheckpoint.root }
+        { root } = .ok true) :
     -- The receiver then holds a latest vote that ranks at least as high as the vote.
     ((∃ message : LatestMessage fork,
       ((e.world k).state w).latestMessages[v]? = some ⟨fork, message⟩ ∧
       (LatestMessage.ofAttestation attestation).rank ≤ message.rank) ∨
       -- Or, at event `k`, the receiver's justified checkpoint descends from `root`.
       ((e.world k).state w).isAncestor fork
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true ∧
+        { root := ((e.world k).state w).justifiedCheckpoint.root }
+        { root } = .ok true ∧
       -- And some event `k'`, no later than `k`, is at or after the deadline.
       ∃ k' ≤ k, deadline ≤ (e.world k').time ∧
         UpToDate config checks sources (e.world k').time ((e.world k').view w)
@@ -539,7 +539,7 @@ theorem Execution.mem_supportersOf_of_duty_interval_core {Δ first time : ℕ}
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config fork = .ok head →
-      ((e.world n).state u).isAncestor fork head ⟨root, .pending⟩ = .ok true)
+      ((e.world n).state u).isAncestor fork head { root } = .ok true)
     -- The receiver `w` is honest.
     {w : ValidatorIndex} (receiver : w ∈ J)
     -- Event `k` happens at `time`.
@@ -562,8 +562,8 @@ theorem Execution.mem_supportersOf_of_duty_interval_core {Δ first time : ℕ}
             .ok ((e.world k').state w).finalizedCheckpoint.root) ∨
       -- Or, at event `k`, that finalized checkpoint descends from `root`.
       ((e.world k).state w).isAncestor fork
-        ⟨((e.world k').state w).finalizedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true)
+        { root := ((e.world k').state w).finalizedCheckpoint.root }
+        { root } = .ok true)
     -- The voter `v` is honest.
     {state : BeaconState preset fork} {v : ValidatorIndex} (honest : v ∈ J)
     -- The voter `v` is unslashed and active in `state`.
@@ -572,11 +572,11 @@ theorem Execution.mem_supportersOf_of_duty_interval_core {Δ first time : ℕ}
     (duty : ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
       assignment.committee v slot = some committeeIndex) :
     -- The receiver's store counts `v` among the supporters of `root`, read from `state`.
-    (v ∈ ((e.world k).state w).supportersOf fork state ⟨root, .pending⟩ ∨
+    (v ∈ ((e.world k).state w).supportersOf fork state { root } ∨
       -- Or, at event `k`, the receiver's justified checkpoint descends from `root`.
       ((e.world k).state w).isAncestor fork
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true) ∨
+        { root := ((e.world k).state w).justifiedCheckpoint.root }
+        { root } = .ok true) ∨
     -- Or two honest stores, by `time`, hold different blocks at one root.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
@@ -665,7 +665,7 @@ private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ first time : �
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config fork = .ok head →
-      ((e.world n).state u).isAncestor fork head ⟨root, .pending⟩ = .ok true)
+      ((e.world n).state u).isAncestor fork head { root } = .ok true)
     -- The receiver `w` is honest.
     {w : ValidatorIndex} (receiver : w ∈ J)
     -- Event `k` happens at `time`.
@@ -688,8 +688,8 @@ private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ first time : �
             .ok ((e.world k').state w).finalizedCheckpoint.root) ∨
       -- Or, at event `k`, that finalized checkpoint descends from `root`.
       ((e.world k).state w).isAncestor fork
-        ⟨((e.world k').state w).finalizedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true)
+        { root := ((e.world k').state w).finalizedCheckpoint.root }
+        { root } = .ok true)
     -- The voter `v` is honest.
     {state : BeaconState preset fork} {v : ValidatorIndex} (honest : v ∈ J)
     -- The voter `v` is unslashed and active in `state`.
@@ -698,11 +698,11 @@ private theorem Execution.mem_supportersOf_of_duty_epoch_core {Δ first time : �
     (duty : ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
       assignment.committee v slot = some committeeIndex) :
     -- The receiver's store counts `v` among the supporters of `root`, read from `state`.
-    (v ∈ ((e.world k).state w).supportersOf fork state ⟨root, .pending⟩ ∨
+    (v ∈ ((e.world k).state w).supportersOf fork state { root } ∨
       -- Or, at event `k`, the receiver's justified checkpoint descends from `root`.
       ((e.world k).state w).isAncestor fork
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true) ∨
+        { root := ((e.world k).state w).justifiedCheckpoint.root }
+        { root } = .ok true) ∨
     -- Or two honest stores, by `time`, hold different blocks at one root.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
@@ -895,7 +895,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch {Δ first time : ℕ}
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config fork = .ok head →
-      ((e.world n).state u).isAncestor fork head ⟨root, .pending⟩ = .ok true)
+      ((e.world n).state u).isAncestor fork head { root } = .ok true)
     -- The receiver `w` is honest.
     {w : ValidatorIndex} (receiver : w ∈ J)
     -- Event `k` happens at `time`.
@@ -918,8 +918,8 @@ theorem Execution.mem_supportersOf_of_duty_epoch {Δ first time : ℕ}
             .ok ((e.world k').state w).finalizedCheckpoint.root) ∨
       -- Or, at event `k`, that finalized checkpoint descends from `root`.
       ((e.world k).state w).isAncestor fork
-        ⟨((e.world k').state w).finalizedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true)
+        { root := ((e.world k').state w).finalizedCheckpoint.root }
+        { root } = .ok true)
     -- The voter `v` is honest.
     {state : BeaconState preset fork} {v : ValidatorIndex} (honest : v ∈ J)
     -- The voter `v` is unslashed and active in `state`.
@@ -928,11 +928,11 @@ theorem Execution.mem_supportersOf_of_duty_epoch {Δ first time : ℕ}
     (duty : ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
       assignment.committee v slot = some committeeIndex) :
     -- The receiver's store counts `v` among the supporters of `root`, read from `state`.
-    (v ∈ ((e.world k).state w).supportersOf fork state ⟨root, .pending⟩ ∨
+    (v ∈ ((e.world k).state w).supportersOf fork state { root } ∨
       -- Or, at event `k`, the receiver's justified checkpoint descends from `root`.
       ((e.world k).state w).isAncestor fork
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true) ∨
+        { root := ((e.world k).state w).justifiedCheckpoint.root }
+        { root } = .ok true) ∨
     -- Or two honest stores, by `time`, hold different blocks at one root.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
@@ -1023,11 +1023,11 @@ theorem rootFinal_or_justified_covers {anchor : Store preset}
     (treeOk : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
     -- The receiver's justified checkpoint descends from `root`.
     (covered : ((e.world k).state w).isAncestor fork
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
+        { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
       -- Or the pending node of `root` is in the filtered tree.
-      (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes) :
+      ({ root } : ForkChoiceNode) ∈ nodes) :
     ((e.world k).state w).isAncestor fork
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
+        { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
       -- Or each finalized epoch of the receiver up to event `k` starts by the slot of `root`.
       ∀ k' ≤ k, ∃ boundary,
         computeStartSlotAtEpoch preset ((e.world k').state w).finalizedCheckpoint.epoch =
@@ -1190,14 +1190,14 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time :
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config fork = .ok head →
-      ((e.world n).state u).isAncestor fork head ⟨root, .pending⟩ = .ok true)
+      ((e.world n).state u).isAncestor fork head { root } = .ok true)
     {block : ForkedBeaconBlock preset}
     -- At `time`, each up-to-date honest head descends from the parent of `block`.
     (parentSafe : ∀ u ∈ J, ∀ n head, (e.world n).time = time →
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config fork = .ok head →
-      ((e.world n).state u).isAncestor fork head ⟨block.parentRoot, .pending⟩ = .ok true)
+      ((e.world n).state u).isAncestor fork head { root := block.parentRoot } = .ok true)
     -- The receiver `w` is honest.
     {w : ValidatorIndex} (receiver : w ∈ J)
     -- Event `k` happens at `time`.
@@ -1216,8 +1216,8 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time :
     (tree : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
     -- The receiver's justified checkpoint descends from `root`, or `root` is in `nodes`.
     (coverage : ((e.world k).state w).isAncestor fork
-      ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
-      (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes)
+      { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
+      ({ root } : ForkChoiceNode) ∈ nodes)
     [DecidablePred (· ∈ J)]
     -- Some epoch has honest duty votes that outweigh the rest of the stake and the boost.
     (margin : ∃ (epoch : Epoch) (begin next : Slot) (beginTime endTime : UInt64),
@@ -1243,7 +1243,7 @@ private theorem Execution.isAncestor_getHead_of_duty_epoch_core {Δ first time :
     -- The receiver's head is `head`.
     (headOk : ((e.world k).state w).getHead config fork = .ok head) :
     -- The receiver's head descends from `root`.
-    ((e.world k).state w).isAncestor fork head ⟨root, .pending⟩ = .ok true ∨
+    ((e.world k).state w).isAncestor fork head { root } = .ok true ∨
     -- Or two honest stores, by `time`, hold different blocks at one root.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
@@ -1350,14 +1350,14 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config fork = .ok head →
-      ((e.world n).state u).isAncestor fork head ⟨root, .pending⟩ = .ok true)
+      ((e.world n).state u).isAncestor fork head { root } = .ok true)
     {block : ForkedBeaconBlock preset}
     -- At `time`, each up-to-date honest head descends from the parent of `block`.
     (parentSafe : ∀ u ∈ J, ∀ n head, (e.world n).time = time →
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config fork = .ok head →
-      ((e.world n).state u).isAncestor fork head ⟨block.parentRoot, .pending⟩ = .ok true)
+      ((e.world n).state u).isAncestor fork head { root := block.parentRoot } = .ok true)
     -- The receiver `w` is honest.
     {w : ValidatorIndex} (receiver : w ∈ J)
     -- Event `k` happens at `time`.
@@ -1376,8 +1376,8 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
     (tree : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
     -- The receiver's justified checkpoint descends from `root`, or `root` is in `nodes`.
     (coverage : ((e.world k).state w).isAncestor fork
-      ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
-      (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes)
+      { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
+      ({ root } : ForkChoiceNode) ∈ nodes)
     [DecidablePred (· ∈ J)]
     -- Some epoch has honest duty votes that outweigh the rest of the stake and the boost.
     (margin : ∃ (epoch : Epoch) (begin next : Slot) (beginTime endTime : UInt64),
@@ -1403,7 +1403,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch {Δ first time : ℕ}
     -- The receiver's head is `head`.
     (headOk : ((e.world k).state w).getHead config fork = .ok head) :
     -- The receiver's head descends from `root`.
-    ((e.world k).state w).isAncestor fork head ⟨root, .pending⟩ = .ok true ∨
+    ((e.world k).state w).isAncestor fork head { root } = .ok true ∨
     -- Or two honest stores, by `time`, hold different blocks at one root.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
@@ -1523,7 +1523,7 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config fork = .ok head →
-      ((e.world n).state u).isAncestor fork head ⟨root, .pending⟩ = .ok true)
+      ((e.world n).state u).isAncestor fork head { root } = .ok true)
     -- The receiver `w` is honest.
     {w : ValidatorIndex} (receiver : w ∈ J)
     -- Event `k` happens at `time`.
@@ -1546,8 +1546,8 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
             .ok ((e.world k').state w).finalizedCheckpoint.root) ∨
       -- Or, at event `k`, that finalized checkpoint descends from `root`.
       ((e.world k).state w).isAncestor fork
-        ⟨((e.world k').state w).finalizedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true)
+        { root := ((e.world k').state w).finalizedCheckpoint.root }
+        { root } = .ok true)
     -- The voter `v` is honest.
     {state : BeaconState preset fork} {v : ValidatorIndex} (honest : v ∈ J)
     -- The voter `v` is unslashed and active in `state`.
@@ -1556,11 +1556,11 @@ theorem Execution.mem_supportersOf_of_duty_epoch_or_accountable {Δ first time :
     (duty : ∃ slot committeeIndex, begin ≤ slot ∧ slot < next ∧
       assignment.committee v slot = some committeeIndex) :
     -- The receiver's store counts `v` among the supporters of `root`, read from `state`.
-    ((v ∈ ((e.world k).state w).supportersOf fork state ⟨root, .pending⟩ ∨
+    ((v ∈ ((e.world k).state w).supportersOf fork state { root } ∨
       -- Or, at event `k`, the receiver's justified checkpoint descends from `root`.
       ((e.world k).state w).isAncestor fork
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩
-        ⟨root, .pending⟩ = .ok true) ∨
+        { root := ((e.world k).state w).justifiedCheckpoint.root }
+        { root } = .ok true) ∨
     -- Or two honest stores, by `time`, hold different blocks at one root.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)
@@ -1665,14 +1665,14 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config fork = .ok head →
-      ((e.world n).state u).isAncestor fork head ⟨root, .pending⟩ = .ok true)
+      ((e.world n).state u).isAncestor fork head { root } = .ok true)
     {block : ForkedBeaconBlock preset}
     -- At `time`, each up-to-date honest head descends from the parent of `block`.
     (parentSafe : ∀ u ∈ J, ∀ n head, (e.world n).time = time →
       UpToDate config checks sources (e.world n).time ((e.world n).view u)
         ((e.world n).state u) →
       ((e.world n).state u).getHead config fork = .ok head →
-      ((e.world n).state u).isAncestor fork head ⟨block.parentRoot, .pending⟩ = .ok true)
+      ((e.world n).state u).isAncestor fork head { root := block.parentRoot } = .ok true)
     -- The receiver `w` is honest.
     {w : ValidatorIndex} (receiver : w ∈ J)
     -- Event `k` happens at `time`.
@@ -1691,8 +1691,8 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
     (tree : ((e.world k).state w).getFilteredNodeTree config fork = .ok nodes)
     -- The receiver's justified checkpoint descends from `root`, or `root` is in `nodes`.
     (coverage : ((e.world k).state w).isAncestor fork
-      ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
-      (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes)
+      { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
+      ({ root } : ForkChoiceNode) ∈ nodes)
     [DecidablePred (· ∈ J)]
     -- Some epoch has honest duty votes that outweigh the rest of the stake and the boost.
     (margin : ∃ (epoch : Epoch) (begin next : Slot) (beginTime endTime : UInt64),
@@ -1718,7 +1718,7 @@ theorem Execution.isAncestor_getHead_of_duty_epoch_or_accountable {Δ first time
     -- The receiver's head is `head`.
     (headOk : ((e.world k).state w).getHead config fork = .ok head) :
     -- The receiver's head descends from `root`.
-    (((e.world k).state w).isAncestor fork head ⟨root, .pending⟩ = .ok true ∨
+    (((e.world k).state w).isAncestor fork head { root } = .ok true ∨
     -- Or two honest stores, by `time`, hold different blocks at one root.
     ∃ u ∈ J, ∃ v ∈ J, ∃ n m, (e.world n).time ≤ time ∧ (e.world m).time ≤ time ∧
       ∃ root collision, Store.findBlockCollision ((e.world n).state u)

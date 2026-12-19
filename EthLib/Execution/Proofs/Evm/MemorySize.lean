@@ -61,24 +61,10 @@ theorem size_instruction_mod {op : Op}
 A step that sends a message keeps it in the frame that the resume gives. -/
 theorem memoryAligned_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : step fork evm = .ok result) : result.MemoryAligned := by
-  unfold step stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · split at h
-      · cases h
-      · split at h
-        · rename_i hrun
-          obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-          exact size_instruction_mod hrun hmod hr
-        · split at h
-          · exact memoryAligned_messageInstruction ‹_› hmod h
-          · cases h
-  · obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
-    cases hr
-    exact hmod
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, -, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
+  · exact hmod
+  · exact size_instruction_mod hrun hmod hr
+  · exact memoryAligned_messageInstruction hrun hmod h
 
 /-- A run of a frame keeps the size of memory a multiple of 32, whatever runs its messages. -/
 theorem size_runFrame_step_mod [LawfulGasMeter Meter] {bound : Nat}

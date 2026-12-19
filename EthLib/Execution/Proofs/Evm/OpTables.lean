@@ -45,22 +45,15 @@ theorem step_followsTables {evm : Evm fork Meter} {op : Op} {takes leaves : Nat}
     (plain : op = .selfdestruct → evm.message.txEnv.frame = none)
     (h : step fork evm = .ok result) :
     result.FollowsTables takes leaves (op.constantGas fork) evm := by
-  unfold step stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  rw [dite_eq_left_of_eq_true (eq_true hlt)] at h
-  simp only [hop] at h
-  split at h
-  · cases h
-  split at h
+  rcases step_of_ofByte_eq_some hlt hop
+    (pureAdmitted_of_step_eq_ok hlt hop h) with ⟨run, hrun, he⟩ | ⟨run, -, hrun, he⟩
   · -- An instruction that gives the next frame.
-    rename_i run hrun
+    rw [he] at h
     obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
     exact instruction_follows hrun hwords plain hr
-  · split at h
-    · -- A call or a creation.
-      rename_i run hrun
-      exact messageInstruction_follows hrun hwords h
-    · cases h
+  · -- A call or a creation.
+    rw [he] at h
+    exact messageInstruction_follows hrun hwords h
 
 /-- A step fails when the immediate byte of its opcode encodes no words for the tables.
 
@@ -248,25 +241,18 @@ theorem step_halts_of_gasLeft_lt {evm : Evm fork StateGasMeter} {op : Op}
   | error e => exact .inl ⟨e, rfl⟩
   | ok result =>
     right
-    unfold step stepWith at h
-    dsimp (config := { zeta := false }) only [id] at h
-    rw [dite_eq_left_of_eq_true (eq_true hlt)] at h
-    simp only [hop] at h
-    split at h
-    · cases h
-    split at h
+    rcases step_of_ofByte_eq_some hlt hop
+      (pureAdmitted_of_step_eq_ok hlt hop h) with ⟨run, hrun, hs⟩ | ⟨run, -, hrun, hs⟩
     · -- An instruction that gives the next frame charges its price first, or halts.
-      rename_i run hrun
+      rw [hs] at h
       obtain ⟨after, hr, rfl⟩ := Base.map_ok_iff.mp h
       rcases instruction_covers hrun plain hr with hc | ⟨mid, e, he, rfl⟩
       · omega
       · exact ⟨mid, e, he, rfl⟩
-    · split at h
-      · -- A call or a creation charges its price first, or halts.
-        rename_i run hrun
-        rcases messageInstruction_covers hrun h with hc | ⟨mid, e, he, rfl⟩
-        · omega
-        · exact ⟨mid, e, he, rfl⟩
-      · cases h
+    · -- A call or a creation charges its price first, or halts.
+      rw [hs] at h
+      rcases messageInstruction_covers hrun h with hc | ⟨mid, e, he, rfl⟩
+      · omega
+      · exact ⟨mid, e, he, rfl⟩
 
 end EthLib.Execution.Evm

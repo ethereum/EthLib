@@ -281,11 +281,12 @@ variable {config : Config} {fork : Fork} {state scored after : BeaconState prese
 
 Its penalties are recorded with no credit. -/
 private theorem replayDeltas_credits {fork : Fork} (source : BalanceSource)
-    (deltas : Array Gwei × Array Gwei) {pre post : BalanceReplay preset fork}
+    (deltas : RewardsAndPenalties) {pre post : BalanceReplay preset fork}
     (ok : replayDeltas source deltas pre = .ok post) :
     post.1.validators = pre.1.validators ∧
       (post.2.map (·.creditLimit)).sum = (pre.2.map (·.creditLimit)).sum +
-        ((List.range pre.1.validators.data.size).map fun i => (deltas.1.getD i 0).toNat).sum := by
+        ((List.range pre.1.validators.data.size).map fun i =>
+            (deltas.rewards.getD i 0).toNat).sum := by
   unfold replayDeltas at ok
   generalize List.range pre.1.validators.data.size = indices at ok ⊢
   induction indices generalizing pre with
@@ -339,24 +340,24 @@ def rewardCredit (j : Nat) (event : BalanceEvent preset) : Nat :=
 
 /-- One pass of deltas debits a position at most its penalty and credits it at most its reward. -/
 theorem replayDeltas_flows {fork : Fork} (source : BalanceSource)
-    (deltas : Array Gwei × Array Gwei) {pre post : BalanceReplay preset fork}
+    (deltas : RewardsAndPenalties) {pre post : BalanceReplay preset fork}
     (ok : replayDeltas source deltas pre = .ok post) (j : Nat) :
     (post.2.map (penaltyDebit j)).sum ≤
-      (pre.2.map (penaltyDebit j)).sum + (deltas.2.getD j 0).toNat ∧
+      (pre.2.map (penaltyDebit j)).sum + (deltas.penalties.getD j 0).toNat ∧
     (post.2.map (rewardCredit j)).sum ≤
-      (pre.2.map (rewardCredit j)).sum + (deltas.1.getD j 0).toNat := by
+      (pre.2.map (rewardCredit j)).sum + (deltas.rewards.getD j 0).toNat := by
   unfold replayDeltas at ok
   have nodup := List.nodup_range (n := pre.1.validators.data.size)
   generalize List.range pre.1.validators.data.size = indices at ok nodup
   -- Each position of the list flows through `j` only when it is `j`, and the list holds `j` once.
   suffices bound : (post.2.map (penaltyDebit j)).sum ≤
-      (pre.2.map (penaltyDebit j)).sum + indices.count j * (deltas.2.getD j 0).toNat ∧
+      (pre.2.map (penaltyDebit j)).sum + indices.count j * (deltas.penalties.getD j 0).toNat ∧
       (post.2.map (rewardCredit j)).sum ≤
-      (pre.2.map (rewardCredit j)).sum + indices.count j * (deltas.1.getD j 0).toNat by
+      (pre.2.map (rewardCredit j)).sum + indices.count j * (deltas.rewards.getD j 0).toNat by
     obtain ⟨debit, credit⟩ := bound
-    have onceDebit := Nat.mul_le_mul_right (deltas.2.getD j 0).toNat
+    have onceDebit := Nat.mul_le_mul_right (deltas.penalties.getD j 0).toNat
       (List.nodup_iff_count_le_one.mp nodup j)
-    have onceCredit := Nat.mul_le_mul_right (deltas.1.getD j 0).toNat
+    have onceCredit := Nat.mul_le_mul_right (deltas.rewards.getD j 0).toNat
       (List.nodup_iff_count_le_one.mp nodup j)
     exact ⟨by omega, by omega⟩
   clear nodup
@@ -373,7 +374,7 @@ theorem replayDeltas_flows {fork : Fork} (source : BalanceSource)
       (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp indexOk)).2
     -- The penalty event debits `j` its penalty when it names `j`, and nothing otherwise.
     have penalty : actualBalanceAt ⟨fork, raised⟩ j - actualBalanceAt ⟨fork, lowered⟩ j ≤
-        if i = j then (deltas.2.getD j 0).toNat else 0 := by
+        if i = j then (deltas.penalties.getD j 0).toNat else 0 := by
       by_cases same : i = j
       · subst same
         simp only [↓reduceIte]
@@ -383,7 +384,7 @@ theorem replayDeltas_flows {fork : Fork} (source : BalanceSource)
         simp [actualBalanceAt, BeaconState.putBalance, Ne.symm other, same]
     -- The reward event credits `j` its reward when it names `j`, and nothing otherwise.
     have reward : actualBalanceAt ⟨fork, raised⟩ j - actualBalanceAt ⟨fork, pre.1⟩ j ≤
-        if i = j then (deltas.1.getD j 0).toNat else 0 := by
+        if i = j then (deltas.rewards.getD j 0).toNat else 0 := by
       have moved := actualBalanceAt_increaseBalance raisedOk j
       rw [position] at moved
       by_cases same : i = j
@@ -426,10 +427,10 @@ theorem replayDeltas_flows {fork : Fork} (source : BalanceSource)
 
 Its reward events debit nothing, and a penalty at another position keeps this balance. -/
 private theorem replayDeltas_debits {fork : Fork} (source : BalanceSource)
-    (deltas : Array Gwei × Array Gwei) {pre post : BalanceReplay preset fork}
+    (deltas : RewardsAndPenalties) {pre post : BalanceReplay preset fork}
     (ok : replayDeltas source deltas pre = .ok post) (j : Nat) :
     (post.2.map (penaltyDebit j)).sum ≤
-      (pre.2.map (penaltyDebit j)).sum + (deltas.2.getD j 0).toNat :=
+      (pre.2.map (penaltyDebit j)).sum + (deltas.penalties.getD j 0).toNat :=
   (replayDeltas_flows source deltas ok j).1
 
 /-- From Altair and after the first epoch, the replay of the rewards runs four passes of deltas. -/
@@ -490,15 +491,18 @@ theorem replayRewards_credit_sum
     (getCurrentEpoch state = GENESIS_EPOCH ∧
         (events.map (·.creditLimit)).sum = 0) ∨
       -- Or the deltas of the source, target and head flags read.
-      ∃ source target head : Array Gwei × Array Gwei,
+      ∃ source target head : RewardsAndPenalties,
         getFlagIndexDeltas state altair ⟨0, by decide⟩ = .ok source ∧
         getFlagIndexDeltas state altair ⟨1, by decide⟩ = .ok target ∧
         getFlagIndexDeltas state altair ⟨2, by decide⟩ = .ok head ∧
         -- The events then credit the sum of the rewards of the three flags over the registry.
         (events.map (·.creditLimit)).sum =
-          ((List.range state.validators.data.size).map fun i => (source.1.getD i 0).toNat).sum +
-          ((List.range state.validators.data.size).map fun i => (target.1.getD i 0).toNat).sum +
-          ((List.range state.validators.data.size).map fun i => (head.1.getD i 0).toNat).sum := by
+          ((List.range state.validators.data.size).map fun i =>
+              (source.rewards.getD i 0).toNat).sum +
+          ((List.range state.validators.data.size).map fun i =>
+              (target.rewards.getD i 0).toNat).sum +
+          ((List.range state.validators.data.size).map fun i =>
+              (head.rewards.getD i 0).toNat).sum := by
   by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
   · simp only [replayRewards, genesis, ↓reduceIte, pure, Except.pure, Except.ok.injEq,
       Prod.mk.injEq] at replayed
@@ -511,7 +515,7 @@ theorem replayRewards_credit_sum
   obtain ⟨-, thirdSum⟩ := replayDeltas_credits _ _ thirdOk
   obtain ⟨-, lastSum⟩ := replayDeltas_credits _ _ last
   have noReward : ((List.range third.1.validators.data.size).map fun i =>
-      (inactivity.1.getD i 0).toNat).sum = 0 := by
+      (inactivity.rewards.getD i 0).toNat).sum = 0 := by
     simp [getInactivityPenaltyDeltas_rewards inactivityOk]
   refine .inr ⟨source, target, head, sourceOk, targetOk, headOk, ?_⟩
   rw [lastSum, noReward, thirdSum, secondSum, firstSum, secondSize, firstSize]
@@ -550,9 +554,9 @@ theorem replayRewards_credits_le
   -- Each flag pays at most `w * perIncrement * p ^ 2 / (n * 64)`, with `w` its weight.
   --
   -- There `p` counts the increments of `P`, and `n` the increments of the total.
-  have flag {index : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : Array Gwei × Array Gwei}
+  have flag {index : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : RewardsAndPenalties}
       (computed : getFlagIndexDeltas state altair index = .ok deltas) :
-      ((List.range state.validators.data.size).map fun i => (deltas.1.getD i 0).toNat).sum *
+      ((List.range state.validators.data.size).map fun i => (deltas.rewards.getD i 0).toNat).sum *
           (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * 64) ≤
         PARTICIPATION_FLAG_WEIGHTS[index].toNat * perIncrement.toNat *
           (P / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ^ 2 := by
@@ -591,7 +595,7 @@ private theorem replayRewards_penalty_entries
     -- Either the penalty events of the pass debit no position, as at genesis.
     (∀ j, (rewarded.2.map (penaltyDebit j)).sum = 0) ∨
       -- Or the total active balance reads.
-      ∃ (total : Gwei) (source target head inactivity : Array Gwei × Array Gwei),
+      ∃ (total : Gwei) (source target head inactivity : RewardsAndPenalties),
         getTotalActiveBalance state = .ok total ∧
         -- The deltas of the source, target and head flags read.
         getFlagIndexDeltas state altair ⟨0, by decide⟩ = .ok source ∧
@@ -601,8 +605,8 @@ private theorem replayRewards_penalty_entries
         getInactivityPenaltyDeltas config state = .ok inactivity ∧
         -- Each position is debited at most its four penalty entries.
         ∀ j, (rewarded.2.map (penaltyDebit j)).sum ≤
-          (source.2.getD j 0).toNat + (target.2.getD j 0).toNat +
-          (head.2.getD j 0).toNat + (inactivity.2.getD j 0).toNat := by
+          (source.penalties.getD j 0).toNat + (target.penalties.getD j 0).toNat +
+          (head.penalties.getD j 0).toNat + (inactivity.penalties.getD j 0).toNat := by
   by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
   · simp only [replayRewards, genesis, ↓reduceIte, pure, Except.pure, Except.ok.injEq]
       at replayed

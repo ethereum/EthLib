@@ -298,7 +298,7 @@ private theorem walk_realized_mono {store : Store preset}
     -- The store holds the state `state` of the tip.
     (tipStored : store.blockStates[tip]? = some ⟨fork, state⟩)
     -- The tip descends from the block.
-    (descends : store.isAncestor fork ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true) :
+    (descends : store.isAncestor fork { root := tip } { root } = .ok true) :
     -- The current justified epoch of `base` is at most that of `state`.
     base.currentJustifiedCheckpoint.epoch ≤ state.currentJustifiedCheckpoint.epoch := by
   obtain ⟨reached, walk, rooted⟩ := Store.getAncestor_of_isAncestor known descends
@@ -317,16 +317,27 @@ private theorem walk_realized_mono {store : Store preset}
 
 A block's voting source is its realized justification, or the unrealized one of its pull-up. -/
 theorem Store.ReachableAt.realized_le_source {config : Config}
+    -- The anchor state, the anchor block and the store.
     {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset}
+    -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.ReachableAt config anchorState anchorBlock store)
-    (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The roots of the block and of the tip, the block, its state and the voting source.
     {root tip : Root} {block : ForkedBeaconBlock preset} {base : BeaconState preset fork}
     {source : Checkpoint}
+    -- The root names the known block `block`.
     (known : store.blocks[root]? = some block)
+    -- The store holds the state `base` of that block.
     (stored : store.blockStates[root]? = some ⟨fork, base⟩)
-    (descends : store.isAncestor fork ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    -- The tip descends from the block.
+    (descends : store.isAncestor fork { root := tip } { root } = .ok true)
+    -- The voting source of the tip is `source`: its realized or its pulled-up justification.
     (read : store.getVotingSource config tip = .ok source) :
+    -- The current justified epoch of `base` is at most the epoch of the source.
     base.currentJustifiedCheckpoint.epoch ≤ source.epoch := by
   unfold Store.getVotingSource at read
   simp only [bind_ok_iff] at read

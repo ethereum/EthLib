@@ -948,7 +948,7 @@ private theorem rewardsAltair_ineligible_balance {f : Fork}
   obtain ⟨flags, inactivity, flagged, penalized, balances⟩ :=
     processRewardsAndPenalties_balances_of_altair altair genesis ok
   have zero (delta) (member : delta ∈ flags ++ [inactivity]) :
-      delta.1.getD i 0 = 0 ∧ delta.2.getD i 0 = 0 := by
+      delta.rewards.getD i 0 = 0 ∧ delta.penalties.getD i 0 = 0 := by
     rcases List.mem_append.mp member with flag | last
     · obtain ⟨j, _, computed⟩ := mapM_ok_mem flagged _ flag
       obtain ⟨_, _, _, _, _, _, entries⟩ :=
@@ -963,11 +963,13 @@ private theorem rewardsAltair_ineligible_balance {f : Fork}
       rw [equal, ineligible, Except.ok.injEq] at tested
       exact ⟨reward, penalty (.inl tested.symm)⟩
   have folded : (flags ++ [inactivity]).foldl (fun balance delta =>
-      Uint64.saturatingSub (balance + delta.1.getD i 0) (delta.2.getD i 0)) b = b := by
-    have unchanged : ∀ (ds : List (Array Gwei × Array Gwei)),
-        (∀ d ∈ ds, d.1.getD i 0 = 0 ∧ d.2.getD i 0 = 0) →
+      Uint64.saturatingSub (balance + delta.rewards.getD i 0)
+        (delta.penalties.getD i 0)) b = b := by
+    have unchanged : ∀ (ds : List RewardsAndPenalties),
+        (∀ d ∈ ds, d.rewards.getD i 0 = 0 ∧ d.penalties.getD i 0 = 0) →
         ds.foldl (fun balance delta =>
-          Uint64.saturatingSub (balance + delta.1.getD i 0) (delta.2.getD i 0)) b = b := by
+          Uint64.saturatingSub (balance + delta.rewards.getD i 0)
+            (delta.penalties.getD i 0)) b = b := by
       intro ds
       induction ds with
       | nil => exact fun _ => rfl
@@ -1090,10 +1092,11 @@ private theorem rewardsAltair_inactive_balance {f : Fork}
       obtain ⟨_, _, reward, _⟩ := entries i inside
       exact reward
   -- Without a reward, each set of deltas lowers the balance or keeps it.
-  have folded : ∀ (ds : List (Array Gwei × Array Gwei)) (c : Gwei),
-      (∀ d ∈ ds, d.1.getD i 0 = 0) →
+  have folded : ∀ (ds : List RewardsAndPenalties) (c : Gwei),
+      (∀ d ∈ ds, d.rewards.getD i 0 = 0) →
       (ds.foldl (fun balance delta =>
-        Uint64.saturatingSub (balance + delta.1.getD i 0) (delta.2.getD i 0)) c).toNat ≤
+        Uint64.saturatingSub (balance + delta.rewards.getD i 0)
+          (delta.penalties.getD i 0)) c).toNat ≤
         c.toNat := by
     intro ds
     induction ds with
@@ -1177,25 +1180,25 @@ private theorem rewardsPhase0_ineligible_balance {f : Fork}
   obtain ⟨source, target, head, inclusion, inactivity, sourced, targeted, headed,
     included, penalized, entries⟩ := getAttestationDeltas_getD before deltas
   have component {attestations : Array (PendingAttestation preset)}
-      {deltas : Array Gwei × Array Gwei}
+      {deltas : RewardsAndPenalties}
       (computed : getAttestationComponentDeltas config s attestations = .ok deltas) :
-      deltas.2.getD i 0 = 0 := by
+      deltas.penalties.getD i 0 = 0 := by
     obtain ⟨_, _, _, _, _, _, entries⟩ :=
       getAttestationComponentDeltas_getD
         (BeaconState.RegistryWithinLimit.indexable (s.validators.size_le early)) computed
     obtain ⟨eligible, tested, empty, _⟩ := entries i inside
     rw [equal, ineligible, Except.ok.injEq] at tested
     exact (empty tested.symm).2
-  have sourceZero : source.2.getD i 0 = 0 := by
+  have sourceZero : source.penalties.getD i 0 = 0 := by
     obtain ⟨_, _, computed⟩ := bind_ok_iff.mp sourced
     exact component computed
-  have targetZero : target.2.getD i 0 = 0 := by
+  have targetZero : target.penalties.getD i 0 = 0 := by
     obtain ⟨_, _, computed⟩ := bind_ok_iff.mp targeted
     exact component computed
-  have headZero : head.2.getD i 0 = 0 := by
+  have headZero : head.penalties.getD i 0 = 0 := by
     obtain ⟨_, _, computed⟩ := bind_ok_iff.mp headed
     exact component computed
-  have inactivityZero : inactivity.2.getD i 0 = 0 := by
+  have inactivityZero : inactivity.penalties.getD i 0 = 0 := by
     obtain ⟨_, leak, _, quiet, leaking⟩ := getInactivityPenaltyDeltas_getD_of_lt_altair
       before (BeaconState.RegistryWithinLimit.indexable (s.validators.size_le early)) penalized
     cases leak with

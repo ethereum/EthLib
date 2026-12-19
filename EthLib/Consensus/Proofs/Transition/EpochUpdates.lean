@@ -978,53 +978,109 @@ theorem sameSizes_processRegistryUpdates {config : Config}
   exact foldlM_ok_invariant (SameSizes state)
     (fun _ _ _ sizes step => sizes.trans (sameSizes_activateValidator step)) first activated
 
-theorem sameSizes_applySlashingPenalty {total adjusted : Gwei} {index : Nat}
+/-- Before Electra, a penalty step keeps any reflexive relation that a balance decrease keeps. -/
+theorem applySlashingPenalty_rel
+    -- The binder `R` is a relation between two states.
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation `R` is reflexive.
+    (refl : ∀ s, R s s)
+    -- Each successful decrease of a balance keeps the relation.
+    (decrease : ∀ {s t : BeaconState preset fork} {position : ValidatorIndex} {delta : Gwei},
+      decreaseBalance s position delta = .ok t → R s t)
+    {total adjusted : Gwei} {index : Nat}
+    -- The penalty step at position `index` takes `state` to `after`.
     (computed : applySlashingPenalty state total adjusted index = .ok after) :
-    SameSizes state after := by
+    -- The relation holds from `state` to `after`.
+    R state after := by
   simp only [applySlashingPenalty, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨validator, _, computed⟩ := computed
+  obtain ⟨_, _, computed⟩ := computed
+  -- The step lowers one balance, or it returns the state unchanged.
   split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
+  · obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
     split at computed
+    -- The penalty is due, so the step lowers the balance of the validator.
     · simp only [bind_ok_iff, liftAccessor_ok] at computed
       obtain ⟨_, _, _, _, _, _, lowered⟩ := computed
-      exact sameSizes_decreaseBalance lowered
-    · simp only [pure, Except.pure, Except.ok.injEq] at computed
-      exact computed ▸ SameSizes.refl _
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ SameSizes.refl _
+      exact decrease lowered
+    -- The validator is slashed, but its penalty is not due in this epoch.
+    · cases computed
+      exact refl _
+  -- The validator is not slashed.
+  · cases computed
+    exact refl _
 
-theorem sameSizes_applySlashingPenaltyElectra {perIncrement : Gwei} {index : Nat}
+/-- From Electra, a penalty step keeps any reflexive relation that a balance decrease keeps. -/
+theorem applySlashingPenaltyElectra_rel
+    -- The binder `R` is a relation between two states.
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation `R` is reflexive.
+    (refl : ∀ s, R s s)
+    -- Each successful decrease of a balance keeps the relation.
+    (decrease : ∀ {s t : BeaconState preset fork} {position : ValidatorIndex} {delta : Gwei},
+      decreaseBalance s position delta = .ok t → R s t)
+    {perIncrement : Gwei} {index : Nat}
+    -- The penalty step at position `index` takes `state` to `after`.
     (computed : applySlashingPenaltyElectra state perIncrement index = .ok after) :
-    SameSizes state after := by
+    -- The relation holds from `state` to `after`.
+    R state after := by
   simp only [applySlashingPenaltyElectra, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨validator, _, computed⟩ := computed
+  obtain ⟨_, _, computed⟩ := computed
+  -- The step lowers one balance, or it returns the state unchanged.
   split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, computed⟩ := computed
+  · obtain ⟨_, _, computed⟩ := bind_ok_iff.mp computed
     split at computed
+    -- The penalty is due, so the step lowers the balance of the validator.
     · simp only [bind_ok_iff, liftAccessor_ok] at computed
       obtain ⟨_, _, _, _, lowered⟩ := computed
-      exact sameSizes_decreaseBalance lowered
-    · simp only [pure, Except.pure, Except.ok.injEq] at computed
-      exact computed ▸ SameSizes.refl _
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ SameSizes.refl _
+      exact decrease lowered
+    -- The validator is slashed, but its penalty is not due in this epoch.
+    · cases computed
+      exact refl _
+  -- The validator is not slashed.
+  · cases computed
+    exact refl _
 
-/-- The slashings keep the sizes. -/
-theorem sameSizes_processSlashings (computed : processSlashings state = .ok after) :
-    SameSizes state after := by
+/-- The slashings keep any reflexive and transitive relation that a balance decrease keeps. -/
+theorem processSlashings_rel
+    -- The binder `R` is a relation between two states.
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation `R` is reflexive.
+    (refl : ∀ s, R s s)
+    -- The relation `R` is transitive.
+    (trans : ∀ {s t u}, R s t → R t u → R s u)
+    -- Each successful decrease of a balance keeps the relation.
+    (decrease : ∀ {s t : BeaconState preset fork} {position : ValidatorIndex} {delta : Gwei},
+      decreaseBalance s position delta = .ok t → R s t)
+    -- The slashings take `state` to `after`.
+    (computed : processSlashings state = .ok after) :
+    -- The relation holds from `state` to `after`.
+    R state after := by
   unfold processSlashings at computed
   simp only [bind_ok_iff] at computed
   obtain ⟨_, _, _, _, _, _, computed⟩ := computed
   split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, applied⟩ := computed
-    exact foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
-      (fun _ _ _ step => sameSizes_applySlashingPenaltyElectra step) applied
-  · exact foldlM_ok_rel SameSizes SameSizes.refl SameSizes.trans
-      (fun _ _ _ step => sameSizes_applySlashingPenalty step) computed
+  -- From Electra, each step charges the penalty per increment.
+  · obtain ⟨_, _, applied⟩ := bind_ok_iff.mp computed
+    exact foldlM_ok_rel R refl trans
+      (fun _ _ _ step => applySlashingPenaltyElectra_rel R refl decrease step) applied
+  -- Before Electra, each step charges the share of the adjusted slashed balance.
+  · exact foldlM_ok_rel R refl trans
+      (fun _ _ _ step => applySlashingPenalty_rel R refl decrease step) computed
+
+theorem sameSizes_applySlashingPenalty {total adjusted : Gwei} {index : Nat}
+    (computed : applySlashingPenalty state total adjusted index = .ok after) :
+    SameSizes state after :=
+  applySlashingPenalty_rel SameSizes SameSizes.refl sameSizes_decreaseBalance computed
+
+theorem sameSizes_applySlashingPenaltyElectra {perIncrement : Gwei} {index : Nat}
+    (computed : applySlashingPenaltyElectra state perIncrement index = .ok after) :
+    SameSizes state after :=
+  applySlashingPenaltyElectra_rel SameSizes SameSizes.refl sameSizes_decreaseBalance computed
+
+/-- The slashings keep the sizes. -/
+theorem sameSizes_processSlashings (computed : processSlashings state = .ok after) :
+    SameSizes state after :=
+  processSlashings_rel SameSizes SameSizes.refl SameSizes.trans sameSizes_decreaseBalance computed
 
 /-! ## Balances after the slashings -/
 
@@ -1995,65 +2051,14 @@ theorem processSlashings_frame {after : BeaconState preset fork}
     (computed : processSlashings state = .ok after) :
     after = { state with balances := after.balances } := by
   -- Each penalty writes one balance, or leaves the state as it is.
-  have chain : ∀ {middle next : BeaconState preset fork},
-      middle = { state with balances := middle.balances } →
-      next = { middle with balances := next.balances } →
-      next = { state with balances := next.balances } := by
-    intro middle next kept step
-    have swap : ∀ balances, { middle with balances } = { state with balances } :=
+  refine processSlashings_rel (fun first last => last = { first with balances := last.balances })
+    (fun _ => rfl) (fun {first middle _} kept step => ?_) (fun lowered => ?_) computed
+  · have swap : ∀ balances, { middle with balances } = { first with balances } :=
       fun balances => by rw [kept]
     exact step.trans (swap _)
-  have lowered : ∀ {middle next : BeaconState preset fork} {index : ValidatorIndex} {delta : Gwei},
-      decreaseBalance middle index delta = .ok next →
-      next = { middle with balances := next.balances } := by
-    intro middle next index delta computed
-    obtain ⟨_, set⟩ := decreaseBalance_ok computed
+  · obtain ⟨_, set⟩ := decreaseBalance_ok lowered
     obtain ⟨_, rfl⟩ := setBalance_ok set
     rfl
-  unfold processSlashings at computed
-  simp only [bind_ok_iff] at computed
-  obtain ⟨_, _, _, _, _, _, computed⟩ := computed
-  split at computed
-  · simp only [bind_ok_iff] at computed
-    obtain ⟨_, _, applied⟩ := computed
-    refine foldlM_ok_invariant
-      (fun current : BeaconState preset fork =>
-        current = { state with balances := current.balances })
-      (fun middle _ next kept step => chain kept ?_) rfl applied
-    simp only [applySlashingPenaltyElectra, bind_ok_iff, liftAccessor_ok] at step
-    obtain ⟨_, _, step⟩ := step
-    split at step
-    · simp only [bind_ok_iff] at step
-      obtain ⟨_, _, step⟩ := step
-      split at step
-      · simp only [bind_ok_iff, liftAccessor_ok] at step
-        obtain ⟨_, _, _, _, lower⟩ := step
-        exact lowered lower
-      · simp only [pure, Except.pure, Except.ok.injEq] at step
-        subst step
-        rfl
-    · simp only [pure, Except.pure, Except.ok.injEq] at step
-      subst step
-      rfl
-  · refine foldlM_ok_invariant
-      (fun current : BeaconState preset fork =>
-        current = { state with balances := current.balances })
-      (fun middle _ next kept step => chain kept ?_) rfl computed
-    simp only [applySlashingPenalty, bind_ok_iff, liftAccessor_ok] at step
-    obtain ⟨_, _, step⟩ := step
-    split at step
-    · simp only [bind_ok_iff] at step
-      obtain ⟨_, _, step⟩ := step
-      split at step
-      · simp only [bind_ok_iff, liftAccessor_ok] at step
-        obtain ⟨_, _, _, _, _, _, lower⟩ := step
-        exact lowered lower
-      · simp only [pure, Except.pure, Except.ok.injEq] at step
-        subst step
-        rfl
-    · simp only [pure, Except.pure, Except.ok.injEq] at step
-      subst step
-      rfl
 
 /-- The update of the effective balances changes only the registry. -/
 theorem processEffectiveBalanceUpdates_frame {after : BeaconState preset fork}

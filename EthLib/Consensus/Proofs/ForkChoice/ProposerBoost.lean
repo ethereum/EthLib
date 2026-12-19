@@ -94,7 +94,7 @@ theorem ancestor_getHead_of_boost
     -- The viable nodes are `nodes`.
     (tree : store.getFilteredNodeTree config fork = .ok nodes)
     -- The pending node of the block is among the viable nodes.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- The boost goes to the block.
     (boosted : store.proposerBoostRoot = root)
     -- The root of the block is not zero, so the boost applies.
@@ -138,7 +138,7 @@ theorem getHead_eq_of_boost
     -- The nodes that lead to a viable leaf are `nodes`.
     (tree : store.getFilteredNodeTree config fork = .ok nodes)
     -- The pending node of the block at `root` is among them.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- The store boosts the block at `root`.
     (boosted : store.proposerBoostRoot = root)
     -- That root is not the zero root, which stands for no boosted block.
@@ -153,7 +153,7 @@ theorem getHead_eq_of_boost
     -- The head of the store is `head`.
     (found : store.getHead config fork = .ok head) :
     -- Then the head is the pending node of the boosted block.
-    head = ⟨root, .pending⟩ := by
+    head = { root } := by
   have sameRoot := eq_of_ancestor_of_leaf lower leaf (ancestor_getHead_of_boost lower before
     justifiedState tree viable boosted nonzero proposerScore light found)
   have headPending := getHead_pending before found
@@ -234,7 +234,7 @@ theorem ancestor_getHead_of_boost_of_gloas
     -- The nodes that lead to a viable leaf are `nodes`.
     (tree : store.getFilteredNodeTree config fork = .ok nodes)
     -- The pending node of the block at `root` is among them.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- The store boosts the block at `root`.
     (boosted : store.proposerBoostRoot = root)
     -- The boost applies, which from Gloas also asks the parent of the block.
@@ -410,7 +410,7 @@ theorem getHead_root_eq_of_boost_of_gloas
     -- The nodes that lead to a viable leaf are `nodes`.
     (tree : store.getFilteredNodeTree config fork = .ok nodes)
     -- The pending node of the block at `root` is among them.
-    (viable : ⟨root, .pending⟩ ∈ nodes)
+    (viable : { root } ∈ nodes)
     -- The store boosts the block at `root`.
     (boosted : store.proposerBoostRoot = root)
     -- The boost applies, which from Gloas also asks the parent of the block.

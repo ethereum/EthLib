@@ -92,10 +92,16 @@ theorem submitBuilderPreferences_of_gloas {preset : Preset} {fork : Fork}
 
 /-- From Gloas, the node refuses a list over its bound with code 400, and no index. -/
 theorem submitBuilderPreferences_of_bound_lt {preset : Preset} {fork : Fork}
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork) (answer : BuilderAnswer) {entries : List BuilderPreferencesEntry}
+    -- The list has more entries than the bound.
     (over : maxBuilderPreferencesEntries preset < entries.length) :
+    -- The node answers with code 400 and the message below, without stack traces.
     submitBuilderPreferences preset fork answer entries =
-      .error ⟨400, "too many builder preferences entries", none⟩ := by
+      .error
+        { code := 400
+          message := "too many builder preferences entries"
+          stacktraces := none } := by
   simp [submitBuilderPreferences, gloas, over]
 
 /-- Before Gloas, the node refuses a submission of builder preferences with code 400. -/
@@ -103,7 +109,8 @@ theorem submitBuilderPreferences_of_lt {preset : Preset} {fork : Fork}
     (early : fork < .glamsterdam) (answer : BuilderAnswer)
     (entries : List BuilderPreferencesEntry) :
     submitBuilderPreferences preset fork answer entries =
-      .error ⟨400, "builder preferences start at Gloas", none⟩ := by
+      .error
+        { code := 400, message := "builder preferences start at Gloas", stacktraces := none } := by
   have : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   simp [submitBuilderPreferences, this]
 
@@ -165,7 +172,8 @@ theorem proposerPreferencesResponse_of_lt {fork : Fork} (early : fork < .glamste
     (known : List (SignedProposerPreferences fork)) (slot : Option Slot)
     (dependentRoot : Option Root) :
     proposerPreferencesResponse fork known slot dependentRoot =
-      .error ⟨400, "proposer preferences start at Gloas", none⟩ := by
+      .error
+        { code := 400, message := "proposer preferences start at Gloas", stacktraces := none } := by
   have : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   simp [proposerPreferencesResponse, this]
 

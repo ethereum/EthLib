@@ -544,7 +544,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
     (headOk : ((e.world k).state w).getHead config fork = .ok head) :
     -- The head descends from the caller's finalized root.
     ((e.world k).state w).isAncestor fork head
-        ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
+        { root := ((e.world n).state u).finalizedCheckpoint.root } = .ok true ∨
       -- Or honest held runs give hash evidence or an a priori bound, void if the drift guard fails.
       HonestCollision (e := e) last ∨ AnchorAprioriEvidence (e := e) pre horizon last := by
   rcases e.finalized_ancestor_of_heads_or_evidence pre
@@ -639,7 +639,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori_of_genesisRoom
     (headOk : ((e.world k).state w).getHead config fork = .ok head) :
     -- The head descends from the caller's finalized root.
     ((e.world k).state w).isAncestor fork head
-        ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
+        { root := ((e.world n).state u).finalizedCheckpoint.root } = .ok true ∨
       -- Or honest held runs give hash evidence or an a priori bound, void if the drift guard fails.
       HonestCollision (e := e) last ∨ AnchorAprioriEvidence (e := e) pre horizon last :=
   -- The run from genesis to the anchor carries the room of genesis to the anchor.

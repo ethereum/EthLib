@@ -334,7 +334,7 @@ def envelopeEvent? (config : Config) (store : Store preset)
   if store.payloads.contains root then none
   -- The source: a request for an envelope resolves to the full node of its block.
   else some (.executionPayload gloas (payloadEvent gloas envelope)
-    (isNodeExecutionOptimistic config optimistic ⟨root, .full⟩))
+    (isNodeExecutionOptimistic config optimistic { root, payloadStatus := .full }))
 
 /-- From Gloas: the store after an envelope, and the payload event when its payload is new. -/
 def eventsOfEnvelopeImport (config : Config) (checks : SignatureChecks)

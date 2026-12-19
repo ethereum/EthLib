@@ -231,7 +231,7 @@ theorem chainEvents_reorg_iff {config : Config} {genesisRoot : Root}
     (oldHead : before.getHead config fork = .ok old)
     (newHead : after.getHead config fork = .ok new) :
     (∃ event, .chainReorg event ∈ events) ↔
-      headChanged old new = true ∧ after.isAncestor fork new ⟨old.root, .pending⟩ = .ok false := by
+      headChanged old new = true ∧ after.isAncestor fork new { root := old.root } = .ok false := by
   unfold chainEvents at made
   simp only [oldHead, newHead, Except.mapError, bind, Except.bind, pure, Except.pure] at made
   rcases ancestor : after.isAncestor fork new ⟨old.root, .pending⟩ with _ | flag <;>
@@ -421,7 +421,7 @@ theorem fastConfirmationEvent_block {store : Store preset} {fcr : FastConfirmati
     {currentSlot : Slot} {event : FastConfirmationEvent}
     (made : fastConfirmationEvent store fcr currentSlot = .ok event) :
     ∃ block, store.block fcr.confirmedRoot = .ok block ∧
-      event = ⟨fcr.confirmedRoot, block.slot, currentSlot⟩ := by
+      event = { block := fcr.confirmedRoot, slot := block.slot, currentSlot } := by
   unfold fastConfirmationEvent at made
   cases h : store.block fcr.confirmedRoot <;>
     simp [h, bind, Except.bind, pure, Except.pure] at made

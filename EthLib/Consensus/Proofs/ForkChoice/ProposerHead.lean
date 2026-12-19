@@ -144,7 +144,7 @@ theorem isParentStrong_ok_iff {root : Root} {strong : Bool} :
         -- The root names the known block `block`.
         store.blocks[root]? = some block ∧
         -- The pending node of its parent holds the votes `votes`, counted in the justified state.
-        store.getAttestationScore fork ⟨block.parentRoot, .pending⟩ justified.state = .ok votes ∧
+        store.getAttestationScore fork { root := block.parentRoot } justified.state = .ok votes ∧
         -- The answer is whether the votes exceed the threshold.
         strong = decide (threshold < votes) := by
   simp only [isParentStrong, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
@@ -354,7 +354,7 @@ theorem isHeadWeak_ok_iff {root : Root} {weak : Bool} :
         -- The store holds the head block `block`.
         store.blocks[root]? = some block ∧
         -- Its votes and the balances of its equivocators come from the justified state.
-        store.getAttestationScore fork ⟨root, .pending⟩ justified.state = .ok votes ∧
+        store.getAttestationScore fork { root } justified.state = .ok votes ∧
         -- Its equivocators are those of the committees of its slot, in the state of the head.
         (List.range
             (getCommitteeCountPerSlot config state.state

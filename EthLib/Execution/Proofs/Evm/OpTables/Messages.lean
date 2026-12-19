@@ -137,15 +137,9 @@ omit [LawfulGasMeter Meter] in
 theorem accessDelegation_moves {evm after : Evm fork Meter} {address : Address} {known : Nat}
     {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     Moves 0 0 0 evm after := by
-  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact ((accessAddress_moves _ _).trans (recordAccountRead_moves _ _)).weaken
-  · cases h
-    exact .refl _
+  rcases accessDelegation_steps h with ⟨-, rfl⟩ | ⟨-, rfl⟩
+  · exact .refl _
+  · exact ((accessAddress_moves _ _).trans (recordAccountRead_moves _ _)).weaken
 
 /-- A call pays at least the gas it passes on and its extra price, less the stipend. -/
 theorem payCall_moves {kind : CallKind} {call : CallOperands}

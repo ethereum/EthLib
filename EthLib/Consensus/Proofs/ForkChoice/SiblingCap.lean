@@ -68,7 +68,7 @@ theorem isAncestor_of_blockTree_ancestor {root ancestor : Root}
     {block ancestorBlock : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block)
     (ancestorFound : store.blocks[ancestor]? = some ancestorBlock)
     (above : (blockTree lower).Ancestor (some ancestor) (some root)) :
-    store.isAncestor fork ⟨root, .pending⟩ ⟨ancestor, .pending⟩ = .ok true := by
+    store.isAncestor fork { root } { root := ancestor } = .ok true := by
   obtain ⟨n, chain⟩ := above
   induction n generalizing root block with
   | zero =>
@@ -205,7 +205,7 @@ private theorem mem_committees_of_voteOrigin {checks : SignatureChecks}
     -- The parent root of `childBlock` is `parentRoot`.
     (childParent : childBlock.parentRoot = parentRoot)
     -- The head descends from the parent.
-    (descends : store.isAncestor fork ⟨head, .pending⟩ ⟨parentRoot, .pending⟩ = .ok true)
+    (descends : store.isAncestor fork { root := head } { root := parentRoot } = .ok true)
     -- The current slot of the store is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     -- The range starts after the parent.
@@ -532,7 +532,7 @@ theorem Store.ForwardReachableWith.weight_add_weight_add_stake_le_withBoost
     -- The sibling is not the block at `root`.
     (distinct : sibling ≠ some root)
     -- The rule reads the committees in the state of the head, which descends from the parent.
-    (descends : store.isAncestor fork ⟨head, .pending⟩ ⟨block.parentRoot, .pending⟩ = .ok true)
+    (descends : store.isAncestor fork { root := head } { root := block.parentRoot } = .ok true)
     -- The current slot of the store is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     -- The slot after the parent is `firstSlot`, without overflow.
@@ -649,7 +649,7 @@ theorem Store.ForwardReachableWith.weight_add_weight_le_withBoost
     -- The sibling is not the block at `root`.
     (distinct : sibling ≠ some root)
     -- The count and the discount both read the state of the head, which descends from the parent.
-    (descends : store.isAncestor fork ⟨head, .pending⟩ ⟨block.parentRoot, .pending⟩ = .ok true)
+    (descends : store.isAncestor fork { root := head } { root := block.parentRoot } = .ok true)
     -- The current slot of the store is `currentSlot`.
     (slotOk : store.getCurrentSlot config = .ok currentSlot)
     -- The slot after the parent is `firstSlot`, without overflow.
