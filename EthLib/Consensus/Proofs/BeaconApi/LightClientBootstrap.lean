@@ -551,7 +551,9 @@ theorem bootstrapFor_created {config : Config} {store : Store preset} {root : Ro
       config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork ∧
       -- The node built the bootstrap from that state and the block, with zero signatures.
       createLightClientBootstrap config state
-        ⟨block, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩ = .ok bootstrap := by
+        { message := block
+          signature := fun _ => Vector.replicate 96 0
+          xmssSignature := fun _ => Vector.replicate _ 0 } = .ok bootstrap := by
   unfold bootstrapFor at served
   cases held : store.blocks[root]? with
   | none => simp [held] at served

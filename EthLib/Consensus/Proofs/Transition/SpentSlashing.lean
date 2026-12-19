@@ -71,7 +71,8 @@ private theorem SlashingFoldKeeps.trans {s t u : BeaconState preset fork}
   ⟨one.frame.trans two.frame, one.life.trans two.life, fun n held => two.keeps n (one.keeps n held)⟩
 
 private theorem slashingFoldKeeps_proposer {s t : BeaconState preset fork}
-    {slashing : ProposerSlashing fork} (ok : processProposerSlashing config checks s slashing = .ok t) :
+    {slashing : ProposerSlashing fork}
+    (ok : processProposerSlashing config checks s slashing = .ok t) :
     SlashingFoldKeeps s t :=
   ⟨frame_processProposerSlashing ok, registryLifecycle_processProposerSlashing ok,
     spentSlashingKeeps_cap (CapStep.proposerSlashing ok).1
