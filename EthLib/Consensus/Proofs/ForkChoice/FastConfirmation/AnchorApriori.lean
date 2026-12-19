@@ -499,7 +499,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori
     (headOk : ((e.world k).state w).getHead config = .ok head) :
     -- The head descends from the caller's finalized root.
     ((e.world k).state w).isAncestor head
-        ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
+        { root := ((e.world n).state u).finalizedCheckpoint.root } = .ok true ∨
       -- Or some two honest stores collide on one root at times at most `last`.
       HonestCollision (e := e) last ∨
       -- Or honest held runs give hash evidence or an a priori bound, void if the drift guard fails.
@@ -586,7 +586,7 @@ theorem Execution.finalized_ancestor_of_heads_or_apriori_of_genesisRoom
     (headOk : ((e.world k).state w).getHead config = .ok head) :
     -- The head descends from the caller's finalized root.
     ((e.world k).state w).isAncestor head
-        ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
+        { root := ((e.world n).state u).finalizedCheckpoint.root } = .ok true ∨
       -- Or some two honest stores collide on one root at times at most `last`.
       HonestCollision (e := e) last ∨
       -- Or honest held runs give hash evidence or an a priori bound, void if the drift guard fails.

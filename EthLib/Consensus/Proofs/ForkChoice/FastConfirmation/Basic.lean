@@ -1222,7 +1222,7 @@ theorem getRestartResilientConfirmedRoot_eq_ok_iff {fcr : FastConfirmationStore}
         -- For a newer block not yet due, the restart fails when the test of the chain fails.
         else ∃ onChain,
           -- The chain test from the head gives `onChain`; from Gloas it ignores the payload status.
-          store.isAncestor ⟨head, .pending⟩ ⟨rootBeforeRestart, .pending⟩ = .ok onChain ∧
+          store.isAncestor { root := head } { root := rootBeforeRestart } = .ok onChain ∧
             -- Third, the block `before` replaces the confirmed block exactly when on that chain.
             root = if onChain then rootBeforeRestart else fcr.confirmedRoot := by
   unfold getRestartResilientConfirmedRoot

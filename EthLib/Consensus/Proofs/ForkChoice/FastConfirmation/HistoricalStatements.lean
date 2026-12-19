@@ -109,7 +109,7 @@ def SourceWindowReadsAbove (parentRoot : Root) (parent : BeaconBlock preset fork
   ∀ w ∈ J, ∀ k (head : ForkChoiceNode) state current first finish maximum,
     (e.world call).time ≤ (e.world k).time → (e.world k).time ≤ last →
     ((e.world k).state w).getHead config = .ok head →
-    ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true →
+    ((e.world k).state w).isAncestor head { root := parentRoot } = .ok true →
     ((e.world k).state w).getCurrentSlot config = .ok current →
     addChecked parent.slot 1 = .ok first → subChecked current 1 = .ok finish →
     ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint = .ok state →
@@ -146,14 +146,14 @@ def VoteInHeadWindow (config : Config) (store : Store preset fork) (parentRoot :
   ∃ (head : ForkChoiceNode) (current first finish : Slot) (epoch : Epoch),
     store.getHead config = .ok head ∧
     store.blocks[parentRoot]? = some parent ∧
-    store.isAncestor ⟨head.root, .pending⟩ ⟨parentRoot, .pending⟩ = .ok true ∧
+    store.isAncestor { root := head.root } { root := parentRoot } = .ok true ∧
     store.getCurrentSlot config = .ok current ∧
     store.getCurrentStoreEpoch config = .ok epoch ∧
     epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2 ∧
     addChecked parent.slot 1 = .ok first ∧ subChecked current 1 = .ok finish ∧
     store.getCommitteesBetweenSlots head.root first finish = .ok members ∧
     store.VoteOrigin config v attestation ∧
-    store.isAncestor ⟨attestation.data.beaconBlockRoot, .pending⟩ ⟨parentRoot, .pending⟩ =
+    store.isAncestor { root := attestation.data.beaconBlockRoot } { root := parentRoot } =
       .ok true ∧
     first ≤ attestation.data.slot ∧ attestation.data.slot ≤ finish
 
@@ -200,7 +200,7 @@ def WindowMarginDriftNear (parentRoot : Root) (parent : BeaconBlock preset fork)
     UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
     ((e.world k).state w).getHead config = .ok head →
     ((e.world k).state w).blocks[parentRoot]? = some parent →
-    ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true →
+    ((e.world k).state w).isAncestor head { root := parentRoot } = .ok true →
     ((e.world k).state w).getCurrentSlot config = .ok current →
     ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch →
     epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2 →
@@ -251,7 +251,7 @@ def EarlyJustifiedReadsSource (parentRoot : Root) (parent : BeaconBlock preset f
     UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
     ((e.world k).state w).getHead config = .ok head →
     ((e.world k).state w).blocks[parentRoot]? = some parent →
-    ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true →
+    ((e.world k).state w).isAncestor head { root := parentRoot } = .ok true →
     ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch →
     epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2 →
     -- The justified epoch is after the source's and at most the target's.
@@ -275,7 +275,7 @@ def NearJustifiedReadsSource (parentRoot : Root) (parent : BeaconBlock preset fo
     UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
     ((e.world k).state w).getHead config = .ok head →
     ((e.world k).state w).blocks[parentRoot]? = some parent →
-    ((e.world k).state w).isAncestor head ⟨parentRoot, .pending⟩ = .ok true →
+    ((e.world k).state w).isAncestor head { root := parentRoot } = .ok true →
     ((e.world k).state w).getCurrentStoreEpoch config = .ok epoch →
     epoch.toNat ≤ (computeEpochAtSlot preset parent.slot).toNat + 2 →
     ((e.world k).state w).justifiedCheckpoint.epoch ≤ bound →
@@ -461,7 +461,7 @@ def HonestHeadsCover (root : Root) (first last : Nat) : Prop :=
     (e.world i).time = earlier →
     UpToDate config checks sources (e.world i).time ((e.world i).view a) ((e.world i).state a) →
     ((e.world i).state a).getHead config = .ok hd →
-    ((e.world i).state a).isAncestor hd ⟨root, .pending⟩ = .ok true
+    ((e.world i).state a).isAncestor hd { root } = .ok true
 
 omit [DecidablePred (· ∈ J)] in
 /-- Coverage over an interval covers every subinterval. -/
@@ -489,8 +489,8 @@ def RootViableAt (root : Root) (T : Nat) (bound : Epoch) : Prop :=
     ((e.world k).state w).getHead config = .ok hd →
     ((e.world k).state w).getFilteredNodeTree config = .ok nodes →
     ((e.world k).state w).isAncestor
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
-      ((⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∧
+        { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
+      (({ root } : ForkChoiceNode) ∈ nodes ∧
         ((e.world k).state w).justifiedCheckpoint.epoch ≤ bound)
 
 /-- Each up-to-date honest store has the root in its filtered tree or below its justified block.
@@ -505,8 +505,8 @@ def RootViable (root : Root) (first last : Nat) : Prop :=
     UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
     ((e.world k).state w).getFilteredNodeTree config = .ok nodes →
     ((e.world k).state w).isAncestor
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
-      (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes
+        { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
+      ({ root } : ForkChoiceNode) ∈ nodes
 
 /-- Each up-to-date honest store with an early justified checkpoint has it comparable with the root.
 
@@ -524,9 +524,9 @@ def EarlyJustifiedConsistent (root : Root) (epoch : Epoch) (first last : Nat) : 
     ((e.world k).state w).justifiedCheckpoint.epoch ≤ epoch →
     -- The justified block descends from the root, or the root descends from the justified block.
     ((e.world k).state w).isAncestor
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true ∨
-      ((e.world k).state w).isAncestor ⟨root, .pending⟩
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true
+        { root := ((e.world k).state w).justifiedCheckpoint.root } { root } = .ok true ∨
+      ((e.world k).state w).isAncestor { root }
+        { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true
 
 /-- Each up-to-date honest store keeps a root that strictly descends from its justified block.
 
@@ -538,13 +538,13 @@ def RootKeepsViableLeaf (root : Root) (first last : Nat) : Prop :=
     (e.world k).time ≤ last →
     UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
     ((e.world k).state w).getFilteredNodeTree config = .ok nodes →
-    ((e.world k).state w).isAncestor ⟨root, .pending⟩
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true →
+    ((e.world k).state w).isAncestor { root }
+    { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true →
     root ≠ ((e.world k).state w).justifiedCheckpoint.root →
     -- The root stays in the store's filtered tree.
     --
     -- The filtered tree keeps such a block when a viable leaf descends from it.
-    (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes
+    ({ root } : ForkChoiceNode) ∈ nodes
 
 /-- Each up-to-date honest store whose justified checkpoint is after an epoch has an honest signer.
 
@@ -661,7 +661,7 @@ def ReceiverFinalityCovers (w : ValidatorIndex) (k : Nat) (root : Root)
         ((e.world k').state w).finalizedCheckpoint.epoch =
           .ok ((e.world k').state w).finalizedCheckpoint.root) ∨
     ((e.world k).state w).isAncestor
-      ⟨((e.world k').state w).finalizedCheckpoint.root, .pending⟩ ⟨root, .pending⟩ = .ok true
+      { root := ((e.world k').state w).finalizedCheckpoint.root } { root } = .ok true
 
 /-- Every held honest state remains before the next configured fork through the horizon. -/
 def HeldStatesBeforeUpgrade (last : Nat) : Prop :=

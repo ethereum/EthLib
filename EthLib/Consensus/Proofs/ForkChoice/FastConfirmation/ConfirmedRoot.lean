@@ -50,7 +50,7 @@ def FastConfirmationChecked (store : Store preset fork) (config : Config)
     ((startEpoch.toNat + 1 = epoch.toNat ∧ rootEpoch ≠ epoch ∧
       (∃ source, store.getVotingSource config fcr.previousSlotHead = .ok source ∧
           epoch.toNat ≤ source.epoch.toNat + 2 ∧
-          store.isAncestor ⟨fcr.previousSlotHead, .pending⟩ ⟨root, .pending⟩ = .ok true) ∧
+          store.isAncestor { root := fcr.previousSlotHead } { root } = .ok true) ∧
       (isStartSlotAtEpoch preset slot = .ok false →
         store.willNoConflictingCheckpointBeJustified config head = .ok true ∧
         ∃ tip justification, (tip = head ∨ tip = fcr.previousSlotHead) ∧
@@ -79,7 +79,7 @@ def KeepsConfirmedRoot (store : Store preset fork) (config : Config)
   (∃ epoch blockEpoch, store.getCurrentStoreEpoch config = .ok epoch ∧
       store.getBlockEpoch confirmed = .ok blockEpoch ∧
       epoch.toNat ≤ blockEpoch.toNat + 1) ∧
-    store.isAncestor ⟨head, .pending⟩ ⟨confirmed, .pending⟩ = .ok true ∧
+    store.isAncestor { root := head } { root := confirmed } = .ok true ∧
     (isStartSlotAtEpoch preset slot = .ok true →
       store.isConfirmedChainSafe config optimistic fcr head confirmed = .ok true)
 
@@ -127,7 +127,7 @@ theorem SelectsStart.eq_or
     -- Either the start is the block confirmed before.
     start = confirmed ∧
         -- The head descends from it.
-        store.isAncestor ⟨head, .pending⟩ ⟨confirmed, .pending⟩ = .ok true ∧
+        store.isAncestor { root := head } { root := confirmed } = .ok true ∧
         -- At the first slot of an epoch, its chain is still safe.
         (isStartSlotAtEpoch preset slot = .ok true →
           store.isConfirmedChainSafe config optimistic fcr head confirmed = .ok true) ∨
@@ -766,7 +766,7 @@ theorem getLatestConfirmed_eq_or {fcr : FastConfirmationStore} {head root : Root
     ∃ slot start, store.getCurrentSlot config = .ok slot ∧
       -- The rule keeps the stored block only when that block is in the chain of the head.
       (start = fcr.confirmedRoot ∧
-          store.isAncestor ⟨head, .pending⟩ ⟨fcr.confirmedRoot, .pending⟩ = .ok true ∧
+          store.isAncestor { root := head } { root := fcr.confirmedRoot } = .ok true ∧
           -- At the first slot of an epoch, the chain of the stored block must also still be safe.
           (isStartSlotAtEpoch preset slot = .ok true →
             store.isConfirmedChainSafe config optimistic fcr head fcr.confirmedRoot = .ok true) ∨
@@ -846,7 +846,7 @@ theorem onFastConfirmation_confirmedRoot {fcr after : FastConfirmationStore}
       store.getCurrentSlot config = .ok slot ∧
       -- The rule keeps the block stored before only when it is in the chain of the store's head.
       (start = fcr.confirmedRoot ∧
-          store.isAncestor ⟨head.root, .pending⟩ ⟨fcr.confirmedRoot, .pending⟩ = .ok true ∧
+          store.isAncestor { root := head.root } { root := fcr.confirmedRoot } = .ok true ∧
           -- At the first slot of an epoch, the chain of that block must also still be safe.
           (isStartSlotAtEpoch preset slot = .ok true →
             store.isConfirmedChainSafe config optimistic after head.root fcr.confirmedRoot =

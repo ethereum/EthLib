@@ -66,7 +66,7 @@ theorem VotesHaveOrigins.slot_mem_range_of_mem_supportersOf
     -- The range ends at the last slot before the current one.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
     -- The validator `v` supports the pending node of the block in `state`.
-    (supporter : v ∈ store.supportersOf state ⟨root, .pending⟩) :
+    (supporter : v ∈ store.supportersOf state { root }) :
     -- The latest message of `v` comes from an attestation.
     ∃ attestation, store.latestMessages[v]? = some (LatestMessage.ofAttestation attestation) ∧
       -- The facts behind that vote hold in the store.
@@ -155,10 +155,10 @@ private theorem justified_below_parent
     -- The filtered node tree of the store is `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
     -- The pending node of `root` is in that tree.
-    (viable : (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes)
+    (viable : ({ root } : ForkChoiceNode) ∈ nodes)
     -- The justified block is not shown to descend from `root`.
-    (uncovered : store.isAncestor ⟨store.justifiedCheckpoint.root, .pending⟩
-      ⟨root, .pending⟩ ≠ .ok true) :
+    (uncovered : store.isAncestor { root := store.justifiedCheckpoint.root }
+      { root } ≠ .ok true) :
     -- The store holds a block `justified` at the justified root.
     ∃ justified, store.blocks[store.justifiedCheckpoint.root]? = some justified ∧
       -- Its slot is at most the slot of the parent.
@@ -241,7 +241,7 @@ theorem isAncestor_getHead_of_duty_support
     -- The filtered node tree of the store is `nodes`.
     (tree : store.getFilteredNodeTree config = .ok nodes)
     -- The pending node of `root` is in that tree.
-    (viable : (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes)
+    (viable : ({ root } : ForkChoiceNode) ∈ nodes)
     -- The block at `root` and its parent block.
     {block parent : BeaconBlock preset fork}
     -- The store holds `block` at `root`.
@@ -252,10 +252,10 @@ theorem isAncestor_getHead_of_duty_support
     -- The store holds `parent` at the parent root of `block`.
     (parentKnown : store.blocks[block.parentRoot]? = some parent)
     -- The pending node of the parent is an ancestor of the head.
-    (parentAbove : store.isAncestor head ⟨block.parentRoot, .pending⟩ = .ok true)
+    (parentAbove : store.isAncestor head { root := block.parentRoot } = .ok true)
     -- Each active, unslashed validator of `state` that is honest and has a duty supports `root`.
     (supported : ∀ v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset,
-      v ∈ J → duty v → v ∈ store.supportersOf state ⟨root, .pending⟩)
+      v ∈ J → duty v → v ∈ store.supportersOf state { root })
     -- Twice the honest duty stake exceeds the active, unslashed stake plus the boost.
     (majority : Models.stake (fun v => balanceAt state v.toNat)
         ((unslashedActiveBalances state).map (·.1)).toFinset + store.boostScore config <
@@ -264,7 +264,7 @@ theorem isAncestor_getHead_of_duty_support
     -- The head of the store is `head`.
     (headOk : store.getHead config = .ok head) :
     -- The pending node of `root` is an ancestor of the head.
-    store.isAncestor head ⟨root, .pending⟩ = .ok true := by
+    store.isAncestor head { root } = .ok true := by
   classical
   have total := tally_stake indexable (fun _ => True)
   simp only [Finset.filter_true] at total

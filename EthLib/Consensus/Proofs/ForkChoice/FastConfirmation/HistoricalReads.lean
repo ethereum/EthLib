@@ -565,7 +565,7 @@ public theorem Execution.finalized_ancestor_of_heads {Δ last : ℕ} {anchor : S
       ((e.world k).state w))
     {head : ForkChoiceNode} (headOk : ((e.world k).state w).getHead config = .ok head) :
     ((e.world k).state w).isAncestor head
-        ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true := by
+        { root := ((e.world n).state u).finalizedCheckpoint.root } = .ok true := by
   -- The caller is at its slot start, a delay before the next slot's start.
   obtain ⟨due, dueOk⟩ := fits.1
   have fit := fits.2 s next begin due following nextOk beginOk dueOk followingOk
@@ -617,7 +617,7 @@ public theorem Execution.finalized_ancestor_of_heads_or_evidence
       ((e.world k).state w))
     {head : ForkChoiceNode} (headOk : ((e.world k).state w).getHead config = .ok head) :
     ((e.world k).state w).isAncestor head
-        ⟨((e.world n).state u).finalizedCheckpoint.root, .pending⟩ = .ok true ∨
+        { root := ((e.world n).state u).finalizedCheckpoint.root } = .ok true ∨
       HonestCollision (e := e) last ∨ CrossStoreDirectSafetyEvidence (e := e) pre last := by
   have sound := (DirectSafety.run_justified_separated pre genesis).1
   have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by have := parameters.slots; omega
