@@ -188,9 +188,8 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
     -- The fork schedule puts Electra at or before Fulu.
     (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
-    -- It puts Gloas at or before Heze, and Heze at or before PQ.
+    -- It puts Gloas at or before Heze.
     (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
-    (hezePq : config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH)
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     -- The store holds the block of the root.
     (held : store.blocks[root]? = some ⟨fork, block⟩)
@@ -204,31 +203,23 @@ theorem bootstrapFor_ok_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (early : fork < .pq) :
     -- The store serves a bootstrap for the root.
     ∃ bootstrap, bootstrapFor config fork store root = .ok bootstrap := by
-  obtain ⟨atBlock, slotHeld, proposerHeld, parentHeld, bodyHeld⟩ :=
+  obtain ⟨atBlock, -⟩ :=
     reachable.blockState_latestBlockHeader anchorSlot anchorHeader held heldState
-  -- The fork schedule gives the fork of the store at an epoch from Altair on, so from Altair.
-  have altair : Fork.altair ≤ fork :=
-    scheduled ▸ Config.le_consensusForkAtEpoch (fork := .altair) rfl (atBlock ▸ fromAltair)
-  have layout := (stateForkAtSlot_gindices altair (Nat.le_refl _) (atBlock ▸ scheduled)
-    electraFulu gloasHeze hezePq).2.1
-  -- The state gives the header of the block, since its root is the state root of the block.
-  have stated : SszType.hashTreeRoot state = .ok block.stateRoot :=
-    stateRoot_blockStates reachable heldState held
-  have headed : state.blockHeader =
-      .ok { state.latestBlockHeader with stateRoot := block.stateRoot } := by
-    simp [BeaconState.blockHeader, stated, LightClientError.liftRoot, Except.mapError, bind,
-      Except.bind, pure, Except.pure]
-  have same : { state.latestBlockHeader with stateRoot := block.stateRoot } =
-      BeaconBlockHeader.mk block.slot block.proposerIndex block.parentRoot block.stateRoot
-        state.latestBlockHeader.bodyRoot := by
-    rw [← slotHeld, ← proposerHeld, ← parentHeld]
-  obtain ⟨bootstrap, created⟩ := createLightClientBootstrap_exists
-    (block := ⟨block, fun _ => Vector.replicate 96 0, fun _ => Vector.replicate _ 0⟩)
-    altair early fromAltair (atBlock.trans slotHeld.symm)
-    headed (same ▸ BeaconBlock.hashTreeRoot_header bodyHeld) layout
-  refine ⟨bootstrap, ?_⟩
-  simp [bootstrapFor, held, Store.blockState?_eq_some_iff.mpr heldState, scheduled, created,
-    Except.mapError]
+  refine (bootstrapFor_ok_iff_of_reachable reachable anchorSlot anchorHeader root).mpr
+    ⟨block, state, held, heldState, atBlock ▸ fromAltair, scheduled, early, fun fulu => ?_,
+      fun heze => ?_⟩
+  -- At Fulu, the epoch is from the Fulu fork epoch on, so from the Electra fork epoch on.
+  · subst fulu
+    unfold Config.consensusForkAtEpoch at scheduled
+    split_ifs at scheduled with pq heze gloas fulu
+    exact UInt64.le_trans electraFulu fulu
+  -- From Heze and before PQ, the epoch is from the Heze fork epoch on, so from the Gloas one on.
+  · unfold Config.consensusForkAtEpoch at scheduled
+    split_ifs at scheduled with pq hezeFrom <;> subst scheduled <;>
+      first
+        | exact absurd early (by decide)
+        | exact absurd heze (by decide)
+        | exact UInt64.le_trans gloasHeze hezeFrom
 
 /-- A reachable store answers a held root with code 404 exactly when its block has another fork. -/
 theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
@@ -249,9 +240,8 @@ theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
     -- The fork schedule puts Electra at or before Fulu.
     (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
-    -- It puts Gloas at or before Heze, and Heze at or before PQ.
+    -- It puts Gloas at or before Heze.
     (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
-    (hezePq : config.HEZE_FORK_EPOCH ≤ config.PQ_FORK_EPOCH)
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     -- The store holds the block of the root.
     (held : store.blocks[root]? = some ⟨fork, block⟩)
@@ -268,7 +258,7 @@ theorem bootstrapFor_error_iff_of_reachable [NeZero preset.BYTES_PER_LOGS_BLOOM.
   constructor
   · intro refused scheduled
     obtain ⟨bootstrap, served⟩ := bootstrapFor_ok_of_reachable reachable anchorSlot
-      anchorHeader electraFulu gloasHeze hezePq held heldState fromAltair scheduled early
+      anchorHeader electraFulu gloasHeze held heldState fromAltair scheduled early
     rw [served] at refused
     cases refused
   · intro other
