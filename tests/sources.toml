@@ -181,7 +181,7 @@ commit = "615af5e5c734f1515f1ee1b9f935220bb2601b50"
 directories = ["tests/consensus/hoodi", "tests/execution/hoodi"]
 
 [repositories."eth-clients/mainnet"]
-commit = "8cad4805e9cb5aa5e8e74d30e3f5029a7f133372"
+commit = "3a84741ff96881da10c59bc120a3636a3a6a5ecc"
 
 [repositories."eth-clients/sepolia"]
 commit = "7b1b9d9549787b6bbf538f943304c4cf84f7e39e"
@@ -297,9 +297,9 @@ size = 7356608
 sha256 = "1e3c1487db2ab229968a8de8fee80a010812ab7d1823c9c133aeb687ddb67e6e"
 
 # The genesis state of mainnet, a file used as it is, for the root of its genesis validators.
-[archives."eth-clients/mainnet@8cad4805/genesis.ssz"]
+[archives."eth-clients/mainnet@3a84741f/genesis.ssz"]
 repository = "eth-clients/mainnet"
-url = "https://raw.githubusercontent.com/eth-clients/mainnet/8cad4805e9cb5aa5e8e74d30e3f5029a7f133372/metadata/genesis.ssz"
+url = "https://raw.githubusercontent.com/eth-clients/mainnet/3a84741ff96881da10c59bc120a3636a3a6a5ecc/metadata/genesis.ssz"
 size = 5404504
 sha256 = "bbdf6fa5ffd6ead8ca6714c60a17d14d48ccaabbb18622b8485f88b58633d620"
 

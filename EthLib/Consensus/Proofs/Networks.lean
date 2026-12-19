@@ -72,13 +72,11 @@ def ForkTimesAgree (chain : ChainConfig) (preset : Preset) (config : Config)
 
 /-- On mainnet, each fork time starts the first epoch of its fork.
 
-Each fork from Shapella on at a finite epoch has a time, up to BPO2.
-
-Gloas starts at epoch 505600, but the mainnet row of EIP-7773 gives Glamsterdam no time yet.
+Each fork from Shapella on at a finite epoch has a time.
 
 The genesis time of mainnet is 1606824023, as its [description][mainnet] gives.
 
-[mainnet]: https://github.com/eth-clients/mainnet/blob/8cad4805e9cb5aa5e8e74d30e3f5029a7f133372/README.md
+[mainnet]: https://github.com/eth-clients/mainnet/blob/3a84741ff96881da10c59bc120a3636a3a6a5ecc/README.md
 -/
 theorem forkTimesAgree_mainnet :
     ForkTimesAgree ChainConfig.mainnet .mainnet mainnet 1606824023 := by
@@ -86,14 +84,10 @@ theorem forkTimesAgree_mainnet :
   · intro fork time mem
     simp only [ChainConfig.mainnet, List.mem_cons, Prod.mk.injEq, reduceCtorEq, and_false,
       List.mem_nil_iff, or_false, false_or, Activation.time.injEq] at mem
-    rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-      exact ⟨_, rfl, Or.inl rfl⟩
+    rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+      ⟨rfl, rfl⟩ <;> exact ⟨_, rfl, Or.inl rfl⟩
   · intro fork epoch later covered named scheduled
-    -- Every fork of the execution configuration is at most BPO2, so the fork is too.
-    obtain ⟨last, activation, mem, below⟩ := covered
-    have bounded : ∀ entry ∈ ChainConfig.mainnet.activations, entry.1 ≤ .bpo2 := by decide
-    have top : fork ≤ .bpo2 := Nat.le_trans below (bounded _ mem)
-    cases fork <;> (try exact absurd later (by decide)) <;> (try exact absurd top (by decide)) <;>
+    cases fork <;> (try exact absurd later (by decide)) <;>
       simp (config := { decide := true }) [scheduledEpoch, activationEpoch, mainnet,
         List.eraseDups_cons] at named <;>
       subst named <;>

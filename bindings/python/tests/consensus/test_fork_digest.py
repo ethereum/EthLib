@@ -17,29 +17,22 @@ from raising import raises
 
 FAR_FUTURE_EPOCH = 2**64 - 1
 
-GENESIS_ARCHIVE = "eth-clients/mainnet@8cad4805/genesis.ssz"
+GENESIS_ARCHIVE = "eth-clients/mainnet@3a84741f/genesis.ssz"
 
 # The fork epochs and the blob schedule of mainnet.
 # EthLib's configuration "mainnet" holds them, so the tests pass no replacement.
 #
 # File: metadata/config.yaml
 # Repository: eth-clients/mainnet
-# Commit: 8cad4805e9cb5aa5e8e74d30e3f5029a7f133372
-MAINNET_EPOCHS = [0, 74240, 144896, 194048, 269568, 364032, 411392, 412672, 419072]
-
-# The first epoch of Gloas on mainnet, which eth-clients/mainnet at that commit does not schedule.
-#
-# File: configs/mainnet.yaml
-# Repository: ethereum/consensus-specs
-# Commit: 2c9db45badf116acf6b96fb256cdeb47c04a9b1a
-GLOAS_EPOCH = 505600
+# Commit: 3a84741ff96881da10c59bc120a3636a3a6a5ecc
+MAINNET_EPOCHS = [0, 74240, 144896, 194048, 269568, 364032, 411392, 412672, 419072, 505600]
 
 # A bootnode record of mainnet whose eth2 entry holds the digest of Phase 0.
 # Its next fork is Altair, at epoch 74240.
 #
 # File: metadata/bootstrap_nodes.yaml
 # Repository: eth-clients/mainnet
-# Commit: 8cad4805e9cb5aa5e8e74d30e3f5029a7f133372
+# Commit: 3a84741ff96881da10c59bc120a3636a3a6a5ecc
 MAINNET_RECORD = (
     "enr:-Le4QPUXJS2BTORXxyx2Ia-9ae4YqA_JWX3ssj4E_J-3z1A-HmFGrU8BpvpqhNabayXeOZ2Nq_sbeDgtzMJp"
     "LLnXFgAChGV0aDKQtTA_KgEAAAAAIgEAAAAAAIJpZIJ2NIJpcISsaa0Zg2lwNpAkAIkHAAAAAPA8kv_-awoTiXNl"
@@ -163,7 +156,7 @@ def _check_recovery(config: dict[str, Any] | None, root: bytes) -> None:
 
 
 def test_mainnet_epochs() -> None:
-    assert digest_epochs("mainnet") == [*MAINNET_EPOCHS, GLOAS_EPOCH]
+    assert digest_epochs("mainnet") == MAINNET_EPOCHS
 
 
 @pytest.mark.archive(GENESIS_ARCHIVE)
