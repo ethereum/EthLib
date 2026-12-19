@@ -10929,7 +10929,8 @@ So the last step never gives code 400.
 `producePayloadAttestationData_internal_iff` states that the payload attestation data answer refuses with code 500 exactly when the fork is from Gloas and `getHead` fails.
 `getEpochBoundaryBlockRoot_eq_ok_iff` states exactly when the root of the target has a value.
 `getHead_exists`, `getHead_exists_of_gloas`, `ForwardReachable.exists_getCurrentSlot` and `processSlots_exists_ok` give conditions under which the other steps succeed.
-No theorem states exactly when `getHead`, `getCurrentSlot` or `processSlots` fail.
+Before Gloas, `getHead_error_iff_before_gloas` and `getHead_ok_iff_before_gloas` (`Consensus/Proofs/ForkChoice/Ghost.lean`) state exactly when `getHead` fails and succeeds, for every store: the viable tree or the first comparison at the justified block decides.
+No theorem states exactly when `getHead` fails from Gloas, or when `getCurrentSlot` or `processSlots` fail.
 So no theorem states exactly which stores make the two answers refuse with code 500.
 `produceAttestationData_ne_internal_of_forwardReachable` (`Consensus/Proofs/BeaconApi/ValidatorDataReachable.lean`) excludes code 500 from the attestation data answer on a store that the handlers build with a forward clock.
 It holds for every request.
