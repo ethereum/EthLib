@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the unsigned varint decoder of libp2p refuses a value as too large exactly when nine continued bytes come before the byte `0x01` ([#6807](https://github.com/ethereum/EthLib/pull/6807)).
+  That ten-byte varint is minimal and below `2^64`, but [the format](https://github.com/multiformats/unsigned-varint/blob/dd184f1ce89c81808503bb719b5fcb13844d08f3/README.md#practical-maximum-of-9-bytes-for-security) allows at most nine bytes.
+  `decode_tooLarge_iff` (new, `Networking/Proofs/Encoding/Uvarint.lean`) states it, and the error carries the value of the ten bytes.
+  In `Networking/Proofs/Encoding/Varint.lean`, `groups_eq_ok_iff` (new) states exactly which inputs the shape check passes, and `split_append_cons` (new) where the split ends a varint.
+  `valueOf_append` and `valueOf_lt` (new, same file) give the value of joined groups and a bound by their count.
+  No existing statement changes.
+
 - In Lean, the base32 decoder reports a length error exactly when a text ends in a group of one, three or six characters and its whole groups hold only characters of the alphabet ([#6805](https://github.com/ethereum/EthLib/pull/6805)).
   `decodeList_eq_error_invalidLength_iff` (new, `Networking/Proofs/Encoding/Base32.lean`) states it from any start position.
   The error gives the position just after the text.
