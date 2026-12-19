@@ -500,9 +500,9 @@ private theorem isAncestor_child_of_ok
     -- The parent sits at a lower slot than the child.
     (lower : parent.slot < block.slot) {up : Bool}
     -- The ancestry check succeeds at the parent block.
-    (check : store.isAncestor node ⟨block.parentRoot, .pending⟩ = .ok up) :
+    (check : store.isAncestor node { root := block.parentRoot } = .ok up) :
     -- The ancestry test returns at the child.
-    ∃ down, store.isAncestor node ⟨root, .pending⟩ = .ok down ∧
+    ∃ down, store.isAncestor node { root } = .ok down ∧
       -- A node that descends from the child descends from the parent.
       (down = true → up = true) := by
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
@@ -512,13 +512,13 @@ private theorem isAncestor_child_of_ok
   | error e => simp [walk] at check
   | ok reached =>
     obtain ⟨above, walked⟩ := getAncestor_ok_of_le (UInt64.le_of_lt lower) walk
-    have value : store.isAncestor node ⟨root, .pending⟩ = .ok (above == ⟨root, .pending⟩) := by
+    have value : store.isAncestor node { root } = .ok (above == { root }) := by
       simp [isAncestor, block_ok_iff.mpr found, walked, later, bind, Except.bind, pure,
         Except.pure]
     refine ⟨_, value, fun yes => ?_⟩
     rw [yes] at value
     have both := isAncestor_trans found parentFound value
-      (isAncestor_pending_parent_of_slot_lt (node := ⟨root, .pending⟩) found parentFound lower)
+      (isAncestor_pending_parent_of_slot_lt (node := { root }) found parentFound lower)
     rw [saved] at both
     exact Except.ok.inj both
 
@@ -536,12 +536,12 @@ private theorem foldlM_score_child
     -- The sum at the parent succeeds, from a start at least the child's.
     ∀ (groups : List (ForkChoiceNode × Nat)) (small large total : Nat), small ≤ large →
       groups.foldlM (init := large) (fun (total : Nat) (supported, weight) => do
-        if ← store.isAncestor supported ⟨block.parentRoot, .pending⟩ then
+        if ← store.isAncestor supported { root := block.parentRoot } then
           return total + weight
         return total : Nat → ForkChoiceNode × Nat → Except ForkChoiceError Nat) = .ok total →
       -- The sum at the child succeeds, and it is no larger.
       ∃ below, groups.foldlM (init := small) (fun (total : Nat) (supported, weight) => do
-        if ← store.isAncestor supported ⟨root, .pending⟩ then return total + weight
+        if ← store.isAncestor supported { root } then return total + weight
         return total : Nat → ForkChoiceNode × Nat → Except ForkChoiceError Nat) = .ok below ∧
         below ≤ total
   | [], small, large, total, le, run => by
@@ -549,7 +549,7 @@ private theorem foldlM_score_child
     exact ⟨small, rfl, run ▸ le⟩
   | (supported, weight) :: rest, small, large, total, le, run => by
     rw [List.foldlM_cons] at run
-    cases up : store.isAncestor supported ⟨block.parentRoot, .pending⟩ with
+    cases up : store.isAncestor supported { root := block.parentRoot } with
     | error e => simp [up, bind, Except.bind] at run
     | ok u =>
       obtain ⟨d, down, only⟩ := isAncestor_child_of_ok before found parentFound lower up
@@ -592,8 +592,8 @@ private theorem scoreFromTally_child_of_ok (before : fork < .glamsterdam) {root 
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (lower : parent.slot < block.slot) {votes : Gwei}
-    (score : store.scoreFromTally tally ⟨block.parentRoot, .pending⟩ = .ok votes) :
-    ∃ fewer, store.scoreFromTally tally ⟨root, .pending⟩ = .ok fewer ∧ fewer ≤ votes := by
+    (score : store.scoreFromTally tally { root := block.parentRoot } = .ok votes) :
+    ∃ fewer, store.scoreFromTally tally { root } = .ok fewer ∧ fewer ≤ votes := by
   obtain ⟨total, run, clean, fits, rfl⟩ := scoreFromTally_ok_iff.mp score
   obtain ⟨below, ran, le⟩ :=
     foldlM_score_child before found parentFound lower tally.groups 0 0 total (Nat.le_refl _) run
@@ -615,7 +615,7 @@ theorem getWeight_ok_iff_of_lt_gloas
         store.scoreFromTally t node = .ok votes ∧
         -- With a boosted block, the test of whether that block descends from the node returns.
         (store.proposerBoostRoot ≠ Vector.replicate 32 0 →
-          ∃ d, store.isAncestor ⟨store.proposerBoostRoot, .pending⟩ node = .ok d ∧
+          ∃ d, store.isAncestor { root := store.proposerBoostRoot } node = .ok d ∧
             -- When it does, the boost is read and its sum with the votes fits 64 bits.
             (d = true → ∃ s, store.getProposerScore config = .ok s ∧
               votes.toNat + s.toNat < 2 ^ 64)) := by
@@ -630,7 +630,7 @@ theorem getWeight_ok_iff_of_lt_gloas
   | ok votes =>
   by_cases zero : store.proposerBoostRoot = Vector.replicate 32 0
   · simp [score, zero]
-  cases check : store.isAncestor ⟨store.proposerBoostRoot, .pending⟩ node with
+  cases check : store.isAncestor { root := store.proposerBoostRoot } node with
   | error e => simp [score, zero]
   | ok d =>
   cases d with
@@ -657,8 +657,8 @@ private theorem getWeight_child_of_ok (before : fork < .glamsterdam) {root : Roo
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
     (lower : parent.slot < block.slot)
-    (weighs : ∃ w, store.getWeight config tally ⟨block.parentRoot, .pending⟩ = .ok w) :
-    ∃ w, store.getWeight config tally ⟨root, .pending⟩ = .ok w := by
+    (weighs : ∃ w, store.getWeight config tally { root := block.parentRoot } = .ok w) :
+    ∃ w, store.getWeight config tally { root } = .ok w := by
   rw [getWeight_ok_iff_of_lt_gloas before] at weighs ⊢
   obtain ⟨t, votes, tallied, score, boosted⟩ := weighs
   obtain ⟨fewer, scored, le⟩ := scoreFromTally_child_of_ok before found parentFound lower score
@@ -715,7 +715,7 @@ private theorem filterNodeTree_child_rank :
 private theorem slot_lt_of_nodeRank_lt {root : Root} {block parent : BeaconBlock preset fork}
     (found : store.blocks[root]? = some block)
     (parentFound : store.blocks[block.parentRoot]? = some parent)
-    (rank : store.nodeRank ⟨root, .pending⟩ < store.nodeRank ⟨block.parentRoot, .pending⟩) :
+    (rank : store.nodeRank { root } < store.nodeRank { root := block.parentRoot }) :
     parent.slot < block.slot := by
   simp only [nodeRank, found, parentFound, ↓reduceIte] at rank
   rw [UInt64.lt_iff_toNat_lt]
@@ -740,7 +740,7 @@ private theorem getHeadFrom_ok_of_weight (before : fork < .glamsterdam)
   subst pending
   obtain ⟨-, ⟨parent, parentFound⟩, -⟩ := filterNodeTree_mem tree _ mem
   obtain ⟨children, childrenOk⟩ :
-      ∃ children, store.getNodeChildren ⟨root, .pending⟩ = .ok children := by
+      ∃ children, store.getNodeChildren { root } = .ok children := by
     simp [getNodeChildren, later, pure, Except.pure]
   have each : ∀ c ∈ children, c.payloadStatus = .pending ∧
       ∃ w, store.getWeight config tally c = .ok w := by
@@ -758,12 +758,12 @@ private theorem getHeadFrom_ok_of_weight (before : fork < .glamsterdam)
     obtain ⟨w, wOk⟩ := (each c (List.mem_filter.mp cMem).1).2
     exact ⟨{ node := c, weight := w, tiebreaker := 0 }, weighNode_ok_iff.mpr
       ⟨rfl, wOk, by simp [tiebreaker, later, pure, Except.pure]⟩⟩
-  have heaviest : store.heaviestChild config tally nodes ⟨root, .pending⟩ =
+  have heaviest : store.heaviestChild config tally nodes { root } =
       .ok (chooseHeaviest weighted) := by
     simp [heaviestChild, childrenOk, weightedOk, bind, Except.bind, pure, Except.pure]
   rw [getHeadFrom, heaviest]
   cases choice : chooseHeaviest weighted with
-  | none => exact ⟨⟨root, .pending⟩, by simp [bind, Except.bind, pure, Except.pure]⟩
+  | none => exact ⟨{ root }, by simp [bind, Except.bind, pure, Except.pure]⟩
   | some child =>
     obtain ⟨w, tb, kMem, -⟩ := chooseHeaviest_some choice
     obtain ⟨c, cMem, cWeighed⟩ := mapM_ok_mem weightedOk _ kMem
@@ -776,11 +776,11 @@ private theorem getHeadFrom_ok_of_weight (before : fork < .glamsterdam)
 /-- Before Gloas, the walk from the start of the tree fails exactly as its first comparison does. -/
 private theorem getHeadFrom_error_iff (before : fork < .glamsterdam)
     {tally : Except ForkChoiceError VoteTally} {root : Root} {nodes : List ForkChoiceNode}
-    (tree : store.filterNodeTree config ⟨root, .pending⟩ = .ok nodes) {e : ForkChoiceError} :
-    store.getHeadFrom config tally nodes ⟨root, .pending⟩ = .error e ↔
-      store.heaviestChild config tally nodes ⟨root, .pending⟩ = .error e := by
+    (tree : store.filterNodeTree config { root } = .ok nodes) {e : ForkChoiceError} :
+    store.getHeadFrom config tally nodes { root } = .error e ↔
+      store.heaviestChild config tally nodes { root } = .error e := by
   rw [getHeadFrom]
-  cases first : store.heaviestChild config tally nodes ⟨root, .pending⟩ with
+  cases first : store.heaviestChild config tally nodes { root } with
   | error f => simp [bind, Except.bind]
   | ok choice =>
   cases choice with
@@ -803,13 +803,13 @@ private theorem getHeadFrom_error_iff (before : fork < .glamsterdam)
 /-- Before Gloas, the first comparison returns exactly when each viable child weighs. -/
 private theorem heaviestChild_ok_iff (before : fork < .glamsterdam)
     {tally : Except ForkChoiceError VoteTally} {root : Root} {nodes : List ForkChoiceNode}
-    (tree : store.filterNodeTree config ⟨root, .pending⟩ = .ok nodes) :
-    (∃ c, store.heaviestChild config tally nodes ⟨root, .pending⟩ = .ok c) ↔
+    (tree : store.filterNodeTree config { root } = .ok nodes) :
+    (∃ c, store.heaviestChild config tally nodes { root } = .ok c) ↔
       ∀ child ∈ nodes, ∀ block, store.blocks[child.root]? = some block →
         block.parentRoot = root → ∃ w, store.getWeight config tally child = .ok w := by
   have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   obtain ⟨children, childrenOk⟩ :
-      ∃ children, store.getNodeChildren ⟨root, .pending⟩ = .ok children := by
+      ∃ children, store.getNodeChildren { root } = .ok children := by
     simp [getNodeChildren, later, pure, Except.pure]
   constructor
   · rintro ⟨c, run⟩ child viable block found up
