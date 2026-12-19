@@ -736,4 +736,88 @@ theorem TrieError.code_injective (e₁ e₂ : TrieError) (h : e₁.code = e₂.c
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective TrieError.code
 
+
+theorem encodeInternalNode_of_encode_ok (hash : ByteArray → Hash32)
+    (node : Option InternalNode) (encoded : ByteArray)
+    (henc : encode (unencoded node) = .ok encoded) :
+    encodeInternalNode hash node =
+      if encoded.size < 32 then .ok (unencoded node)
+      else .ok (.bytes ⟨(hash encoded).toArray⟩) := by
+  unfold encodeInternalNode encodeInternalNodeM encodeChildM
+  rw [henc]
+  dsimp only [ExceptT.run, bind, Monad.toBind, ExceptT.instMonad, ExceptT.bind,
+    ExceptT.bindCont, pure, Applicative.toPure, Monad.toApplicative, ExceptT.pure,
+    liftM, MonadLift.monadLift, instMonadLiftTOfMonadLift, instMonadLiftT,
+    ExceptT.instMonadLiftExcept, ExceptT.instMonadLift, ExceptT.lift, ExceptT.mk,
+    Id.run, Id.instMonad, Functor.map, monadLift]
+  by_cases hsize : encoded.size < 32 <;> simp [hsize]
+
+theorem encodeInternalNode_of_encode_error (hash : ByteArray → Hash32)
+    (node : Option InternalNode) (e : RlpError)
+    (henc : encode (unencoded node) = .error e) :
+    encodeInternalNode hash node = .error e := by
+  unfold encodeInternalNode encodeInternalNodeM encodeChildM
+  rw [henc]
+  dsimp only [ExceptT.run, bind, Monad.toBind, ExceptT.instMonad, ExceptT.bind,
+    ExceptT.bindCont, pure, Applicative.toPure, Monad.toApplicative, ExceptT.pure,
+    liftM, MonadLift.monadLift, instMonadLiftTOfMonadLift, instMonadLiftT,
+    ExceptT.instMonadLiftExcept, ExceptT.instMonadLift, ExceptT.lift, ExceptT.mk,
+    Id.run, Id.instMonad, Functor.map, monadLift]
+
+/-- Exact 32-byte inline vs hash embedding threshold of `encodeInternalNode`. -/
+theorem encodeInternalNode_threshold
+    -- The hash function and optional internal trie node.
+    (hash : ByteArray → Hash32) (node : Option InternalNode) :
+    -- Encoding succeeds inline below 32 bytes and as a 32-byte hash from 32 bytes onward.
+    (∀ item : Item, encodeInternalNode hash node = .ok item ↔
+      ∃ encoded, encode (unencoded node) = .ok encoded ∧
+        ((encoded.size < 32 ∧ item = unencoded node) ∨
+          (32 ≤ encoded.size ∧ item = .bytes ⟨(hash encoded).toArray⟩))) ∧
+      -- Any error comes directly from RLP-encoding the unencoded node.
+      (∀ e : RlpError, encodeInternalNode hash node = .error e ↔
+        encode (unencoded node) = .error e) ∧
+      -- Every successful output is either the inline node or a 32-byte hash string.
+      (∀ item : Item, encodeInternalNode hash node = .ok item →
+        item = unencoded node ∨ ∃ h : Hash32, item = .bytes ⟨h.toArray⟩) := by
+  have h1 : ∀ item : Item, encodeInternalNode hash node = .ok item ↔
+      ∃ encoded, encode (unencoded node) = .ok encoded ∧
+        ((encoded.size < 32 ∧ item = unencoded node) ∨
+          (32 ≤ encoded.size ∧ item = .bytes ⟨(hash encoded).toArray⟩)) := by
+    intro item
+    cases henc : encode (unencoded node) with
+      | error e =>
+        rw [encodeInternalNode_of_encode_error hash node e henc]
+        simp
+      | ok encoded =>
+        rw [encodeInternalNode_of_encode_ok hash node encoded henc]
+        by_cases hsize : encoded.size < 32
+        · rw [ite_eq_left hsize]
+          constructor
+          · intro h
+            exact ⟨encoded, rfl, Or.inl ⟨hsize, (Except.ok.inj h).symm⟩⟩
+          · rintro ⟨encoded', henc', (⟨-, rfl⟩ | ⟨hge, -⟩)⟩
+            · rfl
+            · have : encoded' = encoded := Except.ok.inj henc'.symm
+              subst this; omega
+        · rw [ite_eq_right hsize]
+          constructor
+          · intro h
+            exact ⟨encoded, rfl, Or.inr ⟨Nat.le_of_not_lt hsize, (Except.ok.inj h).symm⟩⟩
+          · rintro ⟨encoded', henc', (⟨hlt, -⟩ | ⟨-, rfl⟩)⟩
+            · have : encoded' = encoded := Except.ok.inj henc'.symm
+              subst this; omega
+            · have : encoded' = encoded := Except.ok.inj henc'.symm
+              subst this; rfl
+  refine ⟨h1, fun e => ?_, fun item h => ?_⟩
+  · cases henc : encode (unencoded node) with
+    | error e' =>
+      rw [encodeInternalNode_of_encode_error hash node e' henc]
+      simp
+    | ok encoded =>
+      rw [encodeInternalNode_of_encode_ok hash node encoded henc]
+      by_cases hsize : encoded.size < 32 <;> simp [hsize]
+  · obtain ⟨encoded, -, (⟨-, rfl⟩ | ⟨-, rfl⟩)⟩ := (h1 item).mp h
+    · exact Or.inl rfl
+    · exact Or.inr ⟨hash encoded, rfl⟩
+
 end EthLib.Execution.Trie
