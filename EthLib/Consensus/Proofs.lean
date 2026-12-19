@@ -125,6 +125,7 @@ public import EthLib.Consensus.Proofs.PlausibleLiveness
 public import EthLib.Consensus.Proofs.PlausibleLivenessLeak
 public import EthLib.Consensus.Proofs.PlausibleLivenessSteps
 public import EthLib.Consensus.Proofs.Preset
+public import EthLib.Consensus.Proofs.ProposerPayment
 public import EthLib.Consensus.Proofs.Proposers
 public import EthLib.Consensus.Proofs.ProposerSlots
 public import EthLib.Consensus.Proofs.RelayApi
