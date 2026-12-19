@@ -99,17 +99,20 @@ private theorem decode_eq_tooLarge_iff_varint {bytes : List UInt8} {w : UInt64} 
         rintro rfl <;> omega
 
 /-- Up to nine bytes then a last byte denote `2^63` to `2^64 - 1` exactly for nine then `0x01`. -/
-private theorem bound_le_valueOf_iff {a : List UInt8} {x : UInt8} (hl : a.length < 10)
-    (hx : x.toNat < Varint.continuation) :
+private theorem bound_le_valueOf_iff {a : List UInt8} {x : UInt8}
+    (hl : a.length < Varint.maxLength) (hx : x.toNat < Varint.continuation) :
     (bound ≤ Varint.valueOf (a ++ [x]) ∧ Varint.valueOf (a ++ [x]) < 2 ^ 64) ↔
       a.length = 9 ∧ x = 0x01 := by
+  -- The value `2^64` or more is the overflow case, already characterized.
+  rw [← Nat.not_le, Varint.two_pow_64_le_valueOf_iff hl]
   have hxv : Varint.valueOf [x] = x.toNat := by
     simp only [Varint.valueOf, Varint.radix_eq]; rw [Varint.continuation_eq] at hx; omega
   have hva := Varint.valueOf_lt a
   have h9 : (128 : Nat) ^ 9 = 2 ^ 63 := rfl
-  rw [Varint.valueOf_append, hxv, Varint.radix_eq]
-  rw [Varint.radix_eq] at hva
+  have hl' : a.length < 10 := hl
   rw [Varint.continuation_eq] at hx
+  rw [Varint.valueOf_append, hxv, Varint.radix_eq, Nat.mod_eq_of_lt hx]
+  rw [Varint.radix_eq] at hva
   simp only [bound]
   constructor
   · rintro ⟨hb, ho⟩
@@ -120,28 +123,21 @@ private theorem bound_le_valueOf_iff {a : List UInt8} {x : UInt8} (hl : a.length
       have hm := Nat.mul_le_mul_left (128 ^ a.length) (show x.toNat ≤ 127 by omega)
       rw [Nat.pow_succ] at hp
       omega
-    rw [hlen] at hb ho hva
-    -- With nine, the last byte counts `2^63` times, so it is 1.
-    rw [h9] at hb ho hva
+    -- With nine, the last byte counts `2^63` times, so it is at least 1, and below 2.
+    rw [hlen, h9] at hb hva
     refine ⟨hlen, UInt8.toNat_inj.mp ?_⟩
-    rcases Nat.lt_or_ge x.toNat 2 with hx2 | hx2
-    · rcases Nat.lt_or_ge x.toNat 1 with hx1 | hx1
-      · have : x.toNat = 0 := by omega
-        rw [this] at hb; omega
-      · show x.toNat = 1; omega
-    · have := Nat.mul_le_mul_left (2 ^ 63) hx2
-      omega
-  · rintro ⟨hlen, rfl⟩
-    rw [hlen] at hva ⊢
-    rw [h9] at hva ⊢
-    show 2 ^ 63 ≤ _ + 2 ^ 63 * 1 ∧ _ + 2 ^ 63 * 1 < 2 ^ 64
+    have h0 : x.toNat ≠ 0 := fun h0 => by rw [h0] at hb; omega
+    show x.toNat = 1
     omega
+  · rintro ⟨hlen, rfl⟩
+    rw [hlen, h9] at hva ⊢
+    exact ⟨by show 2 ^ 63 ≤ _ + 2 ^ 63 * 1; omega, by decide⟩
 
 /-- An input is refused as too large exactly when it starts with nine continued bytes, then `0x01`.
 
 That varint is minimal and below `2^64`, but it takes a tenth byte, past the practical maximum.
 
-Another tenth byte below `0x80` is refused otherwise: `0x00` pads, and `0x02` to `0x7f` overflow. -/
+Another tenth byte below `0x80` fails the varint check: `0x00` pads, `0x02` to `0x7f` overflow. -/
 theorem decode_eq_tooLarge_iff {bytes : List UInt8} {w : UInt64} :
     -- The decoder refuses the value `w` as too large.
     decode bytes = .error (.tooLarge w) ↔
@@ -206,7 +202,7 @@ theorem decode_eq_tooLarge_iff {bytes : List UInt8} {w : UInt64} :
     have ha' : ∀ c ∈ a, Varint.continuation ≤ c.toNat := by rw [hc]; exact ha
     have h1 : (0x01 : UInt8).toNat < Varint.continuation := by rw [hc]; decide
     have hl : a.length < Varint.maxLength := by rw [hal]; decide
-    obtain ⟨hb, ho⟩ := (bound_le_valueOf_iff (by omega) h1).mpr ⟨hal, rfl⟩
+    obtain ⟨hb, ho⟩ := (bound_le_valueOf_iff hl h1).mpr ⟨hal, rfl⟩
     -- The prefix passes the shape check, has no padding and fits 64 bits.
     have hnm : Varint.nonMinimal (a ++ [0x01]) = false := by simp [Varint.nonMinimal]
     have hv : (UInt64.ofNat (Varint.valueOf (a ++ [0x01]))).toNat =
