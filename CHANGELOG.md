@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Hegotá, a verifier in the pure context of EIP-8141 may call exactly the precompiles other than ECRECOVER, which reads the code of the signer by EIP-8151 ([#6792](https://github.com/ethereum/EthLib/pull/6792)).
+  `pureCallee_iff_of_hegota_le` (new, `Execution/Proofs/Evm/Call/Instructions.lean`) states it: 17 of the 18 precompiles.
+  No existing statement changes.
+
 - In Lean, under a preset with a nonempty logs bloom whose sync committee holds 89478485 keys or more, the SSZ answer of every light client bootstrap is the error with code 500 ([#6776](https://github.com/ethereum/EthLib/pull/6776), part of [#3636](https://github.com/ethereum/EthLib/issues/3636)).
   `apiSszOr500_bootstrap_of_large` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states it.
   The committee then takes `2^32` bytes or more, and SSZ refuses such a part.

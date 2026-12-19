@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Evm.Call.MessageCall
 public import EthLib.Execution.Proofs.Evm.Gas.StateGas
 public import EthLib.Execution.Proofs.Evm.Instructions.AccountData
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
+public import EthLib.Execution.Proofs.Evm.Precompiles.Table
 public import EthLib.Execution.Proofs.Evm.Step
 
 /-!
@@ -15,6 +16,8 @@ The theorems below cover the prices, the refill, the output and the failures of 
 They also cover the memory that a call leaves.
 
 From Glamsterdam, CALL with value to a dead account pays state gas instead of execution gas.
+
+From Hegotá, they give the precompiles that a verifier may call in the pure context.
 -/
 
 @[expose] public section
@@ -906,5 +909,20 @@ theorem processMessage_callMessage_of_delegatedPrecompile [GasMeter Meter] [Lawf
       -- The meter is the one it started with.
       ended.val.gas = meter :=
   processMessage_of_disablePrecompiles (precompileAddress_of_precompiles rfl hmap hpre) hdel h
+
+/-- From Hegotá, a verifier in the pure context may call exactly the precompiles except ECRECOVER.
+
+These are 17 of the 18 precompiles: ECRECOVER reads the code of the signer, by EIP-8151. -/
+theorem pureCallee_iff_of_hegota_le (hfork : fork ≥ .hegota) (address : Base.Address) :
+    pureCallee fork address = true ↔
+      address.toU256.toNat ∈ Precompiles.ADDRESSES.erase 0x01 := by
+  rw [Precompiles.addresses_length.2.mem_erase_iff]
+  by_cases hn : address.toU256.toNat = 0x01
+  · simp [pureCallee, hfork, hn]
+  · simp only [pureCallee, hn, decide_false, Bool.and_false, Bool.not_false, Bool.and_true,
+      ne_eq, not_false_eq_true, true_and]
+    -- From Fusaka, the table and the precompiles of the fork are the same addresses.
+    exact ⟨Precompiles.mem_addresses_of_isPrecompile,
+      Precompiles.isPrecompile_of_fusaka_le (Nat.le_trans (by decide) hfork)⟩
 
 end EthLib.Execution.Evm
