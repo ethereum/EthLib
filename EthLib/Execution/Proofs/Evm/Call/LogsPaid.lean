@@ -267,7 +267,7 @@ That holds when each child has at most its gas, plus its allowance. -/
 private theorem keeps_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
     {result : StepResult fork Meter} (running : evm.running = true)
     (h : step fork evm = .ok result) : StepResult.Keeps (LogsRel p) (ChildPaid p) evm result := by
-  rcases step_eq_ok h with ⟨-, rfl⟩ | ⟨_, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
   · exact Nat.le_refl _
   -- A LOG step adds a log and charges at least four times its weight.
   --

@@ -399,7 +399,7 @@ theorem paysSlots_step (hfork : .glamsterdam ≤ fork) {evm : Evm fork StateGasM
     (hcode : evm.code.size ≠ 0 → HasNonceOrCode evm.state evm.message.currentTarget)
     (h : step fork evm = .ok result) :
     StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
-  rcases step_eq_ok h with ⟨-, rfl⟩ |
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ |
     ⟨within, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hcall, h⟩⟩
   · -- Past the end of the code, the frame stops, and keeps its meter and its error.
     exact PaysSlots.of_le running rfl le_rfl

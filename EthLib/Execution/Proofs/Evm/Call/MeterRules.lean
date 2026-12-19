@@ -37,7 +37,7 @@ That holds of the frame that sends a message, and of the frame that resumes from
 theorem step (rules : MeterRules Q) {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
     {evm : Evm fork Meter} {result : StepResult fork Meter} (h : step fork evm = .ok result) :
     StepResult.Keeps (fun a b => Q a.gas b.gas) C evm result := by
-  rcases step_eq_ok h with ⟨-, rfl⟩ | ⟨_, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
   · exact rules.refl _
   · exact rules.instruction_keeps hrun hr
   · exact rules.messageInstruction_keeps hrun h

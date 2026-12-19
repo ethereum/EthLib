@@ -82,7 +82,7 @@ private theorem step_eq_child_cases {evm caller : Evm fork Meter} {message : Mes
     (h : step fork evm = .ok (.child caller message resume)) :
     (∃ kind, callStep kind evm = .ok (.child caller message resume)) ∨
       ∃ create2, createStep create2 evm = .ok (.child caller message resume) := by
-  rcases step_eq_ok h with ⟨-, hc⟩ | ⟨_, _, _, ⟨_, _, -, -, hc⟩ | ⟨_, -, hrun, h⟩⟩
+  rcases step_eq_ok_iff.mp h with ⟨-, hc⟩ | ⟨_, _, _, ⟨_, _, -, -, hc⟩ | ⟨_, -, hrun, h⟩⟩
   · cases hc
   · cases hc
   · rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩

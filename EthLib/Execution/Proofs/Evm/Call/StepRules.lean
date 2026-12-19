@@ -404,45 +404,25 @@ theorem step (rules : FrameStepRules fork R)
     {result : StepResult fork Meter} (h : step fork evm = .ok result) :
     (RunsSelfdestruct evm ∧ ∃ after, result = .next after ∧ selfdestructStep fork evm = .ok after) ∨
       (¬RunsSelfdestruct evm ∧ result.Keeps R C evm) := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · rename_i within
-    dsimp only at h
-    split at h
-    · cases h
-    · rename_i op decoded
-      split at h
-      · rename_i run hop
-        cases hr : run evm with
-        | error => simp [hr, Functor.map, Except.map] at h
-        | ok after =>
-          simp only [hr, Functor.map, Except.map, Except.ok.injEq] at h
-          subst h
-          by_cases hsd : op = .selfdestruct
-          · subst hsd
-            have hsel : Evm.instruction (Meter := Meter) fork .selfdestruct =
-                some (selfdestructStep fork) := rfl
-            rw [hsel, Option.some.injEq] at hop
-            subst hop
-            exact .inl ⟨⟨within, decoded⟩, after, rfl, hr⟩
-          · refine .inr ⟨fun ⟨_, hd⟩ => hsd (Option.some.inj (decoded.symm.trans hd)), ?_⟩
-            exact rules.instruction hsd hop hr
-      · rename_i hnone
-        split at h
-        · rename_i hcall
-          refine .inr ⟨fun ⟨_, hd⟩ => ?_, rules.messageInstruction inc hcall h⟩
-          cases Option.some.inj (decoded.symm.trans hd)
-          have hsel : Evm.instruction (Meter := Meter) fork .selfdestruct =
-              some (selfdestructStep fork) := rfl
-          rw [hsel] at hnone
-          cases hnone
-        · cases h
-  · rename_i outside
-    simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h
-    subst h
-    exact .inr ⟨fun ⟨within, _⟩ => outside within,
+  rcases step_eq_ok_iff.mp h with ⟨outside, rfl⟩ |
+    ⟨within, op, decoded, ⟨run, after, hop, hr, rfl⟩ | ⟨run, hnone, hcall, h⟩⟩
+  · exact .inr ⟨fun ⟨within, _⟩ => Nat.not_lt.mpr outside within,
       rules.sameContext (controlFlowStep_sameContext (op := .stop) rfl rfl)⟩
+  · by_cases hsd : op = .selfdestruct
+    · subst hsd
+      have hsel : Evm.instruction (Meter := Meter) fork .selfdestruct =
+          some (selfdestructStep fork) := rfl
+      rw [hsel, Option.some.injEq] at hop
+      subst hop
+      exact .inl ⟨⟨within, decoded⟩, after, rfl, hr⟩
+    · refine .inr ⟨fun ⟨_, hd⟩ => hsd (Option.some.inj (decoded.symm.trans hd)), ?_⟩
+      exact rules.instruction hsd hop hr
+  · refine .inr ⟨fun ⟨_, hd⟩ => ?_, rules.messageInstruction inc hcall h⟩
+    cases Option.some.inj (decoded.symm.trans hd)
+    have hsel : Evm.instruction (Meter := Meter) fork .selfdestruct =
+        some (selfdestructStep fork) := rfl
+    rw [hsel] at hnone
+    cases hnone
 
 /-- A successful SELFDESTRUCT keeps the relation, when the end of each one does. -/
 theorem selfdestructStep (rules : FrameStepRules fork R)
@@ -851,26 +831,10 @@ private theorem sends_messageInstruction {op : Op}
 /-- Every successful step says what it sends. -/
 private theorem sends_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (h : step fork evm = .ok result) : Sends evm result := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · split at h
-      · cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm with
-        | error => simp [hr, Functor.map, Except.map] at h
-        | ok after =>
-          simp only [hr, Functor.map, Except.map, Except.ok.injEq] at h
-          subst h
-          trivial
-      · split at h
-        · rename_i hcall
-          exact sends_messageInstruction hcall h
-        · cases h
-  · simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h
-    subst h
-    trivial
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, ⟨_, _, -, -, rfl⟩ | ⟨_, -, hcall, h⟩⟩
+  · trivial
+  · trivial
+  · exact sends_messageInstruction hcall h
 
 /-- Each message that a successful step sends resumes its caller as a call or as a creation. -/
 theorem step_eq_child_resume {evm caller : Evm fork Meter} {message : Message fork}

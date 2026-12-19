@@ -57,7 +57,7 @@ theorem size_instruction_mod {op : Op}
 A step that sends a message keeps it in the frame that the resume gives. -/
 theorem memoryAligned_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : step fork evm = .ok result) : result.MemoryAligned := by
-  rcases step_eq_ok h with ⟨-, rfl⟩ | ⟨_, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ | ⟨_, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hrun, h⟩⟩
   · exact hmod
   · exact size_instruction_mod hrun hmod hr
   · exact memoryAligned_messageInstruction hrun hmod h

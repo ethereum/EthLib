@@ -540,7 +540,7 @@ theorem staticTouchResult_step {evm : Evm fork Meter} {result : StepResult fork 
     (static : evm.message.isStatic = true) (hcode : evm.code = evm.message.code)
     (hhold : StaticCode evm.state evm.message) (h : step fork evm = .ok result) :
     StaticTouchResult evm result := by
-  rcases step_eq_ok h with ⟨-, rfl⟩ |
+  rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ |
     ⟨hlt, _, _, ⟨_, _, hrun, hr, rfl⟩ | ⟨_, -, hcall, h⟩⟩
   · exact StaticStep.of_sameContext (controlFlowStep_sameContext (op := .stop) rfl rfl)
   · exact staticStep_instruction_of_isStatic hrun static hr
