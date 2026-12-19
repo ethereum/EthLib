@@ -12,7 +12,7 @@ Not yet released.
 - In Lean, the roots for which a reachable store serves a light client bootstrap are now known exactly, under any fork schedule ([#6811](https://github.com/ethereum/EthLib/pull/6811)).
   By `bootstrapFor_ok_iff_of_reachable` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`), the store holds the block and post state of the root, the block is from the Altair fork epoch on, and the fork schedule gives the fork of the store at its slot.
   A Fulu store also needs the block from the Electra fork epoch on, which can fail only when the fork schedule puts Electra after Fulu.
-  `bootstrapFor_of_fulu_lt_electra` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states that refusal for every Fulu store, reachable or not, from the slot of the post state.
+  `bootstrapFor_of_lt_electra` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states that refusal for every store from Electra and before Gloas, reachable or not, from the slot of the post state.
   `currentSyncCommitteeGindexAtSlot_eq_iff` (new, `Consensus/Proofs/LightClient/Authenticate.lean`) states when a client reads the current sync committee at the index of its own fork.
   `createLightClientBootstrap_currentSyncCommitteeGindex`, `bootstrapFor_created` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) and `createLightClientBootstrap_fromAltair` (new, `Consensus/Proofs/LightClient/FullNode.lean`) state what a served bootstrap was built from.
   No existing statement changes.

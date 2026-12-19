@@ -14,7 +14,7 @@ import EthLib.Consensus.Proofs.ForkSchedule
 
 A bootstrap that the node serves from such a store starts a light client that trusts its block.
 
-Such a store serves exactly the blocks from Altair on whose slot has the fork of the store.
+It serves exactly the blocks from the Altair fork epoch on whose slot has the fork of the store.
 
 A Fulu store also needs the block to be from the Electra fork epoch on.
 

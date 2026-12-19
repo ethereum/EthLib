@@ -538,11 +538,13 @@ theorem bootstrapFor_created {config : Config} {store : Store preset fork} {root
           simp [Except.mapError]
       · simp [scheduled] at served
 
-/-- A Fulu store refuses a root whose post state is before the Electra fork epoch.
+/-- A store from Electra and before Gloas refuses a root whose post state is before Electra.
 
-It holds under any fork schedule, so also when Electra comes after Fulu. -/
-theorem bootstrapFor_of_fulu_lt_electra {config : Config} {store : Store preset .fusaka}
-    {root : Root} {state : BeaconState preset .fusaka}
+It holds under any fork schedule, so also for a Fulu store when Electra comes after Fulu. -/
+theorem bootstrapFor_of_lt_electra {config : Config} {store : Store preset fork}
+    {root : Root} {state : BeaconState preset fork}
+    -- The fork of the store is from Electra and before Gloas.
+    (electra : .pectra ≤ fork) (beforeGloas : ¬.glamsterdam ≤ fork)
     -- The store holds the post state `state` under the root.
     (heldState : store.blockStates[root]? = some state)
     -- That state is before the Electra fork epoch.
@@ -555,13 +557,15 @@ theorem bootstrapFor_of_fulu_lt_electra {config : Config} {store : Store preset 
     obtain ⟨block, servedState, -, heldAgain, -, created⟩ := bootstrapFor_created answer
     rw [heldState, Option.some.injEq] at heldAgain
     subst heldAgain
-    -- Before the Electra fork epoch, a Fulu client reads the shallower index of Altair.
+    -- Before the Electra fork epoch, such a client reads the index of Altair, not that of Electra.
     have indexed := createLightClientBootstrap_currentSyncCommitteeGindex created
     have notElectra : ¬config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset state.slot :=
       UInt64.not_le.mpr early
+    have altair : Fork.altair ≤ fork := Nat.le_trans (by decide) electra
     unfold currentSyncCommitteeGindexAtSlot at indexed
-    simp +decide [stateForkAtSlot, LightClientError.requireFork, bind, Except.bind, pure,
-      Except.pure, Functor.map, Except.map, notElectra, currentSyncCommitteeGindex] at indexed
+    simp +decide [stateForkAtSlot, LightClientError.requireFork, altair, beforeGloas,
+      notElectra, bind, Except.bind, pure, Except.pure, Functor.map, Except.map,
+      currentSyncCommitteeGindex, electra] at indexed
 
 /-- On the mainnet and minimal presets, every encoding of a bootstrap stays below `2^32` bytes. -/
 theorem lightClientBootstrap_maxSize_lt (presets : preset = .mainnet ∨ preset = .minimal) :

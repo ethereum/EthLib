@@ -11025,10 +11025,10 @@ It keeps the other assumptions of both theorems, and states exactly when a reach
 The store holds the block and the post state of the root, the block is from the Altair fork epoch on, and the fork schedule gives the fork of the store at the slot of the block.
 A Fulu store also needs the block to be from the Electra fork epoch on.
 Before that epoch, a Fulu client reads the current sync committee at the index of the layout of Altair, one level less deep than the branch of a Fulu bootstrap.
-`currentSyncCommitteeGindexAtSlot_eq_iff` states that only this case reads an index other than that of the fork.
+`currentSyncCommitteeGindexAtSlot_eq_iff` states that, at a slot whose fork the fork schedule gives as that of the client, only this case reads an index other than that of the fork.
 That case needs a fork schedule that puts Electra after Fulu, which no network uses.
 `bootstrapFor_ok_of_reachable` follows from the characterization, since with Electra at or before Fulu each Fulu block is from the Electra fork epoch on.
-`bootstrapFor_of_fulu_lt_electra` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states the refusal for every Fulu store, reachable or not, from the slot of the post state.
+`bootstrapFor_of_lt_electra` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states the refusal for every store from Electra and before Gloas, reachable or not, from the slot of the post state.
 It answers such a root with the error with code 404 that names it.
 
 `IsUpdatesAnswer` is the rule of the source for the updates answer.
