@@ -16,6 +16,8 @@ The theorems below cover the prices, the refill, the output and the failures of 
 They also cover the memory that a call leaves.
 
 From Glamsterdam, CALL with value to a dead account pays state gas instead of execution gas.
+
+From Hegotá, they give the precompiles that a verifier may call in the pure context.
 -/
 
 @[expose] public section
@@ -908,90 +910,19 @@ theorem processMessage_callMessage_of_delegatedPrecompile [GasMeter Meter] [Lawf
       ended.val.gas = meter :=
   processMessage_of_disablePrecompiles (precompileAddress_of_precompiles rfl hmap hpre) hdel h
 
+/-- From Hegotá, a verifier in the pure context may call exactly the precompiles but ECRECOVER.
 
-/-- Exact characterization of the EIP-8141 pure-context callee gate.
-
-From Hegota, the pure callees are the 17 precompiles other than ECRECOVER (`0x01`).
-
-Before Hegota, `pureCallee` coincides with `Precompiles.isPrecompile`.
-
-Across forks, purity is lost only by `0x01` when crossing Hegota. -/
-theorem pureCallee_iff
-    -- The fork and target address.
-    (fork : Fork) (address : Base.Address) :
-    -- Pure callees are active precompiles excluding `0x01` from Hegota onward.
-    (pureCallee fork address = true ↔
-      Precompiles.isPrecompile fork address.toU256.toNat = true ∧
-        ¬ (.hegota ≤ fork ∧ address.toU256.toNat = 0x01)) ∧
-    -- From Hegota, pure callees are exactly `Precompiles.ADDRESSES` without `0x01`.
-    (.hegota ≤ fork →
-      (pureCallee fork address = true ↔
-        address.toU256.toNat ∈ Precompiles.ADDRESSES ∧
-          address.toU256.toNat ≠ 0x01)) ∧
-    -- Before Hegota, `pureCallee` equals `Precompiles.isPrecompile`.
-    (fork < .hegota →
-      pureCallee fork address =
-        Precompiles.isPrecompile fork address.toU256.toNat) ∧
-    -- Only `0x01` can lose purity across forks, and only when crossing Hegota.
-    (∀ f₁ f₂ : Fork, f₁ ≤ f₂ →
-      pureCallee f₁ address = true →
-      pureCallee f₂ address = false →
-      address.toU256.toNat = 0x01 ∧ f₁ < .hegota ∧ .hegota ≤ f₂) := by
-  have hgen : ∀ f : Fork,
-      pureCallee f address = true ↔
-        Precompiles.isPrecompile f address.toU256.toNat = true ∧
-          ¬ (.hegota ≤ f ∧ address.toU256.toNat = 0x01) := by
-    intro f
-    by_cases hf : .hegota ≤ f <;> by_cases hn : address.toU256.toNat = 0x01 <;>
-      simp [pureCallee, hf, hn]
-  have hmono : ∀ f₁ f₂ : Fork, f₁ ≤ f₂ →
-      Precompiles.isPrecompile f₁ address.toU256.toNat = true →
-      Precompiles.isPrecompile f₂ address.toU256.toNat = true := by
-    intro f₁ f₂ hle hpre
-    unfold Precompiles.isPrecompile at hpre ⊢
-    cases hadded : Precompiles.addedAt address.toU256.toNat with
-    | none => simp [hadded] at hpre
-    | some added =>
-      simp only [hadded, decide_eq_true_eq] at hpre ⊢
-      exact Nat.le_trans hpre hle
-  have hpre : ∀ f : Fork, f < .hegota →
-      pureCallee f address =
-        Precompiles.isPrecompile f address.toU256.toNat := by
-    intro f hf
-    have hnot : ¬ .hegota ≤ f := by
-      intro h
-      exact absurd (Nat.lt_of_lt_of_le hf h) (Nat.lt_irrefl _)
-    simp [pureCallee, hnot]
-  refine ⟨hgen fork, ?_, hpre fork, ?_⟩
-  · intro hfork
-    rw [hgen fork]
-    constructor
-    · rintro ⟨hpre, hnot⟩
-      exact ⟨Precompiles.mem_addresses_of_isPrecompile hpre,
-        fun hone => hnot ⟨hfork, hone⟩⟩
-    · rintro ⟨hmem, hne⟩
-      exact ⟨Precompiles.isPrecompile_of_fusaka_le
-        (Nat.le_trans (by decide) hfork) hmem, fun h => hne h.2⟩
-  · intro f₁ f₂ hle h₁ h₂
-    rw [hgen f₁] at h₁
-    have hpre₂ := hmono f₁ f₂ hle h₁.1
-    by_cases hone : address.toU256.toNat = 0x01
-    · refine ⟨hone, ?_, ?_⟩
-      · by_cases hf : f₁ < .hegota
-        · exact hf
-        · exfalso
-          exact h₁.2 ⟨Nat.le_of_not_lt hf, hone⟩
-      · by_cases hf : .hegota ≤ f₂
-        · exact hf
-        · exfalso
-          have hlt : f₂ < .hegota := Nat.lt_of_not_le hf
-          rw [hpre f₂ hlt, hpre₂] at h₂
-          simp at h₂
-    · exfalso
-      have htrue : pureCallee f₂ address = true := by
-        rw [hgen f₂]
-        exact ⟨hpre₂, fun h => hone h.2⟩
-      rw [htrue] at h₂
-      simp at h₂
+These are 17 of the 18 precompiles: ECRECOVER reads the code of the signer, by EIP-8151. -/
+theorem pureCallee_iff_of_hegota_le (hfork : fork ≥ .hegota) (address : Base.Address) :
+    pureCallee fork address = true ↔
+      address.toU256.toNat ∈ Precompiles.ADDRESSES.erase 0x01 := by
+  rw [Precompiles.addresses_length.2.mem_erase_iff]
+  by_cases hn : address.toU256.toNat = 0x01
+  · simp [pureCallee, hfork, hn]
+  · simp only [pureCallee, hn, decide_false, Bool.and_false, Bool.not_false, Bool.and_true,
+      ne_eq, not_false_eq_true, true_and]
+    -- From Fusaka, the table and the precompiles of the fork are the same addresses.
+    exact ⟨Precompiles.mem_addresses_of_isPrecompile,
+      Precompiles.isPrecompile_of_fusaka_le (Nat.le_trans (by decide) hfork)⟩
 
 end EthLib.Execution.Evm
