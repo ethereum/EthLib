@@ -97,10 +97,6 @@ inductive BidError where
 
 The state is that of the proposal, before the block under construction.
 
-The fee recipient of the header is not checked: the builder may name its own address.
-
-It then pays the proposer with a transaction, and the relay checks that payment.
-
 The rules run in the order of the source, so the first that fails names the error. -/
 def processBid (config : Config) (checks : SignatureChecks) (state : BeaconState preset fork)
     (range : HasBuilderApi fork) (signed : SignedBuilderBid preset fork) :
@@ -109,6 +105,10 @@ def processBid (config : Config) (checks : SignatureChecks) (state : BeaconState
   -- Verify the header: its parent hash is the block hash of the latest payload header.
   unless header.parentHash = (state.latestExecutionPayloadHeader range).blockHash do
     throw (.wrongParentHash (state.latestExecutionPayloadHeader range).blockHash header.parentHash)
+  -- The fee recipient of the header is not checked: the builder may name its own address.
+  --
+  -- It then pays the proposer with a transaction, and from Deneb the relay checks that payment.
+  --
   -- Verify the bid signature, under the builder key of the bid.
   match verifyBuilderBidSignature config checks signed with
   | .error fault => throw (.rootFailed fault)

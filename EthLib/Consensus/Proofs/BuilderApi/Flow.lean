@@ -10,7 +10,7 @@ From Bellatrix to Fulu, the unblinded payload extends the head that the proposer
 
 The proposer does not check the fee recipient of the bid, which may be the builder's own address.
 
-The relay checks the payment to the proposer instead.
+From Deneb, the relay checks the payment to the proposer instead.
 -/
 
 @[expose] public section

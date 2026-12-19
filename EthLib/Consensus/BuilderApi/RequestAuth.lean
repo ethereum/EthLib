@@ -39,6 +39,8 @@ inductive AuthFailure where
   | slotPassed
   /-- The builder checks the proposer, and the lookahead of its state does not cover the slot.
 
+  A slot whose proposer is not in the registry also fails here, which a valid state never holds.
+
   The source makes this check a SHOULD, so a builder that skips it still conforms. -/
   | outsideLookahead
   /-- The builder knows another proposer for the slot, as from the lookahead of its state.
@@ -135,7 +137,7 @@ def proposerFailures (proposerOf : Option (Slot → Option BLSPubkey)) (slot : S
 
 A builder that checks the proposer knows the key of the proposer of each slot its lookahead covers.
 
-A builder that skips that check passes none. -/
+A builder that skips that check passes `none`. -/
 def preferencesFailures (config : Config) (checks : SignatureChecks) (agreed : ByteArray)
     (currentSlot : Slot) (proposerOf : Option (Slot → Option BLSPubkey)) (pubkey : BLSPubkey)
     (versionHeader : Option String) (request : BuilderPreferencesRequest) :

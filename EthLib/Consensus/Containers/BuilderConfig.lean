@@ -19,7 +19,7 @@ The [Beacon API] defines these containers, which never reach a builder.
 It also holds the [builder preferences entry], which a validator client submits for one builder.
 
 [Beacon API]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/gloas/builder_entry.yaml
-[builder preferences entry]: https://github.com/ethereum/beacon-APIs/blob/f181312900129a17a790babd144999cdb1b20f71/types/gloas/builder_preferences_entry.yaml
+[builder preferences entry]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_preferences_entry.yaml
 -/
 
 @[expose] public section
@@ -79,7 +79,7 @@ instance : SszType BuilderConfig :=
 
 The [Beacon API][entry] defines this container, which never reaches a builder.
 
-[entry]: https://github.com/ethereum/beacon-APIs/blob/f181312900129a17a790babd144999cdb1b20f71/types/gloas/builder_preferences_entry.yaml
+[entry]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_preferences_entry.yaml
 -/
 structure BuilderPreferencesEntry where
   /-- The proposer that the preferences belong to. -/

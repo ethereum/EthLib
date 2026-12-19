@@ -396,7 +396,7 @@ def test_builder_config_rejects_bad_bytes(data: bytes, message: str):
 # A builder configuration built from the examples of ethereum/beacon-APIs.
 # The source is pinned in tests/sources.toml.
 # Each field takes the example of the field, or of its type where the field has none.
-# Commit: f181312900129a17a790babd144999cdb1b20f71
+# Commit: 0145e001d497de23313ea9263469f43077067afd
 # Files: types/gloas/builder_entry.yaml, types/gloas/request_auth.yaml, types/primitive.yaml
 # The source gives no example of a list of keys, so the list holds the one example key.
 EXAMPLE_PUBKEY = (
@@ -523,7 +523,7 @@ def test_builder_entry_url_rejects_bytes_not_utf8(url: bytes):
 # A builder preferences entry built from the examples of ethereum/beacon-APIs.
 # The source is pinned in tests/sources.toml.
 # Each field takes the example of the field, or of its type where the field has none.
-# Commit: f181312900129a17a790babd144999cdb1b20f71
+# Commit: 0145e001d497de23313ea9263469f43077067afd
 # File: types/gloas/builder_preferences_entry.yaml
 # File: types/gloas/request_auth.yaml
 # File: types/primitive.yaml

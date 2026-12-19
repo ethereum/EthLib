@@ -5416,7 +5416,7 @@ Not yet released.
     `BuilderApi.preferencesFailures` and `BuilderApi.PreferencesStore.submit` (`Consensus/BuilderApi/RequestAuth.lean`) take `Option (Slot → Option BLSPubkey)`: `none` skips the check, which the source makes a SHOULD.
     `BuilderApi.AuthFailure.outsideLookahead` is a new failure, with status 400, and `proposerFailures` (new, same file) gives both failures of the check.
     `notProposer_mem_iff`, `notProposer_mem_of_lookahead` and `PreferencesStore.submit_of_notProposer` (`Consensus/Proofs/BuilderApi/RequestAuth.lean`) take the builder's proposers under `some`.
-    `outsideLookahead_mem_iff`, `outsideLookahead_mem_of_lookahead`, `PreferencesStore.submit_of_outsideLookahead` and `proposerChecks_not_mem_of_skip` (new, same file) state the new rule.
+    `outsideLookahead_mem_iff`, `outsideLookahead_mem_of_lookahead`, `outsideLookahead_not_mem_of_lookahead`, `PreferencesStore.submit_of_outsideLookahead` and `proposerChecks_not_mem_of_skip` (new, same file) state the new rule.
     In Python, `builder_preferences_failures` with a state lists `outside_lookahead` for such a slot.
   Migration: drop the fee recipient argument of `processBid` and `process_bid`; pass `none` in place of `fun _ => none`, and `some f` in place of a function `f`.
 - In Lean, five names of the BLS pairing and the KZG setup now say what they hold ([#6827](https://github.com/ethereum/EthLib/pull/6827)).

@@ -149,6 +149,56 @@ theorem proposerChecks_not_mem_of_skip {config : Config} {checks : SignatureChec
     mem_preferencesFailures_proposer checked (.inr rfl)]
   simp [proposerFailures]
 
+/-- From Gloas, preferences fail on the proposer when the lookahead names another validator. -/
+theorem notProposer_mem_of_lookahead {config : Config} {checks : SignatureChecks}
+    -- The agreed data, the clock and the builder's state.
+    {agreed : ByteArray} {currentSlot : Slot} {preset : Preset} {fork : Fork}
+    {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- Take the keys, the header, the request, the validator index and the failures.
+    {pubkey key : BLSPubkey}
+    {versionHeader : Option String} {request : BuilderPreferencesRequest} {index : ValidatorIndex}
+    {failures : List AuthFailure}
+    -- The lookahead of the state names the validator `index` as the proposer of the slot.
+    (scheduled : lookaheadSchedule state (Nat.le_trans (by decide) gloas)
+      request.auth.message.slot = some index)
+    -- That validator has the key `key`.
+    (keyed : validatorPubkey? state index = some key)
+    -- That key is not the key of the path.
+    (other : key ≠ pubkey)
+    -- The checks run, for a builder that reads the lookahead of its state, and list `failures`.
+    (checked : preferencesFailures config checks agreed currentSlot
+      (some (lookaheadProposerKey state gloas)) pubkey versionHeader request = .ok failures) :
+    -- The check of the proposer fails.
+    .notProposer ∈ failures :=
+  (notProposer_mem_iff checked).mpr
+    ⟨key, by simp [lookaheadProposerKey, scheduled, keyed], other⟩
+
+/-- From Gloas, preferences never fail on the lookahead for a slot whose proposer it names. -/
+theorem outsideLookahead_not_mem_of_lookahead {config : Config} {checks : SignatureChecks}
+    -- The agreed data, the clock and the builder's state.
+    {agreed : ByteArray} {currentSlot : Slot} {preset : Preset} {fork : Fork}
+    {state : BeaconState preset fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- Take the keys, the header, the request, the validator index and the failures.
+    {pubkey key : BLSPubkey}
+    {versionHeader : Option String} {request : BuilderPreferencesRequest} {index : ValidatorIndex}
+    {failures : List AuthFailure}
+    -- The lookahead of the state names the validator `index` as the proposer of the slot.
+    (scheduled : lookaheadSchedule state (Nat.le_trans (by decide) gloas)
+      request.auth.message.slot = some index)
+    -- That validator has the key `key`.
+    (keyed : validatorPubkey? state index = some key)
+    -- The checks run, for a builder that reads the lookahead of its state, and list `failures`.
+    (checked : preferencesFailures config checks agreed currentSlot
+      (some (lookaheadProposerKey state gloas)) pubkey versionHeader request = .ok failures) :
+    -- The check of the lookahead does not fail.
+    .outsideLookahead ∉ failures := by
+  rw [outsideLookahead_mem_iff checked]
+  simp [lookaheadProposerKey, scheduled, keyed]
+
 /-- From Gloas, preferences fail on the lookahead for a slot outside the two epochs it covers.
 
 The lookahead holds the current and the next epoch of the builder's state. -/
