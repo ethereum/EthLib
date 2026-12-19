@@ -155,15 +155,9 @@ private theorem surplusKept_popCallOperands {kind : CallKind} {evm after : Evm f
 private theorem surplusKept_accessDelegation {evm after : Evm fork StateGasMeter}
     {address : Address} {known : Nat} {callee : Callee}
     (h : accessDelegation evm address known = .ok (callee, after)) : SurplusKept evm after := by
-  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (surplusKept_accessAddress _ _).trans (surplusKept_recordAccountRead _ _)
-  · cases h
-    exact surplusKept_refl _
+  rcases accessDelegation_steps h with rfl | ⟨_, rfl⟩
+  · exact surplusKept_refl _
+  · exact (surplusKept_accessAddress _ _).trans (surplusKept_recordAccountRead _ _)
 
 /-- From Glamsterdam, the payment of a call raises the surplus by the state gas of a new account.
 

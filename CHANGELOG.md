@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `accessDelegation_steps` (new, `Execution/Evm/Call/Instructions.lean`) splits a successful access to a delegate once ([#PR](https://github.com/ethereum/EthLib/pull/PR), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
+  The access keeps the frame, or leaves the frame after `accessAddress` and `recordAccountRead` of one delegate.
+  Seven existing proofs about the frame after that access read it in place of their own walk.
 - In Lean, from Electra, a consolidation request on the state that it returned returns that state ([#6795](https://github.com/ethereum/EthLib/pull/6795)).
   So a copy that directly follows the request changes nothing, when the withdrawability delay is positive.
   `processConsolidationRequest_replay_noop` (new, `Consensus/Proofs/Transition/ConsolidationReplay.lean`) states it.

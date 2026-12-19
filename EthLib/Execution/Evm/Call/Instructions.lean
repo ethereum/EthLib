@@ -657,19 +657,30 @@ theorem popCallOperands_pays {kind : CallKind} {evm after : Evm fork Meter}
   exact (((((((popWord_pays h1).trans (popWord_pays h2)).trans p3).trans (popWord_pays h4)).trans
     (popWord_pays h5)).trans (popWord_pays h6)).trans (popWord_pays h7)).mono
 
+/-- A successful access to a delegate keeps the frame, or accesses and records one delegate. -/
+theorem accessDelegation_steps {evm after : Evm fork Meter} {address : Address} {known : Nat}
+    {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
+    after = evm ∨
+      ∃ delegate, after = recordAccountRead (accessAddress evm delegate).2 delegate := by
+  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
+  dsimp only at h
+  split at h
+  -- With a delegate, the gas check and the read of its code keep the frame.
+  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact .inr ⟨_, rfl⟩
+  -- With no delegate, the frame is the one it started with.
+  · cases h
+    exact .inl rfl
+
 /-- The access to a delegate pays nothing. -/
 theorem accessDelegation_pays {evm after : Evm fork Meter} {address : Address} {known : Nat}
     {callee : Callee} (h : accessDelegation evm address known = .ok (callee, after)) :
     Pays 0 evm after := by
-  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (accessAddress_pays _ _).trans (recordAccountRead_pays _ _)
-  · cases h
-    exact .of_eq rfl rfl
+  rcases accessDelegation_steps h with rfl | ⟨_, rfl⟩
+  · exact .of_eq rfl rfl
+  · exact (accessAddress_pays _ _).trans (recordAccountRead_pays _ _)
 
 /-- A call that runs no message gets back exactly its gas, and keeps running. -/
 theorem skipCall_gasHeld [LawfulGasMeter Meter] {evm after : Evm fork Meter}
