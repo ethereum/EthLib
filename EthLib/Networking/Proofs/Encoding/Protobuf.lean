@@ -481,4 +481,39 @@ theorem readVarint_eq_overflow_iff {bytes : List UInt8} {value : Nat} :
   · rintro ⟨ha, ⟨x, h9, hx2, hx⟩, rfl⟩
     exact readVarint_eq_overflow ha h9 hx2 hx
 
+open EthLib.Networking.Encoding Protobuf
+
+/-- `Protobuf.readLen` fails with `e` iff `readVarint` fails with `e` or payload is truncated. -/
+theorem readLen_eq_error_iff (bytes : List UInt8) (e : ProtobufError) :
+    readLen bytes = .error e ↔
+      readVarint bytes = .error e ∨
+        ∃ size rest, readVarint bytes = .ok (size, rest) ∧ rest.length < size.toNat ∧
+          e = .truncated size.toNat rest.length := by
+  delta readLen readFixed
+  cases hv : readVarint bytes with
+  | error e' =>
+    simp [bind, Except.bind]
+  | ok p =>
+    obtain ⟨size, rest⟩ := p
+    have hf := ByteReader.vector_error_iff (ProtobufError.truncated size.toNat) size.toNat rest e
+    cases hr : ByteReader.vector (ProtobufError.truncated size.toNat) size.toNat rest with
+    | error e' =>
+      simp only [bind, Except.bind, hr, reduceCtorEq, false_or, Except.ok.injEq,
+        Prod.mk.injEq, Except.error.injEq]
+      rw [hr] at hf
+      constructor
+      · intro h
+        exact ⟨size, rest, ⟨rfl, rfl⟩, hf.mp (congrArg Except.error h)⟩
+      · rintro ⟨s, r, ⟨rfl, rfl⟩, h⟩
+        exact Except.error.inj (hf.mpr h)
+    | ok q =>
+      simp only [bind, Except.bind, pure, Except.pure, hr, reduceCtorEq, false_or,
+        Except.ok.injEq, Prod.mk.injEq, false_iff, not_exists, not_and]
+      rintro s r ⟨rfl, rfl⟩ h1 h2
+      have h := And.intro h1 h2
+      have h3 := hf.mpr h
+      rw [hr] at h3
+      cases h3
+
+
 end EthLib.Networking.Proofs.Encoding.Protobuf
