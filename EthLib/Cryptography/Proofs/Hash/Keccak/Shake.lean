@@ -133,6 +133,27 @@ theorem squeezeBytes_prefix (f : State → State) (rate : Nat) (S : State) (p : 
       Array.extract_push_of_le (by simpa [squeezeBytes_size] using h), ← ByteArray.data_extract,
       ← ih]
 
+/-- Squeezing that ends within the block appends bytes `p` to `p + n - 1` of the state. -/
+theorem toList_squeezeBytes_of_le (f : State → State) (rate n p : Nat) (S : State)
+    (out : ByteArray) (h : p + n ≤ rate) :
+    (Internal.squeezeBytes f rate n S p out).data.toList =
+      out.data.toList ++ List.ofFn (fun i : Fin n => S.byte (p + i.val)) := by
+  induction n generalizing p out with
+  | zero => simp [Internal.squeezeBytes]
+  | succ n ih =>
+    rw [Internal.squeezeBytes]
+    by_cases hlt : p + 1 < rate
+    · rw [ite_eq_left hlt, ih _ _ (by omega)]
+      simp only [ByteArray.data_push, Array.toList_push, List.append_assoc,
+        List.singleton_append, List.ofFn_succ, Fin.val_zero, Fin.val_succ, Nat.add_zero]
+      congr 3
+      funext j
+      congr 1
+      omega
+    · have h0 : n = 0 := by omega
+      subst n
+      simp [hlt]
+
 /-- For one message, a SHAKE256 output starts with every shorter one.
 
 FIPS 202 Appendix A.2 states this property. -/

@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, VCVio's `shake256` equals EthLib's `shake256` for every message and every output length in bytes.
+  `shake256_eq` (new, `Cryptography/Proofs/Hash/Keccak/VcvioShake.lean`) states it.
+  `lanes` (new, same file) converts an EthLib `State` to VCVio's 25-lane array in `x + 5 * y` order.
+  `size_lanes` and `getElem!_lanes` (new, same file) give its length and its lanes at indices below 25.
+  `f1600_lanes` (new, same file) states that VCVio's Keccak-f[1600] on `lanes s` gives `lanes (keccakF s)` for every state `s`.
+  `Cryptography/Proofs/Hash/Keccak.lean` exports these declarations.
+  `toList_squeezeBytes_of_le` (new, `Cryptography/Proofs/Hash/Keccak/Shake.lean`) states that squeezing `n` bytes at offset `p` appends state bytes `p` to `p + n - 1` when `p + n ≤ rate`.
+  This holds for any permutation and any rate.
+  `size_padShake` and `shift_byte_extract` (now public, `Cryptography/Proofs/Hash/Keccak/ShakeSponge.lean`) were private.
 - In Lean, from Gloas, the weight of a builder payment grows along a run by at least the stake of its new same-slot voters, and a payment whose weight at the start of the run plus that stake reaches the quorum is released at the end of the next epoch (part of [#6515](https://github.com/ethereum/EthLib/issues/6515), [#6828](https://github.com/ethereum/EthLib/pull/6828)).
   `Run.slotPaymentWeight_ge` (new, `Consensus/Proofs/PaymentWeight.lean`) takes a run that starts after the slot and ends with a positive amount for the payment.
   Each voter has no flag in the epoch of the slot at the start, a flag at the end, and only same-slot votes at the slot in that epoch.
