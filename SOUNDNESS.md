@@ -8254,7 +8254,14 @@ The proposer slashings of the run name at most `MAX_PROPOSER_SLASHINGS` keys for
 Each key named by a proposer slashing counts three times at that cap.
 Each key of the set already slashed at `x` counts once at that cap, not at its stake at `x`, so this part is loose.
 The keys that the attester slashings of the run name keep both of their terms, under the stake of `x` and under the weight.
-No theorem bounds those two terms, so the caller still supplies `slashed`.
+`Run.slashedTerms_le_count` (same file) counts those keys too, at the same cap.
+It assumes that the slashings of each block of the run name at most `limit` validators, as `blockSlashingCount` counts them.
+`BlockBounded` takes the same count for each block in the totality proofs, with `2^10` on mainnet.
+Then both terms are at most three times `limit` for each block, plus the keys of the set slashed at `x`, times the cap.
+This form charges an offender of an attester slashing as change, not as accountable stake.
+No theorem moves such an offender to the accountable side.
+No theorem gives the count of blocks, or of keys slashed at `x`, from the window.
+So the caller still supplies `slashed`.
 A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
 
 `accountable_safety_slack_of_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) puts both bounds into `accountable_safety_of_change_slack` along a chain, for a state `x` from Electra, Gloas included.
