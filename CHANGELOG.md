@@ -5275,6 +5275,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- A chain configuration that the exports read as JSON is now rejected, with code 0, when its forks or blob schedules are not in timeline order ([#6789](https://github.com/ethereum/EthLib/pull/6789)).
+  The forks must be listed in fork order, each once, with activations that never decrease; the blob schedules must activate in the order listed.
+  The error is `config: activations or blob schedules are not ordered`; the reader of a configuration file already checked this order on the configuration it builds.
+  A base configuration given with an override file must now be in order itself.
 - In Lean, `readPayloadHeader`, `decodePayload`, `readPayload` and `decodeResponseChunk` take one `LengthBounds` in place of the smallest and largest length of the type (`Networking/ReqResp/Encoding.lean`, `Networking/ReqResp/Stream.lean`) ([#6787](https://github.com/ethereum/EthLib/pull/6787)).
   The Python exports keep their arguments, and no Python name changes.
   - `errorMessageBounds` (new, `Networking/ReqResp/Encoding.lean`) holds the bounds of an error message, and the readers read an error message at it.
