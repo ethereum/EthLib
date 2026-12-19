@@ -481,4 +481,26 @@ theorem readVarint_eq_overflow_iff {bytes : List UInt8} {value : Nat} :
   · rintro ⟨ha, ⟨x, h9, hx2, hx⟩, rfl⟩
     exact readVarint_eq_overflow ha h9 hx2 hx
 
+/-! ## Length-delimited values -/
+
+/-- A length-delimited read fails exactly when its length does not read or too few bytes follow. -/
+theorem readLen_eq_error_iff {bytes : List UInt8} {error : ProtobufError} :
+    -- The read fails with this error.
+    readLen bytes = .error error ↔
+      -- Either reading the length fails with the same error.
+      readVarint bytes = .error error ∨
+        -- Or the length reads, and fewer bytes than that length follow it.
+        ∃ size rest, readVarint bytes = .ok (size, rest) ∧ rest.length < size.toNat ∧
+          -- The error gives the length and the number of bytes left.
+          error = .truncated size.toNat rest.length := by
+  cases hv : readVarint bytes with
+  | error => simp [readLen, hv, bind, Except.bind]
+  | ok p =>
+    obtain ⟨size, rest⟩ := p
+    -- The payload read fails exactly as the byte reader does.
+    have hf := Encoding.ByteReader.vector_error_iff (ProtobufError.truncated size.toNat)
+      size.toNat rest error
+    cases hr : Encoding.ByteReader.vector (ProtobufError.truncated size.toNat) size.toNat rest <;>
+      simp_all [readLen, readFixed, bind, Except.bind, pure, Except.pure, and_assoc]
+
 end EthLib.Networking.Proofs.Encoding.Protobuf
