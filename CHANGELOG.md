@@ -5422,7 +5422,6 @@ Not yet released.
     In Python, `builder_preferences_failures` with a state lists `outside_lookahead` for such a slot.
   Migration: drop the fee recipient argument of `processBid` and `process_bid`, and pass `none` in place of `fun _ => none`.
   Pass `some f` in place of another function `f`; a slot where `f` gives `none` then fails with `outsideLookahead` instead of passing.
-  Migration: drop the fee recipient argument of `processBid` and `process_bid`; pass `none` in place of `fun _ => none`, and `some f` in place of a function `f`.
 - In Lean, five names of the BLS pairing and the KZG setup now say what they hold ([#6827](https://github.com/ethereum/EthLib/pull/6827)).
   The definitions compute the same values, the lemmas state the same facts, and no Python name changes.
   - `millerLines`, one bit of the Miller loop for every pair, is `millerBit`, and `map_millerLines` is `map_millerBit` (`Cryptography/Bls/Pairing.lean`, `Cryptography/Proofs/Bls/PairingMap.lean`).
