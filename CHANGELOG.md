@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a creation gives the same state whether its value moves first or after the start of its message ([#6802](https://github.com/ethereum/EthLib/pull/6802)).
+  Both theorems are in `Execution/Proofs/Evm/Call/CreateOrder.lean`, for a caller that is not the target and has a nonzero nonce.
+  `prepareCreation_moveEther_comm` (new) states that, for a nonzero value, both orders give the same state, every field included.
+  `prepareCreation_moveEther_comm_zero` (new) states that, for a zero value, both orders give the same accounts, storage, transient storage, code, created accounts, addresses with wiped storage and block state.
+  For a zero value, the records of reads and of writes differ, so it does not compare them.
+  No existing statement changes.
+
 - In Lean, `step_eq_ok_iff` (new, `Execution/Proofs/Evm/Interpreter.lean`) states exactly when a step of a frame succeeds ([#6801](https://github.com/ethereum/EthLib/pull/6801), part of [#3635](https://github.com/ethereum/EthLib/issues/3635)).
   It follows from the laws that compute a step: past the end of the code, by an instruction, or by a call or creation.
   Eleven existing proofs about a successful step read it in place of their own walk of the dispatch, and two in `OpTables.lean` read `step_of_ofByte_eq_some`.
