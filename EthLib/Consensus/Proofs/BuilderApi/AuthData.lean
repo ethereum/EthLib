@@ -302,9 +302,12 @@ private theorem length_le_utf8ByteSize :
     rw [split, String.utf8ByteSize_append, String.utf8ByteSize_singleton, List.length_cons]
     omega
 
-/-- The default data of a URL has at most as many bytes as the URL, or 41 for an IPv6 host.
+/-- The default data of a URL has at most the larger of the bytes of the URL and 41 bytes.
 
-The 41 bytes are the 39 characters of the longest compressed address and its brackets. -/
+A name as host has at most the bytes of the URL.
+
+An IPv6 host has at most 41: the 39 characters of the longest compressed address, and brackets.
+-/
 theorem defaultAuthData_size_le {url : String} {data : ByteArray}
     (h : defaultAuthData url = .ok data) : data.size ≤ max url.utf8ByteSize 41 := by
   obtain ⟨host, found, -, rfl⟩ := defaultAuthData_eq_ok h

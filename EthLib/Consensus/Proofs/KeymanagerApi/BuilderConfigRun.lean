@@ -237,7 +237,9 @@ private theorem resolve_list (client : ClientBuilderConfig) (minBid factor : UIn
       · exact within o mem
     · exact mapM_cons_ok.mpr ⟨_, ps, rfl, same, rfl⟩
 
-/-- A configuration that a set may store resolves to one that a set may store as it is.
+/-- A configuration that a set may store resolves, and its resolved form is within the bounds.
+
+The rules of a set allow the resolved form, stored with every value set.
 
 This needs a client whose builders a set may store, for a configuration that omits its own. -/
 theorem BuilderConfigSetting.resolve_of_settable {client : ClientBuilderConfig}
@@ -372,7 +374,6 @@ private theorem builderConfigs_deleteRemoteKeysCall (state : KeyState) (body : J
   · rfl
   · exact builderConfigs_deleteRemoteKeys _ _
 
-
 /-- A call on the builder configuration of a key stores only what a set may store. -/
 private theorem builderConfigsSettable_builderConfigCalls {state : KeyState}
     (settable : state.BuilderConfigsSettable) (config : ClientConfig) (method : String)
@@ -451,7 +452,7 @@ theorem builderConfigsSettable_of_run {states : Nat → KeyState} {k : Nat}
 /-- A get of a managed key answers HTTP 200, and setting its data back changes no answer of a get.
 
 This holds when a set may store the builders of the client and each stored configuration. -/
-theorem builderConfigCalls_get_set {config : ClientConfig} {state : KeyState}
+theorem builderConfigCalls_get_then_set {config : ClientConfig} {state : KeyState}
     {pubkey : BLSPubkey}
     -- A set may store the builders of the client as the list of a key.
     (clientSettable : config.defaultBuilderConfig.Settable)
@@ -510,12 +511,12 @@ theorem builderConfigCalls_get_set {config : ClientConfig} {state : KeyState}
       rw [builderConfigCalls_get held, builderConfigCalls_get (same.trans held),
         Setting.get_set_of_ne builderConfigSetting_lawful _ key]
 
-/-- After a run of calls, a get of a managed key answers HTTP 200, and a set of it changes no get.
+/-- After a run of calls, a get of a managed key answers HTTP 200, and setting it back changes none.
 
 That set answers HTTP 202.
 
 The run starts where a set may store each stored configuration, for instance with none stored. -/
-theorem builderConfigCalls_get_set_of_run {config : ClientConfig}
+theorem builderConfigCalls_get_then_set_of_run {config : ClientConfig}
     -- A set may store the builders of the client as the list of a key.
     (clientSettable : config.defaultBuilderConfig.Settable)
     -- The states of the client in a run of `k` calls.
@@ -527,17 +528,20 @@ theorem builderConfigCalls_get_set_of_run {config : ClientConfig}
       states (i + 1) = (handleRequest text client chain (states i) method path body).2)
     -- The client manages the key at the end of the run.
     {pubkey : BLSPubkey} (managed : (states k).isManaged pubkey = true) :
-    -- The same answers as from any state where a set may store each stored configuration.
+    -- The configuration of the key resolves against that of the client to `resolved`.
     ∃ resolved, (builderConfigSetting.get config (states k) pubkey).resolve
         config.defaultBuilderConfig = .ok resolved ∧
+      -- A get answers `resolved` with HTTP 200, never with HTTP 500, and keeps the state.
       (∀ body, builderConfigCalls.handle config (states k) "GET" pubkey body =
         (dataResponse (resolvedBuilderConfigJson resolved), states k)) ∧
+      -- A set of the data of that answer gets HTTP 202.
       (builderConfigCalls.handle config (states k) "POST" pubkey
         (resolvedBuilderConfigJson resolved)).1 = ⟨202, .null⟩ ∧
+      -- Then a get of any key, this one included, answers as before the set.
       ∀ other body, (builderConfigCalls.handle config
           (builderConfigCalls.handle config (states k) "POST" pubkey
             (resolvedBuilderConfigJson resolved)).2 "GET" other body).1 =
         (builderConfigCalls.handle config (states k) "GET" other body).1 :=
-  builderConfigCalls_get_set clientSettable (builderConfigsSettable_of_run start run) managed
+  builderConfigCalls_get_then_set clientSettable (builderConfigsSettable_of_run start run) managed
 
 end EthLib.Consensus.KeymanagerApi
