@@ -13778,7 +13778,9 @@ leanchecker replays every declaration of EthLib into Lean's kernel, proof bodies
 First, the workflow checks that leanchecker rejects a fixture theorem of `False` that the kernel never checked.
 The replay uses Lean's own kernel, so it does not protect against a bug in that kernel (C1).
 
-The workflow runs every Monday and on each push to `master`.
+The workflow runs on x86-64 every Monday and on each push to `master`.
+Every Monday, and on a manual run, it also builds and replays EthLib on arm64.
+So the check does not rest on one CPU architecture.
 On `master` a running replay finishes, and a newer push replaces only a run that has not started.
 So a replay can skip a commit, but the latest commit on `master` is always replayed.
 
