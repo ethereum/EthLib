@@ -157,7 +157,10 @@ theorem eip3076Policy_keeps {record next : Interchange} {pubkey : BLSPubkey}
   unfold eip3076Policy at passed
   split at passed
   all_goals first
-    | (obtain ⟨_, rest⟩ := bind_unit_ok_iff.mp passed
+    | (split at passed
+       swap
+       · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at passed
+       obtain ⟨_, rest⟩ := bind_unit_ok_iff.mp passed
        simp only [pure, Except.pure, Except.ok.injEq] at rest
        subst rest
        refine ⟨fun block member => ?_, fun vote member => ?_⟩
@@ -169,7 +172,10 @@ theorem eip3076Policy_keeps {record next : Interchange} {pubkey : BLSPubkey}
            exact member
        · rw [attestationsOf_recordBlock]
          exact member)
-    | (obtain ⟨_, rest⟩ := bind_unit_ok_iff.mp passed
+    | (split at passed
+       swap
+       · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at passed
+       obtain ⟨_, rest⟩ := bind_unit_ok_iff.mp passed
        simp only [pure, Except.pure, Except.ok.injEq] at rest
        subst rest
        refine ⟨fun block member => ?_, fun vote member => ?_⟩
@@ -298,6 +304,10 @@ theorem sign_block {signature : BLSSignature} {pubkey : BLSPubkey} {slot : Slot}
   cases request <;> simp [SigningRequest.blockSlot?] at named
   all_goals
     obtain ⟨rfl, rfl, rfl⟩ := named
+    simp only [eip3076Policy] at passed
+    split at passed
+    swap
+    · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at passed
     obtain ⟨checked, rest⟩ := bind_unit_ok_iff.mp passed
     simp only [pure, Except.pure, Except.ok.injEq] at rest
     subst rest
@@ -328,6 +338,10 @@ theorem sign_vote {signature : BLSSignature} {pubkey : BLSPubkey} {data : Attest
     at passed ⊢
   cases request <;> simp [SigningRequest.attestationData?] at named
   obtain ⟨rfl, rfl, rfl⟩ := named
+  simp only [eip3076Policy] at passed
+  split at passed
+  swap
+  · simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at passed
   obtain ⟨checked, rest⟩ := bind_unit_ok_iff.mp passed
   simp only [pure, Except.pure, Except.ok.injEq] at rest
   subst rest
@@ -489,5 +503,28 @@ theorem signingRoot_eq_of_signedVotes {calls : List (String × Json)} {state : S
         (signedVotes_fresh rest _ first firstLater _ (sameKey.symm ▸ recorded second secondNow))
         (Or.inr slashable)).symm
     · exact ih firstLater secondLater
+
+
+/-- EIP-3076 refuses any block or vote request for a different `genesisValidatorsRoot`. -/
+theorem eip3076Policy_wrongChain
+    -- The preset, slashing protection record, key, signing metadata, and signing root.
+    {preset : Preset} {record : Interchange} {pubkey : BLSPubkey}
+    {signing : Signing} {root : Root}
+    -- The request names a different chain than the slashing protection record.
+    (foreign : signing.forkInfo.genesisValidatorsRoot ≠ record.genesisValidatorsRoot) :
+    -- Block, blockV2, and attestation requests all fail with `wrongChain`.
+    (∀ block, eip3076Policy (preset := preset) record pubkey (.block signing block) root =
+      .error (.wrongChain record.genesisValidatorsRoot
+        signing.forkInfo.genesisValidatorsRoot)) ∧
+      (∀ body, eip3076Policy (preset := preset) record pubkey (.blockV2 signing body) root =
+        .error (.wrongChain record.genesisValidatorsRoot
+        signing.forkInfo.genesisValidatorsRoot)) ∧
+      (∀ data, eip3076Policy (preset := preset) record pubkey (.attestation signing data) root =
+        .error (.wrongChain record.genesisValidatorsRoot
+          signing.forkInfo.genesisValidatorsRoot)) := by
+  have hne : (signing.forkInfo.genesisValidatorsRoot == record.genesisValidatorsRoot) = false :=
+    beq_false_of_ne foreign
+  refine ⟨fun _ => ?_, fun _ => ?_, fun _ => ?_⟩ <;>
+    simp [eip3076Policy, hne, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 end EthLib.Consensus.RemoteSigningApi

@@ -64,18 +64,24 @@ def eip3076Policy {preset : Preset} : SlashingPolicy preset := fun record pubkey
   match request with
   -- EIP-3076, conditions 1 and 2: refuse a block slashable with a recorded one.
   --
-  -- Also refuse a slot at most the least recorded slot, unless it repeats a signing.
-  | .block _ block => do
+  -- Also refuse a foreign chain or a slot at most the least recorded slot.
+  | .block signing block => do
+    unless signing.forkInfo.genesisValidatorsRoot == record.genesisValidatorsRoot do
+      throw (.wrongChain record.genesisValidatorsRoot signing.forkInfo.genesisValidatorsRoot)
     record.checkBlock pubkey block.slot root
     -- Else the record takes its slot and signing root.
     return record.recordBlock pubkey block.slot root
-  | .blockV2 _ body => do
+  | .blockV2 signing body => do
+    unless signing.forkInfo.genesisValidatorsRoot == record.genesisValidatorsRoot do
+      throw (.wrongChain record.genesisValidatorsRoot signing.forkInfo.genesisValidatorsRoot)
     record.checkBlock pubkey body.slot root
     return record.recordBlock pubkey body.slot root
   -- EIP-3076, conditions 3 to 5: refuse a vote slashable with a recorded one.
   --
-  -- Also refuse a source or a target epoch too low against the record, as the EIP sets.
-  | .attestation _ data => do
+  -- Also refuse a foreign chain or a source or target epoch too low against the record.
+  | .attestation signing data => do
+    unless signing.forkInfo.genesisValidatorsRoot == record.genesisValidatorsRoot do
+      throw (.wrongChain record.genesisValidatorsRoot signing.forkInfo.genesisValidatorsRoot)
     record.checkAttestation pubkey data.source.epoch data.target.epoch root
     -- Else the record takes its source epoch, its target epoch and its signing root.
     return record.recordAttestation pubkey data.source.epoch data.target.epoch root
