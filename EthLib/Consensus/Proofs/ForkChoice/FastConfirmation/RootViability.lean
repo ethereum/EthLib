@@ -74,7 +74,7 @@ def AcceptedRealizedHead (store : Store preset fork) (config : Config) (head : R
     store.getCurrentStoreEpoch config = .ok epoch → store.blocks[root]? = some block →
     computeEpochAtSlot preset block.slot < epoch →
     ∃ headState : BeaconState preset fork, store.blockStates[head]? = some headState ∧
-      store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
+      store.isAncestor { root := head } { root } = .ok true ∧
       computeEpochAtSlot preset block.slot ≤ headState.currentJustifiedCheckpoint.epoch
 
 /-- A target with an honest quorum at a call is included by the start of the epoch after next.
@@ -120,7 +120,7 @@ def TargetIncluded (limit : ℕ) : Prop :=
       (∃ (seed : Root) (seedBlock : BeaconBlock preset fork) (seedState : BeaconState preset fork),
         ((e.world k).state w).blocks[seed]? = some seedBlock ∧
         ((e.world k).state w).blockStates[seed]? = some seedState ∧
-        ((e.world k).state w).isAncestor ⟨seed, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
+        ((e.world k).state w).isAncestor { root := seed } { root } = .ok true ∧
         target.epoch ≤ computeEpochAtSlot preset seedBlock.slot ∧
         (computeEpochAtSlot preset seedBlock.slot).toNat < target.epoch.toNat + 2 ∧
         getBlockRoot seedState target.epoch = .ok target.root ∧
@@ -173,11 +173,11 @@ private theorem active_eq_of_common_origin
     -- The receiver reads the stored state `otherState` of `otherHead`.
     (otherRead : ((e.world k).state w).blockState otherHead = .ok otherState)
     -- In the caller's store, `countHead` descends from the origin.
-    (countDescends : ((e.world n).state u).isAncestor ⟨countHead, .pending⟩
-      ⟨origin, .pending⟩ = .ok true)
+    (countDescends : ((e.world n).state u).isAncestor { root := countHead }
+      { root := origin } = .ok true)
     -- In the receiver's store, `otherHead` descends from the origin.
-    (otherDescends : ((e.world k).state w).isAncestor ⟨otherHead, .pending⟩
-      ⟨origin, .pending⟩ = .ok true) :
+    (otherDescends : ((e.world k).state w).isAncestor { root := otherHead }
+      { root := origin } = .ok true) :
     -- Both states have the same active validators in the epoch of the origin block.
     getActiveValidatorIndices countState (computeEpochAtSlot preset originBlock.slot) =
       getActiveValidatorIndices otherState (computeEpochAtSlot preset originBlock.slot) := by
@@ -303,15 +303,15 @@ private theorem duty_of_active
     -- After `n` events, the caller's current epoch is `epoch`.
     (epochOk : ((e.world n).state u).getCurrentStoreEpoch config = .ok epoch)
     -- In the caller's store after `n` events, `countHead` descends from the origin.
-    (countDescends : ((e.world n).state u).isAncestor ⟨countHead, .pending⟩
-      ⟨origin, .pending⟩ = .ok true)
+    (countDescends : ((e.world n).state u).isAncestor { root := countHead }
+      { root := origin } = .ok true)
     {hd : ForkChoiceNode}
     -- After `k` events, the caller's head is `hd`.
     (headOk : ((e.world k).state u).getHead config = .ok hd)
     -- After `k` events, the caller's current slot is `boundary`.
     (slotOk : ((e.world k).state u).getCurrentSlot config = .ok boundary)
     -- That head descends from the origin.
-    (descends : ((e.world k).state u).isAncestor hd ⟨origin, .pending⟩ = .ok true)
+    (descends : ((e.world k).state u).isAncestor hd { root := origin } = .ok true)
     -- The voter `v` is honest.
     {v : ValidatorIndex} (honest : v ∈ J)
     -- It is active in the current epoch of `state`.
@@ -391,7 +391,7 @@ private theorem signs_of_duty
     -- The origin block is in the target's epoch.
     (originEpoch : computeEpochAtSlot preset originBlock.slot = target.epoch)
     -- In the caller's store, the head descends from the origin.
-    (descends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩ ⟨origin, .pending⟩ =
+    (descends : ((e.world n).state u).isAncestor { root := head.root } { root := origin } =
       .ok true)
     -- The checkpoint block of the head at the target's epoch is the target's root.
     (targetRead : ((e.world n).state u).getCheckpointBlock head.root target.epoch =
@@ -561,7 +561,7 @@ theorem Execution.honestTargetVotes_signed_of_checked
     -- The block `origin` is in the target's epoch.
     (originEpochOk : ((e.world n).state u).getBlockEpoch origin = .ok target.epoch)
     -- In the caller's store, the head descends from the origin.
-    (descends : ((e.world n).state u).isAncestor ⟨head.root, .pending⟩ ⟨origin, .pending⟩ =
+    (descends : ((e.world n).state u).isAncestor { root := head.root } { root := origin } =
       .ok true)
     -- The epoch after the target's is `nextEpoch`.
     (nextOk : addChecked target.epoch 1 = .ok nextEpoch)
@@ -718,9 +718,9 @@ That test is the justified half of the viability of a leaf. -/
 private def JustifiedTestAbove (store : Store preset fork) (config : Config) (root : Root) : Prop :=
   ∃ (top : Root) (topBlock : BeaconBlock preset fork),
     store.blocks[top]? = some topBlock ∧
-    store.isAncestor ⟨top, .pending⟩ ⟨root, .pending⟩ = .ok true ∧
+    store.isAncestor { root := top } { root } = .ok true ∧
     ∀ (tip : Root) (source : Checkpoint) (epoch : Epoch),
-      store.isAncestor ⟨tip, .pending⟩ ⟨top, .pending⟩ = .ok true →
+      store.isAncestor { root := tip } { root := top } = .ok true →
       store.getCurrentStoreEpoch config = .ok epoch →
       store.getVotingSource config tip = .ok source →
       store.justifiedCheckpoint.epoch = GENESIS_EPOCH ∨
@@ -897,8 +897,8 @@ private theorem late_justified_not_in_call_epoch {anchor : Store preset fork} {�
     -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     -- In the receiver's store, the root descends from the justified block.
-    (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
-      ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    (descends : ((e.world k).state w).isAncestor { root }
+      { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true)
     -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
     {rootBlock : BeaconBlock preset fork} {current callSlot : Slot}
@@ -1177,8 +1177,8 @@ private theorem late_justified_le_root {anchor : Store preset fork} {Δ time T :
     -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     -- In the receiver's store, the root descends from the justified block.
-    (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
-      ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    (descends : ((e.world k).state w).isAncestor { root }
+      { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true)
     -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
     {rootBlock : BeaconBlock preset fork} {current : Slot}
@@ -1331,8 +1331,8 @@ private theorem late_previous_receiver_source {anchor : Store preset fork} {Δ t
     -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     -- In the receiver's store, the root descends from the justified block.
-    (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
-      ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    (descends : ((e.world k).state w).isAncestor { root }
+      { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true)
     -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
     {rootBlock : BeaconBlock preset fork} {current callSlot : Slot}
@@ -1601,8 +1601,8 @@ private theorem late_current_receiver_source {anchor : Store preset fork} {Δ ti
     -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     -- In the receiver's store, the root descends from the justified block.
-    (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
-      ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    (descends : ((e.world k).state w).isAncestor { root }
+      { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true)
     -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root)
     {rootBlock : BeaconBlock preset fork} {current callSlot : Slot}
@@ -2040,8 +2040,8 @@ private theorem receiver_source_above_root {anchor : Store preset fork} {Δ time
     -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     -- In the receiver's store, the root descends from the justified block.
-    (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
-      ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    (descends : ((e.world k).state w).isAncestor { root }
+      { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true)
     -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root) :
     -- A held block above the root has every descendant pass the justified test of fork choice.
@@ -2169,12 +2169,12 @@ private theorem finalized_read_above_root {anchor : Store preset fork} {Δ time 
     -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     -- In the receiver's store, the root descends from the justified block.
-    (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
-      ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    (descends : ((e.world k).state w).isAncestor { root }
+      { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true)
     -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root) {tip : Root}
     -- In the receiver's store, `tip` descends from the root.
-    (above : ((e.world k).state w).isAncestor ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true) :
+    (above : ((e.world k).state w).isAncestor { root := tip } { root } = .ok true) :
     -- The checkpoint block of `tip` at the receiver's finalized epoch is the finalized root.
     ((e.world k).state w).getCheckpointBlock tip ((e.world k).state w).finalizedCheckpoint.epoch =
       .ok ((e.world k).state w).finalizedCheckpoint.root := by
@@ -2365,12 +2365,12 @@ private theorem root_mem_filtered_of_reads {anchor : Store preset fork} {Δ time
     -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     -- In the receiver's store, the root descends from the justified block.
-    (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
-      ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    (descends : ((e.world k).state w).isAncestor { root }
+      { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true)
     -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root) :
     -- The pending node of the root is in the receiver's filtered tree.
-    (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes := by
+    ({ root } : ForkChoiceNode) ∈ nodes := by
   -- A viable leaf above the block of the justified test keeps the root in the tree.
   have ⟨sync, slots, admitted, fits, prompt⟩ := dutyCtx
   have ⟨anchorStore, anchorSlot, anchorBoundary, anchored⟩ := anchorCtx
@@ -2503,12 +2503,12 @@ theorem Execution.rootInFilteredTree_of_checked [DecidablePred (· ∈ J)]
     -- The receiver's filtered tree is `nodes`.
     (tree : ((e.world k).state w).getFilteredNodeTree config = .ok nodes)
     -- In the receiver's store, the root descends from the justified block.
-    (descends : ((e.world k).state w).isAncestor ⟨root, .pending⟩
-        ⟨((e.world k).state w).justifiedCheckpoint.root, .pending⟩ = .ok true)
+    (descends : ((e.world k).state w).isAncestor { root }
+        { root := ((e.world k).state w).justifiedCheckpoint.root } = .ok true)
     -- The root is not the receiver's justified block.
     (strict : root ≠ ((e.world k).state w).justifiedCheckpoint.root) :
     -- The pending node of the root is in the receiver's filtered tree.
-    (⟨root, .pending⟩ : ForkChoiceNode) ∈ nodes ∨
+    ({ root } : ForkChoiceNode) ∈ nodes ∨
       -- Or two honest stores collide on a root by `time`.
       HonestCollision (e := e) time ∨
       -- Or an honest finality conflicts with the justification of a held state, with evidence.

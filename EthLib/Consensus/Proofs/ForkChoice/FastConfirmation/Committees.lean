@@ -77,14 +77,14 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees_of_near
     -- The range ends at the last slot before the current one.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
     -- The head descends from the block.
-    (descends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (descends : store.isAncestor { root := head } { root } = .ok true)
     -- The current slot is at most one epoch after the start of the range.
     (near : (computeEpochAtSlot preset currentSlot).toNat ≤
       (computeEpochAtSlot preset startSlot).toNat + 1)
     -- The rule reads the committees in the state of the head.
     (participantsOk : store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants) :
     -- Each supporter of the block in the tally of `balanceSource` is in `participants`.
-    ∀ v ∈ store.supportersOf balanceSource ⟨root, .pending⟩, v ∈ participants := by
+    ∀ v ∈ store.supportersOf balanceSource { root }, v ∈ participants := by
   intro v supporter
   have found : store.blocks[root]? = some block := Store.block_ok_iff.mp blockOk
   -- The vote of the supporter comes from an attestation of a slot of the range.
@@ -154,13 +154,13 @@ theorem Store.ForwardReachableWith.supportersOf_mem_committees {checks : Signatu
     -- The range ends at the last slot before the current one.
     (lastOk : subChecked currentSlot 1 = .ok lastSlot)
     -- The head descends from the block.
-    (descends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (descends : store.isAncestor { root := head } { root } = .ok true)
     -- The range holds no whole epoch.
     (partialRange : isFullValidatorSetCovered preset startSlot lastSlot = .ok false)
     -- The rule reads the committees in the state of the head.
     (participantsOk : store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants) :
     -- Each supporter of the block in the tally of `balanceSource` is in `participants`.
-    ∀ v ∈ store.supportersOf balanceSource ⟨root, .pending⟩, v ∈ participants :=
+    ∀ v ∈ store.supportersOf balanceSource { root }, v ∈ participants :=
   reached.supportersOf_mem_committees_of_near anchorSlot minLookahead maxLookahead ring slotOk
     blockOk startLe lastOk descends
     -- A range without a whole epoch ends at most one epoch after its start.
@@ -220,7 +220,7 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
     -- The participants are the members of the committees of the range, read in the head state.
     (participantsOk : store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants)
     -- The head descends from the block.
-    (descends : store.isAncestor ⟨head, .pending⟩ ⟨root, .pending⟩ = .ok true)
+    (descends : store.isAncestor { root := head } { root } = .ok true)
     -- The store finds the block one-confirmed.
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
       (store.tallyVotes balanceSource) root = .ok true)
@@ -241,7 +241,7 @@ theorem Store.ForwardReachableWith.lt_two_mul_honest_supportersOf_of_partialRang
       -- A validator weighs its effective balance in the source of balances, and is active there.
       discount.toNat + 2 * stake (fun v => balanceAt balanceSource v.toNat)
         -- The stake is that of the honest validators the tally of the source counts for the block.
-        {v ∈ store.supportersOf balanceSource ⟨root, .pending⟩ | v ∈ J} :=
+        {v ∈ store.supportersOf balanceSource { root } | v ∈ J} :=
   Store.lt_two_mul_honest_supportersOf_of_isOneConfirmed indexable slotOk blockOk parentOk boostOk
     firstOk lastOk maximumOk discountOk adversaryOk rangeOk participantsOk confirmed
     (reached.supportersOf_mem_committees anchorSlot minLookahead maxLookahead ring slotOk

@@ -178,7 +178,7 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
     (confirmed : store.isOneConfirmed config optimistic head balanceSource
       (store.tallyVotes balanceSource) root = .ok true)
     -- `W` must hold each supporter.
-    (supportersIn : store.supportersOf balanceSource ⟨root, .pending⟩ ⊆ W)
+    (supportersIn : store.supportersOf balanceSource { root } ⊆ W)
     -- `W` must hold each active member of the committees of the range.
     (membersIn : ∀ participants,
       store.getCommitteesBetweenSlots head startSlot lastSlot = .ok participants →
@@ -206,7 +206,7 @@ theorem lt_two_mul_honest_supportersOf_of_weighed {J : Set ValidatorIndex}
         -- Twice the stake is added, a validator weighing its effective balance in the source.
         2 * stake (fun v => balanceAt balanceSource v.toNat)
           -- The set holds the block's supporters in `J`, as the tally of the source counts them.
-          {v ∈ store.supportersOf balanceSource ⟨root, .pending⟩ | v ∈ J} := by
+          {v ∈ store.supportersOf balanceSource { root } | v ∈ J} := by
   -- The store reads the support, the threshold, the weight and the equivocators.
   obtain ⟨support, threshold, supportOk, thresholdOk, -⟩ :=
     exists_threshold_lt_of_isOneConfirmed confirmed
@@ -266,7 +266,7 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
     -- Each supporter must be a member of the committees of the range.
     (supportersIn :
       -- This covers each supporter of the block's pending node in the tally of the source.
-      ∀ v ∈ store.supportersOf balanceSource ⟨root, .pending⟩,
+      ∀ v ∈ store.supportersOf balanceSource { root },
         -- It is in the head's committees, as in its target's when the head descends from the block.
         v ∈ participants)
     -- Each effective balance of the source must be a whole number of increments.
@@ -288,7 +288,7 @@ theorem lt_two_mul_honest_supportersOf_of_isOneConfirmed {J : Set ValidatorIndex
         -- Twice the stake is added, a validator weighing its effective balance in the source.
         2 * stake (fun v => balanceAt balanceSource v.toNat)
           -- The set holds the block's supporters in `J`, as the tally of the source counts them.
-          {v ∈ store.supportersOf balanceSource ⟨root, .pending⟩ | v ∈ J} := by
+          {v ∈ store.supportersOf balanceSource { root } | v ∈ J} := by
   refine lt_two_mul_honest_supportersOf_of_weighed indexable slotOk blockOk parentOk boostOk firstOk
     lastOk maximumOk discountOk adversaryOk rangeOk confirmed
     (fun v member => Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr
@@ -356,7 +356,7 @@ theorem lt_two_mul_honest_supportersOf_of_covered {J : Set ValidatorIndex}
         -- Twice the stake is added, a validator weighing its effective balance in the source.
         2 * stake (fun v => balanceAt balanceSource v.toNat)
           -- The set holds the block's supporters in `J`, as the tally of the source counts them.
-          {v ∈ store.supportersOf balanceSource ⟨root, .pending⟩ | v ∈ J} :=
+          {v ∈ store.supportersOf balanceSource { root } | v ∈ J} :=
   lt_two_mul_honest_supportersOf_of_weighed indexable slotOk blockOk parentOk boostOk firstOk lastOk
     maximumOk discountOk adversaryOk rangeOk confirmed
     (fun _ member => List.mem_toFinset.mpr (mem_getActiveValidatorIndices_of_isActiveAt
@@ -391,8 +391,8 @@ def parentVotersOf (balanceSource : BeaconState preset fork)
       -- The supporters of a node also hold the validators that vote for its descendants.
       store.latestMessages[v]?.any fun message =>
         (store.getSupportedNode message).toOption.any
-          (· ∈ [⟨block.parentRoot, .pending⟩,
-            ⟨block.parentRoot, parentPayloadStatus block parentBlock⟩])
+          (· ∈ [{ root := block.parentRoot },
+            { root := block.parentRoot, payloadStatus := parentPayloadStatus block parentBlock }])
 
 /-- Membership in the voters for a parent of arXiv 2405.00549v4, Definition 5. -/
 theorem mem_parentVotersOf {balanceSource : BeaconState preset fork}
@@ -411,8 +411,10 @@ theorem mem_parentVotersOf {balanceSource : BeaconState preset fork}
       -- Its latest message supports the parent's pending node, or the node the block builds on.
       ∃ message supported, store.latestMessages[v]? = some message ∧
         store.getSupportedNode message = .ok supported ∧
-        (supported = ⟨block.parentRoot, .pending⟩ ∨
-          supported = ⟨block.parentRoot, parentPayloadStatus block parentBlock⟩) := by
+        (supported = { root := block.parentRoot } ∨
+          supported =
+            { root := block.parentRoot
+              payloadStatus := parentPayloadStatus block parentBlock }) := by
   rw [parentVotersOf, Finset.mem_filter, mem_activeMembers]
   have supports : (store.latestMessages[v]?.any fun message =>
       (store.getSupportedNode message).toOption.any
@@ -466,9 +468,9 @@ theorem exists_stake_parentVotersOf_of_computeEmptySlotSupportDiscount {head roo
             adversary.toNat ∧
       -- If the parent is earlier, both counted nodes are ancestors of the block's pending node.
       (parentBlock.slot < block.slot →
-        ∀ node ∈ [⟨block.parentRoot, .pending⟩,
-          ⟨block.parentRoot, parentPayloadStatus block parentBlock⟩],
-          store.isAncestor ⟨root, .pending⟩ node = .ok true) := by
+        ∀ node ∈ [{ root := block.parentRoot },
+          { root := block.parentRoot, payloadStatus := parentPayloadStatus block parentBlock }],
+          store.isAncestor { root } node = .ok true) := by
   have ancestry : parentBlock.slot < block.slot →
       ∀ node ∈ [⟨block.parentRoot, .pending⟩,
         ⟨block.parentRoot, parentPayloadStatus block parentBlock⟩],

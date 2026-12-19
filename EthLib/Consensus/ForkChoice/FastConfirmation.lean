@@ -317,11 +317,11 @@ def computeEmptySlotSupportDiscount (head : Root) (balanceSource : BeaconState p
   let firstEmpty ← (addChecked parentBlock.slot 1).mapError .arith
   if firstEmpty = block.slot then return 0
   -- The nodes of the parent are its pending node.
-  let parentPendingNode : ForkChoiceNode := ⟨block.parentRoot, .pending⟩
+  let parentPendingNode : ForkChoiceNode := { root := block.parentRoot }
   let parentNodes ←
     -- From Gloas they also hold the ancestor of the block at slot `p`.
     (if .glamsterdam ≤ fork then do
-      let parentNode ← store.getAncestor ⟨root, .pending⟩ parentBlock.slot
+      let parentNode ← store.getAncestor { root } parentBlock.slot
       pure [parentPendingNode, parentNode]
     else pure [parentPendingNode])
   -- Let `S` be the votes for those nodes from the committees of slots `p + 1` to `s - 1`.
@@ -374,7 +374,7 @@ def isOneConfirmed (optimistic : OptimisticStore preset fork) (head : Root)
     (balanceSource : BeaconState preset fork) (tally : VoteTally) (root : Root) :
     Except ForkChoiceError Bool := do
   -- The votes for the pending node of the block exceed its safety threshold.
-  let support ← store.scoreFromTally tally ⟨root, .pending⟩
+  let support ← store.scoreFromTally tally { root }
   let threshold ← store.computeSafetyThreshold config head root balanceSource
   -- The pending node of the block is not optimistic.
   let block ← store.block root
@@ -398,7 +398,7 @@ def isConfirmedChainSafe (optimistic : OptimisticStore preset fork) (fcr : FastC
       -- Else let `a` be the ancestor of the confirmed block at slot `(e - 1) * SLOTS_PER_EPOCH`.
       let previousEpoch ← (subChecked currentEpoch 1).mapError .arith
       let previousStart ← (computeStartSlotAtEpoch preset previousEpoch).mapError .arith
-      let ancestor := (← store.getAncestor ⟨confirmedRoot, .pending⟩ previousStart).root
+      let ancestor := (← store.getAncestor { root := confirmedRoot } previousStart).root
       -- When `a` is of epoch `e - 1`, the chain starts at `a`, after its parent.
       if (← (addChecked (← store.getBlockEpoch ancestor) 1).mapError .arith) = currentEpoch then
         pure (← store.block ancestor).parentRoot
@@ -551,7 +551,7 @@ def findLatestConfirmedDescendant (optimistic : OptimisticStore preset fork)
       -- It stops at the first block of epoch `e`.
       if (← store.getBlockEpoch root) = currentEpoch then break
       -- It stops at a block that the head of the previous slot does not descend from.
-      if !(← store.isAncestor ⟨fcr.previousSlotHead, .pending⟩ ⟨root, .pending⟩) then break
+      if !(← store.isAncestor { root := fcr.previousSlotHead } { root }) then break
       -- It stops at a block that is not safe for LMD-GHOST.
       if !(← store.isOneConfirmed config optimistic head (← source) (← tally) root) then break
       -- Else the block is confirmed.
@@ -601,7 +601,7 @@ def getLatestConfirmed (optimistic : OptimisticStore preset fork) (fcr : FastCon
     if (← arith (addChecked (← store.getBlockEpoch confirmedRoot) 1)) < currentEpoch then
       pure true
     -- It is off the chain of the head.
-    else if !(← store.isAncestor ⟨head, .pending⟩ ⟨confirmedRoot, .pending⟩) then pure true
+    else if !(← store.isAncestor { root := head } { root := confirmedRoot }) then pure true
     -- At the start of an epoch, its chain is not safe.
     else if ← isStartSlotAtEpoch preset currentSlot then
       pure !(← store.isConfirmedChainSafe config optimistic fcr head confirmedRoot)
@@ -657,7 +657,7 @@ def getRestartResilientConfirmedRoot (fcr : FastConfirmationStore) (head rootBef
   -- It stays when `r` is old enough to be due for finality.
   if ← store.blockShouldBeFinalized config rootBeforeRestart then return fcr.confirmedRoot
   -- It stays when `r` is off the chain of the head.
-  if !(← store.isAncestor ⟨head, .pending⟩ ⟨rootBeforeRestart, .pending⟩) then
+  if !(← store.isAncestor { root := head } { root := rootBeforeRestart }) then
     return fcr.confirmedRoot
   -- Else the block confirmed before the restart is the confirmed block.
   return rootBeforeRestart
