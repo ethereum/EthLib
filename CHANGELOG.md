@@ -5398,6 +5398,14 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, five names of the BLS pairing and the KZG setup now say what they hold ([#6827](https://github.com/ethereum/EthLib/pull/6827)).
+  The definitions compute the same values, the lemmas state the same facts, and no Python name changes.
+  - `millerLines`, one bit of the Miller loop for every pair, is `millerBit`, and `map_millerLines` is `map_millerBit` (`Cryptography/Bls/Pairing.lean`, `Cryptography/Proofs/Bls/PairingMap.lean`).
+  - `G1.doubleOf`, the doubling from the squares that its caller computed, is `G1.doubleFromSquares` (`Cryptography/Bls/G1.lean`).
+  - The fields `cellSLines` and `cellSLines_eq` of `TrustedSetup`, the lines of `[s^64]_2`, are `sPow64Lines` and `sPow64Lines_eq` (`Cryptography/Kzg/TrustedSetup.lean`).
+  - `MillerLines` (new, `Cryptography/Bls/Pairing.lean`) names the type `List (List (MillerLine F))` of the lines of a loop, and the signatures that held this type use it.
+  Migration: replace each old name with the new one.
+
 - Mainnet activates Glamsterdam at time 1800974423, the `amsterdamTime` of its genesis file at eth-clients/mainnet `3a84741` ([#6823](https://github.com/ethereum/EthLib/pull/6823), part of [#3633](https://github.com/ethereum/EthLib/issues/3633)).
   The mainnet row of EIP-7773 gives no time yet, so `ChainConfig.mainnet` (`Base/ChainConfig/Networks.lean`) follows the genesis file, as `ChainConfig.hoodi` does.
   That time is the first second of epoch 505600, where `Config.mainnet` already starts Gloas; `forkTimesAgree_mainnet` (`Consensus/Proofs/Networks.lean`) keeps its statement and now checks that time against that epoch.

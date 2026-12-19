@@ -71,8 +71,8 @@ theorem doubleLine_eval {T : G2} (hz : T.z ≠ 0) (hy : T.y ≠ 0) (xp yp : Fp) 
   have h2 := two_ne_zero'
   have hz0 : FieldOps.isZero T.z = false :=
     Bool.eq_false_iff.mpr fun h => hz (Fp2.isZero_iff.mp h)
-  simp only [X, Y, doubleLine, hz0, Bool.false_eq_true, ↓reduceIte, G1.doubleOf, MillerLine.eval,
-    mulLine_eq, lineValue_eq, untwist, lineAt, Cryptography.Fp2.fieldOps_square,
+  simp only [X, Y, doubleLine, hz0, Bool.false_eq_true, ↓reduceIte, G1.doubleFromSquares,
+    MillerLine.eval, mulLine_eq, lineValue_eq, untwist, lineAt, Cryptography.Fp2.fieldOps_square,
     Cryptography.Fp2.square_eq Fp.embedding, Cryptography.Fp2.mulFp_eq Fp.embedding, map_mul,
     map_add, map_sub, map_neg, map_div₀, map_pow, map_ofNat]
   rw [fpToFp12_eq xp, fpToFp12_eq yp]

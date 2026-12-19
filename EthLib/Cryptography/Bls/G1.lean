@@ -71,12 +71,12 @@ def zero : G1 F := { x := FieldOps.one, y := FieldOps.one, z := FieldOps.zero }
 
 /-- Jacobian point doubling for `a = 0` curves, from `A = X1^2`, `B = Y1^2` and `E = 3*A`.
 
-These are the `dbl-2009-l` formulas of the explicit-formulas database, for a finite point.
+`A`, `B` and `E` must be those of the point itself, and the doubling does not check this.
 
-Other values of `A`, `B` and `E` give no meaningful point, and the point at infinity is not tested.
+These are the `dbl-2009-l` formulas of the explicit-formulas database.
 
 Each product by 2 or 8 is written as additions, which are cheaper than a multiplication. -/
-def doubleOf (p : G1 F) (A B E : F) : G1 F :=
+def doubleFromSquares (p : G1 F) (A B E : F) : G1 F :=
   -- dbl-2009-l: `C = B^2`.
   let C := FieldOps.square B
   -- `D = 2*((X1+B)^2-A-C)`.
@@ -102,7 +102,7 @@ def double (p : G1 F) : G1 F :=
   if FieldOps.isZero p.z then p else
     -- dbl-2009-l: `A = X1^2`, `B = Y1^2`, `E = 3*A`, with the product by 3 as two additions.
     let A := FieldOps.square p.x
-    doubleOf p A (FieldOps.square p.y) (A + A + A)
+    doubleFromSquares p A (FieldOps.square p.y) (A + A + A)
 
 /-- Negation: `(x, y, z) ↦ (x, −y, z)`. -/
 @[inline] def neg (p : G1 F) : G1 F := { x := p.x, y := -p.y, z := p.z }
