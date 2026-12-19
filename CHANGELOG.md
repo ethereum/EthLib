@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the evidence of a slashing in a block is spent at every later state of a run ([#6815](https://github.com/ethereum/EthLib/pull/6815)).
+  The run may pass through slots, epochs, upgrades and blocks.
+  `proposerSlashing_slashed_of_run` (new, `Consensus/Proofs/Transition/SpentSlashing.lean`) states that the proposer of a proposer slashing in the block stays slashed.
+  `attesterSlashing_unslashable_of_run` (new, same file) states that a validator named in both attestations of an attester slashing in the block, and activated at the block, is not slashable.
+  It assumes ordered balance caps and that each validator exits before it withdraws.
+  `processProposerSlashing_notSlashable_of_run` and `processAttesterSlashing_noneSlashed_of_run` (new, same file) give the error of the same evidence at such a state.
+  `SlashedPersistence.slashedFlag_true` (new, `Consensus/Proofs/Transition/SlashedPersistence.lean`) reads a kept slashed flag by its index.
 - In Lean, the head and the fork choice answer are now described on a store that lacks the state of its justified checkpoint ([#6816](https://github.com/ethereum/EthLib/pull/6816)).
   `Store.getHead_of_missing_justified_of_lt_gloas` (new, `Consensus/Proofs/ForkChoice/Head.lean`) states that before Gloas, once the viable tree is computed, the head is the justified block when no node of another block leads to a viable leaf, and otherwise fails for the missing state.
   `Store.getHead_eq_error_of_missing_justified_of_gloas` (new, same file) states that from Gloas the head fails when the viable tree holds a node and the store reads that the justified block is not from the previous slot.
