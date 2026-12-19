@@ -748,27 +748,41 @@ theorem ptcCounts_preGloas_block {root : Root} {block : BeaconBlock preset fork}
   have below : ¬ .glamsterdam ≤ blockFork config block := Nat.not_le.mpr early
   simp [ptcCounts, isGloasBlock, found, below]
 
-/-- Without the justified checkpoint state, the fork choice answer fails with code 500. -/
-theorem forkChoiceResponse_error_of_missing_justified {optimistic : OptimisticStore preset fork}
-    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none) {root : Root}
-    (known : store.blocks.contains root = true) :
-    ∃ error, forkChoiceResponse config store optimistic = .error error ∧ error.code = 500 := by
+/-- Without the justified state, the fork choice answer fails with code 500 once a block is held.
+
+The weight of each pending node of the answer reads the votes of that state. -/
+theorem forkChoiceResponse_eq_error_iff_of_missing_justified
+    -- The store lacks the justified checkpoint state.
+    (missing : store.checkpointStates[store.justifiedCheckpoint]? = none) :
+    -- The answer fails with code 500 exactly when the store holds a block.
+    forkChoiceResponse config store optimistic = .error (internalError "no fork choice nodes") ↔
+      ∃ root, root ∈ store.blocks := by
   unfold forkChoiceResponse
-  cases views : nodeViews config store optimistic with
-  | error e => exact ⟨_, rfl, rfl⟩
-  | ok views' =>
-    exfalso
-    have mem : ({ root } : ForkChoiceNode) ∈ viewNodes store config := by
-      rw [viewNodes, List.mem_filter, treeNodes, List.mem_flatMap]
-      refine ⟨⟨root, Std.TreeMap.mem_keys.mpr known, ?_⟩, by simp [isViewNode]⟩
-      unfold blockNodes
-      split <;> simp
-    have views : (viewNodes store config).mapM
-        (nodeView config store optimistic store.justifiedTally) = .ok views' := views
-    rw [Store.justifiedTally_of_missing_justified missing] at views
-    obtain ⟨v, hv⟩ := mapM_ok_of_mem views _ mem
-    simp only [nodeView, bind_ok_iff] at hv
-    obtain ⟨_, -, _, -, w, hw, -⟩ := hv
-    exact Store.getWeight_pending_ne_ok_of_error_tally hw
+  constructor
+  · intro failed
+    refine Classical.byContradiction fun noBlock => ?_
+    -- Without a block, the API shows no node, so the answer has nothing to weigh.
+    have noKeys : store.blocks.keys = [] :=
+      List.eq_nil_iff_forall_not_mem.mpr fun root mem =>
+        noBlock ⟨root, Std.TreeMap.mem_keys.mp mem⟩
+    have noViews : nodeViews config store optimistic = .ok [] := by
+      simp [nodeViews, viewNodes, treeNodes, noKeys, pure, Except.pure]
+    simp [noViews, Except.mapError, bind, Except.bind, pure, Except.pure] at failed
+  · rintro ⟨root, known⟩
+    cases views : nodeViews config store optimistic with
+    | error e => rfl
+    | ok views' =>
+      exfalso
+      -- The API shows the pending node of the block, whose weight needs the tally.
+      have mem : ({ root } : ForkChoiceNode) ∈ viewNodes store config := by
+        rw [viewNodes, List.mem_filter, treeNodes, List.mem_flatMap]
+        refine ⟨⟨root, Std.TreeMap.mem_keys.mpr known, ?_⟩, by simp [isViewNode]⟩
+        unfold blockNodes
+        split <;> simp
+      rw [nodeViews, Store.justifiedTally_of_missing_justified missing] at views
+      obtain ⟨v, hv⟩ := mapM_ok_of_mem views _ mem
+      simp only [nodeView, bind_ok_iff] at hv
+      obtain ⟨_, -, _, -, w, hw, -⟩ := hv
+      exact Store.getWeight_pending_ne_ok_of_error_tally hw
 
 end EthLib.Consensus.BeaconApi

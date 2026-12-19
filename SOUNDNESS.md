@@ -11785,7 +11785,7 @@ Points that remain open:
   The flag of a head is set when its node ends at an optimistic payload, as in the fork choice answer.
 - The execution block hash is zero before Bellatrix, where a block has no payload.
 - The fork choice answer fails with code 500 when the store lacks a state after a block, the justified checkpoint state, or another input of the weights of the head computation.
-  When the justified checkpoint state is missing, `forkChoiceResponse_error_of_missing_justified` proves the code-500 failure on every store that holds a block, and `Store.getHead_root_of_missing_justified` proves that any head stays at the justified block.
+  When the justified checkpoint state is missing, `forkChoiceResponse_eq_error_iff_of_missing_justified` proves the code-500 failure exactly on the stores that hold a block, and `Store.getHead_root_of_missing_justified` proves that any head is a node of the justified block.
   Before Gloas, on a store that the handlers build, only the justified checkpoint state can be missing, under the bounds of the head computation (`forkChoiceResponse_exists_ok`).
   From Gloas, `forkChoiceResponse_exists_ok_of_gloas` also assumes that the committee windows and the head reads fit, every weight of the weak-head test at most the cap, the registries of the held states within the limit, every active equivocator registered in the justified state, and an optimistic store with the blocks of the store.
   The heads answer fails only when the optimistic store cannot read the payload chain of a block; the exports build that store from the blocks of the store.
