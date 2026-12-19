@@ -95,7 +95,7 @@ theorem createPreimage_ok (sender : Address) {nonce : Nat} (small : nonce < 2 ^ 
 theorem createAddress_ok (sender : Address) {nonce : Nat} (small : nonce < 2 ^ 256) :
     ∃ address, createAddress sender nonce = .ok address := by
   obtain ⟨preimage, h⟩ := createPreimage_ok sender small
-  exact ⟨addressOfHash (Cryptography.Hash.Keccak.keccak256 preimage),
+  exact ⟨Address.ofHash (Cryptography.Hash.Keccak.keccak256 preimage),
     by simp [createAddress, h, bind, Except.bind, pure, Except.pure]⟩
 
 /-- The CREATE2 preimage has 85 bytes: one, then 20, then 32, then 32. -/
