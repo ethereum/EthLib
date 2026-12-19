@@ -9551,7 +9551,7 @@
    "errors": [],
    "error_class": "RemoteSigningError",
    "docstring":
-   "The answer of the sign endpoint of a remote signer, with the rule of EIP-3076.\n\nThe arguments are the preset, the configuration, the secret keys and the record.\n\nThen come the path and the request.\n\nThe result is the status, the signature when the status is 200, and the record after the call.\n\nAn unknown preset or configuration has code 0.\n\nSo do a secret key that is not one and a record that does not read."},
+   "The answer of the sign endpoint of a remote signer, with the rule of EIP-3076.\n\nThe arguments are the preset, the configuration, the secret keys and the record.\n\nThen come the path and the request.\n\nThe result is the status, the signature when the status is 200, and the record after the call.\n\nA block or a vote whose fork info names another chain than the record gets 412.\n\nAn unknown preset or configuration has code 0.\n\nSo do a secret key that is not one and a record that does not read."},
   {"summary":
    "The answer of the public keys endpoint of a remote signer: its public keys as hex.",
    "signature": "(keys: list[bytes] | tuple[bytes, ...]) -> list[str]",
