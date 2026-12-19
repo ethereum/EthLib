@@ -5822,7 +5822,26 @@ A switch from a balance at most the activation balance queues nothing.
 Either some epoch of the run does not leak or raises the finalized epoch, or the voters hold two thirds of the active stake at the end.
 The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume.
 `twoThirds_of_leakRun` reads the balance of the voters in the final state.
-From Altair, `Run.finalized_of_included` finalizes an epoch when the blocks of that epoch and of the next include votes for their own epoch from unslashed voters with two thirds of the active stake, read with effective balances at the end of each epoch; no theorem yet joins it to the leak.
+From Altair, `Run.finalized_of_included` finalizes an epoch when the blocks of that epoch and of the next include votes for their own epoch from unslashed voters with two thirds of the active stake, read with effective balances at the end of each epoch.
+`finalized_of_leakRun_included` (`Consensus/Proofs/LeakFinality.lean`) joins the two, the leak part of [#6516](https://github.com/ethereum/EthLib/issues/6516).
+Either some epoch of the leak run does not leak or raises the finalized epoch, or the slot step at the end of `e + 1` finalizes `(e, C)`.
+Here `e` and `e + 1` are two epochs in a row, the first at or after the epoch of the end of the run, and `C` is the block root of `e`.
+The blocks of each epoch must include a vote for it from every voter outside a missed set, which may differ between the two epochs.
+The attesters of the last slot of an epoch must be in its missed set: their votes reach only blocks of the next epoch.
+On mainnet these are about one voter in 32.
+Each missed set must hold at most `removed` of the voters' stake at the end of the run.
+So the theorem charges the missed sets themselves, not the `bound` largest voters as plausible liveness does, and the 2048 ETH limit below does not apply to it.
+The leak premises are otherwise those of `twoThirdsMargin_of_leakRun`, for a leak run within one fork.
+The margin is `forkStakeMargin` at the end of the run, for a window that reaches `e + 1`; it grows with the gap from the end of the run to `e + 1`.
+`quorum_of_forkStakeMargin` then keeps two thirds for the included voters at the end of each epoch.
+This holds at every fork from Altair, Gloas included, but the guard of the drift fails for a window from before Electra that crosses it.
+The theorem needs a run from a genesis state to the end of the leak run, the guard of the drift there, and the voters active there.
+No voter may be slashed at the end of `e + 1`.
+Every validator active at the end of `e` or of `e + 1` and slashed at the end of `e + 1` must have been slashed at the end of the leak run.
+That premise comes from how the drift charges slashed validators, not from the protocol, and the adversary controls it: one new slashing in the window voids the theorem.
+The theorem asks nothing at the end of `e` on the voters' activity and slashing.
+Each included voter is active in its epoch, since it attests in a committee of the epoch (`Run.active_of_included`), and a slashed flag never clears.
+The inclusion itself stays an assumption: no theorem yet derives it from the network model.
 `PlausibleLivenessLeak.lean` covers the second case, from Altair (`finality_after_leakRun`).
 Either some epoch of the run does not leak or raises the finalized epoch, or an honest run of the voters from its end finalizes the next epoch.
 No voter becomes slashable in that honest run.
