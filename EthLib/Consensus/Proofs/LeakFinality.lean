@@ -23,7 +23,7 @@ open Base Cryptography.Bls Models DirectSafety DirectSafety.Apriori
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
 
-/-- **Finality resumes after a leak** once two epochs include the votes of the voters. -/
+/-- **Finality resumes after a leak**, unless it stops, once two epochs include most votes. -/
 theorem finalized_of_leakRun_included
     -- The fork of the leak run is Altair or later.
     (altair : .altair ≤ fork)
@@ -96,11 +96,11 @@ theorem finalized_of_leakRun_included
       nextRun.IncludesTargetVote { epoch := getCurrentEpoch nextLast.state, root := nextRoot } v)
     -- The slot step at its last slot ends the next epoch.
     (nextAdvanced : advanceSlotAcross config checks nextLast = .ok after)
-    -- No voter is slashed at the last state of the next epoch.
-    (unslashed : ∀ v ∈ voters.toFinset,
+    -- No voter outside both missed sets is slashed at the last state of the next epoch.
+    (unslashed : ∀ v ∈ voters.toFinset \ (missed ∩ nextMissed),
       (nextLast.state.validators.data[v.toNat]?).map (·.slashed) = some false)
-    -- Each voter is active at the end of the leak run.
-    (activeBefore : ∀ v ∈ voters.toFinset,
+    -- Each voter outside both missed sets is active at the end of the leak run.
+    (activeBefore : ∀ v ∈ voters.toFinset \ (missed ∩ nextMissed),
       v ∈ getActiveValidatorIndices (states epochs) (getCurrentEpoch (states epochs)))
     -- Every validator active at either last state and slashed at the second was slashed before.
     (noSlashing : ∀ i,
@@ -112,9 +112,9 @@ theorem finalized_of_leakRun_included
     (room : .glamsterdam ≤ nextLast.fork → nextLast.state.validators.data.size ≤ 2 ^ 40)
     -- The epoch of `nextLast` is at most `high + 1`.
     {high : ℕ} (window : (getCurrentEpoch nextLast.state).toNat ≤ high + 1)
-    -- The guard of the drift, with the Gloas flag of the window, holds at the end and `high`.
+    -- The guard of the drift, with the Gloas flag of the window, holds at the run's end and `high`.
     (guard : forkGuardAt config ⟨fork, states epochs⟩ high)
-    -- The voters' final stake covers twice the absent count times the threshold.
+    -- At the run's end, the voters' stake covers twice the absent count times the threshold.
     (strong : 2 * absents.length * threshold +
         -- It must also cover the stake margin of the window and three times `removed`.
         forkStakeMargin config ⟨fork, states epochs⟩ high + 3 * removed ≤
@@ -142,6 +142,11 @@ theorem finalized_of_leakRun_included
       3 * stake (fun index => balanceAt (states epochs) index.toNat)
         (voters.toFinset \ excluded) := fun _ few =>
     two_mul_stake_add_le_three_mul_stake_sdiff few (by rw [Nat.mul_assoc] at strong; omega)
+  -- A voter outside one missed set is outside both.
+  have outside : voters.toFinset \ missed ⊆ voters.toFinset \ (missed ∩ nextMissed) :=
+    Finset.sdiff_subset_sdiff (le_refl _) Finset.inter_subset_left
+  have nextOutside : voters.toFinset \ nextMissed ⊆ voters.toFinset \ (missed ∩ nextMissed) :=
+    Finset.sdiff_subset_sdiff (le_refl _) Finset.inter_subset_right
   -- The run to the last state of each epoch starts at the end of the leak run.
   have toLast := lead.append epochRun
   have toNext := (Run.nil.snoc (Step.slot advanced)).append nextRun
@@ -168,7 +173,7 @@ theorem finalized_of_leakRun_included
     · simp [flag]
     · obtain ⟨w, read, marked⟩ :=
         toNext.slashedPersistence _ _ (Array.getElem?_eq_getElem inside) flag
-      have clean := unslashed v (Finset.mem_sdiff.mp member).1
+      have clean := unslashed v (outside member)
       rw [read] at clean
       simp [marked] at clean
   -- For the same reason, a validator slashed at the first last state was slashed before.
@@ -191,15 +196,15 @@ theorem finalized_of_leakRun_included
   -- The margin keeps two thirds for the voters at the last state of each epoch.
   have quorum := quorum_of_forkStakeMargin shared toLast genesis driftParameters caps aligned
     twoSlots roomLast windowLast guard activeLast unslashedLast
-    (fun v member => activeBefore v (Finset.mem_sdiff.mp member).1) noSlashingLast
+    (fun v member => activeBefore v (outside member)) noSlashingLast
     (held missed missedLe)
   have nextQuorum := quorum_of_forkStakeMargin shared toNextLast genesis driftParameters caps
     aligned twoSlots room window guard activeNext
-    (fun v member => unslashed v (Finset.mem_sdiff.mp member).1)
-    (fun v member => activeBefore v (Finset.mem_sdiff.mp member).1)
+    (fun v member => unslashed v (nextOutside member))
+    (fun v member => activeBefore v (nextOutside member))
     (fun i active => noSlashing i (.inr active)) (held nextMissed nextMissedLe)
   exact Run.finalized_of_included apart epochRun altairLast sameEpoch lastSlot late rootOk included
     unslashedLast quorum advanced nextRun nextSame nextLastSlot nextRootOk nextIncluded
-    (fun v member => unslashed v (Finset.mem_sdiff.mp member).1) nextQuorum nextAdvanced
+    (fun v member => unslashed v (nextOutside member)) nextQuorum nextAdvanced
 
 end EthLib.Consensus

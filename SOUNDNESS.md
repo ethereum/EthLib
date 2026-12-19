@@ -5835,10 +5835,10 @@ The leak premises are otherwise those of `twoThirdsMargin_of_leakRun`, for a lea
 The margin is `forkStakeMargin` at the end of the run, for a window that reaches `e + 1`; it grows with the gap from the end of the run to `e + 1`.
 `quorum_of_forkStakeMargin` then keeps two thirds for the included voters at the end of each epoch.
 This holds at every fork from Altair, Gloas included, but the guard of the drift fails for a window from before Electra that crosses it.
-The theorem needs a run from a genesis state to the end of the leak run, the guard of the drift there, and the voters active there.
-No voter may be slashed at the end of `e + 1`.
+The theorem needs a run from a genesis state to the end of the leak run, the guard of the drift there, and the voters outside both missed sets active there.
+No voter outside both missed sets may be slashed at the end of `e + 1`.
 Every validator active at the end of `e` or of `e + 1` and slashed at the end of `e + 1` must have been slashed at the end of the leak run.
-That premise comes from how the drift charges slashed validators, not from the protocol, and the adversary controls it: one new slashing in the window voids the theorem.
+That premise comes from how the drift charges slashed validators, not from the protocol, and the adversary controls it: one new slashing of a validator active at the end of `e` or of `e + 1` voids the premise.
 The theorem asks nothing at the end of `e` on the voters' activity and slashing.
 Each included voter is active in its epoch, since it attests in a committee of the epoch (`Run.active_of_included`), and a slashed flag never clears.
 The inclusion itself stays an assumption: no theorem yet derives it from the network model.
