@@ -138,7 +138,7 @@ theorem valueOf_encodeAux {n fuel : Nat} (h : n < radix ^ fuel) :
 
 /-- The value of two byte strings one after the other.
 
-The second string counts `128^k` times over, for the `k` bytes of the first. -/
+The second string counts `128^k` times over, where `k` is the length of the first. -/
 theorem valueOf_append (a b : List UInt8) :
     valueOf (a ++ b) = valueOf a + radix ^ a.length * valueOf b := by
   induction a with
@@ -466,6 +466,7 @@ private theorem exists_of_groups_eq_ok {fuel : Nat} {bs gs : List UInt8}
 
 It then returns its whole input. -/
 theorem groups_eq_ok_iff {fuel : Nat} {bs gs : List UInt8} :
+    -- The shape check passes with this result.
     groups fuel bs = .ok gs ↔
       -- The check returns its input.
       gs = bs ∧
@@ -480,7 +481,7 @@ theorem groups_eq_ok_iff {fuel : Nat} {bs gs : List UInt8} :
   · rintro ⟨rfl, a, x, rfl, ha, hx, hl⟩
     exact groups_append_singleton ha hx hl
 
-/-- The shape check never reports an overflow, which only the range check finds. -/
+/-- The shape check never reports an overflow, which only the comparison with `2^64` finds. -/
 theorem groups_ne_overflow (fuel : Nat) (bs : List UInt8) (value : Nat) :
     groups fuel bs ≠ .error (.overflow value) := by
   induction fuel generalizing bs with
@@ -501,27 +502,24 @@ theorem groups_ne_overflow (fuel : Nat) (bs : List UInt8) (value : Nat) :
 
 /-! ## Values of `2^64` or more -/
 
-/-- Continued bytes and one last byte, at most ten in all, denote `2^64` or more in one case.
+/-- At most ten bytes denote `2^64` or more exactly when two conditions hold.
 
-There are ten bytes, and the last one is at least 2.
+There are ten bytes, and the group of the last one is at least 2.
 
 Nine groups of seven bits hold 63 bits, so the tenth group holds the bits from 63 on. -/
-theorem two_pow_64_le_valueOf_iff {a : List UInt8} {x : UInt8} (hx : x.toNat < continuation)
-    (hl : a.length < maxLength) :
-    2 ^ 64 ≤ valueOf (a ++ [x]) ↔ a.length = 9 ∧ 2 ≤ x.toNat := by
-  rw [continuation_eq] at hx
+theorem two_pow_64_le_valueOf_iff {a : List UInt8} {x : UInt8} (hl : a.length < maxLength) :
+    2 ^ 64 ≤ valueOf (a ++ [x]) ↔ a.length = 9 ∧ 2 ≤ x.toNat % radix := by
   have hl : a.length ≤ 9 := by unfold maxLength at hl; omega
-  -- The last byte is below 128, so it is its own group.
-  have hv : valueOf (a ++ [x]) = valueOf a + radix ^ a.length * x.toNat := by
-    have hxm : x.toNat % 128 = x.toNat := Nat.mod_eq_of_lt hx
-    simp [valueOf_append, valueOf, radix_eq, hxm]
+  have hv : valueOf (a ++ [x]) = valueOf a + radix ^ a.length * (x.toNat % radix) := by
+    simp [valueOf_append, valueOf]
   have hlt := valueOf_lt a
   rw [hv]
   rw [radix_eq] at hlt ⊢
+  have hg : x.toNat % 128 < 128 := Nat.mod_lt _ (by decide)
   rcases Nat.lt_or_ge a.length 9 with h | h
   · -- Up to nine bytes denote less than `128^9 = 2^63`.
     have hp : 128 ^ (a.length + 1) ≤ 128 ^ 9 := Nat.pow_le_pow_right (by decide) h
-    have hmul : 128 ^ a.length * x.toNat ≤ 128 ^ a.length * 127 :=
+    have hmul : 128 ^ a.length * (x.toNat % 128) ≤ 128 ^ a.length * 127 :=
       Nat.mul_le_mul_left _ (by omega)
     have h9 : (128 : Nat) ^ 9 = 2 ^ 63 := rfl
     rw [Nat.pow_succ] at hp
@@ -537,7 +535,7 @@ theorem two_pow_64_le_valueOf_iff {a : List UInt8} {x : UInt8} (hx : x.toNat < c
     constructor
     · intro hge
       refine ⟨rfl, Nat.le_of_not_lt fun hx2 => ?_⟩
-      have := Nat.mul_le_mul_left (2 ^ 63) (show x.toNat ≤ 1 by omega)
+      have := Nat.mul_le_mul_left (2 ^ 63) (show x.toNat % 128 ≤ 1 by omega)
       omega
     · rintro ⟨-, hx2⟩
       have := Nat.mul_le_mul_left (2 ^ 63) hx2
@@ -595,7 +593,7 @@ theorem split_encode (v : UInt64) (rest : List UInt8) :
 theorem split_append (bs : List UInt8) : (split bs).1 ++ (split bs).2 = bs :=
   List.take_append_drop _ _
 
-/-- The first byte without the continuation bit, after continued bytes, ends the varint. -/
+/-- The first byte without the continuation bit comes right after the continued bytes. -/
 private theorem findIdx_append_cons {a rest : List UInt8} {x : UInt8}
     (ha : ∀ c ∈ a, continuation ≤ c.toNat) (hx : x.toNat < continuation) :
     (a ++ x :: rest).findIdx (·.toNat < continuation) = a.length := by
@@ -610,7 +608,7 @@ private theorem findIdx_append_cons {a rest : List UInt8} {x : UInt8}
 theorem split_append_of_groups_eq_ok {head : List UInt8} (rest : List UInt8)
     (h : groups maxLength head = .ok head) : split (head ++ rest) = (head, rest) := by
   obtain ⟨-, a, x, rfl, ha, hx, hl⟩ := groups_eq_ok_iff.mp h
-  -- The first ten bytes hold the varint, then some of the bytes after it.
+  -- The first ten bytes hold the varint, then the start of the bytes after it.
   obtain ⟨k, hk⟩ : ∃ k, maxLength = a.length + (k + 1) := ⟨maxLength - a.length - 1, by omega⟩
   have htake : (a ++ [x] ++ rest).take maxLength = a ++ x :: rest.take k := by
     rw [List.append_assoc, List.singleton_append, List.take_append, hk,
