@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a get of the builder configuration of a managed key answers HTTP 200, and setting its data back answers HTTP 202 and changes no answer of a get ([#6813](https://github.com/ethereum/EthLib/pull/6813)).
+  `builderConfigCalls_get_set` (new, `Consensus/Proofs/KeymanagerApi/BuilderConfigRun.lean`) states it when a set may store the builders of the client and each stored configuration.
+  `builderConfigsSettable_of_run` (new, same file) shows that every run of calls of the Keymanager API keeps the second condition, and `builderConfigCalls_get_set_of_run` (new, same file) states the result after a run.
+  `ClientBuilderConfig.settable_of_read` (new, same file) shows that the reader of the configuration of a client gives the first condition.
+  `defaultAuthData_size_le` (new, `Consensus/Proofs/BuilderApi/AuthData.lean`) bounds the default data of a URL by the bytes of the URL, or 41 bytes for an IPv6 host.
+  `length_compressIpv6_le` (new, `Networking/Proofs/Encoding/IpAddress.lean`) bounds compressed IPv6 text by 39 characters.
+  `SettingCalls.field_handle` (new, `Consensus/Proofs/KeymanagerApi/Settings.lean`) states that a call on a setting keeps each part of the state that its mappings leave.
 - In Lean, before Gloas, the head of any store fails exactly when the viable tree fails, or the first comparison at the justified block does ([#6812](https://github.com/ethereum/EthLib/pull/6812)).
   A child's votes are at most its parent's, and the boost reaches it only when it reaches the parent.
   So once the weights of the children of the justified block are computed, no deeper weight fails.

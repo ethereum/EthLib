@@ -109,45 +109,48 @@ theorem handle_get_of_handle_set {α : Type} {calls : SettingCalls α} {config :
       locals, remotes] using managed
   simp [SettingCalls.handle, managed, read, allowed, stillManaged, Setting.get_set lawful]
 
-/-- A call through the API on a lawful setting keeps the local and the remote keys. -/
-private theorem keys_handle {α : Type} {calls : SettingCalls α} (lawful : calls.setting.Lawful)
+/-- A call through the API on a setting keeps each part of the state that its mappings leave. -/
+theorem SettingCalls.field_handle {α β : Type} {calls : SettingCalls α} (field : KeyState → β)
+    -- A change of the mappings of the setting keeps that part.
+    (kept : ∀ state mappings, field (calls.setting.withMappings state mappings) = field state)
     (config : ClientConfig) (state : KeyState) (method : String) (pubkey : BLSPubkey)
     (body : Json) :
-    (calls.handle config state method pubkey body).2.localKeys = state.localKeys ∧
-      (calls.handle config state method pubkey body).2.remoteKeys = state.remoteKeys := by
+    field (calls.handle config state method pubkey body).2 = field state := by
   unfold SettingCalls.handle
   split
-  · exact ⟨rfl, rfl⟩
+  · rfl
   · split
-    · exact ⟨rfl, rfl⟩
+    · rfl
     · split
-      · exact ⟨rfl, rfl⟩
+      · rfl
       · split
-        · exact ⟨rfl, rfl⟩
-        · exact (lawful _ _).2
+        · rfl
+        · exact kept _ _
     · split
       · rename_i deleted
         unfold Setting.delete at deleted
         split at deleted
         · cases deleted
-          exact (lawful _ _).2
+          exact kept _ _
         · cases deleted
-      · exact ⟨rfl, rfl⟩
-    · exact ⟨rfl, rfl⟩
+      · rfl
+    · rfl
 
 /-- A call through the API on a lawful setting keeps the local keys. -/
 theorem SettingCalls.localKeys_handle {α : Type} {calls : SettingCalls α}
     (lawful : calls.setting.Lawful) (config : ClientConfig) (state : KeyState) (method : String)
     (pubkey : BLSPubkey) (body : Json) :
     (calls.handle config state method pubkey body).2.localKeys = state.localKeys :=
-  (keys_handle lawful config state method pubkey body).1
+  SettingCalls.field_handle KeyState.localKeys (fun state m => (lawful state m).2.1) config state
+    method pubkey body
 
 /-- A call through the API on a lawful setting keeps the remote keys. -/
 theorem SettingCalls.remoteKeys_handle {α : Type} {calls : SettingCalls α}
     (lawful : calls.setting.Lawful) (config : ClientConfig) (state : KeyState) (method : String)
     (pubkey : BLSPubkey) (body : Json) :
     (calls.handle config state method pubkey body).2.remoteKeys = state.remoteKeys :=
-  (keys_handle lawful config state method pubkey body).2
+  SettingCalls.field_handle KeyState.remoteKeys (fun state m => (lawful state m).2.2) config state
+    method pubkey body
 
 section
 

@@ -584,4 +584,50 @@ theorem mem_compressIpv6 {dottedTail : Bool} {address : Vector UInt16 8} {c : Ch
     · exact .inl h
     · exact .inr (.inl h)
 
+/-! ## The length of IPv6 text -/
+
+/-- A group in hexadecimal has at most 4 digits. -/
+theorem length_hexGroup_le (g : UInt16) : (hexGroup g).length ≤ 4 := by
+  unfold hexGroup
+  rw [Nat.length_toDigits_le_iff (by decide) (by decide)]
+  have := g.toNat_lt
+  omega
+
+/-- Groups in hexadecimal separated by colons take at most 5 characters a group, less one. -/
+theorem length_joinGroups_le : ∀ gs : List UInt16, (joinGroups gs).length ≤ 5 * gs.length - 1
+  | [] => by simp [joinGroups]
+  | [g] => by
+    have := length_hexGroup_le g
+    simp [joinGroups]
+    omega
+  | g :: g' :: gs => by
+    have one := length_hexGroup_le g
+    have rest := length_joinGroups_le (g' :: gs)
+    rw [joinGroups_cons_cons]
+    simp only [List.length_append, List.length_cons] at rest ⊢
+    omega
+
+/-- Compressed groups take at most 5 characters a group, less one. -/
+theorem length_compressGroups_le (gs : List UInt16) :
+    (compressGroups gs).length ≤ 5 * gs.length - 1 := by
+  unfold compressGroups
+  split
+  · exact length_joinGroups_le gs
+  · rename_i start length run
+    -- The run has at least two groups, all after its start.
+    obtain ⟨two, counted⟩ := zeroRun_spec run
+    have within : length ≤ (gs.drop start).length :=
+      counted ▸ (List.takeWhile_sublist _).length_le
+    have front := length_joinGroups_le (gs.take start)
+    have back := length_joinGroups_le (gs.drop (start + length))
+    simp only [List.length_append, List.length_cons, List.length_nil, List.length_take,
+      List.length_drop] at within front back ⊢
+    omega
+
+/-- Compressed IPv6 text in hexadecimal has at most 39 characters: 8 groups of 4, 7 colons. -/
+theorem length_compressIpv6_le (address : Vector UInt16 8) :
+    (compressIpv6 false address).toList.length ≤ 39 := by
+  have := length_compressGroups_le address.toList
+  simpa [compressIpv6] using this
+
 end EthLib.Networking.Proofs.Encoding.IpAddress
