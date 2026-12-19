@@ -399,265 +399,83 @@ theorem _root_.EthLib.Networking.Encoding.Protobuf.ProtobufError.code_injective
     e₁.ctorIdx = e₂.ctorIdx := by
   code_injective ProtobufError.code
 
+/-! ## Varints of `2^64` or more -/
 
-open EthLib.Networking.Encoding
-
-theorem radix_eq : Varint.radix = 128 := rfl
-
-theorem pow_nine : (128 : Nat) ^ 9 = 2 ^ 63 := by
-  rw [show (128 : Nat) = 2 ^ 7 from rfl, ← Nat.pow_mul]
-
-theorem valueOf_append (a b : List UInt8) :
-    Varint.valueOf (a ++ b) = Varint.valueOf a + 128 ^ a.length * Varint.valueOf b := by
-  induction a with
-  | nil => simp [Varint.valueOf]
-  | cons x a ih =>
-    simp only [List.cons_append, Varint.valueOf, ih, List.length_cons, radix_eq, Nat.pow_succ]
-    rw [Nat.mul_add, ← Nat.mul_assoc, Nat.mul_comm 128 (128 ^ a.length), Nat.add_assoc]
-
-theorem valueOf_lt (a : List UInt8) : Varint.valueOf a < 128 ^ a.length := by
-  induction a with
-  | nil => simp [Varint.valueOf]
-  | cons x a ih =>
-    simp only [Varint.valueOf, List.length_cons, radix_eq, Nat.pow_succ]
-    have h1 : x.toNat % 128 < 128 := Nat.mod_lt _ (by omega)
-    have h2 : 128 * Varint.valueOf a + 128 ≤ 128 ^ a.length * 128 := by
-      rw [Nat.mul_comm (128 ^ a.length)]
-      have := Nat.mul_le_mul_left 128 (Nat.succ_le_of_lt ih)
-      rw [Nat.mul_succ] at this
-      exact this
-    omega
-
-theorem groups_snoc (a : List UInt8) (x : UInt8) (fuel : Nat)
-    (ha : ∀ c ∈ a, Varint.continuation ≤ c.toNat) (hx : x.toNat < Varint.continuation)
-    (hf : a.length < fuel) : Varint.groups fuel (a ++ [x]) = .ok (a ++ [x]) := by
-  induction a generalizing fuel with
-  | nil =>
-    cases fuel with
-    | zero => simp at hf
-    | succ fuel =>
-      rw [List.nil_append]
-      show (if x.toNat < Varint.continuation then (.ok [x] : Except Varint.VarintError (List UInt8))
-        else (Varint.groups fuel []).map (x :: ·)) = .ok [x]
-      simp only [hx, ↓reduceIte]
-  | cons b a ih =>
-    cases fuel with
-    | zero => simp at hf
-    | succ fuel =>
-      have hb : ¬ b.toNat < Varint.continuation :=
-        Nat.not_lt.mpr (ha b (List.mem_cons_self ..))
-      simp only [List.cons_append, Varint.groups, hb, ↓reduceIte]
-      rw [ih fuel (fun c hc => ha c (List.mem_cons_of_mem _ hc)) (by simp at hf; omega)]
-      rfl
-
-theorem groups_ok {fuel : Nat} {bs gs : List UInt8} (h : Varint.groups fuel bs = .ok gs) :
-    gs = bs ∧ ∃ a x, bs = a ++ [x] ∧ (∀ c ∈ a, Varint.continuation ≤ c.toNat) ∧
-      x.toNat < Varint.continuation ∧ a.length < fuel := by
-  induction fuel generalizing bs gs with
-  | zero =>
-    cases bs with
-    | nil => simp [Varint.groups] at h
-    | cons b bs => simp [Varint.groups] at h
-  | succ fuel ih =>
-    cases bs with
-    | nil => simp [Varint.groups] at h
-    | cons b bs =>
-      by_cases hb : b.toNat < Varint.continuation
-      · cases bs with
-        | nil =>
-          have e := groups_snoc [] b (fuel + 1) (by simp) hb (by simp)
-          rw [List.nil_append] at e
-          rw [e] at h
-          cases h
-          exact ⟨rfl, [], b, rfl, by simp, hb, by simp⟩
-        | cons c cs =>
-          have e : Varint.groups (fuel + 1) (b :: c :: cs) =
-              .error (.trailingBytes (c :: cs).length) := by
-            show (if b.toNat < Varint.continuation then
-                (.error (.trailingBytes (c :: cs).length) : Except Varint.VarintError (List UInt8))
-              else (Varint.groups fuel (c :: cs)).map (b :: ·)) = _
-            simp only [hb, ↓reduceIte]
-          rw [e] at h
-          cases h
-      · simp only [Varint.groups, hb, ↓reduceIte] at h
-        cases hg : Varint.groups fuel bs with
-        | error e => rw [hg] at h; cases h
-        | ok gs' =>
-          rw [hg] at h
-          cases h
-          obtain ⟨rfl, a, x, rfl, ha, hx, hl⟩ := ih hg
-          refine ⟨rfl, b :: a, x, rfl, ?_, hx, by simp; omega⟩
-          intro c hc
-          rcases List.mem_cons.mp hc with rfl | hc
-          · exact Nat.le_of_not_lt hb
-          · exact ha c hc
-
-theorem groups_ne_overflow (fuel : Nat) (bs : List UInt8) (n : Nat) :
-    Varint.groups fuel bs ≠ .error (.overflow n) := by
-  induction fuel generalizing bs with
-  | zero =>
-    cases bs with
-    | nil => simp [Varint.groups]
-    | cons b bs => simp [Varint.groups]
-  | succ fuel ih =>
-    cases bs with
-    | nil => simp [Varint.groups]
-    | cons b bs =>
-      by_cases hb : b.toNat < Varint.continuation
-      · cases bs with
-        | nil =>
-          have e := groups_snoc [] b (fuel + 1) (by simp) hb (by simp)
-          rw [List.nil_append] at e
-          rw [e]
-          exact fun h => by cases h
-        | cons c cs =>
-          have e : Varint.groups (fuel + 1) (b :: c :: cs) =
-              .error (.trailingBytes (c :: cs).length) := by
-            show (if b.toNat < Varint.continuation then
-                (.error (.trailingBytes (c :: cs).length) : Except Varint.VarintError (List UInt8))
-              else (Varint.groups fuel (c :: cs)).map (b :: ·)) = _
-            simp only [hb, ↓reduceIte]
-          rw [e]
-          exact fun h => by cases h
-      · simp only [Varint.groups, hb, ↓reduceIte]
-        cases hg : Varint.groups fuel bs with
-        | error e =>
-          intro h
-          cases h
-          exact ih bs hg
-        | ok gs' => exact fun h => by cases h
-
-theorem findIdx_snoc (a : List UInt8) (x : UInt8)
-    (ha : ∀ c ∈ a, Varint.continuation ≤ c.toNat) (hx : x.toNat < Varint.continuation) :
-    (a ++ [x]).findIdx (·.toNat < Varint.continuation) = a.length := by
-  induction a with
-  | nil => simp [List.findIdx_cons, hx]
-  | cons b a ih =>
-    have hb : ¬ b.toNat < Varint.continuation := Nat.not_lt.mpr (ha b (List.mem_cons_self ..))
-    rw [List.cons_append, List.findIdx_cons, ih (fun c hc => ha c (List.mem_cons_of_mem _ hc))]
-    simp [hb]
-
-theorem shape_of_overflow (bytes : List UInt8) (n : Nat)
-    (h : Protobuf.readVarint bytes = .error (.varint (.overflow n))) :
-    (∀ c ∈ bytes.take 9, 0x80 ≤ c.toNat) ∧
-      (∃ x : UInt8, bytes[9]? = some x ∧ 2 ≤ x.toNat ∧ x.toNat < 0x80) ∧
-        n = Varint.valueOf (bytes.take 10) := by
-  have hc : Varint.continuation = 0x80 := rfl
-  unfold Protobuf.readVarint at h
-  generalize hs : Varint.split bytes = sp at h
+/-- A varint read that overflows has the shape the overflow condition describes. -/
+private theorem of_readVarint_eq_overflow {bytes : List UInt8} {value : Nat}
+    (h : readVarint bytes = .error (.varint (.overflow value))) :
+    (∀ c ∈ bytes.take 9, Varint.continuation ≤ c.toNat) ∧
+      (∃ x : UInt8, bytes[9]? = some x ∧ 2 ≤ x.toNat ∧ x.toNat < Varint.continuation) ∧
+        value = Varint.valueOf (bytes.take 10) := by
+  have hsplit := Proofs.Encoding.Varint.split_append bytes
+  unfold readVarint at h
+  generalize Varint.split bytes = sp at h hsplit
   obtain ⟨head, rest⟩ := sp
-  dsimp only at h
+  dsimp only at h hsplit
   cases hg : Varint.groups Varint.maxLength head with
   | error e =>
     simp only [hg, Except.mapError, bind, Except.bind, Except.error.injEq,
-      Protobuf.ProtobufError.varint.injEq] at h
-    subst h
-    exact absurd hg (groups_ne_overflow _ _ _)
+      ProtobufError.varint.injEq] at h
+    exact absurd (h ▸ hg) (Proofs.Encoding.Varint.groups_ne_overflow _ _ _)
   | ok gs =>
-    obtain ⟨rfl, a, x, rfl, ha, hx, hl⟩ := groups_ok hg
+    obtain ⟨rfl, a, x, rfl, ha, hx, hl⟩ := Proofs.Encoding.Varint.groups_eq_ok_iff.mp hg
     by_cases ho : 2 ^ 64 ≤ Varint.valueOf (a ++ [x])
     · simp only [hg, Except.mapError, bind, Except.bind, ho, ↓reduceIte, throw, throwThe,
-        MonadExceptOf.throw, Except.error.injEq, Protobuf.ProtobufError.varint.injEq,
+        MonadExceptOf.throw, Except.error.injEq, ProtobufError.varint.injEq,
         Varint.VarintError.overflow.injEq] at h
-      subst h
-      have hxv : Varint.valueOf [x] = x.toNat := by
-        simp only [Varint.valueOf, radix_eq]; omega
-      have ho' := ho
-      rw [valueOf_append, hxv] at ho'
-      have hml : Varint.maxLength = 10 := rfl
-      rw [hml] at hl
-      have hx1 : x.toNat ≤ 127 := by rw [hc] at hx; omega
-      have hlen : a.length = 9 := by
-        refine Nat.le_antisymm (by omega) (Nat.le_of_not_lt fun hne => ?_)
-        have hle : a.length + 1 ≤ 9 := by omega
-        have hp : 128 ^ (a.length + 1) ≤ 128 ^ 9 := Nat.pow_le_pow_right (by omega) hle
-        have hva := valueOf_lt a
-        have : Varint.valueOf a + 128 ^ a.length * x.toNat < 128 ^ (a.length + 1) := by
-          rw [Nat.pow_succ]
-          have := Nat.mul_le_mul_left (128 ^ a.length) hx1
-          omega
-        have h63 : (128 : Nat) ^ 9 = 2 ^ 63 := pow_nine
-        omega
-      have h9 : (128 : Nat) ^ 9 = 2 ^ 63 := pow_nine
-      have hlt := valueOf_lt a
-      rw [hlen, h9] at hlt
-      rw [hlen, h9] at ho'
-      have hx2 : 2 ≤ x.toNat := by
-        refine Nat.le_of_not_lt fun hx2 => ?_
-        have hx3 : x.toNat ≤ 1 := by omega
-        have := Nat.mul_le_mul_left (2 ^ 63) hx3
-        omega
-      have hk := List.take_append_drop
-        ((bytes.take Varint.maxLength).findIdx (·.toNat < Varint.continuation) + 1) bytes
-      have hs1 := congrArg Prod.fst hs
-      simp only [Varint.split] at hs1
-      rw [hs1] at hk
-      rw [← hk]
-      refine ⟨?_, ⟨x, ?_, hx2, by omega⟩, ?_⟩
-      · intro c hcm
-        rw [← hc]
-        apply ha c
+      obtain ⟨hn, hx2⟩ := (Proofs.Encoding.Varint.two_pow_64_le_valueOf_iff hx hl).mp ho
+      subst h hsplit
+      have ht9 : (a ++ [x] ++ rest).take 9 = a := by
         rw [List.append_assoc, List.take_append_of_le_length (by omega),
-          List.take_of_length_le (by omega)] at hcm
-        exact hcm
-      · rw [List.append_assoc, List.getElem?_append_right (by omega), hlen]
-        rfl
-      · rw [List.take_append_of_le_length (by simp [hlen]),
-          List.take_of_length_le (by simp [hlen])]
-    · simp only [hg, Except.mapError, bind, Except.bind, ho, ↓reduceIte, pure, Except.pure,
-        reduceCtorEq] at h
+          List.take_of_length_le (by omega)]
+      have ht10 : (a ++ [x] ++ rest).take 10 = a ++ [x] :=
+        List.take_left' (by simp [hn])
+      refine ⟨by rw [ht9]; exact ha, ⟨x, ?_, hx2, hx⟩, by rw [ht10]⟩
+      rw [List.append_assoc, List.getElem?_append_right (by omega), hn]
+      rfl
+    · simp [hg, Except.mapError, bind, Except.bind, ho, pure, Except.pure] at h
 
-theorem overflow_of_shape (bytes : List UInt8) (n : Nat)
-    (ha : ∀ c ∈ bytes.take 9, 0x80 ≤ c.toNat) (x : UInt8) (h9 : bytes[9]? = some x)
-    (hx2 : 2 ≤ x.toNat) (hx : x.toNat < 0x80) (hn : n = Varint.valueOf (bytes.take 10)) :
-    Protobuf.readVarint bytes = .error (.varint (.overflow n)) := by
-  have hc : Varint.continuation = 0x80 := rfl
+/-- An input of the shape the overflow condition describes overflows when read as a varint. -/
+private theorem readVarint_eq_overflow {bytes : List UInt8} {x : UInt8}
+    (ha : ∀ c ∈ bytes.take 9, Varint.continuation ≤ c.toNat) (h9 : bytes[9]? = some x)
+    (hx2 : 2 ≤ x.toNat) (hx : x.toNat < Varint.continuation) :
+    readVarint bytes = .error (.varint (.overflow (Varint.valueOf (bytes.take 10)))) := by
+  -- The input is nine bytes, the tenth byte, and the bytes after it.
   obtain ⟨hlt, heq⟩ := List.getElem?_eq_some_iff.mp h9
-  obtain ⟨a, r, rfl, hal⟩ : ∃ a r, bytes = a ++ x :: r ∧ a.length = 9 := by
+  obtain ⟨a, rest, rfl, hal⟩ : ∃ a rest, bytes = a ++ [x] ++ rest ∧ a.length = 9 := by
     refine ⟨bytes.take 9, bytes.drop 10, ?_, by simp; omega⟩
     conv => lhs; rw [← List.take_append_drop 9 bytes]
-    rw [List.drop_eq_getElem_cons hlt, heq]
-  have ht9 : (a ++ x :: r).take 9 = a := by
-    rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
-  have ht10 : (a ++ x :: r).take 10 = a ++ [x] := by
-    rw [List.take_append, List.take_of_length_le (by omega), hal]
-    rfl
-  have hd10 : (a ++ x :: r).drop 10 = r := by
-    rw [List.drop_append, List.drop_of_length_le (by omega), hal]
-    rfl
+    rw [List.append_assoc, List.singleton_append, List.drop_eq_getElem_cons hlt, heq]
+  have ht9 : (a ++ [x] ++ rest).take 9 = a := by
+    rw [List.append_assoc, List.take_append_of_le_length (by omega),
+      List.take_of_length_le (by omega)]
+  have ht10 : (a ++ [x] ++ rest).take 10 = a ++ [x] := List.take_left' (by simp [hal])
   rw [ht9] at ha
-  rw [ht10] at hn
-  have ha' : ∀ c ∈ a, Varint.continuation ≤ c.toNat := by rw [hc]; exact ha
-  have h1 : x.toNat < Varint.continuation := by rw [hc]; exact hx
-  have hsplit : Varint.split (a ++ x :: r) = (a ++ [x], r) := by
-    have hml : Varint.maxLength = 10 := rfl
-    simp only [Varint.split, hml, ht10, findIdx_snoc a x ha' h1, hal, hd10]
-  have hxv : Varint.valueOf [x] = x.toNat := by
-    simp only [Varint.valueOf, radix_eq]; omega
-  have h9' : (128 : Nat) ^ 9 = 2 ^ 63 := pow_nine
-  have hv : Varint.valueOf (a ++ [x]) = Varint.valueOf a + 2 ^ 63 * x.toNat := by
-    rw [valueOf_append, hxv, hal, h9']
-  have hgr : Varint.groups Varint.maxLength (a ++ [x]) = .ok (a ++ [x]) :=
-    groups_snoc a x _ ha' h1 (by rw [hal]; show 9 < 10; omega)
-  have hm := Nat.mul_le_mul_left (2 ^ 63) hx2
-  have ho : 2 ^ 64 ≤ Varint.valueOf (a ++ [x]) := by rw [hv]; omega
-  subst hn
-  unfold Protobuf.readVarint
-  rw [hsplit]
-  dsimp only
-  simp only [hgr, Except.mapError, bind, Except.bind, ho, ↓reduceIte, throw, throwThe,
-    MonadExceptOf.throw]
+  rw [ht10]
+  have hl : a.length < Varint.maxLength := by rw [hal]; decide
+  have hg : Varint.groups Varint.maxLength (a ++ [x]) = .ok (a ++ [x]) :=
+    Proofs.Encoding.Varint.groups_eq_ok_iff.mpr ⟨rfl, a, x, rfl, ha, hx, hl⟩
+  have ho : 2 ^ 64 ≤ Varint.valueOf (a ++ [x]) :=
+    (Proofs.Encoding.Varint.two_pow_64_le_valueOf_iff hx hl).mpr ⟨hal, hx2⟩
+  rw [readVarint, Proofs.Encoding.Varint.split_append_of_groups_eq_ok rest hg]
+  simp [hg, Except.mapError, bind, Except.bind, ho, throw, throwThe, MonadExceptOf.throw]
 
-/-- `Protobuf.readVarint` fails with `overflow n` iff 9 continued bytes precede `0x02..0x7f`.
+/-- Reading a varint overflows exactly when nine continued bytes precede a last byte of 2 or more.
 
-Varints of 9 bytes or fewer never overflow, and ten-byte varints ending in `0x00` or `0x01` fit. -/
-theorem readVarint_overflow_iff (bytes : List UInt8) (n : Nat) :
-    EthLib.Networking.Encoding.Protobuf.readVarint bytes =
-        .error (.varint (.overflow n)) ↔
-      (∀ c ∈ bytes.take 9, 0x80 ≤ c.toNat) ∧
-        (∃ x : UInt8, bytes[9]? = some x ∧ 2 ≤ x.toNat ∧ x.toNat < 0x80) ∧
-          n = EthLib.Networking.Encoding.Varint.valueOf (bytes.take 10) :=
-  ⟨shape_of_overflow bytes n, fun ⟨ha, ⟨x, h9, hx2, hx⟩, hn⟩ =>
-    overflow_of_shape bytes n ha x h9 hx2 hx hn⟩
+A varint of nine bytes or fewer fits in 64 bits, and so does one whose tenth byte is 0 or 1.
+
+The error carries the value of the ten bytes. -/
+theorem readVarint_eq_overflow_iff {bytes : List UInt8} {value : Nat} :
+    readVarint bytes = .error (.varint (.overflow value)) ↔
+      -- The first nine bytes carry the continuation bit.
+      (∀ c ∈ bytes.take 9, Varint.continuation ≤ c.toNat) ∧
+        -- The tenth byte ends the varint, and it is at least 2.
+        (∃ x : UInt8, bytes[9]? = some x ∧ 2 ≤ x.toNat ∧ x.toNat < Varint.continuation) ∧
+          -- The error carries the value of those ten bytes.
+          value = Varint.valueOf (bytes.take 10) := by
+  constructor
+  · exact of_readVarint_eq_overflow
+  · rintro ⟨ha, ⟨x, h9, hx2, hx⟩, rfl⟩
+    exact readVarint_eq_overflow ha h9 hx2 hx
 
 end EthLib.Networking.Proofs.Encoding.Protobuf
