@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a reachable store serves a light client bootstrap exactly when it holds the block and post state of the root, under any fork schedule ([#6811](https://github.com/ethereum/EthLib/pull/6811)).
+  `bootstrapFor_ok_iff_of_reachable` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) also needs the block from the Altair fork epoch on, at the fork that the fork schedule gives at its slot.
+  A Fulu store also needs the block from the Electra fork epoch on, which matters when the fork schedule puts Electra after Fulu.
+  `bootstrapFor_of_fulu_lt_electra` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) states that refusal for every Fulu store.
+  `currentSyncCommitteeGindexAtSlot_eq_iff` (new, `Consensus/Proofs/LightClient/Authenticate.lean`) states when a client reads the current sync committee at the index of its own fork.
+  `createLightClientBootstrap_currentSyncCommitteeGindex`, `bootstrapFor_created` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) and `createLightClientBootstrap_fromAltair` (new, `Consensus/Proofs/LightClient/FullNode.lean`) state what a served bootstrap was built from.
+  No existing statement changes.
+
 - In Lean, a frame with `2^24` gas can reach 2,941,344 bytes of memory, so the bound of a frame at that gas is the least ([#6810](https://github.com/ethereum/EthLib/pull/6810)).
   `runFrame_reaches_txMax_memory` (new, `Execution/Proofs/Transactions/MemoryBound.lean`) runs `PUSH0 PUSH3 MSTORE STOP` to that size, with the meter of the forks before Glamsterdam.
   From Fusaka, in a run that succeeds, a frame of a valid transaction has at most 2,939,488 bytes of memory before Glamsterdam and 2,940,256 bytes from Glamsterdam, before each step (`processTransactionWith_inv_of_valid_memory`, new, same file).

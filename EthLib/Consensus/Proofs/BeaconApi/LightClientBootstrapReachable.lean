@@ -14,9 +14,11 @@ import EthLib.Consensus.Proofs.ForkSchedule
 
 A bootstrap that the node serves from such a store starts a light client that trusts its block.
 
-Such a store also serves the bootstrap of each block of the fork of its slot.
+Such a store also serves the bootstrap of each block of the fork of its slot, from Altair on.
 
-It refuses every other block.
+A Fulu store also needs the block to be from the Electra fork epoch on.
+
+It refuses every other block, under any fork schedule.
 
 An invalid payload keeps the answer of each root whose block stays in the store.
 
@@ -69,6 +71,76 @@ theorem bootstrapFor_valid_of_reachable
       exact bootstrapFor_valid held heldState (reachable.root held)
         (stateRoot_blockStates reachable heldState held) ordered served
 
+/-- Exactly which roots of a reachable store get a bootstrap, under any fork schedule. -/
+theorem bootstrapFor_ok_iff_of_reachable
+    -- The sizes of the preset that the block and the state hold are nonzero.
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    [NeZero preset.PTC_SIZE.toNat]
+    -- The state type is lawful.
+    [LawfulSszType (BeaconState preset fork)]
+    -- The handlers build the store from an anchor block and the state after it.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor state sits at the slot of the anchor block.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The latest block header of the anchor state matches that block but for the state root.
+    (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
+      anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
+      anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
+      SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
+    -- The root queried at the bootstrap endpoint.
+    (root : Root) :
+    -- The store serves a bootstrap for the root.
+    (∃ bootstrap, bootstrapFor config store root = .ok bootstrap) ↔
+      -- The store holds the block and the post state of the root.
+      ∃ block state, store.blocks[root]? = some block ∧
+        store.blockStates[root]? = some state ∧
+        -- The block is from the Altair fork epoch on.
+        config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot ∧
+        -- The fork schedule gives the fork of the store at the slot of the block.
+        config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork ∧
+        -- At Fulu, the block is also from the Electra fork epoch on.
+        (fork = .fusaka →
+          config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) := by
+  constructor
+  · rintro ⟨bootstrap, served⟩
+    obtain ⟨block, state, held, heldState, scheduled, created⟩ := bootstrapFor_created served
+    -- The post state sits at the slot of its block.
+    obtain ⟨atBlock, -⟩ :=
+      reachable.blockState_latestBlockHeader anchorSlot anchorHeader held heldState
+    have fromAltair := createLightClientBootstrap_fromAltair created
+    have indexed := createLightClientBootstrap_currentSyncCommitteeGindex created
+    rw [atBlock] at fromAltair indexed
+    have altair : Fork.altair ≤ fork :=
+      scheduled ▸ Config.le_consensusForkAtEpoch (fork := .altair) rfl fromAltair
+    exact ⟨block, state, held, heldState, fromAltair, scheduled,
+      (currentSyncCommitteeGindexAtSlot_eq_iff altair scheduled).mp indexed⟩
+  · rintro ⟨block, state, held, heldState, fromAltair, scheduled, electraAtFulu⟩
+    obtain ⟨atBlock, slotHeld, proposerHeld, parentHeld, bodyHeld⟩ :=
+      reachable.blockState_latestBlockHeader anchorSlot anchorHeader held heldState
+    -- The fork schedule gives the fork of the store at an epoch from Altair on, so from Altair.
+    have altair : Fork.altair ≤ fork :=
+      scheduled ▸ Config.le_consensusForkAtEpoch (fork := .altair) rfl fromAltair
+    have layout := (currentSyncCommitteeGindexAtSlot_eq_iff altair scheduled).mpr electraAtFulu
+    rw [← atBlock] at layout
+    -- The state gives the header of the block, since its root is the state root of the block.
+    have stated : SszType.hashTreeRoot state = .ok block.stateRoot :=
+      stateRoot_blockStates reachable heldState held
+    have headed : state.blockHeader =
+        .ok { state.latestBlockHeader with stateRoot := block.stateRoot } := by
+      simp [BeaconState.blockHeader, stated, LightClientError.liftRoot, Except.mapError, bind,
+        Except.bind, pure, Except.pure]
+    have sameHeader : { state.latestBlockHeader with stateRoot := block.stateRoot } =
+        BeaconBlockHeader.mk block.slot block.proposerIndex block.parentRoot block.stateRoot
+          state.latestBlockHeader.bodyRoot := by
+      rw [← slotHeld, ← proposerHeld, ← parentHeld]
+    obtain ⟨bootstrap, created⟩ := createLightClientBootstrap_exists
+      (block := ⟨block, Vector.replicate 96 0⟩) altair (atBlock ▸ fromAltair)
+      (atBlock.trans slotHeld.symm) headed (sameHeader ▸ BeaconBlock.hashTreeRoot_header bodyHeld)
+      layout
+    refine ⟨bootstrap, ?_⟩
+    simp [bootstrapFor, held, heldState, scheduled, created, Except.mapError]
+
 /-- A reachable store serves the bootstrap of a root whose block and post state it holds. -/
 theorem bootstrapFor_ok_of_reachable
     -- The sizes of the preset that the block and the state hold are nonzero.
@@ -99,29 +171,15 @@ theorem bootstrapFor_ok_of_reachable
     (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork) :
     -- The store serves a bootstrap for the root.
     ∃ bootstrap, bootstrapFor config store root = .ok bootstrap := by
-  obtain ⟨atBlock, slotHeld, proposerHeld, parentHeld, bodyHeld⟩ :=
+  obtain ⟨atBlock, -⟩ :=
     reachable.blockState_latestBlockHeader anchorSlot anchorHeader held heldState
-  -- The fork schedule gives the fork of the store at an epoch from Altair on, so from Altair.
-  have altair : Fork.altair ≤ fork :=
-    scheduled ▸ Config.le_consensusForkAtEpoch (fork := .altair) rfl (atBlock ▸ fromAltair)
-  have layout := (stateForkAtSlot_gindices altair (Nat.le_refl _) (atBlock ▸ scheduled)
-    electraFulu).2.1
-  -- The state gives the header of the block, since its root is the state root of the block.
-  have stated : SszType.hashTreeRoot state = .ok block.stateRoot :=
-    stateRoot_blockStates reachable heldState held
-  have headed : state.blockHeader =
-      .ok { state.latestBlockHeader with stateRoot := block.stateRoot } := by
-    simp [BeaconState.blockHeader, stated, LightClientError.liftRoot, Except.mapError, bind,
-      Except.bind, pure, Except.pure]
-  have same : { state.latestBlockHeader with stateRoot := block.stateRoot } =
-      BeaconBlockHeader.mk block.slot block.proposerIndex block.parentRoot block.stateRoot
-        state.latestBlockHeader.bodyRoot := by
-    rw [← slotHeld, ← proposerHeld, ← parentHeld]
-  obtain ⟨bootstrap, created⟩ := createLightClientBootstrap_exists
-    (block := ⟨block, Vector.replicate 96 0⟩) altair fromAltair (atBlock.trans slotHeld.symm)
-    headed (same ▸ BeaconBlock.hashTreeRoot_header bodyHeld) layout
-  refine ⟨bootstrap, ?_⟩
-  simp [bootstrapFor, held, heldState, scheduled, created, Except.mapError]
+  refine (bootstrapFor_ok_iff_of_reachable reachable anchorSlot anchorHeader root).mpr
+    ⟨block, state, held, heldState, atBlock ▸ fromAltair, scheduled, fun fulu => ?_⟩
+  -- At Fulu, the epoch is from the Fulu fork epoch on, so from the Electra fork epoch on.
+  subst fulu
+  unfold Config.consensusForkAtEpoch at scheduled
+  split_ifs at scheduled with gloas fulu
+  exact UInt64.le_trans electraFulu fulu
 
 /-- A reachable store answers a held root with code 404 exactly when its block has another fork. -/
 theorem bootstrapFor_error_iff_of_reachable
@@ -161,130 +219,6 @@ theorem bootstrapFor_error_iff_of_reachable
     cases refused
   · intro other
     simp [bootstrapFor, held, heldState, other]
-
-/-- At a slot of the fork in the schedule, the layout depth matches except at Fulu before Electra.
-
-No order of the fork epochs is assumed. -/
-private theorem currentSyncCommitteeGindexAtSlot_depth_iff {config : Config} {slot : Slot}
-    (altair : .altair ≤ fork)
-    (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset slot) = fork) :
-    ∃ gindex, currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config slot =
-        .ok gindex ∧
-      (Nat.log2 gindex = Nat.log2 (currentSyncCommitteeGindex fork) ↔
-        (fork = .fusaka → config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset slot)) := by
-  have h54 : Nat.log2 54 = 5 := by decide +kernel
-  have h86 : Nat.log2 86 = 6 := by decide +kernel
-  have h2945 : Nat.log2 2945 = 11 := by decide +kernel
-  unfold currentSyncCommitteeGindexAtSlot
-  simp only [stateForkAtSlot, LightClientError.requireFork, altair, ↓reduceIte, bind,
-    Except.bind, pure, Except.pure]
-  unfold Config.consensusForkAtEpoch at scheduled
-  generalize computeEpochAtSlot preset slot = epoch at scheduled ⊢
-  by_cases gl : config.GLOAS_FORK_EPOCH ≤ epoch <;>
-    by_cases el : config.ELECTRA_FORK_EPOCH ≤ epoch <;>
-    simp only [gl, el, ↓reduceIte] at scheduled <;>
-    (try split_ifs at scheduled) <;> subst scheduled <;>
-    first
-    | exact absurd altair (by decide)
-    | simp +decide [currentSyncCommitteeGindex, Functor.map, Except.map, gl, el, h54, h86, h2945]
-
-/-- Exactly which roots of a reachable store get a bootstrap, under any fork schedule. -/
-theorem bootstrapFor_ok_iff_of_reachable
-    -- The sizes of the preset that the block and the state hold are nonzero.
-    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
-    [NeZero preset.PTC_SIZE.toNat]
-    -- The state type is lawful.
-    [LawfulSszType (BeaconState preset fork)]
-    -- The handlers build the store from an anchor block and the state after it.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
-    -- The anchor state sits at the slot of the anchor block.
-    (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- The latest block header of the anchor state matches that block but for the state root.
-    (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
-      anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
-      anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
-      SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
-    -- The root queried at the bootstrap endpoint.
-    (root : Root) :
-    -- The store serves a bootstrap for the root.
-    (∃ bootstrap, bootstrapFor config store root = .ok bootstrap) ↔
-      -- The store holds its block and post state, the schedule gives `fork` from Altair on.
-      --
-      -- At Fulu, the block is also from the Electra fork epoch on.
-      ∃ block state, store.blocks[root]? = some block ∧
-        store.blockStates[root]? = some state ∧
-        config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot ∧
-        config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork ∧
-        (fork = .fusaka →
-          config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) := by
-  constructor
-  · rintro ⟨bootstrap, served⟩
-    cases held : store.blocks[root]? with
-    | none =>
-      rw [bootstrapFor_of_missing (.inl held)] at served
-      cases served
-    | some block =>
-      cases heldState : store.blockStates[root]? with
-      | none =>
-        rw [bootstrapFor_of_missing (.inr heldState)] at served
-        cases served
-      | some state =>
-        obtain ⟨atBlock, -⟩ :=
-          reachable.blockState_latestBlockHeader anchorSlot anchorHeader held heldState
-        unfold bootstrapFor at served
-        simp only [held, heldState] at served
-        by_cases scheduled :
-            config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork
-        swap
-        · simp [scheduled] at served
-        simp only [scheduled] at served
-        have created : createLightClientBootstrap config state
-            ⟨block, Vector.replicate 96 0⟩ = .ok bootstrap := by
-          revert served
-          cases createLightClientBootstrap config state ⟨block, Vector.replicate 96 0⟩ <;>
-            simp [Except.mapError]
-        obtain ⟨fromAltair, gindex, indexed, deep⟩ := createLightClientBootstrap_depth created
-        rw [atBlock] at fromAltair indexed
-        have altair : Fork.altair ≤ fork :=
-          scheduled ▸ Config.le_consensusForkAtEpoch (fork := .altair) rfl fromAltair
-        obtain ⟨same, sameOk, depth⟩ :=
-          currentSyncCommitteeGindexAtSlot_depth_iff altair scheduled
-        rw [indexed, Except.ok.injEq] at sameOk
-        subst sameOk
-        exact ⟨block, state, rfl, rfl, fromAltair, scheduled, depth.mp deep⟩
-  · rintro ⟨block, state, held, heldState, fromAltair, scheduled, ordered⟩
-    obtain ⟨atBlock, slotHeld, proposerHeld, parentHeld, bodyHeld⟩ :=
-      reachable.blockState_latestBlockHeader anchorSlot anchorHeader held heldState
-    have altair : Fork.altair ≤ fork :=
-      scheduled ▸ Config.le_consensusForkAtEpoch (fork := .altair) rfl fromAltair
-    obtain ⟨gindex, indexed, depth⟩ :=
-      currentSyncCommitteeGindexAtSlot_depth_iff altair scheduled
-    have layout : currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
-        state.slot = .ok (currentSyncCommitteeGindex fork) := by
-      have read := indexed
-      unfold currentSyncCommitteeGindexAtSlot at read
-      cases forked : stateForkAtSlot (preset := preset) (fork := fork) config block.slot with
-      | error => simp [forked, Functor.map, Except.map] at read
-      | ok layoutFork =>
-        simp only [forked, Functor.map, Except.map, Except.ok.injEq] at read
-        subst read
-        rw [atBlock, indexed, currentSyncCommitteeGindex_eq_of_log2 (depth.mpr ordered)]
-    have stated : SszType.hashTreeRoot state = .ok block.stateRoot :=
-      stateRoot_blockStates reachable heldState held
-    have headed : state.blockHeader =
-        .ok { state.latestBlockHeader with stateRoot := block.stateRoot } := by
-      simp [BeaconState.blockHeader, stated, LightClientError.liftRoot, Except.mapError, bind,
-        Except.bind, pure, Except.pure]
-    have same : { state.latestBlockHeader with stateRoot := block.stateRoot } =
-        BeaconBlockHeader.mk block.slot block.proposerIndex block.parentRoot block.stateRoot
-          state.latestBlockHeader.bodyRoot := by
-      rw [← slotHeld, ← proposerHeld, ← parentHeld]
-    obtain ⟨bootstrap, created⟩ := createLightClientBootstrap_exists
-      (block := ⟨block, Vector.replicate 96 0⟩) altair (atBlock ▸ fromAltair)
-      (atBlock.trans slotHeld.symm) headed (same ▸ BeaconBlock.hashTreeRoot_header bodyHeld) layout
-    refine ⟨bootstrap, ?_⟩
-    simp [bootstrapFor, held, heldState, scheduled, created, Except.mapError]
 
 /-- After an invalid payload, a root whose block stays keeps its bootstrap answer. -/
 theorem bootstrapFor_onInvalidPayload {invalid : BeaconBlock preset fork}

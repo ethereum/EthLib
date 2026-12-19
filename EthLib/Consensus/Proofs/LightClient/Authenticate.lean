@@ -362,6 +362,32 @@ theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fo
   split_ifs <;>
     simp_all +decide [finalizedRootGindex, currentSyncCommitteeGindex, nextSyncCommitteeGindex]
 
+/-- At a slot of its own fork, a client reads the current committee at the index of that fork.
+
+Under any fork schedule, only a Fulu slot before the Electra fork epoch reads another index. -/
+theorem currentSyncCommitteeGindexAtSlot_eq_iff {config : Config} {slot : Slot}
+    -- The fork of the client is Altair or later.
+    (altair : .altair ≤ fork)
+    -- The fork schedule gives that fork at the epoch of the slot.
+    (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset slot) = fork) :
+    -- The client reads the current committee at the index of its own fork.
+    currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config slot =
+        .ok (currentSyncCommitteeGindex fork) ↔
+      -- That holds unless the fork is Fulu and the slot is before the Electra fork epoch.
+      (fork = .fusaka → config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset slot) := by
+  unfold currentSyncCommitteeGindexAtSlot
+  simp only [stateForkAtSlot, LightClientError.requireFork, altair, ↓reduceIte, bind,
+    Except.bind, pure, Except.pure]
+  unfold Config.consensusForkAtEpoch at scheduled
+  generalize computeEpochAtSlot preset slot = epoch at scheduled ⊢
+  by_cases gloas : config.GLOAS_FORK_EPOCH ≤ epoch <;>
+    by_cases electra : config.ELECTRA_FORK_EPOCH ≤ epoch <;>
+    simp only [gloas, electra, ↓reduceIte] at scheduled <;>
+    (try split_ifs at scheduled) <;> subst scheduled <;>
+    first
+    | exact absurd altair (by decide)
+    | simp +decide [currentSyncCommitteeGindex, Functor.map, Except.map, gloas, electra]
+
 /-- An accepted update's finalized root is the attested state's one, or SHA-256 collides. -/
 theorem validateLightClientUpdate_finalizedCheckpoint {config : Config}
     {checks : SignatureChecks} {store : LightClientStore preset fork}
