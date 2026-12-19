@@ -30,21 +30,35 @@ open EthLib.Base
 
 /-! ## Deposits -/
 
-/-- The first topic of a deposit log: the Keccak-256 hash of the signature of the event. -/
+/-- `DEPOSIT_EVENT_SIGNATURE_HASH` of [EIP-6110][eip-6110]: the first topic of a deposit log.
+
+[eip-6110]: https://eips.ethereum.org/EIPS/eip-6110#configuration -/
 def DEPOSIT_EVENT_SIGNATURE_HASH : Hash32 :=
   #v[0x64, 0x9b, 0xbc, 0x62, 0xd0, 0xe3, 0x13, 0x42, 0xaf, 0xea, 0x4e, 0x5c, 0xd8, 0x2d, 0x40,
     0x49, 0xe7, 0xe1, 0xee, 0x91, 0x2f, 0xc0, 0x88, 0x9a, 0xa7, 0x90, 0x80, 0x3b, 0xe3, 0x90,
     0x38, 0xc5]
 
-/-- The length of the data of a deposit log, in bytes. -/
+/-- The length in bytes of the data of a deposit log, which [EIP-6110][eip-6110] checks.
+
+[eip-6110]: https://eips.ethereum.org/EIPS/eip-6110#block-validity -/
 def DEPOSIT_EVENT_LENGTH : Nat := 576
 
-/-- The offset and the size of each field of a deposit log, in the order of the request.
+/-- The offset and the size of each field of a deposit log, which [EIP-6110][eip-6110] checks.
 
-The fields are the public key, the credentials, the amount, the signature and the index.
+The offset is where the 32-byte size of the field starts, and the field follows its size.
 
-The offset is where the 32-byte size of the field starts, and the field follows its size. -/
-def DEPOSIT_EVENT_FIELDS : List (Nat × Nat) := [(160, 48), (256, 32), (320, 8), (384, 96), (512, 8)]
+[eip-6110]: https://eips.ethereum.org/EIPS/eip-6110#block-validity -/
+def DEPOSIT_EVENT_FIELDS : List (Nat × Nat) := [
+  -- The public key: at 160, 48 bytes.
+  (160, 48),
+  -- The withdrawal credentials: at 256, 32 bytes.
+  (256, 32),
+  -- The amount: at 320, 8 bytes.
+  (320, 8),
+  -- The signature: at 384, 96 bytes.
+  (384, 96),
+  -- The index: at 512, 8 bytes.
+  (512, 8)]
 
 /-- Why a deposit log has no deposit request. -/
 inductive DepositError where
@@ -82,23 +96,16 @@ def depositRequestOfEvent (data : ByteArray) : Except DepositError ByteArray := 
   -- EIP-6110: the data of a deposit log has 576 bytes.
   if bytes.length ≠ DEPOSIT_EVENT_LENGTH then throw (.wrongLength bytes.length)
   -- The head holds the offset of each field, one word for each.
-  --
-  -- The public key starts at 160, the withdrawal credentials at 256 and the amount at 320.
-  --
-  -- The signature starts at 384 and the index at 512.
   DEPOSIT_EVENT_FIELDS.zipIdx.forM fun ((offset, _), field) =>
     if wordAt bytes (32 * field) = offset then pure () else
       throw (.wrongOffset field (wordAt bytes (32 * field)))
   -- Each field starts with its size.
-  --
-  -- The public key has 48 bytes, the withdrawal credentials 32 and the amount 8.
-  --
-  -- The signature has 96 bytes and the index 8.
   DEPOSIT_EVENT_FIELDS.zipIdx.forM fun ((offset, size), field) =>
     if wordAt bytes offset = size then pure () else
       throw (.wrongSize field (wordAt bytes offset))
   -- The request is the five fields in order, without the offsets, sizes and padding of the layout.
-  return ⟨(DEPOSIT_EVENT_FIELDS.flatMap fun (offset, size) => fieldAt bytes offset size).toArray⟩
+  return ⟨(DEPOSIT_EVENT_FIELDS.flatMap fun (offset, size) =>
+    fieldAt bytes offset size).toArray⟩
 
 /-- Whether a log is a deposit: it comes from the deposit contract, with the deposit topic first.
 
