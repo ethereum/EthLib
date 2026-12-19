@@ -43,30 +43,46 @@ inductive PowError where
   | resultAboveTarget (result target : Nat)
   deriving DecidableEq, ErrorRepr
 
-/-- The stable code of an error, one per constructor, for the C exports.
-
-The codes start at 221, above the codes of the other block errors. -/
+/-- The stable code of each error for the C exports: 221 to 223, a gap in the block error codes. -/
 def PowError.code : PowError → UInt32
+  -- The header without its mix digest and nonce has no RLP form.
   | .encoding _ => 221
+  -- The mix digest of the header is not the one that Ethash gives.
   | .wrongMixDigest .. => 222
+  -- The result of Ethash is above the target.
   | .resultAboveTarget .. => 223
 
 namespace Header
 
 variable {fork : Fork}
 
-/-- The item of a header without its mix digest and nonce: `H_ñ` of the Yellow Paper, 4.3.4.
+/-- The item of the seal hash: `L_H(H_ñ)` of the [Yellow Paper][yp], `H_ñ` lacking `H_m` and `H_n`.
 
-It keeps every other field of a header before Paris, the base fee from London included.
+From London, it also holds the base fee of [EIP-1559][eip-1559].
 
-The London header holds its base fee after its nonce, yet the item keeps it. -/
+[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
+[eip-1559]: https://eips.ethereum.org/EIPS/eip-1559#specification -/
 def sealItem (h : Header fork) : Item :=
-  -- `L_H(H_ñ)`: `L_H(H)` without `H_m` and `H_n`, then from London the base fee of EIP-1559.
-  .list ([Codec.toItem h.parentHash, Codec.toItem h.ommersHash,
-    Codec.toItem h.coinbase, Codec.toItem h.stateRoot, Codec.toItem h.transactionsRoot,
-    Codec.toItem h.receiptRoot, Codec.toItem h.bloom, Codec.toItem h.difficulty,
-    Codec.toItem h.number, Codec.toItem h.gasLimit, Codec.toItem h.gasUsed,
-    Codec.toItem h.timestamp, Codec.toItem h.extraData] ++ Item.ofSince h.baseFeePerGas)
+  -- `L_H(H)` of Yellow Paper (37), without `H_m` and `H_n`, as below equation (55).
+  .list ([
+    -- `H_p`, the hash of the parent header.
+    Codec.toItem h.parentHash,
+    -- `H_o`, the hash of the ommers.
+    Codec.toItem h.ommersHash,
+    -- `H_c`, the beneficiary.
+    Codec.toItem h.coinbase,
+    -- `H_r`, `H_t`, `H_e`: the roots of the state, the transactions and the receipts.
+    Codec.toItem h.stateRoot, Codec.toItem h.transactionsRoot, Codec.toItem h.receiptRoot,
+    -- `H_b`, the logs bloom.
+    Codec.toItem h.bloom,
+    -- `H_d`, `H_i`: the difficulty and the number.
+    Codec.toItem h.difficulty, Codec.toItem h.number,
+    -- `H_l`, `H_g`: the gas limit and the gas used.
+    Codec.toItem h.gasLimit, Codec.toItem h.gasUsed,
+    -- `H_s`, `H_x`: the timestamp and the extra data.
+    Codec.toItem h.timestamp, Codec.toItem h.extraData] ++
+    -- From London, the base fee, which the header holds after its nonce.
+    Item.ofSince h.baseFeePerGas)
 
 /-- The seal hash of a header: the Keccak-256 hash of the RLP form of its seal item. -/
 def sealHash (h : Header fork) : Except RlpError Hash32 := do

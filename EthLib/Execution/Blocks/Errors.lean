@@ -216,22 +216,33 @@ def BlockError.code : BlockError → UInt32
   | .wrongBlockAccessListHash .. => 256
   | .excessBlobGasOverflow _ => 257
 
-/-- The stable code of an error, one per constructor, for the C exports.
-
-The codes start at 231, above the codes of the header and proof-of-work errors. -/
+/-- The stable code of each error for the C exports: 231 to 243, a gap in the block error codes. -/
 def OmmerError.code : OmmerError → UInt32
+  -- The hash of the ommers is not the ommers hash of the header.
   | .wrongOmmersHash .. => 231
+  -- An ommer's number is 0, or not below the block's number.
   | .numberOutOfRange .. => 232
+  -- The recent chain holds no parent for an ommer.
   | .parentMissing .. => 233
+  -- An ommer is not a valid header against its parent.
   | .invalidHeader _ => 234
+  -- The block holds more than two ommers.
   | .tooManyOmmers .. => 235
+  -- The block holds an ommer twice.
   | .duplicateOmmer .. => 236
+  -- An ommer is the block itself, or a block of the recent chain.
   | .ommerInChain .. => 237
+  -- An ommer is already an ommer of a recent block.
   | .ommerAlreadyIncluded .. => 238
+  -- An ommer is not one to six blocks older than the block.
   | .wrongAge .. => 239
+  -- The parent of an ommer is not a block of the recent chain.
   | .parentNotRecent .. => 240
+  -- An ommer has the parent of the block, so it is a sibling.
   | .siblingOfBlock .. => 241
+  -- A header has no RLP form.
   | .encoding _ => 242
+  -- An ommer in the first ten blocks of the DAO Fork lacks the extra data of that fork.
   | .wrongDaoExtraData .. => 243
 
 end EthLib.Execution.Blocks
