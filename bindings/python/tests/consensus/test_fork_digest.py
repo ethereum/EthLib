@@ -27,6 +27,9 @@ GENESIS_ARCHIVE = "eth-clients/mainnet@3a84741f/genesis.ssz"
 # Commit: 3a84741ff96881da10c59bc120a3636a3a6a5ecc
 MAINNET_EPOCHS = [0, 74240, 144896, 194048, 269568, 364032, 411392, 412672, 419072, 505600]
 
+# The first epoch of Gloas on mainnet, the last fork epoch above.
+GLOAS_EPOCH = MAINNET_EPOCHS[-1]
+
 # A bootnode record of mainnet whose eth2 entry holds the digest of Phase 0.
 # Its next fork is Altair, at epoch 74240.
 #
