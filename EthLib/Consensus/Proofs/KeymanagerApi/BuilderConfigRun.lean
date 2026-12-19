@@ -468,7 +468,7 @@ theorem builderConfigCalls_get_then_set {config : ClientConfig} {state : KeyStat
         (dataResponse (resolvedBuilderConfigJson resolved), state)) ∧
       -- A set of the data of that answer gets HTTP 202.
       (builderConfigCalls.handle config state "POST" pubkey
-        (resolvedBuilderConfigJson resolved)).1 = ⟨202, .null⟩ ∧
+        (resolvedBuilderConfigJson resolved)).1 = { status := 202, body := .null } ∧
       -- Then a get of any key, this one included, answers as before the set.
       ∀ other body, (builderConfigCalls.handle config
           (builderConfigCalls.handle config state "POST" pubkey
@@ -494,7 +494,8 @@ theorem builderConfigCalls_get_then_set {config : ClientConfig} {state : KeyStat
     simp [builderConfigGet, resolves]
   have posted : builderConfigCalls.handle config state "POST" pubkey
       (resolvedBuilderConfigJson resolved) =
-        (⟨202, .null⟩, builderConfigSetting.set state pubkey resolved.toSetting) := by
+        ({ status := 202, body := .null },
+          builderConfigSetting.set state pubkey resolved.toSetting) := by
     simp [SettingCalls.handle, builderConfigCalls, managed, read, allowed]
   refine ⟨resolved, resolves, answer, by rw [posted], fun other body => ?_⟩
   rw [posted]
@@ -536,7 +537,7 @@ theorem builderConfigCalls_get_then_set_of_run {config : ClientConfig}
         (dataResponse (resolvedBuilderConfigJson resolved), states k)) ∧
       -- A set of the data of that answer gets HTTP 202.
       (builderConfigCalls.handle config (states k) "POST" pubkey
-        (resolvedBuilderConfigJson resolved)).1 = ⟨202, .null⟩ ∧
+        (resolvedBuilderConfigJson resolved)).1 = { status := 202, body := .null } ∧
       -- Then a get of any key, this one included, answers as before the set.
       ∀ other body, (builderConfigCalls.handle config
           (builderConfigCalls.handle config (states k) "POST" pubkey
