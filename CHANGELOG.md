@@ -5406,7 +5406,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- The Builder API follows `ethereum/builder-specs` at `fdd16ac` and the Beacon API its release `v5.0.0` ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+- The Builder API follows `ethereum/builder-specs` at `fdd16ac` and the Beacon API its release `v5.0.0` ([#6825](https://github.com/ethereum/EthLib/pull/6825)).
   - From Bellatrix to Fulu, a proposer no longer checks the fee recipient of a bid, since the builder may name its own address and pay the proposer with a transaction ([ethereum/builder-specs#203](https://github.com/ethereum/builder-specs/pull/203)).
     `BuilderApi.processBid` (`Consensus/BuilderApi/Bid.lean`) loses its fee recipient argument, and `BidError.wrongFeeRecipient` is removed.
     `processBid_ok_iff` (`Consensus/Proofs/BuilderApi/Bid.lean`) loses the conjunct on the fee recipient, and `processBid_getBid` its hypothesis `pays`.
