@@ -2,13 +2,14 @@ module
 
 public import EthLib.Serialization.Proofs.Ssz.Codec.RootUnfold
 public import EthLib.Serialization.Proofs.Ssz.Codec.Fits
+public import EthLib.Serialization.Proofs.Ssz.Packing
 
 /-!
 # Proofs: the root of each kind of type, in closed form
 
-Each kind of composite type has one rule for its root, stated here as one equation.
+Each kind of type has one rule for its root, stated here as one equation.
 
-Its hypotheses are size checks, and whether the elements are basic.
+Its hypotheses are size checks, range checks on values, and whether the elements are basic.
 
 `H(r || w)` is SHA-256 of a root `r` followed by a 32-byte word `w`.
 
@@ -245,5 +246,76 @@ theorem hashTreeRoot_compatibleUnion (selectors : List Nat) (options : List Desc
   rw [hashTreeRoot_unfold]
   simp [ok_eq_pure, merkleLayout, MerkleLayout.nesting, leafChunks, slotRoot, finishLayout,
     merkleizeBoundedUnchecked_one]
+
+/-- At most 32 bytes, in a tree of the chunks they fill: the root is those bytes padded to 32. -/
+private theorem merkleizeBoundedUnchecked_short (data : Bytes)
+    (short : data.size ≤ bytesPerChunk) :
+    merkleizeBoundedUnchecked (packBytes data) (some (chunksForBytes data.size)) =
+      .ok (data ++ ⟨Array.replicate (bytesPerChunk - data.size) 0⟩) := by
+  rcases Nat.eq_zero_or_pos data.size with empty | filled
+  · -- No bytes pack into no chunk, and an empty tree of capacity zero is the zero chunk.
+    have pack : packBytes data = #[] := Array.eq_empty_of_size_eq_zero (by simp [empty])
+    rw [pack, show chunksForBytes data.size = 0 by simp [chunksForBytes, empty],
+      merkleizeBoundedUnchecked_empty]
+    have none : data = .empty := ByteArray.ext (Array.eq_empty_of_size_eq_zero empty)
+    subst none
+    simp only [show depthFor 0 = 0 by simp [depthFor]]
+    rfl
+  · -- Up to 32 bytes pack into one chunk, which is the root of a tree of one leaf.
+    have one : chunksForBytes data.size = 1 := by
+      simp only [chunksForBytes, bytesPerChunk] at short ⊢
+      omega
+    have whole : data.extract 0 bytesPerChunk = data :=
+      ByteArray.ext (by simp [Array.extract_eq_self_of_le, short])
+    have pack : packBytes data = #[data ++ ⟨Array.replicate (bytesPerChunk - data.size) 0⟩] := by
+      apply Array.ext
+      · simp only [packBytes_size, Array.size_singleton, bytesPerChunk] at short ⊢
+        omega
+      · intro position _ single
+        obtain rfl : position = 0 := by simpa using single
+        simp [packBytes, whole, Nat.min_eq_right short]
+    rw [pack, one, merkleizeBoundedUnchecked_one]
+    rfl
+
+/-- A uint and the byte vector of its encoding have the same root, at any width. -/
+theorem hashTreeRoot_uint_eq_byteVector
+    -- `width` is the byte width of the uint, and `n` is its value.
+    (width n : Nat)
+    -- The value fits the width.
+    (fits : n < 2 ^ (8 * width)) :
+    -- The root of the uint is that of its `width` little-endian bytes, as a byte vector.
+    hashTreeRoot (.uint width) (.uint n) =
+      hashTreeRoot (.byteVector width) (.bytes (uintBytes width n)) := by
+  have encoded : uintFits width n = true := (uintFits_iff width n).mpr fits
+  -- [The specification][layout] packs both alike, into a tree of just the chunks they fill.
+  --
+  -- [layout]: https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/layout.py#L193-L208
+  rw [hashTreeRoot_unfold, hashTreeRoot_unfold]
+  simp [ok_eq_pure, merkleLayout, fixedLeaf, serialize, encoded, uintBytes_size]
+
+/-- A uint of at most 32 bytes: its little-endian bytes, then zeros to 32 bytes. -/
+theorem hashTreeRoot_uint
+    -- `width` is the byte width of the uint, and `n` is its value.
+    (width n : Nat)
+    -- The uint fits in one chunk.
+    (short : width ≤ bytesPerChunk)
+    -- The value fits the width.
+    (fits : n < 2 ^ (8 * width)) :
+    -- The root is the encoding, right-padded with zero bytes to one chunk.
+    hashTreeRoot (.uint width) (.uint n) =
+      .ok (uintBytes width n ++ ⟨Array.replicate (bytesPerChunk - width) 0⟩) := by
+  have sized := uintBytes_size width n
+  have root := merkleizeBoundedUnchecked_short (uintBytes width n) (by rw [sized]; exact short)
+  rw [sized] at root
+  rw [hashTreeRoot_uint_eq_byteVector width n fits, hashTreeRoot_byteVector width _ sized, root]
+
+/-- A boolean: the byte `0x01` for true or `0x00` for false, then 31 zero bytes. -/
+theorem hashTreeRoot_bool (b : Bool) :
+    hashTreeRoot .bool (.bool b) =
+      .ok (⟨#[if b then 1 else 0]⟩ ++ ⟨Array.replicate (bytesPerChunk - 1) 0⟩) := by
+  have root := merkleizeBoundedUnchecked_short ⟨#[if b then 1 else 0]⟩ (by simp [bytesPerChunk])
+  rw [hashTreeRoot_unfold]
+  simpa [ok_eq_pure, merkleLayout, fixedLeaf, serialize, MerkleLayout.packing, leafChunks,
+    finishLayout, chunksForBytes] using root
 
 end EthLib.Serialization.Ssz
