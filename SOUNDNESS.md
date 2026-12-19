@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1480 | 91 |
-| altair | 1499 | 92 |
-| bellatrix | 1508 | 92 |
-| shapella | 1518 | 92 |
-| dencun | 1531 | 92 |
-| pectra | 1556 | 92 |
-| fusaka | 1563 | 92 |
-| glamsterdam | 1675 | 97 |
+| phase0 | 1481 | 91 |
+| altair | 1500 | 92 |
+| bellatrix | 1509 | 92 |
+| shapella | 1519 | 92 |
+| dencun | 1532 | 92 |
+| pectra | 1557 | 92 |
+| fusaka | 1564 | 92 |
+| glamsterdam | 1676 | 97 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -12343,7 +12343,14 @@ The resolved entries keep the order of the list, one for each builder.
 `builderConfigCalls_get_of_set` shows that a set that the rules allow answers HTTP 202, and that a get then answers the configuration set, resolved.
 `builderConfigCalls_get_of_set_resolved` shows that a set of a resolved configuration, then a get, answers it again, when it is within the bounds of the schema and its entries differ in URL or data.
 Through the bindings, the data of a get meets these conditions, since the readers bound the stored values and apply the rules of a set to the configuration of the client too.
-No theorem shows that yet, since the configuration of a client in the Lean model carries no such invariant.
+`builderConfigCalls_get_then_set` (`Consensus/Proofs/KeymanagerApi/BuilderConfigRun.lean`) shows it in the Lean model, from two conditions.
+A set may store the builders of the client as the list of a key, and each configuration stored.
+There, a get of a managed key answers HTTP 200, never 500, and a set of its data answers HTTP 202.
+After that set, no get of any key changes its answer.
+`builderConfigsSettable_of_run` shows that every run of calls of the Keymanager API keeps the second condition, and `builderConfigCalls_get_then_set_of_run` combines the two.
+The first condition is an assumption on the configuration of the client, which the Lean model does not check.
+The bindings check it, since they read that configuration with `readClientBuilderConfig`, and `ClientBuilderConfig.settable_of_read` shows that the reader gives it.
+The bindings also start with no stored configuration, so the second condition holds there from the start.
 `builderConfigCalls_get_of_delete` applies `handle_delete_of_isManaged` and `handle_get_of_handle_delete` to the builder configuration.
 After HTTP 204, a get resolves the empty configuration against the client's own one, as for a key never configured, and answers HTTP 500 if the client's one does not resolve.
 A set is refused with HTTP 400 when two entries share their URL and their authentication data, omitted data compared as the default data of the URL, as the schema says.

@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a get of the builder configuration of a managed key answers HTTP 200, and setting its data back answers HTTP 202 and changes no answer of a get ([#6813](https://github.com/ethereum/EthLib/pull/6813)).
+  `builderConfigCalls_get_then_set` (new, `Consensus/Proofs/KeymanagerApi/BuilderConfigRun.lean`) states it under two conditions, `ClientBuilderConfig.Settable` and `KeyState.BuilderConfigsSettable` (new, same file).
+  They say that a set may store the builders of the client, and each stored configuration, within the bounds of `BuilderEntrySetting.WithinBounds` (new, same file).
+  `builderConfigsSettable_handleRequest` and `builderConfigsSettable_of_run` (new, same file) show that every call and every run of the Keymanager API keep the second condition.
+  `builderConfigCalls_get_then_set_of_run` (new, same file) states the result after a run.
+  `ClientBuilderConfig.settable_of_read` and `BuilderConfigSetting.settable_of_read` (new, same file) show that what the readers accept meets the conditions.
+  `BuilderConfigSetting.resolve_of_settable` (new, same file) shows that such a configuration resolves within the bounds, to a form that the rules of a set allow.
+  `defaultAuthData_size_le` and `urlHost_name_length_le` (new, `Consensus/Proofs/BuilderApi/AuthData.lean`) bound the default data of a URL by the larger of the bytes of the URL and 41 bytes.
+  `length_hexGroup_le`, `length_joinGroups_le`, `length_compressGroups_le` and `length_compressIpv6_le` (new, `Networking/Proofs/Encoding/IpAddress.lean`) bound IPv6 text, by 39 characters for an address.
+  `SettingCalls.field_handle` (new, `Consensus/Proofs/KeymanagerApi/Settings.lean`) states that a call on a setting keeps each part of the state that its mappings leave.
+  No existing statement changes.
+
 - In Lean, before Gloas, the head of any store fails exactly when the viable tree fails, or the first comparison at the justified block does ([#6812](https://github.com/ethereum/EthLib/pull/6812)).
   A child's votes are at most its parent's, and the boost reaches it only when it reaches the parent.
   So once the weights of the children of the justified block are computed, no deeper weight fails.

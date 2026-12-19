@@ -4587,6 +4587,14 @@ touched dencun EthLib.Consensus.KeymanagerApi.readBuilderConfigSetting
 touched pectra EthLib.Consensus.KeymanagerApi.readBuilderConfigSetting
 touched fusaka EthLib.Consensus.KeymanagerApi.readBuilderConfigSetting
 touched glamsterdam EthLib.Consensus.KeymanagerApi.readBuilderConfigSetting
+touched phase0 EthLib.Consensus.KeymanagerApi.readClientBuilderConfig
+touched altair EthLib.Consensus.KeymanagerApi.readClientBuilderConfig
+touched bellatrix EthLib.Consensus.KeymanagerApi.readClientBuilderConfig
+touched shapella EthLib.Consensus.KeymanagerApi.readClientBuilderConfig
+touched dencun EthLib.Consensus.KeymanagerApi.readClientBuilderConfig
+touched pectra EthLib.Consensus.KeymanagerApi.readClientBuilderConfig
+touched fusaka EthLib.Consensus.KeymanagerApi.readClientBuilderConfig
+touched glamsterdam EthLib.Consensus.KeymanagerApi.readClientBuilderConfig
 touched phase0 EthLib.Consensus.KeymanagerApi.readErrorResponse
 touched altair EthLib.Consensus.KeymanagerApi.readErrorResponse
 touched bellatrix EthLib.Consensus.KeymanagerApi.readErrorResponse

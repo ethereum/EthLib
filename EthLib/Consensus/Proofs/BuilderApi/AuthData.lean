@@ -125,6 +125,50 @@ theorem urlHost_name_spec {url : String} {text : String} (h : urlHost url = .ok 
       · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- The first part of a split has at most as many elements as the list. -/
+private theorem length_span_fst_le {α : Type} (p : α → Bool) (l : List α) :
+    (l.span p).1.length ≤ l.length := by
+  have whole := congrArg List.length (List.span_fst_append_snd p l)
+  rw [List.length_append] at whole
+  omega
+
+/-- A name that a URL gives as its host has at most as many characters as the URL. -/
+theorem urlHost_name_length_le {url text : String} (h : urlHost url = .ok (.name text)) :
+    text.toList.length ≤ url.toList.length := by
+  unfold urlHost at h
+  split at h
+  · rename_i rest scheme
+    -- What follows the scheme has at most as many characters as the URL.
+    have short : rest.length ≤ url.toList.length := by
+      obtain ⟨c, scheme, -, -, whole⟩ := (afterScheme_eq_some_iff _ _).mp scheme
+      rw [whole]
+      simp only [List.length_cons, List.length_append]
+      omega
+    dsimp only at h
+    split at h
+    · split at h
+      · split at h
+        · simp only [pure, Except.pure] at h
+          split at h <;> cases h
+        · cases h
+      · cases h
+    · split at h
+      · split at h
+        · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+        · split at h
+          · injection h with h
+            injection h with h
+            subst h
+            simp only [String.toList_ofList, List.length_map]
+            refine Nat.le_trans (length_span_fst_le _ _) ?_
+            rw [List.length_reverse]
+            refine Nat.le_trans (List.takeWhile_sublist _).length_le ?_
+            rw [List.length_reverse]
+            exact Nat.le_trans (List.takeWhile_sublist _).length_le short
+          · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+      · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  · simp [throw, throwThe, MonadExceptOf.throw] at h
+
 /-- Each character of the compressed text of an IPv6 address is ASCII. -/
 theorem compressIpv6_ascii (address : Vector UInt16 8) :
     ∀ c ∈ (compressIpv6 false address).toList, c.toNat < 128 := by
@@ -244,6 +288,41 @@ theorem defaultAuthData_nonempty {url : String} {data : ByteArray}
     (h : defaultAuthData url = .ok data) : 0 < data.size := by
   obtain ⟨text, hne, -, rfl⟩ := defaultAuthData_spec h
   simpa [asciiBytes, ByteArray.size, List.length_pos_iff] using hne
+
+/-- A text has at most as many characters as its UTF-8 bytes. -/
+private theorem length_le_utf8ByteSize :
+    ∀ cs : List Char, cs.length ≤ (String.ofList cs).utf8ByteSize
+  | [] => by simp
+  | c :: cs => by
+    have rest := length_le_utf8ByteSize cs
+    have pos := c.utf8Size_pos
+    have split : String.ofList (c :: cs) = String.singleton c ++ String.ofList cs := by
+      apply String.toList_inj.mp
+      simp
+    rw [split, String.utf8ByteSize_append, String.utf8ByteSize_singleton, List.length_cons]
+    omega
+
+/-- The default data of a URL has at most the larger of the bytes of the URL and 41 bytes.
+
+A name as host has at most the bytes of the URL.
+
+An IPv6 host has at most 41: the 39 characters of the longest compressed address, and brackets.
+-/
+theorem defaultAuthData_size_le {url : String} {data : ByteArray}
+    (h : defaultAuthData url = .ok data) : data.size ≤ max url.utf8ByteSize 41 := by
+  obtain ⟨host, found, -, rfl⟩ := defaultAuthData_eq_ok h
+  simp only [asciiBytes, ByteArray.size, List.size_toArray, List.length_map]
+  cases host with
+  | name text =>
+    have chars := urlHost_name_length_le found
+    have bytes : url.toList.length ≤ url.utf8ByteSize := by
+      simpa using length_le_utf8ByteSize url.toList
+    simp only [hostText]
+    omega
+  | ipv6 address =>
+    have := length_compressIpv6_le address
+    simp only [hostText, List.length_cons, List.length_append, List.length_nil]
+    omega
 
 /-- Each byte of the default data is ASCII. -/
 theorem defaultAuthData_ascii {url : String} {data : ByteArray}
