@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a frame with `2^24` gas can reach 2,941,344 bytes of memory, so the bound of a frame at that gas is the least ([#6810](https://github.com/ethereum/EthLib/pull/6810)).
+  `runFrame_reaches_txMax_memory` (new, `Execution/Proofs/Transactions/MemoryBound.lean`) runs `PUSH0 PUSH3 MSTORE STOP` to that size, with the meter of the forks before Glamsterdam.
+  From Fusaka, in a run that succeeds, a frame of a valid transaction has at most 2,939,488 bytes of memory before Glamsterdam and 2,940,256 bytes from Glamsterdam, before each step (`processTransactionWith_inv_of_valid_memory`, new, same file).
+  There, a charge of gas and memory for a range past that, not empty, halts the frame out of gas.
+  `runFrame_reaches_txMax_sub_TX_BASE_memory` (new, same file) shows that a frame with `2^24 - 21000` gas reaches 2,939,488 bytes.
+  From Fusaka, `allocateGas_execution_le_of_valid` (new, `Execution/Proofs/Transactions/Depth.lean`) gives the message of a valid transaction at most `2^24` gas less the base cost of its fork.
+  `gasAtDepth_mono` (new, same file) states that the gas bound at each depth grows with the gas of the first frame.
+  `size_le_of_memoryGasCost_le_of_lt` (new, `Execution/Proofs/Evm/Gas/MemoryBound.lean`) states that a budget pays for at most `bound` bytes when `bound + 1` bytes cost more than it.
+  No existing statement changes.
+
 - In Lean, reading a length-delimited protobuf value fails exactly when its length varint fails, or fewer bytes than that length follow it ([#6809](https://github.com/ethereum/EthLib/pull/6809)).
   `readLen_eq_error_iff` (new, `Networking/Proofs/Encoding/Protobuf.lean`) states it, and a short payload fails with the length and the number of bytes left.
   No existing statement changes.

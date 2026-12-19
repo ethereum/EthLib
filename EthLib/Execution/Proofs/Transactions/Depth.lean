@@ -32,7 +32,7 @@ namespace EthLib.Execution.Transactions
 open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.State (BlockState)
-open EthLib.Execution.Evm.GasCosts (TX_MAX_GAS_LIMIT)
+open EthLib.Execution.Evm.GasCosts (TX_BASE TX_BASE_COST TX_MAX_GAS_LIMIT)
 
 variable {Meter : Type} [GasMeter Meter] {σ : Type}
 
@@ -199,6 +199,12 @@ theorem gasAtDepth_anti (G : Nat) {d d' : Nat} (h : d ≤ d') : gasAtDepth G d' 
   | refl => exact Nat.le_refl _
   | step _ ih => exact Nat.le_trans (gasAtDepth_succ_le G _) ih
 
+/-- The gas bound at each depth grows with the gas of the first frame. -/
+theorem gasAtDepth_mono {G G' : Nat} (h : G ≤ G') (d : Nat) : gasAtDepth G d ≤ gasAtDepth G' d := by
+  induction d with
+  | zero => exact h
+  | succ d ih => exact maxMessageCallGas_mono (Nat.sub_le_sub_right ih 100)
+
 /-- Levels add up: `a + b` levels from `G` are `b` levels from the bound after `a`. -/
 private theorem gasAtDepth_add (G a b : Nat) :
     gasAtDepth G (a + b) = gasAtDepth (gasAtDepth G a) b := by
@@ -339,6 +345,33 @@ theorem processTransactionWith_inv_of_gasAtDepth {fork : Fork}
       (closed charge_le_gasLeft_stateGas) env block included tx precompiles lifted authorize
       authorizes holds start run
 
+/-- From Fusaka, a valid transaction gives its message at most `2^24` gas less its base cost.
+
+The cap of `2^24` is that of [EIP-7825][eip7825].
+
+The base cost is 21000 before Glamsterdam and 12000 from Glamsterdam.
+
+[eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification -/
+theorem allocateGas_execution_le_of_valid {fork : Fork} (hfork : .fusaka ≤ fork)
+    {sender : Address} {tx : Transaction} {intrinsic : Nat}
+    -- The transaction passes validation with intrinsic gas `intrinsic`.
+    (valid : validateTransaction fork sender tx = .ok intrinsic) :
+    -- The execution gas is at most `2^24` less the base cost of the fork.
+    (allocateGas fork tx intrinsic).execution ≤
+      TX_MAX_GAS_LIMIT - if fork < .glamsterdam then TX_BASE else TX_BASE_COST := by
+  obtain ⟨rfl, -, -, -, cap, -⟩ := validateTransaction_eq_ok_iff.mp valid
+  -- The intrinsic gas is at least the base cost.
+  by_cases hlt : fork < .glamsterdam
+  · -- Up to BPO5 the gas limit is at most `2^24`.
+    simp only [hlt, ↓reduceIte]
+    rw [allocateGas_of_lt hlt]
+    exact Nat.le_trans (Nat.sub_le_sub_right (cap hfork hlt) _)
+      (Nat.sub_le_sub_left (TX_BASE_le_intrinsicGas hlt sender tx) _)
+  · -- From Glamsterdam the execution gas is at most `2^24` less the intrinsic gas.
+    simp only [hlt, ↓reduceIte]
+    exact Nat.le_trans (allocateGas_execution_le (Nat.le_of_not_lt hlt) tx _)
+      (Nat.sub_le_sub_left (TX_BASE_COST_le_intrinsicGas fork sender tx) _)
+
 /-- From Fusaka, a valid transaction gives its message at most `2^24` execution gas.
 
 From Fusaka to BPO5 its gas limit is at most `2^24`, as [EIP-7825][eip7825] asks.
@@ -349,13 +382,8 @@ From Glamsterdam, the execution gas is capped at `2^24`, as no rule is lifted.
 theorem allocateGas_execution_le_txMax {fork : Fork} (hfork : .fusaka ≤ fork) {sender : Address}
     {tx : Transaction} {intrinsic : Nat}
     (valid : validateTransaction fork sender tx = .ok intrinsic) :
-    (allocateGas fork tx intrinsic).execution ≤ TX_MAX_GAS_LIMIT := by
-  by_cases hg : fork ≥ .glamsterdam
-  · exact Nat.le_trans (allocateGas_execution_le hg tx intrinsic) (Nat.sub_le _ _)
-  · have hlt : fork < .glamsterdam := Nat.lt_of_not_le hg
-    obtain ⟨-, -, -, -, cap, -⟩ := validateTransaction_eq_ok_iff.mp valid
-    rw [allocateGas_of_lt hlt]
-    exact Nat.le_trans (Nat.sub_le _ _) (cap hfork hlt)
+    (allocateGas fork tx intrinsic).execution ≤ TX_MAX_GAS_LIMIT :=
+  Nat.le_trans (allocateGas_execution_le_of_valid hfork valid) (Nat.sub_le _ _)
 
 /-- From Fusaka, a run of a transaction keeps an invariant needed only at depth at most 501. -/
 theorem processTransactionWith_inv_of_fusaka {fork : Fork}
