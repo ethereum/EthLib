@@ -145,7 +145,7 @@ private theorem debits_triangle_growing {fork : Fork} (s u t : BeaconState prese
 
 /-- Rewards and ordinary penalties are kept separate from the inactivity pass. -/
 def rewardPasses {fork : Fork} (s : BeaconState preset fork) :
-    Except TransitionError (List (Array Gwei × Array Gwei)) := do
+    Except TransitionError (List RewardsAndPenalties) := do
   if getCurrentEpoch s = GENESIS_EPOCH then return []
   if altair : .altair ≤ fork then
     (List.finRange PARTICIPATION_FLAG_WEIGHTS.length).mapM (getFlagIndexDeltas s altair)

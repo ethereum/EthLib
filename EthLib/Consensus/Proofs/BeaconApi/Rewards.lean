@@ -31,37 +31,37 @@ variable {preset : Preset} {fork : Fork} {state : BeaconState preset fork}
 /-- A checked run over deltas moves a balance by the rewards minus the penalties. -/
 private theorem foldlM_toNat (i : Nat) :
     -- The deltas, the balance at the start and the balance at the end.
-    ∀ (deltas : List (Array Gwei × Array Gwei)) (balance result : Gwei),
+    ∀ (deltas : List RewardsAndPenalties) (balance result : Gwei),
       -- Each step adds the reward at `i` without overflow, then takes the penalty at `i` off.
-      deltas.foldlM (fun balance delta => (Uint64.addChecked balance (delta.1.getD i 0)).map
-          fun raised => Uint64.saturatingSub raised (delta.2.getD i 0)) balance =
+      deltas.foldlM (fun balance delta => (Uint64.addChecked balance (delta.rewards.getD i 0)).map
+          fun raised => Uint64.saturatingSub raised (delta.penalties.getD i 0)) balance =
         Except.ok result →
       -- The balance covers the penalties of all the deltas, so no step stops at zero.
-      (deltas.map fun delta => (delta.2.getD i 0).toNat).sum ≤ balance.toNat →
+      (deltas.map fun delta => (delta.penalties.getD i 0).toNat).sum ≤ balance.toNat →
       -- The end balance is the start balance plus the rewards minus the penalties.
       (result.toNat : Int) = balance.toNat +
-        (deltas.map fun delta => (delta.1.getD i 0).toNat).sum -
-          (deltas.map fun delta => (delta.2.getD i 0).toNat).sum := by
+        (deltas.map fun delta => (delta.rewards.getD i 0).toNat).sum -
+          (deltas.map fun delta => (delta.penalties.getD i 0).toNat).sum := by
   intro deltas balance result run covered
   -- With every penalty covered, nothing goes unpaid in the balance equation of the run.
   have equation := unpaidPenalty_balance balance.toNat
-    (deltas.map fun delta => ((delta.1.getD i 0).toNat, (delta.2.getD i 0).toNat))
+    (deltas.map fun delta => ((delta.rewards.getD i 0).toNat, (delta.penalties.getD i 0).toNat))
   rw [← toNat_foldlM_addChecked_saturatingSub run, unpaidPenalty_eq_zero_of_sum_le
     (by simpa [List.map_map, Function.comp_def] using covered)] at equation
   simp only [List.map_map, Function.comp_def] at equation
   omega
 
 /-- A net delta exists exactly when both entries exist, and it is the reward minus the penalty. -/
-theorem netDelta_ok_iff {deltas : Array Gwei × Array Gwei} {i : Nat} {value : Int} :
-    netDelta deltas i = .ok value ↔ i < deltas.1.size ∧ i < deltas.2.size ∧
-      value = (deltas.1.getD i 0).toNat - ((deltas.2.getD i 0).toNat : Int) := by
+theorem netDelta_ok_iff {deltas : RewardsAndPenalties} {i : Nat} {value : Int} :
+    netDelta deltas i = .ok value ↔ i < deltas.rewards.size ∧ i < deltas.penalties.size ∧
+      value = (deltas.rewards.getD i 0).toNat - ((deltas.penalties.getD i 0).toNat : Int) := by
   simp only [netDelta, liftAccessor_ok, bind_ok_iff, exists_rewardEntry (0 : Gwei),
     pure, Except.pure, Except.ok.injEq]
   rw [eq_comm (a := value)]
 
-private theorem netDelta_value {deltas : Array Gwei × Array Gwei} {i : Nat} {value : Int}
+private theorem netDelta_value {deltas : RewardsAndPenalties} {i : Nat} {value : Int}
     (computed : netDelta deltas i = .ok value) :
-    value = (deltas.1.getD i 0).toNat - ((deltas.2.getD i 0).toNat : Int) :=
+    value = (deltas.rewards.getD i 0).toNat - ((deltas.penalties.getD i 0).toNat : Int) :=
   (netDelta_ok_iff.mp computed).2.2
 
 private theorem rewardEntry_value {entries : Array Gwei} {i : Nat} {value : Gwei}
@@ -118,7 +118,7 @@ theorem attestationRewards_parts_of_altair {config : Config}
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)
     {ids : List ValidatorId} {entries : List AttestationRewards}
-    {flags : List (Array Gwei × Array Gwei)} {inactivity : Array Gwei × Array Gwei}
+    {flags : List RewardsAndPenalties} {inactivity : RewardsAndPenalties}
     -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
     -- The deltas of the three flags are `flags`, in the order of the transition.
@@ -129,11 +129,14 @@ theorem attestationRewards_parts_of_altair {config : Config}
     -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries) :
     -- The source part is the net delta of the first flag, the source flag.
-    netDelta (flags.getD 0 (#[], #[])) entry.validatorIndex.toNat = .ok entry.source ∧
+    netDelta (flags.getD 0 { rewards := #[], penalties := #[] }) entry.validatorIndex.toNat =
+        .ok entry.source ∧
       -- The target part is the net delta of the second flag, the target flag.
-      netDelta (flags.getD 1 (#[], #[])) entry.validatorIndex.toNat = .ok entry.target ∧
+      netDelta (flags.getD 1 { rewards := #[], penalties := #[] }) entry.validatorIndex.toNat =
+          .ok entry.target ∧
       -- The head part is the net delta of the third flag, the head flag.
-      netDelta (flags.getD 2 (#[], #[])) entry.validatorIndex.toNat = .ok entry.head ∧
+      netDelta (flags.getD 2 { rewards := #[], penalties := #[] }) entry.validatorIndex.toNat =
+          .ok entry.head ∧
       -- There is no inclusion part.
       entry.inclusionDelay = none ∧
       -- The inactivity part is the net delta of the inactivity deltas.
@@ -158,7 +161,7 @@ theorem attestationRewards_parts_of_lt_altair {config : Config}
     -- The fork is before Altair.
     (before : fork < .altair)
     {ids : List ValidatorId} {entries : List AttestationRewards}
-    {source target head inactivity : Array Gwei × Array Gwei} {inclusion : Array Gwei}
+    {source target head inactivity : RewardsAndPenalties} {inclusion : Array Gwei}
     -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
     -- The source deltas are `source`.
@@ -224,7 +227,7 @@ theorem attesterInclusionRewards_split
     (before : fork < .altair)
     {rewards penalties parts : Array Gwei}
     -- The inclusion deltas are `rewards` and `penalties`.
-    (inclusion : getInclusionDelayDeltas state before = .ok (rewards, penalties))
+    (inclusion : getInclusionDelayDeltas state before = .ok { rewards, penalties })
     -- The attesters' own parts of the inclusion deltas are `parts`.
     (own : attesterInclusionRewards state before = .ok parts) :
     -- Some attestations, their signers, the attesters among them and a total balance exist.
@@ -299,7 +302,8 @@ theorem attestationRewards_inclusionDelay_le_of_lt_altair {config : Config}
     -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
     -- The inclusion deltas are `inclusionRewards` and `inclusionPenalties`.
-    (included : getInclusionDelayDeltas state before = .ok (inclusionRewards, inclusionPenalties))
+    (included : getInclusionDelayDeltas state before =
+        .ok { rewards := inclusionRewards, penalties := inclusionPenalties })
     -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries) :
     -- Its inclusion part is at most its reward in the inclusion deltas.
@@ -390,7 +394,7 @@ private theorem getFlagIndexDeltas_reward_of_eligible
     {altair : .altair ≤ fork}
     {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {rewards penalties : Array Gwei}
     -- The deltas of the flag are `rewards` and `penalties`.
-    (computed : getFlagIndexDeltas state altair flagIndex = .ok (rewards, penalties))
+    (computed : getFlagIndexDeltas state altair flagIndex = .ok { rewards, penalties })
     -- The validators eligible for rewards are `eligible`.
     {eligible : List ValidatorIndex} (listed : getEligibleValidatorIndices state = .ok eligible)
     -- The validator `index` is one of them.
@@ -420,8 +424,8 @@ private theorem getFlagIndexDeltas_reward_of_eligible
   obtain rfl := Except.ok.inj (listed.symm.trans listed')
   refine ⟨participating, participatingBalance, total, flagged, weighed, active, fun present => ?_⟩
   have distinct := (getEligibleValidatorIndices_ok listed).1
-  have entry := foldlM_entry (entry := fun deltas : Array Gwei × Array Gwei =>
-      deltas.1.getD index.toNat 0) (j := index.toNat)
+  have entry := foldlM_entry (entry := fun deltas : RewardsAndPenalties =>
+      deltas.rewards.getD index.toNat 0) (j := index.toNat)
     (fun _ _ _ step other => (Prod.mk.inj (addFlagDelta_getD_of_ne step (Ne.symm other))).1)
     distinct folded
   obtain ⟨last, next, start, stepped, result⟩ := entry.2 index eligibleMember rfl
@@ -581,7 +585,7 @@ theorem idealAttestationRewards_mem {ideal : List IdealAttestationRewards}
 private theorem idealFlagReward_eq_netDelta
     -- The fork is Altair or later.
     {altair : .altair ≤ fork}
-    {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : Array Gwei × Array Gwei}
+    {flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length} {deltas : RewardsAndPenalties}
     -- The deltas of the flag are `deltas`.
     (computed : getFlagIndexDeltas state altair flagIndex = .ok deltas)
     -- The validators eligible for rewards are `eligible`.
@@ -602,7 +606,8 @@ private theorem idealFlagReward_eq_netDelta
     {reward : Gwei} (idealed : idealFlagReward state altair flagIndex first = .ok reward) :
     -- The ideal reward is the reward minus the penalty of `index` in the deltas of the flag.
     (reward.toNat : Int) =
-      (deltas.1.getD index.toNat 0).toNat - ((deltas.2.getD index.toNat 0).toNat : Int) := by
+      (deltas.rewards.getD index.toNat 0).toNat -
+          ((deltas.penalties.getD index.toNat 0).toNat : Int) := by
   obtain ⟨rewards, penalties⟩ := deltas
   have inside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp read)).1
   have firstInside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp firstRead)).1
@@ -673,7 +678,8 @@ theorem attestationRewards_ideal_of_altair {config : Config}
     ⟨sourceReward, sourceOk, rfl⟩, rfl⟩ := ratesOk
   -- The deltas of each flag are the entry of the list at its position.
   have flagAt (flagIndex : Fin PARTICIPATION_FLAG_WEIGHTS.length) :
-      getFlagIndexDeltas state altair flagIndex = .ok (flags.getD flagIndex.val (#[], #[])) := by
+      getFlagIndexDeltas state altair flagIndex = .ok
+          (flags.getD flagIndex.val { rewards := #[], penalties := #[] }) := by
     have length := mapM_ok_length flagged
     have bound : flagIndex.val < flags.length := by
       rw [length, List.length_finRange]; exact flagIndex.isLt
@@ -765,7 +771,7 @@ private theorem attesterInclusionRewards_getD
 
 /-- Before Altair, an eligible validator whose vote matched gets the ideal reward of its balance. -/
 private theorem idealComponentReward_eq_netDelta
-    {attestations : Array (PendingAttestation preset)} {deltas : Array Gwei × Array Gwei}
+    {attestations : Array (PendingAttestation preset)} {deltas : RewardsAndPenalties}
     -- The registry holds at most the number of validators that the preset allows.
     (within : state.RegistryWithinLimit)
     -- The deltas of the votes that `attestations` match are `deltas`.
@@ -787,7 +793,8 @@ private theorem idealComponentReward_eq_netDelta
     {reward : Gwei} (idealed : idealComponentReward state attestations first = .ok reward) :
     -- The ideal reward is the reward minus the penalty of `index` in the deltas.
     (reward.toNat : Int) =
-      (deltas.1.getD index.toNat 0).toNat - ((deltas.2.getD index.toNat 0).toNat : Int) := by
+      (deltas.rewards.getD index.toNat 0).toNat -
+          ((deltas.penalties.getD index.toNat 0).toNat : Int) := by
   obtain ⟨rewards, penalties⟩ := deltas
   have inside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp read)).1
   have named : index.toNat.toUInt64 = index :=
@@ -820,7 +827,7 @@ private theorem idealInactivityPenalty_eq_netDelta {config : Config}
     -- The fork is before Altair.
     (before : fork < .altair)
     -- The registry holds at most the number of validators that the preset allows.
-    (within : state.RegistryWithinLimit) {deltas : Array Gwei × Array Gwei}
+    (within : state.RegistryWithinLimit) {deltas : RewardsAndPenalties}
     -- The inactivity deltas are `deltas`.
     (penalized : getInactivityPenaltyDeltas config state = .ok deltas)
     -- The validators eligible for rewards are `eligible`.
@@ -841,7 +848,8 @@ private theorem idealInactivityPenalty_eq_netDelta {config : Config}
     {penalty : Gwei} (idealed : idealInactivityPenalty state first = .ok penalty) :
     -- The negated penalty is the reward minus the penalty of `index` in the inactivity deltas.
     -(penalty.toNat : Int) =
-      (deltas.1.getD index.toNat 0).toNat - ((deltas.2.getD index.toNat 0).toNat : Int) := by
+      (deltas.rewards.getD index.toNat 0).toNat -
+          ((deltas.penalties.getD index.toNat 0).toNat : Int) := by
   obtain ⟨rewards, penalties⟩ := deltas
   have inside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp read)).1
   have firstInside := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp firstRead)).1
@@ -1064,7 +1072,7 @@ theorem attestationRewards_ideal_of_lt_altair {config : Config}
   obtain rfl := Except.ok.inj (headListed.symm.trans headListed')
   obtain rfl := Except.ok.inj (targetListed.symm.trans targetListed')
   obtain rfl := Except.ok.inj (sourceListed.symm.trans sourceListed')
-  have part {attestations : Array (PendingAttestation preset)} {deltas : Array Gwei × Array Gwei}
+  have part {attestations : Array (PendingAttestation preset)} {deltas : RewardsAndPenalties}
       {reward : Gwei}
       (matching : Epoch → Except TransitionError (Array (PendingAttestation preset)))
       (listedMatching : matching ∈ [getMatchingSourceAttestations state before,
@@ -1119,9 +1127,10 @@ theorem attestationRewards_sum_of_lt_altair {config : Config}
     -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
     -- The deltas that the epoch transition applies are `rewards` and `penalties`.
-    (deltas : getAttestationDeltas config state before = .ok (rewards, penalties))
+    (deltas : getAttestationDeltas config state before = .ok { rewards, penalties })
     -- The inclusion deltas are `inclusionRewards` and `inclusionPenalties`.
-    (included : getInclusionDelayDeltas state before = .ok (inclusionRewards, inclusionPenalties))
+    (included : getInclusionDelayDeltas state before =
+        .ok { rewards := inclusionRewards, penalties := inclusionPenalties })
     -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries) :
     -- The four parts plus the inclusion reward, proposer shares included, are the net delta.
@@ -1153,7 +1162,7 @@ theorem attestationRewards_sum_of_altair {config : Config}
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)
     {ids : List ValidatorId} {entries : List AttestationRewards}
-    {flags : List (Array Gwei × Array Gwei)} {inactivity : Array Gwei × Array Gwei}
+    {flags : List RewardsAndPenalties} {inactivity : RewardsAndPenalties}
     -- The attestation rewards answer `entries` for the identifiers `ids`.
     (answered : attestationRewards config state ids = .ok entries)
     -- The deltas of the three flags are `flags`, in the order of the transition.
@@ -1166,11 +1175,11 @@ theorem attestationRewards_sum_of_altair {config : Config}
     -- The head, target, source and inactivity parts add up to the following.
     entry.head + entry.target + entry.source + entry.inactivity =
       -- The rewards of each flag, then of inactivity, as the epoch transition applies them in turn.
-      (((flags ++ [inactivity]).map fun d => (d.1.getD entry.validatorIndex.toNat 0).toNat).sum :
-        Nat) -
+      (((flags ++ [inactivity]).map fun deltas =>
+        (deltas.rewards.getD entry.validatorIndex.toNat 0).toNat).sum : Nat) -
       -- The penalties of the same deltas are taken off.
-      (((flags ++ [inactivity]).map fun d => (d.2.getD entry.validatorIndex.toNat 0).toNat).sum :
-        Nat) := by
+      (((flags ++ [inactivity]).map fun deltas =>
+        (deltas.penalties.getD entry.validatorIndex.toNat 0).toNat).sum : Nat) := by
   have length : flags.length = 3 := by
     rw [mapM_ok_length flagged]
     simp [PARTICIPATION_FLAG_WEIGHTS]
@@ -1203,14 +1212,15 @@ theorem attestationRewards_balance_of_lt_altair {config : Config}
     (answered : attestationRewards config state ids = .ok entries)
     {inclusionRewards inclusionPenalties : Array Gwei}
     -- The inclusion deltas are `inclusionRewards` and `inclusionPenalties`.
-    (included : getInclusionDelayDeltas state before = .ok (inclusionRewards, inclusionPenalties))
+    (included : getInclusionDelayDeltas state before =
+        .ok { rewards := inclusionRewards, penalties := inclusionPenalties })
     -- The entry is one of the answer.
     {entry : AttestationRewards} (member : entry ∈ entries) {balance : Gwei}
     -- Its validator holds `balance`.
     (held : state.balances.data[entry.validatorIndex.toNat]? = some balance)
     -- The balance plus the reward covers the penalty.
     (covered : ∀ rewards penalties,
-      getAttestationDeltas config state before = .ok (rewards, penalties) →
+      getAttestationDeltas config state before = .ok { rewards, penalties } →
         (penalties.getD entry.validatorIndex.toNat 0).toNat ≤
           balance.toNat + (rewards.getD entry.validatorIndex.toNat 0).toNat) :
     -- After the step the validator holds a balance `raised`.
@@ -1255,7 +1265,7 @@ theorem attestationRewards_balance_of_altair {config : Config}
           (getFlagIndexDeltas state altair) = .ok flags →
         getInactivityPenaltyDeltas config state = .ok inactivity →
         ((flags ++ [inactivity]).map fun deltas =>
-          (deltas.2.getD entry.validatorIndex.toNat 0).toNat).sum ≤ balance.toNat) :
+          (deltas.penalties.getD entry.validatorIndex.toNat 0).toNat).sum ≤ balance.toNat) :
     -- After the step the validator holds a balance `raised`.
     ∃ raised, after.balances.data[entry.validatorIndex.toNat]? = some raised ∧
       -- It moves by the head, target, source and inactivity parts.
@@ -1317,7 +1327,7 @@ private theorem foldlM_exists_ok_of_le
 
 /-- Before Altair, the attesters' own inclusion parts succeed when the inclusion deltas do. -/
 private theorem attesterInclusionRewards_exists_ok (before : fork < .altair)
-    {deltas : Array Gwei × Array Gwei}
+    {deltas : RewardsAndPenalties}
     (inclusion : getInclusionDelayDeltas state before = .ok deltas) :
     ∃ parts, attesterInclusionRewards state before = .ok parts := by
   simp only [getInclusionDelayDeltas, bind_ok_iff, liftAccessor_ok] at inclusion
@@ -1362,8 +1372,8 @@ private theorem attesterInclusionRewards_size {before : fork < .altair} {parts :
     exact (addDelta_size added).trans size
   · cases step
 
-private theorem netDelta_of_lt {deltas : Array Gwei × Array Gwei} {i n : Nat}
-    (inside : i < n) (sized : deltas.1.size = n ∧ deltas.2.size = n) :
+private theorem netDelta_of_lt {deltas : RewardsAndPenalties} {i n : Nat}
+    (inside : i < n) (sized : deltas.rewards.size = n ∧ deltas.penalties.size = n) :
     ∃ value, netDelta deltas i = .ok value :=
   ⟨_, netDelta_ok_iff.mpr ⟨by rwa [sized.1], by rwa [sized.2], rfl⟩⟩
 
@@ -1557,7 +1567,9 @@ theorem attestationRewards_flags_lt_of_altair {config : Config} (altair : .altai
     attestationRewards_parts_of_altair altair answered flagged penalized member
   -- A reported component comes from one of the three computed flag deltas.
   have bound {amount : Int} (k : Nat) (inside : k < 3)
-      (read : netDelta (flags.getD k (#[], #[])) entry.validatorIndex.toNat = .ok amount) :
+      (read : netDelta
+          (flags.getD k { rewards := #[], penalties := #[] }) entry.validatorIndex.toNat =
+          .ok amount) :
       -2 ^ 58 < amount ∧ amount < 2 ^ 58 := by
     have length : flags.length = 3 := by
       rw [mapM_ok_length flagged]

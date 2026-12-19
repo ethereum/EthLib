@@ -958,7 +958,7 @@ theorem processAttestation_slotEpoch {parentSlot : Slot} {attestation : Attestat
 
 private theorem keeps_processRewardsAndPenalties
     (computed : processRewardsAndPenalties config state = .ok after) : Keeps state after := by
-  have deltas : ∀ {state after : BeaconState preset fork} {all : Array Gwei × Array Gwei},
+  have deltas : ∀ {state after : BeaconState preset fork} {all : RewardsAndPenalties},
       applyAllDeltas state all = .ok after → Keeps state after := fun computed =>
     Keeps.foldlM (fun _ _ _ ok => by
       simp only [applyDeltas, bind_ok_iff, liftAccessor_ok] at ok

@@ -2666,7 +2666,7 @@ theorem applyDeltas {rewards penalties : Array Gwei} {index : Nat}
   obtain ⟨_, _, _, _, _, raised, _, _, lowered⟩ := computed
   exact laws.trans (laws.increaseBalance raised) (laws.decreaseBalance lowered)
 
-theorem applyAllDeltas {deltas : Array Gwei × Array Gwei}
+theorem applyAllDeltas {deltas : RewardsAndPenalties}
     (computed : Consensus.applyAllDeltas state deltas = .ok after) : R state after :=
   laws.foldlM (fun _ _ _ ok => laws.applyDeltas ok) computed
 
@@ -3067,7 +3067,7 @@ theorem frame_applyDeltas {rewards penalties : Array Gwei} {index : Nat}
     MutatorFrame state after :=
   mutatorEpochFrameLaws.applyDeltas computed
 
-theorem frame_applyAllDeltas {deltas : Array Gwei × Array Gwei}
+theorem frame_applyAllDeltas {deltas : RewardsAndPenalties}
     (computed : applyAllDeltas state deltas = .ok after) : MutatorFrame state after :=
   mutatorEpochFrameLaws.applyAllDeltas computed
 

@@ -5275,6 +5275,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the delta functions of the epoch rewards return a `RewardsAndPenalties` (new, with fields `rewards` and `penalties`) instead of a pair of arrays ([#6788](https://github.com/ethereum/EthLib/pull/6788)).
+  This covers `getAttestationComponentDeltas`, the source, target, head, inclusion and inactivity deltas, `getFlagIndexDeltas` and `getAttestationDeltas`; `addFlagDelta`, `applyAllDeltas`, `netDelta` and `encodeDeltas` take one (`Consensus/Transition/EpochRewards.lean`).
+  The lemmas about them read the fields by name; the definitions compute the same values, the lemmas state the same facts, and no Python name changes.
 - Master stops at Glamsterdam: Hegotá, with Heze on the consensus side and Bogotá on the execution side, moves to the `pq` branch ([#6784](https://github.com/ethereum/EthLib/pull/6784), closes [#2011](https://github.com/ethereum/EthLib/issues/2011)).
   - `Fork.hegota` is removed, and `Fork.last` is `glamsterdam`; from Gloas, `upgradeNext` fails, since Gloas has no next consensus fork (`upgradeNext_ne_ok_of_glamsterdam_le`, new, `Consensus/Proofs/Transition/ForkBoundary.lean`).
   - The Heze containers, constants, configuration keys, upgrade, bid and engine routes are removed, with the EIPs that only Hegotá schedules: EIP-8141, EIP-7851, EIP-8151, EIP-8483, EIP-8015, EIP-8365, EIP-8163 and EIP-8565.

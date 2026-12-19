@@ -182,10 +182,11 @@ private theorem same_action (altair : .altair ≤ fork) (before : fork < .pectra
 
 /-- A fold of the balance through some deltas loses at most the sum of the penalties. -/
 private theorem foldlM_penalties_le {i : Nat} :
-    ∀ (deltas : List (Array Gwei × Array Gwei)) (start result : Gwei),
-      deltas.foldlM (fun balance delta => (addChecked balance (delta.1.getD i 0)).map
-          fun raised => saturatingSub raised (delta.2.getD i 0)) start = .ok result →
-        start.toNat ≤ result.toNat + (deltas.map fun delta => (delta.2.getD i 0).toNat).sum := by
+    ∀ (deltas : List RewardsAndPenalties) (start result : Gwei),
+      deltas.foldlM (fun balance delta => (addChecked balance (delta.rewards.getD i 0)).map
+          fun raised => saturatingSub raised (delta.penalties.getD i 0)) start = .ok result →
+        start.toNat ≤ result.toNat + (deltas.map fun delta =>
+            (delta.penalties.getD i 0).toNat).sum := by
   intro deltas
   induction deltas with
   | nil =>
@@ -197,7 +198,7 @@ private theorem foldlM_penalties_le {i : Nat} :
     intro start result computed
     rw [List.foldlM_cons, bind_ok_iff] at computed
     obtain ⟨middle, first, folded⟩ := computed
-    cases added : addChecked start (delta.1.getD i 0) with
+    cases added : addChecked start (delta.rewards.getD i 0) with
     | error => simp only [added, Except.map, reduceCtorEq] at first
     | ok raised =>
       simp only [added, Except.map, Except.ok.injEq] at first
@@ -257,7 +258,7 @@ private theorem flagPenalty_le
     -- The rewards and the penalties of the flag.
     {rewards penalties : Array Gwei}
     -- The deltas of the flag are `rewards` and `penalties`, and a position `i`.
-    (computed : getFlagIndexDeltas s altair flagIndex = .ok (rewards, penalties)) {i : Nat}
+    (computed : getFlagIndexDeltas s altair flagIndex = .ok { rewards, penalties }) {i : Nat}
     -- The position `i` holds `validator`.
     {validator : Validator} (found : s.validators.data[i]? = some validator)
     -- The effective balance of the validator is the cap.
@@ -299,7 +300,7 @@ private theorem inactivityPenalty_le
     -- The rewards and the penalties of inactivity.
     {rewards penalties : Array Gwei}
     -- The inactivity deltas are `rewards` and `penalties`, and a position `i`.
-    (computed : getInactivityPenaltyDeltas config s = .ok (rewards, penalties)) {i : Nat}
+    (computed : getInactivityPenaltyDeltas config s = .ok { rewards, penalties }) {i : Nat}
     -- The position `i` holds `validator`.
     {validator : Validator} (found : s.validators.data[i]? = some validator)
     -- The effective balance of the validator is the cap, and a bound `bound`.

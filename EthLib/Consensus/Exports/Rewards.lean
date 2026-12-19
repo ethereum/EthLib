@@ -42,7 +42,7 @@ Before Altair the kinds are the source, target and head votes, their inclusion a
 
 From Altair the source, target and head are participation flags, and the inclusion is gone. -/
 def runDeltas {preset : Preset} {fork : Fork} (config : Config) (component : String)
-    (state : BeaconState preset fork) : Result (Array Gwei × Array Gwei) :=
+    (state : BeaconState preset fork) : Result RewardsAndPenalties :=
   if altair : .altair ≤ fork then
     match component with
     | "source_deltas" =>
@@ -66,8 +66,8 @@ def runDeltas {preset : Preset} {fork : Fork} (config : Config) (component : Str
 /-- The SSZ bytes of the rewards and the penalties of each validator.
 
 A list longer than the registry limit has code 0. -/
-def encodeDeltas (preset : Preset) (deltas : Array Gwei × Array Gwei) : Result ByteArray :=
-  let (rewards, penalties) := deltas
+def encodeDeltas (preset : Preset) (deltas : RewardsAndPenalties) : Result ByteArray :=
+  let { rewards, penalties } := deltas
   let limit := preset.VALIDATOR_REGISTRY_LIMIT.toNat
   if within : rewards.size ≤ limit ∧ penalties.size ≤ limit then
     let deltas : Deltas limit :=

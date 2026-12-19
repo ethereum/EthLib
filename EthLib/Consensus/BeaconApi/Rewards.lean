@@ -132,10 +132,10 @@ def IdealAttestationRewards.toJson (rewards : IdealAttestationRewards) : Json :=
 /-! ## Rewards of the validators -/
 
 /-- The reward minus the penalty at a position, as a signed amount; a missing entry is an error. -/
-def netDelta (deltas : Array Gwei × Array Gwei) (position : Nat) :
+def netDelta (deltas : RewardsAndPenalties) (position : Nat) :
     Except TransitionError Int := liftAccessor do
-  let reward ← rewardEntry deltas.1 position
-  let penalty ← rewardEntry deltas.2 position
+  let reward ← rewardEntry deltas.rewards position
+  let penalty ← rewardEntry deltas.penalties position
   return (reward.toNat : Int) - penalty.toNat
 
 /-- Before Altair: the inclusion reward of each attester of the previous epoch, at its position.
@@ -244,10 +244,11 @@ def idealFlagReward (state : BeaconState preset fork) (altair : .altair ≤ fork
   -- The delta that the transition gives the validator as one that set the flag.
   --
   -- The balances are counted in increments, as the transition counts them.
-  let (rewards, _) ← addFlagDelta state flagIndex (Array.replicate size true) total
-    (participatingBalance / increment) (total / increment) (zeros, zeros) index
+  let deltas ← addFlagDelta state flagIndex (Array.replicate size true) total
+    (participatingBalance / increment) (total / increment)
+    { rewards := zeros, penalties := zeros } index
   -- Its reward; a validator that set the flag pays no penalty for it.
-  liftAccessor (rewardEntry rewards index.toNat)
+  liftAccessor (rewardEntry deltas.rewards index.toNat)
 
 /-- Before Altair: the reward of one kind of vote for an eligible validator whose vote matched. -/
 def idealComponentReward (state : BeaconState preset fork)

@@ -321,7 +321,7 @@ private theorem applyDeltas {rewards penalties : Array Gwei} {index : Nat}
   exact of_writes ((writesRegistry_increaseBalance raised).trans
     (writesRegistry_decreaseBalance lowered))
 
-private theorem applyAllDeltas {deltas : Array Gwei × Array Gwei}
+private theorem applyAllDeltas {deltas : RewardsAndPenalties}
     (ok : Consensus.applyAllDeltas state deltas = .ok after) : SameSyncCommittees state after :=
   foldlM (fun _ _ _ ok => applyDeltas ok) ok
 
