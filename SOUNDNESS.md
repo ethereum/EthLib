@@ -12642,7 +12642,7 @@ A chain configuration or a test can still start from any excess.
 
 Fast implementations keep gas, memory offsets and the call depth in machine integers, and their shortcuts hold only under bounds on the gas of a frame.
 From Fusaka, a valid transaction gives its message at most `2^24` execution gas, unless a simulation without validation lifts it (`allocateGas_execution_le_txMax`, `Proofs/Transactions/Depth.lean`).
-From Tangerine Whistle, a call or creation pays at least 100 gas and passes on at most all but one 64th of the rest (`gas_le_of_step_eq_child`, `Proofs/Evm/Call/ChildGas.lean`).
+From Tangerine Whistle, a call or a creation pays at least 100 gas and passes on at most all but one 64th of the rest (`gas_le_of_step_eq_child`, `Proofs/Evm/Call/ChildGas.lean`).
 So from Fusaka every frame of a transaction that runs code holds at most `2^24` execution gas with the price of its memory.
 It is then at depth 501 or less, so the depth check of a call or a creation never fires (`processTransactionWith_inv_of_fusaka`).
 A range of memory that is not empty halts its frame out of gas past 2,941,344 bytes, when the frame holds at most `2^24` gas with the price of its memory (`chargeGasAndMemory_eq_error_of_txMax`, `Proofs/Evm/Gas/MemoryBound.lean`).
@@ -12657,7 +12657,7 @@ From Tangerine Whistle, the same frame bound holds with the gas of the transacti
 So the depth bound grows with that gas.
 Before Fusaka no rule caps the gas of a transaction, only the gas limit of its block, which EthLib accepts up to any value.
 Before Tangerine Whistle no theorem bounds the gas or the depth of a frame beyond the limit of 1024.
-Before that fork a call passes on all the gas it asks for, and a creation all the gas it has left.
+Before that fork a call passes on all the gas it asks for, with the stipend if it sends value, and a creation all the gas it has left.
 
 A run of slots of the consensus state transition divides by constants of the preset and of the configuration, such as the slots of an epoch, the increment of an effective balance and the quotient of the churn limit.
 Python's integer division and remainder raise an error on a zero divisor, so the specification fails there.

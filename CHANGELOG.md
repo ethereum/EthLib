@@ -5297,7 +5297,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `gas_le_of_step_eq_child` (`Execution/Proofs/Evm/Call/ChildGas.lean`) and `processTransactionWith_inv_of_gasAtDepth` (`Execution/Proofs/Transactions/Depth.lean`) hold from Tangerine Whistle, and take `.tangerineWhistle ≤ fork` in place of `.berlin ≤ fork`.
+- In Lean, `gas_le_of_step_eq_child` (`Execution/Proofs/Evm/Call/ChildGas.lean`) and `processTransactionWith_inv_of_gasAtDepth` (`Execution/Proofs/Transactions/Depth.lean`) hold from Tangerine Whistle, and take `.tangerineWhistle ≤ fork` in place of `.berlin ≤ fork` ([#6799](https://github.com/ethereum/EthLib/pull/6799)).
   Migration: a caller with `h : .berlin ≤ fork` passes `Nat.le_trans (by decide) h`.
 
 - In Lean, `precompile_mem_startAccessedAddresses` (`Execution/Proofs/Transactions/Process.lean`) takes an address instead of a number ([#6800](https://github.com/ethereum/EthLib/pull/6800)).

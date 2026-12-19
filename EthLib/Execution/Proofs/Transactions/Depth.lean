@@ -15,9 +15,11 @@ So every frame of its run is within the depth limit, and an observer sees no dee
 
 From Fusaka, the cap of [EIP-7825][eip7825] bounds by `2^24` the gas of each frame, memory included.
 
-From Tangerine Whistle, levels pay at least 100 and pass on all but one 64th, by [EIP-150][eip150].
+From Tangerine Whistle, each level pays at least 100.
 
-So no frame that runs code is then deeper than 501.
+It then passes on at most all but one 64th, by [EIP-150][eip150].
+
+So from Fusaka no frame that runs code is deeper than 501.
 
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification

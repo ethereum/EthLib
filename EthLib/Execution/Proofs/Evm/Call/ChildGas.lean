@@ -299,7 +299,9 @@ private theorem createStep_child_gas (hfork : .tangerineWhistle ≤ fork) {creat
     · obtain ⟨_, -, hc⟩ := Base.bind_ok_iff.mp h; cases hc
   · cases hc
 
-/-- From Tangerine Whistle, a step that sends a message holds at least 100 gas. -/
+/-- From Tangerine Whistle, a step that sends a message holds at least 100 gas.
+
+Its message gets at most all but one 64th of that gas, less 100. -/
 theorem gas_le_of_step_eq_child
     -- The fork is Tangerine Whistle or later.
     (hfork : .tangerineWhistle ≤ fork)
