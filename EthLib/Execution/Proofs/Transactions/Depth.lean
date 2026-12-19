@@ -15,7 +15,7 @@ So every frame of its run is within the depth limit, and an observer sees no dee
 
 From Fusaka, the cap of [EIP-7825][eip7825] bounds by `2^24` the gas of each frame, memory included.
 
-From Berlin, each level pays at least 100 and passes on all but one 64th, by [EIP-150][eip150].
+From Tangerine Whistle, levels pay at least 100 and pass on all but one 64th, by [EIP-150][eip150].
 
 So no frame that runs code is then deeper than 501.
 
@@ -167,11 +167,13 @@ theorem processTransactionWith_inv_of_depth_le {fork : Fork}
       (fun evm result s depth _ => keeps evm result s depth) ends
       (fun _ _ _ _ _ _ h => depth_le_of_step_eq_child h) holds _ _ _ _ start h
 
-/-! ## The gas and the depth of the frames from Berlin -/
+/-! ## The gas and the depth of the frames from Tangerine Whistle -/
 
 /-- The most gas that a frame at depth `d` can hold, when the first frame holds at most `G`.
 
-From Berlin, each level pays at least 100 and passes on at most all but one 64th of the rest. -/
+From Tangerine Whistle, each level pays at least 100.
+
+It then passes on at most all but one 64th of the rest. -/
 def gasAtDepth (G : Nat) : Nat → Nat
   | 0 => G
   | d + 1 => maxMessageCallGas (gasAtDepth G d - 100)
@@ -269,10 +271,10 @@ theorem gasAtDepth_txMax_lt : gasAtDepth TX_MAX_GAS_LIMIT 501 < 100 := by
   rw [gasAtDepth_add _ 500 1, e20]
   decide
 
-/-- From Berlin, a run of a transaction keeps an invariant given the gas of each frame by depth. -/
+/-- From Tangerine Whistle, a run of a transaction keeps an invariant given a gas bound by depth. -/
 theorem processTransactionWith_inv_of_gasAtDepth {fork : Fork}
-    -- The fork is Berlin or later.
-    (hfork : .berlin ≤ fork)
+    -- The fork is Tangerine Whistle or later.
+    (hfork : .tangerineWhistle ≤ fork)
     -- The bound `G` on the execution gas, and the invariant of the record.
     {G : Nat} (inv : σ → Prop)
     -- The update of the record at each event, at every meter.
