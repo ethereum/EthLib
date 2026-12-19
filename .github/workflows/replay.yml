@@ -1,7 +1,8 @@
 # Replay every declaration of EthLib into Lean's kernel, after the build.
 #
 # The replay repeats the kernel work of the proofs, so it does not run on pull requests.
-# It runs on each push to master and every Monday.
+# It runs on x86-64 on each push to master and every Monday.
+# It runs on arm64 every Monday and on a manual run, so that the build and the replay also pass on another CPU architecture.
 
 name: replay
 
@@ -23,8 +24,14 @@ permissions:
 
 jobs:
   leanchecker:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "ubuntu-24.04-arm"]') }}
+    runs-on: ${{ matrix.runner }}
+    # ci.yml saves builds for x86-64 only, so an arm64 run builds EthLib and its dependencies from source.
+    # 360 minutes is the limit of a job on a hosted runner.
+    timeout-minutes: ${{ matrix.runner == 'ubuntu-24.04-arm' && 360 || 240 }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,6 +84,7 @@ jobs:
             ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-
 
       - name: build
+        id: build
         run: lake build --wfail
 
       # Each module replays in its own process, which loads all its imports, Mathlib included.
@@ -85,3 +93,29 @@ jobs:
         env:
           REPLAY_JOBS: "2"
         run: bash scripts/replay.sh
+
+      # The arm64 run saves its builds under arm64 keys, which the restore steps above read on the next arm64 run.
+      # It saves them even when the replay fails, since the build passed.
+      - name: prepare the arm64 caches
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.arch == 'ARM64' }}
+        run: |
+          for build_dir in .lake/build .lake/packages/{VCVio,PolyFun,cslib}/.lake/build; do
+            bash scripts/prepare_build_cache.sh "$build_dir"
+          done
+
+      - name: save the arm64 EthLib build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.arch == 'ARM64' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake/build
+          key: ethlib-build-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: save the arm64 dependency builds
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && runner.arch == 'ARM64' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages/VCVio/.lake/build
+            .lake/packages/PolyFun/.lake/build
+            .lake/packages/cslib/.lake/build
+          key: ethlib-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('lake-manifest.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
