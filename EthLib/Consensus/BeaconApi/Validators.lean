@@ -16,7 +16,7 @@ The [API types] give each condition, and two conditions here are narrower.
 
 SOUNDNESS.md records the two differences and the points that the source leaves open.
 
-[API types]: https://github.com/ethereum/beacon-APIs/blob/3551ad77e9fc4b3840039631ef13d5905e9eb9a3/types/api.yaml
+[API types]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/api.yaml
 -/
 
 @[expose] public section

@@ -7,9 +7,9 @@ public import EthLib.Execution.Rpc.Transaction
 
 The transaction of a call request.
 
-Source: [`transaction.yaml`][tx], at commit `1ca0818` of execution-apis: the fields and their types.
+Source: [`transaction.yaml`][tx], at commit `074c220` of execution-apis: the fields and their types.
 
-[tx]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/transaction.yaml
+[tx]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/transaction.yaml
 -/
 
 @[expose] public section
@@ -62,7 +62,9 @@ structure GenericTransaction where
   /-- The authorization list of EIP-7702. -/
   authorizationList : Option (List Authorization) := none
 
-/-- The names of the fields of the schema. -/
+/-- The names of the fields of the schema, the properties of [`GenericTransaction`][schema].
+
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/transaction.yaml#L519-L600 -/
 def genericTransactionFields : List String :=
   ["type", "nonce", "to", "from", "gas", "value", "input", "gasPrice", "maxPriorityFeePerGas",
     "maxFeePerGas", "maxFeePerBlobGas", "accessList", "blobVersionedHashes", "blobs",

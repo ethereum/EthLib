@@ -11,11 +11,11 @@ A query names the block by its number, by a tag, or by its hash.
 
 Sources:
 
-- [`block.yaml`][block], at commit `1ca0818` of execution-apis: the schemas of the parameter
-- [EIP-1898][eip1898], at commit `46976b2` of EIPs: the objects that hold a hash or a number
+- [`block.yaml`][block], at commit `074c220` of execution-apis: the schemas of the parameter
+- [EIP-1898][eip1898], at commit `edba685` of EIPs: the objects that hold a hash or a number
 
-[block]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/block.yaml
-[eip1898]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-1898.md#specification
+[block]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/block.yaml
+[eip1898]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1898.md#specification
 -/
 
 @[expose] public section
@@ -106,7 +106,7 @@ A hash or a number may also come in an object of EIP-1898.
 
 An object is one of the two objects of EIP-1898, with no other member.
 
-[fixture]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/tests/eth_getBalance/get-balance-blockhash.io
+[fixture]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/tests/eth_getBalance/get-balance-blockhash.io
 -/
 def blockNumberOrTagOrHash (what : String) (j : Json) : Read BlockParam :=
   match j with

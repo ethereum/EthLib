@@ -9,9 +9,9 @@ public import EthLib.Execution.Rpc.Raw
 
 A block that the node holds, as a JSON block object.
 
-Source: [`block.yaml`][schema], at commit `1ca0818` of execution-apis: the object `Block`.
+Source: [`block.yaml`][schema], at commit `074c220` of execution-apis: the object `Block`.
 
-[schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/block.yaml
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/block.yaml
 -/
 
 @[expose] public section

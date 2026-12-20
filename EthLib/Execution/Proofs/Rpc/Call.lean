@@ -394,7 +394,7 @@ Each one must be active at the fork of the call.
 
 The [rules of `eth_call`][rules] count zero values and empty lists.
 
-[rules]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml#L11-L16
+[rules]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml#L11-L16
 -/
 theorem fields_active_of_prepareCallIn_eq_ok {tx : GenericTransaction} {ce : CallEnvironment}
     {state : State.State} {c : CallChoices} {precompiles : Address → Option Address}

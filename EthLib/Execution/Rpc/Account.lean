@@ -41,7 +41,7 @@ The code of an account delegated by [EIP-7702][eip7702] is its delegation design
 
 A code hash with no code in the state is an internal error.
 
-[eip7702]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7702.md
+[eip7702]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md
 -/
 def code (r : BlockRecord) (a : Address) : Except RpcError ByteArray :=
   -- The code of the code hash, which is the delegation designator for an account of EIP-7702.

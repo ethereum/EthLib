@@ -8,13 +8,13 @@ import all EthLib.Engine.Proofs.Node.Grounded
 
 An update to a block answered `INVALID` gives the latest valid hash of that first answer.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - steps 2 to 4 of the [payload validation][validation] of Paris
 - the method [`engine_forkchoiceUpdatedV1`][update] of Paris
 
-[validation]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payload-validation
-[update]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_forkchoiceupdatedv1
+[validation]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation
+[update]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1
 -/
 
 public section

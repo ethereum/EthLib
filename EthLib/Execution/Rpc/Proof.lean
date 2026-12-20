@@ -8,14 +8,14 @@ public import EthLib.Execution.State.AccountProof
 
 The answer of `eth_getProof`, and its JSON form.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - the [method text][method] of [`state.yaml`][state]: the slot order and the form of each key
 - the [`AccountProof` schema][schema]: the fields of the answer
 
-[state]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml
-[method]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/state.yaml#L161-L200
-[schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/state.yaml#L1-L63
+[state]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml
+[method]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml#L165-L204
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/state.yaml#L1-L63
 -/
 
 @[expose] public section
@@ -56,10 +56,14 @@ def storageKeyJson (key : StorageKey) : Json :=
 def proofNodes (what : String) (j : Json) : Read (List ByteArray) :=
   array what (bytes what) j
 
-/-- The properties of the `StorageProof` schema, which allows no other. -/
+/-- The properties of the [`StorageProof`][schema] schema, which allows no other.
+
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/state.yaml#L41-L63 -/
 def storageProofKeys : List String := ["key", "value", "proof"]
 
-/-- The properties of the `AccountProof` schema, which allows no other. -/
+/-- The properties of the [`AccountProof`][schema] schema, which allows no other.
+
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/state.yaml#L1-L40 -/
 def accountProofKeys : List String :=
   ["address", "accountProof", "balance", "codeHash", "nonce", "storageHash", "storageProof"]
 
@@ -149,7 +153,9 @@ namespace ChainView
 
 /-- The most storage keys of one request of `eth_getProof`, an EthLib choice.
 
-The source requires a node to take at least 1024 keys, and lets it limit the number above that. -/
+The [method][method] asks a node to take at least 1024 keys, and lets it set a limit above that.
+
+[method]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml#L177-L178 -/
 def maxProofKeys : Nat := 1024
 
 /-- The proof of an address and some of its slots after a block, as `eth_getProof` gives it.

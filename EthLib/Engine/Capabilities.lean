@@ -9,7 +9,7 @@ The two methods by which the layers learn about each other.
 
 A step comment names its section or method, as in capabilities, step 2, or client version, step 3.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - the section [Capabilities][caps] and [`engine_exchangeCapabilities`][xc]: the supported methods
 - the method [`engine_getClientVersionV1`][cv]: a version object of four fields
@@ -17,13 +17,13 @@ Sources, at commit `1ca0818` of execution-apis:
 - the [deprecation][deprecate] of `engine_exchangeTransitionConfigurationV1` in Cancun
 - the table of [errors][errors] in `common.md`
 
-[caps]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/common.md#capabilities
-[xc]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/common.md#engine_exchangecapabilities
-[cv]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/identification.md#engine_getclientversionv1
-[code]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/identification.md#clientcode
-[cvs]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/identification.md#clientversionv1
-[deprecate]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#deprecate-engine_exchangetransitionconfigurationv1
-[errors]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/common.md#errors
+[caps]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#capabilities
+[xc]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#engine_exchangecapabilities
+[cv]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/identification.md#engine_getclientversionv1
+[code]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/identification.md#clientcode
+[cvs]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/identification.md#clientversionv1
+[deprecate]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#deprecate-engine_exchangetransitionconfigurationv1
+[errors]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#errors
 -/
 
 @[expose] public section
@@ -179,7 +179,9 @@ structure ClientVersion where
   commit : Vector UInt8 4
   deriving DecidableEq, Repr
 
-/-- The four fields of the structure. -/
+/-- The four fields of the structure, those of [`ClientVersionV1`][v1].
+
+[v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/identification.md#clientversionv1 -/
 def clientVersionFields : List String := ["code", "name", "version", "commit"]
 
 /-- A version object as JSON: three strings and four bytes of data. -/

@@ -16,7 +16,7 @@ The execution block of a payload, and the payload of a block.
 
 A step comment names the version of the method, as in version 3, step 3.
 
-Sources, at commit `1ca0818` of execution-apis, and `46976b2` of EIPs with `edba685` for EIP-7928:
+Sources, at commit `074c220` of execution-apis and `edba685` of EIPs:
 
 - step 2 of [`engine_newPayloadV1`][v1]: the check of the block hash of a payload
 - step 3 of [`engine_newPayloadV3`][v3]: the blob hashes
@@ -25,12 +25,12 @@ Sources, at commit `1ca0818` of execution-apis, and `46976b2` of EIPs with `edba
 - [EIP-3675][eip-3675] and [EIP-4399][eip-4399]: the constants and the mix digest of the header
 - [EIP-7928][eip-7928] and [EIP-7843][eip-7843]: the fields of the header from Glamsterdam
 
-[eip-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#block-structure
-[eip-4399]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-4399.md#block-structure
-[v1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#specification
-[v3]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#specification
-[v4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/prague.md#specification
-[v5]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#specification
+[eip-3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#block-structure
+[eip-4399]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-4399.md#block-structure
+[v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#specification
+[v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#specification
+[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/prague.md#specification
+[v5]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#specification
 [eip-7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#engine-api
 [eip-7843]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7843.md#header-extension
 -/

@@ -137,7 +137,7 @@ Its text asks the server to return the accessed slots regardless of failure.
 
 An address without a storage key is left out when the transaction accesses it from the start.
 
-[abi-revert]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/tests/eth_createAccessList/create-al-abi-revert.io
+[abi-revert]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/tests/eth_createAccessList/create-al-abi-revert.io
 -/
 def accessedList (s : CallSetup) (o : CallOutput) : List Access :=
   let state := o.state
@@ -154,7 +154,7 @@ def accessedList (s : CallSetup) (o : CallOutput) : List Access :=
   --
   -- The text of the method names only the first three, and asks to keep every other address:
   --
-  -- https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml#L122-L142
+  -- https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml#L129-L149
   --
   -- Whether it means to keep the beneficiary is an open question of the source.
   let anyway := fun address =>
@@ -189,7 +189,7 @@ It runs the call, then runs it again with the addresses and keys it accessed.
 
 Before Berlin no transaction has an access list, so the [text of the method][rules] rejects it.
 
-[rules]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml#L122-L142
+[rules]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml#L129-L149
 -/
 def createAccessList (v : ChainView) (tx : GenericTransaction) (p : BlockParam)
     (c : CallChoices) : Except RpcError AccessListResult := do

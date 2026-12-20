@@ -28,7 +28,9 @@ inductive Fork where
   | frontier
   /-- Homestead changes the execution layer.
 
-  [EIP-606](https://eips.ethereum.org/EIPS/eip-606) lists its EIPs: EIP-2, EIP-7 and EIP-8. -/
+  [EIP-606][eip-606] lists its EIPs: EIP-2, EIP-7 and EIP-8.
+
+  [eip-606]: https://eips.ethereum.org/EIPS/eip-606#specification -/
   | homestead
   /-- The DAO Fork changes no rule of the execution layer.
 
@@ -36,21 +38,21 @@ inductive Fork where
 
   Its first ten blocks carry fixed extra data.
 
-  [EIP-779](https://eips.ethereum.org/EIPS/eip-779) specifies both. -/
+  [EIP-779](https://eips.ethereum.org/EIPS/eip-779#specification) specifies both. -/
   | daoFork
   /-- Tangerine Whistle changes the execution layer.
 
-  [EIP-608](https://eips.ethereum.org/EIPS/eip-608) lists its one EIP: EIP-150. -/
+  [EIP-608](https://eips.ethereum.org/EIPS/eip-608#specification) lists its one EIP: EIP-150. -/
   | tangerineWhistle
   /-- Spurious Dragon changes the execution layer.
 
-  [EIP-607](https://eips.ethereum.org/EIPS/eip-607) lists its EIPs.
+  [EIP-607](https://eips.ethereum.org/EIPS/eip-607#specification) lists its EIPs.
 
   They are EIP-155, EIP-160, EIP-161 and EIP-170. -/
   | spuriousDragon
   /-- Byzantium changes the execution layer.
 
-  [EIP-609](https://eips.ethereum.org/EIPS/eip-609) lists its EIPs.
+  [EIP-609](https://eips.ethereum.org/EIPS/eip-609#specification) lists its EIPs.
 
   They are EIP-100, EIP-140, EIP-196 to EIP-198, EIP-211, EIP-214, EIP-649 and EIP-658. -/
   | byzantium
@@ -64,23 +66,23 @@ inductive Fork where
 
   So EthLib gives Constantinople the rules of Petersburg, without EIP-1283.
 
-  [eip-1013]: https://eips.ethereum.org/EIPS/eip-1013 -/
+  [eip-1013]: https://eips.ethereum.org/EIPS/eip-1013#specification -/
   | constantinople
   /-- Petersburg removes EIP-1283 from the execution layer.
 
   When it activates at the block of Constantinople, as on mainnet, Petersburg takes precedence.
 
-  [EIP-1716](https://eips.ethereum.org/EIPS/eip-1716) specifies both. -/
+  [EIP-1716](https://eips.ethereum.org/EIPS/eip-1716#specification) specifies both. -/
   | petersburg
   /-- Istanbul changes the execution layer.
 
-  [EIP-1679](https://eips.ethereum.org/EIPS/eip-1679) lists its EIPs.
+  [EIP-1679](https://eips.ethereum.org/EIPS/eip-1679#included-eips) lists its EIPs.
 
   They are EIP-152, EIP-1108, EIP-1344, EIP-1884, EIP-2028 and EIP-2200. -/
   | istanbul
   /-- Muir Glacier only delays the difficulty bomb of the execution layer.
 
-  [EIP-2387](https://eips.ethereum.org/EIPS/eip-2387) lists its one EIP: EIP-2384. -/
+  [EIP-2387](https://eips.ethereum.org/EIPS/eip-2387#included-eips) lists its one EIP: EIP-2384. -/
   | muirGlacier
   /-- Phase 0 launches the beacon chain, the first fork of the consensus layer.
 
@@ -88,19 +90,35 @@ inductive Fork where
   | phase0
   /-- Berlin changes the execution layer.
 
-  It includes EIP-2565, EIP-2718, EIP-2929 and EIP-2930. -/
+  It includes EIP-2565, EIP-2718, EIP-2929 and EIP-2930.
+
+  [EIP-7568, §Berlin][berlin] points to the list of its EIPs.
+
+  [berlin]: https://eips.ethereum.org/EIPS/eip-7568#berlin-el -/
   | berlin
   /-- London changes the execution layer.
 
-  It includes EIP-1559, EIP-3198, EIP-3529, EIP-3541 and EIP-3554. -/
+  It includes EIP-1559, EIP-3198, EIP-3529, EIP-3541 and EIP-3554.
+
+  [EIP-7568, §London][london] points to the list of its EIPs.
+
+  [london]: https://eips.ethereum.org/EIPS/eip-7568#london-el -/
   | london
   /-- Altair changes the consensus layer.
 
   It adds sync committees, and it pays rewards by participation flags. -/
   | altair
-  /-- Arrow Glacier only delays the difficulty bomb of the execution layer, by EIP-4345. -/
+  /-- Arrow Glacier only delays the difficulty bomb of the execution layer, by EIP-4345.
+
+  [EIP-7568, §Arrow Glacier][arrow] points to the list of its EIPs.
+
+  [arrow]: https://eips.ethereum.org/EIPS/eip-7568#arrow-glacier-el -/
   | arrowGlacier
-  /-- Gray Glacier only delays the difficulty bomb of the execution layer, by EIP-5133. -/
+  /-- Gray Glacier only delays the difficulty bomb of the execution layer, by EIP-5133.
+
+  [EIP-7568, §Gray Glacier][gray] points to the list of its EIPs.
+
+  [gray]: https://eips.ethereum.org/EIPS/eip-7568#gray-glacier-el -/
   | grayGlacier
   /-- Bellatrix changes the consensus layer: a beacon block carries an execution payload.
 
@@ -108,37 +126,45 @@ inductive Fork where
   | bellatrix
   /-- Paris changes the execution layer, and it is the second half of the Merge.
 
-  EIP-3675 ends proof of work, and EIP-4399 replaces DIFFICULTY with PREVRANDAO. -/
+  EIP-3675 ends proof of work, and EIP-4399 replaces DIFFICULTY with PREVRANDAO.
+
+  [EIP-7568, §Paris][paris] points to the list of its EIPs.
+
+  [paris]: https://eips.ethereum.org/EIPS/eip-7568#paris-el -/
   | paris
   /-- Shapella, Shanghai with Capella, changes both layers.
 
-  It adds the withdrawals of EIP-4895, with EIP-3651, EIP-3855, EIP-3860 and EIP-6049. -/
+  It adds the withdrawals of EIP-4895, with EIP-3651, EIP-3855, EIP-3860 and EIP-6049.
+
+  [EIP-7568, §Shanghai][shanghai] points to the list of the EIPs of its execution layer.
+
+  [shanghai]: https://eips.ethereum.org/EIPS/eip-7568#shanghai-el -/
   | shapella
   /-- Dencun, Deneb with Cancun, changes both layers.
 
-  [EIP-7569](https://eips.ethereum.org/EIPS/eip-7569) lists its EIPs.
+  [EIP-7569](https://eips.ethereum.org/EIPS/eip-7569#included-eips) lists its EIPs.
 
   They include the blobs of EIP-4844, and EIP-1153, EIP-4788, EIP-5656 and EIP-6780. -/
   | dencun
   /-- Pectra, Prague with Electra, changes both layers.
 
-  [EIP-7600](https://eips.ethereum.org/EIPS/eip-7600) lists its EIPs.
+  [EIP-7600](https://eips.ethereum.org/EIPS/eip-7600#included-eips) lists its EIPs.
 
   They include EIP-2537, EIP-6110, EIP-7002, EIP-7251, EIP-7685 and EIP-7702. -/
   | pectra
   /-- Fusaka, Fulu with Osaka, changes both layers.
 
-  [EIP-7607](https://eips.ethereum.org/EIPS/eip-7607) lists its EIPs.
+  [EIP-7607](https://eips.ethereum.org/EIPS/eip-7607#included-eips) lists its EIPs.
 
   They include the data column sampling of EIP-7594, and EIP-7825, EIP-7918 and EIP-7951. -/
   | fusaka
   /-- BPO1 changes only the blob parameters, as EIP-7892 allows.
 
-  [EIP-8134](https://eips.ethereum.org/EIPS/eip-8134) specifies it. -/
+  [EIP-8134](https://eips.ethereum.org/EIPS/eip-8134#bpo1-parameters) specifies it. -/
   | bpo1
   /-- BPO2 changes only the blob parameters, as EIP-7892 allows.
 
-  [EIP-8135](https://eips.ethereum.org/EIPS/eip-8135) specifies it. -/
+  [EIP-8135](https://eips.ethereum.org/EIPS/eip-8135#bpo2-parameters) specifies it. -/
   | bpo2
   /-- BPO3 changes only the blob parameters, as EIP-7892 allows.
 
@@ -162,7 +188,7 @@ inductive Fork where
 
   An export whose rules at this fork are missing rejects it as not yet specified.
 
-  [eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md -/
+  [eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
   | glamsterdam
   deriving DecidableEq, Ord, Repr
 

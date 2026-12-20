@@ -11,18 +11,18 @@ The method `engine_getBlobs`, versions 1 to 4, which reads blobs from the blob p
 
 A step comment names the version of the method, as in version 3, step 4.
 
-Sources, at commit `1ca0818` of execution-apis: versions [1][v1], [2][v2], [3][v3] and [4][v4].
+Sources, at commit `074c220` of execution-apis: versions [1][v1], [2][v2], [3][v3] and [4][v4].
 
 Version 1 has an [update by Osaka][v1-osaka], and the pool [samples cells][sampling] from Amsterdam.
 
 Version 4 takes its bitarray from [EIP-8070][eip8070], section Engine API extensions.
 
-[v1]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#engine_getblobsv1
-[v1-osaka]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/osaka.md#cancun-api
-[v2]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/osaka.md#engine_getblobsv2
-[v3]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/osaka.md#engine_getblobsv3
-[v4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_getblobsv4
-[sampling]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
+[v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#engine_getblobsv1
+[v1-osaka]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#cancun-api
+[v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#engine_getblobsv2
+[v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#engine_getblobsv3
+[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getblobsv4
+[sampling]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
 [eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions
 -/
 
@@ -38,10 +38,28 @@ open EthLib.Engine.Json
 open EthLib.Serialization.JsonRpc
 open EthLib.Execution.Rpc (withdrawal versionedHash versionedHashJson)
 
-/-- The fewest versioned hashes that every pool must take in one request. -/
+/-- The fewest versioned hashes that every pool must take in one request.
+
+Each version of the method states it in its specification: "at least 128 blob versioned hashes".
+
+It is step 3 of [version 1][v1] and step 3 of [version 2][v2].
+
+It is step 4 of [version 3][v3] and step 5 of [version 4][v4].
+
+[v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#engine_getblobsv1
+[v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#engine_getblobsv2
+[v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#engine_getblobsv3
+[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getblobsv4 -/
 def MIN_BLOBS_REQUEST_LIMIT : Nat := 128
 
-/-- The bytes of a bitarray with one bit per cell of an extended blob. -/
+/-- The bytes of a bitarray with one bit per cell of an extended blob.
+
+Parameter 2 of [version 4][v4] of the method is a bitarray of 16 bytes, one bit per cell.
+
+So is the custody set of [EIP-8070, §Engine API extensions][eip8070], of `CELLS_PER_EXT_BLOB` bits.
+
+[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getblobsv4
+[eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions -/
 def CELL_BITARRAY_BYTES : Nat := CELLS_PER_EXT_BLOB / 8
 
 /-- A bitarray with one bit per cell of an extended blob. -/

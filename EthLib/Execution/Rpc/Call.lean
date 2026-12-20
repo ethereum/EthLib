@@ -12,9 +12,9 @@ The method `eth_call`: a message call on the state after a block.
 
 The call runs the message of its transaction as the state transition runs it, but commits nothing.
 
-Source: [`execute.yaml`][execute], at commit `1ca0818` of execution-apis: the method.
+Source: [`execute.yaml`][execute], at commit `074c220` of execution-apis: the method.
 
-[execute]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml
+[execute]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml
 -/
 
 @[expose] public section
@@ -65,6 +65,12 @@ def ChainView.ancestorWalk (v : ChainView) (older : List Hash32) :
 /-- The hashes of the blocks before a block of the view, oldest first.
 
 They are those of the 256 blocks before it, or of all of them when fewer.
+
+BLOCKHASH reads no further: it gets "one of the 256 most recent complete blocks".
+
+That is the bound `a = 256` of `P(h, n, a)` in Appendix H.2 of the [Yellow Paper][yp].
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 
 They are fewer when the view does not hold a block of that window, other than the oldest one. -/
 def ChainView.ancestorHashes (v : ChainView) (r : BlockRecord) : List Hash32 :=
@@ -259,7 +265,7 @@ The error is the one that stops the call before its message.
 
 The call ignores the field `type`, as the [text of the method][rules] requires.
 
-[rules]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/execute.yaml#L11-L24
+[rules]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/execute.yaml#L11-L24
 -/
 def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : State.State)
     (choices : CallChoices) (precompiles : Address → Option Address := some) :

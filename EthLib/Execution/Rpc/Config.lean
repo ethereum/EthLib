@@ -19,9 +19,9 @@ The report covers Dencun (Cancun) through Glamsterdam (Amsterdam), and no later 
 
 Before Cancun, EIP-7910 [permits nonstandard reports][compat], and EthLib gives none.
 
-[eip]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7910.md#specification
-[compat]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7910.md#backwards-compatibility
-[eip-6122]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6122.md#specification
+[eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7910.md#specification
+[compat]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7910.md#backwards-compatibility
+[eip-6122]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-6122.md#specification
 -/
 
 @[expose] public section
@@ -92,7 +92,7 @@ def configSystemContracts (config : ChainConfig) (fork : Fork) : List (String ×
 
 [EIP-7892][eip-7892] ties each blob schedule to the time of a fork.
 
-[eip-7892]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7892.md#execution-layer-configuration
+[eip-7892]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7892.md#execution-layer-configuration
 -/
 def configBlobsAtForks (s : ForkSchedule) : Bool :=
   -- EIP-7892 ties each blob schedule to a fork time; EthLib also accepts one by block at block 0.

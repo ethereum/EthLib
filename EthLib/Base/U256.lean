@@ -19,7 +19,11 @@ namespace EthLib.Base
 
 /-- An unsigned integer below 2^256.
 
-It is a bit vector, so `+`, `-` and `*` wrap modulo 2^256. -/
+It is the set `N_256` of §3 of the [Yellow Paper][yp], and the 256-bit word of the EVM of §9.1.
+
+It is a bit vector, so `+`, `-` and `*` wrap modulo 2^256.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex -/
 abbrev U256 := BitVec 256
 
 namespace U256

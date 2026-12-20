@@ -23,10 +23,10 @@ The methods of the execution JSON-RPC API that the node serves, each a function 
 Sources:
 
 - [JSON-RPC 2.0][rpc], sections 4, 5.1 and 6: requests and notifications, error codes, batches
-- the schemas in [`src/eth`][eth], at commit `1ca0818` of execution-apis: the parameters
+- the schemas in [`src/eth`][eth], at commit `074c220` of execution-apis: the parameters
 
 [rpc]: https://www.jsonrpc.org/specification
-[eth]: https://github.com/ethereum/execution-apis/tree/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth
+[eth]: https://github.com/ethereum/execution-apis/tree/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth
 -/
 
 @[expose] public section
