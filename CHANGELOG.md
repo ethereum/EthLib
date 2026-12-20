@@ -5774,7 +5774,8 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, seven facts about Montgomery words and limbs move from the specification modules to the proof modules, because no specification definition has used them since the 32-bit Montgomery code was removed in [#6833](https://github.com/ethereum/EthLib/pull/6833) ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+- In Lean, seven facts about Montgomery words and limbs move from the specification modules to the proof modules ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+  No specification definition has used them since [#6833](https://github.com/ethereum/EthLib/pull/6833) removed the 32-bit Montgomery code.
   `Internal.num_lt`, `Internal.eq_of_num_eq`, `Internal.num_snoc`, `Internal.load_spec` (from `Cryptography/Montgomery/Words.lean`) and `Limbs.val_injective` (from `Cryptography/Montgomery/Limbs.lean`) move to `Cryptography/Proofs/Montgomery/Core.lean`.
   `Modulus.fits` and `Modulus.num_eq` (from `Cryptography/Montgomery.lean`) move to `Cryptography/Proofs/Montgomery.lean`.
   Their names and statements do not change.
