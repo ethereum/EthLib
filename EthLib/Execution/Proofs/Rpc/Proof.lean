@@ -44,12 +44,8 @@ private theorem hexDigits_quantityJson (what : String) (n : Nat) :
 /-- The reader of slots reads back the key that the writer writes as a quantity. -/
 theorem bytesMax32_quantityJson (what : String) (key : Bytes32) :
     bytesMax32 what (quantityJson (ByteOrder.ofBE key.toList)) = .ok key := by
-  have hv : (ByteOrder.toBE 32 (ByteOrder.ofBE key.toList)).toList = key.toList :=
-    ByteOrder.toList_toBE_ofBE_of_length (by simp)
-  have hlt : ByteOrder.ofBE key.toList < 16 ^ 64 := by
-    have h2 := ByteOrder.ofBE_lt key.toList
-    rw [Vector.length_toList] at h2
-    exact lt_of_lt_of_eq h2 (by decide)
+  have hlt : ByteOrder.ofBE key.toList < 16 ^ 64 :=
+    lt_of_lt_of_eq (ByteOrder.ofBE_toList_lt key) (by decide)
   obtain ⟨hall, hval, -⟩ := toDigits_hex (ByteOrder.ofBE key.toList)
   simp only [digitValue] at hval
   have hlen := (Nat.length_toDigits_le_iff (by decide : 1 < 16) (by decide : 0 < 64)).mpr hlt
@@ -64,7 +60,7 @@ theorem bytesMax32_quantityJson (what : String) (key : Bytes32) :
       List.map (fun c => c.val.toUInt8) (Nat.toDigits 16 (ByteOrder.ofBE key.toList)) := by simp
   rw [hdata, forIn_hex, hval]
   · simp only [pure, Except.pure, Except.ok.injEq]
-    exact Vector.toList_inj.mp hv
+    exact ByteOrder.toBE_ofBE key
   · intro c hc s
     obtain ⟨c', hc', rfl⟩ := List.mem_map.mp hc
     obtain ⟨d, hd, rfl⟩ := hall c' hc'

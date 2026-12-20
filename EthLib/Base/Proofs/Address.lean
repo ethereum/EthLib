@@ -24,9 +24,8 @@ namespace Address
 /-! ## The number of an address -/
 
 /-- The number of an address is below 2^160. -/
-theorem toNat_lt (a : Address) : a.toNat < 2 ^ 160 := by
-  have h := ByteOrder.ofBE_lt a.toList
-  rwa [Vector.length_toList] at h
+theorem toNat_lt (a : Address) : a.toNat < 2 ^ 160 :=
+  ByteOrder.ofBE_toList_lt a
 
 /-- The address of a number encodes the number modulo 2^160. -/
 theorem toNat_ofNat (n : Nat) : (Address.ofNat n).toNat = n % 2 ^ 160 :=
@@ -41,23 +40,20 @@ theorem toNat_ofNat_of_lt {n : Nat} (h : n < 2 ^ 160) : (Address.ofNat n).toNat 
   ByteOrder.toBE_ofBE a
 
 /-- Two addresses with one number are equal. -/
-theorem toNat_injective : Function.Injective Address.toNat := fun a b h => by
-  rw [← ofNat_toNat a, ← ofNat_toNat b, h]
+theorem toNat_injective : Function.Injective Address.toNat :=
+  ByteOrder.ofBE_toList_injective
 
 /-- Two addresses have one number exactly when they are equal. -/
 @[simp] theorem toNat_inj {a b : Address} : a.toNat = b.toNat ↔ a = b :=
   toNat_injective.eq_iff
 
 /-- Numbers order addresses as Lean core does: byte by byte, from the first byte. -/
-theorem compare_toNat (a b : Address) : compare a.toNat b.toNat = compare a b := by
-  show _ = Vector.compareLex compare a b
-  rw [Vector.compareLex_eq_compareLex_toList]
-  exact (ByteOrder.compare_eq_compare_ofBE (by simp)).symm
+theorem compare_toNat (a b : Address) : compare a.toNat b.toNat = compare a b :=
+  ByteOrder.compare_ofBE_toList a b
 
 /-- One address has a smaller number than another exactly when it comes first byte by byte. -/
-theorem toNat_lt_toNat {a b : Address} : a.toNat < b.toNat ↔ a < b := by
-  rw [← Nat.compare_eq_lt, compare_toNat]
-  exact Std.compare_eq_lt
+theorem toNat_lt_toNat {a b : Address} : a.toNat < b.toNat ↔ a < b :=
+  ByteOrder.ofBE_toList_lt_ofBE_toList
 
 /-! ## The word of an address -/
 
@@ -87,9 +83,8 @@ theorem toList_toAddressMasked (w : U256) :
 /-- Masking the word of an address gives the address back. -/
 theorem toAddressMasked_toU256 (a : Address) : toAddressMasked a.toU256 = a := by
   apply Vector.toList_inj.mp
-  have h := ByteOrder.toList_toBE_ofBE a.toList
-  rw [Vector.length_toList] at h
-  rw [toList_toAddressMasked, Address.toNat_toU256, Address.toNat, h]
+  rw [toList_toAddressMasked, Address.toNat_toU256]
+  exact congrArg Vector.toList (Address.ofNat_toNat a)
 
 /-- The word of a masked address is the word modulo 2^160. -/
 theorem toNat_toU256_toAddressMasked (w : U256) :
