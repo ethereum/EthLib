@@ -221,7 +221,7 @@ private theorem storeTargetCheckpointState_boost {checks : SignatureChecks} {tar
     {after : Store preset fork}
     (stored : store.storeTargetCheckpointState config checks target = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
-  rcases storeTargetCheckpointState_cases stored with ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩ <;> rfl
+  rcases storeTargetCheckpointState_eq_ok_iff.mp stored with ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩ <;> rfl
 
 /-- An attestation keeps the boost. -/
 theorem onAttestation_boost {checks : SignatureChecks}
@@ -260,7 +260,7 @@ theorem recordBlockTimeliness_boost {root : Root} {after : Store preset fork}
 private theorem updateProposerBoostRoot_boost {head root : Root} {after : Store preset fork}
     (updated : store.updateProposerBoostRoot config head root = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot ∨ after.proposerBoostRoot = root := by
-  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, -, rfl⟩
+  rcases updateProposerBoostRoot_eq_or updated with rfl | ⟨-, -, -, rfl⟩
   · exact .inl rfl
   · exact .inr rfl
 

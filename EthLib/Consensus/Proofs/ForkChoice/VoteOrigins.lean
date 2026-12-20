@@ -167,7 +167,7 @@ theorem storeTargetCheckpointState_kept {checks : SignatureChecks} {target : Che
       ∀ {checkpoint : Checkpoint} {state : BeaconState preset fork},
         store.checkpointStates[checkpoint]? = some state →
           after.checkpointStates[checkpoint]? = some state := by
-  rcases storeTargetCheckpointState_cases stored with ⟨-, rfl⟩ | ⟨state, absent, -, rfl⟩
+  rcases storeTargetCheckpointState_eq_ok_iff.mp stored with ⟨-, rfl⟩ | ⟨state, absent, -, rfl⟩
   · exact ⟨rfl, fun found => found⟩
   · refine ⟨rfl, fun {checkpoint _} found => ?_⟩
     rw [Std.TreeMap.getElem?_insert]

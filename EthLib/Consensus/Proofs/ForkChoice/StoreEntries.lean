@@ -160,7 +160,7 @@ private theorem onTick_keeps {timeMs : UInt64} {after : Store preset fork}
 private theorem storeTargetCheckpointState_keeps {checks : SignatureChecks} {target : Checkpoint}
     {after : Store preset fork}
     (stored : a.storeTargetCheckpointState config checks target = .ok after) : Fixes a after := by
-  rcases storeTargetCheckpointState_cases stored with ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩
+  rcases storeTargetCheckpointState_eq_ok_iff.mp stored with ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩
   · exact .refl _
   · exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
@@ -273,7 +273,7 @@ private theorem recordBlockTimeliness_entries {root : Root} {after : Store prese
 
 private theorem updateProposerBoostRoot_keeps {head root : Root} {after : Store preset fork}
     (updated : a.updateProposerBoostRoot config head root = .ok after) : Fixes a after := by
-  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, -, rfl⟩ <;>
+  rcases updateProposerBoostRoot_eq_or updated with rfl | ⟨-, -, -, rfl⟩ <;>
     exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem computePulledUpTip_entries {root : Root} {after : Store preset fork}

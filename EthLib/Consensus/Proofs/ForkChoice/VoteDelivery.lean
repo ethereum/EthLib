@@ -266,7 +266,7 @@ theorem VoteAt.data_target {anchor : Store preset fork}
   have known : ∃ targetBlock,
       ((e.world n).state v).blocks[attestation.data.target.root]? = some targetBlock := by
     obtain ⟨withTarget, targetState, storing, reading, -⟩ := vote.reads
-    rcases Store.storeTargetCheckpointState_cases storing with ⟨-, rfl⟩ | ⟨_, -, computed, -⟩
+    rcases Store.storeTargetCheckpointState_eq_ok_iff.mp storing with ⟨-, rfl⟩ | ⟨_, -, computed, -⟩
     · obtain ⟨base, _, held, -⟩ := reachable.checkpointStatesFromBlocks
         (Store.checkpointState_ok_iff.mp reading)
       exact reachable.known_of_blockState held

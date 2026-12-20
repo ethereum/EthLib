@@ -559,27 +559,32 @@ theorem tickToSlot_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store pre
                 omega
       · simp [pure, Except.pure] at stalled
 
-/-- Storing a checkpoint state keeps the store when it already holds the state.
+/-- Storing a checkpoint state succeeds in exactly two ways.
 
-Otherwise it inserts the computed state. -/
-theorem storeTargetCheckpointState_cases {checks : SignatureChecks} {target : Checkpoint}
-    {after : Store preset fork}
-    (stored : store.storeTargetCheckpointState config checks target = .ok after) :
-    (store.checkpointStates.contains target = true ∧ after = store) ∨
+The store holds the state and is kept, or it lacks the state, computes it, and inserts it. -/
+theorem storeTargetCheckpointState_eq_ok_iff {checks : SignatureChecks} {target : Checkpoint}
+    {after : Store preset fork} :
+    store.storeTargetCheckpointState config checks target = .ok after ↔
+      (store.checkpointStates.contains target = true ∧ after = store) ∨
       ∃ state, store.checkpointStates.contains target = false ∧
         store.computeCheckpointState config checks target = .ok state ∧
         after = { store with checkpointStates := store.checkpointStates.insert target state } := by
-  unfold storeTargetCheckpointState at stored
-  split at stored
-  · -- The store holds the state of the target, and returns itself.
-    rename_i cached
-    simp only [pure, Except.pure, Except.ok.injEq] at stored
-    exact .inl ⟨cached, stored.symm⟩
-  · -- The store lacks it: the computed state is inserted.
-    rename_i absent
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at stored
-    obtain ⟨state, computed, rfl⟩ := stored
-    exact .inr ⟨state, Bool.eq_false_iff.mpr absent, computed, rfl⟩
+  constructor
+  · intro stored
+    unfold storeTargetCheckpointState at stored
+    split at stored
+    · -- The store holds the state of the target, and returns itself.
+      rename_i cached
+      simp only [pure, Except.pure, Except.ok.injEq] at stored
+      exact .inl ⟨cached, stored.symm⟩
+    · -- The store lacks it: the computed state is inserted.
+      rename_i absent
+      simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at stored
+      obtain ⟨state, computed, rfl⟩ := stored
+      exact .inr ⟨state, Bool.eq_false_iff.mpr absent, computed, rfl⟩
+  · rintro (⟨held, rfl⟩ | ⟨state, absent, computed, rfl⟩)
+    · simp [storeTargetCheckpointState, held, pure, Except.pure]
+    · simp [storeTargetCheckpointState, absent, computed, bind, Except.bind, pure, Except.pure]
 
 /-- Storing the state of a target keeps the checkpoints, the blocks, their states and the clock.
 
@@ -591,7 +596,7 @@ theorem storeTargetCheckpointState_frame {checks : SignatureChecks} {target : Ch
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ SameCheckpoints store after ∧
       after.unrealizedJustifications = store.unrealizedJustifications := by
-  rcases storeTargetCheckpointState_cases stored with ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩
+  rcases storeTargetCheckpointState_eq_ok_iff.mp stored with ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩
   · exact ⟨CheckpointsAdvance.refl _, rfl, rfl, .refl _, .refl _, rfl⟩
   · exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
 
@@ -799,12 +804,21 @@ theorem recordBlockTimeliness_ptc {root : Root} {after : Store preset fork}
 
 /-- The boost update either keeps the store, or sets the boost on an unboosted store.
 
-It sets the boost only for a block recorded as timely. -/
-theorem updateProposerBoostRoot_eq {head root : Root} {after : Store preset fork}
+It sets the boost only for a block recorded as timely, with the dependent root of the head. -/
+theorem updateProposerBoostRoot_eq_or {head root : Root} {after : Store preset fork}
+    -- The boost update for the block at `root`, with the head at `head`, succeeds with `after`.
     (updated : store.updateProposerBoostRoot config head root = .ok after) :
+    -- The store is kept.
     after = store ∨
+      -- Or the block is recorded as timely.
       (store.blockTimeliness[root]? = some true ∧
+        -- The store holds no boost.
         store.proposerBoostRoot = Vector.replicate 32 0 ∧
+        -- In the current epoch, the head and the block share the dependent root of the shuffling.
+        (∃ epoch dependent, store.getCurrentStoreEpoch config = .ok epoch ∧
+          store.getShufflingDependentRoot head epoch = .ok dependent ∧
+          store.getShufflingDependentRoot root epoch = .ok dependent) ∧
+        -- The block takes the boost, and nothing else changes.
         after = { store with proposerBoostRoot := root }) := by
   unfold updateProposerBoostRoot at updated
   split at updated
@@ -812,13 +826,16 @@ theorem updateProposerBoostRoot_eq {head root : Root} {after : Store preset fork
   · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at updated
   rename_i found
   simp only [bind_ok_iff, pure_bind] at updated
-  obtain ⟨_, _, _, _, _, _, updated⟩ := updated
+  obtain ⟨epoch, epochOk, headDependent, headOk, _, blockOk, updated⟩ := updated
   split at updated
-  · -- The block is timely and first: it takes the boost, and none was held.
+  · -- The block is timely and first, with the dependent root of the head: it takes the boost.
     rename_i taken
+    obtain ⟨timely, first, same⟩ := taken
+    subst same
     simp only [pure, Except.pure, Except.ok.injEq] at updated
     subst updated
-    exact .inr ⟨found.trans (congrArg some taken.1), taken.2.1, rfl⟩
+    exact .inr ⟨found.trans (congrArg some timely), first,
+      ⟨epoch, headDependent, epochOk, headOk, blockOk⟩, rfl⟩
   · simp only [pure, Except.pure, Except.ok.injEq] at updated
     subst updated
     exact .inl rfl
@@ -832,7 +849,7 @@ theorem updateProposerBoostRoot_frame {head root : Root} {after : Store preset f
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ SameCheckpoints store after ∧
       after.unrealizedJustifications = store.unrealizedJustifications := by
-  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, -, rfl⟩ <;>
+  rcases updateProposerBoostRoot_eq_or updated with rfl | ⟨-, -, -, rfl⟩ <;>
     exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
 
 /-- The store changes at most in its two vote maps of the payload committee. -/

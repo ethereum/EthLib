@@ -47,7 +47,7 @@ theorem onBlock_proposerBoostRoot_cases {checks : SignatureChecks}
   have kept := recordBlockTimeliness_boost record
   simp only [getElem?_insert_root, ↓reduceIte, Option.some.injEq] at found
   subst found
-  rcases updateProposerBoostRoot_eq boost with rfl | ⟨taken, -, rfl⟩
+  rcases updateProposerBoostRoot_eq_or boost with rfl | ⟨taken, -, -, rfl⟩
   · exact .inl kept
   · -- The block takes the boost only when it is timely, so the clock is in its slot.
     refine .inr ⟨held, ?_⟩

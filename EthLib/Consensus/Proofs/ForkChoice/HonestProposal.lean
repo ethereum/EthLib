@@ -35,7 +35,7 @@ theorem updateProposerBoostRoot_of_ne_zero {head root : Root} {after : Store pre
     (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (updated : store.updateProposerBoostRoot config head root = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
-  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, zero, rfl⟩
+  rcases updateProposerBoostRoot_eq_or updated with rfl | ⟨-, zero, -, rfl⟩
   · rfl
   · -- The boost is taken only on a store that holds none, against `boosted`.
     exact absurd zero boosted

@@ -429,7 +429,7 @@ theorem onBlock_checkpointStates_latestMessages {checks : SignatureChecks}
       run.boosted.latestMessages = run.recorded.latestMessages := by
     have boost := run.boostedOk
     generalize run.boosted = boosted at boost ⊢
-    rcases updateProposerBoostRoot_eq boost with rfl | ⟨-, -, rfl⟩ <;> exact ⟨rfl, rfl⟩
+    rcases updateProposerBoostRoot_eq_or boost with rfl | ⟨-, -, -, rfl⟩ <;> exact ⟨rfl, rfl⟩
   have pulled := computePulledUpTip_checkpointStates_latestMessages run.pulledOk
   have updated := updateCheckpoints_checkpointStates_latestMessages
     (store := run.boosted) run.state.currentJustifiedCheckpoint run.state.finalizedCheckpoint
@@ -461,7 +461,7 @@ private theorem onAttestation_checkpointStatesHold {checks : SignatureChecks}
   simp only [bind_ok_iff] at attested
   obtain ⟨_, _, stored, storing, _, _, _, _, _, _, valid, _, attested⟩ := attested
   have storedHolds : stored.CheckpointStatesHold := by
-    rcases storeTargetCheckpointState_cases storing with ⟨-, rfl⟩ | ⟨state, -, computed, rfl⟩
+    rcases storeTargetCheckpointState_eq_ok_iff.mp storing with ⟨-, rfl⟩ | ⟨state, -, computed, rfl⟩
     · exact kept
     · intro checkpoint found keptFound
       simp only [Std.TreeMap.getElem?_insert] at keptFound
@@ -1369,7 +1369,8 @@ private theorem Store.CheckpointStatesFromBlocks.onAttestation
   simp only [bind_ok_iff] at attested
   obtain ⟨_, _, stored, storing, _, _, _, _, _, _, _, _, attested⟩ := attested
   have storedFrom : stored.CheckpointStatesFromBlocks config allowed := by
-    rcases Store.storeTargetCheckpointState_cases storing with ⟨-, rfl⟩ | ⟨_, -, computed, rfl⟩
+    rcases Store.storeTargetCheckpointState_eq_ok_iff.mp storing with
+        ⟨-, rfl⟩ | ⟨_, -, computed, rfl⟩
     · exact ih
     · intro checkpoint state keptFound
       simp only [Std.TreeMap.getElem?_insert] at keptFound
