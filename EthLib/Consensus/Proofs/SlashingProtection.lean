@@ -776,6 +776,73 @@ theorem attestationsOf_entriesOf {interchange : Interchange} {keys : List BLSPub
   · simp [same, kept]
   · simp [same]
 
+/-- Rechecking a recorded block passes exactly when no earlier block conflicts with it. -/
+theorem checkBlock_recordBlock_eq_ok_iff {interchange : Interchange} {pubkey : BLSPubkey}
+    {slot : Slot} {root : Root} :
+    (interchange.recordBlock pubkey slot root).checkBlock pubkey slot root = .ok () ↔
+      ∀ block ∈ interchange.blocksOf pubkey, block.conflictsWith slot root = false := by
+  rw [checkBlock_eq_ok_iff, blocksOf_recordBlock]
+  constructor
+  · rintro ⟨clear, -⟩ block member
+    exact clear block (List.mem_append_left _ member)
+  · intro clear
+    refine ⟨?_, .inr ⟨{ slot := slot, signingRoot := some root },
+      List.mem_append_right _ List.mem_cons_self, UInt64.le_refl _⟩⟩
+    intro block member
+    rcases List.mem_append.mp member with earlier | self
+    · exact clear block earlier
+    · rcases List.mem_singleton.mp self with rfl
+      simp [SignedBlockRecord.conflictsWith]
+
+/-- Rechecking a different block at the same slot after recording fails as slashable. -/
+theorem checkBlock_recordBlock_of_ne {interchange : Interchange} {pubkey : BLSPubkey}
+    {slot : Slot} {root other : Root} (differ : other ≠ root) :
+    (interchange.recordBlock pubkey slot root).checkBlock pubkey slot other =
+      .error (.slashableBlock slot) :=
+  checkBlock_eq_error_of_conflictsWith
+    (by rw [blocksOf_recordBlock]; exact List.mem_append_right _ List.mem_cons_self)
+    (by simp [SignedBlockRecord.conflictsWith, Ne.symm differ])
+
+/-- Rechecking a recorded vote passes exactly when no earlier vote is slashable with it. -/
+theorem checkAttestation_recordAttestation_eq_ok_iff {interchange : Interchange}
+    {pubkey : BLSPubkey} {source target : Epoch} {root : Root} :
+    (interchange.recordAttestation pubkey source target root).checkAttestation
+        pubkey source target root = .ok () ↔
+      ∀ att ∈ interchange.attestationsOf pubkey,
+        att.isSlashableWith source target root = false := by
+  rw [checkAttestation_eq_ok_iff, attestationsOf_recordAttestation]
+  constructor
+  · rintro ⟨clear, -, -⟩ att member
+    exact clear att (List.mem_append_left _ member)
+  · intro clear
+    refine ⟨?_,
+      .inr ⟨{ sourceEpoch := source, targetEpoch := target, signingRoot := some root },
+        List.mem_append_right _ List.mem_cons_self, UInt64.le_refl _⟩,
+      .inr (.inr ?_)⟩
+    · intro att member
+      rcases List.mem_append.mp member with earlier | self
+      · exact clear att earlier
+      · rcases List.mem_singleton.mp self with rfl
+        simp [SignedAttestationRecord.isSlashableWith]
+    · simp [isRepeatAttestation]
+
+/-- Rechecking a conflicting vote after recording fails as slashable. -/
+theorem checkAttestation_recordAttestation_of_isSlashableWith {interchange : Interchange}
+    -- The validator key and the recorded vote.
+    {pubkey : BLSPubkey} {source target : Epoch} {root : Root}
+    -- The new vote checked against the record.
+    {source' target' : Epoch} {root' : Root}
+    -- The recorded vote is slashable with the new vote.
+    (slashable : SignedAttestationRecord.isSlashableWith
+        { sourceEpoch := source, targetEpoch := target, signingRoot := some root }
+        source' target' root' = true) :
+    -- The check of the new vote fails as a slashable vote.
+    (interchange.recordAttestation pubkey source target root).checkAttestation
+        pubkey source' target' root' = .error (.slashableAttestation source' target') :=
+  checkAttestation_eq_error_of_isSlashableWith
+    (by rw [attestationsOf_recordAttestation]; exact List.mem_append_right _ List.mem_cons_self)
+    slashable
+
 /-! ## A signer's history -/
 
 /-- A signer of votes: each vote of a key is checked against the record, then recorded.
