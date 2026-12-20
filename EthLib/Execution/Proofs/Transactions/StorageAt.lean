@@ -380,7 +380,7 @@ theorem keptOrRead_processMessageCall {chainId : Nat} {message : Message fork}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     KeptOrRead address state output.state := by
-  rcases processMessageCall_state_cases h with
+  rcases processMessageCall_ok_cases h with
     ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
   · -- A halt before the first frame keeps the state, up to its reads.
     rw [hs]
@@ -393,9 +393,9 @@ theorem keptOrRead_processMessageCall {chainId : Nat} {message : Message fork}
       rw [← hat, (substate_prepareFirstFrame hfirst).2.2.2]
       exact currentRead_prepareFirstFrame recipient hfirst
   rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
-  · rw [hs]
+  · rw [hs, state_ofFrame]
     exact .of_keptOrWiped hstart (keptOrRead_processCreateMessage hrun hread)
-  · rw [hs]
+  · rw [hs, state_ofFrame]
     exact .of_keptOrWiped hstart (keptOrRead_processMessage hrun hread)
 
 /-- A transaction keeps or wipes the storage of `address`, unless it reads the account.

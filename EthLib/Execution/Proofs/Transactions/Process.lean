@@ -191,25 +191,32 @@ theorem processMessageCall_of_halt {e : EvmError} {read : State.TransactionState
   simp only [processMessageCall_unfold, h, halts, Bool.false_eq_true, ↓reduceIte]
 
 /-- A message call that succeeds halts at its preparation or runs its first frame. -/
-theorem processMessageCall_state_cases {output : CallOutput}
+theorem processMessageCall_ok_cases {output : CallOutput}
     -- The message call succeeds with `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
-    -- Either the preparation fails with an error that does not abort, and its reads stay.
+    -- Either the preparation fails with an error that does not abort, and the call halts.
     (∃ (e : EvmError) (read : State.TransactionState),
       prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
-        .error (e, read) ∧ e.aborts = false ∧ output.state = state.withReadsOf read) ∨
+        .error (e, read) ∧ e.aborts = false ∧
+      -- The halt keeps the state with the reads of the preparation.
+      output = .ofHalt (state.withReadsOf read) message.reservoir e) ∨
     -- Or the preparation gives the first frame `first`.
     ∃ first, prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
         .ok first ∧
-      -- A creation runs `first` to a frame `evm`, whose state is that of `output`.
+      -- A creation runs `first` to a frame `evm`, with no refund.
       ((message.target = none ∧ ∃ evm used,
         processCreateMessage fork first.message first.state first.substate first.meter first.held =
-          .ok ⟨evm, used⟩ ∧ output.state = evm.state) ∨
-      -- A call to `target` does the same.
+          .ok ⟨evm, used⟩ ∧ output = .ofFrame evm 0 evm.substate.touchedAccounts) ∨
+      -- A call to `target` runs `first` to a frame `evm`, with the refund of the authorizations.
       ∃ target, message.target = some target ∧ ∃ evm used,
         processMessage fork first.message first.state first.substate first.meter first.held =
-          .ok ⟨evm, used⟩ ∧ output.state = evm.state) := by
+          .ok ⟨evm, used⟩ ∧
+        -- From Spurious Dragon and before Paris, an existing empty recipient counts as touched.
+        output = .ofFrame evm first.refund
+          (if fork ≥ .spuriousDragon ∧ fork < .paris ∧ evm.state.accountExistsAndIsEmpty target
+            then evm.substate.touchedAccounts.insert target
+            else evm.substate.touchedAccounts)) := by
   rw [processMessageCall_unfold] at h
   split at h
   · rename_i e read hprep
@@ -223,11 +230,11 @@ theorem processMessageCall_state_cases {output : CallOutput}
     · rename_i hnone
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      exact .inl ⟨hnone, evm, used, hrun, state_ofFrame _ _ _⟩
+      exact .inl ⟨hnone, evm, used, hrun, rfl⟩
     · rename_i target hsome
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      exact .inr ⟨target, hsome, evm, used, hrun, state_ofFrame _ _ _⟩
+      exact .inr ⟨target, hsome, evm, used, hrun, rfl⟩
 
 /-- A message call that fails aborts at its preparation or fails in its first frame. -/
 theorem processMessageCall_error_cases {e : EvmError}
@@ -1022,10 +1029,12 @@ theorem deleteAccounts_ne_error (state : State.TransactionState) (output : CallO
 /-- A transaction run that fails with a state error fails at the purchase of gas or later. -/
 theorem runTransaction_state_error_cases {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {tx : Transaction} {e : State.StateError}
-    -- The run, with the default precompiles and no rule lifted, fails with `.state e`.
-    (h : runTransaction Meter env block included tx = .error (.state e)) :
+    -- Take the precompile of each code address, and the rules that a simulation lifts.
+    {precompiles : Address → Option Address} {lifted : LiftedRules}
+    -- The run fails with `.state e`.
+    (h : runTransaction Meter env block included tx precompiles lifted = .error (.state e)) :
     -- Either the purchase of gas from the block state fails with `e`.
-    buyGas env (State.TransactionState.ofBlock block) included.sender tx {} = .error e ∨
+    buyGas env (State.TransactionState.ofBlock block) included.sender tx lifted = .error e ∨
     -- Or there are a target, a state `bought` and a message.
     ∃ (target : Address) (bought : State.TransactionState) (message : Message fork),
       -- The target selection succeeds, since it fails only with an encoding error.
@@ -1033,28 +1042,30 @@ theorem runTransaction_state_error_cases {env : BlockEnvironment fork}
         ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
           .ok target ∧
       -- The purchase of gas succeeds with the state `bought`.
-      buyGas env (State.TransactionState.ofBlock block) included.sender tx {} = .ok bought ∧
+      buyGas env (State.TransactionState.ofBlock block) included.sender tx lifted = .ok bought ∧
       -- The message gets the execution gas that the allocation of the gas limit gives.
       transactionMessage env
         { origin := included.sender, gasPrice := included.gasPrice,
-          blobVersionedHashes := fun _ => tx.blobHashes, precompiles := some }
-        included.sender target (allocateGas fork tx included.intrinsicGas).execution tx =
+          blobVersionedHashes := fun _ => tx.blobHashes, precompiles }
+        included.sender target (allocateGas fork tx included.intrinsicGas lifted).execution tx =
           .ok message ∧
       -- Either the call, with the reservoir that the allocation gives, fails with `.state e`.
       (processMessageCall (Meter := Meter) env.chainId.toNat
-          { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
+          { message with
+            reservoir := (allocateGas fork tx included.intrinsicGas lifted).reservoir }
           bought (startSubstate fork env.coinbase included.sender target tx)
           tx.authorizations (paidWrites included.sender target tx) = .error (.state e) ∨
         -- Or there is a call output.
         ∃ output,
           -- The same call succeeds with `output`.
           processMessageCall (Meter := Meter) env.chainId.toNat
-            { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
+            { message with
+              reservoir := (allocateGas fork tx included.intrinsicGas lifted).reservoir }
             bought (startSubstate fork env.coinbase included.sender target tx)
             tx.authorizations (paidWrites included.sender target tx) = .ok output ∧
           -- The settlement of gas fails with `e`.
           settleGas env output.state included.sender tx (output.gasLeft + output.reservoir)
-            output.refund {} = .error e) := by
+            output.refund lifted = .error e) := by
   rw [runTransaction_unfold] at h
   rcases Base.bind_eq_error h with h | ⟨target, htarget, h⟩
   · unfold messageTarget at h

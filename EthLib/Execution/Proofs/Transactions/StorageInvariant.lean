@@ -247,7 +247,7 @@ theorem goodAt_processMessageCall
     GoodAt address code Inv output.state ∧
       -- The account at `address` is still not created by the transaction.
       address ∉ output.state.createdAccounts := by
-  rcases processMessageCall_state_cases h with
+  rcases processMessageCall_ok_cases h with
     ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
   · -- A halt before the first frame keeps the state, up to its reads.
     rw [hs]
@@ -272,7 +272,7 @@ theorem goodAt_processMessageCall
       absurd ((substate_prepareFirstFrame hfirst).2.2.1.trans hnone) (runs1 hat).2
     have fr := createsFresh_processCreateMessage hrun
     rw [hnone] at far
-    rw [hs]
+    rw [hs, state_ofFrame]
     refine ⟨goodAt_processCreateMessage hyp frames hrun far
       ((hcodeAddress hnone).trans (creates hnone)) good1 hne, fun mem => ?_⟩
     rcases fr.fresh address mem fresh1 with h0 | h0
@@ -280,7 +280,7 @@ theorem goodAt_processMessageCall
     · exact hne h0.symm
   · have fr := createsFresh_processMessage hrun
     rw [hsome] at far
-    rw [hs]
+    rw [hs, state_ofFrame]
     refine ⟨goodAt_processMessage hyp frames hrun far good1 runs1, fun mem => ?_⟩
     rcases fr.fresh address mem fresh1 with h0 | h0
     · exact hcode1 h0.2

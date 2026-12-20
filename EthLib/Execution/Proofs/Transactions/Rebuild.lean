@@ -356,15 +356,15 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
       .ok output) :
     -- The state after the message has the rebuild property.
     RebuildState block output.state := by
-  rcases processMessageCall_state_cases h with
+  rcases processMessageCall_ok_cases h with
     ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
   · rw [hs]
     exact valid.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
   obtain ⟨vfirst, hcf, hdep, hcode⟩ := prepareFirstFrame_rebuildState valid hcaller htarget hprep
   rcases hcase with ⟨hnone, evm, _, hrun, hs⟩ | ⟨_, hsome, evm, _, hrun, hs⟩
-  · rw [hs]
+  · rw [hs, state_ofFrame]
     exact (processCreateMessage_rebuildState hfork vfirst (hdep hnone) (.inr hcf) hrun).1
-  · rw [hs]
+  · rw [hs, state_ofFrame]
     have hne : message.target ≠ none := by rw [hsome]; exact Option.some_ne_none _
     exact (processMessage_rebuildState hfork vfirst (hcode hne) (.inr hcf) hrun).1
 

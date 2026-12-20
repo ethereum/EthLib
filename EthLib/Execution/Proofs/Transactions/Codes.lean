@@ -119,16 +119,16 @@ private theorem allCodes_processMessageCall [LawfulGasMeter Meter] {chainId : Na
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     AllCodes output.state := by
-  rcases processMessageCall_state_cases h with
+  rcases processMessageCall_ok_cases h with
     ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
   · rw [hs]
     exact .of_same (state := state) (fun _ => rfl) (fun _ => rfl) rfl available
   have vfirst := allCodes_prepareFirstFrame available hprep
   rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
-  · rw [hs]
+  · rw [hs, state_ofFrame]
     exact ⟨hasCodes_processCreateMessage hrun vfirst.1,
       hasPreCodes_processCreateMessage hrun vfirst.2⟩
-  · rw [hs]
+  · rw [hs, state_ofFrame]
     exact ⟨hasCodes_processMessage hrun vfirst.1, hasPreCodes_processMessage hrun vfirst.2⟩
 
 /-! ## The transaction -/

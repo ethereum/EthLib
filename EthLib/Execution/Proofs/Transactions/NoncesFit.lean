@@ -154,7 +154,7 @@ theorem noncesFit_processMessageCall {Meter : Type} [GasMeter Meter] [LawfulGasM
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     output.state.NoncesFit := by
-  rcases processMessageCall_state_cases h with
+  rcases processMessageCall_ok_cases h with
     ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
   · rw [hs]
     exact noncesFit_of_getAccountOptional
@@ -162,11 +162,11 @@ theorem noncesFit_processMessageCall {Meter : Type} [GasMeter Meter] [LawfulGasM
         List.not_mem_nil).1.symm) hfit
   have fit := noncesFit_prepareFirstFrame hfirst hfit
   rcases hcase with ⟨hnone, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
-  · rw [hs]
+  · rw [hs, state_ofFrame]
     refine noncesFit_processCreateMessage fit ?_ hrun
     rw [prepareFirstFrame_create_nonce hfirst hnone]
     decide
-  · rw [hs]
+  · rw [hs, state_ofFrame]
     exact noncesFit_processMessage fit hrun
 
 /-- The deletions at the end of a transaction raise no nonce. -/

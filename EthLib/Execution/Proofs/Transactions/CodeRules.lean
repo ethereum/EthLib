@@ -103,7 +103,7 @@ theorem keepsCodeRules_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
       .ok output) :
     KeepsCodeRules (TxCodeRules fork) state output.state := by
   have hmono : ∀ code, CodeRules fork code → TxCodeRules fork code := fun _ => .inl
-  rcases processMessageCall_state_cases h with
+  rcases processMessageCall_ok_cases h with
     ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
   · rw [hs]
     exact .of_codeWrites rfl
@@ -111,9 +111,9 @@ theorem keepsCodeRules_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
     (.refl _) (fun _ hdone => keepsCodeRules_foldlM_applyAuthorization hauth hdone)
     (fun _ _ v => v.trans (.of_codeWrites rfl)) hprep
   rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
-  · rw [hs]
+  · rw [hs, state_ofFrame]
     exact vfirst.trans ((keepsCodeRules_processCreateMessage hrun).mono hmono)
-  · rw [hs]
+  · rw [hs, state_ofFrame]
     exact vfirst.trans ((keepsCodeRules_processMessage hrun).mono hmono)
 
 /-! ## The transaction -/

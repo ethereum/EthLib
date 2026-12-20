@@ -414,11 +414,7 @@ theorem prepareFirstFrame_fields
     -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    -- The message of `first` holds the gas of its meter.
-    --
-    -- It has some code, code address and choice of precompiles.
-    --
-    -- It is the given message in every other field.
+    -- The message of `first` is the given one, but for its code fields and the gas of its meter.
     (∃ (code : ByteArray) (codeAddress : Option Address) (disablePrecompiles : Bool),
       first.message = { message with
         gas := GasMeter.gasHeld first.meter, code, codeAddress, disablePrecompiles }) ∧

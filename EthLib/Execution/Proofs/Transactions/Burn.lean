@@ -96,18 +96,18 @@ theorem processMessageCall_messageCallBurns [LawfulGasMeter Meter] {chainId : Na
       .ok output) :
     ∃ log, MessageCallBurns (Meter := Meter) chainId message state substate auths paid
       output.state log := by
-  rcases processMessageCall_state_cases h with
+  rcases processMessageCall_ok_cases h with
     ⟨_, _, preparation, halts, hs⟩ | ⟨first, preparation, hcase⟩
   · rw [hs]
     exact ⟨.empty, .halt preparation halts⟩
   rcases hcase with ⟨hnone, evm, used, hrun, hs⟩ | ⟨_, selected, evm, used, hrun, hs⟩
   · obtain ⟨log, trace⟩ := (processMessage_runBurns first.message.gas).2 first.message first.state
       first.substate first.meter first.held rfl ⟨evm, used⟩ hrun
-    rw [hs]
+    rw [hs, state_ofFrame]
     exact ⟨log, .create preparation hnone trace⟩
   · obtain ⟨log, trace⟩ := (processMessage_runBurns first.message.gas).1 first.message first.state
       first.substate first.meter first.held rfl ⟨evm, used⟩ hrun
-    rw [hs]
+    rw [hs, state_ofFrame]
     exact ⟨log, .call preparation selected trace⟩
 
 /-! ## The transaction -/
