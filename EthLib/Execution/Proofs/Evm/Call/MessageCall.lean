@@ -421,13 +421,7 @@ theorem processCreateMessage_eq_error_iff [LawfulGasMeter Meter]
     rw [processCreateMessage_unfold, hprep]
     simp only [bind, Except.bind, hm]
 
-/-- A creation ends with a frame exactly when its message ends and the deposit of code ends with it.
-
-The message runs from the prepared state of the new account.
-
-The deposit takes the state before the creation as its snapshot.
-
-The frame of the message is returned as it ends, with the gas bound that it carries. -/
+/-- A creation returns the frame that the deposit of code gives, after its message ends. -/
 theorem processCreateMessage_eq_ok_iff [LawfulGasMeter Meter]
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.
@@ -584,11 +578,7 @@ theorem precompileAddress_of_precompiles {message : Message fork} {code precompi
     precompileAddress fork message = some precompile.toU256.toNat := by
   simp only [precompileAddress, hcode, Option.bind_some, hmap, hpre, ↓reduceIte]
 
-/-- A message selects a precompile exactly when its code address is mapped to one that the fork has.
-
-The transaction maps the code address of the message to an address, as in a simulation.
-
-The fork has a precompile at that address, and the selection is the number of that address.
+/-- A message selects the precompile that its code address maps to, if the fork has it.
 
 The flag that turns precompiles off does not change the selection. -/
 theorem precompileAddress_eq_some_iff {message : Message fork} {n : Nat} :
