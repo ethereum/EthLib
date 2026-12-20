@@ -326,23 +326,15 @@ theorem supply_clearAccountPreservingBalance {fork : Fork} {tx tx' : Transaction
 /-- The deletion of the empty accounts among the touched ones keeps the supply. -/
 @[simp] theorem supply_destroyTouchedEmptyAccounts (fork : Fork) (tx : TransactionState)
     (touched : List Address) :
-    (tx.destroyTouchedEmptyAccounts fork touched).supply = tx.supply := by
-  unfold destroyTouchedEmptyAccounts
-  split
-  · rfl
-  · induction touched generalizing tx with
-    | nil => rfl
-    | cons address rest ih =>
-      rw [List.foldl_cons, ih]
-      split
-      · rename_i hempty
-        have := supply_destroyAccount tx address
-        have hzero : tx.balanceOf address = 0 := by
-          unfold balanceOf
-          rw [eq_empty_of_accountExistsAndIsEmpty hempty]
-          rfl
-        omega
-      · rfl
+    (tx.destroyTouchedEmptyAccounts fork touched).supply = tx.supply :=
+  destroyTouchedEmptyAccounts_invariant (fun s => s.supply = tx.supply) rfl
+    fun s hs a _ hempty => by
+      have := supply_destroyAccount s a
+      have hzero : s.balanceOf a = 0 := by
+        unfold balanceOf
+        rw [eq_empty_of_accountExistsAndIsEmpty hempty]
+        rfl
+      omega
 
 /-! ## The rollback and the end of a transaction -/
 

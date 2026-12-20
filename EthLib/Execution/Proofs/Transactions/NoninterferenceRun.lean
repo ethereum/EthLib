@@ -101,17 +101,9 @@ private theorem reads_settleGas {env : BlockEnvironment fork}
 
 /-- A deletion of the touched empty accounts keeps every read. -/
 theorem readsLe_destroyTouchedEmptyAccounts (tx : TransactionState)
-    (touched : List Address) : tx.ReadsLe (tx.destroyTouchedEmptyAccounts fork touched) := by
-  unfold TransactionState.destroyTouchedEmptyAccounts
-  split
-  · exact .refl tx
-  · induction touched generalizing tx with
-    | nil => exact .refl tx
-    | cons address rest ih =>
-      simp only [List.foldl_cons]
-      split
-      · exact (readsLe_destroyAccount tx address).trans (ih _)
-      · exact ih tx
+    (touched : List Address) : tx.ReadsLe (tx.destroyTouchedEmptyAccounts fork touched) :=
+  TransactionState.destroyTouchedEmptyAccounts_invariant tx.ReadsLe (.refl tx)
+    fun s hs address _ _ => hs.trans (readsLe_destroyAccount s address)
 
 /-- The deletions at the end of a transaction keep every read. -/
 theorem readsLe_deleteAccounts {tx tx' : TransactionState} {output : CallOutput}

@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, ten proofs about the removal of the empty touched accounts share one walk of the deletions ([#6879](https://github.com/ethereum/EthLib/pull/6879)).
+  `destroyTouchedEmptyAccounts_invariant` (new, `Execution/Proofs/State/Tracker.lean`) shows that a property survives the removal when each deletion of a touched account that exists and is empty keeps it.
+  The proofs in `Tracker.lean`, `Frame.lean`, `Supply.lean` and `Wiped.lean` (same folder), and in `Execution/Proofs/Transactions/Deletion.lean` and `Execution/Proofs/Transactions/NoninterferenceRun.lean`, read it in place of their own walk of the deletions.
+  Several proofs of a successful move or creation of ether split it into its steps with `bind_ok_iff` from `Base/Except.lean`.
+  No existing statement changes.
+
 - In Lean, an attestation submitted to a pool endpoint passes only on the subnet that the head state computes for it ([#6872](https://github.com/ethereum/EthLib/pull/6872)).
   `voteSubnet_lt` (new, `Consensus/Proofs/BeaconApi/Submit.lean`) bounds the subnet that the node picks by the number of attestation subnets, when that number is positive.
   `validateItem_voteSubnet_beacon` and `validateItem_voteSubnet_single` (new, same file) show that an attestation item before Electra, and a single attestation item from Electra, passes only with its committee index below the committee count of the head state and its subnet computed from that state.

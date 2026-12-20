@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.State.Frame
+import EthLib.Base.Except
 
 /-!
 # Proofs: code availability under changes of state
@@ -162,10 +163,7 @@ theorem hasCodes_moveEther {fork : Fork} {state state' : TransactionState}
     (h : state.moveEther fork sender recipient amount = .ok state') (available : HasCodes state) :
     HasCodes state' := by
   unfold moveEther at h
-  cases debited : state.modifyState fork sender (Account.debit sender amount) with
-  | error e => simp [debited, bind, Except.bind] at h
-  | ok mid =>
-  simp only [debited, bind, Except.bind] at h
+  obtain ⟨mid, debited, h⟩ := Base.bind_ok_iff.mp h
   -- The debit and the credit keep every code hash.
   exact hasCodes_modifyState h
     (hasCodes_modifyState debited available fun _ hf => .inl (by rw [Account.debit_frame hf]))
@@ -177,10 +175,7 @@ theorem hasPreCodes_moveEther {fork : Fork} {state state' : TransactionState}
     (h : state.moveEther fork sender recipient amount = .ok state')
     (available : HasPreCodes state) : HasPreCodes state' := by
   unfold moveEther at h
-  cases debited : state.modifyState fork sender (Account.debit sender amount) with
-  | error e => simp [debited, bind, Except.bind] at h
-  | ok mid =>
-  simp only [debited, bind, Except.bind] at h
+  obtain ⟨mid, debited, h⟩ := Base.bind_ok_iff.mp h
   exact hasPreCodes_modifyState h (hasPreCodes_modifyState debited available)
 
 /-- New ether at an address keeps the code of every current account available. -/
