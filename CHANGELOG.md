@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a new form of accountable safety over two runs no longer needs the inherited bound when the exits of `x` are settled ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+  `accountable_safety_slack_of_forked_runs_of_settled` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) asks that every exit already assigned at `x` falls at or before both finalized epochs.
+  `RunWindowChurnBounds` (new, same file) holds the caller bounds other than the inherited and slashed ones, and `RunWindowQueueBounds` now extends it.
+  `RunWindowChurnBounds.toRunWindowQueueBounds` (new, same file) gives the inherited field as zero under that premise.
 - In Lean, a state in which no empty or absent account holds storage reads 0 at every slot of an address without an account ([#7490](https://github.com/ethereum/EthLib/pull/7490)).
   `getStorage_eq_zero_of_emptyAccountsHoldNoStorage` (new, `Execution/Proofs/Transactions/Refund.lean`) gives that from `EmptyAccountsHoldNoStorage` on the block state with no writes.
   It gives the storage hypotheses of `chainRun_iff_of_stateRoot` (`Execution/Proofs/Blocks/ReadsAlike.lean`) from that predicate, which `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) keeps across each block from Paris.
