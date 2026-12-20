@@ -133,8 +133,8 @@ theorem squeezeBytes_prefix (f : State → State) (rate : Nat) (S : State) (p : 
       Array.extract_push_of_le (by simpa [squeezeBytes_size] using h), ← ByteArray.data_extract,
       ← ih]
 
-/-- Squeezing that ends within the block appends bytes `p` to `p + n - 1` of the state. -/
-theorem toList_squeezeBytes_of_le (f : State → State) (rate n p : Nat) (S : State)
+/-- Squeezing `n` bytes from byte `p`, within the block, appends state bytes `p` to `p + n - 1`. -/
+theorem toList_data_squeezeBytes_of_le (f : State → State) (rate n p : Nat) (S : State)
     (out : ByteArray) (h : p + n ≤ rate) :
     (Internal.squeezeBytes f rate n S p out).data.toList =
       out.data.toList ++ List.ofFn (fun i : Fin n => S.byte (p + i.val)) := by
@@ -153,6 +153,23 @@ theorem toList_squeezeBytes_of_le (f : State → State) (rate n p : Nat) (S : St
     · have h0 : n = 0 := by omega
       subst n
       simp [hlt]
+
+/-- Squeezing through the end of the block squeezes the rest of it, then the next block. -/
+theorem squeezeBytes_add_of_add_eq (f : State → State) (rate n p r : Nat) (S : State)
+    (out : ByteArray) (h : p + n = rate) (hn : 0 < n) :
+    Internal.squeezeBytes f rate (n + r) S p out =
+      Internal.squeezeBytes f rate r (f S) 0 (Internal.squeezeBytes f rate n S p out) := by
+  induction n generalizing p out with
+  | zero => omega
+  | succ n ih =>
+    rw [Nat.succ_add, Internal.squeezeBytes, Internal.squeezeBytes]
+    by_cases hlt : p + 1 < rate
+    · rw [ite_eq_left hlt, ite_eq_left hlt]
+      exact ih _ _ (by omega) (by omega)
+    · -- The last byte of the block is the last byte of the first squeeze.
+      have h0 : n = 0 := by omega
+      subst n
+      cases r <;> simp [hlt, Internal.squeezeBytes]
 
 /-- For one message, a SHAKE256 output starts with every shorter one.
 

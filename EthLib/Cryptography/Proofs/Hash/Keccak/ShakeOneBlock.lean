@@ -63,7 +63,7 @@ theorem squeeze320_eq_squeezeBytes (S : State) :
       Internal.squeezeBytes keccakF RATE_256 40 S 0 (ByteArray.emptyWithCapacity 40) := by
   apply ByteArray.ext
   apply Array.toList_inj.mp
-  rw [toList_squeezeBytes_of_le keccakF RATE_256 40 0 S (ByteArray.emptyWithCapacity 40)
+  rw [toList_data_squeezeBytes_of_le keccakF RATE_256 40 0 S (ByteArray.emptyWithCapacity 40)
     (by decide)]
   simp only [show (ByteArray.emptyWithCapacity 40).data.toList = [] from rfl, List.nil_append]
   apply List.ext_getElem (by simp [squeeze320])

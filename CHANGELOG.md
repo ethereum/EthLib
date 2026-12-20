@@ -10,6 +10,16 @@ Not yet released.
 ### Proof additions
 
 - In Lean, VCVio's `shake256` equals EthLib's `shake256` for every message and every output length in bytes ([#6830](https://github.com/ethereum/EthLib/pull/6830)).
+  `VcvioShake.vcvio_shake256_eq` (new, `Cryptography/Proofs/Hash/Keccak/VcvioShake.lean`) states it.
+  `VcvioShake.lanes` (new, same file) lists the 25 lanes of an EthLib `State` as an array, lane `(x, y)` at index `x + 5 * y`, as VCVio orders them.
+  `VcvioShake.size_lanes` and `VcvioShake.getElem!_lanes` (new, same file) give its length and its entries, which read 0 past the 25 lanes.
+  `VcvioShake.f1600_lanes` (new, same file) states that VCVio's Keccak-f[1600] on `lanes s` gives `lanes (keccakF s)` for every state `s`.
+  `Cryptography/Proofs/Hash/Keccak.lean` imports the new module.
+  `toList_data_squeezeBytes_of_le` (new, `Cryptography/Proofs/Hash/Keccak/Shake.lean`) states that squeezing `n` bytes at offset `p` appends state bytes `p` to `p + n - 1` when `p + n ≤ rate`.
+  `squeezeBytes_add_of_add_eq` (new, same file) states that a squeeze through the end of the block squeezes the rest of the block, then continues from the permuted state at offset 0.
+  Both hold for any permutation and any rate.
+  `size_padShake` (`Cryptography/Proofs/Hash/Keccak/ShakeSponge.lean`) becomes public.
+  `toUInt8_shiftRight_shiftLeft_toUInt64` (same file) is the former private `shift_byte_extract`, now public.
   `shake256_eq` (new, `Cryptography/Proofs/Hash/Keccak/VcvioShake.lean`) states it.
   `lanes` (new, same file) converts an EthLib `State` to VCVio's 25-lane array in `x + 5 * y` order.
   `size_lanes` and `getElem!_lanes` (new, same file) give its length and its lanes at indices below 25.

@@ -11,13 +11,13 @@ import Mathlib.Tactic.IntervalCases
 /-!
 # Proofs: SHAKE256 of VCVio is SHAKE256 of EthLib
 
-VCVio keeps the Keccak state as an array of 25 lanes.
+VCVio keeps the Keccak state as an array of 25 lanes, lane `(x, y)` at index `x + 5 * y`.
 
-`lanes` lists the lanes of a state in that order, lane `(x, y)` at index `x + 5 * y`.
+On a state read in that order, the two Keccak-f[1600] permutations agree.
 
-The two Keccak-f[1600] permutations agree on every state read through `lanes`.
+At the 136-byte rate, the two sponges also pad, absorb and squeeze alike.
 
-So the two SHAKE256 functions agree on every message and every output length.
+So the two SHAKE256 functions agree on every message and every output length in bytes.
 -/
 
 @[expose] public section
@@ -40,9 +40,14 @@ def lanes (s : State) : Array UInt64 :=
 /-- A state has 25 lanes. -/
 @[simp] theorem size_lanes (s : State) : (lanes s).size = 25 := rfl
 
-/-- Entry `i` of the lanes of a state is lane `i` of the state. -/
-theorem getElem!_lanes (s : State) (i : Nat) (hi : i < 25) : (lanes s)[i]! = s.getD i := by
-  interval_cases i <;> rfl
+/-- Entry `i` of the lanes of a state is lane `i` of the state, and 0 past the 25 lanes. -/
+theorem getElem!_lanes (s : State) (i : Nat) : (lanes s)[i]! = s.getD i := by
+  by_cases hi : i < 25
+  · interval_cases i <;> rfl
+  · -- Both sides read past the end and give 0.
+    rw [getElem!_neg _ _ (by simpa using hi)]
+    match i, hi with
+    | n + 25, _ => rfl
 
 private theorem lanes_zero : lanes State.zero = Array.replicate 25 0 := rfl
 
@@ -72,7 +77,8 @@ private theorem foldl_set!_map {α β : Type} (p : Nat → Nat) (h : α → β) 
 /-- Writing `g i` at `p i` over zeros is writing the index `i` over empty entries, then `g`.
 
 An empty entry reads as 0. -/
-private theorem foldl_set!_replicate (p : Nat → Nat) (g : Nat → UInt64) (l : List Nat) (n : Nat) :
+private theorem foldl_set!_replicate (p : Nat → Nat) (g : Nat → UInt64) (l : List Nat)
+    (n : Nat) :
     l.foldl (fun b i => b.set! (p i) (g i)) (Array.replicate n 0) =
       (l.foldl (fun b i => b.set! (p i) (some i)) (Array.replicate n none)).map
         (fun o => o.elim 0 g) := by
@@ -124,7 +130,7 @@ private theorem round_index (s : State) (i : Nat) (hi : i < 24) :
   rw [round_array, round_constant i hi]
   rfl
 
-/-- VCVio's Keccak-f[1600] on the lanes of a state gives the lanes of `keccakF` of the state. -/
+/-- On the lanes of a state, VCVio's Keccak-f[1600] gives the lanes of EthLib's permutation. -/
 theorem f1600_lanes (s : State) :
     VCVio.Algorithms.Keccak.f1600 (lanes s) = lanes (keccakF s) := by
   rw [VCVio.Algorithms.Keccak.f1600, keccakF_eq_rounds, rounds, List.drop_zero,
@@ -149,14 +155,12 @@ private theorem piece_xor (a b : UInt64) (j : Nat) :
 
 private theorem word_ext (a b : UInt64) (h : ∀ j : Nat, j < 8 → piece a j = piece b j) :
     a = b := by
-  apply UInt64.eq_of_toBitVec_eq
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi
-  have hq : i / 8 < 8 := by omega
-  have hr : i % 8 < 8 := by omega
-  have he : 8 * (i / 8) % 64 + i % 8 = i := by omega
-  have hb := congrArg (fun u : UInt8 => u.toBitVec.getLsbD (i % 8)) (h (i / 8) hq)
-  simpa [piece, UInt64.toBitVec_toUInt8, UInt64.toBitVec_shiftRight, hr, he] using hb
+  -- A lane is determined by its 8 bytes.
+  apply leBytesEquiv.injective
+  apply Vector.ext
+  intro k hk
+  rw [leBytesEquiv, Equiv.coe_fn_mk, getElem_toLEBytes _ _ hk, getElem_toLEBytes _ _ hk]
+  exact h k hk
 
 private theorem piece_laneAt (a : ByteArray) (off j : Nat) (hj : j < 8) :
     piece (Internal.laneAt a off) j = byteAtOrZero a (off + j) :=
@@ -204,14 +208,14 @@ private theorem block_lane (s : State) (a : ByteArray) (off i : Nat) (hi : i < 2
       (lanes s)[i]! ^^^ (if i < 17 then Internal.laneAt a (off + 8 * i) else 0) := by
   interval_cases i <;> rfl
 
-/-- A loop over the 136 bytes of a block, as in `piece_foldl`, absorbs the block. -/
+/-- A byte-by-byte loop over the 136 bytes of a block, on the lanes of a state, absorbs it. -/
 private theorem foldl_absorbBlock (step : Array UInt64 → Nat → Array UInt64) (a : ByteArray)
     -- The block starts at byte `off` of `a`, and each step keeps the number of lanes.
     (off : Nat) (size_step : ∀ t i, (step t i).size = t.size)
     -- Step `i` XORs byte `off + i` of `a` into byte `i` and keeps the other bytes.
     (piece_step : ∀ t i l j, t.size = 25 → l < 25 → j < 8 →
       piece (step t i)[l]! j = piece t[l]! j ^^^ (if 8 * l + j = i then a[off + i]! else 0))
-    -- The block lies within `a`.
+    -- Any state, and a block that lies within `a`.
     (s : State) (hfit : off + 136 ≤ a.size) :
     -- The loop on the lanes of a state gives the lanes of the state with the block absorbed.
     (List.range' 0 136).foldl step (lanes s) =
@@ -235,7 +239,7 @@ private theorem foldl_absorbBlock (step : Array UInt64 → Nat → Array UInt64)
         interval_cases j <;> rfl
       rw [hz]
 
-/-- A loop over blocks whose step `b` absorbs block `b` of `a`, then permutes, absorbs them. -/
+/-- A loop whose step `b` absorbs block `b` of `a`, then permutes, is EthLib's absorbing loop. -/
 private theorem foldl_absorbBlocks (step : Array UInt64 → Nat → Array UInt64) (a : ByteArray)
     -- Step `b` on the lanes of a state absorbs block `b` of `a`, then permutes.
     (lanes_step : ∀ (s : State) (b : Nat), (b + 1) * 136 ≤ a.size →
@@ -272,7 +276,7 @@ private theorem absorb_eq (msg : ByteArray) :
     simp only [padBytes, padTotal, paddingByteShake]
     delta RATE_256
     have hpos : 0 < 136 - msg.size % 136 := by
-      have := Nat.mod_lt msg.size (by decide +kernel : 0 < 136)
+      have := Nat.mod_lt msg.size (by decide : 0 < 136)
       omega
     generalize 136 - msg.size % 136 = k at hpos ⊢
     rcases k with _ | _ | k
@@ -312,7 +316,7 @@ private theorem absorb_eq (msg : ByteArray) :
     · subst he
       rw [Array.getElem!_set!_self _ _ _ (by omega), piece_xor, widen_byte, Nat.toUInt64_eq,
         Nat.mul_comm (i % 8) 8, piece, piece,
-        shift_byte_extract _ _ _ (Nat.mod_lt _ (by decide)) hj]
+        toUInt8_shiftRight_shiftLeft_toUInt64 _ _ _ (Nat.mod_lt _ (by decide)) hj]
       by_cases hj' : i % 8 = j
       · rw [ite_eq_left hj', ite_eq_left (by omega)]
       · rw [ite_eq_right hj', ite_eq_right (by omega)]
@@ -329,36 +333,19 @@ private theorem mask_byte (x : UInt64) : (x &&& 0xff).toUInt8 = x.toUInt8 := by
   simp only [UInt64.toBitVec_toUInt8, BitVec.getLsbD_setWidth,
     UInt64.toBitVec_and, BitVec.getLsbD_and, hm, Bool.and_true]
 
-/-- Squeezing past the last byte of the block squeezes the rest of the block, then permutes. -/
-private theorem squeezeBytes_blockEnd (s : State) (n p r : Nat) (out : ByteArray)
-    (h : p + n = 136) (hn : 0 < n) :
-    Internal.squeezeBytes keccakF 136 (n + r) s p out =
-      Internal.squeezeBytes keccakF 136 r (keccakF s) 0
-        (Internal.squeezeBytes keccakF 136 n s p out) := by
-  induction n generalizing p out with
-  | zero => omega
-  | succ n ih =>
-    rw [Nat.succ_add, Internal.squeezeBytes, Internal.squeezeBytes]
-    by_cases hlt : p + 1 < 136
-    · rw [ite_eq_left hlt, ite_eq_left hlt]
-      exact ih _ _ (by omega) (by omega)
-    · have h0 : n = 0 := by omega
-      subst n
-      cases r <;> simp [hlt, Internal.squeezeBytes]
-
 private theorem append_squeeze (s : State) (n : Nat) (out : ByteArray) (hn : n ≤ 136) :
     out ++ VCVio.Algorithms.Keccak.squeeze (lanes s) n =
       Internal.squeezeBytes keccakF 136 n s 0 out := by
   apply ByteArray.ext
   apply Array.toList_inj.mp
-  rw [ByteArray.toList_data_append, toList_squeezeBytes_of_le keccakF 136 _ _ _ _ (by omega)]
+  rw [ByteArray.toList_data_append, toList_data_squeezeBytes_of_le keccakF 136 _ _ _ _ (by omega)]
   unfold VCVio.Algorithms.Keccak.squeeze
   simp only [Array.toList_ofFn, Nat.zero_add]
   apply congrArg (out.data.toList ++ ·)
   apply congrArg List.ofFn
   funext i
   -- Byte `i` of the block is byte `i % 8` of lane `i / 8`.
-  rw [mask_byte, getElem!_lanes _ _ (by omega), Nat.mul_comm (i.val % 8) 8]
+  rw [mask_byte, getElem!_lanes, Nat.mul_comm (i.val % 8) 8]
   rfl
 
 private theorem full_blocks (s : State) (k : Nat) :
@@ -380,7 +367,7 @@ private theorem full_blocks (s : State) (k : Nat) :
       rw [ht, f1600_lanes]
     · intro r
       rw [show 136 * (k + 1) + r = 136 * k + (136 + r) by omega, hr,
-        squeezeBytes_blockEnd _ 136 0 r _ rfl (by decide)]
+        squeezeBytes_add_of_add_eq _ 136 136 0 r _ _ rfl (by decide)]
       rw [VCVio.Algorithms.Keccak.squeezeFullBlocks]
       dsimp only
       rw [ht, append_squeeze _ _ _ (by omega)]
@@ -390,7 +377,7 @@ private theorem squeeze_eq (s : State) (n : Nat) :
       Internal.squeezeBytes keccakF RATE_256 n s 0 (ByteArray.emptyWithCapacity n) := by
   obtain ⟨t, ht, hr⟩ := full_blocks s (n / 136)
   unfold VCVio.Algorithms.Keccak.squeezeXof
-  rw [ite_eq_right (by decide +kernel)]
+  rw [ite_eq_right (by decide)]
   dsimp only
   rw [ht, append_squeeze _ _ _ (by omega)]
   have h := hr (n % 136)
@@ -399,8 +386,8 @@ private theorem squeeze_eq (s : State) (n : Nat) :
 
 /-! ## SHAKE256 -/
 
-/-- VCVio's SHAKE256 is EthLib's SHAKE256, for every message and every output length. -/
-theorem shake256_eq (msg : ByteArray) (n : Nat) :
+/-- VCVio's SHAKE256 is EthLib's, for every message and every output length in bytes. -/
+theorem vcvio_shake256_eq (msg : ByteArray) (n : Nat) :
     VCVio.Algorithms.Keccak.shake256 msg n = EthLib.Cryptography.Hash.Keccak.shake256 msg n := by
   rw [VCVio.Algorithms.Keccak.shake256, absorb_eq]
   exact squeeze_eq _ _
