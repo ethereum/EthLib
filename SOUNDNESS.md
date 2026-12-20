@@ -5799,10 +5799,11 @@ With `N = 2^23` validators of 32 ether, `delta = 128` and `Delta = 512`, the sou
 Over 6280 epochs, the churn of validators alone lowers the bound of Gasper Theorem 8.3 to about 14% of the stake.
 EthLib takes the epochs for churn alone, which are the same wherever they are the longer, as in every row of the Phase 0 table of the source.
 With small balances, `230 T ≥ 320 t`, the rule takes the epochs that top-ups of `Delta` deposits per epoch need.
-The theorem also covers them when the churn is slow, `3 delta T ≤ Delta (T - t)`: `churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn` then gives `20 n delta T ≤ N t`.
-On mainnet, `T = 32` and `Delta = 512`, so a slow churn means `delta ≤ 48` at `t = 23`, which holds below about 3.2 million validators.
+The theorem also covers those epochs when the churn is slow, `3 delta T ≤ Delta (T - t)`: `churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn` then gives `20 n delta T ≤ N t`.
+On mainnet, `T = 32` and `Delta = 512`, so at `t = 23`, the largest small average, a slow churn means `delta ≤ 48`.
+With `delta = max(4, N / 2^16)`, that holds for fewer than `49 * 2^16 = 3,211,264` active validators, and smaller averages allow more.
 With small balances and `3 delta T > Delta (T - t)`, no theorem relates the period to the margin.
-Since the model has no top-ups, the theorem does not cover the attack by top-ups for which the source sets these epochs.
+So the theorem does not cover the attack by top-ups for which the source sets these epochs.
 The Python suite checks the periods against the three tables of the rule, except for the rows whose states take minutes to build.
 
 ### Inactivity leak
@@ -9195,7 +9196,7 @@ The theorem assumes large balances, `230 T < 320 t` in ether, with `T` here the 
 There EthLib's Phase 0 period counts the churn of validators alone; with small balances it counts top-ups, which this theorem does not cover.
 The source takes the longer of the churn and the top-up epochs (see the Phase 0 period above), so the theorem does not cover the extra epochs of the source's period.
 It also assumes that `MAX_EFFECTIVE_BALANCE` is a whole number of ether, as on both presets.
-`churn_le_of_computeWeakSubjectivityPeriod_lt_electra` (`Proofs/WeakSubjectivity.lean`) gives the arithmetic: the epochs of churn move at most a twentieth of the total.
+`churn_le_of_computeWeakSubjectivityPeriod_lt_electra` (`Proofs/WeakSubjectivity.lean`) gives the arithmetic: with large balances or a slow churn, the epochs of the rule move at most a twentieth of the total.
 `source_safety_of_weakSubjectivityPeriod_gloas` (`DirectSafety/WeakSubjectivity.lean`) gives the margin from Electra at every fork, also past Gloas, where the balance replay stops.
 It reads the a priori drift `forkDrift x high` of `AccountableOrHashEvidence.aprioriFork` in place of the source envelope.
 From Gloas, its churn `c` is the weighted churn of the period, and before Gloas the balance churn.

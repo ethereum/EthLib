@@ -426,7 +426,7 @@ theorem churn_le_of_phase0PeriodEpochs_eq_ok {N t T delta Delta epochs : UInt64}
 
 The ether moved counts `delta` validators of `T` ether in each epoch.
 
-Take a churn of at most `Delta (T - t) / (3 T)` validators, with `Delta` deposits per epoch.
+Take a slow churn, `3 delta T ≤ Delta (T - t)`, with `Delta` deposits per epoch.
 
 Then the epochs of the rule move at most `N t / 20` ether. -/
 theorem churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn
@@ -442,7 +442,7 @@ theorem churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn
   · by_cases averageLe : t.toNat ≤ T.toNat
     · -- With large balances the churn bound holds without the hypothesis.
       exact churn_le_of_phase0PeriodEpochs_eq_ok h large averageLe
-    · -- An average above the largest balance leaves no room, so no churn.
+    · -- An average above the largest balance leaves no room, so the churn moves no ether.
       rw [Nat.sub_eq_zero_of_le (Nat.le_of_not_le averageLe), Nat.mul_zero, Nat.le_zero,
         Nat.mul_assoc, Nat.mul_eq_zero] at slowChurn
       rcases slowChurn with three | none
@@ -471,7 +471,9 @@ theorem churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn
 
 /-- Before Electra, with large balances or a slow churn, the epochs move at most a twentieth.
 
-The twentieth is of the total, and the ether moved counts the churn at the largest balance. -/
+The ether moved counts `delta` validators of the largest balance in each epoch.
+
+The twentieth is of the total active balance. -/
 theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
     -- A configuration and a state.
     {config : Config}
@@ -492,7 +494,7 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
     (totalLe : total.toNat ≤
       (getActiveValidatorIndices state (getCurrentEpoch state)).length *
         preset.MAX_EFFECTIVE_BALANCE.toNat)
-    -- Large balances, where the rule takes its epochs for churn: `230 T < 320 t`, in ether.
+    -- Large balances, where the rule takes its epochs for churn, `230 T < 320 t` in ether,
     (churnFits : 230 * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) <
         320 * (total.toNat / (getActiveValidatorIndices state (getCurrentEpoch state)).length /
           ETH_TO_GWEI.toNat) ∨
@@ -502,7 +504,7 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
           (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat -
             total.toNat / (getActiveValidatorIndices state (getCurrentEpoch state)).length /
               ETH_TO_GWEI.toNat)) :
-    -- The churn epochs, at `delta` validators of the largest balance each, move at most `total/20`.
+    -- The epochs less the delay, at `delta` largest balances each, move at most `total/20`.
     20 * ((period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * delta.toNat *
       preset.MAX_EFFECTIVE_BALANCE.toNat) ≤ total.toNat := by
   -- Before Electra the period is the Phase 0 rule.
