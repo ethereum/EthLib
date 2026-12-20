@@ -301,44 +301,6 @@ macro_rules
            prepend_free)))
 
 omit [GasMeter Meter] in
-private theorem stopStep_keeps : Keeps (stopStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [stopStep]
-  prepend_free
-
-private theorem stackOnlyStep_keeps {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : stackOnlyStep fork op = some run) : Keeps run := by
-  keep_dispatch op hstep stackOnlyStep
-    [unaryOp, binaryOp, ternaryOp, expStep, keccak256Step, popStep, pushN, dupN, swapN, dupnStep,
-      swapnStep, exchangeStep]
-
-private theorem controlFlowStep_keeps {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : controlFlowStep op = some run) : Keeps run := by
-  keep_dispatch op hstep controlFlowStep
-    [stopStep, jumpStep, jumpiStep, jumpdestStep, readFrame]
-
-private theorem memoryDataStep_keeps {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : memoryDataStep op = some run) : Keeps run := by
-  keep_dispatch op hstep memoryDataStep
-    [mloadStep, mstoreStep, mstore8Step, mcopyStep, calldataloadStep, returndatacopyStep,
-      copyToMemory, readFrame]
-
-private theorem environmentStep_keeps {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : environmentStep fork op = some run) : Keeps run := by
-  keep_dispatch op hstep environmentStep [blockhashStep, blobhashStep, readFrame, readNumber]
-
-/-- Each instruction that reads another account keeps the logs in front. -/
-private theorem accountStep_keeps {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : accountStep fork op = some run) : Keeps run := by
-  keep_dispatch op hstep accountStep
-    [balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep, readFrame]
-
-omit [GasMeter Meter] in
 /-- The end of SELFDESTRUCT puts its transfer log after the logs in front. -/
 private theorem finishSelfdestruct_prepend (logs : Array Blocks.Log) (beneficiary : Address)
     (refund : Nat) (evm : Evm fork Meter) :
@@ -367,12 +329,17 @@ private theorem instruction_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hrun : instruction fork op = some run) : Keeps run := by
   apply instruction_cases hrun <;> intro hf
-  · exact stackOnlyStep_keeps hf
-  · exact controlFlowStep_keeps hf
-  · exact memoryDataStep_keeps hf
+  · keep_dispatch op hf stackOnlyStep
+      [unaryOp, binaryOp, ternaryOp, expStep, keccak256Step, popStep, pushN, dupN, swapN, dupnStep,
+        swapnStep, exchangeStep]
+  · keep_dispatch op hf controlFlowStep [stopStep, jumpStep, jumpiStep, jumpdestStep, readFrame]
+  · keep_dispatch op hf memoryDataStep
+      [mloadStep, mstoreStep, mstore8Step, mcopyStep, calldataloadStep, returndatacopyStep,
+        copyToMemory, readFrame]
   · keep_dispatch op hf returnOpStep [returnStep, revertStep, haltWithOutput]
-  · exact environmentStep_keeps hf
-  · exact accountStep_keeps hf
+  · keep_dispatch op hf environmentStep [blockhashStep, blobhashStep, readFrame, readNumber]
+  · keep_dispatch op hf accountStep
+      [balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep, readFrame]
   · keep_dispatch op hf storageStep [sloadStep, sstoreStep]
   · keep_dispatch op hf transientStorageStep [tloadStep, tstoreStep]
   · keep_dispatch op hf logOpStep [logStep]
@@ -538,8 +505,8 @@ theorem step_prependSimulatedLogs (logs : Array Blocks.Log) (evm : Evm fork Mete
         · exact messageInstruction_keeps hm logs evm
       · simp only [instruction_keeps hi logs evm, Functor.map_map]
         rfl
-  · simp only [prepend_proj, h, dite_false, stopStep_keeps logs evm, Functor.map_map]
-    rfl
+  · simp only [prepend_proj, h, dite_false, stopStep]
+    prepend_free
 
 /-! ## Runs keep the logs in front -/
 
