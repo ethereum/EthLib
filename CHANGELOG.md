@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, Beacon API answers by root stay sound on stores reached by fork choice handlers with `onInvalidPayload` at any point.
-  `Store.ReachableWithInvalid` (new, `Consensus/Proofs/BeaconApi/InvalidPayloadAnswers.lean`) extends `Store.Reachable` with arbitrary `onInvalidPayload` removals.
-  `blockStates_contains_eq_blocks_contains_of_reachableWithInvalid`, `block_and_state_of_reachableWithInvalid`, `stateRoot_resolveStateId_root_of_reachableWithInvalid`, `resolveStateId_root_eq_none_iff_of_reachableWithInvalid`, `bootstrapFor_valid_of_reachableWithInvalid`, `bootstrapFor_ok_iff_of_reachableWithInvalid` and `bootstrapFor_error_iff_of_reachableWithInvalid` (new, same file) carry block, state-root and bootstrap guarantees across those runs.
+- In Lean, Beacon API answers by root stay sound on stores that the fork choice handlers reach while removing invalid payloads at any point ([#6911](https://github.com/ethereum/EthLib/pull/6911)).
+  `Store.ReachableWithInvalidPayloads` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) adds `onInvalidPayload` steps to `Store.Reachable`, and `Store.Reachable.reachableWithInvalidPayloads` (new, same file) embeds every reachable store.
+  `Store.ReachableWithInvalidPayloads.blockStates_contains`, `.blockState_root` and `.blockState_latestBlockHeader` (new, same file) show that each kept block sits at its own root with a state of its state root, slot and header.
+  `stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads` and `resolveStateId_root_eq_none_iff_of_reachableWithInvalidPayloads` (new, `Consensus/Proofs/BeaconApi/StateQueries.lean`) keep queries by state root sound, and state exactly when they miss.
+  `bootstrapFor_valid_of_reachableWithInvalidPayloads`, `bootstrapFor_ok_iff_of_reachableWithInvalidPayloads` and `bootstrapFor_error_iff_of_reachableWithInvalidPayloads` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) carry light client bootstrap validity and the exact set of served roots over such runs.
 
 - In Lean, a validator's withdrawal address is set once across any run of slots, epochs, fork upgrades and blocks ([#6908](https://github.com/ethereum/EthLib/pull/6908)).
   `withdrawalCredentials_of_run` (new, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) classifies every credential change along a `Run`.

@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.BeaconApi.Identifiers
 public import EthLib.Consensus.BeaconApi.StateQueries
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
+public import EthLib.Consensus.Proofs.ForkChoice.InvalidPayloadRuns
 public import EthLib.Consensus.Proofs.Transition.Chain
 public import EthLib.Consensus.Proofs.Transition.Genesis
 public import EthLib.Consensus.Proofs.Transition.StateTransition
@@ -13,6 +14,8 @@ public import EthLib.Consensus.Proofs.Transition.StateTransition
 In a store that the handlers reach, each state that it keeps has the state root of its block.
 
 So the root that the API reports for a state named by its root is that same root.
+
+With invalid payloads removed too, a query by state root misses exactly when no kept block names it.
 
 The genesis state from deposits has its three finality checkpoints at epoch 0 with the zero root.
 
@@ -70,12 +73,18 @@ theorem stateRoot_blockStates (reachable : Store.Reachable config anchorState an
     rw [message] at hashed
     exact hashed rfl
 
-/-- In a reachable store, a state named by its root has that root. -/
-theorem stateRoot_resolveStateId_root
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+/-- With invalid payloads removed, a state named by its root has that root and a kept block. -/
+theorem stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads
+    -- The handlers build the store from the anchor, with invalid payloads removed.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     {root blockRoot : Root} {state : BeaconState preset fork}
+    -- The query by state root `root` gives the state after the block at `blockRoot`.
     (resolved : resolveStateId config store (.root root) = some (blockRoot, state)) :
-    stateRoot state = .ok root := by
+    -- The state hashes to `root`.
+    stateRoot state = .ok root ∧
+      -- The store keeps a block at `blockRoot` that names `root` as its state root.
+      ∃ block : BeaconBlock preset fork, store.blocks[blockRoot]? = some block ∧
+        block.stateRoot = root := by
   simp only [resolveStateId, blockOfStateRoot, stateAfterBlock, Option.bind_eq_some_iff,
     Option.map_eq_some_iff] at resolved
   obtain ⟨found, ⟨⟨key, block⟩, hfind, rfl⟩, stateFound, eq⟩ := resolved
@@ -84,11 +93,51 @@ theorem stateRoot_resolveStateId_root
   simp only [Std.TreeMap.mem_toList_iff_getElem?_eq_some] at mem
   obtain ⟨hst, pair⟩ := eq
   simp only [Prod.mk.injEq] at pair
-  obtain ⟨-, rfl⟩ := pair
-  have := stateRoot_blockStates reachable hst mem
+  obtain ⟨rfl, rfl⟩ := pair
+  obtain ⟨kept, keptStored, -, stated⟩ := reachable.blockState_root mem
+  rw [hst, Option.some.injEq] at keptStored
+  subst keptStored
   have hr : block.stateRoot = root := of_decide_eq_true hroot
-  rw [hr] at this
-  exact this
+  exact ⟨by simp [stateRoot, stated, hr], block, mem, hr⟩
+
+/-- In a reachable store, a state named by its root has that root. -/
+theorem stateRoot_resolveStateId_root
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    {root blockRoot : Root} {state : BeaconState preset fork}
+    (resolved : resolveStateId config store (.root root) = some (blockRoot, state)) :
+    stateRoot state = .ok root :=
+  (stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads
+    reachable.reachableWithInvalidPayloads resolved).1
+
+/-- With invalid payloads removed, a query by state root misses iff no kept block names it. -/
+theorem resolveStateId_root_eq_none_iff_of_reachableWithInvalidPayloads
+    -- The handlers build the store from the anchor, with invalid payloads removed.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    -- The state root queried at the Beacon API.
+    (root : Root) :
+    -- The query finds no state exactly when no kept block names `root` as its state root.
+    resolveStateId config store (.root root) = none ↔
+      ∀ (key : Root) (block : BeaconBlock preset fork), store.blocks[key]? = some block →
+        block.stateRoot ≠ root := by
+  simp only [resolveStateId, blockOfStateRoot, stateAfterBlock, Option.bind_eq_none_iff,
+    Option.map_eq_some_iff, Option.map_eq_none_iff]
+  constructor
+  · intro absent key block found named
+    cases hfind : List.find? (fun x => decide (x.2.stateRoot = root)) store.blocks.toList with
+    | none =>
+      have := List.find?_eq_none.mp hfind (key, block)
+        (Std.TreeMap.mem_toList_iff_getElem?_eq_some.mpr found)
+      simp [named] at this
+    | some pair =>
+      have mem := Std.TreeMap.mem_toList_iff_getElem?_eq_some.mp (List.mem_of_find?_eq_some hfind)
+      obtain ⟨state, stored, -⟩ := reachable.blockState_root mem
+      rw [absent pair.1 ⟨pair, hfind, rfl⟩] at stored
+      cases stored
+  · rintro absent - ⟨⟨key, block⟩, hfind, rfl⟩
+    have mem := Std.TreeMap.mem_toList_iff_getElem?_eq_some.mp (List.mem_of_find?_eq_some hfind)
+    have named := List.find?_some hfind
+    simp only [decide_eq_true_eq] at named
+    exact (absent key block mem named).elim
 
 /-- The genesis state from deposits has each finality checkpoint at epoch 0 with the zero root. -/
 theorem finalityCheckpoints_genesis {eth1BlockHash : Hash32} {eth1Timestamp : UInt64}
