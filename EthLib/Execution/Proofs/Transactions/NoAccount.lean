@@ -40,7 +40,7 @@ private theorem codeHash_ne_of_getCode {state : TransactionState} {codeHash : Ha
   exact size rfl
 
 /-- A call that runs at the address it calls starts any code at a settled address. -/
-private theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
+theorem hosts_prepareFirstFrame {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (target : message.target = some message.currentTarget)

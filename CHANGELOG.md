@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Paris, every transaction, system call and block body run without simulation overrides keeps every word of storage of an empty or absent account at 0 ([#6905](https://github.com/ethereum/EthLib/pull/6905)).
+  `emptyAccountsHoldNoStorage_processTransaction` and `emptyAccountsHoldNoStorage_runTransaction` (new, `Execution/Proofs/Transactions/EmptyStorage.lean`) show it for a transaction, with any precompiles and lifted rules.
+  They go through the purchase of gas, the authorizations of EIP-7702, the message, the settlement of gas and the deletions, each in its own new theorem of that file.
+  `emptyAccountsHoldNoStorage_block_processTransaction` (new, same file) gives it for the block state that the transaction leaves.
+  `emptyAccountsHoldNoStorage_applyTransactions_each` (new, `Execution/Proofs/Blocks/EmptyStorage.lean`) gives it before and after each transaction of a block whose body starts with it.
+  `emptyAccountsHoldNoStorage_systemCall`, `emptyAccountsHoldNoStorage_applyTransaction`, `emptyAccountsHoldNoStorage_applyTransactions` and `emptyAccountsHoldNoStorage_applyBody` (new, same file) give it for each step of the body.
+  So the hypothesis on empty accounts of `TransactionRun.refundCounter_nonneg` holds on the state before each transaction of a block whose body starts with it.
+  `emptyAccountsHoldNoStorage_destroyAccount`, `_destroyStorage`, `_clearAccountPreservingBalance`, `_destroyTouchedEmptyAccounts`, `_recordAccountRead`, `_withReadsOf` and `_ofBlock_incorporateTxIntoBlock` (new, `Execution/Proofs/State/EmptyStorage.lean`) give it for the writes of the state that these steps make.
+  `hosts_prepareFirstFrame` (`Execution/Proofs/Transactions/NoAccount.lean`) becomes public.
+  No existing statement changes.
+
 - In Lean, Yamux Data frames without flags that this side sends on one stream spend exactly their total length from its send window ([#6902](https://github.com/ethereum/EthLib/pull/6902)).
   `run_send_data_ok` (new, `Networking/Proofs/Libp2p/YamuxSession.lean`) shows that such a run succeeds when the total fits the window, takes that total from the stream and keeps the other streams, the backlog and the marks of the session.
   `run_send_data_error` (new, same file) shows that when the total exceeds the window, the run fails on the first frame longer than the window left before it.

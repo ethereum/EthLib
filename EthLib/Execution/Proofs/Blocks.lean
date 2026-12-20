@@ -22,6 +22,7 @@ public import EthLib.Execution.Proofs.Blocks.ChainRunInvariants
 public import EthLib.Execution.Proofs.Blocks.CodeRules
 public import EthLib.Execution.Proofs.Blocks.Codes
 public import EthLib.Execution.Proofs.Blocks.DaoFork
+public import EthLib.Execution.Proofs.Blocks.EmptyStorage
 public import EthLib.Execution.Proofs.Blocks.Difficulty
 public import EthLib.Execution.Proofs.Blocks.Errors
 public import EthLib.Execution.Proofs.Blocks.Failures
