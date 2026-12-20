@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `List.splitBy` by key equality is characterized by maximal constant-key runs.
+  `splitBy_eq_iff` (new, `Base/Proofs/List.lean`) proves uniqueness of the maximal-run decomposition.
+  `splitBy_reverse` and `splitBy_append_of_ne` (new, same file) give its reverse and boundary-append laws.
+
 - In Lean, a decoder of the fields of an RLP structure states how many items it takes, and its count adds up along the fields ([#6919](https://github.com/ethereum/EthLib/pull/6919)).
   `FieldsDecoder` (new, `Serialization/Rlp/Fields.lean`) is a lawful applicative with an exact runner, `Item.decodeFields`, and an at-least runner for EIP-8, `Item.decodeLeadingFields`.
   `presentIf`, `since` and `bindExcept` (new, same file) read a field from a fork or a version on, and a fallible step after the fields.

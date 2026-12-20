@@ -1104,4 +1104,334 @@ theorem _root_.List.inj_on_of_nodup_filterMap {α β : Type} {f : α → Option 
         · exact (List.nodup_cons.1 d).2
       exact List.inj_on_of_nodup_filterMap d' ha' hb' hfa hfb
 
+
+/-- Every element of `xs.takeWhile p` satisfies `p`. -/
+private theorem mem_takeWhile_eq_true {α : Type} (p : α → Bool) :
+    ∀ {xs : List α} {x : α}, x ∈ xs.takeWhile p → p x = true
+  | [], _, hx => nomatch hx
+  | a :: xs, x, hx => by
+    by_cases h : p a = true
+    · simp only [List.takeWhile_cons, h, ↓reduceIte] at hx
+      rcases List.mem_cons.mp hx with rfl | hx'
+      · exact h
+      · exact mem_takeWhile_eq_true p hx'
+    · simp only [List.takeWhile_cons, h] at hx
+      exact nomatch hx
+
+/-- The first element of `xs.dropWhile p`, when present, fails `p`. -/
+private theorem head_dropWhile_eq_false {α : Type} (p : α → Bool) :
+    ∀ {xs : List α} {c : α} {tail : List α}, xs.dropWhile p = c :: tail → p c = false
+  | [], _, _, h => by simp at h
+  | a :: xs, c, tail, h => by
+    cases hp : p a with
+    | true =>
+      simp only [List.dropWhile_cons, hp, ↓reduceIte] at h
+      exact head_dropWhile_eq_false p h
+    | false =>
+      simp only [List.dropWhile_cons, hp, Bool.false_eq_true, ↓reduceIte] at h
+      cases h
+      exact hp
+
+/-- Two chains concatenate when the last element of the first relates to the head of the second. -/
+private theorem isChain_append_of {α : Type} {R : α → α → Prop} {xs ys : List α}
+    (hxs : xs.IsChain R) (hys : ys.IsChain R)
+    (hmid : ∀ a b, xs.getLast? = some a → ys.head? = some b → R a b) :
+    (xs ++ ys).IsChain R := by
+  induction xs with
+  | nil => simpa using hys
+  | cons a rest ih =>
+    cases rest with
+    | nil =>
+      cases ys with
+      | nil => exact List.IsChain.singleton a
+      | cons b tail =>
+        exact List.isChain_cons_cons.mpr ⟨hmid a b rfl rfl, hys⟩
+    | cons b tail =>
+      obtain ⟨hab, htail⟩ := List.isChain_cons_cons.mp hxs
+      refine List.isChain_cons_cons.mpr ⟨hab, ih htail fun x y hx hy => hmid x y ?_ hy⟩
+      simpa using hx
+
+/-- Reversing a chain reverses its adjacent relation. -/
+private theorem isChain_reverse_of {α : Type} {R : α → α → Prop} {l : List α}
+    (h : l.IsChain R) : l.reverse.IsChain (fun a b => R b a) := by
+  induction l with
+  | nil => simp
+  | cons a rest ih =>
+    cases rest with
+    | nil => simp
+    | cons b tail =>
+      obtain ⟨hab, htail⟩ := List.isChain_cons_cons.mp h
+      rw [List.reverse_cons]
+      have hne : (b :: tail).reverse ≠ [] := by simp
+      refine isChain_append_of (ih htail) (List.IsChain.singleton a) fun x y hx hy => ?_
+      have hx' : x = b := by
+        rw [List.getLast?_eq_some_getLast hne] at hx
+        simp at hx
+        exact hx.symm
+      have hy' : y = a := by
+        simp at hy
+        exact hy.symm
+      rw [hx', hy']
+      exact hab
+
+/-- Mapping a function over a chain preserves the relation pulled back along the map. -/
+private theorem isChain_map_of {α β : Type} {R : α → α → Prop} {S : β → β → Prop} (f : α → β)
+    (hmap : ∀ {a b}, R a b → S (f a) (f b)) {l : List α} (h : l.IsChain R) :
+    (l.map f).IsChain S := by
+  induction l with
+  | nil => simp
+  | cons a rest ih =>
+    cases rest with
+    | nil => simp
+    | cons b tail =>
+      obtain ⟨hab, htail⟩ := List.isChain_cons_cons.mp h
+      exact List.isChain_cons_cons.mpr ⟨hmap hab, ih htail⟩
+
+/-- Maximal runs of adjacent elements sharing one key, via `takeWhile` and `dropWhile`. -/
+private def keyRuns {α β : Type} [BEq β] (key : α → β) : List α → List (List α)
+  | [] => []
+  | a :: xs =>
+      (a :: xs.takeWhile (fun b => key b == key a)) ::
+        keyRuns key (xs.dropWhile (fun b => key b == key a))
+termination_by xs => xs.length
+decreasing_by
+  have h := (List.dropWhile_sublist (p := fun b => key b == key a) (l := xs)).length_le
+  simp only [List.length_cons]
+  omega
+
+/-- The inner loop of `List.splitBy` matches `keyRuns` when grouping by a key. -/
+private theorem splitBy_loop_eq_keyRuns {α β : Type} [BEq β] [LawfulBEq β] (key : α → β)
+    (l : List α) (b : α) (r : List α) (acc : List (List α)) :
+    List.splitBy.loop (fun a b => key a == key b) l b r acc =
+      acc.reverse ++
+        ((b :: r).reverse ++ l.takeWhile (fun x => key x == key b)) ::
+          keyRuns key (l.dropWhile (fun x => key x == key b)) := by
+  induction l generalizing b r acc with
+  | nil => simp [List.splitBy.loop, keyRuns]
+  | cons a xs ih =>
+    by_cases h : key a = key b
+    · have hba : (key b == key a) = true := beq_iff_eq.mpr h.symm
+      have hab : (key a == key b) = true := beq_iff_eq.mpr h
+      simp only [List.splitBy.loop, hba, ↓reduceIte, List.takeWhile_cons, hab, List.dropWhile_cons]
+      rw [ih a (b :: r) acc]
+      have htw : xs.takeWhile (fun x => key x == key a) =
+          xs.takeWhile (fun x => key x == key b) := by
+        congr 1; funext x; rw [h]
+      have hdw : xs.dropWhile (fun x => key x == key a) =
+          xs.dropWhile (fun x => key x == key b) := by
+        congr 1; funext x; rw [h]
+      rw [htw, hdw]
+      simp [List.append_assoc]
+    · have hba : (key b == key a) = false := beq_false_of_ne (Ne.symm h)
+      have hab : (key a == key b) = false := beq_false_of_ne h
+      simp only [List.splitBy.loop, hba, Bool.false_eq_true, ↓reduceIte, List.takeWhile_cons, hab,
+        List.dropWhile_cons, List.append_nil]
+      rw [ih a [] ((b :: r).reverse :: acc)]
+      simp [keyRuns, List.append_assoc]
+
+/-- `List.splitBy` by key equality coincides with `keyRuns`. -/
+private theorem splitBy_eq_keyRuns {α β : Type} [BEq β] [LawfulBEq β] (key : α → β)
+    (xs : List α) :
+    xs.splitBy (fun a b => key a == key b) = keyRuns key xs := by
+  cases xs with
+  | nil => simp [List.splitBy, keyRuns]
+  | cons a rest =>
+    simp only [List.splitBy, splitBy_loop_eq_keyRuns]
+    simp [keyRuns]
+
+/-- Every group of `keyRuns` is nonempty and constant on `key`, and adjacent groups differ. -/
+private theorem keyRuns_spec {α β : Type} [BEq β] [LawfulBEq β] (key : α → β) (xs : List α) :
+    (keyRuns key xs).flatten = xs ∧
+      (∀ g ∈ keyRuns key xs, g ≠ [] ∧ ∀ a ∈ g, ∀ b ∈ g, key a = key b) ∧
+      (keyRuns key xs).IsChain (fun g₁ g₂ => ∀ a ∈ g₁, ∀ b ∈ g₂, key a ≠ key b) := by
+  induction xs using keyRuns.induct key with
+  | case1 => simp [keyRuns]
+  | case2 a rest ih =>
+    obtain ⟨hflat, hconst, hchain⟩ := ih
+    have hheadConst : ∀ x ∈ a :: rest.takeWhile (fun b => key b == key a), key x = key a := by
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx'
+      · rfl
+      · exact beq_iff_eq.mp (mem_takeWhile_eq_true (fun b => key b == key a) hx')
+    refine ⟨?_, ?_, ?_⟩
+    · simp only [keyRuns, List.flatten_cons, hflat, List.cons_append,
+        List.takeWhile_append_dropWhile]
+    · intro g hg
+      rw [keyRuns] at hg
+      rcases List.mem_cons.mp hg with rfl | hg'
+      · exact ⟨List.cons_ne_nil _ _, fun x hx y hy =>
+          (hheadConst x hx).trans (hheadConst y hy).symm⟩
+      · exact hconst g hg'
+    · rw [keyRuns]
+      cases hdw : rest.dropWhile (fun b => key b == key a) with
+      | nil =>
+        simp [keyRuns]
+      | cons c tail =>
+        rw [hdw] at hchain hconst
+        rw [keyRuns]
+        refine List.isChain_cons_cons.mpr ⟨?_, by rwa [keyRuns] at hchain⟩
+        intro x hx y hy
+        have hne : key c ≠ key a :=
+          beq_eq_false_iff_ne.mp (head_dropWhile_eq_false (fun b => key b == key a) hdw)
+        have hyc : key y = key c := by
+          have hcMem : c ∈ c :: tail.takeWhile (fun b => key b == key c) := List.mem_cons_self
+          exact (hconst _ (by rw [keyRuns]; exact List.mem_cons_self)).2 y hy c hcMem
+        rw [hheadConst x hx, hyc]
+        exact hne.symm
+
+/-- Maximal constant-key runs are uniquely determined by flattening, constancy, and separation. -/
+private theorem eq_keyRuns_of_spec {α β : Type} [BEq β] [LawfulBEq β] (key : α → β)
+    (groups : List (List α))
+    (hconst : ∀ g ∈ groups, g ≠ [] ∧ ∀ a ∈ g, ∀ b ∈ g, key a = key b)
+    (hchain : groups.IsChain (fun g₁ g₂ => ∀ a ∈ g₁, ∀ b ∈ g₂, key a ≠ key b)) :
+    keyRuns key groups.flatten = groups := by
+  induction groups with
+  | nil => simp [keyRuns]
+  | cons g gs ih =>
+    obtain ⟨hne, hgConst⟩ := hconst g List.mem_cons_self
+    cases g with
+    | nil => exact absurd rfl hne
+    | cons a rest =>
+      have hrestAll : ∀ x ∈ rest, (key x == key a) = true := fun x hx =>
+        beq_iff_eq.mpr (hgConst x (List.mem_cons_of_mem _ hx) a List.mem_cons_self)
+      have hflat : ((a :: rest) :: gs).flatten = a :: (rest ++ gs.flatten) := rfl
+      rw [hflat, keyRuns]
+      have htakeRest : ∀ l : List α, (∀ x ∈ l, (key x == key a) = true) →
+          (l ++ gs.flatten).takeWhile (fun b => key b == key a) =
+            l ++ gs.flatten.takeWhile (fun b => key b == key a) := by
+        intro l hl
+        induction l with
+        | nil => simp
+        | cons r rs ihR =>
+          have hr := hl r List.mem_cons_self
+          simp only [List.cons_append, List.takeWhile_cons, hr, ↓reduceIte]
+          congr 1
+          exact ihR (fun x hx => hl x (List.mem_cons_of_mem _ hx))
+      have hdropRest : ∀ l : List α, (∀ x ∈ l, (key x == key a) = true) →
+          (l ++ gs.flatten).dropWhile (fun b => key b == key a) =
+            gs.flatten.dropWhile (fun b => key b == key a) := by
+        intro l hl
+        induction l with
+        | nil => simp
+        | cons r rs ihR =>
+          have hr := hl r List.mem_cons_self
+          simp only [List.cons_append, List.dropWhile_cons, hr, ↓reduceIte]
+          exact ihR (fun x hx => hl x (List.mem_cons_of_mem _ hx))
+      have htail : gs.flatten.takeWhile (fun b => key b == key a) = [] ∧
+          gs.flatten.dropWhile (fun b => key b == key a) = gs.flatten := by
+        cases gs with
+        | nil => simp
+        | cons g₂ gs' =>
+          have hne2 : g₂ ≠ [] := (hconst g₂ (List.mem_cons_of_mem _ List.mem_cons_self)).1
+          cases g₂ with
+          | nil => exact absurd rfl hne2
+          | cons b rest₂ =>
+            have hdiff : key a ≠ key b :=
+              (List.isChain_cons_cons.mp hchain).1 a List.mem_cons_self b List.mem_cons_self
+            have hfalse : (key b == key a) = false := beq_false_of_ne (Ne.symm hdiff)
+            simp [List.flatten_cons, List.cons_append, hfalse]
+      have hchainTail : gs.IsChain (fun g₁ g₂ => ∀ a ∈ g₁, ∀ b ∈ g₂, key a ≠ key b) := by
+        cases gs with
+        | nil => exact List.IsChain.nil
+        | cons _ _ => exact (List.isChain_cons_cons.mp hchain).2
+      rw [htakeRest rest hrestAll, hdropRest rest hrestAll, htail.1, htail.2, List.append_nil]
+      congr 1
+      exact ih (fun h hh => hconst h (List.mem_cons_of_mem _ hh)) hchainTail
+
+/-- Grouping by key equality gives the unique decomposition into maximal constant-key runs. -/
+theorem splitBy_eq_iff {α β : Type} [BEq β] [LawfulBEq β] (key : α → β) (xs : List α)
+    (groups : List (List α)) :
+    -- `groups` is the key-equality grouping of `xs`.
+    xs.splitBy (fun a b => key a == key b) = groups ↔
+      -- The groups flatten back to `xs`.
+      groups.flatten = xs ∧
+      -- Every group is nonempty and all its elements share one key.
+      (∀ g ∈ groups, g ≠ [] ∧ ∀ a ∈ g, ∀ b ∈ g, key a = key b) ∧
+      -- Adjacent groups carry distinct keys.
+      groups.IsChain (fun g₁ g₂ => ∀ a ∈ g₁, ∀ b ∈ g₂, key a ≠ key b) := by
+  rw [splitBy_eq_keyRuns]
+  constructor
+  · rintro rfl
+    exact keyRuns_spec key xs
+  · rintro ⟨rfl, hconst, hchain⟩
+    exact eq_keyRuns_of_spec key groups hconst hchain
+
+/-- Grouping a reversed list by key equality reverses the groups and each group in turn. -/
+theorem splitBy_reverse {α β : Type} [BEq β] [LawfulBEq β] (key : α → β) (xs : List α) :
+    -- Reversing before grouping gives the reversed groups, each reversed.
+    xs.reverse.splitBy (fun a b => key a == key b) =
+      (xs.splitBy (fun a b => key a == key b)).reverse.map List.reverse := by
+  obtain ⟨hflat, hconst, hchain⟩ := (splitBy_eq_iff key xs _).mp rfl
+  refine (splitBy_eq_iff key xs.reverse _).mpr ⟨?_, ?_, ?_⟩
+  · have hrevFlat : ∀ gs : List (List α),
+        (gs.reverse.map List.reverse).flatten = gs.flatten.reverse := by
+      intro gs
+      induction gs with
+      | nil => simp
+      | cons g rest ih =>
+        rw [List.reverse_cons, List.map_append, List.flatten_append, ih]
+        simp [List.reverse_append]
+    rw [hrevFlat, hflat]
+  · intro g hg
+    obtain ⟨g', hg', rfl⟩ := List.mem_map.mp hg
+    obtain ⟨hne, hc⟩ := hconst g' (List.mem_reverse.mp hg')
+    refine ⟨by simpa using hne, fun a ha b hb =>
+      hc a (List.mem_reverse.mp ha) b (List.mem_reverse.mp hb)⟩
+  · have hrev := isChain_reverse_of hchain
+    exact isChain_map_of List.reverse (fun {g₁ g₂} h a ha b hb =>
+      Ne.symm (h b (List.mem_reverse.mp hb) a (List.mem_reverse.mp ha))) hrev
+
+/-- Grouping an appended list splits at the boundary when the boundary keys differ. -/
+theorem splitBy_append_of_ne {α β : Type} [BEq β] [LawfulBEq β] (key : α → β) (xs ys : List α)
+    -- Either side is empty, or the last element of `xs` and the first element of `ys` differ.
+    (boundary : ∀ a b, xs.getLast? = some a → ys.head? = some b → key a ≠ key b) :
+    -- The grouping of `xs ++ ys` is the concatenation of the two groupings.
+    (xs ++ ys).splitBy (fun a b => key a == key b) =
+      xs.splitBy (fun a b => key a == key b) ++ ys.splitBy (fun a b => key a == key b) := by
+  obtain ⟨hflatX, hconstX, hchainX⟩ := (splitBy_eq_iff key xs _).mp rfl
+  obtain ⟨hflatY, hconstY, hchainY⟩ := (splitBy_eq_iff key ys _).mp rfl
+  refine (splitBy_eq_iff key (xs ++ ys) _).mpr ⟨?_, ?_, ?_⟩
+  · rw [List.flatten_append, hflatX, hflatY]
+  · intro g hg
+    rcases List.mem_append.mp hg with hx | hy
+    · exact hconstX g hx
+    · exact hconstY g hy
+  · refine isChain_append_of hchainX hchainY fun g₁ g₂ hg₁ hg₂ a ha b hb => ?_
+    obtain ⟨hne₁, hc₁⟩ := hconstX g₁ (List.mem_of_getLast? hg₁)
+    obtain ⟨hne₂, hc₂⟩ := hconstY g₂ (List.mem_of_head? hg₂)
+    obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (List.getLast?_isSome.mpr hne₁)
+    have hxsLast : xs.getLast? = some x := by
+      have hlastFlat : ∀ (gs : List (List α)) (g : List α),
+          gs.getLast? = some g → g.getLast? = some x → gs.flatten.getLast? = some x := by
+        intro gs g hgs hg
+        induction gs with
+        | nil => cases hgs
+        | cons hd tl ih =>
+          cases tl with
+          | nil =>
+            simp only [List.getLast?_singleton, Option.some.injEq] at hgs
+            subst hgs
+            simpa using hg
+          | cons hd2 tl2 =>
+            have htl : (hd2 :: tl2).getLast? = some g := by simpa using hgs
+            have ih' := ih htl
+            rw [List.flatten_cons, List.getLast?_append]
+            rw [ih']
+            rfl
+      rw [← hflatX]
+      exact hlastFlat _ g₁ hg₁ hx
+    cases g₂ with
+    | nil => exact absurd rfl hne₂
+    | cons y restY =>
+      have hysHead : ys.head? = some y := by
+        rw [← hflatY]
+        cases hys : ys.splitBy (fun a b => key a == key b) with
+        | nil => rw [hys] at hg₂; cases hg₂
+        | cons hd tl =>
+          rw [hys] at hg₂
+          cases hg₂
+          simp
+      rw [hc₁ a ha x (List.mem_of_getLast? hx), hc₂ b hb y List.mem_cons_self]
+      exact boundary x y hxsLast hysHead
+
 end EthLib.Base
