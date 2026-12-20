@@ -1881,7 +1881,7 @@
    "docstring":
    "SHAKE256 of a byte string, with `length` bytes of output, as in FIPS 202 §6.2.\n\nThe output has `d = 8 * length` bits, and `SHAKE256(M, d) = KECCAK[512](M || 1111, d)`.\n\nSo the capacity is `c = 512` bits and the rate is `r = 1088` bits, as for Keccak-256."},
   {"summary":
-   "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2.",
+   "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.3.",
    "signature": "(block_number: int) -> int",
    "sequence_reader": null,
    "operation": "EthLib.Cryptography.Ethash.cacheSize",
@@ -1889,9 +1889,9 @@
    "errors": [],
    "error_class": "EthashError",
    "docstring":
-   "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2.\n\nThe search for a prime count of items starts one hash, 64 bytes, below the linear size."},
+   "The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.3.\n\nThe search for a prime count of items starts one hash, 64 bytes, below the linear size."},
   {"summary":
-   "The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.2.",
+   "The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.3.",
    "signature": "(block_number: int) -> int",
    "sequence_reader": null,
    "operation": "EthLib.Cryptography.Ethash.datasetSize",
@@ -1899,9 +1899,9 @@
    "errors": [],
    "error_class": "EthashError",
    "docstring":
-   "The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.2.\n\nThe search for a prime count of items starts one mix, 128 bytes, below the linear size."},
+   "The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.3.\n\nThe search for a prime count of items starts one mix, 128 bytes, below the linear size."},
   {"summary":
-   "The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.3.1.",
+   "The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.4.1.",
    "signature": "(block_number: int) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Cryptography.Ethash.seed",
@@ -1909,9 +1909,9 @@
    "errors": [],
    "error_class": "EthashError",
    "docstring":
-   "The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.3.1.\n\nIt is 32 zero bytes at epoch 0, and the Keccak-256 digest of the previous seed after."},
+   "The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.4.1.\n\nIt is 32 zero bytes at epoch 0, and the Keccak-256 digest of the previous seed after."},
   {"summary":
-   "The cache of the epoch of a block: `c` of the Yellow Paper, J.3.2.",
+   "The cache of the epoch of a block: `c` of the Yellow Paper, J.4.2.",
    "signature": "(block_number: int) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Cryptography.Ethash.cache",
@@ -1919,9 +1919,9 @@
    "errors": [],
    "error_class": "EthashError",
    "docstring":
-   "The cache of the epoch of a block: `c` of the Yellow Paper, J.3.2.\n\nIt has one item per 64 bytes of the cache size, after three rounds over the initial cache."},
+   "The cache of the epoch of a block: `c` of the Yellow Paper, J.4.2.\n\nIt has one item per 64 bytes of the cache size, after three rounds over the initial cache."},
   {"summary":
-   "The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.3.3.",
+   "The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.4.3.",
    "signature": "(cache: bytes, index: int) -> bytes",
    "sequence_reader": null,
    "operation": "EthLib.Cryptography.Ethash.datasetItem",
@@ -1929,7 +1929,7 @@
    "errors": [],
    "error_class": "EthashError",
    "docstring":
-   "The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.3.3.\n\nThe mix starts as the Keccak-512 digest of a cache item whose first word is XORed with the index.\n\nEach of 256 parents is a cache item that the index and the mix choose, and FNV folds it in.\n\nThe item is the Keccak-512 digest of the last mix.\n\nThe appendix reads the cache by its size in bytes, and the specification by its count of items.\n\nThe definition follows the Ethash specification of the Ethereum Foundation.\n\nThe index is below `2^32` while the dataset has fewer than `2^32` items."},
+   "The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.4.3.\n\nThe mix starts as the Keccak-512 digest of a cache item whose first word is XORed with the index.\n\nEach of 256 parents is a cache item that the index and the mix choose, and FNV folds it in.\n\nThe item is the Keccak-512 digest of the last mix.\n\nThe appendix reads the cache by its size in bytes, and the specification by its count of items.\n\nThe definition follows the Ethash specification of the Ethereum Foundation.\n\nThe index is below `2^32` while the dataset has fewer than `2^32` items."},
   {"summary":
    "The 32-byte mix digest and the 32-byte result of the proof-of-work function, from a cache.",
    "signature":
