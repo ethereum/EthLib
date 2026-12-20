@@ -164,12 +164,11 @@ def process_bid(
     fork: str,
     state: bytes,
     signed: bytes,
-    fee_recipient: bytes,
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
 ) -> str | None:
     """None when a proposer accepts a signed bid, or the name of the rule that refuses it."""
-    return _native.consensus_process_bid(name, fork, config, state, signed, fee_recipient)
+    return _native.consensus_process_bid(name, fork, config, state, signed)
 
 
 def is_eligible_for_bid_gloas(

@@ -111,6 +111,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.DepartureQueue
 public import EthLib.Consensus.Proofs.DirectSafety.EvidenceAt
 public import EthLib.Consensus.Proofs.DirectSafety.ExitCarry
 public import EthLib.Consensus.Proofs.DirectSafety.FfgAccountableSafety
+public import EthLib.Consensus.Proofs.DirectSafety.FfgSlashedNames
 public import EthLib.Consensus.Proofs.DirectSafety.FfgWeightChange
 public import EthLib.Consensus.Proofs.DirectSafety.FundingBlock
 public import EthLib.Consensus.Proofs.DirectSafety.FundingEpoch
@@ -156,6 +157,7 @@ public import EthLib.Consensus.Proofs.KeymanagerApi.Settings
 public import EthLib.Consensus.Proofs.KeymanagerApi.Types
 public import EthLib.Consensus.Proofs.KeymanagerApi.VoluntaryExit
 public import EthLib.Consensus.Proofs.Frames
+public import EthLib.Consensus.Proofs.LeakFinality
 public import EthLib.Consensus.Proofs.Mutators
 public import EthLib.Consensus.Proofs.Networks
 public import EthLib.Consensus.Proofs.Participation
@@ -168,6 +170,7 @@ public import EthLib.Consensus.Proofs.PlausibleLivenessPq
 public import EthLib.Consensus.Proofs.PlausibleLivenessPqLate
 public import EthLib.Consensus.Proofs.PlausibleLivenessSteps
 public import EthLib.Consensus.Proofs.Preset
+public import EthLib.Consensus.Proofs.ProposerPayment
 public import EthLib.Consensus.Proofs.Proposers
 public import EthLib.Consensus.Proofs.ProposerSlots
 public import EthLib.Consensus.Proofs.RelayApi
@@ -497,6 +500,7 @@ public import EthLib.Consensus.Proofs.Transition.SigningContextKept
 public import EthLib.Consensus.Proofs.Transition.SlashedExit
 public import EthLib.Consensus.Proofs.Transition.SlashedFlags
 public import EthLib.Consensus.Proofs.Transition.SlashedFlagsBlock
+public import EthLib.Consensus.Proofs.Transition.SlashedNames
 public import EthLib.Consensus.Proofs.Transition.SlashedPersistence
 public import EthLib.Consensus.Proofs.Transition.SlashingAccepted
 public import EthLib.Consensus.Proofs.Transition.SlashingsHistory
@@ -594,6 +598,7 @@ public import EthLib.Consensus.Proofs.Transition.ValidatorStep
 public import EthLib.Consensus.Proofs.Transition.WeakSubjectivityCheckpoint
 public import EthLib.Consensus.Proofs.Transition.WeakSubjectivitySafety
 public import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
+public import EthLib.Consensus.Proofs.Transition.WithdrawalReplay
 public import EthLib.Consensus.Proofs.Transition.Withdrawals
 public import EthLib.Consensus.Proofs.Transition.WithdrawalsPass
 public import EthLib.Consensus.Proofs.Transition.WithoutPq

@@ -45,28 +45,6 @@ def lanes5Bytes (w : UInt64 × UInt64 × UInt64 × UInt64 × UInt64) : Vector UI
 def squeeze320 (S : State) : Vector UInt8 DIGEST_LEN_320 :=
   lanes5Bytes (S.a0, S.a1, S.a2, S.a3, S.a4)
 
-private theorem squeezeBytes_step (f : State → State) (n p : Nat) (S : State) (out : ByteArray)
-    (hp : p + 1 < RATE_256) :
-    Internal.squeezeBytes f RATE_256 (n + 1) S p out =
-      Internal.squeezeBytes f RATE_256 n S (p + 1) (out.push (S.byte p)) := by
-  conv_lhs => unfold Internal.squeezeBytes
-  simp [hp]
-
-private theorem squeezeBytes_lt_rate_list (f : State → State) (n p : Nat) (S : State)
-    (out : ByteArray) (h : p + n < RATE_256) :
-    (Internal.squeezeBytes f RATE_256 n S p out).data.toList =
-      out.data.toList ++ List.ofFn (n := n) (fun j => S.byte (p + j.val)) := by
-  induction n generalizing p out with
-  | zero =>
-    unfold Internal.squeezeBytes
-    simp
-  | succ n ih =>
-    rw [squeezeBytes_step f n p S out (by omega),
-      ih (p + 1) (out.push (S.byte p)) (by omega)]
-    simp only [ByteArray.data_push, Array.toList_push, List.append_assoc, List.singleton_append,
-      List.ofFn_succ, Fin.val_zero, Fin.val_succ, Nat.add_zero]
-    congr 1; congr 1; congr 1; funext j; congr 1; omega
-
 private theorem squeeze320_getElem_eq_byte (S : State) : ∀ (k : Nat) (hk : k < 40),
     (squeeze320 S).toArray.toList[k]'(by simpa [squeeze320, DIGEST_LEN_320] using hk) = S.byte k
   | 0, _ => rfl | 1, _ => rfl | 2, _ => rfl | 3, _ => rfl | 4, _ => rfl
@@ -85,7 +63,8 @@ theorem squeeze320_eq_squeezeBytes (S : State) :
       Internal.squeezeBytes keccakF RATE_256 40 S 0 (ByteArray.emptyWithCapacity 40) := by
   apply ByteArray.ext
   apply Array.toList_inj.mp
-  rw [squeezeBytes_lt_rate_list keccakF 40 0 S (ByteArray.emptyWithCapacity 40) (by decide)]
+  rw [toList_data_squeezeBytes_of_le keccakF RATE_256 40 0 S (ByteArray.emptyWithCapacity 40)
+    (by decide)]
   simp only [show (ByteArray.emptyWithCapacity 40).data.toList = [] from rfl, List.nil_append]
   apply List.ext_getElem (by simp [squeeze320])
   intro i h1 h2

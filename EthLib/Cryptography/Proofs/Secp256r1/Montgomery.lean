@@ -3,8 +3,6 @@ module
 public import EthLib.Cryptography.Secp256r1.Montgomery
 public import EthLib.Cryptography.Montgomery.Fin
 import all EthLib.Cryptography.Montgomery.Fin
-import all EthLib.Cryptography.Montgomery
-public import EthLib.Cryptography.Proofs.Montgomery.Core
 public import EthLib.Cryptography.Proofs.Montgomery.Fin
 public import EthLib.Cryptography.Proofs.Word64
 public import EthLib.Cryptography.Proofs.Jacobian
@@ -13,7 +11,7 @@ public import EthLib.Cryptography.Proofs.Secp256r1.Field
 /-!
 # Proofs: the Montgomery form of the secp256r1 base field
 
-The four words hold the same residue as the shared Montgomery field on eight 32-bit limbs.
+The generic Montgomery field on eight limbs runs these four words, so it holds the same residue.
 
 So reading back into `Fp` keeps zero, one, sums, differences and products, and it is injective.
 
@@ -22,32 +20,12 @@ It undoes the encoding, and the inverse reads back as the Euclidean inverse.
 
 @[expose] public section
 
-namespace EthLib.Cryptography.Secp256r1
-
-/-- The Montgomery constants of `p` on eight 32-bit limbs, with radix `R = 2^256`.
-
-The four words are proved against the shared Montgomery field on these limbs. -/
-def Fp.params : Cryptography.Montgomery.Modulus 8 where
-  p := Fp.modulus
-  pLimbs := ⟨0xffffffffffffffff, 0x00000000ffffffff, 0x0000000000000000, 0xffffffff00000001⟩
-  r1 := ⟨0x0000000000000001, 0xffffffff00000000, 0xffffffffffffffff, 0x00000000fffffffe⟩
-  r2 := ⟨0x0000000000000003, 0xfffffffbffffffff, 0xfffffffffffffffe, 0x00000004fffffffd⟩
-  pinv := 1
-  pLimbs_spec := by decide
-  pinv_spec := by decide
-  r1_spec := by decide
-  r2_spec := by decide
-
-end EthLib.Cryptography.Secp256r1
-
 namespace EthLib.Cryptography.Secp256r1.Montgomery
 
 open EthLib.Cryptography.Word64
 
-/-- The laws of the sum, the difference and the product, and the constants of `p` on eight limbs. -/
+/-- The laws of the sum, the difference and the product. -/
 instance : Word64.Montgomery.Laws Fp.modulus where
-  params := Fp.params
-  params_p := rfl
   add_val a b := by
     rw [show (a + b).raw = addRaw a.raw b.raw by simp only [HAdd.hAdd, Add.add, add]]
     exact addRaw_val _ _ a.lt b.lt
@@ -61,8 +39,8 @@ instance : Word64.Montgomery.Laws Fp.modulus where
       simp only [HMul.hMul, Mul.mul, mul]]
     rw [reduceOnce_val _ h.1, Nat.mul_mod_mod, hm, Nat.add_mul_mod_self_right]
 
-/-- The shared Montgomery field on eight 32-bit limbs, at the constants of `p`. -/
-abbrev Shared := Cryptography.Montgomery Fp.params
+/-- The generic Montgomery field on eight limbs, run by the operations on four words. -/
+abbrev Shared := Word64.Montgomery.Shared Fp.modulus
 
 /-- The same Montgomery residue on the eight limbs of the shared field. -/
 abbrev toMont (a : Montgomery) : Shared := Word64.Montgomery.toMont a

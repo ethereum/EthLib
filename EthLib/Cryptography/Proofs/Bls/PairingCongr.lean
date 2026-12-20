@@ -36,17 +36,17 @@ private theorem foldl_eval_eq (ls : List (MillerLine Fp)) (xp yp : Fp) (f : Fp12
     simp only [MillerLine.eval, mulLine_eq, one_mul, mul_assoc]
 
 /-- One bit of the loop of several pairs is the bit of each pair, with the product of the lines. -/
-private theorem millerLines_eq (xs : List (List (List (MillerLine Fp)) × (Fp × Fp))) (f : Fp12) :
-    millerLines xs f = (xs.map fun x => (x.1.tail, x.2),
-      f * (xs.map fun x => (millerLines [x] 1).2).prod) := by
+private theorem millerBit_eq (xs : List (MillerLines Fp × (Fp × Fp))) (f : Fp12) :
+    millerBit xs f = (xs.map fun x => (x.1.tail, x.2),
+      f * (xs.map fun x => (millerBit [x] 1).2).prod) := by
   induction xs generalizing f with
-  | nil => simp [millerLines]
+  | nil => simp [millerBit]
   | cons x xs ih =>
     obtain ⟨ls, p⟩ := x
     cases ls with
-    | nil => simp [millerLines, ih]
+    | nil => simp [millerBit, ih]
     | cons g ls =>
-      simp only [millerLines, ih, List.map_cons, List.prod_cons, List.tail_cons]
+      simp only [millerBit, ih, List.map_cons, List.prod_cons, List.tail_cons]
       rw [foldl_eval_eq _ _ _ f, mul_assoc]
 
 /-- The product of powers is the power of the product. -/
@@ -57,19 +57,19 @@ private theorem prod_map_pow {α : Type} (l : List α) (a : α → Fp12) (k : �
   | cons x l ih => simp [ih, mul_pow]
 
 /-- The loop of several pairs is the product of the loops of each pair, from `f^(2^n)`. -/
-theorem millerSteps_eq_prod (n : ℕ) (xs : List (List (List (MillerLine Fp)) × (Fp × Fp)))
+theorem millerSteps_eq_prod (n : ℕ) (xs : List (MillerLines Fp × (Fp × Fp)))
     (f : Fp12) :
     millerSteps n xs f = f ^ (2 ^ n) * (xs.map fun x => millerSteps n [x] 1).prod := by
   induction n generalizing xs f with
   | zero => simp [millerSteps]
   | succ n ih =>
     simp only [millerSteps]
-    rw [ih, millerLines_eq]
-    have hx : ∀ x : List (List (MillerLine Fp)) × (Fp × Fp),
-        millerSteps n (millerLines [x] 1).1 (millerLines [x] 1).2 =
-          (millerLines [x] 1).2 ^ (2 ^ n) * millerSteps n [(x.1.tail, x.2)] 1 := by
+    rw [ih, millerBit_eq]
+    have hx : ∀ x : MillerLines Fp × (Fp × Fp),
+        millerSteps n (millerBit [x] 1).1 (millerBit [x] 1).2 =
+          (millerBit [x] 1).2 ^ (2 ^ n) * millerSteps n [(x.1.tail, x.2)] 1 := by
       intro x
-      rw [ih, millerLines_eq [x] 1]
+      rw [ih, millerBit_eq [x] 1]
       simp
     simp only [Fp12.square_eq, mul_one, hx, List.map_map, Function.comp_def]
     rw [List.prod_map_mul, prod_map_pow, ← sq, mul_pow, ← pow_mul, ← pow_succ', mul_assoc]

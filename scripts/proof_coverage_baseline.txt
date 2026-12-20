@@ -4952,6 +4952,11 @@ touched fusaka EthLib.Consensus.FAR_FUTURE_EPOCH
 touched glamsterdam EthLib.Consensus.FAR_FUTURE_EPOCH
 touched hegota EthLib.Consensus.FAR_FUTURE_EPOCH
 touched pq EthLib.Consensus.FAR_FUTURE_EPOCH
+touched pectra EthLib.Consensus.FULL_EXIT_REQUEST_AMOUNT
+touched fusaka EthLib.Consensus.FULL_EXIT_REQUEST_AMOUNT
+touched glamsterdam EthLib.Consensus.FULL_EXIT_REQUEST_AMOUNT
+touched hegota EthLib.Consensus.FULL_EXIT_REQUEST_AMOUNT
+touched pq EthLib.Consensus.FULL_EXIT_REQUEST_AMOUNT
 touched phase0 EthLib.Consensus.ForkChoiceError.code
 touched altair EthLib.Consensus.ForkChoiceError.code
 touched bellatrix EthLib.Consensus.ForkChoiceError.code

@@ -16,12 +16,12 @@ It also makes [committee subscriptions] and [sync committee subscriptions].
 
 A distributed validator gets combined [committee selections] and [sync committee selections].
 
-[fee recipients]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/prepare_beacon_proposer.yaml
-[builder registrations]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/register_validator.yaml
-[committee subscriptions]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/beacon_committee_subscriptions.yaml
-[sync committee subscriptions]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/sync_committee_subscriptions.yaml
-[committee selections]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/beacon_committee_selections.yaml
-[sync committee selections]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/sync_committee_selections.yaml
+[fee recipients]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/prepare_beacon_proposer.yaml
+[builder registrations]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/register_validator.yaml
+[committee subscriptions]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/beacon_committee_subscriptions.yaml
+[sync committee subscriptions]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/sync_committee_subscriptions.yaml
+[committee selections]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/beacon_committee_selections.yaml
+[sync committee selections]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/sync_committee_selections.yaml
 -/
 
 @[expose] public section

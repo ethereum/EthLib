@@ -11,7 +11,7 @@ from ethlib.errors import ConsensusError
 from raising import raises
 
 # The examples of "Default auth data" in the Gloas validator document of the builder specification:
-# https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/validator.md#default-auth-data
+# https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/validator.md#default-auth-data
 SOURCE_EXAMPLES = [
     ("https://builder.example.com/", b"builder.example.com"),
     ("HTTPS://Builder.Example.com:443/bids?x=1", b"builder.example.com"),

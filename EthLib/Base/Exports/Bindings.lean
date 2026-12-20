@@ -1459,8 +1459,8 @@ def bindings : List Binding := [
       "parent_hash: bytes, pubkey: bytes) -> bool",
     [`EthLib.Consensus.TransitionError], some "TransitionError"⟩,
   ⟨"consensus_process_bid", `EthLib.Consensus.Exports.processBidExport,
-    "(name: str, fork: str, config: dict[str, Any] | None, state: bytes, signed: bytes, " ++
-      "fee_recipient: bytes) -> str | None",
+    "(name: str, fork: str, config: dict[str, Any] | None, state: bytes, " ++
+      "signed: bytes) -> str | None",
     [`EthLib.Serialization.Ssz.Err], some "SszError"⟩,
   ⟨"consensus_is_eligible_for_bid_gloas", `EthLib.Consensus.Exports.isEligibleForBidGloasExport,
     "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, " ++

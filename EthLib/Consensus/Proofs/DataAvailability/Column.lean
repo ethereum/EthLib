@@ -364,14 +364,70 @@ theorem ofGroupId_empty : ofGroupId fork ByteArray.empty = none :=
 
 end PartialDataColumnGroupID
 
-/-- A bitmap with every bit set names every blob, in order. -/
-theorem PartialDataColumnSidecar.blobIndices_of_all {preset : Preset} {fork : Fork}
-    {sidecar : PartialDataColumnSidecar preset fork}
-    (all : ∀ bit ∈ sidecar.cellsPresentBitmap.bits, bit = true) :
-    sidecar.blobIndices = Array.range sidecar.cellsPresentBitmap.bits.size := by
+/-- A blob index is among the present-cell blob indices exactly when its bit in the bitmap is set.
+
+An index past the end of the bitmap has no bit, so it is never listed. -/
+theorem PartialDataColumnSidecar.mem_blobIndices_iff {preset : Preset} {fork : Fork}
+    {sidecar : PartialDataColumnSidecar preset fork} {i : Nat} :
+    i ∈ sidecar.blobIndices ↔ sidecar.cellsPresentBitmap.bits[i]? = some true := by
   unfold PartialDataColumnSidecar.blobIndices
-  rw [Array.filter_eq_self.mpr fun x member => all x.1 (Array.fst_mem_of_mem_zipIdx member)]
-  exact Array.ext (by simp) fun i _ _ => by simp
+  rw [← Array.mem_toList_iff]
+  simp only [Array.toList_map, Array.toList_filter, Array.toList_zipIdx,
+    List.mem_map, List.mem_filter, Prod.exists, List.mem_zipIdx_iff_getElem?]
+  constructor
+  · rintro ⟨bit, index, ⟨found, rfl⟩, rfl⟩
+    simpa using found
+  · intro found
+    exact ⟨true, i, ⟨by simpa using found, rfl⟩, rfl⟩
+
+/-- The present-cell blob indices are strictly increasing. -/
+theorem PartialDataColumnSidecar.blobIndices_pairwise_lt {preset : Preset} {fork : Fork}
+    (sidecar : PartialDataColumnSidecar preset fork) :
+    sidecar.blobIndices.toList.Pairwise (· < ·) := by
+  unfold PartialDataColumnSidecar.blobIndices
+  simp only [Array.toList_map, Array.toList_filter, Array.toList_zipIdx]
+  -- The kept positions are a sublist of all positions, which increase.
+  have kept := (List.filter_sublist (p := (·.1))
+    (l := sidecar.cellsPresentBitmap.bits.toList.zipIdx)).map Prod.snd
+  rw [List.zipIdx_map_snd] at kept
+  exact (List.pairwise_lt_range' 1 (by omega)).sublist kept
+
+/-- There are as many present-cell blob indices as set bits in the bitmap. -/
+theorem PartialDataColumnSidecar.blobIndices_size {preset : Preset} {fork : Fork}
+    (sidecar : PartialDataColumnSidecar preset fork) :
+    sidecar.blobIndices.size = sidecar.cellsPresentBitmap.bits.count true := by
+  unfold PartialDataColumnSidecar.blobIndices
+  rw [Array.size_map, Array.size_eq_length_toList, Array.toList_filter, Array.toList_zipIdx,
+    ← Array.count_toList, List.count_eq_length_filter]
+  -- Keeping the pairs whose bit is set, then their bits, keeps the set bits.
+  have bits := congrArg List.length (List.filter_map (f := Prod.fst) (p := id)
+    (l := sidecar.cellsPresentBitmap.bits.toList.zipIdx))
+  simp only [List.length_map, List.zipIdx_map_fst] at bits
+  exact bits.symm
+
+/-- The present-cell blob indices are every bitmap position exactly when every bit is set.
+
+The positions then come in increasing order. -/
+theorem PartialDataColumnSidecar.blobIndices_eq_range_iff {preset : Preset} {fork : Fork}
+    {sidecar : PartialDataColumnSidecar preset fork} :
+    sidecar.blobIndices = Array.range sidecar.cellsPresentBitmap.bits.size ↔
+      ∀ bit ∈ sidecar.cellsPresentBitmap.bits, bit = true := by
+  constructor
+  · -- Each bit sits at a position below the size, which the range and so the index list contain.
+    --
+    -- That position is listed, so its bit is set.
+    intro full bit member
+    obtain ⟨position, found⟩ := Array.mem_iff_getElem?.mp member
+    have named : position ∈ sidecar.blobIndices := by
+      rw [full, Array.mem_range]
+      exact (Array.getElem?_eq_some_iff.mp found).1
+    rw [PartialDataColumnSidecar.mem_blobIndices_iff, found] at named
+    exact Option.some.inj named
+  · -- With every bit set, the filter keeps every position.
+    intro all
+    unfold PartialDataColumnSidecar.blobIndices
+    rw [Array.filter_eq_self.mpr fun x member => all x.1 (Array.fst_mem_of_mem_zipIdx member)]
+    exact Array.ext (by simp) fun i _ _ => by simp
 
 /-- A check that returns true reads as true once its errors read as false. -/
 private theorem getD_toOption_of_ok {ε : Type} {result : Except ε Bool}
@@ -395,7 +451,7 @@ theorem verifyPartialDataColumnSidecarKzgProofs_of_all {preset : Preset} {fork :
         (Array.replicate commitments.data.size columnIndex.toNat) sidecar.partialColumn.data
         (sidecar.kzgProofs.data.map (·.bytes))).toOption.getD false := by
   unfold verifyPartialDataColumnSidecarKzgProofs
-  rw [PartialDataColumnSidecar.blobIndices_of_all all, oneEach]
+  rw [PartialDataColumnSidecar.blobIndices_eq_range_iff.mpr all, oneEach]
   -- Every index below the count has its commitment, so the lookup gives the list back.
   have fetched : ∀ indices : List Nat, (∀ i ∈ indices, i < commitments.data.size) →
       indices.mapM (commitments.data[·]?) = some (indices.map fun i => commitments.data[i]!) := by

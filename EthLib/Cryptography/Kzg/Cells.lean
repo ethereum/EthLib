@@ -412,7 +412,7 @@ def verifyCellKzgProofBatchImpl (setup : TrustedSetup)
   -- The check `e(LL, LR) = e(RL, [1])`, as `e(LL, LR) * e(RL, -[1]) = 1`, for `LR = [s^n]`.
   --
   -- Both points of `G2` are fixed, so the setup holds their lines.
-  return Bls.pairingCheckLines #[(ll, setup.cellSLines), (rl, setup.negOneLines)]
+  return Bls.pairingCheckLines #[(ll, setup.sPow64Lines), (rl, setup.negOneLines)]
 
 /-- Verify that a set of cells belong to their commitments.
 

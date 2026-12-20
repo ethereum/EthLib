@@ -29,10 +29,7 @@ def publicKeyBytes (x y : Fp) : ByteArray :=
 /-- The address of the public key `(x, y)`: the last 20 bytes of its Keccak-256 hash. -/
 def address (x y : Fp) : Base.Address :=
   -- `A(p_r) = B_96..255(KEC(ECDSAPUBKEY(p_r)))`, with `ECDSAPUBKEY(p_r)` the 64 bytes of the key.
-  let digest := Hash.Keccak.keccak256 (publicKeyBytes x y)
-  -- `B_96..255`: bytes 12 to 31 of the digest are its bits 96 to 255.
-  Vector.ofFn fun i =>
-    digest[12 + i.val]'(by have := i.isLt; simp [Hash.Keccak.DIGEST_LEN_256]; omega)
+  Base.Address.ofHash (Hash.Keccak.keccak256 (publicKeyBytes x y))
 
 /-- `A(p_r)`, the address of the private key `d`, with the public key `d G`.
 

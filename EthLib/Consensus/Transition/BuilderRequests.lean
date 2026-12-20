@@ -190,7 +190,7 @@ From PQ the last 40 bytes of the request's key field give the builder's leanXMSS
 
 [EIP-8530] ignores legacy withdrawal and consolidation requests; it names no such rule for exits.
 
-[EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
+[EIP-8282]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8282.md#consensus-layer-processing
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests
 -/
 def processBuilderExitRequest (config : Config) (state : BeaconState preset fork)

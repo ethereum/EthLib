@@ -16,7 +16,7 @@ A slot outside the window, an index past the committees or a 64-bit overflow is 
 
 On 2026-12-05 the EIP was a Draft; the steps below state the rest of the rule.
 
-[EIP-8530]: https://eips.ethereum.org/EIPS/eip-8530#aggregation-committees
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8530.md#aggregation-committees
 -/
 
 @[expose] public section

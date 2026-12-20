@@ -200,12 +200,16 @@ def computeKzgProof (setup : TrustedSetup) (blob : Blob) (zBytes : Bytes32) :
   -- The proof and `y` as 32 big-endian bytes.
   return (proof, blsFieldToBytes y)
 
-/-- The Miller lines of `-[1]_2`, computed once. -/
-def negGeneratorLines : Option (List (List (Bls.MillerLine Bls.Fp))) :=
+/-- The Miller lines of `-[1]_2`, from the fixed generator of `G2`, computed once.
+
+The check of cells takes `-[1]_2` from entry 0 of the setup's G2 points.
+
+In the ceremony setup, that entry is this generator. -/
+def negGeneratorLines : Option (Bls.MillerLines Bls.Fp) :=
   Bls.pairingLines (Bls.G2.neg Bls.G2.generator)
 
 /-- The Miller lines of `[1]_2`, computed once. -/
-def generatorLines : Option (List (List (Bls.MillerLine Bls.Fp))) :=
+def generatorLines : Option (Bls.MillerLines Bls.Fp) :=
   Bls.pairingLines Bls.G2.generator
 
 /-- Verify a KZG proof that `p(z) = y`, given the Miller lines of the setup point `[s]_2`.
@@ -217,7 +221,7 @@ It checks `e(P - [y] + [z] proof, -[1]) * e(proof, [s]) = 1`, where `P` commits 
 By bilinearity this is the check `e(P - [y], -[1]) * e(proof, [s] - [z]) = 1`.
 
 Both points of `G2` are fixed, so their lines are computed once, not on each call. -/
-def verifyKzgProofLines (sLines : Option (List (List (Bls.MillerLine Bls.Fp))))
+def verifyKzgProofLines (sLines : Option (Bls.MillerLines Bls.Fp))
     (commitmentG1 : G1) (z y : Fr) (proofG1 : G1) : Bool :=
   -- `e(proof, [s - z]_2) = e(proof, [s]_2) * e([z] proof, -[1]_2)`.
   --

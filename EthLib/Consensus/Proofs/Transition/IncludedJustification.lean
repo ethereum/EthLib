@@ -275,6 +275,48 @@ def Run.IncludesTargetVote {first last : ForkedBeaconState preset}
       attestation.data.target = target ∧
       ∃ attesters, getAttestingIndices config before attestation = .ok attesters ∧ voter ∈ attesters
 
+/-- From Altair, a voter that a block of an epoch includes for the epoch is active in it. -/
+theorem Run.active_of_included {first last : ForkedBeaconState preset}
+    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The run goes from `first` to `last`, and `last` is in Altair or a later fork.
+    (run : Run config checks first last) (altair : .altair ≤ last.fork)
+    -- It stays in one epoch.
+    (sameEpoch : getCurrentEpoch first.state = getCurrentEpoch last.state)
+    {root : Root} {voter : ValidatorIndex}
+    -- A block of the run includes a vote of the voter for the epoch at `root`.
+    (included : run.IncludesTargetVote { epoch := getCurrentEpoch last.state, root } voter) :
+    -- The voter is active in the epoch at the last state.
+    voter ∈ getActiveValidatorIndices last.state (getCurrentEpoch last.state) := by
+  obtain ⟨fork, before, blockAfter, engine, signed, due, ok, contained, attestation, listed,
+    target, attesters, attestersOk, attests⟩ := included
+  obtain ⟨pre, post, -⟩ := run.contains_split _ contained
+  have tail := (Run.nil.snoc (Step.block engine signed due ok)).append post
+  -- The block runs in the epoch of the run, since the run stays in one epoch.
+  have low := currentEpoch_le_of_chainSteps pre.chainSteps
+  have high := currentEpoch_le_of_chainSteps tail.chainSteps
+  have beforeEpoch : getCurrentEpoch before = getCurrentEpoch last.state :=
+    UInt64.le_antisymm high (sameEpoch ▸ low)
+  have processed : processBlock config checks engine before signed.message = .ok blockAfter := by
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact blockRun.processedOk
+  have afterEpoch : getCurrentEpoch blockAfter = getCurrentEpoch before := by
+    simp only [getCurrentEpoch, processBlock_slot processed]
+  have sameFork : last.fork = fork :=
+    Run.fork_eq_of_same_epoch post (by rw [afterEpoch, beforeEpoch])
+  -- The block reads the voter as active in the target epoch.
+  obtain ⟨activeBefore, -⟩ := processBlock_targetFlag apart processed (sameFork ▸ altair) listed
+    (by rw [target, beforeEpoch]) attestersOk attests
+  rw [target] at activeBefore
+  -- The run stays in one fork, so it does not cross PQ.
+  have uncrossed : PqUncrossed fork last.fork :=
+    if early : last.fork < .pq then .inl early
+    else .inr (by rw [← sameFork]; exact Nat.le_of_not_lt early)
+  -- The voter stays active in the epoch until the last state.
+  rw [(activeKept_of_chainSteps tail.chainSteps uncrossed).getActiveValidatorIndices_eq
+    (beforeEpoch ▸ getCurrentEpoch_le_activityFixedEpoch before)]
+  exact activeBefore
+
 /-- From Altair, the voters that the blocks of an epoch include are counted for its target. -/
 theorem Run.counted_of_included {first last : ForkedBeaconState preset}
     -- The seed lookahead leaves room in the buffer of RANDAO mixes.

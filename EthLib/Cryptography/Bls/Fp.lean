@@ -23,7 +23,7 @@ protected theorem Fp.modulus_pos : 0 < Fp.modulus := by decide
 -- Named explicitly, since the anonymous instances of `Fp` and `Fr` would get the same name.
 instance Fp.instNeZeroModulus : NeZero Fp.modulus := ⟨by decide⟩
 
-/-- The modulus `p` as twelve limbs of 32 bits, two to a word, the lowest first.
+/-- The modulus `p` as six words of 64 bits, the lowest first.
 
 It is not inline, so a product reads its words from memory.
 
@@ -32,23 +32,41 @@ The C compiler then keeps each product by a word of `p` as one wide multiplicati
   ⟨0xb9feffffffffaaab, 0x1eabfffeb153ffff, 0x6730d2a0f6b0f624, 0x64774b84f38512bf,
     0x4b1ba7b6434bacd7, 0x1a0111ea397fe69a⟩
 
-/-- `-p⁻¹ mod 2 ^ 32`. -/
-@[inline] def Fp.pinv : UInt64 := 4294770685
-
-/-- The limbs write the modulus. -/
+/-- The words write the modulus. -/
 theorem Fp.val_pLimbs : Montgomery.Limbs.val (n := 12) Fp.pLimbs = modulus := by decide
 
 /-- `-p⁻¹ mod 2 ^ 64`. -/
 @[inline] def Fp.pinvWord : UInt64 := 0x89f3fffcfffcfffd
 
-open Montgomery in
-/-- The Montgomery product of the limbs `a` and `b`, computed on six words of 64 bits.
-
-The limbs are stored as those words, and both widths have `R = 2 ^ 384`.
-
-So the product is the one of the twelve limbs. -/
-def Fp.mulWords (a b : Limbs.T 12) : Limbs.T 12 :=
+/-- The Montgomery product `a b 2^(-384) mod p` of `a`, below `p`, and `b`, on six words. -/
+def Fp.mulWords (a b : Montgomery.Limbs.T 12) : Montgomery.Limbs.T 12 :=
   Word64.mul6 Fp.pLimbs Fp.pinvWord a b
+
+/-- The sum of `a` and `b`, below `p`, reduced once, on six words. -/
+@[irreducible] def Fp.addWords (a b : Montgomery.Limbs.T 12) : Montgomery.Limbs.T 12 :=
+  Word64.add6 Fp.pLimbs a b
+
+/-- The difference of `a` and `b`, below `p`, with `p` added on a borrow, on six words. -/
+@[irreducible] def Fp.subWords (a b : Montgomery.Limbs.T 12) : Montgomery.Limbs.T 12 :=
+  Word64.sub6 Fp.pLimbs a b
+
+open Montgomery SafeGcd in
+/-- A candidate for the inverse mod `p` of the integer of the limbs, by the divsteps on words. -/
+def Fp.invCandidate (a : Limbs.T 12) : Option (Limbs.T 12) :=
+  -- The six words of `p`, with a zero sign word above them.
+  let p : Words7 := ⟨Fp.pLimbs.w0, Fp.pLimbs.w1, Fp.pLimbs.w2, Fp.pLimbs.w3, Fp.pLimbs.w4,
+    Fp.pLimbs.w5, 0⟩
+  -- Theorem 11.2 of Bernstein and Yang bounds the divsteps for `p` below `2^381`.
+  --
+  -- The bound is `floor((49 * 381 + 57) / 17) = 1101` divsteps.
+  --
+  -- So 19 jumps of 60 divsteps, 1140 in all, always suffice.
+  --
+  -- The result lies in `[0, p)`, so its six low words hold it.
+  --
+  -- The six words of `a` go in with a zero sign word above them.
+  Signed.inverse (fun w => ⟨w.w0, w.w1, w.w2, w.w3, w.w4, w.w5⟩) p Fp.pinvWord 19
+    ⟨a.w0, a.w1, a.w2, a.w3, a.w4, a.w5, 0⟩
 
 /-- The six words write the modulus. -/
 private theorem Fp.val_words6_pLimbs : Word64.Words6.val Fp.pLimbs = modulus := by
@@ -58,50 +76,34 @@ private theorem Fp.val_words6_pLimbs : Word64.Words6.val Fp.pLimbs = modulus := 
 /-- Twice `p` is below `2^384`, as the products and sums on six words need. -/
 private theorem Fp.two_mul_lt : 2 * Word64.Words6.val Fp.pLimbs < 2^384 := by decide +kernel
 
-/-- An inverse of `2^384` mod `p`, written in two halves of 192 bits. -/
-private theorem Fp.radix_inv :
-    (0x14fec701e8fb0ce9ed5e64273c4f538b1797ab1458a88de9 * 2^192 +
-      0x343ea97914956dc87fe11274d898fafbf4d38259380b4820) * 2^384 % modulus = 1 := by
+/-- `p (-p⁻¹) = -1` mod `2 ^ 64`, as the product on six words needs. -/
+private theorem Fp.pinvWord_spec :
+    (Word64.Words6.val Fp.pLimbs * Fp.pinvWord.toNat + 1) % 2^64 = 0 := by
   decide +kernel
 
 open Montgomery in
-/-- The product on six words is the product on twelve limbs, for `a` below `p`. -/
-theorem Fp.mulWords_eq (a b : Limbs.T 12) (ha : Limbs.val (n := 12) a < modulus) :
-    Fp.mulWords a b =
-      Montgomery.mulWords (n := 12) (Limbs.get (n := 12) Fp.pLimbs) Fp.pinv
-        (Limbs.get (n := 12) a)
-        (Limbs.get (n := 12) b) Limbs.pack := by
-  -- The product on six words, from its spec: below `p`, and `a b 2^(-384)` mod `p`.
-  have hpw := Fp.val_words6_pLimbs
-  have hp := Fp.two_mul_lt
-  have hpinv : (Word64.Words6.val Fp.pLimbs * Fp.pinvWord.toNat + 1) % 2^64 = 0 := by
-    decide +kernel
-  have ha' : Word64.Words6.val a < Word64.Words6.val Fp.pLimbs := by
-    rw [hpw, ← Limbs.val_words6]; exact ha
-  obtain ⟨hl6, he6⟩ := Word64.mul6_spec hp hpinv ha' b
-  rw [hpw, ← Limbs.val_words6 a, ← Limbs.val_words6 b] at he6
-  rw [hpw] at hl6
-  -- The product on twelve limbs, from its spec.
-  have hn : num 12 (Limbs.get (n := 12) Fp.pLimbs) 0 = modulus := Fp.val_pLimbs
-  obtain ⟨hf, hl, he⟩ := Internal.mulWords_spec (n := 12) (pinv := Fp.pinv)
-    (Limbs.fits (n := 12) Fp.pLimbs 0)
-    (by rw [hn]; decide) (Limbs.fits (n := 12) a 0) (by rw [hn]; exact ha)
-    (Limbs.fits (n := 12) b 0)
-  rw [hn] at hl he
-  rw [Internal.mulWords_out]
-  apply Limbs.val_injective (n := 12)
-  rw [Limbs.val_pack hf, Fp.mulWords, Limbs.val_words6]
-  -- Both are below `p` and agree after a product by `2^384`, so they are equal.
-  rw [show 32 * 12 = 384 from rfl] at he
-  exact Internal.eq_of_radix_mul_mod Fp.radix_inv hl6 hl (he6.trans he.symm)
+/-- The product on six words of `a`, below `p`, and `b` is below `p`. -/
+theorem Fp.mulWords_lt {a : Limbs.T 12} (b : Limbs.T 12)
+    (ha : Limbs.val (n := 12) a < modulus) : Limbs.val (n := 12) (Fp.mulWords a b) < modulus := by
+  rw [Fp.mulWords]
+  rw [Limbs.val_words6, ← Fp.val_words6_pLimbs] at ha ⊢
+  exact (Word64.mul6_spec Fp.two_mul_lt Fp.pinvWord_spec ha b).1
 
 open Montgomery in
-/-- The sum of the limbs `a` and `b`, reduced once, on six words of 64 bits. -/
-@[irreducible] def Fp.addWords (a b : Limbs.T 12) : Limbs.T 12 := Word64.add6 Fp.pLimbs a b
+/-- The product on six words of `a`, below `p`, and `b`, times `2^384`, is `a b` mod `p`. -/
+theorem Fp.mulWords_val {a : Limbs.T 12} (b : Limbs.T 12)
+    (ha : Limbs.val (n := 12) a < modulus) :
+    2 ^ (32 * 12) * Limbs.val (n := 12) (Fp.mulWords a b) % modulus =
+      Limbs.val (n := 12) a * Limbs.val (n := 12) b % modulus := by
+  rw [Fp.mulWords]
+  rw [Limbs.val_words6, ← Fp.val_words6_pLimbs] at ha
+  simp only [Limbs.val_words6]
+  rw [← Fp.val_words6_pLimbs, show 32 * 12 = 384 from rfl]
+  exact (Word64.mul6_spec Fp.two_mul_lt Fp.pinvWord_spec ha b).2
 
 open Montgomery in
-/-- The sum on six words is `a + b mod p`, for `a` and `b` below `p`. -/
-theorem Fp.addWords_val (a b : Limbs.T 12) (ha : Limbs.val (n := 12) a < modulus)
+/-- The sum on six words of `a` and `b`, below `p`, is `a + b mod p`. -/
+theorem Fp.addWords_val {a b : Limbs.T 12} (ha : Limbs.val (n := 12) a < modulus)
     (hb : Limbs.val (n := 12) b < modulus) :
     Limbs.val (n := 12) (Fp.addWords a b) = (Limbs.val a + Limbs.val b) % modulus := by
   rw [Fp.addWords]
@@ -110,12 +112,8 @@ theorem Fp.addWords_val (a b : Limbs.T 12) (ha : Limbs.val (n := 12) a < modulus
   exact Word64.add6_spec Fp.two_mul_lt ha hb
 
 open Montgomery in
-/-- The difference of the limbs `a` and `b`, with `p` added on a borrow, on six words. -/
-@[irreducible] def Fp.subWords (a b : Limbs.T 12) : Limbs.T 12 := Word64.sub6 Fp.pLimbs a b
-
-open Montgomery in
-/-- The difference on six words is `a - b mod p`, for `a` and `b` below `p`. -/
-theorem Fp.subWords_val (a b : Limbs.T 12) (ha : Limbs.val (n := 12) a < modulus)
+/-- The difference on six words of `a` and `b`, below `p`, is `a - b mod p`. -/
+theorem Fp.subWords_val {a b : Limbs.T 12} (ha : Limbs.val (n := 12) a < modulus)
     (hb : Limbs.val (n := 12) b < modulus) :
     Limbs.val (n := 12) (Fp.subWords a b) = (Limbs.val a + modulus - Limbs.val b) % modulus := by
   rw [Fp.subWords]
@@ -124,72 +122,34 @@ theorem Fp.subWords_val (a b : Limbs.T 12) (ha : Limbs.val (n := 12) a < modulus
   exact Word64.sub6_spec ha hb
 
 open Montgomery in
-/-- The sum on six words is the sum on twelve limbs, for `a` and `b` below `p`. -/
-theorem Fp.addWords_eq (a b : Limbs.T 12) (ha : Limbs.val (n := 12) a < modulus)
-    (hb : Limbs.val (n := 12) b < modulus) : Fp.addWords a b = addCore (n := 12) a b Fp.pLimbs := by
-  have hp := Fp.val_pLimbs
-  apply Limbs.val_injective (n := 12)
-  rw [Fp.addWords_val a b ha hb]
-  rw [← hp] at ha hb ⊢
-  exact (addCore_val ha hb).symm
+/-- The modulus `p` with the constants of its Montgomery arithmetic, on six words.
 
-open Montgomery in
-/-- The difference on six words is the difference on twelve limbs, for `a` and `b` below `p`. -/
-theorem Fp.subWords_eq (a b : Limbs.T 12) (ha : Limbs.val (n := 12) a < modulus)
-    (hb : Limbs.val (n := 12) b < modulus) : Fp.subWords a b = subCore (n := 12) a b Fp.pLimbs := by
-  have hp := Fp.val_pLimbs
-  apply Limbs.val_injective (n := 12)
-  rw [Fp.subWords_val a b ha hb]
-  rw [← hp] at ha hb ⊢
-  exact (subCore_val ha hb).symm
-
-open Montgomery SafeGcd in
-/-- A candidate for the inverse mod `p` of the integer of the limbs, by the divsteps on words. -/
-def Fp.invCandidate (a : Limbs.T 12) : Option (Limbs.T 12) :=
-  -- The six words of `p`, with a zero sign word above them.
-  let p : Words7 := ⟨Fp.pLimbs.w0, Fp.pLimbs.w1, Fp.pLimbs.w2, Fp.pLimbs.w3, Fp.pLimbs.w4,
-    Fp.pLimbs.w5, 0⟩
-  -- Theorem 11.2 needs `floor((49 * 381 + 57) / 17) = 1101` divsteps, for `p` below `2^381`.
-  --
-  -- So nineteen jumps, 1140 divsteps, always suffice.
-  --
-  -- The result lies in `[0, p)`, so its six low words hold it.
-  --
-  -- The six words of `a` go in with a zero sign word above them.
-  Signed.inverse (fun w => ⟨w.w0, w.w1, w.w2, w.w3, w.w4, w.w5⟩) p Fp.pinvWord 19
-    ⟨a.w0, a.w1, a.w2, a.w3, a.w4, a.w5, 0⟩
-
-open Montgomery in
-/-- The modulus `p` with the constants of its Montgomery arithmetic, on twelve limbs.
-
-It is inline, so that the compiler sees its fields as constants at each use.
-
-The product, the sum and the difference run on six words of 64 bits. -/
+It is inline, so that the compiler sees its fields as constants at each use. -/
 @[inline] def Fp.params : Modulus 12 where
   p := modulus
   pLimbs := Fp.pLimbs
-  pinv := Fp.pinv
   r1 := ⟨0x760900000002fffd, 0xebf4000bc40c0002, 0x5f48985753c758ba, 0x77ce585370525745,
     0x5c071a97a256ec6d, 0x15f65ec3fa80e493⟩
   r2 := ⟨0xf4df1f341c341746, 0x0a76e6a609d104f1, 0x8de5476c4c95b6d5, 0x67eb88a9939d83c0,
     0x9a793e85b519952d, 0x11988fe592cae3aa⟩
   pLimbs_spec := Fp.val_pLimbs
-  pinv_spec := by decide
+  odd := by decide
   r1_spec := by decide +kernel
   r2_spec := by decide +kernel
   mul := Fp.mulWords
-  mul_spec a b ha := Fp.mulWords_eq a b ha
+  mul_lt := Fp.mulWords_lt
+  mul_val := Fp.mulWords_val
   add := Fp.addWords
-  add_spec := Fp.addWords_eq
+  add_val := Fp.addWords_val
   sub := Fp.subWords
-  sub_spec := Fp.subWords_eq
+  sub_val := Fp.subWords_val
   invCandidate := Fp.invCandidate
 
 /-- An element of the BLS12-381 base field.
 
-An element is held in Montgomery form, as twelve limbs of 32 bits, two to a word.
+An element is held in Montgomery form, as six words of 64 bits.
 
-The limbs hold `a R mod p` for the element `a`, with `R = 2 ^ 384`.
+The words hold `a R mod p` for the element `a`, with `R = 2 ^ 384`.
 
 So a product needs no division by `p`, and an element reads and writes its bytes directly. -/
 abbrev Fp := Montgomery Fp.params
@@ -228,9 +188,7 @@ The inverse of `0` is `0`. -/
 instance : Div Fp := ⟨fun a b => a * b.inverse⟩
 
 open Montgomery in
-/-- The exponent `c1 = (p - 3) / 4` of [RFC 9380 Appendix F.2.1.2][ratio], as twelve 32-bit limbs.
-
-The limbs go two to a word.
+/-- The exponent `c1 = (p - 3) / 4` of [RFC 9380 Appendix F.2.1.2][ratio], as six 64-bit words.
 
 [ratio]: https://www.rfc-editor.org/rfc/rfc9380#appendix-F.2.1.2
 -/

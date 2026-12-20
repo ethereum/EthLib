@@ -947,8 +947,10 @@ theorem withdrawalRequest_cases_owed {fork : Fork} {s t : BeaconState preset for
       -- Or the request is accepted for a validator, whose exit it starts.
       (∃ index validator, WithdrawalAccepted config s request index validator ∧
         initiateValidatorExit config s index = .ok t) ∨
-      -- Or it is accepted, and runs a partial withdrawal given what already waits for it.
-      ∃ index validator owed, WithdrawalAccepted config s request index validator ∧
+      -- Or it is not a full exit, and is accepted.
+      ∃ index validator owed, request.amount ≠ FULL_EXIT_REQUEST_AMOUNT ∧
+        WithdrawalAccepted config s request index validator ∧
+        -- It then runs a partial withdrawal, given the amount `owed` that already waits for it.
         getPendingBalanceToWithdraw s electra index = .ok owed ∧
         requestPartialWithdrawal config s electra index validator request.amount owed = .ok t := by
   have accepted {position : Fin s.validators.data.size} {index : ValidatorIndex}
@@ -971,7 +973,10 @@ theorem withdrawalRequest_cases_owed {fork : Fork} {s t : BeaconState preset for
     | (cases ok; done)
   all_goals subst_vars
   · exact .inr (.inl ⟨_, _, accepted ‹_› ‹_› ‹_› ‹_›, liftAccessor_ok.mp ok⟩)
-  · exact .inr (.inr ⟨_, _, _, accepted ‹_› ‹_› ‹_› ‹_›, liftAccessor_ok.mp ‹_›, ok⟩)
+  · have partialAmount : request.amount ≠ FULL_EXIT_REQUEST_AMOUNT := by
+      simpa using ‹¬(request.amount == FULL_EXIT_REQUEST_AMOUNT) = true›
+    exact .inr (.inr ⟨_, _, _, partialAmount, accepted ‹_› ‹_› ‹_› ‹_›, liftAccessor_ok.mp ‹_›,
+      ok⟩)
 
 /-- Withdrawal requests do nothing, exit an accepted validator, or run its partial withdrawal. -/
 theorem withdrawalRequest_cases {fork : Fork} {s t : BeaconState preset fork}
@@ -982,7 +987,7 @@ theorem withdrawalRequest_cases {fork : Fork} {s t : BeaconState preset fork}
       ∃ index validator owed, WithdrawalAccepted config s request index validator ∧
         requestPartialWithdrawal config s electra index validator request.amount owed = .ok t :=
   (withdrawalRequest_cases_owed ok).imp_right <| Or.imp_right
-    fun ⟨index, validator, owed, accepted, _, partialOk⟩ =>
+    fun ⟨index, validator, owed, _, accepted, _, partialOk⟩ =>
       ⟨index, validator, owed, accepted, partialOk⟩
 
 /-- From PQ: the validator that a voluntary exit request makes exit.
@@ -1150,7 +1155,7 @@ private theorem processWithdrawalRequest_pendingPartialWithdrawalTotal
         pendingPartialWithdrawalTotal after electra index + preset.MIN_ACTIVATION_BALANCE.toNat ≤
           balance.toNat) := by
   rcases withdrawalRequest_cases_owed computed with
-    rfl | ⟨_, _, _, exited⟩ | ⟨requester, _, owed, _, pending, partialOk⟩
+    rfl | ⟨_, _, _, exited⟩ | ⟨requester, _, owed, -, _, pending, partialOk⟩
   · exact ⟨rfl, Nat.le_refl _, fun less => absurd less (Nat.lt_irrefl _)⟩
   · have same : pendingPartialWithdrawalTotal after electra index =
         pendingPartialWithdrawalTotal state electra index := by

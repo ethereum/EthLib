@@ -182,7 +182,7 @@ inductive Fork where
 
   An export whose rules at this fork are missing rejects it as not yet specified.
 
-  [8081]: https://eips.ethereum.org/EIPS/eip-8081 -/
+  [8081]: https://github.com/ethereum/EIPs/blob/cd68a8f704038dd75361225044e852582f1d4ed1/EIPS/eip-8081.md -/
   | hegota
   /-- PQ, the post-quantum upgrade, changes the consensus layer.
 
@@ -194,7 +194,7 @@ inductive Fork where
 
   An export whose rules at this fork are missing rejects it as not yet specified.
 
-  [8530]: https://eips.ethereum.org/EIPS/eip-8530 -/
+  [8530]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8530.md -/
   | pq
   /-- A provisional fork that changes only the execution layer.
 

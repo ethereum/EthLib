@@ -13,7 +13,7 @@ The state keeps them for the previous epoch, the current epoch and the lookahead
 
 [EIP-8530] adds them; on 2026-12-05 the EIP was a Draft.
 
-[EIP-8530]: https://eips.ethereum.org/EIPS/eip-8530#aggregation-committees
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8530.md#aggregation-committees
 -/
 
 @[expose] public section

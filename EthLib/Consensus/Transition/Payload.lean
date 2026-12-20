@@ -104,7 +104,7 @@ The checks run in the order of the specification, and the first that fails gives
 
 [EIP-7732] states these checks.
 
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-7732.md#state-transition
 -/
 def checkEnvelopeMatchesBlock (gloas : .glamsterdam ≤ fork)
     (envelope : ExecutionPayloadEnvelope preset fork) (beaconBlockRoot : Root) (slot : Slot)

@@ -25,8 +25,8 @@ It is not a rule of validity.
 
 The [builder specification] gives the builder's rules, and its [validator document] the proposer's.
 
-[builder specification]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/builder.md#bidding
-[validator document]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/validator.md#validating-a-signedexecutionpayloadbid
+[builder specification]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/builder.md#bidding
+[validator document]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/validator.md#validating-a-signedexecutionpayloadbid
 -/
 
 @[expose] public section

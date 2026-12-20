@@ -16,9 +16,9 @@ The scalar field of BLS12-381, the integers mod the prime group order `r`.
 
 `r = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001`.
 
-An element is held in Montgomery form, as eight limbs of 32 bits, two to a word.
+An element is held in Montgomery form, as four words of 64 bits.
 
-The limbs hold `a R mod r` for the element `a`, with `R = 2 ^ 256`.
+The words hold `a R mod r` for the element `a`, with `R = 2 ^ 256`.
 
 So a product needs no division by `r`, and an element reads and writes its bytes directly.
 
@@ -36,13 +36,40 @@ instance : NeZero Fr.modulus := ⟨by decide⟩
 /-- The subgroup order `r` is `|t|^4 - |t|^2 + 1`, for the BLS parameter `t`. -/
 theorem Fr.modulus_eq_blsX : Fr.modulus = blsX ^ 4 - blsX ^ 2 + 1 := by decide
 
-/-- The modulus `r` as eight limbs of 32 bits, two to a word, the lowest first. -/
+/-- The modulus `r` as four words of 64 bits, the lowest first. -/
 -- Not inline, so that a product reads the words of `r` from memory, as for `Fp`.
 @[noinline] def Fr.pLimbs : Montgomery.Limbs.T 8 :=
   ⟨0xffffffff00000001, 0x53bda402fffe5bfe, 0x3339d80809a1d805, 0x73eda753299d7d48⟩
 
-/-- The limbs write the modulus. -/
+/-- The words write the modulus. -/
 theorem Fr.val_pLimbs : Montgomery.Limbs.val (n := 8) Fr.pLimbs = modulus := by decide
+
+/-- `-r⁻¹ mod 2 ^ 64`. -/
+@[inline] def Fr.pinvWord : UInt64 := 0xfffffffeffffffff
+
+/-- The Montgomery product `a b 2^(-256) mod r` of `a`, below `r`, and `b`, on four words. -/
+def Fr.mulWords (a b : Montgomery.Limbs.T 8) : Montgomery.Limbs.T 8 :=
+  Word64.mul4 Fr.pLimbs Fr.pinvWord a b
+
+/-- The sum of `a` and `b`, below `r`, reduced once, on four words. -/
+@[irreducible] def Fr.addWords (a b : Montgomery.Limbs.T 8) : Montgomery.Limbs.T 8 :=
+  Word64.addMod4 Fr.pLimbs a b
+
+/-- The difference of `a` and `b`, below `r`, with `r` added on a borrow, on four words. -/
+@[irreducible] def Fr.subWords (a b : Montgomery.Limbs.T 8) : Montgomery.Limbs.T 8 :=
+  Word64.subMod4 Fr.pLimbs a b
+
+open Montgomery SafeGcd in
+/-- A candidate for the inverse mod `r` of the integer of the limbs, by the divsteps on words. -/
+def Fr.invCandidate (a : Limbs.T 8) : Option (Limbs.T 8) :=
+  -- Theorem 11.2 of Bernstein and Yang bounds the divsteps for `r` below `2^255`.
+  --
+  -- The bound is `floor((49 * 255 + 57) / 17) = 738` divsteps.
+  --
+  -- So 13 jumps of 60 divsteps, 780 in all, always suffice.
+  --
+  -- The result lies in `[0, r)`, so its four low words hold it.
+  Signed.inverse Word64.Raw.fromWords Fr.pLimbs.words Fr.pinvWord 13 a.words
 
 /-- The four words write the modulus. -/
 private theorem Fr.val_raw_pLimbs : Word64.Raw.val Fr.pLimbs = modulus := by
@@ -54,130 +81,79 @@ private theorem Fr.two_mul_lt : 2 * Word64.Raw.val Fr.pLimbs < 2^256 := by
   rw [Fr.val_raw_pLimbs]
   decide
 
-/-- `-r⁻¹ mod 2 ^ 32`. -/
-@[inline] def Fr.pinv : UInt64 := 4294967295
-
-/-- `-r⁻¹ mod 2 ^ 64`. -/
-@[inline] def Fr.pinvWord : UInt64 := 0xfffffffeffffffff
-
-/-- An inverse of `2^256` mod `r`, written in two halves of 128 bits. -/
-private theorem Fr.radix_inv :
-    (0x1bbe869330009d577204078a4f77266a * 2^128 + 0xab6fca8f09dc705f13f75b69fe75c040) *
-      2^256 % modulus = 1 := by
+/-- `r (-r⁻¹) = -1` mod `2 ^ 64`, as the product on four words needs. -/
+private theorem Fr.pinvWord_spec :
+    (Word64.Raw.val Fr.pLimbs * Fr.pinvWord.toNat + 1) % 2^64 = 0 := by
+  rw [Fr.val_raw_pLimbs]
   decide +kernel
 
-open Montgomery in
-/-- The Montgomery product of the limbs `a` and `b`, on four words of 64 bits. -/
--- The limbs are stored as those words, and both widths have `R = 2 ^ 256`.
-def Fr.mulWords (a b : Limbs.T 8) : Limbs.T 8 :=
-  Word64.mul4 Fr.pLimbs Fr.pinvWord a b
+/-- The product on four words unfolds to the word product. -/
+private theorem Fr.mulWords_raw (a b : Montgomery.Limbs.T 8) :
+    (Word64.mul4 Fr.pLimbs Fr.pinvWord a b : Word64.Raw) = Fr.mulWords a b := rfl
 
 open Montgomery in
-/-- The product on four words is the product on eight limbs, for `a` below `r`. -/
-theorem Fr.mulWords_eq (a b : Limbs.T 8) (ha : Limbs.val (n := 8) a < modulus) :
-    Fr.mulWords a b =
-      Montgomery.mulWords (n := 8) (Limbs.get (n := 8) Fr.pLimbs) Fr.pinv
-        (Limbs.get (n := 8) a) (Limbs.get (n := 8) b) Limbs.pack := by
-  -- The product on four words, from its spec: below `r`, and `a b 2^(-256)` mod `r`.
-  have hpw := Fr.val_raw_pLimbs
-  have hpinv : (Word64.Raw.val Fr.pLimbs * Fr.pinvWord.toNat + 1) % 2^64 = 0 := by
-    rw [hpw]
-    decide +kernel
-  have ha' : Word64.Raw.val a < Word64.Raw.val Fr.pLimbs := by
-    rw [hpw, ← Limbs.val_raw]; exact ha
-  obtain ⟨hl4, he4⟩ := Word64.mul4_spec Fr.two_mul_lt hpinv ha' b
-  rw [hpw, ← Limbs.val_raw a, ← Limbs.val_raw b] at he4
-  rw [hpw] at hl4
-  -- The product on eight limbs, from its spec.
-  have hn : num 8 (Limbs.get (n := 8) Fr.pLimbs) 0 = modulus := Fr.val_pLimbs
-  obtain ⟨hf, hl, he⟩ := Internal.mulWords_spec (n := 8) (pinv := Fr.pinv)
-    (Limbs.fits (n := 8) Fr.pLimbs 0)
-    (by rw [hn]; decide) (Limbs.fits (n := 8) a 0) (by rw [hn]; exact ha)
-    (Limbs.fits (n := 8) b 0)
-  rw [hn] at hl he
-  rw [Internal.mulWords_out]
-  apply Limbs.val_injective (n := 8)
-  rw [Limbs.val_pack hf]
-  have e : Limbs.val (n := 8) (Fr.mulWords a b) =
-      Word64.Raw.val (Word64.mul4 Fr.pLimbs Fr.pinvWord a b) := by
-    rw [Limbs.val_raw, Fr.mulWords]
-  refine e.trans ?_
-  -- Both are below `r` and agree after a product by `2^256`, so they are equal.
-  rw [show 32 * 8 = 256 from rfl] at he
-  exact Internal.eq_of_radix_mul_mod Fr.radix_inv hl4 hl (he4.trans he.symm)
+/-- The product on four words of `a`, below `r`, and `b` is below `r`. -/
+theorem Fr.mulWords_lt {a : Limbs.T 8} (b : Limbs.T 8)
+    (ha : Limbs.val (n := 8) a < modulus) : Limbs.val (n := 8) (Fr.mulWords a b) < modulus := by
+  rw [Limbs.val_raw, ← Fr.val_raw_pLimbs] at ha
+  have h := (Word64.mul4_spec Fr.two_mul_lt Fr.pinvWord_spec ha b).1
+  rw [Fr.val_raw_pLimbs, Fr.mulWords_raw] at h
+  exact (Limbs.val_raw _).symm ▸ h
 
 open Montgomery in
-/-- The sum of the limbs `a` and `b`, reduced once, on four words of 64 bits. -/
-@[irreducible] def Fr.addWords (a b : Limbs.T 8) : Limbs.T 8 := Word64.addMod4 Fr.pLimbs a b
-
-open Montgomery in
-/-- The sum on four words is the sum on eight limbs, for `a` and `b` below `r`. -/
-theorem Fr.addWords_eq (a b : Limbs.T 8) (ha : Limbs.val (n := 8) a < modulus)
-    (hb : Limbs.val (n := 8) b < modulus) : Fr.addWords a b = addCore (n := 8) a b Fr.pLimbs := by
-  have hp := Fr.val_pLimbs
-  apply Limbs.val_injective (n := 8)
-  have hs : Limbs.val (n := 8) (Fr.addWords a b) = (Limbs.val a + Limbs.val b) % modulus := by
-    rw [Fr.addWords]
-    simp only [Limbs.val_raw] at ha hb ⊢
-    rw [← Fr.val_raw_pLimbs] at ha hb ⊢
-    exact Word64.addMod4_spec Fr.two_mul_lt ha hb
-  rw [hs]
-  rw [← hp] at ha hb ⊢
-  exact (addCore_val ha hb).symm
-
-open Montgomery in
-/-- The difference of the limbs `a` and `b`, with `r` added on a borrow, on four words. -/
-@[irreducible] def Fr.subWords (a b : Limbs.T 8) : Limbs.T 8 := Word64.subMod4 Fr.pLimbs a b
-
-open Montgomery in
-/-- The difference on four words is the difference on eight limbs, for `a` and `b` below `r`. -/
-theorem Fr.subWords_eq (a b : Limbs.T 8) (ha : Limbs.val (n := 8) a < modulus)
-    (hb : Limbs.val (n := 8) b < modulus) : Fr.subWords a b = subCore (n := 8) a b Fr.pLimbs := by
-  have hp := Fr.val_pLimbs
-  apply Limbs.val_injective (n := 8)
-  have hs : Limbs.val (n := 8) (Fr.subWords a b) =
-      (Limbs.val a + modulus - Limbs.val b) % modulus := by
-    rw [Fr.subWords]
-    simp only [Limbs.val_raw] at ha hb ⊢
-    rw [← Fr.val_raw_pLimbs] at ha hb ⊢
-    exact Word64.subMod4_spec ha hb
-  rw [hs]
-  rw [← hp] at ha hb ⊢
-  exact (subCore_val ha hb).symm
+/-- The product on four words of `a`, below `r`, and `b`, times `2^256`, is `a b` mod `r`. -/
+theorem Fr.mulWords_val {a : Limbs.T 8} (b : Limbs.T 8)
+    (ha : Limbs.val (n := 8) a < modulus) :
+    2 ^ (32 * 8) * Limbs.val (n := 8) (Fr.mulWords a b) % modulus =
+      Limbs.val (n := 8) a * Limbs.val (n := 8) b % modulus := by
+  rw [Limbs.val_raw, ← Fr.val_raw_pLimbs] at ha
+  have h := (Word64.mul4_spec Fr.two_mul_lt Fr.pinvWord_spec ha b).2
+  rw [Fr.val_raw_pLimbs, Fr.mulWords_raw, ← Limbs.val_raw, ← Limbs.val_raw,
+    ← Limbs.val_raw] at h
+  exact h
 
 -- Proofs about `Fr` use the laws of the word arithmetic, never its unfolding on constants.
 attribute [irreducible] Fr.mulWords
 
-open Montgomery SafeGcd in
-/-- A candidate for the inverse mod `r` of the integer of the limbs, by the divsteps on words. -/
-def Fr.invCandidate (a : Limbs.T 8) : Option (Limbs.T 8) :=
-  -- Theorem 11.2 needs `floor((49 * 255 + 57) / 17) = 738` divsteps, for `r` below `2^255`.
-  --
-  -- So thirteen jumps, 780 divsteps, always suffice.
-  --
-  -- The result lies in `[0, r)`, so its four low words hold it.
-  Signed.inverse Word64.Raw.fromWords Fr.pLimbs.words Fr.pinvWord 13 a.words
+open Montgomery in
+/-- The sum on four words of `a` and `b`, below `r`, is `a + b mod r`. -/
+theorem Fr.addWords_val {a b : Limbs.T 8} (ha : Limbs.val (n := 8) a < modulus)
+    (hb : Limbs.val (n := 8) b < modulus) :
+    Limbs.val (n := 8) (Fr.addWords a b) = (Limbs.val a + Limbs.val b) % modulus := by
+  rw [Fr.addWords]
+  simp only [Limbs.val_raw] at ha hb ⊢
+  rw [← Fr.val_raw_pLimbs] at ha hb ⊢
+  exact Word64.addMod4_spec Fr.two_mul_lt ha hb
 
-/-- The modulus `r` with the constants of its Montgomery arithmetic, on eight limbs. -/
+open Montgomery in
+/-- The difference on four words of `a` and `b`, below `r`, is `a - b mod r`. -/
+theorem Fr.subWords_val {a b : Limbs.T 8} (ha : Limbs.val (n := 8) a < modulus)
+    (hb : Limbs.val (n := 8) b < modulus) :
+    Limbs.val (n := 8) (Fr.subWords a b) = (Limbs.val a + modulus - Limbs.val b) % modulus := by
+  rw [Fr.subWords]
+  simp only [Limbs.val_raw] at ha hb ⊢
+  rw [← Fr.val_raw_pLimbs] at ha hb ⊢
+  exact Word64.subMod4_spec ha hb
+
+open Montgomery in
+/-- The modulus `r` with the constants of its Montgomery arithmetic, on four words. -/
 -- Inline, so that the compiler sees each field at each use, and the words of `r` from memory.
---
--- The product, the sum and the difference run on four words of 64 bits.
-@[inline] def Fr.params : Montgomery.Modulus 8 where
+@[inline] def Fr.params : Modulus 8 where
   p := modulus
   pLimbs := Fr.pLimbs
-  pinv := Fr.pinv
   r1 := ⟨0x00000001fffffffe, 0x5884b7fa00034802, 0x998c4fefecbc4ff5, 0x1824b159acc5056f⟩
   r2 := ⟨0xc999e990f3f29c6d, 0x2b6cedcb87925c23, 0x05d314967254398f, 0x0748d9d99f59ff11⟩
   pLimbs_spec := Fr.val_pLimbs
-  pinv_spec := by decide
+  odd := by decide
   r1_spec := by decide +kernel
   r2_spec := by decide +kernel
   mul := Fr.mulWords
-  mul_spec a b ha := Fr.mulWords_eq a b ha
+  mul_lt := Fr.mulWords_lt
+  mul_val := Fr.mulWords_val
   add := Fr.addWords
-  add_spec := Fr.addWords_eq
+  add_val := Fr.addWords_val
   sub := Fr.subWords
-  sub_spec := Fr.subWords_eq
+  sub_val := Fr.subWords_val
   invCandidate := Fr.invCandidate
 
 /-- An element of the BLS12-381 scalar field. -/

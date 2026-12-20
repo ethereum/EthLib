@@ -13,7 +13,7 @@ From Glamsterdam it clears each marked account and keeps its balance, by [EIP-82
 
 Before, it deletes each one.
 
-[eip8246]: https://eips.ethereum.org/EIPS/eip-8246#specification
+[eip8246]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-8246.md#specification
 -/
 
 @[expose] public section

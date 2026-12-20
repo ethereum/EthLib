@@ -93,11 +93,11 @@ The report itself also prints the number of rules at each fork.
 | bellatrix | 1679 | 160 |
 | shapella | 1688 | 159 |
 | dencun | 1703 | 160 |
-| pectra | 1728 | 160 |
-| fusaka | 1734 | 160 |
-| glamsterdam | 1851 | 168 |
-| hegota | 1848 | 173 |
-| pq | 1844 | 184 |
+| pectra | 1729 | 160 |
+| fusaka | 1735 | 160 |
+| glamsterdam | 1852 | 168 |
+| hegota | 1849 | 173 |
+| pq | 1845 | 184 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
@@ -4137,7 +4137,7 @@ The Python tests check one example of each form.
 The multiaddr writer uses it for exactly one prefix: the IPv4-mapped prefix `::ffff:0:0/96` of RFC 4291, section 2.5.5.2, written `::ffff:` and then dotted decimal.
 Every other address is written in hexadecimal groups only.
 These include the deprecated IPv4-compatible prefix `::/96`, which would turn `::1` into `::0.0.0.1`, and the IPv4-translated prefix `::ffff:0:0:0/96` of RFC 2765.
-The builder API keeps hexadecimal groups for every address, since its [validator document](https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/validator.md#default-auth-data) says to use "hexadecimal groups only and never the mixed IPv4 notation".
+The builder API keeps hexadecimal groups for every address, since its [validator document](https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/validator.md#default-auth-data) says to use "hexadecimal groups only and never the mixed IPv4 notation".
 One writer, `compressIpv6` (`Networking/Encoding/IpAddress.lean`), serves both, with a flag for the dotted tail.
 `parseIpv6_compressIpv6` proves that its text reads back under either setting, so `compressIpv6_injective` holds for both.
 A port is read in decimal of at most five digits, without a leading zero or a sign, and below 2^16.
@@ -4156,7 +4156,7 @@ So a text that reads also has a binary form that reads back.
 The text reader is not injective: an IPv6 address or a peer ID has several texts, and the writer gives one of them.
 
 `Enr.multiaddrs` (`Networking/Enr/Multiaddr.lean`) gives the multiaddrs of a node record, each ended with the peer ID of its secp256k1 key.
-It returns two lists, as the [beacon API](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/p2p.yaml#L9-L19) keeps `p2p_addresses` apart from `discovery_addresses`.
+It returns two lists, as the [beacon API](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/p2p.yaml#L9-L19) keeps `p2p_addresses` apart from `discovery_addresses`.
 By the [ENR structure](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/specs/phase0/p2p-interface.md#enr-structure), `quic` and `tcp` are libp2p ports and `udp` is the port of discv5.
 So the libp2p list holds each QUIC port as `/udp/<port>/quic-v1` and each TCP port as `/tcp/<port>`, and the discovery list each UDP port as `/udp/<port>`.
 The [Transport section](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/specs/phase0/p2p-interface.md#transport) says that clients should prioritise a peer's QUIC addresses, so every QUIC address comes before every TCP address.
@@ -5369,6 +5369,14 @@ So the reader reads the framed stream from those bytes alone: a chunk of the fra
 The decoder of a payload alone instead counts every byte after the prefix, and rejects a longer payload with `compressedTooLong`, so the two report different errors for such a payload.
 `readPayload_eq_ok_iff` shows that they accept the same payloads: the reader reads a payload at the front of a stream exactly when its bytes decode alone, and leaves the rest.
 
+The text does not say how a payload of zero bytes is framed.
+EthLib follows section 1 of the Snappy framing format, which the text cites: the first chunk must always be the stream identifier chunk.
+So the encoder writes the length prefix 0 and then the 10 bytes of the stream identifier.
+The 10 bytes stay within `max_compressed_len(0)`, which is 32.
+The decoders reject a length prefix 0 that no stream identifier follows.
+So they reject the payload `00` alone, which common framing decoders accept as empty data.
+[consensus-specs#5880](https://github.com/ethereum/consensus-specs/issues/5880) asks the question, and [consensus-specs#5925](https://github.com/ethereum/consensus-specs/pull/5925), which proposed an answer, was closed unmerged.
+
 `readSuccessChunk` reads the successful chunk whose bytes follow its code, with the checks of `decodeResponseChunk`, which reads a chunk alone.
 From Altair the context bytes of a successful chunk can select the SSZ type of its payload, and the text says that the length prefix must be checked against the bounds of that type before the payload is read.
 So the reader takes the bounds of a successful chunk as a function of its context bytes, which may also reject them.
@@ -5938,7 +5946,26 @@ A switch from a balance at most the activation balance queues nothing.
 Either some epoch of the run does not leak or raises the finalized epoch, or the voters hold two thirds of the active stake at the end.
 The first case is the expected one on mainnet when the voters vote: they should reach two thirds before the bound, and finality should resume.
 `twoThirds_of_leakRun` reads the balance of the voters in the final state.
-From Altair, `Run.finalized_of_included` finalizes an epoch when the blocks of that epoch and of the next include votes for their own epoch from unslashed voters with two thirds of the active stake, read with effective balances at the end of each epoch; no theorem yet joins it to the leak.
+From Altair, `Run.finalized_of_included` finalizes an epoch when the blocks of that epoch and of the next include votes for their own epoch from unslashed voters with two thirds of the active stake, read with effective balances at the end of each epoch.
+`finalized_of_leakRun_included` (`Consensus/Proofs/LeakFinality.lean`) joins the two, the leak part of [#6516](https://github.com/ethereum/EthLib/issues/6516).
+Either some epoch of the leak run does not leak or raises the finalized epoch, or the slot step at the end of `e + 1` finalizes `(e, C)`.
+Here `e` and `e + 1` are two epochs in a row, the first at or after the epoch of the end of the run, and `C` is the block root of `e`.
+The blocks of each epoch must include a vote for it from every voter outside a missed set, which may differ between the two epochs.
+The attesters of the last slot of an epoch must be in its missed set: their votes reach only blocks of the next epoch.
+On mainnet these are about one voter in 32.
+Each missed set must hold at most `removed` of the voters' stake at the end of the run.
+So the theorem charges the missed sets themselves, not the `bound` largest voters as plausible liveness does, and the 2048 ETH limit below does not apply to it.
+The leak premises are otherwise those of `twoThirdsMargin_of_leakRun`, for a leak run within one fork.
+The margin is `forkStakeMargin` at the end of the run, for a window that reaches `e + 1`; it grows with the gap from the end of the run to `e + 1`.
+`quorum_of_forkStakeMargin` then keeps two thirds for the included voters at the end of each epoch.
+This holds at every fork from Altair, Gloas included, but the guard of the drift fails for a window from before Electra that crosses it.
+The theorem needs a run from a genesis state to the end of the leak run, the guard of the drift there, and the voters outside both missed sets active there.
+No voter outside both missed sets may be slashed at the end of `e + 1`.
+Every validator active at the end of `e` or of `e + 1` and slashed at the end of `e + 1` must have been slashed at the end of the leak run.
+That premise comes from how the drift charges slashed validators, not from the protocol, and the adversary controls it: one new slashing of a validator active at the end of `e` or of `e + 1` voids the premise.
+The theorem asks nothing at the end of `e` on the voters' activity and slashing.
+Each included voter is active in its epoch, since it attests in a committee of the epoch (`Run.active_of_included`), and a slashed flag never clears.
+The inclusion itself stays an assumption: no theorem yet derives it from the network model.
 `PlausibleLivenessLeak.lean` covers the second case, from Altair (`finality_after_leakRun`).
 Either some epoch of the run does not leak or raises the finalized epoch, or an honest run of the voters from its end finalizes the next epoch.
 No voter becomes slashable in that honest run.
@@ -6988,7 +7015,7 @@ The segment form assumes more than [#2056](https://github.com/ethereum/EthLib/is
   The viability hypothesis of #2056 gives no such bound, and the step reads it to show that near receivers read the source checkpoint.
 
 No counterexample shows that the form of #2056 fails without these premises.
-The theorem takes the step context (`StepCtx` and `Good`), as `walkMembers_cover` does; no endpoint over the premises of the run reads it yet.
+The theorem takes the step context (`StepCtx` and `Good`), as `walkMembers_cover` does; the form over the run derives that context from the run's premises, or gives the evidence.
 
 `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedRoot.lean` states where the confirmed block of a slot comes from.
 `Store.onFastConfirmation_confirmedRoot` shows that the rule starts from the block stored before, the finalized block or the observed justified block.
@@ -8364,8 +8391,28 @@ Likewise, a validator slashed before `x` and still active in the epoch of the ch
 Both terms charge the whole stake of a slashed validator, not its change: a slashed reference validator still in the set costs twice its stake at `x` plus its weight.
 So an FFG offence that a block of the window includes as an attester slashing puts each offender in the first term when it is in the reference set, and in the second when it is in the set of the checkpoint.
 The bound of `accountable_safety_of_change_slack` then charges its stake as change, in addition to or instead of accountable stake.
-No theorem bounds the two terms.
 A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
+
+`Run.slashedIn_subset` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) follows a run from `x` to the state of the weight.
+A key of a set slashed there was slashed at `x`, or a slashing that a block of the run carries names it.
+It rests on `Run.slashed_of_slashed` (`Consensus/Proofs/Transition/SlashedNames.lean`): a block sets a slashed flag only where one of its slashings names the validator, and a slot sets none.
+`Run.balanceAt_le_largestEffectiveBalance` (same file as the subset) bounds each effective balance reached from genesis by `largestEffectiveBalance`, the largest cap of the preset.
+It assumes that the caps of the preset are in order.
+`Run.slashedTerms_le` (same file) bounds both terms, with the set of the checkpoint as `S`.
+It counts `MAX_PROPOSER_SLASHINGS` keys for each block three times at that cap, for the proposer slashings.
+The keys of the set already slashed at `x` keep their weight as a term.
+The keys of the two sets that the attester slashings of the run name keep their terms, under the stake of `x` and under the weight.
+`Run.slashedTerms_le_slashingCount` (same file) counts all these keys, at the same cap.
+It reads the slashing count of each block of the run: its proposer slashings, plus the indices of the first attestation of each attester slashing.
+Both terms are then at most three times the sum of these counts, plus the keys of the set slashed at `x`, times the cap.
+That last part is loose: each key slashed at `x` counts at the cap, not at its weight.
+From Electra one attester slashing may list 131072 indices on mainnet, so one block can push this form past the whole stake.
+This form charges an offender of an attester slashing as change, not as accountable stake.
+An attester slashing may hold two attestations with one source and one target.
+That is no offence of the model, so its keys cannot move to the accountable side on its account.
+No theorem moves any offender to the accountable side.
+No theorem bounds the keys slashed at `x`, or the slashings of the run, from the window alone.
+So the caller still supplies the bound on the two terms.
 
 `accountable_safety_slack_of_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) puts both bounds into `accountable_safety_of_change_slack` along a chain that ends before PQ, for a state `x` from Electra, Gloas included.
 Two finalized checkpoints of the refinement whose blocks conflict give two slack-justified checkpoints between them, with slashable validators of both sets.
@@ -8380,7 +8427,8 @@ That state is at the last slot of an epoch, and its next step on the chain is a 
 The caller supplies three bounds, each for every such state of the window.
 `inherited` bounds the exits already set at `x` for the next epoch, which no theorem bounds from `x`.
 `rise` bounds the rise of the balances that the run charges there; `Run.departureRise_le` bounds it for each run, but not uniformly from `x`.
-`slashed` bounds the two terms of the validators slashed at the state of the weight, which no theorem bounds.
+`slashed` bounds the two terms of the validators slashed at the state of the weight.
+The bounds above give it only from the slashings of the run and the keys slashed at `x`.
 The theorem takes the two checkpoints from the current epoch of `x` to `high`, and the premises of both bounds for the state of each weight.
 It assumes a run from `x` to each state of the chain at the last slot of an epoch, followed by a slot step, from the lower checkpoint epoch to one past the higher one.
 No theorem gives that run from the chain, even for a chain that comes from a run, since `Run.chainSteps` goes one way.
@@ -10813,7 +10861,7 @@ That chain mines its blocks before the merge with a zero mix hash and a zero non
 
 ### Beacon API
 
-The Beacon API is the HTTP interface of a consensus client, as commit `64763d4` of `ethereum/beacon-APIs` defines it.
+The Beacon API is the HTTP interface of a consensus client, as commit `0145e00` of `ethereum/beacon-APIs` defines it.
 EthLib specifies the consensus version that its responses carry and their JSON encodings; it leaves out the transport.
 
 A response names the fork of its data by a consensus version, one name for each fork of the consensus layer.
@@ -10928,7 +10976,7 @@ It checks each other answer against the JSON of the whole state, on one state of
 
 The statuses of validators and builders are in `Consensus/BeaconApi/Validators.lean`.
 `validatorStatus_holds` (`Consensus/Proofs/BeaconApi/Validators.lean`) shows that the status of a validator meets the condition that `ValidatorStatus.Holds` gives for it.
-For seven statuses that is the condition of the [schema](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/api.yaml#L55-L68), and for two it is narrower, so by inspection the status also meets the condition of the schema.
+For seven statuses that is the condition of the [schema](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/api.yaml#L55-L68), and for two it is narrower, so by inspection the status also meets the condition of the schema.
 For `pending_initialized`, EthLib adds `epoch < activationEpoch`.
 For `active_ongoing`, it adds `epoch < exitEpoch`, which fails only at the epoch 2^64 - 1, since the exit epoch is the far future epoch.
 `validatorStatus_unique` shows that it is the only status whose condition in `Holds` is met, when the epochs of the validator are in order.
@@ -11048,7 +11096,7 @@ The same module gives the headers, the data column sidecars and the payload enve
 The Python suite builds the store of a Gloas fork choice case with one block and its envelope.
 It checks the header and headers answers of that block and of the anchor, with each filter, against headers that it builds from the JSON of the blocks.
 It checks the envelope answer against the pinned envelope, and code 404 for the anchor and for another message.
-The [endpoint that gives a proposer its envelope](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/execution_payload_envelope.yaml) reads the envelope that the node built for the current slot.
+The [endpoint that gives a proposer its envelope](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/execution_payload_envelope.yaml) reads the envelope that the node built for the current slot.
 That cache is an input of at most one entry, since the source says the node keeps only that one.
 `cachedEnvelopeOf_ok` shows that an answer is the cached envelope, cached for the slot of the request and naming its block root.
 So a client never gets an envelope of another slot, or one committed to a block that a reorg replaced.
@@ -11091,11 +11139,11 @@ The mixes must also still hold the seed of the epoch.
 In the window a repeated index gets code 400.
 Distinct indices run the duty of each requested validator in turn, in request order, and the first index that fails ends the answer.
 The PTC of the Gloas fork epoch is computed at the fork, from balances of the epoch before, so blocks of the epoch before the fork can still change it.
-So its dependent root is the block root at the last slot before the fork epoch, and every later epoch keeps a lag of one epoch, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/duties/ptc.yaml#L19-L27) requires (`dutiesResponse_ptc_root`).
+So its dependent root is the block root at the last slot before the fork epoch, and every later epoch keeps a lag of one epoch, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L19-L27) requires (`dutiesResponse_ptc_root`).
 The upgrade to Fulu computes the proposers of the Fulu fork epoch in the same way, after the epoch processing of the epoch before.
 So up to the Fulu fork epoch, the second proposer answer gives the block root at the last slot before the epoch (`dutiesResponse_proposerV2_of_le_fulu`).
 After it, the root keeps a lag of one epoch (`dutiesResponse_proposerV2_of_fulu_lt`).
-The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch.
+The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch.
 The endpoint came after the Fulu fork, and [beacon-APIs#687](https://github.com/ethereum/beacon-APIs/pull/687), which defined that epoch, was closed unmerged.
 `proposerDuties_beaconProposer` shows that in the current epoch each proposer duty names the proposer of the state advanced to its slot.
 `proposerDuties_current_slot` shows the same at the slot of the state itself.
@@ -11266,7 +11314,7 @@ The requests that prepare the duties of validators are in `Consensus/BeaconApi/P
 The preparation and subscription answers carry no data, so the file defines what the node keeps or forwards, and no JSON form.
 The source deprecates the fee recipient and registration endpoints from Gloas, whose proposer preferences replace them.
 `feeRecipient?_prepare` (`Consensus/Proofs/BeaconApi/Preparation.lean`) states the fee recipient of an index after a request at an epoch.
-The last entry of the request for that index holds from that epoch through two more, as [`prepare_beacon_proposer.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/prepare_beacon_proposer.yaml) requires; an index that the request does not name keeps its earlier answer.
+The last entry of the request for that index holds from that epoch through two more, as [`prepare_beacon_proposer.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/prepare_beacon_proposer.yaml) requires; an index that the request does not name keeps its earlier answer.
 The source also ends an entry when the node restarts, which the store does not model.
 Block production takes the fee recipient as an input and does not read the store.
 `notMem_registrationsToForward_iff` shows that the node drops a registration of a request exactly when its key is unknown or its validator exited, as the source asks.
@@ -11631,8 +11679,8 @@ Both assume that the balance covers the participant reward once per seat of the 
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_sync_rewards.py`) checks each reward against the balances of the pinned sync aggregate vectors, the proposer with its share.
 It checks the selection of named members once each, by index or key, and code 400 for an invalid identifier and for a state before Altair.
 
-The [response types](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/rewards.yaml) give each signed amount of the attestation and sync committee rewards the type `Int64`.
-The [schema of `Int64`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/primitive.yaml) is a decimal string with no stated range, and EthLib reads its name as the signed 64-bit range, from `-2^63` to `2^63 - 1`.
+The [response types](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/rewards.yaml) give each signed amount of the attestation and sync committee rewards the type `Int64`.
+The [schema of `Int64`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/primitive.yaml) is a decimal string with no stated range, and EthLib reads its name as the signed 64-bit range, from `-2^63` to `2^63 - 1`.
 EthLib computes these amounts as unbounded integers.
 Before Altair, the reward of a matched vote can fall outside that range.
 Rather than a 64-bit signed field, which would wrap or need a check at each part, the response checks every amount once, before it writes the answer.
@@ -11772,7 +11820,7 @@ A reviewer may question this, since the SSZ type of the source is a plain byte l
 The JSON parser reads a lone surrogate escape in a string as U+FFFD, so `"\ud800"` and `"\ufffd"` name one URL; RFC 8259 §8.2 leaves such strings to the implementation.
 A URL is checked only to be non-empty, not to be a valid URI.
 
-From Gloas, a validator client submits builder preferences through its node, and builders read the proposer preferences that the node knows (`Consensus/BeaconApi/Preferences.lean`), as [`builder_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/validator/builder_preferences.yaml) and [`proposer_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/beacon/proposer_preferences.yaml) define them.
+From Gloas, a validator client submits builder preferences through its node, and builders read the proposer preferences that the node knows (`Consensus/BeaconApi/Preferences.lean`), as [`builder_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/builder_preferences.yaml) and [`proposer_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/proposer_preferences.yaml) define them.
 A builder preferences entry has the URL of the entries of the builder configuration, with the same codec.
 The node sends each entry whose URL and authentication data are not empty to its builder, with its execution payment cap and its authentication unchanged.
 An entry with an empty URL or empty authentication data fails without a call, since the source makes it invalid.
@@ -11964,7 +12012,7 @@ The head slot is the slot of the head block, and the distance runs from it to th
 The optimistic flag is that of the head node, with its payload status from Gloas, and the two other flags are those that the caller gives.
 `toNat_syncDistance` states the distance as the current slot minus the head slot, and `syncDistance_eq_zero_iff` that it is 0 exactly when the head is at or past the current slot.
 `syncingStatus_of_getHead_error`, `syncingStatus_of_unknown_head` and `syncingStatus_of_getCurrentSlot_error` show that the answer fails with code 500 in each of the three other cases, and `syncingResponse_eq` that the response holds the data alone and fails as the data does.
-The pinned [`syncing.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/node/syncing.yaml#L22-L36) leaves three points open, and EthLib reads them as follows.
+The pinned [`syncing.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/node/syncing.yaml#L22-L36) leaves three points open, and EthLib reads them as follows.
 - The head slot is "the head slot node is trying to reach", and the distance is the number of slots that the node needs to process to reach the head.
   EthLib reads the head slot as the slot of the head block that the node has reached, and the distance as the current slot minus that slot.
   So both fields come from the store, and the distance is 0 exactly when the head block is at the current slot or past it.
@@ -12008,14 +12056,14 @@ A slot filter matches the slot of its data, and a committee filter one of the co
 `mem_selectPoolPayloadAttestations` shows the same for the payload attestations answer and its slot filter.
 `selectPoolAttestations_sublist` and `selectPoolPayloadAttestations_sublist` show that both answers keep the order of the pool, and `selectPoolAttestations_none` and `selectPoolPayloadAttestations_none` that with no filter they list the whole pool.
 `poolAttestationsResponse_eq` and `poolPayloadAttestationsResponse_of_gloas` state each response as the version of the fork and the JSON of the listed objects, and `poolPayloadAttestationsResponse_of_lt` gives code 400 before Gloas.
-The pinned [`attestations.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/beacon/pool/attestations.v2.yaml#L5-L15) names the two filters but does not define them, and EthLib reads them as follows.
+The pinned [`attestations.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/pool/attestations.v2.yaml#L5-L15) names the two filters but does not define them, and EthLib reads them as follows.
 - The slot filter keeps the attestations whose data has that slot.
 - Before Electra, the committee filter keeps the attestations whose data has that index.
 - From Electra, the index of the data is 0, and from Gloas it signals the payload, so it names no committee.
   The committee filter then keeps the attestations whose committee bits include the index.
   An aggregate that names several committees matches each of them.
 - With both filters, an attestation must match both.
-The pinned [`payload_attestations.yaml`](https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/beacon/pool/payload_attestations.yaml#L1-L47) names only the version `gloas` and no error for an earlier fork, so EthLib gives code 400 before Gloas.
+The pinned [`payload_attestations.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/pool/payload_attestations.yaml#L1-L47) names only the version `gloas` and no error for an earlier fork, so EthLib gives code 400 before Gloas.
 Its SSZ body is not modelled.
 The endpoints of attester slashings, proposer slashings, voluntary exits and credential changes take no filter, so their answers list the whole pool, in its order; only the attester slashings answer names a version.
 The source names no version from Hegota yet, so from Hegota the versioned answers have none, as the other versioned answers of EthLib do.
@@ -12278,9 +12326,9 @@ Points that remain open:
 ### Builder API
 
 The Builder API connects a proposer to the builders that bid for its payload, as `ethereum/builder-specs` defines it.
-EthLib cites commit `4dc458e` of that repository.
+EthLib cites commit `fdd16ac` of that repository.
 For Bellatrix to Fulu, its specification text matches release `v0.6.1`, except for formatting, `deprecated` flags, notes that point to the Gloas replacements, a note on the fee recipient that a relay checks, and links pinned to consensus-specs releases.
-Its pseudocode also corrects that of the release, so that it states the rules that EthLib follows; one correction bounds the proofs of a Fulu blobs bundle by cells.
+Its pseudocode also corrects that of the release, so that it states the rules that EthLib follows; one correction bounds the proofs of a Fulu blobs bundle by cells, and another drops the proposer's check of the fee recipient of a bid.
 EthLib specifies the messages, their signatures, their SSZ encodings and the version names of their JSON bodies; it leaves out the transport.
 
 A JSON response names the fork of its data by the consensus version of the Beacon API, from Bellatrix on.
@@ -12299,13 +12347,15 @@ From Bellatrix to Fulu, the proposer signs a blinded block, and the builder then
 `BlindedBeaconBlockBody.unblind_blind` and `BeaconBlockBody.blind_unblind` (`Consensus/Proofs/BuilderApi.lean`) show that unblinding with the payload undoes blinding, and the converse.
 `BlindedBeaconBlockBody.unblind_eq_headerMismatch_iff` shows that unblinding fails exactly when the header of the payload differs from that of the blinded body, and `BlindedBeaconBlockBody.unblind_ne_header` that no other failure occurs.
 `verifyBlockSignature_unblind` shows that the one signature of the proposer verifies on the full block exactly as on the blinded block, when the block names the proposer of the state.
-`feeRecipient_unblind_of_processBid` (`Consensus/Proofs/BuilderApi/Flow.lean`) joins these steps, from Bellatrix to Fulu.
+`parentHash_unblind_of_processBid` (`Consensus/Proofs/BuilderApi/Flow.lean`) joins these steps, from Bellatrix to Fulu.
 A proposer accepts a bid, builds the blinded body from the header of the bid, and unblinds it with the revealed payload.
-That payload then names the fee recipient that the proposer checked, which the check takes to be the one it registered last.
-The theorem shows that the payload names the fee recipient, not that the fee recipient receives the value of the bid, which is a fact of the execution layer.
+That payload then extends the latest payload header of the proposer's state, which the proposer checked.
+The proposer does not check the fee recipient of the bid, which may be the builder's own address when it pays the proposer with a transaction.
+From Deneb, the relay checks that payment against the registered fee recipient (`SubmitBlockRequest.servable_iff`, below); before Deneb no rule of the source checks it.
+So no theorem here says which address the payload names.
 
 A builder answers a signed blinded block with a success, 200 at the first endpoint and 202 at the second, exactly when the block is valid for it, and with 400 otherwise (`submitBlindedBlockStatus_eq_success_iff`, `submitBlindedBlockStatus_eq_400_iff`, `Consensus/Proofs/BuilderApi/Submit.lean`).
-A block is valid when it unblinds with the builder's payload and the full block passes the state transition from the builder's state, under signature checks that the export sets to BLS, as the [Bellatrix builder document](https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/bellatrix/builder.md#blinded-block-processing) asks.
+A block is valid when it unblinds with the builder's payload and the full block passes the state transition from the builder's state, under signature checks that the export sets to BLS, as the [Bellatrix builder document](https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/bellatrix/builder.md#blinded-block-processing) asks.
 A block that names the proposer of its slot, and whose signature fails on the state of that slot, gets 400 (`submitBlindedBlockStatus_of_signature`), so the separate signature check of the source adds nothing to the transition.
 That theorem assumes a logs bloom of positive size, as every preset of the source has.
 The source does not say what a builder answers for a block whose header is not that of its payload; EthLib reads it as invalid, with 400.
@@ -12329,7 +12379,7 @@ The rule against a local fallback is a slashing-safety property, and the slashin
 With `BeaconBlock.computeSigningRoot_blind`, which gives a block the signing root of its blinded form, a signer never signs a local block whose root differs from that of its signed blinded block.
 `checkBlock_recordBlock_self` shows the liveness side: right after the signed blinded block is recorded, the unblinded block passes the check as a repeat.
 An import between the two signatures can remove the signing root from the record, and the unblinded block is then refused.
-The source also says that a proposer "MUST accept at most one bid" for a slot ([`builder.md`](https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/bellatrix/builder.md#blinded-block-processing)), and it selects a bid by signing a blinded block, so the signing-root theorem covers that rule.
+The source also says that a proposer "MUST accept at most one bid" for a slot ([`builder.md`](https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/bellatrix/builder.md#blinded-block-processing)), and it selects a bid by signing a blinded block, so the signing-root theorem covers that rule.
 
 From Bellatrix to Fulu, a builder keeps a registration only when five rules hold, in the order of the source.
 `processRegistration_ok_iff` (`Consensus/Proofs/BuilderApi/Registration.lean`) states them on the inputs.
@@ -12345,14 +12395,15 @@ The endpoint takes a list of registrations.
 The source does not say whether one invalid entry rejects the whole list, nor whether earlier entries of the same list count as kept registrations.
 EthLib specifies one registration and leaves the list open.
 
-From Bellatrix to Fulu, a builder serves a request for a bid only when four rules hold, and a proposer accepts a bid only when three rules hold.
+From Bellatrix to Fulu, a builder serves a request for a bid only when four rules hold, and a proposer accepts a bid only when two rules hold.
 `isEligibleForBid_ok_true_iff` (`Consensus/Proofs/BuilderApi/Bid.lean`) states the builder's rules: the slot is that of the state, the key has a kept registration, the key is that of the proposer of the slot, and the parent hash is the latest block hash of the state.
 `isEligibleForBid_proposer` shows that a served request names the proposer, and `getHeaderStatus_wrong_slot` that a request for another slot gets 400.
 The source gives 400 for an invalid request, 204 when the builder cannot produce a header, and 200 with the bid otherwise.
 EthLib answers 500, the internal error of the source, when the proposer of the slot or its validator cannot be found; the source does not say which response that case gets.
-`processBid_ok_iff` states the proposer's rules: the parent hash of the header is the latest block hash of the state, the fee recipient is the registered one, and the signature verifies.
+`processBid_ok_iff` states the proposer's rules: the parent hash of the header is the latest block hash of the state, and the signature verifies.
+The fee recipient of the header is not among them, since the source lets the builder name its own address.
 `getBid_header` shows that the bid on a payload carries the header of that payload.
-`processBid_getBid` shows that such a bid is accepted when the payload extends the state, pays the registered fee recipient, and the signature verifies.
+`processBid_getBid` shows that such a bid is accepted when the payload extends the state and the signature verifies, whatever fee recipient the payload names.
 The source gives the bid of a builder for Bellatrix only.
 From Deneb the commitments to the blobs, and from Electra the requests, are inputs, since the source gives no function that fills them.
 
@@ -12394,7 +12445,7 @@ The theorems say that a payment is recorded, not that it is later paid out, whic
 
 From Gloas, a proposer authenticates a request for a bid, and a request that submits preferences, with a signed message.
 `authFailures` and `preferencesFailures` (`Consensus/BuilderApi/RequestAuth.lean`) list every check of the authentication that fails, in the order header, data, slot, signature.
-For preferences, the check of the proposer comes before the signature.
+For preferences, the checks of the lookahead and of the proposer come before the signature.
 The source also refuses a malformed body and a request for a bid without its timing headers; those rules are outside these checks.
 The version header must name the fork of the body's type, and these bodies exist from Gloas only, so EthLib requires `gloas` there, which is stricter than the version check of other bodies.
 `authFailures_nil_iff` (`Consensus/Proofs/BuilderApi/RequestAuth.lean`) shows that a request for a bid fails no check exactly when the header is `gloas`, the data is not empty and equals the agreed data, the slot is that of the path, and the signature verifies.
@@ -12402,10 +12453,13 @@ The version header must name the fork of the body's type, and these bodies exist
 `preferencesFailures_of_passed` shows that preferences for a slot before the builder's current slot fail whenever the checks run, and `PreferencesStore.submit_of_passed` that such a submission leaves the store as it was.
 `PreferencesStore.submit_of_accepted` and `PreferencesStore.get_keep` show that a submission that fails no check, for a key and slot with no preferences kept, keeps its preferences under the key of the path and the slot of the request, and that no other entry changes.
 `PreferencesStore.submit_of_kept` shows that a submission for a key and slot whose preferences the store keeps leaves the store as it was, as the source requires.
-The source says that a builder should refuse, with 400, preferences for a slot at which the builder's `state.proposer_lookahead` names another proposer.
-`preferencesFailures` takes the key of the proposer that the builder knows for each slot, and `lookaheadProposerKey` reads it from the lookahead of a Gloas state.
-The lookahead covers the current and next epoch of the state; for any other slot the source gives no proposer to compare, so EthLib applies no check there.
-The check is a SHOULD, so a builder that knows no proposer still conforms.
+The source says that a builder should refuse, with 400, preferences for a slot that the builder's `state.proposer_lookahead` does not cover, or at which it names another proposer.
+`preferencesFailures` takes, for a builder that checks the proposer, the key of the proposer of each slot that the builder's lookahead covers, and `lookaheadProposerKey` reads it from the lookahead of a Gloas state.
+The check is a SHOULD, so a builder may skip it, and then passes no lookahead; `proposerChecks_not_mem_of_skip` shows that such a builder fails no request on either rule.
+`outsideLookahead_mem_iff` shows that, for a builder that checks, a request fails on the lookahead exactly when the builder knows no proposer of its slot, and `PreferencesStore.submit_of_outsideLookahead` that such a submission leaves the store as it was.
+`outsideLookahead_mem_of_lookahead` shows that from Gloas this happens for every slot outside the current and the next epoch of the builder's state, the two epochs that the lookahead covers.
+`outsideLookahead_not_mem_of_lookahead` shows that it never happens for a slot whose proposer the lookahead names, and `notProposer_mem_of_lookahead` that such a slot fails on the proposer when that proposer's key is not the key of the path.
+A slot whose proposer is not in the registry also has no key, which a valid state never holds.
 `notProposer_mem_iff` shows that a request fails on the proposer exactly when the builder knows another key for its slot, and `PreferencesStore.submit_of_notProposer` that such a submission leaves the store as it was.
 `bidHonorsPreferences_keep` shows that a bid honors preferences kept for its proposer at its slot exactly when its execution payment is within their cap.
 When no data was agreed out of band, `agreedData` takes the default data of the builder's URL, `defaultAuthData` (`Consensus/BuilderApi/AuthData.lean`).
@@ -12444,11 +12498,10 @@ So a URL such as `ht_tp://host/`, for which `urlsplit` gives no host, is refused
 `defaultAuthData_eq_iff_of_ipv6` shows that two URLs whose hosts are IPv6 literals give the same data exactly when they name the same address, so every spelling that EthLib reads as an address signs the same bytes.
 `urlHost_eq_of_defaultAuthData_eq` shows that two URLs that give the same data have the same host.
 `defaultAuthData_nonempty` and `defaultAuthData_ascii` show that the default data is never empty, so it never fails the rule against empty data, and that each of its bytes is ASCII.
-The source leaves three points open:
+The source leaves two points open:
 
 - When a request fails a check that gives 400 and the signature, which gives 401, the source does not say which status wins; `AllowedStatus` allows both.
   When no check of the authentication fails, the other rules of the source decide the status.
-- A slot that "has already passed" is defined no more precisely; EthLib reads it as a slot before the builder's current slot.
 - A submission for a key and slot already kept is ignored with 202, but the source does not say whether the checks of the authentication still run first.
   EthLib runs them, so such a request may fail with 400 or 401, and the store is unchanged either way.
 
@@ -12456,7 +12509,7 @@ The signature covers the data and the slot, not the preferences of the request; 
 The store keeps the first preferences for a key and slot, so such a copy, replayed after the original, cannot replace them.
 A copy with another cap that reaches the builder first is kept, and the original is then ignored.
 A maintainer of the source keeps the preferences out of the signature ([ethereum/builder-specs#183](https://github.com/ethereum/builder-specs/issues/183), closed as not planned on 2026-11-25).
-One signed authentication serves both the bid request and the preferences of a slot, since its data is not tied to an endpoint ([Gloas `validator.md`](https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/validator.md#constructing-the-builderrequestauth)).
+One signed authentication serves both the bid request and the preferences of a slot, since its data is not tied to an endpoint ([Gloas `validator.md`](https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/validator.md#constructing-the-builderrequestauth)).
 A proposer and a builder who want signed preferences can put them in the agreed data.
 EthLib follows the source, so a copy that arrives first still wins.
 
@@ -12514,11 +12567,11 @@ As for every Builder API signature, the signed message is the signing root of th
 From Bellatrix to Fulu, a relay serves a submission to proposers as a bid of the Builder API.
 `SubmitBlockRequest.bid_total` shows that the bid always computes, and `SubmitBlockRequest.bid_header` that it holds the header of the payload.
 `SubmitBlockRequest.bid_value_pubkey` shows that it holds the value of the bid trace and the key it is served under.
-`SubmitBlockRequest.bid_commitments` shows that from Deneb it holds the commitments of the blobs bundle, as the [Deneb bidding rules](https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/deneb/builder.md#bidding) require.
+`SubmitBlockRequest.bid_commitments` shows that from Deneb it holds the commitments of the blobs bundle, as the [Deneb bidding rules](https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/deneb/builder.md#bidding) require.
 `SubmitBlockRequest.bid_requests` shows that from Electra it holds the requests of the submission.
 `SubmitBlockRequest.bid_unblind` shows that a blinded body that carries the header of the bid unblinds to a body that holds the payload of the submission.
 The source does not fix the key that signs the served bid, so it is an input.
-From Deneb, the [block scoring rules](https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/deneb/builder.md#block-scoring-1) forbid a relay to serve a submission whose value fails the check of the bid value.
+From Deneb, the [block scoring rules](https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/deneb/builder.md#block-scoring-1) forbid a relay to serve a submission whose value fails the check of the bid value.
 That check needs the balance change of the fee recipient from a simulation of the payload.
 It subtracts the amounts of the withdrawals to the fee recipient, each converted from Gwei to Wei, from that change in Wei.
 `verifyBidValue` (`Consensus/RelayApi.lean`) states the check, and a subtraction below zero fails it, as the source's `uint256` subtraction raises.
@@ -12528,7 +12581,7 @@ The change is an input: computing it runs the payload on a state that the source
 `SubmitBlockRequest.servable` (`Consensus/RelayApi.lean`) says whether the block scoring rule lets a relay serve a submission: from Deneb to Fulu, only when its bid value passes the check, and from Bellatrix to Capella the rule sets no condition.
 It takes a proof that the fork is in Bellatrix to Fulu, as the served bid does, so it gives no answer at other forks.
 The [submission endpoint](https://github.com/flashbots/relay-specs/blob/a4e0a50d9d46bfe881fd74cc7e0db366371f4eed/apis/relay/builder/blocks.yaml) takes submissions of Bellatrix to Fulu only.
-Before Bellatrix a block holds no payload, and from Gloas the [Builder API](https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/gloas/builder.md#proposer-preferences-deprecation-of-validator-registrations) replaces the registrations that the check reads.
+Before Bellatrix a block holds no payload, and from Gloas the [Builder API](https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/builder.md#proposer-preferences-deprecation-of-validator-registrations) replaces the registrations that the check reads.
 The other conditions on serving stay open, as listed below.
 A submission holds two addresses: the proposer's fee recipient in its bid trace and the fee recipient of its payload.
 The builder writes both, and the block scoring rule reads neither.
@@ -13492,8 +13545,37 @@ That says only that the chain of the run holds the block at the slot; no theorem
 The committees and the balances are read on the state before each block, not on one fixed state, so a validator may count as a member through different states.
 To compare the bound with the quorum, a later theorem must show that the committees of the slot agree on the states of its epoch and the next, and relate those balances to the total that the epoch step reads.
 Honest duties follow the assignment of the network model, not the committees of a state; the theorem needs no link between them, but proposer payment will.
-No theorem yet bounds the payment that the quorum releases by these voters, nor states proposer payment, which #6515 tracks.
-For that, the epoch step must keep the payments until its step of the payments, and the run must start where the weight is zero.
+
+`Run.slotPaymentWeight_ge` (`Consensus/Proofs/PaymentWeight.lean`) bounds that weight from below.
+Along a run from Gloas that starts after the slot, the weight grows by at least the stake of a set of voters.
+Each voter starts the run with no flag in the epoch of the slot and ends it with a flag.
+Each vote of a voter that a block of the run carries, for a slot of that epoch, must be a same-slot vote at the slot.
+An honest member of a committee of the slot whose vote names the block of the slot meets this condition, since it signs one vote in each epoch.
+The stake is a balance that the caller gives, at most the effective balance of the voter on the state before each step.
+A run that crosses an epoch boundary thus needs the smaller of the effective balances on either side of it.
+The theorem assumes that the payment still has a positive amount at the end of the run.
+Two steps can empty the payment: a block that delivers the payload of the block of the slot, and a slashing of its proposer.
+The first moves the payment to the builder pending withdrawals, so the withdrawal to the proposer is already queued.
+After either step the amount stays zero, since each later bid writes the payment of a later slot.
+The run must start after the slot, because the bid of the block of the slot writes its payment with no weight.
+
+`Run.slotPaymentReleased_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) states the state half of proposer unconditional payment of EIP-7732.
+It takes the lower bound on a run that ends at the last slot of the epoch after the slot.
+The quorum that the epoch transition reads must be at most the weight at the start of the run plus the stake of the voters.
+Then the slot step that ends that epoch releases the payment: it appends the payment to the builder pending withdrawals.
+A later payload then pays that withdrawal; no theorem here states that the queue drains.
+The quorum is read on the state that the epoch transition reaches before its step of the payments, as `ReachesQuorum` reads it.
+No theorem yet shows that it equals the quorum read on the state before the slot step.
+The theorem assumes the facts on the payments at the last state.
+`PaymentFacts.chainSteps` gives them from the facts at a Gloas state, with at least two slots in an epoch and at most `2^40` entries in each registry.
+No theorem yet derives the other premises from the network model, which #6515 tracks.
+The honest same-slot votes need the block to head every honest store at the attestation deadline, which no theorem derives yet.
+Their inclusion must come in time to set a flag.
+The stake of the voters reaching the quorum is a premise even with full honest participation.
+The quorum is 60% of the active balance divided by the slots of an epoch, and the committees of a slot can hold less.
+The payment must also stay open.
+When its payload is delivered, a block already queues the payment through the parent payload step instead.
+When its proposer is slashed, the payment is cancelled, as the specification defines.
 
 `ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
 Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.
@@ -14286,7 +14368,9 @@ leanchecker replays every declaration of EthLib into Lean's kernel, proof bodies
 First, the workflow checks that leanchecker rejects a fixture theorem of `False` that the kernel never checked.
 The replay uses Lean's own kernel, so it does not protect against a bug in that kernel (C1).
 
-The workflow runs every Monday and on each push to `master`.
+The workflow runs on x86-64 every Monday and on each push to `master`.
+Every Monday, and on a manual run, it also builds and replays EthLib on arm64.
+So the check does not rest on one CPU architecture.
 On `master` a running replay finishes, and a newer push replaces only a run that has not started.
 So a replay can skip a commit, but the latest commit on `master` is always replayed.
 

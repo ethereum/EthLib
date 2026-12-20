@@ -15,7 +15,7 @@ At Heze the PQ registrations follow, and from PQ the voluntary exits run last.
 
 [EIP-7732][gloas] runs the requests of the parent payload.
 
-[gloas]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
+[gloas]: https://github.com/ethereum/EIPs/blob/d44d2fd4d748a6b5620529e377349d865e9fc7f0/EIPS/eip-7732.md#state-transition
 -/
 
 @[expose] public section

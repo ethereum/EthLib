@@ -16,7 +16,11 @@ Each topic runs its checks in a fixed order, and the first check that fails give
 
 The checks that read the chain read the state after the head.
 
-An operation that a block could not include is rejected.
+An operation that a block could not include is rejected, except in two cases for a voluntary exit.
+
+An exit is ignored when its validator has already initiated an exit.
+
+From Electra, an exit is also ignored when its validator has a pending partial withdrawal.
 
 A duplicate of a valid operation is ignored, as is an operation that the clock does not yet allow.
 

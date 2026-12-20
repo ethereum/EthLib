@@ -872,11 +872,15 @@ def test_preferences_not_from_the_proposer():
         assert consensus.builder_preferences_failures(*args) == []
 
 
-def test_preferences_beyond_the_lookahead():
-    # The lookahead names no proposer past the next epoch, so no key fails there.
+def test_preferences_outside_the_lookahead():
+    # The lookahead covers the current and the next epoch of the state, and no later slot.
     state, start, lookahead, _ = _gloas_lookahead()
-    request = _preferences_request(_signed_auth(_auth_message(slot=start + len(lookahead))))
-    assert _state_preferences_failures(state, request, PUBKEY) == []
+    for slot in (start + len(lookahead), start + 2 * len(lookahead)):
+        request = _preferences_request(_signed_auth(_auth_message(slot=slot)))
+        assert _state_preferences_failures(state, request, PUBKEY) == ["outside_lookahead"]
+        # A builder that knows no state skips the check, which the source makes a SHOULD.
+        args = ("minimal", "glamsterdam", AGREED, 0, PUBKEY, "gloas", request, MINIMAL_CONFIG)
+        assert consensus.builder_preferences_failures(*args) == []
 
 
 def test_preferences_malformed_state():
@@ -1083,11 +1087,15 @@ def _with_block_hash(state: bytes, block_hash: bytes) -> bytes:
     return state[:at] + block_hash + state[at + 32 :]
 
 
-def _minimal_bid(source: str, key: int = SECRET_KEY) -> bytes:
+def _minimal_bid(source: str, key: int = SECRET_KEY, recipient: bytes | None = None) -> bytes:
     """The example bid of a fork, with the test key as builder, signed for the minimal chain."""
     message, _ = _split(_example(source, "signed_builder_bid"))
     at = VALUE_AT[source] + 32
     message = message[:at] + PUBKEY + message[at + 48 :]
+    if recipient is not None:
+        # The header names another fee recipient, as a builder that pays with a transaction does.
+        (header,) = struct.unpack_from("<I", message, 0)
+        message = message[: header + 32] + recipient + message[header + 52 :]
     fork = consensus.consensus_version_fork(source)
     root, again = consensus.ssz_static("minimal", fork, "BuilderBid", message)
     assert again == message
@@ -1103,37 +1111,43 @@ def _bid_header(signed: bytes) -> tuple[bytes, bytes]:
     return message[header : header + 32], message[header + 32 : header + 52]
 
 
-def _process_bid(source: str, state: bytes, signed: bytes, fee_recipient: bytes) -> str | None:
+def _process_bid(source: str, state: bytes, signed: bytes) -> str | None:
     """The rule that refuses a bid on a minimal state, or None when the proposer accepts it."""
     fork = consensus.consensus_version_fork(source)
-    return consensus.process_bid("minimal", fork, state, signed, fee_recipient)
+    return consensus.process_bid("minimal", fork, state, signed)
 
 
 @pytest.mark.parametrize("source", VERSIONS)
 def test_process_bid(source: str):
     signed = _minimal_bid(source)
-    parent, recipient = _bid_header(signed)
+    parent, _ = _bid_header(signed)
     state = _with_block_hash(_fork_state(source), parent)
-    assert _process_bid(source, state, signed, recipient) is None
-    assert _process_bid(source, state, signed, OTHER_RECIPIENT) == "wrong_fee_recipient"
-    other_parent = bytes(a ^ 1 for a in parent)
-    moved = _with_block_hash(state, other_parent)
-    assert _process_bid(source, moved, signed, recipient) == "wrong_parent_hash"
-    # The rules run in order: the parent hash is checked before the fee recipient.
-    assert _process_bid(source, moved, signed, OTHER_RECIPIENT) == "wrong_parent_hash"
+    assert _process_bid(source, state, signed) is None
+    moved = _with_block_hash(state, bytes(a ^ 1 for a in parent))
+    assert _process_bid(source, moved, signed) == "wrong_parent_hash"
+
+
+@pytest.mark.parametrize("source", VERSIONS)
+def test_process_bid_any_fee_recipient(source: str):
+    # The proposer does not check the fee recipient of the header, which the relay checks instead.
+    signed = _minimal_bid(source, recipient=OTHER_RECIPIENT)
+    parent, recipient = _bid_header(signed)
+    assert recipient == OTHER_RECIPIENT
+    assert recipient != _bid_header(_minimal_bid(source))[1]
+    state = _with_block_hash(_fork_state(source), parent)
+    assert _process_bid(source, state, signed) is None
 
 
 @pytest.mark.parametrize("source", VERSIONS)
 def test_process_bid_signed_by_another_key(source: str):
     # The bid names the test key, and another key signed it.
     signed = _minimal_bid(source, key=SECRET_KEY + 1)
-    parent, recipient = _bid_header(signed)
+    parent, _ = _bid_header(signed)
     state = _with_block_hash(_fork_state(source), parent)
-    assert _process_bid(source, state, signed, recipient) == "bad_signature"
-    # The signature is checked last.
-    assert _process_bid(source, state, signed, OTHER_RECIPIENT) == "wrong_fee_recipient"
+    assert _process_bid(source, state, signed) == "bad_signature"
+    # The rules run in order: the parent hash is checked before the signature.
     moved = _with_block_hash(state, bytes(a ^ 1 for a in parent))
-    assert _process_bid(source, moved, signed, recipient) == "wrong_parent_hash"
+    assert _process_bid(source, moved, signed) == "wrong_parent_hash"
 
 
 def _proposer(source: str, state: bytes) -> int:
@@ -1183,7 +1197,7 @@ def test_is_eligible_for_bid(source: str):
 @pytest.mark.parametrize("fork", ["altair", "glamsterdam"])
 def test_no_bids_outside_bellatrix_to_fulu(fork: str):
     with raises(ERROR, f"no Builder API messages at {fork}") as info:
-        consensus.process_bid("minimal", fork, b"", b"", bytes(20))
+        consensus.process_bid("minimal", fork, b"", b"")
     assert info.value.code == 0
     with raises(TransitionError, f"no Builder API messages at {fork}") as info:
         consensus.is_eligible_for_bid("minimal", fork, b"", [], 0, ZERO, bytes(48))

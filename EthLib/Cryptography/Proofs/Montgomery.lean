@@ -33,17 +33,6 @@ variable {n : Nat} [Words n] [Limbs n] {M : Modulus n}
 theorem Modulus.lt_radix (M : Modulus n) : M.p < 2 ^ (32 * n) :=
   M.num_eq ▸ num_lt M.fits
 
-/-- The modulus is odd, since its product with `-p⁻¹` is `-1` mod `2 ^ 32`. -/
-theorem Modulus.odd (M : Modulus n) : M.p % 2 = 1 := by
-  have h := M.pinv_spec
-  have h2 : (M.p * M.pinv.toNat + 1) % 2 = 0 := by
-    rw [← Nat.mod_mod_of_dvd _ (show 2 ∣ 2 ^ 32 by decide), h]
-  rcases Nat.mod_two_eq_zero_or_one M.p with h0 | h0
-  · exfalso
-    rw [Nat.add_mod, Nat.mul_mod, h0] at h2
-    simp at h2
-  · exact h0
-
 /-- The radix `R = 2 ^ (32 n)`, mod `p`. -/
 def radix (M : Modulus n) : ZMod M.p := ((2 ^ (32 * n) : ℕ) : ZMod M.p)
 
@@ -74,11 +63,9 @@ theorem Internal.limbs_cast (a : Montgomery M) :
 theorem Internal.mulLimbs_cast (a : Limbs.T n) (ha : Limbs.val a < M.p) (b : Limbs.T n) :
     (Limbs.val (mulLimbs M a ha b).limbs : ZMod M.p) * radix M =
       Limbs.val a * Limbs.val b := by
-  have hc := congrArg (Nat.cast : ℕ → ZMod M.p) (mulLimbs_spec M a ha b).2
+  have hc := congrArg (Nat.cast : ℕ → ZMod M.p) (M.mul_val b ha)
   rw [ZMod.natCast_mod, ZMod.natCast_mod, Nat.cast_mul, Nat.cast_mul] at hc
   rw [mul_comm, radix]
-  change ((2 ^ (32 * n) : ℕ) : ZMod M.p) * (Limbs.val (M.mul a b) : ZMod M.p) = _
-  rw [M.mul_spec a b ha]
   exact hc
 
 /-- The product is the product mod `p`. -/

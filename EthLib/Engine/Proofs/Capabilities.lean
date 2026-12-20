@@ -91,6 +91,70 @@ theorem isVersionedMethod_versionedMethod {method : String} {version : Nat}
   simp only [hs, List.getLast?_reverse, List.all_reverse, letters, hhead]
   simp [hm]
 
+/-- A name passes exactly when it names a method of ASCII letters at a positive version. -/
+theorem isVersionedMethod_iff {name : String} :
+    IsVersionedMethod name ↔
+      ∃ method version, name = versionedMethod method version ∧ method ≠ "" ∧
+        method.toList.all Char.isAlpha = true ∧ 0 < version := by
+  constructor
+  · intro valid
+    unfold IsVersionedMethod isVersionedMethod at valid
+    split at valid
+    · rename_i rest nameChars
+      split at valid
+      · rename_i digits methodRev split
+        simp only [Bool.and_eq_true] at valid
+        obtain ⟨⟨nonempty, letters⟩, nonzero⟩ := valid
+        -- Every character of the trailing run is an ASCII digit.
+        have allDigits : ∀ c ∈ digits, c.isDigit = true := fun c mem =>
+          List.of_mem_span_fst (by rw [split]; exact mem)
+        -- The digits, then `V`, then the reversed method rebuild the reversed tail.
+        have restRev : rest.reverse = digits ++ 'V' :: methodRev := by
+          have whole := List.span_fst_append_snd Char.isDigit rest.reverse
+          rw [split] at whole
+          exact whole.symm
+        -- The last of the reversed digits is the leading digit, which is not `0`.
+        obtain ⟨first, lastDigit, firstNe⟩ : ∃ d, digits.getLast? = some d ∧ d ≠ '0' := by
+          cases lastEq : digits.getLast? with
+          | none => simp [lastEq] at nonzero
+          | some d => exact ⟨d, rfl, by simpa [lastEq] using nonzero⟩
+        -- Read from the front, the digits start with that leading digit.
+        obtain ⟨others, digitsRev⟩ : ∃ ds, digits.reverse = first :: ds := by
+          have headEq : digits.reverse.head? = some first := by
+            rw [List.head?_reverse, lastDigit]
+          cases reversed : digits.reverse with
+          | nil => simp [reversed] at headEq
+          | cons x ds =>
+            simp only [reversed, List.head?_cons, Option.some.injEq] at headEq
+            exact ⟨ds, by rw [headEq]⟩
+        have firstDigit : first.isDigit = true :=
+          allDigits first (List.mem_reverse.mp (by simp [digitsRev]))
+        have othersDigits : ∀ c ∈ others, c.isDigit = true := fun c mem =>
+          allDigits c (List.mem_reverse.mp (by simp [digitsRev, mem]))
+        refine ⟨String.ofList methodRev.reverse, Nat.ofDigitChars 10 (first :: others) 0,
+          ?_, ?_, ?_, Base.ofDigitChars_pos firstDigit firstNe⟩
+        -- The name rebuilds from the method and the number that the digits spell.
+        · apply String.toList_inj.mp
+          rw [toList_versionedMethod, Base.toDigits_ofDigitChars firstDigit firstNe othersDigits,
+            nameChars]
+          have restEq : rest = methodRev.reverse ++ 'V' :: first :: others := by
+            have back := congrArg List.reverse restRev
+            simp only [List.reverse_append, List.reverse_cons, List.reverse_reverse,
+              digitsRev] at back
+            simpa [List.append_assoc] using back
+          simp [restEq]
+        -- The method is nonempty, as the test asks.
+        · intro empty
+          have noChars : methodRev = [] :=
+            List.reverse_eq_nil_iff.mp (by simpa using congrArg String.toList empty)
+          simp [noChars] at nonempty
+        -- The method holds only letters.
+        · simpa [List.all_reverse] using letters
+      · cases valid
+    · cases valid
+  · rintro ⟨method, version, rfl, nonempty, letters, pos⟩
+    exact isVersionedMethod_versionedMethod nonempty letters pos
+
 /-- Every name that EthLib lists has a version, and no name appears twice. -/
 theorem isVersionedMethod_specifiedMethods :
     (∀ name ∈ specifiedMethods, IsVersionedMethod name) ∧ specifiedMethods.Nodup := by
