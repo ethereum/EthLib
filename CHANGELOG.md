@@ -16,8 +16,8 @@ Not yet released.
   A sender below the graylist or gossip threshold that is not explicit gets none.
   `receiveRpc_answered_eq` (new, same file) gives the count of answers of each ID to the sender.
   When the cache after the RPC holds the ID, each of its asks adds one while the count is below the limit.
-- In Lean, an incoming GossipSub RPC determines its deliveries, updated message cache, ordered IWANT replies, and answer counters directly from the initial state.
-  `receiveRpc_replies` (new, `Networking/Proofs/Gossip/WantReplies.lean`) characterizes delivered publications, cache updates, per-ID IWANT retransmission quotas, and sender/peer answer counters without extra preconditions.
+  No existing statement changes.
+
 - In Lean, a filter of delivered relay payloads commutes with the sort by value, and each payload has an exact place in the sorted answer ([#6892](https://github.com/ethereum/EthLib/pull/6892)).
   `List.mergeSort_filter` (new, `Base/Proofs/List.lean`) shows that a merge sort by a total preorder commutes with a filter.
   `List.getElem?_mergeSort_eq_some_iff` (new, same file) gives the index of each element after a merge sort: the elements that must precede it, then its ties to its left in the input.
