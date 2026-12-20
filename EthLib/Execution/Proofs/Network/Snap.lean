@@ -364,7 +364,7 @@ theorem readPath_compact (path : TriePath) (isLeaf : Bool)
     readPath (Trie.nibbleListToCompact path isLeaf) = .ok path := by
   simp [readPath, Nat.ne_of_lt h, h, Trie.compactToNibbleList_nibbleListToCompact]
 
-/-- A compact path of 62 nibbles has 32 bytes and reads as a full path.
+/-- A compact path of 62 nibbles reads as a full path, since its encoding has 32 bytes.
 
 That full path keeps the flag nibble and the padding nibble in front of the path. -/
 theorem readPath_compact_eq_full_even (path : TriePath) (isLeaf : Bool)
@@ -374,7 +374,7 @@ theorem readPath_compact_eq_full_even (path : TriePath) (isLeaf : Bool)
   rw [readPath_full (by rw [Trie.size_nibbleListToCompact]; omega),
     Trie.bytesToNibbleList_nibbleListToCompact_even (by omega)]
 
-/-- A compact path of 63 nibbles has 32 bytes and reads as a full path.
+/-- A compact path of 63 nibbles reads as a full path, since its encoding has 32 bytes.
 
 That full path keeps the flag nibble in front of the path. -/
 theorem readPath_compact_eq_full_odd (path : TriePath) (isLeaf : Bool)
@@ -391,8 +391,7 @@ theorem readPath_compact_eq_error (path : TriePath) (isLeaf : Bool) (h : 64 ≤ 
   unfold readPath
   rw [ite_eq_right (by omega), ite_eq_right (by omega), hsize]
 
-/-- A compact path reads back as itself, whatever its flag, exactly when it has at most 61
-nibbles. -/
+/-- With either flag, a compact path reads back as itself exactly when it has at most 61 nibbles. -/
 theorem readPath_compact_eq_ok_iff (path : TriePath) (isLeaf : Bool) :
     readPath (Trie.nibbleListToCompact path isLeaf) = .ok path ↔ path.length ≤ 61 := by
   refine ⟨fun hread => ?_, fun h =>
