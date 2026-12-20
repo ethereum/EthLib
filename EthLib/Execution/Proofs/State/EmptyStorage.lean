@@ -90,6 +90,67 @@ theorem emptyAccountsHoldNoStorage_setCode {address : Address} {code : ByteArray
     refine emptyAccountsHoldNoStorage_modifyState hfork ?_ h
     exact fun address => empty address
 
+/-- A record of an account read keeps every empty account free of storage. -/
+theorem emptyAccountsHoldNoStorage_recordAccountRead (empty : tx.EmptyAccountsHoldNoStorage)
+    (address : Address) : (tx.recordAccountRead address).EmptyAccountsHoldNoStorage :=
+  empty
+
+/-- A state with the reads of another keeps every empty account free of storage. -/
+theorem emptyAccountsHoldNoStorage_withReadsOf (empty : tx.EmptyAccountsHoldNoStorage)
+    (other : TransactionState) : (tx.withReadsOf other).EmptyAccountsHoldNoStorage :=
+  empty
+
+/-- A wipe of the storage of an address keeps every empty account free of storage. -/
+theorem emptyAccountsHoldNoStorage_destroyStorage (empty : tx.EmptyAccountsHoldNoStorage)
+    (address : Address) : (tx.destroyStorage address).EmptyAccountsHoldNoStorage := by
+  intro other hempty key
+  by_cases ho : other = address
+  · subst ho
+    exact getStorage_destroyStorage tx other key
+  · -- Every other address keeps its account and its storage.
+    rw [getStorage_destroyStorage_of_ne tx ho key]
+    exact empty other ((KeptOrWipedEmpty.of_sameOutside (sameOutside_destroyStorage tx address)
+      (by simpa using ho)).2 hempty) key
+
+/-- A deletion of an account, with its storage, keeps every empty account free of storage. -/
+theorem emptyAccountsHoldNoStorage_destroyAccount (empty : tx.EmptyAccountsHoldNoStorage)
+    (address : Address) : (tx.destroyAccount address).EmptyAccountsHoldNoStorage := by
+  intro other hempty key
+  rw [getStorage_destroyAccount]
+  split
+  · rfl
+  · -- Every other address keeps its account and its storage.
+    rename_i ho
+    exact empty other ((KeptOrWipedEmpty.of_sameOutside (sameOutside_destroyAccount tx address)
+      (by simpa using ho)).2 hempty) key
+
+/-- From Paris, a clearing that keeps the balance keeps every empty account free of storage. -/
+theorem emptyAccountsHoldNoStorage_clearAccountPreservingBalance {address : Address}
+    (hfork : .paris ≤ fork) (empty : tx.EmptyAccountsHoldNoStorage)
+    (h : tx.clearAccountPreservingBalance fork address = .ok tx') :
+    tx'.EmptyAccountsHoldNoStorage :=
+  emptyAccountsHoldNoStorage_modifyState hfork (emptyAccountsHoldNoStorage_destroyStorage empty _) h
+
+/-- The deletion of the touched empty accounts keeps every empty account free of storage. -/
+theorem emptyAccountsHoldNoStorage_destroyTouchedEmptyAccounts
+    (empty : tx.EmptyAccountsHoldNoStorage) (touched : List Address) :
+    (tx.destroyTouchedEmptyAccounts fork touched).EmptyAccountsHoldNoStorage :=
+  destroyTouchedEmptyAccounts_invariant EmptyAccountsHoldNoStorage empty
+    fun _ hs address _ _ => emptyAccountsHoldNoStorage_destroyAccount hs address
+
+/-- The block state that a transaction joins keeps every empty account free of storage. -/
+theorem emptyAccountsHoldNoStorage_ofBlock_incorporateTxIntoBlock
+    (empty : tx.EmptyAccountsHoldNoStorage) :
+    (ofBlock tx.incorporateTxIntoBlock.blockState).EmptyAccountsHoldNoStorage := by
+  intro address hempty key
+  unfold EmptyAt at hempty
+  rw [getAccount_ofBlock_incorporateTxIntoBlock] at hempty
+  -- The block state reads each word of storage as the transaction left it.
+  have hread : (ofBlock tx.incorporateTxIntoBlock.blockState).getStorage address key =
+      tx.incorporateTxIntoBlock.getStorage address key := rfl
+  rw [hread, getStorage_incorporateTxIntoBlock]
+  exact empty address hempty key
+
 /-- A rollback to a snapshot of the same block, with no storage at an empty account, has none. -/
 theorem emptyAccountsHoldNoStorage_restoreTxState {snapshot : TransactionState}
     (hblockState : tx.blockState = snapshot.blockState)

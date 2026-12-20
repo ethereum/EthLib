@@ -1,0 +1,127 @@
+module
+
+public import EthLib.Execution.Proofs.Blocks.BodyInvariant
+public import EthLib.Execution.Proofs.Blocks.Unfold
+public import EthLib.Execution.Proofs.Transactions.EmptyStorage
+
+/-!
+# Proofs: from Paris, a block keeps every empty or absent account free of storage
+
+Each step of the body of a block keeps every empty account free of storage, from Paris.
+
+So the block state before each transaction has it, as the refund of a transaction needs.
+
+Source: [EIP-7523][eip7523], which allows no empty account from Paris.
+
+[eip7523]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification
+-/
+
+@[expose] public section
+
+namespace EthLib.Execution.Blocks
+
+open EthLib.Base
+open EthLib.Execution.Evm
+open EthLib.Execution.State (BlockState TransactionState)
+open EthLib.Execution.State.TransactionState (emptyAccountsHoldNoStorage_modifyState
+  emptyAccountsHoldNoStorage_moveEther emptyAccountsHoldNoStorage_ofBlock_incorporateTxIntoBlock)
+open EthLib.Execution.Transactions (EmptyAccountsHoldNoStorage Transaction
+  emptyAccountsHoldNoStorage_processMessageCall emptyAccountsHoldNoStorage_processTransaction)
+
+variable {fork : Fork}
+
+/-- From Paris, a system call keeps every empty account free of storage. -/
+theorem emptyAccountsHoldNoStorage_systemCall {env : BlockEnvironment fork} {block : BlockState}
+    {target : Address} {data : ByteArray} {out : SystemCallOutput} (hfork : .paris ≤ fork)
+    (empty : EmptyAccountsHoldNoStorage block)
+    (h : systemCall env block target data = .ok out) :
+    out.postState.EmptyAccountsHoldNoStorage := by
+  -- A system call runs at its own target.
+  have own : ∀ callee, (systemMessage env target data).target = some callee →
+      callee = (systemMessage env target data).currentTarget := fun _ h => by
+    simp only [systemMessage, Option.some.injEq] at h
+    exact h.symm
+  simp only [systemCall_unfold] at h
+  split at h <;>
+  · obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
+    cases h
+    exact emptyAccountsHoldNoStorage_processMessageCall hfork own empty hcall
+
+/-- From Paris, the steps of a block body keep every empty account free of storage.
+
+A step relates a transaction state with no storage at an empty account to one with none. -/
+private theorem bodyInvariant_emptyAccountsHoldNoStorage (hfork : .paris ≤ fork) :
+    BodyInvariant fork (fun b => EmptyAccountsHoldNoStorage b.blockState)
+      (fun a t => a.EmptyAccountsHoldNoStorage → t.EmptyAccountsHoldNoStorage) where
+  refl _ := id
+  trans hab hbc empty := hbc (hab empty)
+  -- The DAO transfer moves ether.
+  move step empty := emptyAccountsHoldNoStorage_moveEther hfork empty step
+  -- Withdrawals and rewards create ether, each at one account.
+  create step empty := emptyAccountsHoldNoStorage_modifyState hfork empty step
+  reset _ empty := empty
+  index _ _ empty := empty
+  incorporate empty keeps := emptyAccountsHoldNoStorage_ofBlock_incorporateTxIntoBlock (keeps empty)
+  join empty keeps h := by
+    obtain ⟨_, -, rfl⟩ := BodyState.joinCall_eq_ok h
+    exact emptyAccountsHoldNoStorage_ofBlock_incorporateTxIntoBlock (keeps empty)
+  -- Each system call and each transaction keeps it.
+  system h empty := emptyAccountsHoldNoStorage_systemCall hfork empty h
+  transaction _ h empty := emptyAccountsHoldNoStorage_processTransaction hfork empty h
+
+/-- From Paris, a transaction that enters the body keeps every empty account free of storage. -/
+theorem emptyAccountsHoldNoStorage_applyTransaction {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : Transaction} (hfork : .paris ≤ fork)
+    (empty : EmptyAccountsHoldNoStorage before.block)
+    (h : applyTransaction env index before tx = .ok after) :
+    EmptyAccountsHoldNoStorage after.block :=
+  (bodyInvariant_emptyAccountsHoldNoStorage hfork).applyTransaction empty h
+
+/-- From Paris, the transactions of a block keep every empty account free of storage. -/
+theorem emptyAccountsHoldNoStorage_applyTransactions {env : BlockEnvironment fork}
+    {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
+    (hfork : .paris ≤ fork) (empty : EmptyAccountsHoldNoStorage body.blockState)
+    (h : applyTransactions env body transactions = .ok output) :
+    EmptyAccountsHoldNoStorage output.block :=
+  (bodyInvariant_emptyAccountsHoldNoStorage hfork).applyTransactions empty h
+
+/-- From Paris, no empty account holds storage before or after each transaction of a block. -/
+theorem emptyAccountsHoldNoStorage_applyTransactions_each {env : BlockEnvironment fork}
+    -- Take the body before the transactions, the transactions and the output.
+    {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
+    -- The fork is Paris or later, so no empty account may exist, by EIP-7523.
+    (hfork : .paris ≤ fork)
+    -- No empty or absent account holds a word of storage other than 0 before the transactions.
+    (empty : EmptyAccountsHoldNoStorage body.blockState)
+    -- The transactions run from `body` and give `output`.
+    (h : applyTransactions env body transactions = .ok output)
+    -- Take the index of a transaction of the block.
+    (i : Nat) (hi : i < transactions.length) :
+    -- There are the outputs `before` and `next` around that transaction.
+    ∃ before next,
+      -- The transactions before it run from `body` and give `before`.
+      applyTransactions env body (transactions.take i) = .ok before ∧
+      -- The transaction then enters the body, with the output `next`.
+      applyTransaction env i before transactions[i] = .ok next ∧
+      -- No empty account holds a word of storage other than 0 in the block state before it.
+      EmptyAccountsHoldNoStorage before.block ∧
+      -- Nor in the block state after it.
+      EmptyAccountsHoldNoStorage next.block := by
+  obtain ⟨-, steps⟩ := applyTransactions_steps (fun _ _ => True) (fun _ => trivial)
+    (fun _ _ => trivial) (fun _ => trivial) h
+  obtain ⟨before, next, hbefore, hnext, -⟩ := steps i hi
+  have ebefore := emptyAccountsHoldNoStorage_applyTransactions hfork empty hbefore
+  exact ⟨before, next, hbefore, hnext, ebefore,
+    emptyAccountsHoldNoStorage_applyTransaction hfork ebefore hnext⟩
+
+/-- From Paris, the body of a block keeps every empty account free of storage.
+
+Its steps are the system calls, the transactions, the withdrawals, the requests and the rewards. -/
+theorem emptyAccountsHoldNoStorage_applyBody {config : ChainConfig}
+    {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
+    {output : BlockOutput fork} (hfork : .paris ≤ fork) (empty : EmptyAccountsHoldNoStorage start)
+    (h : applyBody config env block start = .ok output) :
+    EmptyAccountsHoldNoStorage output.block :=
+  (bodyInvariant_emptyAccountsHoldNoStorage hfork).applyBody empty h
+
+end EthLib.Execution.Blocks
