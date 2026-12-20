@@ -25,11 +25,6 @@ private theorem step_inverses {F : Type*} [Field F] {pre x : F} (hpre : pre ≠ 
     pre * (pre * x)⁻¹ = x⁻¹ ∧ (pre * x)⁻¹ * x = pre⁻¹ := by
   refine ⟨?_, ?_⟩ <;> field_simp
 
-/-- A product of nonzero elements is nonzero, in any field. -/
-private theorem field_mul_ne_zero {F : Type*} [Field F] {a b : F} (ha : a ≠ 0) (hb : b ≠ 0) :
-    a * b ≠ 0 :=
-  mul_ne_zero ha hb
-
 /-- The recursion returns every inverse, and the inverse of the prefix product. -/
 theorem batchInverseAux_eq (pre : Fr) (hpre : pre ≠ 0) (xs : List Fr) :
     batchInverseAux pre xs = (xs.map inverse, pre.inverse) := by
@@ -47,7 +42,7 @@ theorem batchInverseAux_eq (pre : Fr) (hpre : pre ≠ 0) (xs : List Fr) :
     --
     --     s = (pre * x)⁻¹   →   pre * s = x⁻¹   and   s * x = pre⁻¹
     · have hx0 : x ≠ 0 := fun h => hx ((isZero_iff x).mpr h)
-      rw [batchInverseAux, ite_eq_right hx, ih (pre * x) (field_mul_ne_zero (F := Fr) hpre hx0), List.map_cons]
+      rw [batchInverseAux, ite_eq_right hx, ih (pre * x) (mul_ne_zero hpre hx0), List.map_cons]
       obtain ⟨h1, h2⟩ := step_inverses (F := Fr) hpre hx0
       simp only [inverse_eq_inv, Prod.mk.injEq, List.cons.injEq]
       exact ⟨⟨h1, trivial⟩, h2⟩

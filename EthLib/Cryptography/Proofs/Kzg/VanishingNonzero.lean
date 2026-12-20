@@ -20,9 +20,6 @@ open EthLib.Cryptography.Bls (Fr)
 open EthLib.Cryptography.Kzg.Constants
 open scoped EthLib.Cryptography.Bls.Fr
 
-private theorem field_mul_ne_zero {F : Type*} [Field F] {a b : F}
-    (ha : a ≠ 0) (hb : b ≠ 0) : a * b ≠ 0 := mul_ne_zero ha hb
-
 private theorem eval_linear_factor (z x : Fr) :
     evalPolyAt #[-z, Fr.one] x = x - z := by
   change (Fr.zero + (-z) * Fr.powNat x 0) + Fr.one * Fr.powNat x 1 = x - z
@@ -46,7 +43,7 @@ private theorem foldlM_vanishing_eval_ne_zero (xs : List Fr)
       have hzr : z ∉ rest := fun he => hz (List.mem_cons.mpr (Or.inr he))
       apply ih q hzr _ h
       rw [evalPolyAt_mulPoly z hq, eval_linear_factor]
-      exact field_mul_ne_zero (F := Fr) hi (sub_ne_zero.mpr hzx)
+      exact mul_ne_zero hi (sub_ne_zero.mpr hzx)
 
 /-- The constructed vanishing polynomial has no roots beyond its input roots. -/
 theorem vanishingPolynomialcoeff_eval_ne_zero {zs : Array Fr} {v : PolynomialCoeff}
