@@ -196,6 +196,30 @@ theorem submitList_accepted_iff :
     have := List.lookup_eq_none_iff.mp none failure mem
     simp at this
 
+/-- A vote goes to subnet zero when the head state or subnet lookup fails, or computes zero. -/
+theorem voteSubnet_eq_zero_iff {data : AttestationData} {index : CommitteeIndex} :
+    -- The vote is validated on subnet zero.
+    voteSubnet context data index = 0 ↔
+      -- Either the head state cannot be computed.
+      (∃ error, context.store.headState context.config = .error error) ∨
+      -- Or the head state is available, and the subnet lookup fails or computes zero.
+      ∃ state, context.store.headState context.config = .ok state ∧
+        ((∃ error, computeSubnetForAttestation preset context.config
+            (getCommitteeCountPerSlot state data.target.epoch)
+            data.slot index = .error error) ∨
+          computeSubnetForAttestation preset context.config
+            (getCommitteeCountPerSlot state data.target.epoch)
+            data.slot index = .ok 0) := by
+  unfold voteSubnet
+  cases head : context.store.headState context.config with
+  | error e => simp
+  | ok state =>
+    simp only [reduceCtorEq, exists_false, false_or, Except.ok.injEq, exists_eq_left']
+    cases sub : computeSubnetForAttestation preset context.config
+        (getCommitteeCountPerSlot state data.target.epoch) data.slot index with
+    | error e => simp [Except.toOption]
+    | ok s => simp [Except.toOption]
+
 /-! ## Sync committee messages -/
 
 section Sync
@@ -208,6 +232,33 @@ private theorem syncSubnets_ne_nil : syncSubnets context altair message ≠ [] :
   split
   · simp
   · split <;> simp
+
+/-- A sync committee message falls back to subnet zero when lookup fails, is empty, or is zero. -/
+theorem syncSubnets_eq_singleton_zero_iff :
+    -- The sync committee message is validated on subnet zero alone.
+    syncSubnets context altair message = [0] ↔
+      -- Either the head state cannot be computed.
+      (∃ error, context.store.headState context.config = .error error) ∨
+      -- Or the head state is available, and the subnet lookup fails, is empty, or is `[0]`.
+      ∃ state, context.store.headState context.config = .ok state ∧
+        ((∃ error, computeSubnetsForSyncCommittee state altair
+            message.slot message.validatorIndex = .error error) ∨
+          computeSubnetsForSyncCommittee state altair
+            message.slot message.validatorIndex = .ok [] ∨
+          computeSubnetsForSyncCommittee state altair
+            message.slot message.validatorIndex = .ok [0]) := by
+  unfold syncSubnets
+  cases head : context.store.headState context.config with
+  | error e => simp
+  | ok state =>
+    simp only [reduceCtorEq, exists_false, false_or, Except.ok.injEq, exists_eq_left']
+    cases sub : computeSubnetsForSyncCommittee state altair
+        message.slot message.validatorIndex with
+    | error e => simp
+    | ok subnets =>
+      cases subnets with
+      | nil => simp
+      | cons subnet rest => simp
 
 /-- The subnets of a sync committee message come once each, in increasing order. -/
 theorem syncSubnets_pairwise : (syncSubnets context altair message).Pairwise (· < ·) := by
