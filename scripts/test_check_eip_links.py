@@ -68,8 +68,8 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(
             links.check(root),
             [
-                f"{links.BASELINE}: EthLib/Spec.lean has 1 links to EIP-7928 at eips.ethereum.org, "
-                "not 2; lower or remove its entry"
+                f"{links.BASELINE}: EthLib/Spec.lean has 1 of the 2 listed links to EIP-7928 at "
+                "eips.ethereum.org; lower or remove its entry"
             ],
         )
 

@@ -122,8 +122,8 @@ def check(root: Path) -> list[str]:
             )
         elif found < listed:
             problems.append(
-                f"{BASELINE}: {path} has {found} links to EIP-{eip} at eips.ethereum.org, "
-                f"not {listed}; lower or remove its entry"
+                f"{BASELINE}: {path} has {found} of the {listed} listed links to EIP-{eip} at "
+                "eips.ethereum.org; lower or remove its entry"
             )
     return problems
 
