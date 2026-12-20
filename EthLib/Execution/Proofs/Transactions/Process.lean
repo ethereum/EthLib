@@ -1228,7 +1228,7 @@ theorem processTransactionWith_inv_of_runTransactionWith (inv : σ → Prop)
       (fun refund => modify (authorize refund)) s = .ok r) :
     -- The state after the run satisfies the invariant.
     inv r.2 := by
-  rw [processTransactionWith] at run
+  rw [processTransactionWith, withForkMeter] at run
   -- Each fork runs the transaction with one meter.
   by_cases glamsterdam : fork ≥ .glamsterdam
   · rw [ite_eq_left glamsterdam] at run

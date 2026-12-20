@@ -245,6 +245,16 @@ instance : LawfulGasMeter StateGasMeter where
     · simp only [↓reduceIte, StateGasMeter.repay]
       omega
 
+/-- Run `run` with the gas meter of the fork `fork`.
+
+From Glamsterdam it is the meter of EIP-8037, with state gas.
+
+Up to BPO5 it is one counter of the gas left. -/
+@[inline]
+def withForkMeter {α : Type} (fork : Fork)
+    (run : (Meter : Type) → [GasMeter Meter] → [LawfulGasMeter Meter] → α) : α :=
+  if fork ≥ .glamsterdam then run StateGasMeter else run Nat
+
 /-- A message at fork `fork`: a call to an account, or the creation of a contract. -/
 structure Message (fork : Fork) where
   /-- The block that runs the code. -/

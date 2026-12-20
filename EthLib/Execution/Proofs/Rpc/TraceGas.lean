@@ -798,7 +798,7 @@ theorem traceRun_gas
   have fresh : Fresh config {} := ⟨fun i hi => by simp at hi, .inr fun _ hb => by simp at hb⟩
   unfold traceRun at h
   have pre : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt early
-  rw [processTransactionWith, ite_eq_right pre, runTransactionWith] at h
+  rw [processTransactionWith, withForkMeter, ite_eq_right pre, runTransactionWith] at h
   obtain ⟨⟨_, t1⟩, h1, h⟩ := Base.stateT_bind_eq_ok h
   obtain rfl := liftExcept_ok h1
   obtain ⟨⟨_, t2⟩, h2, h⟩ := Base.stateT_bind_eq_ok h

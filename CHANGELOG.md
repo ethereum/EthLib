@@ -5675,6 +5675,14 @@ Not yet released.
   The other 6 are the proofs of the first experiment that unfold the step, all but `noMiss_createStep` and `cls_createStep`.
   No other existing statement changes.
 
+### Additions
+
+- In Lean, the transaction, the system call and the call of the RPC choose the gas meter of their fork through one function.
+  `withForkMeter` (new, `Execution/Evm/Machine/Frame.lean`) runs a body that takes any lawful gas meter with the meter of a fork: `StateGasMeter` from Glamsterdam, and `Nat` before it.
+  `processTransactionWith`, `systemCallWith` and `CallSetup.runWith` call it, and compute what they computed before.
+  `runTransactionWith` and `processMessageCallWith` still take any lawful meter, so a caller can still run a fork with the other meter.
+  No existing statement changes.
+
 ### Changes that break callers
 
 - In Lean, the Phase 0 bounds of the weak subjectivity period take large balances or a slow churn ([#6896](https://github.com/ethereum/EthLib/pull/6896)).
