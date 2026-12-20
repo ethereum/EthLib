@@ -2,7 +2,7 @@ module
 
 import EthLib.Execution.Proofs.Evm.Instructions.Return
 public import EthLib.Execution.Proofs.Evm.Call.ChargeSteps
-public import EthLib.Execution.Proofs.Evm.Call.Instructions
+import EthLib.Execution.Proofs.Evm.Call.Instructions
 public import EthLib.Execution.Proofs.Evm.Call.Run
 
 /-!

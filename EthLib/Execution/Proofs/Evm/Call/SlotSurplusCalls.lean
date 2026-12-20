@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.SlotSurplusSteps
-public import EthLib.Execution.Proofs.Evm.Call.Instructions
+import EthLib.Execution.Proofs.Evm.Call.Instructions
 
 /-!
 # Proofs: each step pays for the slots it counts, given what its messages pay

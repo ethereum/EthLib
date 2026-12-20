@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.Run
-public import EthLib.Execution.Proofs.Evm.Call.Instructions
+import EthLib.Execution.Proofs.Evm.Call.Instructions
 public import EthLib.Base.Proofs.Except
 
 /-!
