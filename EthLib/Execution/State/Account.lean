@@ -43,11 +43,31 @@ def EMPTY_CODE_HASH : Hash32 := Cryptography.Hash.Keccak.keccak256 .empty
 /-- The account with nonce 0, balance 0 and no code. -/
 def EMPTY_ACCOUNT : Account := { nonce := 0, balance := 0, codeHash := EMPTY_CODE_HASH }
 
+/-- The fields of an account with the root of its storage, in the order of its RLP list.
+
+Yellow Paper §4.1: `(sigma[a]_n, sigma[a]_b, sigma[a]_s, sigma[a]_c)`.
+
+An error of a field is the error of its codec, without the position of the field. -/
+def Account.fields : Fields RlpError (Account × Hash32) (Account × Hash32) :=
+  Fields.bindExcept
+    ((fun (nonce : Nat) (balance : U256) (storageRootItem : Item) (codeHash : Hash32) =>
+        (({ nonce, balance, codeHash } : Account), storageRootItem))
+      -- `sigma[a]_n`, the nonce, a scalar.
+      <$> .fieldWithoutPosition (·.1.nonce)
+      -- `sigma[a]_b`, the balance, a scalar below `2^256`.
+      <*> .fieldWithoutPosition (·.1.balance)
+      -- `sigma[a]_s`, the storage root, 32 bytes, kept as its item until the code hash is read.
+      <*> .rawItem (Codec.toItem ·.2)
+      -- `sigma[a]_c`, the code hash, 32 bytes.
+      <*> .fieldWithoutPosition (·.1.codeHash))
+    -- The storage root is decoded last: an item that fails at both fails on the code hash.
+    (fun (account, storageRootItem) => do return (account, ← Codec.ofItem storageRootItem))
+    -- The value read back is the account and the storage root that were written.
+    id
+
 /-- The RLP item of an account with the root of its storage. -/
 def Account.toItem (account : Account) (storageRoot : Hash32) : Item :=
-  -- Yellow Paper §4.1: `(sigma[a]_n, sigma[a]_b, sigma[a]_s, sigma[a]_c)`.
-  .list [Codec.toItem account.nonce, Codec.toItem account.balance, Codec.toItem storageRoot,
-    Codec.toItem account.codeHash]
+  Account.fields.toItem (account, storageRoot)
 
 /-- The account and the storage root that an item holds.
 
@@ -56,21 +76,7 @@ The item must be a list of exactly four fields, each of which holds a value of i
 A byte string, a list of another length or a field that its codec rejects fails.
 
 An error of a field is the error of its codec, without the position of the field. -/
-def Account.ofItem : Item → Except RlpError (Account × Hash32) :=
-  -- Yellow Paper §4.1: a list of exactly `(sigma[a]_n, sigma[a]_b, sigma[a]_s, sigma[a]_c)`.
-  Item.decodeFields <| FieldsDecoder.bindExcept
-    ((fun (nonce : Nat) (balance : U256) (storageRootItem : Item) (codeHash : Hash32) =>
-        (({ nonce, balance, codeHash } : Account), storageRootItem))
-      -- `sigma[a]_n`, the nonce, a scalar.
-      <$> .fieldWith Codec.ofItem
-      -- `sigma[a]_b`, the balance, a scalar below `2^256`.
-      <*> .fieldWith Codec.ofItem
-      -- `sigma[a]_s`, the storage root, 32 bytes, kept as its item until the code hash is read.
-      <*> .rawItem
-      -- `sigma[a]_c`, the code hash, 32 bytes.
-      <*> .fieldWith Codec.ofItem)
-    -- The storage root is decoded last: an item that fails at both fails on the code hash.
-    fun (account, storageRootItem) => do return (account, ← Codec.ofItem storageRootItem)
+def Account.ofItem : Item → Except RlpError (Account × Hash32) := Account.fields.ofItem
 
 /-- The RLP encoding of an account with its storage root: its value in the state trie. -/
 def encodeAccount (account : Account) (storageRoot : Hash32) : Except RlpError ByteArray :=

@@ -5,11 +5,13 @@ public import EthLib.Serialization.Rlp.Codec
 /-!
 # `Serialization.Rlp.Fields`
 
-The decoder of the fields of a structure, from the list of their items.
+The fields of a structure as the list of their items: a decoder, and a codec that writes them too.
 
 Source: Appendix B of the Yellow Paper, Shanghai version, in [`Paper.tex` at `efc5f9a`][paper].
 
 The decoder fixes its number of items before it reads one, so no value read can change it.
+
+The codec names, for each field, the projection of the structure that it writes and reads.
 
 [paper]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/
@@ -360,5 +362,202 @@ def Item.decodeLeadingFields {α : Type} (decoder : FieldsDecoder RlpError α) (
   -- EIP-8: implementations should ignore any additional list elements.
   let (value, _) ← decoder.decodeLeadingItems (.wrongFieldCount decoder.count) items
   return value
+
+/-! ## Fields that write and read
+
+A codec of fields writes the items of a structure and reads them back, from one declaration.
+
+Each field names the projection of the structure that it writes, and decodes one item for it.
+-/
+
+/-- The codec of the fields of a structure `σ`, whose decoder reads a value of `α`.
+
+The decoder reads the items.
+
+Each structure has the items that the fields write, and the value that they stand for. -/
+@[ext] structure Fields (ε σ α : Type) where
+  /-- The decoder of the items of the fields. -/
+  decoder : FieldsDecoder ε α
+  /-- The items that the fields write for a structure, in list order. -/
+  itemsOf : σ → List Item
+  /-- The value that the fields stand for in a structure; a lawful codec reads it back. -/
+  valueOf : σ → α
+  /-- The fields write as many items as the decoder takes. -/
+  length_itemsOf : ∀ s, (itemsOf s).length = decoder.count
+
+namespace Fields
+
+variable {ε σ τ α β : Type}
+
+/-- The number of items that the fields write and read. -/
+def count (fields : Fields ε σ α) : Nat := fields.decoder.count
+
+/-- Codecs of fields form an applicative: the items add up in order, and so do the values. -/
+instance : Applicative (Fields ε σ) where
+  -- A function of the value read: the same items.
+  map f fields := { decoder := f <$> fields.decoder, itemsOf := fields.itemsOf,
+                    valueOf := fun s => f (fields.valueOf s),
+                    length_itemsOf := fields.length_itemsOf }
+  -- A constant: no item.
+  pure a := { decoder := pure a, itemsOf := fun _ => [], valueOf := fun _ => a,
+              length_itemsOf := fun _ => rfl }
+  -- Two codecs, one after the other: the items of the first, then those of the second.
+  seq first second := { decoder := first.decoder <*> (second ()).decoder,
+                        itemsOf := fun s => first.itemsOf s ++ (second ()).itemsOf s,
+                        valueOf := fun s => first.valueOf s ((second ()).valueOf s),
+                        length_itemsOf := fun s => by
+                          -- The lengths add up, as the counts do.
+                          rw [List.length_append, first.length_itemsOf,
+                            (second ()).length_itemsOf]
+                          rfl }
+
+/-! ### One field -/
+
+/-- One field at the projection `proj`, written by the given encoder and decoded with its position.
+-/
+def fieldAt (toItem : β → Item) (decode : Nat → Item → Except ε β) (proj : σ → β) :
+    Fields ε σ β :=
+  -- One item, the item of the projection.
+  { decoder := .fieldAt decode, itemsOf := fun s => [toItem (proj s)], valueOf := proj,
+    length_itemsOf := fun _ => rfl }
+
+/-- One field at the projection `proj`, of a type with a codec.
+
+An error of its codec names the position of the field. -/
+def field [Codec β] (proj : σ → β) : Fields RlpError σ β :=
+  fieldAt Codec.toItem Item.field proj
+
+/-- One field at the projection `proj`, written and decoded by the given encoder and decoder.
+
+An error of the decoder is returned as it is, without the position of the field. -/
+def fieldWith (toItem : β → Item) (ofItem : Item → Except ε β) (proj : σ → β) : Fields ε σ β :=
+  fieldAt toItem (fun _ => ofItem) proj
+
+/-- One field at the projection `proj`, of a type with a codec, whose error has no position. -/
+def fieldWithoutPosition [Codec β] (proj : σ → β) : Fields RlpError σ β :=
+  fieldWith Codec.toItem Codec.ofItem proj
+
+/-- One field that holds the item at the projection `proj` as it is. -/
+def rawItem (proj : σ → Item) : Fields ε σ Item :=
+  fieldWith id .ok proj
+
+/-- One field that always writes the item `expected`, such as a version, and that `read` checks.
+-/
+def constant (expected : Item) (read : Item → Except ε Unit) : Fields ε σ Unit :=
+  fieldWith (fun _ => expected) read fun _ => ()
+
+/-! ### Fields under a condition, and fields of a part -/
+
+/-- The fields `fields` under a condition `p`, such as a fork or a protocol version.
+
+The projection `proj` holds their structure only under `p`.
+
+Under `p` they write and read their items, and otherwise none. -/
+def presentIf (p : Prop) [Decidable p] (fields : Fields ε τ α) (proj : σ → p → τ) :
+    Fields ε σ (p → α) :=
+  { decoder := .presentIf p fields.decoder,
+    -- Under `p`, the items of the structure that the projection holds; otherwise none.
+    itemsOf := fun s => if present : p then fields.itemsOf (proj s present) else [],
+    valueOf := fun s present => fields.valueOf (proj s present),
+    length_itemsOf := fun s => by
+      -- Whether the condition holds.
+      by_cases present : p
+      · simp only [present, ↓reduceDIte, FieldsDecoder.presentIf]
+        exact fields.length_itemsOf _
+      · simp only [present, ↓reduceDIte, FieldsDecoder.presentIf]
+        rfl }
+
+/-- A field that appears at fork `f`, at the projection `proj`, in a structure at fork `fork`.
+
+From `f` on it is one field of a type with a codec, and before `f` it has no item. -/
+def since (f fork : Fork) [Codec β] (proj : σ → Since f fork β) :
+    Fields RlpError σ (Since f fork β) :=
+  presentIf (f ≤ fork) (field id) proj
+
+/-- The fields `fields` of the part of the structure at the projection `proj`, in line.
+
+Their items take their place in the list of the structure, with no list of their own.
+
+A part that is a list of its own is one field of its codec instead. -/
+def inline (fields : Fields ε τ α) (proj : σ → τ) : Fields ε σ α :=
+  { decoder := fields.decoder, itemsOf := fun s => fields.itemsOf (proj s),
+    valueOf := fun s => fields.valueOf (proj s),
+    length_itemsOf := fun s => fields.length_itemsOf (proj s) }
+
+/-! ### A step after the fields -/
+
+/-- The fields, then a step that can fail on the value they read, with `valueOf` as its value.
+
+The step takes no item, so it can decode a field kept as its item after the others. -/
+def bindExcept (fields : Fields ε σ α) (step : α → Except ε β) (valueOf : σ → β) :
+    Fields ε σ β :=
+  { decoder := fields.decoder.bindExcept step, itemsOf := fields.itemsOf, valueOf,
+    length_itemsOf := fields.length_itemsOf }
+
+/-! ### The item of a structure -/
+
+/-- The item of a structure: the list of the items of its fields. -/
+def toItem (fields : Fields ε σ α) (s : σ) : Item :=
+  -- Yellow Paper, Appendix B: a sequence of fields is a list item.
+  .list (fields.itemsOf s)
+
+/-- The value of a structure whose item is a list of exactly as many items as its fields take.
+
+A byte string, a list of another length or a field that its decoder rejects fails. -/
+def ofItemWith (lift : RlpError → ε) (fields : Fields ε σ α) (item : Item) : Except ε α := do
+  -- Yellow Paper, Appendix B: a sequence of fields is a list item, so a byte string fails here.
+  --
+  -- The errors of the item itself are lifted to the errors of the fields.
+  let items ← item.toItems.mapError lift
+  -- A list of another length fails first, with the expected and the actual count.
+  --
+  -- Then the fields read the items in list order, and a field fails with its decoder's error.
+  fields.decoder.decodeItems (lift ∘ .wrongFieldCount fields.count) items
+
+/-- The value that the front of `items` holds, and the items after the fields.
+
+A list of fewer items than the fields take fails first, with `tooFew` of its length. -/
+def ofLeadingItems (fields : Fields ε σ α) (tooFew : Nat → ε) (items : List Item) :
+    Except ε (α × List Item) :=
+  fields.decoder.decodeLeadingItems tooFew items
+
+/-- The value of a structure whose item is a list of at least as many items as its fields take.
+
+The items after the fields are ignored, as [EIP-8][eip8] asks of messages that may gain fields.
+
+[eip8]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-8.md
+-/
+def ofItemAtLeastWith (lift : RlpError → ε) (fields : Fields ε σ α) (item : Item) :
+    Except ε α := do
+  -- Yellow Paper, Appendix B: a sequence of fields is a list item, so a byte string fails here.
+  --
+  -- The errors of the item itself are lifted to the errors of the fields.
+  let items ← item.toItems.mapError lift
+  -- A list of fewer items fails first, with the expected and the actual count.
+  --
+  -- Then the fields read the front of the list, and a field fails with its decoder's error.
+  --
+  -- EIP-8: implementations should ignore any additional list elements.
+  let (value, _) ← fields.ofLeadingItems (lift ∘ .wrongFieldCount fields.count) items
+  return value
+
+/-- The exact decoder of a structure, with the errors of RLP as they are. -/
+def ofItem (fields : Fields RlpError σ α) : Item → Except RlpError α :=
+  fields.ofItemWith id
+
+/-- The at-least decoder of a structure, with the errors of RLP as they are.
+
+It ignores the items after the fields, as [EIP-8][eip8] asks.
+
+[eip8]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-8.md
+-/
+def ofItemAtLeast (fields : Fields RlpError σ α) : Item → Except RlpError α :=
+  fields.ofItemAtLeastWith id
+
+/-- The codec of a type whose values are structures with these fields. -/
+@[instance_reducible] def toCodec (fields : Fields RlpError σ σ) : Codec σ :=
+  { toItem := fields.toItem, ofItem := fields.ofItem }
+
+end Fields
 
 end EthLib.Serialization.Rlp

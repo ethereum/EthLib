@@ -32,19 +32,20 @@ structure Log where
   /-- The data of the log. -/
   data : ByteArray
 
+/-- The fields of a log, in the order of its RLP list.
+
+Yellow Paper §4.4.1: `O = (O_a, O_t, O_d)`. -/
+def Log.fields : Fields RlpError Log Log := Log.mk
+  -- `O_a`, the address of the logger, 20 bytes.
+  <$> .field (·.address)
+  -- `O_t`, the list of topics, each 32 bytes.
+  <*> .field (·.topics)
+  -- `O_d`, the data, any number of bytes.
+  <*> .field (·.data)
+
 /-- A log is the list of exactly its three fields, in order.
 
 A byte string, a list of another length or a field that its codec rejects fails. -/
-instance : Codec Log where
-  -- Yellow Paper §4.4.1: `O = (O_a, O_t, O_d)`.
-  toItem l := .list [Codec.toItem l.address, Codec.toItem l.topics, Codec.toItem l.data]
-  -- Yellow Paper §4.4.1: a list of exactly the three fields of `O`, read in order.
-  ofItem := Item.decodeFields <| Log.mk
-    -- `O_a`, the address of the logger, 20 bytes.
-    <$> .field
-    -- `O_t`, the list of topics, each 32 bytes.
-    <*> .field
-    -- `O_d`, the data, any number of bytes.
-    <*> .field
+instance : Codec Log := Log.fields.toCodec
 
 end EthLib.Execution.Blocks

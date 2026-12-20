@@ -18,24 +18,32 @@ namespace EthLib.Execution.State
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
+/-- The fields of an account read back each account and storage root they write.
+
+The step after them decodes the storage root from its item, by the codec of a 32-byte hash. -/
+instance : Account.fields.ReadsBack := by
+  -- The four fields, then the step that decodes the storage root.
+  unfold Account.fields
+  -- The step decodes the storage root from its item by its codec.
+  exact Fields.ReadsBack.of_bindExcept fun _ => by
+    simp only [Fields.valueOf_seq, Fields.valueOf_map, Fields.valueOf_fieldWithoutPosition,
+      Fields.valueOf_rawItem, LawfulCodec.ofItem_toItem]
+    rfl
+
 /-- Reading the item of an account gives the account and its storage root. -/
 theorem Account.ofItem_toItem (account : Account) (storageRoot : Hash32) :
-    Account.ofItem (account.toItem storageRoot) = .ok (account, storageRoot) := by
-  -- The item is a list of four items, one per field.
-  rw [Account.ofItem, Account.toItem, Item.decodeFields_list,
-    FieldsDecoder.decodeItems_of_length_eq _ _ rfl]
-  -- Each field reads back its value from its own item, the storage root last.
-  simp [LawfulCodec.ofItem_toItem]
-  -- What is left is the success of the account and its storage root.
-  rfl
+    Account.ofItem (account.toItem storageRoot) = .ok (account, storageRoot) :=
+  Account.fields.ofItem_toItem (account, storageRoot)
 
 /-- An item that holds an account and a storage root is the item of the two. -/
 theorem Account.toItem_of_ofItem {item : Item} {account : Account} {storageRoot : Hash32}
     (h : Account.ofItem item = .ok (account, storageRoot)) : account.toItem storageRoot = item := by
   -- The item is a list of four items that the fields read completely.
-  obtain ⟨items, rfl, -, hRun⟩ := Item.decodeFields_eq_ok_iff.mp h
+  obtain ⟨items, rfl, -, hRun⟩ := Fields.ofItem_eq_ok_iff.mp h
   -- The fields took one item each, and the step after them decoded the storage root.
-  simp only [FieldsDecoder.run_bindExcept_eq_ok_iff, FieldsDecoder.run_seq_eq_ok_iff,
+  simp only [Account.fields, Fields.decoder_bindExcept, Fields.decoder_seq, Fields.decoder_map,
+    Fields.decoder_fieldWithoutPosition, Fields.decoder_rawItem,
+    FieldsDecoder.run_bindExcept_eq_ok_iff, FieldsDecoder.run_seq_eq_ok_iff,
     FieldsDecoder.run_map_eq_ok_iff, FieldsDecoder.run_fieldWith_eq_ok_iff,
     FieldsDecoder.run_rawItem_eq_ok_iff] at hRun
   obtain ⟨_, ⟨_, _, _, ⟨_, _, _, ⟨_, _, _, ⟨_, ⟨_, _, hItems, hNonce⟩, rfl⟩,
@@ -48,8 +56,9 @@ theorem Account.toItem_of_ofItem {item : Item} {account : Account} {storageRoot 
   -- The list is the list of the items that the fields took.
   rw [FieldsDecoder.eq_map_fst_of_zipIdx_eq hItems]
   -- Each decoded item is the item of its value, in the order of §4.1.
-  simp [Account.toItem, (Codec.ofItem_eq_ok_iff.mp hNonce), (Codec.ofItem_eq_ok_iff.mp hBalance),
-    (Codec.ofItem_eq_ok_iff.mp hCodeHash), (Codec.ofItem_eq_ok_iff.mp hRootItem)]
+  simp [Account.toItem, Account.fields, (Codec.ofItem_eq_ok_iff.mp hNonce),
+    (Codec.ofItem_eq_ok_iff.mp hBalance), (Codec.ofItem_eq_ok_iff.mp hCodeHash),
+    (Codec.ofItem_eq_ok_iff.mp hRootItem)]
 
 /-- Decoding the encoding of an account gives the account and its storage root. -/
 theorem decodeAccount_encodeAccount {account : Account} {storageRoot : Hash32} {b : ByteArray}

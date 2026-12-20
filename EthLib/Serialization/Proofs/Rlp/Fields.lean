@@ -5,13 +5,17 @@ public import EthLib.Serialization.Proofs.Rlp.Codec
 public import EthLib.Serialization.Rlp.Fields
 
 /-!
-# Proofs: the decoder of the fields of a structure
+# Proofs: the decoder and the codec of the fields of a structure
 
 The decoders of fields form a lawful applicative, and their counts add up along a sequence.
 
 The lemmas below give the count, the read and the success of each decoder.
 
 So a proof need not unfold one.
+
+The codecs of fields form a lawful applicative too.
+
+A codec that reads back what it writes decodes the item of a structure to its value.
 -/
 
 @[expose] public section
@@ -661,5 +665,548 @@ theorem Item.decodeLeadingFields_list_append (decoder : FieldsDecoder RlpError �
   cases decoder.decodeLeadingItems (.wrongFieldCount decoder.count) items <;> rfl
 
 end Decode
+
+/-! ## The codec of fields
+
+The codecs of fields form a lawful applicative.
+
+A codec that reads back what it writes decodes the item of a structure to the value it stands for.
+
+When that value is the structure itself, this is the round trip of the structure.
+-/
+
+namespace Fields
+
+variable {ε σ τ α β : Type}
+
+/-- The codecs of fields satisfy the laws of an applicative.
+
+Each law holds of the decoder by the laws of the decoders.
+
+It holds of the items because appending lists is associative, with the empty list as unit.
+
+It holds of the values by definition. -/
+instance : LawfulApplicative (Fields ε σ) where
+  map_const := rfl
+  id_map fields := Fields.ext (id_map fields.decoder) rfl rfl
+  comp_map f g fields := Fields.ext (comp_map f g fields.decoder) rfl rfl
+  seqLeft_eq _ _ := rfl
+  seqRight_eq _ _ := rfl
+  pure_seq f fields := Fields.ext (pure_seq f fields.decoder) rfl rfl
+  map_pure f a := Fields.ext (map_pure (f := FieldsDecoder ε) f a) rfl rfl
+  -- A constant second writes no item: `l ++ [] = l`.
+  seq_pure fields a :=
+    Fields.ext (seq_pure fields.decoder a) (funext fun _ => List.append_nil _) rfl
+  -- Three codecs write `(a ++ b) ++ c = a ++ (b ++ c)`, in either grouping.
+  seq_assoc first second third :=
+    Fields.ext (seq_assoc first.decoder second.decoder third.decoder)
+      (funext fun _ => (List.append_assoc _ _ _).symm) rfl
+
+/-! ### The count -/
+
+/-- The count of the fields is the count of their decoder. -/
+@[simp] theorem count_eq_decoder_count (fields : Fields ε σ α) :
+    fields.count = fields.decoder.count :=
+  rfl
+
+attribute [simp] length_itemsOf
+
+/-! ### The decoder of each codec -/
+
+/-- A constant decodes as a constant. -/
+@[simp] theorem decoder_pure (a : α) : (pure a : Fields ε σ α).decoder = pure a := rfl
+
+/-- A function of the value of fields decodes as that function of their decoder. -/
+@[simp] theorem decoder_map (f : α → β) (fields : Fields ε σ α) :
+    (f <$> fields).decoder = f <$> fields.decoder :=
+  rfl
+
+/-- Two codecs, one after the other, decode as their decoders one after the other. -/
+@[simp] theorem decoder_seq (first : Fields ε σ (α → β)) (second : Fields ε σ α) :
+    (first <*> second).decoder = first.decoder <*> second.decoder :=
+  rfl
+
+/-- Two codecs that keep the value of the first decode as their decoders do. -/
+@[simp] theorem decoder_seqLeft (first : Fields ε σ α) (second : Fields ε σ β) :
+    (first <* second).decoder = first.decoder <* second.decoder :=
+  rfl
+
+/-- Two codecs that keep the value of the second decode as their decoders do. -/
+@[simp] theorem decoder_seqRight (first : Fields ε σ α) (second : Fields ε σ β) :
+    (first *> second).decoder = first.decoder *> second.decoder :=
+  rfl
+
+/-- One field decodes one item with its position. -/
+@[simp] theorem decoder_fieldAt (toItem : β → Item) (decode : Nat → Item → Except ε β)
+    (proj : σ → β) : (fieldAt toItem decode proj).decoder = .fieldAt decode :=
+  rfl
+
+/-- One field of a type with a codec decodes as one field of that codec. -/
+@[simp] theorem decoder_field [Codec β] (proj : σ → β) :
+    (field proj).decoder = FieldsDecoder.field :=
+  rfl
+
+/-- One field decoded without its position decodes one item by its decoder. -/
+@[simp] theorem decoder_fieldWith (toItem : β → Item) (ofItem : Item → Except ε β)
+    (proj : σ → β) : (fieldWith toItem ofItem proj).decoder = .fieldWith ofItem :=
+  rfl
+
+/-- One field of a codec, without its position, decodes by that codec. -/
+@[simp] theorem decoder_fieldWithoutPosition [Codec β] (proj : σ → β) :
+    (fieldWithoutPosition proj).decoder = .fieldWith Codec.ofItem :=
+  rfl
+
+/-- One field kept as its item decodes as the item. -/
+@[simp] theorem decoder_rawItem (proj : σ → Item) :
+    (rawItem proj : Fields ε σ Item).decoder = .rawItem :=
+  rfl
+
+/-- One constant field decodes one item by its check. -/
+@[simp] theorem decoder_constant (expected : Item) (read : Item → Except ε Unit) :
+    (constant expected read : Fields ε σ Unit).decoder = .fieldWith read :=
+  rfl
+
+/-- Fields under a condition decode as their decoder under that condition. -/
+@[simp] theorem decoder_presentIf (p : Prop) [Decidable p] (fields : Fields ε τ α)
+    (proj : σ → p → τ) : (presentIf p fields proj).decoder = .presentIf p fields.decoder :=
+  rfl
+
+/-- A field from fork `f` decodes as one field from `f` on. -/
+@[simp] theorem decoder_since (f fork : Fork) [Codec β] (proj : σ → Since f fork β) :
+    (since f fork proj).decoder = .since f fork :=
+  rfl
+
+/-- The fields of a part, in line, decode as those fields. -/
+@[simp] theorem decoder_inline (fields : Fields ε τ α) (proj : σ → τ) :
+    (inline fields proj).decoder = fields.decoder :=
+  rfl
+
+/-- A step after the fields decodes as the step after their decoder. -/
+@[simp] theorem decoder_bindExcept (fields : Fields ε σ α) (step : α → Except ε β)
+    (valueOf : σ → β) :
+    (fields.bindExcept step valueOf).decoder = fields.decoder.bindExcept step :=
+  rfl
+
+/-! ### The items of each codec -/
+
+/-- A constant writes no item. -/
+@[simp] theorem itemsOf_pure (a : α) (s : σ) : (pure a : Fields ε σ α).itemsOf s = [] := rfl
+
+/-- A function of the value of fields writes their items. -/
+@[simp] theorem itemsOf_map (f : α → β) (fields : Fields ε σ α) (s : σ) :
+    (f <$> fields).itemsOf s = fields.itemsOf s :=
+  rfl
+
+/-- Two codecs, one after the other, write the items of the first, then of the second. -/
+@[simp] theorem itemsOf_seq (first : Fields ε σ (α → β)) (second : Fields ε σ α) (s : σ) :
+    (first <*> second).itemsOf s = first.itemsOf s ++ second.itemsOf s :=
+  rfl
+
+/-- Two codecs that keep the value of the first write the items of both. -/
+@[simp] theorem itemsOf_seqLeft (first : Fields ε σ α) (second : Fields ε σ β) (s : σ) :
+    (first <* second).itemsOf s = first.itemsOf s ++ second.itemsOf s :=
+  rfl
+
+/-- Two codecs that keep the value of the second write the items of both. -/
+@[simp] theorem itemsOf_seqRight (first : Fields ε σ α) (second : Fields ε σ β) (s : σ) :
+    (first *> second).itemsOf s = first.itemsOf s ++ second.itemsOf s :=
+  rfl
+
+/-- One field writes the item of its projection. -/
+@[simp] theorem itemsOf_fieldAt (toItem : β → Item) (decode : Nat → Item → Except ε β)
+    (proj : σ → β) (s : σ) : (fieldAt toItem decode proj).itemsOf s = [toItem (proj s)] :=
+  rfl
+
+/-- One field of a type with a codec writes the item of its projection. -/
+@[simp] theorem itemsOf_field [Codec β] (proj : σ → β) (s : σ) :
+    (field proj).itemsOf s = [Codec.toItem (proj s)] :=
+  rfl
+
+/-- One field decoded without its position writes the item of its projection. -/
+@[simp] theorem itemsOf_fieldWith (toItem : β → Item) (ofItem : Item → Except ε β)
+    (proj : σ → β) (s : σ) : (fieldWith toItem ofItem proj).itemsOf s = [toItem (proj s)] :=
+  rfl
+
+/-- One field of a codec, without its position, writes the item of its projection. -/
+@[simp] theorem itemsOf_fieldWithoutPosition [Codec β] (proj : σ → β) (s : σ) :
+    (fieldWithoutPosition proj).itemsOf s = [Codec.toItem (proj s)] :=
+  rfl
+
+/-- One field kept as its item writes the item at its projection. -/
+@[simp] theorem itemsOf_rawItem (proj : σ → Item) (s : σ) :
+    (rawItem proj : Fields ε σ Item).itemsOf s = [proj s] :=
+  rfl
+
+/-- One constant field writes its item. -/
+@[simp] theorem itemsOf_constant (expected : Item) (read : Item → Except ε Unit) (s : σ) :
+    (constant expected read : Fields ε σ Unit).itemsOf s = [expected] :=
+  rfl
+
+/-- Fields under a condition that holds write the items of their structure. -/
+@[simp] theorem itemsOf_presentIf_of_pos {p : Prop} [Decidable p] (hp : p)
+    (fields : Fields ε τ α) (proj : σ → p → τ) (s : σ) :
+    (presentIf p fields proj).itemsOf s = fields.itemsOf (proj s hp) := by
+  simp [presentIf, hp]
+
+/-- Fields under a condition that fails write no item. -/
+@[simp] theorem itemsOf_presentIf_of_neg {p : Prop} [Decidable p] (hp : ¬p)
+    (fields : Fields ε τ α) (proj : σ → p → τ) (s : σ) :
+    (presentIf p fields proj).itemsOf s = [] := by
+  simp [presentIf, hp]
+
+/-- A field from fork `f` writes the items of its value: one item from `f` on, none before. -/
+@[simp] theorem itemsOf_since (f fork : Fork) [Codec β] (proj : σ → Since f fork β) (s : σ) :
+    (since f fork proj).itemsOf s = Item.ofSince (proj s) := by
+  -- Whether the fork is at least `f`.
+  by_cases h : f ≤ fork <;> simp [since, presentIf, Item.ofSince, h]
+
+/-- The fields of a part, in line, write the items of that part. -/
+@[simp] theorem itemsOf_inline (fields : Fields ε τ α) (proj : σ → τ) (s : σ) :
+    (inline fields proj).itemsOf s = fields.itemsOf (proj s) :=
+  rfl
+
+/-- A step after the fields writes their items. -/
+@[simp] theorem itemsOf_bindExcept (fields : Fields ε σ α) (step : α → Except ε β)
+    (valueOf : σ → β) (s : σ) : (fields.bindExcept step valueOf).itemsOf s = fields.itemsOf s :=
+  rfl
+
+/-! ### The value of each codec -/
+
+/-- A constant stands for its value. -/
+@[simp] theorem valueOf_pure (a : α) (s : σ) : (pure a : Fields ε σ α).valueOf s = a := rfl
+
+/-- A function of the value of fields stands for that function of their value. -/
+@[simp] theorem valueOf_map (f : α → β) (fields : Fields ε σ α) (s : σ) :
+    (f <$> fields).valueOf s = f (fields.valueOf s) :=
+  rfl
+
+/-- Two codecs, one after the other, stand for the value of the first applied to the second. -/
+@[simp] theorem valueOf_seq (first : Fields ε σ (α → β)) (second : Fields ε σ α) (s : σ) :
+    (first <*> second).valueOf s = first.valueOf s (second.valueOf s) :=
+  rfl
+
+/-- Two codecs that keep the value of the first stand for that value. -/
+@[simp] theorem valueOf_seqLeft (first : Fields ε σ α) (second : Fields ε σ β) (s : σ) :
+    (first <* second).valueOf s = first.valueOf s :=
+  rfl
+
+/-- Two codecs that keep the value of the second stand for that value. -/
+@[simp] theorem valueOf_seqRight (first : Fields ε σ α) (second : Fields ε σ β) (s : σ) :
+    (first *> second).valueOf s = second.valueOf s :=
+  rfl
+
+/-- One field stands for its projection. -/
+@[simp] theorem valueOf_fieldAt (toItem : β → Item) (decode : Nat → Item → Except ε β)
+    (proj : σ → β) (s : σ) : (fieldAt toItem decode proj).valueOf s = proj s :=
+  rfl
+
+/-- One field of a type with a codec stands for its projection. -/
+@[simp] theorem valueOf_field [Codec β] (proj : σ → β) (s : σ) :
+    (field proj).valueOf s = proj s :=
+  rfl
+
+/-- One field decoded without its position stands for its projection. -/
+@[simp] theorem valueOf_fieldWith (toItem : β → Item) (ofItem : Item → Except ε β)
+    (proj : σ → β) (s : σ) : (fieldWith toItem ofItem proj).valueOf s = proj s :=
+  rfl
+
+/-- One field of a codec, without its position, stands for its projection. -/
+@[simp] theorem valueOf_fieldWithoutPosition [Codec β] (proj : σ → β) (s : σ) :
+    (fieldWithoutPosition proj).valueOf s = proj s :=
+  rfl
+
+/-- One field kept as its item stands for the item at its projection. -/
+@[simp] theorem valueOf_rawItem (proj : σ → Item) (s : σ) :
+    (rawItem proj : Fields ε σ Item).valueOf s = proj s :=
+  rfl
+
+/-- Fields under a condition stand, under it, for the value of their structure. -/
+@[simp] theorem valueOf_presentIf (p : Prop) [Decidable p] (fields : Fields ε τ α)
+    (proj : σ → p → τ) (s : σ) :
+    (presentIf p fields proj).valueOf s = fun present => fields.valueOf (proj s present) :=
+  rfl
+
+/-- A field from fork `f` stands for its projection. -/
+@[simp] theorem valueOf_since (f fork : Fork) [Codec β] (proj : σ → Since f fork β) (s : σ) :
+    (since f fork proj).valueOf s = proj s :=
+  rfl
+
+/-- The fields of a part, in line, stand for the value of that part. -/
+@[simp] theorem valueOf_inline (fields : Fields ε τ α) (proj : σ → τ) (s : σ) :
+    (inline fields proj).valueOf s = fields.valueOf (proj s) :=
+  rfl
+
+/-- A step after the fields stands for the value that it is given. -/
+@[simp] theorem valueOf_bindExcept (fields : Fields ε σ α) (step : α → Except ε β)
+    (valueOf : σ → β) (s : σ) : (fields.bindExcept step valueOf).valueOf s = valueOf s :=
+  rfl
+
+/-! ### The item and the decoders of a structure -/
+
+/-- The item of a structure is the list of the items of its fields. -/
+@[simp] theorem toItem_eq_list (fields : Fields ε σ α) (s : σ) :
+    fields.toItem s = .list (fields.itemsOf s) :=
+  rfl
+
+/-- The codec of a type of structures writes and reads their items. -/
+theorem toCodec_toItem (fields : Fields RlpError σ σ) (s : σ) :
+    @Codec.toItem σ fields.toCodec s = fields.toItem s :=
+  rfl
+
+/-- The codec of a type of structures reads their items exactly. -/
+theorem toCodec_ofItem (fields : Fields RlpError σ σ) (item : Item) :
+    @Codec.ofItem σ fields.toCodec item = fields.ofItem item :=
+  rfl
+
+/-- A byte string holds no structure: its error is lifted to the errors of the fields. -/
+@[simp] theorem ofItemWith_bytes (lift : RlpError → ε) (fields : Fields ε σ α) (data : ByteArray) :
+    fields.ofItemWith lift (.bytes data) = .error (lift .bytesAsList) :=
+  rfl
+
+/-- A list holds what the fields read from exactly as many items as they take. -/
+@[simp] theorem ofItemWith_list (lift : RlpError → ε) (fields : Fields ε σ α)
+    (items : List Item) :
+    fields.ofItemWith lift (.list items) =
+      fields.decoder.decodeItems (lift ∘ .wrongFieldCount fields.count) items :=
+  rfl
+
+/-- A byte string holds no structure, even when items after the fields are allowed. -/
+@[simp] theorem ofItemAtLeastWith_bytes (lift : RlpError → ε) (fields : Fields ε σ α)
+    (data : ByteArray) :
+    fields.ofItemAtLeastWith lift (.bytes data) = .error (lift .bytesAsList) :=
+  rfl
+
+/-- A list holds what the fields read from its front, and the items after them are dropped. -/
+@[simp] theorem ofItemAtLeastWith_list (lift : RlpError → ε) (fields : Fields ε σ α)
+    (items : List Item) :
+    fields.ofItemAtLeastWith lift (.list items) =
+      Prod.fst <$> fields.ofLeadingItems (lift ∘ .wrongFieldCount fields.count) items := by
+  -- The value, without the items after the fields.
+  show (do let (value, _) ← fields.ofLeadingItems _ items; return value) = _
+  cases fields.ofLeadingItems (lift ∘ .wrongFieldCount fields.count) items <;> rfl
+
+/-- The exact decoder with the errors of RLP is the exact decoder of the fields. -/
+theorem ofItem_eq_decodeFields (fields : Fields RlpError σ α) :
+    fields.ofItem = Item.decodeFields fields.decoder := by
+  -- A byte string and a list each decode alike, with the identity on errors.
+  funext item
+  cases item <;> rfl
+
+/-- The at-least decoder with the errors of RLP is the at-least decoder of the fields. -/
+theorem ofItemAtLeast_eq_decodeLeadingFields (fields : Fields RlpError σ α) :
+    fields.ofItemAtLeast = Item.decodeLeadingFields fields.decoder := by
+  -- A byte string and a list each decode alike, with the identity on errors.
+  funext item
+  cases item <;> rfl
+
+/-- A structure decodes to a value exactly when its item is a list of as many items as it takes.
+
+The fields must then read the value from all those items. -/
+theorem ofItem_eq_ok_iff {fields : Fields RlpError σ α} {item : Item} {value : α} :
+    fields.ofItem item = .ok value ↔
+      ∃ items, item = .list items ∧ items.length = fields.count ∧
+        fields.decoder.run (.wrongFieldCount fields.count items.length) items.zipIdx =
+          .ok (value, []) := by
+  rw [ofItem_eq_decodeFields]
+  exact Item.decodeFields_eq_ok_iff
+
+end Fields
+
+/-! ### Codecs that read back what they write -/
+
+/-- A codec of fields whose decoder reads back, from the items written for a structure, its value.
+
+The items can start at any position in the list, and other items can follow them.
+
+This is the law from the item of a value to the value, the first law of a lawful codec. -/
+class Fields.ReadsBack {ε σ α : Type} (fields : Fields ε σ α) : Prop where
+  /-- The decoder reads the items of a structure and returns its value, leaving the rest. -/
+  run_itemsOf (s : σ) (missing : ε) (start : Nat) (rest : List (Item × Nat)) :
+    fields.decoder.run missing ((fields.itemsOf s).zipIdx start ++ rest) =
+      .ok (fields.valueOf s, rest)
+
+namespace Fields.ReadsBack
+
+variable {ε σ τ α β : Type}
+
+/-- One field reads back when its decode reads back, at every position, each value it writes. -/
+theorem of_fieldAt {toItem : β → Item} {decode : Nat → Item → Except ε β}
+    (h : ∀ position value, decode position (toItem value) = .ok value) (proj : σ → β) :
+    (fieldAt toItem decode proj).ReadsBack where
+  run_itemsOf s missing start rest := by
+    -- One item at position `start`, which the decode reads back.
+    show (FieldsDecoder.fieldAt decode).run missing ((toItem (proj s), start) :: rest) = _
+    rw [FieldsDecoder.run_fieldAt_cons, h]
+    rfl
+
+/-- One field decoded without its position reads back when its decoder reads back each value. -/
+theorem of_fieldWith {toItem : β → Item} {ofItem : Item → Except ε β}
+    (h : ∀ value, ofItem (toItem value) = .ok value) (proj : σ → β) :
+    (fieldWith toItem ofItem proj).ReadsBack :=
+  of_fieldAt (fun _ => h) proj
+
+/-- One constant field reads back when its check accepts its item. -/
+theorem of_constant {expected : Item} {read : Item → Except ε Unit} (h : read expected = .ok ()) :
+    (constant expected read : Fields ε σ Unit).ReadsBack :=
+  of_fieldWith (fun _ => h) _
+
+/-- One field of a lawful codec reads back. -/
+instance instField [Codec β] [LawfulCodec β] (proj : σ → β) : (field proj).ReadsBack :=
+  of_fieldAt (fun position value => Item.field_toItem position value) proj
+
+/-- One field of a lawful codec, without its position, reads back. -/
+instance instFieldWithoutPosition [Codec β] [LawfulCodec β] (proj : σ → β) :
+    (fieldWithoutPosition proj).ReadsBack :=
+  of_fieldWith LawfulCodec.ofItem_toItem proj
+
+/-- One field kept as its item reads back. -/
+instance instRawItem (proj : σ → Item) : (rawItem proj : Fields ε σ Item).ReadsBack :=
+  of_fieldWith (fun _ => rfl) proj
+
+/-- A constant reads back: it reads no item. -/
+instance instPure (a : α) : (pure a : Fields ε σ α).ReadsBack where
+  run_itemsOf _ _ _ _ := rfl
+
+/-- A function of the value of fields that read back reads back. -/
+instance instMap (f : α → β) (fields : Fields ε σ α) [fields.ReadsBack] :
+    (f <$> fields).ReadsBack where
+  run_itemsOf s missing start rest := by
+    -- A function of the value changes neither the items nor what is left.
+    rw [decoder_map, FieldsDecoder.run_map, itemsOf_map, run_itemsOf s missing start rest]
+    rfl
+
+/-- Two codecs that read back, one after the other, read back. -/
+instance instSeq (first : Fields ε σ (α → β)) (second : Fields ε σ α) [first.ReadsBack]
+    [second.ReadsBack] : (first <*> second).ReadsBack where
+  run_itemsOf s missing start rest := by
+    -- The items of the first, then those of the second from the position after them.
+    rw [decoder_seq, FieldsDecoder.run_seq, itemsOf_seq, List.zipIdx_append, List.append_assoc,
+      run_itemsOf s missing start]
+    -- The second reads its items back from where the first stops.
+    show (fun q => (first.valueOf s q.1, q.2)) <$> second.decoder.run missing _ = _
+    rw [run_itemsOf s missing]
+    rfl
+
+/-- Two codecs that read back and keep the value of the first read back. -/
+instance instSeqLeft (first : Fields ε σ α) (second : Fields ε σ β) [first.ReadsBack]
+    [second.ReadsBack] : (first <* second).ReadsBack :=
+  instSeq (Function.const β <$> first) second
+
+/-- Two codecs that read back and keep the value of the second read back. -/
+instance instSeqRight (first : Fields ε σ α) (second : Fields ε σ β) [first.ReadsBack]
+    [second.ReadsBack] : (first *> second).ReadsBack :=
+  instSeq (Function.const α id <$> first) second
+
+/-- Fields that read back, under a condition, read back. -/
+instance instPresentIf (p : Prop) [Decidable p] (fields : Fields ε τ α) [fields.ReadsBack]
+    (proj : σ → p → τ) : (presentIf p fields proj).ReadsBack where
+  run_itemsOf s missing start rest := by
+    -- Whether the condition holds.
+    by_cases hp : p
+    · -- Under the condition, the fields read back the structure that the projection holds.
+      rw [decoder_presentIf, FieldsDecoder.run_presentIf_of_pos hp,
+        itemsOf_presentIf_of_pos hp, run_itemsOf]
+      rfl
+    · -- Without it, nothing is read, and the value holds nothing.
+      rw [decoder_presentIf, FieldsDecoder.run_presentIf_of_neg hp,
+        itemsOf_presentIf_of_neg hp]
+      show Except.ok _ = Except.ok _
+      congr
+      exact funext fun present => absurd present hp
+
+/-- A field from a fork, of a lawful codec, reads back. -/
+instance instSince (f fork : Fork) [Codec β] [LawfulCodec β] (proj : σ → Since f fork β) :
+    (since f fork proj).ReadsBack :=
+  instPresentIf (f ≤ fork) (field id) proj
+
+/-- The fields of a part, in line, read back when those fields do. -/
+instance instInline (fields : Fields ε τ α) [fields.ReadsBack] (proj : σ → τ) :
+    (inline fields proj).ReadsBack where
+  run_itemsOf s := run_itemsOf (fields := fields) (proj s)
+
+/-- A step after fields that read back reads back when it turns their value into its own. -/
+theorem of_bindExcept {fields : Fields ε σ α} [fields.ReadsBack] {step : α → Except ε β}
+    {valueOf : σ → β} (h : ∀ s, step (fields.valueOf s) = .ok (valueOf s)) :
+    (fields.bindExcept step valueOf).ReadsBack where
+  run_itemsOf s missing start rest := by
+    -- The fields read their items back, leaving the rest.
+    rw [decoder_bindExcept, FieldsDecoder.run_bindExcept, itemsOf_bindExcept, run_itemsOf]
+    -- The step turns their value into its own.
+    show (fun value => (value, rest)) <$> step (fields.valueOf s) = _
+    rw [h]
+    rfl
+
+end Fields.ReadsBack
+
+/-! ### The round trip -/
+
+namespace Fields
+
+variable {ε σ α : Type}
+
+/-- The front of a list that starts with the items of a structure holds its value.
+
+The items after the fields are returned as they are. -/
+theorem ofLeadingItems_itemsOf_append (fields : Fields ε σ α) [fields.ReadsBack]
+    (tooFew : Nat → ε) (s : σ) (extra : List Item) :
+    fields.ofLeadingItems tooFew (fields.itemsOf s ++ extra) = .ok (fields.valueOf s, extra) := by
+  -- The list has at least as many items as the fields take.
+  rw [ofLeadingItems, FieldsDecoder.decodeLeadingItems_of_count_le _ _
+    (by simp [fields.length_itemsOf s]), List.zipIdx_append,
+    ReadsBack.run_itemsOf]
+  -- The items after the fields come back without their positions.
+  show Except.ok (fields.valueOf s, _) = _
+  rw [List.zipIdx_map_fst]
+
+/-- A codec that reads back decodes the item of a structure to its value, with any errors. -/
+theorem ofItemWith_toItem (lift : RlpError → ε) (fields : Fields ε σ α) [fields.ReadsBack]
+    (s : σ) : fields.ofItemWith lift (fields.toItem s) = .ok (fields.valueOf s) := by
+  -- The item is a list of exactly as many items as the fields take.
+  show fields.decoder.decodeItems (lift ∘ RlpError.wrongFieldCount fields.count)
+    (fields.itemsOf s) = _
+  rw [FieldsDecoder.decodeItems_of_length_eq _ _ (fields.length_itemsOf s)]
+  -- The fields read back the value from all of them, numbered from 0.
+  have hRun := ReadsBack.run_itemsOf (fields := fields) s
+    ((lift ∘ RlpError.wrongFieldCount fields.count) (fields.itemsOf s).length) 0 []
+  rw [List.append_nil] at hRun
+  rw [hRun]
+  rfl
+
+/-- A codec that reads back decodes the item of a structure to its value.
+
+When that value is the structure itself, this is the round trip of the structure. -/
+theorem ofItem_toItem (fields : Fields RlpError σ α) [fields.ReadsBack] (s : σ) :
+    fields.ofItem (fields.toItem s) = .ok (fields.valueOf s) :=
+  ofItemWith_toItem id fields s
+
+/-- Fields that rebuild a structure from its projections decode its item to it. -/
+theorem ofItem_toItem_of_valueOf_eq (fields : Fields RlpError σ σ) [fields.ReadsBack]
+    (h : ∀ s, fields.valueOf s = s) (s : σ) : fields.ofItem (fields.toItem s) = .ok s := by
+  rw [ofItem_toItem, h]
+
+/-- The at-least decoder reads back the value of a structure whatever items follow its fields.
+
+This is the reading that [EIP-8][eip8] asks for.
+
+[eip8]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-8.md
+-/
+theorem ofItemAtLeastWith_list_itemsOf_append (lift : RlpError → ε) (fields : Fields ε σ α)
+    [fields.ReadsBack] (s : σ) (extra : List Item) :
+    fields.ofItemAtLeastWith lift (.list (fields.itemsOf s ++ extra)) = .ok (fields.valueOf s) := by
+  -- The front of the list holds the value, and the items after it are dropped.
+  show (do let (value, _) ← fields.ofLeadingItems (lift ∘ RlpError.wrongFieldCount fields.count)
+             (fields.itemsOf s ++ extra)
+           return value) = _
+  rw [ofLeadingItems_itemsOf_append]
+  rfl
+
+/-- The at-least decoder also reads back the value of a structure from its own item. -/
+theorem ofItemAtLeastWith_toItem (lift : RlpError → ε) (fields : Fields ε σ α) [fields.ReadsBack]
+    (s : σ) : fields.ofItemAtLeastWith lift (fields.toItem s) = .ok (fields.valueOf s) := by
+  -- Its item is its items followed by none.
+  rw [toItem_eq_list, ← List.append_nil (fields.itemsOf s)]
+  exact ofItemAtLeastWith_list_itemsOf_append lift fields s []
+
+end Fields
 
 end EthLib.Serialization.Rlp

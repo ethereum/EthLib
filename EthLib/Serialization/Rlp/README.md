@@ -81,7 +81,9 @@ Some structures gain fields at forks, such as the block header at London.
 A field that a fork adds has an item only from that fork on.
 So the count of items of a block header depends on the fork.
 
-The withdrawal, the log and the account are decoded by a decoder of their fields, one by one.
+The withdrawal, the log and the account are each written and read by one codec of their fields.
+Each field of that codec names the projection of the structure that it writes and reads back.
+So the encoder and the decoder come from the same list of fields.
 Each decoder states how many items it takes before it reads any.
 So the count never depends on a value read.
 The count is checked first: a list of another length fails with the expected and the actual count.
@@ -133,6 +135,12 @@ So a typed decoder accepts a byte string for a value exactly when it encodes tha
 The decoders of fields obey the laws of an applicative functor, and their counts add up.
 A read that succeeds takes exactly as many items as its decoder counts, and sees no item after them.
 So the decoder of at least its fields gives the same result whatever items follow the fields.
+
+The codecs of fields obey the laws of an applicative functor as well.
+A codec reads back when it decodes the items that it writes for a structure to the value they stand for.
+It does when the codec of each field is lawful, and a step after the fields turns the value read into the value written.
+So a structure whose fields rebuild it decodes from its own item, by one theorem for all structures.
+The reverse law, that an item which decodes is the item of its value, is proved for each structure.
 
 The theorems hold for every input, so the test vectors are not part of them.
 The Python suite runs the vectors through the bindings, in `bindings/python/tests/rlp/`.

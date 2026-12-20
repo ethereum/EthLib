@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, one codec of the fields of an RLP structure both writes and reads them, with each field named by its projection ([#6939](https://github.com/ethereum/EthLib/pull/6939)).
+  `Fields` (new, `Serialization/Rlp/Fields.lean`) is an applicative.
+  Its `toItem` writes the item of a structure, `ofItem` reads it exactly, and `ofItemAtLeast` reads at least its fields for EIP-8.
+  `ofItemWith`, `ofItemAtLeastWith` and `ofLeadingItems` (new, same file) read with another error type, or return the items after the fields.
+  `fieldAt`, `field`, `fieldWith`, `fieldWithoutPosition`, `rawItem` and `constant` (new, same file) are one field each.
+  `since`, `presentIf`, `inline` and `bindExcept` (new, same file) cover a field from a fork or a version on, the fields of a part in line, and a step after the fields.
+  `Fields.ReadsBack` (new, `Serialization/Proofs/Rlp/Fields.lean`) states that a codec decodes the items it writes to the value they stand for.
+  `Fields.ofItem_toItem` derives from it, for every codec at once, that the item of a structure decodes to that value: the structure itself when its fields rebuild it.
+  `Withdrawal`, `Log` and `Account` are written and read by their `fields`, with the same items and the same errors as before.
+  Their proofs that decoding the item of a value gives the value now follow from that one theorem.
+
 - In Lean, a decoder of the fields of an RLP structure states how many items it takes, and its count adds up along the fields ([#6919](https://github.com/ethereum/EthLib/pull/6919)).
   `FieldsDecoder` (new, `Serialization/Rlp/Fields.lean`) is a lawful applicative with an exact runner, `Item.decodeFields`, and an at-least runner for EIP-8, `Item.decodeLeadingFields`.
   `presentIf`, `since` and `bindExcept` (new, same file) read a field from a fork or a version on, and a fallible step after the fields.

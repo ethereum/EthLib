@@ -18,21 +18,22 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
+/-- The fields of a withdrawal read back each value they write. -/
+instance : Withdrawal.fields.ReadsBack := by
+  -- The fields, one per field of the structure.
+  unfold Withdrawal.fields
+  -- Each field has a lawful codec, so the fields read back.
+  infer_instance
+
 instance : LawfulCodec Withdrawal where
-  ofItem_toItem w := by
-    -- The item is a list of four items, one per field.
-    rw [show Codec.ofItem (Codec.toItem w) = Withdrawal.ofItem (Withdrawal.toItem w) from rfl,
-      Withdrawal.ofItem, Withdrawal.toItem, Item.decodeFields_list,
-      FieldsDecoder.decodeItems_of_length_eq _ _ rfl]
-    -- Each field reads back its value from its own item.
-    simp
-    -- The success of the decoded fields is the success of the withdrawal.
-    rfl
+  -- The fields rebuild the withdrawal from its projections.
+  ofItem_toItem := Withdrawal.fields.ofItem_toItem
   toItem_of_ofItem {item w} hDecode := by
     -- The item is a list of four items that the fields read completely.
-    obtain ⟨items, rfl, -, hRun⟩ := Item.decodeFields_eq_ok_iff.mp hDecode
+    obtain ⟨items, rfl, -, hRun⟩ := Fields.ofItem_eq_ok_iff.mp hDecode
     -- Each field took the item of its value, in order, so no item is left after the fourth.
-    simp only [FieldsDecoder.run_seq_eq_ok_iff, FieldsDecoder.run_map_eq_ok_iff,
+    simp only [Withdrawal.fields, Fields.decoder_seq, Fields.decoder_map, Fields.decoder_field,
+      FieldsDecoder.run_seq_eq_ok_iff, FieldsDecoder.run_map_eq_ok_iff,
       FieldsDecoder.run_field_eq_ok_iff] at hRun
     obtain ⟨_, _, _, ⟨_, _, _, ⟨_, _, _, ⟨_, ⟨_, hItems⟩, rfl⟩, ⟨_, rfl⟩, rfl⟩, ⟨_, rfl⟩, rfl⟩,
       ⟨_, rfl⟩, rfl⟩ := hRun

@@ -36,33 +36,26 @@ structure Withdrawal where
 
 namespace Withdrawal
 
+/-- The fields of a withdrawal, in the order of its RLP list.
+
+EIP-4895: the list of the index, the validator index, the address and the amount. -/
+def fields : Fields RlpError Withdrawal Withdrawal := Withdrawal.mk
+  -- The index, a `uint64`.
+  <$> .field (·.index)
+  -- The validator index, a `uint64`.
+  <*> .field (·.validatorIndex)
+  -- The address, 20 bytes.
+  <*> .field (·.address)
+  -- The amount, in Gwei, a `uint64`.
+  <*> .field (·.amount)
+
 /-- The item of a withdrawal: the list of its four fields, in order. -/
-def toItem (w : Withdrawal) : Item :=
-  -- EIP-4895: an RLP list of the index, the validator index, the address and the amount.
-  .list [
-    -- The index, a `uint64`.
-    Codec.toItem w.index,
-    -- The validator index, a `uint64`.
-    Codec.toItem w.validatorIndex,
-    -- The address, 20 bytes.
-    Codec.toItem w.address,
-    -- The amount, in Gwei, a `uint64`.
-    Codec.toItem w.amount]
+def toItem : Withdrawal → Item := fields.toItem
 
 /-- The withdrawal that an item holds: a list of exactly its four fields, in order.
 
 A byte string, a list of another length or a field that its codec rejects fails. -/
-def ofItem : Item → Except RlpError Withdrawal :=
-  -- EIP-4895: an RLP list of the index, the validator index, the address and the amount.
-  Item.decodeFields <| Withdrawal.mk
-    -- The index, a `uint64`.
-    <$> .field
-    -- The validator index, a `uint64`.
-    <*> .field
-    -- The address, 20 bytes.
-    <*> .field
-    -- The amount, in Gwei, a `uint64`.
-    <*> .field
+def ofItem : Item → Except RlpError Withdrawal := fields.ofItem
 
 end Withdrawal
 
