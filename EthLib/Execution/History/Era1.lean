@@ -28,44 +28,32 @@ open EthLib.Base
 open EthLib.Serialization
 open EthLib.Serialization.E2store (Record)
 
-/-- The type of a CompressedHeader record.
-
-It is the type `0x0300` of that entry in the [era1 document][era1].
+/-- The type `0x0300` of a CompressedHeader record in the [era1 document][era1].
 
 [era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def COMPRESSED_HEADER : UInt16 := 0x0300
 
-/-- The type of a CompressedBody record.
-
-It is the type `0x0400` of that entry in the [era1 document][era1].
+/-- The type `0x0400` of a CompressedBody record in the [era1 document][era1].
 
 [era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def COMPRESSED_BODY : UInt16 := 0x0400
 
-/-- The type of a CompressedReceipts record.
-
-It is the type `0x0500` of that entry in the [era1 document][era1].
+/-- The type `0x0500` of a CompressedReceipts record in the [era1 document][era1].
 
 [era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def COMPRESSED_RECEIPTS : UInt16 := 0x0500
 
-/-- The type of a TotalDifficulty record.
-
-It is the type `0x0600` of that entry in the [era1 document][era1].
+/-- The type `0x0600` of a TotalDifficulty record in the [era1 document][era1].
 
 [era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def TOTAL_DIFFICULTY : UInt16 := 0x0600
 
-/-- The type of an Accumulator record.
-
-It is the type `0x0700` of that entry in the [era1 document][era1].
+/-- The type `0x0700` of an Accumulator record in the [era1 document][era1].
 
 [era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def ACCUMULATOR : UInt16 := 0x0700
 
-/-- The type of a BlockIndex record, `f2` in ASCII.
-
-It is the type `0x6632` of that entry in the [era1 document][era1].
+/-- The type `0x6632`, ASCII `f2`, of a BlockIndex record in the [era1 document][era1].
 
 [era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def BLOCK_INDEX : UInt16 := 0x6632

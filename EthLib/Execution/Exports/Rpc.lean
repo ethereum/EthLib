@@ -221,6 +221,8 @@ abbrev ViewInputs :=
 
 The specification of [EIP-6122][eip-6122] reads fork block numbers and timestamps as `uint64`.
 
+EthLib applies the same bound to the other numeric fields, such as the genesis time.
+
 [eip-6122]: https://eips.ethereum.org/EIPS/eip-6122#specification -/
 def configNat (j : Json) (name : String) : Result (Option Nat) := do
   match j.getObjVal? name with

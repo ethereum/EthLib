@@ -25,23 +25,17 @@ open EthLib.Base
 open EthLib.Serialization
 open EthLib.Serialization.E2store (Record)
 
-/-- The type of a CompressedSlimReceipts record.
-
-It is the type `[0x0a, 0x00]` of that entry in the specification of the [ere document][ere].
+/-- The type `[0x0a, 0x00]` of a CompressedSlimReceipts record in the [ere document][ere].
 
 [ere]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/ere.md#specification -/
 def COMPRESSED_SLIM_RECEIPTS : UInt16 := 0x0a00
 
-/-- The type of a Proof record.
-
-It is the type `[0x0b, 0x00]` of that entry in the specification of the [ere document][ere].
+/-- The type `[0x0b, 0x00]` of a Proof record in the [ere document][ere].
 
 [ere]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/ere.md#specification -/
 def PROOF : UInt16 := 0x0b00
 
-/-- The type of a DynamicBlockIndex record, `g2` in ASCII.
-
-It is the type `[0x67, 0x32]` of that entry in the specification of the [ere document][ere].
+/-- The type `[0x67, 0x32]`, ASCII `g2`, of a DynamicBlockIndex record in the [ere document][ere].
 
 [ere]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/ere.md#specification -/
 def DYNAMIC_BLOCK_INDEX : UInt16 := 0x6732

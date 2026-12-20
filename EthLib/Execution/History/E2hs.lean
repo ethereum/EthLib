@@ -24,16 +24,12 @@ open EthLib.Base
 open EthLib.Serialization
 open EthLib.Serialization.E2store (Record)
 
-/-- The type of a CompressedHeaderWithProof record.
-
-It is the type `[0x03, 0x01]` that the [e2hs document][e2hs] gives that entry.
+/-- The type `[0x03, 0x01]` of a CompressedHeaderWithProof record in the [e2hs document][e2hs].
 
 [e2hs]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/e2hs.md -/
 def COMPRESSED_HEADER_WITH_PROOF : UInt16 := 0x0301
 
-/-- The record types of the e2hs document.
-
-They are the five entries of the structure of the [e2hs document][e2hs].
+/-- The record types of the e2hs document: the five entries of its [structure][e2hs].
 
 [e2hs]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/e2hs.md -/
 def E2HS_TYPES : List UInt16 :=

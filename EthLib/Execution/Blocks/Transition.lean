@@ -76,7 +76,9 @@ It appends the block to the recent blocks, and keeps the last 255 of them.
 
 The hashes of the blocks before the next block read only those 255, so no older block is needed.
 
-Those 255 give 256 hashes, the most that BLOCKHASH reads in Appendix H of the [Yellow Paper][yp].
+Their 255 parent hashes and the hash of the last block make 256 hashes.
+
+That is the most that BLOCKHASH reads in Appendix H of the [Yellow Paper][yp].
 
 There `P(h, n, a)` is 0 once `a = 256`.
 

@@ -240,7 +240,9 @@ def creationCharges (fork : Fork) (size : Nat) : Nat × Nat :=
 
 It is 32000 from Homestead, by [EIP-2](https://eips.ethereum.org/EIPS/eip-2#specification).
 
-From Shapella, [EIP-3860][eip-3860] adds the price of init code, `INITCODE_WORD_COST` per word.
+From Shapella, [EIP-3860][eip-3860] adds the price of init code.
+
+It is `INITCODE_WORD_COST`, 2 gas, per 32-byte word of init code.
 
 From Glamsterdam, the base holds the price of the deployment, so only the init code remains.
 
