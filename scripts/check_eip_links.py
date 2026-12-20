@@ -1,4 +1,4 @@
-"""Check that the Lean files add no website link to an EIP that is not Final."""
+"""Check the website links to EIPs in the Lean files against the baseline and the statuses."""
 
 # CONTRIBUTING.md asks a Lean file to link an EIP that is not Final in `ethereum/EIPs` at the pin.
 # A Final EIP changes only for errata and non-normative clarifications, so its page may stay.
@@ -136,6 +136,9 @@ def check(root: Path) -> list[str]:
     problems += malformed
     for key in sorted(unpinned.keys() | baseline.keys()):
         path, eip = key
+        # A link to an EIP missing from the table is reported above, and is not counted.
+        if eip not in statuses:
+            continue
         found, listed = unpinned[key], baseline[key]
         if found > listed:
             problems.append(
@@ -211,8 +214,8 @@ def main(argv: list[str]) -> int:
     if not problems:
         baseline, _ = read_baseline((ROOT / BASELINE).read_text(encoding="utf-8"))
         print(
-            "No Lean file has more website links to an EIP that is not Final "
-            f"than {BASELINE} lists ({sum(baseline.values())})."
+            "Each Lean file holds the website links to EIPs that are not Final "
+            f"that {BASELINE} lists ({sum(baseline.values())})."
         )
     return 1 if problems else 0
 

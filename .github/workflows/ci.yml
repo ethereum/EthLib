@@ -1118,7 +1118,8 @@ jobs:
 
       # Each Lean file under EthLib/ holds as many links to eips.ethereum.org for an EIP that is
       # not Final as scripts/check_eip_links_baseline.txt lists, and each EIP it links there has
-      # a status in scripts/check_eip_links_statuses.tsv. Links into ethereum/EIPs are not read.
+      # a status in scripts/check_eip_links_statuses.tsv, at the commit of ethereum/EIPs that
+      # tests/sources.toml pins. Links into ethereum/EIPs are not read.
       - run: uv run --no-project --python 3.12 python scripts/check_eip_links.py
 
       # Each Lean line that a pull request changes has at most 100 characters.

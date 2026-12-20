@@ -734,7 +734,7 @@ When you link an EIP in a Lean file, also check the links to `eips.ethereum.org`
 uv run --no-project --python 3.12 python scripts/check_eip_links.py
 ```
 
-In each Lean file under `EthLib/` that git tracks or would add, it counts the links to `eips.ethereum.org` for each EIP, and reads the status of the EIP in `scripts/check_eip_links_statuses.tsv`.
+In each Lean file under `EthLib/` that git tracks or would add, it counts the links to `eips.ethereum.org/EIPS/eip-<number>` for each EIP, and reads the status of the EIP in `scripts/check_eip_links_statuses.tsv`.
 It fails when a file holds more links to an EIP that is not Final than `scripts/check_eip_links_baseline.txt` lists, and gives the link to use in place of the first one.
 It does not read links into `ethereum/EIPs`, so it does not check that such a link names the pinned commit.
 It also fails on a link to an EIP that the table does not list, even a Final one, until `--refresh` adds it.

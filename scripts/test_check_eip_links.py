@@ -181,7 +181,8 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(links.check(root), [])
 
     def test_link_to_an_eip_missing_from_the_table_fails(self) -> None:
-        root = self.repository(f"-- {website(4844)}\n")
+        # Its baseline entry is not called stale, since its links are not counted.
+        root = self.repository(f"-- {website(4844)}\n", "EthLib/Spec.lean EIP-4844 1\n")
         self.assertEqual(
             links.check(root),
             [
@@ -219,7 +220,7 @@ class CheckTest(unittest.TestCase):
         )
         code, out, err = self.run_main(root)
         self.assertEqual((code, err), (0, ""))
-        self.assertTrue(out.endswith(f"than {links.BASELINE} lists (2).\n"), out)
+        self.assertTrue(out.endswith(f"that {links.BASELINE} lists (2).\n"), out)
 
     def test_refresh_reads_the_status_at_the_pin_not_the_working_file(self) -> None:
         eips, head = self.eips("Last Call")
@@ -264,8 +265,9 @@ class CheckTest(unittest.TestCase):
         (eips / "EIPS").mkdir()
         (eips / "EIPS" / "eip-7928.md").write_text("---\nstatus: Final\n---\n")
         root = self.repository(f"-- {website(7928)}\n")
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(SystemExit) as raised:
             links.refresh(root, eips)
+        self.assertIn(f"is not a git repository that holds {PIN}", str(raised.exception))
         self.assertEqual((root / links.STATUSES).read_text(), statuses())
 
     def test_refresh_refuses_a_path_that_is_not_a_directory(self) -> None:
