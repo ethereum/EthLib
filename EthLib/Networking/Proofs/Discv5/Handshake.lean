@@ -153,6 +153,81 @@ theorem acceptHandshake_eq_ok_iff {sk : Fn} {challengeData : ByteArray}
       | affine x y => exact hs (size_encodeCompressed x y)
   · simp [acceptHandshake, hv, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
+/-- Step 4 rejects the ID signature exactly when verification fails. -/
+theorem acceptHandshake_eq_error_idSignature_iff {sk : Fn} {challengeData : ByteArray}
+    {nodeIdA nodeIdB : NodeId} {srcPubkey : Point} {ephemeralPubkey idSignature : ByteArray} :
+    acceptHandshake sk challengeData nodeIdA nodeIdB srcPubkey ephemeralPubkey idSignature =
+        .error .idSignature ↔
+      idVerify srcPubkey challengeData ephemeralPubkey nodeIdB idSignature = false := by
+  by_cases hv : idVerify srcPubkey challengeData ephemeralPubkey nodeIdB idSignature = true
+  · by_cases hs : ephemeralPubkey.size = 33
+    · simp only [acceptHandshake, hv, hs, ite_true, bind, Except.bind]
+      cases Point.decode ephemeralPubkey with
+      | error e => simp [Except.mapError]
+      | ok q =>
+        simp only [Except.mapError]
+        cases Discv5.ecdh sk q with
+        | error e => simp
+        | ok secret =>
+          cases h : deriveKeys secret challengeData nodeIdA nodeIdB <;> simp [h]
+    · simp [acceptHandshake, hv, hs, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  · have hvf : idVerify srcPubkey challengeData ephemeralPubkey nodeIdB idSignature = false := by
+      cases h : idVerify srcPubkey challengeData ephemeralPubkey nodeIdB idSignature <;> simp_all
+    simp [acceptHandshake, hvf, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+
+/-- Step 4 rejects the ephemeral key size when the signature passes and the size is not 33. -/
+theorem acceptHandshake_eq_error_ephemeralKeySize_iff {sk : Fn} {challengeData : ByteArray}
+    -- The node IDs, node A's public key, the ephemeral public key and the ID signature.
+    {nodeIdA nodeIdB : NodeId} {srcPubkey : Point} {ephemeralPubkey idSignature : ByteArray}
+    -- The reported byte length.
+    {size : Nat} :
+    -- Step 4 fails with an ephemeral key size error.
+    acceptHandshake sk challengeData nodeIdA nodeIdB srcPubkey ephemeralPubkey idSignature =
+        .error (.ephemeralKeySize size) ↔
+      -- The ID signature verified, the byte length is not 33, and the error reports that length.
+      idVerify srcPubkey challengeData ephemeralPubkey nodeIdB idSignature = true ∧
+        ephemeralPubkey.size ≠ 33 ∧ size = ephemeralPubkey.size := by
+  by_cases hv : idVerify srcPubkey challengeData ephemeralPubkey nodeIdB idSignature = true
+  · by_cases hs : ephemeralPubkey.size = 33
+    · simp only [acceptHandshake, hv, hs, true_and, ite_true, bind, Except.bind]
+      cases Point.decode ephemeralPubkey with
+      | error e => simp [Except.mapError]
+      | ok q =>
+        simp only [Except.mapError]
+        cases Discv5.ecdh sk q with
+        | error e => simp
+        | ok secret =>
+          cases h : deriveKeys secret challengeData nodeIdA nodeIdB <;> simp [h]
+    · simp [acceptHandshake, hv, hs, throw, throwThe, MonadExceptOf.throw, bind, Except.bind,
+        eq_comm]
+  · simp [acceptHandshake, hv, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+
+/-- Step 4 rejects decoding the ephemeral key when the signature and size pass and decode fails. -/
+theorem acceptHandshake_eq_error_ephemeralKey_iff {sk : Fn} {challengeData : ByteArray}
+    -- The node IDs, node A's public key, the ephemeral public key and the ID signature.
+    {nodeIdA nodeIdB : NodeId} {srcPubkey : Point} {ephemeralPubkey idSignature : ByteArray}
+    -- The point-decoding error.
+    {e : Secp256k1Error} :
+    -- Step 4 fails with an ephemeral key decoding error.
+    acceptHandshake sk challengeData nodeIdA nodeIdB srcPubkey ephemeralPubkey idSignature =
+        .error (.ephemeralKey e) ↔
+      -- The ID signature verified, the byte length is 33, and point decoding fails with `e`.
+      idVerify srcPubkey challengeData ephemeralPubkey nodeIdB idSignature = true ∧
+        ephemeralPubkey.size = 33 ∧ Point.decode ephemeralPubkey = .error e := by
+  by_cases hv : idVerify srcPubkey challengeData ephemeralPubkey nodeIdB idSignature = true
+  · by_cases hs : ephemeralPubkey.size = 33
+    · simp only [acceptHandshake, hv, hs, true_and, ite_true, bind, Except.bind]
+      cases hdec : Point.decode ephemeralPubkey with
+      | error err => simp [Except.mapError]
+      | ok q =>
+        simp only [Except.mapError]
+        cases Discv5.ecdh sk q with
+        | error err => simp
+        | ok secret =>
+          cases h : deriveKeys secret challengeData nodeIdA nodeIdB <;> simp [h]
+    · simp [acceptHandshake, hv, hs, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  · simp [acceptHandshake, hv, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+
 /-- Node B reads `r` from a handshake message packet exactly when six things hold. -/
 theorem openHandshake_eq_ok_iff {sk : Fn} {challengeData : ByteArray} {nodeIdB : NodeId}
     -- Node A's public key, the bytes of the packet, and what node B reads from them.
