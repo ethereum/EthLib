@@ -115,10 +115,7 @@ theorem historicalBatchBlockRoot_gindex {i : Nat} (inside : i < SLOTS_PER_HISTOR
   rw [summaries, gindexConcat_eq (by decide) (by omega), roots]
   congr 1
   -- The leading bit of node `2^13 + i` is bit 13, since `i < 2^13`.
-  have log : Nat.log2 (2 ^ 13 + i) = 13 := by
-    rw [Nat.log2_eq_iff (by omega)]
-    omega
-  rw [log]
+  rw [Base.log2_two_pow_add small]
   omega
 
 end EthLib.Engine

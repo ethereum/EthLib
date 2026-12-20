@@ -61,26 +61,17 @@ private theorem foldr_max_le_iff (l : List Nat) (c : Nat) :
   | nil => simp
   | cons head tail ih => simp [List.foldr, ih]
 
-/-- A left fold of `max` is at most a bound exactly when the start and every entry are. -/
-private theorem foldl_max_le_iff (l : List Nat) (start c : Nat) :
-    l.foldl max start ≤ c ↔ start ≤ c ∧ ∀ a ∈ l, a ≤ c := by
-  induction l generalizing start with
-  | nil => simp
-  | cons head tail ih => simp [List.foldl, ih, and_assoc]
-
 /-- A right fold of `max` over a range grows with the range. -/
 private theorem foldr_max_range_le (g : Nat → Nat) {n n' : Nat} (le : n ≤ n') :
     ((List.range n).map g).foldr max 0 ≤ ((List.range n').map g).foldr max 0 := by
   refine (foldr_max_le_iff _ _).mpr fun a member => ?_
-  exact (foldr_max_le_iff _ _).mp (Nat.le_refl _) a
-    (List.map_subset g (List.range_subset.mpr le) member)
+  exact le_foldr_max (List.map_subset g (List.range_subset.mpr le) member)
 
 /-- A left fold of `max` from zero over a range grows with the range. -/
 private theorem foldl_max_range_le (g : Nat → Nat) {n n' : Nat} (le : n ≤ n') :
     ((List.range n).map g).foldl max 0 ≤ ((List.range n').map g).foldl max 0 := by
   refine (foldl_max_le_iff _ _ _).mpr ⟨Nat.zero_le _, fun a member => ?_⟩
-  exact ((foldl_max_le_iff _ _ _).mp (Nat.le_refl _)).2 a
-    (List.map_subset g (List.range_subset.mpr le) member)
+  exact member_le_foldl_max (List.map_subset g (List.range_subset.mpr le) member) 0
 
 /-! ## The bound over its inputs
 

@@ -895,6 +895,13 @@ theorem member_le_foldl_max {values : List Nat} {value : Nat} (member : value �
     · exact Nat.le_trans (Nat.le_max_right initial value) (le_foldl_max rest _)
     · exact ih member _
 
+/-- A left fold of `max` is at most a bound exactly when the start and every entry are. -/
+theorem foldl_max_le_iff (l : List Nat) (start c : Nat) :
+    l.foldl max start ≤ c ↔ start ≤ c ∧ ∀ a ∈ l, a ≤ c := by
+  induction l generalizing start with
+  | nil => simp
+  | cons head tail ih => simp [List.foldl, ih, Nat.max_le, and_assoc]
+
 /-- A fold of minimums does not depend on the order of its terms. -/
 theorem foldl_min_perm {α : Type} (f : α → Nat) {l l' : List α} (hperm : l.Perm l')
     (start : Nat) :
