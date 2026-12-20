@@ -564,41 +564,6 @@ theorem exists_loadProtection_of_importKeystorePairs
       simp only [importKeystorePairs, List.getElem?_cons_succ] at imported passed
       exact ih found imported passed
 
-/-- After a key is imported with data, the record limits the blocks of that key.
-
-A block that it accepts meets conditions 1 and 2 of EIP-3076 against those blocks in the data. -/
-theorem checkBlockSigning_of_loadProtection {data held : Interchange} {pubkey : BLSPubkey}
-    {slot : Slot} {root : Root}
-    (passed : (loadProtection (some data) pubkey held).checkBlock pubkey slot root = .ok ()) :
-    checkBlockSigning (data.blocksOf pubkey) slot root = .ok () := by
-  rw [← blocksOf_entriesOf (keys := [pubkey]) (List.mem_singleton_self pubkey)]
-  simp only [loadProtection] at passed
-  split at passed
-  · rename_i empty
-    have none : (data.entriesOf [pubkey]).data = [] := List.isEmpty_iff.mp empty
-    simp [Interchange.blocksOf, none, checkBlockSigning, checkBlockSlot, minBlockSlot, ensure,
-      bind, Except.bind]
-  · exact checkBlockSigning_of_foldl_importFile (files := [data.entriesOf [pubkey]]) passed _
-      (by simp)
-
-/-- After a key is imported with data, the record limits the votes of that key.
-
-A vote that it accepts meets conditions 3, 4 and 5 of EIP-3076 against those votes in the data. -/
-theorem checkAttestationSigning_of_loadProtection {data held : Interchange} {pubkey : BLSPubkey}
-    {source target : Epoch} {root : Root}
-    (passed : (loadProtection (some data) pubkey held).checkAttestation pubkey source target root =
-      .ok ()) :
-    checkAttestationSigning (data.attestationsOf pubkey) source target root = .ok () := by
-  rw [← attestationsOf_entriesOf (keys := [pubkey]) (List.mem_singleton_self pubkey)]
-  simp only [loadProtection] at passed
-  split at passed
-  · rename_i empty
-    have none : (data.entriesOf [pubkey]).data = [] := List.isEmpty_iff.mp empty
-    simp [Interchange.attestationsOf, none, checkAttestationSigning, checkSourceEpoch,
-      checkTargetEpoch, minSourceEpoch, minTargetEpoch, ensure, bind, Except.bind]
-  · exact checkAttestationSigning_of_foldl_importFile (files := [data.entriesOf [pubkey]]) passed _
-      (by simp)
-
 /-- After a key is imported with data, a block that the record accepts is after the key's blocks.
 
 Those are the blocks of the key in the data. -/
@@ -648,6 +613,26 @@ theorem lt_targetEpoch_of_loadProtection {data held : Interchange} {pubkey : BLS
     simp [Interchange.attestationsOf, none]
   · intro old member
     exact lt_targetEpoch_of_importFile passed old (List.mem_append_right _ member)
+
+/-- After a key is imported with data, the record limits the blocks of that key.
+
+A block that it accepts meets conditions 1 and 2 of EIP-3076 against those blocks in the data. -/
+theorem checkBlockSigning_of_loadProtection {data held : Interchange} {pubkey : BLSPubkey}
+    {slot : Slot} {root : Root}
+    (passed : (loadProtection (some data) pubkey held).checkBlock pubkey slot root = .ok ()) :
+    checkBlockSigning (data.blocksOf pubkey) slot root = .ok () :=
+  checkBlockSigning_of_all_lt (lt_slot_of_loadProtection passed)
+
+/-- After a key is imported with data, the record limits the votes of that key.
+
+A vote that it accepts meets conditions 3, 4 and 5 of EIP-3076 against those votes in the data. -/
+theorem checkAttestationSigning_of_loadProtection {data held : Interchange} {pubkey : BLSPubkey}
+    {source target : Epoch} {root : Root}
+    (passed : (loadProtection (some data) pubkey held).checkAttestation pubkey source target root =
+      .ok ()) :
+    checkAttestationSigning (data.attestationsOf pubkey) source target root = .ok () :=
+  checkAttestationSigning_of_all (le_sourceEpoch_of_loadProtection passed)
+    (lt_targetEpoch_of_loadProtection passed)
 
 /-! ## The call -/
 

@@ -1286,7 +1286,7 @@ theorem lt_targetEpoch_of_importFile {held file : Interchange} {key : BLSPubkey}
   exact (epochs_of_toMinimal checks.1 checks.2 member).2
 
 /-- A block after every recorded block passes the first two conditions. -/
-private theorem checkBlockSigning_of_all_lt {blocks : List SignedBlockRecord} {slot : Slot}
+theorem checkBlockSigning_of_all_lt {blocks : List SignedBlockRecord} {slot : Slot}
     {root : Root} (after : ∀ block ∈ blocks, block.slot < slot) :
     checkBlockSigning blocks slot root = .ok () := by
   refine checkBlockSigning_eq_ok_iff.mpr ⟨fun block member => ?_, ?_⟩
@@ -1296,7 +1296,7 @@ private theorem checkBlockSigning_of_all_lt {blocks : List SignedBlockRecord} {s
 /-- A vote with a source at least, and a target after, every recorded vote passes the last three.
 
 No recorded vote has its target, and none surrounds it or is surrounded by it. -/
-private theorem checkAttestationSigning_of_all {votes : List SignedAttestationRecord}
+theorem checkAttestationSigning_of_all {votes : List SignedAttestationRecord}
     {source target : Epoch} {root : Root} (above : ∀ vote ∈ votes, vote.sourceEpoch ≤ source)
     (after : ∀ vote ∈ votes, vote.targetEpoch < target) :
     checkAttestationSigning votes source target root = .ok () := by
