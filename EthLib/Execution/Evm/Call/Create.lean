@@ -318,8 +318,8 @@ theorem messageInstruction_eq_some {op : Op}
 
 A creation sends a message with less gas than it has, so it lowers the measure of the frame. -/
 
-/-- A message with less gas than the frame paid, and a resume adding the child's gas, decrease. -/
-theorem child_decreases [LawfulGasMeter Meter] {before caller : Evm fork Meter}
+/-- Sending a message with less gas than the frame paid, then resuming, lowers the measure. -/
+private theorem child_decreases [LawfulGasMeter Meter] {before caller : Evm fork Meter}
     -- The message, the resume of the caller, and the price that the frame paid.
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {cost : Nat}
@@ -359,8 +359,8 @@ theorem resumeCreate_gasHeld [LawfulGasMeter Meter] {caller child after : Evm fo
   · exact ⟨Nat.le_of_eq g, r⟩
   · exact ⟨Nat.le_trans (LawfulGasMeter.gasHeld_refill _ _) (Nat.le_of_eq g), r⟩
 
-/-- A creation that paid at least 1 gas lowers the measure. -/
-theorem launchCreate_decreases [LawfulGasMeter Meter] {before evm : Evm fork Meter}
+/-- A creation that paid at least 1 gas lowers the measure of a running frame. -/
+private theorem launchCreate_decreases [LawfulGasMeter Meter] {before evm : Evm fork Meter}
     {cost : Nat} {value : U256} {initCode : ByteArray} {salt : Option U256}
     {result : StepResult fork Meter} (paid : Pays cost before evm) (pos : 0 < cost)
     (running : before.running = true)
@@ -425,8 +425,8 @@ theorem genericCreateUsing_eq_ok {α : Type}
   revert hstatic
   cases evm.message.isStatic <;> simp
 
-/-- A creation that paid at least 1 gas lowers the measure. -/
-theorem genericCreate_decreases [LawfulGasMeter Meter] {before evm : Evm fork Meter}
+/-- A creation that paid at least 1 gas lowers the measure of a running frame. -/
+private theorem genericCreate_decreases [LawfulGasMeter Meter] {before evm : Evm fork Meter}
     {cost : Nat} {value : U256} {initCode : ByteArray} {salt : Option U256}
     {result : StepResult fork Meter} (paid : Pays cost before evm) (pos : 0 < cost)
     (running : before.running = true)
