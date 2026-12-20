@@ -15238,7 +15238,8 @@
       {"constructor": "rlp", "code": 2},
       {"constructor": "pathLength", "code": 5},
       {"constructor": "compactPath", "code": 6},
-      {"constructor": "emptyPathGroup", "code": 7}]}],
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]}],
    "error_class": "SnapError",
    "docstring":
    "The canonical data of the message with the ID `id` and the data `data`, on a version.\n\nIt reads the message, and returns the data once the message reads.\n\nThe decoder takes only the canonical encoding of a message, so the data is that encoding."},
@@ -15255,7 +15256,8 @@
       {"constructor": "rlp", "code": 2},
       {"constructor": "pathLength", "code": 5},
       {"constructor": "compactPath", "code": 6},
-      {"constructor": "emptyPathGroup", "code": 7}]}],
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]}],
    "error_class": "SnapError",
    "docstring":
    "Whether the ByteCodes data `response` answers the GetByteCodes data `request`.\n\nIt must repeat the request ID, and the codes must hash to requested hashes, in order."},
@@ -15273,7 +15275,8 @@
       {"constructor": "rlp", "code": 2},
       {"constructor": "pathLength", "code": 5},
       {"constructor": "compactPath", "code": 6},
-      {"constructor": "emptyPathGroup", "code": 7}]}],
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]}],
    "error_class": "SnapError",
    "docstring":
    "Whether `response` answers a GetBlockAccessLists `request`, given each block's access list hash.\n\nThe request is GetBlockAccessLists data, and the response BlockAccessLists data."},
@@ -15290,7 +15293,8 @@
       {"constructor": "rlp", "code": 2},
       {"constructor": "pathLength", "code": 5},
       {"constructor": "compactPath", "code": 6},
-      {"constructor": "emptyPathGroup", "code": 7}]}],
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]}],
    "error_class": "SnapError",
    "docstring":
    "Whether the snap/1 TrieNodes data `response` answers the GetTrieNodes data `request`.\n\nIt must repeat the request ID, and hold at most one node per requested node.\n\nA path that cannot be read is an error."},
