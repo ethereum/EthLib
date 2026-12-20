@@ -8,14 +8,13 @@ import EthLib.Execution.Proofs.Rpc.Base
 /-!
 # Proofs: the block parameter
 
-Each reader of a block parameter reads back what the writer writes.
+Each reader of a block parameter reads back what the writer writes, but for the numbers below.
 
 A tag, and a hash in the object of EIP-1898, read back.
 
 A number reads back exactly when it lies outside `[2^252, 2^256)`.
 
-A number in that range has 64 hex digits and reads as the hash of its 32 bytes, as the official
-fixtures read it.
+In that range it has 64 hex digits and reads as a hash, as the official fixtures read it.
 
 A range rejects the tag `pending`.
 
@@ -326,16 +325,16 @@ private theorem hash32_quantityJson_eq_ok_iff_digits {what : String} {n : Nat} {
     simp only [String.toList_ofList, hv]
     rfl
 
-/-- The text of a number reads as a hash exactly when it lies in `[2^252, 2^256)`.
-
-The hash is then the 32 bytes of the number, the most significant first. -/
+/-- The text of a number reads as a hash exactly when it lies in `[2^252, 2^256)`. -/
 theorem hash32_quantityJson_eq_ok_iff
     -- The field name, the number and the hash are any.
     {what : String} {n : Nat} {h : Hash32} :
-    -- The text of the number reads as the hash exactly when the rest holds.
+    -- The text of the number reads as the hash exactly when the next two lines hold.
     hash32 what (quantityJson n) = .ok h ↔
-      -- The hash is the 32 big-endian bytes of the number, which has 64 hex digits.
-      h = ByteOrder.toBE 32 n ∧ 2 ^ 252 ≤ n ∧ n < 2 ^ 256 := by
+      -- The hash is the 32 big-endian bytes of the number.
+      h = ByteOrder.toBE 32 n ∧
+      -- The number has 64 hex digits.
+      2 ^ 252 ≤ n ∧ n < 2 ^ 256 := by
   rw [hash32_quantityJson_eq_ok_iff_digits]
   constructor
   · intro hd
@@ -387,14 +386,13 @@ theorem blockNumberOrTagOrHash_hashString (what : String) (h : Hash32) :
   rw [hx]
   split <;> simp_all [pure, Except.pure]
 
-
 /-- A number in `[2^252, 2^256)` reads as the hash of its 32 bytes, without the flag. -/
 theorem blockNumberOrTagOrHash_number_eq_hash
     -- The field name and the number are any.
     (what : String) {n : Nat}
     -- The number has 64 hex digits.
     (lo : 2 ^ 252 ≤ n) (hi : n < 2 ^ 256) :
-    -- The text of the number reads as the hash of its big-endian bytes, with the flag off.
+    -- The text of the number reads as the hash of its 32 big-endian bytes, without the flag.
     blockNumberOrTagOrHash what (blockParamJson (.number n)) =
       .ok (.hash (ByteOrder.toBE 32 n) false) := by
   unfold blockNumberOrTagOrHash
@@ -405,7 +403,7 @@ theorem blockNumberOrTagOrHash_number_eq_hash
 theorem blockNumberOrTagOrHash_blockParamJson_eq_ok_iff
     -- The field name and the block parameter are any.
     (what : String) (p : BlockParam) :
-    -- Tags, hashes and numbers outside `[2^252, 2^256)` read back.
+    -- The parameter reads back exactly when, if it is a number, that number lies outside the range.
     blockNumberOrTagOrHash what (blockParamJson p) = .ok p ↔
       ∀ n, p = .number n → n < 2 ^ 252 ∨ 2 ^ 256 ≤ n := by
   constructor

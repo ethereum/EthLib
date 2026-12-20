@@ -12,7 +12,7 @@ Not yet released.
 - In Lean, a block parameter reads back exactly when it is not a number in `[2^252, 2^256)` ([#6897](https://github.com/ethereum/EthLib/pull/6897)).
   Such a number has 64 hex digits, so its text reads as the hash of its 32 big-endian bytes.
   `hash32_quantityJson_eq_ok_iff` (new, `Execution/Proofs/Rpc/BlockParam.lean`) shows when the text of a number reads as a hash, and which hash.
-  `blockNumberOrTagOrHash_number_eq_hash` and `blockNumberOrTagOrHash_blockParamJson_eq_ok_iff` (new, same file) give the hash that such a number reads as, and every block parameter that reads back.
+  `blockNumberOrTagOrHash_number_eq_hash` and `blockNumberOrTagOrHash_blockParamJson_eq_ok_iff` (new, same file) give the hash that such a number reads as, and exactly which block parameters read back.
   `foldl_byteHexDigits` (`Execution/Proofs/Rpc/Base.lean`) and `digitChar_eq_hexDigitChar` (`Serialization/Proofs/JsonRpc.lean`) become public.
   No existing statement changes.
 
