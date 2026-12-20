@@ -288,7 +288,7 @@ class Rules(unittest.TestCase):
         )
         self.assert_fails(
             tree | {verifier: "module\nmeta import Spec.Schemes.LeanXmss\n"},
-            "a specification never uses `meta import`",
+            "a specification that imports beyond the toolchain never uses `meta import`",
         )
         self.assert_fails(
             tree | {verifier: "module\nimport all Spec.Schemes.LeanXmss\n"},
