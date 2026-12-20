@@ -935,8 +935,9 @@ theorem withdrawalRequest_cases_owed {fork : Fork} {s t : BeaconState preset for
       -- Or the request is accepted for a validator, whose exit it starts.
       (∃ index validator, WithdrawalAccepted config s request index validator ∧
         initiateValidatorExit config s index = .ok t) ∨
-      -- Or it is accepted, and runs a partial withdrawal given what already waits for it.
-      ∃ index validator owed, WithdrawalAccepted config s request index validator ∧
+      -- Or it is accepted, not as a full exit, and runs a partial withdrawal given what waits.
+      ∃ index validator owed, request.amount ≠ FULL_EXIT_REQUEST_AMOUNT ∧
+        WithdrawalAccepted config s request index validator ∧
         getPendingBalanceToWithdraw s electra index = .ok owed ∧
         requestPartialWithdrawal config s electra index validator request.amount owed = .ok t := by
   have accepted {position : Fin s.validators.data.size} {index : ValidatorIndex}
@@ -959,7 +960,10 @@ theorem withdrawalRequest_cases_owed {fork : Fork} {s t : BeaconState preset for
     | (cases ok; done)
   all_goals subst_vars
   · exact .inr (.inl ⟨_, _, accepted ‹_› ‹_› ‹_› ‹_›, liftAccessor_ok.mp ok⟩)
-  · exact .inr (.inr ⟨_, _, _, accepted ‹_› ‹_› ‹_› ‹_›, liftAccessor_ok.mp ‹_›, ok⟩)
+  · have partialAmount : request.amount ≠ FULL_EXIT_REQUEST_AMOUNT := by
+      simpa using ‹¬(request.amount == FULL_EXIT_REQUEST_AMOUNT) = true›
+    exact .inr (.inr ⟨_, _, _, partialAmount, accepted ‹_› ‹_› ‹_› ‹_›, liftAccessor_ok.mp ‹_›,
+      ok⟩)
 
 /-- Withdrawal requests do nothing, exit an accepted validator, or run its partial withdrawal. -/
 theorem withdrawalRequest_cases {fork : Fork} {s t : BeaconState preset fork}
@@ -970,7 +974,7 @@ theorem withdrawalRequest_cases {fork : Fork} {s t : BeaconState preset fork}
       ∃ index validator owed, WithdrawalAccepted config s request index validator ∧
         requestPartialWithdrawal config s electra index validator request.amount owed = .ok t :=
   (withdrawalRequest_cases_owed ok).imp_right <| Or.imp_right
-    fun ⟨index, validator, owed, accepted, _, partialOk⟩ =>
+    fun ⟨index, validator, owed, _, accepted, _, partialOk⟩ =>
       ⟨index, validator, owed, accepted, partialOk⟩
 
 /-- Consolidation requests either do nothing, switch to compounding, or queue an accepted source. -/
@@ -1100,7 +1104,7 @@ private theorem processWithdrawalRequest_pendingPartialWithdrawalTotal
         pendingPartialWithdrawalTotal after electra index + preset.MIN_ACTIVATION_BALANCE.toNat ≤
           balance.toNat) := by
   rcases withdrawalRequest_cases_owed computed with
-    rfl | ⟨_, _, _, exited⟩ | ⟨requester, _, owed, _, pending, partialOk⟩
+    rfl | ⟨_, _, _, exited⟩ | ⟨requester, _, owed, -, _, pending, partialOk⟩
   · exact ⟨rfl, Nat.le_refl _, fun less => absurd less (Nat.lt_irrefl _)⟩
   · have same : pendingPartialWithdrawalTotal after electra index =
         pendingPartialWithdrawalTotal state electra index := by
@@ -1175,202 +1179,5 @@ theorem foldlM_processWithdrawalRequest_pendingPartialWithdrawalTotal
         · have := covered (by omega)
           omega)
     ⟨found, Nat.le_refl _, fun less => absurd less (Nat.lt_irrefl _)⟩ computed
-
-/-- Two states with equal registry sizes and keys find a key at the same position. -/
-private theorem findValidatorByPubkey_map_val_eq
-    (size : after.validators.data.size = state.validators.data.size)
-    (kept : ∀ (i : Nat) (old : Validator), state.validators.data[i]? = some old →
-      ∃ new : Validator, after.validators.data[i]? = some new ∧ new.pubkey = old.pubkey)
-    (key : Cryptography.Bls.BLSPubkey) :
-    (findValidatorByPubkey after key).map Fin.val =
-      (findValidatorByPubkey state key).map Fin.val := by
-  -- The predicate the lookup tests has the same truth value at every position.
-  have agree : ∀ i (inside : i < state.validators.data.size),
-      (after.validators.data[i]'(size ▸ inside)).pubkey = key ↔
-        state.validators.data[i].pubkey = key := by
-    intro i inside
-    obtain ⟨new, found, pubkey⟩ := kept i _ (Array.getElem?_eq_getElem inside)
-    have eq : after.validators.data[i]'(size ▸ inside) = new := by
-      rw [Array.getElem?_eq_getElem (size ▸ inside)] at found
-      exact Option.some.inj found
-    rw [eq, pubkey]
-  cases foundState : findValidatorByPubkey state key with
-  | none =>
-    cases foundAfter : findValidatorByPubkey after key with
-    | none => rfl
-    | some position =>
-      exfalso
-      have hit := (Array.findFinIdx?_eq_some_iff.mp foundAfter).1
-      have inside : position.val < state.validators.data.size := size ▸ position.isLt
-      have keyEq : state.validators.data[position.val].pubkey = key :=
-        (agree position.val inside).mp (beq_iff_eq.mp hit)
-      have none := Array.findFinIdx?_eq_none_iff.mp foundState
-        state.validators.data[position.val] (Array.getElem_mem _)
-      exact none (beq_iff_eq.mpr keyEq)
-  | some position =>
-    cases foundAfter : findValidatorByPubkey after key with
-    | none =>
-      exfalso
-      have hit := (Array.findFinIdx?_eq_some_iff.mp foundState).1
-      have inside : position.val < after.validators.data.size := size.symm ▸ position.isLt
-      have keyEq : after.validators.data[position.val].pubkey = key :=
-        (agree position.val position.isLt).mpr (beq_iff_eq.mp hit)
-      have none := Array.findFinIdx?_eq_none_iff.mp foundAfter
-        after.validators.data[position.val] (Array.getElem_mem _)
-      exact none (beq_iff_eq.mpr keyEq)
-    | some other =>
-      -- Each position is at most the other, by firstness on both sides.
-      have hitState := Array.findFinIdx?_eq_some_iff.mp foundState
-      have hitAfter := Array.findFinIdx?_eq_some_iff.mp foundAfter
-      have leOne : other.val ≤ position.val :=
-        Nat.le_of_not_lt fun gt => by
-          have inside : position.val < after.validators.data.size := size.symm ▸ position.isLt
-          have keyEq : after.validators.data[position.val].pubkey = key :=
-            (agree position.val position.isLt).mpr (beq_iff_eq.mp hitState.1)
-          exact hitAfter.2 ⟨position.val, inside⟩ gt (beq_iff_eq.mpr keyEq)
-      have leTwo : position.val ≤ other.val :=
-        Nat.le_of_not_lt fun gt => by
-          have inside : other.val < state.validators.data.size := size ▸ other.isLt
-          have keyEq : state.validators.data[other.val].pubkey = key :=
-            (agree other.val inside).mp (beq_iff_eq.mp hitAfter.1)
-          exact hitState.2 ⟨other.val, inside⟩ gt (beq_iff_eq.mpr keyEq)
-      simp only [Option.map_some]
-      exact congrArg some (Nat.le_antisymm leOne leTwo)
-
-/-- Writing one registry record keeps every other position and updates the written one. -/
-private theorem validators_kept_of_set {index : Nat} {record : Validator}
-    (inside : index < state.validators.data.size)
-    (data : after.validators.data = state.validators.data.set index record inside) :
-    after.validators.data.size = state.validators.data.size ∧
-      ∀ (i : Nat) (old : Validator), state.validators.data[i]? = some old →
-        ∃ new : Validator, after.validators.data[i]? = some new ∧
-          (i = index → new = record) ∧ (i ≠ index → new = old) := by
-  refine ⟨by rw [data, Array.size_set], fun i old found => ?_⟩
-  by_cases same : i = index
-  · subst same
-    refine ⟨record, ?_, fun _ => rfl, fun ne => absurd rfl ne⟩
-    rw [data]
-    have hlt : i < state.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
-    simp [hlt]
-  · refine ⟨old, ?_, fun eq => absurd eq same, fun _ => rfl⟩
-    rw [data, Array.getElem?_set_ne _ (Ne.symm same)]
-    exact found
-
-/-- Replaying a full-exit withdrawal request on its successor state is a no-op. -/
-theorem processWithdrawalRequest_replay_of_fullExit {electra : .pectra ≤ fork}
-    {request : WithdrawalRequest}
-    (amount : request.amount = 0)
-    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY)
-    (computed : processWithdrawalRequest config state electra request = .ok after) :
-    processWithdrawalRequest config after electra request = .ok after := by
-  have full : (request.amount == FULL_EXIT_REQUEST_AMOUNT) = true := by
-    simp [amount, FULL_EXIT_REQUEST_AMOUNT]
-  -- Classify the first run: ignored, or an accepted full exit.
-  have hcases : after = state ∨ ∃ index validator,
-      WithdrawalAccepted config state request index validator ∧
-        initiateValidatorExit config state index = .ok after := by
-    have accepted {position : Fin state.validators.data.size} {index : ValidatorIndex}
-        (located : findValidatorByPubkey state request.validatorPubkey = some position)
-        (checked : liftAccessor (liftArith (ofNatChecked position.val)) = .ok index)
-        (credentials : (hasExecutionWithdrawalCredential state.validators.data[position] &&
-          credentialAddress state.validators.data[position].withdrawalCredentials ==
-            request.sourceAddress) = true)
-        (allowed : canRequestWithdrawal config state state.validators.data[position] = .ok true) :
-        WithdrawalAccepted config state request index state.validators.data[position] := by
-      have value := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp (liftAccessor_ok.mp checked))).2
-      simp only [Bool.and_eq_true, beq_iff_eq] at credentials
-      exact {
-        first := by simp [located, value]
-        found := getElem?_toNat_of_ofNatChecked checked
-        execution := credentials.1
-        address := credentials.2
-        allowed := allowed
-      }
-    unfold processWithdrawalRequest at computed
-    simp only [full, Bool.not_true, Bool.and_false, ↓reduceIte, bind, Except.bind, pure,
-      Except.pure] at computed
-    repeat' split at computed
-    all_goals try first
-      | (cases computed; exact .inl rfl)
-      | (cases computed; done)
-    all_goals subst_vars
-    exact .inr ⟨_, _, accepted ‹_› ‹_› ‹_› ‹_›, liftAccessor_ok.mp computed⟩
-  rcases hcases with rfl | ⟨index, validator, accepted, exited⟩
-  · exact computed
-  -- The accepted validator had not started exiting, so its exit epoch is below `FAR_FUTURE_EPOCH`.
-  have farBefore : validator.exitEpoch = FAR_FUTURE_EPOCH :=
-    (canRequestWithdrawal_eq_ok_true_iff.mp accepted.allowed).2.1
-  obtain ⟨read, readOk, ⟨started, rfl⟩ |
-    ⟨-, queued, exitEpoch, withdrawableEpoch, queue, summed, set⟩⟩ :=
-    initiateValidatorExit_ok exited
-  · rw [getValidator_eq_ok_iff.mpr accepted.found] at readOk
-    cases readOk
-    exact absurd farBefore started
-  · rw [getValidator_eq_ok_iff.mpr accepted.found] at readOk
-    cases readOk
-    have exitNotFar : exitEpoch ≠ FAR_FUTURE_EPOCH := by
-      have added := (addChecked_ok_iff.mp summed).1
-      intro far
-      rw [far] at added
-      have delayPos : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat :=
-        UInt64.lt_iff_toNat_lt.mp delay
-      simp only [FAR_FUTURE_EPOCH, UInt64.toNat_ofNat'] at added
-      omega
-    -- The successor registry differs only in that validator's exit and withdrawable epochs.
-    obtain ⟨inside, afterEq⟩ := setValidator_ok set
-    have validatorsEq : queued.validators = state.validators :=
-      (exitEpochAndUpdateChurnAtFork_validators queue).1
-    have data : after.validators.data =
-        state.validators.data.set index.toNat { validator with exitEpoch, withdrawableEpoch }
-          (validatorsEq ▸ inside) := by
-      have data0 : after.validators.data =
-          queued.validators.data.set index.toNat { validator with exitEpoch, withdrawableEpoch }
-            inside := by
-        rw [afterEq]
-        rfl
-      simpa only [validatorsEq] using data0
-    obtain ⟨size, frame⟩ := validators_kept_of_set (validatorsEq ▸ inside) data
-    have pubkeyKept : ∀ (i : Nat) (old : Validator), state.validators.data[i]? = some old →
-        ∃ new : Validator, after.validators.data[i]? = some new ∧ new.pubkey = old.pubkey := by
-      intro i old found
-      obtain ⟨new, foundNew, atIndex, offIndex⟩ := frame i old found
-      refine ⟨new, foundNew, ?_⟩
-      by_cases same : i = index.toNat
-      · rw [atIndex same]
-        have oldEq : old = validator :=
-          Option.some.inj (found.symm.trans (same ▸ accepted.found))
-        rw [oldEq]
-      · rw [offIndex same]
-    have findAfter := findValidatorByPubkey_map_val_eq size pubkeyKept request.validatorPubkey
-    rw [accepted.first] at findAfter
-    obtain ⟨position, foundAfter, positionVal⟩ :
-        ∃ position, findValidatorByPubkey after request.validatorPubkey = some position ∧
-          position.val = index.toNat := by
-      cases found : findValidatorByPubkey after request.validatorPubkey with
-      | none => simp [found] at findAfter
-      | some position => exact ⟨position, rfl, by simpa [found] using findAfter⟩
-    have recordAt : after.validators.data[position] =
-        { validator with exitEpoch, withdrawableEpoch } := by
-      obtain ⟨new, foundNew, atIndex, -⟩ := frame index.toNat validator accepted.found
-      rw [atIndex rfl] at foundNew
-      have elem : after.validators.data[index.toNat]? = some after.validators.data[position] := by
-        rw [← positionVal]
-        exact Array.getElem?_eq_getElem position.isLt
-      exact (Option.some.inj (foundNew.symm.trans elem)).symm
-    have checked : ofNatChecked position.val = .ok index :=
-      ofNatChecked_ok_iff.mpr ⟨positionVal ▸ index.toNat_lt, positionVal.symm⟩
-    have credentials : (hasExecutionWithdrawalCredential after.validators.data[position] &&
-        credentialAddress after.validators.data[position].withdrawalCredentials ==
-          request.sourceAddress) = true := by
-      rw [recordAt, Bool.and_eq_true]
-      exact ⟨accepted.execution, by simp [accepted.address]⟩
-    have refused :
-        canRequestWithdrawal config after after.validators.data[position] = .ok false := by
-      rw [recordAt]
-      simp [canRequestWithdrawal, exitNotFar, pure, Except.pure]
-    unfold processWithdrawalRequest
-    simp only [full, Bool.not_true, Bool.and_false, ↓reduceIte, bind, Except.bind, pure,
-      Except.pure, foundAfter, liftAccessor, liftArith, Except.mapError, checked, credentials,
-      refused, Bool.false_eq_true]
 
 end EthLib.Consensus
