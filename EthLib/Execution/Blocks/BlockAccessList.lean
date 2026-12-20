@@ -377,12 +377,18 @@ def checkAddresses : BlockAccessList → Except Error Unit
     else .error (.accountsNotAscending b.address)
   | _ => pure ()
 
-/-- The gas that each item of the list stands for.
+/-- The gas that each item of the list stands for, 2000 in [EIP-7928][size].
 
 The items are the accounts, and the distinct storage keys of each account.
 
-A block may have at most its gas limit divided by this cost as items. -/
-def ITEM_COST : Nat := 2000
+A block may have at most its gas limit divided by this cost as items.
+
+[size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint -/
+def ITEM_COST : Nat :=
+  -- Below 2100, the cold storage read of EIP-2929 that is the cheapest item.
+  --
+  -- The EIP leaves this margin for the items of system calls and withdrawals, which use no gas.
+  2000
 
 /-- The items of a list: its accounts, and the written and read keys of each.
 
