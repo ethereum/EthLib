@@ -403,6 +403,24 @@ theorem run_receive_writeAfterClose
     rcases hmsg with hm | hm <;> simp [hm, hc'.1, hc'.2, hc]
   · rcases hmsg with hm | hm <;> simp_all
 
+/-- The frames refused for a closed stream are exactly those this side sends, except NewStream. -/
+theorem step_eq_error_closedStream_iff {remote : Bool} {streams : Streams} {frame : Frame}
+    {id : Nat} {opened : Bool} :
+    -- The step refuses the frame for a closed stream, with this ID and opener.
+    step remote streams frame = .error (.closedStream id opened) ↔
+      -- This side sends the frame; a received frame is never refused for a closed stream.
+      remote = false ∧
+      -- The frame is not a NewStream, which is refused as a reused ID instead.
+      frame.flag ≠ .newStream ∧
+      -- The error names the stream of the frame, as this side sees it.
+      streamKey false frame = (id, opened) ∧
+      -- The stream is out of the table, with an ID below the next of its opener.
+      streams.closed (id, opened) = true := by
+  unfold step Streams.closed
+  rcases hk : streamKey remote frame with ⟨kId, kOpen⟩
+  cases remote <;> simp only [hk] <;> cases hf : frame.flag <;>
+    cases hs : streams.find? (kId, kOpen) <;> grind
+
 /-- Two errors with one code come from one constructor. -/
 theorem _root_.EthLib.Networking.Libp2p.Mplex.MplexSessionError.code_injective
     (e₁ e₂ : MplexSessionError) (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
