@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, MSTORE, MSTORE8, CALLDATACOPY and MCOPY on a frame that knows a few ranges of memory have a rule for a write that ends within memory ([#6912](https://github.com/ethereum/EthLib/pull/6912)).
   `mstore_known_of_fit`, `mstore8_known_of_fit`, `calldatacopy_known_of_fit` and `mcopy_known_of_fit` (new, `Execution/Proofs/Evm/Logic/Known.lean`) keep the size of memory and charge no growth: 3 gas for a store, and 3 gas plus 3 a word for a copy.
   `evm_stepK` tries them before the general rules, so it now steps these opcodes on a frame whose size of memory is a variable bounded by a hypothesis.
+
 - In Lean, on mainnet, the Electra weak subjectivity period is at least 3532 epochs from `2^23` ether of total active balance ([#6910](https://github.com/ethereum/EthLib/pull/6910)).
   `le_computeWeakSubjectivityPeriodElectra_mainnet` (new, `Consensus/Proofs/WeakSubjectivity.lean`) proves it; the bound is reached at `2^23` ether.
   With the Gloas bound of 1658 epochs, a Gloas period is then at most half an Electra period, as EIP-8061 expects.
