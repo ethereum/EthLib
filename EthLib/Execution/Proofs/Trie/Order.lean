@@ -324,27 +324,6 @@ theorem root_secured_eq (hash : ByteArray → Hash32) {data data' : List (ByteAr
   simpa [keyPath_eq, List.map_map, Function.comp_def] using
     nodup_map_of_injective (fun _ _ h => bytesToNibbleList_injective h) hbytes
 
-/-- Two tries that set pairs in order and read the same value at every key have the same root.
-
-Both tries use one hash function, and either both hash their keys or neither does.
-
-The two lists of pairs can differ in their history and in the order of the entries. -/
-theorem root_setPairs_eq_of_trieGet_eq (hash : ByteArray → Hash32) (secured : Bool)
-    (pairs pairs' : List (ByteArray × ByteArray))
-    -- The entries of the first trie have distinct key paths under that hash and flag.
-    (hpaths : ((setPairs pairs).map fun entry => keyPath hash secured entry.1).Nodup)
-    -- The two tries read the same value at every key.
-    (hget : ∀ key, trieGet { secured, data := setPairs pairs } key =
-      trieGet { secured, data := setPairs pairs' } key) :
-    root hash { secured, data := setPairs pairs } =
-      root hash { secured, data := setPairs pairs' } := by
-  -- Equal reads give equal entries, and distinct keys make them a permutation.
-  refine root_perm hash
-    ((List.perm_ext_iff_of_nodup (nodup_of_map _ (nodup_keys_setPairs pairs))
-      (nodup_of_map _ (nodup_keys_setPairs pairs'))).mpr fun entry => ?_) hpaths
-  obtain ⟨key, value⟩ := entry
-  rw [mem_setPairs_iff secured, mem_setPairs_iff secured, hget key]
-
 /-- A secured trie has the root of the plain trie keyed by the hashes of its keys. -/
 theorem root_secured_eq_plain (hash : ByteArray → Hash32) (data : List (ByteArray × ByteArray)) :
     root hash { secured := true, data } =

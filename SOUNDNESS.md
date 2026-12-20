@@ -3487,6 +3487,11 @@ The variants `root_binding_setPairs` and `verifyProof_sound_setPairs` apply to t
 Later entries replace earlier values of the same key, and an empty value removes its key.
 `trieGet_setPairs` (`Execution/Proofs/Trie/Root.lean`) proves that each key then has the value of its last pair.
 `size_ne_zero_of_mem_setPairs` proves that the trie holds no empty value, which its root would reject.
+`trieGet_setPairs_append` proves that one more pair sets its key and leaves each other key as it was.
+`mem_setPairs_iff` proves that a pair is an entry of the trie exactly when its key reads its value.
+The value must also not be empty.
+`root_setPairs_eq_of_trieGet_eq` (`Execution/Proofs/Trie/Binding.lean`) proves the converse of `root_binding_setPairs`: two such tries that read the same value at every key have one root.
+Otherwise the first trie is secured, and `findPathCollision` returns two of its keys with one hash.
 `nodup_keys_setPairs` proves that this construction gives distinct keys, as the trie of Yellow Paper Appendix D (Shanghai version) assumes, so callers need no distinctness hypothesis.
 This construction is the path of Python `trie.root`, through `Execution/Exports/Trie.lean`.
 `root_of_rootExport` (`Execution/Proofs/Exports/Trie.lean`) proves that the export returns the root of this trie, built from its decoded pairs.

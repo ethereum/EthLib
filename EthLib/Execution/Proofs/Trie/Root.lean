@@ -725,7 +725,7 @@ theorem size_ne_zero_of_mem_setPairs {pairs : List (ByteArray × ByteArray)}
 
 /-- Setting one more pair last gives its key that value and leaves each other key as it was.
 
-An empty value removes the key, and a value read from a key is the empty value when it is unset. -/
+An empty value removes the key, and an unset key reads the empty value. -/
 theorem trieGet_setPairs_append (secured : Bool) (pairs : List (ByteArray × ByteArray))
     (key value query : ByteArray) :
     trieGet { secured, data := setPairs (pairs ++ [(key, value)]) } query =
@@ -736,9 +736,9 @@ theorem trieGet_setPairs_append (secured : Bool) (pairs : List (ByteArray × Byt
   · have hf : (key == query) = false := by simpa using h
     simp [hf, h]
 
-/-- A pair is an entry of a trie that sets pairs in order exactly when its value is not empty.
+/-- A pair is an entry of a trie that sets pairs in order exactly when two facts hold.
 
-Its key must also read back that value from the trie. -/
+Its value is not empty, and its key reads that value from the trie. -/
 theorem mem_setPairs_iff (secured : Bool) (pairs : List (ByteArray × ByteArray))
     (key value : ByteArray) :
     (key, value) ∈ setPairs pairs ↔
@@ -751,7 +751,7 @@ theorem mem_setPairs_iff (secured : Bool) (pairs : List (ByteArray × ByteArray)
     unfold setPairs trieGet
     generalize pairs.foldl setPairStep (#[], ∅) = st at h hplaces
     obtain ⟨log, table⟩ := st
-    -- The entry is in the table, and the log search gives the value of the table.
+    -- The table holds the entry, and a search of the entries returns the value in the table.
     obtain ⟨p, hp⟩ := mem_logEntries h
     simp only at hp ⊢
     rw [trieGet_logEntries log table hplaces key, hp]
@@ -760,7 +760,7 @@ theorem mem_setPairs_iff (secured : Bool) (pairs : List (ByteArray × ByteArray)
     unfold trieGet at h
     cases hf : (setPairs pairs).find? fun (k, _) => k == key with
     | none =>
-      -- An unset key reads the empty value, which has no size.
+      -- An unset key reads the empty value, whose size is zero.
       simp only [hf, Option.map_none, Option.getD_none] at h
       subst h
       simp at h0
