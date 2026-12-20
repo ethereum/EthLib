@@ -4,6 +4,7 @@ public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Proofs.ReqResp.Validity
 public import EthLib.Consensus.Proofs.Time
 public import EthLib.Consensus.ReqResp.Serving
+import Mathlib.Data.List.Chain
 import Mathlib.Data.List.TakeWhile
 
 /-!
@@ -32,66 +33,15 @@ variable {preset : Preset} {fork : Base.Fork}
 
 /-! ## Adjacent pairs of a part of a list -/
 
-/-- The check of adjacent pairs passes on the tail of a list where it passes. -/
-theorem allAdjacent_tail {α : Type} {r : α → α → Bool} {a : α} {tail : List α}
-    (adjacent : allAdjacent r (a :: tail) = true) : allAdjacent r tail = true := by
-  cases tail with
-  | nil => simp [allAdjacent]
-  | cons b rest =>
-    simp only [allAdjacent, Bool.and_eq_true] at adjacent
-    exact adjacent.2
-
-/-- The check of adjacent pairs passes on the first part of a list where it passes. -/
-theorem allAdjacent_append_left {α : Type} {r : α → α → Bool} :
-    ∀ {first second : List α}, allAdjacent r (first ++ second) = true →
-      allAdjacent r first = true
-  | [], _, _ => by simp [allAdjacent]
-  | [_], _, _ => by simp [allAdjacent]
-  | a :: b :: rest, second, adjacent => by
-    simp only [List.cons_append, allAdjacent, Bool.and_eq_true] at adjacent ⊢
-    exact ⟨adjacent.1, allAdjacent_append_left (first := b :: rest) adjacent.2⟩
-
-/-- The check of adjacent pairs passes on the second part of a list where it passes. -/
-theorem allAdjacent_append_right {α : Type} {r : α → α → Bool} :
-    ∀ {first second : List α}, allAdjacent r (first ++ second) = true →
-      allAdjacent r second = true
-  | [], _, adjacent => adjacent
-  | _ :: rest, _, adjacent => allAdjacent_append_right (first := rest) (allAdjacent_tail adjacent)
-
-/-- The check of adjacent pairs passes on two lists joined at a shared item, when it passes on each.
-
-The item ends the first list and starts the second. -/
-theorem allAdjacent_append_cons {α : Type} {r : α → α → Bool} {x : α} :
-    ∀ {first second : List α}, allAdjacent r (first ++ [x]) = true →
-      allAdjacent r (x :: second) = true → allAdjacent r (first ++ x :: second) = true
-  | [], _, _, joined => joined
-  | [a], _, adjacent, joined => by
-    simp only [List.cons_append, List.nil_append, allAdjacent, Bool.and_eq_true] at adjacent ⊢
-    exact ⟨adjacent.1, joined⟩
-  | a :: b :: rest, _, adjacent, joined => by
-    simp only [List.cons_append, allAdjacent, Bool.and_eq_true] at adjacent ⊢
-    exact ⟨adjacent.1, allAdjacent_append_cons (first := b :: rest) adjacent.2 joined⟩
-
-/-- The check of adjacent pairs passes on a list with one more item, related to the last one. -/
-theorem allAdjacent_append_pair {α : Type} {r : α → α → Bool} {x y : α} {items : List α}
-    (adjacent : allAdjacent r (items ++ [x]) = true) (related : r x y = true) :
-    allAdjacent r (items ++ [x, y]) = true :=
-  allAdjacent_append_cons adjacent (by simp [allAdjacent, related])
-
 /-- The check of adjacent pairs passes on the served part of a list where it passes.
 
 That part is a prefix of a suffix of the list. -/
-private theorem allAdjacent_served {α : Type} {r : α → α → Bool} {items : List α}
-    {skip keep : α → Bool} {count : Nat} (adjacent : allAdjacent r items = true) :
-    allAdjacent r (((items.dropWhile skip).takeWhile keep).take count) = true := by
-  have suffix : allAdjacent r (items.dropWhile skip) = true := by
-    rw [← List.takeWhile_append_dropWhile (p := skip) (l := items)] at adjacent
-    exact allAdjacent_append_right adjacent
-  have prefixed : allAdjacent r ((items.dropWhile skip).takeWhile keep) = true := by
-    rw [← List.takeWhile_append_dropWhile (p := keep) (l := items.dropWhile skip)] at suffix
-    exact allAdjacent_append_left suffix
-  rw [← List.take_append_drop count ((items.dropWhile skip).takeWhile keep)] at prefixed
-  exact allAdjacent_append_left prefixed
+private theorem isChain_served {α : Type} {r : α → α → Bool} {items : List α}
+    {skip keep : α → Bool} {count : Nat} (adjacent : isChain r items = true) :
+    isChain r (((items.dropWhile skip).takeWhile keep).take count) = true :=
+  isChain_eq_true.mpr ((isChain_eq_true.mp adjacent).infix
+    ((List.take_prefix _ _).isInfix.trans
+      ((List.takeWhile_prefix _).isInfix.trans (List.dropWhile_suffix _).isInfix)))
 
 /-! ## Serving blocks by range -/
 
@@ -231,8 +181,8 @@ theorem isValidBlocksByRangeResponse_of_serveBlocksByRange {config : Config} {fo
   simp only [isValidBlocksByRangeResponse, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
     List.length_take, Bool.or_eq_true]
   refine ⟨⟨⟨⟨by omega, by omega⟩, inRange⟩, ?_⟩, .inr ?_⟩
-  · exact allAdjacent_served ascending
-  · exact allAdjacent_served linked
+  · exact isChain_served ascending
+  · exact isChain_served linked
 
 /-- The first slot whose block a node must serve, in closed form.
 
@@ -368,7 +318,7 @@ theorem chain_backfillBlocks {config : Config} {checks : SignatureChecks}
   | _, _, [], _, _, computed, _, _ => by
     simp only [backfillBlocks, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
-    simp [ResponseBlock.parentsLinked, ResponseBlock.slotsAscending, allAdjacent]
+    simp [ResponseBlock.parentsLinked, ResponseBlock.slotsAscending]
   | expected, childSlot, ⟨_, signed⟩ :: older, _, above, computed, named, atSlot => by
     simp only [backfillBlocks, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨newest, checked, earlier, rest, rfl⟩ := computed
@@ -378,8 +328,8 @@ theorem chain_backfillBlocks {config : Config} {checks : SignatureChecks}
     unfold ResponseBlock.parentsLinked at linked ⊢
     unfold ResponseBlock.slotsAscending at ascending ⊢
     rw [List.append_assoc, List.singleton_append]
-    exact ⟨allAdjacent_append_pair linked (by simp [named, rooted]),
-      allAdjacent_append_pair ascending (by simp [atSlot, lower])⟩
+    exact ⟨isChain_append_pair linked (by simp [named, rooted]),
+      isChain_append_pair ascending (by simp [atSlot, lower])⟩
 
 /-- The backfill below the anchor forms a chain in increasing order of slot, up to the anchor. -/
 theorem chain_backfillFromAnchor {config : Config} {checks : SignatureChecks}
@@ -425,9 +375,9 @@ theorem isValidBlocksByRangeResponse_of_backfillFromAnchor {config : Config}
   -- It shares the anchor block with the chain above, so the two join into one chain.
   refine isValidBlocksByRangeResponse_of_serveBlocksByRange ?_ ?_ served
   · rw [held]
-    exact allAdjacent_append_cons ascending aboveAscending
+    exact isChain_append_cons ascending aboveAscending
   · rw [held]
-    exact allAdjacent_append_cons linked aboveLinked
+    exact isChain_append_cons linked aboveLinked
 
 /-! ## The earliest available slot of a status -/
 

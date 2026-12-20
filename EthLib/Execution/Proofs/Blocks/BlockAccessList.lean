@@ -4,6 +4,7 @@ public import EthLib.Execution.Blocks.BlockAccessList
 public import EthLib.Base.Proofs.ByteOrder
 public import EthLib.Serialization.Proofs.Rlp.Codec
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Base.Proofs.ListChain
 
 /-!
 # Proofs: block access lists
@@ -91,59 +92,43 @@ theorem Error.code_injective (e₁ e₂ : Error) (h : e₁.code = e₂.code) :
 
 /-! ## The checks -/
 
-/-- A list that passes the order test is in strictly ascending order. -/
-theorem pairwise_of_ascending : ∀ {l : List Nat}, ascending l = true → l.Pairwise (· < ·)
-  | [], _ => .nil
-  | [_], _ => List.pairwise_singleton _ _
-  | a :: b :: rest, h => by
-    simp only [ascending, Bool.and_eq_true, decide_eq_true_eq] at h
-    have ih := pairwise_of_ascending h.2
-    refine List.Pairwise.cons ?_ ih
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact h.1
-    · exact Nat.lt_trans h.1 (List.rel_of_pairwise_cons ih hx)
-
-/-- A list in strictly ascending order passes the order test. -/
-theorem ascending_of_pairwise : ∀ {l : List Nat}, l.Pairwise (· < ·) → ascending l = true
-  | [], _ => rfl
-  | [_], _ => rfl
-  | a :: b :: rest, h => by
-    simp only [ascending, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨List.rel_of_pairwise_cons h (List.mem_cons_self ..), ascending_of_pairwise h.of_cons⟩
-
-/-- A list that passes the order test has no number twice. -/
-theorem nodup_of_ascending {l : List Nat} (h : ascending l = true) : l.Nodup :=
-  (pairwise_of_ascending h).imp Nat.ne_of_lt
-
 /-- The address test passes exactly when the numbers of the addresses ascend. -/
 theorem checkAddresses_eq_ok_iff (bal : BlockAccessList) :
-    checkAddresses bal = .ok () ↔ ascending (bal.map (·.address.toNat)) = true := by
-  induction bal with
-  | nil => simp [checkAddresses, ascending, pure, Except.pure]
-  | cons a rest ih =>
-    cases rest with
-    | nil => simp [checkAddresses, ascending, pure, Except.pure]
-    | cons b rest =>
-      simp only [checkAddresses, List.map_cons, ascending, Bool.and_eq_true, decide_eq_true_eq]
-      split
-      · rename_i hlt
-        simp only [List.map_cons] at ih
-        simp [ih, hlt]
-      · rename_i hlt
-        simp [hlt]
+    checkAddresses bal = .ok () ↔ isChain (· < ·) (bal.map (·.address.toNat)) = true := by
+  rw [isChain_map, ← findChainBreak?_eq_none_iff]
+  unfold checkAddresses
+  split <;> simp_all [pure, Except.pure]
+
+/-- The address test fails exactly at the first pair out of order, naming its second account. -/
+theorem checkAddresses_eq_error_iff (bal : BlockAccessList) (e : Error) :
+    checkAddresses bal = .error e ↔ ∃ i a b,
+      -- The search finds the first pair of accounts out of order.
+      findChainBreak? (fun a b => a.address.toNat < b.address.toNat) bal = some (i, a, b) ∧
+      -- The error names the second account of that pair.
+      e = .accountsNotAscending b.address := by
+  unfold checkAddresses
+  constructor
+  · intro h
+    split at h
+    · rename_i found
+      cases h
+      exact ⟨_, _, _, found, rfl⟩
+    · cases h
+  · rintro ⟨i, a, b, found, rfl⟩
+    simp [found]
 
 /-- The checks of a list pass exactly when each of its three parts passes. -/
 theorem check_eq_ok_iff (bal : BlockAccessList) (gasLimit : Nat) :
     check bal gasLimit = .ok () ↔ (∀ a ∈ bal, checkAccount a = .ok ()) ∧
-      ascending (bal.map (·.address.toNat)) = true ∧
+      isChain (· < ·) (bal.map (·.address.toNat)) = true ∧
       itemCount bal ≤ gasLimit / ITEM_COST := by
   simp only [check, bind_unit_ok_iff, forM_ok_iff, checkAddresses_eq_ok_iff, ensure_ok_iff]
 
 /-- A list that passes the checks names each account once. -/
 theorem nodup_addresses_of_check {bal : BlockAccessList} {gasLimit : Nat}
     (h : check bal gasLimit = .ok ()) : (bal.map (·.address)).Nodup := by
-  have hKeys := nodup_of_ascending ((check_eq_ok_iff bal gasLimit).mp h).2.1
+  have hKeys := nodup_of_isChain_decide ((check_eq_ok_iff bal gasLimit).mp h).2.1
+    (fun _ _ _ => Nat.lt_trans) Nat.lt_irrefl
   rw [show bal.map (·.address.toNat) = (bal.map (·.address)).map Address.toNat by
     simp [Function.comp_def]] at hKeys
   exact List.Pairwise.of_map Address.toNat (fun _ _ hne heq => hne (congrArg _ heq)) hKeys
@@ -153,7 +138,8 @@ theorem nodup_keys_of_checkAccount {a : AccountChanges} (h : checkAccount a = .o
     (a.storageChanges.map (·.slot.toNat) ++ a.storageReads.map (·.toNat)).Nodup := by
   simp only [checkAccount, bind_unit_ok_iff, ensure_ok_iff, forM_ok_iff] at h
   obtain ⟨hSlots, -, hReads, hDisjoint, -⟩ := h
-  refine List.nodup_append.mpr ⟨nodup_of_ascending hSlots, nodup_of_ascending hReads, ?_⟩
+  refine List.nodup_append.mpr ⟨nodup_of_isChain_decide hSlots (fun _ _ _ => Nat.lt_trans)
+    Nat.lt_irrefl, nodup_of_isChain_decide hReads (fun _ _ _ => Nat.lt_trans) Nat.lt_irrefl, ?_⟩
   intro x hx y hy hxy
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hy
   have := hDisjoint r hr

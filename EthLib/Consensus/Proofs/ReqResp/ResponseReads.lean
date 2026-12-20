@@ -46,7 +46,7 @@ theorem ResponseBlock.ancestryLinked_iff (blocks : List ResponseBlock) :
     ResponseBlock.ancestryLinked blocks = true ↔
       ∀ i (inside : i + 1 < blocks.length), blocks[i + 1].slot < blocks[i].slot ∧
         blocks[i].parentRoot = blocks[i + 1].root := by
-  simp [ResponseBlock.ancestryLinked, Proofs.ReqResp.Validity.allAdjacent_iff]
+  simp [ResponseBlock.ancestryLinked, isChain_eq_true_iff_getElem]
 
 /-- What a check reads from a blob sidecar is computed exactly when the root of its header is.
 

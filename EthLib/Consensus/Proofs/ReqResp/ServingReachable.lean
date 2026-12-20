@@ -100,8 +100,8 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
         simp [terminal, notLe, stop, bind, Except.bind, pure, Except.pure]
       · simp only [List.mem_singleton, forall_eq]
         exact ⟨value, blockOk, hashed, slotEq, parentEq⟩
-      · simp [ResponseBlock.parentsLinked, allAdjacent, stop]
-      · simp [ResponseBlock.slotsAscending, allAdjacent, up]
+      · simp [ResponseBlock.parentsLinked, stop]
+      · simp [ResponseBlock.slotsAscending, up]
     · obtain ⟨p, pFound, lt⟩ := parentBelow found ne
       obtain ⟨above, walked, elems, ⟨init, shape⟩, lk, asc⟩ :=
         ih block.parentRoot p (root :: acc)
@@ -125,11 +125,11 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
       · rw [← List.cons_append, shape, List.append_assoc]
         unfold ResponseBlock.parentsLinked at lk ⊢
         rw [shape] at lk
-        exact allAdjacent_append_pair lk (by simp)
+        exact isChain_append_pair lk (by simp)
       · rw [← List.cons_append, shape, List.append_assoc]
         unfold ResponseBlock.slotsAscending at asc ⊢
         rw [shape] at asc
-        exact allAdjacent_append_pair asc (by simpa using lt)
+        exact isChain_append_pair asc (by simpa using lt)
 
 /-- In a reachable store, the walk from each known block back to the anchor block succeeds.
 
@@ -172,8 +172,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_chain
   · -- The block is the anchor block, so the walk lists no root.
     subst atAnchor
     have kept : store.blocks[root]? = some block := found
-    refine ⟨[], ?_, by simp, by simp [ResponseBlock.parentsLinked, allAdjacent],
-      by simp [ResponseBlock.slotsAscending, allAdjacent], ?_⟩
+    refine ⟨[], ?_, by simp, by simp [ResponseBlock.parentsLinked],
+      by simp [ResponseBlock.slotsAscending], ?_⟩
     · rw [Store.getAncestorRoots]
       generalize hb : store.blocks[root]? = o
       rw [kept] at hb

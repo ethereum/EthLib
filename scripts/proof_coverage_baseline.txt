@@ -7730,14 +7730,6 @@ touched dencun EthLib.Consensus.aggregatePubkeys
 touched pectra EthLib.Consensus.aggregatePubkeys
 touched fusaka EthLib.Consensus.aggregatePubkeys
 touched glamsterdam EthLib.Consensus.aggregatePubkeys
-touched phase0 EthLib.Consensus.allAdjacent
-touched altair EthLib.Consensus.allAdjacent
-touched bellatrix EthLib.Consensus.allAdjacent
-touched shapella EthLib.Consensus.allAdjacent
-touched dencun EthLib.Consensus.allAdjacent
-touched pectra EthLib.Consensus.allAdjacent
-touched fusaka EthLib.Consensus.allAdjacent
-touched glamsterdam EthLib.Consensus.allAdjacent
 touched phase0 EthLib.Consensus.appendHistoricalRoot
 touched altair EthLib.Consensus.appendHistoricalRoot
 touched bellatrix EthLib.Consensus.appendHistoricalRoot

@@ -580,7 +580,7 @@ private theorem checkSubtree_root
         { secured := false
           data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) } = .ok root')
     -- The paths of the keys are in strictly increasing order.
-    (hsorted : strictlyIncreasing
+    (hsorted : isChain (· < ·)
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)
     -- The path of the starting key is at most the last end, if any.
     (hleft : ∀ last, right = some last → bytesToNibbleList ⟨start.toArray⟩ ≤ last)
@@ -603,7 +603,7 @@ private theorem checkSubtree_root
   have hkeyLength : ∀ key : Hash32, (bytesToNibbleList ⟨key.toArray⟩).length = 64 := by
     intro key
     rw [length_bytesToNibbleList, size_hashBytes]
-  have hpaths := nodup_toArray_of_strictlyIncreasing hsorted
+  have hpaths := nodup_toArray_of_isChain hsorted
   -- The trie of the entries, as paths and values.
   have htrie : ((data.map fun entry => ((⟨entry.1.toArray⟩ : ByteArray), entry.2)).map
       fun entry => (keyPath hash false entry.1, entry.2)) =
@@ -637,7 +637,7 @@ private theorem checkSubtree_root
     hleft
     (by
       rw [← htrie', List.map_map]
-      exact nodup_of_strictlyIncreasing hsorted)
+      exact nodup_of_isChain_decide hsorted (fun _ _ _ => List.lt_trans) List.lt_irrefl)
     (left.length + 2) (reference := .bytes ⟨(hash encoded).toArray⟩) (pre := [])
     (node := rootNode) (by simp) (by simp) (by rw [hfilter]; exact hnode)
     (.inr ⟨rfl, encoded, hencode, hsingleMem _ List.mem_cons_self, rfl⟩) (by
@@ -673,7 +673,7 @@ theorem verifyRange_complete
         { secured := false
           data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) } = .ok root')
     -- The keys are strictly increasing, as any trie of distinct keys can be listed with one root.
-    (hsorted : strictlyIncreasing
+    (hsorted : isChain (· < ·)
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)
     -- The last of the first `count` keys at or after the start is `last`.
     (hlast : ((data.filter fun entry => bytesToNibbleList ⟨start.toArray⟩ ≤
@@ -710,7 +710,8 @@ theorem verifyRange_complete
     generalize hsent : range.take count = sent at hlast
     have hpairwise : data.Pairwise fun a b =>
         bytesToNibbleList ⟨a.1.toArray⟩ < bytesToNibbleList ⟨b.1.toArray⟩ :=
-      List.pairwise_map.mp ((strictlyIncreasing_iff_pairwise _).mp hsorted)
+      List.pairwise_map.mp
+        ((isChain_decide_iff_pairwise (R := (· < ·)) fun _ _ _ => List.lt_trans).mp hsorted)
     have hsentSub : sent.Sublist data := by
       rw [← hsent, ← hrange]
       exact (List.take_sublist _ _).trans List.filter_sublist
@@ -730,7 +731,7 @@ theorem verifyRange_complete
       obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil _ (getProof_ne_nil hfirst)
       exact List.ne_nil_of_mem (hproof x (List.mem_append_left _ hx))
     rw [verifyRange_eq hash root' start sent proof
-        ((strictlyIncreasing_iff_pairwise _).mpr
+        ((isChain_decide_iff_pairwise (R := (· < ·)) fun _ _ _ => List.lt_trans).mpr
           (List.pairwise_map.mpr (hpairwise.sublist hsentSub)))
         hstart (fun entry hmem => hfull entry (hsentSub.subset hmem)),
       ite_eq_right_of_eq_false _ _ (eq_false (by simp [hne]))]
@@ -775,7 +776,7 @@ theorem verifyRange_complete_nil
         { secured := false
           data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) } = .ok root')
     -- The paths of the keys are in strictly increasing order.
-    (hsorted : strictlyIncreasing
+    (hsorted : isChain (· < ·)
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)
     -- The trie holds no key from the start on, the only case where a peer may send no key.
     (hnone : ∀ entry ∈ data,
@@ -825,7 +826,7 @@ theorem verifyRange_whole
         { secured := false
           data := data.map fun entry => (⟨entry.1.toArray⟩, entry.2) } = .ok root')
     -- The paths of the keys are in strictly increasing order.
-    (hsorted : strictlyIncreasing
+    (hsorted : isChain (· < ·)
       (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true)
     -- Every key lies at or after the starting key.
     (hstart : ∀ entry ∈ data,

@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.ListChain
 public import EthLib.Execution.Trie.Proof
 
 /-!
@@ -188,10 +189,6 @@ def checkSubtree (hash : ByteArray → Hash32) (nodes : List (Hash32 × ByteArra
             (entries.filter fun (key, _) => key[pre.length]? = some nibble)
         return afterRange.any id
 
-/-- Whether the keys are in strictly increasing order. -/
-def strictlyIncreasing (keys : List (List Nibble)) : Bool :=
-  (keys.zip keys.tail).all fun (a, b) => a < b
-
 /-- Check a range of the trie of `root` from `start`, against its proof.
 
 Each entry is a key and its value in the trie, whose keys are not hashed again.
@@ -209,9 +206,12 @@ def verifyRange (hash : ByteArray → Hash32) (root start : Hash32)
   let left := bytesToNibbleList ⟨start.toArray⟩
   -- Each error names the first entry that breaks its rule, which exists when the rule fails.
   let keys := obj.map Prod.fst
-  -- The sections send consecutive entries; EthLib reads that as strictly increasing hashes.
-  unless strictlyIncreasing keys do
-    throw (.unsorted (((keys.zip keys.tail).findIdx fun (a, b) => !decide (a < b)) + 1))
+  -- snap, AccountRange (0x01) and StorageRanges (0x03): the entries are consecutive.
+  --
+  -- EthLib reads that as strictly increasing hashes.
+  if let some (place, _, _) := findChainBreak? (· < ·) keys then
+    -- The error gives the place of the second key of the first pair out of order.
+    throw (.unsorted (place + 1))
   -- No entry lies below the starting hash, where the range starts.
   if obj.any fun (key, _) => key < left then
     throw (.beforeStart (obj.findIdx fun (key, _) => key < left))

@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Trie.Range
 public import EthLib.Execution.Proofs.Trie.Proof
 import EthLib.Base.Proofs.CodeInjective
+public import EthLib.Base.Proofs.ListChain
 
 /-!
 # Proofs: the range check of a trie
@@ -53,32 +54,6 @@ theorem append_lt_of_not_prefix : (a b c : List Nibble) → a < b → ¬a <+: b 
     · exact List.cons_lt_cons_iff.mpr (.inl hxy)
     · refine List.cons_lt_cons_iff.mpr (.inr ⟨rfl, append_lt_of_not_prefix a b c hab ?_⟩)
       exact fun h => hprefix (List.prefix_cons_inj x |>.mpr h)
-
-/-- Paths are in strictly increasing order exactly when each is below every later path. -/
-theorem strictlyIncreasing_iff_pairwise :
-    (keys : List (List Nibble)) → (strictlyIncreasing keys = true ↔ keys.Pairwise (· < ·))
-  | [] => iff_of_true rfl .nil
-  | [_] => iff_of_true rfl (List.pairwise_singleton _ _)
-  | a :: b :: rest => by
-    have hrest := strictlyIncreasing_iff_pairwise (b :: rest)
-    simp only [strictlyIncreasing, List.tail_cons, List.zip_cons_cons, List.all_cons,
-      Bool.and_eq_true, decide_eq_true_eq] at hrest ⊢
-    rw [hrest]
-    constructor
-    · rintro ⟨hab, hrest⟩
-      refine .cons ?_ hrest
-      intro x hx
-      rcases List.mem_cons.mp hx with rfl | hx
-      · exact hab
-      · exact List.lt_trans hab (List.rel_of_pairwise_cons hrest hx)
-    · intro h
-      exact ⟨List.rel_of_pairwise_cons h List.mem_cons_self, List.Pairwise.of_cons h⟩
-
-/-- Paths in strictly increasing order have no repeat. -/
-theorem nodup_of_strictlyIncreasing {keys : List (List Nibble)}
-    (h : strictlyIncreasing keys = true) : keys.Nodup :=
-  ((strictlyIncreasing_iff_pairwise keys).mp h).imp fun {a b} (hlt : a < b) (heq : a = b) =>
-    List.lt_irrefl a (by rwa [← heq] at hlt)
 
 /-- Every path that extends a subtree before the range is below the first end. -/
 theorem append_lt_of_rangePlace_before {left pre : List Nibble}
@@ -162,10 +137,10 @@ theorem exists_end_of_rangePlace_boundary {left pre : List Nibble}
     · split at h <;> cases h
 
 /-- Hash keys whose paths are in strictly increasing order are distinct byte strings. -/
-theorem nodup_toArray_of_strictlyIncreasing {data : List (Hash32 × ByteArray)}
-    (h : strictlyIncreasing (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true) :
+theorem nodup_toArray_of_isChain {data : List (Hash32 × ByteArray)}
+    (h : isChain (· < ·) (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) = true) :
     ((data.map fun entry => ((⟨entry.1.toArray⟩ : ByteArray), entry.2)).map Prod.fst).Nodup := by
-  have hpaths := nodup_of_strictlyIncreasing h
+  have hpaths := nodup_of_isChain_decide h (fun _ _ _ => List.lt_trans) List.lt_irrefl
   rw [show (data.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩) =
       ((data.map fun entry => ((⟨entry.1.toArray⟩ : ByteArray), entry.2)).map Prod.fst).map
         bytesToNibbleList by simp [List.map_map, Function.comp_def]] at hpaths
@@ -208,13 +183,30 @@ theorem lookupNode_hash (hash : ByteArray → Hash32) {proof : List ByteArray}
 
 /-! ## The checks before the proof -/
 
+/-- Paths out of order fail the check at the place of the second path of the first such pair. -/
+theorem verifyRange_eq_unsorted
+    -- The hash, the root, the starting key, the entries and the proof nodes.
+    (hash : ByteArray → Hash32) (root start : Hash32)
+    (entries : List (Hash32 × ByteArray)) (proof : List ByteArray) {i : Nat} {a b : List Nibble}
+    -- The first pair of paths of the keys out of order is at places `i` and `i + 1`.
+    (found : findChainBreak? (· < ·) (entries.map fun entry =>
+      bytesToNibbleList ⟨entry.1.toArray⟩) = some (i, a, b)) :
+    -- The check fails at place `i + 1`, the place of the second key of that pair.
+    verifyRange hash root start entries proof = .error (.unsorted (i + 1)) := by
+  have keys : (entries.map fun entry => (bytesToNibbleList ⟨entry.1.toArray⟩, entry.2)).map
+      Prod.fst = entries.map fun entry => bytesToNibbleList ⟨entry.1.toArray⟩ := by
+    simp [List.map_map, Function.comp_def]
+  unfold verifyRange
+  simp only [keys, found]
+  rfl
+
 /-- Sorted keys from the start on, with no empty value, reduce the check to its last step. -/
 theorem verifyRange_eq
     -- The hash, the root, the starting key, the entries and the proof nodes.
     (hash : ByteArray → Hash32) (root start : Hash32)
     (entries : List (Hash32 × ByteArray)) (proof : List ByteArray)
     -- The paths of the keys are in strictly increasing order.
-    (hsorted : strictlyIncreasing (entries.map fun entry =>
+    (hsorted : isChain (· < ·) (entries.map fun entry =>
       bytesToNibbleList ⟨entry.1.toArray⟩) = true)
     -- The path of each key is at least the path of the starting key.
     (hstart : ∀ entry ∈ entries,
@@ -258,9 +250,9 @@ theorem verifyRange_eq
     rintro _ entry hmem rfl
     exact hfull entry hmem
   unfold verifyRange
-  have hsorted' : strictlyIncreasing ((entries.map fun entry =>
-      (bytesToNibbleList ⟨entry.1.toArray⟩, entry.2)).map Prod.fst) = true := by
-    rwa [List.map_map]
+  have hsorted' : findChainBreak? (· < ·) ((entries.map fun entry =>
+      (bytesToNibbleList ⟨entry.1.toArray⟩, entry.2)).map Prod.fst) = none :=
+    findChainBreak?_eq_none_iff.mpr (by rwa [List.map_map])
   simp only [hsorted', hbefore, hzero, hidx, Bool.false_eq_true, ↓reduceIte]
   rfl
 
