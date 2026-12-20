@@ -196,17 +196,17 @@ theorem decodeNode_branch (subnodes : Vector Item 16) (value : ByteArray) :
   rw [htake]
   rfl
 
-/-- An item decodes as the node `node` exactly when it is `unencoded (some node)`.
+/-- An item decodes as the node `node` exactly when it is the RLP structure of that node.
 
 An extension must also consume at least one nibble, and a leaf may have an empty path.
 
 The statement covers the shape of the item only, not whether a child reference resolves. -/
 theorem decodeNode_eq_ok_iff (item : Item) (node : InternalNode) :
     decodeNode item = .ok node ↔
+      -- The item is the RLP structure of the node.
       item = unencoded (some node) ∧
-        match node with
-        | .extension segment _ => segment ≠ []
-        | _ => True := by
+        -- An extension consumes at least one nibble.
+        ∀ segment child, node = .extension segment child → segment ≠ [] := by
   constructor
   · intro h
     match item with
@@ -244,7 +244,7 @@ theorem decodeNode_eq_ok_iff (item : Item) (node : InternalNode) :
           | bytes value =>
             simp only [Except.ok.injEq] at h
             subst h
-            refine ⟨?_, trivial⟩
+            refine ⟨?_, by simp⟩
             simp only [unencoded, Vector.toList_mk, Item.list.injEq]
             rw [← hdrop]
             exact (List.take_append_drop 16 items).symm
@@ -260,7 +260,8 @@ theorem decodeNode_eq_ok_iff (item : Item) (node : InternalNode) :
   · rintro ⟨rfl, hsegment⟩
     cases node with
     | leaf restOfKey value => exact decodeNode_leaf restOfKey value
-    | extension keySegment subnode => exact decodeNode_extension hsegment subnode
+    | extension keySegment subnode =>
+      exact decodeNode_extension (hsegment keySegment subnode rfl) subnode
     | branch subnodes value => exact decodeNode_branch subnodes value
 
 /-! ## Following a reference -/
@@ -622,10 +623,10 @@ theorem getProof_of_prepareProof {hash : ByteArray → Hash32} {trie : Trie} {t 
 
 /-- The root of a trie is the hash of the encoded root node that the prepared trie stores.
 
-Both sides are results of `Except TrieError`, so they agree on every error of the trie.
+The equation covers errors: the root fails exactly when the preparation fails.
 
-The hash is a plain function, so the statement covers the identity monad only. -/
-theorem root_eq_prepareProof_map (hash : ByteArray → Hash32) (trie : Trie) :
+Both then give the same error. -/
+theorem root_eq_map_prepareProof (hash : ByteArray → Hash32) (trie : Trie) :
     root hash trie = (prepareProof hash trie).map fun t => hash t.encodedRoot := by
   simp only [root_eq, prepareProof, prepareProofM, ExceptT.run, exceptT_id_bind,
     exceptT_id_adapt, exceptT_id_monadLift, except_bind_eq, prepareData]
@@ -1170,49 +1171,6 @@ theorem verifyProof_nil_eq_ok_iff {hash : ByteArray → Hash32} {root : Hash32} 
     simp [eq_comm]
   · -- Any other root needs its node, which the proof does not hold.
     simp [verifyProof, readNodes, hroot, resolve, size_hashBytes, Bind.bind, Except.bind]
-
-/-! ## A proof with nodes -/
-
-/-- A proof `encoded :: rest` gives `value` exactly when two conditions hold.
-
-First, `encoded` hashes to the root and is the encoding of some item.
-
-Second, the walk of that item down the path of the key gives `value` and uses all of `rest`.
-
-The walk has a budget of one step more than the length of that path.
-
-Any RLP item may serve, such as the empty byte string, which encodes as the empty trie `0x80`. -/
-theorem verifyProof_cons_eq_ok_iff {hash : ByteArray → Hash32} {root : Hash32} {secured : Bool}
-    {key : ByteArray} {encoded : ByteArray} {rest : List ByteArray} {value : Option ByteArray} :
-    verifyProof hash root secured key (encoded :: rest) = .ok value ↔
-      hash encoded = root ∧
-        ∃ item, encode item = .ok encoded ∧
-          walk hash ((keyPath hash secured key).length + 1) item (keyPath hash secured key) rest
-            = .ok (value, []) := by
-  simp only [verifyProof, readNodes_of_ne_nil hash root (List.cons_ne_nil encoded rest)]
-  generalize keyPath hash secured key = path
-  by_cases hh : hash encoded = root
-  · subst hh
-    cases hd : decode encoded with
-    | error e =>
-      simp [resolve, size_hashBytes, Vector.toList, ← decode_eq_ok_iff, hd, Except.mapError,
-        Bind.bind, Except.bind]
-    | ok item =>
-      have hi : ∀ i, encode i = .ok encoded ↔ i = item := fun i => by
-        rw [← decode_eq_ok_iff, hd]
-        simp [eq_comm]
-      simp only [resolve, size_hashBytes, Vector.toList, hd, Except.mapError, Bind.bind,
-        Except.bind, hi, pure, Except.pure, Nat.succ_ne_zero, ↓reduceIte]
-      cases hw : walk hash (path.length + 1) item path rest with
-      | error e => simp [hw]
-      | ok r =>
-        obtain ⟨v, u⟩ := r
-        cases u with
-        | nil => simp [hw, eq_comm]
-        | cons => simp [hw]
-  · have hne : ¬(hash encoded).toList = root.toArray.toList := fun h =>
-      hh (Vector.toArray_inj.mp (Array.toList_inj.mp h))
-    simp [resolve, size_hashBytes, hne, hh, Bind.bind, Except.bind]
 
 /-- In a plain trie, the value that a proof gives is the value of the key itself, which `trieGet` reads. -/
 theorem valueAt_plain (hash : ByteArray → Hash32) (data : List (ByteArray × ByteArray)) (key : ByteArray) :

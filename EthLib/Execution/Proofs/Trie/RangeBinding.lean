@@ -365,7 +365,7 @@ private theorem follow_rangeProofBelow
                 · simp [hentries, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hcheck
             | extension keySegment subnode =>
               dsimp only at hcheck ⊢
-              have hsegment : keySegment ≠ [] := ((decodeNode_eq_ok_iff _ _).mp hdecode).2
+              have hsegment : keySegment ≠ [] := ((decodeNode_eq_ok_iff _ _).mp hdecode).2 _ _ rfl
               by_cases hprefixes :
                   (entries.all fun x => (pre ++ keySegment).isPrefixOf x.fst) = true
               · rw [ite_eq_left hprefixes] at hcheck
