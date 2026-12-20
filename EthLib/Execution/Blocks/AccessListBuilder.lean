@@ -235,9 +235,11 @@ def AccountRecord.toChanges (address : Address) (record : AccountRecord) : Accou
 
 /-- The block access list of the builder, with its accounts sorted by address. -/
 def AccessListBuilder.build (accessListBuilder : AccessListBuilder) : BlockAccessList :=
-  -- The accounts, in lexicographic order of address.
+  -- EIP-7928: the accounts, in lexicographic order of address.
+  --
+  -- Big-endian numbers order addresses as the lexicographic order of their bytes.
   (accessListBuilder.accounts.toList.map fun (address, record) =>
       record.toChanges address).mergeSort
-    fun x y => BlockAccessList.addressKey x.address ≤ BlockAccessList.addressKey y.address
+    fun x y => x.address.toNat ≤ y.address.toNat
 
 end EthLib.Execution.Blocks
