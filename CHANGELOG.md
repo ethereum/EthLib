@@ -5677,7 +5677,7 @@ Not yet released.
 
 ### Additions
 
-- In Lean, the transaction, the system call and the call of the RPC choose the gas meter of their fork through one function.
+- In Lean, the transaction, the system call and the call of the RPC choose the gas meter of their fork through one function ([#6900](https://github.com/ethereum/EthLib/pull/6900)).
   `withForkMeter` (new, `Execution/Evm/Machine/Frame.lean`) runs a body that takes any lawful gas meter with the meter of a fork: `StateGasMeter` from Glamsterdam, and `Nat` before it.
   `processTransactionWith`, `systemCallWith` and `CallSetup.runWith` call it, and compute what they computed before.
   `runTransactionWith` and `processMessageCallWith` still take any lawful meter, so a caller can still run a fork with the other meter.
