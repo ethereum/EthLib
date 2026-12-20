@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the snap path reader is characterized on every compact trie path ([#6842](https://github.com/ethereum/EthLib/pull/6842)).
+  `readPath_compact_eq_ok_iff` (new, `Execution/Proofs/Network/Snap.lean`) states that a compact path reads back as itself exactly when it has at most 61 nibbles.
+  `readPath_compact_eq_full_even` and `readPath_compact_eq_full_odd` (new, same file) state that a compact path of 62 or 63 nibbles has 32 bytes and reads as a full path, with its flag nibbles in front.
+  `readPath_compact_eq_error` (new, same file) states that a compact path of 64 or more nibbles is rejected for its length.
+  `Trie.size_nibbleListToCompact` (new, `Execution/Proofs/Trie/HexPrefix.lean`) states that the encoding of a path has half its nibbles, rounded down, plus one byte.
+  It replaces a private bound in `Execution/Proofs/Trie/Total.lean`.
+
 - In Lean, from Electra, a full-exit withdrawal request on the state that it returned returns that state ([#6838](https://github.com/ethereum/EthLib/pull/6838)).
   So a copy of a full exit that directly follows it changes nothing, when the withdrawability delay is positive.
   `processWithdrawalRequest_replay_noop_of_fullExit` (new, `Consensus/Proofs/Transition/WithdrawalReplay.lean`) states it.
