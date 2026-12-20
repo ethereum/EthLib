@@ -564,6 +564,36 @@ theorem root_binding_setPairs (hash : ByteArray → Hash32) (secured : Bool)
     root_binding (trie₁ := ⟨secured, setPairs pairs₁⟩) (trie₂ := ⟨secured, setPairs pairs₂⟩)
       hash rfl hroot₁ hroot₂ (nodup_keys_setPairs pairs₁) (nodup_keys_setPairs pairs₂) key
 
+/-- Two tries that set pairs in order, hash keys alike and read alike at every key have one root.
+
+Otherwise the first trie is secured, and the search over its keys finds two with one hash. -/
+theorem root_setPairs_eq_of_trieGet_eq (hash : ByteArray → Hash32) (secured : Bool)
+    -- The two lists can set, remove and order their keys differently.
+    (pairs pairs' : List (ByteArray × ByteArray)) :
+    -- The first trie sets the first list in order.
+    let trie : Trie := { secured, data := setPairs pairs }
+    -- The second trie sets the second list in order, and hashes its keys alike.
+    let trie' : Trie := { secured, data := setPairs pairs' }
+    -- The two tries read the same value at every key.
+    (∀ key, trieGet trie key = trieGet trie' key) →
+      -- The two tries have the same root.
+      root hash trie = root hash trie' ∨
+        -- Or the key search of the first trie returns a pair.
+        ∃ pair, findPathCollision hash trie = some pair ∧
+          -- That pair is a collision of the hash.
+          IsCollision hash pair := by
+  intro trie trie' hget
+  cases hfind : findPathCollision hash trie with
+  | some pair => exact .inr ⟨pair, rfl, findPathCollision_valid hash hfind⟩
+  | none =>
+    -- Equal reads give equal entries, and distinct keys make them a permutation.
+    refine .inl (root_perm hash
+      ((List.perm_ext_iff_of_nodup (nodup_of_map _ (nodup_keys_setPairs pairs))
+        (nodup_of_map _ (nodup_keys_setPairs pairs'))).mpr fun entry => ?_)
+      (keyPath_nodup hash (trie := trie) (nodup_keys_setPairs pairs) hfind))
+    obtain ⟨key, value⟩ := entry
+    rw [mem_setPairs_iff secured, mem_setPairs_iff secured, hget key]
+
 /-- Order of a secured trie: any order of its entries gives one root.
 
 Otherwise the search over its keys returns two keys with one hash.

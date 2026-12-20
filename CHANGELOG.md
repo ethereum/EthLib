@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two tries that set pairs in order, hash their keys alike and read alike have one root ([#6882](https://github.com/ethereum/EthLib/pull/6882)).
+  `trieGet_setPairs_append` (new, `Execution/Proofs/Trie/Root.lean`) shows that one more pair gives its key that value and leaves each other key as it was.
+  `mem_setPairs_iff` (new, same file) shows that a pair is an entry of the trie exactly when its value is not empty and its key reads that value.
+  `root_setPairs_eq_of_trieGet_eq` (new, `Execution/Proofs/Trie/Binding.lean`) shows that two such tries that read the same value at every key have one root.
+  Otherwise the key search of the first trie returns a collision of the hash.
+  No existing statement changes.
+
 - In Lean, a trie node decodes from an item exactly when the item is the node's RLP structure and the node is no extension with an empty path ([#6881](https://github.com/ethereum/EthLib/pull/6881)).
   `decodeNode_eq_ok_iff` (new, `Execution/Proofs/Trie/Proof.lean`) states it.
   It replaces a private lemma in `Execution/Proofs/Trie/RangeBinding.lean`; no existing statement changes.
