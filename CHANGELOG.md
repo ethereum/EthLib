@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a vector of `n` bytes read big-endian is a number below `256^n` that determines the vector and orders vectors byte after byte ([#6916](https://github.com/ethereum/EthLib/pull/6916)).
+  `ofBE_toList_lt`, `ofBE_toList_injective`, `ofBE_toList_inj`, `compare_ofBE_toList` and `ofBE_toList_lt_ofBE_toList` (new, `Base/Proofs/ByteOrder.lean`) state the bound, injectivity and order for `Vector UInt8 n`.
+  The address, fork choice, discv5, AES-CTR, U256, KZG, hash-to-field and RPC proof modules now take these facts from there instead of proving them locally.
+  Their statements do not change.
+
 - In Lean, nonempty sequences of EIP-3076 minimal slashing protection imports converge to one canonical record on a chain ([#6909](https://github.com/ethereum/EthLib/pull/6909)).
   `Interchange.foldl_importFile` (new, `Consensus/Proofs/SlashingProtectionConvergence.lean`) proves that any nonempty sequence of imports equals one compaction of the held and imported entries.
   `Interchange.foldl_importFile_eq_of_mem_iff` (new, same file) concludes that two records of one chain that hold and import the same set of entries end equal, if each imports at least one file.
