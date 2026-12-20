@@ -11,6 +11,7 @@ import EthLib.Base.Proofs.CodeInjective
 - A Data frame with FIN, or with ACK and FIN, takes its data, then closes the peer's direction.
 - Along accepted frames from an empty session, every stream has a nonzero ID of its opener's parity.
 - The data that a side sends on a stream stays within the first window and the deltas it received.
+- Data that this side splits into frames spends exactly its total from the send window.
 - A stream is closed once each side sent FIN on it, or once a frame on it carried RST.
 - A nonzero ID is closed iff it is out of the table and a SYN of its parity reached it.
 - The backlog counts the streams that the peer opened and that wait for an answer.
@@ -1252,7 +1253,9 @@ theorem step_ack_fin
   simp [step, hk, hz, hs, hsyn, Stream.apply, hack, hfin, hrst, hacked, hlocal, hopen, hw, bind,
     Except.bind, pure, Except.pure]
 
-/-- Sending a plain Data frame on an open acknowledged stream spends its send window.
+/-- A Data frame without flags that this side sends on a stream spends its send window.
+
+The stream is one that this side opened, or that is acknowledged.
 
 When the payload exceeds the send window, the step fails with a window-exceeded error. -/
 theorem step_send_data
@@ -1262,8 +1265,8 @@ theorem step_send_data
     (live : session.find? id = some s)
     -- The stream ID is nonzero.
     (nonzero : id ≠ 0)
-    -- The stream is acknowledged.
-    (acked : s.acked = true)
+    -- The stream is acknowledged, or this side opened it and may send before the ACK.
+    (mayWrite : s.acked = true ∨ s.localOpened = true)
     -- This side has not closed its write direction.
     (openWrite : s.localClosed = false)
     -- The frame is a Data frame.
@@ -1283,84 +1286,84 @@ theorem step_send_data
   have notFin : frame.hasFlag fin = false := by simp [Frame.hasFlag, flags]
   have notRst : frame.hasFlag rst = false := by simp [Frame.hasFlag, flags]
   by_cases enough : frame.length.toNat ≤ s.sendWindow
-  · simp [step, Stream.apply, live, nonzero, acked, openWrite, kind, same, notSyn, notAck,
-      notFin, notRst, enough, Nat.not_lt.mpr enough, bind, Except.bind, pure, Except.pure]
+  · rcases mayWrite with mayWrite | mayWrite <;>
+      simp [step, Stream.apply, live, nonzero, mayWrite, openWrite, kind, same, notSyn, notAck,
+        notFin, notRst, enough, Nat.not_lt.mpr enough, bind, Except.bind, pure, Except.pure]
   · have beyond : s.sendWindow < frame.length.toNat := by omega
-    simp [step, Stream.apply, live, nonzero, acked, openWrite, kind, same, notSyn, notAck,
-      notRst, enough, beyond, bind, Except.bind, pure, Except.pure, throw, throwThe,
-      MonadExceptOf.throw]
+    rcases mayWrite with mayWrite | mayWrite <;>
+      simp [step, Stream.apply, live, nonzero, mayWrite, openWrite, kind, same, notSyn, notAck,
+        notRst, enough, beyond, bind, Except.bind, pure, Except.pure, throw, throwThe,
+        MonadExceptOf.throw]
 
-/-- Splitting outgoing Data into plain frames succeeds exactly when the total fits the window.
+/-- Data that this side splits into frames without flags spends its total from the send window.
 
-An accepted run deducts the total payload from the send window and keeps other streams intact. -/
-theorem run_send_data_iff
+A run whose total fits succeeds, takes that total from the stream and keeps the other streams.
+
+A run whose total exceeds the window fails on the first frame that exceeds what is left of it. -/
+theorem run_send_data
     -- The session, the stream ID, the stream `s` and the outgoing frames are any.
     {session : Session} {id : UInt32} {s : Stream} {frames : List Frame}
     -- The table holds `s` at `id`.
     (live : session.find? id = some s)
     -- The stream ID is nonzero.
     (nonzero : id ≠ 0)
-    -- The stream is acknowledged.
-    (acked : s.acked = true)
+    -- The stream is acknowledged, or this side opened it and may send before the ACK.
+    (mayWrite : s.acked = true ∨ s.localOpened = true)
     -- This side has not closed its write direction.
     (openWrite : s.localClosed = false)
     -- The stream is not finished, so it stays in the table.
     (unfinished : s.finished = false)
-    -- Every frame is a plain Data frame on stream `id`.
+    -- Every frame is a Data frame without flags on stream `id`.
     (plain : ∀ f ∈ frames, f.kind = .data ∧ f.flags = 0 ∧ f.streamId = id) :
-    -- The run succeeds with the deducted window and unchanged peer streams
-    (∃ final, run session (frames.map (false, ·)) = .ok final ∧
-      -- Stream `id` keeps the send window minus the total payload.
-      final.find? id = some { s with
-        sendWindow := s.sendWindow - (frames.map (·.length.toNat)).sum } ∧
-      -- Every other stream entry is unchanged.
-      ∀ other, other ≠ id → final.find? other = session.find? other) ↔
-      -- Exactly when the total payload fits in the send window.
-      (frames.map (·.length.toNat)).sum ≤ s.sendWindow := by
+    -- If the total payload fits in the send window, the run succeeds.
+    ((frames.map (·.length.toNat)).sum ≤ s.sendWindow →
+      ∃ final, run session (frames.map (false, ·)) = .ok final ∧
+        -- Stream `id` keeps the send window minus the total payload.
+        final.find? id = some { s with
+          sendWindow := s.sendWindow - (frames.map (·.length.toNat)).sum } ∧
+        -- Every other stream entry is unchanged.
+        ∀ other, other ≠ id → final.find? other = session.find? other) ∧
+    -- If the total payload exceeds the send window, the run fails.
+    (s.sendWindow < (frames.map (·.length.toNat)).sum →
+      -- It fails on a frame longer than the window left before it.
+      ∃ length window, window < length ∧
+        run session (frames.map (false, ·)) = .error (.windowExceeded id length window)) := by
   induction frames generalizing session s with
   | nil =>
-    refine ⟨fun _ => by simp, fun _ => ⟨session, rfl, ?_, fun _ _ => rfl⟩⟩
-    simpa using live
+    refine ⟨fun _ => ⟨session, rfl, by simpa using live, fun _ _ => rfl⟩, fun beyond => ?_⟩
+    simp at beyond
   | cons head tail ih =>
     obtain ⟨kind, flags, same⟩ := plain head (by simp)
     have tailPlain : ∀ f ∈ tail, f.kind = .data ∧ f.flags = 0 ∧ f.streamId = id :=
       fun f hf => plain f (List.mem_cons_of_mem _ hf)
-    have stepHead := step_send_data live nonzero acked openWrite kind flags same
+    have stepHead := step_send_data live nonzero mayWrite openWrite kind flags same
+    simp only [List.map_cons, List.sum_cons]
     by_cases enough : head.length.toNat ≤ s.sendWindow
     · let remaining := { s with sendWindow := s.sendWindow - head.length.toNat }
       let intermediate := session.put id (some s) remaining
       have stillLive : intermediate.find? id = some remaining := by
-        rw [find?_put_self]
-        simp [remaining, Stream.finished] at unfinished ⊢
-        exact unfinished
+        rw [find?_put_self, show remaining.finished = s.finished from rfl, unfinished]
+        rfl
       have stillOther (other : UInt32) (ne : other ≠ id) :
           intermediate.find? other = session.find? other :=
         find?_put_of_ne session (some s) remaining ne
-      have rest := ih stillLive acked openWrite unfinished tailPlain
+      obtain ⟨fits, exceeds⟩ := ih stillLive mayWrite openWrite unfinished tailPlain
       have go :
-          run session ((head :: tail).map (false, ·)) =
+          run session ((false, head) :: tail.map (false, ·)) =
             run intermediate (tail.map (false, ·)) := by
         simp [run, List.foldlM_cons, stepHead, enough, intermediate, remaining, bind, Except.bind]
       rw [go]
-      simp only [List.map_cons, List.sum_cons]
+      refine ⟨fun total => ?_, fun total => exceeds (by dsimp [remaining]; omega)⟩
+      obtain ⟨final, ran, result, others⟩ := fits (by dsimp [remaining]; omega)
+      refine ⟨final, ran, ?_, fun other ne => (others other ne).trans (stillOther other ne)⟩
       have subtract :
           s.sendWindow - (head.length.toNat + (tail.map (·.length.toNat)).sum) =
             remaining.sendWindow - (tail.map (·.length.toNat)).sum := by
         dsimp [remaining]
         omega
-      have remainingBound :
-          (tail.map (·.length.toNat)).sum ≤ remaining.sendWindow ↔
-            head.length.toNat + (tail.map (·.length.toNat)).sum ≤ s.sendWindow := by
-        dsimp [remaining]
-        omega
-      rw [← remainingBound, ← rest]
-      constructor <;> rintro ⟨final, ran, result, others⟩
-      · refine ⟨final, ran, ?_, fun other ne => (others other ne).trans (stillOther other ne).symm⟩
-        simpa [remaining, subtract] using result
-      · refine ⟨final, ran, ?_, fun other ne => (others other ne).trans (stillOther other ne)⟩
-        simpa [remaining, subtract] using result
-    · have sumBeyond : ¬(head.length.toNat + (tail.map (·.length.toNat)).sum ≤
-          s.sendWindow) := by omega
-      simp [run, List.foldlM_cons, stepHead, enough, sumBeyond, bind, Except.bind]
+      simpa [remaining, subtract] using result
+    · refine ⟨fun total => absurd (by omega) enough, fun _ => ?_⟩
+      refine ⟨head.length.toNat, s.sendWindow, by omega, ?_⟩
+      simp [run, List.foldlM_cons, stepHead, enough, bind, Except.bind]
 
 end EthLib.Networking.Proofs.Libp2p.YamuxSession
