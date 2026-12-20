@@ -564,7 +564,7 @@ theorem root_binding_setPairs (hash : ByteArray → Hash32) (secured : Bool)
     root_binding (trie₁ := ⟨secured, setPairs pairs₁⟩) (trie₂ := ⟨secured, setPairs pairs₂⟩)
       hash rfl hroot₁ hroot₂ (nodup_keys_setPairs pairs₁) (nodup_keys_setPairs pairs₂) key
 
-/-- Two tries that set pairs in order and read the same value at every key have the same root.
+/-- Two tries that set pairs in order, hash keys alike and read alike at every key have one root.
 
 Otherwise the first trie is secured, and the search over its keys finds two with one hash. -/
 theorem root_setPairs_eq_of_trieGet_eq (hash : ByteArray → Hash32) (secured : Bool)
