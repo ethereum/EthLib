@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a new form of accountable safety over two runs no longer needs the inherited bound when the exits of `x` are settled ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+- In Lean, a new form of accountable safety over two runs no longer needs the inherited bound when the exits of `x` are settled ([#6869](https://github.com/ethereum/EthLib/pull/6869), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `accountable_safety_slack_of_forked_runs_of_settled` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) asks that every exit already assigned at `x` falls at or before both finalized epochs.
   `RunWindowChurnBounds` (new, same file) holds the caller bounds other than the inherited and slashed ones, and `RunWindowQueueBounds` now extends it.
   `RunWindowChurnBounds.toRunWindowQueueBounds` (new, same file) gives the inherited field as zero under that premise.
