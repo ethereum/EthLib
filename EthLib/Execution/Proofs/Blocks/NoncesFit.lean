@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.AccessListRebuild
+public import EthLib.Execution.Proofs.Blocks.BodyRules
 public import EthLib.Execution.Proofs.Blocks.Replay
 public import EthLib.Execution.Proofs.Transactions.NoncesFit
 public import EthLib.Execution.Proofs.Blocks.Unfold
@@ -35,24 +36,6 @@ theorem BodyState.noncesFit_joinCall {body body' : BodyState} {tx : TransactionS
   rw [BodyState.getAccount_joinCall h]
   exact hfit address
 
-/-- A transaction that enters the body keeps every nonce within the bound. -/
-theorem applyTransaction_noncesFit {env : BlockEnvironment fork} {index : Nat}
-    {before after : BodyOutput fork} {tx : Transaction} (hfit : before.block.NoncesFit)
-    (h : applyTransaction env index before tx = .ok after) :
-    after.block.NoncesFit := by
-  obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
-  exact BodyState.noncesFit_joinCall txRun.bodyOk
-    (noncesFit_processTransaction hfit txRun.includedOk txRun.outOk)
-
-/-- The transactions of a block keep every nonce within the bound. -/
-theorem applyTransactions_noncesFit {env : BlockEnvironment fork} {body : BodyState}
-    {transactions : List Transaction} {output : BodyOutput fork} (hfit : body.blockState.NoncesFit)
-    (h : applyTransactions env body transactions = .ok output) :
-    output.block.NoncesFit :=
-  (applyTransactions_steps (fun a b : BodyOutput fork => a.block.NoncesFit → b.block.NoncesFit)
-    (fun _ => id) (fun hab hbc fit => hbc (hab fit)) (fun h fit => applyTransaction_noncesFit fit h)
-    h).1 hfit
-
 /-- A system call keeps every nonce within the bound, at every fork. -/
 theorem systemCall_noncesFit {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput} (hfit : block.NoncesFit)
@@ -63,111 +46,69 @@ theorem systemCall_noncesFit {env : BlockEnvironment fork} {block : BlockState}
     cases h
     exact noncesFit_processMessageCall hfit hcall
 
-/-- A system call that joins the body keeps every nonce within the bound. -/
-private theorem joinCall_systemCall_noncesFit {env : BlockEnvironment fork} {body body' : BodyState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput}
-      (hfit : body.blockState.NoncesFit)
-    (hcall : systemCall env body.blockState target data = .ok out)
-    (hjoin : body.joinCall out.postState = .ok body') : body'.blockState.NoncesFit :=
-  BodyState.noncesFit_joinCall hjoin (systemCall_noncesFit hfit hcall)
+/-- The steps of a block body keep every nonce within the bound.
 
-/-- From Pectra, the request contracts keep every nonce within the bound. -/
-private theorem readRequests_noncesFit {env : BlockEnvironment fork} {body : BodyState}
-    {result : RequestsOutput} (hfit : body.blockState.NoncesFit)
-    (h : readRequests env body = .ok result) : result.body.blockState.NoncesFit := by
-  by_cases hp : .pectra ≤ fork
-  · rw [readRequests_of_pectra hp] at h
-    refine foldlM_ok_invariant (fun st : RequestsOutput => st.body.blockState.NoncesFit)
-      ?_ hfit h
-    intro st c st' fit hstep
-    obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
-    exact joinCall_systemCall_noncesFit fit (checkedSystemCall_ok hout).2.1 hjoin
-  · rw [readRequests_of_lt_pectra (Nat.lt_of_not_le hp)] at h
-    cases h
-    exact hfit
+A step relates a transaction state within the bound to one within the bound. -/
+private theorem noncesFitRules :
+    BodyRules fork (fun b => b.blockState.NoncesFit) (fun a t => a.NoncesFit → t.NoncesFit) where
+  refl _ := id
+  trans hab hbc fit := hbc (hab fit)
+  move step fit address := by
+    rw [(TransactionState.moveEther_nonce_codeHash step address).1]
+    exact fit address
+  create step fit address := by
+    rw [(TransactionState.getAccount_createEther step address).2.1]
+    exact fit address
+  reset _ hfit := hfit
+  index _ _ hfit := hfit
+  incorporate hfit keeps address := by
+    rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
+    exact keeps hfit address
+  join hfit keeps h := BodyState.noncesFit_joinCall h (keeps hfit)
+  system h fit := systemCall_noncesFit fit h
+  transaction hcheck h fit := noncesFit_processTransaction fit hcheck h
+
+/-- A transaction that enters the body keeps every nonce within the bound. -/
+theorem applyTransaction_noncesFit {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : Transaction} (hfit : before.block.NoncesFit)
+    (h : applyTransaction env index before tx = .ok after) :
+    after.block.NoncesFit :=
+  noncesFitRules.applyTransaction hfit h
+
+/-- The transactions of a block keep every nonce within the bound. -/
+theorem applyTransactions_noncesFit {env : BlockEnvironment fork} {body : BodyState}
+    {transactions : List Transaction} {output : BodyOutput fork} (hfit : body.blockState.NoncesFit)
+    (h : applyTransactions env body transactions = .ok output) :
+    output.block.NoncesFit :=
+  noncesFitRules.applyTransactions hfit h
 
 /-- The system calls at the start of a block keep every nonce within the bound. -/
 theorem startSystemCalls_noncesFit {env : BlockEnvironment fork} {parentHash : Hash32}
     {body body' : BodyState} (hfit : body.blockState.NoncesFit)
     (h : startSystemCalls env parentHash body = .ok body') :
-    body'.blockState.NoncesFit := by
-  obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
-  have first : mid.blockState.NoncesFit := by
-    by_cases hd : .dencun ≤ fork
-    · obtain ⟨out, hout, hjoin⟩ := hFirst hd
-      exact joinCall_systemCall_noncesFit hfit hout hjoin
-    · rw [hNoFirst hd]
-      exact hfit
-  by_cases hp : .pectra ≤ fork
-  · obtain ⟨out, hout, hjoin⟩ := hSecond hp
-    exact joinCall_systemCall_noncesFit first hout hjoin
-  · rw [hNoSecond hp]
-    exact first
+    body'.blockState.NoncesFit :=
+  noncesFitRules.startSystemCalls hfit h
 
 /-- The requests of a block keep every nonce within the bound. -/
 theorem blockRequests_noncesFit {depositContract : Address} {env : BlockEnvironment fork}
     {body : BodyState} {logs : List Log} {result : RequestsOutput}
     (hfit : body.blockState.NoncesFit)
       (h : blockRequests depositContract env body logs = .ok result) :
-    result.body.blockState.NoncesFit := by
-  obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok h
-  by_cases hp : .pectra ≤ fork
-  · obtain ⟨_, read, -, hread, rfl⟩ := hPectra hp
-    exact readRequests_noncesFit (result := read) hfit ((readRequests_of_pectra hp).trans hread)
-  · rw [hNoPectra hp]
-    exact hfit
-
-/-- A step that changes no nonce of a block within the bound keeps it within the bound. -/
-private theorem runAsTransaction_noncesFit {block block' : BlockState}
-    {step : TransactionState → Except State.StateError TransactionState}
-    (keeps : ∀ tx, step (.ofBlock block) = .ok tx → ∀ address,
-      (tx.getAccount address).nonce = ((TransactionState.ofBlock block).getAccount address).nonce)
-    (hfit : block.NoncesFit) (h : runAsTransaction block step = .ok block') : block'.NoncesFit := by
-  unfold runAsTransaction at h
-  obtain ⟨tx, htx, h⟩ := bind_ok_iff.mp h
-  cases h
-  intro address
-  rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock,
-    keeps tx (mapError_ok_iff.mp htx) address]
-  exact hfit address
+    result.body.blockState.NoncesFit :=
+  noncesFitRules.blockRequests hfit h
 
 /-- The DAO transfer keeps every nonce within the bound. -/
 theorem daoTransfer_noncesFit {config : ChainConfig} {number : Nat}
     {start state : BlockState} (hfit : start.NoncesFit)
-    (h : daoTransfer config fork number start = .ok state) : state.NoncesFit := by
-  unfold daoTransfer at h
-  split at h
-  · exact runAsTransaction_noncesFit
-      (fun _ hdao address => (applyDaoFork_nonce_codeHash hdao address).1) hfit h
-  · cases h
-    exact hfit
+    (h : daoTransfer config fork number start = .ok state) : state.NoncesFit :=
+  noncesFitRules.daoTransfer hfit h
 
 /-- The body of a block keeps every nonce within the bound. -/
 theorem applyBody_noncesFit {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (hfit : start.NoncesFit) (h : applyBody config env block start = .ok output) :
-    output.block.NoncesFit := by
-  obtain ⟨run, rfl⟩ := applyBody_steps h
-  -- The DAO transfer changes only balances.
-  --
-  -- Each system call and each transaction keeps the bound.
-  have fitTxs := applyTransactions_noncesFit
-    (startSystemCalls_noncesFit (daoTransfer_noncesFit hfit run.transferredOk) run.startedOk)
-    run.txsOk
-  -- The withdrawals change only balances.
-  have fitWithdrawn : run.withdrawn.blockState.NoncesFit := by
-    by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
-      intro address
-      rw [BodyState.getAccount_joinCall hj,
-        (TransactionState.getAccount_foldlM_createEther _ _ _ htx address).2.1]
-      exact fitTxs address
-    · rw [run.withdrawnBefore hShapella]
-      exact fitTxs
-  -- The rewards change only balances.
-  exact runAsTransaction_noncesFit (fun _ hp address => (payRewards_nonce_codeHash hp address).1)
-    (blockRequests_noncesFit (result := ⟨run.requested, _⟩) fitWithdrawn run.requestedOk)
-    run.rewardedOk
+    output.block.NoncesFit :=
+  noncesFitRules.applyBody hfit h
 
 /-- A block that passes its transition keeps every nonce within the bound.
 
@@ -321,12 +262,20 @@ private theorem BodyFits.joinCall {body body' : BodyState} {tx : TransactionStat
   obtain ⟨builder, hrecord, rfl⟩ := BodyState.joinCall_eq_ok h
   exact hb.2.recordCall hfit hrecord
 
-/-- A system call that joins a body within the bound keeps it within the bound. -/
-private theorem BodyFits.systemCall {env : BlockEnvironment fork} {body body' : BodyState}
-    {target : Address} {data : ByteArray} {out : SystemCallOutput} (hb : BodyFits body)
-    (hcall : systemCall env body.blockState target data = .ok out)
-    (hjoin : body.joinCall out.postState = .ok body') : BodyFits body' :=
-  hb.joinCall (systemCall_noncesFit hb.1 hcall) hjoin
+/-- A body with no record, on a block state within the bound, is within the bound. -/
+private theorem BodyFits.init {block : BlockState} (hfit : block.NoncesFit) :
+    BodyFits (.init block) :=
+  ⟨hfit, fun _ _ _ hn => by simp [BodyState.init, AccessListBuilder.init] at hn⟩
+
+/-- The steps of a block body keep the block state and the recorded nonces within the bound.
+
+A step relates a transaction state within the bound to one within the bound. -/
+private theorem bodyFitsRules : BodyRules fork BodyFits (fun a t => a.NoncesFit → t.NoncesFit) :=
+  { noncesFitRules with
+    reset _ hb := BodyFits.init hb.1
+    index _ _ hb := hb
+    incorporate hb keeps := ⟨(noncesFitRules (fork := fork)).incorporate hb.1 keeps, hb.2⟩
+    join hb keeps h := hb.joinCall (keeps hb.1) h }
 
 /-- The body of a block records every new nonce within the bound of EIP-2681.
 
@@ -347,63 +296,9 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
     (hnonce : record.nonceChanges[blockAccessIndex]? = some nonce) :
     -- That nonce is within the bound.
     nonce ≤ MAX_NONCE := by
-  obtain ⟨run, rfl⟩ := applyBody_steps h
   -- The builder starts with no record, on a block state within the bound.
-  have fitInit : BodyFits (.init run.transferred) :=
-    ⟨daoTransfer_noncesFit hfit run.transferredOk, fun _ _ _ hn => by
-      simp [BodyState.init, AccessListBuilder.init] at hn⟩
-  -- The system calls at the start.
-  have fitSys : BodyFits run.started := by
-    obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok run.startedOk
-    have first : BodyFits mid := by
-      by_cases hd : .dencun ≤ fork
-      · obtain ⟨out, hout, hjoin⟩ := hFirst hd
-        exact fitInit.systemCall hout hjoin
-      · rw [hNoFirst hd]
-        exact fitInit
-    by_cases hp : .pectra ≤ fork
-    · obtain ⟨out, hout, hjoin⟩ := hSecond hp
-      exact first.systemCall hout hjoin
-    · rw [hNoSecond hp]
-      exact first
-  -- The transactions, each at its own position.
-  have fitTxs : BodyFits run.txs.body :=
-    (applyTransactions_steps (fun a b : BodyOutput fork => BodyFits a.body → BodyFits b.body)
-      (fun _ => id) (fun hab hbc fit => hbc (hab fit))
-      (fun hstep fit => by
-        obtain ⟨txRun, rfl⟩ := applyTransaction_steps hstep
-        -- A new position keeps the block state and the records.
-        exact BodyFits.joinCall (by exact fit)
-          (noncesFit_processTransaction fit.1 txRun.includedOk txRun.outOk) txRun.bodyOk)
-      run.txsOk).1 fitSys
-  -- A new position keeps the block state and the records.
-  have fitBegin : BodyFits (run.txs.body.beginBlockAccessIndex
-    (UInt32.ofNat (block.transactions.length + 1))) := fitTxs
-  -- The withdrawals change only balances.
-  have fitWithdrawn : BodyFits run.withdrawn := by
-    by_cases hShapella : .shapella ≤ fork
-    · obtain ⟨tx, htx, hj⟩ := run.withdrawnOk hShapella
-      refine fitBegin.joinCall (fun address => ?_) hj
-      rw [(State.TransactionState.getAccount_foldlM_createEther _ _ _ htx address).2.1]
-      exact fitTxs.1 address
-    · rw [run.withdrawnBefore hShapella]
-      exact fitBegin
-  -- The calls to the request contracts.
-  have fitRequested : BodyFits run.requested := by
-    obtain ⟨hNoPectra, hPectra⟩ := blockRequests_eq_ok run.requestedOk
-    by_cases hp : .pectra ≤ fork
-    · obtain ⟨_, read, -, hread, hResult⟩ := hPectra hp
-      rw [(RequestsOutput.mk.inj hResult).1]
-      refine foldlM_ok_invariant (fun st : RequestsOutput => BodyFits st.body)
-        (fun st c st' fit hstep => ?_) fitWithdrawn hread
-      obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
-      exact BodyFits.systemCall fit (checkedSystemCall_ok hout).2.1 hjoin
-    · rw [(RequestsOutput.mk.inj (hNoPectra hp)).1]
-      exact fitWithdrawn
-  -- The rewards leave the builder as the requests left it.
-  refine fitRequested.2 address blockAccessIndex nonce ?_
-  -- The builder of the output is the builder after the requests.
-  rw [show run.requested.accessListBuilder = run.result.body.accessListBuilder from rfl, hrecord]
+  refine (bodyFitsRules.applyBody (BodyFits.init hfit) h).2 address blockAccessIndex nonce ?_
+  rw [hrecord]
   exact hnonce
 
 end EthLib.Execution.Blocks
