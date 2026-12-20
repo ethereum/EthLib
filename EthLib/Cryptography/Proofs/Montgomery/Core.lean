@@ -14,6 +14,52 @@ open Internal
 
 variable {n : Nat} [Words n]
 
+/-- Words that fit write an integer below `2 ^ (32 n)`. -/
+theorem Internal.num_lt {n : Nat} {f : Nat → UInt64} {k : Nat} (h : Fits n f k) :
+    num n f k < 2 ^ (32 * n) := by
+  induction n generalizing k with
+  | zero => exact Nat.one_pos
+  | succ n ih =>
+    have := ih h.2
+    rw [num_succ, radix_succ]
+    have := h.1
+    omega
+
+/-- Fitting words with the same integer are the same words. -/
+theorem Internal.eq_of_num_eq {n : Nat} {f g : Nat → UInt64} {k : Nat} (hf : Fits n f k)
+    (hg : Fits n g k) (h : num n f k = num n g k) : ∀ i < n, f (k + i) = g (k + i) := by
+  induction n generalizing k with
+  | zero => intro i hi; omega
+  | succ n ih =>
+    rw [num_succ, num_succ] at h
+    have := hf.1
+    have := hg.1
+    have h0 : (f k).toNat = (g k).toNat := by omega
+    have h1 : num n f (k + 1) = num n g (k + 1) := by omega
+    intro i hi
+    rcases i with _ | i
+    · exact UInt64.toNat_inj.mp h0
+    · have e := ih hf.2 hg.2 h1 i (by omega)
+      rwa [Nat.add_right_comm k 1 i, Nat.add_assoc] at e
+
+/-- The top word of `n + 1` words weighs `2 ^ (32 n)`. -/
+theorem Internal.num_snoc (n : Nat) (f : Nat → UInt64) (k : Nat) :
+    num (n + 1) f k = num n f k + 2 ^ (32 * n) * (f (k + n)).toNat := by
+  induction n generalizing k with
+  | zero => simp [num]
+  | succ n ih =>
+    rw [num_succ, ih, num_succ, radix_succ, Nat.add_right_comm k 1 n, Nat.mul_add,
+      Nat.mul_assoc, show f (k + (n + 1)) = f (k + n + 1) from rfl]
+    omega
+
+/-- Loaded words are the words read. -/
+theorem Internal.load_spec (a : Nat → UInt64) (k : Nat) :
+    (Fits n (Words.word (Words.load (n := n) a k)) 0 ↔ Fits n a k) ∧
+      num n (Words.word (Words.load (n := n) a k)) 0 = num n a k := by
+  have h : ∀ i < n, Words.word (Words.load (n := n) a k) (0 + i) = a (k + i) :=
+    fun i hi => by rw [Nat.zero_add]; exact Words.word_load _ _ _ hi
+  exact ⟨fits_congr h, num_congr h⟩
+
 /-- An empty sequence of words writes `0`. -/
 theorem Internal.num_zero (f : Nat → UInt64) (k : Nat) : num 0 f k = 0 := rfl
 
@@ -52,6 +98,13 @@ theorem Internal.ltWords_iff {t : Words.W n} {p : Nat → UInt64} (ht : Fits n (
 namespace Limbs
 
 variable [Limbs n]
+
+/-- Limbs with the same integer are equal. -/
+theorem val_injective : Function.Injective (val : T n → Nat) := by
+  intro a b h
+  apply ext
+  intro k hk
+  simpa using eq_of_num_eq (fits a 0) (fits b 0) h k hk
 
 /-- The integer of the limbs is below `2 ^ (32 n)`. -/
 theorem val_lt (a : T n) : val a < 2 ^ (32 * n) := num_lt (fits a 0)
