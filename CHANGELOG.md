@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, from Electra, each queued partial withdrawal of a validator is at most its pending balance to withdraw ([#6893](https://github.com/ethereum/EthLib/pull/6893)).
-  `le_getPendingBalanceToWithdraw` (new, `Consensus/Proofs/Accessors.lean`) bounds the amount of each such withdrawal by the sum that the accessor returns for the validator.
+  `le_getPendingBalanceToWithdraw` (new, `Consensus/Proofs/Accessors.lean`) bounds the amount of each such withdrawal by the sum that the accessor returns for the validator, when that sum is below `2^64`.
 - In Lean, from Electra, pending partial withdrawals obey per-validator and pairwise conservation bounds.
   `add_le_sum_of_getPendingBalanceToWithdraw` (new, same file) bounds the sum of the pending balances of two distinct validators by the total queued amount.
 - In Lean, proofs in 21 files share the cases of a message call and of a failed transaction run ([#6887](https://github.com/ethereum/EthLib/pull/6887)).
