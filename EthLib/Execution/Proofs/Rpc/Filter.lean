@@ -577,6 +577,125 @@ theorem Valid.not_selects_of_bloom {v : ChainView} {checkSeal : Bool}
       exact absurd this (by simp)
     simp [Filter.selects, hall]
 
+/-- Matching logs over two joined block runs computes the prefix first and then appends the tail. -/
+theorem matchingLogs_append
+    -- The view, the filter and the two block runs are any.
+    (v : ChainView) (f : Filter) (left right : List BlockRecord) :
+    -- Matching logs over `left ++ right` binds the prefix result to the tail result.
+    v.matchingLogs f (left ++ right) =
+      (v.matchingLogs f left).bind fun l => (v.matchingLogs f right).map (l ++ ·) := by
+  rw [matchingLogs, List.filter_append, List.mapM_append]
+  unfold matchingLogs
+  cases (left.filter f.selectsIn).mapM (·.receiptInfos v.config) with
+  | error => rfl
+  | ok ls =>
+    cases (right.filter f.selectsIn).mapM (·.receiptInfos v.config) with
+    | error => rfl
+    | ok rs =>
+      simp [bind, Except.bind, pure, Except.pure, Except.map, List.flatten_append,
+        List.flatMap_append, List.filter_append]
+
+/-- A valid range query over a split canonical chain decomposes into prefix and tail log queries. -/
+theorem getLogs_range_append
+    -- The view, the filter, the range bounds and the split canonical chain are any.
+    {v : ChainView} {f : Filter} {fromBlock toBlock : Option BlockParam} {first last : Nat}
+    {common tail : List BlockRecord}
+    -- The filter selects a range of blocks.
+    (mode : f.blocks = .range fromBlock toBlock)
+    -- The first bound resolves to `first`.
+    (hfirst : v.boundNumber fromBlock = .ok first)
+    -- The last bound resolves to `last`.
+    (hlast : v.boundNumber toBlock = .ok last)
+    -- The first bound is at least the lowest held block.
+    (held : v.lowest.block.header.number ≤ first)
+    -- The bounds are in order.
+    (ordered : first ≤ last)
+    -- The last bound does not exceed the head.
+    (atHead : last ≤ v.head.block.header.number)
+    -- The canonical chain splits into `common` and `tail`.
+    (chain : v.canonical = common ++ tail) :
+    -- The query binds the prefix matching logs to the tail matching logs.
+    v.getLogs f =
+      (v.matchingLogs f (common.filter fun r =>
+        first ≤ r.block.header.number && r.block.header.number ≤ last)).bind
+        fun before => (v.matchingLogs f (tail.filter fun r =>
+          first ≤ r.block.header.number && r.block.header.number ≤ last)).map (before ++ ·) := by
+  have blocks :
+      v.filterBlocks (.range fromBlock toBlock) =
+        .ok (v.canonical.filter fun r =>
+          first ≤ r.block.header.number && r.block.header.number ≤ last) :=
+    filterBlocks_range_eq_ok_iff.mpr ⟨first, last, hfirst, hlast, held, ordered, atHead, rfl⟩
+  rw [getLogs, mode, blocks, chain, List.filter_append]
+  simpa only [bind, Except.bind] using matchingLogs_append v f _ _
+
+/-- Two views sharing a canonical prefix give the same answer on any range bounded by that prefix.
+
+This holds for both log lists and receipt errors. -/
+theorem getLogs_range_eq_of_common_prefix
+    -- Two views with the same chain config, a range filter and the shared prefix.
+    {old new : ChainView} {f : Filter} {fromBlock toBlock : Option BlockParam} {first last : Nat}
+    {common before after : List BlockRecord}
+    -- Both views share the same chain configuration.
+    (hcfg : old.config = new.config)
+    -- The filter selects a range of blocks.
+    (mode : f.blocks = .range fromBlock toBlock)
+    -- The first view's canonical chain is `common ++ before`.
+    (oldChain : old.canonical = common ++ before)
+    -- The second view's canonical chain is `common ++ after`.
+    (newChain : new.canonical = common ++ after)
+    -- The range bounds resolve to `first` and `last` in the first view.
+    (oldFirst : old.boundNumber fromBlock = .ok first)
+    -- The last bound resolves to `last` in the first view.
+    (oldLast : old.boundNumber toBlock = .ok last)
+    -- The first bound resolves to `first` in the second view.
+    (newFirst : new.boundNumber fromBlock = .ok first)
+    -- The last bound resolves to `last` in the second view.
+    (newLast : new.boundNumber toBlock = .ok last)
+    -- The first bound is held in the first view.
+    (oldHeld : old.lowest.block.header.number ≤ first)
+    -- The first bound is held in the second view.
+    (newHeld : new.lowest.block.header.number ≤ first)
+    -- The bounds are in order.
+    (ordered : first ≤ last)
+    -- The last bound is at most the head of the first view.
+    (oldHead : last ≤ old.head.block.header.number)
+    -- The last bound is at most the head of the second view.
+    (newHead : last ≤ new.head.block.header.number)
+    -- Every block after the shared prefix lies strictly past `last`.
+    (beyond : ∀ r ∈ before ++ after, last < r.block.header.number) :
+    -- Both views return the exact same log result.
+    old.getLogs f = new.getLogs f := by
+  have hOld := getLogs_range_append mode oldFirst oldLast oldHeld ordered oldHead oldChain
+  have hNew := getLogs_range_append mode newFirst newLast newHeld ordered newHead newChain
+  have empty (tail : List BlockRecord) (h : ∀ r ∈ tail, last < r.block.header.number) :
+      tail.filter (fun r => first ≤ r.block.header.number && r.block.header.number ≤ last) =
+        [] := by
+    apply List.filter_eq_nil_iff.mpr
+    intro r hr
+    simp [Nat.not_le.mpr (h r hr)]
+  have matchEq (blocks : List BlockRecord) :
+      old.matchingLogs f blocks = new.matchingLogs f blocks := by
+    simp [matchingLogs, hcfg]
+  rw [hOld, hNew, empty before (fun r hr => beyond r (List.mem_append_left _ hr)),
+    empty after (fun r hr => beyond r (List.mem_append_right _ hr)), matchEq, matchEq]
+
+/-- Two views holding the same block by hash return the same answer for that hash query.
+
+This holds even if the block moves between the canonical chain and the side chain. -/
+theorem getLogs_hash_eq_of_byHash
+    -- Two views, a filter, a block hash and the held block record.
+    {old new : ChainView} {f : Filter} {hash : Hash32} {record : BlockRecord}
+    -- Both views share the same chain configuration.
+    (hcfg : old.config = new.config)
+    -- The first view holds `record` under `hash`.
+    (hOld : old.byHash hash = some record)
+    -- The second view holds `record` under `hash`.
+    (hNew : new.byHash hash = some record) :
+    -- Both views return the exact same log result for that hash.
+    old.getLogs { f with blocks := .hash hash } =
+      new.getLogs { f with blocks := .hash hash } := by
+  simp [getLogs, filterBlocks, matchingLogs, hcfg, hOld, hNew, bind, Except.bind]
+
 end ChainView
 
 end EthLib.Execution.Rpc

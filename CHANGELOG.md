@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `eth_getLogs` preserves answers over shared canonical prefixes and side-chain hash lookups.
+  `matchingLogs_append`, `getLogs_range_append`, `getLogs_range_eq_of_common_prefix` and `getLogs_hash_eq_of_byHash` (new, `Execution/Proofs/Rpc/Filter.lean`) decompose range queries over split canonical chains and prove exact agreement across views, including receipt errors.
+  No existing statement changes.
+
 - In Lean, accountable safety from Phase 0 to Deneb also covers small balances, `230 T ≥ 320 t`, when the churn is slow, in its model without top-ups ([#6896](https://github.com/ethereum/EthLib/pull/6896)).
   Slow means `3 delta T ≤ Delta (T - t)`: the churn of `delta` validators of `T` ether is at most a third of what `Delta` deposits per epoch can top up.
   `churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn` (new, `Consensus/Proofs/WeakSubjectivity.lean`) shows that the epochs of the Phase 0 rule then move at most `N t / 20` ether, at every balance.
