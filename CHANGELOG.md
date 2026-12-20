@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, raising the EIP-1459 DNS discovery entry budget preserves any resolved list and any error other than `tooManyEntries`.
+- In Lean, raising the hash budget of the EIP-1459 DNS discovery walk preserves any resolved list and any error other than `tooManyEntries` ([#6906](https://github.com/ethereum/EthLib/pull/6906)).
   `walk_eq_of_le` and `resolve_eq_of_le` (new, `Networking/Proofs/DnsDisc.lean`) show that `tooManyEntries` is the only outcome a larger budget can change.
 
 - In Lean, from Paris, every transaction, system call and block body run without simulation overrides keeps every word of storage of an empty or absent account at 0 ([#6905](https://github.com/ethereum/EthLib/pull/6905)).
