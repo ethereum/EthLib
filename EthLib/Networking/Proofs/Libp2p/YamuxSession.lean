@@ -1257,6 +1257,8 @@ theorem step_ack_fin
 
 The stream is one that this side opened, or that is acknowledged, and this side has not sent FIN.
 
+The stream leaves the table if a side had reset it.
+
 When the length exceeds the send window, the step fails with a window-exceeded error. -/
 theorem step_send_data
     -- The session, the stream ID, the stream `s` and the outgoing frame are any.
@@ -1270,37 +1272,34 @@ theorem step_send_data
     -- This side has not closed its write direction.
     (openWrite : s.localClosed = false)
     -- The frame is a Data frame.
-    (kind : frame.kind = .data)
+    (isData : frame.kind = .data)
     -- The frame carries no flags.
-    (flags : frame.flags = 0)
+    (noFlags : frame.flags = 0)
     -- The frame addresses stream `id`.
-    (same : frame.streamId = id) :
+    (onStream : frame.streamId = id) :
     -- The step deducts the frame's length when it fits the send window, else fails.
     step false session frame =
       if frame.length.toNat ≤ s.sendWindow then
         .ok (session.put id (some s)
           { s with sendWindow := s.sendWindow - frame.length.toNat })
       else .error (.windowExceeded id frame.length.toNat s.sendWindow) := by
-  have notSyn : frame.hasFlag syn = false := by simp [Frame.hasFlag, flags]
-  have notAck : frame.hasFlag ack = false := by simp [Frame.hasFlag, flags]
-  have notFin : frame.hasFlag fin = false := by simp [Frame.hasFlag, flags]
-  have notRst : frame.hasFlag rst = false := by simp [Frame.hasFlag, flags]
+  have notSyn : frame.hasFlag syn = false := by simp [Frame.hasFlag, noFlags]
+  have notAck : frame.hasFlag ack = false := by simp [Frame.hasFlag, noFlags]
+  have notFin : frame.hasFlag fin = false := by simp [Frame.hasFlag, noFlags]
+  have notRst : frame.hasFlag rst = false := by simp [Frame.hasFlag, noFlags]
   by_cases enough : frame.length.toNat ≤ s.sendWindow
   · rcases mayWrite with mayWrite | mayWrite <;>
-      simp [step, Stream.apply, live, nonzero, mayWrite, openWrite, kind, same, notSyn, notAck,
-        notFin, notRst, enough, Nat.not_lt.mpr enough, bind, Except.bind, pure, Except.pure]
+      simp [step, Stream.apply, live, nonzero, mayWrite, openWrite, isData, onStream, notSyn,
+        notAck, notFin, notRst, enough, Nat.not_lt.mpr enough, bind, Except.bind, pure,
+        Except.pure]
   · have beyond : s.sendWindow < frame.length.toNat := by omega
     rcases mayWrite with mayWrite | mayWrite <;>
-      simp [step, Stream.apply, live, nonzero, mayWrite, openWrite, kind, same, notSyn, notAck,
-        notRst, enough, beyond, bind, Except.bind, pure, Except.pure, throw, throwThe,
+      simp [step, Stream.apply, live, nonzero, mayWrite, openWrite, isData, onStream, notSyn,
+        notAck, notRst, enough, beyond, bind, Except.bind, pure, Except.pure, throw, throwThe,
         MonadExceptOf.throw]
 
-/-- Data frames without flags that this side sends on one stream spend their total from its window.
-
-A run whose total length fits succeeds, takes that total from the stream and keeps the rest.
-
-Else it fails on the first frame longer than the window left before it. -/
-theorem run_send_data
+/-- Both outcomes of Data frames without flags that this side sends on one stream. -/
+private theorem run_send_data_outcomes
     -- The session, the stream ID, the stream `s` and the outgoing frames are any.
     {session : Session} {id : UInt32} {s : Stream} {frames : List Frame}
     -- The table holds `s` at `id`.
@@ -1323,9 +1322,10 @@ theorem run_send_data
           sendWindow := s.sendWindow - (frames.map (·.length.toNat)).sum } ∧
         -- Every other stream entry is unchanged.
         (∀ other, other ≠ id → final.find? other = session.find? other) ∧
-        -- The backlog, the two high marks and the Go Away mark are unchanged.
-        final.backlog = session.backlog ∧ final.localMax = session.localMax ∧
-        final.remoteMax = session.remoteMax ∧ final.goneAway = session.goneAway) ∧
+        -- The side, the backlog, the two high marks and the Go Away mark are unchanged.
+        final.isClient = session.isClient ∧ final.backlog = session.backlog ∧
+        final.localMax = session.localMax ∧ final.remoteMax = session.remoteMax ∧
+        final.goneAway = session.goneAway) ∧
     -- If the total length exceeds the send window, the run fails on a frame `f`.
     (s.sendWindow < (frames.map (·.length.toNat)).sum →
       ∃ before f after, frames = before ++ f :: after ∧
@@ -1338,14 +1338,14 @@ theorem run_send_data
           (s.sendWindow - (before.map (·.length.toNat)).sum))) := by
   induction frames generalizing session s with
   | nil =>
-    refine ⟨fun _ => ⟨session, rfl, by simpa using live, fun _ _ => rfl, rfl, rfl, rfl, rfl⟩,
-      fun beyond => ?_⟩
+    refine ⟨fun _ => ⟨session, rfl, by simpa using live, fun _ _ => rfl, rfl, rfl, rfl, rfl,
+      rfl⟩, fun beyond => ?_⟩
     simp at beyond
   | cons head tail ih =>
-    obtain ⟨kind, flags, same⟩ := plain head (by simp)
+    obtain ⟨isData, noFlags, onStream⟩ := plain head (by simp)
     have tailPlain : ∀ f ∈ tail, f.kind = .data ∧ f.flags = 0 ∧ f.streamId = id :=
       fun f hf => plain f (List.mem_cons_of_mem _ hf)
-    have stepHead := step_send_data live nonzero mayWrite openWrite kind flags same
+    have stepHead := step_send_data live nonzero mayWrite openWrite isData noFlags onStream
     simp only [List.map_cons, List.sum_cons]
     by_cases enough : head.length.toNat ≤ s.sendWindow
     · let remaining := { s with sendWindow := s.sendWindow - head.length.toNat }
@@ -1359,7 +1359,8 @@ theorem run_send_data
       -- The stream waits for no answer, so the backlog does not move.
       have notPending : s.pending = false := by
         rcases mayWrite with mayWrite | mayWrite <;> simp [Stream.pending, mayWrite]
-      have counters : intermediate.backlog = session.backlog ∧
+      have counters : intermediate.isClient = session.isClient ∧
+          intermediate.backlog = session.backlog ∧
           intermediate.localMax = session.localMax ∧
           intermediate.remoteMax = session.remoteMax ∧
           intermediate.goneAway = session.goneAway := by
@@ -1374,7 +1375,7 @@ theorem run_send_data
       rw [go]
       constructor
       · intro total
-        obtain ⟨final, ran, result, others, backlog, localMax, remoteMax, goneAway⟩ :=
+        obtain ⟨final, ran, result, others, isClient, backlog, localMax, remoteMax, goneAway⟩ :=
           fits (by dsimp [remaining]; omega)
         have subtract :
             s.sendWindow - (head.length.toNat + (tail.map (·.length.toNat)).sum) =
@@ -1383,8 +1384,8 @@ theorem run_send_data
           omega
         exact ⟨final, ran, by simpa [remaining, subtract] using result,
           fun other ne => (others other ne).trans (stillOther other ne),
-          backlog.trans counters.1, localMax.trans counters.2.1,
-          remoteMax.trans counters.2.2.1, goneAway.trans counters.2.2.2⟩
+          isClient.trans counters.1, backlog.trans counters.2.1, localMax.trans counters.2.2.1,
+          remoteMax.trans counters.2.2.2.1, goneAway.trans counters.2.2.2.2⟩
       · intro total
         obtain ⟨before, f, after, split, fit, over, failed⟩ :=
           exceeds (by dsimp [remaining]; omega)
@@ -1402,5 +1403,69 @@ theorem run_send_data
     · refine ⟨fun total => absurd (by omega) enough, fun _ => ?_⟩
       refine ⟨[], head, tail, rfl, by simp, by simpa using Nat.lt_of_not_le enough, ?_⟩
       simp [run, List.foldlM_cons, stepHead, enough, bind, Except.bind]
+
+/-- Data frames without flags that this side sends on one stream spend their total from its window.
+
+When their total length fits, the run succeeds and keeps the rest of the session. -/
+theorem run_send_data_ok
+    -- The session, the stream ID, the stream `s` and the outgoing frames are any.
+    {session : Session} {id : UInt32} {s : Stream} {frames : List Frame}
+    -- The table holds `s` at `id`.
+    (live : session.find? id = some s)
+    -- The stream ID is nonzero.
+    (nonzero : id ≠ 0)
+    -- The stream is acknowledged, or this side opened it and may send before the ACK.
+    (mayWrite : s.acked = true ∨ s.localOpened = true)
+    -- This side has not closed its write direction.
+    (openWrite : s.localClosed = false)
+    -- No side has reset the stream, so it stays in the table.
+    (unfinished : s.finished = false)
+    -- Every frame is a Data frame without flags on stream `id`.
+    (plain : ∀ f ∈ frames, f.kind = .data ∧ f.flags = 0 ∧ f.streamId = id)
+    -- The total length fits in the send window.
+    (fits : (frames.map (·.length.toNat)).sum ≤ s.sendWindow) :
+    -- The run succeeds.
+      ∃ final, run session (frames.map (false, ·)) = .ok final ∧
+        -- Stream `id` keeps the send window minus the total length.
+        final.find? id = some { s with
+          sendWindow := s.sendWindow - (frames.map (·.length.toNat)).sum } ∧
+        -- Every other stream entry is unchanged.
+        (∀ other, other ≠ id → final.find? other = session.find? other) ∧
+        -- The side, the backlog, the two high marks and the Go Away mark are unchanged.
+        final.isClient = session.isClient ∧ final.backlog = session.backlog ∧
+        final.localMax = session.localMax ∧ final.remoteMax = session.remoteMax ∧
+        final.goneAway = session.goneAway :=
+  (run_send_data_outcomes live nonzero mayWrite openWrite unfinished plain).1 fits
+
+/-- Data frames without flags that this side sends on one stream, past its window, fail.
+
+The run fails on the first frame longer than the window left before it. -/
+theorem run_send_data_error
+    -- The session, the stream ID, the stream `s` and the outgoing frames are any.
+    {session : Session} {id : UInt32} {s : Stream} {frames : List Frame}
+    -- The table holds `s` at `id`.
+    (live : session.find? id = some s)
+    -- The stream ID is nonzero.
+    (nonzero : id ≠ 0)
+    -- The stream is acknowledged, or this side opened it and may send before the ACK.
+    (mayWrite : s.acked = true ∨ s.localOpened = true)
+    -- This side has not closed its write direction.
+    (openWrite : s.localClosed = false)
+    -- No side has reset the stream, so it stays in the table.
+    (unfinished : s.finished = false)
+    -- Every frame is a Data frame without flags on stream `id`.
+    (plain : ∀ f ∈ frames, f.kind = .data ∧ f.flags = 0 ∧ f.streamId = id)
+    -- The total length exceeds the send window.
+    (exceeds : s.sendWindow < (frames.map (·.length.toNat)).sum) :
+    -- The run fails on a frame `f`.
+      ∃ before f after, frames = before ++ f :: after ∧
+        -- The frames before `f` fit in the send window.
+        (before.map (·.length.toNat)).sum ≤ s.sendWindow ∧
+        -- The frame `f` is longer than the window that they leave.
+        s.sendWindow - (before.map (·.length.toNat)).sum < f.length.toNat ∧
+        -- The error names the stream, the length of `f` and that window.
+        run session (frames.map (false, ·)) = .error (.windowExceeded id f.length.toNat
+          (s.sendWindow - (before.map (·.length.toNat)).sum)) :=
+  (run_send_data_outcomes live nonzero mayWrite openWrite unfinished plain).2 exceeds
 
 end EthLib.Networking.Proofs.Libp2p.YamuxSession

@@ -10,10 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, Yamux Data frames without flags that this side sends on one stream spend exactly their total length from its send window ([#6902](https://github.com/ethereum/EthLib/pull/6902)).
-  `run_send_data` (new, `Networking/Proofs/Libp2p/YamuxSession.lean`) shows that such a run succeeds when the total fits the window, takes that total from the stream and keeps the rest of the session.
-  When the total exceeds the window, the run fails on the first frame longer than the window left before it, and its error names that length and that window.
+  `run_send_data_ok` (new, `Networking/Proofs/Libp2p/YamuxSession.lean`) shows that such a run succeeds when the total fits the window, takes that total from the stream and keeps the other streams, the backlog and the marks of the session.
+  `run_send_data_error` (new, same file) shows that when the total exceeds the window, the run fails on the first frame longer than the window left before it; refusing it is EthLib's choice, since the source names no reaction.
   `step_send_data` (new, same file) gives the result of one such frame.
-  Both hold on a stream that this side has not closed and that is acknowledged or that it opened, even before the ACK; the run also needs a stream that no side has reset.
+  All three hold on a stream that this side has not closed and that is acknowledged or that it opened, even before the ACK; the runs also need a stream that no side has reset.
 
 - In Lean, splitting outgoing Yamux Data into plain frames spends exactly the total send window.
   `step_send_data` and `run_send_data_iff` (new, `Networking/Proofs/Libp2p/YamuxSession.lean`) show that plain Data frames succeed exactly when their total payload fits the send window.
