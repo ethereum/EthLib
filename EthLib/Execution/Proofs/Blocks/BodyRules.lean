@@ -13,7 +13,9 @@ A property of the body that each of these steps keeps holds at the end of the bo
 
 `BodyRules` states what a property of the body and a relation of transaction states must meet.
 
-`BodyRules.applyBody` then lifts the property through the whole body.
+A theorem then lifts the property through the whole body.
+
+If the body runs successfully and the property holds on the new body, it holds at the end.
 -/
 
 @[expose] public section
@@ -43,7 +45,7 @@ structure BodyRules (fork : Fork) (P : BodyState → Prop)
   move : ∀ {s t a b x}, s.moveEther fork a b x = .ok t → R s t
   /-- A creation of ether at an account of a state is a step. -/
   create : ∀ {s t a x}, s.createEther fork a x = .ok t → R s t
-  /-- A body with `P` and the same block state, with no record, has `P`. -/
+  /-- The body with no record, on the block state of a body with `P`, has `P`. -/
   reset : ∀ b, P b → P (.init b.blockState)
   /-- A body with `P`, at a new position of the access list, has `P`. -/
   index : ∀ b i, P b → P (b.beginBlockAccessIndex i)
@@ -52,7 +54,9 @@ structure BodyRules (fork : Fork) (P : BodyState → Prop)
     P { b with blockState := t.incorporateTxIntoBlock.blockState }
   /-- A step that joins the body, with its record, keeps `P` of a body with `P`. -/
   join : ∀ {b t b'}, P b → R (.ofBlock b.blockState) t → b.joinCall t = .ok b' → P b'
-  /-- A system call that succeeds on a block state is a step on it. -/
+  /-- A system call on a block state that returns an output is a step on it.
+
+  That holds also when the output records an EVM error. -/
   system : ∀ {env : BlockEnvironment fork} {s a d out},
     systemCall env s a d = .ok out → R (.ofBlock s) out.postState
   /-- A transaction that passes its inclusion check and runs on a block state is a step on it. -/

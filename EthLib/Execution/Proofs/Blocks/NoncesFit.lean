@@ -49,7 +49,7 @@ theorem systemCall_noncesFit {env : BlockEnvironment fork} {block : BlockState}
 /-- The steps of a block body keep every nonce within the bound.
 
 A step relates a transaction state within the bound to one within the bound. -/
-private theorem noncesFitRules :
+private theorem bodyRules_noncesFit :
     BodyRules fork (fun b => b.blockState.NoncesFit) (fun a t => a.NoncesFit → t.NoncesFit) where
   refl _ := id
   trans hab hbc fit := hbc (hab fit)
@@ -73,21 +73,21 @@ theorem applyTransaction_noncesFit {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : Transaction} (hfit : before.block.NoncesFit)
     (h : applyTransaction env index before tx = .ok after) :
     after.block.NoncesFit :=
-  noncesFitRules.applyTransaction hfit h
+  bodyRules_noncesFit.applyTransaction hfit h
 
 /-- The transactions of a block keep every nonce within the bound. -/
 theorem applyTransactions_noncesFit {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork} (hfit : body.blockState.NoncesFit)
     (h : applyTransactions env body transactions = .ok output) :
     output.block.NoncesFit :=
-  noncesFitRules.applyTransactions hfit h
+  bodyRules_noncesFit.applyTransactions hfit h
 
 /-- The system calls at the start of a block keep every nonce within the bound. -/
 theorem startSystemCalls_noncesFit {env : BlockEnvironment fork} {parentHash : Hash32}
     {body body' : BodyState} (hfit : body.blockState.NoncesFit)
     (h : startSystemCalls env parentHash body = .ok body') :
     body'.blockState.NoncesFit :=
-  noncesFitRules.startSystemCalls hfit h
+  bodyRules_noncesFit.startSystemCalls hfit h
 
 /-- The requests of a block keep every nonce within the bound. -/
 theorem blockRequests_noncesFit {depositContract : Address} {env : BlockEnvironment fork}
@@ -95,20 +95,20 @@ theorem blockRequests_noncesFit {depositContract : Address} {env : BlockEnvironm
     (hfit : body.blockState.NoncesFit)
       (h : blockRequests depositContract env body logs = .ok result) :
     result.body.blockState.NoncesFit :=
-  noncesFitRules.blockRequests hfit h
+  bodyRules_noncesFit.blockRequests hfit h
 
 /-- The DAO transfer keeps every nonce within the bound. -/
 theorem daoTransfer_noncesFit {config : ChainConfig} {number : Nat}
     {start state : BlockState} (hfit : start.NoncesFit)
     (h : daoTransfer config fork number start = .ok state) : state.NoncesFit :=
-  noncesFitRules.daoTransfer hfit h
+  bodyRules_noncesFit.daoTransfer hfit h
 
 /-- The body of a block keeps every nonce within the bound. -/
 theorem applyBody_noncesFit {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (hfit : start.NoncesFit) (h : applyBody config env block start = .ok output) :
     output.block.NoncesFit :=
-  noncesFitRules.applyBody hfit h
+  bodyRules_noncesFit.applyBody hfit h
 
 /-- A block that passes its transition keeps every nonce within the bound.
 
@@ -270,11 +270,12 @@ private theorem BodyFits.init {block : BlockState} (hfit : block.NoncesFit) :
 /-- The steps of a block body keep the block state and the recorded nonces within the bound.
 
 A step relates a transaction state within the bound to one within the bound. -/
-private theorem bodyFitsRules : BodyRules fork BodyFits (fun a t => a.NoncesFit → t.NoncesFit) :=
-  { noncesFitRules with
+private theorem bodyRules_bodyFits :
+    BodyRules fork BodyFits (fun a t => a.NoncesFit → t.NoncesFit) :=
+  { bodyRules_noncesFit with
     reset _ hb := BodyFits.init hb.1
     index _ _ hb := hb
-    incorporate hb keeps := ⟨(noncesFitRules (fork := fork)).incorporate hb.1 keeps, hb.2⟩
+    incorporate hb keeps := ⟨(bodyRules_noncesFit (fork := fork)).incorporate hb.1 keeps, hb.2⟩
     join hb keeps h := hb.joinCall (keeps hb.1) h }
 
 /-- The body of a block records every new nonce within the bound of EIP-2681.
@@ -297,7 +298,7 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
     -- That nonce is within the bound.
     nonce ≤ MAX_NONCE := by
   -- The builder starts with no record, on a block state within the bound.
-  refine (bodyFitsRules.applyBody (BodyFits.init hfit) h).2 address blockAccessIndex nonce ?_
+  refine (bodyRules_bodyFits.applyBody (BodyFits.init hfit) h).2 address blockAccessIndex nonce ?_
   rw [hrecord]
   exact hnonce
 
