@@ -322,7 +322,7 @@ private theorem row_le {g x : ForkedBeaconState preset} {config' : Config}
       exact grows
     rw [← Finset.sum_subset (Finset.range_subset_range.mpr shorter) zero, ← sum_map_eq_sum_range]
     unfold exitCohortGrowth
-    apply Serialization.Ssz.member_le_foldl_max
+    apply Base.member_le_foldl_max
     refine List.mem_map.mpr ⟨epoch, List.mem_range.mpr ?_, rfl⟩
     simp only [horizonEnd, driftHorizon]
     omega

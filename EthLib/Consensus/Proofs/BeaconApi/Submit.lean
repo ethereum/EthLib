@@ -352,20 +352,20 @@ end Sync
 
 section Vote
 
-/-- The subnet of a vote is below the number of attestation subnets when that count is positive.
+/-- The subnet of a vote is below the subnet count of its fork when that count is positive.
 
 A computed subnet is always below the count; only the fallback to subnet 0 needs it positive. -/
 theorem voteSubnet_lt {data : AttestationData} {index : CommitteeIndex}
     -- The count of attestation subnets is positive.
-    (count : context.config.ATTESTATION_SUBNET_COUNT ≠ 0) :
-    voteSubnet context data index < context.config.ATTESTATION_SUBNET_COUNT := by
+    (count : context.config.attestationSubnetCount fork ≠ 0) :
+    voteSubnet context data index < context.config.attestationSubnetCount fork := by
   have positive := UInt64.pos_iff_ne_zero.mpr count
   unfold voteSubnet
-  cases head : context.store.headState context.config with
+  cases head : context.store.headState context.config fork context.checks with
   | error => exact positive
   | ok state =>
-    cases computed : computeSubnetForAttestation preset context.config
-        (getCommitteeCountPerSlot state data.target.epoch) data.slot index with
+    cases computed : computeSubnetForAttestation preset context.config fork
+        (getCommitteeCountPerSlot context.config state data.target.epoch) data.slot index with
     | error => simpa [computed, Except.toOption] using positive
     | ok subnet =>
       simpa [computed, Except.toOption] using
@@ -382,12 +382,13 @@ theorem validateItem_voteSubnet_beacon {early : fork < .pectra}
     (passes : (validateItem context seen [.beaconAttestation early attestation
       (voteSubnet context attestation.data attestation.data.index)]).1 = none) :
     -- The head state of the store can be read.
-    ∃ state, context.store.headState context.config = .ok state ∧
+    ∃ state, context.store.headState context.config fork context.checks = .ok state ∧
       -- The committee index lies below the committee count of that state.
-      attestation.data.index < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
+      attestation.data.index <
+        getCommitteeCountPerSlot context.config state attestation.data.target.epoch ∧
       -- The chosen subnet is the one computed from that state.
-      computeSubnetForAttestation preset context.config
-        (getCommitteeCountPerSlot state attestation.data.target.epoch)
+      computeSubnetForAttestation preset context.config fork
+        (getCommitteeCountPerSlot context.config state attestation.data.target.epoch)
         attestation.data.slot attestation.data.index =
         .ok (voteSubnet context attestation.data attestation.data.index) := by
   rw [validateItem_single] at passes
@@ -401,17 +402,18 @@ Its committee index is below the committee count of that state.
 
 Its subnet is computed from that state, never the fallback to subnet 0. -/
 theorem validateItem_voteSubnet_single {electra : .pectra ≤ fork}
-    {attestation : SingleAttestation}
+    {attestation : SingleAttestation fork}
     -- The item of the single attestation passes validation on its chosen subnet.
     (passes : (validateItem context seen [.singleAttestation electra attestation
       (voteSubnet context attestation.data attestation.committeeIndex)]).1 = none) :
     -- The head state of the store can be read.
-    ∃ state, context.store.headState context.config = .ok state ∧
+    ∃ state, context.store.headState context.config fork context.checks = .ok state ∧
       -- The committee index lies below the committee count of that state.
-      attestation.committeeIndex < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
+      attestation.committeeIndex <
+        getCommitteeCountPerSlot context.config state attestation.data.target.epoch ∧
       -- The chosen subnet is the one computed from that state.
-      computeSubnetForAttestation preset context.config
-        (getCommitteeCountPerSlot state attestation.data.target.epoch)
+      computeSubnetForAttestation preset context.config fork
+        (getCommitteeCountPerSlot context.config state attestation.data.target.epoch)
         attestation.data.slot attestation.committeeIndex =
         .ok (voteSubnet context attestation.data attestation.committeeIndex) := by
   rw [validateItem_single] at passes
@@ -427,12 +429,13 @@ theorem submitPool_attestations_subnet {early : fork < .pectra}
     -- The attestation belongs to the submitted list.
     (mem : attestation ∈ attestations) :
     -- The head state of the store can be read.
-    ∃ state, context.store.headState context.config = .ok state ∧
+    ∃ state, context.store.headState context.config fork context.checks = .ok state ∧
       -- The committee index lies below the committee count of that state.
-      attestation.data.index < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
+      attestation.data.index <
+        getCommitteeCountPerSlot context.config state attestation.data.target.epoch ∧
       -- The chosen subnet is the one computed from that state.
-      computeSubnetForAttestation preset context.config
-        (getCommitteeCountPerSlot state attestation.data.target.epoch)
+      computeSubnetForAttestation preset context.config fork
+        (getCommitteeCountPerSlot context.config state attestation.data.target.epoch)
         attestation.data.slot attestation.data.index =
         .ok (voteSubnet context attestation.data attestation.data.index) := by
   obtain ⟨position, inList, rfl⟩ := List.getElem_of_mem mem
@@ -442,18 +445,19 @@ theorem submitPool_attestations_subnet {early : fork < .pectra}
 
 /-- From Electra, each single attestation in an accepted request gets the head state's subnet. -/
 theorem submitPool_singleAttestations_subnet {electra : .pectra ≤ fork}
-    {attestations : List SingleAttestation} {attestation : SingleAttestation}
+    {attestations : List (SingleAttestation fork)} {attestation : SingleAttestation fork}
     -- The pool submission of the single attestations succeeds.
     (accepted : (submitPool context seen (.singleAttestations electra attestations)).1 = .accepted)
     -- The single attestation belongs to the submitted list.
     (mem : attestation ∈ attestations) :
     -- The head state of the store can be read.
-    ∃ state, context.store.headState context.config = .ok state ∧
+    ∃ state, context.store.headState context.config fork context.checks = .ok state ∧
       -- The committee index lies below the committee count of that state.
-      attestation.committeeIndex < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
+      attestation.committeeIndex <
+        getCommitteeCountPerSlot context.config state attestation.data.target.epoch ∧
       -- The chosen subnet is the one computed from that state.
-      computeSubnetForAttestation preset context.config
-        (getCommitteeCountPerSlot state attestation.data.target.epoch)
+      computeSubnetForAttestation preset context.config fork
+        (getCommitteeCountPerSlot context.config state attestation.data.target.epoch)
         attestation.data.slot attestation.committeeIndex =
         .ok (voteSubnet context attestation.data attestation.committeeIndex) := by
   obtain ⟨position, inList, rfl⟩ := List.getElem_of_mem mem

@@ -589,6 +589,8 @@ theorem accountable_safety_slack_of_forked_runs_slashingCount {β : Type*} [Preo
     -- A run from genesis reaches a state `x`, and two runs go on from `x`.
     (shared : Run config checks g x) (toLeft : Run config checks x left)
     (toRight : Run config checks x right)
+    -- Both branches end before PQ, whose upgrade changes the activity.
+    (beforeLeft : left.fork < .pq) (beforeRight : right.fork < .pq)
     -- The state `g` is a genesis state built from deposits.
     (genesis : Genesis config checks g)
     -- The fork of `x` is Electra or later.
@@ -698,9 +700,9 @@ theorem accountable_safety_slack_of_forked_runs_slashingCount {β : Type*} [Preo
           preset.largestEffectiveBalance := fun _ le =>
     Nat.mul_le_mul_right _ (by omega)
   -- The buffers that the base form asks follow from the conditions on the preset.
-  exact accountable_safety_slack_of_forked_runs shared toLeft toRight genesis electra twoSlots
-    maxLookahead (by have := parameters.roots; omega) parameters.lookahead parameters caps aligned
-    meetsLeft meetsRight hc leftSets rightSets guard from_x to_high
+  exact accountable_safety_slack_of_forked_runs shared toLeft toRight beforeLeft beforeRight genesis
+    electra twoSlots maxLookahead (by have := parameters.roots; omega) parameters.lookahead
+    parameters caps aligned meetsLeft meetsRight hc leftSets rightSets guard from_x to_high
     (leftBounds.toRunWindowBounds shared genesis caps delay from_x (charge _ (le_max_left _ _)))
     (rightBounds.toRunWindowBounds shared genesis caps delay from_x (charge _ (le_max_right _ _)))
 

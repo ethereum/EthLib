@@ -28,16 +28,16 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 With the anchor in front, each block of the walk names the one before as parent, at a higher slot.
 
 The roots gathered before the walk stay after the roots that it adds. -/
-private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
+private theorem walkToAnchor {store : Store preset} {anchorRoot : Root}
     -- The store is reachable from the anchor state and anchor block.
-    (reachable : Reachable config anchorState anchorBlock store)
+    (reachable : ReachableAt config anchorState anchorBlock store)
     -- The anchor block slot does not exceed the anchor state slot.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The anchor block hashes to `anchorRoot`.
     (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot) :
     -- Every known block other than the anchor, at a slot up to `n`, has a walk to the anchor.
     ∀ (n : Nat) (root : Root) (block : BeaconBlock preset fork) (acc : List Root),
-      block.slot.toNat ≤ n → root ≠ anchorRoot → store.blocks[root]? = some block →
+      block.slot.toNat ≤ n → root ≠ anchorRoot → store.blocks[root]? = some ⟨fork, block⟩ →
       let anchorEntry : ResponseBlock :=
         { slot := anchorBlock.slot, parentRoot := anchorBlock.parentRoot, root := anchorRoot }
       ∃ above : List ResponseBlock,
@@ -45,7 +45,7 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
         store.getAncestorRoots root anchorRoot acc = .ok (above.map ResponseBlock.root ++ acc) ∧
         -- Each of them reads a known block that hashes to its root, with its slot and parent root.
         (∀ b ∈ above, ∃ value : BeaconBlock preset fork,
-          store.block b.root = .ok value ∧
+          store.blockAt fork b.root = .ok value ∧
           SszType.hashTreeRoot value = .ok b.root ∧ b.slot = value.slot ∧
           b.parentRoot = value.parentRoot) ∧
         -- With the anchor in front, the chain ends at the block.
@@ -59,26 +59,31 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
   rw [anchorRooted, Except.ok.injEq] at keptHashed
   subst keptHashed
   -- Each known block at a root other than the anchor's is not the anchor block.
-  have notAnchor : ∀ {r : Root} {b : BeaconBlock preset fork}, store.blocks[r]? = some b →
+  have notAnchor : ∀ {r : Root} {b : BeaconBlock preset fork}, store.blocks[r]? = some ⟨fork, b⟩ →
       r ≠ anchorRoot → b ≠ anchorBlock := fun found ne same =>
     ne (Except.ok.inj ((reachable.root found).symm.trans (same ▸ anchorRooted)))
   -- So it has a known parent below it.
-  have parentBelow : ∀ {r : Root} {b : BeaconBlock preset fork}, store.blocks[r]? = some b →
-      r ≠ anchorRoot → ∃ p, store.blocks[b.parentRoot]? = some p ∧ p.slot < b.slot :=
-    fun found ne => reachable.parent_of_ne_anchor anchorSlot found (notAnchor found ne)
+  have parentBelow : ∀ {r : Root} {b : BeaconBlock preset fork},
+      store.blocks[r]? = some ⟨fork, b⟩ → r ≠ anchorRoot →
+        ∃ p : BeaconBlock preset fork, store.blocks[b.parentRoot]? = some ⟨fork, p⟩ ∧
+          p.slot < b.slot := fun found ne => by
+    obtain ⟨p, pFound, lt⟩ := reachable.parent_of_ne_anchor anchorSlot found (notAnchor found ne)
+    -- Every block of the store is of the anchor's fork.
+    obtain ⟨p, rfl⟩ := reachable.block_of_fork pFound
+    exact ⟨p, pFound, lt⟩
   -- And it sits above the anchor slot.
-  have higher : ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some b →
+  have higher : ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some ⟨fork, b⟩ →
       r ≠ anchorRoot → anchorBlock.slot < b.slot := fun _ _ found ne => by
     obtain ⟨_, pFound, lower⟩ := parentBelow found ne
     exact UInt64.lt_of_le_of_lt (reachable.anchorSlot_le anchorSlot pFound) lower
   -- Each known block hashes to its own key in the store.
-  have elem : ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some b →
-      ∃ value : BeaconBlock preset fork, store.block r = .ok value ∧
+  have elem : ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some ⟨fork, b⟩ →
+      ∃ value : BeaconBlock preset fork, store.blockAt fork r = .ok value ∧
         SszType.hashTreeRoot value = .ok r ∧ b.slot = value.slot ∧
         b.parentRoot = value.parentRoot := by
     intro r b found
-    exact ⟨b, block_ok_iff.mpr found, reachable.root found, rfl, rfl⟩
-  have terminal : store.block anchorRoot = .ok anchorBlock := block_ok_iff.mpr kept
+    exact ⟨b, blockAt_ok_iff.mpr found, reachable.root found, rfl, rfl⟩
+  have terminal : store.block anchorRoot = .ok ⟨fork, anchorBlock⟩ := block_ok_iff.mpr kept
   intro n
   induction n with
   | zero =>
@@ -97,7 +102,8 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
         generalize hb : store.blocks[root]? = o
         rw [found] at hb
         subst hb
-        simp [terminal, notLe, stop, bind, Except.bind, pure, Except.pure]
+        simp [terminal, notLe, stop, bind, Except.bind, pure, Except.pure,
+          ForkedBeaconBlock.slot_mk, ForkedBeaconBlock.parentRoot_mk]
       · simp only [List.mem_singleton, forall_eq]
         exact ⟨value, blockOk, hashed, slotEq, parentEq⟩
       · simp [ResponseBlock.parentsLinked, allAdjacent, stop]
@@ -112,11 +118,12 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
         generalize hb : store.blocks[root]? = o
         rw [found] at hb
         subst hb
-        simp only [terminal, stop, bind, Except.bind, pure, Except.pure, ↓reduceIte]
+        simp only [terminal, stop, bind, Except.bind, pure, Except.pure, ↓reduceIte,
+          ForkedBeaconBlock.slot_mk, ForkedBeaconBlock.parentRoot_mk]
         generalize hp : store.blocks[block.parentRoot]? = o
         rw [pFound] at hp
         subst hp
-        simp [lt, walked, up]
+        simp [lt, walked, up, ForkedBeaconBlock.slot_mk]
       · intro b mem
         rcases List.mem_append.mp mem with mem | mem
         · exact elems b mem
@@ -138,22 +145,22 @@ With the anchor in front, it lists a chain: each block names the one before as p
 Their slots increase.
 
 The block may be on any branch: the head block is one case, and nothing here picks it out. -/
-theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_chain
-    {store : Store preset fork} {anchorRoot root : Root}
+theorem _root_.EthLib.Consensus.Store.ReachableAt.getAncestorRoots_chain
+    {store : Store preset} {anchorRoot root : Root}
     {block : BeaconBlock preset fork}
     -- The anchor block slot does not exceed the anchor state slot.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The store is reachable from the anchor state and anchor block.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
     -- The anchor block hashes to `anchorRoot`.
     (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot)
     -- The store knows the block at `root`.
-    (found : store.blocks[root]? = some block) :
+    (found : store.blocks[root]? = some ⟨fork, block⟩) :
     -- The walk lists the roots of the blocks `above`, oldest first.
     ∃ above : List ResponseBlock,
       store.getAncestorRoots root anchorRoot = .ok (above.map ResponseBlock.root) ∧
       -- Each of them reads a known block that hashes to its root, with its slot and parent root.
-      (∀ b ∈ above, ∃ value : BeaconBlock preset fork, store.block b.root = .ok value ∧
+      (∀ b ∈ above, ∃ value : BeaconBlock preset fork, store.blockAt fork b.root = .ok value ∧
         SszType.hashTreeRoot value = .ok b.root ∧ b.slot = value.slot ∧
         b.parentRoot = value.parentRoot) ∧
       -- From the anchor block up, each block names the one before it as parent.
@@ -171,7 +178,7 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_chain
   by_cases atAnchor : root = anchorRoot
   · -- The block is the anchor block, so the walk lists no root.
     subst atAnchor
-    have kept : store.blocks[root]? = some block := found
+    have kept : store.blocks[root]? = some ⟨fork, block⟩ := found
     refine ⟨[], ?_, by simp, by simp [ResponseBlock.parentsLinked, allAdjacent],
       by simp [ResponseBlock.slotsAscending, allAdjacent], ?_⟩
     · rw [Store.getAncestorRoots]
@@ -182,8 +189,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_chain
     · obtain ⟨anchorRootOf, anchorHashed, anchorFound⟩ := reachable.anchor_known
       rw [anchorRooted, Except.ok.injEq] at anchorHashed
       subst anchorHashed
-      rw [anchorFound, Option.some.injEq] at kept
-      subst kept
+      rw [anchorFound, Option.some.injEq, Forked.mk.injEq, heq_eq_eq] at kept
+      rw [← kept.2]
       rfl
   · obtain ⟨above, walked, elems, ⟨init, shape⟩, lk, asc⟩ :=
       walkToAnchor reachable anchorSlot anchorRooted _ root block [] (Nat.le_refl _)

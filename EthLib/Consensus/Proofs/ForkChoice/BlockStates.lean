@@ -669,17 +669,18 @@ theorem Store.ReachableAt.anchorSlot_le
 /-- In a reachable store, a known block other than the anchor block has a known parent below it.
 
 This needs no condition on the parent root of the anchor block. -/
-theorem Store.Reachable.parent_of_ne_anchor
+theorem Store.ReachableAt.parent_of_ne_anchor
     -- The anchor block must not be after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The handlers build the store from the anchor block and the anchor state.
-    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+    (reachable : Store.ReachableAt config anchorState anchorBlock store) {root : Root}
     -- The store knows `block` at `root`.
-    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some ⟨fork, block⟩)
     -- The block is not the anchor block.
     (notAnchor : block ≠ anchorBlock) :
     -- The store knows its parent, at a lower slot.
-    ∃ parent, store.blocks[block.parentRoot]? = some parent ∧ parent.slot < block.slot := by
+    ∃ parent : ForkedBeaconBlock preset,
+      store.blocks[block.parentRoot]? = some parent ∧ parent.slot < block.slot := by
   obtain ⟨_, -, -, fromParent⟩ := reachable.blockStatesFromParents found
   obtain ⟨parentState, _, _, signed, -, message, parentStateFound, transition⟩ :=
     fromParent notAnchor

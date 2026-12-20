@@ -313,16 +313,16 @@ theorem Run.slashedIn_activeSetAt_subset {g x last : ForkedBeaconState preset}
   | none => simp [found] at marked
   | some validator =>
     have flag : validator.slashed = true := by simpa [found] using marked
-    -- The slashing assigned the exit by `x`, and the run kept it up to `last`.
+    -- The slashing assigned the exit by `x`, and the run kept it or moved it earlier up to `last`.
     have assigned := run_slashed_exit_assigned shared genesis caps delay _ _ found flag
-    have same :=
-      ((Internal.CapStep.run tail caps).1.frozen _ _ _ found read assigned).1
+    have lower :=
+      ((Internal.CapStep.run tail caps).1.frozen _ _ _ found read assigned).2.1
     -- A slashed validator of a run from genesis has reached its activation epoch.
     have activated := (shared.slashed_activated genesis _ _ found flag).1
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at isActive
     refine (mem_getActiveValidatorIndices_of_indexable indexableX).mpr ⟨validator, found, ?_⟩
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨activated, UInt64.lt_of_le_of_lt from_x (same ▸ isActive.2)⟩
+    exact ⟨activated, UInt64.lt_of_le_of_lt from_x (UInt64.lt_of_lt_of_le isActive.2 lower)⟩
 
 /-- **The slashed terms at each step of a run after `x` have one bound, read at `x` and the run.**
 

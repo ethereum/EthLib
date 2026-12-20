@@ -533,12 +533,13 @@ theorem subnet_of_validateSingleAttestation_accept
     (accepted : validateSingleAttestation config checks seen store statuses electra attestation
       currentTimeMs subnetId = .ok .accept) :
     -- The state after the head is `current`.
-    ∃ current, store.headState config = .ok current ∧
+    ∃ current, store.headState config fork checks = .ok current ∧
       -- The committee index is below the count of `current` at the target epoch.
-      attestation.committeeIndex < getCommitteeCountPerSlot current attestation.data.target.epoch ∧
+      attestation.committeeIndex <
+        getCommitteeCountPerSlot config current attestation.data.target.epoch ∧
       -- With that count, the subnet of the committee is `subnetId`, the subnet of the topic.
-      computeSubnetForAttestation preset config
-        (getCommitteeCountPerSlot current attestation.data.target.epoch)
+      computeSubnetForAttestation preset config fork
+        (getCommitteeCountPerSlot config current attestation.data.target.epoch)
         attestation.data.slot attestation.committeeIndex = .ok subnetId := by
   unfold validateSingleAttestation at accepted
   by_cases hseen : (attestation.data.target.epoch, attestation.attesterIndex) ∈
@@ -555,15 +556,15 @@ theorem subnet_of_validateSingleAttestation_accept
       | ignore _ | reject _ => simp [hv, pure, Except.pure] at accepted
       | accept =>
         simp only [hv, bind, Except.bind] at accepted
-        cases head : store.headState config with
+        cases head : store.headState config fork checks with
         | error => simp [head] at accepted
         | ok current =>
           simp only [head] at accepted
           by_cases hidx : attestation.committeeIndex <
-              getCommitteeCountPerSlot current attestation.data.target.epoch
+              getCommitteeCountPerSlot config current attestation.data.target.epoch
           · simp only [hidx, rejectUnless] at accepted
-            cases hsub : computeSubnetForAttestation preset config
-                (getCommitteeCountPerSlot current attestation.data.target.epoch)
+            cases hsub : computeSubnetForAttestation preset config fork
+                (getCommitteeCountPerSlot config current attestation.data.target.epoch)
                 attestation.data.slot attestation.committeeIndex with
             | error => simp [hsub, Except.mapError] at accepted
             | ok subnet =>
@@ -887,27 +888,28 @@ theorem subnet_of_validateBeaconAttestation_accept
     (accepted : validateBeaconAttestation config checks seen store early attestation currentTimeMs
       subnetId = .ok .accept) :
     -- The state after the head is `current`.
-    ∃ current, store.headState config = .ok current ∧
+    ∃ current, store.headState config fork checks = .ok current ∧
       -- The committee index is below the count of `current` at the target epoch.
-      attestation.data.index < getCommitteeCountPerSlot current attestation.data.target.epoch ∧
+      attestation.data.index <
+        getCommitteeCountPerSlot config current attestation.data.target.epoch ∧
       -- With that count, the subnet of the committee is `subnetId`, the subnet of the topic.
-      computeSubnetForAttestation preset config
-        (getCommitteeCountPerSlot current attestation.data.target.epoch)
+      computeSubnetForAttestation preset config fork
+        (getCommitteeCountPerSlot config current attestation.data.target.epoch)
         attestation.data.slot attestation.data.index = .ok subnetId := by
   unfold validateBeaconAttestation at accepted
   cases hv : votedBlockOutcome store attestation.data.beaconBlockRoot with
   | ignore _ | reject _ => simp [hv, ValidationResult.andThenM, pure, Except.pure] at accepted
   | accept =>
     simp only [hv, ValidationResult.andThenM, bind, Except.bind] at accepted
-    cases head : store.headState config with
+    cases head : store.headState config fork checks with
     | error => simp [head] at accepted
     | ok current =>
       simp only [head] at accepted
       by_cases hidx : attestation.data.index <
-          getCommitteeCountPerSlot current attestation.data.target.epoch
+          getCommitteeCountPerSlot config current attestation.data.target.epoch
       · simp only [hidx, rejectUnless] at accepted
-        cases hsub : computeSubnetForAttestation preset config
-            (getCommitteeCountPerSlot current attestation.data.target.epoch)
+        cases hsub : computeSubnetForAttestation preset config fork
+            (getCommitteeCountPerSlot config current attestation.data.target.epoch)
             attestation.data.slot attestation.data.index with
         | error => simp [hsub, Except.mapError] at accepted
         | ok subnet =>
