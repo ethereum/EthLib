@@ -346,6 +346,27 @@ macro_rules
            simp only [$defs,*]
            prepend_free)))
 
+/-- SSTORE keeps the logs in front, with the state gas of its slot from Hegotá. -/
+private theorem sstoreStep_keeps : Keeps (sstoreStep (fork := fork) (Meter := Meter)) := by
+  intro logs evm
+  simp only [sstoreStep]
+  prepend_free
+  all_goals refine congrArg (Bind.bind _) (funext fun a => ?_)
+  all_goals split
+  all_goals first
+    | rfl
+    | (cases a.state.setStorage _ _ _ <;> rfl)
+
+/-- Each instruction of storage keeps the logs in front. -/
+private theorem storageStep_keeps {op : Op}
+    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hstep : storageStep op = some run) : Keeps run := by
+  cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
+  · intro logs evm
+    simp only [sloadStep]
+    prepend_free
+  · exact sstoreStep_keeps
+
 omit [GasMeter Meter] in
 /-- The end of SELFDESTRUCT puts its transfer log after the logs in front. -/
 private theorem finishSelfdestruct_prepend (logs : Array Blocks.Log) (beneficiary : Address)
@@ -443,7 +464,7 @@ private theorem instruction_keeps {op : Op}
   · keep_dispatch op hf environmentStep [blockhashStep, blobhashStep, readFrame, readNumber]
   · keep_dispatch op hf accountStep
       [balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep, readFrame]
-  · keep_dispatch op hf storageStep [sloadStep, sstoreStep]
+  · exact storageStep_keeps hf
   · keep_dispatch op hf transientStorageStep [tloadStep, tstoreStep]
   · keep_dispatch op hf logOpStep [logStep]
   · exact selfdestructOpStep_keeps hf
@@ -606,6 +627,14 @@ theorem step_prependSimulatedLogs (logs : Array Blocks.Log) (evm : Evm fork Mete
       by_cases hp : (evm.message.txEnv.pure && !op.pureAdmitted) = true
       · simp only [hp, ite_true]
         rfl
+      · simp only [hp, Bool.false_eq_true, ↓reduceIte]
+        rcases hi : instruction fork op with _ | run
+        · dsimp only
+          rcases hm : messageInstruction fork op with _ | run
+          · rfl
+          · exact messageInstruction_keeps hm logs evm
+        · simp only [instruction_keeps hi logs evm, Functor.map_map]
+          rfl
   · simp only [prepend_proj, h, dite_false, stopStep]
     prepend_free
 

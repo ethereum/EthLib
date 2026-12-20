@@ -59,6 +59,11 @@ private theorem NoMiss.ne {α : Type} {r : Except EvmError α} (h : NoMiss r) (c
     r ≠ .error (.state (.missingCode c)) :=
   fun he => h _ he c rfl
 
+/-- A result that is never a failure for a missing code has no missing code. -/
+private theorem NoMiss.of_ne {α : Type} {r : Except EvmError α}
+    (h : ∀ c, r ≠ .error (.state (.missingCode c))) : NoMiss r :=
+  fun _ he c hc => h c (by cases hc; exact he)
+
 /-- A write of the state that fails with no missing code has none as an error of the frame. -/
 private theorem NoMiss.mapError_state {α : Type} {x : Except State.StateError α}
     (h : ∀ c, x ≠ .error (.missingCode c)) : NoMiss (x.mapError EvmError.state) := by
@@ -418,31 +423,49 @@ private theorem step_hasCodes {evm : Evm fork Meter} {result : StepResult fork M
 
 /-- The rules for no call or creation to abort for a missing code.
 
-Each condition, and the invariant of a frame, is that the state holds every code. -/
+Each condition, and the invariant of a frame, is that the state holds every code.
+
+From Hegotá, the pending code hashes of the state must also be valid. -/
 private theorem missingCodeRules [LawfulGasMeter Meter] :
     MessageErrorRules fork Meter (fun e => ∀ c, e ≠ .state (.missingCode c))
-      (fun _ state => HasCodes state) (fun _ state => HasCodes state)
-      (fun evm : Evm fork Meter => HasCodes evm.state) where
-  prepare available hprep := (hasCodes_prepareCreation hprep).1 available
+      (fun _ state => HasCodes state ∧ (.hegota ≤ fork → PendingCodesValid state))
+      (fun _ state => HasCodes state ∧ (.hegota ≤ fork → PendingCodesValid state))
+      (fun evm : Evm fork Meter =>
+        HasCodes evm.state ∧ (.hegota ≤ fork → PendingCodesValid evm.state)) where
+  prepare valid hprep := ⟨(hasCodes_prepareCreation hprep).1 valid.1,
+    fun hf => (hasCodes_prepareCreation hprep).2.2 (valid.2 hf)⟩
   transfer _ _ _ hx _ he := by
     cases he
     exact moveEther_ne_missingCode _ _ _ _ _ hx
-  enter _ available hentered := (hasCodes_entered hentered).1 available
-  stepAbort available hs _ c he := by
+  enter _ valid hentered := ⟨(hasCodes_entered hentered).1 valid.1,
+    fun hf => (hasCodes_entered hentered).2.2 (valid.2 hf)⟩
+  stepAbort valid hs _ c he := by
     subst he
-    exact step_ne_missingCode available c hs
-  next available hs := (stepRules_hasCodes.step hs).2.1 available
-  send available hs := by split <;> exact (stepRules_hasCodes.step hs).1.2.1 available
+    exact step_ne_missingCode valid.1 c hs
+  -- A precompile reads only codes that the state holds.
+  precompile valid h _ _ := by
+    obtain ⟨signer, _, hse, -⟩ := runPrecompile_eq_error_code h
+    obtain ⟨_, hc⟩ := valid.1 signer
+    exact absurd (hc.symm.trans hse) (by simp)
+  next valid hs :=
+    ⟨(step_hasCodes hs).2.1 valid.1 valid.2, fun hf => (step_hasCodes hs).2.2.2 (valid.2 hf)⟩
+  send valid hs := by
+    have kept := (step_hasCodes hs).1
+    split <;> exact ⟨kept.2.1 valid.1 valid.2, fun hf => kept.2.2.2 (valid.2 hf)⟩
   resumeAbort _ hs hr _ c he := by
     subst he
     exact resume_ne_state hs _ hr
-  resumeOk available hs hc hr := by
+  resumeOk valid hs hc hr := by
     rw [(sameContext_of_step_eq_child hs hr).state, state_incorporateChild]
-    have held := (stepRules_hasCodes.step hs).1.2.1 available
+    have kept := (step_hasCodes hs).1
+    have held := kept.2.1 valid.1 valid.2
+    have pending : .hegota ≤ fork → PendingCodesValid _ := fun hf => kept.2.2.2 (valid.2 hf)
     simp only [processRunner] at hc
     split at hc
-    · exact hasCodes_processMessage hc held
-    · exact hasCodes_processCreateMessage hc held
+    · exact ⟨hasCodes_processMessage hc held pending,
+        fun hf => pendingCodesValid_processMessage hc (pending hf)⟩
+    · exact ⟨hasCodes_processCreateMessage hc held pending,
+        fun hf => pendingCodesValid_processCreateMessage hc (pending hf)⟩
 
 /-- A call from a state that holds the code of every account never aborts for a missing code.
 
@@ -453,7 +476,8 @@ theorem processMessage_ne_missingCode [LawfulGasMeter Meter] {message : Message 
     (pending : .hegota ≤ fork → PendingCodesValid state) (codeHash : Hash32) :
     processMessage fork message state substate meter held ≠
       .error (.state (.missingCode codeHash)) :=
-  NoMiss.ne ((missingCodeRules.errorsMeet message state substate meter held).1 available)
+  NoMiss.ne ((missingCodeRules.errorsMeet message state substate meter held).1
+    ⟨available, pending⟩)
     codeHash
 
 /-- A creation from a state that holds every code never aborts for a missing code.
@@ -465,7 +489,8 @@ theorem processCreateMessage_ne_missingCode [LawfulGasMeter Meter] {message : Me
     (pending : .hegota ≤ fork → PendingCodesValid state) (codeHash : Hash32) :
     processCreateMessage fork message state substate meter held ≠
       .error (.state (.missingCode codeHash)) :=
-  NoMiss.ne ((missingCodeRules.errorsMeet message state substate meter held).2 available)
+  NoMiss.ne ((missingCodeRules.errorsMeet message state substate meter held).2
+    ⟨available, pending⟩)
     codeHash
 
 end EthLib.Execution.Evm

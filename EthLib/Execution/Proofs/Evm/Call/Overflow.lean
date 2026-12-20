@@ -84,6 +84,14 @@ theorem step_ne_balanceOverflow [LawfulGasMeter Meter] {evm : Evm fork Meter}
   rw [← TransactionState.supply_eq_of_sameOutside same] at room
   exact selfdestructTransfer_ne_balanceOverflow room _ _ address h
 
+/-- Each step, APPROVE included, raises no supply. -/
+private theorem step_supply_le {evm : Evm fork Meter} {result : StepResult fork Meter}
+    (h : step fork evm = .ok result) :
+    result.Keeps (fun a b => b.state.supply ≤ a.state.supply)
+      (fun caller _ child => child.state.supply ≤ caller.state.supply) evm :=
+  (stepRules_supply_le (fork := fork) (Meter := Meter)).step_of_approve
+    (fun _ => supply_approveStep_le) h
+
 /-- The rules for no call or creation to overflow a balance when the supply leaves room.
 
 The invariant of a frame is that the supply of its state leaves room.
@@ -103,8 +111,12 @@ private theorem overflowRules [LawfulGasMeter Meter] :
   stepAbort inv hs _ address he := by
     subst he
     exact step_ne_balanceOverflow inv address hs
-  next inv hs := inv.mono (stepRules_supplyLe.step hs).1
-  send inv hs := by split <;> exact inv.mono (stepRules_supplyLe.step hs).1.1
+  -- A precompile fails only for a missing code.
+  precompile _ h _ he := by
+    obtain ⟨_, rfl⟩ := runPrecompile_eq_error_missingCode h
+    cases he
+  next inv hs := inv.mono (step_supply_le hs)
+  send inv hs := by split <;> exact inv.mono (step_supply_le hs).1
   resumeAbort _ hs hr _ address he := by
     subst he
     exact resume_ne_state hs _ hr
@@ -112,10 +124,10 @@ private theorem overflowRules [LawfulGasMeter Meter] :
     simp only [processRunner] at hc
     refine inv.mono ?_
     rw [(sameContext_of_step_eq_child hs hr).state, state_incorporateChild]
-    refine Nat.le_trans ?_ (stepRules_supplyLe.step hs).1.1
+    refine Nat.le_trans ?_ (step_supply_le hs).1
     split at hc
-    · exact (supplyLe_processMessage hc).1
-    · exact (supplyLe_processCreateMessage hc).1
+    · exact supply_processMessage_le hc
+    · exact supply_processCreateMessage_le hc
 
 /-- No call overflows a balance when the supply it starts with leaves room. -/
 theorem processMessage_ne_balanceOverflow [LawfulGasMeter Meter] {message : Message fork}

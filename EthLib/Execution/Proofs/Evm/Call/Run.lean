@@ -229,7 +229,7 @@ abbrev processRunner [LawfulGasMeter Meter] (fork : Fork) (bound : Nat) :
   | some _ => processMessage fork child caller.state caller.substate.child
   | none => processCreateMessage fork child caller.state caller.substate.child
 
-/-- A call that fails either fails to move its value, or fails in the run of its frame. -/
+/-- A call that fails either fails to move its value, or fails in its frame or its precompile. -/
 theorem processMessage_eq_error_cases [LawfulGasMeter Meter] {message : Message fork}
     -- The state, the substate and the meter that the message starts from.
     {state : TransactionState} {substate : Substate} {meter : Meter}
@@ -242,12 +242,18 @@ theorem processMessage_eq_error_cases [LawfulGasMeter Meter] {message : Message 
         ∃ e', (startState fork message state).moveEther fork message.caller
           message.currentTarget message.value = .error e' ∧ e = .state e') ∨
       -- Or the frame starts from an entry state and substate, with no precompile selected.
-      ∃ (entry : TransactionState) (entrySubstate : Substate),
+      (∃ (entry : TransactionState) (entrySubstate : Substate),
         Entered fork message state substate entry entrySubstate ∧
         precompileAddress fork message = none ∧
         -- And its run, by the runner of the children of the message, ends with `e`.
         runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
-          (startFrame message entry entrySubstate meter) held = .error e := by
+          (startFrame message entry entrySubstate meter) held = .error e) ∨
+      -- Or the frame starts from an entry state and substate, and runs the precompile `address`.
+      ∃ (entry : TransactionState) (entrySubstate : Substate) (address : Nat),
+        Entered fork message state substate entry entrySubstate ∧
+        precompileAddress fork message = some address ∧
+        -- That precompile fails with `e`.
+        runPrecompile fork address (startFrame message entry entrySubstate meter) = .error e := by
   rw [processMessage_unfold] at h
   dsimp only at h
   have hdo := Base.map_eq_error_iff.mp h
@@ -257,34 +263,57 @@ theorem processMessage_eq_error_cases [LawfulGasMeter Meter] {message : Message 
     · obtain ⟨e', hx, he⟩ := Base.mapError_eq_error hm
       exact Or.inl ⟨transfers.1, transfers.2, e', hx, he.symm⟩
     refine Or.inr ?_
-    rcases hpa : precompileAddress fork message with _ | addr
-    · simp only [hpa] at hdo
-      split at hdo
-      · rename_i hrun
-        cases hdo
-        exact ⟨_, _, Or.inr ⟨transfers, Base.mapError_ok_iff.mp hentry,
-          by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
-      · cases hdo
-    · simp only [hpa] at hdo
-      split at hdo
-      · cases hdo
-      · split at hdo <;> cases hdo
+    -- A call to a protocol verifier halts and never fails.
+    rcases hpv : message.codeAddress.filter (isProtocolVerifier fork) with _ | verifier
+    · simp only [hpv] at hdo
+      rcases hpa : precompileAddress fork message with _ | addr
+      · simp only [hpa] at hdo
+        split at hdo
+        · rename_i hrun
+          cases hdo
+          exact Or.inl ⟨_, _, Or.inr ⟨transfers, Base.mapError_ok_iff.mp hentry,
+            by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
+        · cases hdo
+      · simp only [hpa] at hdo
+        split at hdo
+        · cases hdo
+        · split at hdo
+          · cases hdo
+          · cases hdo
+          · rename_i hrun
+            cases hdo
+            exact Or.inr ⟨_, _, addr, Or.inr ⟨transfers, Base.mapError_ok_iff.mp hentry,
+              by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
+    · simp only [hpv] at hdo
+      split at hdo <;> cases hdo
   · rename_i transfers
     rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
     · cases hm
     cases hentry
     refine Or.inr ?_
-    rcases hpa : precompileAddress fork message with _ | addr
-    · simp only [hpa] at hdo
-      split at hdo
-      · rename_i hrun
-        cases hdo
-        exact ⟨_, _, Or.inl ⟨transfers, rfl, by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
-      · cases hdo
-    · simp only [hpa] at hdo
-      split at hdo
-      · cases hdo
-      · split at hdo <;> cases hdo
+    -- A call to a protocol verifier halts and never fails.
+    rcases hpv : message.codeAddress.filter (isProtocolVerifier fork) with _ | verifier
+    · simp only [hpv] at hdo
+      rcases hpa : precompileAddress fork message with _ | addr
+      · simp only [hpa] at hdo
+        split at hdo
+        · rename_i hrun
+          cases hdo
+          exact Or.inl ⟨_, _, Or.inl ⟨transfers, rfl, by split <;> first | rfl | contradiction⟩,
+            rfl, hrun⟩
+        · cases hdo
+      · simp only [hpa] at hdo
+        split at hdo
+        · cases hdo
+        · split at hdo
+          · cases hdo
+          · cases hdo
+          · rename_i hrun
+            cases hdo
+            exact Or.inr ⟨_, _, addr, Or.inl ⟨transfers, rfl,
+              by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
+    · simp only [hpv] at hdo
+      split at hdo <;> cases hdo
 
 /-- The rules for every failure of a call or a creation to meet a property `P` of errors. -/
 structure MessageErrorRules (fork : Fork) (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
@@ -319,6 +348,11 @@ structure MessageErrorRules (fork : Fork) (Meter : Type) [GasMeter Meter] [Lawfu
   /-- An error with which a step from a frame with the invariant aborts meets `P`. -/
   stepAbort : ∀ {evm : Evm fork Meter} {e : EvmError}, I evm → step fork evm = .error e →
     e.aborts = true → P e
+  /-- A precompile that runs on a frame with the invariant fails only with an error that meets `P`.
+
+  From Hegotá, a precompile reads the code of a signer. -/
+  precompile : ∀ {evm : Evm fork Meter} {address : Nat} {e : EvmError}, I evm →
+    runPrecompile fork address evm = .error e → P e
   /-- A step from a frame with the invariant that gives the next frame keeps the invariant. -/
   next : ∀ {evm after : Evm fork Meter}, I evm → step fork evm = .ok (.next after) → I after
   /-- A step from a frame with the invariant that sends a message sends one that meets `A` or `K`.
@@ -412,10 +446,12 @@ theorem MessageErrorRules.errorsMeet [LawfulGasMeter Meter] {P : EvmError → Pr
         ErrorsMeet P (processMessage fork message state substate meter held) := by
       intro state substate meter held ha e h
       rcases processMessage_eq_error_cases h with
-        ⟨transfers, nonzero, e', hx, he⟩ | ⟨entry, entrySubstate, hentered, -, hrun⟩
+        ⟨transfers, nonzero, e', hx, he⟩ | ⟨entry, entrySubstate, hentered, -, hrun⟩ |
+          ⟨entry, entrySubstate, address, hentered, -, hrun⟩
       · cases he
         exact rules.transfer ha transfers nonzero hx
       · exact ran _ _ (rules.enter meter ha hentered) e hrun
+      · exact rules.precompile (rules.enter meter ha hentered) hrun
     refine ⟨call state substate meter held, fun hk e h => ?_⟩
     obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     exact call prepared substate meter held (rules.prepare hk hprep) e hm

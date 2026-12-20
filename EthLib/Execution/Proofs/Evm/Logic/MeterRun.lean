@@ -241,7 +241,7 @@ theorem step_child_lt
       ∀ child after, resume child = .ok after →
         GasMeter.gasHeld after.gas ≤ GasMeter.gasHeld caller.gas + GasMeter.gasHeld child.gas ∧
           after.running = caller.running := by
-    rcases step_eq_ok_iff.mp h with ⟨-, hc⟩ | ⟨_, _, _, ⟨_, _, -, -, hc⟩ | ⟨_, -, hrun, h⟩⟩
+    rcases step_eq_ok_iff.mp h with ⟨-, hc⟩ | ⟨_, _, _, -, ⟨_, _, -, -, hc⟩ | ⟨_, -, hrun, h⟩⟩
     · cases hc
     · cases hc
     · rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩

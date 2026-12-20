@@ -81,6 +81,17 @@ private theorem step_eq_child_hosts {evm caller : Evm fork Meter} {message : Mes
 
 /-! ## Calls and creations -/
 
+/-- Each step, APPROVE included, keeps the settled accounts, the message and the code. -/
+private theorem step_settledLe {evm : Evm fork Meter} {result : StepResult fork Meter}
+    (h : step fork evm = .ok result) :
+    result.Keeps
+      (fun a b => SettledLe fork a.state b.state ∧ b.message = a.message ∧ b.code = a.code)
+      (fun caller _ child => SettledLe fork caller.state child.state ∧
+        child.message = caller.message ∧ child.code = caller.code) evm :=
+  StepRules.step_of_approve ((stepRules_settledLe (fork := fork) (Meter := Meter)).and
+    stepRules_messageCode) (fun _ ha => ⟨settledLe_approveStep ha, (approveStep_eq_ok ha).2.1,
+      (approveStep_eq_ok ha).2.2.1⟩) h
+
 /-- The rules for no call or creation to fail for no account. -/
 private theorem noAccountRules [LawfulGasMeter Meter] :
     -- No failure of a call or creation is an error for no account, at any address.
@@ -114,8 +125,12 @@ private theorem noAccountRules [LawfulGasMeter Meter] :
   stepAbort inv hs _ address he := by
     subst he
     exact step_ne_noAccount inv address hs
+  -- A precompile fails only for a missing code.
+  precompile _ h _ he := by
+    obtain ⟨_, rfl⟩ := runPrecompile_eq_error_missingCode h
+    cases he
   next inv hs := inv.of_rel
-    ((stepRules_settledLe.and stepRules_messageCode).step hs)
+    (step_settledLe hs)
   send inv hs := by
     split
     · rename_i ht
@@ -126,7 +141,7 @@ private theorem noAccountRules [LawfulGasMeter Meter] :
     subst he
     exact resume_ne_state hs _ hr
   resumeOk inv hs hc hr := by
-    have T := (stepRules_settledLe.and stepRules_messageCode).step hs
+    have T := step_settledLe hs
     refine inv.of_rel ⟨?_, ?_, ?_⟩
     · rw [(sameContext_of_step_eq_child hs hr).state, state_incorporateChild]
       refine T.1.1.trans ?_

@@ -375,16 +375,20 @@ private theorem stateAbortRules [LawfulGasMeter Meter] :
     · exact ⟨noncesFit_startState hfit, hwords⟩
     · exact ⟨noncesFit_moveEther hentry (noncesFit_startState hfit), hwords⟩
   stepAbort inv hs aborts := (fine_step inv.1 inv.2 _ hs).state aborts
+  -- A precompile fails only for a missing code.
+  precompile _ h := by
+    obtain ⟨_, rfl⟩ := runPrecompile_eq_error_missingCode h
+    exact ⟨_, rfl⟩
   next inv hs := by
-    refine ⟨stepRules_noncesFit.step hs inv.1, ?_⟩
-    rw [(stepRules_messageCode.step hs).1]
+    refine ⟨step_noncesFit hs inv.1, ?_⟩
+    rw [(StepRules.step_keepsMessageCode hs).1]
     exact inv.2
   send inv hs := by
     obtain ⟨hblock, htx⟩ := env_of_step_eq_child hs
     split
-    · exact ⟨(stepRules_noncesFit.step hs).1 inv.1, hblock ▸ htx ▸ inv.2⟩
+    · exact ⟨(step_noncesFit hs).1 inv.1, hblock ▸ htx ▸ inv.2⟩
     · rename_i hnone
-      exact ⟨(stepRules_noncesFit.step hs).1 inv.1, hblock ▸ htx ▸ inv.2,
+      exact ⟨(step_noncesFit hs).1 inv.1, hblock ▸ htx ▸ inv.2,
         Nat.lt_of_le_of_lt (step_eq_child_create_nonce_le hs hnone) (by decide)⟩
   resumeAbort inv hs hr aborts := (fine_resume hs _ hr).state aborts
   resumeOk inv hs hc hr := by
@@ -393,11 +397,11 @@ private theorem stateAbortRules [LawfulGasMeter Meter] :
     · rw [context.state, state_incorporateChild]
       simp only [processRunner] at hc
       split at hc
-      · exact noncesFit_processMessage ((stepRules_noncesFit.step hs).1 inv.1) hc
+      · exact noncesFit_processMessage ((step_noncesFit hs).1 inv.1) hc
       · rename_i hnone
-        exact noncesFit_processCreateMessage ((stepRules_noncesFit.step hs).1 inv.1)
+        exact noncesFit_processCreateMessage ((step_noncesFit hs).1 inv.1)
           (Nat.lt_of_le_of_lt (step_eq_child_create_nonce_le hs hnone) (by decide)) hc
-    · obtain ⟨kept, -⟩ := (stepRules_messageCode.step hs).1
+    · obtain ⟨kept, -⟩ := (StepRules.step_keepsMessageCode hs).1
       rw [context.message, message_incorporateChild, kept]
       exact inv.2
 

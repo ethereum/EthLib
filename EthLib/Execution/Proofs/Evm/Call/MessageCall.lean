@@ -94,6 +94,13 @@ theorem runPrecompile_eq_error_code {address : Nat} {evm : Evm fork Meter} {e : 
         · cases h
       · cases h
 
+/-- A precompile fails only for a missing code. -/
+theorem runPrecompile_eq_error_missingCode {address : Nat} {evm : Evm fork Meter} {e : EvmError}
+    (h : runPrecompile fork address evm = .error e) :
+    ∃ codeHash, e = .state (.missingCode codeHash) := by
+  obtain ⟨_, _, hse, rfl⟩ := runPrecompile_eq_error_code h
+  exact ⟨_, by rw [TransactionState.error_getCode hse]⟩
+
 /-- A precompile fails only with an error that aborts the whole execution. -/
 theorem runPrecompile_eq_error {address : Nat} {evm : Evm fork Meter} {e : EvmError}
     (h : runPrecompile fork address evm = .error e) : e.aborts = true := by

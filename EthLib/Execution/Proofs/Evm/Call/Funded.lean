@@ -104,6 +104,10 @@ private theorem fundedRules [LawfulGasMeter Meter] :
   stepAbort _ hs _ address he := by
     subst he
     exact step_ne_insufficientBalance _ address hs
+  -- A precompile fails only for a missing code.
+  precompile _ h _ he := by
+    obtain ⟨_, rfl⟩ := runPrecompile_eq_error_missingCode h
+    cases he
   next _ _ := trivial
   send _ hs := by split <;> exact step_eq_child_funded hs
   resumeAbort _ hs hr _ address he := by
