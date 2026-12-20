@@ -58,7 +58,13 @@ theorem Fp.size_toBytesBE (x : Fp) : (Fp.toBytesBE x).size = 48 :=
 
 namespace G1
 
-/-- Canonical compressed-infinity encoding: `0xc0` then 47 zero bytes. -/
+/-- Canonical compressed-infinity encoding: `0xc0` then 47 zero bytes.
+
+It is the output of Appendix C.1 of the pairing-friendly curves draft at infinity on `E`.
+
+Step 2 gives `m_byte = 0xc0`, with `C_bit = I_bit = 1`; step 3 gives `x_string = I2OSP(0, 48)`.
+
+Step 6 sets the first byte to `x_string[0] OR m_byte`. -/
 def infinityBytes : Vector UInt8 48 :=
   (Vector.replicate 48 (0 : UInt8)).set 0 0xc0
 
@@ -158,7 +164,13 @@ end G1
 
 namespace G2
 
-/-- Canonical compressed-infinity encoding: `0xc0` then 95 zero bytes. -/
+/-- Canonical compressed-infinity encoding: `0xc0` then 95 zero bytes.
+
+It is the output of Appendix C.1 of the pairing-friendly curves draft at infinity on `E'`.
+
+Step 2 gives `m_byte = 0xc0`, with `C_bit = I_bit = 1`; step 3 gives `x_string = I2OSP(0, 96)`.
+
+Step 6 sets the first byte to `x_string[0] OR m_byte`. -/
 def infinityBytes : Vector UInt8 96 :=
   (Vector.replicate 96 (0 : UInt8)).set 0 0xc0
 

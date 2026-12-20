@@ -24,7 +24,7 @@ A signature with its recovery id is 65 bytes: the recovery id is one more byte, 
 
 namespace EthLib.Cryptography.Ecdsa
 
-/-- The length of a signature: `r` then `s`, 32 bytes each. -/
+/-- The length of a signature: `r` then `s`, 32 bytes each, the 64-octet value of RFC 7518 §3.4. -/
 def SIGNATURE_LEN : Nat := 64
 
 /-- The bytes of a signature: `r` then `s`, each as 32 big-endian bytes.

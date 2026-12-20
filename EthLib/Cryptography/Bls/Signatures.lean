@@ -34,17 +34,23 @@ namespace EthLib.Cryptography.Bls.Signatures
 
 open EthLib.Base EthLib.Cryptography.Bls
 
-/-- The domain separation tag for messages in the proof-of-possession ciphersuite (§4.2.3). -/
+/-- The domain separation tag for messages in the proof-of-possession ciphersuite.
+
+It is the `hash_to_point` tag of the minimal-pubkey-size suite, BLS signature draft §4.2.3. -/
 def DST : ByteArray :=
   String.toUTF8 "BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_POP_"
 
 /-- The domain separation tag for public keys in the same ciphersuite.
 
+It is the `hash_pubkey_to_point` tag of the same suite, BLS signature draft §4.2.3.
+
 It differs from the message tag, as §3.3.1 requires. -/
 def POP_DST : ByteArray :=
   String.toUTF8 "BLS_POP_BLS12381G2_XMD:SHA-256_SSWU_RO_POP_"
 
-/-- The compressed encoding of the `G2` point at infinity.
+/-- The compressed encoding of the `G2` point at infinity: `0xc0`, then 95 zero bytes.
+
+It is the serialization of Appendix C.1 of the pairing-friendly curves draft at infinity on `E'`.
 
 The beacon chain uses it where a message carries no signature. -/
 def G2_POINT_AT_INFINITY : BLSSignature := G2.infinityBytes

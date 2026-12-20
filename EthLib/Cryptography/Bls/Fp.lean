@@ -35,7 +35,9 @@ The C compiler then keeps each product by a word of `p` as one wide multiplicati
 /-- The words write the modulus. -/
 theorem Fp.val_pLimbs : Montgomery.Limbs.val (n := 12) Fp.pLimbs = modulus := by decide
 
-/-- `-p⁻¹ mod 2 ^ 64`. -/
+/-- `-p⁻¹ mod 2 ^ 64`.
+
+No standard states it: it is derived from `p`, and a theorem below checks it. -/
 @[inline] def Fp.pinvWord : UInt64 := 0x89f3fffcfffcfffd
 
 /-- The Montgomery product `a b 2^(-384) mod p` of `a`, below `p`, and `b`, on six words. -/
@@ -128,6 +130,7 @@ It is inline, so that the compiler sees its fields as constants at each use. -/
 @[inline] def Fp.params : Modulus 12 where
   p := modulus
   pLimbs := Fp.pLimbs
+  -- `2^384 mod p` and `2^768 mod p`, derived from `p`; two fields below check them.
   r1 := ⟨0x760900000002fffd, 0xebf4000bc40c0002, 0x5f48985753c758ba, 0x77ce585370525745,
     0x5c071a97a256ec6d, 0x15f65ec3fa80e493⟩
   r2 := ⟨0xf4df1f341c341746, 0x0a76e6a609d104f1, 0x8de5476c4c95b6d5, 0x67eb88a9939d83c0,

@@ -34,16 +34,24 @@ def nfkd (args : PyValue) : Result PyValue :=
 def password (args : PyValue) : Result PyValue :=
   pyExport (fun text : String => pure (passwordBytes text)) args
 
-/-- The deepest nesting of arrays and objects accepted; a keystore nests four levels. -/
+/-- The deepest nesting of arrays and objects accepted.
+
+It is EthLib's choice, not ERC-2335's.
+
+A keystore nests four levels, and the bound keeps the stack of the parser small. -/
 def maxDepth : Nat := 64
 
 /-- The longest run of digits accepted, enough for any 256-bit integer.
+
+It is EthLib's choice, not ERC-2335's.
 
 The parser takes time quadratic in the length of a run.
 -/
 def maxDigits : Nat := 80
 
 /-- The largest sum of the positive exponents of all numbers in the text.
+
+It is EthLib's choice, not ERC-2335's.
 
 The parser multiplies by ten to each such exponent, so the sum bounds the digits it creates.
 -/

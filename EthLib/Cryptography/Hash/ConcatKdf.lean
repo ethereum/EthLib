@@ -19,7 +19,9 @@ The shared secret `Z` is secret, and EthLib makes no constant-time claim (SOUNDN
 
 namespace EthLib.Cryptography.Hash.ConcatKdf
 
-/-- The output length `H_outputBits` of SHA-256, in bytes. -/
+/-- The output length `H_outputBits` of SP 800-56C Rev. 2 §3.2 for SHA-256, in bytes.
+
+It is the 256-bit digest of SHA-256, FIPS 180-4 §1, Figure 1. -/
 def HASH_LEN : Nat := Sha256.DIGEST_SIZE_BYTES
 
 /-- Every way the derivation can reject its input, SP 800-56C Rev. 2 §4.1. -/

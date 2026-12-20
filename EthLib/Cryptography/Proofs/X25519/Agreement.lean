@@ -22,7 +22,7 @@ namespace EthLib.Cryptography.X25519
 
 open MontgomeryCurve
 
-/-- The v-coordinate of the base point, RFC 7748 §4.1. -/
+/-- The v-coordinate `V(P)` of the base point, RFC 7748 §4.1, as Erratum 4730 corrects it. -/
 def baseV : ZMod modulus :=
   -- Erratum 4730 negates the printed value, so that the point maps to the base of edwards25519.
   43114425171068552920764898935933967039370386198203806730763910166200978582548

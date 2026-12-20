@@ -9,7 +9,7 @@ public import EthLib.Cryptography.Ethash.Sizes
 
 The seed, the cache and the dataset items of Ethash.
 
-Source: Appendix J.3 of the Yellow Paper, Berlin version: [`Paper.tex`][yp].
+Source: Appendix J.4 of the Yellow Paper, Shanghai version: [`Paper.tex`][yp].
 
 In three places the appendix reads differently from every client and from the tests.
 
@@ -17,7 +17,7 @@ There the definitions follow the Ethash specification of the Ethereum Foundation
 
 Each definition there says so.
 
-[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [ethash]: https://github.com/ethereum/ethereum-org-website/blob/f4c156194260dc4c7cf5545a7bde16e99e9701d4/public/content/developers/docs/consensus-mechanisms/pow/mining/mining-algorithms/ethash/index.md
 -/
 
@@ -49,7 +49,7 @@ def hashItem (bytes : ByteArray) : Item :=
 
 /-! ## The seed -/
 
-/-- The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.3.1.
+/-- The seed of the epoch of a block: `C_seedhash` of the Yellow Paper, J.4.1.
 
 It is 32 zero bytes at epoch 0, and the Keccak-256 digest of the previous seed after. -/
 def seed (number : Nat) : ByteArray :=
@@ -60,7 +60,7 @@ def seed (number : Nat) : ByteArray :=
 
 /-! ## The cache -/
 
-/-- The cache before the rounds: `c'` of the Yellow Paper, J.3.2. -/
+/-- The cache before the rounds: `c'` of the Yellow Paper, J.4.2. -/
 def initialCache (n : Nat) (s : ByteArray) : Array Item :=
   -- A chain of Keccak-512 digests: item 0 of the seed, each next item of the one before.
   (List.range n).foldl
@@ -72,7 +72,7 @@ def initialCache (n : Nat) (s : ByteArray) : Array Item :=
         | some previous => hashItem (bytesOfWords previous)))
     #[]
 
-/-- One round of RandMemoHash over the cache: `E_RMH` of the Yellow Paper, J.3.2. -/
+/-- One round of RandMemoHash over the cache: `E_RMH` of the Yellow Paper, J.4.2. -/
 def cacheRound (cache : Array Item) : Array Item :=
   let n := cache.size
   -- Item `i` for `i` from 0 to `n - 1`, in order.
@@ -84,7 +84,7 @@ def cacheRound (cache : Array Item) : Array Item :=
       let previous := c.getD ((i + n - 1) % n) (Vector.replicate 16 0)
       -- The second item is item `v`, with `v` the first word of item `i`, mod `n`.
       --
-      -- J.3.2 reads the first byte instead; this follows the specification, by the first word.
+      -- J.4.2 reads the first byte instead; this follows the specification, by the first word.
       let other := c.getD (current[0].toNat % n) (Vector.replicate 16 0)
       -- Item `i` becomes the Keccak-512 digest of the XOR of the item before and item `v`.
       --
@@ -92,7 +92,7 @@ def cacheRound (cache : Array Item) : Array Item :=
       c.setIfInBounds i (hashItem (bytesOfWords (Vector.zipWith (· ^^^ ·) previous other))))
     cache
 
-/-- The cache of the epoch of a block: `c` of the Yellow Paper, J.3.2.
+/-- The cache of the epoch of a block: `c` of the Yellow Paper, J.4.2.
 
 It has one item per 64 bytes of the cache size, after three rounds over the initial cache. -/
 def cache (number : Nat) : Array Item :=
@@ -103,7 +103,7 @@ def cache (number : Nat) : Array Item :=
 
 /-! ## The dataset items -/
 
-/-- The prime of the FNV function. -/
+/-- The prime of the FNV function, the constant of `E_FNV` in the Yellow Paper, J.4.3. -/
 def FNV_PRIME : UInt32 := 0x01000193
 
 /-- The FNV function of Ethash: `(a · p) ⊕ b`, mod `2^32`. -/
@@ -113,7 +113,7 @@ def fnv (a b : UInt32) : UInt32 :=
   -- The appendix writes `a · (p ⊕ b)`; this follows the specification and every client.
   a * FNV_PRIME ^^^ b
 
-/-- The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.3.3.
+/-- The dataset item at an index, from the cache: `E_datasetitem` of the Yellow Paper, J.4.3.
 
 The mix starts as the Keccak-512 digest of a cache item whose first word is XORed with the index.
 

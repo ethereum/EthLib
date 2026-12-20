@@ -95,7 +95,7 @@ end Internal
 
 -- A literal of 256 entries nests deeper than the default limit.
 set_option maxRecDepth 2048 in
-/-- Table 4 of FIPS 197, with the S-box of byte `b` at index `b`.
+/-- Table 4 of FIPS 197 §5.1.1, with the S-box of byte `b` at index `b`.
 
 A theorem proves each entry equal to the algorithm of §5.1.1. -/
 def SBOX : Vector UInt8 256 := #v[
@@ -117,7 +117,7 @@ def SBOX : Vector UInt8 256 := #v[
   0x8c, 0xa1, 0x89, 0x0d, 0xbf, 0xe6, 0x42, 0x68, 0x41, 0x99, 0x2d, 0x0f, 0xb0, 0x54, 0xbb, 0x16]
 
 set_option maxRecDepth 2048 in
-/-- Table 6 of FIPS 197, with the inverse S-box of byte `b` at index `b`.
+/-- Table 6 of FIPS 197 §5.3.2, with the inverse S-box of byte `b` at index `b`.
 
 §5.3.2 derives it from Table 4 by swapping inputs and outputs.
 
@@ -338,12 +338,12 @@ inductive KeySize where
   | aes256
   deriving DecidableEq, Repr
 
-/-- The number `Nk` of 32-bit words in the key, FIPS 197 Table 3. -/
+/-- The number `Nk` of 32-bit words in the key, FIPS 197 §5, Table 3. -/
 def KeySize.Nk : KeySize → Nat
   | .aes128 => 4
   | .aes256 => 8
 
-/-- The number `Nr` of rounds, FIPS 197 Table 3. -/
+/-- The number `Nr` of rounds, FIPS 197 §5, Table 3. -/
 def KeySize.Nr : KeySize → Nat
   | .aes128 => 10
   | .aes256 => 14

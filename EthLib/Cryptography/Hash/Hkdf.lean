@@ -18,7 +18,9 @@ namespace EthLib.Cryptography.Hash.Hkdf
 
 open EthLib.Cryptography.Hash.Hmac
 
-/-- The output length `HashLen` of HMAC-SHA-256, in bytes. -/
+/-- The output length `HashLen` of RFC 5869 §2.2 for HMAC-SHA-256, in bytes.
+
+It is the 256-bit digest of SHA-256, FIPS 180-4 §1, Figure 1. -/
 def HASH_LEN : Nat := Sha256.DIGEST_SIZE_BYTES
 
 /-- Every way HKDF-Expand can reject its input, RFC 5869 §2.3. -/

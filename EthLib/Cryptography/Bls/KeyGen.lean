@@ -21,10 +21,14 @@ namespace EthLib.Cryptography.Bls.Signatures
 open EthLib.Cryptography.Bls
 open EthLib.Cryptography.Hash
 
-/-- The first salt of key generation, the 20 ASCII bytes `BLS-SIG-KEYGEN-SALT-`. -/
+/-- The first salt of key generation, the 20 ASCII bytes `BLS-SIG-KEYGEN-SALT-`.
+
+It is the `salt` of step 1 of KeyGen, BLS signature draft §2.3. -/
 def KEYGEN_SALT : ByteArray := String.toUTF8 "BLS-SIG-KEYGEN-SALT-"
 
-/-- The output length `L = ceil(3 * ceil(log2(r)) / 16)` of key generation, in bytes.
+/-- The output length `L = ceil((3 * ceil(log2(r))) / 16)` of key generation in bytes.
+
+It is `L` of KeyGen, BLS signature draft §2.3.
 
 `r` has 255 bits, so `L = ceil(765 / 16) = 48`. -/
 def KEYGEN_L : Nat := 48

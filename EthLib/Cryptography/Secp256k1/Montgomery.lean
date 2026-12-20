@@ -35,11 +35,17 @@ export Word64 (wordRadix mulHigh yes Pair mac addWithCarry subWithBorrow addWith
 
 /-- The complement of the modulus, `2^256 - p = 2^32 + 977`.
 
+It is derived from `p` of SEC 2 v2 §2.4.1; no standard states it.
+
 The reduction uses this small complement, so it is specific to `p`. -/
 def complement : UInt64 := 4294968273
 /-- The inverse of the complement mod `2^64`.
 
-It is also `-p^(-1) mod 2^64`, since `-p = 2^32 + 977 mod 2^64`. -/
+It is also `-p^(-1) mod 2^64`, since `-p = 2^32 + 977 mod 2^64`.
+
+It is derived from `p`, not stated by any standard.
+
+A proof below checks that its product with the complement is 1. -/
 def inverseComplement : UInt64 := 0xd838091dd2253531
 
 private def addComplement (r : Acc4) : Acc4 :=
@@ -300,7 +306,9 @@ abbrev Fp.Montgomery := Secp256k1.Montgomery
 
 namespace Montgomery
 
-/-- The Montgomery constants of `p`: `R mod p` and `R^2 mod p`. -/
+/-- The Montgomery constants of `p`: `R mod p` and `R^2 mod p`.
+
+They are derived from `p` of SEC 2 v2 §2.4.1, not stated by any standard; the class checks both. -/
 instance : Word64.Montgomery.Constants Fp.modulus where
   -- `R mod p = 2^32 + 977`.
   one := ⟨0x1000003d1, 0, 0, 0⟩
@@ -781,7 +789,11 @@ theorem squareColumns_bound (a : Acc4) (ha : lowValue a < Fp.modulus) :
   rw [squareColumns_spec]
   exact Nat.mul_lt_mul'' ha ha
 
-/-- The inverse of the complement modulo two words, stored as a pair. -/
+/-- The inverse of the complement modulo two words, stored as a pair.
+
+It is derived from `p`, not stated by any standard.
+
+A proof below checks that its product with the complement is 1 mod `2^128`. -/
 @[noinline] def inverseComplementPair : Pair :=
   { lo := inverseComplement, hi := 0xbcb223fedc24a059 }
 

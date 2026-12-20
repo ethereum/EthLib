@@ -91,6 +91,8 @@ def ladderStep (u : Fp) (bit : Bool) (state : LadderState) : LadderState :=
   let cb := c * b
   -- `x_2 = AA * BB` and `z_2 = E * (AA + a24 * E)`, with `a24 = 121665`.
   --
+  -- RFC 7748 §5 gives `a24 = (486662 - 2) / 4 = 121665` for X25519.
+  --
   -- `x_3 = (DA + CB)^2` and `z_3 = x_1 * (DA - CB)^2`; the new swap flag is the bit `k_t`.
   { x2 := aa * bb
     z2 := e * (aa + 121665 * e)
