@@ -19,7 +19,7 @@ The initiator sends `auth`, and the recipient answers with `ack`.
 
 Each message is an RLP list encrypted with ECIES, as "Specification" of [EIP-8][eip8] fixes it.
 
-[eip8]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-8.md
+[eip8]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8.md
 
 EthLib reads only this form, and rejects the older fixed-size form of `auth` and `ack`.
 
@@ -68,7 +68,11 @@ def HandshakeError.code : HandshakeError → UInt32
   | .secp256k1 _ => 104
   | .badRecoveryId _ => 105
 
-/-- The version of the handshake messages, `auth-vsn` and `ack-vsn`. -/
+/-- The version of the handshake messages, `auth-vsn` and `ack-vsn`.
+
+Both are 4 in [§Initial Handshake][handshake].
+
+[handshake]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#initial-handshake -/
 def HANDSHAKE_VERSION : Nat := 4
 
 /-! ## Public keys -/

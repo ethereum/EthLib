@@ -22,7 +22,9 @@ namespace EthLib.Networking.Enr
 open EthLib.Networking.Devp2p
 open EthLib.Serialization.Rlp
 
-/-- The key of the entry, `eth` in ASCII. -/
+/-- The key of the entry, `eth` in ASCII: `entry-key = "eth"` of [§Entry Format][eth].
+
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/enr-entries/eth.md#entry-format -/
 def KEY_ETH : ByteArray := ⟨#[0x65, 0x74, 0x68]⟩
 
 /-- The value of the entry: the list whose one element is the fork identifier. -/

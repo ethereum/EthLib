@@ -23,7 +23,7 @@ Framing follows its section Wire Format.
 Keys are secret, and this specification makes no constant-time claim.
 
 [noise]: https://noiseprotocol.org/noise_rev34.pdf
-[libp2p]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/noise/README.md
+[libp2p]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/noise/README.md
 -/
 
 @[expose] public section
@@ -60,9 +60,13 @@ inductive NoiseError where
 
   For a decrypted key, the bytes available may be more than needed. -/
   | truncated (needed available : Nat)
-  /-- A message or its payload would be `size` bytes, more than 65535, the limit of Noise §3.
+  /-- A message or its payload would be `size` bytes, more than 65535.
 
-  For a libp2p payload, `size` may be the sum of its fields, below the size of their encoding. -/
+  Every message has at most 65535 bytes, by §3 Message format of [Noise revision 34][noise].
+
+  For a libp2p payload, `size` may be the sum of its fields, below the size of their encoding.
+
+  [noise]: https://noiseprotocol.org/noise_rev34.pdf -/
   | messageTooLong (size : Nat)
   /-- A frame declares a length of `declared` bytes, but `actual` bytes follow it. -/
   | frameLength (declared actual : Nat)
@@ -108,7 +112,9 @@ def NoiseError.code : NoiseError → UInt32
   | .signing _ => 12
   | .savedRemote => 13
 
-/-- The protocol name, from Noise §8 and the section Noise Protocol Name of noise-libp2p. -/
+/-- The protocol name, from Noise §8 and [§Noise Protocol Name][name] of noise-libp2p.
+
+[name]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/noise/README.md#noise-protocol-name -/
 def protocolName : ByteArray :=
   -- noise-libp2p: the Noise protocol name MUST be Noise_XX_25519_ChaChaPoly_SHA256.
   --

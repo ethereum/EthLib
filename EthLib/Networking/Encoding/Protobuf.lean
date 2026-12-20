@@ -26,7 +26,9 @@ namespace EthLib.Networking.Encoding.Protobuf
 
 open EthLib.Networking.Encoding.Varint (VarintError)
 
-/-- The largest field number. -/
+/-- The largest field number, `536,870,911`, of [§Assigning Field Numbers][fields] of proto2.
+
+[fields]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/7712b0c36f911534ef07b755900aa142efc39b9f/content/programming-guides/proto2.md#assigning-field-numbers-assigning -/
 def maxField : Nat := 2 ^ 29 - 1
 
 /-- Every way reading records can fail. -/
@@ -73,7 +75,11 @@ inductive Value where
   | i32 (bytes : Vector UInt8 4)
   deriving DecidableEq
 
-/-- The wire type of a value; a group is written with its start type. -/
+/-- The wire type of a value; a group is written with its start type.
+
+The IDs are those of the table of wire types in [§Message Structure][structure].
+
+[structure]: https://github.com/protocolbuffers/protocolbuffers.github.io/blob/7712b0c36f911534ef07b755900aa142efc39b9f/content/programming-guides/encoding.md#message-structure-structure -/
 def Value.wireType : Value → Nat
   | .varint _ => 0
   | .i64 _ => 1

@@ -56,7 +56,11 @@ instance (a b : EthVersion) : Decidable (a < b) := Nat.decLt _ _
 
 instance (a b : EthVersion) : Decidable (a ≤ b) := Nat.decLe _ _
 
-/-- The version number, as a node announces it in Hello and in Status. -/
+/-- The version number, as a node announces it in Hello and in Status.
+
+The numbers are the headings eth/68 to eth/72 of [§Change Log][log].
+
+[log]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#change-log -/
 def number : EthVersion → Nat
   | eth68 => 68
   | eth69 => 69
@@ -80,6 +84,13 @@ The number of message IDs of a version: its highest message ID plus one.
 - eth/69 adds BlockRangeUpdate (0x11), and eth/70 adds no message.
 - eth/71 adds GetBlockAccessLists (0x12) and BlockAccessLists (0x13).
 - eth/72 adds GetCells (0x14) and Cells (0x15).
+
+The IDs are the headings of [§Protocol Messages][messages].
+
+The versions are in [§Change Log][log].
+
+[messages]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#protocol-messages
+[log]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#change-log
 -/
 def messageCount : EthVersion → Nat
   | eth68 => 0x11
@@ -89,7 +100,9 @@ def messageCount : EthVersion → Nat
 
 end EthVersion
 
-/-- The name of the capability, `eth` in ASCII. -/
+/-- The name of the capability, `eth` in ASCII, from the first paragraph of [`eth.md`][eth].
+
+[eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#ethereum-wire-protocol-eth -/
 def ETH_NAME : ByteArray := ⟨#[0x65, 0x74, 0x68]⟩
 
 /-- The capability of a version, as a node lists it in Hello. -/

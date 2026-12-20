@@ -16,13 +16,13 @@ The consensus layer applies the `StrictNoSign` [signature policy][policy].
 
 It also bounds the size of the whole RPC by the payload cap of the network.
 
-[rpc]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/README.md#the-rpc
-[policy]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/README.md#signature-policy-options
-[v10]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.0.md#protobuf
-[v11]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.1.md#protobuf
-[v12]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.2.md#protobuf-extension
-[v13]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/gossipsub-v1.3.md#protobuf
-[partial]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/gossipsub/partial-messages.md#protobuf
+[rpc]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/README.md#the-rpc
+[policy]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/README.md#signature-policy-options
+[v10]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.0.md#protobuf
+[v11]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.1.md#protobuf
+[v12]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.2.md#protobuf-extension
+[v13]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/gossipsub-v1.3.md#protobuf
+[partial]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/gossipsub/partial-messages.md#protobuf
 -/
 
 @[expose] public section
@@ -159,7 +159,14 @@ def RpcError.code : RpcError → UInt32
 
 /-- The field numbers that `StrictNoSign` forbids in a message, even with an empty value.
 
-They are the fields `from`, `seqno`, `signature` and `key`. -/
+They are the fields `from`, `seqno`, `signature` and `key`.
+
+Their numbers 1, 3, 5 and 6 come from the protobuf of [§The Message][message].
+
+The rule is the `StrictNoSign` option of [§Signature Policy Options][policy].
+
+[message]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/README.md#the-message
+[policy]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/README.md#signature-policy-options -/
 def signedFields : List Nat := [1, 3, 5, 6]
 
 /-! ## Decoding -/
@@ -245,7 +252,7 @@ def decodeSubOpts (bytes : ByteArray) : Except RpcError SubOpts := do
 
 A message must hold a topic, since [the message schema][message] makes it required.
 
-[message]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/README.md#the-message
+[message]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/README.md#the-message
 -/
 def decodeMessage (bytes : ByteArray) : Except RpcError Message := do
   let rs ← recordsOf bytes
@@ -342,6 +349,8 @@ def decodePartial (bytes : ByteArray) : Except RpcError PartialMessagesExtension
 The control field is singular: each occurrence is decoded alone, then they merge. -/
 def decodeRpc (maxPayloadSize : UInt64) (bytes : ByteArray) : Except RpcError Rpc := do
   -- The largest message is the worst-case compression of the cap plus 1024 bytes, at least 1 MiB.
+  --
+  -- That is the bound of §Maximum message sizes of the Phase 0 networking specification.
   let bound ← (maxMessageSize maxPayloadSize).mapError .arith
   -- The bound counts the whole RPC, with its topics, control messages and protobuf framing.
   --

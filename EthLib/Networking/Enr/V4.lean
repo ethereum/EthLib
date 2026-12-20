@@ -13,7 +13,7 @@ The v4 identity scheme of node records: the signature and the node ID.
 
 The source is the section v4 Identity Scheme of [EIP-778][eip-778].
 
-[eip-778]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-778.md#v4-identity-scheme
+[eip-778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#v4-identity-scheme
 -/
 
 @[expose] public section
@@ -24,10 +24,14 @@ open EthLib.Serialization.Rlp
 open EthLib.Cryptography
 open EthLib.Cryptography.Secp256k1
 
-/-- The name of the scheme, `v4`, in ASCII. -/
+/-- The name of the scheme, `v4`, in ASCII, from [EIP-778, §"v4" Identity Scheme][v4].
+
+[v4]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#v4-identity-scheme -/
 def SCHEME_V4 : ByteArray := ⟨#[0x76, 0x34]⟩
 
-/-- The key `secp256k1`, in ASCII. -/
+/-- The key `secp256k1`, in ASCII, from the key table of [EIP-778, §Specification][eip778].
+
+[eip778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md#specification -/
 def KEY_SECP256K1 : ByteArray := ⟨#[0x73, 0x65, 0x63, 0x70, 0x32, 0x35, 0x36, 0x6b, 0x31]⟩
 
 /-- The public key of a v4 record. -/

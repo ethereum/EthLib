@@ -43,13 +43,19 @@ def FrameError.code : FrameError → UInt32
   | .headerMacMismatch => 203
   | .frameMacMismatch => 204
 
-/-- The size of a header, of a MAC and of a cipher block. -/
+/-- The size of a header, of a MAC and of a cipher block.
+
+[§Framing][framing] pads the header and the frame data to a 16-byte boundary.
+
+[framing]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#framing -/
 def BLOCK_SIZE : Nat := 16
 
 /--
 The header data `[capability-id, context-id]`: the RLP list `[0, 0]`.
 
-`rlpx.md` fixes both integers at zero.
+[§Framing][framing] of `rlpx.md` fixes both integers at zero.
+
+[framing]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#framing
 -/
 def HEADER_DATA : List UInt8 := [0xc2, 0x80, 0x80]
 

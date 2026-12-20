@@ -17,7 +17,7 @@ The two peers of a negotiation follow the section multistream-select of [libp2p 
 The dialer also follows the section Implementation Recommendations of [multistream-select][rec].
 
 [mss]: https://github.com/multiformats/multistream-select/blob/9a1fbe8edadebea223f47102f1913b8026c23a1c/README.md#protocol
-[conn]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/connections/README.md#multistream-select
+[conn]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/connections/README.md#multistream-select
 [rec]: https://github.com/multiformats/multistream-select/blob/9a1fbe8edadebea223f47102f1913b8026c23a1c/README.md#implementation-recommendations
 -/
 
@@ -27,13 +27,21 @@ namespace EthLib.Networking.Libp2p.Multistream
 
 open EthLib.Networking.Encoding
 
-/-- The name of multistream-select 1.0, which both peers send first. -/
+/-- The name of multistream-select 1.0, which both peers send first, from [§Protocol][protocol].
+
+[protocol]: https://github.com/multiformats/multistream-select/blob/9a1fbe8edadebea223f47102f1913b8026c23a1c/README.md#protocol -/
 def protocolId : ByteArray := "/multistream/1.0.0".toUTF8
 
-/-- The answer to a protocol that the peer does not support: "not available". -/
+/-- The answer to a protocol that the peer does not support: "not available".
+
+It is the `na` error of [§Protocol][protocol].
+
+[protocol]: https://github.com/multiformats/multistream-select/blob/9a1fbe8edadebea223f47102f1913b8026c23a1c/README.md#protocol -/
 def notAvailable : ByteArray := "na".toUTF8
 
-/-- The newline byte that ends every message. -/
+/-- The newline byte that ends every message, by Note 2 of [§Protocol][protocol].
+
+[protocol]: https://github.com/multiformats/multistream-select/blob/9a1fbe8edadebea223f47102f1913b8026c23a1c/README.md#protocol -/
 def newline : UInt8 := 0x0a
 
 /-- Why the message at the start of an input was refused. -/

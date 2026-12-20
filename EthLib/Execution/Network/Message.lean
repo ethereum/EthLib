@@ -30,10 +30,18 @@ namespace EthLib.Execution.Network
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
-/-- The message ID of GetBlockAccessLists, from eth/71 on. -/
+/-- The message ID of GetBlockAccessLists, from eth/71 on.
+
+It is the ID in the heading [§GetBlockAccessLists (0x12)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getblockaccesslists-0x12 -/
 def GET_BLOCK_ACCESS_LISTS_ID : Nat := 0x12
 
-/-- The message ID of BlockAccessLists, from eth/71 on. -/
+/-- The message ID of BlockAccessLists, from eth/71 on.
+
+It is the ID in the heading [§BlockAccessLists (0x13)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13 -/
 def BLOCK_ACCESS_LISTS_ID : Nat := 0x13
 
 /-- A message of the eth capability. -/

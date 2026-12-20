@@ -29,10 +29,18 @@ open EthLib.Base
 open EthLib.Networking.Devp2p
 open EthLib.Serialization.Rlp
 
-/-- The message ID of Status. -/
+/-- The message ID of Status.
+
+It is the ID in the heading [§Status (0x00)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#status-0x00 -/
 def STATUS_ID : Nat := 0x00
 
-/-- The message ID of BlockRangeUpdate, from eth/69 on. -/
+/-- The message ID of BlockRangeUpdate, from eth/69 on.
+
+It is the ID in the heading [§BlockRangeUpdate (0x11)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockrangeupdate-0x11 -/
 def BLOCK_RANGE_UPDATE_ID : Nat := 0x11
 
 /-- The blocks that a node serves: `[earliest, latest, latestHash]`.

@@ -17,8 +17,8 @@ The identifier reads only when forks activate, never their rules.
 
 So it holds for every fork of the timeline, Glamsterdam included.
 
-[eip2124]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-2124.md#specification
-[eip6122]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6122.md#specification
+[eip2124]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2124.md#specification
+[eip6122]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-6122.md#specification
 -/
 
 @[expose] public section
@@ -83,7 +83,7 @@ The fork blocks of a chain, in ascending order, each block once.
 
 Paris takes the `FORK_NEXT_VALUE` of [EIP-3675][eip-3675] as its block, when the chain sets one.
 
-[eip-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#fork-identifier
+[eip-3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#fork-identifier
 -/
 def forkBlocks (s : ForkSchedule) : List Nat :=
   -- The forks by block of the chain configuration.
@@ -120,7 +120,7 @@ def forkTimes (s : ForkSchedule) : List Nat :=
 
 [EIP-6122][eip-6122] puts the forks by time after the forks by block.
 
-[eip-6122]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6122.md#additional-rules
+[eip-6122]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-6122.md#additional-rules
 -/
 def forks (s : ForkSchedule) : List Activation :=
   -- EIP-6122: forks by timestamp MUST be scheduled at or after the forks by block.
@@ -188,9 +188,9 @@ So only such a fork schedule has fork identifiers that hold its forks whole.
 
 The fork schedule reader of the exports refuses any fork of 2^64 or more.
 
-[eip-2124]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-2124.md#specification
-[eip-6122]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6122.md#specification
-[eip-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#fork-identifier
+[eip-2124]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2124.md#specification
+[eip-6122]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-6122.md#specification
+[eip-3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#fork-identifier
 -/
 def Bounded (s : ForkSchedule) : Prop :=
   ∀ a ∈ s.forks, activationValue a < ACTIVATION_BOUND
@@ -250,8 +250,8 @@ They are the validation rules of [EIP-2124][eip-2124].
 
 [EIP-6122][eip-6122] checks the forks by block before the forks by time, as the order of forks does.
 
-[eip-2124]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-2124.md#validation-rules
-[eip-6122]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6122.md#additional-rules
+[eip-2124]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2124.md#validation-rules
+[eip-6122]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-6122.md#additional-rules
 -/
 def validatePeerForkId (s : ForkSchedule) (number timestamp : Nat) (remote : ForkId) :
     Except ForkIdError Unit :=

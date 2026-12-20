@@ -21,7 +21,7 @@ A node reads only the entries of its fork, and it ignores the others.
 
 [EIP-7892][eip-7892] adds the next fork digest, in its section ENR.
 
-[eip-7892]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-7892.md#enr
+[eip-7892]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7892.md#enr
 -/
 
 @[expose] public section
@@ -42,7 +42,9 @@ structure EnrForkId where
   nextForkEpoch : UInt64
   deriving DecidableEq, Repr
 
-/-- `eth2` is the SSZ container of its three fields, 16 bytes in all. -/
+/-- `eth2` is the SSZ container of its three fields, 16 bytes in all.
+
+The 16-byte value is `ENRForkID`, in §`eth2` field of the Phase 0 networking specification. -/
 instance : SszType EnrForkId :=
   -- The fields in order: the fork digest and the next fork version, 4 bytes each.
   --
@@ -52,7 +54,9 @@ instance : SszType EnrForkId :=
     (fun (forkDigest, nextForkVersion, nextForkEpoch) =>
       { forkDigest, nextForkVersion, nextForkEpoch })
 
-/-- The number of sync committee subnets. -/
+/-- The number of sync committee subnets.
+
+§Misc of the Altair honest validator specification sets it, under the same name. -/
 def SYNC_COMMITTEE_SUBNET_COUNT : Nat := 4
 
 /-- The attestation subnets of a node, one bit for each of the `count` subnets.
@@ -79,7 +83,11 @@ inductive ConsensusKey where
 
 namespace ConsensusKey
 
-/-- The key in the record, as ASCII bytes. -/
+/-- The key in the record, as ASCII bytes.
+
+The Phase 0 networking specification names `eth2` and `attnets` in §ENR structure.
+
+The Altair one names `syncnets`, and the Fulu one `cgc` and `nfd`, each in §ENR structure. -/
 def name : ConsensusKey → String
   | .eth2 => "eth2"
   | .attnets => "attnets"
