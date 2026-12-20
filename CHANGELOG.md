@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, splitting outgoing Yamux Data into plain frames spends exactly the total send window.
+  `step_send_data` and `run_send_data_iff` (new, `Networking/Proofs/Libp2p/YamuxSession.lean`) show that plain Data frames succeed exactly when their total payload fits the send window.
+  The accepted run deducts the total payload from the stream and leaves other streams unchanged.
 - In Lean, from Paris, every call whose code runs at a settled address, and every creation, keeps every word of storage of an empty or absent account at 0 ([#6904](https://github.com/ethereum/EthLib/pull/6904)).
   EIP-7523 allows no empty account from Paris, so a write that leaves one deletes it with its storage.
   `TransactionState.EmptyAccountsHoldNoStorage` (new, `Execution/Proofs/State/EmptyStorage.lean`) states that every word of storage of such an account is 0, with the writes of the state that keep it.

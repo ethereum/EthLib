@@ -1252,4 +1252,115 @@ theorem step_ack_fin
   simp [step, hk, hz, hs, hsyn, Stream.apply, hack, hfin, hrst, hacked, hlocal, hopen, hw, bind,
     Except.bind, pure, Except.pure]
 
+/-- Sending a plain Data frame on an open acknowledged stream spends its send window.
+
+When the payload exceeds the send window, the step fails with a window-exceeded error. -/
+theorem step_send_data
+    -- The session, the stream ID, the stream `s` and the outgoing frame are any.
+    {session : Session} {id : UInt32} {s : Stream} {frame : Frame}
+    -- The table holds `s` at `id`.
+    (live : session.find? id = some s)
+    -- The stream ID is nonzero.
+    (nonzero : id ≠ 0)
+    -- The stream is acknowledged.
+    (acked : s.acked = true)
+    -- This side has not closed its write direction.
+    (openWrite : s.localClosed = false)
+    -- The frame is a Data frame.
+    (kind : frame.kind = .data)
+    -- The frame carries no flags.
+    (flags : frame.flags = 0)
+    -- The frame addresses stream `id`.
+    (same : frame.streamId = id) :
+    -- The frame succeeds and deducts its length exactly when it fits in the send window.
+    step false session frame =
+      if frame.length.toNat ≤ s.sendWindow then
+        .ok (session.put id (some s)
+          { s with sendWindow := s.sendWindow - frame.length.toNat })
+      else .error (.windowExceeded id frame.length.toNat s.sendWindow) := by
+  have notSyn : frame.hasFlag syn = false := by simp [Frame.hasFlag, flags]
+  have notAck : frame.hasFlag ack = false := by simp [Frame.hasFlag, flags]
+  have notFin : frame.hasFlag fin = false := by simp [Frame.hasFlag, flags]
+  have notRst : frame.hasFlag rst = false := by simp [Frame.hasFlag, flags]
+  by_cases enough : frame.length.toNat ≤ s.sendWindow
+  · simp [step, Stream.apply, live, nonzero, acked, openWrite, kind, same, notSyn, notAck,
+      notFin, notRst, enough, Nat.not_lt.mpr enough, bind, Except.bind, pure, Except.pure]
+  · have beyond : s.sendWindow < frame.length.toNat := by omega
+    simp [step, Stream.apply, live, nonzero, acked, openWrite, kind, same, notSyn, notAck,
+      notRst, enough, beyond, bind, Except.bind, pure, Except.pure, throw, throwThe,
+      MonadExceptOf.throw]
+
+/-- Splitting outgoing Data into plain frames succeeds exactly when the total fits the window.
+
+An accepted run deducts the total payload from the send window and keeps other streams intact. -/
+theorem run_send_data_iff
+    -- The session, the stream ID, the stream `s` and the outgoing frames are any.
+    {session : Session} {id : UInt32} {s : Stream} {frames : List Frame}
+    -- The table holds `s` at `id`.
+    (live : session.find? id = some s)
+    -- The stream ID is nonzero.
+    (nonzero : id ≠ 0)
+    -- The stream is acknowledged.
+    (acked : s.acked = true)
+    -- This side has not closed its write direction.
+    (openWrite : s.localClosed = false)
+    -- The stream is not finished, so it stays in the table.
+    (unfinished : s.finished = false)
+    -- Every frame is a plain Data frame on stream `id`.
+    (plain : ∀ f ∈ frames, f.kind = .data ∧ f.flags = 0 ∧ f.streamId = id) :
+    -- The run succeeds with the deducted window and unchanged peer streams
+    (∃ final, run session (frames.map (false, ·)) = .ok final ∧
+      -- Stream `id` keeps the send window minus the total payload.
+      final.find? id = some { s with
+        sendWindow := s.sendWindow - (frames.map (·.length.toNat)).sum } ∧
+      -- Every other stream entry is unchanged.
+      ∀ other, other ≠ id → final.find? other = session.find? other) ↔
+      -- Exactly when the total payload fits in the send window.
+      (frames.map (·.length.toNat)).sum ≤ s.sendWindow := by
+  induction frames generalizing session s with
+  | nil =>
+    refine ⟨fun _ => by simp, fun _ => ⟨session, rfl, ?_, fun _ _ => rfl⟩⟩
+    simpa using live
+  | cons head tail ih =>
+    obtain ⟨kind, flags, same⟩ := plain head (by simp)
+    have tailPlain : ∀ f ∈ tail, f.kind = .data ∧ f.flags = 0 ∧ f.streamId = id :=
+      fun f hf => plain f (List.mem_cons_of_mem _ hf)
+    have stepHead := step_send_data live nonzero acked openWrite kind flags same
+    by_cases enough : head.length.toNat ≤ s.sendWindow
+    · let remaining := { s with sendWindow := s.sendWindow - head.length.toNat }
+      let intermediate := session.put id (some s) remaining
+      have stillLive : intermediate.find? id = some remaining := by
+        rw [find?_put_self]
+        simp [remaining, Stream.finished] at unfinished ⊢
+        exact unfinished
+      have stillOther (other : UInt32) (ne : other ≠ id) :
+          intermediate.find? other = session.find? other :=
+        find?_put_of_ne session (some s) remaining ne
+      have rest := ih stillLive acked openWrite unfinished tailPlain
+      have go :
+          run session ((head :: tail).map (false, ·)) =
+            run intermediate (tail.map (false, ·)) := by
+        simp [run, List.foldlM_cons, stepHead, enough, intermediate, remaining, bind, Except.bind]
+      rw [go]
+      simp only [List.map_cons, List.sum_cons]
+      have subtract :
+          s.sendWindow - (head.length.toNat + (tail.map (·.length.toNat)).sum) =
+            remaining.sendWindow - (tail.map (·.length.toNat)).sum := by
+        dsimp [remaining]
+        omega
+      have remainingBound :
+          (tail.map (·.length.toNat)).sum ≤ remaining.sendWindow ↔
+            head.length.toNat + (tail.map (·.length.toNat)).sum ≤ s.sendWindow := by
+        dsimp [remaining]
+        omega
+      rw [← remainingBound, ← rest]
+      constructor <;> rintro ⟨final, ran, result, others⟩
+      · refine ⟨final, ran, ?_, fun other ne => (others other ne).trans (stillOther other ne).symm⟩
+        simpa [remaining, subtract] using result
+      · refine ⟨final, ran, ?_, fun other ne => (others other ne).trans (stillOther other ne)⟩
+        simpa [remaining, subtract] using result
+    · have sumBeyond : ¬(head.length.toNat + (tail.map (·.length.toNat)).sum ≤
+          s.sendWindow) := by omega
+      simp [run, List.foldlM_cons, stepHead, enough, sumBeyond, bind, Except.bind]
+
 end EthLib.Networking.Proofs.Libp2p.YamuxSession
