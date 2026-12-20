@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, least-epoch collisions characterize the fork-digest search and its configuration check.
+  `firstEpochOfDigest_eq_some_iff` (new, `Consensus/Proofs/ForkDigest.lean`) shows the search returns the least listed epoch with that digest.
+  `firstEpochOfDigest_recovers_iff` (new, same file) shows recovery holds iff that least epoch has the same fork.
+  `digestsIdentify_eq_true_iff` and `digestsIdentify_eq_false_iff` (new, same file) characterize the check.
+  It passes iff every epoch recovers its fork, and fails iff a listed epoch collides with an earlier least epoch of another fork.
+
 - In Lean, a decoder of the fields of an RLP structure states how many items it takes, and its count adds up along the fields ([#6919](https://github.com/ethereum/EthLib/pull/6919)).
   `FieldsDecoder` (new, `Serialization/Rlp/Fields.lean`) is a lawful applicative with an exact runner, `Item.decodeFields`, and an at-least runner for EIP-8, `Item.decodeLeadingFields`.
   `presentIf`, `since` and `bindExcept` (new, same file) read a field from a fork or a version on, and a fallible step after the fields.

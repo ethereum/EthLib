@@ -5145,7 +5145,11 @@ These are epoch 0, the first epoch of each consensus fork, and, from Fulu, the f
 
 `computeForkDigest_digestStart` and `Config.consensusForkAtEpoch_digestStart` (`Consensus/Proofs/ForkDigest.lean`) state that the digest and the fork at each epoch are those at the latest of these epochs at or before it.
 `firstEpochOfDigest_sound` states that an epoch that the search finds has the digest, with no hypothesis.
+`firstEpochOfDigest_eq_some_iff` shows it is the least listed epoch with that digest.
 `firstEpochOfDigest_recovers` states that the search reads back the fork at which a digest was computed, at every epoch.
+`firstEpochOfDigest_recovers_iff` shows recovery holds iff that least listed epoch has the same fork.
+`digestsIdentify_eq_true_iff` shows the check passes iff every epoch reads back its fork.
+`digestsIdentify_eq_false_iff` shows it fails iff a listed epoch collides with an earlier least epoch of another fork.
 It needs `digestsIdentify`, a check of the chain's configuration and genesis validators root.
 A digest is four bytes of a hash, so two forks of one chain could share one, and nothing rules this out in general.
 `digestsIdentify_sharedVersion` shows that the hypothesis is needed: on mainnet with Altair given the version of genesis, the check fails.

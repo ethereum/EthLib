@@ -272,6 +272,65 @@ theorem firstEpochOfDigest_le {epoch start : Epoch} {digest : ForkDigest}
       rw [UInt64.le_iff_toNat_le] at le ⊢
       omega
 
+/-- The search returns the least listed epoch whose fork digest matches the given digest. -/
+theorem firstEpochOfDigest_eq_some_iff {digest : ForkDigest} {start : Epoch} :
+    -- The search finds `start`.
+    firstEpochOfDigest config genesisValidatorsRoot digest = some start ↔
+      -- The epoch `start` is listed.
+      start ∈ config.digestEpochs ∧
+      -- Its computed digest is `digest`.
+      computeForkDigest config genesisValidatorsRoot start = .ok digest ∧
+      -- No earlier listed epoch computes `digest`.
+      ∀ earlier ∈ config.digestEpochs, earlier < start →
+        computeForkDigest config genesisValidatorsRoot earlier ≠ .ok digest := by
+  constructor
+  · intro found
+    obtain ⟨member, computed⟩ := firstEpochOfDigest_sound found
+    refine ⟨member, computed, fun earlier earlierMem lt earlierComputed => ?_⟩
+    have le := firstEpochOfDigest_le earlierComputed found
+    rw [UInt64.lt_iff_toNat_lt] at lt
+    rw [UInt64.le_iff_toNat_le] at le
+    omega
+  · rintro ⟨member, computed, least⟩
+    obtain ⟨foundEpoch, found⟩ := Option.isSome_iff_exists.mp (firstEpochOfDigest_isSome computed)
+    obtain ⟨foundMem, foundComputed⟩ := firstEpochOfDigest_sound found
+    have le := firstEpochOfDigest_le computed found
+    have same : foundEpoch = start := by
+      by_cases eq : foundEpoch = start
+      · exact eq
+      · exfalso
+        have lt : foundEpoch < start := by
+          rw [UInt64.lt_iff_toNat_lt]
+          rw [UInt64.le_iff_toNat_le] at le
+          have neNat : foundEpoch.toNat ≠ start.toNat := fun h => eq (UInt64.toNat_inj.mp h)
+          omega
+        exact least foundEpoch foundMem lt foundComputed
+    simpa [same] using found
+
+/-- The search reads back an epoch's fork iff the least listed epoch with its digest has it. -/
+theorem firstEpochOfDigest_recovers_iff {epoch : Epoch} {digest : ForkDigest}
+    -- The digest is computed at `epoch`.
+    (computed : computeForkDigest config genesisValidatorsRoot epoch = .ok digest) :
+    -- The search reads back the fork of `epoch`.
+    (firstEpochOfDigest config genesisValidatorsRoot digest).map config.consensusForkAtEpoch =
+        some (config.consensusForkAtEpoch epoch) ↔
+      -- The least listed epoch computing `digest` has the same fork as `epoch`.
+      ∃ start ∈ config.digestEpochs,
+        computeForkDigest config genesisValidatorsRoot start = .ok digest ∧
+        (∀ earlier ∈ config.digestEpochs, earlier < start →
+          computeForkDigest config genesisValidatorsRoot earlier ≠ .ok digest) ∧
+        config.consensusForkAtEpoch start = config.consensusForkAtEpoch epoch := by
+  constructor
+  · intro recovers
+    obtain ⟨start, found⟩ := Option.isSome_iff_exists.mp (firstEpochOfDigest_isSome computed)
+    obtain ⟨member, startComputed, least⟩ := firstEpochOfDigest_eq_some_iff.mp found
+    rw [found, Option.map_some, Option.some.injEq] at recovers
+    exact ⟨start, member, startComputed, least, recovers⟩
+  · rintro ⟨start, member, startComputed, least, sameFork⟩
+    have found : firstEpochOfDigest config genesisValidatorsRoot digest = some start :=
+      firstEpochOfDigest_eq_some_iff.mpr ⟨member, startComputed, least⟩
+    rw [found, Option.map_some, sameFork]
+
 /-- On a chain that passes the check, the search reads back the fork of a computed digest. -/
 theorem firstEpochOfDigest_recovers {epoch : Epoch} {digest : ForkDigest}
     -- A finite check passes: the search reads the right fork from the digest of each listed epoch.
@@ -285,6 +344,59 @@ theorem firstEpochOfDigest_recovers {epoch : Epoch} {digest : ForkDigest}
   rw [computeForkDigest_digestStart, computed] at checked
   rw [← Config.consensusForkAtEpoch_digestStart epoch]
   simpa using checked
+
+/-- The check passes iff the search reads back the fork of every epoch from its digest. -/
+theorem digestsIdentify_eq_true_iff :
+    -- The finite check passes.
+    digestsIdentify config genesisValidatorsRoot = true ↔
+      -- Every epoch's digest reads back its fork.
+      ∀ epoch digest,
+        computeForkDigest config genesisValidatorsRoot epoch = .ok digest →
+        (firstEpochOfDigest config genesisValidatorsRoot digest).map config.consensusForkAtEpoch =
+          some (config.consensusForkAtEpoch epoch) := by
+  constructor
+  · intro identify epoch digest computed
+    exact firstEpochOfDigest_recovers identify computed
+  · intro recovers
+    refine List.all_eq_true.mpr fun epoch _ => ?_
+    obtain ⟨digest, computed⟩ := computeForkDigest_total config genesisValidatorsRoot epoch
+    simp [computed, recovers epoch digest computed]
+
+/-- The check fails iff a listed epoch collides with an earlier least epoch of another fork. -/
+theorem digestsIdentify_eq_false_iff :
+    -- The finite check fails.
+    digestsIdentify config genesisValidatorsRoot = false ↔
+      -- Some listed epoch collides with an earlier least listed epoch of another fork.
+      ∃ epoch ∈ config.digestEpochs, ∃ digest,
+        computeForkDigest config genesisValidatorsRoot epoch = .ok digest ∧
+        ∃ start ∈ config.digestEpochs,
+          start < epoch ∧
+          computeForkDigest config genesisValidatorsRoot start = .ok digest ∧
+          (∀ earlier ∈ config.digestEpochs, earlier < start →
+            computeForkDigest config genesisValidatorsRoot earlier ≠ .ok digest) ∧
+          config.consensusForkAtEpoch start ≠ config.consensusForkAtEpoch epoch := by
+  constructor
+  · intro failed
+    obtain ⟨epoch, member, bad⟩ := List.all_eq_false.mp failed
+    obtain ⟨digest, computed⟩ := computeForkDigest_total config genesisValidatorsRoot epoch
+    obtain ⟨start, found⟩ := Option.isSome_iff_exists.mp (firstEpochOfDigest_isSome computed)
+    obtain ⟨startMem, startComputed, least⟩ := firstEpochOfDigest_eq_some_iff.mp found
+    have le := firstEpochOfDigest_le computed found
+    have diffFork : config.consensusForkAtEpoch start ≠ config.consensusForkAtEpoch epoch := by
+      simp only [computed, found, Option.map_some, beq_iff_eq, Option.some.injEq] at bad
+      exact bad
+    have lt : start < epoch := by
+      rw [UInt64.lt_iff_toNat_lt]
+      rw [UInt64.le_iff_toNat_le] at le
+      have neNat : start.toNat ≠ epoch.toNat := fun h =>
+        diffFork (congrArg config.consensusForkAtEpoch (UInt64.toNat_inj.mp h))
+      omega
+    exact ⟨epoch, member, digest, computed, start, startMem, lt, startComputed, least, diffFork⟩
+  · rintro ⟨epoch, member, digest, computed, start, startMem, _, startComputed, least, diffFork⟩
+    have found : firstEpochOfDigest config genesisValidatorsRoot digest = some start :=
+      firstEpochOfDigest_eq_some_iff.mpr ⟨startMem, startComputed, least⟩
+    refine List.all_eq_false.mpr ⟨epoch, member, ?_⟩
+    simp [computed, found, diffFork]
 
 /-- The search finds an epoch below the far future one for the digest of such an epoch. -/
 theorem firstEpochOfDigest_ne_farFuture {epoch start : Epoch} {digest : ForkDigest}
