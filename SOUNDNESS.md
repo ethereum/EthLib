@@ -5798,7 +5798,7 @@ A top-up only speeds an attack, and a validator at the largest balance needs non
 With `N = 2^23` validators of 32 ether, `delta = 128` and `Delta = 512`, the source takes 6280 epochs for top-ups, while the churn allows 3276.
 Over 6280 epochs, the churn of validators alone lowers the bound of Gasper Theorem 8.3 to about 14% of the stake.
 EthLib takes the epochs for churn alone, which are the same wherever they are the longer, as in every row of the Phase 0 table of the source.
-With small balances, `230 T ≥ 320 t`, no theorem relates the period to the margin.
+With small balances, `230 T ≥ 320 t`, `churn_le_of_phase0PeriodEpochs_of_small` gives the margin bound when `3 * delta * T ≤ Delta * (T - t)`; below that ratio, no theorem relates the period to the margin.
 The Python suite checks the periods against the three tables of the rule, except for the rows whose states take minutes to build.
 
 ### Inactivity leak

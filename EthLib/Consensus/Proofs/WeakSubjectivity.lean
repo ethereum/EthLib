@@ -422,6 +422,53 @@ theorem churn_le_of_phase0PeriodEpochs_eq_ok {N t T delta Delta epochs : UInt64}
   rw [closed]
   exact churnEpochs_le largeBalances averageLe
 
+/-- Phase 0: with small balances, the rule keeps the churn margin when deposits dominate.
+
+When `3 * delta * T ≤ Delta * (T - t)`, the top-up-bounded epochs move at most `N t / 20` ether. -/
+theorem churn_le_of_phase0PeriodEpochs_of_small
+    -- Validator count, average and largest balances in ether, churn, deposit rate, and epochs.
+    {N t T delta Delta epochs : UInt64}
+    -- The Phase 0 rule returns `epochs`.
+    (h : phase0PeriodEpochs N t T delta Delta = .ok epochs)
+    -- Small balances: the rule takes the top-up branch.
+    (smallBalances : 320 * t.toNat ≤ 230 * T.toNat)
+    -- Deposits per epoch dominate churn relative to the balance spread.
+    (depositDominates : 3 * delta.toNat * T.toNat ≤ Delta.toNat * (T.toNat - t.toNat)) :
+    -- The epochs move at most a twentieth of the total balance `N * t`.
+    20 * (epochs.toNat * delta.toNat * T.toNat) ≤ N.toNat * t.toNat := by
+  -- With small balances the rule takes its epochs for top-ups.
+  have closed := phase0PeriodEpochs_eq_ok h
+  have notLarge : ¬ 230 * T.toNat < 320 * t.toNat := Nat.not_lt.mpr smallBalances
+  simp only [notLarge, ↓reduceIte] at closed
+  by_cases hzero : Delta.toNat * (T.toNat - t.toNat) = 0
+  · -- A zero denominator in natural-number division yields zero epochs.
+    have hden : 200 * Delta.toNat * (T.toNat - t.toNat) = 0 := by
+      rw [Nat.mul_assoc, hzero, Nat.mul_zero]
+    rw [closed, hden]
+    simp
+  · -- Multiply through by `10 * (Delta * (T - t))` and cancel the positive factor.
+    have hpos : 0 < 10 * (Delta.toNat * (T.toNat - t.toNat)) := by
+      have : 0 < Delta.toNat * (T.toNat - t.toNat) := Nat.pos_of_ne_zero hzero
+      omega
+    have hdiv : epochs.toNat * (200 * Delta.toNat * (T.toNat - t.toNat)) ≤
+        30 * N.toNat * t.toNat := by
+      rw [closed]
+      exact Nat.div_mul_le_self _ _
+    have key : 20 * (epochs.toNat * delta.toNat * T.toNat) *
+          (10 * (Delta.toNat * (T.toNat - t.toNat))) ≤
+        N.toNat * t.toNat * (10 * (Delta.toNat * (T.toNat - t.toNat))) := by
+      calc 20 * (epochs.toNat * delta.toNat * T.toNat) *
+            (10 * (Delta.toNat * (T.toNat - t.toNat)))
+          = (delta.toNat * T.toNat) *
+              (epochs.toNat * (200 * Delta.toNat * (T.toNat - t.toNat))) := by grind
+        _ ≤ (delta.toNat * T.toNat) * (30 * N.toNat * t.toNat) :=
+            Nat.mul_le_mul_left _ hdiv
+        _ = (3 * delta.toNat * T.toNat) * (10 * (N.toNat * t.toNat)) := by grind
+        _ ≤ (Delta.toNat * (T.toNat - t.toNat)) * (10 * (N.toNat * t.toNat)) :=
+            Nat.mul_le_mul_right _ depositDominates
+        _ = N.toNat * t.toNat * (10 * (Delta.toNat * (T.toNat - t.toNat))) := by grind
+    exact Nat.le_of_mul_le_mul_right key hpos
+
 /-- Before Electra, with large balances, the churn epochs move at most a twentieth of the total. -/
 theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
     -- A configuration and a state.

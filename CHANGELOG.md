@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, Phase 0 weak subjectivity epochs with small balances keep the churn margin when deposits dominate churn.
+  `churn_le_of_phase0PeriodEpochs_of_small` (new, `Consensus/Proofs/WeakSubjectivity.lean`) bounds the churn over the top-up-bounded epochs by `N * t / 20` whenever `320 * t ≤ 230 * T` and `3 * delta * T ≤ Delta * (T - t)`.
 - In Lean, joining two SSZ encodings of variable-size elements rebases their offset tables and concatenates their bodies ([#6899](https://github.com/ethereum/EthLib/pull/6899)).
   `assemble_offset_append` (new, `Serialization/Proofs/Ssz/Codec/Table.lean`) shows that the joined encoding fails with an overflow error exactly when the two sizes together reach `2^32`.
   `assemble_offset_append_size`, `readOffsets_assemble_offset_append` and `extract_assemble_offset_append` (new, same file) give its size, its offsets and its bodies from the two encodings.
