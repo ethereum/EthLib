@@ -717,6 +717,75 @@ theorem getPendingBalanceToWithdraw_eq_ok_zero_iff {state : BeaconState preset f
     rw [List.sum_eq_zero_iff_forall_eq_nat.mpr (by simpa using each)]
     omega
 
+private theorem pendingAmount_le_filtered_sum {queue : List PendingPartialWithdrawal}
+    {index : ValidatorIndex} {withdrawal : PendingPartialWithdrawal}
+    (member : withdrawal ∈ queue) (owned : withdrawal.validatorIndex = index) :
+    withdrawal.amount.toNat ≤
+      (queue.map fun entry =>
+        if entry.validatorIndex = index then entry.amount.toNat else 0).sum := by
+  induction queue with
+  | nil => cases member
+  | cons head tail ih =>
+    simp only [List.mem_cons] at member
+    by_cases same : head.validatorIndex = index
+    · simp only [List.map_cons, List.sum_cons, same, ↓reduceIte]
+      rcases member with rfl | member
+      · omega
+      · have := ih member
+        omega
+    · simp only [List.map_cons, List.sum_cons, same, ↓reduceIte, Nat.zero_add]
+      rcases member with rfl | member
+      · exact absurd owned same
+      · exact ih member
+
+private theorem filtered_sum_add_le_total {queue : List PendingPartialWithdrawal}
+    {first second : ValidatorIndex} (distinct : first ≠ second) :
+    (queue.map fun entry => if entry.validatorIndex = first then entry.amount.toNat else 0).sum +
+      (queue.map fun entry => if entry.validatorIndex = second then entry.amount.toNat else 0).sum ≤
+      (queue.map fun entry => entry.amount.toNat).sum := by
+  induction queue with
+  | nil => simp
+  | cons head tail ih =>
+    by_cases isFirst : head.validatorIndex = first
+    · simp only [List.map_cons, List.sum_cons, isFirst, distinct, ↓reduceIte]
+      omega
+    · by_cases isSecond : head.validatorIndex = second
+      · simp only [List.map_cons, List.sum_cons, isSecond, Ne.symm distinct, ↓reduceIte]
+        omega
+      · simp only [List.map_cons, List.sum_cons, isFirst, isSecond, ↓reduceIte]
+        omega
+
+/-- From Electra, any queued partial withdrawal of a validator fits inside its pending balance. -/
+theorem le_getPendingBalanceToWithdraw {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {index : ValidatorIndex} {amount : Gwei}
+    {withdrawal : PendingPartialWithdrawal}
+    (pending : getPendingBalanceToWithdraw state electra index = .ok amount)
+    (member : withdrawal ∈ (state.pendingPartialWithdrawals electra).data.toList)
+    (owned : withdrawal.validatorIndex = index) :
+    withdrawal.amount ≤ amount := by
+  have total := (getPendingBalanceToWithdraw_ok_iff.mp pending).2
+  rw [← EthLib.Base.sum_map_ite_eq_sum_filter
+    (fun entry : PendingPartialWithdrawal => entry.validatorIndex = index)] at total
+  rw [UInt64.le_iff_toNat_le, total]
+  exact pendingAmount_le_filtered_sum member owned
+
+/-- From Electra, two distinct pending balances together do not exceed the queued total. -/
+theorem add_le_sum_of_getPendingBalanceToWithdraw {state : BeaconState preset fork}
+    {electra : .pectra ≤ fork} {first second : ValidatorIndex} {firstAmount secondAmount : Gwei}
+    (distinct : first ≠ second)
+    (firstPending : getPendingBalanceToWithdraw state electra first = .ok firstAmount)
+    (secondPending : getPendingBalanceToWithdraw state electra second = .ok secondAmount) :
+    firstAmount.toNat + secondAmount.toNat ≤
+      (((state.pendingPartialWithdrawals electra).data.toList).map (·.amount.toNat)).sum := by
+  have firstTotal := (getPendingBalanceToWithdraw_ok_iff.mp firstPending).2
+  have secondTotal := (getPendingBalanceToWithdraw_ok_iff.mp secondPending).2
+  rw [← EthLib.Base.sum_map_ite_eq_sum_filter
+    (fun entry : PendingPartialWithdrawal => entry.validatorIndex = first)] at firstTotal
+  rw [← EthLib.Base.sum_map_ite_eq_sum_filter
+    (fun entry : PendingPartialWithdrawal => entry.validatorIndex = second)] at secondTotal
+  rw [firstTotal, secondTotal]
+  exact filtered_sum_add_le_total distinct
+
 /-- The validator churn limit succeeds exactly when the churn quotient is not 0.
 
 It is then the larger of the least churn and the active validators over the quotient. -/

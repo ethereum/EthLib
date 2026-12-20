@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, pending partial withdrawals obey per-validator and pairwise conservation bounds.
+  `le_getPendingBalanceToWithdraw` (new, `Consensus/Proofs/Accessors.lean`) bounds each queued partial withdrawal of a validator by its pending balance.
+  `add_le_sum_of_getPendingBalanceToWithdraw` (new, same file) bounds the sum of the pending balances of two distinct validators by the total queued amount.
 - In Lean, proofs in 21 files share the cases of a message call and of a failed transaction run ([#6887](https://github.com/ethereum/EthLib/pull/6887)).
   `processMessageCall_ok_cases` and `processMessageCall_error_cases` (new, `Execution/Proofs/Transactions/Process.lean`) list how a message call succeeds or fails: at the preparation of its first frame, or in the run of that frame as a creation or a call.
   `runTransaction_state_error_cases` (new, same file) shows that a run fails with an error of the state only at the purchase of gas, in its message call or at the settlement of gas.
