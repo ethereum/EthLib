@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, fast confirmation runs of an honest validator under `Confirms` over a slot range form consecutive `CallAt` calls inside `Execution.toForkChoice`.
+  `Confirms.calls_of_range` (new, `Consensus/Proofs/ForkChoice/HonestConfirmations.lean`) proves that each run finds the slot before as its last run and records the previous run's head and observed checkpoint.
+
 - In Lean, raising the hash budget of the EIP-1459 DNS discovery walk preserves any resolved list and any error other than `tooManyEntries` ([#6906](https://github.com/ethereum/EthLib/pull/6906)).
   `walk_eq_of_le` and `resolve_eq_of_le` (new, `Networking/Proofs/DnsDisc.lean`) show that `tooManyEntries` is the only outcome a larger budget can change.
 
