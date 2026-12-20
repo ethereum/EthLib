@@ -11159,6 +11159,7 @@ It states only that the computation returns; `bestUpdatesByPeriod_first` below s
 `bestUpdatesByPeriod_not_isBetterAnyUpdate` and `bestUpdatesByPeriod_not_isBetterUpdate` restate it with `isBetterAnyUpdate`, and with `isBetterUpdate` for a candidate of the same fork.
 `bestUpdatesByPeriod_mem` shows that the best update is one of the candidates, with its own fork.
 `bestUpdatesByPeriod_isSome` shows that each period of a counted candidate has a best update.
+`getElem?_bestUpdatesByPeriod_eq_none_iff` shows the converse: a period has no best update exactly when no counted candidate falls in it.
 With `bestUpdatesByPeriod_ok_of_side`, it shows that the statements before it are not vacuous.
 `bestUpdatesByPeriod_checkUpdateFork` shows, as a corollary of membership, that the best update passes `checkUpdateFork` when every candidate does.
 The candidates are updates that `createLightClientUpdate` derives, so each has at least `MIN_SYNC_COMMITTEE_PARTICIPANTS` signers; the definition does not check it.
@@ -11170,6 +11171,8 @@ EthLib keeps the one given first, in the order of the input.
 The light client of the [source](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/altair/light-client/sync-protocol.md#process_light_client_update) keeps its best valid update on a tie in the same way.
 `bestUpdatesByPeriod_first` shows that, after a successful selection, the update kept for a period is the first counted candidate of highest rank in it.
 Among the counted candidates of that period, earlier ones rank strictly lower and later ones rank at most as high.
+`getElem?_bestUpdatesByPeriod_append` joins two batches of candidates, when the selection of each batch and of the joined batch succeeds.
+In each period, the joined batch keeps the better of the best updates of the two batches, and the one of the first batch on a rank tie.
 
 The last two fields of the rank break the remaining ties in favour of the earlier attested slot, then the earlier signature slot.
 `LightClientUpdate.slots_eq_of_updateRank_eq` (`Consensus/Proofs/LightClient/Sync.lean`) shows that two updates of equal rank have the same attested slot and the same signature slot, even at different forks.
