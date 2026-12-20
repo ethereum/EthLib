@@ -890,6 +890,29 @@ theorem effectiveKept_epochBeforePayments
         Nat.le_of_eq (congrArg (·.data.size) same).symm⟩
   exact kept.1
 
+/-- The quorum that the epoch transition reads before payments is the one before the slot step.
+
+The epoch transition runs at the last slot of an epoch, before the slot moves.
+
+No stage before payments changes the current epoch, the active set or an effective balance. -/
+theorem getBuilderPaymentQuorumThreshold_epochBeforePayments
+    {fork : Fork} {state cached pending : BeaconState preset fork}
+    (cachedOk : processSlot state = .ok cached)
+    (pendingOk : epochBeforePayments config checks cached = .ok pending) :
+    getBuilderPaymentQuorumThreshold pending = getBuilderPaymentQuorumThreshold state := by
+  -- The slot step caches the roots and keeps the validators.
+  obtain ⟨w, rfl⟩ := processSlot_ok cachedOk
+  have keeps := activeStep_epochBeforePayments pendingOk
+  have epoch : getCurrentEpoch pending = getCurrentEpoch (w.apply state) := by
+    simp only [getCurrentEpoch, keeps.1]
+  have first := DirectSafety.total_active_congr
+    (keeps.2.mono (getCurrentEpoch_le_activityFixedEpoch _)) epoch
+    (effectiveKept_epochBeforePayments pendingOk)
+  have second : getTotalActiveBalance (w.apply state) = getTotalActiveBalance state :=
+    DirectSafety.total_active_congr (ActiveKept.of_validators rfl _) rfl (effectiveKept_data rfl)
+  unfold getBuilderPaymentQuorumThreshold
+  rw [first, second]
+
 /-- An epoch stage keeps the balances, unless it is one of six stages.
 
 Those are rewards, registry updates, slashings, the two pending stages and effective balances.

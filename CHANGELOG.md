@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the payment quorum that the epoch transition reads before the step of the payments is the quorum read before the slot step (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+  `getBuilderPaymentQuorumThreshold_epochBeforePayments` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) states it at every fork, for the state after `processSlot` and the state that `epochBeforePayments` reaches from it.
+  `activeStep_epochBeforePayments` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) states that the steps before the payments keep the slot at every fork.
+  They also keep the active validators in each epoch up to the fixed epoch.
+  The quorum lemma reads it.
+  `Run.slotPaymentReleased_of_quorum` reads `getBuilderPaymentQuorumThreshold_epochBeforePayments` now; its statement changes, as "Changes that break callers" says.
 - In Lean, the Euclidean and divsteps modular inverses are Mathlib's inverse in `ZMod m` for every nonzero modulus, not only a prime one ([#6949](https://github.com/ethereum/EthLib/pull/6949)).
   That inverse times `a` is `1` exactly when `a` is coprime to `m`.
   `euclid_eq_gcdA` (new, `Cryptography/Proofs/Inverse.lean`) shows that the Euclidean coefficient is Mathlib's `Nat.gcdA`.
@@ -5797,6 +5803,13 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the premise `reaches` of `Run.slotPaymentReleased_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) bounds the quorum read on `middle`, the state before the slot step (the theorem is from [#6828](https://github.com/ethereum/EthLib/pull/6828)).
+  Before, it quantified over the states `cached` and `pending`, with `processSlot middle = .ok cached` and `epochBeforePayments config checks cached = .ok pending`, and bounded the quorum read on `pending`.
+  Now it reads `∀ quorum, getBuilderPaymentQuorumThreshold middle = .ok quorum → quorum.toNat ≤ x.slotPaymentWeight slot + Models.stake balance voters`.
+  With the other premises of the theorem, the two forms are equivalent, since `computed` and `ends` supply `cached` and `pending`.
+  Migration: bound the quorum read on `middle`, as the new premise says.
+  A bound on `pending` becomes one on `middle` by rewriting with `getBuilderPaymentQuorumThreshold_epochBeforePayments` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`).
 
 - In Lean, the RLP codec of a structure comes from the tuple of its fields, and one theorem proves it lawful ([#6947](https://github.com/ethereum/EthLib/pull/6947)).
   `FieldTuple` and `Codec.ofFieldTuple` (new, `Serialization/Rlp/FieldTuple.lean`) replace the decoder of fields, `FieldsDecoder` and `Item.decodeFields`, which are removed with the rest of `Serialization/Rlp/Fields.lean` and its proofs.
