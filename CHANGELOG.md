@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the blob indices of a partial data column sidecar are characterized by its bitmap of present cells ([#6837](https://github.com/ethereum/EthLib/pull/6837)).
+  `PartialDataColumnSidecar.mem_blobIndices_iff` (new, `Consensus/Proofs/DataAvailability/Column.lean`) states that an index is listed exactly when its bit is set.
+  `PartialDataColumnSidecar.blobIndices_pairwise_lt` (new, same file) states that the indices are strictly increasing.
+  `PartialDataColumnSidecar.blobIndices_size` (new, same file) states that there are as many indices as set bits, the count that the gossip checks compare with the cells and proofs.
+  `PartialDataColumnSidecar.blobIndices_eq_range_iff` (new, same file) states that the indices are every blob, in order, exactly when every bit is set.
+  It replaces `PartialDataColumnSidecar.blobIndices_of_all`, its reverse direction.
 - In Lean, the Engine API test for a method name with its version is characterized exactly ([#6836](https://github.com/ethereum/EthLib/pull/6836)).
   `isVersionedMethod_iff` (new, `Engine/Proofs/Capabilities.lean`) states that a name passes it exactly when it is `versionedMethod method version` for a nonempty method of ASCII letters and a positive version.
   `List.of_mem_span_fst` (new, `Base/Proofs/List.lean`) states that every element of the first part of a split passes the predicate.
@@ -5455,6 +5461,9 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `PartialDataColumnSidecar.blobIndices_of_all` is removed ([#6837](https://github.com/ethereum/EthLib/pull/6837)).
+  Migration: use `PartialDataColumnSidecar.blobIndices_eq_range_iff.mpr` (new, `Consensus/Proofs/DataAvailability/Column.lean`).
 
 - In Lean, the BLS12-381 fields `Bls.Fp` and `Bls.Fr` have one implementation of their product, sum and difference: the one on six and four 64-bit words ([#6833](https://github.com/ethereum/EthLib/pull/6833), part of [#2478](https://github.com/ethereum/EthLib/issues/2478) and [#2479](https://github.com/ethereum/EthLib/issues/2479)).
   Before, `Montgomery.Modulus` (`Cryptography/Montgomery.lean`) held a default product, sum and difference on 32-bit limbs, and `Fp` and `Fr` replaced them and proved the replacement equal to them.
