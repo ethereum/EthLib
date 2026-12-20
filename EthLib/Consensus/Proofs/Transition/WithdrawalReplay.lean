@@ -9,7 +9,7 @@ The withdrawal requests of a block come from the request contract of EIP-7002.
 
 That contract takes the same request twice, so one block can hold two copies of it.
 
-From Electra, a request for a validator that has an exit epoch leaves the state as it is.
+From Electra, a request whose key first names an exiting validator leaves the state as it is.
 
 So a second full exit right after the first changes nothing, with a positive withdrawability delay.
 
@@ -25,15 +25,16 @@ open Base Uint64
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
   {state after : BeaconState preset fork}
 
-/-- From Electra, a withdrawal request for a validator that has an exit epoch returns the state.
+/-- From Electra, a withdrawal request for a validator whose exit has started returns the state.
 
 This holds for any amount and any source address. -/
 theorem processWithdrawalRequest_noop_of_exiting {electra : .pectra ≤ fork}
     {request : WithdrawalRequest} {index : ValidatorIndex} {validator : Validator}
     -- The first validator with the key of the request is at `index`.
     (first : (findValidatorByPubkey state request.validatorPubkey).map (·.val) = some index.toNat)
-    -- The validator there has an exit epoch.
+    -- The registry holds `validator` there.
     (found : state.validators.data[index.toNat]? = some validator)
+    -- Its exit has started: its exit epoch is not `FAR_FUTURE_EPOCH`.
     (exiting : validator.exitEpoch ≠ FAR_FUTURE_EPOCH) :
     -- The request returns the state.
     processWithdrawalRequest config state electra request = .ok state := by
@@ -49,13 +50,12 @@ theorem processWithdrawalRequest_noop_of_exiting {electra : .pectra ≤ fork}
 
 /-- From Electra, a full-exit withdrawal request on the state that it returned returns that state.
 
-So a copy that directly follows the request changes nothing, when the withdrawability delay is
-positive. -/
+So a copy that directly follows it changes nothing, when the withdrawability delay is positive. -/
 theorem processWithdrawalRequest_replay_noop_of_fullExit {electra : .pectra ≤ fork}
     {request : WithdrawalRequest}
     -- The request asks for a full exit.
     (fullExit : request.amount = FULL_EXIT_REQUEST_AMOUNT)
-    -- The withdrawability delay is positive, so an exit epoch is never `FAR_FUTURE_EPOCH`.
+    -- The withdrawability delay is positive, so the new exit epoch is below `FAR_FUTURE_EPOCH`.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- The request takes `state` to `after`.
     (computed : processWithdrawalRequest config state electra request = .ok after) :
