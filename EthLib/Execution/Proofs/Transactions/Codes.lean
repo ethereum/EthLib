@@ -371,11 +371,7 @@ private theorem noMiss_runTransaction [LawfulGasMeter Meter] {env : BlockEnviron
     NoMiss (runTransaction Meter env block included tx) := by
   rintro _ h c rfl
   rcases runTransaction_state_error_cases h with he | ⟨_, _, _, -, hbought, -, hcase⟩
-  · unfold buyGas at he
-    rw [paidBaseFee_empty] at he
-    rcases Base.bind_eq_error he with he | ⟨mid, -, he⟩
-    · exact modifyState_ne_missingCode (fun _ _ h => by cases h) c he
-    · exact modifyState_ne_missingCode (fun _ _ h => by split at h <;> cases h) c he
+  · cases error_buyGas he
   have vb := allCodes_buyGas (allCodes_ofBlock available) hbought
   rcases hcase with h | ⟨_, -, h⟩
   · exact noMiss_processMessageCall vb _ h c rfl

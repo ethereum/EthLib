@@ -190,9 +190,7 @@ theorem processMessageCall_of_halt {e : EvmError} {read : State.TransactionState
       .ok (.ofHalt (state.withReadsOf read) message.reservoir e) := by
   simp only [processMessageCall_unfold, h, halts, Bool.false_eq_true, ↓reduceIte]
 
-/-- A message call that succeeds halts at its preparation or runs its first frame.
-
-The state of its output is then that of the halt, or that of the frame. -/
+/-- A message call that succeeds halts at its preparation or runs its first frame. -/
 theorem processMessageCall_state_cases {output : CallOutput}
     -- The message call succeeds with `output`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
@@ -213,17 +211,14 @@ theorem processMessageCall_state_cases {output : CallOutput}
         processMessage fork first.message first.state first.substate first.meter first.held =
           .ok ⟨evm, used⟩ ∧ output.state = evm.state) := by
   rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
+  split at h
+  · rename_i e read hprep
     split at h
     · cases h
     · cases h
-      exact .inl ⟨e, read, rfl, Bool.eq_false_iff.mpr ‹_›, rfl⟩
-  · rw [hprep] at h
-    dsimp only at h
-    refine .inr ⟨first, rfl, ?_⟩
+      exact .inl ⟨e, read, hprep, Bool.eq_false_iff.mpr ‹_›, rfl⟩
+  · rename_i first hprep
+    refine .inr ⟨first, hprep, ?_⟩
     split at h
     · rename_i hnone
       obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
@@ -234,9 +229,7 @@ theorem processMessageCall_state_cases {output : CallOutput}
       cases h
       exact .inr ⟨target, hsome, evm, used, hrun, state_ofFrame _ _ _⟩
 
-/-- A message call that fails aborts at its preparation or fails in its first frame.
-
-The first frame is a creation or a call. -/
+/-- A message call that fails aborts at its preparation or fails in its first frame. -/
 theorem processMessageCall_error_cases {e : EvmError}
     -- The message call fails with `e`.
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
@@ -257,18 +250,15 @@ theorem processMessageCall_error_cases {e : EvmError}
         processMessage fork first.message first.state first.substate first.meter first.held =
           .error e) := by
   rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e', read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
+  split at h
+  · rename_i e' read hprep
     split at h
     · rename_i aborts
       cases h
-      exact .inl ⟨read, rfl, aborts⟩
+      exact .inl ⟨read, hprep, aborts⟩
     · cases h
-  · rw [hprep] at h
-    dsimp only at h
-    refine .inr ⟨first, rfl, ?_⟩
+  · rename_i first hprep
+    refine .inr ⟨first, hprep, ?_⟩
     split at h
     · rename_i hnone
       rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
