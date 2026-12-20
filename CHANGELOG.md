@@ -5788,6 +5788,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the RLP codec of a structure comes from the tuple of its fields, and one theorem proves it lawful ([#6947](https://github.com/ethereum/EthLib/pull/6947)).
+  `FieldTuple` and `Codec.ofFieldTuple` (new, `Serialization/Rlp/FieldTuple.lean`) replace the decoder of fields, `FieldsDecoder` and `Item.decodeFields`, which are removed with the rest of `Serialization/Rlp/Fields.lean` and its proofs.
+  `LawfulFieldTuple`, `LawfulCodec.ofFieldTuple` and `Codec.ofFieldTuple_wrongFieldCount` (new, `Serialization/Proofs/Rlp/FieldTuple.lean`) prove the codec lawful when the structure and its tuple each rebuild the other, and give its error on a list of another count.
+  The codecs of `Withdrawal`, `Log`, `Header` and an account with its storage root (`Account.codec`, new) use it; their encodings and accepted inputs are unchanged.
+  `Header.toItem`, `Header.ofItem`, `Withdrawal.toItem` and `Withdrawal.ofItem` are removed: use `Codec.toItem` and `Codec.ofItem`.
+  An account now reads its fields in list order, and the error of a field is wrapped in `inField` with its position; the errors of the other three are unchanged.
 - In Lean, the DER reader checks the order of the components of a SET OF with the chain check of Base ([#6931](https://github.com/ethereum/EthLib/pull/6931)).
   `Der.ascending` is removed; `components` and the name reader of libp2p TLS check `isChain (Header.encodingLe input)` instead.
   `Header.encodingLe` (new, `Serialization/Der.lean`) applies `Der.encodingLe` to the encodings of two siblings.

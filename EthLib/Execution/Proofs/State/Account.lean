@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Execution.State.Account
-public import EthLib.Serialization.Proofs.Rlp.Fields
+public import EthLib.Serialization.Proofs.Rlp.FieldTuple
 
 /-!
 # Proofs: the RLP form of an account
@@ -18,38 +18,20 @@ namespace EthLib.Execution.State
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
+/-- The RLP codec of an account with its storage root is lawful. -/
+theorem Account.lawfulCodec : @LawfulCodec _ Account.codec :=
+  -- The pair and its tuple of four fields each rebuild the other.
+  LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
+
 /-- Reading the item of an account gives the account and its storage root. -/
 theorem Account.ofItem_toItem (account : Account) (storageRoot : Hash32) :
-    Account.ofItem (account.toItem storageRoot) = .ok (account, storageRoot) := by
-  -- The item is a list of four items, one per field.
-  rw [Account.ofItem, Account.toItem, Item.decodeFields_list,
-    FieldsDecoder.decodeItems_of_length_eq _ _ rfl]
-  -- Each field reads back its value from its own item, the storage root last.
-  simp [LawfulCodec.ofItem_toItem]
-  -- What is left is the success of the account and its storage root.
-  rfl
+    Account.ofItem (account.toItem storageRoot) = .ok (account, storageRoot) :=
+  Account.lawfulCodec.ofItem_toItem _
 
 /-- An item that holds an account and a storage root is the item of the two. -/
 theorem Account.toItem_of_ofItem {item : Item} {account : Account} {storageRoot : Hash32}
-    (h : Account.ofItem item = .ok (account, storageRoot)) : account.toItem storageRoot = item := by
-  -- The item is a list of four items that the fields read completely.
-  obtain ⟨items, rfl, -, hRun⟩ := Item.decodeFields_eq_ok_iff.mp h
-  -- The fields took one item each, and the step after them decoded the storage root.
-  simp only [FieldsDecoder.run_bindExcept_eq_ok_iff, FieldsDecoder.run_seq_eq_ok_iff,
-    FieldsDecoder.run_map_eq_ok_iff, FieldsDecoder.run_fieldWith_eq_ok_iff,
-    FieldsDecoder.run_rawItem_eq_ok_iff] at hRun
-  obtain ⟨_, ⟨_, _, _, ⟨_, _, _, ⟨_, _, _, ⟨_, ⟨_, _, hItems, hNonce⟩, rfl⟩,
-    ⟨_, _, rfl, hBalance⟩, rfl⟩, ⟨_, rfl⟩, rfl⟩, ⟨_, _, rfl, hCodeHash⟩, rfl⟩, hRoot⟩ := hRun
-  -- The step decoded the storage root from its item.
-  obtain ⟨storageRoot', hRootItem, hEq⟩ := bind_ok_iff.mp hRoot
-  -- The step returns the account and the storage root it decoded.
-  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hEq
-  obtain ⟨rfl, rfl⟩ := hEq
-  -- The list is the list of the items that the fields took.
-  rw [FieldsDecoder.eq_map_fst_of_zipIdx_eq hItems]
-  -- Each decoded item is the item of its value, in the order of §4.1.
-  simp [Account.toItem, (Codec.ofItem_eq_ok_iff.mp hNonce), (Codec.ofItem_eq_ok_iff.mp hBalance),
-    (Codec.ofItem_eq_ok_iff.mp hCodeHash), (Codec.ofItem_eq_ok_iff.mp hRootItem)]
+    (h : Account.ofItem item = .ok (account, storageRoot)) : account.toItem storageRoot = item :=
+  Account.lawfulCodec.toItem_of_ofItem h
 
 /-- Decoding the encoding of an account gives the account and its storage root. -/
 theorem decodeAccount_encodeAccount {account : Account} {storageRoot : Hash32} {b : ByteArray}

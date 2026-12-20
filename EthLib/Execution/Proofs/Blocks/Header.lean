@@ -3,7 +3,7 @@ module
 public import EthLib.Base.Except
 public import EthLib.Execution.Blocks.Header
 public import EthLib.Execution.Proofs.Trie.Binding
-public import EthLib.Serialization.Proofs.Rlp.Codec
+public import EthLib.Serialization.Proofs.Rlp.FieldTuple
 
 /-!
 # Proofs: the header of a block
@@ -39,7 +39,9 @@ theorem toItem_eq (h : Header fork) :
       Item.ofSince h.baseFeePerGas ++ Item.ofSince h.withdrawalsRoot
       ++ Item.ofSince h.blobGasUsed ++ Item.ofSince h.excessBlobGas
       ++ Item.ofSince h.parentBeaconBlockRoot ++ Item.ofSince h.requestsHash
-      ++ Item.ofSince h.blockAccessListHash ++ Item.ofSince h.slotNumber) := rfl
+      ++ Item.ofSince h.blockAccessListHash ++ Item.ofSince h.slotNumber) := by
+  -- The tuple nests to the right, and the list joins its items in the same order.
+  simp [Codec.toItem, FieldTuple.toItems]
 
 /-- A header at one fork holds a value in exactly the fields of that fork.
 
@@ -58,39 +60,8 @@ end Header
 -- So a header decodes from exactly one byte string, its encoding.
 --
 -- The decoder accepts no other byte string as that header.
-instance : LawfulCodec (Header fork) where
-  ofItem_toItem h := by
-    show Header.ofItem (Header.toItem h) = _
-    unfold Header.ofItem Header.toItem
-    dsimp only
-    -- The count of items matches, and each field reads back from its own items.
-    rw [Item.fields_list ?count]
-    · rw [← List.append_nil (Item.ofSince h.slotNumber)]
-      simp only [List.append_assoc, List.cons_append, List.nil_append, Item.readField_cons,
-        Item.readSince_append, bind, Except.bind]
-      rfl
-    · simp only [List.length_append, List.length_cons, List.length_nil, Item.length_ofSince,
-        Header.fieldCount]
-      omega
-  toItem_of_ofItem {item h} hDecode := by
-    change Header.ofItem item = .ok h at hDecode
-    unfold Header.ofItem at hDecode
-    dsimp only at hDecode
-    peel_decode_fields hDecode 15 with hItem hDecode
-    -- From its fork on, each field takes one item from the front of the rest, and none before.
-    iterate 7
-      obtain ⟨⟨_, _⟩, hRead, hDecode⟩ := bind_ok_iff.mp hDecode
-      have := Item.eq_of_readSince hRead
-    obtain ⟨⟨_, rest⟩, hRead, hDecode⟩ := bind_ok_iff.mp hDecode
-    have := Item.eq_of_readSince hRead
-    obtain rfl := Except.ok.inj hDecode
-    obtain ⟨rfl, hLen⟩ := hItem
-    subst_vars
-    -- The fields fill the whole count, so no item is left after the last one.
-    simp only [List.length_append, List.length_cons, Item.length_ofSince, Header.fieldCount]
-      at hLen
-    obtain rfl : rest = [] := List.eq_nil_of_length_eq_zero (by omega)
-    simp [Header.toItem_eq]
+instance : LawfulCodec (Header fork) :=
+  LawfulCodec.ofFieldTuple _ _ (fun _ => rfl) (fun _ => rfl)
 
 namespace Header
 
@@ -108,8 +79,12 @@ theorem hash_of_decode {b : ByteArray} {h : Header fork}
 /-- The decoder at a fork rejects a list whose count of items is not the count of that fork. -/
 theorem ofItem_wrongFieldCount {items : List Item} (hLen : items.length ≠ fieldCount fork) :
     (Codec.ofItem (.list items) : Except RlpError (Header fork)) =
-      .error (.wrongFieldCount (fieldCount fork) items.length) := by
-  simp [Codec.ofItem, ofItem, Item.fields, Item.toItems, hLen, bind, Except.bind]
+      .error (.wrongFieldCount (fieldCount fork) items.length) :=
+  Codec.ofFieldTuple_wrongFieldCount (by
+    -- The items of the tuple add up to the count of the fork.
+    simp only [FieldTuple.itemCount]
+    unfold fieldCount
+    omega) hLen
 
 /-- A header hashes to a digest exactly when its encoding hashes to that digest. -/
 theorem hash_eq_ok_iff {h : Header fork} {digest : Hash32} :
