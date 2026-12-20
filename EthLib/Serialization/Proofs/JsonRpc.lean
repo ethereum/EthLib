@@ -1321,19 +1321,14 @@ theorem lookup_of_perm_filter {fs pairs : List (String × Lean.Json)}
     · simp only [Option.filter_some, hn, Bool.not_false, ↓reduceIte]
       exact lookup_of_mem hd (h.mem_iff.mpr (List.mem_filter.mpr ⟨hv, by simpa using hn⟩))
 
-/-- A list reads back from its encoding when each of its items reads back from its own. -/
+/-- A list reads back from its encoding when each item of the list reads back from its own. -/
 theorem array_listJson_of_mem {α : Type} (what : String) {f : Lean.Json → Read α}
     {g : α → Lean.Json} {items : List α} (h : ∀ x ∈ items, f (g x) = .ok x) :
     array what f (listJson g items) = .ok items := by
   rw [array_listJson]
-  induction items with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.mapM_cons]
-    rw [h x List.mem_cons_self, ih fun y hy => h y (List.mem_cons_of_mem x hy)]
-    rfl
+  exact (mapM_eq_ok_map (g := id) h).trans (by simp)
 
-/-- A list reads back from its encoding when each item reads back from its own. -/
+/-- A list reads back from its encoding when every value reads back from its encoding. -/
 theorem array_listJson_of {α : Type} (what : String) {f : Lean.Json → Read α}
     {g : α → Lean.Json} (h : ∀ x, f (g x) = .ok x) (items : List α) :
     array what f (listJson g items) = .ok items :=
