@@ -90,14 +90,15 @@ private theorem tickToSlot_equivocatingIndices {tickSlot : Slot} {start : Store 
 private theorem recordBlockTimeliness_equivocatingIndices {s s' : Store preset fork} {root : Root}
     (recorded : s.recordBlockTimeliness config root = .ok s') :
     s'.equivocatingIndices = s.equivocatingIndices := by
-  obtain ⟨_, _, -, rfl⟩ := recordBlockTimeliness_eq recorded
+  obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq recorded
   rfl
 
 /-- Updating the boost keeps the equivocators. -/
 private theorem updateProposerBoostRoot_equivocatingIndices {s s' : Store preset fork}
     {head root : Root} (updated : s.updateProposerBoostRoot config head root = .ok s') :
     s'.equivocatingIndices = s.equivocatingIndices := by
-  rcases updateProposerBoostRoot_eq_or updated with rfl | ⟨-, -, -, rfl⟩ <;> rfl
+  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp updated
+  split <;> rfl
 
 /-- Storing the state of a target keeps the equivocators. -/
 private theorem storeTargetCheckpointState_equivocatingIndices {s s' : Store preset fork}

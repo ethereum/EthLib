@@ -257,24 +257,25 @@ private theorem recordBlockTimeliness_entries {root : Root} {after : Store prese
       (∀ gloas : .glamsterdam ≤ fork, ((after.ptcTimeliness gloas)[root]?).isSome) ∧
       (∀ r, r ≠ root → after.blockTimeliness[r]? = a.blockTimeliness[r]?) ∧
       ∀ g, after.payloads g = a.payloads g := by
-  obtain ⟨_, ptc, ptcEntry, rfl⟩ := recordBlockTimeliness_eq recorded
+  obtain ⟨_, _, _, _, -, -, -, -, ptc, ptcEntry, rfl⟩ := recordBlockTimeliness_eq recorded
   refine ⟨⟨fun _ h => h, fun _ h => isSome_insert_of h, fun g => ?_⟩, isSome_insert_self,
     fun g => ?_, fun r ne => by simp [getElem?_insert_root, Ne.symm ne], fun _ => rfl⟩
-  · -- From Gloas the entry of the payload committee is inserted into its map.
-    obtain ⟨_, entry⟩ := ptcEntry g
+  · -- From Gloas the map of the payload committee only gains an entry, so it keeps the old ones.
+    obtain ⟨_, -, entry⟩ := ptcEntry g
     exact ⟨fun r h => by
       show ((ptc g)[r]?).isSome
       rw [entry]
       exact isSome_insert_of h, fun _ h => h, fun _ h => h⟩
-  · obtain ⟨_, entry⟩ := ptcEntry g
+  · -- From Gloas the map of the payload committee holds the entry of the block.
+    obtain ⟨_, -, entry⟩ := ptcEntry g
     show ((ptc g)[root]?).isSome
     rw [entry]
     exact isSome_insert_self
 
 private theorem updateProposerBoostRoot_keeps {head root : Root} {after : Store preset fork}
     (updated : a.updateProposerBoostRoot config head root = .ok after) : Fixes a after := by
-  rcases updateProposerBoostRoot_eq_or updated with rfl | ⟨-, -, -, rfl⟩ <;>
-    exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp updated
+  split <;> exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem computePulledUpTip_entries {root : Root} {after : Store preset fork}
     (pulled : a.computePulledUpTip config root = .ok after) :
@@ -543,18 +544,9 @@ theorem recordBlockTimeliness_blockTimeliness {root : Root} {after : Store prese
       store.getCurrentSlot config = .ok current ∧ store.getTimeIntoSlotMs config = .ok time ∧
       getAttestationDueMs config fork = .ok due ∧
       after.blockTimeliness[root]? = some (decide (current = block.slot ∧ time < due)) := by
-  unfold recordBlockTimeliness at recorded
-  simp only [bind_ok_iff, pure, Except.pure] at recorded
-  obtain ⟨block, found, time, timeOk, due, dueOk, current, currentOk, recorded⟩ := recorded
-  refine ⟨block, current, time, due, block_ok_iff.mp found, currentOk, timeOk,
-    mapError_ok_iff.mp dueOk, ?_⟩
-  -- From Gloas the step also records the timeliness for the payload committee, which is apart.
-  split at recorded
-  · simp only [bind_ok_iff, Except.ok.injEq] at recorded
-    obtain ⟨_, _, rfl⟩ := recorded
-    simp
-  · cases recorded
-    simp
+  obtain ⟨block, current, time, due, found, currentOk, timeOk, dueOk, -, -, rfl⟩ :=
+    recordBlockTimeliness_eq recorded
+  exact ⟨block, current, time, due, found, currentOk, timeOk, dueOk, by simp⟩
 
 /-- A new block gets its timeliness from the clock of the store.
 

@@ -254,15 +254,16 @@ theorem onAttesterSlashing_boost {checks : SignatureChecks}
 theorem recordBlockTimeliness_boost {root : Root} {after : Store preset fork}
     (recorded : store.recordBlockTimeliness config root = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
-  obtain ⟨_, _, -, rfl⟩ := recordBlockTimeliness_eq recorded
+  obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq recorded
   rfl
 
 private theorem updateProposerBoostRoot_boost {head root : Root} {after : Store preset fork}
     (updated : store.updateProposerBoostRoot config head root = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot ∨ after.proposerBoostRoot = root := by
-  rcases updateProposerBoostRoot_eq_or updated with rfl | ⟨-, -, -, rfl⟩
-  · exact .inl rfl
+  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp updated
+  split
   · exact .inr rfl
+  · exact .inl rfl
 
 /-- Pulling up the checkpoints of a block keeps the boost. -/
 theorem computePulledUpTip_boost {root : Root} {after : Store preset fork}

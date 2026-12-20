@@ -423,13 +423,14 @@ theorem onBlock_checkpointStates_latestMessages {checks : SignatureChecks}
     have record := run.recordedOk
     rw [voted] at record
     generalize run.recorded = recorded at record ⊢
-    obtain ⟨_, _, -, rfl⟩ := recordBlockTimeliness_eq record
+    obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq record
     exact ⟨rfl, rfl⟩
   have boostedKept : run.boosted.checkpointStates = run.recorded.checkpointStates ∧
       run.boosted.latestMessages = run.recorded.latestMessages := by
     have boost := run.boostedOk
     generalize run.boosted = boosted at boost ⊢
-    rcases updateProposerBoostRoot_eq_or boost with rfl | ⟨-, -, -, rfl⟩ <;> exact ⟨rfl, rfl⟩
+    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp boost
+    split <;> exact ⟨rfl, rfl⟩
   have pulled := computePulledUpTip_checkpointStates_latestMessages run.pulledOk
   have updated := updateCheckpoints_checkpointStates_latestMessages
     (store := run.boosted) run.state.currentJustifiedCheckpoint run.state.finalizedCheckpoint
