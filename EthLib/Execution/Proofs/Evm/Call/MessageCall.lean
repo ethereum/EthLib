@@ -597,16 +597,15 @@ theorem precompileAddress_eq_some_iff {message : Message fork} {n : Nat} :
   constructor
   · intro h
     unfold precompileAddress at h
-    cases hc : message.codeAddress with
-    | none => simp [hc] at h
-    | some code =>
-      cases hm : message.txEnv.precompiles code with
-      | none => simp [hc, hm] at h
-      | some address =>
-        by_cases hp : Precompiles.isPrecompile fork address.toU256.toNat = true
-        · simp only [hc, hm, Option.bind_some, hp, ↓reduceIte, Option.some.injEq] at h
-          exact ⟨code, address, rfl, hm, hp, h.symm⟩
-        · simp [hc, hm, hp] at h
+    split at h
+    · rename_i address hb
+      obtain ⟨code, hc, hm⟩ := Option.bind_eq_some_iff.mp hb
+      dsimp only at h
+      split at h
+      · rename_i hp
+        exact ⟨code, address, hc, hm, hp, (Option.some.inj h).symm⟩
+      · cases h
+    · cases h
   · rintro ⟨code, address, hcode, hmap, hpre, rfl⟩
     exact precompileAddress_of_precompiles hcode hmap hpre
 

@@ -39,9 +39,7 @@ theorem chargeGas_eq_ok_iff_charge {Meter : Type} [GasMeter Meter] {evm after : 
   simp only [chargeGas, Base.bind_ok_iff, pure, Except.pure, Except.ok.injEq]
   simp only [eq_comm]
 
-/-- A charge of state gas succeeds exactly when the meter pays it, and then it changes only the gas.
-
-The meter pays the state gas as its own rule says, so this holds at every fork. -/
+/-- A state gas charge succeeds exactly when the meter pays it, and then it changes only the gas. -/
 theorem chargeStateGas_eq_ok_iff_chargeState {Meter : Type} [GasMeter Meter]
     {evm after : Evm fork Meter} {amount : Nat} :
     chargeStateGas evm amount = .ok after ↔

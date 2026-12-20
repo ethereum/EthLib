@@ -202,17 +202,7 @@ theorem processCreateMessage_eq_ok {message : Message fork} {state : Transaction
           (GasMeter.start message.gas message.reservoir)) (Nat.le_refl _) = .ok stopped ∧
       -- That frame, rolled back on a failure, deposits its output, which gives `ended`.
       depositCode fork state (rollbackOnError prepared stopped) = .ok ended.val := by
-  rw [processCreateMessage_unfold] at h
-  obtain ⟨prepared, hprep, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨ev, hrun, h⟩ := Base.bind_ok_iff.mp h
-  have hdep : depositCode fork state ev.val = .ok ended.val := by
-    rcases ev with ⟨evm, used⟩
-    dsimp only at h ⊢
-    split at h
-    · cases h
-    · rename_i after hd
-      rw [← Except.ok.inj h]
-      exact hd
+  obtain ⟨prepared, ev, hprep, hrun, hdep⟩ := processCreateMessage_eq_ok_iff.mp h
   have hmap := congrArg (Except.map Subtype.val) hrun
   cases hr : runFrame (step fork) (step_decreases fork) message.gas
       (processRunner fork (Meter := Nat) message.gas)
