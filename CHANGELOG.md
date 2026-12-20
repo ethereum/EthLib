@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the deliveries, message cache, IWANT answers and answer counts of a received gossipsub RPC have a closed form ([#6895](https://github.com/ethereum/EthLib/pull/6895)).
+  `receiveRpc_delivered_eq` (new, `Networking/Proofs/Gossip/Router.lean`) lists the delivered messages: none from a graylisted sender that is not explicit, and otherwise the new, accepted publications on joined topics, in order.
+  `receiveRpc_mcache_eq` (new, same file) shows that the message cache gets each delivered message, in order, and nothing else.
+  `receiveRpc_answers_eq` (new, same file) lists the answers to the IWANTs, in the order of their IDs, each while its count stays below the retransmission limit.
+  A sender below the graylist or gossip threshold that is not explicit gets none.
+  `receiveRpc_answered_eq` (new, same file) gives the count of answers of each ID to the sender.
+  When the cache after the RPC holds the ID, each of its asks adds one while the count is below the limit.
+  No existing statement changes.
+
 - In Lean, a filter of delivered relay payloads commutes with the sort by value, and each payload has an exact place in the sorted answer ([#6892](https://github.com/ethereum/EthLib/pull/6892)).
   `List.mergeSort_filter` (new, `Base/Proofs/List.lean`) shows that a merge sort by a total preorder commutes with a filter.
   `List.getElem?_mergeSort_eq_some_iff` (new, same file) gives the index of each element after a merge sort: the elements that must precede it, then its ties to its left in the input.
