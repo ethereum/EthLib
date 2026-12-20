@@ -136,4 +136,82 @@ theorem isTerminalPowBlock_eq_isValidTerminalPowBlock {config : Consensus.Config
       Consensus.isValidTerminalPowBlock config block parent := by
   simp [isTerminalPowBlock, Consensus.isValidTerminalPowBlock, h, BitVec.le_def, BitVec.lt_def]
 
+
+private theorem exists_least (P : Nat → Prop) :
+    ∀ N : Nat, (∃ n : Nat, n ≤ N ∧ P n) →
+      ∃ m : Nat, P m ∧ ∀ k : Nat, P k → m ≤ k := by
+  intro N
+  induction N with
+  | zero =>
+    rintro ⟨n, hn, hPn⟩
+    have : n = 0 := by omega
+    subst this
+    exact ⟨0, hPn, fun k _ => Nat.zero_le k⟩
+  | succ N ih =>
+    rintro ⟨n, hn, hPn⟩
+    classical
+    by_cases h : ∃ k : Nat, k ≤ N ∧ P k
+    · exact ih h
+    · refine ⟨N + 1, ?_, ?_⟩
+      · by_cases hnN : n ≤ N
+        · exact absurd ⟨n, hnN, hPn⟩ h
+        · have : n = N + 1 := by omega
+          rwa [this] at hPn
+      · intro k hk
+        by_cases hkN : k ≤ N
+        · exact absurd ⟨k, hkN, hk⟩ h
+        · omega
+
+/-- A terminal block exists exactly when the terminal total difficulty is positive. -/
+theorem exists_isTerminalPowBlock_iff (config : TransitionConfiguration) :
+    (∃ td ptd, isTerminalPowBlock config td ptd = true) ↔
+      0 < config.terminalTotalDifficulty.toNat := by
+  constructor
+  · rintro ⟨td, ptd, h⟩
+    simp only [isTerminalPowBlock, Bool.and_eq_true, decide_eq_true_eq] at h
+    omega
+  · intro h
+    refine ⟨config.terminalTotalDifficulty.toNat, config.terminalTotalDifficulty.toNat - 1, ?_⟩
+    simp only [isTerminalPowBlock, Bool.and_eq_true, decide_eq_true_eq]
+    omega
+
+/-- A monotone total-difficulty chain crossing the threshold has a unique terminal block. -/
+theorem exists_unique_isTerminalPowBlock (config : TransitionConfiguration) {f : Nat → Nat}
+    (hmono : ∀ m n, m ≤ n → f m ≤ f n)
+    (hstart : f 0 < config.terminalTotalDifficulty.toNat)
+    (hreach : ∃ n, config.terminalTotalDifficulty.toNat ≤ f n) :
+    ∃ n, isTerminalPowBlock config (f (n + 1)) (f n) = true ∧
+      ∀ k, isTerminalPowBlock config (f (k + 1)) (f k) = true → k = n := by
+  obtain ⟨N, hN⟩ := hreach
+  obtain ⟨m, hm, hmin⟩ := exists_least
+    (fun k => config.terminalTotalDifficulty.toNat ≤ f k) N ⟨N, Nat.le_refl N, hN⟩
+  have hm0 : m ≠ 0 := by
+    rintro rfl
+    omega
+  obtain ⟨n, rfl⟩ : ∃ n, m = n + 1 := ⟨m - 1, by omega⟩
+  refine ⟨n, ?_, ?_⟩
+  · simp only [isTerminalPowBlock, Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨hm, ?_⟩
+    by_cases hle : config.terminalTotalDifficulty.toNat ≤ f n
+    · have := hmin n hle
+      omega
+    · omega
+  · intro k hk
+    simp only [isTerminalPowBlock, Bool.and_eq_true, decide_eq_true_eq] at hk
+    have hle : n ≤ k := by
+      have := hmin (k + 1) hk.1
+      omega
+    by_cases hkn : k = n
+    · exact hkn
+    · have := hmono (n + 1) k (by omega)
+      omega
+
+/-- The parent total difficulty of a terminal pair lies below any terminal total difficulty. -/
+theorem lt_of_isTerminalPowBlock {config : TransitionConfiguration} {td ptd td' ptd' : Nat}
+    (h : isTerminalPowBlock config td ptd = true)
+    (h' : isTerminalPowBlock config td' ptd' = true) :
+    ptd < td' := by
+  simp only [isTerminalPowBlock, Bool.and_eq_true, decide_eq_true_eq] at h h'
+  omega
+
 end EthLib.Engine
