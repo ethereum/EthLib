@@ -675,6 +675,28 @@ theorem Store.Reachable.anchorSlot_le
     exact UInt64.le_trans anchorSlot (UInt64.le_trans
       (reachable.anchorSlot_le_of_blockState parentFound) (UInt64.le_of_lt lower))
 
+/-- In a reachable store, a known block other than the anchor block has a known parent below it.
+
+This needs no condition on the parent root of the anchor block. -/
+theorem Store.Reachable.parent_of_ne_anchor
+    -- The anchor block must not be after the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
+    -- The store knows `block` at `root`.
+    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block)
+    -- The block is not the anchor block.
+    (notAnchor : block ≠ anchorBlock) :
+    -- The store knows its parent, at a lower slot.
+    ∃ parent, store.blocks[block.parentRoot]? = some parent ∧ parent.slot < block.slot := by
+  obtain ⟨_, -, -, fromParent⟩ := reachable.blockStatesFromParents found
+  obtain ⟨parentState, _, _, signed, -, message, parentStateFound, transition⟩ :=
+    fromParent notAnchor
+  obtain ⟨parent, parentFound⟩ := reachable.known_of_blockState parentStateFound
+  have lower : parentState.slot < block.slot := message ▸ (stateTransition_slot transition).1
+  exact ⟨parent, parentFound, UInt64.lt_of_le_of_lt
+    (reachable.slot_le_of_blockState anchorSlot parentFound parentStateFound) lower⟩
+
 /-- One slot step starts the next epoch or keeps the current justified checkpoint. -/
 private theorem advanceSlot_currentJustified {checks : SignatureChecks}
     {state after : BeaconState preset fork}

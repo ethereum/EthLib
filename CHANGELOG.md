@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a reachable fork-choice store walks from each known block back to the anchor ([#6894](https://github.com/ethereum/EthLib/pull/6894)).
+  The walk succeeds and lists a chain of parent links at increasing slots.
+  `Store.Reachable.getAncestorRoots_chain` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) shows it for `Store.getAncestorRoots`, when the anchor block is not after the anchor state.
+  `Store.Reachable.parent_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) shows that each known block other than the anchor block has a known parent at a lower slot; unlike `Reachable.parentsBelow`, it needs no condition on the parent root of the anchor block.
+  The chain meets the two chain hypotheses of `isValidBlocksByRangeResponse_of_backfillFromAnchor` when the anchor block has the slot and parent root of the anchor state's latest block header.
 - In Lean, in a reachable fork-choice store the walk from each known block back to the anchor succeeds and lists a chain of parent links at increasing slots ([#6894](https://github.com/ethereum/EthLib/pull/6894)).
   `ancestorChain_of_reachable` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) shows it for `Store.getAncestorRoots` on a `Store.Reachable` store whose anchor block is not after the anchor state.
   The chain is what `isValidBlocksByRangeResponse_of_backfillFromAnchor` asks of the blocks above the anchor.
