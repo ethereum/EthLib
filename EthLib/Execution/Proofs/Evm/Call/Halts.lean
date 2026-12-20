@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.Run
+import EthLib.Execution.Proofs.Evm.Call.Instructions
 public import EthLib.Base.Proofs.Except
 
 /-!
@@ -255,17 +256,6 @@ local macro "errkept_msg_tac" : tactic => `(tactic| (
        repeat' (first | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h) | split at h)
        all_goals first | (cases h; done) | (cases h; exact .inl rfl))))
 
-omit [GasMeter Meter] in
-/-- The pops of the operands of a call keep the error. -/
-private theorem error_popCallOperands {kind : CallKind} {evm : Evm fork Meter}
-    {r : CallOperands × Evm fork Meter} (h : popCallOperands kind evm = .ok r) :
-    r.2.error = evm.error := by
-  simp only [popCallOperands, popCallValue, popWord, bind_assoc, pure_bind] at h
-  repeat' (first
-    | (split at h <;> try simp only [bind_assoc, pure_bind, Base.ok_bind] at h)
-    | (obtain ⟨_, _, h⟩ := Base.bind_ok_iff.mp h))
-  all_goals cases h; rfl
-
 /-- The access to a delegate keeps the error. -/
 private theorem error_accessDelegation {evm : Evm fork Meter} {address : Base.Address}
     {known : Nat} {r : Callee × Evm fork Meter} (h : accessDelegation evm address known = .ok r) :
@@ -297,7 +287,8 @@ private theorem resultKept_callStep {kind : CallKind} {evm : Evm fork Meter}
     ResultKept evm result := by
   rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  have err1 : e1.error = evm.error := error_popCallOperands h1
+  -- The pops change only the stack, so they keep the error.
+  have err1 : e1.error = evm.error := by rw [popCallOperands_eq_ok h1]
   dsimp only at h
   split at h
   · obtain ⟨_, h, -⟩ := Base.bind_ok_iff.mp h

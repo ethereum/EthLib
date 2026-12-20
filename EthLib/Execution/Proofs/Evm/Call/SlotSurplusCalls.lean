@@ -128,29 +128,6 @@ private theorem slotSurplus_chargeStateGas {evm after : Evm fork StateGasMeter} 
 
 /-! ## The calls -/
 
-/-- The pops of the operands of a call keep the surplus. -/
-private theorem surplusKept_popCallOperands {kind : CallKind} {evm after : Evm fork StateGasMeter}
-    {call : CallOperands} (h : popCallOperands kind evm = .ok (call, after)) :
-    SurplusKept evm after := by
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e5⟩, h5, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e6⟩, h6, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e7⟩, h7, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  -- The value is popped only by CALL and CALLCODE.
-  have p3 : SurplusKept e2 e3 := by
-    unfold popCallValue at h3
-    split at h3
-    · exact surplusKept_popWord h3
-    · cases h3
-      exact surplusKept_refl _
-  exact ((((((surplusKept_popWord h1).trans (surplusKept_popWord h2)).trans p3).trans
-    (surplusKept_popWord h4)).trans (surplusKept_popWord h5)).trans (surplusKept_popWord h6)).trans
-    (surplusKept_popWord h7)
-
 /-- The access to a delegate keeps the surplus. -/
 private theorem surplusKept_accessDelegation {evm after : Evm fork StateGasMeter}
     {address : Address} {known : Nat} {callee : Callee}
@@ -244,9 +221,13 @@ private theorem callStep_paysSlots (hfork : .glamsterdam ≤ fork) {kind : CallK
     cases h
   let e2 := (accessAddress e1 call.address).2
   have ha := surplusKept_accessAddress e1 call.address
+  -- The pops change only the stack, so they keep the surplus.
+  have hp : SurplusKept evm e1 := by
+    rw [popCallOperands_eq_ok h1]
+    exact surplusKept_refl evm
   -- The pops, the access and the read of the address keep the surplus.
   have s3 : SurplusKept evm (recordAccountRead e2 call.address) :=
-    ((surplusKept_popCallOperands h1).trans ha).trans (surplusKept_recordAccountRead _ _)
+    (hp.trans ha).trans (surplusKept_recordAccountRead _ _)
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨⟨callee, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h

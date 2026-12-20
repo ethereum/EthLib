@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, three proofs about the operand pops of a call read the existing result law of the pops ([#6889](https://github.com/ethereum/EthLib/pull/6889)).
+  The law `popCallOperands_eq_ok` (`Execution/Proofs/Evm/Call/Instructions.lean`) says that the pops change only the stack.
+  `popCallOperands_keeps` in `MeterSteps.lean` and the proofs of the error in `Halts.lean` and of the slot surplus in `SlotSurplusCalls.lean` (same folder) read it.
+  They no longer walk the six or seven pops, and two private copies of that walk go.
+  No existing statement changes.
+
 - In Lean, the proof that each stack, control-flow, environment, memory and account-read instruction that succeeds keeps a relation of two frames is written once for any relation that meets a set of rules ([#6886](https://github.com/ethereum/EthLib/pull/6886)).
   `ContextRules` and `MemoryRules` (new, `Execution/Proofs/Evm/Step.lean`) and `AccountRules` (new, `Execution/Proofs/Evm/Instructions/AccountData.lean`) list the conditions under which a relation holds across each part of an instruction that keeps memory, writes memory or reads another account.
   The `*_keeps` theorems (new) in these three namespaces show that one instruction keeps such a relation.
