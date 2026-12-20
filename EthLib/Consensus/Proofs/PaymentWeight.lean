@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.Attestations
 public import EthLib.Consensus.Proofs.Transition.BuilderDebt
+import EthLib.Consensus.Proofs.DirectSafety.Hashes
 import EthLib.Consensus.Proofs.ProposerSlots
 import EthLib.Consensus.Proofs.Preset
 import EthLib.Consensus.Proofs.Proposers
@@ -19,6 +20,8 @@ import EthLib.Consensus.Proofs.Transition.TargetSlots
 From Gloas, a block's attesters of its own slot weigh the payment of its bid.
 
 Along a run, that weight grows only by validators that cast such a vote in a block of the run.
+
+While the payment keeps its amount, it also grows by at least the stake of each new such voter.
 
 [EIP-7732] adds the payments and their weights.
 
@@ -43,6 +46,32 @@ def ForkedBeaconState.slotPaymentWeight (forked : ForkedBeaconState preset) (slo
     | some position => (paymentAt forked.state gloas position.toNat).weight.toNat
     | none => 0
   else 0
+
+/-- The amount of the payment of the block at a slot, zero outside the window or before Gloas. -/
+def ForkedBeaconState.slotPaymentAmount (forked : ForkedBeaconState preset) (slot : Slot) : Nat :=
+  if gloas : .glamsterdam ≤ forked.fork then
+    match slotPaymentPosition forked.state slot with
+    | some position => (paymentAt forked.state gloas position.toNat).withdrawal.amount.toNat
+    | none => 0
+  else 0
+
+/-- From Altair, the participation flags of a validator in the epoch of a slot.
+
+There are none when that epoch is neither the current nor the previous one.
+
+There are none for an index past the registry. -/
+def ForkedBeaconState.slotEpochFlags (forked : ForkedBeaconState preset) (slot : Slot)
+    (validator : ValidatorIndex) : Option ParticipationFlags :=
+  if altair : .altair ≤ forked.fork then
+    if validator.toNat < forked.state.validators.data.size then
+      -- The current epoch comes first, as for the position of the payment.
+      if computeEpochAtSlot preset slot = getCurrentEpoch forked.state then
+        (forked.state.currentEpochParticipation altair).data[validator.toNat]?
+      else if computeEpochAtSlot preset slot = getPreviousEpoch forked.state then
+        (forked.state.previousEpochParticipation altair).data[validator.toNat]?
+      else none
+    else none
+  else none
 
 /-! ## The weight and the flags of the payment of a slot -/
 
@@ -1014,5 +1043,1036 @@ theorem Run.slotPaymentWeight_le {x y : ForkedBeaconState preset}
       Array.getElem?_eq_getElem inside, ?_⟩
     simp only [weight, old, ite_false, Array.getElem?_eq_getElem inside]
     rfl
+
+/-! ## The lower bound: payments and voters -/
+
+/-- From Gloas, the payment of the block at a slot, or the payment of no bid outside the window. -/
+private def slotPayment {fork : Fork} (state : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) (slot : Slot) : BuilderPendingPayment :=
+  match slotPaymentPosition state slot with
+  | some position => paymentAt state gloas position.toNat
+  | none => .empty
+
+private theorem weightAt_eq_slotPayment {fork : Fork} (state : BeaconState preset fork)
+    (gloas : .glamsterdam ≤ fork) (slot : Slot) :
+    weightAt state gloas slot = (slotPayment state gloas slot).weight.toNat := by
+  unfold weightAt slotPayment
+  split <;> rfl
+
+private theorem slotPaymentAmount_eq (forked : ForkedBeaconState preset) (slot : Slot)
+    (gloas : .glamsterdam ≤ forked.fork) :
+    forked.slotPaymentAmount slot =
+      (slotPayment forked.state gloas slot).withdrawal.amount.toNat := by
+  simp only [ForkedBeaconState.slotPaymentAmount, gloas, ↓reduceDIte, slotPayment]
+  split <;> rfl
+
+/-- A validator with a nonzero byte of flags in the epoch of a slot. -/
+private def Voted {fork : Fork} (state : BeaconState preset fork) (slot : Slot)
+    (v : ValidatorIndex) : Prop :=
+  ∃ (altair : .altair ≤ fork) (current : Bool) (flags : ParticipationFlags),
+    paymentSide state slot = some current ∧
+      (recentParticipation state altair current).data[v.toNat]? = some flags ∧ flags ≠ 0
+
+/-- A validator that votes after a block frame already voted before it. -/
+private theorem Voted.of_blockFrame {fork : Fork} {state after : BeaconState preset fork}
+    (frame : BlockFrame state after) {slot : Slot} {v : ValidatorIndex}
+    (voted : Voted after slot v) : Voted state slot v := by
+  obtain ⟨altair, current, flags, side, found, nonzero⟩ := voted
+  have epoch : getCurrentEpoch after = getCurrentEpoch state := by
+    simp only [getCurrentEpoch, frame.slot]
+  rw [paymentSide_congr epoch] at side
+  refine ⟨altair, current, flags, side, ?_, nonzero⟩
+  have kept := frame.flags altair v.toNat flags
+  cases current
+  · rcases kept.1 found with old | ⟨zero, -⟩
+    · exact old
+    · exact absurd zero nonzero
+  · rcases kept.2 found with old | ⟨zero, -⟩
+    · exact old
+    · exact absurd zero nonzero
+
+/-- The voters with no vote in the epoch of a slot at a first state, and one at a second. -/
+private noncomputable def freshVoters (voters : Finset ValidatorIndex) (slot : Slot)
+    (first second : ForkedBeaconState preset) : Finset ValidatorIndex := by
+  classical
+  exact voters.filter fun i => ¬Voted first.state slot i ∧ Voted second.state slot i
+
+private theorem mem_freshVoters {voters : Finset ValidatorIndex} {slot : Slot}
+    {first second : ForkedBeaconState preset} {i : ValidatorIndex} :
+    i ∈ freshVoters voters slot first second ↔
+      i ∈ voters ∧ ¬Voted first.state slot i ∧ Voted second.state slot i := by
+  classical
+  unfold freshVoters
+  exact Finset.mem_filter
+
+/-- No voter is fresh from a state to itself. -/
+private theorem stake_freshVoters_self (balance : ValidatorIndex → Nat)
+    (voters : Finset ValidatorIndex) (slot : Slot) (state : ForkedBeaconState preset) :
+    Models.stake balance (freshVoters voters slot state state) = 0 := by
+  have none : freshVoters voters slot state state = ∅ :=
+    Finset.eq_empty_of_forall_notMem fun i member => by
+      obtain ⟨-, no, yes⟩ := mem_freshVoters.mp member
+      exact no yes
+  simp [none, Models.stake]
+
+/-- The fresh voters over two stretches weigh at most the fresh voters of each stretch. -/
+private theorem stake_freshVoters_trans (balance : ValidatorIndex → Nat)
+    (voters : Finset ValidatorIndex) (slot : Slot) (a b c : ForkedBeaconState preset) :
+    Models.stake balance (freshVoters voters slot a c) ≤
+      Models.stake balance (freshVoters voters slot a b) +
+        Models.stake balance (freshVoters voters slot b c) := by
+  have disjoint : Disjoint (freshVoters voters slot a b) (freshVoters voters slot b c) := by
+    rw [Finset.disjoint_left]
+    intro i one two
+    exact (mem_freshVoters.mp two).2.1 (mem_freshVoters.mp one).2.2
+  unfold Models.stake
+  rw [← Finset.sum_union disjoint]
+  apply Finset.sum_le_sum_of_subset
+  intro i member
+  obtain ⟨inside, before, after⟩ := mem_freshVoters.mp member
+  by_cases middle : Voted b.state slot i
+  · exact Finset.mem_union_left _ (mem_freshVoters.mpr ⟨inside, before, middle⟩)
+  · exact Finset.mem_union_right _ (mem_freshVoters.mpr ⟨inside, middle, after⟩)
+
+/-- From one state to another, the payment of a slot empties, or keeps its amount.
+
+When it keeps it, its weight grows by at least the balances of the fresh voters. -/
+private def Gains (voters : Finset ValidatorIndex) (balance : ValidatorIndex → Nat) (slot : Slot)
+    (first second : ForkedBeaconState preset) : Prop :=
+  second.slotPaymentAmount slot = 0 ∨
+    (second.slotPaymentAmount slot = first.slotPaymentAmount slot ∧
+      first.slotPaymentWeight slot + Models.stake balance (freshVoters voters slot first second) ≤
+        second.slotPaymentWeight slot)
+
+private theorem Gains.trans {voters : Finset ValidatorIndex} {balance : ValidatorIndex → Nat}
+    {slot : Slot} {a b c : ForkedBeaconState preset} (one : Gains voters balance slot a b)
+    (two : Gains voters balance slot b c) : Gains voters balance slot a c := by
+  rcases two with zero | ⟨amount, weight⟩
+  · exact .inl zero
+  rcases one with zero | ⟨amount', weight'⟩
+  · exact .inl (amount.trans zero)
+  · have split := stake_freshVoters_trans balance voters slot a b c
+    exact .inr ⟨amount.trans amount', by omega⟩
+
+/-- The epoch of a slot on the side of the window of an epoch is that epoch. -/
+private theorem epoch_eq_of_paymentSide {fork : Fork} {state : BeaconState preset fork}
+    {slot : Slot} {epoch : Epoch}
+    -- The epoch is the previous or the current one.
+    (recent : epoch = getPreviousEpoch state ∨ epoch = getCurrentEpoch state)
+    -- The slot is on the side of that epoch.
+    (side : paymentSide state slot = some (epoch == getCurrentEpoch state)) :
+    computeEpochAtSlot preset slot = epoch := by
+  unfold paymentSide at side
+  by_cases here : computeEpochAtSlot preset slot = getCurrentEpoch state
+  · rw [ite_eq_left here] at side
+    have now : epoch = getCurrentEpoch state := by simpa using side.symm
+    rw [here, now]
+  · rw [ite_eq_right here] at side
+    by_cases previous : computeEpochAtSlot preset slot = getPreviousEpoch state
+    · rw [ite_eq_left previous] at side
+      have notNow : epoch ≠ getCurrentEpoch state := by simpa using side.symm
+      rw [previous, recent.resolve_right notNow]
+    · rw [ite_eq_right previous] at side
+      cases side
+
+/-! ## The lower bound: one attestation -/
+
+/-- From Gloas, an attestation keeps the withdrawal of the payment of a slot.
+
+With a positive amount, the payment gains at least the balances of the voters that it makes vote.
+-/
+private theorem attestation_gains {fork : Fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    {mid next : BeaconState preset fork} {parentSlot : Slot}
+    {attestation : Attestation preset fork}
+    -- The attestation takes `mid` to `next`.
+    (computed : processAttestation config checks mid parentSlot attestation = .ok next)
+    {slot : Slot} {voters : Finset ValidatorIndex} {balance : ValidatorIndex → Nat}
+    -- Each voter has an effective balance at least its balance.
+    (balances : ∀ i ∈ voters, ∀ validator : Validator,
+      mid.validators.data[i.toNat]? = some validator →
+        balance i ≤ validator.effectiveBalance.toNat)
+    -- An attestation of a voter for a slot of the epoch of `slot` is at `slot`.
+    (votes : ∀ i ∈ voters, ∀ attesters, getAttestingIndices mid attestation = .ok attesters →
+      i ∈ attesters →
+        computeEpochAtSlot preset attestation.data.slot = computeEpochAtSlot preset slot →
+        -- It is also for the block of its own slot.
+        attestation.data.slot = slot ∧ isAttestationSameSlot mid attestation.data = .ok true) :
+    -- The withdrawal of the payment stays.
+    (slotPayment next gloas slot).withdrawal = (slotPayment mid gloas slot).withdrawal ∧
+      -- With a positive amount, the weight grows by at least the balances of the fresh voters.
+      (0 < (slotPayment mid gloas slot).withdrawal.amount.toNat →
+        (slotPayment mid gloas slot).weight.toNat +
+            Models.stake balance (freshVoters voters slot ⟨fork, mid⟩ ⟨fork, next⟩) ≤
+          (slotPayment next gloas slot).weight.toNat) := by
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
+  rw [processAttestation_of_altair altair] at computed
+  obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
+  have final : _ = Except.ok run.result := run.weighedOk gloas
+  have folded := run.foldedOk
+  have raisedOk := run.raisedOk
+  have recent := run.recentOk
+  have slotEpoch := run.slotEpochOk
+  obtain ⟨position, -⟩ := slotPaymentPosition_of_attestation recent slotEpoch
+  -- A slot on the side of the target has the epoch of the attestation.
+  have epochOf :
+      paymentSide mid slot = some (attestation.data.target.epoch == getCurrentEpoch mid) →
+      computeEpochAtSlot preset attestation.data.slot = computeEpochAtSlot preset slot :=
+    fun sideSlot => slotEpoch.symm.trans (epoch_eq_of_paymentSide recent sideSlot).symm
+  generalize (attestation.data.target.epoch == getCurrentEpoch mid) = current
+    at final folded raisedOk position epochOf
+  obtain ⟨sizeEq, -⟩ := foldlM_addAttesterFlags_zero folded
+  have nodup := getAttestingIndices_nodup run.attestersOk
+  obtain ⟨others, -⟩ := foldlM_addAttesterFlags nodup folded
+  obtain ⟨raisedInside, -, raisedEq⟩ := increaseBalance_eq_ok_iff.mp raisedOk
+  have shaped := recordPaymentWeight_eq final
+  -- The weighing keeps the registry and the slot, and writes one list of flags.
+  have raisedValidators : run.raised.validators = mid.validators := by
+    rw [raisedEq]
+    cases current <;> rfl
+  have raisedPayments : run.raised.builderPendingPayments = mid.builderPendingPayments := by
+    rw [raisedEq]
+    cases current <;> rfl
+  have raisedSlot : run.raised.slot = mid.slot := by
+    rw [raisedEq]
+    cases current <;> rfl
+  have flags : ∀ epoch, recentParticipation run.result altair epoch =
+      if epoch = current then run.updated else recentParticipation mid altair epoch := by
+    intro epoch
+    rw [shaped, raisedEq]
+    cases current <;> cases epoch <;> rfl
+  have epochNext : getCurrentEpoch run.result = getCurrentEpoch mid := by
+    simp only [getCurrentEpoch]
+    rw [shaped]
+    exact congrArg (computeEpochAtSlot preset) raisedSlot
+  have sideNext := paymentSide_congr epochNext slot
+  have positionNext := slotPaymentPosition_congr_epoch
+    (by simpa only [getCurrentEpoch_toNat] using congrArg UInt64.toNat epochNext) slot
+  -- An attester is in the registry.
+  have registered : ∀ v ∈ run.attesters, v.toNat < mid.validators.data.size := by
+    intro v member
+    obtain ⟨named, namedOk, indices⟩ := getAttestingIndices_of_getIndexedAttestation run.indexedOk
+    rw [run.attestersOk, Except.ok.injEq] at namedOk
+    subst namedOk
+    exact isValidIndexedAttestation_lt_size run.validOk v (by rw [indices]; simpa using member)
+  -- A fresh voter is a new attester of a same-slot vote at the slot, on the side of the slot.
+  have fresh : ∀ v ∈ freshVoters voters slot ⟨fork, mid⟩ ⟨fork, run.result⟩,
+      v ∈ run.attesters ∧ attestation.data.slot = slot ∧
+        isAttestationSameSlot mid attestation.data = .ok true ∧
+        (recentParticipation mid altair current).data[v.toNat]? = some 0 ∧
+        run.updated.data[v.toNat]? ≠ some 0 := by
+    intro v member
+    obtain ⟨inside, before, after⟩ := mem_freshVoters.mp member
+    obtain ⟨altair', side, value, sideAt, found, nonzero⟩ := after
+    change paymentSide run.result slot = some side at sideAt
+    rw [sideNext] at sideAt
+    change (recentParticipation run.result altair side).data[v.toNat]? = some value at found
+    rw [flags] at found
+    split at found
+    swap
+    · exact absurd ⟨altair, side, value, sideAt, found, nonzero⟩ before
+    rename_i onSide
+    rw [onSide] at sideAt
+    have size : v.toNat < (recentParticipation mid altair current).data.size := by
+      have := (Array.getElem?_eq_some_iff.mp found).1
+      rw [sizeEq] at this
+      unfold recentParticipation
+      exact this
+    have zero : (recentParticipation mid altair current).data[v.toNat]? = some 0 := by
+      rw [Array.getElem?_eq_getElem size]
+      refine congrArg some (Classical.byContradiction fun nonzero' => before ?_)
+      exact ⟨altair, current, _, sideAt, Array.getElem?_eq_getElem size, nonzero'⟩
+    have attests : v ∈ run.attesters := Classical.byContradiction fun outside => by
+      have kept := others v.toNat fun attester member same =>
+        outside (UInt64.toNat_inj.mp same ▸ member)
+      have both : some value = some 0 := found.symm.trans (kept.trans zero)
+      exact nonzero (Option.some.inj both)
+    obtain ⟨slotIs, sameSlot⟩ :=
+      votes v inside run.attesters run.attestersOk attests (epochOf sideAt)
+    exact ⟨attests, slotIs, sameSlot, zero, fun same => nonzero (Option.some.inj
+      (found.symm.trans same))⟩
+  cases located : slotPaymentPosition mid slot with
+  | none =>
+    have emptyMid : slotPayment mid gloas slot = .empty := by
+      simp only [slotPayment, located]
+    have emptyNext : slotPayment run.result gloas slot = .empty := by
+      simp only [slotPayment, positionNext, located]
+    rw [emptyMid, emptyNext]
+    exact ⟨rfl, fun positive => absurd positive (by decide)⟩
+  | some here =>
+  have payMid : slotPayment mid gloas slot = paymentAt mid gloas here.toNat := by
+    simp only [slotPayment, located]
+  have payNext : slotPayment run.result gloas slot = paymentAt run.result gloas here.toNat := by
+    simp only [slotPayment, positionNext, located]
+  rw [payMid, payNext]
+  by_cases target : here.toNat = attestationPaymentPosition preset current attestation.data.slot
+  swap
+  · -- Another payment is weighed, so no voter is fresh and this payment stays.
+    have same : paymentAt run.result gloas here.toNat = paymentAt mid gloas here.toNat := by
+      rw [paymentAt_recordPaymentWeight_other final target]
+      simp only [paymentAt, raisedPayments]
+    have none : freshVoters voters slot ⟨fork, mid⟩ ⟨fork, run.result⟩ = ∅ :=
+      Finset.eq_empty_of_forall_notMem fun v member => target (by
+        obtain ⟨-, slotIs, -⟩ := fresh v member
+        rw [slotIs, located] at position
+        rw [Option.some.inj position, attestationPaymentPosition, slotIs])
+    refine ⟨by rw [same], fun _ => ?_⟩
+    rw [none, same]
+    simp [Models.stake]
+  -- The weighed payment is that of the slot.
+  have inside : attestationPaymentPosition preset current attestation.data.slot <
+      (run.raised.builderPendingPayments gloas).elements.size := by
+    have copy := final
+    unfold recordPaymentWeight at copy
+    dsimp only at copy
+    split at copy
+    · assumption
+    · cases copy
+  obtain ⟨same, sameOk⟩ := recordPaymentWeight_sameSlot final
+  have found : (run.raised.builderPendingPayments gloas)[
+      attestationPaymentPosition preset current attestation.data.slot]? =
+      some (run.raised.builderPendingPayments gloas).elements[
+        attestationPaymentPosition preset current attestation.data.slot] := by
+    rw [Serialization.Ssz.RootedVector.getElem?_eq]
+    exact Vector.getElem?_eq_getElem inside
+  obtain ⟨weighed, weighedAt, weighedEq⟩ := recordPaymentWeight_weight final sameOk found
+  have before : paymentAt mid gloas here.toNat =
+      (run.raised.builderPendingPayments gloas).elements[
+        attestationPaymentPosition preset current attestation.data.slot] := by
+    simp only [paymentAt, target, ← raisedPayments, Vector.getElem?_eq_getElem inside,
+      Option.getD_some]
+  have after : paymentAt run.result gloas here.toNat =
+      { (run.raised.builderPendingPayments gloas).elements[
+          attestationPaymentPosition preset current attestation.data.slot] with
+        weight := weighed } := by
+    rw [Serialization.Ssz.RootedVector.getElem?_eq] at weighedAt
+    simp only [paymentAt, target, weighedAt, Option.getD_some]
+  rw [before, after]
+  refine ⟨rfl, fun positive => ?_⟩
+  dsimp only
+  rw [weighedEq]
+  split
+  swap
+  · -- With no weighing, no voter is fresh.
+    rename_i noWeight
+    have none : freshVoters voters slot ⟨fork, mid⟩ ⟨fork, run.result⟩ = ∅ :=
+      Finset.eq_empty_of_forall_notMem fun v member => noWeight (by
+        obtain ⟨-, -, sameMid, -⟩ := fresh v member
+        have raisedSame : isAttestationSameSlot run.raised attestation.data = .ok true := by
+          rw [isAttestationSameSlot_congr raisedSlot (by rw [raisedEq]; cases current <;> rfl)]
+          exact sameMid
+        rw [sameOk, Except.ok.injEq] at raisedSame
+        exact ⟨raisedSame, UInt64.lt_iff_toNat_lt.mpr positive⟩)
+    rw [none]
+    simp [Models.stake]
+  -- Each fresh voter is a new attester, which adds its effective balance.
+  have nodupList : run.attesters.Nodup := nodup.of_map _
+  rw [← List.sum_toFinset _ nodupList]
+  refine Nat.add_le_add_left (Nat.le_trans (Finset.sum_le_sum fun v member => ?_)
+    (Finset.sum_le_sum_of_subset fun v member =>
+      List.mem_toFinset.mpr (fresh v member).1)) _
+  obtain ⟨attests, -, -, zero, nonzero⟩ := fresh v member
+  have isNew : (if current = true then mid.currentEpochParticipation altair
+      else mid.previousEpochParticipation altair).data[v.toNat]? = some 0 ∧
+      run.updated.data[v.toNat]? ≠ some 0 := ⟨zero, nonzero⟩
+  rw [ite_eq_left isNew, raisedValidators, Array.getElem?_eq_getElem (registered v attests)]
+  exact balances v (mem_freshVoters.mp member).1 _ (Array.getElem?_eq_getElem _)
+
+/-! ## The lower bound: the attestations of a block -/
+
+/-- From Gloas, the attestations of a block keep the withdrawal of the payment of a slot.
+
+With a positive amount, the payment gains at least the balances of the voters that they make vote.
+-/
+private theorem attestations_gains {fork : Fork}
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    {pre first : BeaconState preset fork} {block : BeaconBlock preset fork} {parentSlot : Slot}
+    {slot : Slot} {voters : Finset ValidatorIndex} {balance : ValidatorIndex → Nat}
+    -- The state `first` reads the attesters of each attestation of the block as `pre` does.
+    (indices : ∀ attestation ∈ block.body.attestations.data,
+      getAttestingIndices first attestation = getAttestingIndices pre attestation)
+    -- In `first`, each voter has an effective balance at least its balance.
+    (balances : ∀ i ∈ voters, ∀ validator : Validator,
+      first.validators.data[i.toNat]? = some validator →
+        balance i ≤ validator.effectiveBalance.toNat)
+    -- A vote of a voter in the block, for a slot of the epoch of `slot`, is at `slot`.
+    (votes : ∀ i ∈ voters, ∀ data, (i, data) ∈ blockVotes pre block →
+      computeEpochAtSlot preset data.slot = computeEpochAtSlot preset slot →
+        -- It is also for the block of its own slot, read in `pre`.
+        data.slot = slot ∧ isAttestationSameSlot pre data = .ok true) :
+    -- Take some attestations of the block.
+    ∀ (attestations : List (Attestation preset fork)),
+      (∀ attestation ∈ attestations, attestation ∈ block.body.attestations.data) →
+      -- Take states `mid` and `last`.
+      ∀ {mid last : BeaconState preset fork},
+        -- The state `mid` has the registry of `first`.
+        mid.validators = first.validators →
+        -- The state `mid` has the RANDAO mixes of `first`.
+        mid.randaoMixes = first.randaoMixes →
+        -- The state `mid` has the slot of `pre`.
+        mid.slot = pre.slot →
+        -- The state `mid` has the block roots of `pre`.
+        mid.blockRoots = pre.blockRoots →
+        -- The attestations take `mid` to `last`.
+        attestations.foldlM (processAttestation config checks · parentSlot ·) mid = .ok last →
+        -- The withdrawal of the payment stays.
+        (slotPayment last gloas slot).withdrawal = (slotPayment mid gloas slot).withdrawal ∧
+          -- With a positive amount, the weight grows by at least the balances of fresh voters.
+          (0 < (slotPayment mid gloas slot).withdrawal.amount.toNat →
+            (slotPayment mid gloas slot).weight.toNat +
+                Models.stake balance (freshVoters voters slot ⟨fork, mid⟩ ⟨fork, last⟩) ≤
+              (slotPayment last gloas slot).weight.toNat)
+  | [], _, mid, _, _, _, _, _, folded => by
+    cases folded
+    refine ⟨rfl, fun _ => ?_⟩
+    rw [stake_freshVoters_self]
+    exact Nat.le_refl _
+  | attestation :: rest, inBlock, mid, last, validators, mixes, slotEq, roots, folded => by
+    rw [List.foldlM_cons] at folded
+    obtain ⟨next, nextOk, restOk⟩ := bind_ok_iff.mp folded
+    have here := List.mem_cons_self (a := attestation) (l := rest)
+    obtain ⟨withdrawal, gains⟩ := attestation_gains (gloas := gloas) nextOk
+      (fun i member validator found => balances i member validator (by rwa [validators] at found))
+      (fun i member attesters attestersOk attests epochs => by
+        -- The vote of the attestation is one that the block casts in the state before it.
+        have vote : (i, attestation.data) ∈ blockVotes pre block := by
+          refine ⟨attestation, inBlock attestation here, rfl, attesters, ?_, attests⟩
+          rw [← indices attestation (inBlock attestation here),
+            ← getAttestingIndices_eq_of_eq (congrArg (·.data) validators)
+              (congrArg (·.elements) mixes)]
+          exact attestersOk
+        obtain ⟨slotIs, same⟩ := votes i member attestation.data vote epochs
+        refine ⟨slotIs, ?_⟩
+        rw [isAttestationSameSlot_congr slotEq roots]
+        exact same)
+    have registry := processAttestation_registry nextOk
+    have inputs := payloadInputs_processAttestation nextOk
+    obtain ⟨withdrawal', gains'⟩ := attestations_gains indices balances votes rest
+      (fun other member => inBlock other (List.mem_cons_of_mem _ member))
+      (registry.1.trans validators) (registry.2.trans mixes) (inputs.slot.trans slotEq)
+      (inputs.blockRoots.trans roots) restOk
+    refine ⟨withdrawal'.trans withdrawal, fun positive => ?_⟩
+    have one := gains positive
+    have two := gains' (by rw [withdrawal]; exact positive)
+    have split := stake_freshVoters_trans balance voters slot ⟨fork, mid⟩ ⟨fork, next⟩
+      ⟨fork, last⟩
+    omega
+
+/-! ## The lower bound: a block -/
+
+/-- A step that keeps the slot, and keeps or empties the payment of each slot other than it. -/
+private def KeepStep {fork : Fork} (gloas : .glamsterdam ≤ fork) (slot : Slot)
+    (state after : BeaconState preset fork) : Prop :=
+  after.slot = state.slot ∧ (slot ≠ state.slot →
+    slotPayment after gloas slot = slotPayment state gloas slot ∨
+      slotPayment after gloas slot = .empty)
+
+private theorem KeepStep.refl {fork : Fork} (gloas : .glamsterdam ≤ fork) (slot : Slot)
+    (state : BeaconState preset fork) : KeepStep gloas slot state state :=
+  ⟨rfl, fun _ => .inl rfl⟩
+
+private theorem KeepStep.trans {fork : Fork} {gloas : .glamsterdam ≤ fork} {slot : Slot}
+    {first second third : BeaconState preset fork} (one : KeepStep gloas slot first second)
+    (two : KeepStep gloas slot second third) : KeepStep gloas slot first third := by
+  refine ⟨two.1.trans one.1, fun other => ?_⟩
+  rcases two.2 (one.1 ▸ other) with same | empty
+  · rw [same]
+    exact one.2 other
+  · exact .inr empty
+
+/-- A step that keeps the slot and keeps or empties each payment is a keeping step. -/
+private theorem KeepStep.of_each {fork : Fork} {gloas : .glamsterdam ≤ fork} {slot : Slot}
+    {state after : BeaconState preset fork} (slotEq : after.slot = state.slot)
+    (each : ∀ position, paymentAt after gloas position = paymentAt state gloas position ∨
+      paymentAt after gloas position = .empty) : KeepStep gloas slot state after := by
+  refine ⟨slotEq, fun _ => ?_⟩
+  unfold slotPayment
+  rw [slotPaymentPosition_congr slotEq]
+  split
+  · exact each _
+  · exact .inl rfl
+
+/-- The bid of a block keeps the payment of each other slot. -/
+private theorem keepStep_bid {fork : Fork} {gloas : .glamsterdam ≤ fork}
+    {state after : BeaconState preset fork} {signed : SignedExecutionPayloadBid preset fork}
+    (slot : Slot)
+    (computed : processExecutionPayloadBid config checks state gloas signed = .ok after) :
+    KeepStep gloas slot state after := by
+  have slotEq : after.slot = state.slot := (payloadInputs_processExecutionPayloadBid computed).slot
+  refine ⟨slotEq, fun other => .inl ?_⟩
+  unfold slotPayment
+  rw [slotPaymentPosition_congr slotEq]
+  split
+  · rename_i position located
+    obtain ⟨checked, recorded, recordOk, rfl⟩ := processExecutionPayloadBid_ok computed
+    have bidSlot : signed.message.slot = state.slot :=
+      (checkExecutionPayloadBid_ok_iff.mp checked).2.2.1
+    change paymentAt recorded gloas position.toNat = _
+    by_cases paid : 0 < signed.message.value
+    · obtain ⟨_, written, -, placed, rfl⟩ := recordBidPayment_of_pos paid recordOk
+      rw [paymentAt_set (state := state) rfl, ite_eq_right]
+      -- The bid writes the payment of the slot of the state, which is another slot.
+      intro same
+      apply other
+      have atState : slotPaymentPosition state state.slot =
+          some (preset.SLOTS_PER_EPOCH + state.slot % preset.SLOTS_PER_EPOCH) := by
+        unfold slotPaymentPosition
+        simp [getCurrentEpoch]
+      refine slot_eq_of_slotPaymentPosition located (atState.trans (congrArg some ?_))
+      apply UInt64.toNat_inj.mp
+      have small := position.toNat_lt
+      have atPosition : position.toNat =
+          preset.SLOTS_PER_EPOCH.toNat + (state.slot % preset.SLOTS_PER_EPOCH).toNat := by
+        rw [same, placed, bidSlot]
+      rw [UInt64.toNat_add]
+      omega
+    · rw [recordBidPayment_of_value_eq_zero
+        (Classical.byContradiction fun nonzero => paid (UInt64.pos_iff_ne_zero.mpr nonzero)),
+        Except.ok.injEq] at recordOk
+      subst recordOk
+      rfl
+  · rfl
+
+/-- From Gloas, the steps of a block before its operations keep the payment of each other slot. -/
+private theorem keepStepLaws {fork : Fork} (gloas : .glamsterdam ≤ fork) (slot : Slot) :
+    BlockInputLaws config checks (KeepStep (preset := preset) gloas slot) where
+  refl state := KeepStep.refl gloas slot state
+  trans one two := KeepStep.trans one two
+  parentPayload ok := KeepStep.of_each (payloadInputs_processParentExecutionPayload ok).slot
+    (paymentAt_processParentExecutionPayload ok)
+  header ok := by
+    obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
+    exact KeepStep.of_each rfl fun _ => .inl rfl
+  execution ok := by
+    obtain ⟨run, rfl⟩ := processBlockExecution_ok ok
+    -- The withdrawals keep the payments, and the bid writes the payment of its own slot.
+    have withdrawnOk := run.withdrawnOk (Nat.le_trans (by decide) gloas)
+    have withdrawn : KeepStep gloas slot _ run.withdrawn :=
+      KeepStep.of_each (payloadInputs_processWithdrawals withdrawnOk).slot fun position =>
+        .inl (by simp only [paymentAt, processWithdrawals_payments gloas withdrawnOk])
+    exact withdrawn.trans (keepStep_bid slot (run.bidOk gloas))
+  randao ok := by
+    obtain ⟨_, rfl⟩ := processRandao_eq ok
+    exact KeepStep.of_each rfl fun _ => .inl rfl
+  eth1 ok := by
+    obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
+    rw [← rest]
+    exact KeepStep.of_each rfl fun _ => .inl rfl
+
+/-- A slashing keeps or empties each payment. -/
+private theorem keepStep_slashValidator {fork : Fork} {gloas : .glamsterdam ≤ fork} {slot : Slot}
+    {state after : BeaconState preset fork} {slashedIndex : ValidatorIndex}
+    {whistleblowerIndex : Option ValidatorIndex}
+    (computed : slashValidator config state slashedIndex whistleblowerIndex = .ok after) :
+    KeepStep gloas slot state after :=
+  KeepStep.of_each (payloadInputs_slashValidator computed).slot
+    (paymentAt_slashValidator computed)
+
+/-- A step that keeps the effective balances and the registry size keeps their lower bound. -/
+private theorem balances_ge_of_kept {fork : Fork} {state after : BeaconState preset fork}
+    {balance : ValidatorIndex → Nat} {voters : Finset ValidatorIndex}
+    -- The effective balances stay.
+    (kept : EffectiveKept state after)
+    -- The registry size stays.
+    (size : after.validators.data.size = state.validators.data.size)
+    -- In `state`, each voter has an effective balance at least its balance.
+    (balances : ∀ i ∈ voters, ∀ validator : Validator,
+      state.validators.data[i.toNat]? = some validator →
+        balance i ≤ validator.effectiveBalance.toNat) :
+    -- In `after`, each voter has an effective balance at least its balance.
+    ∀ i ∈ voters, ∀ validator : Validator, after.validators.data[i.toNat]? = some validator →
+      balance i ≤ validator.effectiveBalance.toNat := by
+  intro i member validator found
+  obtain ⟨inside, -⟩ := Array.getElem?_eq_some_iff.mp found
+  have same := kept i.toNat (size ▸ inside)
+  obtain ⟨old, oldFound⟩ : ∃ old, state.validators.data[i.toNat]? = some old :=
+    ⟨_, Array.getElem?_eq_getElem (size ▸ inside)⟩
+  simp only [effectiveAt, found, oldFound, Option.map_some, Option.getD_some] at same
+  rw [same]
+  exact balances i member old oldFound
+
+/-- A step that keeps the builder fields keeps the payment of each slot. -/
+private theorem slotPayment_of_frame {fork : Fork} {state after : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} (frame : BuilderFrame state after) (slot : Slot) :
+    slotPayment after gloas slot = slotPayment state gloas slot := by
+  unfold slotPayment
+  rw [slotPaymentPosition_congr frame.slot]
+  split
+  · rw [frame.paymentAt]
+  · rfl
+
+/-- From Gloas, a block at a later slot empties the payment of a slot, or keeps its amount.
+
+When it keeps it, the payment gains at least the balances of the voters that it makes vote. -/
+private theorem block_gains
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The fork is Gloas or later.
+    {fork : Fork} (gloas : .glamsterdam ≤ fork) {engine : ExecutionEngine preset fork}
+    {pre post : BeaconState preset fork} {block : BeaconBlock preset fork}
+    -- The block takes `pre` to `post`.
+    (computed : processBlock config checks engine pre block = .ok post)
+    -- The block is at another slot than `slot`.
+    {slot : Slot} (other : slot ≠ pre.slot)
+    {voters : Finset ValidatorIndex} {balance : ValidatorIndex → Nat}
+    -- Each voter has an effective balance at least its balance.
+    (balances : ∀ i ∈ voters, ∀ validator : Validator,
+      pre.validators.data[i.toNat]? = some validator →
+        balance i ≤ validator.effectiveBalance.toNat)
+    -- A vote of a voter in the block, for a slot of the epoch of `slot`, is at `slot`.
+    (votes : ∀ i ∈ voters, ∀ data, (i, data) ∈ blockVotes pre block →
+      computeEpochAtSlot preset data.slot = computeEpochAtSlot preset slot →
+        -- It is also for the block of its own slot, read in `pre`.
+        data.slot = slot ∧ isAttestationSameSlot pre data = .ok true) :
+    -- The payment has no amount after the block.
+    (slotPayment post gloas slot).withdrawal.amount.toNat = 0 ∨
+      -- Or it keeps its amount.
+      ((slotPayment post gloas slot).withdrawal.amount.toNat =
+          (slotPayment pre gloas slot).withdrawal.amount.toNat ∧
+        -- And its weight grows by at least the balances of the fresh voters.
+        (slotPayment pre gloas slot).weight.toNat +
+            Models.stake balance (freshVoters voters slot ⟨fork, pre⟩ ⟨fork, post⟩) ≤
+          (slotPayment post gloas slot).weight.toNat) := by
+  obtain ⟨run, rfl⟩ := processBlock_ok computed
+  have started := OperationsInput.of_run run.input
+  obtain ⟨ops, opsEq⟩ := processOperations_steps_of_gloas gloas run.operatedOk
+  -- Up to the attestations, a block keeps the balances and the payment, and is a block frame.
+  have input := (inputStepLaws (config := config) (checks := checks) gloas).walk started
+  have inputKeep := (keepStepLaws (config := config) (checks := checks) gloas slot).walk started
+  have slashed : SlashStep gloas run.input.result ops.attesterSlashed := by
+    refine SlashStep.trans (foldlM_ok_rel (SlashStep gloas) (SlashStep.refl gloas)
+      SlashStep.trans (fun _ _ _ ok => ?_) ops.proposerSlashedOk)
+      (foldlM_ok_rel (SlashStep gloas) (SlashStep.refl gloas) SlashStep.trans
+        (fun _ _ _ ok => ?_) ops.attesterSlashedOk)
+    · exact ⟨effectiveKept_proposerSlashing ok, (sameSizes_processProposerSlashing ok).1,
+        paymentWrites_slashValidator (slashValidator_of_processProposerSlashing ok),
+        frame_processProposerSlashing ok⟩
+    · exact ⟨effectiveKept_attesterSlashing ok, (sameSizes_processAttesterSlashing ok).1,
+        foldlM_slashIfSlashable_rel (fun a b => PaymentWrites a b gloas)
+          (fun state => PaymentWrites.refl state gloas) PaymentWrites.trans
+          (fun _ _ slashedOk => paymentWrites_slashValidator slashedOk)
+          (foldlM_slashIfSlashable_of_processAttesterSlashing ok),
+        frame_processAttesterSlashing ok⟩
+  have slashKeep : KeepStep gloas slot run.input.result ops.attesterSlashed := by
+    refine KeepStep.trans (foldlM_ok_rel (KeepStep gloas slot) (KeepStep.refl gloas slot)
+      KeepStep.trans (fun _ _ _ ok => ?_) ops.proposerSlashedOk)
+      (foldlM_ok_rel (KeepStep gloas slot) (KeepStep.refl gloas slot) KeepStep.trans
+        (fun _ _ _ ok => ?_) ops.attesterSlashedOk)
+    · exact keepStep_slashValidator (slashValidator_of_processProposerSlashing ok)
+    · exact foldlM_slashIfSlashable_rel (KeepStep gloas slot) (KeepStep.refl gloas slot)
+        KeepStep.trans (fun _ _ slashedOk => keepStep_slashValidator slashedOk)
+        (foldlM_slashIfSlashable_of_processAttesterSlashing ok)
+  have keep := inputKeep.trans slashKeep
+  have sizeEq : ops.attesterSlashed.validators.data.size = pre.validators.data.size :=
+    slashed.2.1.trans started.validators_size_eq
+  have frame : BlockFrame pre ops.attesterSlashed :=
+    (frame_operationsInput started).trans slashed.2.2.2
+  have firstBalances := balances_ge_of_kept
+    (EffectiveKept.trans input.1 slashed.1 input.2.1) sizeEq balances
+  -- The attestations start where they read the attesters of the state before the block.
+  have indices : ∀ attestation ∈ block.body.attestations.data,
+      getAttestingIndices ops.attesterSlashed attestation = getAttestingIndices pre attestation :=
+    fun attestation member => getAttestingIndices_attestationsStart apart started
+      ops.proposerSlashedOk ops.attesterSlashedOk ops.attestedOk (Array.mem_toList_iff.mpr member)
+  obtain ⟨withdrawal, gains⟩ :=
+    attestations_gains (gloas := gloas) indices firstBalances votes
+      block.body.attestations.data.toList (fun _ member => Array.mem_toList_iff.mp member) rfl rfl
+      frame.slot frame.blockRoots ops.attestedOk
+  -- After the attestations, the block keeps the builder fields and is a block frame.
+  have exitsBuilder := BuilderFrame.foldlM
+    (fun _ _ _ ok => builderFrame_initiateValidatorExit (processVoluntaryExit_initiates ok))
+    ops.exitedOk
+  have changesBuilder := BuilderFrame.foldlM (fun _ _ _ ok => by
+      obtain ⟨changeRun, rfl⟩ := processBlsToExecutionChange_ok ok
+      exact builderFrame_setValidator changeRun.nextOk) ops.changedOk
+  have syncBuilder := run.syncedStep_of BuilderFrame BuilderFrame.refl
+    (fun _ ok => builderFrame_processSyncAggregate ok)
+  have exitsFrame := foldlM_ok_rel BlockFrame BlockFrame.refl BlockFrame.trans
+    (fun _ _ _ ok => frame_processVoluntaryExit ok) ops.exitedOk
+  have changesFrame := foldlM_ok_rel BlockFrame BlockFrame.refl BlockFrame.trans
+    (fun _ _ _ ok => frame_processBlsToExecutionChange ok) ops.changedOk
+  have operated : run.operated = ops.changed := opsEq.trans ops.result_eq_changed
+  rw [operated] at syncBuilder
+  have tailFrame := exitsFrame.trans (changesFrame.trans (operated ▸ run.frame_syncAggregate))
+  have last := slotPayment_of_frame (gloas := gloas)
+    (exitsBuilder.trans (changesBuilder.trans syncBuilder)) slot
+  -- A fresh voter of the block is a fresh voter of its attestations.
+  have within : freshVoters voters slot ⟨fork, pre⟩ ⟨fork, run.result⟩ ⊆
+      freshVoters voters slot ⟨fork, ops.attesterSlashed⟩ ⟨fork, ops.attested⟩ := by
+    intro i member
+    obtain ⟨inside, before, after⟩ := mem_freshVoters.mp member
+    exact mem_freshVoters.mpr ⟨inside, fun voted => before (voted.of_blockFrame frame),
+      after.of_blockFrame tailFrame⟩
+  have fewer := Finset.sum_le_sum_of_subset (f := balance) within
+  rw [last]
+  rcases keep.2 other with same | empty
+  · rw [← same]
+    by_cases positive : 0 < (slotPayment ops.attesterSlashed gloas slot).withdrawal.amount.toNat
+    · refine .inr ⟨by rw [withdrawal], ?_⟩
+      have := gains positive
+      unfold Models.stake at this ⊢
+      omega
+    · left
+      rw [withdrawal]
+      omega
+  · left
+    rw [withdrawal, empty]
+    rfl
+
+/-! ## The lower bound: a slot and a step -/
+
+/-- From Gloas, one slot keeps the payment of a slot and lets no validator start to vote.
+
+Else that payment is empty: at a new epoch it leaves the window, or comes in empty. -/
+private theorem slot_payment {fork : Fork} (gloas : .glamsterdam ≤ fork)
+    {state after : BeaconState preset fork}
+    (computed : advanceSlot config checks state = .ok after) (slot : Slot) :
+    slotPayment after gloas slot = .empty ∨ (slotPayment after gloas slot =
+      slotPayment state gloas slot ∧ ∀ v, Voted after slot v → Voted state slot v) := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps computed
+  have cachedFrame := builderFrame_processSlot run.cachedOk
+  obtain ⟨cachedPrevious, cachedCurrent⟩ := processSlot_participation run.cachedOk
+  have nextNat := run.next_toNat
+  have positive := preset.slotsPerEpoch_toNat_pos
+  have nextOffset : (run.next % preset.SLOTS_PER_EPOCH).toNat =
+      (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat := by
+    rw [UInt64.toNat_mod, nextNat]
+  rcases processEpochIfLastSlot_cases run.epochedOk with ⟨boundary, epochedOk⟩ | ⟨inside, same⟩
+  swap
+  · -- Inside an epoch, the slot keeps the epoch, the payments and the flags.
+    have notLast : ¬preset.SLOTS_PER_EPOCH.toNat ∣ state.slot.toNat + 1 := by
+      intro divides
+      apply inside
+      apply UInt64.toNat_inj.mp
+      rw [nextOffset, Nat.mod_eq_zero_of_dvd divides]
+      rfl
+    have epoch : getCurrentEpoch run.result = getCurrentEpoch state := by
+      apply UInt64.toNat_inj.mp
+      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
+      change run.next.toNat / _ = _
+      rw [nextNat, Nat.succ_div]
+      simp [notLast]
+    have located : slotPaymentPosition run.result slot = slotPaymentPosition state slot :=
+      slotPaymentPosition_congr_epoch
+        (by simpa only [getCurrentEpoch_toNat] using congrArg UInt64.toNat epoch) slot
+    refine .inr ⟨?_, fun v ⟨altair, current, flags, sideAt, found, nonzero⟩ => ?_⟩
+    · simp only [slotPayment, located, paymentAt, same, cachedFrame.payments]
+    · rw [paymentSide_congr epoch] at sideAt
+      have read : recentParticipation run.result altair current =
+          recentParticipation state altair current := by
+        change recentParticipation run.epoched altair current = _
+        rw [same]
+        cases current
+        · exact congrFun cachedPrevious altair
+        · exact congrFun cachedCurrent altair
+      rw [read] at found
+      exact ⟨altair, current, flags, sideAt, found, nonzero⟩
+  -- At a new epoch, the payments move down a half and the flags of the epoch become previous.
+  have divides : preset.SLOTS_PER_EPOCH.toNat ∣ state.slot.toNat + 1 := by
+    apply Nat.dvd_of_mod_eq_zero
+    rw [← nextOffset, boundary]
+    rfl
+  have bound := slotsPerEpoch_le_of_processEpoch (Nat.le_trans (by decide) gloas) epochedOk
+  have epochNext : (getCurrentEpoch run.result).toNat = (getCurrentEpoch state).toNat + 1 := by
+    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat]
+    change run.next.toNat / _ = _
+    rw [nextNat, Nat.succ_div]
+    simp [divides]
+  have previousNext := getPreviousEpoch_toNat run.result
+  obtain ⟨pending, paid, -, pendingFrame, paidOk, paidFrame⟩ :=
+    processEpoch_builderSplit (gloas := gloas) epochedOk
+  obtain ⟨-, -, -, shifted⟩ := processBuilderPendingPayments_spec paidOk
+  have read : ∀ k, paymentAt run.result gloas k = paymentAt paid gloas k := fun k =>
+    paidFrame.paymentAt gloas k
+  have pendingRead : ∀ k, paymentAt pending gloas k = paymentAt state gloas k := fun k =>
+    (pendingFrame.paymentAt gloas k).trans (cachedFrame.paymentAt gloas k)
+  have offset := Nat.mod_lt slot.toNat positive
+  -- With two epochs of slots in 64 bits, a position of the second half does not wrap.
+  have second : (preset.SLOTS_PER_EPOCH + slot % preset.SLOTS_PER_EPOCH).toNat =
+      preset.SLOTS_PER_EPOCH.toNat + slot.toNat % preset.SLOTS_PER_EPOCH.toNat := by
+    rw [UInt64.toNat_add, UInt64.toNat_mod, Nat.mod_eq_of_lt (by omega)]
+  by_cases current : computeEpochAtSlot preset slot = getCurrentEpoch run.result
+  · -- A slot of the new epoch has the empty payment of the second half.
+    left
+    have located : slotPaymentPosition run.result slot =
+        some (preset.SLOTS_PER_EPOCH + slot % preset.SLOTS_PER_EPOCH) := by
+      unfold slotPaymentPosition
+      simp [current]
+    simp only [slotPayment, located, second, read,
+      paymentAt_shiftPayments_late shifted (Nat.le_add_right _ _)]
+  by_cases previous : computeEpochAtSlot preset slot = getPreviousEpoch run.result
+  swap
+  · -- A slot of an older epoch has left the window.
+    left
+    have located : slotPaymentPosition run.result slot = none := by
+      unfold slotPaymentPosition
+      simp [current, previous]
+    simp only [slotPayment, located]
+  -- A slot of the ending epoch keeps its payment, now in the first half.
+  right
+  have ending : computeEpochAtSlot preset slot = getCurrentEpoch state := by
+    apply UInt64.toNat_inj.mp
+    rw [previous, previousNext, epochNext]
+    rfl
+  have distinct : getPreviousEpoch run.result ≠ getCurrentEpoch run.result := fun same => by
+    have := congrArg UInt64.toNat same
+    omega
+  have located : slotPaymentPosition run.result slot = some (slot % preset.SLOTS_PER_EPOCH) := by
+    unfold slotPaymentPosition
+    simp [previous, distinct]
+  have locatedBefore : slotPaymentPosition state slot =
+      some (preset.SLOTS_PER_EPOCH + slot % preset.SLOTS_PER_EPOCH) := by
+    unfold slotPaymentPosition
+    simp [ending]
+  refine ⟨?_, fun v ⟨altair, epoch, flags, sideAt, found, nonzero⟩ => ?_⟩
+  · simp only [slotPayment, located, locatedBefore, second, read, UInt64.toNat_mod,
+      paymentAt_shiftPayments_early shifted offset, pendingRead, Nat.add_comm]
+  have sideAfter : paymentSide run.result slot = some false := by
+    unfold paymentSide
+    simp [previous, distinct]
+  have sideBefore : paymentSide state slot = some true := by
+    unfold paymentSide
+    simp [ending]
+  change paymentSide run.result slot = some epoch at sideAt
+  rw [sideAfter, Option.some.injEq] at sideAt
+  subst sideAt
+  refine ⟨altair, true, flags, sideBefore, ?_, nonzero⟩
+  have epochedAltair := epochedOk
+  rw [processEpoch_of_altair altair] at epochedAltair
+  obtain ⟨justified, rooted, justifiedOk, head, tail⟩ := processEpochAltair_split epochedAltair
+  obtain ⟨-, -, -, -, -, -, -, -, -, justifiedCurrent⟩ :=
+    processJustificationAndFinalization_keeps justifiedOk
+  -- The rotation makes the flags of the ending epoch previous, and keeps the old positions.
+  rcases (tail.flags altair v.toNat flags).1 found with rotated | ⟨zero, -⟩
+  · rcases (head.flags altair v.toNat flags).2 rotated with old | ⟨zero, -⟩
+    · rw [justifiedCurrent, cachedCurrent] at old
+      exact old
+    · exact absurd zero nonzero
+  · exact absurd zero nonzero
+
+/-- From Gloas, a step after a slot empties its payment, or keeps its amount.
+
+When it keeps it, the payment gains at least the balances of the voters that it makes vote. -/
+private theorem step_gains
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- A step of a run takes `u` to `w`.
+    {u w : ForkedBeaconState preset} (step : Step config checks u w) {slot : Slot}
+    -- The fork of `u` is Gloas or later.
+    (gloas : .glamsterdam ≤ u.fork)
+    -- The step starts after the slot.
+    (started : slot.toNat < u.state.slot.toNat)
+    {voters : Finset ValidatorIndex} {balance : ValidatorIndex → Nat}
+    -- Each voter has an effective balance at least its balance.
+    (balances : ∀ i ∈ voters, ∀ validator : Validator,
+      u.state.validators.data[i.toNat]? = some validator →
+        balance i ≤ validator.effectiveBalance.toNat)
+    -- A vote of a voter in the step, for a slot of the epoch of `slot`, is at `slot`.
+    (votes : ∀ i ∈ voters, ∀ data, (i, data) ∈ step.votes →
+      computeEpochAtSlot preset data.slot = computeEpochAtSlot preset slot →
+        -- It is also for the block of its own slot, read before the step.
+        data.slot = slot ∧ isAttestationSameSlot u.state data = .ok true) :
+    -- The payment empties, or keeps its amount and gains the balances of the fresh voters.
+    Gains voters balance slot u w := by
+  have gloasAfter : .glamsterdam ≤ w.fork := Nat.le_trans gloas step.chainStep.fork_le
+  cases step with
+  | slot ok =>
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
+    -- The slot and the upgrades either empty the payment, or keep it and let no one vote.
+    have kept := processUpgrades_fromGloas
+      (property := fun _ state gloas' => slotPayment state gloas' slot = .empty ∨
+        (slotPayment state gloas' slot = slotPayment u.state gloas slot ∧
+          ∀ v, Voted state slot v → Voted u.state slot v))
+      (fun upgradedOk => Or.inl (by
+        unfold slotPayment
+        split
+        · exact paymentAt_of_replicate (upgradeToGloas_builderFields upgradedOk).1 _
+        · rfl))
+      (forked := ⟨u.fork, advanced⟩)
+      (fun gloas' => slot_payment gloas' advancedOk slot)
+      upgraded
+    rcases kept gloasAfter with empty | ⟨same, back⟩
+    · left
+      rw [slotPaymentAmount_eq w slot gloasAfter, empty]
+      rfl
+    · right
+      have none : freshVoters voters slot u w = ∅ :=
+        Finset.eq_empty_of_forall_notMem fun i member => by
+          obtain ⟨-, no, yes⟩ := mem_freshVoters.mp member
+          exact no (back i yes)
+      refine ⟨by rw [slotPaymentAmount_eq w slot gloasAfter, slotPaymentAmount_eq u slot gloas,
+        same], ?_⟩
+      rw [none, slotPaymentWeight_eq u slot gloas, slotPaymentWeight_eq w slot gloasAfter,
+        weightAt_eq_slotPayment, weightAt_eq_slotPayment, same]
+      simp [Models.stake]
+  | @block fork before _ engine signed due ok =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    have other : slot ≠ before.slot := fun same => by
+      rw [same] at started
+      exact Nat.lt_irrefl _ started
+    rcases block_gains apart gloas blockRun.processedOk other balances votes with
+      zero | ⟨amount, weight⟩
+    · left
+      rw [slotPaymentAmount_eq _ slot gloasAfter]
+      exact zero
+    · right
+      rw [slotPaymentAmount_eq _ slot gloasAfter, slotPaymentAmount_eq _ slot gloas,
+        slotPaymentWeight_eq _ slot gloas, slotPaymentWeight_eq _ slot gloasAfter,
+        weightAt_eq_slotPayment, weightAt_eq_slotPayment]
+      exact ⟨amount, weight⟩
+
+/-- From Gloas, a run after a slot empties its payment, or keeps its amount.
+
+When it keeps it, the payment gains at least the balances of the voters that it makes vote. -/
+private theorem run_gains {x y : ForkedBeaconState preset}
+    -- A run goes from `x` to `y`, and `slot` is the slot of the payment.
+    (run : Run config checks x y) (slot : Slot)
+    -- The ring of RANDAO mixes spans more than the seed lookahead plus two epochs.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The fork of `x` is Gloas or later.
+    (gloas : .glamsterdam ≤ x.fork)
+    -- The run starts after the slot.
+    (started : slot.toNat < x.state.slot.toNat)
+    (voters : Finset ValidatorIndex) (balance : ValidatorIndex → Nat) :
+    -- A vote of a voter in the run, for a slot of the epoch of `slot`, is at `slot`.
+    (∀ i ∈ voters, ∀ u w, ∀ step : Step config checks u w, run.Contains step →
+      ∀ data, (i, data) ∈ step.votes →
+        computeEpochAtSlot preset data.slot = computeEpochAtSlot preset slot →
+        -- It is also for the block of its own slot, read before the step.
+        data.slot = slot ∧ isAttestationSameSlot u.state data = .ok true) →
+    -- Before each step, each voter has an effective balance at least its balance.
+    (∀ i ∈ voters, ∀ u w, ∀ step : Step config checks u w, run.Contains step →
+      ∀ validator, u.state.validators.data[i.toNat]? = some validator →
+        balance i ≤ validator.effectiveBalance.toNat) →
+    -- The payment empties, or keeps its amount and gains the balances of the fresh voters.
+    Gains voters balance slot x y := by
+  induction run with
+  | nil =>
+    intro _ _
+    refine .inr ⟨rfl, ?_⟩
+    rw [stake_freshVoters_self]
+    exact Nat.le_refl _
+  | @snoc u w pre step ih =>
+    intro sameSlot balanceLe
+    have before := ih
+      (fun i member u' w' step' contains => sameSlot i member u' w' step' (.earlier contains step))
+      (fun i member u' w' step' contains => balanceLe i member u' w' step' (.earlier contains step))
+    have gloasMiddle : .glamsterdam ≤ u.fork :=
+      Nat.le_trans gloas (fork_le_of_chainSteps pre.chainSteps)
+    have startedMiddle : slot.toNat < u.state.slot.toNat := Nat.lt_of_lt_of_le started pre.slot_le
+    exact before.trans (step_gains apart step gloasMiddle startedMiddle
+      (fun i member => balanceLe i member u w step (.last pre step))
+      (fun i member => sameSlot i member u w step (.last pre step)))
+
+/-- The flags of a validator in the registry are its byte on the side of the slot. -/
+private theorem slotEpochFlags_eq {forked : ForkedBeaconState preset} {slot : Slot}
+    {v : ValidatorIndex} (altair : .altair ≤ forked.fork) {current : Bool}
+    (side : paymentSide forked.state slot = some current)
+    (inside : v.toNat < forked.state.validators.data.size) :
+    forked.slotEpochFlags slot v =
+      (recentParticipation forked.state altair current).data[v.toNat]? := by
+  unfold ForkedBeaconState.slotEpochFlags
+  rw [dite_eq_left altair, ite_eq_left inside]
+  unfold paymentSide at side
+  unfold recentParticipation
+  by_cases here : computeEpochAtSlot preset slot = getCurrentEpoch forked.state
+  · rw [ite_eq_left here] at side ⊢
+    obtain rfl := (Option.some.inj side).symm
+    rfl
+  · rw [ite_eq_right here] at side ⊢
+    by_cases previous : computeEpochAtSlot preset slot = getPreviousEpoch forked.state
+    · rw [ite_eq_left previous] at side ⊢
+      obtain rfl := (Option.some.inj side).symm
+      rfl
+    · rw [ite_eq_right previous] at side
+      cases side
+
+/-- A validator with flags in the epoch of a slot is in the registry. -/
+private theorem inside_of_slotEpochFlags {forked : ForkedBeaconState preset} {slot : Slot}
+    {v : ValidatorIndex} {flags : ParticipationFlags}
+    (found : forked.slotEpochFlags slot v = some flags) :
+    v.toNat < forked.state.validators.data.size := by
+  unfold ForkedBeaconState.slotEpochFlags at found
+  split at found
+  · split at found
+    · assumption
+    · cases found
+  · cases found
+
+/-- A validator with flags in the epoch of a slot has the slot in the window. -/
+private theorem side_of_slotEpochFlags {forked : ForkedBeaconState preset} {slot : Slot}
+    {v : ValidatorIndex} {flags : ParticipationFlags}
+    (found : forked.slotEpochFlags slot v = some flags) :
+    ∃ current, paymentSide forked.state slot = some current := by
+  unfold ForkedBeaconState.slotEpochFlags at found
+  unfold paymentSide
+  split at found
+  · split at found
+    · by_cases here : computeEpochAtSlot preset slot = getCurrentEpoch forked.state
+      · exact ⟨true, ite_eq_left here⟩
+      · rw [ite_eq_right here] at found
+        by_cases previous : computeEpochAtSlot preset slot = getPreviousEpoch forked.state
+        · exact ⟨false, by rw [ite_eq_right here, ite_eq_left previous]⟩
+        · rw [ite_eq_right previous] at found
+          cases found
+    · cases found
+  · cases found
+
+/-- From Gloas, the weight of the payment of a slot grows by the stake of its new same-slot voters.
+
+The run starts after the slot, and the payment keeps a positive amount to its end. -/
+theorem Run.slotPaymentWeight_ge {x y : ForkedBeaconState preset}
+    -- A run goes from `x` to `y`, and `slot` is the slot of the payment.
+    (run : Run config checks x y) (slot : Slot)
+    -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
+    (apart :
+      -- A block's RANDAO step thus never writes a mix that the seeds of its votes read.
+      preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The fork of `x` is Gloas or later.
+    (gloas : .glamsterdam ≤ x.fork)
+    -- The run starts after the slot, so no block of the run writes the bid of the slot.
+    (started : slot < x.state.slot)
+    -- The payment still has an amount at `y`: no payload paid it and no slashing cancelled it.
+    (funded : 0 < y.slotPaymentAmount slot)
+    -- Take some voters, and a balance for each of them.
+    (voters : Finset ValidatorIndex) (balance : ValidatorIndex → Nat)
+    -- At `x`, each voter is in the registry with no flag in the epoch of the slot.
+    (unflagged : ∀ i ∈ voters, x.slotEpochFlags slot i = some 0)
+    -- At `y`, each voter has a flag in the epoch of the slot.
+    (flagged : ∀ i ∈ voters, ∃ flags, y.slotEpochFlags slot i = some flags ∧ flags ≠ 0)
+    -- Each vote of a voter in a block of the run, for a slot of that epoch, is for that slot.
+    (sameSlot : ∀ i ∈ voters, ∀ u w, ∀ step : Step config checks u w, run.Contains step →
+      ∀ data, (i, data) ∈ step.votes →
+        computeEpochAtSlot preset data.slot = computeEpochAtSlot preset slot →
+        -- It is at the slot, and for the block of the slot, read before the block.
+        data.slot = slot ∧ isAttestationSameSlot u.state data = .ok true)
+    -- Before each step of the run, each voter has an effective balance at least its balance.
+    (balanceLe : ∀ i ∈ voters, ∀ u w, ∀ step : Step config checks u w, run.Contains step →
+      ∀ validator, u.state.validators.data[i.toNat]? = some validator →
+        balance i ≤ validator.effectiveBalance.toNat) :
+    -- The weight grows by at least the balances of the voters.
+    x.slotPaymentWeight slot + Models.stake balance voters ≤ y.slotPaymentWeight slot := by
+  have gloasEnd : .glamsterdam ≤ y.fork := Nat.le_trans gloas (fork_le_of_chainSteps run.chainSteps)
+  rcases run_gains run slot apart gloas (UInt64.lt_iff_toNat_lt.mp started) voters balance
+    sameSlot balanceLe with zero | ⟨-, weight⟩
+  · omega
+  -- Each voter has no vote at `x` and one at `y`, so all of them are fresh.
+  have all : freshVoters voters slot x y = voters := by
+    refine Finset.Subset.antisymm (fun i member => (mem_freshVoters.mp member).1) ?_
+    intro i member
+    refine mem_freshVoters.mpr ⟨member, fun voted => ?_, ?_⟩
+    · obtain ⟨altair, current, value, side, found, nonzero⟩ := voted
+      have zero := unflagged i member
+      rw [slotEpochFlags_eq altair side (inside_of_slotEpochFlags zero), found] at zero
+      exact nonzero (Option.some.inj zero)
+    · obtain ⟨value, found, nonzero⟩ := flagged i member
+      obtain ⟨current, side⟩ := side_of_slotEpochFlags found
+      have altair : .altair ≤ y.fork := Nat.le_trans (by decide) gloasEnd
+      rw [slotEpochFlags_eq altair side (inside_of_slotEpochFlags found)] at found
+      exact ⟨altair, current, value, side, found, nonzero⟩
+  rw [all] at weight
+  exact weight
 
 end EthLib.Consensus
