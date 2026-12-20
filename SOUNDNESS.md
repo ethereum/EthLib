@@ -9740,9 +9740,14 @@ The reader takes a reading where its sources leave a choice:
 - The excess blob gas of a header follows [EIP-7918](https://eips.ethereum.org/EIPS/eip-7918#functions), which computes with unbounded integers.
   A computation in 64 bits that fails on overflow can refuse a block that EthLib accepts, in two cases.
   The parent's blob gas times `max - target` can reach `2^64`, which needs a blob schedule whose maximum is in the millions.
-  Under one blob schedule, the maximum must be at least 11,863,284; after a change of blob schedule, a parent of two blobs under a new maximum of `2^46` is enough.
+  Under one blob schedule, the maximum must be at least 11,863,284.
+  After a change of blob schedule, a parent of two blobs under a new maximum of `2^46` is enough.
   The parent's excess plus its blob gas can reach `2^64` while the excess that follows stays below.
   No chain with the blob schedules of the EIPs reaches either case.
+  `calcExcessBlobGas_le` (`Execution/Proofs/Fees/BlobBaseFee.lean`) bounds the rise of the excess by `GAS_PER_BLOB * (max - target)`, for a parent that uses at most `GAS_PER_BLOB * max`.
+  `excessBlobGas_le_of_stateTransition` (`Execution/Proofs/Blocks/ExcessBlobGas.lean`) sums these rises along blocks from Dencun that pass their transitions on one chain, when no blob maximum falls.
+  The mainnet blob maxima never fall, and each rise is at most `7 * 2^17`, below `2^20`.
+  So from an excess of 0, a mainnet chain needs more than `2^44` blocks for its excess plus its blob gas to reach `2^64`.
 - The reader refuses forks whose times break the order of the timeline.
 - The writer leaves out what a file cannot hold: a blob schedule without a fork or of a fork with no name, a second blob schedule of one fork, and the time of a fork with no name.
   It writes a blob schedule of Shanghai, which the reader ignores, since blob schedules start at Cancun.
