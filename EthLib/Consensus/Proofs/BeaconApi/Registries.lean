@@ -323,6 +323,147 @@ theorem readValidatorIds_too_many {texts : List String} (long : texts.length > M
       .error { code := 414, message := "Too many validator IDs in request" } := by
   simp [readValidatorIds, long]
 
+private theorem mapM_parseValidatorId_eq_ok_iff :
+    ∀ {texts : List String} {ids : List ValidatorId},
+      texts.mapM parseValidatorId = .ok ids ↔
+        ids.length = texts.length ∧
+          ∀ (i : Nat) (hi : i < texts.length) (hj : i < ids.length),
+            parseValidatorId texts[i] = .ok ids[i]
+  | [], ids => by
+    constructor
+    · intro h
+      have hid : ids = [] := by simpa [pure, Except.pure] using h.symm
+      subst hid
+      exact ⟨rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩
+    · rintro ⟨hlen, -⟩
+      cases ids with
+      | nil => rfl
+      | cons _ _ => simp at hlen
+  | text :: rest, ids => by
+    constructor
+    · intro h
+      rw [List.mapM_cons] at h
+      cases hp : parseValidatorId text with
+      | error e => simp [hp, bind, Except.bind] at h
+      | ok id =>
+        simp only [hp, bind, Except.bind] at h
+        cases hm : rest.mapM parseValidatorId with
+        | error e => simp [hm] at h
+        | ok tail =>
+          simp only [hm, pure, Except.pure, Except.ok.injEq] at h
+          subst h
+          obtain ⟨hlen, hall⟩ := mapM_parseValidatorId_eq_ok_iff.mp hm
+          refine ⟨by simp [hlen], fun i hi hj => ?_⟩
+          cases i with
+          | zero => exact hp
+          | succ k => exact hall k (Nat.lt_of_succ_lt_succ hi) (Nat.lt_of_succ_lt_succ hj)
+    · rintro ⟨hlen, hall⟩
+      cases ids with
+      | nil => simp at hlen
+      | cons id tail =>
+        rw [List.mapM_cons]
+        have hp : parseValidatorId text = .ok id :=
+          hall 0 (Nat.zero_lt_succ _) (Nat.zero_lt_succ _)
+        have htail : rest.mapM parseValidatorId = .ok tail :=
+          mapM_parseValidatorId_eq_ok_iff.mpr
+            ⟨Nat.succ.inj hlen, fun k hk hk2 =>
+              hall (k + 1) (Nat.succ_lt_succ hk) (Nat.succ_lt_succ hk2)⟩
+        simp [hp, htail, bind, Except.bind, pure, Except.pure]
+
+private theorem mapM_parseValidatorId_eq_error_iff :
+    ∀ {texts : List String} {error : ErrorMessage},
+      texts.mapM parseValidatorId = .error error ↔
+        ∃ before bad after, texts = before ++ bad :: after ∧
+          (∀ text ∈ before, ∃ id, parseValidatorId text = .ok id) ∧
+          parseValidatorId bad = .error error
+  | [], error => by
+    constructor
+    · intro h
+      simp [pure, Except.pure] at h
+    · rintro ⟨before, bad, after, heq, -, -⟩
+      cases before <;> simp at heq
+  | text :: rest, error => by
+    constructor
+    · intro h
+      rw [List.mapM_cons] at h
+      cases hp : parseValidatorId text with
+      | error err =>
+        simp only [hp, bind, Except.bind, Except.error.injEq] at h
+        subst h
+        exact ⟨[], text, rest, rfl, fun _ hm => (List.not_mem_nil hm).elim, hp⟩
+      | ok id =>
+        simp only [hp, bind, Except.bind] at h
+        cases hm : rest.mapM parseValidatorId with
+        | ok _ => simp [hm, pure, Except.pure] at h
+        | error err =>
+          simp only [hm, Except.error.injEq] at h
+          subst h
+          obtain ⟨before, bad, after, heq, hall, hbad⟩ := mapM_parseValidatorId_eq_error_iff.mp hm
+          refine ⟨text :: before, bad, after, by simp [heq], ?_, hbad⟩
+          intro s hs
+          rcases List.mem_cons.mp hs with rfl | hmem
+          · exact ⟨id, hp⟩
+          · exact hall s hmem
+    · rintro ⟨before, bad, after, heq, hall, hbad⟩
+      cases before with
+      | nil =>
+        simp only [List.nil_append, List.cons.injEq] at heq
+        rcases heq with ⟨rfl, rfl⟩
+        rw [List.mapM_cons]
+        simp [hbad, bind, Except.bind]
+      | cons head tail =>
+        simp only [List.cons_append, List.cons.injEq] at heq
+        rcases heq with ⟨rfl, rfl⟩
+        obtain ⟨id, hid⟩ := hall text List.mem_cons_self
+        have hrest : (tail ++ bad :: after).mapM parseValidatorId = .error error :=
+          mapM_parseValidatorId_eq_error_iff.mpr
+            ⟨tail, bad, after, rfl, fun s hs => hall s (List.mem_cons_of_mem _ hs), hbad⟩
+        rw [List.mapM_cons]
+        simp [hid, hrest, bind, Except.bind]
+
+/-- Reading validator identifiers succeeds when the query limit holds and each text parses. -/
+theorem readValidatorIds_eq_ok_iff {inQuery : Bool} {texts : List String}
+    {ids : List ValidatorId} :
+    readValidatorIds inQuery texts = .ok ids ↔
+      ¬ (inQuery = true ∧ MAX_QUERY_IDS < texts.length) ∧
+        ids.length = texts.length ∧
+        ∀ (i : Nat) (hi : i < texts.length) (hj : i < ids.length),
+          parseValidatorId texts[i] = .ok ids[i] := by
+  unfold readValidatorIds
+  by_cases over : inQuery = true ∧ MAX_QUERY_IDS < texts.length
+  · simp [over]
+  · have cond : (inQuery && texts.length > MAX_QUERY_IDS) = false := by
+      cases inQuery <;> simp_all
+    simp [cond, over, mapM_parseValidatorId_eq_ok_iff]
+
+/-- Reading validator identifiers fails with 414 above the query limit, or at the first bad text. -/
+theorem readValidatorIds_eq_error_iff {inQuery : Bool} {texts : List String}
+    -- The returned error.
+    {error : ErrorMessage} :
+    -- Reading the texts fails with this error.
+    readValidatorIds inQuery texts = .error error ↔
+      -- Either the query carries more than the limit, giving code 414.
+      (inQuery = true ∧ MAX_QUERY_IDS < texts.length ∧
+          error = { code := 414, message := "Too many validator IDs in request" }) ∨
+        -- Or the limit holds and the first text that fails to parse gives the error.
+        (¬ (inQuery = true ∧ MAX_QUERY_IDS < texts.length) ∧
+          ∃ before bad after, texts = before ++ bad :: after ∧
+            (∀ text ∈ before, ∃ id, parseValidatorId text = .ok id) ∧
+            parseValidatorId bad = .error error) := by
+  unfold readValidatorIds
+  by_cases over : inQuery = true ∧ MAX_QUERY_IDS < texts.length
+  · simp [over, eq_comm]
+  · have cond : (inQuery && texts.length > MAX_QUERY_IDS) = false := by
+      cases inQuery <;> simp_all
+    have notOver : ¬ (inQuery = true ∧ MAX_QUERY_IDS < texts.length) := over
+    simp only [cond, Bool.false_eq_true, ↓reduceIte, mapM_parseValidatorId_eq_error_iff]
+    constructor
+    · intro h
+      exact Or.inr ⟨notOver, h⟩
+    · rintro (⟨hq, hlen, -⟩ | ⟨-, h⟩)
+      · exact (notOver ⟨hq, hlen⟩).elim
+      · exact h
+
 /-- An answer of the validators endpoint holds the same entries as the reference list. -/
 theorem IsValidatorsAnswer.mem_iff {state : BeaconState preset fork} {ids : List ValidatorId}
     {filter : StatusFilter} {answer : List ValidatorResponse}
