@@ -726,6 +726,75 @@ theorem size_ne_zero_of_mem_setPairs {pairs : List (ByteArray × ByteArray)}
   rcases hf : (pairs.reverse.find? fun pair => pair.1 == entry.1) with _ | pair <;>
     simp_all [Option.filter_some]
 
+/-- Setting one more pair last gives its key that value and leaves each other key as it was.
+
+An empty value removes the key, and a value read from a key is the empty value when it is unset. -/
+theorem trieGet_setPairs_append (secured : Bool) (pairs : List (ByteArray × ByteArray))
+    (key value query : ByteArray) :
+    trieGet ⟨secured, setPairs (pairs ++ [(key, value)])⟩ query =
+      if key = query then value else trieGet ⟨secured, setPairs pairs⟩ query := by
+  rw [trieGet_setPairs, trieGet_setPairs]
+  by_cases h : key = query
+  · simp [h]
+  · have hf : (key == query) = false := by simpa using h
+    simp [hf, h]
+
+/-- A pair is an entry of a trie that sets pairs in order exactly when its value is not empty.
+
+Its key must also read back that value from the trie. -/
+theorem mem_setPairs_iff (secured : Bool) (pairs : List (ByteArray × ByteArray))
+    (key value : ByteArray) :
+    (key, value) ∈ setPairs pairs ↔
+      value.size ≠ 0 ∧ trieGet ⟨secured, setPairs pairs⟩ key = value := by
+  constructor
+  · intro h
+    refine ⟨size_ne_zero_of_mem_setPairs h, ?_⟩
+    -- The search for the key finds an entry, and the keys are distinct, so it is this one.
+    have hsome : ((setPairs pairs).find? fun (k, _) => sameBytes k key).isSome := by
+      rw [List.find?_isSome]
+      exact ⟨(key, value), h, by simp [sameBytes_iff]⟩
+    obtain ⟨⟨k, v⟩, hfind⟩ := Option.isSome_iff_exists.1 hsome
+    have hmem := List.mem_of_find?_eq_some hfind
+    have hs := List.find?_some hfind
+    have hk := (sameBytes_iff k key).1 hs
+    subst hk
+    -- A list with distinct keys holds one value for a key.
+    have one : ∀ (l : List (ByteArray × ByteArray)) (k v v' : ByteArray),
+        (l.map Prod.fst).Nodup → (k, v) ∈ l → (k, v') ∈ l → v = v' := by
+      intro l k v v' hnd hv hv'
+      induction l with
+      | nil => simp at hv
+      | cons x l ih =>
+        rw [List.map_cons, List.nodup_cons] at hnd
+        have hfst : ∀ w : ByteArray, (k, w) ∈ l → x.1 ≠ k := fun w hw hx =>
+          hnd.1 (hx ▸ List.mem_map.2 ⟨(k, w), hw, rfl⟩)
+        rcases List.mem_cons.1 hv with h1 | h1
+        · rcases List.mem_cons.1 hv' with h2 | h2
+          · rw [← h1] at h2
+            exact (Prod.mk.inj h2).2.symm
+          · exact (hfst _ h2 (by rw [← h1])).elim
+        · rcases List.mem_cons.1 hv' with h2 | h2
+          · exact (hfst _ h1 (by rw [← h2])).elim
+          · exact ih hnd.2 h1 h2
+    simp only [trieGet, hfind, Option.map_some, Option.getD_some]
+    exact one _ _ _ _ (nodup_keys_setPairs pairs) hmem h
+  · rintro ⟨h0, h⟩
+    unfold trieGet at h
+    cases hf : (setPairs pairs).find? fun (k, _) => sameBytes k key with
+    | none =>
+      -- An unset key reads the empty value, which has no size.
+      simp only [hf, Option.map_none, Option.getD_none] at h
+      subst h
+      simp at h0
+    | some entry =>
+      obtain ⟨k, v⟩ := entry
+      simp only [hf, Option.map_some, Option.getD_some] at h
+      subst h
+      have hs := List.find?_some hf
+      have hk := (sameBytes_iff k key).1 hs
+      subst hk
+      exact List.mem_of_find?_eq_some hf
+
 /-- Two errors with one code come from one constructor. -/
 theorem TrieError.code_injective (e₁ e₂ : TrieError) (h : e₁.code = e₂.code) :
     e₁.ctorIdx = e₂.ctorIdx := by
