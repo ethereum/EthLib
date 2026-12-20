@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an attestation submitted to a pool endpoint passes only on the subnet that the head state computes for it ([#6872](https://github.com/ethereum/EthLib/pull/6872)).
+  `voteSubnet_lt` (new, `Consensus/Proofs/BeaconApi/Submit.lean`) bounds the subnet that the node picks by the number of attestation subnets, when that number is positive.
+  `validateItem_voteSubnet_beacon` and `validateItem_voteSubnet_single` (new, same file) show that an attestation item before Electra, and a single attestation item from Electra, passes only with its committee index below the committee count of the head state and its subnet computed from that state.
+  `submitPool_attestations_subnet` and `submitPool_singleAttestations_subnet` (new, same file) state the same for each attestation of an accepted request.
+  `validate_of_messageFailure_eq_none` (new, same file) shows that a message that does not fail is accepted by gossip.
+  `subnet_of_validateBeaconAttestation_accept` and `subnet_of_validateSingleAttestation_accept` (new, `Consensus/Proofs/Gossip/Attestation.lean`) show that gossip accepts an attestation only on the subnet that the head state gives, with its committee index in range.
 - In Lean, three facts about X25519 decoding are stated ([#6875](https://github.com/ethereum/EthLib/pull/6875)).
   `exists_decodeScalar_eq_iff` (new, `Cryptography/Proofs/X25519.lean`) states that the clamped scalars are exactly the multiples of eight that are at least `2 ^ 254` and below `2 ^ 255`.
   `encodeUCoordinate_decodeUCoordinate_eq_iff` (new, same file) states that decoding then encoding returns the input bytes exactly when they read as a number below `2 ^ 255 - 19`.
