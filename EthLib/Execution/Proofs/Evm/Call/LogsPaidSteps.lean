@@ -57,70 +57,29 @@ theorem logs_accessStorageKey (evm : Evm fork Meter) (address : Address) (key : 
 
 /-- BALANCE keeps the logs. -/
 theorem logs_balanceStep {evm after : Evm fork Meter} (h : balanceStep evm = .ok after) :
-    after.substate.logs = evm.substate.logs := by
-  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  have ha := logs_accessAddress e1 (toAddressMasked w)
-  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact (pushWord_sameContext h4).logs.trans
-    ((chargeGas_sameContext h3).logs.trans (ha.trans (popWord_sameContext h1).logs))
+    after.substate.logs = evm.substate.logs :=
+  (staticStep_balanceStep h).logs
 
 /-- EXTCODESIZE keeps the logs. -/
 theorem logs_extcodesizeStep {evm after : Evm fork Meter} (h : extcodesizeStep evm = .ok after) :
-    after.substate.logs = evm.substate.logs := by
-  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  have ha := logs_accessAddress e1 (toAddressMasked w)
-  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact (pushWord_sameContext h5).logs.trans
-    ((chargeGas_sameContext h3).logs.trans (ha.trans (popWord_sameContext h1).logs))
+    after.substate.logs = evm.substate.logs :=
+  (staticStep_extcodesizeStep h).logs
 
 /-- EXTCODECOPY keeps the logs. -/
 theorem logs_extcodecopyStep {evm after : Evm fork Meter} (h : extcodecopyStep evm = .ok after) :
-    after.substate.logs = evm.substate.logs := by
-  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  have ha := logs_accessAddress e4 (toAddressMasked w)
-  obtain ⟨e6, h6, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact (chargeGasAndMemory_sameContext h6).logs.trans (ha.trans
-    ((popWord_sameContext h4).logs.trans ((popWord_sameContext h3).logs.trans
-      ((popWord_sameContext h2).logs.trans (popWord_sameContext h1).logs))))
+    after.substate.logs = evm.substate.logs :=
+  (staticStep_extcodecopyStep h).logs
 
 /-- EXTCODEHASH keeps the logs. -/
 theorem logs_extcodehashStep {evm after : Evm fork Meter} (h : extcodehashStep evm = .ok after) :
-    after.substate.logs = evm.substate.logs := by
-  obtain ⟨⟨w, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  have ha := logs_accessAddress e1 (toAddressMasked w)
-  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact (pushWord_sameContext h4).logs.trans
-    ((chargeGas_sameContext h3).logs.trans (ha.trans (popWord_sameContext h1).logs))
+    after.substate.logs = evm.substate.logs :=
+  (staticStep_extcodehashStep h).logs
 
 /-- Each instruction that reads another account keeps the logs. -/
 theorem logs_accountStep {op : Op} {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some step) {evm after : Evm fork Meter}
-    (h : step evm = .ok after) : after.substate.logs = evm.substate.logs := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
-  case balance => subst hstep; exact logs_balanceStep h
-  case extcodesize => subst hstep; exact logs_extcodesizeStep h
-  case extcodecopy => subst hstep; exact logs_extcodecopyStep h
-  case selfbalance =>
-    split at hstep
-    · cases hstep
-      exact (readFrame_sameContext h).logs
-    · cases hstep
-  case extcodehash =>
-    split at hstep
-    · cases hstep; exact logs_extcodehashStep h
-    · cases hstep
+    (h : step evm = .ok after) : after.substate.logs = evm.substate.logs :=
+  (staticStep_accountStep hstep h).logs
 
 /-- SLOAD keeps the logs. -/
 theorem logs_sloadStep {evm after : Evm fork Meter} (h : sloadStep evm = .ok after) :

@@ -198,80 +198,63 @@ theorem jumpStep_eq_error_iff_of_code {evm : Evm fork Meter} {destination : U256
         byteAtOrZero evm.code destination.toNat = JUMPDEST) := by
   rw [jumpStep_eq_error_iff h paid, flags, ← isValidJumpDest_iff, Bool.not_eq_true]
 
+namespace ContextRules
+
+variable {R : Evm fork Meter → Evm fork Meter → Prop}
+
+/-- JUMP keeps the relation. -/
+theorem jumpStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
+    (h : jumpStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  have paid := rules.trans (rules.popWord_keeps h1) (rules.charge h2)
+  split at h <;> cases h <;> exact rules.post paid
+
+/-- JUMPI keeps the relation. -/
+theorem jumpiStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
+    (h : jumpiStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  have paid := rules.trans (rules.popWord_keeps h1)
+    (rules.trans (rules.popWord_keeps h2) (rules.charge h3))
+  split at h <;> (try split at h) <;> cases h <;> exact rules.post paid
+
+/-- JUMPDEST keeps the relation. -/
+theorem jumpdestStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
+    (h : jumpdestStep evm = .ok after) : R evm after := by
+  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.charge h1)
+
+/-- Each instruction of control flow keeps the relation. -/
+theorem controlFlowStep_keeps (rules : ContextRules R) {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
+    (hf : controlFlowStep op = some f) (h : f evm = .ok after) : R evm after := by
+  cases op <;> simp only [controlFlowStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+  case stop =>
+    cases h
+    exact rules.post (rules.refl _)
+  all_goals first
+    | exact rules.readFrame_keeps h
+    | exact rules.jumpStep_keeps h
+    | exact rules.jumpiStep_keeps h
+    | exact rules.jumpdestStep_keeps h
+
+end ContextRules
+
 /-- Each instruction of control flow keeps the message, the state, the substate and the code. -/
 theorem controlFlowStep_sameContext {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : controlFlowStep op = some step) {evm after : Evm fork Meter}
-    (h : step evm = .ok after) : SameContext evm after := by
-  cases op <;> simp only [controlFlowStep, Option.some.injEq, reduceCtorEq] at hstep <;>
-    subst hstep
-  case pc | gas => exact readFrame_sameContext h
-  case stop =>
-    cases h
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  case jumpdest =>
-    obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (chargeGas_sameContext h1).advance
-  case jump =>
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    simp only [throw, throwThe, MonadExceptOf.throw] at h
-    split at h
-    · cases h
-      have := (popWord_sameContext h1).trans (chargeGas_sameContext h2)
-      exact ⟨this.message, this.state, this.substate, this.code⟩
-    · cases h
-  case jumpi =>
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    have := ((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-      (chargeGas_sameContext h3)
-    simp only [throw, throwThe, MonadExceptOf.throw] at h
-    split at h
-    · cases h
-      exact this.advance
-    · split at h
-      · cases h
-        exact ⟨this.message, this.state, this.substate, this.code⟩
-      · cases h
+    (h : step evm = .ok after) : SameContext evm after :=
+  ContextRules.sameContext.controlFlowStep_keeps hstep h
 
 /-- Each instruction of control flow keeps memory. -/
 theorem memory_controlFlowStep {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : controlFlowStep op = some step) {evm after : Evm fork Meter}
-    (h : step evm = .ok after) : after.memory = evm.memory := by
-  cases op <;> simp only [controlFlowStep, Option.some.injEq, reduceCtorEq] at hstep <;>
-    subst hstep
-  case pc | gas => exact memory_readFrame h
-  case stop =>
-    cases h
-    rfl
-  case jumpdest =>
-    obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    simp only [advance, memory_chargeGas h1]
-  case jump =>
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    simp only [throw, throwThe, MonadExceptOf.throw] at h
-    split at h
-    · cases h
-      exact (memory_chargeGas h2).trans (popWord_eq_ok h1).2.1
-    · cases h
-  case jumpi =>
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    have m3 := ((memory_chargeGas h3).trans (popWord_eq_ok h2).2.1).trans (popWord_eq_ok h1).2.1
-    simp only [throw, throwThe, MonadExceptOf.throw] at h
-    split at h
-    · cases h
-      exact m3
-    · split at h
-      · cases h
-        exact m3
-      · cases h
+    (h : step evm = .ok after) : after.memory = evm.memory :=
+  ContextRules.sameMemory.controlFlowStep_keeps hstep h
 
 end EthLib.Execution.Evm

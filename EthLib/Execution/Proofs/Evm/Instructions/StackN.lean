@@ -206,41 +206,65 @@ theorem dupnStep_stack {evm after : Evm fork Meter} {n : Nat}
   cases Option.some.inj (hd.symm.trans hn)
   exact ⟨x, hx, hs⟩
 
+namespace ContextRules
+
+variable {R : Evm fork Meter → Evm fork Meter → Prop}
+
+/-- DUPN keeps the relation. -/
+theorem dupnStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
+    (h : dupnStep evm = .ok after) : R evm after := by
+  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · split at h
+    · cases h
+    · obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact rules.post (rules.trans (rules.charge h1) (rules.pushWord_keeps h2))
+  · cases h
+
+/-- SWAPN keeps the relation. -/
+theorem swapnStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
+    (h : swapnStep evm = .ok after) : R evm after := by
+  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
+  split at h <;> (try split at h) <;> cases h <;> exact rules.post (rules.charge h1)
+
+/-- EXCHANGE keeps the relation. -/
+theorem exchangeStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
+    (h : exchangeStep evm = .ok after) : R evm after := by
+  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
+  split at h <;> (try split at h) <;> cases h <;> exact rules.post (rules.charge h1)
+
+end ContextRules
+
 /-- DUPN keeps the message, the state, the substate and the code. -/
 theorem dupnStep_sameContext {evm after : Evm fork Meter} (h : dupnStep evm = .ok after) :
-    SameContext evm after := by
-  obtain ⟨_, _, _, _, -, -, -, rfl⟩ := dupnStep_eq_ok h
-  exact ⟨rfl, rfl, rfl, rfl⟩
+    SameContext evm after :=
+  ContextRules.sameContext.dupnStep_keeps h
 
 /-- SWAPN keeps the message, the state, the substate and the code. -/
 theorem swapnStep_sameContext {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
-    SameContext evm after := by
-  obtain ⟨_, _, _, -, rfl⟩ := swapnStep_eq_ok h
-  exact ⟨rfl, rfl, rfl, rfl⟩
+    SameContext evm after :=
+  ContextRules.sameContext.swapnStep_keeps h
 
 /-- EXCHANGE keeps the message, the state, the substate and the code. -/
 theorem exchangeStep_sameContext {evm after : Evm fork Meter} (h : exchangeStep evm = .ok after) :
-    SameContext evm after := by
-  obtain ⟨_, _, _, _, -, rfl⟩ := exchangeStep_eq_ok h
-  exact ⟨rfl, rfl, rfl, rfl⟩
+    SameContext evm after :=
+  ContextRules.sameContext.exchangeStep_keeps h
 
 /-- DUPN keeps memory. -/
 theorem memory_dupnStep {evm after : Evm fork Meter} (h : dupnStep evm = .ok after) :
-    after.memory = evm.memory := by
-  obtain ⟨_, _, _, _, -, -, -, rfl⟩ := dupnStep_eq_ok h
-  rfl
+    after.memory = evm.memory :=
+  ContextRules.sameMemory.dupnStep_keeps h
 
 /-- SWAPN keeps memory. -/
 theorem memory_swapnStep {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
-    after.memory = evm.memory := by
-  obtain ⟨_, _, _, -, rfl⟩ := swapnStep_eq_ok h
-  rfl
+    after.memory = evm.memory :=
+  ContextRules.sameMemory.swapnStep_keeps h
 
 /-- EXCHANGE keeps memory. -/
 theorem memory_exchangeStep {evm after : Evm fork Meter} (h : exchangeStep evm = .ok after) :
-    after.memory = evm.memory := by
-  obtain ⟨_, _, _, _, -, rfl⟩ := exchangeStep_eq_ok h
-  rfl
+    after.memory = evm.memory :=
+  ContextRules.sameMemory.exchangeStep_keeps h
 
 /-! ## The steps that pass their checks -/
 

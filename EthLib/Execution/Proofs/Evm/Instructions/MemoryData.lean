@@ -119,61 +119,6 @@ theorem returndatacopyStep_eq_error_iff {evm : Evm fork Meter} {start offset siz
   by_cases past : evm.returnData.size < offset.toNat + size.toNat <;>
     simp [paid, past, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
-/-- Each instruction that moves bytes keeps the message, the state, the substate and the code. -/
-theorem memoryDataStep_sameContext {op : Op}
-    {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : memoryDataStep op = some step) {evm after : Evm fork Meter}
-    (h : step evm = .ok after) : SameContext evm after := by
-  cases op <;> simp only [memoryDataStep, Option.some.injEq, reduceCtorEq] at hstep <;>
-    subst hstep
-  case msize | calldatasize | codesize | returndatasize => exact readFrame_sameContext h
-  case mload =>
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (((popWord_sameContext h1).trans (chargeGasAndMemory_sameContext h2)).trans
-      (pushWord_sameContext h3)).advance
-  case mstore | mstore8 =>
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    have := ((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-      (chargeGasAndMemory_sameContext h3)
-    exact ⟨this.message, this.state, this.substate, this.code⟩
-  case calldataload =>
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (((popWord_sameContext h1).trans (chargeGas_sameContext h2)).trans
-      (pushWord_sameContext h3)).advance
-  case mcopy | calldatacopy | codecopy =>
-    first
-      | simp only [mcopyStep] at h
-      | simp only [copyToMemory] at h
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    have := (((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-      (popWord_sameContext h3)).trans (chargeGasAndMemory_sameContext h4)
-    exact ⟨this.message, this.state, this.substate, this.code⟩
-  case returndatacopy =>
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-    simp only [throw, throwThe, MonadExceptOf.throw] at h
-    split at h
-    · cases h
-    · cases h
-      have := (((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-        (popWord_sameContext h3)).trans (chargeGas_sameContext h4)
-      exact ⟨this.message, this.state, this.substate, this.code⟩
-
 /-! ## The bytes that each instruction leaves in memory -/
 
 /-- MSTORE sets the 32 bytes from its start to the bytes of the word, and keeps every other byte.
@@ -744,91 +689,138 @@ theorem size_memoryWrite_mcopy {evm after : Evm fork Meter} {cost : Nat}
   rw [size_memoryReadBytes fs]
   exact fd
 
+namespace ContextRules
+
+variable {R : Evm fork Meter → Evm fork Meter → Prop}
+
+/-- CALLDATALOAD keeps the relation. -/
+theorem calldataloadStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
+    (h : calldataloadStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1)
+    (rules.trans (rules.charge h2) (rules.pushWord_keeps h3)))
+
+end ContextRules
+
+namespace MemoryRules
+
+variable {R : Evm fork Meter → Evm fork Meter → Prop}
+
+/-- MLOAD keeps the relation. -/
+theorem mloadStep_keeps (rules : MemoryRules R) {evm after : Evm fork Meter}
+    (h : mloadStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1)
+    (rules.trans (rules.grow h2) (rules.pushWord_keeps h3)))
+
+/-- MSTORE keeps the relation. -/
+theorem mstoreStep_keeps (rules : MemoryRules R) {evm after : Evm fork Meter}
+    (h : mstoreStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.postWrite (rules.trans (rules.popWord_keeps h1)
+    (rules.trans (rules.popWord_keeps h2) (rules.grow h3)))
+    (size := fun hmod => by
+      simp only [advance]; exact size_memoryWrite_chargeGasAndMemory hmod h3 (size_wordBytes _))
+
+/-- MSTORE8 keeps the relation. -/
+theorem mstore8Step_keeps (rules : MemoryRules R) {evm after : Evm fork Meter}
+    (h : mstore8Step evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.postWrite (rules.trans (rules.popWord_keeps h1)
+    (rules.trans (rules.popWord_keeps h2) (rules.grow h3)))
+    (size := fun hmod => by
+      simp only [advance]; exact size_memoryWrite_chargeGasAndMemory hmod h3 rfl)
+
+/-- MCOPY keeps the relation. -/
+theorem mcopyStep_keeps (rules : MemoryRules R) {evm after : Evm fork Meter}
+    (h : mcopyStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.postWrite (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+    (rules.trans (rules.popWord_keeps h3) (rules.grow h4))))
+    (size := fun hmod => size_memoryWrite_mcopy hmod h4)
+
+/-- A copy to memory keeps the relation. -/
+theorem copyToMemory_keeps (rules : MemoryRules R) {base : Nat} {source : ByteArray}
+    {evm after : Evm fork Meter} (h : copyToMemory base source evm = .ok after) :
+    R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.postWrite (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+    (rules.trans (rules.popWord_keeps h3) (rules.grow h4))))
+    (size := fun hmod => by
+      simp only [advance]
+      exact size_memoryWrite_chargeGasAndMemory hmod h4 (by simp [size_bufferBytes]))
+
+/-- RETURNDATACOPY keeps the relation. -/
+theorem returndatacopyStep_keeps (rules : MemoryRules R) {evm after : Evm fork Meter}
+    (h : returndatacopyStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · cases h
+  · rename_i inside
+    cases h
+    -- The charge before the bound check and the growth after it form one charge for gas and memory.
+    have grow := chargeGasAndMemory_of_chargeGas h4
+    refine rules.postWrite (rules.trans (rules.popWord_keeps h1)
+      (rules.trans (rules.popWord_keeps h2)
+        (rules.trans (rules.popWord_keeps h3) (rules.grow grow))))
+      (size := fun hmod => ?_)
+    have fits := size_memoryReadBytes (Nat.le_of_not_gt inside)
+    have kept := size_memoryWrite_chargeGasAndMemory hmod grow fits
+    exact kept
+
+/-- Each instruction that moves bytes to or from memory keeps the relation. -/
+theorem memoryDataStep_keeps (rules : MemoryRules R) {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
+    (hf : memoryDataStep op = some f) (h : f evm = .ok after) : R evm after := by
+  cases op <;> simp only [memoryDataStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
+  case mload => exact rules.mloadStep_keeps h
+  case mstore => exact rules.mstoreStep_keeps h
+  case mstore8 => exact rules.mstore8Step_keeps h
+  case mcopy => exact rules.mcopyStep_keeps h
+  case calldataload => exact rules.calldataloadStep_keeps h
+  case calldatacopy | codecopy => exact rules.copyToMemory_keeps h
+  case returndatacopy => exact rules.returndatacopyStep_keeps h
+  all_goals exact rules.readFrame_keeps h
+
+end MemoryRules
+
+/-- Each instruction that moves bytes keeps the message, the state, the substate and the code. -/
+theorem memoryDataStep_sameContext {op : Op}
+    {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (hstep : memoryDataStep op = some step) {evm after : Evm fork Meter}
+    (h : step evm = .ok after) : SameContext evm after :=
+  MemoryRules.sameContext.memoryDataStep_keeps hstep h
+
 /-- Each instruction that moves bytes keeps the size of memory a multiple of 32. -/
 theorem size_memoryDataStep_mod {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : memoryDataStep op = some step) {evm after : Evm fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : step evm = .ok after) :
-    after.memory.size % 32 = 0 := by
-  cases op <;> simp only [memoryDataStep, Option.some.injEq, reduceCtorEq] at hstep <;>
-    subst hstep
-  case msize | calldatasize | codesize | returndatasize => rwa [memory_readFrame h]
-  case mload =>
-    obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    simp only [advance, memory_pushWord h3]
-    exact size_chargeGasAndMemory_mod (by rw [(popWord_eq_ok h1).2.1]; exact hmod) h2
-  case calldataload =>
-    obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    simp only [advance, memory_pushWord h3, memory_chargeGas h2, (popWord_eq_ok h1).2.1]
-    exact hmod
-  case mstore =>
-    obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    have m2 : e2.memory.size % 32 = 0 := by
-      rw [(popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]; exact hmod
-    simp only [advance]
-    refine size_memoryWrite_chargeGasAndMemory_mod m2 h3 ?_
-    exact size_wordBytes _
-  case mstore8 =>
-    obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    have m2 : e2.memory.size % 32 = 0 := by
-      rw [(popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]; exact hmod
-    simp only [advance]
-    refine size_memoryWrite_chargeGasAndMemory_mod m2 h3 ?_
-    rfl
-  case calldatacopy | codecopy =>
-    simp only [copyToMemory] at h
-    obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    have m3 : e3.memory.size % 32 = 0 := by
-      rw [(popWord_eq_ok h3).2.1, (popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]; exact hmod
-    simp only [advance]
-    refine size_memoryWrite_chargeGasAndMemory_mod m3 h4 ?_
-    simp [size_bufferBytes]
-  case mcopy =>
-    obtain ⟨⟨dst, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨src, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨length, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    have m3 : e3.memory.size % 32 = 0 := by
-      rw [(popWord_eq_ok h3).2.1, (popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]; exact hmod
-    have m4 := size_chargeGasAndMemory_mod m3 h4
-    simp only [advance]
-    rw [size_memoryWrite_mcopy m4 h4]
-    exact m4
-  case returndatacopy =>
-    obtain ⟨⟨start, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨offset, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨size, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-    have m3 : e3.memory.size % 32 = 0 := by
-      rw [(popWord_eq_ok h3).2.1, (popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]; exact hmod
-    split at h
-    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-    · rename_i inside
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      have grow := chargeGasAndMemory_of_chargeGas h4
-      have m4 := size_chargeGasAndMemory_mod m3 grow
-      simp only [advance]
-      rw [size_memoryWrite_chargeGasAndMemory m4 grow
-        (size_memoryReadBytes (Nat.le_of_not_gt inside))]
-      exact m4
+    after.memory.size % 32 = 0 :=
+  MemoryRules.alignedMemorySize.memoryDataStep_keeps hstep h hmod
 
 /-! ## Hashing a copied range -/
 
