@@ -5535,6 +5535,7 @@ Not yet released.
   - `Execution.Trie.sameBytes_iff` (`Execution/Proofs/Trie/Root.lean`) is removed.
   - The scoped `LawfulBEq ByteArray` instance of `Networking/Gossip/Router.lean` is removed; the core instance applies.
   Migration: write `a == b` in place of `sameBytes a b`, and use `beq_iff_eq` in place of `sameBytes_iff a b`.
+
 - In Lean, two SSZ proof names are removed or renamed, and a consensus lemma about SSZ moves to SSZ under a new name ([#6867](https://github.com/ethereum/EthLib/pull/6867)).
   One definition also moves.
   - `Serialization.Ssz.byteValues` (`Serialization/Proofs/Ssz/Codec/Aliases.lean`) is removed: it had the body of `Serialization.Ssz.byteElements` (`Serialization/Ssz/Codec/Json.lean`).
