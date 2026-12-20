@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1483 | 91 |
-| altair | 1501 | 92 |
-| bellatrix | 1510 | 92 |
-| shapella | 1521 | 92 |
-| dencun | 1533 | 92 |
-| pectra | 1559 | 92 |
-| fusaka | 1566 | 92 |
-| glamsterdam | 1678 | 97 |
+| phase0 | 1485 | 91 |
+| altair | 1503 | 92 |
+| bellatrix | 1512 | 92 |
+| shapella | 1523 | 92 |
+| dencun | 1535 | 92 |
+| pectra | 1561 | 92 |
+| fusaka | 1568 | 92 |
+| glamsterdam | 1680 | 97 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -7621,6 +7621,15 @@ Both include the initial held file, allow repeated imports and duplicate-key ent
 These two theorems cover a record built by imports alone.
 The theorems on one import take any held record.
 
+A record built by imports depends only on its chain and on the entries that it has seen.
+`foldl_importFile` (`Consensus/Proofs/SlashingProtectionConvergence.lean`) shows that any nonempty sequence of imports equals one compaction of the held entries and those of every file.
+`foldl_importFile_eq_of_mem_iff` concludes that two records of one chain that hold and import the same set of entries end equal, if each imports at least one file.
+The order of the files, their batching, repeated entries, and which entries were held rather than imported do not change the result.
+This rests on the two choices above: no limit keeps a signing root, and each epoch limit is a maximum on its own.
+These results are about determinism, not safety; the theorems above give safety.
+`toMinimal_eq_iff` shows that two compact records are equal exactly when they share a root, name the same keys and give the same signing answers.
+The errors count: with the largest epoch as target limit, two records whose vote limits differ only in the source refuse every vote, with different errors.
+
 A signer also refuses a file of another chain, whose genesis validators root differs from that of its record.
 The five conditions of EIP-3076 do not include this check.
 Its schema describes the root as the field that "serves to uniquely identify the chain" ([line 49](https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3076.md#L49)), and the case `wrong_genesis_validators_root` of the interchange tests expects the import to fail.
@@ -7628,6 +7637,7 @@ EthLib follows the tests, and [EIPs#12677](https://github.com/ethereum/EIPs/pull
 `importChecked_wrongChain` shows that such a file gives the error `wrongChain` with the two roots, so the record is kept as it was.
 `importChecked_eq_ok_iff` shows that the import succeeds exactly when the two roots are equal, and then gives the minimal import of the file.
 The theorems above on `importFile` therefore hold for every import that succeeds.
+`foldlM_importChecked_eq_ok_iff` extends this to a sequence: the imports all succeed exactly when each file has the root of the record, and then give the imports without the test.
 
 `importAndSignBlocks` models a signer of blocks that also imports files, from any starting file.
 `importAndSignBlocks_map_signBlock` shows that a run without imports is `signBlocks`.

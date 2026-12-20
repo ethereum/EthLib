@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Except
 public import EthLib.Base.Proofs.Json.Document
 public import EthLib.Consensus.SlashingProtection
+public import EthLib.Consensus.Proofs.SlashingProtectionLimits
 public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonHex
 public import EthLib.Serialization.Proofs.Ssz.Codec.JsonLaws
@@ -1079,54 +1080,6 @@ private abbrev CoversEpochs (limits : Option (Epoch × Epoch))
   ∃ source target, limits = some (source, target) ∧
     attestation.sourceEpoch ≤ source ∧ attestation.targetEpoch ≤ target
 
-/-- A property that every step of a fold keeps holds at its end. -/
-private theorem foldl_keeps {α β : Type} {f : β → α → β} {P : β → Prop}
-    (keep : ∀ b a, P b → P (f b a)) : ∀ (xs : List α) (b : β), P b → P (xs.foldl f b)
-  | [], _, holds => holds
-  | x :: xs, b, holds => foldl_keeps keep xs (f b x) (keep b x holds)
-
-/-- A property that every step keeps, and that one step makes, holds at the end of a fold. -/
-private theorem foldl_makes {α β : Type} {f : β → α → β} {P : β → Prop}
-    (keep : ∀ b a, P b → P (f b a)) {x : α} (make : ∀ b, P (f b x)) :
-    ∀ (xs : List α) (b : β), x ∈ xs → P (xs.foldl f b)
-  | [], _, member => nomatch member
-  | y :: xs, b, member => by
-    rcases List.mem_cons.mp member with rfl | member
-    · exact foldl_keeps keep xs _ (make b)
-    · exact foldl_makes keep make xs (f b y) member
-
-/-- Raising a slot limit keeps every slot it covers, and covers the new block. -/
-private theorem coversSlot_raiseSlotLimit {limit : Option Slot} {block : SignedBlockRecord} :
-    (∀ slot, CoversSlot limit slot → CoversSlot (raiseSlotLimit limit block) slot) ∧
-      CoversSlot (raiseSlotLimit limit block) block.slot := by
-  cases limit with
-  | none =>
-    refine ⟨?_, block.slot, rfl, UInt64.le_refl _⟩
-    rintro _ ⟨_, found, _⟩
-    cases found
-  | some maximum =>
-    refine ⟨fun slot ⟨_, same, below⟩ => ?_, _, rfl, Std.right_le_max⟩
-    cases same
-    exact ⟨_, rfl, UInt64.le_trans below Std.left_le_max⟩
-
-/-- Raising epoch limits keeps every vote they cover, and covers the new vote. -/
-private theorem coversEpochs_raiseEpochLimits {limits : Option (Epoch × Epoch)}
-    {attestation : SignedAttestationRecord} :
-    (∀ old, CoversEpochs limits old → CoversEpochs (raiseEpochLimits limits attestation) old) ∧
-      CoversEpochs (raiseEpochLimits limits attestation) attestation := by
-  cases limits with
-  | none =>
-    refine ⟨?_, _, _, rfl, UInt64.le_refl _, UInt64.le_refl _⟩
-    rintro _ ⟨_, _, found, _⟩
-    cases found
-  | some limits =>
-    obtain ⟨source, target⟩ := limits
-    refine ⟨fun old ⟨_, _, same, sourceBelow, targetBelow⟩ => ?_,
-      _, _, rfl, Std.right_le_max, Std.right_le_max⟩
-    cases same
-    exact ⟨_, _, rfl, UInt64.le_trans sourceBelow Std.left_le_max,
-      UInt64.le_trans targetBelow Std.left_le_max⟩
-
 /-- The slot limit of a key in a map of limits, none when the key has none. -/
 private def slotLimit (limits : Std.TreeMap BLSPubkey (Option Slot × Option (Epoch × Epoch)))
     (key : BLSPubkey) : Option Slot :=
@@ -1137,117 +1090,65 @@ private def epochLimits (limits : Std.TreeMap BLSPubkey (Option Slot × Option (
     (key : BLSPubkey) : Option (Epoch × Epoch) :=
   (limits.getD key (none, none)).2
 
-/-- One more entry keeps each slot that the slot limit of a key covers. -/
-private theorem coversSlot_insert {key : BLSPubkey} {slot : Slot}
-    (limits : Std.TreeMap BLSPubkey (Option Slot × Option (Epoch × Epoch)))
-    (entry : InterchangeEntry) (covered : CoversSlot (slotLimit limits key) slot) :
-    CoversSlot (slotLimit (limits.insert entry.pubkey
-      (entry.raiseLimits (limits.getD entry.pubkey (none, none)))) key) slot := by
-  unfold slotLimit at covered ⊢
-  rw [Std.TreeMap.getD_insert]
-  split
-  · rename_i same
-    rw [Std.LawfulEqCmp.compare_eq_iff_eq.mp same]
-    exact foldl_keeps (f := raiseSlotLimit) (P := fun limit => CoversSlot limit slot)
-      (fun _ _ holds => coversSlot_raiseSlotLimit.1 _ holds) _ _ covered
-  · exact covered
-
-/-- One more entry keeps each vote that the epoch limits of a key cover. -/
-private theorem coversEpochs_insert {key : BLSPubkey} {old : SignedAttestationRecord}
-    (limits : Std.TreeMap BLSPubkey (Option Slot × Option (Epoch × Epoch)))
-    (entry : InterchangeEntry) (covered : CoversEpochs (epochLimits limits key) old) :
-    CoversEpochs (epochLimits (limits.insert entry.pubkey
-      (entry.raiseLimits (limits.getD entry.pubkey (none, none)))) key) old := by
-  unfold epochLimits at covered ⊢
-  rw [Std.TreeMap.getD_insert]
-  split
-  · rename_i same
-    rw [Std.LawfulEqCmp.compare_eq_iff_eq.mp same]
-    exact foldl_keeps (f := raiseEpochLimits) (P := fun limits => CoversEpochs limits old)
-      (fun _ _ holds => coversEpochs_raiseEpochLimits.1 _ holds) _ _ covered
-  · exact covered
-
 /-- The slot limit of a key covers each of its blocks. -/
 private theorem coversSlot_limits {record : Interchange} {key : BLSPubkey}
     {old : SignedBlockRecord} (member : old ∈ record.blocksOf key) :
     CoversSlot (slotLimit record.limits key) old.slot := by
   obtain ⟨entry, kept, same, signed⟩ := mem_blocksOf.mp member
-  subst same
-  refine foldl_makes (P := fun limits => CoversSlot (slotLimit limits entry.pubkey) old.slot)
-    (fun limits entry holds => coversSlot_insert limits entry holds)
-    (fun limits => ?_) record.data ∅ kept
+  have exact := Interchange.exactLimits_limits record key
+  have held : Interchange.HoldsBlockSlot record.data key old.slot :=
+    ⟨entry, kept, same, old, signed, rfl⟩
   unfold slotLimit
-  rw [Std.TreeMap.getD_insert_self]
-  exact foldl_makes (f := raiseSlotLimit) (P := fun limit => CoversSlot limit old.slot)
-    (fun _ _ holds => coversSlot_raiseSlotLimit.1 _ holds)
-    (fun _ => coversSlot_raiseSlotLimit.2) entry.signedBlocks _ signed
+  rw [Std.TreeMap.getD_eq_getD_getElem?]
+  cases found : record.limits[key]? with
+  | none => exact absurd same (exact.absent found entry kept)
+  | some value =>
+    obtain ⟨slots, epochs⟩ := value
+    cases slots with
+    | none => exact absurd held (exact.noSlot _ found _)
+    | some limit => exact ⟨limit, rfl, (exact.slot _ _ found).2 _ held⟩
 
 /-- The epoch limits of a key cover each of its votes. -/
 private theorem coversEpochs_limits {record : Interchange} {key : BLSPubkey}
     {old : SignedAttestationRecord} (member : old ∈ record.attestationsOf key) :
     CoversEpochs (epochLimits record.limits key) old := by
   obtain ⟨entry, kept, same, signed⟩ := mem_attestationsOf.mp member
-  subst same
-  refine foldl_makes (P := fun limits => CoversEpochs (epochLimits limits entry.pubkey) old)
-    (fun limits entry holds => coversEpochs_insert limits entry holds)
-    (fun limits => ?_) record.data ∅ kept
+  have exact := Interchange.exactLimits_limits record key
+  have source : Interchange.HoldsSourceEpoch record.data key old.sourceEpoch :=
+    ⟨entry, kept, same, old, signed, rfl⟩
+  have target : Interchange.HoldsTargetEpoch record.data key old.targetEpoch :=
+    ⟨entry, kept, same, old, signed, rfl⟩
   unfold epochLimits
-  rw [Std.TreeMap.getD_insert_self]
-  exact foldl_makes (f := raiseEpochLimits) (P := fun limits => CoversEpochs limits old)
-    (fun _ _ holds => coversEpochs_raiseEpochLimits.1 _ holds)
-    (fun _ => coversEpochs_raiseEpochLimits.2) entry.signedAttestations _ signed
+  rw [Std.TreeMap.getD_eq_getD_getElem?]
+  cases found : record.limits[key]? with
+  | none => exact absurd same (exact.absent found entry kept)
+  | some value =>
+    obtain ⟨slots, epochs⟩ := value
+    cases epochs with
+    | none => exact absurd source ((exact.noEpochs _ found).1 _)
+    | some limits =>
+      have bounds := exact.epochs _ _ _ found
+      exact ⟨limits.1, limits.2, rfl, bounds.1.2 _ source, bounds.2.2 _ target⟩
 
 /-- The blocks of a key after compaction are exactly its slot limit, without a root. -/
 private theorem blocksOf_toMinimal {record : Interchange} {key : BLSPubkey} {maximum : Slot}
     (limit : slotLimit record.limits key = some maximum) :
     ∀ block, block ∈ record.toMinimal.blocksOf key ↔
       block = { slot := maximum, signingRoot := none } := by
-  intro block
-  rw [mem_blocksOf]
   unfold slotLimit at limit
   rw [Std.TreeMap.getD_eq_getD_getElem?] at limit
-  cases found : record.limits[key]? with
-  | none => simp [found] at limit
-  | some value =>
-    rw [found, Option.getD_some] at limit
-    constructor
-    · rintro ⟨entry, kept, same, member⟩
-      obtain ⟨⟨k, v⟩, listed, rfl⟩ := List.mem_map.mp kept
-      change k = key at same
-      subst same
-      rw [Std.TreeMap.mem_toList_iff_getElem?_eq_some, found, Option.some.injEq] at listed
-      subst listed
-      simpa [limit] using member
-    · rintro rfl
-      refine ⟨_, List.mem_map.mpr ⟨(key, value),
-        Std.TreeMap.mem_toList_iff_getElem?_eq_some.mpr found, rfl⟩, rfl, ?_⟩
-      simp [limit]
+  rw [Interchange.blocksOf_toMinimal_eq record key, limit]
+  simp
 
 /-- The votes of a key after compaction are exactly its epoch limits, without a root. -/
 private theorem attestationsOf_toMinimal {record : Interchange} {key : BLSPubkey}
     {source target : Epoch} (limits : epochLimits record.limits key = some (source, target)) :
     ∀ attestation, attestation ∈ record.toMinimal.attestationsOf key ↔
       attestation = { sourceEpoch := source, targetEpoch := target, signingRoot := none } := by
-  intro attestation
-  rw [mem_attestationsOf]
   unfold epochLimits at limits
   rw [Std.TreeMap.getD_eq_getD_getElem?] at limits
-  cases found : record.limits[key]? with
-  | none => simp [found] at limits
-  | some value =>
-    rw [found, Option.getD_some] at limits
-    constructor
-    · rintro ⟨entry, kept, same, member⟩
-      obtain ⟨⟨k, v⟩, listed, rfl⟩ := List.mem_map.mp kept
-      change k = key at same
-      subst same
-      rw [Std.TreeMap.mem_toList_iff_getElem?_eq_some, found, Option.some.injEq] at listed
-      subst listed
-      simpa [limits] using member
-    · rintro rfl
-      refine ⟨_, List.mem_map.mpr ⟨(key, value),
-        Std.TreeMap.mem_toList_iff_getElem?_eq_some.mpr found, rfl⟩, rfl, ?_⟩
-      simp [limits]
+  rw [Interchange.attestationsOf_toMinimal_eq record key, limits]
+  simp
 
 /-- The least value of a field over a list where it is constant is that value. -/
 private theorem minimum_of_constant {α : Type} {xs : List α} (field : α → UInt64)
@@ -1502,6 +1403,31 @@ theorem importChecked_eq_ok_iff {held file result : Interchange} :
   · simp [Interchange.sameChain_iff.mpr same, ensure, same, eq_comm, Functor.map, Except.map]
   · have other : held.sameChain file = false := by simpa [Interchange.sameChain] using same
     simp [other, ensure, same, Functor.map, Except.map]
+
+/-- Checked imports in turn succeed exactly when every file is of the record's chain.
+
+The record they give is then the one that the minimal imports give in turn. -/
+theorem foldlM_importChecked_eq_ok_iff {held result : Interchange} {files : List Interchange} :
+    files.foldlM Interchange.importChecked held = .ok result ↔
+      -- Every file has the genesis validators root of the starting record.
+      (∀ file ∈ files, file.genesisValidatorsRoot = held.genesisValidatorsRoot) ∧
+        -- The result is that of the imports without the chain test.
+        result = files.foldl Interchange.importFile held := by
+  induction files generalizing held with
+  | nil => simp [pure, Except.pure, eq_comm]
+  | cons file rest ih =>
+    simp only [List.foldlM_cons, List.foldl_cons, List.mem_cons, forall_eq_or_imp]
+    cases checked : held.importChecked file with
+    | error failure =>
+      have other : file.genesisValidatorsRoot ≠ held.genesisValidatorsRoot := fun same => by
+        rw [importChecked_eq_ok_iff.mpr ⟨same, rfl⟩] at checked
+        cases checked
+      simp [bind, Except.bind, other]
+    | ok next =>
+      obtain ⟨same, rfl⟩ := importChecked_eq_ok_iff.mp checked
+      -- An import keeps the genesis validators root of the record.
+      have kept : (held.importFile file).genesisValidatorsRoot = held.genesisValidatorsRoot := rfl
+      simp only [bind, Except.bind, ih, kept, same, true_and]
 
 /-! ## Imports between signed blocks -/
 
