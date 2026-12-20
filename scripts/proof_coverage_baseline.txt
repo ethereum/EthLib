@@ -3992,6 +3992,14 @@ touched dencun EthLib.Consensus.Interchange.importFile
 touched pectra EthLib.Consensus.Interchange.importFile
 touched fusaka EthLib.Consensus.Interchange.importFile
 touched glamsterdam EthLib.Consensus.Interchange.importFile
+touched phase0 EthLib.Consensus.Interchange.namesKey
+touched altair EthLib.Consensus.Interchange.namesKey
+touched bellatrix EthLib.Consensus.Interchange.namesKey
+touched shapella EthLib.Consensus.Interchange.namesKey
+touched dencun EthLib.Consensus.Interchange.namesKey
+touched pectra EthLib.Consensus.Interchange.namesKey
+touched fusaka EthLib.Consensus.Interchange.namesKey
+touched glamsterdam EthLib.Consensus.Interchange.namesKey
 touched phase0 EthLib.Consensus.Interchange.ofJson
 touched altair EthLib.Consensus.Interchange.ofJson
 touched bellatrix EthLib.Consensus.Interchange.ofJson

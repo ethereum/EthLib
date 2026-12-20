@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1483 | 91 |
-| altair | 1501 | 92 |
-| bellatrix | 1510 | 92 |
-| shapella | 1521 | 92 |
-| dencun | 1533 | 92 |
-| pectra | 1559 | 92 |
-| fusaka | 1566 | 92 |
-| glamsterdam | 1678 | 97 |
+| phase0 | 1484 | 91 |
+| altair | 1502 | 92 |
+| bellatrix | 1511 | 92 |
+| shapella | 1522 | 92 |
+| dencun | 1534 | 92 |
+| pectra | 1560 | 92 |
+| fusaka | 1567 | 92 |
+| glamsterdam | 1679 | 97 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -7620,6 +7620,10 @@ Since no limit carries a signing root, no imported message can be signed again.
 Both include the initial held file, allow repeated imports and duplicate-key entries, and assume only that the final check passes.
 These two theorems cover a record built by imports alone.
 The theorems on one import take any held record.
+`Interchange.foldl_importFile` (`Consensus/Proofs/SlashingProtectionConvergence.lean`) shows that any nonempty sequence of minimal imports equals one compaction of all entries.
+`Interchange.foldl_importFile_eq` concludes that two signers on one chain seeing the same entries hold equal records.
+File order, batching, repetition and starting record do not change the result.
+`Interchange.toMinimal_eq_iff` shows two compact records are equal iff they share a root, name the same keys and give the same signing answers, errors included.
 
 A signer also refuses a file of another chain, whose genesis validators root differs from that of its record.
 The five conditions of EIP-3076 do not include this check.

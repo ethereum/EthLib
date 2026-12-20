@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, nonempty sequences of EIP-3076 minimal slashing protection imports converge to one canonical record on a chain.
+  `Interchange.foldl_importFile` and `Interchange.foldl_importFile_eq` (new, `Consensus/Proofs/SlashingProtectionConvergence.lean`) prove that any nonempty sequence of imports equals one compaction.
+  The result depends only on the genesis validators root and the set of entries seen.
+  `Interchange.toMinimal_eq_iff` (new, same file) proves two compact records are equal iff they share a root, name the same keys and match on every signing check.
 - In Lean, MSTORE, MSTORE8, CALLDATACOPY and MCOPY on a frame that knows a few ranges of memory have a rule for a write that ends within memory ([#6912](https://github.com/ethereum/EthLib/pull/6912)).
   `mstore_known_of_fit`, `mstore8_known_of_fit`, `calldatacopy_known_of_fit` and `mcopy_known_of_fit` (new, `Execution/Proofs/Evm/Logic/Known.lean`) keep the size of memory and charge no growth: 3 gas for a store, and 3 gas plus 3 a word for a copy.
   `evm_stepK` tries them before the general rules, so it now steps these opcodes on a frame whose size of memory is a variable bounded by a hypothesis.
