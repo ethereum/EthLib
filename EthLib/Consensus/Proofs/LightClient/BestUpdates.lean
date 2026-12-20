@@ -708,8 +708,7 @@ theorem getElem?_bestUpdatesByPeriod_append
     (mergedOk : bestUpdatesByPeriod config (left ++ right) = .ok merged)
     -- Any sync committee period.
     (period : UInt64) :
-    -- With no best update in either batch, the joined batch has none.
-    -- With one, it keeps it; with two, the second wins only on a strictly higher rank.
+    -- None in either batch gives none; one stays; of two, the second wins on a higher rank only.
     merged[period]? =
       Option.merge (fun leftWinner rightWinner =>
           if updateRank leftWinner.2 < updateRank rightWinner.2 then rightWinner else leftWinner)
