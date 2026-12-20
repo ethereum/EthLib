@@ -364,7 +364,9 @@ theorem ofGroupId_empty : ofGroupId fork ByteArray.empty = none :=
 
 end PartialDataColumnGroupID
 
-/-- A blob index appears in the present-cell list exactly when its bitmap bit is set. -/
+/-- A blob index is among the present-cell blob indices exactly when its bit in the bitmap is set.
+
+An index past the end of the bitmap has no bit, so it is never listed. -/
 theorem PartialDataColumnSidecar.mem_blobIndices_iff {preset : Preset} {fork : Fork}
     {sidecar : PartialDataColumnSidecar preset fork} {i : Nat} :
     i ∈ sidecar.blobIndices ↔ sidecar.cellsPresentBitmap.bits[i]? = some true := by
@@ -403,13 +405,17 @@ theorem PartialDataColumnSidecar.blobIndices_size {preset : Preset} {fork : Fork
   simp only [List.length_map, List.zipIdx_map_fst] at bits
   exact bits.symm
 
-/-- The present-cell blob indices are every blob, in order, exactly when every bit is set. -/
+/-- The present-cell blob indices are every bitmap position exactly when every bit is set.
+
+The positions then come in increasing order. -/
 theorem PartialDataColumnSidecar.blobIndices_eq_range_iff {preset : Preset} {fork : Fork}
     {sidecar : PartialDataColumnSidecar preset fork} :
     sidecar.blobIndices = Array.range sidecar.cellsPresentBitmap.bits.size ↔
       ∀ bit ∈ sidecar.cellsPresentBitmap.bits, bit = true := by
   constructor
-  · -- Each bit sits at a position below the size, which the list names, so the bit is set.
+  · -- Each bit sits at a position below the size, which the range and so the index list contain.
+    --
+    -- That position is listed, so its bit is set.
     intro full bit member
     obtain ⟨position, found⟩ := Array.mem_iff_getElem?.mp member
     have named : position ∈ sidecar.blobIndices := by
