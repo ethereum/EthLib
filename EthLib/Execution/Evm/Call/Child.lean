@@ -24,7 +24,9 @@ open EthLib.Base (Address Fork U256 toAddressMasked)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-- The greatest depth of a message: a call or a creation at this depth runs no message. -/
+/-- The greatest depth of a message: a call or a creation at this depth runs no message.
+
+It is the call depth limit `I_e = 1024` of CALL and CREATE in Appendix H.2 of the Yellow Paper. -/
 def STACK_DEPTH_LIMIT : Nat := 1024
 
 /-! ## The caller after its callee -/

@@ -22,10 +22,10 @@ namespace EthLib.Execution.Evm.Precompiles.Identity
 
 open EthLib.Execution.Evm (wordPrice)
 
-/-- The price of every call, from Appendix E of the Yellow Paper. -/
+/-- The price of every call: the 15 of `g_r` of `Xi_ID` in Appendix E of the Yellow Paper. -/
 def GAS_BASE : Nat := 15
 
-/-- The price of each word of call data, from Appendix E of the Yellow Paper. -/
+/-- The price of each word of call data: the 3 of `g_r` of `Xi_ID` in Yellow Paper Appendix E. -/
 def GAS_PER_WORD : Nat := 3
 
 /-- The gas a call with `size` bytes of call data is charged. -/

@@ -155,6 +155,7 @@ def toByte : Op → UInt8
   | .shl => 0x1b
   | .shr => 0x1c
   | .sar => 0x1d
+  -- EIP-7939 §Specification.
   | .clz => 0x1e
   | .keccak256 => 0x20
   | .address => 0x30
@@ -182,8 +183,11 @@ def toByte : Op → UInt8
   | .chainid => 0x46
   | .selfbalance => 0x47
   | .basefee => 0x48
+  -- `HASH_OPCODE_BYTE` of EIP-4844 §Parameters.
   | .blobhash => 0x49
+  -- EIP-7516 §Specification.
   | .blobbasefee => 0x4a
+  -- EIP-7843 §Specification.
   | .slotnum => 0x4b
   | .pop => 0x50
   | .mload => 0x51
@@ -197,8 +201,10 @@ def toByte : Op → UInt8
   | .msize => 0x59
   | .gas => 0x5a
   | .jumpdest => 0x5b
+  -- EIP-1153 §Specification.
   | .tload => 0x5c
   | .tstore => 0x5d
+  -- EIP-5656 §Specification.
   | .mcopy => 0x5e
   -- Appendix H.2: PUSH0 to PUSH32 are `0x5f` to `0x7f`, so PUSHn is `0x5f + n`.
   | .push n => (0x5f + n.val).toUInt8
@@ -208,6 +214,7 @@ def toByte : Op → UInt8
   | .swap n => (0x90 + n.val).toUInt8
   -- LOG0 to LOG4 are `0xa0` to `0xa4`, so LOGn is `0xa0 + n`.
   | .log n => (0xa0 + n.val).toUInt8
+  -- EIP-8024 §Specification.
   | .dupn => 0xe6
   | .swapn => 0xe7
   | .exchange => 0xe8
@@ -221,7 +228,9 @@ def toByte : Op → UInt8
   | .revert => 0xfd
   | .selfdestruct => 0xff
 
-/-- The fork that adds an opcode. -/
+/-- The fork that adds an opcode.
+
+Each EIP below gives the opcode in its specification. -/
 def since : Op → Fork
   -- EIP-7 adds DELEGATECALL at Homestead.
   | .delegatecall => .homestead

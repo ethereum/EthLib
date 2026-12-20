@@ -57,19 +57,26 @@ def AltBn128Error.code : AltBn128Error → UInt32
   | .invalidInputLength .. => 4
   | .notInSubgroup _ => 5
 
-/-- The price of an addition: 500 from EIP-196, and 150 from Istanbul by EIP-1108. -/
+/-- The price of an addition: 500 by EIP-196 §Gas costs.
+
+From Istanbul, 150 by the table of EIP-1108 §Specification. -/
 def ecaddGas (fork : Fork) : Nat :=
   (gasSchedule fork).PRECOMPILE_ECADD
 
-/-- The price of a multiplication: 40000 from EIP-196, and 6000 from Istanbul by EIP-1108. -/
+/-- The price of a multiplication: 40000 by EIP-196 §Gas costs.
+
+From Istanbul, 6000 by the table of EIP-1108 §Specification. -/
 def ecmulGas (fork : Fork) : Nat :=
   (gasSchedule fork).PRECOMPILE_ECMUL
 
 /-- The price of a pairing check on `size` bytes, with one pair per whole 192 bytes.
 
-EIP-197 charges 100000, plus 80000 per pair.
+[EIP-197][eip-197] charges 100000, plus 80000 per pair: `80 000 * k + 100 000` of its gas costs.
 
-From Istanbul, EIP-1108 charges 45000, plus 34000 per pair. -/
+From Istanbul, the table of [EIP-1108][eip-1108] charges 45000, plus 34000 per pair.
+
+[eip-197]: https://eips.ethereum.org/EIPS/eip-197#gas-costs
+[eip-1108]: https://eips.ethereum.org/EIPS/eip-1108#specification -/
 def ecpairingGas (fork : Fork) (size : Nat) : Nat :=
   -- EIP-197: `80 000 * k + 100 000`; EIP-1108: `34 000 * k + 45 000`, here from Istanbul.
   --
@@ -167,7 +174,7 @@ So only the point of the twist has its order checked.
 
 Source: [EIP-197][eip197], section Specification.
 
-[eip197]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-197.md#specification
+[eip197]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-197.md#specification
 -/
 def decodePair (data : ByteArray) (index : Nat) : Except AltBn128Error (Point × Point2) := do
   -- Input pair `(aj, bj)` of `(G_1 x G_2)^k`, 64 then 128 bytes.

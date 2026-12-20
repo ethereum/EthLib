@@ -14,13 +14,13 @@ The value of a transaction, of CALL, of a creation and of SELFDESTRUCT each move
 
 A frame that fails drops its logs, so its transfer log goes with them.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - [EIP-7708][eip7708], in Last Call: the transfer log and the moves that write it
 - the [notes of `eth_simulateV1`][notes]: the logs of a simulation before Glamsterdam
 
 [eip7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
-[notes]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx#eth-transfer-logs
+[notes]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#eth-transfer-logs
 -/
 
 @[expose] public section
@@ -31,19 +31,27 @@ open EthLib.Base (Address Fork Hash32 U256)
 open EthLib.Execution.Blocks (Log)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
-/-- The system address `0xff…fe`, from EIP-4788.
+/-- `SYSTEM_ADDRESS` of [EIP-4788][eip-4788], `0xff…fe`, in the table of its specification.
 
-System calls come from it, and the transfer logs of EIP-7708 name it as their address. -/
+System calls come from it, and the transfer logs of EIP-7708 name it as their address.
+
+[eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#specification -/
 def SYSTEM_ADDRESS : Address :=
   Address.ofNat 0xfffffffffffffffffffffffffffffffffffffffe
 
-/-- The address `0xee…ee` of the transfer logs that a simulation reports before Glamsterdam. -/
+/-- The address `0xee…ee` of the transfer logs that a simulation reports before Glamsterdam.
+
+The section ETH transfer logs of the [notes of `eth_simulateV1`][notes] names it.
+
+[notes]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#eth-transfer-logs -/
 def SIMULATED_TRANSFER_ADDRESS : Address :=
   Address.ofNat 0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 
 /-- The first topic of a transfer log: the Keccak-256 hash of `Transfer(address,address,uint256)`.
 
-EIP-7708 gives it as `0xddf2…b3ef`. -/
+`topics[0]` of the ETH transfer logs of [EIP-7708][eip-7708] gives it as `0xddf2…b3ef`.
+
+[eip-7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#eth-transfer-logs -/
 def TRANSFER_TOPIC : Hash32 :=
   keccak256 "Transfer(address,address,uint256)".toUTF8
 

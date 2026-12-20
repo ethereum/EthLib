@@ -24,10 +24,24 @@ Each relation of the rule is marked on its line, with the parent's gas limit `P(
 
 namespace EthLib.Execution.Fees.GasLimit
 
-/-- The gas limit moves by less than the parent's gas limit over this. -/
+/-- The gas limit moves by less than the parent's gas limit over this.
+
+It is the 1024 of the gas limit relation in §4.4.4 of the [Yellow Paper][yp].
+
+That relation is `P(H)_H_l' - floor(P(H)_H_l' / 1024) < H_l < P(H)_H_l' + floor(P(H)_H_l' / 1024)`.
+
+The `validate_block` of [EIP-1559][eip-1559] checks the same two bounds, with the same 1024.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+[eip-1559]: https://eips.ethereum.org/EIPS/eip-1559#specification -/
 def LIMIT_ADJUSTMENT_FACTOR : Nat := 1024
 
-/-- The smallest gas limit of a block. -/
+/-- The smallest gas limit of a block: `H_l >= 5000` in §4.4.4 of the [Yellow Paper][yp].
+
+The `validate_block` of [EIP-1559][eip-1559] checks the same floor.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+[eip-1559]: https://eips.ethereum.org/EIPS/eip-1559#specification -/
 def LIMIT_MINIMUM : Nat := 5000
 
 /-- Whether a gas limit may follow the gas limit of the parent. -/

@@ -68,7 +68,19 @@ def PrecompileError.code : PrecompileError → UInt32
   | .bls12381 _ => 9
   | .p256Verify _ => 10
 
-/-- The addresses of the 18 precompiles of all forks, in increasing order. -/
+/-- The addresses of the 18 precompiles of all forks, in increasing order.
+
+The function `Xi` of §8 Message Call of the Yellow Paper dispatches 0x01 to 0x09.
+
+`POINT_EVALUATION_PRECOMPILE_ADDRESS` of [EIP-4844][eip-4844] is 0x0a.
+
+The constants of [EIP-2537][eip-2537] give 0x0b to 0x11.
+
+The precompile of [EIP-7951][eip-7951] is at 0x100.
+
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters
+[eip-2537]: https://eips.ethereum.org/EIPS/eip-2537#constants
+[eip-7951]: https://eips.ethereum.org/EIPS/eip-7951#precompile -/
 def ADDRESSES : List Nat :=
   [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
     0x11, 0x100]
@@ -76,6 +88,8 @@ def ADDRESSES : List Nat :=
 /-- The fork that adds the precompile at `address`, or none when no fork adds one. -/
 def addedAt (address : Nat) : Option Fork :=
   -- The EIP that adds each precompile names it, next to its fork.
+  --
+  -- Appendix E of the Yellow Paper defines the four of Frontier.
   match address with
   -- ECRECOVER, SHA-256, RIPEMD-160 and IDENTITY
   | 0x01 | 0x02 | 0x03 | 0x04 => some .frontier

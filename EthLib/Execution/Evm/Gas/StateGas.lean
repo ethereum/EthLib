@@ -20,23 +20,51 @@ namespace EthLib.Execution.Evm
 
 namespace GasCosts
 
-/-- The price of one new byte of state, in state gas: the cost per state byte of EIP-8037. -/
+/-- `CPSB` of [EIP-8037][eip-8037]: the price of one new byte of state, in state gas.
+
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#new-parameters -/
 def CPSB : Nat := 1530
-/-- The bytes of state that a new storage slot adds, from EIP-8037. -/
+/-- The bytes of state that a new storage slot adds.
+
+It is `STATE_BYTES_PER_STORAGE_SET` of [EIP-8037][eip-8037].
+
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#new-parameters -/
 def STATE_BYTES_PER_STORAGE_SET : Nat := 64
-/-- The bytes of state that a new account adds, from EIP-8037. -/
+/-- The bytes of state that a new account adds.
+
+It is `STATE_BYTES_PER_NEW_ACCOUNT` of [EIP-8037][eip-8037].
+
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#new-parameters -/
 def STATE_BYTES_PER_NEW_ACCOUNT : Nat := 120
-/-- The bytes of state that a delegation of EIP-7702 adds, from EIP-8037. -/
+/-- The bytes of state that a delegation of EIP-7702 adds.
+
+It is `STATE_BYTES_PER_AUTH_BASE` of [EIP-8037][eip-8037].
+
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#new-parameters -/
 def STATE_BYTES_PER_AUTH_BASE : Nat := 23
-/-- The state gas of a new storage slot: 64 bytes of state, the parameter `GAS_STORAGE_SET`. -/
+/-- The state gas of a new storage slot: 64 bytes of state.
+
+It is the new state gas of `GAS_STORAGE_SET` in [EIP-8037][eip-8037].
+
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#parameter-changes -/
 def STORAGE_SET_STATE_GAS : Nat := STATE_BYTES_PER_STORAGE_SET * CPSB
-/-- The state gas of a new account: 120 bytes of state, the parameter `GAS_NEW_ACCOUNT`. -/
+/-- The state gas of a new account: 120 bytes of state.
+
+It is the new state gas of `GAS_NEW_ACCOUNT` in [EIP-8037][eip-8037].
+
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#parameter-changes -/
 def NEW_ACCOUNT_STATE_GAS : Nat := STATE_BYTES_PER_NEW_ACCOUNT * CPSB
 /-- The state gas of a new delegation indicator of EIP-7702: 23 bytes of state.
 
-It is the parameter `STATE_BYTES_PER_AUTH_BASE × CPSB`. -/
+It is the state gas of `PER_AUTH_BASE_COST` in [EIP-8037][eip-8037].
+
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#parameter-changes -/
 def AUTH_BASE_STATE_GAS : Nat := STATE_BYTES_PER_AUTH_BASE * CPSB
-/-- The new storage slots that a system call may write, a margin of EIP-8037. -/
+/-- The new storage slots that a system call may write, a margin.
+
+It is `SYSTEM_MAX_SSTORES_PER_CALL` of [EIP-8037][eip-8037].
+
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#new-parameters -/
 def SYSTEM_MAX_SSTORES_PER_CALL : Nat := 16
 
 end GasCosts

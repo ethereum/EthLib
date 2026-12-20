@@ -123,7 +123,7 @@ theorem scalar_encodings_canonical_of_pointEvaluation_eq_ok
   obtain ⟨hyValue, hyBound⟩ := Fr.fromBytesBE_ok (mapError_ok_iff.mp hy)
   exact ⟨fits, hzValue ▸ hzBound, hyValue ▸ hyBound⟩
 
-/-- The order of the BLS12-381 groups, the value of `BLS_MODULUS` in EIP-4844. -/
+/-- The order of the BLS12-381 groups: `BLS_MODULUS` of EIP-4844 §Parameters. -/
 theorem Fr_modulus : Fr.modulus = 52435875175126190479447740508185965837690552500527637822603658699938581184513 :=
   rfl
 

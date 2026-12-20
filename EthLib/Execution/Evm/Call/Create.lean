@@ -48,7 +48,9 @@ open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-- The greatest nonce of an account, `2^64 - 1`, by EIP-2681. -/
+/-- The greatest nonce of an account, `2^64 - 1`, by the specification of [EIP-2681][eip-2681].
+
+[eip-2681]: https://eips.ethereum.org/EIPS/eip-2681#specification -/
 def MAX_NONCE : Nat := 2 ^ 64 - 1
 
 /-- The gas that a creation passes on at fork `fork`, from the gas left after it pays.
@@ -60,9 +62,13 @@ def createMessageGas (fork : Fork) (gasLeft : Nat) : Nat :=
 
 /-- The price of a creation at fork `fork`, before memory, init code and the hash of CREATE2.
 
-It is 32000 up to BPO5.
+It is `G_create` of Yellow Paper Appendix G, 32000, up to BPO5.
 
-From Glamsterdam, it is the access and the write of the new account, 12000, by EIP-8038. -/
+From Glamsterdam, it is the access and the write of the new account, 12000.
+
+That is `CREATE_ACCESS` of [EIP-8038][eip-8038].
+
+[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#createcreate2 -/
 def createBaseCost (fork : Fork) : Nat :=
   (gasSchedule fork).CREATE_BASE
 
