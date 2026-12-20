@@ -80,13 +80,47 @@ structure ChainView where
   /-- The state. -/
   state : BeaconState preset fork
 
+/-- The bytes so far, then those of the characters, a `%` and its two hex digits as one byte.
+
+The result is none when a `%` lacks two hex digits after it. -/
+def percentDecodeFrom? : List Char → ByteArray → Option ByteArray
+  -- No character is left, so the bytes are complete.
+  | [], out => some out
+  -- RFC 3986 §2.1: a percent sign and two hex digits encode one byte, in either case.
+  | '%' :: high :: low :: rest, out => do
+    percentDecodeFrom? rest (out.push (16 * (← hexValue? high) + (← hexValue? low)))
+  -- A percent sign without two characters after it encodes no byte.
+  | '%' :: _, _ => none
+  -- Any other character stands for itself, in UTF-8.
+  | c :: rest, out => percentDecodeFrom? rest (out ++ c.toString.toUTF8)
+
+/-- A name or a value of a query, with its percent-encoded bytes decoded, if they are UTF-8. -/
+def percentDecode? (component : String) : Option String := do
+  String.fromUTF8? (← percentDecodeFrom? component.toList .empty)
+
 /-- The epoch of the query of a path, if it gives one, or why it does not read. -/
 def queryEpoch (query : String) : Except KeymanagerError (Option Epoch) :=
   -- The source: an optional query parameter epoch, a 64-bit integer in decimal digits.
   --
+  -- Each pair of the query is a name, then an `=` and a value.
+  --
+  -- EthLib's choice, as the form encoding of the URL Standard reads it: with no `=`, it is empty.
+  --
+  -- So `epoch` alone does not read.
+  let pairs := (query.splitOn "&").map fun pair =>
+    let (name, rest) := pair.toList.span (· ≠ '=')
+    (String.ofList name, String.ofList (rest.drop 1))
+  -- RFC 3986 §2.4: split the query at its delimiters first, then decode each name and value.
+  --
+  -- So `%65poch=%37` names the same parameter and value as `epoch=7` (RFC 3986 §2.3).
+  --
   -- EthLib's choice: the first pair named epoch counts.
-  match (query.splitOn "&").find? (·.startsWith "epoch=") with
-  | some pair => some <$> readUint64 "epoch" (.str (pair.drop 6).toString)
+  match pairs.find? (percentDecode? ·.1 == some "epoch") with
+  | some (_, value) =>
+    match percentDecode? value with
+    | some text => some <$> readUint64 "epoch" (.str text)
+    -- A value with a broken percent-encoding does not read.
+    | none => .error (.field "epoch")
   | none => .ok none
 
 /-- The call `POST /eth/v1/validator/{pubkey}/voluntary_exit`, with its query, and its response.

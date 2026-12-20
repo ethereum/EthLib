@@ -890,6 +890,12 @@ def test_voluntary_exit_matches_consensus_specs(fork: str, name: str):
             ("POST", f"{path}?foo=a?b&epoch=9", {}),
             _remote(REMOTE_C),
             ("POST", f"/eth/v1/validator/{REMOTE_C}/voluntary_exit", {}),
+            # RFC 3986 §2.3: %39 is the digit 9 and %65 the letter e, so both name epoch 9.
+            ("POST", f"{path}?epoch=%39", {}),
+            ("POST", f"{path}?%65poch=9", {}),
+            # A name with no value, and a percent sign without two hex digits, do not read.
+            ("POST", f"{path}?epoch", {}),
+            ("POST", f"{path}?epoch=%3", {}),
         ],
     )
     message = {"epoch": str(epoch), "validator_index": str(index)}
@@ -919,6 +925,9 @@ def test_voluntary_exit_matches_consensus_specs(fork: str, name: str):
         },
     )
     assert responses[7] == (404, {"message": "The key was not found on the server"})
+    # A percent-encoded epoch, or name, signs the same exit as the plain one.
+    assert responses[8:10] == [responses[5]] * 2
+    assert responses[10:12] == [(400, {"message": "the epoch of the query does not read"})] * 2
 
 
 def test_voluntary_exit_without_chain():

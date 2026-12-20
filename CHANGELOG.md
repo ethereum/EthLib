@@ -5564,6 +5564,15 @@ Not yet released.
   Migration: replace `Serialization.Ssz.X` with `Base.X` for each of the seven names.
   Replace `UInt8.compare_eq_compare_toNat` with `UInt8.compare_eq_toNat_compare_toNat`, from `Batteries.Data.UInt`.
 
+- The Keymanager API decodes the percent-encoding of the query of `POST /eth/v1/validator/{pubkey}/voluntary_exit`, as [RFC 3986 §2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.4) specifies ([#6871](https://github.com/ethereum/EthLib/pull/6871)).
+  The client splits the query into pairs at `&` and each pair at its first `=`, and only then decodes each name and value.
+  With a local validator key and a view of the chain, `?epoch=%39` and `?%65poch=9` now get an exit signed for epoch 9.
+  Before, the first got HTTP 400, and the second got an exit signed for the current epoch.
+  `?epoch` with no `=`, and a `%` without two hex digits after it, now get HTTP 400.
+  Before, `?epoch` got an exit signed for the current epoch.
+  `percentDecode?` and `percentDecodeFrom?` (new, `Consensus/KeymanagerApi/VoluntaryExit.lean`) decode one name or value.
+  Migration: send `epoch=` and the epoch, or leave the parameter out for the current epoch.
+
 - In Lean, the 64-bit word arithmetic keeps one copy of the wrapping sum lemma and of the borrow subtraction ([#6865](https://github.com/ethereum/EthLib/pull/6865)).
   `Word64.add_exact` (`Cryptography/Word64.lean`) goes: it repeated `Base.Uint64.toNat_add_of_lt`, which moves from `Base/Proofs/Uint64.lean` to `Base/Uint64.lean` with the same name and statement.
   `Secp256k1.Montgomery.subtractColumnCarry` goes: it computed the same words as `Word64.subWithBorrow`, which the difference of products now calls.
