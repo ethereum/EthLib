@@ -2,7 +2,7 @@ module
 
 public import EthLib.Base.Proofs.ErrorsMeet
 public import EthLib.Execution.Proofs.Evm.Call.Codes
-public import EthLib.Execution.Proofs.Evm.Call.Funded
+import EthLib.Execution.Proofs.Evm.Call.Funded
 import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!

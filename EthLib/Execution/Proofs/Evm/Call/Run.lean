@@ -15,7 +15,7 @@ The frame that resumes after a message needs a fact about the frame that ends th
 
 That fact relates the message, its start state, substate and meter, and the frame that ends it.
 
-This fact, and a property of the errors of calls and creations, holds by induction on the gas.
+This fact, and a property of the errors of calls and creations, hold by induction on the gas.
 -/
 
 @[expose] public section
@@ -188,9 +188,7 @@ abbrev processRunner [LawfulGasMeter Meter] (fork : Fork) (bound : Nat) :
   | some _ => processMessage fork child caller.state caller.substate.child
   | none => processCreateMessage fork child caller.state caller.substate.child
 
-/-- A call that ends with an error either fails to move its value, or fails in the run of its frame.
-
-A step error that does not abort ends the frame instead, so the call does not fail with it. -/
+/-- A call that fails either fails to move its value, or fails in the run of its frame. -/
 theorem processMessage_eq_error_cases [LawfulGasMeter Meter] {message : Message fork}
     -- The state, the substate and the meter that the message starts from.
     {state : TransactionState} {substate : Substate} {meter : Meter}
