@@ -72,10 +72,13 @@ def beginBlockAccessIndex (accessListBuilder : AccessListBuilder)
 def positionStartAccount (accessListBuilder : AccessListBuilder) (address : Address) : Account :=
   (TransactionState.ofBlock accessListBuilder.positionStartState).getAccount address
 
-/-- The word at a key of the storage of an address when the current position began. -/
+/-- The value at the storage key `storageKey` of the account at `address`, when the position began.
+
+A storage key is the 32-byte index of a slot in the storage of the account. -/
 def positionStartStorage (accessListBuilder : AccessListBuilder) (address : Address)
-    (key : Bytes32) : U256 :=
-  (TransactionState.ofBlock accessListBuilder.positionStartState).getStorage address key
+    (storageKey : Bytes32) : U256 :=
+  -- The block state at the start of the position, read as the state of a transaction.
+  (TransactionState.ofBlock accessListBuilder.positionStartState).getStorage address storageKey
 
 /-- Apply `change` to the record of an account, which joins the list if it is not there yet. -/
 def modifyRecord (accessListBuilder : AccessListBuilder) (address : Address)

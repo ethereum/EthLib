@@ -192,23 +192,25 @@ def getAccountCode (tx : TransactionState) (address : Address) : Except StateErr
   -- From Pectra, the code of a delegated account is its delegation indicator, by EIP-7702.
   tx.getCode (tx.getAccount address).codeHash
 
-/-- The word at a key of the storage of an address, or zero if none is set.
+/-- The value at the storage key `storageKey` of the account at `address`, or zero if none is set.
 
-A wipe of the storage hides every earlier word. -/
-def getStorage (tx : TransactionState) (address : Address) (key : Bytes32) : U256 :=
-  -- A word that the transaction wrote at the key.
-  match tx.storageWrites.slot address key with
+A storage key is the 32-byte index of a slot in the storage of the account.
+
+A wipe of the storage hides every earlier value. -/
+def getStorage (tx : TransactionState) (address : Address) (storageKey : Bytes32) : U256 :=
+  -- A value that the transaction wrote at the storage key.
+  match tx.storageWrites.slot address storageKey with
   | some value => value
   | none =>
     -- Else 0, if the transaction wiped the storage of the address.
     if address ∈ tx.storageClears then 0 else
-    -- Else a word that the block wrote, or 0 after a wipe of the block.
-    match tx.blockState.storageWrites.slot address key with
+    -- Else a value that the block wrote, or 0 after a wipe of the block.
+    match tx.blockState.storageWrites.slot address storageKey with
     | some value => value
     | none =>
-      -- Else the word of the state before the block.
+      -- Else the value of the state before the block.
       if address ∈ tx.blockState.storageClears then 0
-      else tx.blockState.preState.getStorage address key
+      else tx.blockState.preState.getStorage address storageKey
 
 /-- The word at a key before the transaction began.
 
