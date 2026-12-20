@@ -26,7 +26,9 @@ open EthLib.Base (byteAtOrZero)
 
 /-! ## Digest width and squeezing -/
 
-/-- Digest width of SHAKE256/320 in bytes (`320` bits). -/
+/-- Digest width of SHAKE256/320 in bytes (`320` bits).
+
+EthLib's choice for these proofs: FIPS 202 §6.2 leaves the output length `d` of SHAKE256 free. -/
 abbrev DIGEST_LEN_320 : Nat := 40
 
 /-- Five 64-bit lanes as 40 bytes, each lane least significant byte first. -/

@@ -29,10 +29,10 @@ open EthLib.Exports (Result ExportError toResult)
 open EthLib.Cryptography.Ecdsa (SIGNATURE_LEN)
 
 
-/-- The length of a public key: `x` then `y`, 32 bytes each. -/
+/-- The length of a public key: `qx` then `qy`, 32 bytes each, EIP-7951 §Input. -/
 def PUBLIC_KEY_LEN : Nat := 64
 
-/-- The length of a hash. -/
+/-- The length of the message hash `h`, 32 bytes, EIP-7951 §Input. -/
 def HASH_LEN : Nat := 32
 
 /-- An error reaches Python with its code and its own message. -/

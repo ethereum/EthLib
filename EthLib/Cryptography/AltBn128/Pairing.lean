@@ -57,7 +57,7 @@ end Fp2
 -- `G_2` lies on the twist `y^2 = x^3 + 3 / (9 + i)` over `Fp2`.
 --
 -- The twist sends `(x, y)` to `(x w^2, y w^3)` on `y^2 = x^3 + 3` over `Fp12`.
-/-- `b2 = 3 / (9 + i)`, the constant of the twist, from EIP-197. -/
+/-- `b2 = 3 / (9 + i)`, from the twist `Y^2 = X^3 + 3/(i+9)`, EIP-197 §Definition of the groups. -/
 def b2 : Fp2 := Fp2.mul (Fp2.ofFp 3) (Fp2.inv { c0 := 9, c1 := 1 })
 
 /-- The numeral `2` of `Fp2`, the element `2` of `Fp`. -/
@@ -235,12 +235,23 @@ end Fp12
 
 /-! ## The pairing -/
 
-/-- The count `6 u + 2` of the Miller loop, for the BN parameter `u = 4965661367192848881`. -/
+/-- The count `c = 6 u + 2` of the Miller loop, at the BN parameter `u` below.
+
+The pairing-friendly curves draft sets this count, `6 t + 2` there, for every BN curve.
+
+It is `c` of the optimal ate pairing, in [Appendix A.1][a1] of that draft.
+
+No theorem in EthLib checks that the count is `6 u + 2`.
+
+[a1]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-pairing-friendly-curves-11#appendix-A.1
+-/
 def ATE_LOOP_COUNT : Nat := 29793968203157093288
 
-/-- The bit that the loop starts from.
+/-- The bit that the loop starts from: `L - 1` in Appendix A.1 of the same draft.
 
-The count has 65 bits, and its top bit 64 is the starting point `q`. -/
+The loop reads the binary digits of the count, one of the expansions the draft allows.
+
+The count has 65 bits, so its top digit is `c_64` and `L = 64`. -/
 def LOG_ATE_LOOP_COUNT : Nat := 63
 
 /-- The line of slope `l w` through the twisted point `(x1 w^2, y1 w^3)`, at `(xt, yt)`.
@@ -343,10 +354,25 @@ def millerLoop (q : Point2) (xp yp : Fp) : Fp12 :=
   -- Its `T <- T - Q2` is not computed, since no later line reads `T`.
   f * linefunc (r + q1) nq2 xp yp
 
-/-- The final exponent `(p^12 - 1) / q`. -/
+/-- The final exponent `(p^12 - 1) / q`.
+
+It is `(p^k - 1) / r` of Appendix A.1 of the same draft, with `k = 12` and `r = q`. -/
 def FINAL_EXPONENT : Nat := (Fp.modulus ^ 12 - 1) / Fr.modulus
 
-/-- The BN parameter `u`, with `p = 36 u^4 + 36 u^3 + 24 u^2 + 6 u + 1`. -/
+/-- The BN parameter `u` of alt_bn128, `t` in the pairing-friendly curves draft.
+
+Neither EIP-196 nor EIP-197 states it.
+
+It is the integer that gives the `p` of EIP-196 and the `q` of EIP-197 by the BN formulas.
+
+They are `p = 36 t^4 + 36 t^3 + 24 t^2 + 6 t + 1` and `q = 36 t^4 + 36 t^3 + 18 t^2 + 6 t + 1`.
+
+The [pairing-friendly curves draft, §2.3][bn] states the formulas.
+
+No theorem in EthLib checks that `u` satisfies them.
+
+[bn]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-pairing-friendly-curves-11#section-2.3
+-/
 def BN_U : Nat := 4965661367192848881
 
 /-- `f^((p^12 - 1) / q)`, the final exponentiation.

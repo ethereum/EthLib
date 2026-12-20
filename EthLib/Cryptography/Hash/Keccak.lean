@@ -25,13 +25,13 @@ FIPS 202 §3.1.2 views the 1600-bit state as a 5 x 5 array of lanes, each of `w 
 Lane `(x, y)` has the index `x + 5 * y`, so the 25 lanes run row by row.
 -/
 
-/-- Lanes in the state: 1600 bits of 64-bit lanes. -/
+/-- Lanes in the state: the 5-by-5 lanes `(x, y)` of FIPS 202 §3.1.2, each `w = 64` bits wide. -/
 def LANES : Nat := 25
 
-/-- The parameter `l` of FIPS 202 §3.1, with lane width `w = 2^l = 64`. -/
+/-- The parameter `l` of FIPS 202 §3.1, Table 1, with lane width `w = 2^l = 64`. -/
 def L : Nat := 6
 
-/-- The lane width `w = 2^l` of FIPS 202 §3.1, in bits. -/
+/-- The lane width `w = 2^l` of FIPS 202 §3.1, Table 1, in bits. -/
 def W : Nat := 2 ^ L
 
 /-- Rounds in Keccak-f[1600]: 24 rounds over a 1600-bit state.
@@ -427,20 +427,28 @@ The padding and the absorbing below take the rate `r` in bytes. -/
 
 /-- The rate of Keccak-256 in bytes: `r = 1600 - c = 1088` bits, with capacity `c = 512` bits.
 
+The rate `1600 - c` is that of Keccak[c] in FIPS 202 §5.2.
+
 Each permutation absorbs this many message bytes.
 
 The Keccak reference, version 3.0, calls Keccak-256 Keccak[r = 1088, c = 512]. -/
 def RATE_256 : Nat := 136
 
-/-- The digest length of Keccak-256 in bytes: `d = 256` bits. -/
+/-- The digest length of Keccak-256 in bytes: `d = 256` bits.
+
+FIPS 202 §5.2 defines Keccak[512](N, d); Keccak-256 takes `d = 256`. -/
 def DIGEST_LEN_256 : Nat := 32
 
 /-- The rate of Keccak-512 in bytes: `r = 1600 - c = 576` bits, with capacity `c = 1024` bits.
 
+The rate `1600 - c` is that of Keccak[c] in FIPS 202 §5.2.
+
 The Keccak reference, version 3.0, calls Keccak-512 Keccak[r = 576, c = 1024]. -/
 def RATE_512 : Nat := 72
 
-/-- The digest length of Keccak-512 in bytes: `d = 512` bits. -/
+/-- The digest length of Keccak-512 in bytes: `d = 512` bits.
+
+FIPS 202 §5.2 defines Keccak[1024](N, d); Keccak-512 takes `d = 512`. -/
 def DIGEST_LEN_512 : Nat := 64
 
 /-- Byte `i` of the padding of a message of `len` bytes, at a rate of `rate` bytes.
@@ -801,7 +809,7 @@ Its bytes from `len` on must read as zero, as `P` holds the padding there. -/
   --
   -- Keccak-256 and Keccak-512 have no suffix bits, so their byte is 0x01.
   --
-  -- SHAKE has the suffix 1111, so its byte is 0x1F, as in FIPS 202 Appendix B.2.
+  -- SHAKE has the suffix 1111, so its byte is 0x1F, as in FIPS 202 Appendix B.2, Table 6.
   --
   -- With at most 6 suffix bits, bit 7 stays free for the final 1 bit when both share a byte.
   let S := Internal.xorBlockByte rate S (len % rate) suffix

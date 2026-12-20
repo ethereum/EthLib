@@ -5,13 +5,15 @@ module
 
 The parameters of Ethash, and the sizes of its cache and dataset at each epoch.
 
-Source: Appendix J.2 of the Yellow Paper, Berlin version: [`Paper.tex`][yp].
+Source: Appendix J of the Yellow Paper, Shanghai version: [`Paper.tex`][yp].
+
+The parameters are the table of J.2, and the sizes are the functions of J.3.
 
 The search for a prime count of items follows the Ethash specification: [Ethash][ethash].
 
-The function `E_prime` of J.2 has no primality test, so it never lowers a size.
+The function `E_prime` of J.3 has no primality test, so it never lowers a size.
 
-[yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [ethash]: https://github.com/ethereum/ethereum-org-website/blob/f4c156194260dc4c7cf5545a7bde16e99e9701d4/public/content/developers/docs/consensus-mechanisms/pow/mining/mining-algorithms/ethash/index.md
 -/
 
@@ -19,37 +21,45 @@ The function `E_prime` of J.2 has no primality test, so it never lowers a size.
 
 namespace EthLib.Cryptography.Ethash
 
-/-- The bytes in a word: Ethash mixes 32-bit words. -/
+/-- The bytes in a word, `J_wordbytes` of the Yellow Paper, J.2: Ethash mixes 32-bit words. -/
 def WORD_BYTES : Nat := 4
 
-/-- The bytes in the dataset at genesis. -/
+/-- The bytes in the dataset at genesis, `J_datasetinit` of the Yellow Paper, J.2. -/
 def DATASET_BYTES_INIT : Nat := 2 ^ 30
 
-/-- The bytes that each epoch adds to the dataset. -/
+/-- The bytes that each epoch adds to the dataset, `J_datasetgrowth` of the Yellow Paper, J.2. -/
 def DATASET_BYTES_GROWTH : Nat := 2 ^ 23
 
-/-- The bytes in the cache at genesis. -/
+/-- The bytes in the cache at genesis, `J_cacheinit` of the Yellow Paper, J.2. -/
 def CACHE_BYTES_INIT : Nat := 2 ^ 24
 
-/-- The bytes that each epoch adds to the cache. -/
+/-- The bytes that each epoch adds to the cache, `J_cachegrowth` of the Yellow Paper, J.2. -/
 def CACHE_BYTES_GROWTH : Nat := 2 ^ 17
 
-/-- The blocks in an epoch, over which the cache and the dataset are fixed. -/
+/-- The blocks in an epoch, `J_epoch` of the Yellow Paper, J.2.
+
+The cache and the dataset are fixed over an epoch. -/
 def EPOCH_LENGTH : Nat := 30000
 
-/-- The bytes in the mix of the proof-of-work loop, two hashes wide. -/
+/-- The bytes in the mix of the proof-of-work loop, `J_mixbytes` of the Yellow Paper, J.2.
+
+The mix is two hashes wide. -/
 def MIX_BYTES : Nat := 128
 
-/-- The bytes in a hash: an item of the cache or of the dataset is one Keccak-512 digest. -/
+/-- The bytes in a hash, `J_hashbytes` of the Yellow Paper, J.2.
+
+An item of the cache or of the dataset is one Keccak-512 digest. -/
 def HASH_BYTES : Nat := 64
 
-/-- The cache items that each dataset item reads. -/
+/-- The cache items that each dataset item reads, `J_parents` of the Yellow Paper, J.2. -/
 def DATASET_PARENTS : Nat := 256
 
-/-- The rounds of RandMemoHash over the cache. -/
+/-- The rounds of RandMemoHash over the cache, `J_cacherounds` of the Yellow Paper, J.2. -/
 def CACHE_ROUNDS : Nat := 3
 
-/-- The pairs of dataset items that the proof-of-work loop reads. -/
+/-- The pairs of dataset items that the proof-of-work loop reads.
+
+It is `J_accesses` of the Yellow Paper, J.2. -/
 def ACCESSES : Nat := 64
 
 /-- The epoch of a block: its number over the blocks in an epoch, rounded down. -/
@@ -84,12 +94,12 @@ where
     --
     -- The unit is one hash, 64 bytes, for the cache, and one mix, 128 bytes, for the dataset.
     --
-    -- The Ethash specification tests the quotient for primality; `E_prime` of J.2 omits the test.
+    -- The Ethash specification tests the quotient for primality; `E_prime` of J.3 omits the test.
     --
     -- Each step lowers the quotient by 2, so it keeps its parity.
     | fuel + 1, x => if isPrime (x / unit) then x else go fuel (x - 2 * unit)
 
-/-- The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.2.
+/-- The bytes in the cache of the epoch of a block: `c_size` of the Yellow Paper, J.3.
 
 The search for a prime count of items starts one hash, 64 bytes, below the linear size. -/
 def cacheSize (number : Nat) : Nat :=
@@ -100,7 +110,7 @@ def cacheSize (number : Nat) : Nat :=
   -- One hash, 64 bytes, comes off it, so the prime search starts one hash below it.
   primeSize (CACHE_BYTES_INIT + CACHE_BYTES_GROWTH * epoch number - HASH_BYTES) HASH_BYTES
 
-/-- The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.2.
+/-- The bytes in the dataset of the epoch of a block: `d_size` of the Yellow Paper, J.3.
 
 The search for a prime count of items starts one mix, 128 bytes, below the linear size. -/
 def datasetSize (number : Nat) : Nat :=

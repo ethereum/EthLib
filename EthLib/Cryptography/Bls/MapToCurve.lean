@@ -68,7 +68,7 @@ def simpleSwuG1 (u : F) : Except BlsError (F × F) := do
   -- Steps 9 and 10: if `sgn0(u) ≠ sgn0(y)`, then `y = -y`; the output is `(x, y)`.
   return (x, if BaseField.sgn0 u = BaseField.sgn0 y then y else -y)
 
--- The coefficients `k_(1,j)` of `x_num`.
+-- The coefficients `k_(1,j)` of `x_num`, RFC 9380 Appendix E.2.
 def k1_0 : F := BaseField.ofNat
   0x11a05f2b1e833340b809101dd99815856b303e88a2d7005ff2627b56cdb4e2c85610c2d5f2e62d6eaeac1662734649b7
 def k1_1 : F := BaseField.ofNat
@@ -94,11 +94,11 @@ def k1_10 : F := BaseField.ofNat
 def k1_11 : F := BaseField.ofNat
   0x6e08c248e260e70bd1e962381edee3d31d79d7e22c837bc23c0bf1bc24c6b68c24b1b80b64d391fa9c8ba2e8ba2d229
 
-/-- The coefficients of `x_num`, `k_(1,0)` first. -/
+/-- The coefficients of `x_num`, `k_(1,0)` first, RFC 9380 Appendix E.2. -/
 def K1 : List F :=
   [k1_0, k1_1, k1_2, k1_3, k1_4, k1_5, k1_6, k1_7, k1_8, k1_9, k1_10, k1_11]
 
--- The coefficients `k_(2,j)` of `x_den`.
+-- The coefficients `k_(2,j)` of `x_den`, RFC 9380 Appendix E.2.
 def k2_0 : F := BaseField.ofNat
   0x8ca8d548cff19ae18b2e62f4bd3fa6f01d5ef4ba35b48ba9c9588617fc8ac62b558d681be343df8993cf9fa40d21b1c
 def k2_1 : F := BaseField.ofNat
@@ -120,11 +120,11 @@ def k2_8 : F := BaseField.ofNat
 def k2_9 : F := BaseField.ofNat
   0x95fc13ab9e92ad4476d6e3eb3a56680f682b4ee96f7d03776df533978f31c1593174e4b4b7865002d6384d168ecdd0a
 
-/-- The coefficients of `x_den`, `k_(2,0)` first. -/
+/-- The coefficients of `x_den`, `k_(2,0)` first, RFC 9380 Appendix E.2. -/
 def K2 : List F :=
   [k2_0, k2_1, k2_2, k2_3, k2_4, k2_5, k2_6, k2_7, k2_8, k2_9]
 
--- The coefficients `k_(3,j)` of `y_num`.
+-- The coefficients `k_(3,j)` of `y_num`, RFC 9380 Appendix E.2.
 def k3_0 : F := BaseField.ofNat
   0x90d97c81ba24ee0259d1f094980dcfa11ad138e48a869522b52af6c956543d3cd0c7aee9b3ba3c2be9845719707bb33
 def k3_1 : F := BaseField.ofNat
@@ -158,12 +158,12 @@ def k3_14 : F := BaseField.ofNat
 def k3_15 : F := BaseField.ofNat
   0x15e6be4e990f03ce4ea50b3b42df2eb5cb181d8f84965a3957add4fa95af01b2b665027efec01c7704b456be69c8b604
 
-/-- The coefficients of `y_num`, `k_(3,0)` first. -/
+/-- The coefficients of `y_num`, `k_(3,0)` first, RFC 9380 Appendix E.2. -/
 def K3 : List F :=
   [k3_0, k3_1, k3_2, k3_3, k3_4, k3_5, k3_6, k3_7, k3_8, k3_9, k3_10, k3_11, k3_12, k3_13, k3_14,
    k3_15]
 
--- The coefficients `k_(4,j)` of `y_den`.
+-- The coefficients `k_(4,j)` of `y_den`, RFC 9380 Appendix E.2.
 def k4_0 : F := BaseField.ofNat
   0x16112c4c3a9c98b252181140fad0eae9601a6de578980be6eec3232b5be72e7a07f3688ef60c206d01479253b03663c1
 def k4_1 : F := BaseField.ofNat
@@ -195,7 +195,7 @@ def k4_13 : F := BaseField.ofNat
 def k4_14 : F := BaseField.ofNat
   0xe0fa1d816ddc03e6b24255e0d7819c171c40f65e273b853324efcd6356caa205ca2f570f13497804415473a1d634b8f
 
-/-- The coefficients of `y_den`, `k_(4,0)` first. -/
+/-- The coefficients of `y_den`, `k_(4,0)` first, RFC 9380 Appendix E.2. -/
 def K4 : List F :=
   [k4_0, k4_1, k4_2, k4_3, k4_4, k4_5, k4_6, k4_7, k4_8, k4_9, k4_10, k4_11, k4_12, k4_13, k4_14]
 

@@ -39,7 +39,9 @@ def keccak512 (data : ByteArray) : ByteArray :=
 def shake256 (data : ByteArray) (length : UInt64) : ByteArray :=
   EthLib.Cryptography.Hash.Keccak.shake256 data length.toNat
 
-/-- The byte length of a Keccak-f[1600] state, with 8 bytes per lane (FIPS 202 §3.1.2). -/
+/-- The byte length of a Keccak-f[1600] state: `b = 1600` bits, FIPS 202 §3.1, Table 1.
+
+It is 25 lanes of 8 bytes, FIPS 202 §3.1.2. -/
 def keccakStateBytes : Nat := 8 * LANES
 
 /-- The state length in bytes, which the Python binding checks before it copies the input. -/

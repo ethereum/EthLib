@@ -7,7 +7,7 @@ public import EthLib.Cryptography.Hash.Sha512
 
 The compression function F of BLAKE2b, [RFC 7693][rfc7693] §3.2.
 
-BLAKE2b runs F once per 128-byte block, with 12 rounds (§3.3).
+BLAKE2b runs F once per 128-byte block (§3.3), with `r = 12` rounds (§2.1 and §3.2).
 
 The BLAKE2F precompile lets the caller choose the number of rounds, so here it is an argument.
 
@@ -76,6 +76,8 @@ Lean's `>>>` is the RFC's shift `>>`, so the rotation is spelled out. -/
 /-- The mixing function G, RFC 7693 §3.1.
 
 It mixes the message words `x` and `y` into the words `a`, `b`, `c` and `d` of the work vector.
+
+Its rotations `(R1, R2, R3, R4) = (32, 24, 16, 63)` are those of BLAKE2b in RFC 7693 §2.1.
 -/
 def mix (v : Vector UInt64 16) (a b c d : Fin 16) (x y : UInt64) : Vector UInt64 16 :=
   -- `v[a] := (v[a] + v[b] + x) mod 2**w`.
@@ -144,7 +146,7 @@ def roundsFrom (m : Vector UInt64 16) (start : Nat) : Nat → Vector UInt64 16 �
 
 It returns the new state.
 
-With 12 rounds it is the F of BLAKE2b. -/
+With 12 rounds it is the F of BLAKE2b: RFC 7693 §2.1 and §3.2 give `r = 12`. -/
 def compress (rounds : Nat) (h : Vector UInt64 8) (m : Vector UInt64 16) (t0 t1 : UInt64)
     (f : Bool) : Vector UInt64 8 :=
   -- `v[0..7] := h[0..7]` and `v[8..15] := IV[0..7]`.

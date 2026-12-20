@@ -20,7 +20,7 @@ Source: "Helpers" of [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#helpers)
 
 namespace EthLib.Cryptography.Kzg
 
-/-- The first byte of the versioned hash of a KZG commitment, from EIP-4844 "Parameters". -/
+/-- The first byte of the versioned hash of a KZG commitment, EIP-4844 §Parameters. -/
 def VERSIONED_HASH_VERSION_KZG : UInt8 := 0x01
 
 /-- The version byte, then the last 31 bytes of the SHA-256 of a compressed G1 commitment. -/

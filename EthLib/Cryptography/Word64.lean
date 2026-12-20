@@ -18,7 +18,9 @@ namespace EthLib.Cryptography.Word64
 
 open EthLib.Base.Uint64 (toNat_add_of_lt)
 
-/-- The radix of one word, `2^64`. -/
+/-- The radix of one word, `2^64`.
+
+EthLib's choice, not a value of any standard: the field arithmetic runs on Lean's 64-bit words. -/
 abbrev wordRadix : Nat := 2^64
 
 /-- The high word of the product of two words, from four 32-bit products. -/
@@ -33,7 +35,9 @@ abbrev wordRadix : Nat := 2^64
   let w1 := alo * bhi + (t &&& 0xffffffff)
   ahi * bhi + (t >>> 32) + (w1 >>> 32)
 
-/-- The radix of half a word, `2^32`. -/
+/-- The radix of half a word, `2^32`.
+
+EthLib's choice, as for the word: a product of two half words fits one word. -/
 private abbrev halfRadix : Nat := 2^32
 
 /-- The low half of a word is the word mod `2^32`. -/

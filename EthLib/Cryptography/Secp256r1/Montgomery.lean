@@ -40,9 +40,11 @@ private theorem words_value (t : Acc4) :
 
 A sum, a difference and a product each end with at most one correction by `p`. -/
 
-/-- `p` in four words, least significant first.
+/-- `p` of SEC 2 v2 §2.4.2 in four words, least significant first.
 
-They are `2^64 - 1`, `2^32 - 1`, `0` and `2^64 - 2^32 + 1`. -/
+They are `2^64 - 1`, `2^32 - 1`, `0` and `2^64 - 2^32 + 1`.
+
+A proof below checks them against `p`. -/
 @[inline] def modulusWords : Raw := ⟨0xffffffffffffffff, 0xffffffff, 0, 0xffffffff00000001⟩
 
 private theorem modulusWords_low : lowValue modulusWords.words = Fp.modulus := by decide
@@ -288,7 +290,9 @@ abbrev Montgomery := Word64.Montgomery Fp.modulus
 
 namespace Montgomery
 
-/-- The Montgomery constants of `p`: `R mod p` and `R^2 mod p`. -/
+/-- The Montgomery constants of `p`: `R mod p` and `R^2 mod p`.
+
+They are derived from `p` of SEC 2 v2 §2.4.2, not stated by any standard; the class checks both. -/
 instance : Word64.Montgomery.Constants Fp.modulus where
   -- `R mod p = 2^224 - 2^192 - 2^96 + 1`.
   one := ⟨1, 0xffffffff00000000, 0xffffffffffffffff, 0xfffffffe⟩

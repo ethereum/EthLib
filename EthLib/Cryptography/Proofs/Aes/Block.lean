@@ -167,7 +167,7 @@ theorem mulWord_xor (a u v : Word) :
       List.getElem_cons_succ]
     ac_rfl
 
-/-- The eight one-bit bytes. -/
+/-- The eight one-bit bytes, a proof helper with no external source. -/
 def bits : List UInt8 := [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80]
 
 /-- A byte is the sum of its bits. -/

@@ -158,7 +158,9 @@ structure Store where
   message : ByteArray
   metadata : Metadata
 
-/-- C0, C1 and Delete, the codes removed by ERC-2335, "Password requirements". -/
+/-- C0, C1 and Delete, the codes that ERC-2335 strips from a password.
+
+ERC-2335 §Password requirements, "Control codes removal", gives the three ranges. -/
 def isControl (c : Char) : Bool :=
   -- C0 is `0x00` to `0x1F`, Delete is `0x7F`, and C1 is `0x80` to `0x9F`, all inclusive.
   c.toNat ≤ 0x1F || (0x7F ≤ c.toNat && c.toNat ≤ 0x9F)
@@ -288,7 +290,7 @@ def readKdf (value : Json) : Except KeystoreError Kdf := do
 
 /-- Read the version, metadata and supported cryptographic modules ("JSON schema"). -/
 def readStore (value : Json) : Except KeystoreError Store := do
-  -- Version: the `version` is set to `4`.
+  -- ERC-2335 §Version: the `version` is set to `4`.
   let version ← readNat "version" (← readField "keystore" value "version")
   if version ≠ 4 then throw (.unsupportedVersion version)
   let metadata ← readMetadata value

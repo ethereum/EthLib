@@ -42,10 +42,10 @@ namespace EthLib.Cryptography.Bls.KeyDerivation
 open EthLib.Cryptography.Bls.Signatures
 open EthLib.Cryptography.Hash
 
-/-- The 255 chunks of a Lamport secret key, ERC-2333. -/
+/-- The 255 chunks of a Lamport secret key, ERC-2333 §`IKM_to_lamport_SK`, Outputs. -/
 def LAMPORT_CHUNKS : Nat := 255
 
-/-- The 32 bytes of each Lamport chunk, ERC-2333. -/
+/-- The 32 bytes `K` of each Lamport chunk, ERC-2333 §`IKM_to_lamport_SK`, Definitions. -/
 def LAMPORT_CHUNK_SIZE : Nat := 32
 
 /-- Expand the input to 255 consecutive 32-byte chunks, the Lamport secret key of ERC-2333.

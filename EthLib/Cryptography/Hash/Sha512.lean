@@ -22,7 +22,7 @@ namespace EthLib.Cryptography.Hash.Sha512
 
 /-! ## Words -/
 
-/-- The size `w` of a word, in bits, FIPS 180-4 §1 and §2.2.1. -/
+/-- The size `w` of a word, in bits, FIPS 180-4 §1, Figure 1, and §2.2.1. -/
 def WORD_BITS : UInt64 := 64
 
 /-- Rotation right by `n` bits, ROTR of FIPS 180-4 §3.2. -/
@@ -93,7 +93,7 @@ def IV : Vector UInt64 8 := #v[
 
 /-! ## Padding -/
 
-/-- The size `m` of a message block, 1024 bits, in bytes, FIPS 180-4 §1 and §2.2.1. -/
+/-- The size `m` of a message block, 1024 bits, in bytes, FIPS 180-4 §1, Figure 1, and §2.2.1. -/
 def BLOCK_SIZE_BYTES : Nat := 128
 
 /-- The size of the length field of the padding, 128 bits, in bytes, FIPS 180-4 §5.1.2. -/
@@ -284,7 +284,7 @@ def chain (bytes : ByteArray) :
 
 /-! ## The hash -/
 
-/-- The size of a message digest, 512 bits, in bytes, FIPS 180-4 §1. -/
+/-- The size of a message digest, 512 bits, in bytes, FIPS 180-4 §1, Figure 1. -/
 def DIGEST_SIZE_BYTES : Nat := 64
 
 /-- The eight bytes of a word, most significant first, appended to a byte array. -/
