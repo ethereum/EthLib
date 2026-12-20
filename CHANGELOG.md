@@ -13,7 +13,8 @@ Not yet released.
   `exists_decodeScalar_eq_iff` (new, `Cryptography/Proofs/X25519.lean`) states that the clamped scalars are exactly the multiples of eight that are at least `2 ^ 254` and below `2 ^ 255`.
   `encodeUCoordinate_decodeUCoordinate_eq_iff` (new, same file) states that decoding then encoding returns the input bytes exactly when they read as a number below `2 ^ 255 - 19`.
   `decodeUCoordinate_set_of_and_127_eq` (new, same file) states that a change to bit 255 of an encoded coordinate does not change its decoding.
-  `decodeUCoordinate_set_xor_128` (new, same file) states that flipping bit 255 of a coordinate does not change its decoding.
+  No existing statement changes.
+
 - In Lean, a cell batch whose error polynomial is not zero accepts fewer challenges than its cell count ([#6873](https://github.com/ethereum/EthLib/pull/6873)).
   `CellBatchInput.card_filter_acceptsAt_le` (new, `Cryptography/Proofs/Kzg/PeerDasBatchGames.lean`) bounds the number of accepting challenges by the number of cell indices minus one.
   No existing statement changes.
