@@ -17,6 +17,8 @@ Not yet released.
   The predicate `EmptyAccountsHoldNoStorage` of a block state (`Execution/Proofs/Transactions/Refund.lean`) now unfolds to the new one; its meaning does not change.
   `FrameHosts`, `FrameHosts.of_rel` and `step_eq_child_hosts` (`Execution/Proofs/Evm/Call/NoAccount.lean`) become public.
   `SettledStep`, `stepRules_settledStep`, `CallSettled` and `CreateSettled` (`Execution/Proofs/Evm/Call/Settled.lean`) become public, and `callSettled_rollbackOnError` and `createSettled_depositCode` (new, same file) hold the two message cases of its induction.
+  No existing statement changes.
+
 - In Lean, joining two batches of light-client updates, one after the other, keeps in each sync committee period the better of their best updates ([#6901](https://github.com/ethereum/EthLib/pull/6901)).
   `getElem?_bestUpdatesByPeriod_append` (new, `Consensus/Proofs/LightClient/BestUpdates.lean`) gives the best update of each period of the joined batch from those of the two batches, when the three selections succeed; on a rank tie, the one of the first batch stays.
   `getElem?_bestUpdatesByPeriod_eq_none_iff` (new, same file) shows that, on success, a period has no best update exactly when no counted candidate falls in it.
