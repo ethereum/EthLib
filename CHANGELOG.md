@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `eth_getLogs` gives the same answer across a reorg on a range that ends inside the shared canonical prefix ([#6903](https://github.com/ethereum/EthLib/pull/6903)).
+  The range bounds must resolve to the same block numbers in both views.
+  It also gives the same answer on a block hash for which both views find the same block, or neither finds one.
+  `getLogs_range_eq_of_common_prefix` and `getLogs_hash_eq_of_byHash_eq` (new, `Execution/Proofs/Rpc/Filter.lean`) prove exact agreement of two views with the same chain config, errors included.
+  Both follow from `getLogs_eq_of_filterBlocks_eq` (new): the answer depends only on the chain config and the blocks read.
+  No existing statement changes.
+
 - In Lean, accountable safety from Phase 0 to Deneb also covers small balances, `230 T ≥ 320 t`, when the churn is slow, in its model without top-ups ([#6896](https://github.com/ethereum/EthLib/pull/6896)).
   Slow means `3 delta T ≤ Delta (T - t)`: the churn of `delta` validators of `T` ether is at most a third of what `Delta` deposits per epoch can top up.
   `churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn` (new, `Consensus/Proofs/WeakSubjectivity.lean`) shows that the epochs of the Phase 0 rule then move at most `N t / 20` ether, at every balance.
