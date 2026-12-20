@@ -249,17 +249,14 @@ theorem decodeNode_eq_ok_iff (item : Item) (node : InternalNode) :
             rw [← hdrop]
             exact (List.take_append_drop 16 items).symm
         · exfalso
-          have hnone : decodeNode (.list items) = .error .invalidNode := by
-            unfold decodeNode
-            split
-            · rename_i compact second heq
-              exact absurd ⟨compact, second, by injection heq⟩ hpair
-            · rename_i _ items' _ heq
-              cases heq
-              simp [hlen]
-            · rfl
-          rw [hnone] at h
-          cases h
+          unfold decodeNode at h
+          split at h
+          · rename_i compact second heq
+            exact hpair ⟨compact, second, by injection heq⟩
+          · rename_i _ items' _ heq
+            cases heq
+            simp [hlen] at h
+          · cases h
   · rintro ⟨rfl, hsegment⟩
     cases node with
     | leaf restOfKey value => exact decodeNode_leaf restOfKey value
@@ -635,18 +632,12 @@ theorem root_eq_prepareProof_map (hash : ByteArray → Hash32) (trie : Trie) :
   cases prepareDataM (m := Id) hash trie.data trie.secured with
   | error => rfl
   | ok obj =>
-    have hfst := proofTreeAux_fst hash (longestPath obj + 1) obj 0
-    rw [patricializeAux_eq_patricialize hash (by omega)] at hfst
+    have hfits : longestPath obj < 0 + (longestPath obj + 1) := by omega
     simp only [Except.bind, Except.mapError]
-    cases hb : proofTreeAuxM (m := Id) hash (longestPath obj + 1) obj 0 with
-    | error e =>
-      rw [ExceptT.run, hb] at hfst
-      rw [← hfst]
-      rfl
+    rw [← patricializeAux_eq_patricialize hash hfits, ← proofTreeAux_fst, ExceptT.run]
+    cases proofTreeAuxM (m := Id) hash (longestPath obj + 1) obj 0 with
+    | error e => rfl
     | ok pair =>
-      rw [ExceptT.run, hb] at hfst
-      simp only [Except.map] at hfst
-      rw [← hfst]
       simp only [Except.map, pure, Except.pure]
       cases encode (unencoded pair.1) <;> rfl
 
@@ -1204,19 +1195,14 @@ theorem verifyProof_cons_eq_ok_iff {hash : ByteArray → Hash32} {root : Hash32}
   · subst hh
     cases hd : decode encoded with
     | error e =>
-      have hno : ¬∃ item, encode item = .ok encoded := fun ⟨item, h⟩ => by
-        rw [← decode_eq_ok_iff, hd] at h
-        cases h
-      simp [resolve, size_hashBytes, Vector.toList, hd, Except.mapError, Bind.bind, Except.bind]
-      exact fun item h => absurd ⟨item, h⟩ hno
+      simp [resolve, size_hashBytes, Vector.toList, ← decode_eq_ok_iff, hd, Except.mapError,
+        Bind.bind, Except.bind]
     | ok item =>
       have hi : ∀ i, encode i = .ok encoded ↔ i = item := fun i => by
         rw [← decode_eq_ok_iff, hd]
         simp [eq_comm]
       simp only [resolve, size_hashBytes, Vector.toList, hd, Except.mapError, Bind.bind,
-        Except.bind, hi]
-      simp only [pure, Except.pure]
-      simp only [Nat.succ_ne_zero, ↓reduceIte]
+        Except.bind, hi, pure, Except.pure, Nat.succ_ne_zero, ↓reduceIte]
       cases hw : walk hash (path.length + 1) item path rest with
       | error e => simp [hw]
       | ok r =>

@@ -169,15 +169,6 @@ theorem mem_of_findRangeCollision (hash : ByteArray → Hash32) {trie : Trie}
 
 /-! ## Following the nodes of the range proof -/
 
-/-- An extension that decodes consumes at least one nibble. -/
-private theorem segment_ne_nil_of_decodeNode {item : Item} {keySegment : List Nibble}
-    {subnode : Item} (h : decodeNode item = .ok (.extension keySegment subnode)) :
-    keySegment ≠ [] := by
-  rintro rfl
-  unfold decodeNode at h
-  repeat' split at h
-  all_goals simp_all
-
 /-- Distinct paths that share a prefix are honest after it. -/
 private theorem honest_of_prefix {entries : List (List Nibble × ByteArray)} {pre : List Nibble}
     (hpre : ∀ entry ∈ entries, pre <+: entry.1) (hnodup : (entries.map Prod.fst).Nodup)
@@ -374,7 +365,7 @@ private theorem follow_rangeProofBelow
                 · simp [hentries, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hcheck
             | extension keySegment subnode =>
               dsimp only at hcheck ⊢
-              have hsegment := segment_ne_nil_of_decodeNode hdecode
+              have hsegment : keySegment ≠ [] := ((decodeNode_eq_ok_iff _ _).mp hdecode).2
               by_cases hprefixes :
                   (entries.all fun x => (pre ++ keySegment).isPrefixOf x.fst) = true
               · rw [ite_eq_left hprefixes] at hcheck
