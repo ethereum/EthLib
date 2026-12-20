@@ -245,6 +245,10 @@ theorem getTransientStorage_restoreTxState (tx snapshot : TransactionState) (add
 theorem createdAccounts_restoreTxState (tx snapshot : TransactionState) :
     (tx.restoreTxState snapshot).createdAccounts = tx.createdAccounts := rfl
 
+/-- Two rollbacks in a row are the second one alone. -/
+theorem restoreTxState_restoreTxState (tx first second : TransactionState) :
+    (tx.restoreTxState first).restoreTxState second = tx.restoreTxState second := rfl
+
 /-! ## Changing an account -/
 
 /-- An account that exists and is empty is the empty account. -/

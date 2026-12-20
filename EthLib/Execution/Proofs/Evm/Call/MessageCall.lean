@@ -511,6 +511,23 @@ theorem depositCode_cases {snapshot : TransactionState} {evm after : Evm fork Me
   cases h
   exact ⟨rfl, rfl, .inr (.inr (Base.mapError_ok_iff.mp hst))⟩
 
+/-- A failed init code ends its creation with one rollback, to the state before the creation. -/
+theorem depositCode_rollbackOnError
+    -- The state from before the creation, and any state that the init code rolls back to.
+    (state prepared : TransactionState)
+    -- The frame that ends the init code.
+    (evm : Evm fork Meter)
+    -- The init code failed.
+    (failed : evm.error.isSome) :
+    -- The deposit succeeds and keeps the frame of the init code, apart from its state and meter.
+    depositCode fork state (rollbackOnError prepared evm) =
+      .ok { evm with
+        -- Its state is the state from before the creation, with the records that a rollback keeps.
+        state := evm.state.restoreTxState state
+        -- A revert rolls back its meter, and an exceptional halt keeps it.
+        gas := if evm.error = some .revert then GasMeter.rollback evm.gas else evm.gas } := by
+  simp [rollbackOnError, depositCode, failed, State.TransactionState.restoreTxState_restoreTxState]
+
 /-- A code address that the transaction maps to a precompile of the fork names that precompile. -/
 theorem precompileAddress_of_precompiles {message : Message fork} {code precompile : Address}
     (hcode : message.codeAddress = some code)
