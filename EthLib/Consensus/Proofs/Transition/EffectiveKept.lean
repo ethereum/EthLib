@@ -892,7 +892,7 @@ theorem effectiveKept_epochBeforePayments
 
 /-- The quorum that the epoch transition reads before payments is the one before the slot step.
 
-The epoch transition runs at the last slot of an epoch, before the slot moves.
+Neither step moves the slot, so all three states have the same current epoch.
 
 No stage before payments changes the current epoch, the active set or an effective balance. -/
 theorem getBuilderPaymentQuorumThreshold_epochBeforePayments
@@ -900,7 +900,7 @@ theorem getBuilderPaymentQuorumThreshold_epochBeforePayments
     (cachedOk : processSlot state = .ok cached)
     (pendingOk : epochBeforePayments config checks cached = .ok pending) :
     getBuilderPaymentQuorumThreshold pending = getBuilderPaymentQuorumThreshold state := by
-  -- The slot step caches the roots and keeps the validators.
+  -- Slot processing caches the roots and keeps the validators.
   obtain ⟨w, rfl⟩ := processSlot_ok cachedOk
   have keeps := activeStep_epochBeforePayments pendingOk
   have epoch : getCurrentEpoch pending = getCurrentEpoch (w.apply state) := by
