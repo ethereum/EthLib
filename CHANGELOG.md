@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a trie node decodes from an item exactly when the item is the node's RLP structure and the node is no extension with an empty path ([#6881](https://github.com/ethereum/EthLib/pull/6881)).
+  `decodeNode_eq_ok_iff` (new, `Execution/Proofs/Trie/Proof.lean`) states it.
+  It replaces a private lemma in `Execution/Proofs/Trie/RangeBinding.lean`; no existing statement changes.
+  `root_eq_map_prepareProof` (new, same file) states that the root of a trie is the hash of the root encoding that its prepared proof trie stores, errors included.
+
 - In Lean, the RPC proofs read JSON objects and arrays through the shared lemmas ([#6880](https://github.com/ethereum/EthLib/pull/6880)).
   `array_listJson_of_mem` (new, `Serialization/Proofs/JsonRpc.lean`) shows that a list reads back from its encoding when each item of the list reads back from its own; `array_listJson_of` now follows from it.
   The proofs of block access lists, withdrawals, account proofs and transactions use these and the existing JSON object laws in place of their own proofs; the account proofs also use `Nat.length_toDigits_le_iff` from core Lean.
