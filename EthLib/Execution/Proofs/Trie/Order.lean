@@ -328,14 +328,16 @@ theorem root_secured_eq (hash : ByteArray → Hash32) {data data' : List (ByteAr
 
 Both tries use one hash function, and either both hash their keys or neither does.
 
-The key paths of the entries of the first trie, under that hash and flag, must be distinct.
-
 The two lists of pairs can differ in their history and in the order of the entries. -/
 theorem root_setPairs_eq_of_trieGet_eq (hash : ByteArray → Hash32) (secured : Bool)
     (pairs pairs' : List (ByteArray × ByteArray))
+    -- The entries of the first trie have distinct key paths under that hash and flag.
     (hpaths : ((setPairs pairs).map fun entry => keyPath hash secured entry.1).Nodup)
-    (hget : ∀ key, trieGet ⟨secured, setPairs pairs⟩ key = trieGet ⟨secured, setPairs pairs'⟩ key) :
-    root hash ⟨secured, setPairs pairs⟩ = root hash ⟨secured, setPairs pairs'⟩ := by
+    -- The two tries read the same value at every key.
+    (hget : ∀ key, trieGet { secured, data := setPairs pairs } key =
+      trieGet { secured, data := setPairs pairs' } key) :
+    root hash { secured, data := setPairs pairs } =
+      root hash { secured, data := setPairs pairs' } := by
   -- Equal reads give equal entries, and distinct keys make them a permutation.
   refine root_perm hash
     ((List.perm_ext_iff_of_nodup (nodup_of_map _ (nodup_keys_setPairs pairs))

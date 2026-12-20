@@ -728,8 +728,8 @@ theorem size_ne_zero_of_mem_setPairs {pairs : List (ByteArray × ByteArray)}
 An empty value removes the key, and a value read from a key is the empty value when it is unset. -/
 theorem trieGet_setPairs_append (secured : Bool) (pairs : List (ByteArray × ByteArray))
     (key value query : ByteArray) :
-    trieGet ⟨secured, setPairs (pairs ++ [(key, value)])⟩ query =
-      if key = query then value else trieGet ⟨secured, setPairs pairs⟩ query := by
+    trieGet { secured, data := setPairs (pairs ++ [(key, value)]) } query =
+      if key = query then value else trieGet { secured, data := setPairs pairs } query := by
   rw [trieGet_setPairs, trieGet_setPairs]
   by_cases h : key = query
   · simp [h]
@@ -742,7 +742,7 @@ Its key must also read back that value from the trie. -/
 theorem mem_setPairs_iff (secured : Bool) (pairs : List (ByteArray × ByteArray))
     (key value : ByteArray) :
     (key, value) ∈ setPairs pairs ↔
-      value.size ≠ 0 ∧ trieGet ⟨secured, setPairs pairs⟩ key = value := by
+      value.size ≠ 0 ∧ trieGet { secured, data := setPairs pairs } key = value := by
   constructor
   · intro h
     refine ⟨size_ne_zero_of_mem_setPairs h, ?_⟩
@@ -758,7 +758,7 @@ theorem mem_setPairs_iff (secured : Bool) (pairs : List (ByteArray × ByteArray)
     rfl
   · rintro ⟨h0, h⟩
     unfold trieGet at h
-    cases hf : (setPairs pairs).find? fun (k, _) => sameBytes k key with
+    cases hf : (setPairs pairs).find? fun (k, _) => k == key with
     | none =>
       -- An unset key reads the empty value, which has no size.
       simp only [hf, Option.map_none, Option.getD_none] at h
@@ -769,7 +769,7 @@ theorem mem_setPairs_iff (secured : Bool) (pairs : List (ByteArray × ByteArray)
       simp only [hf, Option.map_some, Option.getD_some] at h
       subst h
       have hs := List.find?_some hf
-      have hk := (sameBytes_iff k key).1 hs
+      have hk := beq_iff_eq.1 hs
       subst hk
       exact List.mem_of_find?_eq_some hf
 
