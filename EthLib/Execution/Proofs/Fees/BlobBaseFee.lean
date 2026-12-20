@@ -8,8 +8,9 @@ public import EthLib.Base.Proofs.Fork
 # Proofs: `BlobBaseFee`
 
 - The loop of `fake_exponential` stops before its bound.
-- The base fee per blob gas is monotone in the excess, and at least 1.
+- The blob base fee is monotone in the excess, and at least 1 wei per whole update fraction, plus 1.
 - Under each mainnet blob schedule, it is below `2^256` exactly below a given excess.
+- The EIP-7918 reserve holds at each lower excess, and at none iff the base fee is at most 16 wei.
 - At every fork, the excess rises by at most `GAS_PER_BLOB * (max - target)` per block.
 - Under every blob schedule, the excess grows with the blob gas of the parent.
 -/
@@ -243,6 +244,27 @@ theorem fakeExponential_mono {factor numerator numerator' denominator : Nat} {hd
     fakeExponential_eq_partialSum (accum_eq_zero_of_fuel_le h2)]
   exact Nat.div_le_div_right (partialSum_mono h _)
 
+/-- `fake_exponential` is at least its first two terms, `factor + factor * numerator / denominator`.
+
+The second accumulator is exactly `factor * numerator`, so only the final division rounds it. -/
+theorem add_mul_div_le_fakeExponential (factor numerator : Nat) {denominator : Nat}
+    (hd : 0 < denominator) :
+    factor + factor * numerator / denominator ≤
+      fakeExponential factor numerator denominator hd := by
+  have accumZero : accum factor numerator denominator
+      (fakeExponentialFuel factor numerator denominator + 1) = 0 :=
+    accum_eq_zero_of_fuel_le (by omega)
+  rw [fakeExponential_eq_partialSum accumZero]
+  -- The first two accumulators are `factor * denominator` and `factor * numerator`, exactly.
+  have twoTerms : partialSum factor numerator denominator 2 =
+      factor * denominator + factor * numerator := by
+    simp only [partialSum, accum, Nat.zero_add, Nat.mul_one]
+    rw [Nat.mul_right_comm, Nat.mul_div_cancel _ hd]
+  calc factor + factor * numerator / denominator
+      = partialSum factor numerator denominator 2 / denominator := by
+        rw [twoTerms, Nat.mul_comm factor denominator, Nat.mul_add_div hd]
+    _ ≤ _ := Nat.div_le_div_right (partialSum_le_of_le (by unfold fakeExponentialFuel; omega))
+
 /-! ## The base fee per blob gas -/
 
 /-- The base fee per blob gas is monotone in the excess blob gas. -/
@@ -263,39 +285,21 @@ theorem le_getBaseFeePerBlobGas (blobSchedule : BlobSchedule) (excessBlobGas : N
   rw [← getBaseFeePerBlobGas_zero blobSchedule]
   exact getBaseFeePerBlobGas_mono blobSchedule (Nat.zero_le _)
 
-/-- At `n` update fractions of excess, the blob base fee is at least `1 + n`. -/
-theorem le_getBaseFeePerBlobGas_mul (blobSchedule : BlobSchedule) (n : Nat) :
-    -- The fee grows by at least one wei per update fraction of excess.
-    1 + n ≤ getBaseFeePerBlobGas blobSchedule (blobSchedule.baseFeeUpdateFraction * n) := by
-  have hd : 0 < blobSchedule.baseFeeUpdateFraction := blobSchedule.baseFeeUpdateFraction_pos
-  have h2 : partialSum 1 (blobSchedule.baseFeeUpdateFraction * n)
-        blobSchedule.baseFeeUpdateFraction 2 =
-      blobSchedule.baseFeeUpdateFraction + blobSchedule.baseFeeUpdateFraction * n := by
-    simp only [partialSum, accum, Nat.one_mul, Nat.mul_one, Nat.zero_add]
-    rw [Nat.mul_comm blobSchedule.baseFeeUpdateFraction (blobSchedule.baseFeeUpdateFraction * n),
-      Nat.mul_div_cancel _ hd]
-  have hsum : blobSchedule.baseFeeUpdateFraction + blobSchedule.baseFeeUpdateFraction * n ≤
-      partialSum 1 (blobSchedule.baseFeeUpdateFraction * n) blobSchedule.baseFeeUpdateFraction
-        (fakeExponentialFuel 1 (blobSchedule.baseFeeUpdateFraction * n)
-          blobSchedule.baseFeeUpdateFraction) := by
-    rw [← h2]
-    exact partialSum_le_of_le (by unfold fakeExponentialFuel; omega)
-  have hacc : accum 1 (blobSchedule.baseFeeUpdateFraction * n) blobSchedule.baseFeeUpdateFraction
-      (fakeExponentialFuel 1 (blobSchedule.baseFeeUpdateFraction * n)
-        blobSchedule.baseFeeUpdateFraction) = 0 :=
-    accum_eq_zero_of_fuel_le (by omega)
-  have hfe : getBaseFeePerBlobGas blobSchedule (blobSchedule.baseFeeUpdateFraction * n) =
-      partialSum 1 (blobSchedule.baseFeeUpdateFraction * n) blobSchedule.baseFeeUpdateFraction
-        (fakeExponentialFuel 1 (blobSchedule.baseFeeUpdateFraction * n)
-          blobSchedule.baseFeeUpdateFraction) / blobSchedule.baseFeeUpdateFraction := by
-    unfold getBaseFeePerBlobGas MIN_BASE_FEE_PER_BLOB_GAS
-    exact fakeExponential_eq_partialSum hacc
-  rw [hfe]
-  apply (Nat.le_div_iff_mul_le hd).mpr
-  calc (1 + n) * blobSchedule.baseFeeUpdateFraction
-      = blobSchedule.baseFeeUpdateFraction + blobSchedule.baseFeeUpdateFraction * n := by
-        rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm n blobSchedule.baseFeeUpdateFraction]
-    _ ≤ _ := hsum
+/-- The blob base fee is at least the minimum fee plus one wei per whole update fraction of excess.
+
+These are the first two Taylor terms of `e^(x / F)`, rounded down.
+
+Here `x` is the excess and `F` the update fraction.
+
+So the fee has no upper bound as the excess grows. -/
+theorem add_div_le_getBaseFeePerBlobGas (blobSchedule : BlobSchedule) (excessBlobGas : Nat) :
+    MIN_BASE_FEE_PER_BLOB_GAS + excessBlobGas / blobSchedule.baseFeeUpdateFraction ≤
+      getBaseFeePerBlobGas blobSchedule excessBlobGas := by
+  have twoTerms := add_mul_div_le_fakeExponential MIN_BASE_FEE_PER_BLOB_GAS excessBlobGas
+    blobSchedule.baseFeeUpdateFraction_pos
+  -- The minimum fee is 1 wei (EIP-4844, Parameters), so its product with the excess is the excess.
+  rw [MIN_BASE_FEE_PER_BLOB_GAS, Nat.one_mul] at twoTerms
+  exact twoTerms
 
 /-! ## The fee within 256 bits -/
 
@@ -360,87 +364,54 @@ abbrev BelowReserve (blobSchedule : BlobSchedule) (parentExcessBlobGas parentBas
   BLOB_BASE_COST * parentBaseFeePerGas >
     GAS_PER_BLOB * getBaseFeePerBlobGas blobSchedule parentExcessBlobGas
 
-/-- The reserve condition holds iff 16 times the blob base fee is below the execution base fee. -/
+/-- The reserve condition holds iff 16 times the blob base fee is below the execution base fee.
+
+The 16 is the blob gas of a blob, `2^17` ([EIP-4844][eip-4844]), over `2^13` ([EIP-7918][eip-7918]).
+
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters
+[eip-7918]: https://eips.ethereum.org/EIPS/eip-7918#parameters -/
 theorem belowReserve_iff (blobSchedule : BlobSchedule)
     (parentExcessBlobGas parentBaseFeePerGas : Nat) :
     -- The EIP-7918 reserve condition holds.
     BelowReserve blobSchedule parentExcessBlobGas parentBaseFeePerGas ↔
-      -- Sixteen times the blob base fee is below the parent execution base fee.
+      -- 16 times the blob base fee is below the parent execution base fee.
       16 * getBaseFeePerBlobGas blobSchedule parentExcessBlobGas < parentBaseFeePerGas := by
   unfold BelowReserve BLOB_BASE_COST GAS_PER_BLOB
   omega
 
 /-- Lowering the parent excess blob gas preserves the EIP-7918 reserve condition. -/
-theorem belowReserve_of_le {blobSchedule : BlobSchedule} {excess excess' parentBaseFeePerGas : Nat}
+theorem belowReserve_of_le {blobSchedule : BlobSchedule}
+    {excess excess' parentBaseFeePerGas : Nat}
     -- The first excess is at most the second.
-    (le : excess ≤ excess')
+    (excessLe : excess ≤ excess')
     -- The reserve condition holds at the larger excess.
     (below : BelowReserve blobSchedule excess' parentBaseFeePerGas) :
     -- The reserve condition holds at the smaller excess.
     BelowReserve blobSchedule excess parentBaseFeePerGas := by
-  have mono := getBaseFeePerBlobGas_mono blobSchedule le
+  have feeLe := getBaseFeePerBlobGas_mono blobSchedule excessLe
   rw [belowReserve_iff] at below ⊢
   omega
 
-/-- Downward induction from an excess that escapes the reserve finds the least such excess. -/
-private theorem exists_least_not_belowReserve (blobSchedule : BlobSchedule)
-    (parentBaseFeePerGas : Nat) :
-    ∀ n, ¬ BelowReserve blobSchedule n parentBaseFeePerGas →
-      ∃ threshold ≤ n, ¬ BelowReserve blobSchedule threshold parentBaseFeePerGas ∧
-        ∀ excess < threshold, BelowReserve blobSchedule excess parentBaseFeePerGas
-  | 0, notBelow => ⟨0, Nat.le_refl 0, notBelow, fun _ h => by omega⟩
-  | n + 1, notBelow => by
-    by_cases below : BelowReserve blobSchedule n parentBaseFeePerGas
-    · exact ⟨n + 1, Nat.le_refl _, notBelow, fun excess lt =>
-        belowReserve_of_le (by omega) below⟩
-    · obtain ⟨threshold, le, notBelowT, belowLt⟩ :=
-        exists_least_not_belowReserve blobSchedule parentBaseFeePerGas n below
-      exact ⟨threshold, Nat.le_succ_of_le le, notBelowT, belowLt⟩
+/-- The reserve condition holds at no excess iff the parent execution base fee is at most 16 wei.
 
-/-- Every blob schedule and base fee have an excess threshold below which the reserve binds. -/
-theorem exists_belowReserve_threshold (blobSchedule : BlobSchedule) (parentBaseFeePerGas : Nat) :
-    -- There is a threshold at most `baseFeeUpdateFraction * parentBaseFeePerGas`.
-    ∃ threshold ≤ blobSchedule.baseFeeUpdateFraction * parentBaseFeePerGas,
-      -- The reserve condition holds iff the parent excess is below that threshold.
-      ∀ excess, BelowReserve blobSchedule excess parentBaseFeePerGas ↔ excess < threshold := by
-  have escape : ¬ BelowReserve blobSchedule
-      (blobSchedule.baseFeeUpdateFraction * parentBaseFeePerGas) parentBaseFeePerGas := by
-    have fee := le_getBaseFeePerBlobGas_mul blobSchedule parentBaseFeePerGas
+The blob base fee is at least 1 wei ([EIP-4844][eip-4844]), its value at an excess of 0.
+
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters -/
+theorem forall_not_belowReserve_iff (blobSchedule : BlobSchedule) (parentBaseFeePerGas : Nat) :
+    -- The reserve condition fails at every parent excess.
+    (∀ excess, ¬ BelowReserve blobSchedule excess parentBaseFeePerGas) ↔
+      -- The parent execution base fee is at most 16 wei.
+      parentBaseFeePerGas ≤ 16 := by
+  have zeroFee := getBaseFeePerBlobGas_zero blobSchedule
+  unfold MIN_BASE_FEE_PER_BLOB_GAS at zeroFee
+  refine ⟨fun never => ?_, fun baseFeeLe excess => ?_⟩
+  · have atZero := never 0
+    rw [belowReserve_iff, zeroFee] at atZero
+    omega
+  · have minFee := le_getBaseFeePerBlobGas blobSchedule excess
+    unfold MIN_BASE_FEE_PER_BLOB_GAS at minFee
     rw [belowReserve_iff]
     omega
-  obtain ⟨threshold, le, notBelow, belowLt⟩ :=
-    exists_least_not_belowReserve blobSchedule parentBaseFeePerGas
-      (blobSchedule.baseFeeUpdateFraction * parentBaseFeePerGas) escape
-  refine ⟨threshold, le, fun excess => ⟨fun below => ?_, belowLt excess⟩⟩
-  refine Nat.lt_of_not_le fun ge => ?_
-  exact notBelow (belowReserve_of_le ge below)
-
-/-- The excess threshold of the EIP-7918 reserve condition is unique. -/
-theorem belowReserve_threshold_unique {blobSchedule : BlobSchedule}
-    {parentBaseFeePerGas first second : Nat}
-    -- The first threshold characterizes the reserve condition.
-    (firstIff : ∀ excess, BelowReserve blobSchedule excess parentBaseFeePerGas ↔ excess < first)
-    -- The second threshold characterizes the reserve condition.
-    (secondIff : ∀ excess, BelowReserve blobSchedule excess parentBaseFeePerGas ↔ excess < second) :
-    -- The two thresholds are equal.
-    first = second := by
-  have h1 : ¬ first < second := fun lt =>
-    Nat.lt_irrefl first ((firstIff first).mp ((secondIff first).mpr lt))
-  have h2 : ¬ second < first := fun lt =>
-    Nat.lt_irrefl second ((secondIff second).mp ((firstIff second).mpr lt))
-  omega
-
-/-- The reserve excess threshold is zero iff the parent execution base fee is at most 16 wei. -/
-theorem belowReserve_threshold_eq_zero_iff {blobSchedule : BlobSchedule}
-    {parentBaseFeePerGas threshold : Nat}
-    -- The threshold characterizes the reserve condition.
-    (iff : ∀ excess, BelowReserve blobSchedule excess parentBaseFeePerGas ↔ excess < threshold) :
-    -- The threshold is zero iff the parent execution base fee is at most 16 wei.
-    threshold = 0 ↔ parentBaseFeePerGas ≤ 16 := by
-  have zeroFee : getBaseFeePerBlobGas blobSchedule 0 = 1 := getBaseFeePerBlobGas_zero blobSchedule
-  have zeroIff := iff 0
-  rw [belowReserve_iff, zeroFee] at zeroIff
-  omega
 
 variable {fork : Fork} {blobSchedule : BlobSchedule}
 

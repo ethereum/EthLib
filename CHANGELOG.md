@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the EIP-7918 reserve condition holds exactly below an excess threshold, for every blob schedule and base fee ([#6928](https://github.com/ethereum/EthLib/pull/6928)).
+  `exists_belowReserve_threshold` (new, `Execution/Proofs/Fees/BlobBaseFeeBound.lean`) bounds the threshold by `F * ⌊(b - 1) / 16⌋`, for the update fraction `F` and the base fee `b`.
+  `belowReserve_iff` and `belowReserve_of_le` (new, `Execution/Proofs/Fees/BlobBaseFee.lean`) restate the reserve as 16 blob base fees below the execution base fee, and close it under a lower excess.
+  `forall_not_belowReserve_iff` (new, same file) shows that the reserve never holds when the execution base fee is at most 16 wei.
+  `add_mul_div_le_fakeExponential` and `add_div_le_getBaseFeePerBlobGas` (new, same file) bound the fee below by its first two Taylor terms.
 - In Lean, the EIP-7918 reserve condition has a unique excess threshold for every schedule and base fee.
   `belowReserve_iff` and `le_getBaseFeePerBlobGas_mul` (new, `Execution/Proofs/Fees/BlobBaseFee.lean`) give the 16x fee form and linear fee growth.
   `exists_belowReserve_threshold`, `belowReserve_threshold_unique` and `belowReserve_threshold_eq_zero_iff` (new, same file) prove existence, uniqueness, the upper bound and the 16 wei floor.
