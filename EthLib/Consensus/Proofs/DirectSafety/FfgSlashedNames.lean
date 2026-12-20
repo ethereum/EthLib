@@ -19,7 +19,9 @@ One form keeps the stake of the keys slashed at the start, and of attester slash
 
 The other counts them, at most as many for each block as the totality proofs count.
 
-At every step of a run after a state, it counts only the keys slashed and active at that state.
+A third form holds at every step of a run after a state.
+
+Of the keys slashed at that state, it counts only those still active there.
 -/
 
 @[expose] public section
@@ -281,7 +283,7 @@ theorem Run.slashedTerms_le_slashingCount {g x u : ForkedBeaconState preset}
 
 A slashed key has reached its activation.
 
-A slashing assigns its exit, and a run keeps that exit, so the exit is after the epoch of `x`. -/
+A slashing assigns its exit, and a run keeps that exit, so the exit is after the later epoch. -/
 theorem Run.slashedIn_activeSetAt_subset {g x last : ForkedBeaconState preset}
     -- A run from genesis reaches `x`, and goes on to `last`.
     (shared : Run config checks g x) (tail : Run config checks x last)

@@ -8278,7 +8278,7 @@ A key slashed at `x` and active later is active at `x` (`Run.slashedIn_activeSet
 A slashed key has reached its activation, a slashing assigns its exit, and a run keeps that exit.
 Both assume a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` and a registry of the last state with at most `2^64` keys.
 The registry bound holds by type before Gloas, and follows from the `room` field from Gloas.
-No theorem bounds the slashings of the run from the window alone.
+No theorem bounds the slashed keys active at `x`, or the slashings of the run, from the window alone.
 No theorem puts this bound into `accountable_safety_slack_of_forked_runs`, so the caller still supplies the bound on the two terms there.
 
 `accountable_safety_slack_of_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) puts both bounds into `accountable_safety_of_change_slack` along a chain, for a state `x` from Electra, Gloas included.

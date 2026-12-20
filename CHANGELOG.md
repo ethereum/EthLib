@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, the slashed terms of the Casper FFG change bound have one bound for every step of a run, read at its first state and its slashings ([#6852](https://github.com/ethereum/EthLib/pull/6852), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `Run.slashedTerms_le_of_contains` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) states it for each epoch at or after the current epoch of that state, in the form of `RunWindowBounds.slashedTerms`.
-  `Run.slashedIn_activeSetAt_subset` (new, same file) states that a key slashed at the first state and active later is active at that state.
+  `Run.slashedIn_activeSetAt_subset` (new, same file) states that a key slashed at the first state is active there when it is active at the last state, in an epoch at or after the current one of the first state.
   `Run.slashingCount_append` (new, same file) adds the slashing counts of two runs in sequence.
   No existing statement changes.
 - In Lean, a message of the p2p capability is rejected as too large exactly when it is compressed and its Snappy preamble declares more than 16 MiB ([#6850](https://github.com/ethereum/EthLib/pull/6850)).
