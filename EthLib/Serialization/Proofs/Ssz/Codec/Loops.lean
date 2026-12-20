@@ -101,7 +101,7 @@ theorem bodyWidth_cons_variable (part : Bytes) (rest : List (Bool × Bytes)) :
   rw [bodyWidth, bodyWidthFrom, bodyWidthFrom_eq]
   omega
 
-/-- The bodies of two runs of parts take the bytes of both. -/
+/-- Joining two runs of parts adds their body widths. -/
 theorem bodyWidth_append (front back : List (Bool × Bytes)) :
     bodyWidth (front ++ back) = bodyWidth front + bodyWidth back := by
   -- Each part of the front adds its own body width, whatever follows it.

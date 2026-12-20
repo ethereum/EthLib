@@ -623,9 +623,10 @@ theorem runningOffsets_length : ∀ (parts : List Bytes) (start : Nat),
 theorem runningOffsets_append
     -- Two runs of variable-size elements and where the first body begins.
     (front back : List Bytes) (start : Nat) :
-    -- The second table starts after the body bytes of the first run.
+    -- The offsets of the second run start after the body bytes of the first run.
     runningOffsets start (front ++ back) =
-      runningOffsets start front ++ runningOffsets (start + bodyWidth (offsetSlots front)) back := by
+      runningOffsets start front ++
+        runningOffsets (start + bodyWidth (offsetSlots front)) back := by
   induction front generalizing start with
   | nil => simp [runningOffsets, offsetSlots, bodyWidth_nil]
   | cons part front ih =>
@@ -641,6 +642,7 @@ theorem runningOffsets_add
   | nil => rfl
   | cons part rest ih =>
     simp only [runningOffsets, List.map_cons, List.cons.injEq, true_and]
+    -- Move the shift past the element's size, so the rest is the same table shifted.
     rw [show start + shift + part.size = start + part.size + shift by omega, ih]
 
 /-- The table reads back the offsets the layout named. -/
@@ -717,7 +719,8 @@ theorem assemble_offset_eq (parts : List Bytes) :
     assemble (parts.map fun _ => false) parts =
       if parts.length * bytesPerOffset + bodyWidth (offsetSlots parts) ≥ 2 ^ (8 * bytesPerOffset)
       then .error (.offsetOverflow (parts.length * bytesPerOffset + bodyWidth (offsetSlots parts)))
-      else .ok (headOf (parts.length * bytesPerOffset) (offsetSlots parts) ++ concatParts parts) := by
+      else .ok (headOf (parts.length * bytesPerOffset) (offsetSlots parts) ++
+        concatParts parts) := by
   have head := headWidth_offset parts
   simp only [offsetSlots] at head
   rw [assemble_eq]
@@ -759,7 +762,7 @@ private theorem joined_width_eq (left right : List Bytes) (leftBytes rightBytes 
   rw [offsetSlots_append, bodyWidth_append, List.length_append, Nat.add_mul, leftSize, rightSize]
   omega
 
-/-- Two variable-width encodings join unless their total size reaches the offset ceiling. -/
+/-- Two variable-width encodings join unless four bytes cannot name their total size. -/
 theorem assemble_offset_append
     -- Two runs of variable-size elements.
     (left right : List Bytes) (leftBytes rightBytes : Bytes)
@@ -786,6 +789,7 @@ theorem assemble_offset_append_size
     (rightWrote : assemble (right.map fun _ => false) right = .ok rightBytes)
     -- The joined run encodes to `joined`.
     (joinedWrote : assemble ((left ++ right).map fun _ => false) (left ++ right) = .ok joined) :
+    -- The joined encoding is as long as the two encodings together.
     joined.size = leftBytes.size + rightBytes.size := by
   obtain ⟨joinedSize, -⟩ := written_offsets (left ++ right) joined joinedWrote
   rw [joinedSize, joined_width_eq left right leftBytes rightBytes leftWrote rightWrote]
