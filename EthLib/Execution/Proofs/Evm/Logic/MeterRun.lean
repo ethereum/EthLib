@@ -83,20 +83,10 @@ private theorem finishCall_child_pays {kind : CallKind} {call : CallOperands} {c
       -- The resume is that of a call from `caller`, for some output range.
       ∃ newAccount outputStart outputSize,
         resume = resumeCall fork caller newAccount outputStart outputSize := by
-  unfold finishCall finishCallUsing at h
-  split at h
-  · cases h
-  · dsimp only at h
-    have paidCaller := paid.callerFrame expandBy
-    split at h
-    · simp only [Functor.map, Except.map] at h
-      split at h <;> cases h
-    · unfold genericCall at h
-      split at h
-      · simp only [Functor.map, Except.map] at h
-        split at h <;> cases h
-      · cases h
-        exact ⟨paidCaller.mono (by simp only [callMessage]; omega), _, _, _, rfl⟩
+  rcases finishCall_eq_ok h with ⟨_, hc, -⟩ | hc
+  · cases hc
+  · cases hc
+    exact ⟨(paid.callerFrame expandBy).mono (by simp only [callMessage]; omega), _, _, _, rfl⟩
 
 /-- A call that has paid more than the gas of its message sends it, and resumes its caller. -/
 theorem finishCall_child_lt {kind : CallKind} {call : CallOperands} {callee : Callee}
