@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, accountable safety from Phase 0 to Deneb also covers small balances, `230 T ≥ 320 t`, when the churn is slow, in its model without top-ups ([#6896](https://github.com/ethereum/EthLib/pull/6896)).
+  Slow means `3 delta T ≤ Delta (T - t)`: the churn of `delta` validators of `T` ether is at most a third of what `Delta` deposits per epoch can top up.
+  `churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn` (new, `Consensus/Proofs/WeakSubjectivity.lean`) shows that the epochs of the Phase 0 rule then move at most `N t / 20` ether, at every balance.
+  `churn_le_of_computeWeakSubjectivityPeriod_lt_electra` and `accountable_safety_of_weakSubjectivityPeriod_of_lt_electra` take large balances or a slow churn, in place of large balances alone.
+
 - In Lean, joining two SSZ encodings of variable-size elements rebases their offset tables and concatenates their bodies ([#6899](https://github.com/ethereum/EthLib/pull/6899)).
   `assemble_offset_append` (new, `Serialization/Proofs/Ssz/Codec/Table.lean`) shows that the joined encoding fails with an overflow error exactly when the two sizes together reach `2^32`.
   `assemble_offset_append_size`, `readOffsets_assemble_offset_append` and `extract_assemble_offset_append` (new, same file) give its size, its offsets and its bodies from the two encodings.
@@ -5671,6 +5676,10 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, the Phase 0 bounds of the weak subjectivity period take large balances or a slow churn ([#6896](https://github.com/ethereum/EthLib/pull/6896)).
+  `churn_le_of_computeWeakSubjectivityPeriod_lt_electra` (`Consensus/Proofs/WeakSubjectivity.lean`) and `accountable_safety_of_weakSubjectivityPeriod_of_lt_electra` (`Consensus/Proofs/Transition/WeakSubjectivitySafety.lean`) replace the hypothesis `largeBalances` with the disjunction `largeOrSlowChurn`.
+  Migration: pass `.inl largeBalances`.
 
 - In Lean, four induction forms of the errors of calls and creations are removed, and the runner of the messages of a frame moves ([#6890](https://github.com/ethereum/EthLib/pull/6890)).
   - `processMessage_ne_insufficientBalance_of_gas`, `processMessage_ne_balanceOverflow_of_gas`, `processMessage_ne_missingCode_of_gas` and `processMessage_ne_noAccount_of_gas` (`Execution/Proofs/Evm/Call/`) are removed: their gas argument no longer drives the proof.

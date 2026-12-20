@@ -1354,7 +1354,7 @@ theorem source_safety_of_weakSubjectivityPeriod_before_electra
       have moved := churn_le_of_computeWeakSubjectivityPeriod_lt_electra before periodOk totalOk
         deltaOk wholeEther
         (total_le_count_cap shared genesis caps aligned before positive someActive totalOk)
-        largeBalances
+        (.inl largeBalances)
       refine Nat.le_trans (Nat.mul_le_mul_left 20 ?_) moved
       exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ within)
     · simp only [Nat.not_lt, Nat.le_zero] at positive
