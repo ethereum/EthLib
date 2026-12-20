@@ -5682,6 +5682,7 @@ Not yet released.
   `processTransactionWith`, `systemCallWith` and `CallSetup.runWith` now unfold to a call of it, and compute what they computed before.
   Their signatures and every theorem statement are unchanged; `runTransactionWith` and `processMessageCallWith` still take any lawful meter.
   Migration: in a proof that unfolds one of the three, unfold `withForkMeter` too, as in `rw [processTransactionWith, withForkMeter]`.
+  After unfolding `systemCallWith`, also split on the fork: its bind no longer reduces through the branch by definition, so `systemCall_unfold` now ends in `split <;> rfl`.
 
 - In Lean, the Phase 0 bounds of the weak subjectivity period take large balances or a slow churn ([#6896](https://github.com/ethereum/EthLib/pull/6896)).
   `churn_le_of_computeWeakSubjectivityPeriod_lt_electra` (`Consensus/Proofs/WeakSubjectivity.lean`) and `accountable_safety_of_weakSubjectivityPeriod_of_lt_electra` (`Consensus/Proofs/Transition/WeakSubjectivitySafety.lean`) replace the hypothesis `largeBalances` with the disjunction `largeOrSlowChurn`.
