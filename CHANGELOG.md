@@ -15,6 +15,8 @@ Not yet released.
   `submitPool_attestations_subnet` and `submitPool_singleAttestations_subnet` (new, same file) state the same for each attestation of an accepted request.
   `validate_of_messageFailure_eq_none` (new, same file) shows that a message that does not fail is accepted by gossip.
   `subnet_of_validateBeaconAttestation_accept` and `subnet_of_validateSingleAttestation_accept` (new, `Consensus/Proofs/Gossip/Attestation.lean`) show that gossip accepts an attestation only on the subnet that the head state gives, with its committee index in range.
+  No existing statement changes.
+
 - In Lean, three facts about X25519 decoding are stated ([#6875](https://github.com/ethereum/EthLib/pull/6875)).
   `exists_decodeScalar_eq_iff` (new, `Cryptography/Proofs/X25519.lean`) states that the clamped scalars are exactly the multiples of eight that are at least `2 ^ 254` and below `2 ^ 255`.
   `encodeUCoordinate_decodeUCoordinate_eq_iff` (new, same file) states that decoding then encoding returns the input bytes exactly when they read as a number below `2 ^ 255 - 19`.
