@@ -146,7 +146,7 @@ def calcExcessBlobGas (fork : Fork) (blobSchedule : BlobSchedule)
     (parentExcessBlobGas parentBlobGasUsed parentBaseFeePerGas : Nat) : Nat :=
   -- `T = GAS_PER_BLOB * target`, from the blob schedule of this block, as EIP-7918 asks.
   let targetBlobGas := GAS_PER_BLOB * blobSchedule.target.toNat
-  -- `e + u < T`: the excess is 0, though `e + u` can pass `2^64`.
+  -- `e + u < T`: the excess is 0, while for a large `e` the sum can pass `2^64` (SOUNDNESS.md).
   if parentExcessBlobGas + parentBlobGasUsed < targetBlobGas then
     0
   -- From Fusaka, `BLOB_BASE_COST * f > GAS_PER_BLOB * b`, for `b` the blob base fee at `e`.
@@ -156,7 +156,7 @@ def calcExcessBlobGas (fork : Fork) (blobSchedule : BlobSchedule)
       GAS_PER_BLOB * getBaseFeePerBlobGas blobSchedule parentExcessBlobGas then
     -- `e + floor(u * (max - target) / max)`, exact since `target <= max`.
     --
-    -- The product `u * (max - target)` can pass `2^64` while the result stays below.
+    -- `u * (max - target)` can pass `2^64` (SOUNDNESS.md), while the result stays below.
     parentExcessBlobGas +
       parentBlobGasUsed * (blobSchedule.max.toNat - blobSchedule.target.toNat) /
         blobSchedule.max.toNat
