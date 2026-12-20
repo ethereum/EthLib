@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, accountable safety from Phase 0 to Deneb also covers small balances, `230 T ≥ 320 t`, when the churn is slow ([#6896](https://github.com/ethereum/EthLib/pull/6896)).
+- In Lean, accountable safety from Phase 0 to Deneb also covers small balances, `230 T ≥ 320 t`, when the churn is slow, in its model without top-ups ([#6896](https://github.com/ethereum/EthLib/pull/6896)).
   Slow means `3 delta T ≤ Delta (T - t)`: the churn of `delta` validators of `T` ether is at most a third of what `Delta` deposits per epoch can top up.
   `churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn` (new, `Consensus/Proofs/WeakSubjectivity.lean`) shows that the epochs of the Phase 0 rule then move at most `N t / 20` ether, at every balance.
   `churn_le_of_computeWeakSubjectivityPeriod_lt_electra` and `accountable_safety_of_weakSubjectivityPeriod_of_lt_electra` take large balances or a slow churn, in place of large balances alone.
@@ -5679,7 +5679,7 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, the Phase 0 bounds of the weak subjectivity period take large balances or a slow churn ([#6896](https://github.com/ethereum/EthLib/pull/6896)).
-  `churn_le_of_computeWeakSubjectivityPeriod_lt_electra` (`Consensus/Proofs/WeakSubjectivity.lean`) and `accountable_safety_of_weakSubjectivityPeriod_of_lt_electra` (`Consensus/Proofs/Transition/WeakSubjectivitySafety.lean`) replace the hypothesis `largeBalances` with the disjunction `churnFits`.
+  `churn_le_of_computeWeakSubjectivityPeriod_lt_electra` (`Consensus/Proofs/WeakSubjectivity.lean`) and `accountable_safety_of_weakSubjectivityPeriod_of_lt_electra` (`Consensus/Proofs/Transition/WeakSubjectivitySafety.lean`) replace the hypothesis `largeBalances` with the disjunction `largeOrSlowChurn`.
   Migration: pass `.inl largeBalances`.
 
 - In Lean, four induction forms of the errors of calls and creations are removed, and the runner of the messages of a frame moves ([#6890](https://github.com/ethereum/EthLib/pull/6890)).

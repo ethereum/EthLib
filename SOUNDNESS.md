@@ -5799,7 +5799,7 @@ With `N = 2^23` validators of 32 ether, `delta = 128` and `Delta = 512`, the sou
 Over 6280 epochs, the churn of validators alone lowers the bound of Gasper Theorem 8.3 to about 14% of the stake.
 EthLib takes the epochs for churn alone, which are the same wherever they are the longer, as in every row of the Phase 0 table of the source.
 With small balances, `230 T ≥ 320 t`, the rule takes the epochs that top-ups of `Delta` deposits per epoch need.
-The theorem also covers those epochs when the churn is slow, `3 delta T ≤ Delta (T - t)`: `churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn` then gives `20 n delta T ≤ N t`.
+The theorem also covers those epochs when the churn is slow, `3 delta T ≤ Delta (T - t)`: `churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn` then gives `20 n delta T ≤ N t`, with `n` the epochs of the rule.
 On mainnet, `T = 32` and `Delta = 512`, so at `t = 23`, the largest small average, a slow churn means `delta ≤ 48`.
 With `delta = max(4, N / 2^16)`, that holds for fewer than `49 * 2^16 = 3,211,264` active validators, and smaller averages allow more.
 With small balances and `3 delta T > Delta (T - t)`, no theorem relates the period to the margin.

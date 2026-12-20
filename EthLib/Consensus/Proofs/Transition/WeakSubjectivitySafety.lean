@@ -224,7 +224,7 @@ theorem accountable_safety_of_weakSubjectivityPeriod_of_lt_electra {config : Con
     -- The largest balance `T` is in ether.
     (hT : T = preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat)
     -- Assume large balances, `230 T < 320 t`, where the rule takes its epochs for churn,
-    (churnFits : 230 * T < 320 * t ∨
+    (largeOrSlowChurn : 230 * T < 320 * t ∨
       -- Or a slow churn, `3 delta T ≤ Delta (T - t)`, with `Delta` deposits per epoch.
       3 * delta.toNat * T ≤ preset.MAX_DEPOSITS.toNat * preset.SLOTS_PER_EPOCH.toNat * (T - t))
     -- The model has no top-up, which raises the balance of a validator that already exists.
@@ -287,7 +287,7 @@ theorem accountable_safety_of_weakSubjectivityPeriod_of_lt_electra {config : Con
   subst hN ht hT
   -- Either way, the epochs of the period less the delay move at most a twentieth of the total.
   have moved := churn_le_of_computeWeakSubjectivityPeriod_lt_electra before periodOk totalOk
-    deltaOk wholeEther activeLe churnFits
+    deltaOk wholeEther activeLe largeOrSlowChurn
   -- Each justified set changes by at most `3 n δ` largest balances.
   obtain ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, bound⟩ :=
     accountable_safety_of_change h₁ h₂ hc

@@ -495,7 +495,7 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
       (getActiveValidatorIndices state (getCurrentEpoch state)).length *
         preset.MAX_EFFECTIVE_BALANCE.toNat)
     -- Large balances, where the rule takes its epochs for churn, `230 T < 320 t` in ether,
-    (churnFits : 230 * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) <
+    (largeOrSlowChurn : 230 * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) <
         320 * (total.toNat / (getActiveValidatorIndices state (getCurrentEpoch state)).length /
           ETH_TO_GWEI.toNat) ∨
       -- Or a slow churn, `3 delta T ≤ Delta (T - t)`, with `Delta` deposits per epoch.
@@ -522,7 +522,7 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
   subst totalOk'
   -- The arguments of the rule, read as natural numbers.
   generalize countEq : (getActiveValidatorIndices state (getCurrentEpoch state)).length = N
-    at totalLe churnFits
+    at totalLe largeOrSlowChurn
   have hNat : (getActiveValidatorIndices state (getCurrentEpoch state)).length.toUInt64.toNat =
       N := countEq ▸ toNat_length_getActiveValidatorIndices within _
   obtain ⟨-, hAverage⟩ := divChecked_ok_iff.mp averageOk
@@ -543,7 +543,7 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
   have fit : 20 * (epochs.toNat * delta.toNat *
       (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat)) ≤
       N * (total.toNat / N / ETH_TO_GWEI.toNat) := by
-    rcases churnFits with large | slow
+    rcases largeOrSlowChurn with large | slow
     · have fit := churn_le_of_phase0PeriodEpochs_eq_ok epochsOk
       rw [hNat, ht, hT] at fit
       exact fit large average
