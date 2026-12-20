@@ -5535,6 +5535,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- The Keymanager API decodes the percent-encoding of the query of `POST /eth/v1/validator/{pubkey}/voluntary_exit`, as [RFC 3986 §2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.4) specifies ([#6871](https://github.com/ethereum/EthLib/pull/6871)).
+  The client splits the query into pairs at `&` and each pair at its first `=`, and only then decodes each name and value.
+  With a local validator key and a view of the chain, `?epoch=%39` and `?%65poch=9` now get an exit signed for epoch 9.
+  Before, the first got HTTP 400, and the second got an exit signed for the current epoch.
+  `?epoch` with no `=` now gets HTTP 400, since its value is empty; before, it got an exit signed for the current epoch.
+  So does `?epoch&epoch=9`, since the first pair named `epoch` counts; before, it got an exit signed for epoch 9.
+  `percentDecode?` (new, `Base/PercentEncoding.lean`) decodes one component of a URI, with the helper `percentDecodeFrom?` (new).
+  Migration: send `epoch=` and the epoch, or leave the parameter out for the current epoch.
+
 - In Lean, the trie compares two keys with the core equality of byte arrays ([#6868](https://github.com/ethereum/EthLib/pull/6868)).
   Core Lean already compares the bytes of two byte arrays in `==`, and already proves it lawful.
   - `Execution.Trie.sameBytes` (`Execution/Trie/Root.lean`) is removed; `trieGet` reads `k == key`.

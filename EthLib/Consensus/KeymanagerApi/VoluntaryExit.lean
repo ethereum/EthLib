@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.PercentEncoding
 public import EthLib.Consensus.KeymanagerApi.Client
 public import EthLib.Consensus.Transition.Operations
 public import EthLib.Consensus.Transition.SyncAggregate
@@ -84,9 +85,27 @@ structure ChainView where
 def queryEpoch (query : String) : Except KeymanagerError (Option Epoch) :=
   -- The source: an optional query parameter epoch, a 64-bit integer in decimal digits.
   --
+  -- OpenAPI 3.1, form style, the default for a query: pairs joined by `&`, each `name=value`.
+  --
+  -- EthLib's choice, like the URL Standard's form parser: a pair with no `=` has an empty value.
+  --
+  -- An empty value has no decimal digit, so `epoch` alone does not read.
+  let pairs := (query.splitOn "&").map fun pair =>
+    let (name, rest) := pair.toList.span (· ≠ '=')
+    (String.ofList name, String.ofList (rest.drop 1))
+  -- RFC 3986 §2.4: split the query at its delimiters first, then decode each name and value.
+  --
+  -- So `%65poch=%37` names the same parameter and value as `epoch=7` (RFC 3986 §2.3).
+  --
   -- EthLib's choice: the first pair named epoch counts.
-  match (query.splitOn "&").find? (·.startsWith "epoch=") with
-  | some pair => some <$> readUint64 "epoch" (.str (pair.drop 6).toString)
+  --
+  -- EthLib's choice: a name that fails to decode is not epoch, so its pair is skipped.
+  match pairs.find? (percentDecode? ·.1 == some "epoch") with
+  | some (_, value) =>
+    match percentDecode? value with
+    | some text => some <$> readUint64 "epoch" (.str text)
+    -- EthLib's choice: a value that fails to decode does not read.
+    | none => .error (.field "epoch")
   | none => .ok none
 
 /-- The call `POST /eth/v1/validator/{pubkey}/voluntary_exit`, with its query, and its response.

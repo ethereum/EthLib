@@ -12460,12 +12460,17 @@ So an exit that such a client signs after any run of calls verifies (`verify_of_
 The two calls of a move, a delete and an import, keep it as well (`keyed_deleteKeys`, `keyed_importKeystores`).
 The Python suite signs the exit of the case `basic` of the voluntary exits of consensus-specs, at Capella and at Deneb, and gets its signature byte for byte.
 
-The source leaves three points about the exit open, and EthLib takes these readings:
+The source leaves four points about the exit open, and EthLib takes these readings:
 
 - A key that the client holds but whose validator is not in the state, or not active.
   EthLib answers HTTP 400 when no validator has the key, and does not check that the validator is active; the chain checks that when it processes the exit.
 - Whether a remote key, which the client does not hold, is served: EthLib answers HTTP 404, as for an unknown key.
 - How the client learns the current epoch and the registry: from the state that it is given.
+- How the client reads the query: it splits it into pairs at `&`, and each pair at its first `=`.
+  Then it decodes the percent-encoding of each name and value ([RFC 3986 §2.1](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.1)), after the split, as [§2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.4) requires.
+  The first pair named `epoch` gives the epoch; a pair whose name does not decode is skipped.
+  A pair with no `=` has an empty value, as in the form encoding of the URL Standard.
+  So `?epoch` alone gets HTTP 400 for a key that the client holds.
 
 A key moved between two clients keeps its slashing protection, by the use case "Move a key" of the source (`Consensus/Proofs/KeymanagerApi/Move.lean`).
 The old client holds the key as a local key that can be deleted, and no remote signer holds it.
