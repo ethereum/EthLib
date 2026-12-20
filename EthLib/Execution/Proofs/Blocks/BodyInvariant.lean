@@ -22,7 +22,8 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.State (BlockState TransactionState)
-open EthLib.Execution.Transactions (Transaction checkInclusion processTransaction)
+open EthLib.Execution.Transactions (Transaction checkInclusion processTransaction
+  checkFrameInclusion processFrameTransaction baseFeeOf blobGasPriceOf)
 
 variable {fork : Fork}
 
@@ -59,6 +60,13 @@ structure BodyInvariant (fork : Fork) (P : BodyState → Prop)
   transaction : ∀ {env : BlockEnvironment fork} {s : BlockState} {gas tx inc out},
     checkInclusion env.chainId env gas (.ofBlock s) tx = .ok inc →
     processTransaction env s inc tx = .ok out → R (.ofBlock s) out.state
+  /-- A frame transaction that passes its inclusion check and runs on a block state is a step on it.
+
+  Its frames run from the state of the check, with any precompiles. -/
+  frame : ∀ {env : BlockEnvironment fork} {s : BlockState} {gas tx inc out precompiles},
+    checkFrameInclusion env.chainId env gas (.ofBlock s) tx = .ok inc →
+    processFrameTransaction fork env inc.validation (inc.env tx) inc.fees (baseFeeOf env)
+      (blobGasPriceOf env) inc.state precompiles = .ok out → R (.ofBlock s) out.state
 
 variable {P : BodyState → Prop} {R : TransactionState → TransactionState → Prop}
 
@@ -143,12 +151,30 @@ theorem BodyInvariant.applyTransaction (inv : BodyInvariant fork P R) {env : Blo
   exact inv.join (inv.index _ _ hb) (inv.transaction txRun.includedOk txRun.outOk)
     txRun.bodyOk
 
+/-- A frame transaction that enters the body keeps the property of the body before it. -/
+theorem BodyInvariant.applyFrameTransaction (inv : BodyInvariant fork P R)
+    {env : BlockEnvironment fork} {index : Nat} {before after : BodyOutput fork}
+    {tx : FrameTransactions.FrameTransaction} (hb : P before.body)
+    (h : Blocks.applyFrameTransaction (N := Except BlockError) env index before tx = .ok after) :
+    P after.body := by
+  obtain ⟨_, _, hcheck, hout, hjoin, -⟩ := applyFrameTransaction_eq_ok h
+  exact inv.join (inv.index _ _ hb) (inv.frame hcheck hout) hjoin
+
+/-- Each transaction of a body, frame transactions included, keeps the property of the body. -/
+theorem BodyInvariant.applyBodyTransaction (inv : BodyInvariant fork P R)
+    {env : BlockEnvironment fork} {index : Nat} {before after : BodyOutput fork}
+    {tx : Transaction} (hb : P before.body)
+    (h : Blocks.applyBodyTransaction env index before tx = .ok after) : P after.body := by
+  rcases applyBodyTransaction_cases h with ⟨-, h⟩ | ⟨_, rfl, -, h⟩
+  · exact inv.applyTransaction hb h
+  · exact inv.applyFrameTransaction hb h
+
 /-- The transactions of a block keep the property of the body that they start from. -/
 theorem BodyInvariant.applyTransactions (inv : BodyInvariant fork P R) {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
     (hb : P body) (h : applyTransactions env body transactions = .ok output) : P output.body :=
   (applyTransactions_steps (fun a b : BodyOutput fork => P a.body → P b.body) (fun _ => id)
-    (fun hab hbc fit => hbc (hab fit)) (fun h fit => inv.applyTransaction fit h) h).1 hb
+    (fun hab hbc fit => hbc (hab fit)) (fun h fit => inv.applyBodyTransaction fit h) h).1 hb
 
 /-- The requests of a block keep the property of the body that they start from. -/
 theorem BodyInvariant.blockRequests (inv : BodyInvariant fork P R) {depositContract : Address}

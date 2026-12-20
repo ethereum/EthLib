@@ -37,15 +37,6 @@ theorem BodyState.noncesFit_joinCall {body body' : BodyState} {tx : TransactionS
   rw [BodyState.getAccount_joinCall h]
   exact hfit address
 
-/-- A frame transaction that enters the body keeps every nonce within the bound. -/
-theorem applyFrameTransaction_noncesFit {env : BlockEnvironment fork} {index : Nat}
-    {before after : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
-    (hfit : before.block.NoncesFit)
-    (h : applyFrameTransaction (N := Except BlockError) env index before tx = .ok after) :
-    after.block.NoncesFit := by
-  obtain ⟨included, out, hcheck, hout, hjoin, -⟩ := applyFrameTransaction_eq_ok h
-  exact BodyState.noncesFit_joinCall hjoin (processFrameTransaction_noncesFit hfit hcheck hout)
-
 /-- A system call keeps every nonce within the bound, at every fork. -/
 theorem systemCall_noncesFit {env : BlockEnvironment fork} {block : BlockState}
     {target : Address} {data : ByteArray} {out : SystemCallOutput} (hfit : block.NoncesFit)
@@ -81,6 +72,7 @@ private theorem bodyInvariant_noncesFit :
   -- Each system call and each transaction keeps the bound.
   system h fit := systemCall_noncesFit fit h
   transaction hcheck h fit := noncesFit_processTransaction fit hcheck h
+  frame hcheck h fit := processFrameTransaction_noncesFit fit hcheck h
 
 /-- A transaction that enters the body keeps every nonce within the bound. -/
 theorem applyTransaction_noncesFit {env : BlockEnvironment fork} {index : Nat}
@@ -88,6 +80,14 @@ theorem applyTransaction_noncesFit {env : BlockEnvironment fork} {index : Nat}
     (h : applyTransaction env index before tx = .ok after) :
     after.block.NoncesFit :=
   bodyInvariant_noncesFit.applyTransaction hfit h
+
+/-- A frame transaction that enters the body keeps every nonce within the bound. -/
+theorem applyFrameTransaction_noncesFit {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : FrameTransactions.FrameTransaction}
+    (hfit : before.block.NoncesFit)
+    (h : applyFrameTransaction (N := Except BlockError) env index before tx = .ok after) :
+    after.block.NoncesFit :=
+  bodyInvariant_noncesFit.applyFrameTransaction hfit h
 
 /-- The transactions of a block keep every nonce within the bound. -/
 theorem applyTransactions_noncesFit {env : BlockEnvironment fork} {body : BodyState}

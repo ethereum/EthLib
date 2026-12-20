@@ -146,6 +146,7 @@ private theorem bodyInvariant_hasCodes :
   join available keeps h := BodyState.hasCodes_joinCall h (keeps available)
   system h available := systemCall_hasCodes available h
   transaction _ h available := (Transactions.processTransaction_hasCodes h available).1
+  frame hcheck h available := (Transactions.processFrameTransaction_codes available hcheck h).1
 
 /-- The body of a block keeps the code of each account available. -/
 theorem applyBody_hasCodes {config : ChainConfig} {env : BlockEnvironment fork}
@@ -255,7 +256,7 @@ private theorem frameLeaves (env : BlockEnvironment fork) (block : Block fork Tr
     exact Transactions.processFrameTransaction_ne_missingCode available hcheck c he
   out _ _ _ _ _ _ available hcheck h :=
     (Transactions.processFrameTransaction_codes available hcheck h).1
-  inv _ _ _ _ _ _ available h := applyFrameTransaction_hasCodes available h
+  inv _ _ _ _ _ _ available h := bodyInvariant_hasCodes.applyFrameTransaction available h
 
 /-- The body of a block on a block state that holds every code never aborts for a missing code.
 

@@ -50,6 +50,15 @@ Each code that it writes meets the rules of the fork, or is a delegation indicat
 private def Keeps (fork : Fork) (tx tx' : TransactionState) : Prop :=
   KeepsCodeOrigin fork tx tx' ∧ KeepsCodeRules (TxCodeRules fork) tx tx'
 
+/-- A state keeps itself. -/
+private theorem Keeps.refl (tx : TransactionState) : Keeps fork tx tx :=
+  ⟨.refl tx, .refl tx⟩
+
+/-- Two steps in a row keep the origin and the rules together. -/
+private theorem Keeps.trans {a b c : TransactionState} (hab : Keeps fork a b)
+    (hbc : Keeps fork b c) : Keeps fork a c :=
+  ⟨hab.1.trans hbc.1, hab.2.trans hbc.2⟩
+
 /-- A change of one account that keeps its code hash keeps the origin and the rules. -/
 private theorem keeps_modifyState {tx tx' : TransactionState} {address : Address}
     {f : Account → Except State.StateError Account}
@@ -400,8 +409,8 @@ private theorem frameSteps_keeps (block : BlockState) {blockEnv : BlockEnvironme
 A step relates a transaction state to one that keeps the origin and the rules of its codes. -/
 private theorem bodyInvariant_carried (pre : State) :
     BodyInvariant fork (fun b => Carried pre fork b.blockState) (Keeps fork) where
-  refl tx := ⟨.refl tx, .refl tx⟩
-  trans hab hbc := ⟨hab.1.trans hbc.1, hab.2.trans hbc.2⟩
+  refl := Keeps.refl
+  trans := Keeps.trans
   -- A move of ether changes only balances, and writes no code.
   move step := ⟨.moveEther step, .of_codeWrites (codeWrites_moveEther step)⟩
   -- A creation of ether changes only one balance, and writes no code.
@@ -414,6 +423,12 @@ private theorem bodyInvariant_carried (pre : State) :
     exact carried.incorporate keeps
   system := keeps_systemCall
   transaction hcheck := keeps_processTransaction (Transactions.checkInclusion_type_since_le hcheck)
+  frame hcheck h := by
+    -- The checks only add reads.
+    have hrm := Transactions.checkFrameInclusion_readsMore hcheck
+    exact (frameSteps_keeps _).processFrameTransaction
+      (fun valid h => valid.trans (keeps_createEther h)) h
+      ⟨.of_readsMore hrm, .of_codeWrites (by rw [hrm.rest]; rfl)⟩
 
 /-! ## The block -/
 
