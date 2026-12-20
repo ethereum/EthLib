@@ -369,11 +369,6 @@ theorem sample_eq_error_of_short (packet : ByteArray) (offset : Nat)
     sample packet offset = .error (.sample offset packet.size) := by
   simp [sample, show ¬offset + 4 + 16 ≤ packet.size by omega]
 
-private theorem ensure_eq_error {ε : Type} {c : Prop} [Decidable c] {e e' : ε}
-    (h : ensure c e = .error e') : e' = e := by
-  unfold ensure at h
-  split at h <;> simp_all
-
 private theorem removeHeaderProtection_ne (suite : CipherSuite)
     (hp : Vector UInt8 suite.keyLength) (offset : Nat) (packet : ByteArray) :
     removeHeaderProtection suite hp offset packet ≠ .error .reservedBits := by
@@ -382,7 +377,7 @@ private theorem removeHeaderProtection_ne (suite : CipherSuite)
   simp only [bind, Except.bind, pure, Except.pure] at h
   split at h
   · rename_i err heq
-    have := ensure_eq_error heq
+    have := eq_of_ensure_eq_error heq
     simp_all
   · split at h
     · rename_i err heq
@@ -391,7 +386,7 @@ private theorem removeHeaderProtection_ne (suite : CipherSuite)
     · split at h
       · split at h
         · rename_i err heq
-          have := ensure_eq_error heq
+          have := eq_of_ensure_eq_error heq
           simp_all
         · simp at h
       · cases h

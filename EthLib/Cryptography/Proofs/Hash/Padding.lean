@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Cryptography.Hash.Padding
+import EthLib.Base.Proofs.ByteList
 import EthLib.Base.Proofs.List
 
 /-!
@@ -156,25 +157,6 @@ def bitPad (blockBits lengthBits : Nat) (M : List Bool) : List Bool :=
     (ℓ + 1 + k) % blockBits = blockBits - lengthBits).getD 0
   M ++ [true] ++ List.replicate k false ++ (List.range lengthBits).reverse.map ℓ.testBit
 
-/-- The loop that lists a byte array reads the array from the index on. -/
-private theorem toList_loop (b : ByteArray) (i : Nat) (r : List UInt8) :
-    ByteArray.toList.loop b i r = r.reverse ++ b.data.toList.drop i := by
-  fun_induction ByteArray.toList.loop b i r with
-  | case1 i r h ih =>
-    rw [ih]
-    have : i < b.data.toList.length := by simpa using h
-    rw [List.drop_eq_getElem_cons this]
-    have inside : i < b.data.size := h
-    simp [ByteArray.get!]
-    exact getElem!_pos b.data i inside
-  | case2 i r h =>
-    simp at h
-    simp [List.drop_eq_nil_of_le (show b.data.toList.length ≤ i by simpa using h)]
-
-/-- The list of a byte array is the list of its bytes. -/
-private theorem toList_eq (b : ByteArray) : b.toList = b.data.toList := by
-  simp [ByteArray.toList, toList_loop]
-
 /-- The zero byte is eight zero bits. -/
 theorem byteBits_zero : byteBits 0 = List.replicate 8 false := by
   simp [byteBits, List.range_succ]
@@ -190,7 +172,7 @@ theorem byteBits_getElem (byte : UInt8) (r : Nat) (h : r < (byteBits byte).lengt
 
 /-- The bits of a byte string are the bits of its bytes, in order. -/
 theorem messageBits_eq (b : ByteArray) : messageBits b = b.data.toList.flatMap byteBits := by
-  rw [messageBits, toList_eq]
+  rw [messageBits, Base.toList_eq_data_toList]
 
 /-- Each byte contributes eight bits. -/
 theorem flatMap_byteBits_length (l : List UInt8) : (l.flatMap byteBits).length = 8 * l.length :=

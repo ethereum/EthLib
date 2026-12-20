@@ -95,11 +95,6 @@ private theorem bytesToBlsField_of_fromBytesBE {y : Bytes32} {x : Fr}
   simp only [fieldElementBytes, Vector.getElem_ofFn]
   exact (Vector.getElem_flatten _).trans (by simp only [hdiv, hmod, Fin.getElem_fin])
 
-/-- Relabelling the error fails exactly when the original fails. -/
-private theorem mapError_eq_error {ε ε' α : Type} {g : ε → ε'} {x : Except ε α} {e' : ε'} :
-    x.mapError g = .error e' ↔ ∃ e, x = .error e ∧ g e = e' := by
-  cases x <;> simp [Except.mapError]
-
 /-- The decoding loop, as a map over a list. -/
 private theorem bytesToBlsFields_eq {k : Nat} (bytes : Vector UInt8 (k * BYTES_PER_FIELD_ELEMENT)) :
     bytesToBlsFields bytes = List.toArray <$> (Array.finRange k).toList.mapM
@@ -157,7 +152,7 @@ theorem bytesToBlsFields_error {k : Nat} {bytes : Vector UInt8 (k * BYTES_PER_FI
     cases h
     obtain ⟨j, hj, hfail, hbefore⟩ := Base.mapM_error hl
     have hjk : j < k := by simpa using hj
-    simp only [Array.getElem_toList, Array.getElem_finRange, mapError_eq_error] at hfail
+    simp only [Array.getElem_toList, Array.getElem_finRange, Base.mapError_eq_error_iff] at hfail
     obtain ⟨e₀, he₀, rfl⟩ := hfail
     refine ⟨⟨j, hjk⟩, rfl, fun f hf => ?_, fun i hij => ?_⟩
     · have : bytesToBlsField (fieldElementBytes bytes ⟨j, hjk⟩) = .error e₀ := by
