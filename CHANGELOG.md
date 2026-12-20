@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, filtering delivered relay payloads commutes with sorting and each retained entry has an exact rank that includes ties.
+  `sortBy_filter` (new, `Consensus/Proofs/RelayApi.lean`) shows that filtering before or after `sortBy` gives the same list.
+  `getElem?_sortBy_filter_iff` (new, same file) gives the exact index of each retained payload from strictly earlier retained values and retained ties to its left.
 - In Lean, a creation ends with a frame exactly when its message and the deposit of the code both end ([#6891](https://github.com/ethereum/EthLib/pull/6891)).
   The message runs from the prepared state, and the deposit gives the frame of the creation.
   `processCreateMessage_eq_ok_iff` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states it, beside the existing characterization of its errors.
