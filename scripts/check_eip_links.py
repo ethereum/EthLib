@@ -1,13 +1,17 @@
-"""Check that the Lean files link each EIP that is not Final at a commit of `ethereum/EIPs`."""
+"""Check that the Lean files add no website link to an EIP that is not Final."""
 
-# A Final EIP changes only to correct errata, so a link to its website page stays stable.
-# An EIP in any other status can still change its rules.
-# So a link to it points to its file in `ethereum/EIPs`, at the commit that the sources pin.
+# CONTRIBUTING.md asks a Lean file to link an EIP that is not Final in `ethereum/EIPs` at the pin.
+# A Final EIP changes only for errata and non-normative clarifications, so its page may stay.
 #
-# The statuses come from `scripts/check_eip_links_statuses.tsv`, at that pinned commit.
-# The check reads no network: `--refresh` rebuilds the table from a checkout at the pin.
+# This check enforces part of that rule, with the links to eips.ethereum.org in each Lean file.
+# It fails when a file holds more of them to an EIP that is not Final than the baseline lists.
+# It also fails when the file holds fewer, so that the baseline stays current.
+# It does not read links into `ethereum/EIPs`, so it does not check their commit.
 #
-# `scripts/check_eip_links_baseline.txt` lists the links that remain to pin, and may only shrink.
+# The statuses come from `scripts/check_eip_links_statuses.tsv`, at the pinned commit.
+# The table lists only the EIPs that a Lean file links at eips.ethereum.org.
+# The check reads no network.
+# `--refresh` rebuilds the table from the pinned commit in a git repository of `ethereum/EIPs`.
 
 import argparse
 import re
@@ -85,17 +89,17 @@ def read_baseline(text: str) -> Counter[tuple[str, int]]:
 
 def pinned_url(commit: str, eip: int) -> str:
     """The link to the file of an EIP in `ethereum/EIPs` at a commit."""
-    return f"https://gh.072103.xyz/{REPOSITORY}/blob/{commit}/EIPS/eip-{eip}.md"
+    return f"https://github.com/{REPOSITORY}/blob/{commit}/EIPS/eip-{eip}.md"
 
 
 def check(root: Path) -> list[str]:
-    """Every problem with the links to the EIPs in the Lean files."""
+    """The problems with the website links to the EIPs in the Lean files."""
     commit = pinned_commit(root)
     table_commit, statuses = read_statuses((root / STATUSES).read_text(encoding="utf-8"))
     if table_commit != commit:
         return [
             f"{STATUSES}: the statuses are at {table_commit}, but {SOURCES} pins {commit}; "
-            "rebuild them with --refresh and a checkout of ethereum/EIPs at the pin"
+            "rebuild them with --refresh and a git repository of ethereum/EIPs"
         ]
     links = website_links(root, lean_files(root))
     problems = []
@@ -106,7 +110,7 @@ def check(root: Path) -> list[str]:
         if status is None:
             problems.append(
                 f"{path}:{line}: EIP-{eip} is not in {STATUSES}; "
-                "run --refresh with a checkout of ethereum/EIPs at the pin"
+                "run --refresh with a git repository of ethereum/EIPs"
             )
         elif status != FINAL:
             unpinned[(path, eip)] += 1
@@ -128,32 +132,35 @@ def check(root: Path) -> list[str]:
     return problems
 
 
-def read_status(checkout: Path, eip: int) -> str:
-    """The status of an EIP in the front matter of its file in a checkout of `ethereum/EIPs`."""
-    path = checkout / "EIPS" / f"eip-{eip}.md"
-    match = STATUS_LINE.search(path.read_text(encoding="utf-8"))
+def read_status(repository: Path, commit: str, eip: int) -> str:
+    """The status of an EIP in the front matter of its file at a commit of `ethereum/EIPs`."""
+    # Read the file from git at the commit, so an edit in the working tree changes nothing.
+    name = f"{commit}:EIPS/eip-{eip}.md"
+    text = subprocess.run(
+        ["git", "show", name], cwd=repository, capture_output=True, check=True, text=True
+    ).stdout
+    match = STATUS_LINE.search(text)
     if match is None:
-        raise ValueError(f"{path} has no status line")
+        raise ValueError(f"{name} has no status line")
     return match.group(1)
 
 
-def refresh(root: Path, checkout: Path) -> None:
-    """Rebuild the statuses of the EIPs that the Lean files link, from a checkout at the pin."""
-    # The checkout must hold `ethereum/EIPs` at the pin; a git checkout at another commit fails.
+def refresh(root: Path, repository: Path) -> None:
+    """Rebuild the statuses of the EIPs that the Lean files link, from the files at the pin."""
     commit = pinned_commit(root)
-    if (checkout / ".git").exists():
-        head = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=checkout, capture_output=True, check=True, text=True
-        ).stdout.strip()
-        if head != commit:
-            raise SystemExit(f"{checkout} is at {head}, but {SOURCES} pins {commit}")
+    # The repository must hold the pinned commit; a directory that is not a repository fails.
+    found = subprocess.run(
+        ["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=repository, capture_output=True
+    )
+    if found.returncode != 0:
+        raise SystemExit(f"{repository} is not a git repository that holds {commit}, the pin")
     eips = sorted({eip for _, _, eip in website_links(root, lean_files(root))})
     lines = [
         "# The status of each EIP that a Lean file links at eips.ethereum.org, at this commit.",
         "# `scripts/check_eip_links.py --refresh` rebuilds it; do not edit it by hand.",
         f"# {REPOSITORY} {commit}",
     ]
-    lines += [f"{eip}\t{read_status(checkout, eip)}" for eip in eips]
+    lines += [f"{eip}\t{read_status(repository, commit, eip)}" for eip in eips]
     (root / STATUSES).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -162,9 +169,9 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--refresh",
-        metavar="CHECKOUT",
+        metavar="REPOSITORY",
         type=Path,
-        help=f"rebuild {STATUSES} from a checkout of {REPOSITORY} at the pinned commit",
+        help=f"rebuild {STATUSES} from the pinned commit in a git repository of {REPOSITORY}",
     )
     args = parser.parse_args(argv[1:])
     if args.refresh:
@@ -177,7 +184,8 @@ def main(argv: list[str]) -> int:
     if not problems:
         listed = sum(read_baseline((ROOT / BASELINE).read_text(encoding="utf-8")).values())
         print(
-            f"Every link to an EIP that is not Final is pinned, or listed in {BASELINE} ({listed})."
+            "No Lean file has more website links to an EIP that is not Final "
+            f"than {BASELINE} lists ({listed})."
         )
     return 1 if problems else 0
 

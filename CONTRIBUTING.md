@@ -40,8 +40,9 @@ Cite the exact document and section in the code that implements it.
 For example: `RFC 9380 §5.3.1`, or `EIP-4844` with the name of its section.
 
 A Final EIP changes only to correct errata and add non-normative clarifications, so a link to a Final EIP may point to `eips.ethereum.org`.
-An EIP in any other status, such as Draft, Review, Last Call or Stagnant, can still change its rules.
-In a Lean file, a link to such an EIP points to its file in `ethereum/EIPs`, at the commit that `tests/sources.toml` pins under `ethereum/EIPs`, such as `https://gh.072103.xyz/ethereum/EIPs/blob/<commit>/EIPS/eip-7928.md#specification`.
+A Draft, Review, Last Call or Stagnant EIP can still change its rules, and a Living EIP is updated continually.
+In a Lean file, a link to an EIP in any status other than Final points to its file in `ethereum/EIPs`, at the commit that `tests/sources.toml` pins under `ethereum/EIPs`, such as `https://github.com/ethereum/EIPs/blob/<commit>/EIPS/eip-7928.md#specification`.
+This includes a Withdrawn EIP, although EIP-1 gives that status finality under its number.
 So the link shows the text that the code follows, and a bump of the pin is one diff of every cited EIP.
 When an EIP becomes Final, its links move back to `eips.ethereum.org`.
 
@@ -726,24 +727,29 @@ So a new vector directory, or a new library in the tests, comes with its generat
 The check downloads no archive.
 With `ETHLIB_ARCHIVES` set, it also checks the groups of each archive against the member list in that cache.
 
-When you link an EIP in a Lean file, also check the link:
+When you link an EIP in a Lean file, also check the links to `eips.ethereum.org`:
 
 ```bash
 uv run --no-project --python 3.12 python scripts/check_eip_links.py
 ```
 
-It reads each link to `eips.ethereum.org` in the Lean files under `EthLib/`, and the status of its EIP in `scripts/check_eip_links_statuses.tsv`.
-It fails on a link to an EIP that is not Final, with the link to use in its place.
+In each Lean file under `EthLib/` that git tracks, it counts the links to `eips.ethereum.org` for each EIP, and reads the status of the EIP in `scripts/check_eip_links_statuses.tsv`.
+It fails when a file holds more links to an EIP that is not Final than `scripts/check_eip_links_baseline.txt` lists, and gives the link to use in place of the first one.
+It does not read links into `ethereum/EIPs`, so it does not check that such a link names the pinned commit.
 It also fails on a link to an EIP that the table does not list, even a Final one, until `--refresh` adds it.
-The table records the statuses at the commit of `ethereum/EIPs` that `tests/sources.toml` pins, and the check fails when the two commits differ.
-So a bump of the pin also rebuilds the table, from a checkout of `ethereum/EIPs` at the new pin:
+The table lists only the EIPs that a Lean file links at `eips.ethereum.org`.
+It records their statuses at the commit of `ethereum/EIPs` that `tests/sources.toml` pins, and the check fails when the two commits differ.
+So a bump of the pin also rebuilds the table, from a git repository of `ethereum/EIPs` that holds the new pin:
 
 ```bash
 uv run --no-project --python 3.12 python scripts/check_eip_links.py --refresh path/to/EIPs
 ```
 
-`scripts/check_eip_links_baseline.txt` lists the links that remain to pin, and may only shrink.
-A new link to an EIP that is not Final is pinned, never added to the list.
+`--refresh` reads each status from the file at the pinned commit, not from the working tree, and fails when the repository does not hold that commit.
+
+`scripts/check_eip_links_baseline.txt` lists, for each file, how many links to each EIP that is not Final remain to pin.
+Lower or remove its entries only: a new link to an EIP that is not Final is pinned, never added to the list.
+The check compares counts, so it passes an entry that a pull request raises, and the review keeps the list from growing.
 A pull request that pins listed links lowers or removes their entries, or the check fails on the stale entry.
 
 When you change the check, also run `uv run --no-project --python 3.12 python -m unittest discover -s scripts -p 'test_check_eip_links.py'`.

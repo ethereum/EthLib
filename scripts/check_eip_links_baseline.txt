@@ -5,11 +5,11 @@
 # The entries below are the links that remain to pin.
 #
 # One entry per line: the file, the EIP, and how many links the file holds to it.
-# `scripts/check_eip_links.py` fails on a link not listed here.
-# It also fails on an entry that no longer matches.
-# So this file is always the exact list.
+# `scripts/check_eip_links.py` fails when a file holds more of these links than its entry lists.
+# It also fails when the file holds fewer.
+# It compares counts only, so it also passes an entry that a pull request raises with its links.
 # Remove or lower an entry in the pull request that pins its links.
-# Never add one: a new link to an EIP that is not Final is pinned, not listed.
+# Never raise or add one: a new link to an EIP that is not Final is pinned, not listed.
 
 EthLib/Base/ChainConfig/Networks.lean EIP-7643 1
 EthLib/Base/Fork.lean EIP-7773 1
