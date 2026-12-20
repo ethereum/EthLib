@@ -14,9 +14,8 @@ Not yet released.
   The `*_keeps` theorems (new) in these three namespaces show that one instruction keeps such a relation.
   The facts about the same context, the same memory and a size of memory that stays a multiple of 32 now follow from them.
   So do the facts about static steps, logs and charges of execution gas.
-- In Lean, the walk of each instruction that succeeds is proved once for any relation that meets a set of rules ([#6886](https://github.com/ethereum/EthLib/pull/6886)).
-  Each `*_keeps` theorem in their namespaces shows that one instruction keeps such a relation.
-  The facts about the same context, the same memory, a size of memory that stays a multiple of 32, static steps, logs and charges of execution gas now use them.
+  No existing statement changes.
+
 - In Lean, two tries that set pairs in order, hash their keys alike and read alike have one root ([#6882](https://github.com/ethereum/EthLib/pull/6882)).
   `trieGet_setPairs_append` (new, `Execution/Proofs/Trie/Root.lean`) shows that one more pair gives its key that value and leaves each other key as it was.
   `mem_setPairs_iff` (new, same file) shows that a pair is an entry of the trie exactly when its value is not empty and its key reads that value.
