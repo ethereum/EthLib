@@ -159,13 +159,19 @@ def emptyGenesisState (config : Config) (before : fork < .altair) (genesisTime :
     (not_since_of_before_altair before (by decide) since).elim
   ptcWindow := fun since => (not_since_of_before_altair before (by decide) since).elim
 
-/-- The largest number of deposits that the deposit contract holds: two to the depth of its tree.
+/-- The limit of the list of deposit data: two to the depth of the deposit tree.
+
+The Phase 0 beacon chain specification sets it, §DepositDataList.
+
+The [deposit contract][contract] accepts one deposit fewer: at most `2^32 - 1`.
+
+[contract]: https://github.com/ethereum/solidity-deposit-contract/blob/5bf2741b50c58b844225f89018041c5d54726f8e/deposit_contract.sol#L67
 -/
 abbrev DEPOSIT_CONTRACT_LIMIT : Nat := 2 ^ DEPOSIT_CONTRACT_TREE_DEPTH.toNat
 
-/-- The root of the first deposits, as a list of deposit data within the limit of the contract.
+/-- The root of the first deposits, as a list of deposit data within its limit.
 
-More deposits than the contract holds are an error. -/
+More deposits than that limit are an error. -/
 def depositRootOf (leaves : Array DepositData) (count : Nat) : Except TransitionError Root :=
   -- The first `n` deposit data, for the count `n`.
   let first := leaves.extract 0 count

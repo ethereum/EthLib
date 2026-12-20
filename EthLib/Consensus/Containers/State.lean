@@ -221,7 +221,9 @@ def names (fork : Fork) : List String :=
       "builder_pending_payments", "builder_pending_withdrawals", "latest_execution_payload_bid",
       "payload_expected_withdrawals", "ptc_window"]
 
-/-- From Gloas: the layout of a state, its forty-six fields in their order. -/
+/-- From Gloas: the layout of a state, its forty-six fields in their order.
+
+The Gloas beacon chain specification gives this layout, §BeaconState. -/
 def activeFields : List Bool := List.replicate 46 true
 
 instance {preset : Preset} {fork : Fork} : SszType (BeaconState preset fork) :=

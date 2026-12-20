@@ -25,9 +25,13 @@ def GAS_PER_BLOB : Nat := 2 ^ 17
 [eip-7840]: https://eips.ethereum.org/EIPS/eip-7840#specification
 [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#blob-schedule-configuration -/
 structure BlobSchedule where
-  /-- The blobs per block that the fee aims for, 64-bit as in EIP-7892. -/
+  /-- The blobs per block that the fee aims for, 64-bit as in [EIP-7892][eip-7892].
+
+  [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#blob-base-fee-computations -/
   target : UInt64
-  /-- The most blobs a block may carry, 64-bit as in EIP-7892. -/
+  /-- The most blobs a block may carry, 64-bit as in [EIP-7892][eip-7892].
+
+  [eip-7892]: https://eips.ethereum.org/EIPS/eip-7892#blob-base-fee-computations -/
   max : UInt64
   /-- The update fraction `F`, unbounded as in [EIP-7892][eip-7892].
 

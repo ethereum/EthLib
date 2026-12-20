@@ -60,7 +60,9 @@ namespace Attestation
 def names (fork : Fork) : List String :=
   ["aggregation_bits", "data", "signature"] ++ sinceNames .pectra fork ["committee_bits"]
 
-/-- From Gloas: the layout of an attestation, its four fields in their order. -/
+/-- From Gloas: the layout of an attestation, its four fields in their order.
+
+The Gloas beacon chain specification gives this layout, §Attestation. -/
 def activeFields : List Bool := [true, true, true, true]
 
 instance {preset : Preset} {fork : Fork} : SszType (Attestation preset fork) :=
@@ -82,7 +84,9 @@ structure IndexedAttestation (preset : Preset) (fork : Fork) where
   /-- The aggregate signature of those validators. -/
   signature : BLSSignature
 
-/-- From Gloas: the layout of an indexed attestation, its three fields in their order. -/
+/-- From Gloas: the layout of an indexed attestation, its three fields in their order.
+
+The Gloas beacon chain specification gives this layout, §IndexedAttestation. -/
 def IndexedAttestation.activeFields : List Bool := [true, true, true]
 
 instance {preset : Preset} {fork : Fork} : SszType (IndexedAttestation preset fork) :=

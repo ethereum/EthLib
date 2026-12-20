@@ -7,11 +7,11 @@ public import EthLib.Serialization.JsonRpc
 
 The error codes of the execution JSON-RPC API.
 
-Source: the [error groups][groups], at commit `1ca0818` of execution-apis.
+Source: the [error groups][groups], at commit `074c220` of execution-apis.
 
 They give each group, its codes with their messages, and its range.
 
-[groups]: https://github.com/ethereum/execution-apis/tree/1ca0818569467cff85b7f41372f22e728d5daa14/src/error-groups
+[groups]: https://github.com/ethereum/execution-apis/tree/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups
 -/
 
 @[expose] public section
@@ -165,11 +165,13 @@ def prunedHistoryUnavailable : ErrorCode :=
 
 /-- The error object of a code, with no data, and its message followed by any `detail`.
 
-The data of an error is only that which the source declares, so the detail goes in the message. -/
+A server includes data only when the source declares a schema for it, [§Error data][data].
+
+The source puts human-readable detail in the message.
+
+[data]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups/README.md#error-data
+-/
 def ErrorCode.toRpcError (e : ErrorCode) (detail : Option String := none) : RpcError :=
-  -- The error groups: a server must not include data that the source does not declare.
-  --
-  -- Human-readable detail goes in the message.
   { code := e.code, message := detail.elim e.message fun d => s!"{e.message}: {d}" }
 
 end EthLib.Execution.Rpc

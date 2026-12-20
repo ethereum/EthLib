@@ -40,6 +40,9 @@ def calculateBaseFeePerGas (parentGasLimit parentGasUsed parentBaseFeePerGas : N
   --
   -- Here `x / 0 = 0`, so at `t = 0` a parent with `u > 0` gives `f + 1`.
   let parentGasTarget := parentGasLimit / ELASTICITY_MULTIPLIER
+  -- From Glamsterdam `u` is the larger of the execution and state gas of the parent, by EIP-8037:
+  -- <https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#block-level-gas-accounting>
+  --
   -- `u = t`: the base fee stays `f`.
   if parentGasUsed = parentGasTarget then
     parentBaseFeePerGas

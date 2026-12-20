@@ -160,7 +160,12 @@ structure Config extends Networking.Gossip.SubnetParameters where
   CONSOLIDATION_CHURN_LIMIT_QUOTIENT : UInt64
   /-- From Gloas: the largest churn for activations, as a balance.
 
-  The EIP drops the suffix and gives the value as 256 ether, here in Gwei. -/
+  [EIP-8061][eip-8061] names it without the Gloas suffix and writes `2^8`, with no unit.
+
+  The Gloas beacon chain specification gives it in Gwei, `2^8 * 10^9`, §Validator cycle.
+
+  [eip-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#configuration
+  -/
   MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS : Gwei
   /-- The boost of the weight of a timely proposal, in percent of a committee's weight. -/
   PROPOSER_SCORE_BOOST : UInt64

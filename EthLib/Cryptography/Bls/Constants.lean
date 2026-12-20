@@ -5,8 +5,8 @@ module
 
 The two moduli and the parameter of BLS12-381, and the byte lengths of its keys and signatures.
 
-The byte lengths follow the BLS signature draft, §2.1:
-<https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-2.1>
+The byte lengths are those of compressed points, in the pairing-friendly curves draft, Appendix C:
+<https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-pairing-friendly-curves-11#appendix-C>
 
 This module imports nothing, so a check that reads only these numbers imports nothing else.
 -/
@@ -38,6 +38,9 @@ namespace EthLib.Cryptography.Bls.Constants
 
 /-- The length of a public key in bytes: one compressed point of `G1`. -/
 def BYTES_PER_PUBKEY : Nat :=
+  -- Keys are in `G1`, signatures in `G2`: the minimal-pubkey-size variant of the BLS draft, §2.1:
+  -- <https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-2.1>
+  --
   -- One `Fp` coordinate of 381 bits, with the 3 flag bits on top, in the pairing-friendly curves draft:
   -- <https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-pairing-friendly-curves-11#appendix-C>
   48
