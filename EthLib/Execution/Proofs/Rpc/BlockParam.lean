@@ -8,7 +8,7 @@ import EthLib.Execution.Proofs.Rpc.Base
 /-!
 # Proofs: the block parameter
 
-Each reader of a block parameter reads back what the writer writes, but for the numbers below.
+Each reader of a block parameter reads back what the writer writes, except some numbers below.
 
 A tag, and a hash in the object of EIP-1898, read back.
 
@@ -386,13 +386,13 @@ theorem blockNumberOrTagOrHash_hashString (what : String) (h : Hash32) :
   rw [hx]
   split <;> simp_all [pure, Except.pure]
 
-/-- A number in `[2^252, 2^256)` reads as the hash of its 32 bytes, without the flag. -/
+/-- A number in `[2^252, 2^256)` reads as the hash whose bytes are the number, without the flag. -/
 theorem blockNumberOrTagOrHash_number_eq_hash
     -- The field name and the number are any.
     (what : String) {n : Nat}
     -- The number has 64 hex digits.
     (lo : 2 ^ 252 ≤ n) (hi : n < 2 ^ 256) :
-    -- The text of the number reads as the hash of its 32 big-endian bytes, without the flag.
+    -- The number reads as the hash whose 32 bytes are the number, big-endian, without the flag.
     blockNumberOrTagOrHash what (blockParamJson (.number n)) =
       .ok (.hash (ByteOrder.toBE 32 n) false) := by
   unfold blockNumberOrTagOrHash
