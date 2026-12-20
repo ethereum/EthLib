@@ -54,6 +54,7 @@ EthLib/Consensus/Proofs/ForkChoice/BuilderWithhold.lean EIP-7732 1
 EthLib/Consensus/Proofs/ForkChoice/PayloadReveal.lean EIP-7732 1
 EthLib/Consensus/Proofs/ForkChoice/ProposerBoost.lean EIP-7732 1
 EthLib/Consensus/Proofs/PaymentWeight.lean EIP-7732 1
+EthLib/Consensus/Proofs/ProposerPayment.lean EIP-7732 1
 EthLib/Consensus/Proofs/Transition/BlockRewards.lean EIP-7732 2
 EthLib/Consensus/Proofs/Transition/BuilderDebt.lean EIP-7732 1
 EthLib/Consensus/Proofs/Transition/BuilderDebtBid.lean EIP-7732 1

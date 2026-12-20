@@ -39,9 +39,9 @@ When the code and the specification disagree, the code is wrong until someone sh
 Cite the exact document and section in the code that implements it.
 For example: `RFC 9380 §5.3.1`, or `EIP-4844` with the name of its section.
 
-A Final EIP changes only to correct errata, so a link to a Final EIP may point to `eips.ethereum.org`.
+A Final EIP changes only to correct errata and add non-normative clarifications, so a link to a Final EIP may point to `eips.ethereum.org`.
 An EIP in any other status, such as Draft, Review, Last Call or Stagnant, can still change its rules.
-A link to such an EIP points to its file in `ethereum/EIPs`, at the commit that `tests/sources.toml` pins, such as `https://gh.072103.xyz/ethereum/EIPs/blob/<commit>/EIPS/eip-7928.md#specification`.
+In a Lean file, a link to such an EIP points to its file in `ethereum/EIPs`, at the commit that `tests/sources.toml` pins under `ethereum/EIPs`, such as `https://gh.072103.xyz/ethereum/EIPs/blob/<commit>/EIPS/eip-7928.md#specification`.
 So the link shows the text that the code follows, and a bump of the pin is one diff of every cited EIP.
 When an EIP becomes Final, its links move back to `eips.ethereum.org`.
 
@@ -734,6 +734,7 @@ uv run --no-project --python 3.12 python scripts/check_eip_links.py
 
 It reads each link to `eips.ethereum.org` in the Lean files under `EthLib/`, and the status of its EIP in `scripts/check_eip_links_statuses.tsv`.
 It fails on a link to an EIP that is not Final, with the link to use in its place.
+It also fails on a link to an EIP that the table does not list, even a Final one, until `--refresh` adds it.
 The table records the statuses at the commit of `ethereum/EIPs` that `tests/sources.toml` pins, and the check fails when the two commits differ.
 So a bump of the pin also rebuilds the table, from a checkout of `ethereum/EIPs` at the new pin:
 

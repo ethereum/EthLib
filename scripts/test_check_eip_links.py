@@ -68,7 +68,7 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(
             links.check(root),
             [
-                f"{links.BASELINE}: EthLib/Spec.lean links EIP-7928 at eips.ethereum.org 1 times, "
+                f"{links.BASELINE}: EthLib/Spec.lean has 1 links to EIP-7928 at eips.ethereum.org, "
                 "not 2; lower or remove its entry"
             ],
         )
@@ -82,7 +82,10 @@ class CheckTest(unittest.TestCase):
         root = self.repository("-- https://eips.ethereum.org/EIPS/eip-4844\n")
         self.assertEqual(
             links.check(root),
-            [f"EthLib/Spec.lean:1: EIP-4844 is not in {links.STATUSES}; run --refresh"],
+            [
+                f"EthLib/Spec.lean:1: EIP-4844 is not in {links.STATUSES}; "
+                "run --refresh with a checkout of ethereum/EIPs at the pin"
+            ],
         )
 
     def test_table_at_another_commit_fails(self) -> None:
@@ -104,6 +107,24 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(
             links.read_statuses((root / links.STATUSES).read_text()), (PIN, {7928: "Last Call"})
         )
+
+    def test_http_link_counts_as_a_website_link(self) -> None:
+        root = self.repository("-- http://eips.ethereum.org/EIPS/eip-7928\n")
+        self.assertIn("EIP-7928 is Last Call", links.check(root)[0])
+
+    def test_refresh_refuses_a_git_checkout_at_another_commit(self) -> None:
+        root = self.repository("-- https://eips.ethereum.org/EIPS/eip-7928\n")
+        checkout = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (checkout / "EIPS").mkdir()
+        (checkout / "EIPS" / "eip-7928.md").write_text("---\nstatus: Final\n---\n")
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "init", "-q"], cwd=checkout, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=checkout, check=True)
+        subprocess.run([*git, "commit", "-qm", "eips"], cwd=checkout, check=True)
+        with self.assertRaises(SystemExit) as raised:
+            links.refresh(root, checkout)
+        self.assertIn(f"but tests/sources.toml pins {PIN}", str(raised.exception))
+        self.assertEqual((root / links.STATUSES).read_text(), statuses())
 
 
 if __name__ == "__main__":

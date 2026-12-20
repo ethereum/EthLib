@@ -95,7 +95,7 @@ def check(root: Path) -> list[str]:
     if table_commit != commit:
         return [
             f"{STATUSES}: the statuses are at {table_commit}, but {SOURCES} pins {commit}; "
-            "rebuild them with --refresh"
+            "rebuild them with --refresh and a checkout of ethereum/EIPs at the pin"
         ]
     links = website_links(root, lean_files(root))
     problems = []
@@ -104,7 +104,10 @@ def check(root: Path) -> list[str]:
     for path, line, eip in links:
         status = statuses.get(eip)
         if status is None:
-            problems.append(f"{path}:{line}: EIP-{eip} is not in {STATUSES}; run --refresh")
+            problems.append(
+                f"{path}:{line}: EIP-{eip} is not in {STATUSES}; "
+                "run --refresh with a checkout of ethereum/EIPs at the pin"
+            )
         elif status != FINAL:
             unpinned[(path, eip)] += 1
             first.setdefault((path, eip), line)
@@ -119,7 +122,7 @@ def check(root: Path) -> list[str]:
             )
         elif found < listed:
             problems.append(
-                f"{BASELINE}: {path} links EIP-{eip} at eips.ethereum.org {found} times, "
+                f"{BASELINE}: {path} has {found} links to EIP-{eip} at eips.ethereum.org, "
                 f"not {listed}; lower or remove its entry"
             )
     return problems
