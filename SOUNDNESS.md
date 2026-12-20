@@ -8276,10 +8276,19 @@ That is the form of the `slashedTerms` field when the window starts at or after 
 It counts the slashings of the whole run after `x`, and the keys slashed and active at `x`.
 A key slashed at `x` and active later is active at `x` (`Run.slashedIn_activeSetAt_subset`).
 A slashed key has reached its activation, a slashing assigns its exit, and a run keeps that exit.
-Both assume a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` and a registry of the last state with at most `2^64` keys.
-The registry bound holds by type before Gloas, and follows from the `room` field from Gloas.
+Both assume a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+The registry of each state of a run from genesis fits 64-bit indices (`Run.invariant`), so neither asks it.
 No theorem bounds the slashed keys active at `x`, or the slashings of the run, from the window alone.
-No theorem puts this bound into `accountable_safety_slack_of_forked_runs`, so the caller still supplies the bound on the two terms there.
+`RunWindowQueueBounds.toRunWindowBounds` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) turns the other caller bounds of a run into `RunWindowBounds`, with this bound as `slashed`.
+It needs the window to start at or after the current epoch of `x`.
+`accountable_safety_slack_of_forked_runs_slashingCount` (same file) is the form over two runs with no slashed premise.
+Its slashed charge counts three times the slashings of the branch with more of them.
+It adds the slashed keys active at `x`, each at `largestEffectiveBalance`.
+It adds a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` to the premises.
+It derives the root and RANDAO buffers of the base form from `Parameters`, so it does not ask them.
+The charge inherits the looseness above: one large attester slashing on either branch can push the error past the whole stake.
+It also counts the slashings of each branch up to its last state, past the window.
+The chain form `accountable_safety_slack_of_runs` still takes the slashed bound from the caller.
 
 `accountable_safety_slack_of_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) puts both bounds into `accountable_safety_of_change_slack` along a chain, for a state `x` from Electra, Gloas included.
 Two finalized checkpoints of the refinement whose blocks conflict give two slack-justified checkpoints between them, with slashable validators of both sets.
@@ -8333,12 +8342,13 @@ The caller bounds of each branch (`RunWindowBounds`) are those of the chain form
 The inherited, rise and slashed bounds are asked where that run leaves an epoch, for each epoch from `lo` to `hi` that the state reads.
 The churn caps and the charges are asked of every step of that run, up to its last state, though the proof reads them only up to the states of the window.
 From Gloas the registry of the last state bounds that of every such state, since the registry only grows.
+The form `accountable_safety_slack_of_forked_runs_slashingCount` asks only the bounds other than `slashed` (`RunWindowQueueBounds`).
 The order on blocks must keep the root links of every step of both runs, as `Run.slackFinalized` asks.
 The order of every reachable state (`toChainRoot`) meets that premise, but it holds every collision of reachable headers, so the conflict of two blocks cannot be shown under it (see `ChainRoot`).
 The meaningful order holds only the root links that the states of the two runs record; there two roots of different branches conflict unless the runs record one root for two blocks.
 No theorem yet defines that order or derives the conflict of the two finalized blocks under it with a named collision, so no concrete fork discharges the conflict premise yet.
 
-The two slashed terms stay a caller bound, as above.
+`accountable_safety_slack_of_forked_runs` takes the two slashed terms as a caller bound; the form with slashing counts derives them, as above.
 After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.
 The slashable stake counts only validators unslashed at `x`, whose keys both branches share, and a new index counts as change.
 

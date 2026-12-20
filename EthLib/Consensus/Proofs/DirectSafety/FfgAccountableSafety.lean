@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.Proofs.DirectSafety.FfgSlashedNames
 public import EthLib.Consensus.Proofs.DirectSafety.FfgWeightChange
 public import EthLib.Consensus.Proofs.Transition.FfgSlackChurn
 public import EthLib.Consensus.Proofs.Models.Ffg.AccountableSafety
@@ -261,10 +262,12 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
   -- The reference weights are the effective balances of `x` on its unslashed set, zero outside.
   rwa [stake_supported, stake_supported, Finset.inter_self] at bound
 
-/-- The caller bounds after `x`; the exit, rise and slashed bounds are at epochs `lo` to `hi`. -/
-structure RunWindowBounds (config : Config) (checks : SignatureChecks)
+/-- The caller bounds after `x` other than the slashed one.
+
+The inherited exits and the rises are read at epochs `lo` to `hi`. -/
+structure RunWindowQueueBounds (config : Config) (checks : SignatureChecks)
     {x last : ForkedBeaconState preset} (tail : Run config checks x last) (lo hi : Nat)
-    (exitCap cap big inherited rise slashed : Nat) : Prop where
+    (exitCap cap big inherited rise : Nat) : Prop where
   /-- From Gloas the registry of `last` has at most `2^40` keys. -/
   room : .glamsterdam ≤ last.fork → last.state.validators.data.size ≤ 2 ^ 40
   /-- Each step reads an exit churn of at most `exitCap`. -/
@@ -293,7 +296,13 @@ structure RunWindowBounds (config : Config) (checks : SignatureChecks)
     ∀ epoch : Epoch, (epoch = getCurrentEpoch u.state ∨ epoch = getPreviousEpoch u.state) →
     lo ≤ epoch.toNat → epoch.toNat ≤ hi →
     pre.departureRise (· = (epoch + 1).toNat) ≤ rise
-  /-- There, the two terms of the validators slashed at that state add at most `slashed`. -/
+
+/-- The caller bounds after `x`; the exit, rise and slashed bounds are at epochs `lo` to `hi`. -/
+structure RunWindowBounds (config : Config) (checks : SignatureChecks)
+    {x last : ForkedBeaconState preset} (tail : Run config checks x last) (lo hi : Nat)
+    (exitCap cap big inherited rise slashed : Nat) : Prop
+    extends RunWindowQueueBounds config checks tail lo hi exitCap cap big inherited rise where
+  /-- Where a step leaves its epoch, the terms of the keys slashed there add at most `slashed`. -/
   slashedTerms : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
     tail.Contains step → getCurrentEpoch u.state < getCurrentEpoch w.state →
     ∀ epoch : Epoch, (epoch = getCurrentEpoch u.state ∨ epoch = getPreviousEpoch u.state) →
@@ -527,6 +536,163 @@ theorem accountable_safety_slack_of_forked_runs {β : Type*} [Preorder β] {bloc
   refine ⟨l, r, lo₁, hi₁, lo₂, hi₂, hl, hr, hl.genesis_or_weighed, hr.genesis_or_weighed, ?_⟩
   -- The reference weights are the effective balances of `x` on its unslashed set, zero outside.
   rwa [stake_supported, stake_supported, Finset.inter_self] at bound
+
+/-- **The slashed bound of a run after `x` follows from the run, so a caller need not give it.**
+
+It counts the slashings of the run three times and the slashed keys active at `x`.
+
+Each of them weighs at most the largest effective balance. -/
+theorem RunWindowQueueBounds.toRunWindowBounds {g x last : ForkedBeaconState preset}
+    -- A run from genesis reaches `x`, and goes on to `last`.
+    (shared : Run config checks g x) {tail : Run config checks x last}
+    {lo hi exitCap cap big inherited rise : Nat}
+    -- The run after `x` meets the caller bounds other than the slashed one.
+    (bounds : RunWindowQueueBounds config checks tail lo hi exitCap cap big inherited rise)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The withdrawal delay is positive, so a slashing assigns an exit.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- The window starts at or after the current epoch of `x`.
+    (from_x : (getCurrentEpoch x.state).toNat ≤ lo)
+    -- The bound `slashed` is at least the slashed charge of the run.
+    {slashed : Nat} (enough : (3 * tail.slashingCount +
+      (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
+        preset.largestEffectiveBalance ≤ slashed) :
+    -- The run meets all the caller bounds, with `slashed` as the slashed bound.
+    RunWindowBounds config checks tail lo hi exitCap cap big inherited rise slashed :=
+  { bounds with
+    slashedTerms := fun step inTail _ _ _ low _ =>
+      (shared.slashedTerms_le_of_contains tail genesis caps delay step inTail
+        (UInt64.le_iff_toNat_le.mpr (by omega))).trans enough }
+
+open scoped Classical in
+/-- **Conflicting branches bound the stake of `x` with no slashed bound from the caller.**
+
+It is the form over two runs above, with the slashed bound derived from the branches.
+
+One large attester slashing on either branch can push the error past the whole stake. -/
+theorem accountable_safety_slack_of_forked_runs_slashingCount {β : Type*} [Preorder β]
+    {block : Root → β}
+    {g x left right : ForkedBeaconState preset}
+    -- A run from genesis reaches a state `x`, and two runs go on from `x`.
+    (shared : Run config checks g x) (toLeft : Run config checks x left)
+    (toRight : Run config checks x right)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The fork of `x` is Electra or later.
+    (electra : .pectra ≤ x.fork)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The seed lookahead is at least one epoch.
+    (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- Assume each step of the left branch meets the stake bound and keeps the root links in order.
+    (meetsLeft : ∀ {u v} (step : Step config checks u v), (shared.append toLeft).Contains step →
+      SlackStepBounds block u v)
+    -- Assume the same of each step of the right branch.
+    (meetsRight : ∀ {u v} (step : Step config checks u v),
+      (shared.append toRight).Contains step → SlackStepBounds block u v)
+    -- Assume the finalized blocks of the two last states conflict, under the caller's order.
+    (hc : Models.Ffg.Conflicting (left.state.finalizedCheckpoint.toFfg block).block
+      (right.state.finalizedCheckpoint.toFfg block).block)
+    {V U : Models.Ffg.Checkpoint β → Finset ValidatorIndex}
+    -- Assume each checkpoint the left branch weighs takes the active sets of `left`.
+    (leftSets : ∀ c, ((shared.append toLeft).checkpointWeights block c).Nonempty →
+      V c = activeSetAt left.state c.epoch ∧ U c = activeSetAt left.state (c.epoch + 1))
+    -- Assume each checkpoint the right branch weighs takes the active sets of `right`.
+    (rightSets : ∀ c, ((shared.append toRight).checkpointWeights block c).Nonempty →
+      V c = activeSetAt right.state c.epoch ∧ U c = activeSetAt right.state (c.epoch + 1))
+    -- Assume the guard of the window through `high + 1` holds at `x`.
+    {high : Nat} (guard : Apriori.forkGuardAt config x high)
+    -- Assume both finalized epochs lie at or after the current epoch of `x`.
+    (from_x : (getCurrentEpoch x.state).toNat ≤
+      min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat)
+    -- Assume both finalized epochs lie at or before `high`.
+    (to_high : max left.state.finalizedCheckpoint.epoch.toNat
+      right.state.finalizedCheckpoint.epoch.toNat ≤ high)
+    -- The withdrawal delay is positive, so a slashing assigns an exit.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    {exitCap cap big inherited rise : Nat}
+    -- Assume the left branch meets the caller bounds of the window other than the slashed one.
+    (leftBounds : RunWindowQueueBounds config checks toLeft
+      (min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat)
+      (max left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat)
+      exitCap cap big inherited rise)
+    -- Assume the right branch meets the same caller bounds, with the same constants.
+    (rightBounds : RunWindowQueueBounds config checks toRight
+      (min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat)
+      (max left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat)
+      exitCap cap big inherited rise) :
+    -- Two checkpoints `l` and `r` exist; the epoch of `l` lies between the finalized epochs.
+    ∃ l r : Models.Ffg.Checkpoint β,
+      min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat ≤
+        l.epoch ∧
+      l.epoch ≤ max left.state.finalizedCheckpoint.epoch.toNat
+        right.state.finalizedCheckpoint.epoch.toNat ∧
+      -- The epoch of `r` lies between the finalized epochs.
+      min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat ≤
+        r.epoch ∧
+      r.epoch ≤ max left.state.finalizedCheckpoint.epoch.toNat
+        right.state.finalizedCheckpoint.epoch.toNat ∧
+      -- `l` is slack-justified with the weights and votes of both branches together.
+      Models.Ffg.SlackJustified V U
+        (fun c => (shared.append toLeft).checkpointWeights block c ∪
+          (shared.append toRight).checkpointWeights block c)
+        (block (Vector.replicate 32 0))
+        (ffgVotes block (shared.append toLeft).stepVotes ∪
+          ffgVotes block (shared.append toRight).stepVotes) l ∧
+      -- So is `r`.
+      Models.Ffg.SlackJustified V U
+        (fun c => (shared.append toLeft).checkpointWeights block c ∪
+          (shared.append toRight).checkpointWeights block c)
+        (block (Vector.replicate 32 0))
+        (ffgVotes block (shared.append toLeft).stepVotes ∪
+          ffgVotes block (shared.append toRight).stepVotes) r ∧
+      -- Each of `l` and `r` is the genesis checkpoint or has a weight, which fixes its sets.
+      (l = { block := block (Vector.replicate 32 0), epoch := 0 } ∨
+        ((shared.append toLeft).checkpointWeights block l ∪
+          (shared.append toRight).checkpointWeights block l).Nonempty) ∧
+      (r = { block := block (Vector.replicate 32 0), epoch := 0 } ∨
+        ((shared.append toLeft).checkpointWeights block r ∪
+          (shared.append toRight).checkpointWeights block r).Nonempty) ∧
+      -- The unslashed stake of `x` is at most 3 times their slashable stake, plus twice the error.
+      stake (fun i => balanceAt x.state i.toNat) (unslashedSetAt x.state) ≤
+        3 * stake (fun i => balanceAt x.state i.toNat)
+          ({v ∈ V l ∩ V r | Models.Ffg.Slashable
+            (ffgVotes block (shared.append toLeft).stepVotes ∪
+              ffgVotes block (shared.append toRight).stepVotes) v} ∩ unslashedSetAt x.state) +
+        -- The error is the drift, the slashed charge, and twice the queue terms.
+        2 * (Apriori.forkDrift (config := config) x high +
+          -- The slashed charge counts three times the slashings of the branch with more of them.
+          (3 * max toLeft.slashingCount toRight.slashingCount +
+            -- It adds the keys slashed and active at `x`, each at the largest effective balance.
+            (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
+              preset.largestEffectiveBalance +
+          2 * (max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
+            max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat +
+            inherited + rise))
+    := by
+  -- The charge of each branch is at most the charge of the branch with more slashings.
+  have charge : ∀ count, count ≤ max toLeft.slashingCount toRight.slashingCount →
+      (3 * count + (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
+        preset.largestEffectiveBalance ≤
+      (3 * max toLeft.slashingCount toRight.slashingCount +
+        (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
+          preset.largestEffectiveBalance := fun _ le =>
+    Nat.mul_le_mul_right _ (by omega)
+  -- The buffers that the base form asks follow from the conditions on the preset.
+  exact accountable_safety_slack_of_forked_runs shared toLeft toRight genesis electra twoSlots
+    maxLookahead (by have := parameters.roots; omega) parameters.lookahead parameters caps aligned
+    meetsLeft meetsRight hc leftSets rightSets guard from_x to_high
+    (leftBounds.toRunWindowBounds shared genesis caps delay from_x (charge _ (le_max_left _ _)))
+    (rightBounds.toRunWindowBounds shared genesis caps delay from_x (charge _ (le_max_right _ _)))
 
 open scoped Classical in
 /-- Two branches from `x` share one map of active sets when they agree on what both weigh late. -/

@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a new form of accountable safety over two runs derives the slashed bound, so the caller no longer gives it ([#6853](https://github.com/ethereum/EthLib/pull/6853), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+  `accountable_safety_slack_of_forked_runs_slashingCount` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) derives it from the slashings of the two branches and the slashed keys active at `x`.
+  `RunWindowQueueBounds` (new, same file) holds the caller bounds other than the slashed one, and `RunWindowBounds` now extends it.
+  `RunWindowQueueBounds.toRunWindowBounds` (new, same file) gives the slashed field from the run.
+  `Run.slashedTerms_le_of_contains` and `Run.slashedIn_activeSetAt_subset` no longer take a registry hypothesis: a run from genesis gives it.
+
 - In Lean, the slashed terms of the Casper FFG change bound have one bound for every step of a run, read at its first state and its slashings ([#6852](https://github.com/ethereum/EthLib/pull/6852), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `Run.slashedTerms_le_of_contains` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) states it for each epoch at or after the current epoch of that state, in the form of `RunWindowBounds.slashedTerms`.
   `Run.slashedIn_activeSetAt_subset` (new, same file) states that a key slashed at the first state is active there when it is active at the last state, in an epoch at or after the current one of the first state.
