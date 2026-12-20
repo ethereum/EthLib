@@ -364,6 +364,55 @@ theorem readPath_compact (path : TriePath) (isLeaf : Bool)
     readPath (Trie.nibbleListToCompact path isLeaf) = .ok path := by
   simp [readPath, Nat.ne_of_lt h, h, Trie.compactToNibbleList_nibbleListToCompact]
 
+private theorem size_nibbleListToCompact (path : TriePath) (isLeaf : Bool) :
+    (Trie.nibbleListToCompact path isLeaf).size = path.length / 2 + 1 := by
+  have hlen := Trie.length_bytesToNibbleList (Trie.nibbleListToCompact path isLeaf)
+  by_cases heven : path.length % 2 = 0
+  · rw [Trie.bytesToNibbleList_nibbleListToCompact_even heven] at hlen
+    simp at hlen
+    omega
+  · rw [Trie.bytesToNibbleList_nibbleListToCompact_odd (by omega)] at hlen
+    simp at hlen
+    omega
+
+/-- A compact path reads back as itself exactly when it has at most 61 nibbles. -/
+theorem readPath_compact_eq_ok_iff (path : TriePath) (isLeaf : Bool) :
+    readPath (Trie.nibbleListToCompact path isLeaf) = .ok path ↔ path.length ≤ 61 := by
+  have hsize := size_nibbleListToCompact path isLeaf
+  constructor
+  · intro hread
+    by_cases hle : path.length ≤ 61
+    · exact hle
+    · exfalso
+      unfold readPath at hread
+      by_cases h32 : (Trie.nibbleListToCompact path isLeaf).size = 32
+      · rw [ite_eq_left h32] at hread
+        have hlen := congrArg (fun r => match r with | .ok q => q.length | .error _ => 0) hread
+        simp [Trie.length_bytesToNibbleList, h32] at hlen
+        omega
+      · by_cases hlt : (Trie.nibbleListToCompact path isLeaf).size < 32
+        · omega
+        · rw [ite_eq_right h32, ite_eq_right hlt] at hread
+          cases hread
+  · intro hle
+    exact readPath_compact path isLeaf (by omega)
+
+/-- A compact path of 62 or 63 nibbles has 32 bytes and reads as a full path of 64 nibbles. -/
+theorem readPath_compact_eq_full (path : TriePath) (isLeaf : Bool)
+    (hlo : 62 ≤ path.length) (hhi : path.length ≤ 63) :
+    readPath (Trie.nibbleListToCompact path isLeaf) =
+      .ok (Trie.bytesToNibbleList (Trie.nibbleListToCompact path isLeaf)) := by
+  have hsize := size_nibbleListToCompact path isLeaf
+  exact readPath_full (by omega)
+
+/-- A compact path of 64 or more nibbles exceeds 32 bytes and is rejected. -/
+theorem readPath_compact_eq_error (path : TriePath) (isLeaf : Bool) (h : 64 ≤ path.length) :
+    readPath (Trie.nibbleListToCompact path isLeaf) =
+      .error (.pathLength (path.length / 2 + 1)) := by
+  have hsize := size_nibbleListToCompact path isLeaf
+  unfold readPath
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), hsize]
+
 /-- A group read from a list of paths asks for one node per path after the first.
 
 A list of one path asks for one node. -/
