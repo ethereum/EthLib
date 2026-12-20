@@ -83,6 +83,19 @@ theorem CellBatchInput.acceptsAt_of_cellOpeningValid {s : TrustedSetup} {τ : Fr
   ⟨(exists_ok_of_cellOpeningValid h₁ h₂ h₃ hv).1, by
     rw [errorPoly_eq_zero_of_cellOpeningValid h₁ h₃ hv, Polynomial.eval_zero]⟩
 
+/-- **A batch with a nonzero error polynomial accepts fewer challenges than its cell count.** -/
+theorem CellBatchInput.card_filter_acceptsAt_le {s : TrustedSetup} {τ : Fr} {y : CellBatchInput}
+    [DecidablePred (y.AcceptsAt s τ)]
+    (nonzero : y.toCellBatch.errorPoly τ scalarOf scalarOf ≠ 0) :
+    (Finset.univ.filter (y.AcceptsAt s τ)).card ≤ y.cellIndices.size - 1 := by
+  classical
+  -- Each accepting challenge is a root of the error polynomial, of degree below the cell count.
+  refine le_trans (Finset.card_le_card fun x hx => ?_)
+    (card_roots_filter_le (y.toCellBatch.errorPoly τ scalarOf scalarOf)
+      (natDegree_errorPoly_le _ _))
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
+  exact ⟨nonzero, hx.2⟩
+
 /-! ## Reductions with a bad event -/
 
 /-- **The union bound for two reductions and a bad event.** -/
