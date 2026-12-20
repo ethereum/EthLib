@@ -5543,6 +5543,7 @@ Not yet released.
   So does `?epoch&epoch=9`, since the first pair named `epoch` counts; before, it got an exit signed for epoch 9.
   `percentDecode?` (new, `Base/PercentEncoding.lean`) decodes one component of a URI, with the helper `percentDecodeFrom?` (new).
   Migration: send `epoch=` and the epoch, or leave the parameter out for the current epoch.
+
 - In Lean, the trie compares two keys with the core equality of byte arrays ([#6868](https://github.com/ethereum/EthLib/pull/6868)).
   Core Lean already compares the bytes of two byte arrays in `==`, and already proves it lawful.
   - `Execution.Trie.sameBytes` (`Execution/Trie/Root.lean`) is removed; `trieGet` reads `k == key`.
