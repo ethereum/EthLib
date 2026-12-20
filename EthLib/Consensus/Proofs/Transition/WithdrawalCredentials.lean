@@ -18,7 +18,9 @@ A consolidation request turns the `0x01` prefix into the compounding prefix `0x0
 
 A signed change in a block turns BLS credentials into an execution address.
 
-So an execution address stays fixed, and every expected withdrawal of that validator pays it.
+So an execution address stays fixed.
+
+Every expected withdrawal of that validator, other than a builder withdrawal, pays it.
 -/
 
 @[expose] public section
@@ -676,7 +678,7 @@ private theorem paysCredentialAddress_sweep {s : BeaconState preset fork}
           obtain ⟨_, _, more⟩ := ok
           exact paysCredentialAddress_sweep visits _ _ _ _ held more
 
-/-- Every expected withdrawal pays a builder, or the credential address of the validator named. -/
+/-- Every expected withdrawal names a builder, or pays the credential address of its validator. -/
 theorem getExpectedWithdrawals_address
     -- A state at or after Capella.
     {s : BeaconState preset fork} {capella : .shapella ≤ fork}
@@ -734,11 +736,6 @@ theorem getExpectedWithdrawals_address
   · exact fromSweep x member
 
 /-! ## The result -/
-
-private theorem set_rest (c : Bytes32) (b : UInt8) (i : Nat) (pos : 1 ≤ i) :
-    (c.set 0 b)[i]? = c[i]? := by
-  rw [Vector.getElem?_set]
-  simp [show ¬ 0 = i by omega]
 
 /-- Setting the prefix byte of credentials keeps the address that they hold. -/
 theorem credentialAddress_set_zero (credentials : Bytes32) (prefixByte : UInt8) :
@@ -873,7 +870,7 @@ theorem processBlsToExecutionChange_eq_error_of_chainSteps
   exact processBlsToExecutionChange_eq_error_of_execution
     (getValidator_eq_ok_iff.mpr (named ▸ read)) kept
 
-/-- From an execution credential, every later validator withdrawal pays the first address. -/
+/-- From an execution credential, later validator withdrawals pay the address of the first state. -/
 theorem getExpectedWithdrawals_address_of_chainSteps
     -- The first and last forked states.
     {first last : ForkedBeaconState preset}
