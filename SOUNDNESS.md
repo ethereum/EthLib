@@ -10591,7 +10591,10 @@ So each upgrade of such a chain starts from a state that holds the version of it
 The answers that read one field of a state are in `Consensus/BeaconApi/StateQueries.lean`.
 They are the root, the fork, the finality checkpoints, the RANDAO mix, the three pending queues, the proposer lookahead, and the pending payments and withdrawals of builders.
 `stateRoot_blockStates` (`Consensus/Proofs/BeaconApi/StateQueries.lean`) shows that, in a store that the handlers reach, the root of the state kept for a known block is the state root of that block.
-`stateRoot_resolveStateId_root` follows from it: a state named by its root has that root, as the source requires.
+`stateRoot_resolveStateId_root` shows that a state named by its root has that root, as the source requires.
+It follows from `stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads`, which holds after invalid payload removals too.
+`resolveStateId_root_eq_none_iff_of_reachableWithInvalidPayloads` shows that such a query finds no state exactly when no kept block names the root.
+The store keeps only the states after blocks, so this describes the answer of EthLib, not a rule for every client, which may also find a state after empty slots.
 `finalityCheckpoints_genesis` shows that the genesis state that deposits build, which exists only at Phase 0, has its three checkpoints at epoch 0 with the zero root.
 `finalityCheckpoints_of_genesis_chainSteps` shows, for each state that a chain from that genesis state reaches across forks, that each checkpoint at epoch 0 is reported with the zero root.
 `GenesisCheckpointsZero.of_initializeBeaconStateFromEth1` is a corollary of `finalityCheckpoints_genesis`.
@@ -11061,18 +11064,25 @@ The answer itself refuses a block whose fork is not the fork that the fork sched
 
 `bootstrapFor_valid_of_reachable` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) shows the same for a store that the handlers reach from an anchor that the fork choice accepts, with no other assumption on the store.
 It keeps the assumptions on the fork schedule, the state type and the preset.
-Its proof reads `Store.Reachable.root`, which shows that each known block has its own root as its key.
-The proof also reads `stateRoot_blockStates`, which shows that the state kept under that root has the state root of the block.
+It follows from `bootstrapFor_valid_of_reachableWithInvalidPayloads`, below, since `Store.Reachable.reachableWithInvalidPayloads` shows that a reachable store is one with no removal.
 
 The handlers of `Store.Reachable` leave out `onInvalidPayload`, which runs when the execution layer finds a payload invalid.
 `Store.onInvalidPayload_blocks_blockStates` (`Consensus/Proofs/ForkChoice/Optimistic.lean`) shows that this step keeps both the block and the state of each root, or removes both.
 The bootstrap answer of a root depends only on the configuration, the block and the state under that root, and the fork of the store.
 `bootstrapFor_onInvalidPayload` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) shows that the step keeps the answer of each root whose block stays.
-`bootstrapFor_valid_of_onInvalidPayload` carries `bootstrapFor_valid_of_reachable` over the step, through `bootstrapFor_onInvalidPayload`.
-Its proof also reads `bootstrapFor_of_missing` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`), since a served root has its block.
+`bootstrapFor_valid_of_onInvalidPayload` applies `bootstrapFor_valid_of_reachableWithInvalidPayloads` to a reachable store followed by one removal.
 So a bootstrap served after the step starts a light client, with the same assumptions on the fork schedule, the state type and the preset.
 A root that the step removes has neither its block nor its state, so `bootstrapFor_of_missing` gives it the error with code 404.
-No theorem covers a store that the handlers reach after the step.
+`Store.ReachableWithInvalidPayloads` (`Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) adds that step to `Store.Reachable` at any point of a run.
+`Store.Reachable.reachableWithInvalidPayloads` shows that it holds at every reachable store.
+`Store.ReachableWithInvalidPayloads.blockStates_contains` shows that such a store keeps a state exactly at the roots where it keeps a block.
+`Store.ReachableWithInvalidPayloads.exists_blockState` shows that each kept block has its own root as its key, and a state with the state root that the block names.
+When the anchor state sits at the slot of the anchor block with its header but for the state root, `Store.ReachableWithInvalidPayloads.blockState_latestBlockHeader` gives the same of each kept state and its block.
+`bootstrapFor_valid_of_reachableWithInvalidPayloads`, `bootstrapFor_ok_iff_of_reachableWithInvalidPayloads` and `bootstrapFor_eq_noBootstrap_iff_of_reachableWithInvalidPayloads` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) carry the validity and the exact set of served roots over such runs.
+`bootstrapFor_valid_of_reachable`, `bootstrapFor_ok_iff_of_reachable` and `bootstrapFor_valid_of_onInvalidPayload` follow from them.
+The two characterizations describe the roots that EthLib serves; a client may serve fewer, so validity is the property to check a client against.
+A removal in such a run may name any block and any hash.
+So the runs include each run of these handlers, and each theorem holds at every store they reach.
 
 `bootstrapFor_error` shows that each refusal of the bootstrap is the error with code 404 that names the root, and `bootstrapFor_error_code` gives the code.
 The file `apis/beacon/light_client/bootstrap.yaml` of that commit lists that code when "`LightClientBootstrap` instance cannot be produced for the given block root".
