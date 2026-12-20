@@ -388,7 +388,7 @@ theorem prepareCreation_ne_error {state : TransactionState} {address : Address}
     nofun
   · nofun
 
-/-! ## The errors of a creation -/
+/-! ## The end of a creation -/
 
 /-- A creation fails exactly when its message fails, from the prepared state, with that error.
 
@@ -421,7 +421,9 @@ theorem processCreateMessage_eq_error_iff [LawfulGasMeter Meter]
     rw [processCreateMessage_unfold, hprep]
     simp only [bind, Except.bind, hm]
 
-/-- A creation returns the frame that the deposit of code gives, after its message ends. -/
+/-- A creation ends with a frame exactly when its message, run from the prepared state, ends.
+
+The frame of the creation is the one that the deposit of the code gives. -/
 theorem processCreateMessage_eq_ok_iff [LawfulGasMeter Meter]
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.
@@ -430,7 +432,6 @@ theorem processCreateMessage_eq_ok_iff [LawfulGasMeter Meter]
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }} :
     -- The creation ends with the frame `ended`.
     processCreateMessage fork message state substate meter held = .ok ended ↔
-      -- The state `prepared` and the frame `ran` are as follows.
       ∃ prepared ran,
         -- The creation prepares the account at the target, which gives `prepared`.
         prepareCreation fork state message.currentTarget = .ok prepared ∧

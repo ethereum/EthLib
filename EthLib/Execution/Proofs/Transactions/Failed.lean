@@ -137,17 +137,10 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
     (h : processCreateMessage fork message state substate meter held = .ok ended)
     (herr : ended.val.error.isSome = true) :
     State.TransactionState.ReadsAs ended.val.state state := by
-  rw [processCreateMessage_unfold] at h
-  obtain ⟨prepared, hp, h⟩ := bind_ok_iff.mp h
-  obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-  have hblockState : evm.state.blockState = state.blockState :=
+  obtain ⟨prepared, ran, hp, hrun, hdeposit⟩ := processCreateMessage_eq_ok_iff.mp h
+  have hblockState : ran.val.state.blockState = state.blockState :=
     (blockState_processMessage hrun).trans (blockState_prepareCreation hp)
-  dsimp only at h
-  split at h
-  · cases h
-  rename_i after hdeposit
-  cases h
-  simp only at herr ⊢
+  generalize ended.val = after at hdeposit herr ⊢
   unfold depositCode at hdeposit
   dsimp only at hdeposit
   -- Each way the deposit fails rolls back to the snapshot, code included.
