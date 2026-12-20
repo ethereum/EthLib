@@ -350,7 +350,9 @@ end Sync
 
 section Vote
 
-/-- The subnet of a vote is below the number of attestation subnets when that count is positive. -/
+/-- The subnet of a vote is below the number of attestation subnets when that count is positive.
+
+A computed subnet is always below the count; only the fallback to subnet 0 needs it positive. -/
 theorem voteSubnet_lt {data : AttestationData} {index : CommitteeIndex}
     -- The count of attestation subnets is positive.
     (count : context.config.ATTESTATION_SUBNET_COUNT ≠ 0) :
