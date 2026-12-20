@@ -91,33 +91,7 @@ theorem isVersionedMethod_versionedMethod {method : String} {version : Nat}
   simp only [hs, List.getLast?_reverse, List.all_reverse, letters, hhead]
   simp [hm]
 
-/-- Every element in the first half of `List.span` satisfies the predicate. -/
-private theorem mem_span_fst {α : Type} {p : α → Bool} {l : List α} {x : α}
-    (mem : x ∈ (l.span p).1) : p x = true := by
-  have loop : ∀ (xs acc : List α), x ∈ (List.span.loop p xs acc).1 →
-      x ∈ acc ∨ p x = true := by
-    intro xs
-    induction xs with
-    | nil =>
-      intro acc h
-      exact .inl (List.mem_reverse.mp h)
-    | cons a xs ih =>
-      intro acc h
-      cases pa : p a with
-      | false =>
-        simp only [List.span.loop, pa] at h
-        exact .inl (List.mem_reverse.mp h)
-      | true =>
-        simp only [List.span.loop, pa] at h
-        cases ih (a :: acc) h with
-        | inl hacc =>
-          cases hacc with
-          | head => exact .inr pa
-          | tail _ hacc => exact .inl hacc
-        | inr hp => exact .inr hp
-  exact (loop l [] mem).resolve_left (by simp)
-
-/-- A name is versioned when it comes from a nonempty letter method and a positive version. -/
+/-- A name passes exactly when it is the full name of a letter method at a positive version. -/
 theorem isVersionedMethod_iff {name : String} :
     IsVersionedMethod name ↔
       ∃ method version, name = versionedMethod method version ∧ method ≠ "" ∧
@@ -126,52 +100,55 @@ theorem isVersionedMethod_iff {name : String} :
   · intro valid
     unfold IsVersionedMethod isVersionedMethod at valid
     split at valid
-    · rename_i rest hlist
+    · rename_i rest nameChars
       split at valid
-      · rename_i digits methodRev hspan
+      · rename_i digits methodRev split
         simp only [Bool.and_eq_true] at valid
         obtain ⟨⟨nonempty, letters⟩, nonzero⟩ := valid
-        -- Every character in `digits` is an ASCII digit.
-        have hdigits : ∀ c ∈ digits, c.isDigit = true := fun c hc =>
-          mem_span_fst (by rw [hspan]; exact hc)
-        have hrest : rest.reverse = digits ++ 'V' :: methodRev := by
-          have h := List.span_fst_append_snd Char.isDigit rest.reverse
-          rw [hspan] at h
-          exact h.symm
-        -- The last reversed digit is the leading decimal digit, which is nonzero.
-        obtain ⟨d, hlast, hdne⟩ : ∃ d, digits.getLast? = some d ∧ d ≠ '0' := by
-          cases hgl : digits.getLast? with
-          | none => simp [hgl] at nonzero
-          | some d => exact ⟨d, rfl, by simpa [hgl] using nonzero⟩
-        obtain ⟨ds, hrev⟩ : ∃ ds, digits.reverse = d :: ds := by
-          have hhead : digits.reverse.head? = some d := by
-            rw [List.head?_reverse, hlast]
-          cases hr : digits.reverse with
-          | nil => simp [hr] at hhead
+        -- Every character of the trailing run is an ASCII digit.
+        have allDigits : ∀ c ∈ digits, c.isDigit = true := fun c mem =>
+          List.of_mem_span_fst (by rw [split]; exact mem)
+        -- The digits, then `V`, then the reversed method rebuild the reversed tail.
+        have restRev : rest.reverse = digits ++ 'V' :: methodRev := by
+          have whole := List.span_fst_append_snd Char.isDigit rest.reverse
+          rw [split] at whole
+          exact whole.symm
+        -- The last of the reversed digits is the leading digit, which is not `0`.
+        obtain ⟨first, lastDigit, firstNe⟩ : ∃ d, digits.getLast? = some d ∧ d ≠ '0' := by
+          cases lastEq : digits.getLast? with
+          | none => simp [lastEq] at nonzero
+          | some d => exact ⟨d, rfl, by simpa [lastEq] using nonzero⟩
+        -- Read from the front, the digits start with that leading digit.
+        obtain ⟨others, digitsRev⟩ : ∃ ds, digits.reverse = first :: ds := by
+          have headEq : digits.reverse.head? = some first := by
+            rw [List.head?_reverse, lastDigit]
+          cases reversed : digits.reverse with
+          | nil => simp [reversed] at headEq
           | cons x ds =>
-            simp only [hr, List.head?_cons, Option.some.injEq] at hhead
-            exact ⟨ds, by rw [hhead]⟩
-        have hd : d.isDigit = true := hdigits d (List.mem_reverse.mp (by simp [hrev]))
-        have hds : ∀ c ∈ ds, c.isDigit = true := fun c hc =>
-          hdigits c (List.mem_reverse.mp (by simp [hrev, hc]))
-        have htoDigits := Base.toDigits_ofDigitChars hd hdne hds
-        have hpos : 0 < Nat.ofDigitChars 10 (d :: ds) 0 :=
-          Nat.pos_of_ne_zero fun hzero => by
-            rw [hzero, Nat.toDigits_of_lt_base (by decide)] at htoDigits
-            exact hdne ((List.cons.inj htoDigits).1.symm.trans (by simp [Nat.digitChar_eq_zero]))
-        refine ⟨String.ofList methodRev.reverse, Nat.ofDigitChars 10 (d :: ds) 0,
-          ?_, ?_, ?_, hpos⟩
+            simp only [reversed, List.head?_cons, Option.some.injEq] at headEq
+            exact ⟨ds, by rw [headEq]⟩
+        have firstDigit : first.isDigit = true :=
+          allDigits first (List.mem_reverse.mp (by simp [digitsRev]))
+        have othersDigits : ∀ c ∈ others, c.isDigit = true := fun c mem =>
+          allDigits c (List.mem_reverse.mp (by simp [digitsRev, mem]))
+        refine ⟨String.ofList methodRev.reverse, Nat.ofDigitChars 10 (first :: others) 0,
+          ?_, ?_, ?_, Base.ofDigitChars_pos firstDigit firstNe⟩
+        -- The name rebuilds from the method and the number that the digits spell.
         · apply String.toList_inj.mp
-          rw [toList_versionedMethod, htoDigits, hlist]
-          have hrest' : rest = methodRev.reverse ++ 'V' :: d :: ds := by
-            have h := congrArg List.reverse hrest
-            simp only [List.reverse_append, List.reverse_cons, List.reverse_reverse, hrev] at h
-            simpa [List.append_assoc] using h
-          simp [hrest']
+          rw [toList_versionedMethod, Base.toDigits_ofDigitChars firstDigit firstNe othersDigits,
+            nameChars]
+          have restEq : rest = methodRev.reverse ++ 'V' :: first :: others := by
+            have back := congrArg List.reverse restRev
+            simp only [List.reverse_append, List.reverse_cons, List.reverse_reverse,
+              digitsRev] at back
+            simpa [List.append_assoc] using back
+          simp [restEq]
+        -- The method is nonempty, as the test asks.
         · intro empty
-          have hnil : methodRev = [] :=
+          have noChars : methodRev = [] :=
             List.reverse_eq_nil_iff.mp (by simpa using congrArg String.toList empty)
-          simp [hnil] at nonempty
+          simp [noChars] at nonempty
+        -- The method holds only letters.
         · simpa [List.all_reverse] using letters
       · cases valid
     · cases valid

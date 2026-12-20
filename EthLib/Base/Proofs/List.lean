@@ -512,6 +512,22 @@ theorem _root_.List.span_of_forall {α : Type} {p : α → Bool} {l : List α}
   rw [span_loop_of_forall l [] hl]
   simp
 
+/-- The loop of a split keeps the run that passes, after the reversed accumulator. -/
+private theorem span_loop_eq_takeWhile_dropWhile {α : Type} (p : α → Bool) :
+    ∀ (l acc : List α),
+      List.span.loop p l acc = (acc.reverse ++ l.takeWhile p, l.dropWhile p)
+  | [], acc => by simp [List.span.loop]
+  | a :: l, acc => by
+    cases h : p a <;> simp [List.span.loop, h, span_loop_eq_takeWhile_dropWhile p l]
+
+/-- Every element of the first part of a split passes the predicate. -/
+theorem _root_.List.of_mem_span_fst {α : Type} {p : α → Bool} {l : List α} {x : α}
+    (mem : x ∈ (l.span p).1) : p x = true := by
+  have split : l.span p = (l.takeWhile p, l.dropWhile p) := by
+    simpa [List.span] using span_loop_eq_takeWhile_dropWhile p l []
+  rw [split] at mem
+  exact List.all_eq_true.mp List.all_takeWhile x mem
+
 /-- What a predicate drops from the front is the rest after the prefix it keeps. -/
 theorem _root_.List.dropWhile_eq_drop {α : Type} (p : α → Bool) :
     ∀ l : List α, l.dropWhile p = l.drop (l.takeWhile p).length

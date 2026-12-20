@@ -57,7 +57,7 @@ theorem head?_toDigits_ne_zero (n : Nat) (positive : 0 < n) :
   simpa using ne
 
 /-- A digit other than `0`, then digits, read as a positive number. -/
-private theorem ofDigitChars_pos {first : Char} {rest : List Char} (digit : first.isDigit = true)
+theorem ofDigitChars_pos {first : Char} {rest : List Char} (digit : first.isDigit = true)
     (ne : first ≠ '0') : 0 < Nat.ofDigitChars 10 (first :: rest) 0 := by
   have ⟨_, back⟩ := digitChar_of_isDigit digit
   have pos : 0 < first.toNat - 48 := by
