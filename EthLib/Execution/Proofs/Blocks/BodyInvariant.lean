@@ -6,11 +6,13 @@ public import EthLib.Execution.Proofs.Blocks.Transition
 /-!
 # Proofs: a property that each step of the body of a block keeps
 
-A property of the body, and a relation of the transaction states of its steps, can meet rules.
+Rules on a property of a body, and on a relation of the states before and after each step.
 
 A property that meets them holds at the end of a successful body.
 
 It must hold on the body with no record, on the block state before the body runs.
+
+Each system call and each transaction must be a step of the relation, with no condition.
 -/
 
 @[expose] public section
@@ -43,7 +45,7 @@ structure BodyInvariant (fork : Fork) (P : BodyState → Prop)
   reset : ∀ b, P b → P (.init b.blockState)
   /-- A body with `P`, at a new position of the block access list, has `P`. -/
   index : ∀ b i, P b → P (b.beginBlockAccessIndex i)
-  /-- The writes of a step, joined with no record, keep `P` of a body with `P`. -/
+  /-- The writes of a step, put in the block state with no record in the builder, keep `P`. -/
   incorporate : ∀ {b t}, P b → R (.ofBlock b.blockState) t →
     P { b with blockState := t.incorporateTxIntoBlock.blockState }
   /-- A step that joins the body, with its record, keeps `P` of a body with `P`. -/
@@ -61,21 +63,21 @@ structure BodyInvariant (fork : Fork) (P : BodyState → Prop)
 variable {P : BodyState → Prop} {R : TransactionState → TransactionState → Prop}
 
 /-- A creation of ether for each member of a list, in order, is a step. -/
-private theorem BodyInvariant.foldCreate (inv : BodyInvariant fork P R) {α : Type} {f : α → Address}
-    {g : α → U256} {xs : List α} {start t : TransactionState}
+private theorem BodyInvariant.foldlM_createEther_rel (inv : BodyInvariant fork P R) {α : Type}
+    {f : α → Address} {g : α → U256} {xs : List α} {start t : TransactionState}
     (h : xs.foldlM (fun tx x => tx.createEther fork (f x) (g x)) start = .ok t) : R start t :=
   foldlM_ok_rel R inv.refl inv.trans (fun _ _ _ step => inv.create step) h
 
 /-- The rewards of the beneficiary and the ommers, as one transaction, are a step. -/
-private theorem BodyInvariant.rewards (inv : BodyInvariant fork P R) {t t' : TransactionState}
-    {coinbase : Address} {number : Nat} {ommers : List (Address × Nat)}
+private theorem BodyInvariant.payRewards_rel (inv : BodyInvariant fork P R)
+    {t t' : TransactionState} {coinbase : Address} {number : Nat} {ommers : List (Address × Nat)}
     (h : payRewards fork t coinbase number ommers = .ok t') : R t t' := by
   unfold payRewards at h
   split at h
   · cases h
     exact inv.refl _
   · obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-    exact inv.trans (inv.create hmid) (inv.foldCreate h)
+    exact inv.trans (inv.create hmid) (inv.foldlM_createEther_rel h)
 
 /-- A step that runs as a transaction of its own, on the block state of a body, keeps the property.
 
@@ -101,7 +103,7 @@ theorem BodyInvariant.joinSystemCall (inv : BodyInvariant fork P R) {env : Block
 theorem BodyInvariant.withdrawalState_rel (inv : BodyInvariant fork P R) {block : BlockState}
     {withdrawals : List Withdrawal} {t : TransactionState}
     (h : withdrawalState fork block withdrawals = .ok t) : R (.ofBlock block) t :=
-  inv.foldCreate h
+  inv.foldlM_createEther_rel h
 
 /-- The DAO transfer keeps the property of the body with no record on its block state.
 
@@ -183,6 +185,6 @@ theorem BodyInvariant.applyBody (inv : BodyInvariant fork P R) {config : ChainCo
     · rw [run.withdrawnBefore hShapella]
       exact inv.index _ _ txs
   exact inv.runStep (inv.blockRequests (result := ⟨run.requested, _⟩) withdrawn
-    run.requestedOk) (fun _ hp => inv.rewards hp) run.rewardedOk
+    run.requestedOk) (fun _ hp => inv.payRewards_rel hp) run.rewardedOk
 
 end EthLib.Execution.Blocks
