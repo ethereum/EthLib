@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.State.Frame
+import EthLib.Base.Except
 
 /-!
 # Proofs: code availability under changes of state

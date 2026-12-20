@@ -279,13 +279,9 @@ theorem deleteAccounts_invariant
     · exact clear s address s' marked hs step
     · cases step
       exact destroy s address (.inl marked) hs
-  unfold State.TransactionState.destroyTouchedEmptyAccounts
-  split
-  · exact held
-  · refine List.foldlRecOn (motive := P) _ _ held fun s hs address hmem => ?_
-    split
-    · next empty => exact destroy s address (.inr ⟨Std.ExtTreeSet.mem_toList.mp hmem, empty⟩) hs
-    · exact hs
+  exact State.TransactionState.destroyTouchedEmptyAccounts_invariant P held
+    fun s hs address hmem empty =>
+      destroy s address (.inr ⟨Std.ExtTreeSet.mem_toList.mp hmem, empty⟩) hs
 
 /-- The deletions at the end of a transaction first clear its accounts to delete.
 

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.State.Tracker
+import EthLib.Base.Except
 
 /-!
 # Proofs: the addresses that a write of the transaction state touches
@@ -256,9 +257,7 @@ theorem getStorage_moveEther_of_nonceOrCode {fork : Fork} {tx tx' : TransactionS
     -- The word at that key reads the same after the move.
     tx'.getStorage address key = tx.getStorage address key := by
   unfold moveEther at h
-  rcases modifyState_debit fork tx sender amount with ⟨-, h1⟩ | ⟨-, mid, h1, -⟩
-  · simp [h1, bind, Except.bind] at h
-  simp only [h1, bind, Except.bind] at h
+  obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
   obtain ⟨debited, hf1, hs1, -⟩ := modifyState_eq_ok h1
   obtain ⟨credited, hf2, hs2, -⟩ := modifyState_eq_ok h
   -- The debit keeps the nonce and the code of the sender, so it is not the empty account.

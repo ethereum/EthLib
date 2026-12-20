@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Base.Except
+import EthLib.Base.Except
 public import EthLib.Execution.State.Tracker
 import EthLib.Base.Proofs.CodeInjective
 
@@ -325,13 +325,19 @@ theorem accountExists_destroyAccount_of_ne (tx : TransactionState) {address othe
   unfold accountExists destroyAccount
   rw [getAccountOptional_setAccount_of_ne _ _ hne, getAccountOptional_destroyStorage]
 
-/-- A property `P` of `tx` holds after the removal of the empty touched accounts.
+/-- A property of a state still holds after the removal of its empty touched accounts.
 
-Each deletion of an address of `touched` that exists and is empty must keep `P`. -/
+It suffices that each deletion of a listed address that exists and is empty keeps the property. -/
 theorem destroyTouchedEmptyAccounts_invariant {fork : Fork} {tx : TransactionState}
-    {touched : List Address} (P : TransactionState → Prop) (initial : P tx)
-    (step : ∀ s, P s → ∀ a ∈ touched,
-      s.accountExistsAndIsEmpty a = true → P (s.destroyAccount a)) :
+    {touched : List Address}
+    -- The property of a state.
+    (P : TransactionState → Prop)
+    -- The property holds before the deletions.
+    (initial : P tx)
+    -- Each deletion of a touched account that exists and is empty keeps it.
+    (step : ∀ s, P s → ∀ address ∈ touched,
+      s.accountExistsAndIsEmpty address = true → P (s.destroyAccount address)) :
+    -- The property holds after the deletions.
     P (tx.destroyTouchedEmptyAccounts fork touched) := by
   unfold destroyTouchedEmptyAccounts
   split
@@ -1584,17 +1590,14 @@ theorem reads_moveEther {fork : Fork} {tx tx' : TransactionState} {sender recipi
         tx'.storageReads[other]? = tx.storageReads[other]?) ∧
       (fork < .paris → tx'.storageReads = tx.storageReads) := by
   unfold moveEther at h
-  cases hmid : tx.modifyState fork sender (Account.debit sender amount) with
-  | error e => simp [hmid, bind, Except.bind] at h
-  | ok mid =>
-    simp only [hmid, bind, Except.bind] at h
-    obtain ⟨_, _, hmidReads, _⟩ := reads_modifyState hmid
-    obtain ⟨_, _, hReads, _⟩ := reads_modifyState h
-    refine ⟨by rw [hReads, hmidReads], fun other hs hr => ?_, fun hfork => ?_⟩
-    · rw [getElem?_storageReads_modifyState_of_ne hr h,
-        getElem?_storageReads_modifyState_of_ne hs hmid]
-    · rw [storageReads_modifyState_of_lt_paris hfork h,
-        storageReads_modifyState_of_lt_paris hfork hmid]
+  obtain ⟨mid, hmid, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, _, hmidReads, _⟩ := reads_modifyState hmid
+  obtain ⟨_, _, hReads, _⟩ := reads_modifyState h
+  refine ⟨by rw [hReads, hmidReads], fun other hs hr => ?_, fun hfork => ?_⟩
+  · rw [getElem?_storageReads_modifyState_of_ne hr h,
+      getElem?_storageReads_modifyState_of_ne hs hmid]
+  · rw [storageReads_modifyState_of_lt_paris hfork h,
+      storageReads_modifyState_of_lt_paris hfork hmid]
 
 /-- A move of ether gives the storage reads at every address. -/
 theorem getElem?_storageReads_moveEther {fork : Fork} {tx tx' : TransactionState}
