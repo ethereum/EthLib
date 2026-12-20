@@ -403,25 +403,23 @@ theorem run_receive_writeAfterClose
     rcases hmsg with hm | hm <;> simp [hm, hc'.1, hc'.2, hc]
   · rcases hmsg with hm | hm <;> simp_all
 
-/-- A step reports a closed stream exactly when this side sends a non-open frame on one. -/
+/-- The frames refused for a closed stream are exactly those this side sends, except NewStream. -/
 theorem step_eq_error_closedStream_iff {remote : Bool} {streams : Streams} {frame : Frame}
     {id : Nat} {opened : Bool} :
+    -- The step refuses the frame for a closed stream, with this ID and opener.
     step remote streams frame = .error (.closedStream id opened) ↔
-      remote = false ∧ frame.flag ≠ .newStream ∧
-        streamKey false frame = (id, opened) ∧ streams.closed (id, opened) = true := by
+      -- This side sends the frame; a received frame is never refused for a closed stream.
+      remote = false ∧
+      -- The frame is not a NewStream, which is refused as a reused ID instead.
+      frame.flag ≠ .newStream ∧
+      -- The error names the stream of the frame, as this side sees it.
+      streamKey false frame = (id, opened) ∧
+      -- The stream is out of the table, with an ID below the next of its opener.
+      streams.closed (id, opened) = true := by
   unfold step Streams.closed
-  cases remote <;>
-    simp only [Bool.true_eq_false, Bool.false_eq_true, ↓reduceIte, true_and, false_and, iff_false,
-      Bool.and_eq_true, Option.isNone_iff_eq_none, decide_eq_true_eq]
-  · generalize hk : streamKey false frame = k
-    rcases k with ⟨kId, kOpen⟩
-    split
-    all_goals try split
-    all_goals simp_all
-    all_goals rintro rfl rfl; simp_all
-  · split
-    all_goals try split
-    all_goals simp_all
+  rcases hk : streamKey remote frame with ⟨kId, kOpen⟩
+  cases remote <;> simp only [hk] <;> cases hf : frame.flag <;>
+    cases hs : streams.find? (kId, kOpen) <;> grind
 
 /-- Two errors with one code come from one constructor. -/
 theorem _root_.EthLib.Networking.Libp2p.Mplex.MplexSessionError.code_injective

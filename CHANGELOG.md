@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a frame is refused for a closed mplex stream exactly when this side sends it and it opens no stream ([#6851](https://github.com/ethereum/EthLib/pull/6851)).
+  `step_eq_error_closedStream_iff` (new, `Networking/Proofs/Libp2p/MplexSession.lean`) states it.
+  A frame that the other side sends is never refused for a closed stream.
 - In Lean, a light client store starts from a bootstrap exactly when the header, its root and the committee branch pass ([#6849](https://github.com/ethereum/EthLib/pull/6849)).
   `initializeLightClientStore_eq_ok_iff` (new, `Consensus/Proofs/LightClient/Sync.lean`) states it, and gives the store it returns.
   No existing statement changes.
