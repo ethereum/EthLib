@@ -557,7 +557,7 @@ theorem verifyProof_rangeKeyProof
           apply find?_congr
           intro entry _
           simp only [Function.comp_apply]
-          rw [Bool.eq_iff_iff, sameBytes_iff, decide_eq_true_iff]
+          rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]
           exact ⟨fun h => hashBytes_injective h, fun h => by rw [h]⟩
         · simp only [hempty, ↓reduceIte, Bool.false_eq_true] at hverify ⊢
           -- The walk from the root, with the proof that the range gives the key.
@@ -686,7 +686,7 @@ theorem verifyRange_sound_secured
       apply find?_congr
       intro entry _
       simp only [Function.comp_apply]
-      rw [Bool.eq_iff_iff, sameBytes_iff, decide_eq_true_iff]
+      rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]
       exact ⟨fun h => by rw [h], fun h => hashBytes_injective h⟩
     · exact .inr (.inl hfound)
 

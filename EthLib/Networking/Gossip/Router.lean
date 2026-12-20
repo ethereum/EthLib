@@ -64,15 +64,6 @@ namespace EthLib.Networking.Gossip
 /-- The ID of a peer: the bytes of its libp2p peer ID. -/
 abbrev PeerId := ByteArray
 
-/-- Byte arrays are equal exactly when their bytes are, so a list of peers decides membership. -/
-scoped instance : LawfulBEq ByteArray where
-  rfl {a} := by
-    show (a.data == a.data) = true
-    simp
-  eq_of_beq {a b} h := by
-    have : (a.data == b.data) = true := h
-    exact ByteArray.ext (eq_of_beq this)
-
 /-- What the router reads of the score of a peer: four flags, for four thresholds of gossipsub v1.1.
 
 A client without scoring passes every flag false.

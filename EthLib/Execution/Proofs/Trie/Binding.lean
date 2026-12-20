@@ -632,8 +632,8 @@ theorem root_binding_secured (hash : ByteArray → Hash32)
     -- The key is any byte string.
     (key : ByteArray) :
     -- The first entry with the key's bytes holds the same value in both lists, or neither has one.
-    (entries₁.find? fun entry => sameBytes entry.1 key).map Prod.snd =
-        (entries₂.find? fun entry => sameBytes entry.1 key).map Prod.snd ∨
+    (entries₁.find? fun entry => entry.1 == key).map Prod.snd =
+        (entries₂.find? fun entry => entry.1 == key).map Prod.snd ∨
       -- Otherwise the secured-trie search returns a pair.
       ∃ pair, findSecuredCollision hash entries₁ entries₂ key = some pair ∧
         -- That pair is a collision of the hash.

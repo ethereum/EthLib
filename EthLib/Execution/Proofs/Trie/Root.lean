@@ -503,11 +503,6 @@ theorem prepareData_ok (hash : ByteArray → Hash32) (secured : Bool) :
 
 /-! ## Getting and setting a key -/
 
-/-- The trie compares two keys by their bytes, so it finds them equal exactly when they are. -/
-theorem sameBytes_iff (a b : ByteArray) : sameBytes a b = true ↔ a = b := by
-  cases a; cases b
-  simp [sameBytes]
-
 /-- The keys of a trie that sets pairs in order are distinct, as Yellow Paper Appendix D assumes.
 -/
 theorem nodup_keys_setPairs (pairs : List (ByteArray × ByteArray)) :
@@ -649,17 +644,17 @@ private theorem mem_logEntries {log : Array ByteArray}
 private theorem trieGet_logEntries (log : Array ByteArray)
     (table : Std.TreeMap ByteArray (Nat × ByteArray))
     (hb : PlacesKeys (log, table)) (key : ByteArray) :
-    ((logEntries log table).find? fun (k, _) => sameBytes k key).map Prod.snd =
+    ((logEntries log table).find? fun (k, _) => k == key).map Prod.snd =
       (table[key]?).map Prod.snd := by
   -- An entry of the log is a key of the table with the value that the table gives it.
   have hmem := fun e => @mem_logEntries log table e
   cases hk : table[key]? with
   | none =>
     -- No entry has the key.
-    have : ((logEntries log table).find? fun (k, _) => sameBytes k key) = none := by
+    have : ((logEntries log table).find? fun (k, _) => k == key) = none := by
       rw [List.find?_eq_none]
       rintro ⟨k, v⟩ he hsame
-      have := sameBytes_iff _ _ |>.1 hsame
+      have := beq_iff_eq.1 hsame
       obtain ⟨_, h2⟩ := hmem _ he
       simp only at h2 this
       rw [this, hk] at h2
@@ -673,14 +668,14 @@ private theorem trieGet_logEntries (log : Array ByteArray)
       refine List.mem_filterMap.2 ⟨(key, p), ?_, by simp [hk]⟩
       rw [List.mem_zipIdx_iff_getElem?]
       simp [hp, hlog]
-    have hsome : ((logEntries log table).find? fun (k, _) => sameBytes k key).isSome := by
+    have hsome : ((logEntries log table).find? fun (k, _) => k == key).isSome := by
       rw [List.find?_isSome]
-      exact ⟨(key, v), hin, by simp [sameBytes_iff]⟩
+      exact ⟨(key, v), hin, by simp⟩
     obtain ⟨⟨k, v'⟩, hfind⟩ := Option.isSome_iff_exists.1 hsome
     have hmem' := List.mem_of_find?_eq_some hfind
     have hsame := List.find?_some hfind
     obtain ⟨_, h2⟩ := hmem _ hmem'
-    have h3 := sameBytes_iff _ _ |>.1 hsame
+    have h3 := beq_iff_eq.1 hsame
     simp only at h2 h3
     rw [h3, hk] at h2
     cases h2
