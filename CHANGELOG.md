@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, along a chain whose total difficulty never falls, at most one block of proof of work is terminal ([#6844](https://github.com/ethereum/EthLib/pull/6844)).
+  `eq_of_isTerminalPowBlock` (new, `Engine/Proofs/TransitionConfiguration.lean`) states it.
+  `exists_isTerminalPowBlock_iff` (new, same file) states that such a chain has a terminal block exactly when it starts below the terminal total difficulty and reaches it.
+  `isTerminalPowBlock_eq_false_of_zero` (new, same file) states that no block is terminal when the terminal total difficulty is zero.
+
 - In Lean, the snap path reader is characterized on every compact trie path ([#6842](https://github.com/ethereum/EthLib/pull/6842)).
   `readPath_compact_eq_ok_iff` (new, `Execution/Proofs/Network/Snap.lean`) states that a compact path reads back as itself exactly when it has at most 61 nibbles.
   `readPath_compact_eq_full_even` and `readPath_compact_eq_full_odd` (new, same file) state that a compact path of 62 or 63 nibbles has 32 bytes and reads as a full path.
