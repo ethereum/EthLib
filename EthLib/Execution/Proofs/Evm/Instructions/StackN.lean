@@ -214,10 +214,13 @@ variable {R : Evm fork Meter → Evm fork Meter → Prop}
 theorem dupnStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
     (h : dupnStep evm = .ok after) : R evm after := by
   obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h <;> (try split at h) <;> (try cases h)
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.charge h1) (rules.pushWord_keeps h2))
+  split at h
+  · split at h
+    · cases h
+    · obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+      cases h
+      exact rules.post (rules.trans (rules.charge h1) (rules.pushWord_keeps h2))
+  · cases h
 
 /-- SWAPN keeps the relation. -/
 theorem swapnStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
@@ -251,17 +254,17 @@ theorem exchangeStep_sameContext {evm after : Evm fork Meter} (h : exchangeStep 
 /-- DUPN keeps memory. -/
 theorem memory_dupnStep {evm after : Evm fork Meter} (h : dupnStep evm = .ok after) :
     after.memory = evm.memory :=
-  ContextRules.memory.dupnStep_keeps h
+  ContextRules.sameMemory.dupnStep_keeps h
 
 /-- SWAPN keeps memory. -/
 theorem memory_swapnStep {evm after : Evm fork Meter} (h : swapnStep evm = .ok after) :
     after.memory = evm.memory :=
-  ContextRules.memory.swapnStep_keeps h
+  ContextRules.sameMemory.swapnStep_keeps h
 
 /-- EXCHANGE keeps memory. -/
 theorem memory_exchangeStep {evm after : Evm fork Meter} (h : exchangeStep evm = .ok after) :
     after.memory = evm.memory :=
-  ContextRules.memory.exchangeStep_keeps h
+  ContextRules.sameMemory.exchangeStep_keeps h
 
 /-! ## The steps that pass their checks -/
 

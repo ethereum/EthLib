@@ -321,6 +321,6 @@ theorem size_stackOnlyStep_mod {op : Op}
     (hstep : stackOnlyStep fork op = some step) {evm after : Evm fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : step evm = .ok after) :
     after.memory.size % 32 = 0 :=
-  MemoryRules.aligned.stackOnlyStep_keeps hstep h hmod
+  MemoryRules.alignedMemorySize.stackOnlyStep_keeps hstep h hmod
 
 end EthLib.Execution.Evm

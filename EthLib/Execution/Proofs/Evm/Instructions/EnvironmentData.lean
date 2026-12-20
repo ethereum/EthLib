@@ -274,11 +274,18 @@ theorem environmentStep_keeps (rules : ContextRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : environmentStep fork op = some f) (h : f evm = .ok after) : R evm after := by
   cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf
+  case blockhash =>
+    subst hf
+    exact rules.blockhashStep_keeps h
+  case blobhash =>
+    split at hf
+    · simp only [Option.some.injEq] at hf
+      subst hf
+      exact rules.blobhashStep_keeps h
+    · cases hf
   all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
   all_goals first
     | cases hf
-    | exact rules.blockhashStep_keeps h
-    | exact rules.blobhashStep_keeps h
     | exact rules.readFrame_keeps h
     | exact rules.readNumber_keeps h
 
@@ -296,6 +303,6 @@ theorem memory_environmentStep {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : environmentStep fork op = some step) {evm after : Evm fork Meter}
     (h : step evm = .ok after) : after.memory = evm.memory :=
-  ContextRules.memory.environmentStep_keeps hstep h
+  ContextRules.sameMemory.environmentStep_keeps hstep h
 
 end EthLib.Execution.Evm

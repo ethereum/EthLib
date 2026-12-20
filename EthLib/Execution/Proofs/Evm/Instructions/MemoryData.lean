@@ -820,7 +820,7 @@ theorem size_memoryDataStep_mod {op : Op}
     (hstep : memoryDataStep op = some step) {evm after : Evm fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : step evm = .ok after) :
     after.memory.size % 32 = 0 :=
-  MemoryRules.aligned.memoryDataStep_keeps hstep h hmod
+  MemoryRules.alignedMemorySize.memoryDataStep_keeps hstep h hmod
 
 /-! ## Hashing a copied range -/
 

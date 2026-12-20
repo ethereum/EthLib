@@ -255,6 +255,6 @@ theorem memory_controlFlowStep {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : controlFlowStep op = some step) {evm after : Evm fork Meter}
     (h : step evm = .ok after) : after.memory = evm.memory :=
-  ContextRules.memory.controlFlowStep_keeps hstep h
+  ContextRules.sameMemory.controlFlowStep_keeps hstep h
 
 end EthLib.Execution.Evm

@@ -359,11 +359,11 @@ structure AccountRules [GasMeter Meter] (R : Evm fork Meter → Evm fork Meter �
   /-- A record of the read of an account keeps the relation. -/
   record : ∀ (evm : Evm fork Meter) (address : Address), R evm (recordAccountRead evm address)
 
-/-- A step that starts from a size of memory that is a multiple of 32 ends at one. -/
-theorem AccountRules.aligned [GasMeter Meter] :
+/-- Keeping the size of memory a multiple of 32 meets the rules of a step that reads an account. -/
+theorem AccountRules.alignedMemorySize [GasMeter Meter] :
     AccountRules (fun a b : Evm fork Meter => a.memory.size % 32 = 0 → b.memory.size % 32 = 0)
     where
-  toMemoryRules := MemoryRules.aligned
+  toMemoryRules := MemoryRules.alignedMemorySize
   access evm address ha := by rw [memory_accessAddress evm address]; exact ha
   record _ _ ha := ha
 
@@ -427,15 +427,27 @@ theorem accountStep_keeps (rules : AccountRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : accountStep fork op = some f) (h : f evm = .ok after) : R evm after := by
   cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf
-  all_goals (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf) <;>
-    (try subst hf)
-  all_goals first
-    | cases hf
-    | exact rules.balanceStep_keeps h
-    | exact rules.extcodesizeStep_keeps h
-    | exact rules.extcodecopyStep_keeps h
-    | exact rules.extcodehashStep_keeps h
-    | exact rules.trans (rules.record _ _) (rules.readFrame_keeps h)
+  case balance =>
+    subst hf
+    exact rules.balanceStep_keeps h
+  case extcodesize =>
+    subst hf
+    exact rules.extcodesizeStep_keeps h
+  case extcodecopy =>
+    subst hf
+    exact rules.extcodecopyStep_keeps h
+  case extcodehash =>
+    split at hf
+    · simp only [Option.some.injEq] at hf
+      subst hf
+      exact rules.extcodehashStep_keeps h
+    · cases hf
+  case selfbalance =>
+    split at hf
+    · simp only [Option.some.injEq] at hf
+      subst hf
+      exact rules.trans (rules.record _ _) (rules.readFrame_keeps h)
+    · cases hf
 
 end AccountRules
 
@@ -443,7 +455,7 @@ end AccountRules
 theorem size_extcodehashStep_mod [GasMeter Meter] {evm after : Evm fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : extcodehashStep evm = .ok after) :
     after.memory.size % 32 = 0 :=
-  AccountRules.aligned.extcodehashStep_keeps h hmod
+  AccountRules.alignedMemorySize.extcodehashStep_keeps h hmod
 
 /-- Each instruction that reads another account keeps the size of memory a multiple of 32. -/
 theorem size_accountStep_mod [GasMeter Meter] {op : Op}
@@ -451,6 +463,6 @@ theorem size_accountStep_mod [GasMeter Meter] {op : Op}
     (hstep : accountStep fork op = some step) {evm after : Evm fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : step evm = .ok after) :
     after.memory.size % 32 = 0 :=
-  AccountRules.aligned.accountStep_keeps hstep h hmod
+  AccountRules.alignedMemorySize.accountStep_keeps hstep h hmod
 
 end EthLib.Execution.Evm

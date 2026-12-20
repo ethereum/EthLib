@@ -13,6 +13,8 @@ This file proves what the parts of an instruction do to the stack and to memory.
 The parts are pops, pushes, charges, and instructions of up to three operands.
 
 Each part keeps the message, the state, the substate and the code of the frame.
+
+It also gives rules under which a relation of two frames holds of each instruction that succeeds.
 -/
 
 @[expose] public section
@@ -273,14 +275,14 @@ structure ContextRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop w
   /-- A charge of execution gas keeps the relation. -/
   charge : ∀ {a b : Evm fork Meter} {amount : Nat}, chargeGas a amount = .ok b → R a b
 
-/-- Having the same message, state, substate and code is a relation that a step keeps. -/
+/-- Keeping the message, state, substate and code meets the rules of a step that keeps memory. -/
 theorem ContextRules.sameContext : ContextRules (SameContext (fork := fork) (Meter := Meter)) where
   trans := SameContext.trans
   keep same _ _ _ := same
   charge := chargeGas_sameContext
 
-/-- Having the same memory is a relation that a step that keeps the context and memory keeps. -/
-theorem ContextRules.memory :
+/-- Keeping memory meets the rules of a step that keeps memory. -/
+theorem ContextRules.sameMemory :
     ContextRules (fun a b : Evm fork Meter => b.memory = a.memory) where
   trans hab hbc := hbc.trans hab
   keep _ _ _ memory := memory
@@ -360,7 +362,7 @@ theorem ternaryOp_sameContext {cost : Nat} {f : U256 → U256 → U256 → U256}
 theorem memory_ternaryOp {cost : Nat} {f : U256 → U256 → U256 → U256}
     {evm after : Evm fork Meter} (h : ternaryOp cost f evm = .ok after) :
     after.memory = evm.memory :=
-  ContextRules.memory.ternaryOp_keeps h
+  ContextRules.sameMemory.ternaryOp_keeps h
 
 /-- An instruction that reads the frame keeps the message, the state, the substate and the code. -/
 theorem readFrame_sameContext {cost : Nat} {value : Evm fork Meter → U256}
@@ -388,7 +390,7 @@ theorem binaryOp_sameContext {cost : Nat} {f : U256 → U256 → U256} {evm afte
 theorem memory_readFrame {cost : Nat} {value : Evm fork Meter → U256}
     {evm after : Evm fork Meter} (h : readFrame cost value evm = .ok after) :
     after.memory = evm.memory :=
-  ContextRules.memory.readFrame_keeps h
+  ContextRules.sameMemory.readFrame_keeps h
 
 /-- An instruction that reads a number keeps memory. -/
 theorem memory_readNumber {cost : Nat} {value : Evm fork Meter → Nat}
@@ -399,12 +401,12 @@ theorem memory_readNumber {cost : Nat} {value : Evm fork Meter → Nat}
 /-- A one-operand instruction keeps memory. -/
 theorem memory_unaryOp {cost : Nat} {f : U256 → U256} {evm after : Evm fork Meter}
     (h : unaryOp cost f evm = .ok after) : after.memory = evm.memory :=
-  ContextRules.memory.unaryOp_keeps h
+  ContextRules.sameMemory.unaryOp_keeps h
 
 /-- A two-operand instruction keeps memory. -/
 theorem memory_binaryOp {cost : Nat} {f : U256 → U256 → U256} {evm after : Evm fork Meter}
     (h : binaryOp cost f evm = .ok after) : after.memory = evm.memory :=
-  ContextRules.memory.binaryOp_keeps h
+  ContextRules.sameMemory.binaryOp_keeps h
 
 /-! ## A charge for gas and memory -/
 
@@ -531,14 +533,14 @@ structure MemoryRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop
   write : ∀ {a b}, SameContext a b → b.gas = a.gas → b.error = a.error →
     (a.memory.size % 32 = 0 → b.memory.size = a.memory.size) → R a b
 
-/-- Having the same message, state, substate and code is a relation that a step keeps. -/
+/-- Keeping the message, state, substate and code meets the rules of a step that writes memory. -/
 theorem MemoryRules.sameContext : MemoryRules (SameContext (fork := fork) (Meter := Meter)) where
   toContextRules := ContextRules.sameContext
   grow := chargeGasAndMemory_sameContext
   write same _ _ _ := same
 
-/-- A step that starts from a size of memory that is a multiple of 32 ends at one. -/
-theorem MemoryRules.aligned :
+/-- Keeping the size of memory a multiple of 32 meets the rules of a step that writes memory. -/
+theorem MemoryRules.alignedMemorySize :
     MemoryRules (fun a b : Evm fork Meter => a.memory.size % 32 = 0 → b.memory.size % 32 = 0) where
   trans hab hbc ha := hbc (hab ha)
   keep _ _ _ memory ha := by rw [memory]; exact ha
