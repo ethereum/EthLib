@@ -413,38 +413,24 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter]
         rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
         · exact hasCodes_touchAccount _ available
         · exact available
-      rw [processMessage_unfold] at h
-      simp only [Except.map] at h
-      split at h
-      · rename_i hdo
-        cases h
-        -- The frame starts from a state with every code, so its run never aborts this way.
-        have ran : ∀ {entry : TransactionState}, HasCodes entry → ∀ {e} {substate' : Substate}
-            (h : runFrame (step fork) (step_decreases fork) message.gas
-              (fun caller child _ => match child.target with
-                | some _ => processMessage fork child caller.state caller.substate.child
-                | none => processCreateMessage fork child caller.state caller.substate.child)
-              (startFrame message entry substate' meter) held = .error e),
-            e ≠ .state (.missingCode c) := fun entered _ _ hrun he => by
-          subst he
-          exact runFrame_ne_missingCode (fun caller child lt => never caller child (hn ▸ lt))
-            (fun caller child _ ended ran => keeps caller child ended ran) entered _ hrun c rfl
-        split at hdo
-        · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-          · exact NoMiss.ne (NoMiss.mapError_state (moveEther_ne_missingCode _ _ _ _)) c hm
-          have entered := hasCodes_moveEther (Base.mapError_ok_iff.mp hentry) start
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo; exact ran entered hrun rfl)
-        · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-          · cases hm
-          cases hentry
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo; exact ran start hrun rfl)
-      · cases h
+      -- The frame starts from a state with every code, so its run never aborts this way.
+      have ran : ∀ {entry : TransactionState}, HasCodes entry → ∀ {e} {substate' : Substate}
+          (h : runFrame (step fork) (step_decreases fork) message.gas
+            (fun caller child _ => match child.target with
+              | some _ => processMessage fork child caller.state caller.substate.child
+              | none => processCreateMessage fork child caller.state caller.substate.child)
+            (startFrame message entry substate' meter) held = .error e),
+          e ≠ .state (.missingCode c) := fun entered _ _ hrun he => by
+        subst he
+        exact runFrame_ne_missingCode (fun caller child lt => never caller child (hn ▸ lt))
+          (fun caller child _ ended ran => keeps caller child ended ran) entered _ hrun c rfl
+      rcases processMessage_error_cases fork message state substate meter held h with
+        ⟨-, -, e', hx, he⟩ | ⟨entry, entrySubstate, hentered, -, hrun⟩
+      · cases he
+        exact moveEther_ne_missingCode _ _ _ _ c hx
+      · rcases hentered with ⟨-, rfl, -⟩ | ⟨-, hentry, -⟩
+        · exact ran start hrun rfl
+        · exact ran (hasCodes_moveEther hentry start) hrun rfl
     refine ⟨fun message state substate meter held hn available c =>
       NoMiss.ne (call message state substate meter held hn available) c,
       fun message state substate meter held hn available c h => ?_⟩

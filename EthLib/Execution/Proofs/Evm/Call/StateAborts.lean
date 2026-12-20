@@ -424,38 +424,23 @@ private theorem processMessage_state_of_gas [LawfulGasMeter Meter]
         ∃ error, e = .state error := by
       intro message state substate meter held hn hfit hwords e h
       have start : (startState fork message state).NoncesFit := noncesFit_startState hfit
-      rw [processMessage_unfold] at h
-      simp only [Except.map] at h
-      split at h
-      · rename_i hdo
-        cases h
-        -- The frame starts from a state whose nonces fit, so its run fails only so.
-        have ran : ∀ {entry : TransactionState}, entry.NoncesFit → ∀ {e} {substate' : Substate}
-            (h : runFrame (step fork) (step_decreases fork) message.gas
-              (fun caller child _ => match child.target with
-                | some _ => processMessage fork child caller.state caller.substate.child
-                | none => processCreateMessage fork child caller.state caller.substate.child)
-              (startFrame message entry substate' meter) held = .error e),
-            ∃ error, e = .state error := fun entered _ _ hrun =>
-          runFrame_state (fun caller child lt e hfit hwords hnonce =>
-              never caller child (hn ▸ lt) hfit hwords hnonce e)
-            (fun caller child _ ended ran => keeps caller child ended ran) entered hwords _ hrun
-        split at hdo
-        · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-          · exact mapError_state_eq_error hm
-          have entered := noncesFit_moveEther (Base.mapError_ok_iff.mp hentry) start
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo; exact ran entered hrun)
-        · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-          · cases hm
-          cases hentry
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo; exact ran start hrun)
-      · cases h
+      -- The frame starts from a state whose nonces fit, so its run fails only so.
+      have ran : ∀ {entry : TransactionState}, entry.NoncesFit → ∀ {e} {substate' : Substate}
+          (h : runFrame (step fork) (step_decreases fork) message.gas
+            (fun caller child _ => match child.target with
+              | some _ => processMessage fork child caller.state caller.substate.child
+              | none => processCreateMessage fork child caller.state caller.substate.child)
+            (startFrame message entry substate' meter) held = .error e),
+          ∃ error, e = .state error := fun entered _ _ hrun =>
+        runFrame_state (fun caller child lt e hfit hwords hnonce =>
+            never caller child (hn ▸ lt) hfit hwords hnonce e)
+          (fun caller child _ ended ran => keeps caller child ended ran) entered hwords _ hrun
+      rcases processMessage_error_cases fork message state substate meter held h with
+        ⟨-, -, e', -, he⟩ | ⟨entry, entrySubstate, hentered, -, hrun⟩
+      · exact ⟨e', he⟩
+      · rcases hentered with ⟨-, rfl, -⟩ | ⟨-, hentry, -⟩
+        · exact ran start hrun
+        · exact ran (noncesFit_moveEther hentry start) hrun
     refine ⟨call, fun message state substate meter held hn hfit hwords htarget e h => ?_⟩
     obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     have marked : ((state.destroyStorage message.currentTarget).markAccountCreated

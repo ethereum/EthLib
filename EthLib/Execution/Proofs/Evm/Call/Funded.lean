@@ -157,44 +157,22 @@ theorem processMessage_ne_insufficientBalance_of_gas [LawfulGasMeter Meter]
       have start : Funded message (startState fork message state) := fun transfers => by
         rw [balance_startState]
         exact funded transfers
-      rw [processMessage_unfold] at h
-      simp only [Except.map] at h
-      split at h
-      · rename_i hdo
-        cases h
-        -- The run of the frame never fails this way.
-        have ran : ∀ {entry : TransactionState} {e} {substate' : Substate}
-            (h : runFrame (step fork) (step_decreases fork) message.gas
-              (fun caller child _ => match child.target with
-                | some _ => processMessage fork child caller.state caller.substate.child
-                | none => processCreateMessage fork child caller.state caller.substate.child)
-              (startFrame message entry substate' meter) held = .error e),
-            e ≠ .state (.insufficientBalance address) := fun hrun he => by
-          subst he
-          exact runFrame_ne_insufficientBalance
-            (fun caller child lt => never caller child (hn ▸ lt)) address hrun
-        -- A message that transfers value moves it from its caller to its target when it starts.
-        split at hdo
-        · rename_i transfers
-          rcases Base.bind_eq_error hdo with hm | ⟨entry, -, hdo⟩
-          · cases hx : (startState fork message state).moveEther fork message.caller
-                message.currentTarget message.value with
-            | ok a => rw [hx] at hm; cases hm
-            | error e' =>
-              rw [hx] at hm
-              cases hm
-              exact moveEther_ne_insufficientBalance start transfers.1 address hx
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo; exact ran hrun rfl)
-        · rcases Base.bind_eq_error hdo with hm | ⟨entry, -, hdo⟩
-          · cases hm
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo; exact ran hrun rfl)
-      · cases h
+      -- The run of the frame never fails this way.
+      have ran : ∀ {entry : TransactionState} {e} {substate' : Substate}
+          (h : runFrame (step fork) (step_decreases fork) message.gas
+            (fun caller child _ => match child.target with
+              | some _ => processMessage fork child caller.state caller.substate.child
+              | none => processCreateMessage fork child caller.state caller.substate.child)
+            (startFrame message entry substate' meter) held = .error e),
+          e ≠ .state (.insufficientBalance address) := fun hrun he => by
+        subst he
+        exact runFrame_ne_insufficientBalance
+          (fun caller child lt => never caller child (hn ▸ lt)) address hrun
+      rcases processMessage_error_cases fork message state substate meter held h with
+        ⟨transfers, -, e', hx, he⟩ | ⟨entry, entrySubstate, -, -, hrun⟩
+      · cases he
+        exact moveEther_ne_insufficientBalance start transfers address hx
+      · exact ran hrun rfl
     refine ⟨call, fun message state substate meter held hn funded address h => ?_⟩
     obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     -- A creation prepares its new address, and that keeps every balance.

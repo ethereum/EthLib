@@ -178,6 +178,73 @@ theorem Entered.unique {message : Message fork} {state entry entry' : Transactio
   · rw [he] at he'
     exact ⟨(Except.ok.inj he').symm, rfl⟩
 
+/-- A call that ends with an error either fails to move its value, or fails in the run of its frame.
+
+The frame run is the one of the message, from an `Entered` state, with no precompile selected.
+
+A frame that stops with an error of its own is not covered, since its run can still succeed. -/
+theorem processMessage_error_cases [LawfulGasMeter Meter] (fork : Fork) (message : Message fork)
+    -- The state, the substate and the meter that the message starts from.
+    (state : TransactionState) (substate : Substate) (meter : Meter)
+    -- The meter holds at most the gas of the message.
+    (held : GasMeter.gasHeld meter ≤ message.gas) {e : EvmError}
+    -- The run of the message ends with the error `e`.
+    (h : processMessage fork message state substate meter held = .error e) :
+    -- Either the message moves a value, and that move fails with the error `e'` that gives `e`.
+    (message.shouldTransferValue = true ∧ message.value ≠ 0 ∧
+        ∃ e', (startState fork message state).moveEther fork message.caller
+          message.currentTarget message.value = .error e' ∧ e = .state e') ∨
+      -- Or the frame starts from an entry state and substate, with no precompile selected.
+      ∃ (entry : TransactionState) (entrySubstate : Substate),
+        Entered fork message state substate entry entrySubstate ∧
+        precompileAddress fork message = none ∧
+        -- And its run, by the runner of the children of the message, ends with `e`.
+        runFrame (step fork) (step_decreases fork) message.gas
+          (fun caller child _ => match child.target with
+            | some _ => processMessage fork child caller.state caller.substate.child
+            | none => processCreateMessage fork child caller.state caller.substate.child)
+          (startFrame message entry entrySubstate meter) held = .error e := by
+  rw [processMessage_unfold] at h
+  simp only [Except.map] at h
+  split at h
+  · rename_i hdo
+    cases h
+    split at hdo
+    · rename_i transfers
+      rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
+      · obtain ⟨e', hx, he⟩ := Base.mapError_eq_error hm
+        exact Or.inl ⟨transfers.1, transfers.2, e', hx, he.symm⟩
+      refine Or.inr ?_
+      rcases hpa : precompileAddress fork message with _ | addr
+      · simp only [hpa] at hdo
+        split at hdo
+        · rename_i hrun
+          cases hdo
+          exact ⟨_, _, Or.inr ⟨transfers, Base.mapError_ok_iff.mp hentry,
+            by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
+        · cases hdo
+      · simp only [hpa] at hdo
+        split at hdo
+        · cases hdo
+        · split at hdo <;> cases hdo
+    · rename_i transfers
+      rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
+      · cases hm
+      cases hentry
+      refine Or.inr ?_
+      rcases hpa : precompileAddress fork message with _ | addr
+      · simp only [hpa] at hdo
+        split at hdo
+        · rename_i hrun
+          cases hdo
+          exact ⟨_, _, Or.inl ⟨transfers, rfl, by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
+        · cases hdo
+      · simp only [hpa] at hdo
+        split at hdo
+        · cases hdo
+        · split at hdo <;> cases hdo
+  · cases h
+
 /-- A relation `M` of messages, as a relation of a caller, a message and the frame that ends it.
 
 The message starts from the caller's state, a child of the caller's substate and a new meter. -/

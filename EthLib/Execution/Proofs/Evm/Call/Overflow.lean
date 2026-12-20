@@ -186,54 +186,33 @@ theorem processMessage_ne_balanceOverflow_of_gas [LawfulGasMeter Meter]
         processMessage fork message state substate meter held ≠
           .error (.state (.balanceOverflow address)) := by
       intro message state substate meter held hn room address h
-      rw [processMessage_unfold] at h
-      simp only [Except.map] at h
-      split at h
-      · rename_i hdo
-        cases h
-        -- The frame starts with the supply of the message, so its run never overflows.
-        have ran : ∀ {entry : TransactionState}, entry.supply ≤ state.supply →
-            ∀ {e} {substate' : Substate}
-            (h : runFrame (step fork) (step_decreases fork) message.gas
-              (fun caller child _ => match child.target with
-                | some _ => processMessage fork child caller.state caller.substate.child
-                | none => processCreateMessage fork child caller.state caller.substate.child)
-              (startFrame message entry substate' meter) held = .error e),
-            e ≠ .state (.balanceOverflow address) := fun entered _ _ hrun he => by
-          subst he
-          exact runFrame_ne_balanceOverflow room
-            (fun caller child lt le => never caller child (hn ▸ lt) (room.mono le))
-            (fun caller child _ ended ran => keeps caller child ended ran) entered address hrun
-        have started := supply_startState message state
-        split at hdo
-        · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-          · cases hx : (startState fork message state).moveEther fork message.caller
-              message.currentTarget message.value with
-            | ok a => rw [hx] at hm; cases hm
-            | error e' =>
-              rw [hx] at hm
-              cases hm
-              -- The move of a value takes the value from the caller first.
-              --
-              -- So the target ends with at most what two distinct balances hold.
-              --
-              -- That is at most the supply.
-              exact TransactionState.moveEther_ne_balanceOverflow (started ▸ room.lt) _ _ _
-                address hx
-          have entered := (TransactionState.supply_moveEther
-            (Base.mapError_ok_iff.mp hentry)).trans started
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo; exact ran (Nat.le_of_eq entered) hrun rfl)
-        · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-          · cases hm
-          cases hentry
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo; exact ran (Nat.le_of_eq started) hrun rfl)
-      · cases h
+      -- The frame starts with the supply of the message, so its run never overflows.
+      have ran : ∀ {entry : TransactionState}, entry.supply ≤ state.supply →
+          ∀ {e} {substate' : Substate}
+          (h : runFrame (step fork) (step_decreases fork) message.gas
+            (fun caller child _ => match child.target with
+              | some _ => processMessage fork child caller.state caller.substate.child
+              | none => processCreateMessage fork child caller.state caller.substate.child)
+            (startFrame message entry substate' meter) held = .error e),
+          e ≠ .state (.balanceOverflow address) := fun entered _ _ hrun he => by
+        subst he
+        exact runFrame_ne_balanceOverflow room
+          (fun caller child lt le => never caller child (hn ▸ lt) (room.mono le))
+          (fun caller child _ ended ran => keeps caller child ended ran) entered address hrun
+      have started := supply_startState message state
+      rcases processMessage_error_cases fork message state substate meter held h with
+        ⟨-, -, e', hx, he⟩ | ⟨entry, entrySubstate, hentered, -, hrun⟩
+      · cases he
+        -- The move of a value takes the value from the caller first.
+        --
+        -- So the target ends with at most what two distinct balances hold.
+        --
+        -- That is at most the supply.
+        exact TransactionState.moveEther_ne_balanceOverflow (started ▸ room.lt) _ _ _ address hx
+      · rcases hentered with ⟨-, rfl, -⟩ | ⟨-, hentry, -⟩
+        · exact ran (Nat.le_of_eq started) hrun rfl
+        · exact ran (Nat.le_of_eq ((TransactionState.supply_moveEther hentry).trans started))
+            hrun rfl
     refine ⟨call, fun message state substate meter held hn room address h => ?_⟩
     obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
     exact call message prepared substate meter held hn

@@ -188,40 +188,26 @@ theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter]
         processMessage fork message state substate meter held ≠
           .error (.state (.noAccount address)) := by
       intro message state substate meter held hn hosts address h
-      rw [processMessage_unfold] at h
-      simp only [Except.map] at h
-      split at h
-      · rename_i hdo
-        cases h
-        -- The frame starts at a settled address, so its run never fails this way.
-        have ran : ∀ {entry : TransactionState},
-            SettledLe fork (startState fork message state) entry → ∀ {e} {substate' : Substate}
-            (h : runFrame (step fork) (step_decreases fork) message.gas
-              (fun caller child _ => match child.target with
-                | some _ => processMessage fork child caller.state caller.substate.child
-                | none => processCreateMessage fork child caller.state caller.substate.child)
-              (startFrame message entry substate' meter) held = .error e),
-            e ≠ .state (.noAccount address) := fun entered _ _ hrun he => by
-          subst he
-          exact runFrame_ne_noAccount (fun caller child lt => never caller child (hn ▸ lt))
-            (fun caller child _ ended ran => keeps caller child ended ran)
-            (fun hs => entered _ (hosts hs)) address hrun
-        split at hdo
-        · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-          · exact moveEther_ne_noAccount _ _ _ _ address hm
-          have entered := settledLe_moveEther (Base.mapError_ok_iff.mp hentry)
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo; exact ran entered hrun rfl)
-        · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-          · cases hm
-          cases hentry
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo; exact ran (SettledLe.refl _) hrun rfl)
-      · cases h
+      -- The frame starts at a settled address, so its run never fails this way.
+      have ran : ∀ {entry : TransactionState},
+          SettledLe fork (startState fork message state) entry → ∀ {e} {substate' : Substate}
+          (h : runFrame (step fork) (step_decreases fork) message.gas
+            (fun caller child _ => match child.target with
+              | some _ => processMessage fork child caller.state caller.substate.child
+              | none => processCreateMessage fork child caller.state caller.substate.child)
+            (startFrame message entry substate' meter) held = .error e),
+          e ≠ .state (.noAccount address) := fun entered _ _ hrun he => by
+        subst he
+        exact runFrame_ne_noAccount (fun caller child lt => never caller child (hn ▸ lt))
+          (fun caller child _ ended ran => keeps caller child ended ran)
+          (fun hs => entered _ (hosts hs)) address hrun
+      rcases processMessage_error_cases fork message state substate meter held h with
+        ⟨-, -, e', hx, he⟩ | ⟨entry, entrySubstate, hentered, -, hrun⟩
+      · cases he
+        exact moveEther_ne_noAccount _ _ _ _ address (by rw [hx]; rfl)
+      · rcases hentered with ⟨-, rfl, -⟩ | ⟨-, hentry, -⟩
+        · exact ran (SettledLe.refl _) hrun rfl
+        · exact ran (settledLe_moveEther hentry) hrun rfl
     refine ⟨fun message state substate meter held hn hosts address => call message state substate
       meter held hn (fun hs => settledLe_startState message state _ (hosts hs)) address,
       fun message state substate meter held hn address h => ?_⟩
