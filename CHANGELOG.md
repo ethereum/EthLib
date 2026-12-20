@@ -13,7 +13,8 @@ Not yet released.
   `step_eq_child_create_accounts` (new, `Execution/Proofs/Evm/Call/StepRules.lean`) states it, in the state of the frame that waits for the creation.
   `step_eq_child_create_caller` (new, same file) states that the creator is the current account of the step.
   The proofs of `step_eq_child_create_nonce_le` and `accountDeployable_of_create_step` read them in place of their own unfolding of the step.
-  The creator is the current account of the step.
+  No existing statement changes.
+
 - In Lean, ten proofs about the removal of the empty touched accounts share one walk of the deletions ([#6879](https://github.com/ethereum/EthLib/pull/6879)).
   `destroyTouchedEmptyAccounts_invariant` (new, `Execution/Proofs/State/Tracker.lean`) shows that a property survives the removal when each deletion of a touched account that exists and is empty keeps it.
   The proofs in `Tracker.lean`, `Frame.lean`, `Supply.lean` and `Wiped.lean` (same folder), and in `Execution/Proofs/Transactions/Deletion.lean` and `Execution/Proofs/Transactions/NoninterferenceRun.lean`, read it in place of their own walk of the deletions.
