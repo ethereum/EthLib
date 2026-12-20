@@ -1329,7 +1329,11 @@ theorem getRoot_fromSnapshot_eq {snapshot : DepositTreeSnapshot} {rebuilt : Depo
 
 /-! ## The proof of a deposit -/
 
-/-- A proof that the tree gives is at an index past its finalized deposits and below its count. -/
+/-- A proof that the tree gives is at an index past its finalized deposits and below its count.
+
+The Phase 0 deposit contract specification sets the depth 32, §Constants.
+
+The Phase 0 beacon chain specification adds a node for the count, §Types, DepositProof. -/
 theorem getProof_ok
     -- The tree, the index, the leaf, and a proof of 33 nodes.
     {tree : DepositTree} {index : Nat} {leaf : Root}

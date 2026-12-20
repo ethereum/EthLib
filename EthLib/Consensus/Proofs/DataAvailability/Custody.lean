@@ -42,7 +42,9 @@ theorem firstUInt64_eq_byteRead (bytes : Base.Bytes32) :
   simp only [Base.bytesOfVector, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hi,
     Option.getD_some, Vector.getElem_toArray]
 
-/-- The group of an ID: its first eight SHA-256 bytes, least significant first, modulo the count. -/
+/-- The group of an ID: its first eight SHA-256 bytes, least significant first, modulo the count.
+
+The Fulu data availability sampling core specification reads them so, §`get_custody_groups`. -/
 theorem groupOfId_eq_byteRead (config : Config) (id : NodeID) :
     groupOfId config id =
       (List.range 8).foldr (fun i (acc : UInt64) => acc <<< 8 |||

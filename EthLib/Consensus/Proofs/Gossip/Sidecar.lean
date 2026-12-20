@@ -31,12 +31,16 @@ theorem ite_andThen {condition : Prop} [Decidable condition] {first second : Val
       if condition then first.andThen next else second.andThen next := by
   split <;> rfl
 
-/-- At Deneb the mainnet limit is 6 blobs per block. -/
+/-- At Deneb the mainnet limit is 6 blobs per block.
+
+The Deneb beacon chain specification sets it, §Configs, Execution. -/
 theorem maxBlobSidecarsPerBlock_mainnet_deneb :
     maxBlobSidecarsPerBlock Config.mainnet .dencun = 6 := by
   decide
 
-/-- At Electra the mainnet limit is 9 blobs per block, so index 6 passes there only. -/
+/-- At Electra the mainnet limit is 9 blobs per block, so index 6 passes there only.
+
+The Electra beacon chain specification sets 9, §Configs, Execution. -/
 theorem maxBlobSidecarsPerBlock_mainnet_electra :
     maxBlobSidecarsPerBlock Config.mainnet .pectra = 9 := by
   decide

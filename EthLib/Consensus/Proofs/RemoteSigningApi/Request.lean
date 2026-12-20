@@ -595,7 +595,12 @@ theorem ofJson_emptyAuthData {m : Std.TreeMap.Raw String Json compare}
   simp [SigningRequest.ofJson, type, root, auth, empty, bind, Except.bind, throw, throwThe,
     MonadExceptOf.throw]
 
-/-- Authentication data whose hex holds more than 4096 bytes does not read. -/
+/-- Authentication data whose hex holds more than 4096 bytes does not read.
+
+The [signing schema] allows at most 4096 bytes of authentication data.
+
+[signing schema]: https://github.com/ethereum/remote-signing-api/blob/514525ca961a9d001e96a02bf870285a8ae401a4/signing/schemas.yaml?plain=1#L1124
+-/
 theorem ofApiJson_builderRequestAuth_long {document : Json}
     {m : Std.TreeMap.Raw String Json compare} {text : String} {data : Bytes}
     -- The document is an object.
@@ -636,7 +641,12 @@ theorem ofApiJson_builderRequestAuth_long {document : Json}
   rw [valueOfFields]
   simp [hexField, inner, Spelling.part, Spelling.unmarked, Except.toOption, bind, Except.bind]
 
-/-- A document whose authentication data holds more than 4096 bytes is refused. -/
+/-- A document whose authentication data holds more than 4096 bytes is refused.
+
+The [signing schema] allows at most 4096 bytes of authentication data.
+
+[signing schema]: https://github.com/ethereum/remote-signing-api/blob/514525ca961a9d001e96a02bf870285a8ae401a4/signing/schemas.yaml?plain=1#L1124
+-/
 theorem ofJson_longAuthData {m : Std.TreeMap.Raw String Json compare}
     {signingRoot : Option Root} {body auth : Json} {n : Std.TreeMap.Raw String Json compare}
     {text : String} {data : Bytes}

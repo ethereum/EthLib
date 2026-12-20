@@ -225,7 +225,8 @@ theorem finalizedSiblings_eq_error {pending : List Root} {size level levels : Na
 end DepositTreeSnapshot
 
 /-- Roots and a count that compute a root have a count below the capacity, and at most 32 roots.
--/
+
+The Phase 0 deposit contract specification sets the depth 32, §Constants. -/
 private theorem DepositTreeSnapshot.bounds_of_calculateRootOf {finalized : List Root}
     {count : Nat} {root : Root}
     (computed : DepositTreeSnapshot.calculateRootOf finalized count = .ok root) :

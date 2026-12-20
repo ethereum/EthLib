@@ -10,6 +10,8 @@ An adversary wins with two different execution headers whose branches climb to o
 
 Each branch climbs from node 25, as the light client check does from Capella to Fulu.
 
+The Capella light client sync protocol sets node 25, §Constants.
+
 At a fork from Deneb, a slot from Deneb climbs from the whole header.
 
 An earlier slot from Capella climbs from the header cut to the fields of Capella, also at node 25.
@@ -73,6 +75,8 @@ def extractExecution (claim : ExecutionClaim preset fork) :
   let climbs ← (match roots.firstRoot >>= toChunk, roots.secondRoot >>= toChunk with
     | .ok firstLeaf, .ok secondLeaf => do
       -- Node 25 is at depth 4 and has index 9 among the nodes of its depth.
+      --
+      -- Capella light client sync protocol, §Constants.
       let climbs ← extractBranches queryHash (Nat.log2 EXECUTION_PAYLOAD_GINDEX)
         { index := EXECUTION_PAYLOAD_GINDEX % 2 ^ Nat.log2 EXECUTION_PAYLOAD_GINDEX
           firstLeaf
@@ -165,7 +169,11 @@ theorem hashBound_executionPayloadHeader :
 
 The 14 field roots, 15 from Capella, pad to 16 leaves, which take 15 hashes.
 
-The logs bloom of 256 bytes takes 7, and the extra data 1 for its length. -/
+The logs bloom of 256 bytes takes 7, and the extra data 1 for its length.
+
+The Bellatrix and Capella beacon chain specifications give the fields, §ExecutionPayloadHeader.
+
+The Bellatrix one sets the logs bloom, §Presets, Execution. -/
 private theorem headerHashBound_mainnet_of_lt_dencun (beforeDeneb : fork < .dencun) :
     headerHashBound .mainnet fork = 23 := by
   cases fork <;> first | decide +kernel | exact absurd beforeDeneb (by decide)
@@ -174,7 +182,11 @@ private theorem headerHashBound_mainnet_of_lt_dencun (beforeDeneb : fork < .denc
 
 The 17 field roots pad to 32 leaves, which take 31 hashes.
 
-The logs bloom of 256 bytes takes 7, and the extra data 1 for its length. -/
+The logs bloom of 256 bytes takes 7, and the extra data 1 for its length.
+
+The Deneb beacon chain specification gives the fields, §ExecutionPayloadHeader.
+
+The Bellatrix one sets the logs bloom, §Presets, Execution. -/
 private theorem headerHashBound_mainnet_of_dencun_le (deneb : .dencun ≤ fork) :
     headerHashBound .mainnet fork = 39 := by
   cases fork <;> first | decide +kernel | exact absurd deneb (by decide)

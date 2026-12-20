@@ -83,7 +83,9 @@ theorem isEligibleForActivationQueue_iff_of_lt_electra (before : fork < .pectra)
   have notElectra : ¬ Fork.pectra ≤ fork := Nat.not_le_of_lt before
   simp [isEligibleForActivationQueue, notElectra]
 
-/-- The byte of the flag at an index below 8 is `2^i`, for the index `i`. -/
+/-- The byte of the flag at an index below 8 is `2^i`, for the index `i`.
+
+The Altair beacon chain specification makes the flags one byte, §Types, ParticipationFlags. -/
 theorem flagBit_toNat {flagIndex : UInt64} (small : flagIndex < 8) :
     (flagBit flagIndex).toNat = 2 ^ flagIndex.toNat := by
   obtain ⟨index, rfl⟩ : ∃ index : Fin 8, index.val.toUInt64 = flagIndex :=

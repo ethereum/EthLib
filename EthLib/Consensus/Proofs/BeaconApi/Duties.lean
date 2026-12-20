@@ -1697,6 +1697,8 @@ theorem dutiesResponse_attester_error {config : Config} {state : BeaconState pre
       state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
         preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The shuffle has at most 256 rounds.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- The attester answer at the epoch fails with `error`.
     (failed : dutiesResponse config state .attester epoch indices genesisRoot = .error error) :
@@ -1741,6 +1743,8 @@ theorem dutiesResponse_attester_error_code {config : Config} {state : BeaconStat
       state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
         preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The shuffle has at most 256 rounds.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256)
     -- The attester answer at the epoch fails with `error`.
     (failed : dutiesResponse config state .attester epoch indices genesisRoot = .error error) :

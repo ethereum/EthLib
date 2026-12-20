@@ -1201,7 +1201,12 @@ private theorem foldl_highest {preset : Preset} (highest : EraGroup preset) :
         · split <;> assumption
         · exact hbefore x (by simp [hx])
 
-/-- The name of a file of groups is the configuration name, the lowest era and a short root. -/
+/-- The name of a file of groups is the configuration name, the lowest era and a short root.
+
+The [era format] gives this name, with the first 4 bytes of the root, §File name.
+
+[era format]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md?plain=1#L17
+-/
 theorem eraFileName_eq {preset : Preset} {config : Config} {first : EraGroup preset}
     {rest before after : List (EraGroup preset)} {highest : EraGroup preset} {lowest : Nat}
     -- The groups split at the group `highest`, whose root goes into the name.

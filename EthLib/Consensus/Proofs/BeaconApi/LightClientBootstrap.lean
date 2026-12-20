@@ -581,7 +581,11 @@ theorem apiSszOr500_bootstrapFor_eq_error_iff (presets : preset = .mainnet ∨ p
     exact apiSszOr500_bind_eq_error_iff fun bootstrap _ =>
       Serialization.Ssz.SszType.serialize_exists_ok_of_maxSize bootstrap largest small
 
-/-- A sync committee takes 48 bytes for each key, and 48 for the aggregate key. -/
+/-- A sync committee takes 48 bytes for each key, and 48 for the aggregate key.
+
+The Phase 0 beacon chain specification makes a key 48 bytes, §Types.
+
+The Altair one gives a committee its keys and their aggregate key, §SyncCommittee. -/
 private theorem fixedSize_syncCommittee (preset : Preset) :
     (SszType.desc (SyncCommittee preset)).fixedSize =
       some (48 * preset.SYNC_COMMITTEE_SIZE.toNat + 48) := by

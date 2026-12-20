@@ -15,7 +15,11 @@ namespace EthLib.Consensus
 
 open Base Serialization.Ssz
 
-/-- The root of deposit data is seven hashes, with a hash in any lawful monad. -/
+/-- The root of deposit data is seven hashes, with a hash in any lawful monad.
+
+The Phase 0 beacon chain specification gives its fields, §DepositData.
+
+It makes the key 48 bytes, the signature 96 and the amount 8, §Types. -/
 theorem hashTreeRootM_depositData {m : Type → Type} [Monad m] [LawfulMonad m]
     -- The hash.
     (hash : ByteArray → m ByteArray)

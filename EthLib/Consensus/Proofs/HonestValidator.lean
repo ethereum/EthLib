@@ -543,6 +543,8 @@ theorem getCommitteeAssignment_ne_none {state : BeaconState preset fork} {epoch 
         (mem_committeePositions_of_epoch positive positioned slotEpoch indexLt)
       simp [computed, mem, Except.mapError, bind, Except.bind, pure, Except.pure] at step
     -- Above 256 rounds a nonempty committee has no value, yet the active validators fill one.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     have lengthPos : 0 < preset.SLOTS_PER_EPOCH.toNat :=
       Nat.pos_of_ne_zero fun zero => positive (UInt64.toNat_inj.mp (by simpa using zero))
     have perPos : 0 < (getCommitteeCountPerSlot state epoch).toNat :=
@@ -700,6 +702,8 @@ theorem getCommitteeAssignment_exists {state : BeaconState preset fork} {epoch :
     (committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
       preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The shuffle has at most 256 rounds.
+    --
+    -- Each round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     -- The assignment has a value.
     ∃ assignment, getCommitteeAssignment state epoch validatorIndex = .ok assignment := by

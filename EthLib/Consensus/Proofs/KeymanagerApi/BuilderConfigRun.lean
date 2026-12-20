@@ -24,6 +24,10 @@ open Lean Base Cryptography.Bls BuilderApi
 /-- Whether an entry is within the bounds of the schema, as its reader checks them.
 
 Its URL has 1 to 2048 bytes, its data 1 to 4096 bytes, and its list of keys at most 64 items.
+
+The [builder entry schema] sets these bounds.
+
+[builder entry schema]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/types/builder_entry.yaml?plain=1#L54
 -/
 def BuilderEntrySetting.WithinBounds (entry : BuilderEntrySetting) : Prop :=
   1 ≤ entry.url.utf8ByteSize ∧ entry.url.utf8ByteSize ≤ MAX_BUILDER_URL_SIZE ∧
@@ -107,7 +111,12 @@ private theorem withinBounds_of_readBuilderEntrySetting {path : String} {documen
     · rename_i ok; cases r; exact ok
     · cases r
 
-/-- A list of entries that reads has at most 64 entries, each within the bounds of the schema. -/
+/-- A list of entries that reads has at most 64 entries, each within the bounds of the schema.
+
+The [builder configuration schema] allows at most 64 entries.
+
+[builder configuration schema]: https://github.com/ethereum/keymanager-APIs/blob/2d8a02843cbf91f7ebc6274bf68a89b908019130/types/builder_entry.yaml?plain=1#L45
+-/
 private theorem withinBounds_of_readBuilderEntries {path : String} {document : Json}
     {entries : List BuilderEntrySetting} (h : readBuilderEntries path document = .ok entries) :
     entries.length ≤ MAX_BUILDER_ENTRIES ∧ ∀ entry ∈ entries, entry.WithinBounds := by

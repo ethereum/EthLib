@@ -306,6 +306,8 @@ theorem ExecutionPayload.hashTreeRoot_header {preset : Preset} {fork : Fork}
     | error e => simp [ExecutionPayload.header, h, bind, Except.bind] at made
     | ok r => exact ⟨r, rfl⟩
   -- The transactions sit at position 13, and from Capella the withdrawals at position 14.
+  --
+  -- Bellatrix and Capella beacon chain specifications, §ExecutionPayload.
   by_cases capella : Fork.shapella ≤ fork
   · obtain ⟨wRoot, w⟩ : ∃ r, SszType.hashTreeRoot (payload.withdrawals capella) = .ok r := by
       cases h : SszType.hashTreeRoot (payload.withdrawals capella) with

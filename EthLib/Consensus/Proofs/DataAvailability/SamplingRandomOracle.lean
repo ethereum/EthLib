@@ -615,7 +615,13 @@ theorem prEvent_queryCustodyGroups_served_le (config : Config) (preset : Preset)
         rw [searchBound, ← counted]
         simp
 
-/-- On mainnet, a bound on the chance that a node accepts data that a network withholds. -/
+/-- On mainnet, a bound on the chance that a node accepts data that a network withholds.
+
+The Fulu data availability sampling core specification sets 128 columns, §Size parameters.
+
+From half of them it rebuilds the data, §Reconstruction and cross-seeding.
+
+It sets 128 custody groups, §Configs, Custody setting. -/
 theorem prEvent_queryCustodyGroups_served_le_mainnet (nodeId : NodeID) (count : UInt64)
     -- The search has some fuel, and the network serves the columns where `served` holds.
     (fuel : Nat) (served : ColumnIndex → Bool)
