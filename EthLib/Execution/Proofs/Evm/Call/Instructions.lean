@@ -845,26 +845,10 @@ theorem memoryAligned_callStep {kind : CallKind} {evm : Evm fork Meter}
         32 = 0 := by
     rw [m4]
     exact size_memoryExtend_mod hmod1 _
-  have skip : ∀ {x : Evm fork Meter} {gas reservoir : Nat}, x.memory.size % 32 = 0 →
-      (.next <$> skipCall x gas reservoir) = .ok r → r.MemoryAligned := by
-    intro x gas reservoir hx hs
-    cases hc : skipCall x gas reservoir with
-    | error => simp [hc, Functor.map, Except.map] at hs
-    | ok after =>
-      simp only [hc, Functor.map, Except.map, Except.ok.injEq] at hs
-      subst hs
-      obtain ⟨stack, -, rfl⟩ := skipCall_eq_ok hc
-      exact hx
-  unfold finishCall finishCallUsing at hr
-  split at hr
-  · cases hr
-  dsimp only at hr
-  split at hr
-  · exact skip (by exact grown) hr
-  unfold genericCall at hr
-  split at hr
-  · exact skip (by exact grown) hr
-  cases hr
+  rcases finishCall_eq_ok hr with ⟨after, rfl, -, hs⟩ | rfl
+  · -- The call is skipped: the frame keeps the memory of the caller, grown for both ranges.
+    obtain ⟨stack, -, rfl⟩ := skipCall_eq_ok hs
+    exact grown
   intro child after hresume
   rw [size_resumeCall (fun hnz => ?_) hresume]
   · exact grown
