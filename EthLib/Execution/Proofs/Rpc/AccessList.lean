@@ -46,7 +46,7 @@ private theorem blockAccessFields_mkObj {pairs : List (String × Json)}
   refine ⟨kvs.toList, ?_, hp⟩
   simp only [hobj, blockAccessFields, hasExactly_of_perm hp, ↓reduceIte]
 
-/-- Two written fields with distinct names read back, each by its name. -/
+/-- An object of two fields with distinct names passes the field check, and each reads back. -/
 private theorem blockAccessFields_pair {k l : String} {x y : Json} (hkl : k ≠ l) :
     ∃ fs, blockAccessFields [k, l] (Json.mkObj [(k, x), (l, y)]) = .ok fs ∧
       field "block access list" fs k = .ok x ∧ field "block access list" fs l = .ok y := by

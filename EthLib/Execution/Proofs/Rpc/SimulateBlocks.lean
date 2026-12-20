@@ -1251,6 +1251,7 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
   -- Unlike the theorem below, this one takes the block check itself, and no codes of the state.
   obtain ⟨parent, parentHash, filled, result, hash, -, -, hRun, rfl⟩ := simulateBlock_valid_header h
   dsimp only at hFork hUnsigned hSenders hCheck ⊢
+  -- Name the default header, the header that the block runs under.
   generalize simulatedHeader chain.config fork base parent parentHash number time {} true =
     header at hRun hFork hCheck ⊢
   have hLen : (filled.map (·.2)).length = txs.length := by

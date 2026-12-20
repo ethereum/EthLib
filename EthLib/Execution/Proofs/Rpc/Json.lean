@@ -72,6 +72,7 @@ theorem withdrawal_withdrawalJson (w : Blocks.Withdrawal) :
     ("index", quantityJson w.index.toNat), ("validatorIndex", quantityJson w.validatorIndex.toNat),
     ("address", dataJson w.address.toList), ("amount", quantityJson w.amount.toNat)]
   have hd : pairs.Pairwise fun a b => a.1 ≠ b.1 := by simp [pairs]
+  -- No field is `null`, so the reader keeps all four fields.
   obtain ⟨fs, hfs, hp⟩ := fields_mkObj "withdrawal" hd (by simp [pairs, quantityJson, dataJson])
   exact withdrawal_eq_ok_iff.mpr ⟨fs, hfs, hasExactly_of_perm hp, _, _, _, _,
     (lookup_of_perm hp hd _).trans rfl, (lookup_of_perm hp hd _).trans rfl,
