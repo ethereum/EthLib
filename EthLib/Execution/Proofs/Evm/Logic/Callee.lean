@@ -276,7 +276,7 @@ theorem meets_of_specUnder {code : ByteArray}
   refine ⟨fun caller message _ child ran hcode htarget noValue noPrecompile hg => ?_,
     (meets_process fork bound).aborts⟩
   obtain ⟨target, ht⟩ := Option.isSome_iff_exists.mp htarget
-  simp only [processRunner, messageRunner, ht] at ran
+  simp only [processRunner, ht] at ran
   rcases (hspec message caller.state caller.substate.child hcode hg).runFrame
       (meets message.gas) (at_startFrame hcode _ _) (Nat.le_refl _) with
     ⟨stopped, hrun, hq⟩ | ⟨e, hrun, -⟩
@@ -326,7 +326,7 @@ theorem meets_paidNoCode (bound : Nat) :
   refine ⟨fun caller message _ child ran hcode htarget noPrecompile transfers => ?_,
     (meets_process fork bound).aborts⟩
   obtain ⟨target, ht⟩ := Option.isSome_iff_exists.mp htarget
-  simp only [processRunner, messageRunner, ht] at ran
+  simp only [processRunner, ht] at ran
   obtain ⟨movedState, moved⟩ := moveEther_of_processMessage_eq_ok transfers ran
   exact ⟨movedState, moved, processMessage_empty_value hcode transfers moved noPrecompile ran⟩
 

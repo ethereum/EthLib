@@ -327,37 +327,10 @@ private theorem missingCodeRules [LawfulGasMeter Meter] :
   resumeOk available hs hc hr := by
     rw [(sameContext_of_step_eq_child hs hr).state, state_incorporateChild]
     have held := (stepRules_hasCodes.step hs).1.2.1 available
-    simp only [messageRunner] at hc
+    simp only [processRunner] at hc
     split at hc
     · exact hasCodes_processMessage hc held
     · exact hasCodes_processCreateMessage hc held
-
-/-- No call or creation from a state that holds every code aborts for a missing code. -/
-theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter]
-    -- The gas of the messages, a parameter; the induction is in the rules of message errors.
-    (n : Nat) :
-    -- First, take a call with any state, substate and meter.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      -- The meter holds at most the gas of the message, which has `n` gas.
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-      -- The state holds every code.
-      HasCodes state →
-      -- The call does not abort for a missing code, whatever its hash.
-      ∀ codeHash, processMessage fork message state substate meter held ≠
-        .error (.state (.missingCode codeHash))) ∧
-    -- Second, take a creation with any state, substate and meter.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      -- The meter holds at most the gas of the message, which has `n` gas.
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-      -- The state holds every code.
-      HasCodes state →
-      -- The creation does not abort for a missing code, whatever its hash.
-      ∀ codeHash, processCreateMessage fork message state substate meter held ≠
-        .error (.state (.missingCode codeHash))) :=
-  ⟨fun message state substate meter held _ available c =>
-    NoMiss.ne ((missingCodeRules.errorsMeet message state substate meter held).1 available) c,
-    fun message state substate meter held _ available c =>
-    NoMiss.ne ((missingCodeRules.errorsMeet message state substate meter held).2 available) c⟩
 
 /-- A call from a state that holds the code of every account never aborts for a missing code. -/
 theorem processMessage_ne_missingCode [LawfulGasMeter Meter] {message : Message fork}
@@ -366,8 +339,8 @@ theorem processMessage_ne_missingCode [LawfulGasMeter Meter] {message : Message 
     (codeHash : Hash32) :
     processMessage fork message state substate meter held ≠
       .error (.state (.missingCode codeHash)) :=
-  (processMessage_ne_missingCode_of_gas message.gas).1 message state substate meter held rfl
-    available codeHash
+  NoMiss.ne ((missingCodeRules.errorsMeet message state substate meter held).1 available)
+    codeHash
 
 /-- A creation from a state that holds every code never aborts for a missing code. -/
 theorem processCreateMessage_ne_missingCode [LawfulGasMeter Meter] {message : Message fork}
@@ -376,7 +349,7 @@ theorem processCreateMessage_ne_missingCode [LawfulGasMeter Meter] {message : Me
     (codeHash : Hash32) :
     processCreateMessage fork message state substate meter held ≠
       .error (.state (.missingCode codeHash)) :=
-  (processMessage_ne_missingCode_of_gas message.gas).2 message state substate meter held rfl
-    available codeHash
+  NoMiss.ne ((missingCodeRules.errorsMeet message state substate meter held).2 available)
+    codeHash
 
 end EthLib.Execution.Evm

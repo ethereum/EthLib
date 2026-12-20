@@ -340,7 +340,7 @@ private theorem stateAbortRules [LawfulGasMeter Meter] :
     have context := sameContext_of_step_eq_child hs hr
     refine ⟨?_, ?_⟩
     · rw [context.state, state_incorporateChild]
-      simp only [messageRunner] at hc
+      simp only [processRunner] at hc
       split at hc
       · exact noncesFit_processMessage ((stepRules_noncesFit.step hs).1 inv.1) hc
       · rename_i hnone

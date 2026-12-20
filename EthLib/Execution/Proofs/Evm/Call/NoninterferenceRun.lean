@@ -699,9 +699,9 @@ private theorem runFrame_agrees [LawfulGasMeter Meter]
 /-- The runner keeps what a run keeps, and ends each message with that message. -/
 private theorem runner_ensures [LawfulGasMeter Meter] (bound : Nat) :
     RunnerEnsures (fun caller message child => Kept caller child ∧ child.message = message)
-      (messageRunner (Meter := Meter) fork bound) := by
+      (processRunner (Meter := Meter) fork bound) := by
   intro caller message lt ended h
-  unfold messageRunner at h
+  unfold processRunner at h
   split at h
   · exact ⟨⟨readsLe_processMessage h, keepsCodeOrigin_processMessage h⟩,
       (processMessage_message _).1 _ _ _ _ _ rfl _ h⟩
@@ -743,7 +743,7 @@ private def runBody [LawfulGasMeter Meter] (fork : Base.Fork) (message : Message
       | none => pure ⟨{ evm with running := false }, held⟩
   | none =>
     match h : runFrame (step fork) (step_decreases fork) message.gas
-        (messageRunner fork message.gas) evm held with
+        (processRunner fork message.gas) evm held with
     | .error e => throw e
     | .ok after => pure ⟨after, Nat.le_trans (gasHeld_runFrame_le h) held⟩
 
@@ -865,11 +865,11 @@ private theorem runBody_agrees [LawfulGasMeter Meter]
       -- The first caller has code from the block or writes, and has read the target.
       CodeOrigin block c1.state → m.currentTarget ∈ c1.state.accountReads →
       -- The runner from `c1` ends with `ended`.
-      messageRunner (Meter := Meter) fork message.gas c1 m lt = .ok ended →
+      processRunner (Meter := Meter) fork message.gas c1 m lt = .ok ended →
       -- The reads of `ended` are in the sets.
       ReadsIn account slot ended.val.state →
       -- Then the runner from `c2` ends with a frame `ended'`.
-      ∃ ended', messageRunner (Meter := Meter) fork message.gas c2 m lt = .ok ended' ∧
+      ∃ ended', processRunner (Meter := Meter) fork message.gas c2 m lt = .ok ended' ∧
         -- The frames `ended` and `ended'` agree.
         FrameAgrees account slot code ended.val ended'.val)
     -- The two states.
@@ -982,13 +982,13 @@ private theorem agrees_induction [LawfulGasMeter Meter] {block : BlockState}
       have hentered := entered_of_enterState substate hent
       have sim : ∀ c1 c2 m lt ended, FrameAgrees account slot code c1 c2 →
           CodeOrigin block c1.state → m.currentTarget ∈ c1.state.accountReads →
-      messageRunner (Meter := Meter) fork message.gas c1 m lt = .ok ended →
+      processRunner (Meter := Meter) fork message.gas c1 m lt = .ok ended →
           ReadsIn account slot ended.val.state →
-          ∃ ended', messageRunner (Meter := Meter) fork message.gas c2 m lt = .ok ended' ∧
+          ∃ ended', processRunner (Meter := Meter) fork message.gas c2 m lt = .ok ended' ∧
             FrameAgrees account slot code ended.val ended'.val := by
         intro c1 c2 m lt ended1 hfc ho hm hr hri
         obtain ⟨s, rfl⟩ : ∃ s, c2 = { c1 with state := s } := ⟨_, hfc.rest⟩
-        unfold messageRunner at hr ⊢
+        unfold processRunner at hr ⊢
         split at hr
         · exact (ih m.gas (hn ▸ lt)).1 m c1.state s c1.substate.child _ _ rfl hfc.state ho hm
             ended1 hr hri

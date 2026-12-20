@@ -99,7 +99,7 @@ theorem meets_runsAll {ι : Type} {code : ι → ByteArray}
   refine ⟨fun caller message lt child ran => ⟨fun i hcode htarget noPrecompile hg => ?_,
     (hB bound).ok caller message lt child ran⟩, (meets_process fork bound).aborts⟩
   obtain ⟨target, ht⟩ := Option.isSome_iff_exists.mp htarget
-  simp only [processRunner, messageRunner, ht] at ran
+  simp only [processRunner, ht] at ran
   by_cases transfers : message.shouldTransferValue = true ∧ message.value ≠ 0
   · obtain ⟨moved, hmoved⟩ := moveEther_of_processMessage_eq_ok transfers ran
     rcases (hspec i message caller.state caller.substate.child _ _ hcode hg

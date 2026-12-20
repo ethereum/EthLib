@@ -108,38 +108,13 @@ private theorem overflowRules [LawfulGasMeter Meter] :
     subst he
     exact resume_ne_state hs _ hr
   resumeOk inv hs hc hr := by
-    simp only [messageRunner] at hc
+    simp only [processRunner] at hc
     refine inv.mono ?_
     rw [(sameContext_of_step_eq_child hs hr).state, state_incorporateChild]
     refine Nat.le_trans ?_ (stepRules_supplyLe.step hs).1.1
     split at hc
     · exact (supplyLe_processMessage hc).1
     · exact (supplyLe_processCreateMessage hc).1
-
-/-- No call or creation overflows a balance when the supply it starts with leaves room. -/
-theorem processMessage_ne_balanceOverflow_of_gas [LawfulGasMeter Meter]
-    -- The gas of the message, a parameter; the induction is in the rules of message errors.
-    (n : Nat) :
-    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-      -- The supply of the state leaves room for every credit of a message.
-      SupplyRoom fork state.supply → ∀ address,
-        -- The call does not fail with an overflow of the balance at any address.
-        processMessage fork message state substate meter held ≠
-          .error (.state (.balanceOverflow address))) ∧
-    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-      -- The supply of the state leaves room for every credit of a message.
-      SupplyRoom fork state.supply → ∀ address,
-        -- The creation does not fail with an overflow of the balance at any address.
-        processCreateMessage fork message state substate meter held ≠
-          .error (.state (.balanceOverflow address))) :=
-  ⟨fun message state substate meter held _ room address h =>
-    (overflowRules.errorsMeet message state substate meter held).1 room _ h address rfl,
-    fun message state substate meter held _ room address h =>
-    (overflowRules.errorsMeet message state substate meter held).2 room _ h address rfl⟩
 
 /-- No call overflows a balance when the supply it starts with leaves room. -/
 theorem processMessage_ne_balanceOverflow [LawfulGasMeter Meter] {message : Message fork}
@@ -148,8 +123,7 @@ theorem processMessage_ne_balanceOverflow [LawfulGasMeter Meter] {message : Mess
     (address : Address) :
     processMessage fork message state substate meter held ≠
       .error (.state (.balanceOverflow address)) :=
-  (processMessage_ne_balanceOverflow_of_gas message.gas).1 message state substate meter held rfl
-    room address
+  fun h => (overflowRules.errorsMeet message state substate meter held).1 room _ h address rfl
 
 /-- No creation overflows a balance when the supply it starts with leaves room. -/
 theorem processCreateMessage_ne_balanceOverflow [LawfulGasMeter Meter] {message : Message fork}
@@ -158,7 +132,6 @@ theorem processCreateMessage_ne_balanceOverflow [LawfulGasMeter Meter] {message 
     (address : Address) :
     processCreateMessage fork message state substate meter held ≠
       .error (.state (.balanceOverflow address)) :=
-  (processMessage_ne_balanceOverflow_of_gas message.gas).2 message state substate meter held rfl
-    room address
+  fun h => (overflowRules.errorsMeet message state substate meter held).2 room _ h address rfl
 
 end EthLib.Execution.Evm

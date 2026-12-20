@@ -111,31 +111,6 @@ private theorem fundedRules [LawfulGasMeter Meter] :
     exact resume_ne_state hs _ hr
   resumeOk _ _ _ _ := trivial
 
-/-- A funded call or creation never fails for a balance below an amount. -/
-theorem processMessage_ne_insufficientBalance_of_gas [LawfulGasMeter Meter]
-    -- The gas that the messages below carry.
-    (n : Nat) :
-    -- Take a call message with gas `n`, its start state and substate, and a meter it can hold.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-      -- The caller holds the value that the message moves, if it moves value.
-      Funded message state →
-      -- The call does not fail for a balance below an amount, at any address.
-      ∀ address, processMessage fork message state substate meter held ≠
-        .error (.state (.insufficientBalance address))) ∧
-    -- Take a creation message with gas `n`, its start state and substate, and a meter it can hold.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-      -- The caller holds the value that the message moves, if it moves value.
-      Funded message state →
-      -- The creation does not fail for a balance below an amount, at any address.
-      ∀ address, processCreateMessage fork message state substate meter held ≠
-        .error (.state (.insufficientBalance address))) :=
-  ⟨fun message state substate meter held _ funded address h =>
-    (fundedRules.errorsMeet message state substate meter held).1 funded _ h address rfl,
-    fun message state substate meter held _ funded address h =>
-    (fundedRules.errorsMeet message state substate meter held).2 funded _ h address rfl⟩
-
 /-- A call whose caller holds its value never fails for a balance below an amount. -/
 theorem processMessage_ne_insufficientBalance [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
@@ -143,8 +118,7 @@ theorem processMessage_ne_insufficientBalance [LawfulGasMeter Meter] {message : 
     (address : Address) :
     processMessage fork message state substate meter held ≠
       .error (.state (.insufficientBalance address)) :=
-  (processMessage_ne_insufficientBalance_of_gas message.gas).1 message state substate meter held
-    rfl funded address
+  fun h => (fundedRules.errorsMeet message state substate meter held).1 funded _ h address rfl
 
 /-- A creation whose caller holds its value never fails for a balance below an amount. -/
 theorem processCreateMessage_ne_insufficientBalance [LawfulGasMeter Meter]
@@ -153,7 +127,6 @@ theorem processCreateMessage_ne_insufficientBalance [LawfulGasMeter Meter]
     (address : Address) :
     processCreateMessage fork message state substate meter held ≠
       .error (.state (.insufficientBalance address)) :=
-  (processMessage_ne_insufficientBalance_of_gas message.gas).2 message state substate meter held
-    rfl funded address
+  fun h => (fundedRules.errorsMeet message state substate meter held).2 funded _ h address rfl
 
 end EthLib.Execution.Evm

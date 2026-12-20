@@ -3,7 +3,6 @@ module
 public import EthLib.Execution.Proofs.Evm.Logic.Loop
 public import EthLib.Execution.Proofs.Evm.Logic.Wp
 public import EthLib.Execution.Proofs.Evm.Call.MessageCall
-public import EthLib.Execution.Proofs.Evm.Call.Run
 public import EthLib.Execution.Proofs.Evm.Call.BlockState
 
 /-!
@@ -252,14 +251,6 @@ structure Meets (callee : Evm fork Meter → Message fork → Evm fork Meter →
   /-- The runner fails only with an error that aborts the run. -/
   aborts : ∀ caller message lt e, runChild caller message lt = .error e → e.aborts = true
 
-/-- The runner of the messages of the code of a message: a call or a creation, under any bound.
-
-It runs each message from the state and the substate of its caller. -/
-abbrev processRunner (fork : Fork) {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
-    (bound : Nat) :
-    MessageRunner fork Meter bound :=
-  messageRunner fork bound
-
 /-- The runner of the messages of a frame of a message meets the assumption that always holds.
 
 It runs a call or a creation, as the code of a message runs them, for every bound on their gas.
@@ -268,7 +259,7 @@ It fails only with an error that aborts, such as an error of the state. -/
 theorem meets_process [LawfulGasMeter Meter] (fork : Fork) (bound : Nat) :
     Meets (bound := bound) (fun _ _ _ => True) (processRunner fork (Meter := Meter) bound) := by
   refine ⟨fun _ _ _ _ _ => trivial, fun caller message _ e h => ?_⟩
-  unfold processRunner messageRunner at h
+  unfold processRunner at h
   split at h
   · exact (aborts_of_process_eq_error message.gas message rfl).1 _ _ _ _ _ h
   · exact (aborts_of_process_eq_error message.gas message rfl).2 _ _ _ _ _ h
@@ -281,7 +272,7 @@ That holds for every bound on the gas of messages. -/
 theorem keepsBlockState_processRunner [LawfulGasMeter Meter] (fork : Fork) (bound : Nat) :
     KeepsBlockState (processRunner fork (Meter := Meter) bound) := by
   intro caller message _ ended h
-  unfold processRunner messageRunner at h
+  unfold processRunner at h
   split at h
   · exact blockState_processMessage h
   · exact blockState_processCreateMessage h

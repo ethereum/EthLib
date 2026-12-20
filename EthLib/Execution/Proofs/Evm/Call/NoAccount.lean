@@ -128,7 +128,7 @@ private theorem noAccountRules [LawfulGasMeter Meter] :
     refine inv.of_rel ⟨?_, ?_, ?_⟩
     · rw [(sameContext_of_step_eq_child hs hr).state, state_incorporateChild]
       refine T.1.1.trans ?_
-      simp only [messageRunner] at hc
+      simp only [processRunner] at hc
       split at hc
       · exact settledLe_processMessage hc
       · exact settledLe_processCreateMessage hc
@@ -136,32 +136,6 @@ private theorem noAccountRules [LawfulGasMeter Meter] :
       exact T.1.2.1
     · rw [(sameContext_of_step_eq_child hs hr).code, code_incorporateChild]
       exact T.1.2.2
-
-/-- No call or creation fails for a write of storage at an address with no account. -/
-theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter]
-    -- The gas of the messages, a parameter; the induction is in the rules of message errors.
-    (n : Nat) :
-    -- First, take a call with any state, substate and meter.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      -- The meter holds at most the gas of the message, which has `n` gas.
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-      -- The call runs with code only at an address settled in the state.
-      Hosts fork message state →
-      -- The call does not fail for no account, at any address.
-      ∀ address, processMessage fork message state substate meter held ≠
-        .error (.state (.noAccount address))) ∧
-    -- Second, take a creation with any state, substate and meter.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      -- The meter holds at most the gas of the message, which has `n` gas.
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-      -- The creation does not fail for no account, at any address.
-      ∀ address, processCreateMessage fork message state substate meter held ≠
-        .error (.state (.noAccount address))) :=
-  ⟨fun message state substate meter held _ hosts address h =>
-    (noAccountRules.errorsMeet message state substate meter held).1
-      (fun hs => settledLe_startState message state _ (hosts hs)) _ h address rfl,
-    fun message state substate meter held _ address h =>
-    (noAccountRules.errorsMeet message state substate meter held).2 trivial _ h address rfl⟩
 
 /-- A call whose code runs only at a settled address never fails for no account.
 
@@ -172,8 +146,8 @@ theorem processMessage_ne_noAccount [LawfulGasMeter Meter] {message : Message fo
     (address : Address) :
     processMessage fork message state substate meter held ≠
       .error (.state (.noAccount address)) :=
-  (processMessage_ne_noAccount_of_gas message.gas).1 message state substate meter held rfl hosts
-    address
+  fun h => (noAccountRules.errorsMeet message state substate meter held).1
+    (fun hs => settledLe_startState message state _ (hosts hs)) _ h address rfl
 
 /-- No creation fails for a write of storage at an address with no account. -/
 theorem processCreateMessage_ne_noAccount [LawfulGasMeter Meter] {message : Message fork}
@@ -181,6 +155,6 @@ theorem processCreateMessage_ne_noAccount [LawfulGasMeter Meter] {message : Mess
     {held : GasMeter.gasHeld meter ≤ message.gas} (address : Address) :
     processCreateMessage fork message state substate meter held ≠
       .error (.state (.noAccount address)) :=
-  (processMessage_ne_noAccount_of_gas message.gas).2 message state substate meter held rfl address
+  fun h => (noAccountRules.errorsMeet message state substate meter held).2 trivial _ h address rfl
 
 end EthLib.Execution.Evm

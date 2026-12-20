@@ -27,7 +27,7 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base (Fork)
 open EthLib.Execution.State (TransactionState)
-open Logic (Reaches StepBy processRunner)
+open Logic (Reaches StepBy)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -44,7 +44,7 @@ theorem toDeleteLe_runFrame [LawfulGasMeter Meter] {bound : Nat} {evm after : Ev
       .ok after) :
     ToDeleteLe evm after := by
   refine stepRules_toDeleteLe.runFrame (fun caller message _ ended ran => ?_) h
-  unfold processRunner messageRunner at ran
+  unfold processRunner at ran
   -- This runner runs each message that a step sends, by its call or creation.
   split at ran
   · exact fun x hx => (toDeleteLe_processMessage_induction message.gas).1 message caller.state
