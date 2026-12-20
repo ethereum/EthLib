@@ -157,7 +157,12 @@ def TX_DATA_PER_ZERO : Nat := 4
 def TX_DATA_TOKEN_STANDARD : Nat := 4
 /-- The largest gas of a transaction, `2^24`, from EIP-7825.
 
-From Glamsterdam it bounds the gas that the transaction itself costs, by EIP-8037. -/
+From Glamsterdam it caps the execution gas only, by [EIP-8037][eip-8037].
+
+The intrinsic gas, or the calldata floor if higher, must then be at most this cap.
+
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation
+-/
 def TX_MAX_GAS_LIMIT : Nat := 16777216
 
 /-- The price of the sender of a transaction, from EIP-2780, at Glamsterdam. -/

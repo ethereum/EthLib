@@ -81,7 +81,9 @@ structure Preset where
   PROPOSER_REWARD_QUOTIENT : UInt64
   /-- In Phase 0: the divisor of the inactivity penalty.
 
-  [EIP-2982](https://eips.ethereum.org/EIPS/eip-2982#initial-punitive-parameters) sets it low. -/
+  [EIP-2982][eip-2982] sets it to four times its final value, so the inactivity leak is slower.
+
+  [eip-2982]: https://eips.ethereum.org/EIPS/eip-2982#initial-punitive-parameters -/
   INACTIVITY_PENALTY_QUOTIENT : UInt64
   /-- In Phase 0: the effective balance divided by this is the first penalty of a slashing. -/
   MIN_SLASHING_PENALTY_QUOTIENT : UInt64

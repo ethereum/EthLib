@@ -141,7 +141,9 @@ def names (fork : Fork) : List String :=
   sinceNames .glamsterdam fork
     ["signed_execution_payload_bid", "payload_attestations", "parent_execution_requests"]
 
-/-- From Gloas: the layout of a body, its thirteen fields in their order. -/
+/-- From Gloas: the layout of a body, its thirteen fields in their order.
+
+The Gloas beacon chain specification gives this layout, §BeaconBlockBody. -/
 def activeFields : List Bool := List.replicate 13 true
 
 instance {preset : Preset} {fork : Fork} : SszType (BeaconBlockBody preset fork) :=

@@ -11,10 +11,12 @@ public import EthLib.Serialization.Ssz.Codec.Serialize
 
 The message ID of gossip on the consensus layer.
 
-The consensus layer computes it from the content.
+The Phase 0 networking specification computes it from the content, §Topics and messages.
+
+From Altair the hash also covers the topic and its length, in the same section for Altair.
 
 The pubsub interface of libp2p lets the application choose the function that computes that ID:
-<https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/pubsub/README.md#message-identification>
+<https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/pubsub/README.md#message-identification>
 -/
 
 @[expose] public section
