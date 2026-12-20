@@ -27,7 +27,14 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
-/-- A position in the body of a block, a 32-bit number in EIP-7928. -/
+/-! ## The list and its RLP form
+
+Each structure comes with its RLP form, and the list with its hash.
+
+Each number in an RLP form is a scalar with no leading zero byte, as in a header.
+-/
+
+/-- A position in the block, a 32-bit number in EIP-7928. -/
 abbrev BlockAccessIndex := UInt32
 
 /-- The new value of a storage slot at a position in the block. -/
@@ -37,72 +44,6 @@ structure StorageChange where
   /-- The value of the slot after that position. -/
   value : U256
   deriving DecidableEq, Repr
-
-/-- The balance of an account after a position in the block. -/
-structure BalanceChange where
-  /-- The position in the block. -/
-  blockAccessIndex : BlockAccessIndex
-  /-- The balance after that position, in wei. -/
-  balance : U256
-  deriving DecidableEq, Repr
-
-/-- The nonce of an account after a position in the block. -/
-structure NonceChange where
-  /-- The position in the block. -/
-  blockAccessIndex : BlockAccessIndex
-  /-- The nonce after that position. -/
-  nonce : UInt64
-  deriving DecidableEq, Repr
-
-/-- The code of an account after a position in the block. -/
-structure CodeChange where
-  /-- The position in the block. -/
-  blockAccessIndex : BlockAccessIndex
-  /-- The code after that position. -/
-  code : ByteArray
-  deriving DecidableEq
-
-/-- The changes of one storage slot of an account. -/
-structure SlotChanges where
-  /-- The key of the slot. -/
-  slot : U256
-  /-- Its new values, by position in the block. -/
-  changes : List StorageChange
-  deriving DecidableEq, Repr
-
-/-- An account that the block touches, and its changes, field by field. -/
-structure AccountChanges where
-  /-- The address of the account. -/
-  address : Address
-  /-- The slots that the block writes, with their new values. -/
-  storageChanges : List SlotChanges
-  /-- The keys of the slots that the block reads and does not change. -/
-  storageReads : List U256
-  /-- The new balances. -/
-  balanceChanges : List BalanceChange
-  /-- The new nonces. -/
-  nonceChanges : List NonceChange
-  /-- The new code. -/
-  codeChanges : List CodeChange
-  deriving DecidableEq
-
-/-- The block access list: one entry for each account that the block touches.
-
-The list is not part of the block body.
-
-A change records the position in the block at which the value holds:
-
-- 0 before the transactions;
-- `i + 1` after the transaction `i`;
-- `n + 1` after the last of `n` transactions. -/
-abbrev BlockAccessList := List AccountChanges
-
-/-! ## The RLP form
-
-Each change is the list of its position and its value, and an account is the list of its six fields.
-
-Each number in the RLP form is a scalar with no leading zero byte, as in a header.
--/
 
 namespace StorageChange
 
@@ -128,6 +69,14 @@ end StorageChange
 
 instance : Codec StorageChange := ⟨StorageChange.toItem, StorageChange.ofItem⟩
 
+/-- The balance of an account after a position in the block. -/
+structure BalanceChange where
+  /-- The position in the block. -/
+  blockAccessIndex : BlockAccessIndex
+  /-- The balance after that position, in wei. -/
+  balance : U256
+  deriving DecidableEq, Repr
+
 namespace BalanceChange
 
 /-- The item `[block_access_index, post_balance]` of EIP-7928. -/
@@ -151,6 +100,14 @@ def ofItem (item : Item) : Except RlpError BalanceChange := do
 end BalanceChange
 
 instance : Codec BalanceChange := ⟨BalanceChange.toItem, BalanceChange.ofItem⟩
+
+/-- The nonce of an account after a position in the block. -/
+structure NonceChange where
+  /-- The position in the block. -/
+  blockAccessIndex : BlockAccessIndex
+  /-- The nonce after that position. -/
+  nonce : UInt64
+  deriving DecidableEq, Repr
 
 namespace NonceChange
 
@@ -176,6 +133,14 @@ end NonceChange
 
 instance : Codec NonceChange := ⟨NonceChange.toItem, NonceChange.ofItem⟩
 
+/-- The code of an account after a position in the block. -/
+structure CodeChange where
+  /-- The position in the block. -/
+  blockAccessIndex : BlockAccessIndex
+  /-- The code after that position. -/
+  code : ByteArray
+  deriving DecidableEq
+
 namespace CodeChange
 
 /-- The item `[block_access_index, new_code]` of EIP-7928. -/
@@ -200,6 +165,14 @@ end CodeChange
 
 instance : Codec CodeChange := ⟨CodeChange.toItem, CodeChange.ofItem⟩
 
+/-- The changes of one storage slot of an account. -/
+structure SlotChanges where
+  /-- The key of the slot. -/
+  slot : U256
+  /-- Its new values, by position in the block. -/
+  changes : List StorageChange
+  deriving DecidableEq, Repr
+
 namespace SlotChanges
 
 /-- The item `[slot, [changes]]` of EIP-7928. -/
@@ -223,6 +196,22 @@ def ofItem (item : Item) : Except RlpError SlotChanges := do
 end SlotChanges
 
 instance : Codec SlotChanges := ⟨SlotChanges.toItem, SlotChanges.ofItem⟩
+
+/-- An account that the block touches, and its changes, field by field. -/
+structure AccountChanges where
+  /-- The address of the account. -/
+  address : Address
+  /-- The slots that the block writes, with their new values. -/
+  storageChanges : List SlotChanges
+  /-- The keys of the slots that the block reads and does not change. -/
+  storageReads : List U256
+  /-- The new balances. -/
+  balanceChanges : List BalanceChange
+  /-- The new nonces. -/
+  nonceChanges : List NonceChange
+  /-- The new code. -/
+  codeChanges : List CodeChange
+  deriving DecidableEq
 
 namespace AccountChanges
 
@@ -264,6 +253,17 @@ end AccountChanges
 
 instance : Codec AccountChanges := ⟨AccountChanges.toItem, AccountChanges.ofItem⟩
 
+/-- The block access list: one entry for each account that the block touches.
+
+The list is not part of the block body.
+
+A change records the position in the block at which the value holds:
+
+- 0 before the transactions;
+- `i + 1` after the transaction `i`;
+- `n + 1` after the last of `n` transactions. -/
+abbrev BlockAccessList := List AccountChanges
+
 namespace BlockAccessList
 
 open EthLib.Cryptography.Hash.Keccak (keccak256)
@@ -285,21 +285,6 @@ The checks here read the list alone: its order, its uniqueness and its size.
 
 Whether the list matches the execution of the block is a rule of the block.
 -/
-
-/-- Whether each number of a list is below the next one. -/
-def ascending : List Nat → Bool
-  | a :: b :: rest => a < b && ascending (b :: rest)
-  | _ => true
-
-/-- An address as a number, so that numbers order addresses as their bytes do. -/
-def addressKey (address : Address) : Nat := ByteOrder.ofBE address.toList
-
-/-- The gas that each item of the list stands for.
-
-The items are the accounts, and the distinct storage keys of each account.
-
-A block may have at most its gas limit divided by this cost as items. -/
-def ITEM_COST : Nat := 2000
 
 /-- Why a block access list breaks a rule of its form. -/
 inductive Error where
@@ -342,6 +327,14 @@ def Error.code : Error → UInt32
   | .codeChangesNotAscending _ => 409
   | .tooManyItems .. => 410
 
+/-- Whether each number of a list is below the next one. -/
+def ascending : List Nat → Bool
+  | a :: b :: rest => a < b && ascending (b :: rest)
+  | _ => true
+
+/-- An address as a number, so that numbers order addresses as their bytes do. -/
+def addressKey (address : Address) : Nat := ByteOrder.ofBE address.toList
+
 /-- Check the order and the uniqueness rules of one account. -/
 def checkAccount (a : AccountChanges) : Except Error Unit := do
   let address := a.address
@@ -383,6 +376,13 @@ def checkAddresses : BlockAccessList → Except Error Unit
     if addressKey a.address < addressKey b.address then checkAddresses (b :: rest)
     else .error (.accountsNotAscending b.address)
   | _ => pure ()
+
+/-- The gas that each item of the list stands for.
+
+The items are the accounts, and the distinct storage keys of each account.
+
+A block may have at most its gas limit divided by this cost as items. -/
+def ITEM_COST : Nat := 2000
 
 /-- The items of a list: its accounts, and the written and read keys of each.
 
