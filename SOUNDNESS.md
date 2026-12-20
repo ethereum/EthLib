@@ -89,7 +89,7 @@ The report itself also prints the number of rules at each fork.
 | phase0 | 1483 | 91 |
 | altair | 1501 | 92 |
 | bellatrix | 1510 | 92 |
-| shapella | 1520 | 92 |
+| shapella | 1521 | 92 |
 | dencun | 1533 | 92 |
 | pectra | 1559 | 92 |
 | fusaka | 1566 | 92 |
