@@ -13,15 +13,15 @@ From Deneb the bid also carries the commitments to the blobs, and from Electra t
 
 The source gives no function that fills either, so the bid takes them as inputs.
 
-The proposer accepts a bid only when three rules hold.
+The proposer accepts a bid only when two rules hold.
 
 The [builder specification] gives the builder's rules, and its [validator document] the proposer's.
 
 [`header.yaml`] gives the 200, 204, 400 and 500 responses to a request.
 
-[builder specification]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/bellatrix/builder.md#bidding
-[validator document]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/specs/bellatrix/validator.md#bid-processing
-[`header.yaml`]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/apis/builder/header.yaml
+[builder specification]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/bellatrix/builder.md#bidding
+[validator document]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/bellatrix/validator.md#bid-processing
+[`header.yaml`]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/apis/builder/header.yaml
 -/
 
 @[expose] public section
@@ -87,10 +87,6 @@ inductive BidError where
 
   The error gives the latest block hash, then the parent hash of the header. -/
   | wrongParentHash (expected actual : Hash32)
-  /-- The fee recipient of the header is not the one the proposer registered.
-
-  The error gives the registered fee recipient, then that of the header. -/
-  | wrongFeeRecipient (expected actual : ExecutionAddress)
   /-- The signature does not verify against the builder key that the error gives. -/
   | badSignature (pubkey : BLSPubkey)
   /-- The signing root cannot be computed. -/
@@ -101,19 +97,18 @@ inductive BidError where
 
 The state is that of the proposal, before the block under construction.
 
-The fee recipient is the one the proposer registered last.
-
 The rules run in the order of the source, so the first that fails names the error. -/
 def processBid (config : Config) (checks : SignatureChecks) (state : BeaconState preset fork)
-    (range : HasBuilderApi fork) (signed : SignedBuilderBid preset fork)
-    (feeRecipient : ExecutionAddress) : Except BidError Unit := do
+    (range : HasBuilderApi fork) (signed : SignedBuilderBid preset fork) :
+    Except BidError Unit := do
   let header := signed.message.header
   -- Verify the header: its parent hash is the block hash of the latest payload header.
   unless header.parentHash = (state.latestExecutionPayloadHeader range).blockHash do
     throw (.wrongParentHash (state.latestExecutionPayloadHeader range).blockHash header.parentHash)
-  -- Its fee recipient is the one that the proposer registered last.
-  unless header.feeRecipient = feeRecipient do
-    throw (.wrongFeeRecipient feeRecipient header.feeRecipient)
+  -- The fee recipient of the header is not checked: the builder may name its own address.
+  --
+  -- It then pays the proposer with a transaction, and from Deneb the relay checks that payment.
+  --
   -- Verify the bid signature, under the builder key of the bid.
   match verifyBuilderBidSignature config checks signed with
   | .error fault => throw (.rootFailed fault)

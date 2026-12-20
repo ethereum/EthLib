@@ -6029,7 +6029,7 @@
   {"summary":
    "None when a proposer accepts a signed bid, or the name of the rule that refuses it.",
    "signature":
-   "(name: str, fork: str, config: dict[str, Any] | None, state: bytes, signed: bytes, fee_recipient: bytes) -> str | None",
+   "(name: str, fork: str, config: dict[str, Any] | None, state: bytes, signed: bytes) -> str | None",
    "sequence_reader": null,
    "operation": "EthLib.Consensus.Exports.processBidExport",
    "method": "consensus_process_bid",
@@ -6116,7 +6116,7 @@
       {"constructor": "activeFieldsWordWidth", "code": 78}]}],
    "error_class": "SszError",
    "docstring":
-   "None when a proposer accepts a signed bid, or the name of the rule that refuses it.\n\nThe arguments are the name of the preset and of the configuration, the fork and replacements.\n\nThen come the state of the proposal, the signed bid and the fee recipient that was registered."},
+   "None when a proposer accepts a signed bid, or the name of the rule that refuses it.\n\nThe arguments are the name of the preset and of the configuration, the fork and replacements.\n\nThen come the state of the proposal and the signed bid."},
   {"summary": "From Gloas: whether a builder serves a request for a bid.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, steps: list[ForkChoiceStep] | tuple[ForkChoiceStep, ...], verify: bool, state: bytes, preferences: list[bytes] | tuple[bytes, ...], slot: int, parent_hash: bytes, parent_root: bytes, pubkey: bytes) -> bool",

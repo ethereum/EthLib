@@ -17,7 +17,7 @@ So the caller gives the two other flags.
 
 SOUNDNESS.md records how this module reads the points that the source leaves open.
 
-[syncing]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/apis/node/syncing.yaml
+[syncing]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/node/syncing.yaml
 -/
 
 @[expose] public section

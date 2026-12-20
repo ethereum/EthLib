@@ -23,7 +23,7 @@ SOUNDNESS.md records how this module reads the points that the source leaves ope
 
 [`params/index.yaml`]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/params/index.yaml
 [`validator.yaml`]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/apis/beacon/states/validator.yaml
-[`types/primitive.yaml`]: https://github.com/ethereum/beacon-APIs/blob/64763d44e4ed09eef432c5b94d9688a444064b13/types/primitive.yaml
+[`types/primitive.yaml`]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/primitive.yaml
 -/
 
 @[expose] public section

@@ -247,15 +247,14 @@ def isEligibleForBidExport (args : PyValue) : Result PyValue :=
 /-- The name of the rule that refuses a bid. -/
 def BidError.reason : BuilderApi.BidError → String
   | .wrongParentHash .. => "wrong_parent_hash"
-  | .wrongFeeRecipient .. => "wrong_fee_recipient"
   | .badSignature _ => "bad_signature"
   | .rootFailed _ => "root"
 
 /-- None when a proposer accepts a signed bid, or the rule that refuses it. -/
 def processBidOf
-    (args : String × String × Option PyValue × ByteArray × ByteArray × ExecutionAddress) :
+    (args : String × String × Option PyValue × ByteArray × ByteArray) :
     Result (Option String) := do
-  let (name, fork, replacements, state, data, feeRecipient) := args
+  let (name, fork, replacements, state, data) := args
   let preset ← presetOf name
   let fork ← forkOf fork.toUTF8
   if range : HasBuilderApi fork then
@@ -263,7 +262,7 @@ def processBidOf
     let state ← toResult "state rejected" (SszType.deserialize (BeaconState preset fork) state)
     let signed ← toResult "input rejected"
       (SszType.deserialize (SignedBuilderBid preset fork) data)
-    match BuilderApi.processBid config .bls state range signed feeRecipient with
+    match BuilderApi.processBid config .bls state range signed with
     | .ok () => return none
     | .error (.rootFailed fault) => toResult "root rejected" (.error fault)
     | .error e => return some (BidError.reason e)
@@ -273,7 +272,7 @@ def processBidOf
 
 The arguments are the name of the preset and of the configuration, the fork and replacements.
 
-Then come the state of the proposal, the signed bid and the fee recipient that was registered. -/
+Then come the state of the proposal and the signed bid. -/
 @[export eth_consensus_process_bid]
 def processBidExport (args : PyValue) : Result PyValue :=
   pyExport processBidOf args
@@ -393,6 +392,7 @@ def AuthFailure.reason : BuilderApi.AuthFailure → String
   | .dataMismatch => "data_mismatch"
   | .slotMismatch => "slot_mismatch"
   | .slotPassed => "slot_passed"
+  | .outsideLookahead => "outside_lookahead"
   | .notProposer => "not_proposer"
   | .badSignature => "bad_signature"
 
@@ -433,7 +433,7 @@ def builderPreferencesFailuresOf
     let state ← state.mapM fun bytes =>
       toResult "state rejected" (SszType.deserialize (BeaconState preset fork) bytes)
     -- Without a state, the builder skips the check of the proposer.
-    let proposerOf slot := state.bind (BuilderApi.lookaheadProposerKey · gloas slot)
+    let proposerOf := state.map (BuilderApi.lookaheadProposerKey · gloas)
     let request ← toResult "input rejected" (SszType.deserialize BuilderPreferencesRequest data)
     let failures ← toResult "root rejected" (BuilderApi.preferencesFailures config .bls agreed
       currentSlot proposerOf pubkey header request)
@@ -476,9 +476,9 @@ From Deneb to Fulu, it carries the payload with its blobs bundle.
 
 At Gloas, the response to a request for a [bid] carries a signed bid of the execution payload.
 
-[header]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/apis/builder/header.yaml
-[blinded block]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/apis/builder/blinded_blocks.yaml
-[bid]: https://github.com/ethereum/builder-specs/blob/4dc458ecd9febd1ec5b8e2f45a325aac1d493a8e/apis/builder/execution_payload_bid.yaml
+[header]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/apis/builder/header.yaml
+[blinded block]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/apis/builder/blinded_blocks.yaml
+[bid]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/apis/builder/execution_payload_bid.yaml
 -/
 def isVersionedBody (fork : Fork) : String → Bool
   | "SignedBuilderBid" => .bellatrix ≤ fork && fork < .glamsterdam
