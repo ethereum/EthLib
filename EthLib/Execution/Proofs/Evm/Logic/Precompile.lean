@@ -103,7 +103,7 @@ theorem meets_runsPrecompile (bound : Nat) :
   refine ⟨fun caller message _ child ran address htarget precompile entry entrySubstate entered =>
     ?_, (meets_process fork bound).aborts⟩
   obtain ⟨target, ht⟩ := Option.isSome_iff_exists.mp htarget
-  simp only [processRunner, ht] at ran
+  simp only [processRunner, messageRunner, ht] at ran
   have h := processMessage_map_val_precompile
     (meter := GasMeter.start message.gas message.reservoir)
     (held := Nat.le_of_eq (LawfulGasMeter.gasHeld_start (Meter := Nat) _ _)) entered precompile

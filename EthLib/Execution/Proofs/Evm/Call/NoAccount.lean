@@ -93,17 +93,16 @@ private theorem moveEther_ne_noAccount (tx : TransactionState) (sender recipient
     cases h
     rcases State.TransactionState.error_moveEther hx with h | h <;> cases h
 
-/-- The rules for no call or creation to fail for no account.
-
-A call meets its condition when its code runs only at an address settled in its start state.
-
-A creation meets its condition always.
-
-The invariant of a frame is that it runs at a settled address when it has code. -/
+/-- The rules for no call or creation to fail for no account. -/
 private theorem noAccountRules [LawfulGasMeter Meter] :
+    -- No failure of a call or creation is an error for no account, at any address.
     MessageErrorRules fork Meter (fun e => ∀ address, e ≠ .state (.noAccount address))
+      -- A call hosts its code only at an address settled in `startState` of its state.
       (fun message state => Hosts fork message (startState fork message state))
-      (fun _ _ => True) (FrameHosts (fork := fork) (Meter := Meter)) where
+      -- A creation meets its condition always.
+      (fun _ _ => True)
+      -- A frame with code runs at an address settled in its state.
+      (FrameHosts (fork := fork) (Meter := Meter)) where
   prepare {message _ prepared} _ hprep := fun _ => by
     rcases startState_cases message prepared with ⟨hlt, hs⟩ | ⟨hge, hs⟩ <;> rw [hs]
     -- Before Paris, the start of the creation touches it.
@@ -153,7 +152,7 @@ private theorem noAccountRules [LawfulGasMeter Meter] :
 
 /-- No call or creation fails for a write of storage at an address with no account. -/
 theorem processMessage_ne_noAccount_of_gas [LawfulGasMeter Meter]
-    -- The gas of the messages, for a strong induction on calls and creations together.
+    -- The gas of the messages, a parameter; the induction is in the rules of message errors.
     (n : Nat) :
     -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)

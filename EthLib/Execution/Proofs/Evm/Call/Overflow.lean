@@ -122,7 +122,7 @@ private theorem overflowRules [LawfulGasMeter Meter] :
 
 /-- No call or creation overflows a balance when the supply it starts with leaves room. -/
 theorem processMessage_ne_balanceOverflow_of_gas [LawfulGasMeter Meter]
-    -- The gas of the message, the measure of a strong induction over calls and creations together.
+    -- The gas of the message, a parameter; the induction is in the rules of message errors.
     (n : Nat) :
     -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)

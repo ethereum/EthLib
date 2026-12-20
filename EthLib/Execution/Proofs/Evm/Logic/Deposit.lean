@@ -248,7 +248,7 @@ theorem meets_of_spec_create {code : ByteArray}
     Meets (CreatesAs code G Q) (processRunner fork bound) := by
   refine ⟨fun caller message _ child ran hcode htarget noValue noPrecompile prepared hprep hg => ?_,
     (meets_process fork bound).aborts⟩
-  simp only [processRunner, htarget] at ran
+  simp only [processRunner, messageRunner, htarget] at ran
   obtain ⟨prepared', stopped, hprep', hrun, hdep⟩ :=
     processCreateMessage_eq_ok noValue noPrecompile ran
   rw [hprep] at hprep'

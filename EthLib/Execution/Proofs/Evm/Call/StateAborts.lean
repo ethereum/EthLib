@@ -296,18 +296,16 @@ private theorem noncesFit_moveEther {tx tx' : TransactionState} {sender recipien
     (hfit : tx.NoncesFit) : tx'.NoncesFit :=
   fun address => (TransactionState.moveEther_nonce_codeHash h address).1 ▸ hfit address
 
-/-- The rules for every failure of a call or creation to be an error of the state.
-
-A call meets its condition when the nonces of its start state fit, and its environment fits words.
-
-A creation meets its condition when so does its call, and its address has a nonce below the bound.
-
-The invariant of a frame is that its nonces fit and its environment fits words. -/
+/-- The rules for every failure of a call or creation to be an error of the state. -/
 private theorem stateAbortRules [LawfulGasMeter Meter] :
+    -- Each failure of a call or creation is an error of the state.
     MessageErrorRules fork Meter (fun e => ∃ error, e = .state error)
+      -- The nonces of the state fit, and the environment fits words.
       (fun message state => state.NoncesFit ∧ WordsFit message.blockEnv message.txEnv)
+      -- That, and the address of a creation has a nonce below the bound.
       (fun message state => state.NoncesFit ∧ WordsFit message.blockEnv message.txEnv ∧
         (state.getAccount message.currentTarget).nonce < MAX_NONCE)
+      -- The nonces of the state of a frame fit, and its environment fits words.
       (fun evm : Evm fork Meter =>
         evm.state.NoncesFit ∧ WordsFit evm.message.blockEnv evm.message.txEnv) where
   prepare {message state _} hk hprep := by

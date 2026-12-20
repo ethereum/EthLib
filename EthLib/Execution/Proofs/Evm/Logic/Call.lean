@@ -1972,7 +1972,7 @@ theorem meets_process_noCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Met
     Meets (bound := bound) (NoCodeSucceeds (fork := fork) (Meter := Meter))
       (processRunner fork (Meter := Meter) bound) := by
   refine ⟨fun caller message _ child h hcode htarget hpre => ?_, (meets_process fork bound).aborts⟩
-  unfold processRunner at h
+  unfold processRunner messageRunner at h
   split at h
   · exact processMessage_of_empty hcode hpre h
   · rename_i hnone

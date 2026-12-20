@@ -319,49 +319,49 @@ private theorem noMiss_resume [LawfulGasMeter Meter] {evm caller child : Evm for
   · simp only [resumeCreate]
     no_miss
 
-/-- A run of a frame from a state that holds every code never aborts for a missing code. -/
-private theorem runFrame_ne_missingCode [LawfulGasMeter Meter] {bound : Nat}
-    -- The runner of the messages that the frame sends.
-    {runChild : MessageRunner fork Meter bound}
-    -- Each message that the runner runs from a state with every code never aborts for one.
-    (never : ∀ caller message lt, HasCodes caller.state → NoMiss (runChild caller message lt))
-    -- Each message that the runner completes from such a state leaves a state with every code.
-    (keeps : ∀ caller message lt ended, runChild caller message lt = .ok ended →
-      HasCodes caller.state → HasCodes ended.val.state)
-    -- The frame holds at most `bound` gas.
-    {evm : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
-    -- The state of the frame holds every code.
-    (available : HasCodes evm.state) :
-    -- The run of the frame never aborts for a missing code.
-    NoMiss (runFrame (step fork) (step_decreases fork) bound runChild evm within) := by
-  revert available
-  refine runFrame_induct
-    (motive := fun evm _ r => HasCodes evm.state → NoMiss r)
-    ?case1 ?case2 ?case3 ?case4 ?case5 ?case6 ?case7 ?case8 evm within
-  all_goals (intros; rename_i available)
-  case case1 _ _ hstep _ =>
-    refine NoMiss.of_ne fun c h => ?_
-    cases h
-    exact step_ne_missingCode available c hstep
-  case case3 hstep _ ih => exact ih ((stepRules_hasCodes.step hstep).2.1 available)
-  case case4 hstep _ _ ran =>
-    refine NoMiss.of_ne fun c h => ?_
-    cases h
-    exact NoMiss.ne (never _ _ _ ((stepRules_hasCodes.step hstep).1.2.1 available)) c ran
-  case case5 hstep _ _ _ _ _ resumed _ =>
-    refine NoMiss.of_ne fun c h => ?_
-    cases h
-    exact NoMiss.ne (noMiss_resume hstep) c resumed
-  -- After its child, the caller still holds every code, so every frame of the run does.
-  case case7 hstep _ _ _ ran _ resumed _ ih =>
-    refine ih ?_
-    rw [(sameContext_of_step_eq_child hstep resumed).state, state_incorporateChild]
-    exact keeps _ _ _ _ ran ((stepRules_hasCodes.step hstep).1.2.1 available)
-  all_goals exact ErrorsMeet.ok _
+/-- The rules for no call or creation to abort for a missing code.
+
+Both conditions are that the state holds every code, and so is the invariant of a frame. -/
+private theorem missingCodeRules [LawfulGasMeter Meter] :
+    MessageErrorRules fork Meter (fun e => ∀ c, e ≠ .state (.missingCode c))
+      (fun _ state => HasCodes state) (fun _ state => HasCodes state)
+      (fun evm : Evm fork Meter => HasCodes evm.state) where
+  prepare {message state _} available hprep := by
+    have marked : HasCodes ((state.destroyStorage message.currentTarget).markAccountCreated
+        message.currentTarget) := hasCodes_of_getCode (fun _ => rfl) (fun _ => .inl rfl) available
+    rcases prepareCreation_eq_ok hprep with ⟨-, hinc⟩ | ⟨-, rfl⟩
+    · exact hasCodes_incrementNonce hinc marked
+    · exact marked
+  transfer _ _ _ hx _ he := by
+    cases he
+    exact moveEther_ne_missingCode _ _ _ _ _ hx
+  enter {message state _ _ _} _ available hentered := by
+    have start : HasCodes (startState fork message state) := by
+      rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
+      · exact hasCodes_touchAccount _ available
+      · exact available
+    rcases hentered with ⟨-, rfl, -⟩ | ⟨-, hentry, -⟩
+    · exact start
+    · exact hasCodes_moveEther hentry start
+  stepAbort available hs _ c he := by
+    subst he
+    exact step_ne_missingCode available c hs
+  next available hs := (stepRules_hasCodes.step hs).2.1 available
+  send available hs := by split <;> exact (stepRules_hasCodes.step hs).1.2.1 available
+  resumeAbort _ hs hr _ c he := by
+    subst he
+    exact NoMiss.ne (noMiss_resume hs) c hr
+  resumeOk available hs hc hr := by
+    rw [(sameContext_of_step_eq_child hs hr).state, state_incorporateChild]
+    have held := (stepRules_hasCodes.step hs).1.2.1 available
+    simp only [messageRunner] at hc
+    split at hc
+    · exact hasCodes_processMessage hc held
+    · exact hasCodes_processCreateMessage hc held
 
 /-- No call or creation from a state that holds every code aborts for a missing code. -/
 theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter]
-    -- The gas of the messages, for a strong induction on calls and creations together.
+    -- The gas of the messages, a parameter; the induction is in the rules of message errors.
     (n : Nat) :
     -- First, take a call with any state, substate and meter.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
@@ -380,68 +380,11 @@ theorem processMessage_ne_missingCode_of_gas [LawfulGasMeter Meter]
       HasCodes state →
       -- The creation does not abort for a missing code, whatever its hash.
       ∀ codeHash, processCreateMessage fork message state substate meter held ≠
-        .error (.state (.missingCode codeHash))) := by
-  induction n using Nat.strongRecOn with
-  | _ n ih =>
-    -- Each message that the frame sends has less gas, so it never aborts this way and keeps codes.
-    have never : ∀ (caller : Evm fork Meter) (child : Message fork), child.gas < n →
-        HasCodes caller.state → NoMiss (match child.target with
-          | some _ => processMessage (Meter := Meter) fork child caller.state caller.substate.child
-          | none => processCreateMessage (Meter := Meter) fork child caller.state
-            caller.substate.child) := by
-      intro caller child lt available
-      refine NoMiss.of_ne fun c h => ?_
-      split at h
-      · exact (ih child.gas lt).1 child _ _ _ _ rfl available c h
-      · exact (ih child.gas lt).2 child _ _ _ _ rfl available c h
-    -- Every call and creation keeps the code of each account available.
-    have keeps : ∀ (caller : Evm fork Meter) (child : Message fork) ended, (match child.target with
-          | some _ => processMessage (Meter := Meter) fork child caller.state caller.substate.child
-          | none => processCreateMessage (Meter := Meter) fork child caller.state
-            caller.substate.child) = .ok ended → HasCodes caller.state →
-        HasCodes ended.val.state := by
-      intro caller child ended h available
-      split at h
-      · exact hasCodes_processMessage h available
-      · exact hasCodes_processCreateMessage h available
-    have call : ∀ (message : Message fork) (state : TransactionState) (substate : Substate)
-        (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-        HasCodes state → NoMiss (processMessage fork message state substate meter held) := by
-      intro message state substate meter held hn available
-      refine NoMiss.of_ne fun c h => ?_
-      have start : HasCodes (startState fork message state) := by
-        rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
-        · exact hasCodes_touchAccount _ available
-        · exact available
-      -- The frame starts from a state with every code, so its run never aborts this way.
-      have ran : ∀ {entry : TransactionState}, HasCodes entry → ∀ {e} {substate' : Substate}
-          (h : runFrame (step fork) (step_decreases fork) message.gas
-            (fun caller child _ => match child.target with
-              | some _ => processMessage fork child caller.state caller.substate.child
-              | none => processCreateMessage fork child caller.state caller.substate.child)
-            (startFrame message entry substate' meter) held = .error e),
-          e ≠ .state (.missingCode c) := fun entered _ _ hrun he => by
-        subst he
-        exact runFrame_ne_missingCode (fun caller child lt => never caller child (hn ▸ lt))
-          (fun caller child _ ended ran => keeps caller child ended ran) entered _ hrun c rfl
-      rcases processMessage_error_cases fork message state substate meter held h with
-        ⟨-, -, e', hx, he⟩ | ⟨entry, entrySubstate, hentered, -, hrun⟩
-      · cases he
-        exact moveEther_ne_missingCode _ _ _ _ c hx
-      · rcases hentered with ⟨-, rfl, -⟩ | ⟨-, hentry, -⟩
-        · exact ran start hrun rfl
-        · exact ran (hasCodes_moveEther hentry start) hrun rfl
-    refine ⟨fun message state substate meter held hn available c =>
-      NoMiss.ne (call message state substate meter held hn available) c,
-      fun message state substate meter held hn available c h => ?_⟩
-    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
-    have marked : HasCodes ((state.destroyStorage message.currentTarget).markAccountCreated
-        message.currentTarget) := hasCodes_of_getCode (fun _ => rfl) (fun _ => .inl rfl) available
-    have ready : HasCodes prepared := by
-      rcases prepareCreation_eq_ok hprep with ⟨-, hprep⟩ | ⟨-, rfl⟩
-      · exact hasCodes_incrementNonce hprep marked
-      · exact marked
-    exact NoMiss.ne (call message prepared substate meter held hn ready) c hm
+        .error (.state (.missingCode codeHash))) :=
+  ⟨fun message state substate meter held _ available c =>
+    NoMiss.ne ((missingCodeRules.errorsMeet message state substate meter held).1 available) c,
+    fun message state substate meter held _ available c =>
+    NoMiss.ne ((missingCodeRules.errorsMeet message state substate meter held).2 available) c⟩
 
 /-- A call from a state that holds the code of every account never aborts for a missing code. -/
 theorem processMessage_ne_missingCode [LawfulGasMeter Meter] {message : Message fork}

@@ -150,7 +150,7 @@ theorem meets_runsAsMeter
   refine ⟨fun caller message _ child ran hcode htarget noValue noPrecompile hg fits => ?_,
     (meets_process fork bound).aborts⟩
   obtain ⟨target, ht⟩ := Option.isSome_iff_exists.mp htarget
-  simp only [processRunner, ht] at ran
+  simp only [processRunner, messageRunner, ht] at ran
   have covered := (hspec message caller.state caller.substate.child hcode hg).covered
     (fun _ hat => hat.ready supported (zero_boundary code)) (fun _ hq => ends _ _ _ _ hq) compat
   -- The frame that the message starts covers the same frame under one counter.

@@ -179,9 +179,16 @@ theorem Entered.unique {message : Message fork} {state entry entry' : Transactio
   · rw [he] at he'
     exact ⟨(Except.ok.inj he').symm, rfl⟩
 
-/-- A call that ends with an error either fails to move its value, or fails in the run of its frame.
+/-- The runner of the messages that a frame sends: a call or a creation, as a message runs them.
 
-The frame run is the one of the message, from an `Entered` state, with no precompile selected.
+Each message runs from the state of its caller and a child of the substate of its caller. -/
+abbrev messageRunner [LawfulGasMeter Meter] (fork : Fork) (bound : Nat) :
+    MessageRunner fork Meter bound := fun caller child _ =>
+  match child.target with
+  | some _ => processMessage fork child caller.state caller.substate.child
+  | none => processCreateMessage fork child caller.state caller.substate.child
+
+/-- A call that ends with an error either fails to move its value, or fails in the run of its frame.
 
 A frame that stops with an error of its own is not covered, since its run can still succeed. -/
 theorem processMessage_error_cases [LawfulGasMeter Meter] (fork : Fork) (message : Message fork)
@@ -200,10 +207,7 @@ theorem processMessage_error_cases [LawfulGasMeter Meter] (fork : Fork) (message
         Entered fork message state substate entry entrySubstate ∧
         precompileAddress fork message = none ∧
         -- And its run, by the runner of the children of the message, ends with `e`.
-        runFrame (step fork) (step_decreases fork) message.gas
-          (fun caller child _ => match child.target with
-            | some _ => processMessage fork child caller.state caller.substate.child
-            | none => processCreateMessage fork child caller.state caller.substate.child)
+        runFrame (step fork) (step_decreases fork) message.gas (messageRunner fork message.gas)
           (startFrame message entry entrySubstate meter) held = .error e := by
   rw [processMessage_unfold] at h
   simp only [Except.map] at h
@@ -246,24 +250,17 @@ theorem processMessage_error_cases [LawfulGasMeter Meter] (fork : Fork) (message
         · split at hdo <;> cases hdo
   · cases h
 
-/-- The runner of the messages that a frame sends: a call or a creation, as a message runs them.
-
-Each message runs from the state of its caller and a child of the substate of its caller. -/
-def messageRunner [LawfulGasMeter Meter] (fork : Fork) (bound : Nat) :
-    MessageRunner fork Meter bound := fun caller child _ =>
-  match child.target with
-  | some _ => processMessage fork child caller.state caller.substate.child
-  | none => processCreateMessage fork child caller.state caller.substate.child
-
-/-- The rules for every failure of a call or a creation to meet a property `P` of errors.
-
-`A` is the condition that a call meets on its message and its start state.
-
-`K` is the same condition for a creation.
-
-`I` is the invariant of a running frame that a message starts, and that its steps keep. -/
+/-- The rules for every failure of a call or a creation to meet a property `P` of errors. -/
 structure MessageErrorRules (fork : Fork) (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
-    (P : EvmError → Prop) (A K : Message fork → TransactionState → Prop)
+    -- The property of errors.
+    (P : EvmError → Prop)
+    -- `A` is the condition of a call on its message and the state it is given, before it starts.
+    --
+    -- `K` is the condition of a creation on its message and its state before its preparation.
+    --
+    -- A successful preparation establishes `A` on the prepared state.
+    (A K : Message fork → TransactionState → Prop)
+    -- `I` is the invariant of a running frame that a message starts, and that its steps keep.
     (I : Evm fork Meter → Prop) : Prop where
   /-- A creation that meets `K` and prepares its new address starts a call that meets `A`. -/
   prepare : ∀ {message : Message fork} {state prepared : TransactionState},
@@ -317,11 +314,7 @@ structure MessageErrorRules (fork : Fork) (Meter : Type) [GasMeter Meter] [Lawfu
     messageRunner (Meter := Meter) fork bound caller message lt = .ok ended →
     resume ended.val = .ok after → I after
 
-/-- Every failure of a call that meets `A`, and of a creation that meets `K`, meets `P`.
-
-The proof is by strong induction on the gas of the message, for calls and creations together.
-
-The meter holds at most the gas of the message. -/
+/-- Every failure of a call that meets `A`, and of a creation that meets `K`, meets `P`. -/
 theorem MessageErrorRules.errorsMeet [LawfulGasMeter Meter] {P : EvmError → Prop}
     {A K : Message fork → TransactionState → Prop} {I : Evm fork Meter → Prop}
     -- The rules for the property `P`, the conditions `A` and `K` and the invariant `I`.

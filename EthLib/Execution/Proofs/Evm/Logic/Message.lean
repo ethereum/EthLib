@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Logic.Loop
 public import EthLib.Execution.Proofs.Evm.Logic.Wp
 public import EthLib.Execution.Proofs.Evm.Call.MessageCall
+public import EthLib.Execution.Proofs.Evm.Call.Run
 public import EthLib.Execution.Proofs.Evm.Call.BlockState
 
 /-!
@@ -257,10 +258,7 @@ It runs each message from the state and the substate of its caller. -/
 abbrev processRunner (fork : Fork) {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     (bound : Nat) :
     MessageRunner fork Meter bound :=
-  fun caller child _ =>
-    match child.target with
-    | some _ => processMessage fork child caller.state caller.substate.child
-    | none => processCreateMessage fork child caller.state caller.substate.child
+  messageRunner fork bound
 
 /-- The runner of the messages of a frame of a message meets the assumption that always holds.
 
@@ -270,7 +268,7 @@ It fails only with an error that aborts, such as an error of the state. -/
 theorem meets_process [LawfulGasMeter Meter] (fork : Fork) (bound : Nat) :
     Meets (bound := bound) (fun _ _ _ => True) (processRunner fork (Meter := Meter) bound) := by
   refine ⟨fun _ _ _ _ _ => trivial, fun caller message _ e h => ?_⟩
-  unfold processRunner at h
+  unfold processRunner messageRunner at h
   split at h
   · exact (aborts_of_process_eq_error message.gas message rfl).1 _ _ _ _ _ h
   · exact (aborts_of_process_eq_error message.gas message rfl).2 _ _ _ _ _ h
@@ -283,7 +281,7 @@ That holds for every bound on the gas of messages. -/
 theorem keepsBlockState_processRunner [LawfulGasMeter Meter] (fork : Fork) (bound : Nat) :
     KeepsBlockState (processRunner fork (Meter := Meter) bound) := by
   intro caller message _ ended h
-  unfold processRunner at h
+  unfold processRunner messageRunner at h
   split at h
   · exact blockState_processMessage h
   · exact blockState_processCreateMessage h
