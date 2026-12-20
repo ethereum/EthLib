@@ -131,8 +131,8 @@ NOT_VENDORED = (
         f"mainnet/{fork}/networking/gossip_{topic}"
         for topic in GOSSIP_TOPICS
         for fork in GOSSIP_FORKS
-        # The data_columns directory holds vendored cases for the Heze data column sidecar.
-        if runs_gossip(fork, f"gossip_{topic}") and (fork, topic) != ("heze", "data_column_sidecar")
+        # The data column sidecar keeps vendored cases at every fork that runs it.
+        if runs_gossip(fork, f"gossip_{topic}") and topic != "data_column_sidecar"
     }
     | {
         f"{preset}/{fork}/networking/{handler}"
