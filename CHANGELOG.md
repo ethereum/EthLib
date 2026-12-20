@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the slashed terms of the Casper FFG change bound have one bound for a whole run, read at its first state ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+- In Lean, the slashed terms of the Casper FFG change bound have one bound for a whole run, read at its first state ([#6852](https://github.com/ethereum/EthLib/pull/6852), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `Run.slashedTerms_le_of_contains` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) states it at each step of the run, in the form of `RunWindowBounds.slashedTerms`.
   `slashedUnexitedAt` (new, same file) is the set of the validators slashed at a state whose exit is after its current epoch.
   `Run.card_slashedIn_activeSetAt_le` (new, same file) bounds by it the keys slashed at the first state that are active later.
