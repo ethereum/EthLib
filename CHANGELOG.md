@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, Beacon API answers by root stay sound on stores reached by fork choice handlers with `onInvalidPayload` at any point.
+  `Store.ReachableWithInvalid` (new, `Consensus/Proofs/BeaconApi/InvalidPayloadAnswers.lean`) extends `Store.Reachable` with arbitrary `onInvalidPayload` removals.
+  `blockStates_contains_eq_blocks_contains_of_reachableWithInvalid`, `block_and_state_of_reachableWithInvalid`, `stateRoot_resolveStateId_root_of_reachableWithInvalid`, `resolveStateId_root_eq_none_iff_of_reachableWithInvalid`, `bootstrapFor_valid_of_reachableWithInvalid`, `bootstrapFor_ok_iff_of_reachableWithInvalid` and `bootstrapFor_error_iff_of_reachableWithInvalid` (new, same file) carry block, state-root and bootstrap guarantees across those runs.
+
 - In Lean, a validator's withdrawal address is set once across any run of slots, epochs, fork upgrades and blocks ([#6908](https://github.com/ethereum/EthLib/pull/6908)).
   `withdrawalCredentials_of_run` (new, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) classifies every credential change along a `Run`.
   Credentials stay unchanged, switch from the `0x01` prefix to compounding, or move from BLS to the address of a `SignedBLSToExecutionChange` in a block of the run, perhaps made compounding later.

@@ -11072,7 +11072,10 @@ The bootstrap answer of a root depends only on the configuration, the block and 
 Its proof also reads `bootstrapFor_of_missing` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`), since a served root has its block.
 So a bootstrap served after the step starts a light client, with the same assumptions on the fork schedule, the state type and the preset.
 A root that the step removes has neither its block nor its state, so `bootstrapFor_of_missing` gives it the error with code 404.
-No theorem covers a store that the handlers reach after the step.
+`Store.ReachableWithInvalid` (`Consensus/Proofs/BeaconApi/InvalidPayloadAnswers.lean`) extends `Store.Reachable` with `onInvalidPayload` at any point in a run.
+`blockStates_contains_eq_blocks_contains_of_reachableWithInvalid` and `block_and_state_of_reachableWithInvalid` show each held block still sits at its own root with a post state of its state root.
+`stateRoot_resolveStateId_root_of_reachableWithInvalid` and `resolveStateId_root_eq_none_iff_of_reachableWithInvalid` keep state-root queries sound and exact.
+`bootstrapFor_valid_of_reachableWithInvalid`, `bootstrapFor_ok_iff_of_reachableWithInvalid` and `bootstrapFor_error_iff_of_reachableWithInvalid` carry bootstrap validity and exact root coverage across runs with any number of invalid payload removals.
 
 `bootstrapFor_error` shows that each refusal of the bootstrap is the error with code 404 that names the root, and `bootstrapFor_error_code` gives the code.
 The file `apis/beacon/light_client/bootstrap.yaml` of that commit lists that code when "`LightClientBootstrap` instance cannot be produced for the given block root".
