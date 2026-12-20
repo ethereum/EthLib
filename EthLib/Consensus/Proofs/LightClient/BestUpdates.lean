@@ -589,6 +589,26 @@ theorem bestUpdatesByPeriod_isSome (ok : bestUpdatesByPeriod config candidates =
     (best[computeSyncCommitteePeriodAtSlot preset other.2.attestedHeader.beacon.slot]?).isSome :=
   (bestOf_bestUpdatesByPeriod ok).2 other mem considered
 
+/-- On success, a period has no best update exactly when no counted candidate falls in it. -/
+theorem getElem?_bestUpdatesByPeriod_eq_none_iff
+    -- The best updates of the candidates, by period, are `best`.
+    (ok : bestUpdatesByPeriod config candidates = .ok best) :
+    -- The period has no best update exactly when no counted candidate has its period.
+    best[period]? = none ↔
+      ∀ other ∈ candidates, other.2.isConsidered = true → other.period ≠ period := by
+  constructor
+  · intro empty other mem considered same
+    have filled := bestUpdatesByPeriod_isSome ok mem considered
+    change (best[other.period]?).isSome = true at filled
+    rw [same, empty] at filled
+    cases filled
+  · intro none
+    cases found : best[period]? with
+    | none => rfl
+    | some chosen =>
+      obtain ⟨considered, same, -⟩ := bestUpdatesByPeriod_first ok found
+      exact (none chosen (bestUpdatesByPeriod_mem ok found) considered same).elim
+
 /-- The best update of a period passes the fork check of the network when every candidate does.
 
 It is a corollary of the membership above: the update kept is a candidate, not its upgrade. -/
@@ -673,23 +693,6 @@ private theorem getElem?_of_firstBest (ok : bestUpdatesByPeriod config candidate
   obtain ⟨chosen, found⟩ := Option.isSome_iff_exists.mp filled
   rw [found, ((bestOf_bestUpdatesByPeriod ok).1 period chosen found).unique first]
 
-/-- On success, a period has no best update exactly when no counted candidate falls in it. -/
-private theorem getElem?_eq_none_iff (ok : bestUpdatesByPeriod config candidates = .ok best) :
-    best[period]? = none ↔
-      ∀ other ∈ candidates, other.2.isConsidered = true → other.period ≠ period := by
-  constructor
-  · intro empty other mem considered same
-    have filled := bestUpdatesByPeriod_isSome ok mem considered
-    change (best[other.period]?).isSome = true at filled
-    rw [same, empty] at filled
-    cases filled
-  · intro none
-    cases found : best[period]? with
-    | none => rfl
-    | some chosen =>
-      obtain ⟨considered, same, -⟩ := bestUpdatesByPeriod_first ok found
-      exact (none chosen (bestUpdatesByPeriod_mem ok found) considered same).elim
-
 /-- On success, joining two batches keeps, in each period, the better of their best updates.
 
 On a rank tie, the best update of the first batch stays. -/
@@ -697,7 +700,7 @@ theorem getElem?_bestUpdatesByPeriod_append
     -- Two batches of candidates, the second read after the first.
     {left right : List (AnyLightClientUpdate preset)}
     {leftBest rightBest merged : Std.TreeMap UInt64 (AnyLightClientUpdate preset)}
-    -- The best updates of the first batch alone are `leftBest`.
+    -- The best updates of the first batch alone are `leftBest`; the joined run implies it succeeds.
     (leftOk : bestUpdatesByPeriod config left = .ok leftBest)
     -- The best updates of the second batch alone are `rightBest`.
     (rightOk : bestUpdatesByPeriod config right = .ok rightBest)
@@ -705,20 +708,19 @@ theorem getElem?_bestUpdatesByPeriod_append
     (mergedOk : bestUpdatesByPeriod config (left ++ right) = .ok merged)
     -- Any sync committee period.
     (period : UInt64) :
-    -- The joined batch keeps the best update of either batch when only one has a best update.
-    --
-    -- When both have one, it keeps the second only if it ranks strictly higher.
+    -- With no best update in either batch, the joined batch has none.
+    -- With one, it keeps it; with two, the second wins only on a strictly higher rank.
     merged[period]? =
       Option.merge (fun leftWinner rightWinner =>
           if updateRank leftWinner.2 < updateRank rightWinner.2 then rightWinner else leftWinner)
         leftBest[period]? rightBest[period]? := by
-  have leftNone := (getElem?_eq_none_iff (period := period) leftOk).mp
-  have rightNone := (getElem?_eq_none_iff (period := period) rightOk).mp
+  have leftNone := (getElem?_bestUpdatesByPeriod_eq_none_iff (period := period) leftOk).mp
+  have rightNone := (getElem?_bestUpdatesByPeriod_eq_none_iff (period := period) rightOk).mp
   cases leftFound : leftBest[period]? with
   | none =>
     cases rightFound : rightBest[period]? with
     | none =>
-      refine (getElem?_eq_none_iff mergedOk).mpr fun other mem => ?_
+      refine (getElem?_bestUpdatesByPeriod_eq_none_iff mergedOk).mpr fun other mem => ?_
       rcases List.mem_append.mp mem with mem | mem
       · exact leftNone leftFound other mem
       · exact rightNone rightFound other mem

@@ -11,6 +11,7 @@ Not yet released.
 
 - In Lean, joining two batches of light-client updates, one after the other, keeps in each sync committee period the better of their best updates ([#6901](https://github.com/ethereum/EthLib/pull/6901)).
   `getElem?_bestUpdatesByPeriod_append` (new, `Consensus/Proofs/LightClient/BestUpdates.lean`) gives the best update of each period of the joined batch from those of the two batches, when the three selections succeed; on a rank tie, the one of the first batch stays.
+  `getElem?_bestUpdatesByPeriod_eq_none_iff` (new, same file) shows that, on success, a period has no best update exactly when no counted candidate falls in it.
 - In Lean, joining two ordered batches of light-client updates merges their per-period winners.
 - In Lean, `eth_getLogs` gives the same answer across a reorg on a range that ends inside the shared canonical prefix ([#6903](https://github.com/ethereum/EthLib/pull/6903)).
   The range bounds must resolve to the same block numbers in both views.

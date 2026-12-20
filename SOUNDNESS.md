@@ -11159,6 +11159,7 @@ It states only that the computation returns; `bestUpdatesByPeriod_first` below s
 `bestUpdatesByPeriod_not_isBetterAnyUpdate` and `bestUpdatesByPeriod_not_isBetterUpdate` restate it with `isBetterAnyUpdate`, and with `isBetterUpdate` for a candidate of the same fork.
 `bestUpdatesByPeriod_mem` shows that the best update is one of the candidates, with its own fork.
 `bestUpdatesByPeriod_isSome` shows that each period of a counted candidate has a best update.
+`getElem?_bestUpdatesByPeriod_eq_none_iff` shows the converse: a period has no best update exactly when no counted candidate falls in it.
 With `bestUpdatesByPeriod_ok_of_side`, it shows that the statements before it are not vacuous.
 `bestUpdatesByPeriod_checkUpdateFork` shows, as a corollary of membership, that the best update passes `checkUpdateFork` when every candidate does.
 The candidates are updates that `createLightClientUpdate` derives, so each has at least `MIN_SYNC_COMMITTEE_PARTICIPANTS` signers; the definition does not check it.
