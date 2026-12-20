@@ -63,7 +63,7 @@ private theorem findKeyCollision_of_subset {hash : ByteArray → Hash32} {keys b
   findKeyCollision_of_nodup hash keys (List.pairwise_map.mpr (hnodup.imp_of_mem
     fun hx hy hne => hash_ne_of_findKeyCollision hash big hnone _ (hsub _ hx) _ (hsub _ hy) hne))
 
-/-- A search with `==` on the keys finds the entry that a search with `=` finds. -/
+/-- A search by boolean equality of the keys finds the entry that a search by equality finds. -/
 private theorem find_key_beq (data : List (ByteArray × ByteArray)) (key : ByteArray) :
     (data.find? fun entry => entry.1 == key) = data.find? fun entry => entry.1 = key :=
   find?_congr data fun entry _ => by rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]
