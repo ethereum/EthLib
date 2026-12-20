@@ -85,8 +85,16 @@ def executionBranchGindex (fork : Fork) : Nat :=
 
 /-- The generalized index of the block hash, in an execution payload header from Capella.
 
-Deneb adds two fields to the header, so its tree is one level deeper. -/
-def payloadHeaderBlockHashGindex (fork : Fork) : Nat := if .dencun ≤ fork then 44 else 28
+No constant holds it: the light client protocol computes it from the fields of the header. -/
+def payloadHeaderBlockHashGindex (fork : Fork) : Nat :=
+  -- Gloas Light Client -- Sync Protocol computes this index for the execution root of a header.
+  --
+  -- The block hash is field 12, from 0, of §ExecutionPayloadHeader in Capella and in Deneb.
+  --
+  -- From Deneb on the header has 17 fields, so 32 leaves and the index `32 + 12`.
+  --
+  -- In Capella it has 15 fields, so 16 leaves and the index `16 + 12`.
+  if .dencun ≤ fork then 44 else 28
 
 /-- A block header, as a light client sees it.
 

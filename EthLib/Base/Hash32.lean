@@ -15,7 +15,9 @@ namespace EthLib.Base
 /-- A 32-byte hash. -/
 abbrev Hash32 := Bytes32
 
-/-- The 32 zero bytes. -/
+/-- The 32 zero bytes.
+
+No specification defines it as a constant. -/
 def ZERO_HASH : Hash32 := Vector.replicate 32 0
 
 end EthLib.Base

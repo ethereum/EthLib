@@ -624,7 +624,9 @@ def gossipOutRecord : PythonRecord := ⟨gossipTypesModule, "OutValue",
     ("partial_gossip", "list[tuple[bytes, str]]"), ("partial_forward", "list[tuple[bytes, str]]")],
   some `EthLib.Networking.Gossip.RouterOutput⟩
 
-/-- Every Python type that the generator writes, in the order of definition. -/
+/-- Every Python type that the generator writes, in the order of definition.
+
+The list is EthLib's choice: no specification defines a Python interface. -/
 def pythonTypes : List PythonType := [.alias noiseCipherAlias, .alias noiseStateAlias,
   .alias noiseRemoteAlias, .alias noiseLibp2pAlias, .alias noiseIdentityAlias,
   .alias noiseCompletionAlias, .alias forkChoiceStepAlias, .alias apiQueryAlias,
@@ -668,7 +670,9 @@ structure PythonTypeImport where
   name : String
   stubName : String
 
-/-- Shared types written by hand, under distinct names in the native stub. -/
+/-- Shared types written by hand, under distinct names in the native stub.
+
+The names are EthLib's choice: no specification defines a Python interface. -/
 def pythonTypeImports : List PythonTypeImport := [
   ⟨"ethlib.networking.quic._codec_types", "Header", "QuicHeader"⟩,
   ⟨"ethlib.networking.quic._codec_types", "Frame", "QuicFrame"⟩,
@@ -693,10 +697,14 @@ def pythonTypeImportsData : List (String × String × String) :=
 
 A `Sequence` argument of a signature is one that its C wrapper copies with `sequence_snapshot`.
 
-Every other list argument goes through the generic converter, which also reads a tuple. -/
+Every other list argument goes through the generic converter, which also reads a tuple.
+
+The list describes EthLib's C wrappers, not a specification. -/
 def listOnlyMethods : List String := ["rlp_encode"]
 
-/-- The integer constants of the extension module, in the order that it adds them. -/
+/-- The integer constants of the extension module, in the order that it adds them.
+
+The list is EthLib's choice; the module that defines each value cites its source. -/
 def pythonConstants : List String := [
   "BYTES_PER_PUBKEY", "BYTES_PER_SIGNATURE", "BYTES_PER_BLOB", "BYTES_PER_FIELD_ELEMENT",
   "BYTES_PER_COMMITMENT", "BYTES_PER_PROOF", "FIELD_ELEMENTS_PER_BLOB", "FIELD_ELEMENTS_PER_CELL",
@@ -715,7 +723,9 @@ def noiseStateType : String := noiseStateAlias.name
 /-- The name of the Python type of a libp2p Noise state. -/
 def noiseLibp2pType : String := noiseLibp2pAlias.name
 
-/-- Every method of the Python extension, in the order of its method table. -/
+/-- Every method of the Python extension, in the order of its method table.
+
+The table is EthLib's choice: no specification defines a Python interface. -/
 def bindings : List Binding := [
   ⟨"eth_aggregate_pubkeys", `EthLib.Cryptography.Bls.Signatures.ethAggregatePubkeys,
     "(pubkeys: Sequence[bytes]) -> bytes",
