@@ -131,7 +131,8 @@ NOT_VENDORED = (
         f"mainnet/{fork}/networking/gossip_{topic}"
         for topic in GOSSIP_TOPICS
         for fork in GOSSIP_FORKS
-        if runs_gossip(fork, f"gossip_{topic}")
+        # The data column sidecar keeps vendored cases at every fork that runs it.
+        if runs_gossip(fork, f"gossip_{topic}") and topic != "data_column_sidecar"
     }
     | {
         f"{preset}/gloas/networking/{handler}"
@@ -141,17 +142,26 @@ NOT_VENDORED = (
 )
 
 
+def has_vendored_cases(group: str) -> bool:
+    """Whether tests/consensus keeps a case of the group at its path in the archive."""
+    vendored = archives.REPO / "tests" / "consensus"
+    # The snappy directory keeps single compressed files of some cases, not the cases themselves.
+    # The large_amounts directory keeps cases that EthLib generates, not those of the archive.
+    return any(
+        path.relative_to(vendored).parts[0] not in ("snappy", "large_amounts")
+        for path in vendored.glob(f"*/{group}/*/*")
+    )
+
+
 def test_every_runnable_group_has_vendored_cases() -> None:
     # The run on each change reads vendored cases.
     # So each preset, fork and handler that a runner covers keeps some of its cases.
-    # They sit under tests/consensus, at their path in the archive.
-    vendored = archives.REPO / "tests" / "consensus"
     groups = {"/".join(case.path.split("/")[1:5]) for case in harness.runnable(CASES)}
     # An exception for a group that no longer runs is stale.
     assert NOT_VENDORED <= groups
-    missing = sorted(
-        group for group in groups - NOT_VENDORED if not any(vendored.glob(f"*/{group}/*/*"))
-    )
+    # An exception for a group with vendored cases is stale too.
+    assert sorted(filter(has_vendored_cases, NOT_VENDORED)) == []
+    missing = sorted(group for group in groups - NOT_VENDORED if not has_vendored_cases(group))
     assert missing == []
 
 
