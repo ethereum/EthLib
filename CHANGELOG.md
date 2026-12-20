@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Paris, every call whose code runs at a settled address, and every creation, keeps every word of storage of an empty or absent account at 0 ([#6904](https://github.com/ethereum/EthLib/pull/6904)).
+  EIP-7523 allows no empty account from Paris, so a write that leaves one deletes it with its storage.
+  `TransactionState.EmptyAccountsHoldNoStorage` (new, `Execution/Proofs/State/EmptyStorage.lean`) states that every word of storage of such an account is 0, with the writes of the state that keep it.
+  `emptyAccountsHoldNoStorage_processMessage` and `emptyAccountsHoldNoStorage_processCreateMessage` (new, `Execution/Proofs/Evm/Call/EmptyStorage.lean`) show that a call whose code runs at a settled address, and every creation, keep it.
+  `emptyAccountsHoldNoStorage_step` and `emptyAccountsHoldNoStorage_step_child` (new, same file) show the same for one step, through `Settled.not_emptyAt`, `emptyAccountsHoldNoStorage_selfdestructTransfer` and `emptyAccountsHoldNoStorage_prepareCreation` (new, same file).
+  The predicate `EmptyAccountsHoldNoStorage` of a block state (`Execution/Proofs/Transactions/Refund.lean`) now unfolds to the new one; its meaning does not change.
+  `FrameHosts`, `FrameHosts.of_rel` and `step_eq_child_hosts` (`Execution/Proofs/Evm/Call/NoAccount.lean`) become public.
+  `SettledStep`, `stepRules_settledStep`, `CallSettled` and `CreateSettled` (`Execution/Proofs/Evm/Call/Settled.lean`) become public, and `callSettled_rollbackOnError` and `createSettled_depositCode` (new, same file) hold the two message cases of its induction.
 - In Lean, joining two batches of light-client updates, one after the other, keeps in each sync committee period the better of their best updates ([#6901](https://github.com/ethereum/EthLib/pull/6901)).
   `getElem?_bestUpdatesByPeriod_append` (new, `Consensus/Proofs/LightClient/BestUpdates.lean`) gives the best update of each period of the joined batch from those of the two batches, when the three selections succeed; on a rank tie, the one of the first batch stays.
   `getElem?_bestUpdatesByPeriod_eq_none_iff` (new, same file) shows that, on success, a period has no best update exactly when no counted candidate falls in it.

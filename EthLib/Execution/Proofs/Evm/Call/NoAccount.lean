@@ -25,14 +25,14 @@ def Hosts (fork : Fork) (message : Message fork) (state : TransactionState) : Pr
 /-! ## A run of a frame -/
 
 /-- Whether a frame with code runs at an address that is settled in its state. -/
-private def FrameHosts (evm : Evm fork Meter) : Prop :=
+def FrameHosts (evm : Evm fork Meter) : Prop :=
   evm.code.size ≠ 0 → Settled fork evm.state evm.message.currentTarget
 
 omit [GasMeter Meter] in
 /-- A frame related to one that runs at a settled address runs at a settled address too.
 
 The relation keeps the settled accounts, the message and the code. -/
-private theorem FrameHosts.of_rel {a b : Evm fork Meter} (h : FrameHosts a)
+theorem FrameHosts.of_rel {a b : Evm fork Meter} (h : FrameHosts a)
     (r : SettledLe fork a.state b.state ∧ b.message = a.message ∧ b.code = a.code) :
     FrameHosts b := fun hs => by
   rw [r.2.1]
@@ -63,7 +63,7 @@ private theorem step_ne_noAccount [LawfulGasMeter Meter] {evm : Evm fork Meter}
 /-- Each call that a step sends runs with code only at a settled address.
 
 The step must start from a frame that runs at a settled address. -/
-private theorem step_eq_child_hosts {evm caller : Evm fork Meter} {message : Message fork}
+theorem step_eq_child_hosts {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)} (hosts : FrameHosts evm)
     (h : step fork evm = .ok (.child caller message resume)) (call : message.target ≠ none) :
     Hosts fork message caller.state := by

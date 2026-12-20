@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.Refund
 public import EthLib.Execution.Proofs.Transactions.Rebuild
 public import EthLib.Execution.Proofs.Transactions.StorageAt
+public import EthLib.Execution.Proofs.State.EmptyStorage
 
 /-!
 # Proofs: the refund counter that a transaction settles is never negative
@@ -405,8 +406,7 @@ theorem TransactionRun.refundReady [LawfulGasMeter Meter] {env : BlockEnvironmen
 
 An empty account has nonce 0, no code and balance 0. -/
 def EmptyAccountsHoldNoStorage (block : BlockState) : Prop :=
-  ∀ address, TransactionState.EmptyAt address (.ofBlock block) →
-    ∀ key, (TransactionState.ofBlock block).getStorage address key = 0
+  (TransactionState.ofBlock block).EmptyAccountsHoldNoStorage
 
 /-- A rebuildable block state holds no storage at an empty account. -/
 theorem _root_.EthLib.Execution.State.Rebuildable.emptyAccountsHoldNoStorage {block : BlockState}
