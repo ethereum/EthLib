@@ -381,11 +381,7 @@ theorem prepareFirstFrame_call_eq_ok {target : Address}
     .inr ⟨delegate, run.charged, run.delegateCode, names, run.chargedOk delegate named,
       run.delegateCodeOk delegate named, rfl⟩
 
-/-- A property of states that holds at the start holds at the state of the first frame.
-
-It holds if it holds after any successful authorizations and each record of a read keeps it.
-
-It covers the reads of the created address, of the recipient, of its code and of its delegate. -/
+/-- A property of states that holds at the start holds at the state of the first frame. -/
 theorem prepareFirstFrame_state_of {P : TransactionState → Prop}
     -- The property holds of the state before the preparation.
     (start : P state)
@@ -403,6 +399,7 @@ theorem prepareFirstFrame_state_of {P : TransactionState → Prop}
   cases htarget : message.target with
   | none =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
+    -- A creation records a read of the created address.
     exact read _ _ start
   | some target =>
     obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
@@ -412,13 +409,7 @@ theorem prepareFirstFrame_state_of {P : TransactionState → Prop}
     -- The frame starts from the read of its code: of the recipient, or also of the delegate.
     exact run.result_of (fun _ => read _ _ v1) fun _ _ _ => read _ _ (read _ _ v1)
 
-/-- The first frame keeps the message and the substate it is given, but for a few fields.
-
-A creation keeps its code address.
-
-The gas, code, code address and choice of precompiles of the message change at most.
-
-The accessed addresses of the substate change at most. -/
+/-- The first frame keeps the message and the substate it is given, but for a few fields. -/
 theorem prepareFirstFrame_fields
     -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
@@ -441,14 +432,11 @@ theorem prepareFirstFrame_fields
     exact ⟨⟨message.code, message.codeAddress, message.disablePrecompiles, rfl⟩,
       ⟨substate.accessedAddresses, rfl⟩, fun _ => rfl⟩
   · obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- A call is not a creation.
-    have notCreation : message.target = none → False := fun hnone =>
-      nomatch htarget.symm.trans hnone
     -- With or without a delegate, the frame has these fields.
     exact run.result_of
       (fun _ => ⟨⟨run.code, message.codeAddress, message.disablePrecompiles, rfl⟩,
-        ⟨run.done.accessed, rfl⟩, fun hnone => (notCreation hnone).elim⟩)
+        ⟨run.done.accessed, rfl⟩, fun hnone => nomatch htarget.symm.trans hnone⟩)
       fun delegate _ _ => ⟨⟨run.delegateCode, some delegate, true, rfl⟩,
-        ⟨run.done.accessed.insert delegate, rfl⟩, fun hnone => (notCreation hnone).elim⟩
+        ⟨run.done.accessed.insert delegate, rfl⟩, fun hnone => nomatch htarget.symm.trans hnone⟩
 
 end EthLib.Execution.Transactions

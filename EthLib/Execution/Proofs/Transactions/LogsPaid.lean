@@ -30,15 +30,6 @@ open EthLib.Serialization.Rlp (Codec)
 
 variable {fork : Fork} {tx : Transaction}
 
-/-- The first frame of a message starts from the logs of the substate it is given. -/
-private theorem logs_prepareFirstFrame {Meter : Type} [GasMeter Meter] {chainId : Nat}
-    {message : Message fork} {state : State.TransactionState} {substate : Substate}
-    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
-    (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
-    first.substate.logs = substate.logs := by
-  obtain ⟨-, ⟨_, hs⟩, -⟩ := prepareFirstFrame_fields h
-  rw [hs]
-
 /-- The first frame of a message holds at most its gas, when a commit raises no gas held. -/
 private theorem gasHeld_prepareFirstFrame {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
     (hcommit : ∀ meter : Meter, GasMeter.gasHeld (GasMeter.commit meter) ≤ GasMeter.gasHeld meter)
@@ -88,8 +79,10 @@ private theorem processMessageCall_weightOf (p : LogPrice) {Meter : Type} [GasMe
     · cases h
       simp [CallOutput.ofHalt, LogPrice.weightOf]
   rename_i first hfirst
+  obtain ⟨-, ⟨_, hs⟩, -⟩ := prepareFirstFrame_fields hfirst
+  have kept : first.substate.logs = substate.logs := by rw [hs]
   have hlogs : p.weightOf first.substate.logs.toList = 0 := by
-    rw [logs_prepareFirstFrame hfirst, hempty]
+    rw [kept, hempty]
     rfl
   have hheld := gasHeld_prepareFirstFrame hcommit hfirst
   split at h

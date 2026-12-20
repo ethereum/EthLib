@@ -108,24 +108,13 @@ private theorem funded_prepareFirstFrame {chainId : Nat} {message : Message fork
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
     Funded first.message first.state := by
-  have read : ∀ (s : TransactionState) (address other : Address),
-      ((s.recordAccountRead address).getAccount other).balance = (s.getAccount other).balance :=
-    fun _ _ _ => by simp
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact Funded.of_balance funded rfl rfl rfl (read _ _ _)
-  | some target =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    have hauth := balance_foldlM_applyAuthorization message.caller run.doneOk
-    -- The read of the recipient, if the call makes one, keeps the balance of the caller.
-    have base : (run.read.getAccount message.caller).balance =
-        (state.getAccount message.caller).balance :=
-      run.read_of ((read _ _ _).trans hauth) hauth
-    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
-    exact run.result_of (fun _ => Funded.of_balance funded rfl rfl rfl ((read _ _ _).trans base))
-      fun _ _ _ =>
-        Funded.of_balance funded rfl rfl rfl ((read _ _ _).trans ((read _ _ _).trans base))
+  obtain ⟨⟨_, _, _, hm⟩, -⟩ := prepareFirstFrame_fields h
+  refine Funded.of_balance funded (by rw [hm]) (by rw [hm]) (by rw [hm]) ?_
+  exact prepareFirstFrame_state_of
+    (P := fun s =>
+      (s.getAccount message.caller).balance = (state.getAccount message.caller).balance)
+    rfl (fun _ hdone => balance_foldlM_applyAuthorization message.caller hdone)
+    (fun _ _ v => by simpa using v) h
 
 /-- A message whose caller holds its value never fails for a balance below an amount. -/
 theorem processMessageCall_ne_insufficientBalance [LawfulGasMeter Meter]

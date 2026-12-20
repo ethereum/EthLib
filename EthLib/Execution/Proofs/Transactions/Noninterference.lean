@@ -692,15 +692,6 @@ private theorem prepareFirstFrame_framesAgree {block : BlockState}
 
 /-! ## The address and the output of a frame -/
 
-/-- The first frame runs at the same address as its message. -/
-private theorem currentTarget_prepareFirstFrame {chainId : Nat} {message : Message fork}
-    {state : TransactionState} {substate : Substate} {auths : List Authorization}
-    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
-    (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
-    first.message.currentTarget = message.currentTarget := by
-  obtain ⟨⟨_, _, _, hm⟩, -⟩ := prepareFirstFrame_fields h
-  rw [hm]
-
 /-- The output of a frame with another state is the output with that state. -/
 private theorem ofFrame_withState (evm : Evm fork Meter) (state : TransactionState)
     (refund : Nat) (touched : Std.ExtTreeSet Address) :
@@ -852,7 +843,7 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
     dsimp only at h
     have horigin1 := horigin.of_keepsCodeOrigin (keepsCodeOrigin_prepareFirstFrame hprep)
     have hcurrent : first.message.currentTarget ∈ first.state.accountReads := by
-      rw [currentTarget_prepareFirstFrame hprep]
+      rw [(substate_prepareFirstFrame hprep).2.2.2]
       exact currentRead_prepareFirstFrame recipient hprep
     split at h
     · rename_i htarget
@@ -888,7 +879,7 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
       dsimp only at hrest hstate hreads hle
       have ht : account target := by
         refine hreads.account _ (hle.accountReads _ ?_)
-        rw [recipient target htarget, ← currentTarget_prepareFirstFrame hprep]
+        rw [recipient target htarget, ← (substate_prepareFirstFrame hprep).2.2.2]
         exact hcurrent
       rw [h2]
       dsimp only

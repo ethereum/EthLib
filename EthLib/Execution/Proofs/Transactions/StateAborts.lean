@@ -105,17 +105,6 @@ private theorem calm_prepareFirstFrame {chainId : Nat} {message : Message fork}
          | (rw [LawfulGasMeter.charge_error he']; nofun)
          | (rw [LawfulGasMeter.chargeState_error he']; nofun))
 
-omit [LawfulGasMeter Meter] in
-/-- The first frame of a message keeps the block and the transaction of the message. -/
-private theorem env_prepareFirstFrame {chainId : Nat} {message : Message fork}
-    {state : TransactionState} {substate : Substate} {auths : List Authorization}
-    {paid : Std.ExtTreeSet Base.Address} {first : FirstFrame fork Meter}
-    (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
-    first.message.blockEnv = message.blockEnv ∧ first.message.txEnv = message.txEnv := by
-  obtain ⟨⟨_, _, _, hm⟩, -⟩ := prepareFirstFrame_fields h
-  rw [hm]
-  exact ⟨rfl, rfl⟩
-
 /-! ## The message and the run of a transaction -/
 
 /-- A transaction message from a state whose nonces fit fails only with an error of the state. -/
@@ -136,8 +125,10 @@ theorem processMessageCall_eq_error {chainId : Nat} {message : Message fork}
   · exact calm_prepareFirstFrame hprep aborts
   have fit := noncesFit_prepareFirstFrame hprep hfit
   -- The first frame keeps the environment of the message.
-  obtain ⟨hblock, htx⟩ := env_prepareFirstFrame hprep
-  have words : WordsFit first.message.blockEnv first.message.txEnv := hblock ▸ htx ▸ hwords
+  obtain ⟨⟨_, _, _, hm⟩, -⟩ := prepareFirstFrame_fields hprep
+  have words : WordsFit first.message.blockEnv first.message.txEnv := by
+    rw [hm]
+    exact hwords
   rcases hcase with ⟨hnone, h⟩ | ⟨_, _, h⟩
   · refine processCreateMessage_eq_error fit words ?_ h
     rw [prepareFirstFrame_create_nonce hprep hnone]
