@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, joining two ordered batches of light-client updates merges their per-period winners.
+  `getElem?_bestUpdatesByPeriod_append` (new, `Consensus/Proofs/LightClient/BestUpdates.lean`) gives the winner of each period from the two batch maps, keeping the earlier winner on a rank tie.
 - In Lean, `eth_getLogs` gives the same answer across a reorg on a range that ends inside the shared canonical prefix ([#6903](https://github.com/ethereum/EthLib/pull/6903)).
   The range bounds must resolve to the same block numbers in both views.
   It also gives the same answer on a block hash for which both views find the same block, or neither finds one.
