@@ -20,7 +20,7 @@ Sources: EIP-150, EIP-684, EIP-1014, EIP-2929 and EIP-3860.
 namespace EthLib.Execution.Evm.Logic
 
 open EthLib.Base (Fork U256 Address Bytes32)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 open GasCosts
 
 variable {fork : Fork}

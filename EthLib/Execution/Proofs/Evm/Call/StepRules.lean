@@ -21,7 +21,7 @@ Each message that a step sends is also within the depth limit, and its caller ho
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork U256 toAddressMasked)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 

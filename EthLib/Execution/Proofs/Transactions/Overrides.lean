@@ -17,7 +17,7 @@ namespace EthLib.Execution.Transactions
 
 open EthLib.Base
 open EthLib.Execution.Evm
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 /-- With the default map, a message calls the precompile at the address of its code, if any. -/
 theorem precompileAddress_of_default {fork : Fork} {message : Message fork}
@@ -142,9 +142,9 @@ theorem paidBlobGasPrice_of_nonzeroCap {fork : Fork} (env : BlockEnvironment for
 
 /-- With the nonce check skipped, a sender at the nonce limit of EIP-2681 still fails. -/
 theorem checkSender_of_skipNonce {fork : Fork} {state : TransactionState} {sender : Address}
-    {tx : Transaction} {signed : Bool} (h : (state.getAccount sender).nonce = 2 ^ 64 - 1) :
+    {tx : Transaction} {signed : Bool} (h : (state.getAccount sender).nonce = MAX_NONCE) :
     checkSender fork state sender tx signed true =
-      .error (.transaction (.nonceOverflow (2 ^ 64 - 1))) := by
+      .error (.transaction (.nonceOverflow MAX_NONCE)) := by
   simp [checkSender, h, failIf, bind, Except.bind]
 
 /-- With the sender given, the checks of the sender never reject it for its code. -/

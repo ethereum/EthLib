@@ -25,7 +25,7 @@ The numbers that its environment pushes as words must fit them.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (ErrorsMeet Fork)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 

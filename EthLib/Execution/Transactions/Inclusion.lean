@@ -45,7 +45,7 @@ namespace EthLib.Execution.Transactions
 open EthLib.Base
 open EthLib.Execution.Evm (BlockEnvironment isValidDelegation)
 open EthLib.Execution.Evm.GasCosts (TX_MAX_GAS_LIMIT)
-open EthLib.Execution.State (EMPTY_CODE_HASH TransactionState)
+open EthLib.Execution.State (EMPTY_CODE_HASH MAX_NONCE TransactionState)
 open EthLib.Execution.Fees.BlobBaseFee
 
 /-! ## The fees that a transaction offers -/
@@ -193,7 +193,7 @@ def checkSender (fork : Fork) (state : TransactionState) (sender : Address) (tx 
     -- A simulation can skip the check of the nonce.
     --
     -- The nonce of the sender must then still be below `2^64 - 1`, as EIP-2681 asks.
-    failIf (2 ^ 64 - 1 ≤ account.nonce) (.transaction (.nonceOverflow account.nonce))
+    failIf (MAX_NONCE ≤ account.nonce) (.transaction (.nonceOverflow account.nonce))
   else
     -- `T_n = sigma[S(T)]_n`, with one error for each side of the inequality.
     --

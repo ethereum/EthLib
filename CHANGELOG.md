@@ -5792,6 +5792,13 @@ Not yet released.
   Their names and statements do not change.
   A caller that uses them and imports only a specification module now needs to import that proof module.
 
+- In Lean, the greatest nonce of EIP-2681 is one constant next to the account, and every check of that bound names it ([#6944](https://github.com/ethereum/EthLib/pull/6944)).
+  `Evm.MAX_NONCE` moves to `State.MAX_NONCE` (`Execution/State/Account.lean`), with the same value, `2^64 - 1`; a caller that named `Evm.MAX_NONCE` now names `State.MAX_NONCE`.
+  It replaces the literal `2 ^ 64 - 1` in three checks, with the same result.
+  They check the nonce of a transaction, the nonce of a sender when a simulation skips the nonce check, and the nonce of an EIP-7702 authorization.
+  `validateTransaction_eq_ok_iff`, `validateTransaction_ok` and `checkSender_of_skipNonce` state the bound with the constant.
+  They mean what they meant; a proof that rewrites with the literal unfolds `State.MAX_NONCE` first.
+
 - In Lean, one check in Base says whether a relation holds between each element of a list and the next ([#6924](https://github.com/ethereum/EthLib/pull/6924)).
   `isChain` (new, `Base/ListChain.lean`) is that check in one pass, and `findChainBreak?` (new, same file) returns the first adjacent pair that breaks it, with its place.
   They replace four local copies, removed: `ascending` (`Execution/Blocks/BlockAccessList.lean`), `percentilesIncreasing` (`Execution/Rpc/Fees.lean`), `strictlyIncreasing` (`Execution/Trie/Range.lean`) and `allAdjacent` (`Consensus/ReqResp/Validity.lean`).

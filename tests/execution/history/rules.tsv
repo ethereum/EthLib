@@ -251,7 +251,6 @@ Execution.Evm.GasCosts.TX_VALUE_COST	-	6000
 Execution.Evm.GasCosts.VERY_LOW	-	3
 Execution.Evm.GasCosts.WARM_ACCESS	-	100
 Execution.Evm.GasCosts.ZERO	-	0
-Execution.Evm.MAX_NONCE	-	18446744073709551615
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	frontier	500
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	homestead	500
 Execution.Evm.Precompiles.AltBn128.ecaddGas ·	daoFork	500
@@ -1631,6 +1630,7 @@ Execution.Network.RECEIPTS_SIZE_LIMIT	-	10485760
 Execution.Network.STATUS_ID	-	0
 Execution.Network.TRANSACTIONS_ID	-	2
 Execution.Rpc.ChainView.maxProofKeys	-	1024
+Execution.State.MAX_NONCE	-	18446744073709551615
 Execution.Transactions.MAX_BLOBS_PER_TRANSACTION	-	6
 Execution.Transactions.WRAPPER_VERSION	-	1
 Execution.Transactions.authorizationCost ·	frontier	25000

@@ -22,6 +22,7 @@ From Glamsterdam, the sources are also EIP-7928, EIP-8037 and EIP-8038.
 namespace EthLib.Execution.Evm.Logic
 
 open EthLib.Base (Address Fork U256)
+open EthLib.Execution.State (MAX_NONCE)
 open GasCosts
 
 variable {fork : Fork}

@@ -21,7 +21,7 @@ Every instruction that may send a message keeps the size of memory a multiple of
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork U256)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]

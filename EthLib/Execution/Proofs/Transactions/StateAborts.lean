@@ -19,7 +19,7 @@ namespace EthLib.Execution.Transactions
 
 open EthLib.Base (Fork)
 open EthLib.Execution.Evm
-open EthLib.Execution.State (BlockState TransactionState)
+open EthLib.Execution.State (BlockState MAX_NONCE TransactionState)
 
 variable {fork : Fork}
 

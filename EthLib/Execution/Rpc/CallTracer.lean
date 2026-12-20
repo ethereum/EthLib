@@ -27,7 +27,7 @@ namespace EthLib.Execution.Rpc
 open EthLib.Base
 open EthLib.Execution.Blocks
 open EthLib.Execution.Evm
-open EthLib.Execution.State (BlockState)
+open EthLib.Execution.State (BlockState MAX_NONCE)
 open EthLib.Execution.Transactions
 
 /-- The opcode that makes a frame, which names its type. -/
