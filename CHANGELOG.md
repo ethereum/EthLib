@@ -13,7 +13,8 @@ Not yet released.
   `Store.storeTargetCheckpointState_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) states that storing a checkpoint state succeeds exactly when it keeps a store that holds the state, or inserts the computed state into one that lacks it.
   `Store.updateProposerBoostRoot_eq_ok_iff` (new, same file) states that the boost update succeeds exactly when it reads the timeliness of the block, the current epoch and both dependent roots.
   The block then takes the boost when it is timely, no block holds the boost and the two roots agree; otherwise the store is kept.
-  `Store.recordBlockTimeliness_eq_ok_iff` (new, same file) states that recording timeliness succeeds exactly when it reads the block and the clock, and inserts the entry the clock gives, from Gloas the entry for the payload committee too, and changes nothing else.
+  `Store.recordBlockTimeliness_eq_ok_iff` (new, same file) states that recording timeliness succeeds exactly when it reads the block and the clock.
+  It inserts the entry the clock gives, from Gloas the entry for the payload committee too, and changes nothing else.
   No existing statement changes.
 - In Lean, the EIP-7918 reserve condition holds exactly below an excess threshold, for every blob schedule and base fee ([#6928](https://github.com/ethereum/EthLib/pull/6928)).
   `exists_belowReserve_threshold` (new, `Execution/Proofs/Fees/BlobBaseFeeBound.lean`) bounds the threshold by `F * ⌊(b - 1) / 16⌋`, for the update fraction `F` and the base fee `b`.

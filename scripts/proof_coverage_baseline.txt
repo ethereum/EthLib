@@ -9571,6 +9571,13 @@ touched dencun EthLib.Consensus.getNextSyncCommitteeIndices
 touched pectra EthLib.Consensus.getNextSyncCommitteeIndices
 touched fusaka EthLib.Consensus.getNextSyncCommitteeIndices
 touched glamsterdam EthLib.Consensus.getNextSyncCommitteeIndices
+touched phase0 EthLib.Consensus.getPayloadAttestationDueMs
+touched altair EthLib.Consensus.getPayloadAttestationDueMs
+touched bellatrix EthLib.Consensus.getPayloadAttestationDueMs
+touched shapella EthLib.Consensus.getPayloadAttestationDueMs
+touched dencun EthLib.Consensus.getPayloadAttestationDueMs
+touched pectra EthLib.Consensus.getPayloadAttestationDueMs
+touched fusaka EthLib.Consensus.getPayloadAttestationDueMs
 touched glamsterdam EthLib.Consensus.getPayloadAttestationDueMs
 touched phase0 EthLib.Consensus.getPayloadAttestationMessageSignature
 touched altair EthLib.Consensus.getPayloadAttestationMessageSignature
