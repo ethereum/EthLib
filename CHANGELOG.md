@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a move of a value that is not 0 from an account with a nonce or code keeps every word of storage ([#6877](https://github.com/ethereum/EthLib/pull/6877)).
+  From Paris, a write that leaves an account empty deletes it with its storage.
+  Such a move leaves neither party empty, so no word changes, also when the sender is the recipient.
+  `getStorage_moveEther_of_nonceOrCode` (new, `Execution/Proofs/State/Frame.lean`) states it at every fork.
+  No existing statement changes.
+
 - In Lean, two proof helpers move next to the facts they belong to, and two proofs reuse shared lemmas ([#6876](https://github.com/ethereum/EthLib/pull/6876)).
   `Networking.Gossip.ValidationResult.withoutReason` moves from `Consensus/Proofs/Gossip/AttesterSlashingOrder.lean` to `Networking/Proofs/Gossip/Validation.lean`; its name does not change.
   `foldl_max_le_iff` (new, `Base/Proofs/List.lean`) was private in `Consensus/Proofs/DirectSafety/Apriori/BoundMono.lean`.

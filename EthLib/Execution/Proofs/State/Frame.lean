@@ -244,6 +244,56 @@ theorem getStorage_moveEther_of_ne {fork : Fork} {tx tx' : TransactionState}
     tx'.getStorage other key = tx.getStorage other key :=
   (sameOutside_moveEther h other (by simp [hs, hr])).2.1 key
 
+/-- A move of a value that is not 0 from an account with a nonce or code keeps all storage. -/
+theorem getStorage_moveEther_of_nonceOrCode {fork : Fork} {tx tx' : TransactionState}
+    {sender recipient : Address} {amount : U256}
+    -- The move of `amount` from `sender` to `recipient` in `tx` gives the state `tx'`.
+    (h : tx.moveEther fork sender recipient amount = .ok tx')
+    -- The amount is not 0: from Paris, a credit of 0 deletes an empty or missing recipient.
+    (hv : amount ≠ 0)
+    -- The sender has a nonce that is not 0 or a code that is not empty.
+    (hs : (tx.getAccount sender).nonce ≠ 0 ∨
+      (tx.getAccount sender).codeHash ≠ EMPTY_CODE_HASH)
+    -- Take any address and any key of its storage.
+    (address : Address) (key : Bytes32) :
+    -- The word at that key reads the same after the move.
+    tx'.getStorage address key = tx.getStorage address key := by
+  unfold moveEther at h
+  rcases modifyState_debit fork tx sender amount with ⟨-, h1⟩ | ⟨-, mid, h1, -⟩
+  · simp [h1, bind, Except.bind] at h
+  simp only [h1, bind, Except.bind] at h
+  obtain ⟨debited, hf1, hs1, -⟩ := modifyState_eq_ok h1
+  obtain ⟨credited, hf2, hs2, -⟩ := modifyState_eq_ok h
+  -- The debit keeps the nonce and the code of the sender, so it is not the empty account.
+  have keep1 : tx.getStorage address key = mid.getStorage address key := by
+    by_cases ha : address = sender
+    · subst ha
+      refine (getStorage_modifyState_self h1 (.inr ?_) key).symm
+      rw [hs1, Account.debit_frame hf1]
+      rcases hs with hn | hc
+      · exact fun he => hn (congrArg Account.nonce he)
+      · exact fun he => hc (congrArg Account.codeHash he)
+    · simp [getStorage_modifyState h1, ha]
+  -- The credit fits below 2^256, so the recipient's balance is at least the amount, not 0.
+  have keep2 : mid.getStorage address key = tx'.getStorage address key := by
+    by_cases ha : address = recipient
+    · subst ha
+      refine (getStorage_modifyState_self h (.inr ?_) key).symm
+      rw [hs2]
+      unfold Account.credit at hf2
+      split at hf2
+      · rename_i hfit
+        cases hf2
+        intro he
+        have hb := congrArg BitVec.toNat (congrArg Account.balance he)
+        rw [BitVec.toNat_add, Nat.mod_eq_of_lt hfit] at hb
+        have zero : BitVec.toNat (0 : U256) = 0 := rfl
+        simp only [EMPTY_ACCOUNT, zero] at hb
+        exact hv (BitVec.eq_of_toNat_eq (by rw [zero]; omega))
+      · cases hf2
+    · simp [getStorage_modifyState h, ha]
+  rw [← keep2, ← keep1]
+
 /-- The account at an address that holds code is not empty, so no change of it deletes it. -/
 theorem accountExistsAndIsEmpty_setAccount_of_code {tx : TransactionState} {address : Address}
     {account : Account} (hcode : account.codeHash ≠ EMPTY_CODE_HASH) :
