@@ -5681,7 +5681,7 @@ Not yet released.
   `withForkMeter` (new, `Execution/Evm/Machine/Frame.lean`) runs a body that takes any lawful gas meter with the meter of a fork: `StateGasMeter` from Glamsterdam, and `Nat` before it.
   `processTransactionWith`, `systemCallWith` and `CallSetup.runWith` call it, and compute what they computed before.
   `runTransactionWith` and `processMessageCallWith` still take any lawful meter, so a caller can still run a fork with the other meter.
-  No existing statement changes.
+  All hand-written signatures and theorem statements are unchanged.
 
 ### Changes that break callers
 
