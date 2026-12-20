@@ -10,11 +10,14 @@ Not yet released.
 ### Proof additions
 
 - In Lean, the two slashed terms of the Casper FFG change bound are bounded by a count of keys ([#6831](https://github.com/ethereum/EthLib/pull/6831), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
-  `Run.slashedIn_subset` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) states that a key of a set slashed at the end of a run was slashed at its start, or is in `Run.proposerNamed`, or is in the set and in `Run.attesterNamed` (new, same file).
+  `Run.slashedIn_subset` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) states where a key of a set slashed at the end of a run comes from.
+  It was slashed at the start, or it is in `Run.proposerNamed`, or it is in the set and in `Run.attesterNamed` (new, same file).
   `Run.card_proposerNamed_le` (new, same file) bounds the size of the first set by the block steps of the run times `MAX_PROPOSER_SLASHINGS`.
   `Run.stake_slashedIn_le` (new, same file) bounds the stake of the keys of a set slashed at the end by the three parts.
   `Run.balanceAt_le_largestEffectiveBalance` (new, same file) bounds each effective balance reached from genesis by `largestEffectiveBalance`, when the caps of the preset are in order.
-  `Run.slashedTerms_le` (new, same file) bounds the two terms that `RunWindowBounds.slashedTerms` asks for by three times the proposer-slashing limit of each block plus the keys of the set slashed at the start, times that cap, plus the terms of the keys of the two sets that attester slashings name.
+  `Run.slashedTerms_le` (new, same file) bounds the two terms that `RunWindowBounds.slashedTerms` asks for.
+  Its bound is three times the proposer-slashing limit of each block plus the keys of the set slashed at the start, times that cap.
+  The keys of the two sets that attester slashings name keep their terms.
   `Run.slashingCount` (new, same file) adds the slashing counts of the blocks of a run, and `Run.card_named_le_slashingCount` (new) bounds the keys that its slashings name by it.
   `Run.slashedTerms_le_slashingCount` (new, same file) uses it to bound the two terms by a count of keys times that cap, attester slashings included.
   No existing statement changes.

@@ -8251,7 +8251,8 @@ A slashed validator leaves through the exit churn, which the departure queues bo
 `Run.slashedIn_subset` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) follows a run from `x` to the state of the weight.
 A key of a set slashed there was slashed at `x`, or a slashing that a block of the run carries names it.
 It rests on `Run.slashed_of_slashed` (`Consensus/Proofs/Transition/SlashedNames.lean`): a block sets a slashed flag only where one of its slashings names the validator, and a slot sets none.
-`Run.balanceAt_le_largestEffectiveBalance` (same file as the subset) bounds each effective balance reached from genesis by `largestEffectiveBalance`, the largest cap of the preset, when the caps of the preset are in order.
+`Run.balanceAt_le_largestEffectiveBalance` (same file as the subset) bounds each effective balance reached from genesis by `largestEffectiveBalance`, the largest cap of the preset.
+It assumes that the caps of the preset are in order.
 `Run.slashedTerms_le` (same file) bounds both terms, with the set of the checkpoint as `S`.
 It counts `MAX_PROPOSER_SLASHINGS` keys for each block three times at that cap, for the proposer slashings.
 Each key of the set already slashed at `x` counts once at that cap, not at its weight, so this part is loose.
@@ -8261,7 +8262,8 @@ It reads the slashing count of each block of the run: its proposer slashings, pl
 Both terms are then at most three times the sum of these counts, plus the keys of the set slashed at `x`, times the cap.
 From Electra one attester slashing may list 131072 indices on mainnet, so one block can push this form past the whole stake.
 This form charges an offender of an attester slashing as change, not as accountable stake.
-An attester slashing whose two attestations share their source and target is no offence of the model, so its keys cannot move to the accountable side on its account.
+An attester slashing may hold two attestations with one source and one target.
+That is no offence of the model, so its keys cannot move to the accountable side on its account.
 No theorem moves any offender to the accountable side.
 No theorem bounds the keys slashed at `x`, or the slashings of the run, from the window alone.
 So the caller still supplies the bound on the two terms.
@@ -8279,7 +8281,8 @@ That state is at the last slot of an epoch, and its next step on the chain is a 
 The caller supplies three bounds, each for every such state of the window.
 `inherited` bounds the exits already set at `x` for the next epoch, which no theorem bounds from `x`.
 `rise` bounds the rise of the balances that the run charges there; `Run.departureRise_le` bounds it for each run, but not uniformly from `x`.
-`slashed` bounds the two terms of the validators slashed at the state of the weight; the bounds above give it only from the slashings of the run and the keys slashed at `x`.
+`slashed` bounds the two terms of the validators slashed at the state of the weight.
+The bounds above give it only from the slashings of the run and the keys slashed at `x`.
 The theorem takes the two checkpoints from the current epoch of `x` to `high`, and the premises of both bounds for the state of each weight.
 It assumes a run from `x` to each state of the chain at the last slot of an epoch, followed by a slot step, from the lower checkpoint epoch to one past the higher one.
 No theorem gives that run from the chain, even for a chain that comes from a run, since `Run.chainSteps` goes one way.

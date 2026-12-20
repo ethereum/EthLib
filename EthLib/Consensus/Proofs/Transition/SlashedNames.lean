@@ -11,8 +11,7 @@ import EthLib.Consensus.Proofs.Transition.SlashedFlags
 
 A block sets a slashed flag only at a position that one of its slashings names.
 
-That is the proposer of a proposer slashing, or an index that both attestations of an attester
-slashing hold.
+That is the proposer of a proposer slashing, or an index that an attester slashing names.
 
 A slot sets no slashed flag, so along a run the same holds for the blocks of the run.
 -/
@@ -119,6 +118,7 @@ theorem slashedFlagAt_slashings {fork : Fork} {block : BeaconBlock preset fork}
       (processAttesterSlashing config checks) proposed = .ok slashed)
     -- No slashing of the block names `position`.
     {position : Nat} (outside : ¬ block.SlashingNames position) :
+    -- The flag at `position` is the same after the slashings.
     slashedFlagAt slashed position = slashedFlagAt state position :=
   (slashedFlagAt_foldlM id slashingIndices
     (fun _ _ _ ok position => slashedFlagAt_processAttesterSlashing ok position) attestersOk

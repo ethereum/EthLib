@@ -146,8 +146,9 @@ The proposer slashings name at most `MAX_PROPOSER_SLASHINGS` keys for each block
 The keys of the set that the attester slashings name keep their stake as a term. -/
 theorem Run.stake_slashedIn_le {x y : ForkedBeaconState preset} (run : Run config checks x y)
     (S : Finset ValidatorIndex)
-    -- Each key weighs at most `ceiling`.
+    -- A weight of the keys and a ceiling.
     {weight : ValidatorIndex → ℕ} {ceiling : ℕ}
+    -- Each key weighs at most `ceiling`.
     (bounded : ∀ index, weight index ≤ ceiling) :
     -- The keys of `S` slashed at `y` weigh at most the bound.
     stake weight (slashedIn y.state S) ≤
