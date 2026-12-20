@@ -3,7 +3,7 @@ module
 public import EthLib.Base.Address
 public import EthLib.Base.Ether
 public import EthLib.Execution.State.Tracker
-public import EthLib.Serialization.Rlp.Codec
+public import EthLib.Serialization.Rlp.Fields
 
 /-!
 # `Blocks.Withdrawal`
@@ -40,28 +40,29 @@ namespace Withdrawal
 def toItem (w : Withdrawal) : Item :=
   -- EIP-4895: an RLP list of the index, the validator index, the address and the amount.
   .list [
-    -- `index`, a `uint64`.
+    -- The index, a `uint64`.
     Codec.toItem w.index,
     -- The validator index, a `uint64`.
     Codec.toItem w.validatorIndex,
-    -- `address`, 20 bytes.
+    -- The address, 20 bytes.
     Codec.toItem w.address,
-    -- `amount`, in Gwei, a `uint64`.
+    -- The amount, in Gwei, a `uint64`.
     Codec.toItem w.amount]
 
-/-- The withdrawal that an item holds: a list of its four fields, in order. -/
-def ofItem (item : Item) : Except RlpError Withdrawal := do
-  -- A list of exactly four items, read in the order of the schema of EIP-4895.
-  let items ← item.fields 4
-  -- `index`, a `uint64`.
-  let (index, items) ← Item.readField (α := UInt64) 4 items
-  -- The validator index, a `uint64`.
-  let (validatorIndex, items) ← Item.readField (α := UInt64) 4 items
-  -- `address`, 20 bytes.
-  let (address, items) ← Item.readField (α := Address) 4 items
-  -- `amount`, in Gwei, a `uint64`.
-  let (amount, _) ← Item.readField (α := UInt64) 4 items
-  return { index, validatorIndex, address, amount }
+/-- The withdrawal that an item holds: a list of exactly its four fields, in order.
+
+A byte string, a list of another length or a field that its codec rejects fails. -/
+def ofItem : Item → Except RlpError Withdrawal :=
+  -- EIP-4895: an RLP list of the index, the validator index, the address and the amount.
+  Item.decodeFields <| Withdrawal.mk
+    -- The index, a `uint64`.
+    <$> .field
+    -- The validator index, a `uint64`.
+    <*> .field
+    -- The address, 20 bytes.
+    <*> .field
+    -- The amount, in Gwei, a `uint64`.
+    <*> .field
 
 end Withdrawal
 
