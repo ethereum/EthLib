@@ -14,9 +14,8 @@ Not yet released.
   `List.getElem?_mergeSort_eq_some_iff` (new, same file) gives the index of each element after a merge sort: the elements that must precede it, then its ties to its left in the input.
   `List.getElem?_eq_some_iff_append` and `List.getElem?_filter_eq_some_iff` (new, same file) read an index of a list and of a filtered list as a split of the list.
   `sortBy_filter` and `getElem?_sortBy_eq_some_iff` (new, `Consensus/Proofs/RelayApi.lean`) state both facts for the relay sort; `sortBy_stable` now follows from the first.
-- In Lean, filtering delivered relay payloads commutes with sorting and each retained entry has an exact rank that includes ties.
-  `sortBy_filter` (new, `Consensus/Proofs/RelayApi.lean`) shows that filtering before or after `sortBy` gives the same list.
-  `getElem?_sortBy_filter_iff` (new, same file) gives the exact index of each retained payload from strictly earlier retained values and retained ties to its left.
+  No existing statement changes.
+
 - In Lean, a creation ends with a frame exactly when its message and the deposit of the code both end ([#6891](https://github.com/ethereum/EthLib/pull/6891)).
   The message runs from the prepared state, and the deposit gives the frame of the creation.
   `processCreateMessage_eq_ok_iff` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states it, beside the existing characterization of its errors.
