@@ -46,6 +46,14 @@ private theorem blockAccessFields_mkObj {pairs : List (String × Json)}
   refine ⟨kvs.toList, ?_, hp⟩
   simp only [hobj, blockAccessFields, hasExactly_of_perm hp, ↓reduceIte]
 
+/-- An object of two fields with distinct names passes the field check, and each reads back. -/
+private theorem blockAccessFields_pair {k l : String} {x y : Json} (hkl : k ≠ l) :
+    ∃ fs, blockAccessFields [k, l] (Json.mkObj [(k, x), (l, y)]) = .ok fs ∧
+      field "block access list" fs k = .ok x ∧ field "block access list" fs l = .ok y := by
+  have hd : [(k, x), (l, y)].Pairwise fun a b => a.1 ≠ b.1 := by simp [hkl]
+  obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
+  exact ⟨fs, hfs, field_of_perm hp hd (by simp), field_of_perm hp hd (by simp)⟩
+
 /-- A storage word reads back from its 32-byte data form. -/
 theorem storageWordOfJson_wordJson (word : U256) :
     storageWordOfJson (wordJson word) = .ok word := by
@@ -57,21 +65,9 @@ theorem storageWordOfJson_wordJson (word : U256) :
 /-- Every `StorageChange` reads back from its JSON object. -/
 theorem storageChangeOfJson_storageChangeJson (c : StorageChange) :
     storageChangeOfJson (storageChangeJson c) = .ok c := by
-  let pairs : List (String × Json) := [("index", quantityJson c.blockAccessIndex.toNat),
-    ("value", wordJson c.value)]
-  have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
-  obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
-  have f0 := field_of_perm (what := "block access list") hp hd
-    (k := "index") (v := quantityJson c.blockAccessIndex.toNat) (by simp [pairs])
-  have f1 := field_of_perm (what := "block access list") hp hd
-    (k := "value") (v := wordJson c.value) (by simp [pairs])
+  obtain ⟨fs, hfs, f0, f1⟩ := blockAccessFields_pair (k := "index") (l := "value")
+    (x := quantityJson c.blockAccessIndex.toNat) (y := wordJson c.value) (by decide)
   unfold storageChangeOfJson storageChangeJson
-  change (do
-    let fs ← blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs)
-    return {
-      blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
-      value := ← storageWordOfJson (← field "block access list" fs "value")
-    } : Read StorageChange) = .ok c
   rw [hfs]
   simp only [bind, Except.bind, f0, f1,
     uint32_quantityJson,
@@ -80,21 +76,9 @@ theorem storageChangeOfJson_storageChangeJson (c : StorageChange) :
 /-- Every `BalanceChange` reads back from its JSON object. -/
 theorem balanceChangeOfJson_balanceChangeJson (c : BalanceChange) :
     balanceChangeOfJson (balanceChangeJson c) = .ok c := by
-  let pairs : List (String × Json) := [("index", quantityJson c.blockAccessIndex.toNat),
-    ("value", quantityJson c.balance.toNat)]
-  have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
-  obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
-  have f0 := field_of_perm (what := "block access list") hp hd
-    (k := "index") (v := quantityJson c.blockAccessIndex.toNat) (by simp [pairs])
-  have f1 := field_of_perm (what := "block access list") hp hd
-    (k := "value") (v := quantityJson c.balance.toNat) (by simp [pairs])
+  obtain ⟨fs, hfs, f0, f1⟩ := blockAccessFields_pair (k := "index") (l := "value")
+    (x := quantityJson c.blockAccessIndex.toNat) (y := quantityJson c.balance.toNat) (by decide)
   unfold balanceChangeOfJson balanceChangeJson
-  change (do
-    let fs ← blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs)
-    return {
-      blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
-      balance := ← uint256 "value" (← field "block access list" fs "value")
-    } : Read BalanceChange) = .ok c
   rw [hfs]
   simp only [bind, Except.bind, f0, f1,
     uint32_quantityJson,
@@ -103,21 +87,9 @@ theorem balanceChangeOfJson_balanceChangeJson (c : BalanceChange) :
 /-- Every `NonceChange` reads back from its JSON object. -/
 theorem nonceChangeOfJson_nonceChangeJson (c : NonceChange) :
     nonceChangeOfJson (nonceChangeJson c) = .ok c := by
-  let pairs : List (String × Json) := [("index", quantityJson c.blockAccessIndex.toNat),
-    ("value", quantityJson c.nonce.toNat)]
-  have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
-  obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
-  have f0 := field_of_perm (what := "block access list") hp hd
-    (k := "index") (v := quantityJson c.blockAccessIndex.toNat) (by simp [pairs])
-  have f1 := field_of_perm (what := "block access list") hp hd
-    (k := "value") (v := quantityJson c.nonce.toNat) (by simp [pairs])
+  obtain ⟨fs, hfs, f0, f1⟩ := blockAccessFields_pair (k := "index") (l := "value")
+    (x := quantityJson c.blockAccessIndex.toNat) (y := quantityJson c.nonce.toNat) (by decide)
   unfold nonceChangeOfJson nonceChangeJson
-  change (do
-    let fs ← blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs)
-    return {
-      blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
-      nonce := ← uint64 "value" (← field "block access list" fs "value")
-    } : Read NonceChange) = .ok c
   rw [hfs]
   simp only [bind, Except.bind, f0, f1,
     uint32_quantityJson,
@@ -126,20 +98,9 @@ theorem nonceChangeOfJson_nonceChangeJson (c : NonceChange) :
 /-- Every `CodeChange` reads back from its JSON object. -/
 theorem codeChangeOfJson_codeChangeJson (c : CodeChange) :
     codeChangeOfJson (codeChangeJson c) = .ok c := by
-  let pairs : List (String × Json) := [("index", quantityJson c.blockAccessIndex.toNat),
-    ("code", dataJson c.code.data.toList)]
-  have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
-  obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
-  have f0 := field_of_perm (what := "block access list") hp hd
-    (k := "index") (v := quantityJson c.blockAccessIndex.toNat) (by simp [pairs])
-  have f1 := field_of_perm (what := "block access list") hp hd
-    (k := "code") (v := dataJson c.code.data.toList) (by simp [pairs])
+  obtain ⟨fs, hfs, f0, f1⟩ := blockAccessFields_pair (k := "index") (l := "code")
+    (x := quantityJson c.blockAccessIndex.toNat) (y := dataJson c.code.data.toList) (by decide)
   unfold codeChangeOfJson codeChangeJson
-  change (do
-    let fs ← blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs)
-    return {
-      blockAccessIndex := ← uint32 "index" (← field "block access list" fs "index")
-      code := ← bytes "code" (← field "block access list" fs "code") } : Read CodeChange) = .ok c
   rw [hfs]
   simp only [bind, Except.bind, f0, f1,
     uint32_quantityJson,
@@ -148,21 +109,9 @@ theorem codeChangeOfJson_codeChangeJson (c : CodeChange) :
 /-- A `SlotChanges` value reads back from its JSON object, including an empty change list. -/
 theorem slotChangesOfJson_slotChangesJson (c : SlotChanges) :
     slotChangesOfJson (slotChangesJson c) = .ok c := by
-  let pairs : List (String × Json) := [("key", wordJson c.slot),
-    ("changes", listJson storageChangeJson c.changes)]
-  have hd : pairs.Pairwise (fun a b => a.1 ≠ b.1) := by simp [pairs]
-  obtain ⟨fs, hfs, hp⟩ := blockAccessFields_mkObj hd
-  have f0 := field_of_perm (what := "block access list") hp hd
-    (k := "key") (v := wordJson c.slot) (by simp [pairs])
-  have f1 := field_of_perm (what := "block access list") hp hd
-    (k := "changes") (v := listJson storageChangeJson c.changes) (by simp [pairs])
+  obtain ⟨fs, hfs, f0, f1⟩ := blockAccessFields_pair (k := "key") (l := "changes")
+    (x := wordJson c.slot) (y := listJson storageChangeJson c.changes) (by decide)
   unfold slotChangesOfJson slotChangesJson
-  change (do
-    let fs ← blockAccessFields (pairs.map Prod.fst) (Json.mkObj pairs)
-    return {
-      slot := ← storageWordOfJson (← field "block access list" fs "key")
-      changes := ← array "changes" storageChangeOfJson (← field "block access list" fs "changes")
-    } : Read SlotChanges) = .ok c
   rw [hfs]
   simp only [bind, Except.bind, f0, f1,
     storageWordOfJson_wordJson,
