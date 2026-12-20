@@ -287,6 +287,7 @@ private theorem resultKept_callStep {kind : CallKind} {evm : Evm fork Meter}
     ResultKept evm result := by
   rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  -- The pops change only the stack, so they keep the error.
   have err1 : e1.error = evm.error := by rw [popCallOperands_eq_ok h1]
   dsimp only at h
   split at h

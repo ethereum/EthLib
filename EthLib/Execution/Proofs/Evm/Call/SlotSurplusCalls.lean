@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.Call.SlotSurplusSteps
-import EthLib.Execution.Proofs.Evm.Call.Instructions
 
 /-!
 # Proofs: each step pays for the slots it counts, given what its messages pay
@@ -222,9 +221,10 @@ private theorem callStep_paysSlots (hfork : .glamsterdam ≤ fork) {kind : CallK
     cases h
   let e2 := (accessAddress e1 call.address).2
   have ha := surplusKept_accessAddress e1 call.address
+  -- The pops change only the stack, so they keep the surplus.
   have hp : SurplusKept evm e1 := by
     rw [popCallOperands_eq_ok h1]
-    exact ⟨rfl, le_rfl⟩
+    exact surplusKept_refl evm
   -- The pops, the access and the read of the address keep the surplus.
   have s3 : SurplusKept evm (recordAccountRead e2 call.address) :=
     (hp.trans ha).trans (surplusKept_recordAccountRead _ _)
