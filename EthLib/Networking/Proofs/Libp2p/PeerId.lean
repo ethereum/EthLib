@@ -294,20 +294,6 @@ theorem multihashOfText_peerIdCidText {id : ByteArray} {code : Nat} {digest : Li
   rw [htext]
   simp [hcid, peerIdOfMultihash_of_read hread hvalid, bind, Except.bind]
 
-/-- A value that a bind computes comes from a value of the first step. -/
-private theorem exists_of_bind_eq_ok {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {y : β}
-    (h : x >>= f = .ok y) : ∃ a, x = .ok a ∧ f a = .ok y := by
-  cases x with
-  | error e => cases h
-  | ok a => exact ⟨a, rfl, h⟩
-
-/-- A value that survives a change of error is the value before it. -/
-private theorem mapError_eq_ok {ε ε' α : Type} {f : ε → ε'} {x : Except ε α} {a : α}
-    (h : x.mapError f = .ok a) : x = .ok a := by
-  cases x with
-  | error e => simp [Except.mapError] at h
-  | ok b => simpa [Except.mapError] using h
-
 /-- A multihash that a text names has at most 44 bytes. -/
 theorem size_le_of_multihashOfText {text : String} {id : ByteArray}
     (h : multihashOfText text = .ok id) : id.size ≤ 44 := by
@@ -316,7 +302,7 @@ theorem size_le_of_multihashOfText {text : String} {id : ByteArray}
   · simp [hlong, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   · simp only [hlong, ↓reduceIte] at h
     split at h <;>
-    · obtain ⟨bytes, -, hp⟩ := exists_of_bind_eq_ok h
+    · obtain ⟨bytes, -, hp⟩ := bind_ok_iff.mp h
       obtain ⟨rfl, hlen⟩ := of_peerIdOfMultihash hp
       simpa using hlen
 
@@ -328,7 +314,7 @@ theorem peerIdOfMultihash_of_multihashOfText {text : String} {id : ByteArray}
   · simp [hlong, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
   · simp only [hlong, ↓reduceIte] at h
     split at h <;>
-    · obtain ⟨bytes, -, hp⟩ := exists_of_bind_eq_ok h
+    · obtain ⟨bytes, -, hp⟩ := bind_ok_iff.mp h
       exact peerIdOfMultihash_self hp
 
 /-- The text of at most 46 bytes in any base that EthLib reads is within the bound of a text. -/
@@ -366,23 +352,23 @@ theorem length_le_of_peerIdOfMultihash {text : String} {bytes : List UInt8} {id 
     simpa [peerIdText, Base58.encode, htext, String.length_toList] using this
   -- A CID text is the multibase text of the version 1, the codec and the bytes.
   · unfold multihashOfCidText at hb
-    obtain ⟨cid, hd, hb⟩ := exists_of_bind_eq_ok hb
-    obtain ⟨⟨version, rest⟩, hv, hb⟩ := exists_of_bind_eq_ok hb
+    obtain ⟨cid, hd, hb⟩ := bind_ok_iff.mp hb
+    obtain ⟨⟨version, rest⟩, hv, hb⟩ := bind_ok_iff.mp hb
     by_cases hver : version = 1
     · simp only [hver, ne_eq, not_true_eq_false, ↓reduceIte] at hb
-      obtain ⟨⟨codec, mh⟩, hc, hb⟩ := exists_of_bind_eq_ok hb
+      obtain ⟨⟨codec, mh⟩, hc, hb⟩ := bind_ok_iff.mp hb
       by_cases hcodec : codec = libp2pKeyCodec
       · simp only [hcodec, not_true_eq_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at hb
         subst hb
         -- The CID is two varints of one byte each, then the bytes.
         have hcidlen : cid.length ≤ 46 := by
-          rw [← (Proofs.Encoding.Uvarint.encode_decode (mapError_eq_ok hv)).2,
-            ← (Proofs.Encoding.Uvarint.encode_decode (mapError_eq_ok hc)).2, hver, hcodec]
+          rw [← (Proofs.Encoding.Uvarint.encode_decode (mapError_ok_iff.mp hv)).2,
+            ← (Proofs.Encoding.Uvarint.encode_decode (mapError_ok_iff.mp hc)).2, hver, hcodec]
           have h1 : (Uvarint.encode 1).length = 1 := by decide
           have h2 : (Uvarint.encode libp2pKeyCodec).length = 1 := by decide
           simp only [List.length_append, h1, h2]
           omega
-        rcases Multibase.encode_of_decode (mapError_eq_ok hd) with henc | ⟨base, -, henc⟩
+        rcases Multibase.encode_of_decode (mapError_ok_iff.mp hd) with henc | ⟨base, -, henc⟩
         · rw [← String.length_toList, henc]
           exact length_encode_le _ hcidlen
         · rw [← String.length_toList, ← List.length_map (f := Char.toLower), henc]

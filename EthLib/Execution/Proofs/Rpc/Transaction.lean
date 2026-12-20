@@ -360,11 +360,6 @@ theorem parityIsByte_of_recoverSender {fork : Fork} {tx : Transaction} {sender :
     obtain ⟨i, hi, -⟩ := bind_ok_iff.mp ha
     exact parityRecovery_lt hi
 
-/-- A step whose error is mapped succeeds only when the step succeeds with that value. -/
-private theorem ok_of_mapError {ε ε' α : Type} {f : ε → ε'} {x : Except ε α} {a : α}
-    (h : x.mapError f = .ok a) : x = .ok a := by
-  cases x <;> simp_all [Except.mapError]
-
 /-- The reader of transactions reads the transaction back from the object that a method returns. -/
 theorem transactionOfJson_transactionInfoJson {r : BlockRecord} {index : Nat} {tx : Transaction}
     {info : TransactionInfo} (h : r.transactionInfo index tx = .ok info) :
@@ -374,7 +369,7 @@ theorem transactionOfJson_transactionInfoJson {r : BlockRecord} {index : Nat} {t
   obtain ⟨hash, -, h⟩ := bind_ok_iff.mp h
   have hinfo := Except.ok.inj h
   subst hinfo
-  have hpar := parityIsByte_of_recoverSender (ok_of_mapError hs)
+  have hpar := parityIsByte_of_recoverSender (mapError_ok_iff.mp hs)
   exact transactionOfJson_extra _ _ tx (by simp) (by simp [txNames])
     (by rintro t rfl; rfl) (by rintro t rfl; rfl) hpar
 
