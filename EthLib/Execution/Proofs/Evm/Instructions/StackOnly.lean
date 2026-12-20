@@ -256,12 +256,7 @@ theorem dupN_keeps (rules : ContextRules R) {n : Fin 16} {evm after : Evm fork M
 theorem swapN_keeps (rules : ContextRules R) {n : Fin 16} {evm after : Evm fork Meter}
     (h : swapN n evm = .ok after) : R evm after := by
   obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-    · cases h
-      exact rules.post (rules.charge h1)
-  · cases h
+  split at h <;> (try split at h) <;> cases h <;> exact rules.post (rules.charge h1)
 
 /-- EXP keeps the relation. -/
 theorem expStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}

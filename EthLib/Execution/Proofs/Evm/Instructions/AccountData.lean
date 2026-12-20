@@ -351,11 +351,7 @@ theorem byteAtOrZero_extcodecopyStep [GasMeter Meter] {evm after : Evm fork Mete
       rw [byteAtOrZero_bufferRead, ite_eq_left_iff.mpr (fun hc => absurd (by omega) hc)]
     · exact hmem i
 
-/-- The rules for a relation `R` of two frames to hold of each step that reads another account.
-
-The relation must obey the rules of a step that grows or writes memory.
-
-It must hold of an access to an address and of a record of the read of an account. -/
+/-- The rules for a relation `R` of two frames to hold of each step that reads another account. -/
 structure AccountRules [GasMeter Meter] (R : Evm fork Meter → Evm fork Meter → Prop) : Prop
     extends MemoryRules R where
   /-- An access to an address keeps the relation. -/
@@ -431,27 +427,15 @@ theorem accountStep_keeps (rules : AccountRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : accountStep fork op = some f) (h : f evm = .ok after) : R evm after := by
   cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf
-  case balance =>
-    subst hf
-    exact rules.balanceStep_keeps h
-  case extcodesize =>
-    subst hf
-    exact rules.extcodesizeStep_keeps h
-  case extcodecopy =>
-    subst hf
-    exact rules.extcodecopyStep_keeps h
-  case extcodehash =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.extcodehashStep_keeps h
-    · cases hf
-  case selfbalance =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.trans (rules.record _ _) (rules.readFrame_keeps h)
-    · cases hf
+  all_goals (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf) <;>
+    (try subst hf)
+  all_goals first
+    | cases hf
+    | exact rules.balanceStep_keeps h
+    | exact rules.extcodesizeStep_keeps h
+    | exact rules.extcodecopyStep_keeps h
+    | exact rules.extcodehashStep_keeps h
+    | exact rules.trans (rules.record _ _) (rules.readFrame_keeps h)
 
 end AccountRules
 

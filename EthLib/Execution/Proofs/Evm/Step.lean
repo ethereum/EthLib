@@ -262,13 +262,7 @@ theorem memory_chargeStateGas {evm after : Evm fork Meter} {amount : Nat}
 
 /-! ## The relations that a successful step that keeps the context and memory keeps -/
 
-/-- The rules for a relation `R` to hold of each successful step that keeps the context and memory.
-
-The relation must be transitive.
-
-It must hold of a charge of execution gas.
-
-It must hold of two frames with the same context, meter, error and memory. -/
+/-- The rules for a relation `R` to hold of each successful step that keeps context and memory. -/
 structure ContextRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop where
   /-- The relation is transitive. -/
   trans : ∀ {a b c}, R a b → R b c → R a c
@@ -338,36 +332,21 @@ theorem readNumber_keeps (rules : ContextRules R) {cost : Nat} {value : Evm fork
 /-- A one-operand instruction keeps the relation. -/
 theorem unaryOp_keeps (rules : ContextRules R) {cost : Nat} {f : U256 → U256}
     {evm after : Evm fork Meter} (h : unaryOp cost f evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.charge h2) (rules.pushWord_keeps h3)))
+  obtain ⟨⟨x, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  exact rules.trans (rules.popWord_keeps h1) (rules.readFrame_keeps (cost := cost)
+    (value := fun _ => f x) h)
 
 /-- A two-operand instruction keeps the relation. -/
 theorem binaryOp_keeps (rules : ContextRules R) {cost : Nat} {f : U256 → U256 → U256}
     {evm after : Evm fork Meter} (h : binaryOp cost f evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
-    (rules.trans (rules.charge h3) (rules.pushWord_keeps h4))))
+  obtain ⟨⟨x, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  exact rules.trans (rules.popWord_keeps h1) (rules.unaryOp_keeps (cost := cost) (f := f x) h)
 
 /-- A three-operand instruction keeps the relation. -/
 theorem ternaryOp_keeps (rules : ContextRules R) {cost : Nat} {f : U256 → U256 → U256 → U256}
     {evm after : Evm fork Meter} (h : ternaryOp cost f evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
-    (rules.trans (rules.popWord_keeps h3)
-      (rules.trans (rules.charge h4) (rules.pushWord_keeps h5)))))
+  obtain ⟨⟨x, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  exact rules.trans (rules.popWord_keeps h1) (rules.binaryOp_keeps (cost := cost) (f := f x) h)
 
 end ContextRules
 
@@ -540,15 +519,7 @@ theorem byteAtOrZero_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat
 
 /-! ## The relations that a successful instruction that writes memory keeps -/
 
-/-- The rules for a relation `R` of two frames to hold of each successful step that writes memory.
-
-The relation must obey the rules of a step that keeps the context, meter, error and memory.
-
-It must hold of a charge for gas and memory.
-
-It must hold of a step that keeps the message, state, substate, code, meter and error.
-
-That step must also keep the size of memory when that size is a multiple of 32. -/
+/-- The rules for a relation `R` to hold of each successful step that writes memory. -/
 structure MemoryRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop
     extends ContextRules R where
   /-- A charge for gas and memory keeps the relation. -/

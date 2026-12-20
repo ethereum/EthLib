@@ -208,10 +208,7 @@ theorem jumpStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
   obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
   have paid := rules.trans (rules.popWord_keeps h1) (rules.charge h2)
-  split at h
-  · cases h
-    exact rules.post paid
-  · cases h
+  split at h <;> cases h <;> exact rules.post paid
 
 /-- JUMPI keeps the relation. -/
 theorem jumpiStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
@@ -221,13 +218,7 @@ theorem jumpiStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
   obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
   have paid := rules.trans (rules.popWord_keeps h1)
     (rules.trans (rules.popWord_keeps h2) (rules.charge h3))
-  split at h
-  · cases h
-    exact rules.post paid
-  · split at h
-    · cases h
-      exact rules.post paid
-    · cases h
+  split at h <;> (try split at h) <;> cases h <;> exact rules.post paid
 
 /-- JUMPDEST keeps the relation. -/
 theorem jumpdestStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
