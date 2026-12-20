@@ -879,6 +879,22 @@ theorem le_foldl_min_iff {α : Type} (f : α → Nat) (n : Nat) :
     simp only [List.foldl_cons, le_foldl_min_iff f n rest, List.forall_mem_cons, Nat.le_min]
     exact and_assoc
 
+/-- Folding by the maximum never goes below the starting value. -/
+theorem le_foldl_max (values : List Nat) (initial : Nat) : initial ≤ values.foldl max initial := by
+  induction values generalizing initial with
+  | nil => exact Nat.le_refl _
+  | cons head rest ih => exact Nat.le_trans (Nat.le_max_left _ _) (ih _)
+
+/-- Folding by the maximum bounds every value folded. -/
+theorem member_le_foldl_max {values : List Nat} {value : Nat} (member : value ∈ values)
+    (initial : Nat) : value ≤ values.foldl max initial := by
+  induction values generalizing initial with
+  | nil => simp at member
+  | cons head rest ih =>
+    rcases List.mem_cons.mp member with rfl | member
+    · exact Nat.le_trans (Nat.le_max_right initial value) (le_foldl_max rest _)
+    · exact ih member _
+
 /-- A fold of minimums does not depend on the order of its terms. -/
 theorem foldl_min_perm {α : Type} (f : α → Nat) {l l' : List α} (hperm : l.Perm l')
     (start : Nat) :

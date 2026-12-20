@@ -354,10 +354,7 @@ theorem accumulatorProofIndex_gindex {i : Nat} (inside : i < EPOCH_SIZE) :
     omega
   rw [item, leaves, chunk, gindexConcat_eq (by decide) (by omega)] at listed
   have small : i < 2 ^ 13 := inside
-  have log : Nat.log2 (2 ^ 13 + i) = 13 := by
-    rw [Nat.log2_eq_iff (by omega)]
-    omega
-  rw [log] at listed
+  rw [log2_two_pow_add small] at listed
   have resolved : (SszType.desc (SszList HeaderRecord MAX_ERA1_BLOCKS)).resolveStep
       (.position i) = .ok (2 ^ 14 + i, some (SszType.desc HeaderRecord)) := by
     have sum : 2 * 2 ^ 13 + (2 ^ 13 + i - 2 ^ 13) = 2 ^ 14 + i := by omega

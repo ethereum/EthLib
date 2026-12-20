@@ -39,6 +39,14 @@ theorem eq_of_mod_eq_of_lt {x n r p : Nat} (hx : x % n = r) (hlt : x < p) (hp : 
   · have := Nat.le_mul_of_pos_right n (Nat.pos_of_ne_zero h0)
     omega
 
+/-- Two numbers that differ by less than a length lie at different positions modulo it. -/
+theorem _root_.Nat.mod_ne_of_sub_lt {low high length : Nat} (lt : low < high)
+    (close : high - low < length) : high % length ≠ low % length := by
+  intro same
+  have zero := Nat.sub_mod_eq_zero_of_mod_eq same
+  rw [Nat.mod_eq_of_lt close] at zero
+  omega
+
 /-- Iterating `k` times from `f a` is iterating `k + 1` times from `a`. -/
 theorem repeat_apply_eq_repeat_succ {α : Type} (f : α → α) (k : Nat) (a : α) :
     Nat.repeat f k (f a) = Nat.repeat f (k + 1) a := by
@@ -201,5 +209,37 @@ theorem testBit_and_log2_sub_two_pow_eq_iff {n top p : Nat} (hn : n < 2 ^ (top +
       intro h
       rcases this.1 h with h | h <;> omega
     · simp [Nat.not_lt.2 hitop]
+
+/-! ## The `log2` of a number -/
+
+/-- The `log2` of `2^e + i` is `e`, for `i < 2^e`. -/
+theorem log2_two_pow_add {e i : Nat} (lt : i < 2 ^ e) : Nat.log2 (2 ^ e + i) = e :=
+  (Nat.log2_eq_iff (by have := Nat.two_pow_pos e; omega)).mpr
+    ⟨by omega, by rw [Nat.pow_succ]; omega⟩
+
+/-- A number from two on has a positive `log2`. -/
+theorem log2_pos {gindex : Nat} (named : 2 ≤ gindex) : 0 < Nat.log2 gindex :=
+  (Nat.le_log2 (by omega)).2 named
+
+/-- A positive number is its leading power of two plus its remainder modulo that power. -/
+theorem two_pow_log2_add_mod {gindex : Nat} (named : 1 ≤ gindex) :
+    2 ^ Nat.log2 gindex + gindex % 2 ^ Nat.log2 gindex = gindex := by
+  have lower : 2 ^ Nat.log2 gindex ≤ gindex := Nat.log2_self_le (by omega)
+  have upper : gindex < 2 ^ (Nat.log2 gindex + 1) := Nat.lt_log2_self
+  rw [Nat.pow_succ] at upper
+  rw [Nat.mod_eq_sub_mod lower, Nat.mod_eq_of_lt (by omega)]
+  omega
+
+/-- Halving a number from two on lowers its `log2` by one. -/
+theorem log2_half (index : Nat) (two : 2 ≤ index) : Nat.log2 (index / 2) + 1 = Nat.log2 index := by
+  rw [Nat.log2_def index]
+  -- The definition takes one halving step whenever the index is at least two.
+  simp [two]
+
+/-- Zero and one have a `log2` of zero. -/
+theorem log2_small (index : Nat) (small : index ≤ 1) : Nat.log2 index = 0 := by
+  rw [Nat.log2_def index]
+  -- The definition stops at once below two.
+  simp [show ¬ 2 ≤ index by omega]
 
 end EthLib.Base

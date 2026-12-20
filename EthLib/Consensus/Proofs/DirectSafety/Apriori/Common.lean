@@ -2,7 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.Apriori.Reserved.Epoch
 
-import EthLib.Serialization.Proofs.Ssz.Merkle.MultiproofPositions
+import EthLib.Base.Proofs.List
 
 /-!
 # The common ledger
@@ -874,7 +874,7 @@ private theorem cohort_le_Rhat (x : ForkedBeaconState preset) (high j : Nat)
         (maxEffectiveBalanceAtFork preset x.fork v).toNat - 2 * v.effectiveBalance.toNat
       else 0).sum ≤ exitCohortGrowth x high := by
   unfold exitCohortGrowth
-  apply Serialization.Ssz.member_le_foldl_max
+  apply member_le_foldl_max
   exact List.mem_map.mpr ⟨j, List.mem_range.mpr (Nat.lt_succ_of_le within), rfl⟩
 
 /-- Endpoint-epoch exits grow within the exit-cohort growth, with the Gloas flag `gloas`. -/

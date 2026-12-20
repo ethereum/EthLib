@@ -4,6 +4,7 @@ public import EthLib.Serialization.Ssz.Merkle.Branch
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Authentication
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Tree
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Gindex
+public import EthLib.Base.Proofs.Nat
 import EthLib.Cryptography.Proofs.Merkle.Binding.Index
 
 /-!
@@ -187,22 +188,6 @@ theorem isValidMerkleBranch_binding
       rw [messages otherCount] at bIn
       exact .inr ⟨a, aIn, b, bIn, rest⟩
 
-/-- An index of at least two sits at a positive depth. -/
-theorem log2_pos {gindex : Nat} (named : 2 ≤ gindex) : 0 < Nat.log2 gindex := by
-  have upper := (gindexDepth_bounds (by omega : 1 ≤ gindex)).2
-  rcases Nat.eq_zero_or_pos (Nat.log2 gindex) with zero | positive
-  · rw [zero] at upper
-    omega
-  · exact positive
-
-/-- A generalized index is its leading bit plus its index among the nodes of its level. -/
-theorem two_pow_log2_add_mod {gindex : Nat} (named : 1 ≤ gindex) :
-    2 ^ Nat.log2 gindex + gindex % 2 ^ Nat.log2 gindex = gindex := by
-  obtain ⟨lower, upper⟩ := gindexDepth_bounds named
-  rw [Nat.pow_succ] at upper
-  rw [Nat.mod_eq_sub_mod lower, Nat.mod_eq_of_lt (by omega)]
-  omega
-
 /-- The search over two climbs from the generalized index `gindex` names a SHA-256 collision.
 
 The two messages it returns differ, have 64 bytes each, and have the same SHA-256 hash. -/
@@ -228,10 +213,10 @@ theorem isValidMerkleBranch_findBranchCollision {leaf other root : Vector UInt8 
   subst deep
   have reduced := Nat.mod_lt gindex (Nat.two_pow_pos (Nat.log2 gindex))
   have firstVerified :=
-    (isValidMerkleBranch_iff_verifyMerkleProof (log2_pos named) reduced).mp first
+    (isValidMerkleBranch_iff_verifyMerkleProof (Base.log2_pos named) reduced).mp first
   have secondVerified :=
-    (isValidMerkleBranch_iff_verifyMerkleProof (log2_pos named) reduced).mp second
-  rw [two_pow_log2_add_mod (by omega)] at firstVerified secondVerified
+    (isValidMerkleBranch_iff_verifyMerkleProof (Base.log2_pos named) reduced).mp second
+  rw [Base.two_pow_log2_add_mod (by omega)] at firstVerified secondVerified
   rcases verifyMerkleProof_binding firstVerified secondVerified with same | collision
   · exact .inl (Vector.toArray_inj.mp (ByteArray.mk.inj same))
   · obtain ⟨a, b, found, -, -, rest⟩ := collision
@@ -258,8 +243,8 @@ theorem isValidNormalizedMerkleBranch_iff {leaf root : Vector UInt8 32}
   simp only [isValidNormalizedMerkleBranch, getSubtreeIndex, gindexBelow, depthIs, bind,
     Except.bind, pure, Except.pure, Except.ok.injEq, Bool.and_eq_true, List.all_eq_true,
     beq_iff_eq]
-  rw [isValidMerkleBranch_iff_verifyMerkleProof (log2_pos named) reduced,
-    two_pow_log2_add_mod (by omega)]
+  rw [isValidMerkleBranch_iff_verifyMerkleProof (Base.log2_pos named) reduced,
+    Base.two_pow_log2_add_mod (by omega)]
 
 /-- A branch of the exact depth of an index passes the check of a normalized branch there. -/
 theorem isValidNormalizedMerkleBranch_of_isValidMerkleBranch {leaf root : Vector UInt8 32}
@@ -271,8 +256,8 @@ theorem isValidNormalizedMerkleBranch_of_isValidMerkleBranch {leaf root : Vector
   have counted := (isValidMerkleBranch_eq_true_iff.mp valid).1
   rw [isValidNormalizedMerkleBranch_iff named, counted, Nat.sub_self, List.drop_zero]
   refine ⟨by simp, ?_⟩
-  rw [← two_pow_log2_add_mod (by omega : 1 ≤ gindex)]
-  exact (isValidMerkleBranch_iff_verifyMerkleProof (log2_pos named)
+  rw [← Base.two_pow_log2_add_mod (by omega : 1 ≤ gindex)]
+  exact (isValidMerkleBranch_iff_verifyMerkleProof (Base.log2_pos named)
     (Nat.mod_lt _ (Nat.two_pow_pos _))).mp valid
 
 /-- A normalized branch that passes its check has a rest of the exact depth that verifies.
@@ -283,10 +268,10 @@ theorem isValidMerkleBranch_of_isValidNormalizedMerkleBranch {leaf root : Vector
     (valid : isValidNormalizedMerkleBranch leaf branch gindex root = .ok true) :
     isValidMerkleBranch leaf (branch.drop (branch.length - Nat.log2 gindex)) (Nat.log2 gindex)
       (gindex % 2 ^ Nat.log2 gindex) root = true := by
-  refine (isValidMerkleBranch_iff_verifyMerkleProof (log2_pos named)
+  refine (isValidMerkleBranch_iff_verifyMerkleProof (Base.log2_pos named)
     (Nat.mod_lt _ (Nat.two_pow_pos _))).mpr ?_
   -- The leading bit and the index of the level give back the generalized index.
-  rw [two_pow_log2_add_mod (by omega : 1 ≤ gindex)]
+  rw [Base.two_pow_log2_add_mod (by omega : 1 ≤ gindex)]
   exact ((isValidNormalizedMerkleBranch_iff named).mp valid).2
 
 /-- Two normalized branches at one index and one root open one leaf, or expose a collision. -/
@@ -450,7 +435,7 @@ theorem verifyMerkleProof_of_append {leaf root : Bytes} {inner outer : List Byte
       | nil =>
         -- An index of at least two has a positive depth, which an empty front cannot have.
         simp only [List.length_nil] at innerLength
-        exact absurd innerLength (Nat.ne_of_lt (log2_pos innerTwo))
+        exact absurd innerLength (Nat.ne_of_lt (Base.log2_pos innerTwo))
       | cons sibling front => exact ⟨sibling, front, rfl⟩
     subst split
     exact climbBranch_cons_size front

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.ByteOrder
+import Batteries.Data.UInt
 import EthLib.Base.Proofs.List
 
 /-!
@@ -469,11 +470,6 @@ theorem byteLength_ofBE {bytes : List UInt8} (h : ∀ b ∈ bytes.head?, b ≠ 0
       simpa using ofBE_lt (b :: rest)
     exact byteLength_eq_of_bounds low high
 
-/-- Two bytes compare as the numbers they hold. -/
-theorem _root_.UInt8.compare_eq_compare_toNat (a b : UInt8) :
-    compare a b = compare a.toNat b.toNat := by
-  simp only [compare, compareOfLessAndEq, UInt8.lt_iff_toNat_lt, ← UInt8.toNat_inj]
-
 /-- Two lists of bytes of one length compare, byte after byte, as their big-endian numbers. -/
 theorem compare_eq_compare_ofBE {a b : List UInt8} (h : a.length = b.length) :
     compare a b = compare (ofBE a) (ofBE b) := by
@@ -489,7 +485,7 @@ theorem compare_eq_compare_ofBE {a b : List UInt8} (h : a.length = b.length) :
     have hb := ofBE_lt b
     rw [← hlen] at hb
     rw [List.compare_cons_cons, ih hlen, ofBE_cons, ofBE_cons, ← hlen,
-      UInt8.compare_eq_compare_toNat]
+      UInt8.compare_eq_toNat_compare_toNat]
     -- The first bytes decide, since each tail is worth less than one unit of the first byte.
     generalize 256 ^ a.length = unit at ha hb ⊢
     rcases Nat.lt_trichotomy x.toNat y.toNat with hxy | hxy | hxy

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Serialization.Proofs.Ssz.Merkle.HelperUniqueness
 import EthLib.Base.Proofs.List
+import EthLib.Base.Proofs.Nat
 
 /-!
 The index checks of a multiproof, read one claim at a time.
@@ -13,18 +14,6 @@ A path is walked by halving until the root, and a claim is refused when one of i
 
 namespace EthLib.Serialization.Ssz
 
-/-- The level of an index halves away: one fewer level per halving, down to one. -/
-theorem log2_half (index : Nat) (two : 2 ≤ index) : Nat.log2 (index / 2) + 1 = Nat.log2 index := by
-  rw [Nat.log2_def index]
-  -- The definition takes one halving step whenever the index is at least two.
-  simp [two]
-
-/-- An index of zero or one sits on level zero. -/
-theorem log2_small (index : Nat) (small : index ≤ 1) : Nat.log2 index = 0 := by
-  rw [Nat.log2_def index]
-  -- The definition stops at once below two.
-  simp [show ¬ 2 ≤ index by omega]
-
 /-- An index and its ancestors below the root, the deepest first. -/
 def pathOf (index : Nat) : List Nat :=
   (List.range (Nat.log2 index)).map fun step => index >>> step
@@ -32,11 +21,11 @@ def pathOf (index : Nat) : List Nat :=
 /-- Zero and the root have no path below the root. -/
 theorem pathOf_small (index : Nat) (small : index ≤ 1) : pathOf index = [] := by
   -- Their level is zero, so the path has no step.
-  simp [pathOf, log2_small index small]
+  simp [pathOf, Base.log2_small index small]
 
 /-- An index of two or more starts its path, and its parent's path follows. -/
 theorem pathOf_cons (index : Nat) (two : 2 ≤ index) : pathOf index = index :: pathOf (index / 2) := by
-  have half := log2_half index two
+  have half := Base.log2_half index two
   rw [pathOf, ← half, List.range_succ_eq_map, List.map_cons, List.map_map, pathOf]
   -- One more shift is one halving first.
   congr 1
@@ -72,7 +61,8 @@ theorem rejectClaimPaths_cons (indices : List Nat) (claim : Nat) (rest : List Na
     simp [rejectClaimPaths, getPathIndices, gindexLength, gindexDepth, bind, Except.bind]
   by_cases one : claim = 1
   · subst one
-    simp [rejectClaimPaths, getPathIndices, gindexLength, gindexDepth, bind, Except.bind, log2_small 1]
+    simp [rejectClaimPaths, getPathIndices, gindexLength, gindexDepth, bind, Except.bind,
+      Base.log2_small 1]
   -- Past both refusals, the path is the claim followed by its strict ancestors.
   have two : 2 ≤ claim := by omega
   have path : getPathIndices claim = .ok (pathOf claim) := by
