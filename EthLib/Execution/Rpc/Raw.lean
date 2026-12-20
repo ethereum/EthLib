@@ -9,11 +9,11 @@ The consensus encodings of the objects of a chain, which the raw getters return.
 
 Sources:
 
-- [`getters.yaml`][getters], at commit `1ca0818` of execution-apis: the getters
+- [`getters.yaml`][getters], at commit `074c220` of execution-apis: the getters
 - [EIP-2718][eip2718]: a transaction as its bytes, and a legacy one as its RLP form
 
-[getters]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/debug/getters.yaml
-[eip2718]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-2718.md
+[getters]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/debug/getters.yaml
+[eip2718]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2718.md
 -/
 
 @[expose] public section

@@ -45,7 +45,11 @@ def ChainView.capabilities (v : ChainView) : Capabilities where
   -- So every resource starts at the lowest block.
   oldestBlock := v.lowest.block.header.number
 
-/-- The six resources of the schema. -/
+/-- The six resources of the schema.
+
+They are the keys besides `head` that [`EthCapabilities`][schema] requires.
+
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/capabilities.yaml#L1-L36 -/
 def capabilityResources : List String :=
   ["state", "tx", "logs", "receipts", "blocks", "stateproofs"]
 

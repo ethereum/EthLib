@@ -42,16 +42,20 @@ structure ErrorGroup where
   errors : List ErrorCode
   deriving DecidableEq, Repr
 
-/-- The code of a request that is not valid JSON. -/
+/-- The code of a request that is not valid JSON, in `rpc-standard-errors.yaml`. -/
 def parseError : ErrorCode := { code := -32700, message := "Parse error" }
 
-/-- The code of a request whose method the node does not serve. -/
+/-- The code of a request whose method the node does not serve, in `rpc-standard-errors.yaml`. -/
 def methodNotFound : ErrorCode := { code := -32601, message := "Method not found" }
 
-/-- The code of a failure of the node, such as a transaction whose sender it cannot recover. -/
+/-- The code of a failure of the node, such as a transaction whose sender it cannot recover.
+
+It is in `rpc-standard-errors.yaml`. -/
 def internalError : ErrorCode := { code := -32603, message := "Internal error" }
 
-/-- The codes of JSON-RPC 2.0 itself. -/
+/-- The codes of JSON-RPC 2.0 itself, the group of [`rpc-standard-errors.yaml`][file].
+
+[file]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups/rpc-standard-errors.yaml -/
 def rpcStandardErrors : ErrorGroup where
   name := "JSONRPCStandardErrors"
   -- The file declares no range, and the README of the groups gives `-32768` to `-32000`.
@@ -59,21 +63,33 @@ def rpcStandardErrors : ErrorGroup where
   errors := [parseError, { code := -32600, message := "Invalid request" }, methodNotFound,
     { code := -32602, message := "Invalid params" }, internalError]
 
-/-- The code of an input that the method rejects, such as a block that is not canonical. -/
+/-- The code of an input that the method rejects, such as a block that is not canonical.
+
+It is in `rpc-non-standard-errors.yaml`. -/
 def invalidInput : ErrorCode := { code := -32000, message := "Invalid input" }
 
 /-- The code of a resource that the node does not find, such as an unknown block.
 
+It is in `rpc-non-standard-errors.yaml`.
+
 Some methods list this code beside those of their groups, and it is already in this group. -/
 def resourceNotFound : ErrorCode := { code := -32001, message := "Resource not found" }
 
-/-- The code of a transaction that the node rejects for a reason that no other code names. -/
+/-- The code of a transaction that the node rejects for a reason that no other code names.
+
+It is in `rpc-non-standard-errors.yaml`. -/
 def transactionRejected : ErrorCode := { code := -32003, message := "Transaction rejected" }
 
-/-- The code of a method that the node does not support, or not for the request's state. -/
+/-- The code of a method that the node does not support, or not for the request's state.
+
+It is in `rpc-non-standard-errors.yaml`. -/
 def methodNotSupported : ErrorCode := { code := -32004, message := "Method not supported" }
 
-/-- The codes that JSON-RPC 2.0 leaves to servers, as the execution API uses them. -/
+/-- The codes that JSON-RPC 2.0 leaves to servers, as the execution API uses them.
+
+They are the group of [`rpc-non-standard-errors.yaml`][file].
+
+[file]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups/rpc-non-standard-errors.yaml -/
 def rpcNonStandardErrors : ErrorGroup where
   name := "JSONRPCNonStandardErrors"
   -- The file declares no range, and the README of the groups gives `-32099` to `-32000`.
@@ -83,48 +99,56 @@ def rpcNonStandardErrors : ErrorGroup where
     methodNotSupported, { code := -32005, message := "Limit exceeded" },
     { code := -32006, message := "JSON-RPC version not supported" }]
 
-/-- The code of a nonce below that of the sender. -/
+/-- The code of a nonce below that of the sender, in `execution-errors.yaml`. -/
 def nonceTooLow : ErrorCode := { code := 1, message := "Nonce too low" }
 
-/-- The code of a nonce above that of the sender. -/
+/-- The code of a nonce above that of the sender, in `execution-errors.yaml`. -/
 def nonceTooHigh : ErrorCode := { code := 2, message := "Nonce too high" }
 
-/-- The code of an execution that ends with REVERT. -/
+/-- The code of an execution that ends with REVERT, in `execution-errors.yaml`. -/
 def executionReverted : ErrorCode := { code := 3, message := "Execution reverted" }
 
-/-- The code of an execution that meets an invalid opcode. -/
+/-- The code of an execution that meets an invalid opcode, in `execution-errors.yaml`. -/
 def invalidOpcode : ErrorCode := { code := 4, message := "Invalid opcode" }
 
-/-- The codes of a failed execution. -/
+/-- The codes of a failed execution, the group of [`execution-errors.yaml`][file].
+
+[file]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups/execution-errors.yaml -/
 def executionErrors : ErrorGroup where
   name := "ExecutionErrors"
   range := some (1, 199)
   errors := [nonceTooLow, nonceTooHigh, executionReverted, invalidOpcode]
 
-/-- The code of a gas limit below the intrinsic gas of its transaction. -/
+/-- The code of a gas limit below the intrinsic gas of its transaction, in `gas-errors.yaml`. -/
 def intrinsicGasTooLow : ErrorCode :=
   { code := 800, message := "Intrinsic gas too low / Intrinsic gas exceeds gas limit" }
 
-/-- The code of an execution that runs out of gas. -/
+/-- The code of an execution that runs out of gas, in `gas-errors.yaml`. -/
 def ranOutOfGas : ErrorCode := { code := 801, message := "Transaction ran out of gas" }
 
-/-- The code of a gas limit of a transaction above the gas limit of its block. -/
+/-- The code of a gas limit of a transaction above the gas limit of its block.
+
+It is in `gas-errors.yaml`. -/
 def gasLimitAboveBlock : ErrorCode :=
   { code := 803, message := "Tx gas limit exceeds max block gas limit" }
 
-/-- The code of a priority fee above the fee cap. -/
+/-- The code of a priority fee above the fee cap, in `gas-errors.yaml`. -/
 def priorityFeeAboveCap : ErrorCode :=
   { code := 804, message := "Max priority fee per gas higher than max fee per gas" }
 
-/-- The code of a fee cap below the base fee of the block. -/
+/-- The code of a fee cap below the base fee of the block, in `gas-errors.yaml`. -/
 def feeCapBelowBaseFee : ErrorCode :=
   { code := 806, message := "Max fee per gas less than block base fee" }
 
-/-- The code of a sender whose balance does not cover the fee and the value. -/
+/-- The code of a sender whose balance does not cover the fee and the value.
+
+It is in `gas-errors.yaml`. -/
 def insufficientFunds : ErrorCode :=
   { code := 809, message := "Insufficient funds for gas * price + value" }
 
-/-- The codes of gas and fee faults. -/
+/-- The codes of gas and fee faults, the group of [`gas-errors.yaml`][file].
+
+[file]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups/gas-errors.yaml -/
 def gasErrors : ErrorGroup where
   name := "GasErrors"
   range := some (800, 999)
@@ -135,22 +159,30 @@ def gasErrors : ErrorGroup where
     { code := 807, message := "Max priority fee per gas higher than 2^256-1" },
     { code := 808, message := "Max fee per gas higher than 2^256-1" }, insufficientFunds]
 
-/-- The code of a transaction whose signature names no sender. -/
+/-- The code of a transaction whose signature names no sender, in `txpool-errors.yaml`. -/
 def invalidSender : ErrorCode := { code := 1001, message := "Invalid sender" }
 
-/-- The codes of the transaction pool. -/
+/-- The codes of the transaction pool, the group of [`txpool-errors.yaml`][file].
+
+[file]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups/txpool-errors.yaml -/
 def txPoolErrors : ErrorGroup where
   name := "TxPoolErrors"
   range := some (1000, 1199)
   errors := [{ code := 1000, message := "Already known transaction" }, invalidSender]
 
-/-- The codes of execution in a zero-knowledge prover. -/
+/-- The codes of execution in a zero-knowledge prover.
+
+They are the group of [`zk-execution-errors.yaml`][file].
+
+[file]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups/zk-execution-errors.yaml -/
 def zkExecutionErrors : ErrorGroup where
   name := "ZkExecutionErrors"
   range := some (2000, 2199)
   errors := [{ code := 2000, message := "Out of counters" }]
 
-/-- Every group of the source. -/
+/-- Every group of the source: the six files of its [error groups][groups].
+
+[groups]: https://github.com/ethereum/execution-apis/tree/074c220c6a19b89f5c75642c23a44e036c35a60c/src/error-groups -/
 def errorGroups : List ErrorGroup :=
   [rpcStandardErrors, rpcNonStandardErrors, executionErrors, gasErrors, txPoolErrors,
     zkExecutionErrors]
@@ -159,7 +191,20 @@ def errorGroups : List ErrorGroup :=
 
 Many methods that read blocks, transactions, receipts, logs or traces list it.
 
-No group holds it: the methods list it beside the codes of the groups. -/
+Those of `eth` are in [`block.yaml`][block], [`transaction.yaml`][tx] and [`state.yaml`][state].
+
+One more of `eth` is in [`filter.yaml`][filter].
+
+Those of `debug` are in [`getters.yaml`][getters] and [`trace.yaml`][trace].
+
+No group holds it: the methods list it beside the codes of the groups.
+
+[block]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/block.yaml
+[tx]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/transaction.yaml
+[state]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/state.yaml
+[filter]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/filter.yaml
+[getters]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/debug/getters.yaml
+[trace]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/debug/trace.yaml -/
 def prunedHistoryUnavailable : ErrorCode :=
   { code := 4444, message := "Pruned history unavailable" }
 

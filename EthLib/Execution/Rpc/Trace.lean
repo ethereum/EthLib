@@ -9,11 +9,11 @@ The opcode trace of a transaction, as the opcode logger of the debug methods ret
 
 Where the source leaves a choice open, the docs of each field say what this specification picks.
 
-Source: [`opcode-tracer.yaml`][schema], at commit `32fae20` of execution-apis.
+Source: [`opcode-tracer.yaml`][schema], at commit `074c220` of execution-apis.
 
 That schema gives the entries, the configuration and the trace.
 
-[schema]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml
 -/
 
 @[expose] public section

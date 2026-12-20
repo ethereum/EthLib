@@ -351,7 +351,7 @@ A byte string fails. A list of fewer items fails with the expected and the actua
 
 The items after the fields are ignored, as [EIP-8][eip8] asks of messages that may gain fields.
 
-[eip8]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-8.md
+[eip8]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8.md
 -/
 def Item.decodeLeadingFields {α : Type} (decoder : FieldsDecoder RlpError α) (item : Item) :
     Except RlpError α := do

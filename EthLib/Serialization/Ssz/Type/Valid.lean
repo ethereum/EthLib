@@ -222,6 +222,8 @@ The proofs of the codec and the trees assume these rules.
 -/
 def Desc.wellFormed : Desc → Except Err Unit
   -- SSZ defines uintN for N in 8, 16, 32, 64, 128 and 256, so six byte widths and no others.
+  --
+  -- Their bit widths are the `UINT_WIDTHS` of `uint.py` in the SSZ specification.
   | .uint width =>
     if [1, 2, 4, 8, 16, 32].contains width then .ok () else .error (.uintWidth width)
   -- Illegal: a Vector[type, N] with `N = 0`, since an empty vector names no tree.

@@ -90,7 +90,7 @@ The account keeps its errors without a position.
 A second decoder reads at least its fields and ignores the items after them.
 It follows [EIP-8][eip8], which asks this of network messages that may gain fields.
 
-[eip8]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-8.md
+[eip8]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8.md
 
 Each typed decoder is strict as well.
 It rejects a value too large for its type and a byte string of the wrong length.

@@ -13,15 +13,15 @@ The debug methods that trace transactions, and the JSON of their answers.
 
 They trace with the opcode logger, or with the call tracer when the request names it.
 
-Sources, at commit `32fae20` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - [`trace.yaml`][methods]: the methods, and the error for block 0
 - [`opcode-tracer.yaml`][schema]: the answers of the opcode logger
 - [`call-tracer.yaml`][calls]: the answers of the call tracer
 
-[methods]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/debug/trace.yaml
-[schema]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml
-[calls]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/call-tracer.yaml
+[methods]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/debug/trace.yaml
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml
+[calls]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/call-tracer.yaml
 -/
 
 @[expose] public section
@@ -125,7 +125,7 @@ Empty memory and empty return data are left out.
 
 The schema requires that.
 
-[schema]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml#L112-L259
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml#L112-L259
 -/
 def structLogJson (e : StructLog) : Json :=
   Json.mkObj <|

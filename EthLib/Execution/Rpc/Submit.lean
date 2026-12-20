@@ -9,9 +9,9 @@ public import EthLib.Execution.Transactions.Network
 
 The method `eth_sendRawTransaction`, which submits a signed transaction.
 
-Source: [`submit.yaml`][submit], at commit `1ca0818` of execution-apis: the method and its errors.
+Source: [`submit.yaml`][submit], at commit `074c220` of execution-apis: the method and its errors.
 
-[submit]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/eth/submit.yaml
+[submit]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/submit.yaml
 -/
 
 @[expose] public section

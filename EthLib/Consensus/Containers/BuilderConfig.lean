@@ -18,7 +18,7 @@ The [Beacon API] defines these containers, which never reach a builder.
 
 It also holds the [builder preferences entry], which a validator client submits for one builder.
 
-[Beacon API]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/gloas/builder_entry.yaml
+[Beacon API]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_entry.yaml
 [builder preferences entry]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_preferences_entry.yaml
 -/
 
@@ -107,7 +107,7 @@ def maxBuilderPreferencesEntries (preset : Preset) : Nat :=
 
 Its URL and its [authentication data] must not be empty, and its authentication must name the slot.
 
-[authentication data]: https://github.com/ethereum/beacon-APIs/blob/2178c8426a92d514d179a8c5ef7e00e948da3a50/types/gloas/request_auth.yaml
+[authentication data]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/request_auth.yaml
 -/
 def BuilderEntry.serves (entry : BuilderEntry) (slot : Slot) : Bool :=
   !entry.url.text.isEmpty && !entry.auth.message.data.data.isEmpty &&

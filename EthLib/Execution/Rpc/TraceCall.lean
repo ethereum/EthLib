@@ -11,13 +11,13 @@ The method `debug_traceCall`: the trace of a call on the state after a block.
 
 The call runs as `eth_call` runs it, with the overrides of the state and of the block first.
 
-Sources, at commit `32fae20` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - [`trace.yaml`][methods]: the method
 - [`opcode-tracer.yaml`][config]: its configuration, with the overrides
 
-[methods]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/debug/trace.yaml
-[config]: https://github.com/ethereum/execution-apis/blob/32fae20be73cdecc8881559682f533ec371e17d3/src/schemas/opcode-tracer.yaml
+[methods]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/debug/trace.yaml
+[config]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml
 -/
 
 @[expose] public section

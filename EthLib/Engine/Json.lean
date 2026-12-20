@@ -16,7 +16,7 @@ The Engine API is a JSON-RPC interface, with the encodings of the Ethereum JSON-
 
 The module reads the base types with the readers that the execution JSON-RPC API shares.
 
-Sources, at commit `1ca0818` of execution-apis:
+Sources, at commit `074c220` of execution-apis:
 
 - the [encoding][encoding] and the table of [errors][errors] in `common.md`
 - the patterns of the base types in [`base-types.yaml`][types]
@@ -24,13 +24,13 @@ Sources, at commit `1ca0818` of execution-apis:
 - the request of [`engine_newPayloadV2`][v2], in Shanghai
 - [`ExecutionPayloadV4`][v4] and step 2 of [`engine_newPayloadV5`][v5], in Amsterdam
 
-[encoding]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/common.md#encoding
-[errors]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/common.md#errors
-[types]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/schemas/base-types.yaml
-[v2]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/shanghai.md#engine_newpayloadv2
-[v3]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#specification
-[v4]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#executionpayloadv4
-[v5]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/amsterdam.md#engine_newpayloadv5
+[encoding]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#encoding
+[errors]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#errors
+[types]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/base-types.yaml
+[v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_newpayloadv2
+[v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#specification
+[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#executionpayloadv4
+[v5]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_newpayloadv5
 -/
 
 @[expose] public section
@@ -59,16 +59,22 @@ def lift {α : Type} (r : Read α) : Decode α := r.mapError .invalidParams
 The lift applies to every computation that fails with a string, not only to the shared readers. -/
 instance : MonadLift Read Decode := ⟨lift⟩
 
-/-- The fields of version 1 of an execution payload. -/
+/-- The fields of version 1 of an execution payload, those of [`ExecutionPayloadV1`][v1].
+
+[v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#executionpayloadv1 -/
 def payloadFieldsV1 : List String :=
   ["parentHash", "feeRecipient", "stateRoot", "receiptsRoot", "logsBloom", "prevRandao",
     "blockNumber", "gasLimit", "gasUsed", "timestamp", "extraData", "baseFeePerGas", "blockHash",
     "transactions"]
 
-/-- The fields of version 2: version 1 and the withdrawals. -/
+/-- The fields of version 2: version 1 and the withdrawals, as in [`ExecutionPayloadV2`][v2].
+
+[v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#executionpayloadv2 -/
 def payloadFieldsV2 : List String := payloadFieldsV1 ++ ["withdrawals"]
 
-/-- The fields of version 3: version 2 and the two blob gas fields. -/
+/-- The fields of version 3: version 2 and the two blob gas fields of [`ExecutionPayloadV3`][v3].
+
+[v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#executionpayloadv3 -/
 def payloadFieldsV3 : List String := payloadFieldsV2 ++ ["blobGasUsed", "excessBlobGas"]
 
 /-- An execution payload of any version, with the fields of later versions present or not. -/
@@ -131,7 +137,11 @@ def anyPayload (j : Json) : Decode AnyPayload := do
     some <$> uint64 "excessBlobGas" (← get "excessBlobGas") else pure none
   return { version, common, withdrawals, blobGasUsed, excessBlobGas }
 
-/-- The two fields that version 4 of an execution payload appends to version 3. -/
+/-- The two fields that version 4 of an execution payload appends to version 3.
+
+[`ExecutionPayloadV4`][v4] "appends two new fields: `blockAccessList` and `slotNumber`".
+
+[v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#executionpayloadv4 -/
 def amsterdamFields : List String := ["blockAccessList", "slotNumber"]
 
 /-- The fields of version 4: version 3, the block access list and the slot number. -/
@@ -238,12 +248,14 @@ By step 5 of [payload validation][validation], a client may give the text of the
 
 That step gives it for an invalid payload, and the writer leaves the pairing to its caller.
 
-[status]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payloadstatusv1
-[validation]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payload-validation -/
+[status]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payloadstatusv1
+[validation]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation -/
 def payloadStatusJson (s : PayloadStatus) (validationError : Option String) : Json :=
   Json.mkObj (payloadStatusPairs s validationError)
 
-/-- The three fields that a payload status may hold. -/
+/-- The three fields that a payload status may hold, those of [`PayloadStatusV1`][status].
+
+[status]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payloadstatusv1 -/
 def payloadStatusFields : List String := ["status", "latestValidHash", "validationError"]
 
 /-- A payload status, with its validation error, as `PayloadStatusV1` of [`paris.md`][status].
@@ -252,8 +264,8 @@ The OpenRPC schema `PayloadStatusV1` in [`payload.yaml`][schema] requires only t
 
 The decoder checks the form only, not which hash or error goes with which status.
 
-[status]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#payloadstatusv1
-[schema]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/openrpc/schemas/payload.yaml -/
+[status]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payloadstatusv1
+[schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/openrpc/schemas/payload.yaml -/
 def payloadStatusOfJson (j : Json) : Decode (PayloadStatus × Option String) := do
   -- A status that does not decode is `-32602`, invalid params, as for a request.
   --
@@ -293,7 +305,7 @@ def checkRequestSize (maxRequest count : Nat) : Except EngineError Unit :=
 
 The execution API gives `-32000` another message, so each API keeps its own table.
 
-[errors]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/common.md#errors -/
+[errors]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#errors -/
 def EngineError.message : EngineError → String
   -- `-32602`: invalid method parameters.
   | .invalidParams _ => "Invalid params"

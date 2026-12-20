@@ -11,19 +11,19 @@ A consensus node sends its settings of the transition, and reads those of its ex
 
 A step comment names the step of the method, as in step 6.
 
-Sources, at commit `1ca0818` of execution-apis and `46976b2` of EIPs:
+Sources, at commit `074c220` of execution-apis and `edba685` of EIPs:
 
 - the structure [`TransitionConfigurationV1`][tc] and the method [itself][method]
 - its deprecation in [`cancun.md`][deprecate]
 - the [configuration][config] and the [definitions][defs] of EIP-3675
 - the table of [errors][errors] in `common.md`
 
-[tc]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#transitionconfigurationv1
-[method]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/paris.md#engine_exchangetransitionconfigurationv1
-[deprecate]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/cancun.md#deprecate-engine_exchangetransitionconfigurationv1
-[errors]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/src/engine/common.md#errors
-[config]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#client-software-configuration
-[defs]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#definitions
+[tc]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#transitionconfigurationv1
+[method]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_exchangetransitionconfigurationv1
+[deprecate]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#deprecate-engine_exchangetransitionconfigurationv1
+[errors]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#errors
+[config]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#client-software-configuration
+[defs]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#definitions
 -/
 
 @[expose] public section
@@ -55,7 +55,9 @@ structure TransitionConfiguration where
 
 /-- The terminal total difficulty that both layers send while it is not decided: `2^256 - 2^10`.
 
-Step 7 of the method sets it. -/
+Step 7 of the [method][method] sets it.
+
+[method]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_exchangetransitionconfigurationv1 -/
 def UNDECIDED_TERMINAL_TOTAL_DIFFICULTY : U256 := BitVec.ofNat 256 (2 ^ 256 - 2 ^ 10)
 
 /-- Whether a block of proof of work is terminal: the definition of [EIP-3675].
@@ -64,7 +66,7 @@ The totals are natural numbers, since the execution layer puts no bound on them.
 
 The terminal block hash plays no part: EIP-3675 uses it only in the fork choice of proof of work.
 
-[EIP-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#definitions
+[EIP-3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#definitions
 -/
 def isTerminalPowBlock (config : TransitionConfiguration)
     (totalDifficulty parentTotalDifficulty : Nat) : Bool :=
@@ -74,7 +76,9 @@ def isTerminalPowBlock (config : TransitionConfiguration)
   decide (config.terminalTotalDifficulty.toNat ≤ totalDifficulty) &&
     decide (parentTotalDifficulty < config.terminalTotalDifficulty.toNat)
 
-/-- The three fields of the structure. -/
+/-- The three fields of the structure, those of [`TransitionConfigurationV1`][config].
+
+[config]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#transitionconfigurationv1 -/
 def transitionConfigurationFields : List String :=
   ["terminalTotalDifficulty", "terminalBlockHash", "terminalBlockNumber"]
 
