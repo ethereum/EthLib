@@ -279,6 +279,22 @@ section SystemJump
 
 open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
 
+/-- Proves each open field of a record of facts about a code `c` stored as one number.
+
+A bound with `<` or `≤` is proved by the size of `c` or by `decide`.
+
+A jump destination is proved by `dest`, and a fact about a byte or a PUSH by `bytes`.
+
+A range of bytes, or a record inside the record, fails: the caller proves it first. -/
+syntax "queue_fields " ident " (" tacticSeq ")" " (" tacticSeq ")" : tactic
+
+macro_rules
+  | `(tactic| queue_fields $c ($bytes) ($dest)) => `(tactic| all_goals first
+      | ((first | show _ < _ | show _ ≤ _)
+         first | (simp [$c:ident, NatCode.size_ofNat]; done) | decide)
+      | (with_reducible show isValidJumpDest _ _ = true; ($dest))
+      | ($bytes))
+
 /-- A code starts with the check of its caller, and jumps to `system` for the system address.
 
 Its first bytes are CALLER, PUSH20 of the system address, and EQ.
