@@ -8255,11 +8255,12 @@ It rests on `Run.slashed_of_slashed` (`Consensus/Proofs/Transition/SlashedNames.
 It assumes that the caps of the preset are in order.
 `Run.slashedTerms_le` (same file) bounds both terms, with the set of the checkpoint as `S`.
 It counts `MAX_PROPOSER_SLASHINGS` keys for each block three times at that cap, for the proposer slashings.
-Each key of the set already slashed at `x` counts once at that cap, not at its weight, so this part is loose.
+The keys of the set already slashed at `x` keep their weight as a term.
 The keys of the two sets that the attester slashings of the run name keep their terms, under the stake of `x` and under the weight.
-`Run.slashedTerms_le_slashingCount` (same file) counts those keys too, at the same cap.
+`Run.slashedTerms_le_slashingCount` (same file) counts all these keys, at the same cap.
 It reads the slashing count of each block of the run: its proposer slashings, plus the indices of the first attestation of each attester slashing.
 Both terms are then at most three times the sum of these counts, plus the keys of the set slashed at `x`, times the cap.
+That last part is loose: each key slashed at `x` counts at the cap, not at its weight.
 From Electra one attester slashing may list 131072 indices on mainnet, so one block can push this form past the whole stake.
 This form charges an offender of an attester slashing as change, not as accountable stake.
 An attester slashing may hold two attestations with one source and one target.

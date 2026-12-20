@@ -10,11 +10,11 @@ public import EthLib.Consensus.Proofs.Transition.ValidatorCaps
 
 A key slashed at the end of a run was slashed at its start or is named by a slashing of the run.
 
-Each effective balance reached from genesis is at most the largest cap of the preset.
+Each effective balance reached from genesis is at most the largest cap, when the caps are in order.
 
-So the two slashed terms of the change bound are at most a count of keys times that cap.
+So the two slashed terms of the change bound are bounded by keys counted at that cap.
 
-One form keeps the stake of the keys of attester slashings as a term.
+One form keeps the stake of the keys slashed at the start, and of attester slashings, as terms.
 
 The other counts them, at most as many for each block as the totality proofs count.
 -/
@@ -110,7 +110,7 @@ Otherwise both attestations of an attester slashing of such a block hold it. -/
 theorem Run.slashedIn_subset {x y : ForkedBeaconState preset} (run : Run config checks x y)
     (S : Finset ValidatorIndex) :
     slashedIn y.state S ⊆
-      slashedIn x.state S ∪ (run.proposerNamed ∪ run.attesterNamed ∩ S) := by
+      slashedIn x.state S ∪ ((run.proposerNamed ∩ S) ∪ (run.attesterNamed ∩ S)) := by
   intro index member
   simp only [slashedIn, Finset.mem_filter] at member
   obtain ⟨inside, marked⟩ := member
@@ -122,7 +122,7 @@ theorem Run.slashedIn_subset {x y : ForkedBeaconState preset} (run : Run config 
   | slot _ => exact named.elim
   | block engine signed due ok =>
     rcases named with ⟨slashing, listed, same⟩ | ⟨slashing, listed, other, held, same⟩
-    · refine Finset.mem_union_left _ (List.mem_toFinset.mpr ?_)
+    · refine Finset.mem_union_left _ (Finset.mem_inter.mpr ⟨List.mem_toFinset.mpr ?_, inside⟩)
       refine Run.mem_stepList_of_contains (fun step => step.proposerNamed) contained ?_
       simp only [Step.proposerNamed, List.mem_map]
       exact ⟨slashing, listed, UInt64.toNat_inj.mp same⟩
@@ -155,13 +155,15 @@ theorem Run.stake_slashedIn_le {x y : ForkedBeaconState preset} (run : Run confi
       stake weight (slashedIn x.state S) +
         run.blockCount * preset.MAX_PROPOSER_SLASHINGS.toNat * ceiling +
           stake weight (run.attesterNamed ∩ S) := by
-  have proposers := stake_le_card_mul bounded run.proposerNamed
-  have := Nat.mul_le_mul_right ceiling run.card_proposerNamed_le
+  have proposers := stake_le_card_mul bounded (run.proposerNamed ∩ S)
+  have := Nat.mul_le_mul_right ceiling
+    ((Finset.card_le_card (Finset.inter_subset_left (s₂ := S))).trans run.card_proposerNamed_le)
   calc stake weight (slashedIn y.state S)
-      ≤ stake weight (slashedIn x.state S ∪ (run.proposerNamed ∪ run.attesterNamed ∩ S)) :=
+      ≤ stake weight
+          (slashedIn x.state S ∪ ((run.proposerNamed ∩ S) ∪ (run.attesterNamed ∩ S))) :=
         stake_mono (run.slashedIn_subset S)
     _ ≤ stake weight (slashedIn x.state S) +
-        (stake weight run.proposerNamed + stake weight (run.attesterNamed ∩ S)) :=
+        (stake weight (run.proposerNamed ∩ S) + stake weight (run.attesterNamed ∩ S)) :=
         (stake_union_le _ _).trans (Nat.add_le_add_left (stake_union_le _ _) _)
     _ ≤ _ := by omega
 
@@ -187,11 +189,13 @@ private theorem slashedIn_unslashedSetAt {fork : Fork} (state : BeaconState pres
   rintro ⟨⟨-, unmarked⟩, marked⟩
   exact absurd (unmarked.symm.trans marked) (by simp)
 
-/-- **The two slashed terms at a state after `x` are at most a count of keys, plus attester terms.**
+/-- **The two slashed terms at a state after `x` are bounded by proposer counts and stake terms.**
 
-Each key weighs at most the largest effective balance of the preset.
+Each key that a proposer slashing names weighs at most the largest effective balance.
 
-The attester terms hold only the named keys of the two sets. -/
+The keys of the set slashed at `x` keep their stake.
+
+So do the keys of the two sets that attester slashings name. -/
 theorem Run.slashedTerms_le {g x u : ForkedBeaconState preset}
     -- A run from genesis reaches `x`, and goes on to `u`.
     (shared : Run config checks g x) (pre : Run config checks x u)
@@ -205,8 +209,8 @@ theorem Run.slashedTerms_le {g x u : ForkedBeaconState preset}
     2 * stake (fun i => balanceAt x.state i.toNat)
         (slashedIn u.state (unslashedSetAt x.state)) +
       stake (fun i => balanceAt u.state i.toNat) (slashedIn u.state S) ≤
-    (3 * (pre.blockCount * preset.MAX_PROPOSER_SLASHINGS.toNat) + (slashedIn x.state S).card) *
-        preset.largestEffectiveBalance +
+    3 * (pre.blockCount * preset.MAX_PROPOSER_SLASHINGS.toNat) * preset.largestEffectiveBalance +
+      stake (fun i => balanceAt u.state i.toNat) (slashedIn x.state S) +
       2 * stake (fun i => balanceAt x.state i.toNat)
           (pre.attesterNamed ∩ unslashedSetAt x.state) +
         stake (fun i => balanceAt u.state i.toNat) (pre.attesterNamed ∩ S) := by
@@ -214,12 +218,11 @@ theorem Run.slashedTerms_le {g x u : ForkedBeaconState preset}
     shared.balanceAt_le_largestEffectiveBalance genesis caps index.toNat
   have atU := fun index : ValidatorIndex =>
     (shared.append pre).balanceAt_le_largestEffectiveBalance genesis caps index.toNat
-  -- The proposer-slashing limit of each block counts three times, keys of `S` slashed at `x` once.
+  -- The proposer-slashing limit of each block counts three times: twice at `x`, once at `u`.
   have first := pre.stake_slashedIn_le (unslashedSetAt x.state) atX
   have second := pre.stake_slashedIn_le S atU
-  have start := stake_le_card_mul atU (slashedIn x.state S)
   rw [slashedIn_unslashedSetAt, stake_empty] at first
-  simp only [Nat.add_mul, Nat.mul_assoc] at first second start ⊢
+  simp only [Nat.mul_assoc] at first second ⊢
   omega
 
 /-- **The two slashed terms at a state after `x` are at most a count of keys times a cap.**
@@ -246,11 +249,12 @@ theorem Run.slashedTerms_le_slashingCount {g x u : ForkedBeaconState preset}
   -- Under a weight within the cap, the keys that the slashings name weigh at most their count.
   have named : ∀ {weight : ValidatorIndex → ℕ} {T : Finset ValidatorIndex},
       (∀ index, weight index ≤ preset.largestEffectiveBalance) →
-      stake weight (pre.proposerNamed ∪ pre.attesterNamed ∩ T) ≤
+      stake weight ((pre.proposerNamed ∩ T) ∪ (pre.attesterNamed ∩ T)) ≤
         pre.slashingCount * preset.largestEffectiveBalance := fun bounded =>
     (stake_le_card_mul bounded _).trans (Nat.mul_le_mul_right _
-      ((Finset.card_le_card (Finset.union_subset_union_right Finset.inter_subset_left)).trans
-        pre.card_named_le_slashingCount))
+      ((Finset.card_le_card
+        (Finset.union_subset_union Finset.inter_subset_left Finset.inter_subset_left)).trans
+          pre.card_named_le_slashingCount))
   have first := (stake_mono (w := fun i => balanceAt x.state i.toNat)
     (pre.slashedIn_subset (unslashedSetAt x.state))).trans (stake_union_le _ _)
   have second := (stake_mono (w := fun i => balanceAt u.state i.toNat)
