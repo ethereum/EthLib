@@ -935,9 +935,10 @@ theorem withdrawalRequest_cases_owed {fork : Fork} {s t : BeaconState preset for
       -- Or the request is accepted for a validator, whose exit it starts.
       (∃ index validator, WithdrawalAccepted config s request index validator ∧
         initiateValidatorExit config s index = .ok t) ∨
-      -- Or it is accepted, not as a full exit, and runs a partial withdrawal given what waits.
+      -- Or it is not a full exit, and is accepted.
       ∃ index validator owed, request.amount ≠ FULL_EXIT_REQUEST_AMOUNT ∧
         WithdrawalAccepted config s request index validator ∧
+        -- It then runs a partial withdrawal, given the amount `owed` that already waits for it.
         getPendingBalanceToWithdraw s electra index = .ok owed ∧
         requestPartialWithdrawal config s electra index validator request.amount owed = .ok t := by
   have accepted {position : Fin s.validators.data.size} {index : ValidatorIndex}
