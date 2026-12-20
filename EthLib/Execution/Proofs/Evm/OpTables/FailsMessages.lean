@@ -1,7 +1,6 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.OpTables.Fails
-public import EthLib.Execution.Proofs.Evm.Call.Instructions
 public import EthLib.Execution.Proofs.Evm.OpTables.Messages
 
 /-!
@@ -23,13 +22,47 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## The calls -/
 
-omit [GasMeter Meter] in
 /-- The pops of the operands of a call fail by the tables of the call. -/
 theorem popCallOperands_fails {kind : CallKind} {evm : Evm fork Meter} {l : Nat} {e : EvmError}
     (h : popCallOperands kind evm = .error e) :
     FailsByTables (if kind.sendsValue then 7 else 6) l evm e := by
-  obtain ⟨short, rfl⟩ := popCallOperands_eq_error_iff.mp h
-  exact .of_underflow short
+  have hv : (if kind.sendsValue then 7 else 6) = 6 + (if kind.sendsValue then 1 else 0) := by
+    split <;> rfl
+  rw [hv]
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e1⟩, h1, h⟩
+  · exact .pop (.refl _) h
+  have m1 := popWord_moves h1
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e2⟩, h2, h⟩
+  · exact .pop m1 h
+  have m2 := m1.trans (popWord_moves h2)
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e3⟩, h3, h⟩
+  · unfold popCallValue at h
+    split at h
+    · rename_i hs
+      simp only [hs, ↓reduceIte]
+      exact .pop m2 h
+    · cases h
+  have p3 : Moves (if kind.sendsValue then 1 else 0) 0 0 e2 e3 := by
+    unfold popCallValue at h3
+    split at h3
+    · rename_i hs
+      simpa [hs] using popWord_moves h3
+    · rename_i hs
+      cases h3
+      simpa [hs] using Moves.refl e2
+  have m3 := m2.trans p3
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e4⟩, h4, h⟩
+  · exact .pop m3 h
+  have m4 := m3.trans (popWord_moves h4)
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e5⟩, h5, h⟩
+  · exact .pop m4 h
+  have m5 := m4.trans (popWord_moves h5)
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e6⟩, h6, h⟩
+  · exact .pop m5 h
+  have m6 := m5.trans (popWord_moves h6)
+  rcases Base.bind_eq_error h with h | ⟨⟨_, e7⟩, -, h⟩
+  · exact .pop m6 h
+  · cases h
 
 /-- A call fails by its tables. -/
 theorem callStep_fails {kind : CallKind} {evm : Evm fork Meter} {e : EvmError}
