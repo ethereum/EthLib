@@ -154,7 +154,7 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
   split at hdeposit
   · -- A failed deposit of an indicator rolls back too, and a successful one has no error.
     cases hdeposit
-    rcases depositIndicator_eq _ evm _ with ⟨_, -, he⟩ | ⟨-, _, -, he⟩
+    rcases depositIndicator_eq _ ran.val _ with ⟨_, -, he⟩ | ⟨-, _, -, he⟩
     · rw [he]
       exact restored
     · rw [he] at herr

@@ -283,9 +283,10 @@ theorem processFrameTransaction_eq_error {blockEnv : BlockEnvironment fork} {cha
     · exact calm_prepareFirstFrame prepared hab
     -- The call starts on a state whose nonces fit, in the environment of the frame.
     · have fit := noncesFit_prepareFirstFrame prepared vs.1
-      obtain ⟨hblock, htx⟩ := env_prepareFirstFrame prepared
+      -- The first frame keeps the environment of the message.
+      obtain ⟨⟨_, _, _, hm⟩, -⟩ := prepareFirstFrame_fields prepared
       have words : WordsFit first.message.blockEnv first.message.txEnv := by
-        rw [hblock, htx]
+        rw [hm]
         exact ⟨hwords, hprice⟩
       exact processMessage_eq_error fit words ran
     -- The claim calls its verifier on a state whose nonces fit, after a read.

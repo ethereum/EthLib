@@ -66,39 +66,30 @@ theorem rel_foldlM_applyAuthorization (refl : ∀ s, R s s)
     (fun a => refl a.state) trans
     (fun _ _ _ h => rel_applyAuthorization refl trans read modify code h)
 
-/-- The first frame of a message keeps a relation of states that holds of each write it makes.
-
-The relation must be reflexive and transitive, and hold of each record of a read.
-
-It must hold of each change of an account and each new code.
-
-Only the authorizations write; the rest records reads. -/
-theorem rel_prepareFirstFrame (refl : ∀ s, R s s) (trans : ∀ {a b c}, R a b → R b c → R a c)
+/-- The first frame of a message keeps a relation of states that holds of each write it makes. -/
+theorem rel_prepareFirstFrame
+    -- The relation is reflexive.
+    (refl : ∀ s, R s s)
+    -- The relation is transitive.
+    (trans : ∀ {a b c}, R a b → R b c → R a c)
+    -- The relation holds of each record of a read.
     (read : ∀ s a, R s (s.recordAccountRead a))
+    -- The relation holds of each change of an account.
     (modify : ∀ {s s' a f}, s.modifyState fork a f = .ok s' → R s s')
-    (code : ∀ {s s' a c}, s.setCode fork a c = .ok s' → R s s') {chainId : Nat}
+    -- The relation holds of each new code.
+    (code : ∀ {s s' a c}, s.setCode fork a c = .ok s' → R s s')
+    -- Take the chain, the message, its states, the authorizations, the paid writes and the frame.
+    {chainId : Nat}
     {message : Message fork} {state : State.TransactionState} {substate : Substate}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
+    -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    R state first.state := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨_, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact read _ _
-  | some target =>
-    obtain ⟨done, hdone, read0, _, _, hread, -, -, hframe⟩ := prepareFirstFrame_call_eq_ok htarget h
-    have hauth : R state done.state :=
-      rel_foldlM_applyAuthorization refl trans read modify code hdone
-    -- After the authorizations, the first frame only records reads.
-    have base : R state read0 := by
-      rw [hread]
-      split
-      · exact trans hauth (read _ _)
-      · exact hauth
-    rcases hframe with ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩
-    · exact trans base (read _ _)
-    · exact trans (trans base (read _ _)) (read _ _)
+    -- The relation holds from `state` to the state of the first frame.
+    R state first.state :=
+  prepareFirstFrame_state_of (P := R state) (refl _)
+    (fun _ hdone => rel_foldlM_applyAuthorization refl trans read modify code hdone)
+    (fun _ _ v => trans v (read _ _)) h
 
 end Rel
 
