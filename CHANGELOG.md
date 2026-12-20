@@ -16,10 +16,7 @@ Not yet released.
   Once set, an execution address never changes, and a later BLS change for that validator fails with `notBlsCredentials`.
   Every later expected withdrawal of that validator, other than a builder withdrawal, pays that address.
   They rest on `getExpectedWithdrawals_address` and `processBlsToExecutionChange_eq_error_of_execution` (new, same file), facts of one state, and on `credentialAddress_set_zero` (new, same file), a fact of the credential bytes.
-  `getExpectedWithdrawals_address`, `processBlsToExecutionChange_eq_error_of_execution` and `credentialAddress_set_zero` (new, same file) state the facts of one state that they rest on.
-  Credentials stay unchanged, upgrade from execution to compounding, or move from BLS via a valid signed `BLSToExecutionChange` in a block.
-  `executionWithdrawalAddress_of_run`, `processBlsToExecutionChange_of_run_execution` and `expectedWithdrawals_address_of_run` (new, same file) prove the consequences.
-  A set execution address never changes, rejects later BLS changes with `notBlsCredentials`, and receives every expected validator withdrawal.
+
 - In Lean, under the duty `Confirms`, the fast confirmation runs of an honest validator from the first slot that starts in an execution form consecutive `CallAt` calls inside `Execution.toForkChoice` ([#6907](https://github.com/ethereum/EthLib/pull/6907)).
   `Confirms.calls_of_range` (new, `Consensus/Proofs/ForkChoice/ConsecutiveConfirmations.lean`) proves that each run finds the slot before as its last run and reads the rule store that the run before returned.
   Each run records the head of the run before as its previous head.
