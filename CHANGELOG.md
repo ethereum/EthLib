@@ -13,7 +13,7 @@ Not yet released.
   The message runs from the prepared state, and the deposit gives the frame of the creation.
   `processCreateMessage_eq_ok_iff` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states it, beside the existing characterization of its errors.
   Five creation proofs use it, in `Execution/Proofs/Evm/Logic/Deposit.lean`, `Execution/Proofs/Evm/Logic/Marks.lean`, `Execution/Proofs/Evm/Call/Run.lean`, `Execution/Proofs/Evm/MemorySize.lean` and `Execution/Proofs/Transactions/Failed.lean`; no existing statement changes.
-  The creation proofs in `Execution/Proofs/Evm/Logic/Deposit.lean` and `Marks.lean` now use it; no existing statement changes.
+
 - In Lean, from Electra, each queued partial withdrawal of a validator is at most its pending balance to withdraw ([#6893](https://github.com/ethereum/EthLib/pull/6893)).
   `le_getPendingBalanceToWithdraw` (new, `Consensus/Proofs/Accessors.lean`) bounds the amount of each such withdrawal by the sum that the accessor returns for the validator, when that sum is below `2^64`.
   No existing statement changes.
