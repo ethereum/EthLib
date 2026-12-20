@@ -56,7 +56,7 @@ instance : SszType EnrForkId :=
 
 /-- The number of sync committee subnets.
 
-§Misc of the Altair honest validator specification sets it, under the same name. -/
+The Altair honest validator specification sets it, §Constants, Misc. -/
 def SYNC_COMMITTEE_SUBNET_COUNT : Nat := 4
 
 /-- The attestation subnets of a node, one bit for each of the `count` subnets.

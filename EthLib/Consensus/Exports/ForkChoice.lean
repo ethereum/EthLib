@@ -146,7 +146,11 @@ def heldBlobs (blobs proofs : List ByteArray) :
   let proofs ← proofs.toArray.mapM (decodeInput Cryptography.Kzg.KZGProof)
   return (blobs, proofs)
 
-/-- The verdicts of the execution layer that find a payload invalid, by their Engine API names. -/
+/-- The verdicts of the execution layer that find a payload invalid, by their Engine API names.
+
+The `status` field of [the payload status of the Engine API][status] lists both names.
+
+[status]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payloadstatusv1 -/
 def invalidStatuses : List String := ["INVALID", "INVALID_BLOCK_HASH"]
 
 /-- The store after the steps of a fork choice case, and the handler outcomes of each step.

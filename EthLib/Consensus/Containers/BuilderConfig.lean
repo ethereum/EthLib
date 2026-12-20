@@ -28,13 +28,25 @@ namespace EthLib.Consensus
 
 open Base Cryptography.Bls Serialization.Ssz
 
-/-- The most builder entries in a request to produce a block. -/
+/-- The most builder entries in a request to produce a block.
+
+The [builder entry type][entry] of the Beacon API sets it.
+
+[entry]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_entry.yaml#L17 -/
 def MAX_BUILDER_ENTRIES : Nat := 64
 
-/-- The longest URL of a builder entry, in bytes. -/
+/-- The longest URL of a builder entry, in bytes.
+
+The [builder entry type][entry] of the Beacon API sets it.
+
+[entry]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_entry.yaml#L18 -/
 def MAX_BUILDER_URL_SIZE : Nat := 2048
 
-/-- The most builder keys that one builder entry accepts. -/
+/-- The most builder keys that one builder entry accepts.
+
+The [builder entry type][entry] of the Beacon API sets it.
+
+[entry]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_entry.yaml#L19 -/
 def MAX_BUILDER_PUBKEYS : Nat := 64
 
 /-- From Gloas: one builder that the node asks for a bid, and the terms of that bid. -/

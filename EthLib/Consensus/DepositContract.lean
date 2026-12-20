@@ -26,7 +26,11 @@ namespace EthLib.Consensus
 open Base DepositMerkleTree
 
 -- The contract hard-codes one ether; the beacon chain reads its minimum from the preset.
-/-- The smallest deposit, in wei: one ether. -/
+/-- The smallest deposit, in wei: one ether.
+
+The [deposit function][deposit] requires it.
+
+[deposit]: https://github.com/ethereum/solidity-deposit-contract/blob/5bf2741b50c58b844225f89018041c5d54726f8e/deposit_contract.sol#L113 -/
 def MIN_DEPOSIT_WEI : Nat := WEI_PER_ETHER
 
 /-- The storage of the contract: one node for each level of its tree, and its count. -/

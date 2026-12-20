@@ -47,7 +47,12 @@ inductive PublishOutcome where
   | refused (reason : String)
   deriving DecidableEq, Repr
 
-/-- The status code of an answer. -/
+/-- The status code of an answer.
+
+The responses of the [block endpoint][block] and the [envelope endpoint][envelope] give them.
+
+[block]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/blocks/blocks.v2.yaml#L84-L90
+[envelope]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/execution_payload/envelope_post.yaml#L79-L84 -/
 def PublishOutcome.status : PublishOutcome → Nat
   -- The source: validated, broadcast and integrated.
   | .integrated => 200
