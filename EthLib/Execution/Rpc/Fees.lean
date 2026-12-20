@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.ListChain
 public import EthLib.Execution.Rpc.Receipt
 
 /-!
@@ -71,11 +72,6 @@ def percentile : Json → Read Percentile
     else if scaledLt 100 e m.toNat 0 then reject "rewardPercentile: above 100"
     else pure { num := m.toNat, exponent := e }
   | _ => reject "rewardPercentile: not a number"
-
-/-- Whether each percentile of a list is below the next one. -/
-def percentilesIncreasing : List Percentile → Bool
-  | p :: q :: rest => p.lt q && percentilesIncreasing (q :: rest)
-  | _ => true
 
 /-- The tip at a percentile of transactions sorted by tip, each with the gas that it used.
 
@@ -238,8 +234,10 @@ def feeHistoryBlocks (v : ChainView) (count : Nat) (newest : BlockRecord) : List
 The percentiles must strictly increase, and the node must hold the newest block. -/
 def feeHistory (v : ChainView) (count : Nat) (newest : BlockParam) (ps : List Percentile) :
     Except RpcError FeeHistory := do
-  -- Each percentile above the one before, EthLib's reading of monotonically increasing: -32602.
-  unless percentilesIncreasing ps do
+  -- The source, `eth_feeHistory`: the reward percentiles are a monotonically increasing list.
+  --
+  -- EthLib reads that as each percentile above the one before, and rejects other lists: -32602.
+  unless isChain Percentile.lt ps do
     throw (RpcError.invalidParams "rewardPercentiles: not strictly increasing")
   match ← v.resolve newest with
   -- A newest block that the node does not hold: -32001.

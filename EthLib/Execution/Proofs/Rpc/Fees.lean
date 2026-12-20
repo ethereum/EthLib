@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Rpc.Fees
 public import EthLib.Execution.Proofs.Rpc.View
+import EthLib.Base.Proofs.ListChain
 
 /-!
 # Proofs: the fee history
@@ -44,7 +45,7 @@ theorem feeHistory_eq_ok {v : ChainView} {count : Nat} {newest : BlockParam}
     -- The request gives the history `h` exactly when the facts below hold.
     v.feeHistory count newest ps = .ok h ↔
       -- Each percentile is less than the next.
-      percentilesIncreasing ps = true ∧
+      isChain Percentile.lt ps = true ∧
       -- The node holds the newest block, as `last`.
       ∃ last, v.resolve newest = .ok (some last) ∧
         -- The history is that of the range of blocks that ends at `last`, field by field.
@@ -67,7 +68,7 @@ theorem feeHistory_eq_ok {v : ChainView} {count : Nat} {newest : BlockParam}
               reward := if ps.isEmpty then none
                 else some ((v.feeHistoryBlocks count last).map (·.rewards ps)) } := by
   unfold feeHistory
-  cases hp : percentilesIncreasing ps <;> cases hr : v.resolve newest with
+  cases hp : isChain Percentile.lt ps <;> cases hr : v.resolve newest with
   | error e => simp [bind, Except.bind, throw, throwThe, MonadExcept.throw]
   | ok o =>
     cases o <;> simp [bind, Except.bind, throw, throwThe, MonadExcept.throw, pure, Except.pure] <;>
@@ -319,23 +320,6 @@ private theorem tipAt_mono {p q : Percentile} (hpq : p.lt q = true) (total : Nat
         exact absurd (reaches_of_lt hpq h2) h1
       · exact tipAt_mono hpq total _ _ (List.pairwise_cons.mp hl).2
 
-/-- A map that does not decrease along each step of increasing percentiles is sorted. -/
-private theorem pairwise_of_increasing {f : Percentile → Nat}
-    (hf : ∀ p q, p.lt q = true → f p ≤ f q) :
-    ∀ ps, percentilesIncreasing ps = true → (ps.map f).Pairwise (· ≤ ·)
-  | [], _ => List.Pairwise.nil
-  | [_], _ => by simp
-  | p :: q :: rest, h => by
-    simp only [percentilesIncreasing, Bool.and_eq_true] at h
-    have ih := pairwise_of_increasing hf (q :: rest) h.2
-    rw [List.map_cons, List.pairwise_cons]
-    refine ⟨?_, ih⟩
-    rw [List.map_cons, List.pairwise_cons] at ih
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact hf _ _ h.1
-    · exact Nat.le_trans (hf _ _ h.1) (ih.1 x hx)
-
 /-- Each reward of a block with transactions, and as many receipts, is a tip.
 
 It is the price per gas that one of its transactions pays, minus the base fee of the block. -/
@@ -369,12 +353,14 @@ theorem rewards_nil {r : BlockRecord} (h : r.block.transactions = []) (ps : List
 
 /-- Along strictly increasing percentiles, the rewards of a block do not decrease. -/
 theorem rewards_sorted (r : BlockRecord) {ps : List Percentile}
-    (hps : percentilesIncreasing ps = true) : (r.rewards ps).Pairwise (· ≤ ·) := by
+    (hps : isChain Percentile.lt ps = true) : (r.rewards ps).Pairwise (· ≤ ·) := by
   have hs : r.sortedTips.Pairwise (fun a b => a.1 ≤ b.1) :=
     (List.pairwise_mergeSort (le := fun a b => decide (a.1 ≤ b.1))
       (fun _ _ _ h1 h2 => by simp only [decide_eq_true_eq] at *; omega)
       (fun a b => by simpa using Nat.le_total a.1 b.1) r.tips).imp (by simp)
-  exact pairwise_of_increasing (fun p q hpq => tipAt_mono hpq _ 0 _ hs) ps hps
+  refine List.pairwise_map.mpr (pairwise_of_isChain (fun _ _ hpq => ?_) (fun _ _ _ => ?_) hps)
+  · exact tipAt_mono hpq _ 0 _ hs
+  · exact Nat.le_trans
 
 /-- Each reward is the tip of the first sorted transaction at which the gas reaches its share. -/
 theorem getElem_rewards_eq_first_reaching {r : BlockRecord} {ps : List Percentile} {k : Nat}

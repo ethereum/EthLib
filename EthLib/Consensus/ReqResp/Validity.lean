@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.ListChain
 public import EthLib.Consensus.Containers.Block
 public import EthLib.Consensus.LightClient.Containers
 public import EthLib.Consensus.ReqResp.Messages
@@ -179,22 +180,15 @@ def ResponseBlock.ofSigned {preset : Preset} {fork : Fork} (block : SignedBeacon
   let root ← SszType.hashTreeRoot block.message
   return { slot := block.message.slot, parentRoot := block.message.parentRoot, root }
 
-/-- Whether a relation holds between each item of a list and the item after it. -/
-def allAdjacent {α : Type} (r : α → α → Bool) : List α → Bool
-  -- `r a b` for the first two items `a` and `b`, and the same on the list from `b`.
-  | a :: tail@(b :: _) => r a b && allAdjacent r tail
-  -- A list of fewer than two items has no such pair.
-  | _ => true
-
 /-- Whether each block of a list has a higher slot than the block before it. -/
 def ResponseBlock.slotsAscending (blocks : List ResponseBlock) : Bool :=
   -- The slot of each block is below the slot of the block after it.
-  allAdjacent (fun a b => a.slot < b.slot) blocks
+  isChain (fun a b => a.slot < b.slot) blocks
 
 /-- Whether each block of a list names the block before it as its parent. -/
 def ResponseBlock.parentsLinked (blocks : List ResponseBlock) : Bool :=
   -- The parent root of each block is the root of the block before it.
-  allAdjacent (fun a b => b.parentRoot == a.root) blocks
+  isChain (fun a b => b.parentRoot == a.root) blocks
 
 /-- Whether a slot is one that a request for blocks by range names. -/
 def BeaconBlocksByRangeRequest.containsSlot (request : BeaconBlocksByRangeRequest)
@@ -227,7 +221,7 @@ def isValidBlocksByRootResponse {config : Config} {fork : Fork}
 /-- Whether each block of a list is the parent of the block before it, at a lower slot. -/
 def ResponseBlock.ancestryLinked (blocks : List ResponseBlock) : Bool :=
   -- For each block `a` and the block `b` after it, `b` has a lower slot and is the parent of `a`.
-  allAdjacent (fun a b => b.slot < a.slot && a.parentRoot == b.root) blocks
+  isChain (fun a b => b.slot < a.slot && a.parentRoot == b.root) blocks
 
 /-- Whether the blocks of a response are valid for a request for blocks by head.
 
@@ -296,7 +290,7 @@ def isValidLightClientUpdatesByRangeResponse (preset : Preset) (config : Config)
       decide (InCountRange request.startPeriod request.count (update.period preset)) &&
         update.digestMatches preset config genesisValidatorsRoot) &&
     -- Each update has period `p + 1`, for the period `p` of the update before it.
-    allAdjacent (fun a b => (b.period preset).toNat == (a.period preset).toNat + 1) updates
+    isChain (fun a b => (b.period preset).toNat == (a.period preset).toNat + 1) updates
 
 /-- What a response check reads from a light client bootstrap: its slot, its root and its digest.
 
@@ -412,7 +406,7 @@ def isValidBlobSidecarsByRangeResponse (config : Config) (fork : Fork)
     -- The first sidecar, if any, has index 0.
     sidecars.head?.all (fun first => first.index == 0) &&
     -- Each sidecar is the next blob of its block, or the first blob of a block at a later slot.
-    allAdjacent ResponseSidecar.nextBlob sidecars
+    isChain ResponseSidecar.nextBlob sidecars
 
 /-- Whether the sidecars of a response are valid for a request for blob sidecars by root. -/
 def isValidBlobSidecarsByRootResponse {config : Config} {fork : Fork}
@@ -445,7 +439,7 @@ def isValidDataColumnSidecarsByRangeResponse (preset : Preset) (config : Config)
       decide (InCountRange request.startSlot request.count sidecar.slot) &&
         sidecar.index < preset.NUMBER_OF_COLUMNS && request.columns.data.contains sidecar.index) &&
     -- Each sidecar is a later column of its block, or belongs to a block at a later slot.
-    allAdjacent ResponseSidecar.nextColumn sidecars &&
+    isChain ResponseSidecar.nextColumn sidecars &&
     -- The sidecars of each slot hold each requested column.
     (ResponseSidecar.groupBySlot sidecars).all (fun block =>
       request.columns.data.all (fun column => block.any (·.index == column)))
@@ -513,7 +507,7 @@ def isValidExecutionPayloadEnvelopesByRangeResponse (config : Config) (fork : Fo
     envelopes.all (fun envelope =>
       decide (InCountRange request.startSlot request.count envelope.slot)) &&
     -- The slots increase, and each payload names the payload before it as its parent.
-    allAdjacent ResponseEnvelope.mayFollow envelopes
+    isChain ResponseEnvelope.mayFollow envelopes
 
 /-- Whether the envelopes of a response are valid for a request for payload envelopes by root. -/
 def isValidExecutionPayloadEnvelopesByRootResponse {config : Config}

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Base64
+public import EthLib.Base.ListChain
 public import EthLib.Serialization.Rlp.Codec
 
 /-!
@@ -156,19 +157,20 @@ def readPairs : List Item → Except EnrError (List (ByteArray × Item))
   | [_] => throw .missingValue
 
 /-- Succeeds when each key comes before the next, so the keys are sorted and unique. -/
-def checkKeys : List (ByteArray × Item) → Except EnrError Unit
-  -- The key/value pairs must be sorted by key and must be unique.
+def checkKeys (pairs : List (ByteArray × Item)) : Except EnrError Unit :=
+  -- EIP-778: the key/value pairs must be sorted by key and must be unique.
   --
   -- The EIP does not name the order, so EthLib takes the lexicographic byte order.
   --
   -- Each key strictly below the next gives both rules at once.
-  | p :: q :: rest =>
-    if keyLt p.1 q.1 then checkKeys (q :: rest)
-    -- Any key may be present only once.
-    else if p.1 = q.1 then throw (.repeatedKey q.1)
+  match findChainBreak? (fun p q => keyLt p.1 q.1) pairs with
+  | some (_, p, q) =>
+    -- EIP-778: any key may be present only once.
+    if p.1 = q.1 then throw (.repeatedKey q.1)
     -- A larger key before a smaller one breaks the order.
     else throw (.unsortedKeys p.1 q.1)
-  | _ => return ()
+  -- No pair is out of order, so the keys pass.
+  | none => return ()
 
 /-- The record that `bytes` encodes.
 

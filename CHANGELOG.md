@@ -5768,6 +5768,23 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, one check in Base says whether a relation holds between each element of a list and the next ([#6924](https://github.com/ethereum/EthLib/pull/6924)).
+  `isChain` (new, `Base/ListChain.lean`) is that check in one pass, and `findChainBreak?` (new, same file) returns the first adjacent pair that breaks it, with its place.
+  They replace four local copies, removed: `ascending` (`Execution/Blocks/BlockAccessList.lean`), `percentilesIncreasing` (`Execution/Rpc/Fees.lean`), `strictlyIncreasing` (`Execution/Trie/Range.lean`) and `allAdjacent` (`Consensus/ReqResp/Validity.lean`).
+  `checkAddresses`, ENR `checkKeys` and `verifyRange` read their error from the first broken pair; every accepted input and every error, with its payload, is unchanged.
+  `Base/Proofs/ListChain.lean` (new) links the check to `List.IsChain` (`isChain_eq_true`), to the index form and, for a transitive relation, to `List.Pairwise`.
+  `findChainBreak?_eq_none_iff` and `findChainBreak?_eq_some_iff` (new, same file) state exactly what the search returns.
+  `checkAddresses_eq_error_iff` (new, `Execution/Proofs/Blocks/BlockAccessList.lean`), `checkKeys_eq_error_iff` (new, `Networking/Proofs/Enr/Record.lean`) and `verifyRange_eq_unsorted` (new, `Execution/Proofs/Trie/Range.lean`) state each error from the first broken pair.
+  Statements that named a removed check now name `isChain` with the same relation, such as `checkAddresses_eq_ok_iff`, `feeHistory_eq_ok`, `rewards_sorted` and the range theorems.
+  Migration: `pairwise_of_ascending` is `(isChain_decide_iff_pairwise trans).mp`, and `ascending_of_pairwise` is `isChain_decide_of_pairwise`.
+  `strictlyIncreasing_iff_pairwise` is `isChain_decide_iff_pairwise`, which takes the transitivity of the relation, and the list implicitly.
+  `nodup_of_ascending` and `nodup_of_strictlyIncreasing` are `nodup_of_isChain_decide`, which takes the transitivity and the irreflexivity of the relation.
+  The lemmas of `allAdjacent` move from `Consensus/Proofs/ReqResp/Validity.lean` and `Serving.lean` to the namespace `EthLib.Base`.
+  `allAdjacent_iff` is `isChain_eq_true_iff_getElem`, with its relation and its list implicit, and `pairwise_of_allAdjacent` is `pairwise_of_isChain`.
+  `allAdjacent_append_cons` and `allAdjacent_append_pair` are `isChain_append_cons` and `isChain_append_pair`.
+  `allAdjacent_tail`, `allAdjacent_append_left` and `_right` are removed: apply `List.IsChain.tail`, `.left_of_append` or `.right_of_append` through `isChain_eq_true`.
+  `nodup_toArray_of_strictlyIncreasing` is `nodup_toArray_of_isChain`; `checkKeys_eq_ok_iff` (new, `Networking/Proofs/Enr/Record.lean`) states the ENR key check as `isChain`.
+
 - In Lean, an address has a function for its number, and the block access list no longer keeps its own copy of it ([#6914](https://github.com/ethereum/EthLib/pull/6914)).
   `Address.toNat` (new, `Base/Address.lean`) reads the 20 bytes of an address big-endian; `Address.toU256` is now defined from it and computes what it computed before.
   `Address.toNat_lt`, `toNat_ofNat`, `toNat_ofNat_of_lt`, `ofNat_toNat`, `toNat_injective` and `toNat_inj` (new, `Base/Proofs/Address.lean`) make it and `Address.ofNat` a pair of inverse maps between addresses and the numbers below 2^160.
