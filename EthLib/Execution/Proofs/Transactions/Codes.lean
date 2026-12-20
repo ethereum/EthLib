@@ -106,20 +106,10 @@ private theorem allCodes_prepareFirstFrame {chainId : Nat} {message : Message fo
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter} (available : AllCodes state)
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    AllCodes first.state := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact available.recordAccountRead _
-  | some target =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    have vdone := allCodes_foldlM_applyAuthorization run.doneOk available
-    -- The read of the recipient, if the call makes one, only records a read.
-    have v1 : AllCodes run.read :=
-      run.read_of (vdone.recordAccountRead _) vdone
-    have v2 : AllCodes (run.read.recordAccountRead target) := v1.recordAccountRead _
-    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
-    exact run.result_of (fun _ => v2) fun _ _ _ => v2.recordAccountRead _
+    AllCodes first.state :=
+  prepareFirstFrame_state_of (P := AllCodes) available
+    (fun _ hdone => allCodes_foldlM_applyAuthorization hdone available)
+    (fun _ a v => v.recordAccountRead a) h
 
 /-- The message of a transaction keeps every code. -/
 private theorem allCodes_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}

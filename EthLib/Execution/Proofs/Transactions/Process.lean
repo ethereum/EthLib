@@ -461,14 +461,8 @@ theorem gas_prepareFirstFrame {chainId : Nat} {message : Message fork}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
     first.message.gas = GasMeter.gasHeld first.meter := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    rfl
-  | some _ =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- With or without a delegate, the message of the frame holds the gas of its meter.
-    exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
+  obtain ⟨⟨_, _, _, hm⟩, -⟩ := prepareFirstFrame_fields h
+  rw [hm]
 
 omit [LawfulGasMeter Meter] refl trans charge chargeState in
 /-- The state of the first frame has read the address that the message runs at.

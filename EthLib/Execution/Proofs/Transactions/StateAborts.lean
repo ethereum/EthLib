@@ -112,14 +112,9 @@ private theorem env_prepareFirstFrame {chainId : Nat} {message : Message fork}
     {paid : Std.ExtTreeSet Base.Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
     first.message.blockEnv = message.blockEnv ∧ first.message.txEnv = message.txEnv := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact ⟨rfl, rfl⟩
-  | some _ =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- With or without a delegate, the frame keeps the block and the transaction.
-    exact run.result_of (fun _ => ⟨rfl, rfl⟩) fun _ _ _ => ⟨rfl, rfl⟩
+  obtain ⟨⟨_, _, _, hm⟩, -⟩ := prepareFirstFrame_fields h
+  rw [hm]
+  exact ⟨rfl, rfl⟩
 
 /-! ## The message and the run of a transaction -/
 

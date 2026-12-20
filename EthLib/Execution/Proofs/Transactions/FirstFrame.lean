@@ -381,4 +381,72 @@ theorem prepareFirstFrame_call_eq_ok {target : Address}
     .inr ⟨delegate, run.charged, run.delegateCode, names, run.chargedOk delegate named,
       run.delegateCodeOk delegate named, rfl⟩
 
+/-- A property of states that holds at the start holds at the state of the first frame.
+
+It holds of the state after the authorizations and after each record of a read.
+
+It covers the reads of the created address, of the recipient, of its code and of its delegate. -/
+theorem prepareFirstFrame_state_of {P : TransactionState → Prop}
+    -- The property holds of the state before the preparation.
+    (start : P state)
+    -- The property holds of the state after the authorizations, when they apply to `done`.
+    (auth : ∀ done : Delegations Meter,
+      applyAuthorizations fork chainId state substate.accessedAddresses
+        (GasMeter.start message.gas message.reservoir) paid auths = .ok done → P done.state)
+    -- The property holds of each record of a read of an address, if it holds before the record.
+    (read : ∀ s a, P s → P (s.recordAccountRead a))
+    -- The preparation of the first frame succeeds with `first`.
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    -- The property holds of the state of `first`, for a creation and for a call.
+    P first.state := by
+  cases htarget : message.target with
+  | none =>
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
+    exact read _ _ start
+  | some target =>
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    have vdone := auth _ run.doneOk
+    -- The read of the recipient, if the call makes one, only records a read.
+    have v1 : P run.read := run.read_of (read _ _ vdone) vdone
+    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
+    exact run.result_of (fun _ => read _ _ v1) fun _ _ _ => read _ _ (read _ _ v1)
+
+/-- The first frame keeps the message and the substate it is given, but for a few fields.
+
+A creation keeps its code address.
+
+The accessed addresses of the substate, and the code of the message, change at most. -/
+theorem prepareFirstFrame_fields
+    -- The preparation of the first frame succeeds with `first`.
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .ok first) :
+    -- The message of `first` holds the gas of its meter.
+    --
+    -- It has some code, code address and choice of precompiles.
+    --
+    -- It is the given message in every other field.
+    (∃ (code : ByteArray) (codeAddress : Option Address) (disablePrecompiles : Bool),
+      first.message = { message with
+        gas := GasMeter.gasHeld first.meter, code, codeAddress, disablePrecompiles }) ∧
+    -- The substate of `first` has some accessed addresses and is the given one elsewhere.
+    (∃ accessed : Std.ExtTreeSet Address,
+      first.substate = { substate with accessedAddresses := accessed }) ∧
+    -- A creation keeps its code address.
+    (message.target = none → first.message.codeAddress = message.codeAddress) := by
+  rcases Option.eq_none_or_eq_some message.target with htarget | ⟨target, htarget⟩
+  · obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
+    exact ⟨⟨message.code, message.codeAddress, message.disablePrecompiles, rfl⟩,
+      ⟨substate.accessedAddresses, rfl⟩, fun _ => rfl⟩
+  · obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
+    -- A call is not a creation.
+    have notCreation : message.target = none → False := fun hnone =>
+      nomatch htarget.symm.trans hnone
+    -- With or without a delegate, the frame has these fields.
+    exact run.result_of
+      (fun _ => ⟨⟨run.code, message.codeAddress, message.disablePrecompiles, rfl⟩,
+        ⟨run.done.accessed, rfl⟩, fun hnone => (notCreation hnone).elim⟩)
+      fun delegate _ _ => ⟨⟨run.delegateCode, some delegate, true, rfl⟩,
+        ⟨run.done.accessed.insert delegate, rfl⟩, fun hnone => (notCreation hnone).elim⟩
+
 end EthLib.Execution.Transactions

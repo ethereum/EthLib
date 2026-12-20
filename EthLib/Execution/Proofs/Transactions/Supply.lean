@@ -79,23 +79,10 @@ theorem supply_prepareFirstFrame {chainId : Nat} {message : Message fork}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    first.state.supply = state.supply := by
-  have read : ∀ (s : State.TransactionState) (address : Address),
-      (s.recordAccountRead address).supply = s.supply :=
-    State.TransactionState.supply_recordAccountRead
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact read _ _
-  | some target =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    have hauth : run.done.state.supply = state.supply := supply_foldlM_applyAuthorization run.doneOk
-    -- After the authorizations, the first frame only records reads.
-    have base : run.read.supply = state.supply :=
-      run.read_of ((read _ _).trans hauth) hauth
-    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
-    exact run.result_of (fun _ => (read _ _).trans base)
-      fun _ _ _ => (read _ _).trans ((read _ _).trans base)
+    first.state.supply = state.supply :=
+  prepareFirstFrame_state_of (P := fun s => s.supply = state.supply) rfl
+    (fun _ hdone => supply_foldlM_applyAuthorization hdone)
+    (fun s address v => (State.TransactionState.supply_recordAccountRead s address).trans v) h
 
 /-- The message of a transaction keeps or lowers the supply, at every fork.
 

@@ -698,14 +698,8 @@ private theorem currentTarget_prepareFirstFrame {chainId : Nat} {message : Messa
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
     first.message.currentTarget = message.currentTarget := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    rfl
-  | some _ =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- With or without a delegate, the frame runs at the address of the message.
-    exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
+  obtain ⟨⟨_, _, _, hm⟩, -⟩ := prepareFirstFrame_fields h
+  rw [hm]
 
 /-- The output of a frame with another state is the output with that state. -/
 private theorem ofFrame_withState (evm : Evm fork Meter) (state : TransactionState)

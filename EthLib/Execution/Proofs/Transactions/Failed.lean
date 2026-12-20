@@ -199,26 +199,11 @@ theorem prepareFirstFrame_sameOutside {chainId : Nat} {message : Message fork}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    SameOutside (auths.filterMap recoverAuthority) state first.state := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact (State.TransactionState.sameOutside_recordAccountRead _ _).mono (List.nil_subset _)
-  | some target =>
-    have read : ∀ {s : State.TransactionState} (address : Address),
-        SameOutside (auths.filterMap recoverAuthority) state s →
-        SameOutside (auths.filterMap recoverAuthority) state (s.recordAccountRead address) :=
-      fun address hs =>
-        (hs.trans (State.TransactionState.sameOutside_recordAccountRead _ address)).mono
-          (by simp)
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    have hauth : SameOutside (auths.filterMap recoverAuthority) state run.done.state :=
-      sameOutside_foldlM_applyAuthorization run.doneOk
-    -- After the authorizations, the first frame only records reads.
-    have base : SameOutside (auths.filterMap recoverAuthority) state run.read :=
-      run.read_of (read _ hauth) hauth
-    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
-    exact run.result_of (fun _ => read _ base) fun _ _ _ => read _ (read _ base)
+    SameOutside (auths.filterMap recoverAuthority) state first.state :=
+  prepareFirstFrame_state_of (P := SameOutside (auths.filterMap recoverAuthority) state)
+    (SameOutside.refl _ _) (fun _ hdone => sameOutside_foldlM_applyAuthorization hdone)
+    (fun _ address hs =>
+      (hs.trans (State.TransactionState.sameOutside_recordAccountRead _ address)).mono (by simp)) h
 
 /-- The state after a message that fails reads as the state before it, but at the authorities.
 
@@ -611,18 +596,9 @@ theorem createdAccounts_prepareFirstFrame {chainId : Nat} {message : Message for
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    first.state.createdAccounts = state.createdAccounts := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    rfl
-  | some target =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    have hcreated := createdAccounts_foldlM_applyAuthorization run.doneOk
-    -- The read of the recipient, if the call makes one, keeps the created accounts.
-    have base : run.read.createdAccounts = state.createdAccounts := run.read_of hcreated hcreated
-    -- A read keeps the created accounts, with or without a delegate.
-    exact run.result_of (fun _ => base) fun _ _ _ => base
+    first.state.createdAccounts = state.createdAccounts :=
+  prepareFirstFrame_state_of (P := fun s => s.createdAccounts = state.createdAccounts) rfl
+    (fun _ hdone => createdAccounts_foldlM_applyAuthorization hdone) (fun _ _ v => v) h
 
 end Meter
 

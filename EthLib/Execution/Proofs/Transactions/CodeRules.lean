@@ -99,22 +99,10 @@ private theorem keepsCodeRules_prepareFirstFrame {chainId : Nat} {message : Mess
     (hauth : auths = [] ∨ .pectra ≤ fork)
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    KeepsCodeRules (TxCodeRules fork) state first.state := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact .of_codeWrites rfl
-  | some target =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    have vdone : KeepsCodeRules (TxCodeRules fork) state run.done.state :=
-      keepsCodeRules_foldlM_applyAuthorization hauth run.doneOk
-    -- Every later step only records reads, which keep the written codes.
-    have v1 : KeepsCodeRules (TxCodeRules fork) state run.read :=
-      run.read_of (vdone.trans (.of_codeWrites rfl)) vdone
-    have v2 : KeepsCodeRules (TxCodeRules fork) state (run.read.recordAccountRead target) :=
-      v1.trans (.of_codeWrites rfl)
-    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
-    exact run.result_of (fun _ => v2) fun _ _ _ => v2.trans (.of_codeWrites rfl)
+    KeepsCodeRules (TxCodeRules fork) state first.state :=
+  prepareFirstFrame_state_of (P := KeepsCodeRules (TxCodeRules fork) state) (.refl _)
+    (fun _ hdone => keepsCodeRules_foldlM_applyAuthorization hauth hdone)
+    (fun _ _ v => v.trans (.of_codeWrites rfl)) h
 
 /-- The message of a transaction keeps the rules.
 

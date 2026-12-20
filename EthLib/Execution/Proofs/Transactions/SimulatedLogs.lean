@@ -35,14 +35,9 @@ private theorem logs_prepareFirstFrame {chainId : Nat} {message : Message fork}
       .ok first) :
     first.substate.logs = substate.logs ∧
       first.substate.simulatedLogs = substate.simulatedLogs := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact ⟨rfl, rfl⟩
-  | some _ =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- With or without a delegate, the frame keeps both lists of logs.
-    exact run.result_of (fun _ => ⟨rfl, rfl⟩) fun _ _ _ => ⟨rfl, rfl⟩
+  obtain ⟨-, ⟨_, hs⟩, -⟩ := prepareFirstFrame_fields h
+  rw [hs]
+  exact ⟨rfl, rfl⟩
 
 /-- The first frame of a transaction keeps the simulated logs of the substate it is given.
 
