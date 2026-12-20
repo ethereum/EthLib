@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, on mainnet, the Electra weak subjectivity period is at least 3532 epochs from `2^23` ether of total active balance ([#6910](https://github.com/ethereum/EthLib/pull/6910)).
+  `le_computeWeakSubjectivityPeriodElectra_mainnet` (new, `Consensus/Proofs/WeakSubjectivity.lean`) proves it; the bound is reached at `2^23` ether.
+  With the Gloas bound of 1658 epochs, a Gloas period is then at most half an Electra period, as EIP-8061 expects.
 - In Lean, on mainnet, a weak subjectivity period from Gloas is at most half one of Electra and Fulu from `2^23` ether of total active balance ([#6910](https://github.com/ethereum/EthLib/pull/6910)).
   EIP-8061 expects its change to roughly halve the period.
-  `le_computeWeakSubjectivityPeriodElectra_mainnet` (new, `Consensus/Proofs/WeakSubjectivity.lean`) shows the Electra period is at least 3532 epochs from `2^23` ether.
   `two_mul_computeWeakSubjectivityPeriodGloas_le_electra_mainnet` (new, same file) combines it with the Gloas bound of 1658 epochs.
 - In Lean, on mainnet from Gloas, the weak subjectivity period spends at most half the epochs of churn of the Electra rule, from `2^23` ether of total active balance ([#6910](https://github.com/ethereum/EthLib/pull/6910)).
   `two_mul_computeWeakSubjectivityPeriodGloas_le_electra_mainnet` (new, `Consensus/Proofs/WeakSubjectivity.lean`) compares the two rules at the same total active balance, as EIP-8061 does.

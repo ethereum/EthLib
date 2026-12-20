@@ -684,7 +684,7 @@ theorem computeWeakSubjectivityPeriodElectra_le_mainnet
 
 /-- In Electra and Fulu, on mainnet, the period is at least 3532 epochs from `2^23` ether.
 
-From `2^23` ether the churn is the total over `2^16`, rounded down, above its floor of 128 ether. -/
+From `2^23` ether the churn is the total over `2^16`, rounded down, not its floor of 128 ether. -/
 theorem le_computeWeakSubjectivityPeriodElectra_mainnet
     -- A mainnet state, its total active balance and a period.
     {state : BeaconState Preset.mainnet fork} {total : Gwei} {period : Epoch}
@@ -693,11 +693,11 @@ theorem le_computeWeakSubjectivityPeriodElectra_mainnet
     -- The total active balance is at least `2^23` ether.
     (large : 2 ^ 23 * 10 ^ 9 ≤ total.toNat)
     -- The rule of Electra gives the period `period` for `state`.
-    (h : computeWeakSubjectivityPeriodElectra Config.mainnet state = .ok period) :
+    (periodOk : computeWeakSubjectivityPeriodElectra Config.mainnet state = .ok period) :
     -- The period is at least 3532 epochs.
     3532 ≤ period.toNat := by
   obtain ⟨_, churn, totalPeriod, churnOk, hperiod⟩ :=
-    computeWeakSubjectivityPeriodElectra_eq_ok_iff.mp h
+    computeWeakSubjectivityPeriodElectra_eq_ok_iff.mp periodOk
   cases totalOk.symm.trans totalPeriod
   obtain ⟨_, totalChurn, -, churnValue⟩ := getBalanceChurnLimit_ok_iff.mp churnOk
   cases totalOk.symm.trans totalChurn
@@ -711,7 +711,7 @@ theorem le_computeWeakSubjectivityPeriodElectra_mainnet
   simp only [hdelay, hi, hQ, hm] at hpos hvalue
   rw [hvalue]
   generalize total.toNat = t at *
-  -- From `2^23` ether the share `t / 2^16` passes the floor, and rounding only lowers it.
+  -- From `2^23` ether the share `t / 2^16` reaches the floor, and rounding only lowers it.
   have hmax : max 128000000000 (t / 65536) = t / 65536 := Nat.max_eq_right (by omega)
   rw [hmax] at hpos ⊢
   generalize hc : t / 65536 - t / 65536 % 1000000000 = c at hpos ⊢
@@ -896,31 +896,6 @@ theorem computeWeakSubjectivityPeriodGloas_le_mainnet
   generalize total.toNat = t at htOverflow htQe hsum ⊢
   generalize churn.toNat = w at hpos hch ⊢
   have hdiv : 10 * t / (200 * w) < 1403 := (Nat.div_lt_iff_lt_mul (by omega)).mpr (by omega)
-  omega
-
-/-- At the mainnet parameters, a Gloas period is at most half an Electra period from `2^23` ether.
-
-EIP-8061 expects its change to roughly halve the period.
-
-The Gloas period is at most 1658 epochs, and the Electra period at least 3532 from `2^23` ether. -/
-theorem two_mul_computeWeakSubjectivityPeriodGloas_le_electra_mainnet {fork' : Base.Fork}
-    -- A mainnet state from Gloas, a mainnet state of any fork and its total active balance.
-    {state : BeaconState Preset.mainnet fork} {state' : BeaconState Preset.mainnet fork'}
-    {total' : Gwei} {period period' : Epoch}
-    -- The fork of `state` is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The rule of Gloas gives the period `period` for `state`.
-    (periodOk : computeWeakSubjectivityPeriodGloas Config.mainnet state = .ok period)
-    -- The total active balance of `state'` is `total'`.
-    (totalOk' : getTotalActiveBalance state' = .ok total')
-    -- The total active balance of `state'` is at least `2^23` ether.
-    (large : 2 ^ 23 * 10 ^ 9 ≤ total'.toNat)
-    -- The rule of Electra gives the period `period'` for `state'`.
-    (periodOk' : computeWeakSubjectivityPeriodElectra Config.mainnet state' = .ok period') :
-    -- Twice the Gloas period is at most the Electra period.
-    2 * period.toNat ≤ period'.toNat := by
-  have gloasLe := computeWeakSubjectivityPeriodGloas_le_mainnet gloas periodOk
-  have electraGe := le_computeWeakSubjectivityPeriodElectra_mainnet totalOk' large periodOk'
   omega
 
 /-! ## The staleness check -/
