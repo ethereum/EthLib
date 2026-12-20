@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1481 | 91 |
-| altair | 1500 | 92 |
-| bellatrix | 1509 | 92 |
-| shapella | 1519 | 92 |
-| dencun | 1532 | 92 |
-| pectra | 1558 | 92 |
-| fusaka | 1565 | 92 |
-| glamsterdam | 1677 | 97 |
+| phase0 | 1483 | 91 |
+| altair | 1501 | 92 |
+| bellatrix | 1510 | 92 |
+| shapella | 1520 | 92 |
+| dencun | 1533 | 92 |
+| pectra | 1559 | 92 |
+| fusaka | 1566 | 92 |
+| glamsterdam | 1678 | 97 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -11619,6 +11619,10 @@ They call the same dispatch as gossip, `validateGossipMessage` (`Consensus/Gossi
 `validateItem_syncSubnets_seat` shows that an item of a sync committee message passes only if its validator holds a seat in the sync committee that signs in the slot of the message.
 It rests on `seat_of_validateSyncCommitteeMessage_accept` (`Consensus/Proofs/Gossip/SyncCommittee.lean`): gossip accepts a message only on a subnet of a seat of its validator.
 `submitPool_syncCommitteeMessages_seat` shows the same for each message of an accepted request.
+`voteSubnet_lt` shows that the subnet the node picks for an attestation is below the number of attestation subnets, when that number is positive.
+`validateItem_voteSubnet_beacon` shows that before Electra an attestation item passes only on the subnet computed from the head state, with its committee index below the committee count of that state.
+`validateItem_voteSubnet_single` shows the same from Electra for a single attestation, and `submitPool_attestations_subnet` and `submitPool_singleAttestations_subnet` show it for each attestation of an accepted request.
+They rest on `subnet_of_validateBeaconAttestation_accept` and `subnet_of_validateSingleAttestation_accept` (`Consensus/Proofs/Gossip/Attestation.lean`): gossip accepts an attestation only on the subnet that the head state gives.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_pool.py`) submits each object of the pinned gossip cases of the pool topics to its endpoint.
 It checks that the object fails exactly when gossip does not accept it, with the reason of the case.
 It leaves out the cases whose reason is a wrong subnet, since the node picks the subnet itself, and the cases that send objects of another topic.
@@ -11868,7 +11872,9 @@ Points that remain open:
   When it finds no subnet, it validates the object on subnet 0, where gossip fails at or before its check of the subnet.
   The order of the checks of the validators gives this.
   For a sync committee message, `syncSubnets_of_no_seat` and `validateItem_syncSubnets_seat` state that such an item goes on subnet 0 alone and fails.
-  No theorem states which check fails, and none covers an attestation.
+  For an attestation, `validateItem_voteSubnet_beacon` and `validateItem_voteSubnet_single` state that an item passes only on a subnet computed from the head state.
+  So an item on the fallback fails.
+  No theorem states which check fails.
   For a sync committee message, the first check of gossip reads the keys seen on that subnet.
   So with keys seen under another head, the reason on subnet 0 can be "already seen" where another subnet would give a wrong subnet.
 - A sync committee message is validated on every subnet, and each subnet where it passes keeps its keys; the item fails with the reason of the first subnet where it fails.
