@@ -914,14 +914,10 @@ theorem step_eq_child_funded {evm caller : Evm fork Meter} {message : Message fo
     (h : step fork evm = .ok (.child caller message resume)) : Funded message caller.state :=
   (sends_step h).2.2.2.2.2.2.2.2.2.2.1
 
-/-- A creation that a successful step sends comes from the current target of the frame.
-
-That account has its nonce raised by one in the state of the caller frame.
-
-Every other account is the same in both states. -/
+/-- A creation that a successful step sends raises the nonce of its creator and no other. -/
 theorem step_eq_child_create_accounts {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    -- The step of the frame `evm` sends the creation message to its caller frame.
+    -- The step of `evm` sends a creation message from the caller frame, which waits for its result.
     (h : step fork evm = .ok (.child caller message resume)) (create : message.target = none) :
     -- The creator of the message is the current target of `evm`.
     message.caller = evm.message.currentTarget ∧
