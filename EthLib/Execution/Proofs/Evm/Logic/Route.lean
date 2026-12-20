@@ -25,7 +25,7 @@ Sources: [EIP-150][eip150], [EIP-2929][eip2929], [EIP-7702][eip7702] and [EIP-80
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
 [eip2929]: https://eips.ethereum.org/EIPS/eip-2929#specification
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator
-[eip8038]: https://eips.ethereum.org/EIPS/eip-8038#parameters
+[eip8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#parameters
 -/
 
 @[expose] public section

@@ -26,8 +26,8 @@ The EIPs that change the rule:
 [eip2200]: https://eips.ethereum.org/EIPS/eip-2200#specification
 [eip2929]: https://eips.ethereum.org/EIPS/eip-2929#sstore-changes
 [eip3529]: https://eips.ethereum.org/EIPS/eip-3529#specification
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-sstore-opcode-level
-[eip8038]: https://eips.ethereum.org/EIPS/eip-8038#sstore-pricing
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level
+[eip8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#sstore-pricing
 -/
 
 @[expose] public section

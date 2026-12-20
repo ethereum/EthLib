@@ -23,7 +23,7 @@ From Gloas the state is a progressive container, as [EIP-7688] specifies.
 
 Its registry, its balances, its flags and its queues then have no limit in their type.
 
-[EIP-7688]: https://eips.ethereum.org/EIPS/eip-7688#converted-types
+[EIP-7688]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#converted-types
 -/
 
 @[expose] public section
@@ -82,7 +82,7 @@ It also adds the availability of recent payloads and the window of payload commi
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-6110]: https://eips.ethereum.org/EIPS/eip-6110#consensus-layer
 [EIP-7917]: https://eips.ethereum.org/EIPS/eip-7917#specification
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#modified-containers
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#modified-containers
 -/
 structure BeaconState (preset : Preset) (fork : Fork) where
   /-- The time of the genesis, in seconds since the Unix epoch. -/

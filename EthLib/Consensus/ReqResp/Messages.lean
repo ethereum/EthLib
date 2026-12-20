@@ -401,7 +401,7 @@ The configuration values are 64-bit, so a sum or product of 2^64 or more is an e
 
 From Gloas, a zero denominator is an error too, which happens exactly when both quotients are 0.
 
-[EIP-8061]: https://eips.ethereum.org/EIPS/eip-8061#weak-subjectivity-period
+[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#weak-subjectivity-period
 -/
 def Config.computeMinEpochsForBlockRequests (config : Config) (fork : Fork) :
     Except ArithError Epoch := do

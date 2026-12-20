@@ -22,7 +22,7 @@ Each later field names the EIP that adds it:
 - [EIP-4788][eip-4788], the parent beacon block root at Dencun
 - [EIP-7685](https://eips.ethereum.org/EIPS/eip-7685#block-header), the requests hash at Pectra
 - [EIP-7928][eip-7928], the block access list hash at Glamsterdam
-- [EIP-7843](https://eips.ethereum.org/EIPS/eip-7843#header-extension), the slot at Glamsterdam
+- [EIP-7843][eip-7843], the slot at Glamsterdam
 
 [EIP-3675][eip-3675] fixes the ommers hash, the difficulty and the nonce from Paris.
 
@@ -34,6 +34,7 @@ Each later field names the EIP that adds it:
 [eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#block-structure-and-validity
 [eip-4895]: https://eips.ethereum.org/EIPS/eip-4895#new-field-in-the-execution-payload-header-withdrawals-root
 [eip-7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-structure-modification
+[eip-7843]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7843.md#header-extension
 -/
 
 @[expose] public section

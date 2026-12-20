@@ -42,11 +42,11 @@ Simple Serialize (SSZ), the serialization and merkleization of the consensus lay
 
 Source: the SSZ specification in [`ethereum/ssz-specs`](https://github.com/ethereum/ssz-specs).
 
-Progressive lists follow [EIP-7916](https://eips.ethereum.org/EIPS/eip-7916).
+Progressive lists follow [EIP-7916][eip-7916].
 
-Progressive containers follow [EIP-7495](https://eips.ethereum.org/EIPS/eip-7495).
+Progressive containers follow [EIP-7495][eip-7495].
 
-Compatible unions follow [EIP-8016](https://eips.ethereum.org/EIPS/eip-8016).
+Compatible unions follow [EIP-8016][eip-8016].
 
 - `Ssz/Type`: declarations, values, well-formedness, defaults and paths.
 - `Ssz/Codec`: serialization, deserialization, layouts, roots and proofs.
@@ -56,4 +56,8 @@ Compatible unions follow [EIP-8016](https://eips.ethereum.org/EIPS/eip-8016).
 Hashing uses SHA-256.
 
 The proofs about these definitions mirror this layout under `EthLib.Serialization.Proofs.Ssz`.
+
+[eip-7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md
+[eip-7495]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7495.md
+[eip-8016]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8016.md
 -/

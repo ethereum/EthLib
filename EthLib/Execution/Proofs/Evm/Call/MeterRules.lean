@@ -15,7 +15,7 @@ It must hold for any child of an absorb, so a frame needs no fact about its mess
 
 For the meter of [EIP-8037][eip8037], the starting reservoir and the committed spill stay the same.
 
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#specification
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification
 -/
 
 @[expose] public section

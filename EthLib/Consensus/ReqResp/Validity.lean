@@ -149,7 +149,7 @@ The block root of each envelope is one of the requested roots.
 
 [EIP-4844]: https://eips.ethereum.org/EIPS/eip-4844#networking
 [EIP-7594]: https://eips.ethereum.org/EIPS/eip-7594#networking
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#p2p-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#p2p-changes
 -/
 
 @[expose] public section

@@ -28,8 +28,8 @@ Sources:
 
 [e3529]: https://eips.ethereum.org/EIPS/eip-3529#specification
 [e7623]: https://eips.ethereum.org/EIPS/eip-7623#specification
-[e7778]: https://eips.ethereum.org/EIPS/eip-7778#specification
-[e8037]: https://eips.ethereum.org/EIPS/eip-8037#integration-with-eip-7778
+[e7778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#specification
+[e8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778
 -/
 
 @[expose] public section

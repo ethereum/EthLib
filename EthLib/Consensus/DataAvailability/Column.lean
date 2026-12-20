@@ -53,7 +53,7 @@ Gloas removes the commitments, the header and the branch, and adds the slot and 
 
 Gloas also makes the column and its proofs progressive lists, as [EIP-7688] specifies.
 
-[EIP-7688]: https://eips.ethereum.org/EIPS/eip-7688#specification -/
+[EIP-7688]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#specification -/
 structure DataColumnSidecar (preset : Preset) (fork : Fork) where
   /-- The index of the column. -/
   index : ColumnIndex
@@ -425,7 +425,7 @@ def getDataColumnSidecarsFromColumnSidecar {preset : Preset} {fork : Fork}
 
 From Gloas the bitlist is progressive, as [EIP-7688] specifies.
 
-[EIP-7688]: https://eips.ethereum.org/EIPS/eip-7688#specification -/
+[EIP-7688]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#specification -/
 abbrev CellsBitList (preset : Preset) (fork : Fork) :=
   ForkBitlist .glamsterdam fork preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat
     (some preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat)

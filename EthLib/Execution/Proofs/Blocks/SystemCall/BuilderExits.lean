@@ -17,8 +17,8 @@ The code is the 458 bytes built from the reference that [EIP-8282][eip-8282-ref]
 
 Source: [EIP-8282][eip-8282-exit], the exit requests and the system call.
 
-[eip-8282-ref]: https://eips.ethereum.org/EIPS/eip-8282#reference-implementation
-[eip-8282-exit]: https://eips.ethereum.org/EIPS/eip-8282#exit-requests
+[eip-8282-ref]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#reference-implementation
+[eip-8282-exit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#exit-requests
 -/
 
 @[expose] public section

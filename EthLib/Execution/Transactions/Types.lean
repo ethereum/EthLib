@@ -39,7 +39,7 @@ Source: [`Paper.tex` at `efc5f9a`][yp].
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [eip1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-validation
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation
 -/
 
 @[expose] public section

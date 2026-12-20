@@ -33,9 +33,9 @@ The run records what it reads, for the block access list of EIP-7928.
 [eip2930]: https://eips.ethereum.org/EIPS/eip-2930#specification
 [eip3651]: https://eips.ethereum.org/EIPS/eip-3651#specification
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
-[eip2780]: https://eips.ethereum.org/EIPS/eip-2780#runtime-gas-costs
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-level-gas-accounting-reservoir-model
-[eip8246]: https://eips.ethereum.org/EIPS/eip-8246#specification
+[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#runtime-gas-costs
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
+[eip8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification
 -/
 
 @[expose] public section
@@ -254,7 +254,7 @@ An error comes with the state so far, whose reads stay, by EIP-7928.
 
 [eip684]: https://eips.ethereum.org/EIPS/eip-684#specification
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
-[eip2780]: https://eips.ethereum.org/EIPS/eip-2780#runtime-gas-costs -/
+[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#runtime-gas-costs -/
 def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
     (state : TransactionState) (substate : Substate) (auths : List Authorization)
     (paidWrites : Std.ExtTreeSet Address) :
@@ -454,7 +454,7 @@ It goes only when that leaves it empty.
 That rule is [EIP-8246][eip8246], in Last Call.
 
 [eip161]: https://eips.ethereum.org/EIPS/eip-161#specification
-[eip8246]: https://eips.ethereum.org/EIPS/eip-8246#specification -/
+[eip8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification -/
 def deleteAccounts (fork : Fork) (state : TransactionState) (output : CallOutput) :
     Except State.StateError TransactionState := do
   -- Each account to delete, the paper's `sigma'[i] = {}` for `i in A_s`.
@@ -474,7 +474,7 @@ It also pays that of the target, for a creation or a transfer of ether.
 
 [EIP-2780][eip2780] defines them.
 
-[eip2780]: https://eips.ethereum.org/EIPS/eip-2780#eip-7702-authorization-processing -/
+[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#eip-7702-authorization-processing -/
 def paidWrites (sender target : Address) (tx : Transaction) : Std.ExtTreeSet Address :=
   -- The intrinsic gas pays the first write of the sender.
   let paid := (∅ : Std.ExtTreeSet Address).insert sender

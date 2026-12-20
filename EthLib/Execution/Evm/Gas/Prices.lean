@@ -62,12 +62,12 @@ The blob prices are with the blob fees.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [yp-berlin]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
-[eip-2780]: https://eips.ethereum.org/EIPS/eip-2780#parameters
-[eip-7843]: https://eips.ethereum.org/EIPS/eip-7843#gas-cost
-[eip-7976]: https://eips.ethereum.org/EIPS/eip-7976#specification
-[eip-8024]: https://eips.ethereum.org/EIPS/eip-8024#specification
-[eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#specification
-[eip-8038]: https://eips.ethereum.org/EIPS/eip-8038#parameters
+[eip-2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#parameters
+[eip-7843]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7843.md#gas-cost
+[eip-7976]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7976.md#specification
+[eip-8024]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8024.md#specification
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification
+[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#parameters
 -/
 
 @[expose] public section
@@ -436,7 +436,7 @@ From Glamsterdam, the prices of an access list and the refund to clear a slot de
 
 The section Conversion to gas costs of [EIP-8038][eip-8038] gives their formulas.
 
-[eip-8038]: https://eips.ethereum.org/EIPS/eip-8038#conversion-to-gas-costs
+[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#conversion-to-gas-costs
 -/
 def gasSchedule (fork : Fork) : GasSchedule :=
   -- Each value names its symbol, then each change with its fork and its EIP.
@@ -559,7 +559,7 @@ That price is the write of an account plus a cold access to it, 9000 + 3000 = 12
 
 The section Conversion to gas costs of [EIP-8038][eip-8038] gives this formula.
 
-[eip-8038]: https://eips.ethereum.org/EIPS/eip-8038#conversion-to-gas-costs
+[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#conversion-to-gas-costs
 -/
 def CREATE_ACCESS : Nat := (gasSchedule .glamsterdam).CREATE_BASE
 
@@ -659,7 +659,7 @@ def initCodeCost (initCodeLength : Nat) : Nat :=
 
 [EIP-7954][eip-7954] raises it to 65536 at Glamsterdam.
 
-[eip-7954]: https://eips.ethereum.org/EIPS/eip-7954#specification
+[eip-7954]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7954.md#specification
 -/
 def maxCodeSize (fork : Fork) : Option Nat :=
   (gasSchedule fork).MAX_CODE_SIZE
@@ -672,7 +672,7 @@ It defines the limit as twice the code limit, and only from Shapella on.
 
 [EIP-7954][eip-7954] raises it to 131072 at Glamsterdam, and keeps that ratio.
 
-[eip-7954]: https://eips.ethereum.org/EIPS/eip-7954#specification
+[eip-7954]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7954.md#specification
 -/
 def maxInitCodeSize (fork : Fork) : Nat :=
   -- No limit of init code exists before Shapella, so each rule that reads this one checks the fork.

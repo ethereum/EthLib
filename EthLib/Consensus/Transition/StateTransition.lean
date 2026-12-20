@@ -100,7 +100,7 @@ def processPendingBalances (config : Config) (checks : SignatureChecks)
 Fulu and Gloas add steps, as [EIP-7917] and [EIP-7732] specify.
 
 [EIP-7917]: https://eips.ethereum.org/EIPS/eip-7917#specification
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
 -/
 def processEpochAltair (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (altair : .altair ≤ fork) :
@@ -223,7 +223,7 @@ def processBlockExecution (config : Config) (checks : SignatureChecks)
 
 Gloas adds the payload of the parent block, as [EIP-7732] specifies.
 
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
 -/
 def stateBeforeOperations (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)

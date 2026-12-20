@@ -577,7 +577,7 @@ private theorem nodup_accountsToDelete (output : CallOutput) :
 /-- The account at an address after the deletions, by [EIP-8246][e8246] and [EIP-161][e161].
 
 [e161]: https://eips.ethereum.org/EIPS/eip-161#specification
-[e8246]: https://eips.ethereum.org/EIPS/eip-8246#specification -/
+[e8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification -/
 theorem getAccountOptional_deleteAccounts {state state' : State.TransactionState}
     -- The output `output` is the output of the message.
     {output : CallOutput}

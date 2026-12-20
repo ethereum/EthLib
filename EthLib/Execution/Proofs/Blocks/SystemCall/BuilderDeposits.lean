@@ -18,9 +18,9 @@ The code is the 628 bytes built from the reference that [EIP-8282][eip-8282-ref]
 
 Source: [EIP-8282][eip-8282-deposit], the deposit requests, and [its system call][eip-8282-call].
 
-[eip-8282-ref]: https://eips.ethereum.org/EIPS/eip-8282#reference-implementation
-[eip-8282-deposit]: https://eips.ethereum.org/EIPS/eip-8282#deposit-requests
-[eip-8282-call]: https://eips.ethereum.org/EIPS/eip-8282#system-call
+[eip-8282-ref]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#reference-implementation
+[eip-8282-deposit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#deposit-requests
+[eip-8282-call]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
 -/
 
 @[expose] public section

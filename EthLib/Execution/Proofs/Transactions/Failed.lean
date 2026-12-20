@@ -21,7 +21,7 @@ A halt before the first frame undoes the authorizations, as [EIP-8037][e8037] as
 A frame that fails keeps each accepted authorization, as [EIP-7702][e7702] asks.
 
 [e7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
-[e8037]: https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-halts-and-reverts
+[e8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
 -/
 
 @[expose] public section
@@ -1092,7 +1092,7 @@ theorem processTransaction_authority_of_error {block : State.BlockState}
 
 /-- From Glamsterdam, a first frame that halts undoes every authorization, by [EIP-8037][e8037].
 
-[e8037]: https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-halts-and-reverts -/
+[e8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts -/
 theorem processTransaction_authority_of_firstFrameHalts {block : State.BlockState}
     -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)

@@ -34,8 +34,8 @@ The EIPs of Glamsterdam that change them:
 [eip3529]: https://eips.ethereum.org/EIPS/eip-3529#specification
 [eip4844]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting
 [eip7623]: https://eips.ethereum.org/EIPS/eip-7623#specification
-[eip7778]: https://eips.ethereum.org/EIPS/eip-7778#specification
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#multidimensional-metering-for-state-creation-costs
+[eip7778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#specification
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#multidimensional-metering-for-state-creation-costs
 -/
 
 @[expose] public section
@@ -133,7 +133,7 @@ structure GasAllocation where
 
 [EIP-8037][eip8037] defines the split.
 
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-level-gas-accounting-reservoir-model -/
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model -/
 def allocateGas (fork : Fork) (tx : Transaction) (intrinsic : Nat) (lifted : LiftedRules := {}) :
     GasAllocation :=
   -- The gas past the intrinsic gas, the Yellow Paper's `g = T_g - g_0`.
@@ -255,7 +255,7 @@ def settlement (fork : Fork) (baseFee : Nat) (sender : Address) (tx : Transactio
 
 From Glamsterdam, it counts execution gas and state gas apart, by [EIP-8037][eip8037].
 
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#multidimensional-metering-for-state-creation-costs
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#multidimensional-metering-for-state-creation-costs
 -/
 structure BlockGas where
   /-- The gas of the transactions, which from Glamsterdam is their execution gas. -/
@@ -285,7 +285,7 @@ Before Glamsterdam the state gas is 0, so it is the gas of the transactions.
 
 [EIP-8037][eip8037] defines it.
 
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#block-level-gas-accounting -/
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#block-level-gas-accounting -/
 def gasUsed (counts : BlockGas) : Nat :=
   -- EIP-8037 sets the gas used of the header to the larger of the two counts.
   max counts.execution counts.state
@@ -300,8 +300,8 @@ The run hands back the gas left `gasLeft`, the refund counter and the net state 
 
 [EIP-8037][eip8037] splits that gas into the two counts.
 
-[eip7778]: https://eips.ethereum.org/EIPS/eip-7778#specification
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#integration-with-eip-7778 -/
+[eip7778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#specification
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778 -/
 def transactionBlockGas (fork : Fork) (sender : Address) (tx : Transaction)
     (gasLeft refundCounter : Nat) (stateGasUsed : Int) : BlockGas :=
   if fork ≥ .glamsterdam then

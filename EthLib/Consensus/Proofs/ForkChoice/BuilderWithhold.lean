@@ -16,7 +16,7 @@ So along a run that holds it, only dishonest committee members of the slot weigh
 
 The duties of honest validators follow §2 of the fast confirmation paper, [arXiv 2405.00549v4][fcr].
 
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#fork-choice
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
 [fcr]: https://arxiv.org/abs/2405.00549v4
 -/
 

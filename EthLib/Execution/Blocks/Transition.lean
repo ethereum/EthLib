@@ -42,9 +42,9 @@ The EIPs that change it:
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#header-extension
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
 [eip-7934]: https://eips.ethereum.org/EIPS/eip-7934#specification
-[eip-7778]: https://eips.ethereum.org/EIPS/eip-7778#specification
+[eip-7778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#specification
 [eip-7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#state-transition-function
-[eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#block-level-gas-accounting
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#block-level-gas-accounting
 -/
 
 @[expose] public section

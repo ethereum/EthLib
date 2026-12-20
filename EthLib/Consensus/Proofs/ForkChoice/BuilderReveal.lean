@@ -11,7 +11,7 @@ An honest proposer whose head goes through a block builds on its payload when se
 
 [EIP-7732] states builder reveal safety under "Fork choice"; this is the step of an honest proposer.
 
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#fork-choice
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
 -/
 
 @[expose] public section

@@ -16,8 +16,8 @@ A bid offers the proposer a value, paid from the balance of the builder.
 
 On 2026-11-03 both EIPs were in Last Call.
 
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#new-containers
-[EIP-8282]: https://eips.ethereum.org/EIPS/eip-8282#consensus-layer-processing
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#new-containers
+[EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#consensus-layer-processing
 -/
 
 @[expose] public section

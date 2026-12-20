@@ -35,7 +35,7 @@ These rules hold up to Glamsterdam, which changes the rule on the gas of the blo
 [eip3607]: https://eips.ethereum.org/EIPS/eip-3607#specification
 [eip4844]: https://eips.ethereum.org/EIPS/eip-4844#execution-layer-validation
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#transaction-origination
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-validation
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation
 -/
 
 @[expose] public section
