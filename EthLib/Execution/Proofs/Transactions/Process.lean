@@ -252,7 +252,7 @@ theorem processMessageCall_error_cases {e : EvmError}
       ((message.target = none ∧
         processCreateMessage fork first.message first.state first.substate first.meter first.held =
           .error e) ∨
-      -- A call to `target` does the same.
+      -- A call to `target` fails with `e` when it runs `first`.
       ∃ target, message.target = some target ∧
         processMessage fork first.message first.state first.substate first.meter first.held =
           .error e) := by
@@ -1026,7 +1026,7 @@ theorem deleteAccounts_ne_error (state : State.TransactionState) (output : CallO
     · cases h
   · cases h
 
-/-- A transaction run that fails with a state error fails at the purchase of gas or later. -/
+/-- A run that fails with a state error fails at the gas purchase, in its call or at settlement. -/
 theorem runTransaction_state_error_cases {env : BlockEnvironment fork}
     {block : State.BlockState} {included : Included} {tx : Transaction} {e : State.StateError}
     -- Take the precompile of each code address, and the rules that a simulation lifts.
@@ -1043,7 +1043,7 @@ theorem runTransaction_state_error_cases {env : BlockEnvironment fork}
           .ok target ∧
       -- The purchase of gas succeeds with the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx lifted = .ok bought ∧
-      -- The message gets the execution gas that the allocation of the gas limit gives.
+      -- The message, built with the execution gas of the allocation, is `message`.
       transactionMessage env
         { origin := included.sender, gasPrice := included.gasPrice,
           blobVersionedHashes := fun _ => tx.blobHashes, precompiles }

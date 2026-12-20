@@ -364,7 +364,7 @@ theorem transfer_prepareFirstFrame {chainId : Nat} {message : Message fork}
       -- A creation keeps its code address.
       (message.target = none → first.message.codeAddress = message.codeAddress) := by
   obtain ⟨⟨_, _, _, hm⟩, -, hcode⟩ := prepareFirstFrame_fields h
-  refine ⟨?_, ?_, ?_, hcode⟩ <;> rw [hm]
+  refine ⟨?_, ?_, ?_, fun hnone => by rw [(hcode hnone).1]⟩ <;> rw [hm]
 
 /-! ## The message and the transaction -/
 

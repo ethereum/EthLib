@@ -381,11 +381,11 @@ theorem prepareFirstFrame_call_eq_ok {target : Address}
     .inr ⟨delegate, run.charged, run.delegateCode, names, run.chargedOk delegate named,
       run.delegateCodeOk delegate named, rfl⟩
 
-/-- A property of states that holds at the start holds at the state of the first frame. -/
+/-- A property that the authorizations and the reads of accounts keep holds at the first frame. -/
 theorem prepareFirstFrame_state_of {P : TransactionState → Prop}
     -- The property holds of the state before the preparation.
     (start : P state)
-    -- The property holds of the state after the authorizations, when they apply to `done`.
+    -- The property holds of the state after the authorizations, when they end with `done`.
     (auth : ∀ done : Delegations Meter,
       applyAuthorizations fork chainId state substate.accessedAddresses
         (GasMeter.start message.gas message.reservoir) paid auths = .ok done → P done.state)
@@ -409,7 +409,7 @@ theorem prepareFirstFrame_state_of {P : TransactionState → Prop}
     -- The frame starts from the read of its code: of the recipient, or also of the delegate.
     exact run.result_of (fun _ => read _ _ v1) fun _ _ _ => read _ _ (read _ _ v1)
 
-/-- The first frame keeps the message and the substate it is given, but for a few fields. -/
+/-- The first frame keeps its message and substate, but for its code fields, gas and accesses. -/
 theorem prepareFirstFrame_fields
     -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
@@ -421,12 +421,14 @@ theorem prepareFirstFrame_fields
     -- The substate of `first` has some accessed addresses and is the given one elsewhere.
     (∃ accessed : Std.ExtTreeSet Address,
       first.substate = { substate with accessedAddresses := accessed }) ∧
-    -- A creation keeps its code address.
-    (message.target = none → first.message.codeAddress = message.codeAddress) := by
+    -- A creation keeps the whole message but for its gas, and the whole substate.
+    (message.target = none →
+      first.message = { message with gas := GasMeter.gasHeld first.meter } ∧
+        first.substate = substate) := by
   rcases Option.eq_none_or_eq_some message.target with htarget | ⟨target, htarget⟩
   · obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
     exact ⟨⟨message.code, message.codeAddress, message.disablePrecompiles, rfl⟩,
-      ⟨substate.accessedAddresses, rfl⟩, fun _ => rfl⟩
+      ⟨substate.accessedAddresses, rfl⟩, fun _ => ⟨rfl, rfl⟩⟩
   · obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
     -- With or without a delegate, the frame has these fields.
     exact run.result_of
