@@ -35,7 +35,7 @@ It runs this specification against the released test vectors, and against the Py
 The type universe covers unsigned integers, booleans, byte sequences, bitfields, vectors, lists, containers, progressive collections, and compatible unions.
 Legacy positional unions, including their nullable first option, are not implemented.
 
-The reference is the Python implementation in [`ethereum/ssz-specs`](https://github.com/ethereum/ssz-specs), which serves as the official specification, together with [EIP-7495](https://eips.ethereum.org/EIPS/eip-7495), [EIP-7916](https://eips.ethereum.org/EIPS/eip-7916), and [EIP-8016](https://eips.ethereum.org/EIPS/eip-8016).
+The reference is the Python implementation in [`ethereum/ssz-specs`](https://github.com/ethereum/ssz-specs), which serves as the official specification, together with [EIP-7495](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7495.md), [EIP-7916](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md), and [EIP-8016](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8016.md).
 
 A type is described by a *declaration*, and the data it holds by a *value*; the two are separate pieces of data.
 A declaration that comes from outside must be checked with `Desc.wellFormed` before it is used, because the low-level operations do not repeat that check at every recursive step.

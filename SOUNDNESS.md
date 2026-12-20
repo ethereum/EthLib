@@ -3734,7 +3734,7 @@ The session accepts an empty Transactions message from the peer, which the sourc
 
 ### DNS node lists
 
-`Entry.parse` and `Entry.toText` (`Networking/DnsDisc.lean`) read and write the entries of a node list of [EIP-1459](https://eips.ethereum.org/EIPS/eip-1459): the root, a branch, a link and a node record.
+`Entry.parse` and `Entry.toText` (`Networking/DnsDisc.lean`) read and write the entries of a node list of [EIP-1459](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1459.md): the root, a branch, a link and a node record.
 They follow the [DNS Record Structure](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/dnsdisc.md#L20-L102) of `dnsdisc.md`, the maintained text of the EIP.
 The hashes and keys are in the base32 of RFC 4648, the signature in its URL-safe base64, both without padding.
 `subdomain` gives the name at which an entry sits, and `Root.verify` checks the signature of a root against the compressed public key of a URL.
@@ -4901,7 +4901,7 @@ That text sets no order, and EthLib reads it as the order of the request, which 
 It does not ask for a list for every block, so a node may leave out any block, even one that it has.
 `servesReceipts_of_lt` (`Execution/Proofs/Network/Receipts.lean`) states that such an answer keeps the complete lists of some of the requested blocks that the node has, in order.
 From eth/70, [the same section](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#receipts-0x10) says that a node without the receipts of a block "should end the response at that block".
-It also says that the first list "should start at that index", where [EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#specification) says shall.
+It also says that the first list "should start at that index", where [EIP-7975](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification) says shall.
 A list cannot name its block, so EthLib takes both recommendations as the rule.
 [Basic Operation](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#basic-operation) asks for soft limits on responses, and EthLib reads such a limit as a cut at the end, so any prefix of the complete answer passes.
 `servesReceipts_false_iff` and `servesReceipts_true_iff` state that a passing answer is a prefix of the complete answer that `serveReceipts` gives.
@@ -4913,7 +4913,7 @@ That rule reads the lists only, so it leaves out the size condition of the flag:
 `receiptsResponse` (`Execution/Network/Message.lean`) is the rule on the whole message, and it adds that condition.
 A set flag needs the message with its last list complete to be larger than `RECEIPTS_SIZE_LIMIT` once encoded, before Snappy compression.
 `serveReceipts_take_of_servesReceiptsFrom` states that this message is the response with its last list completed by a non-empty tail.
-The section and [Basic Operation](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#basic-operation) write 10 MiB, as does the [Motivation of EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#motivation).
+The section and [Basic Operation](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#basic-operation) write 10 MiB, as does the [Motivation of EIP-7975](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#motivation).
 The rule is strict, so a flag set below that size fails, a cut at the soft limit of 2 MiB included; such a node ends its answer before the block instead.
 The section says only that the flag "indicates" the overflow, so this condition, and the reading of the overflow as that of the response with its last list complete, are EthLib's.
 The rule does not bound the size of the response itself, which is a limit of the receiver.
@@ -4928,7 +4928,7 @@ The sizes are those that `receiptSizes` reads from the answer, and the rule trus
 Before eth/70 a list always arrives whole, so nothing is held and no flag is read.
 The rule reads the flag only for the last list of an answer, and the first index only for its first block.
 The node cannot check that the server was right to set the flag, so it trusts it.
-While the flag cuts the list short, the list holds fewer receipts than the block has transactions, as [EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#specification) says that it misses some.
+While the flag cuts the list short, the list holds fewer receipts than the block has transactions, as [EIP-7975](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification) says that it misses some.
 All its receipts so far must also pass the checks of the EIP, or the node drops them.
 Once the list is complete, it must match the receipts root of the header, as Receipt Encoding and Validity asks.
 A failed root cannot tell which part is wrong, so the node then drops the part it held too.
@@ -4988,7 +4988,7 @@ From Glamsterdam the refund does not lower the gas of a block, but no theorem bo
 ### The block access lists and the cells of the eth protocol
 
 `accessListsResponse` (`Execution/Network/Message.lean`) checks a BlockAccessLists answer of eth/71 against the access list hashes of the requested blocks.
-It follows "BlockAccessLists (0x13)" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13), and the response size limit of [EIP-8159](https://eips.ethereum.org/EIPS/eip-8159#response-size-limit).
+It follows "BlockAccessLists (0x13)" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13), and the response size limit of [EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#response-size-limit).
 The soft limit there tells the peer when to stop appending entries, so a response may hold only the first entries that its request asks for.
 `accessListsResponse_eq_true_iff` (`Execution/Proofs/Network/Message.lean`) states when an answer passes: it repeats the request ID and has no more entries than the hashes that the caller gives.
 Each entry is the RLP empty string, or the bytes it was decoded from have that hash under Keccak-256.
@@ -5477,7 +5477,7 @@ The document does not require the first number to be a multiple of 8192, and Eth
 
 A header proof ties a header of a history file to the canonical chain, through roots that the verifier trusts.
 The [Portal history network](https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header) defines five proofs, which the ere document numbers 0 to 4.
-Before the Merge, the block hash climbs a branch of 15 nodes to the root of its epoch in the accumulator of [EIP-7643](https://eips.ethereum.org/EIPS/eip-7643).
+Before the Merge, the block hash climbs a branch of 15 nodes to the root of its epoch in the accumulator of [EIP-7643](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md).
 After it, the block hash climbs to the root of a beacon block, and that root climbs to a historical root, or from Capella to a block summary root.
 From Gloas, the leaf is the parent block hash of the bid of the next beacon block, which only a revealed payload sets.
 `verifyHeaderProof` (`Execution/History/HeaderProof.lean`) checks a typed proof, and rejects a type that does not suit the fork of the header, which the Portal text asks with a SHOULD.
@@ -9285,7 +9285,7 @@ They follow the churn limits, the issuance bound `Preset.epochIssuanceBeforeAlta
 Each of these is a function of plain numbers, and its `At` form reads those numbers at `x`.
 
 From Gloas, the floor account of a key at a withdrawal event, `FloorTrace.event_any_fork` (`DirectSafety/Apriori/Ceiling.lean`), and the floor trace of a step, `FloorTrace.step_general_of_route` and `FloorTrace.step`, assume that the registry at the end of the step holds at most `2^40` validators.
-From Gloas the registry is a progressive list, as [EIP-7688](https://eips.ethereum.org/EIPS/eip-7688) specifies, so its type has no limit, and no rule refuses a new validator past `VALIDATOR_REGISTRY_LIMIT`.
+From Gloas the registry is a progressive list, as [EIP-7688](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md) specifies, so its type has no limit, and no rule refuses a new validator past `VALIDATOR_REGISTRY_LIMIT`.
 A validator index from `2^40` on carries the builder flag `BUILDER_INDEX_FLAG`, so the withdrawals read it as a builder.
 The premise reflects a bound that lies outside the beacon state.
 On a network whose genesis validators came from the deposit contract, as on mainnet, every validator comes from a deposit.
@@ -10066,7 +10066,7 @@ So they hold when `eth_call` returns data (`fields_active_of_ethCall_eq_ok`), an
 
 Once the block resolves, preparation rejects an empty list of blob hashes or a blob fee cap without hashes (`prepareCall_emptyBlobHashes`, `prepareCall_blobFeeWithoutHashes`).
 The method specifies no error code for these rejections.
-EthLib uses `-32000`, the code for invalid input in [EIP-1474](https://eips.ethereum.org/EIPS/eip-1474#error-codes), as the fixtures expect.
+EthLib uses `-32000`, the code for invalid input in [EIP-1474](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1474.md#error-codes), as the fixtures expect.
 The blob checks run before the checks of the kind.
 So a request that fails one gets `-32000` even if its fields also conflict or it lacks a recipient.
 If both blob checks pass, conflicting fields, a kind 3 or 4 request without a recipient, a foreign chain or an oversized number give `-32602`.
@@ -10257,7 +10257,7 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 - `maxUsedGas` is the gas used with no refund, so from Pectra it is at least the call data floor, as the fixtures show;
 - a failed call returns no data, and a revert puts its output in the `data` of its error, which the schema of a failed call now requires;
 - a failure other than a revert gets `-32015` with a message of EthLib's choice, which the source leaves to the client;
-- with `traceTransfers`, a transfer of 0 wei or from an account to itself gets no `0xeeee…eeee` log, as [EIP-7708](https://eips.ethereum.org/EIPS/eip-7708#specification) rules, which the notes leave open; this covers CALLCODE with value and SELFDESTRUCT to itself;
+- with `traceTransfers`, a transfer of 0 wei or from an account to itself gets no `0xeeee…eeee` log, as [EIP-7708](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification) rules, which the notes leave open; this covers CALLCODE with value and SELFDESTRUCT to itself;
 - no fixture of the pin covers the `0xeeee…eeee` logs, since every simulated block of the fixtures is from Glamsterdam, so hand-built tests check them;
 - a revert error has the message "execution reverted", without the decoded reason that the fixtures add.
 
@@ -12769,7 +12769,7 @@ The specification lists the active validators of an epoch by their indices, and 
 That construction rejects a value of `2^64` or more, so the specification fails when a validator at a registry position of `2^64` or more is active.
 `getActiveValidatorIndices` returns a plain list and never fails; at such a position it would take the position modulo `2^64`.
 Before Gloas the type of the registry bounds it by the limit of the preset, a 64-bit integer (`2^40` in the mainnet and minimal presets), so no position reaches `2^64`.
-From Gloas the type of the registry has no length limit ([EIP-7688](https://eips.ethereum.org/EIPS/eip-7688#converted-types)).
+From Gloas the type of the registry has no length limit ([EIP-7688](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#converted-types)).
 A new validator still gets the size of the registry as its index, and that index must be below `2^64` (`getIndexForNewValidator_ok_iff`).
 So a transition never adds a validator at a position of `2^64` or more, and only a starting state built outside the transition can hold one.
 
@@ -12817,11 +12817,11 @@ That fee is the gas limit times the gas price, or times the maximum fee per gas.
 The readings differ in one case: a gas limit of `2^256` or more with a price of 0.
 The block must then have a gas limit at least as large, and the unbounded reading accepts the transaction, where EthLib refuses it.
 That case needs a chain whose gas limit reaches `2^256`, and it exists only before Fusaka.
-From Fusaka [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825#specification) caps the gas limit of a transaction at `2^24`, and from Glamsterdam [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037#transaction-validation) caps it at `2^32 - 1`.
+From Fusaka [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825#specification) caps the gas limit of a transaction at `2^24`, and from Glamsterdam [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation) caps it at `2^32 - 1`.
 
 At the fork to Gloas, a pending deposit with builder credentials and a valid signature makes a builder, even for the key of a validator (`onboardDeposit`, `Consensus/Transition/Upgrade.lean`).
-[EIP-7732](https://eips.ethereum.org/EIPS/eip-7732#fork-transition) still says that the key of an existing or pending validator is never converted.
-EthLib follows the later rule of the consensus layer, which keeps the two registries apart, as [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#motivation) describes.
+[EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-transition) still says that the key of an existing or pending validator is never converted.
+EthLib follows the later rule of the consensus layer, which keeps the two registries apart, as [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#motivation) describes.
 [EIPs#12627](https://github.com/ethereum/EIPs/pull/12627), still open, brings that rule to EIP-7732.
 
 A creation at an address that holds storage but no code and nonce 0 has two readings.
@@ -12832,10 +12832,10 @@ Implementations differ on this case, and execution-specs skips its tests as unde
 Mainnet holds 28 such accounts, all from before EIP-161.
 A creation reaches one only through a spent nonce of its deployer, or a preimage of a Keccak-256 hash cut to 160 bits.
 A chain whose genesis allocates such an account still reaches the case.
-[EIP-8037](https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-new-accounts) still describes the storage collision of EIP-7610, and [EIPs#12732](https://github.com/ethereum/EIPs/pull/12732), still open, removes it.
+[EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-new-accounts) still describes the storage collision of EIP-7610, and [EIPs#12732](https://github.com/ethereum/EIPs/pull/12732), still open, removes it.
 
 Empty accounts in the state before a block are a case that no source after Paris defines.
-[EIP-7523](https://eips.ethereum.org/EIPS/eip-7523#specification) states that none exists on a chain past Paris.
+[EIP-7523](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification) states that none exists on a chain past Paris.
 From Paris, EthLib keeps an empty account that a call of no value touches, as execution-specs does.
 The touch rule of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification) deletes it, and implementations apply that rule, so a state test with such an account before the block gets other states from them.
 No theorem of EthLib assumes that the state before a block holds no empty account, so on such a state the theorems describe EthLib's reading.
@@ -12953,7 +12953,7 @@ Both results come from one induction over the run, `Run.builderKeysHold`, for an
 A new key is one that the list lacks, with a deposit signature that the check accepts.
 No theorem outside `Consensus/Proofs/Transition/BuilderKeys.lean` uses `BuilderKeysValid` or `BuilderKeysDistinct`: the run theorems still read only `KeysValid`.
 A builder key may equal the key of a validator, and no theorem relates the keys of the two registries.
-After the fork to Gloas, [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#motivation) keys the two registries independently.
+After the fork to Gloas, [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#motivation) keys the two registries independently.
 EIP-8282 keeps the onboarding of EIP-7732 at the fork, which never converts the key of an existing or pending validator.
 Unlike EIP-7732, EthLib also keys the two registries independently at the fork, as the paragraph on `onboardDeposit` above records.
 
