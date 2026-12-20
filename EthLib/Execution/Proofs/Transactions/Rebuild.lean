@@ -356,30 +356,17 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
       .ok output) :
     -- The state after the message has the rebuild property.
     RebuildState block output.state := by
-  rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      exact valid.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
-  · rw [hprep] at h
-    dsimp only at h
-    obtain ⟨vfirst, hcf, hdep, hcode⟩ := prepareFirstFrame_rebuildState valid hcaller htarget hprep
-    split at h
-    · rename_i hnone
-      obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      rw [state_ofFrame]
-      exact (processCreateMessage_rebuildState hfork vfirst (hdep hnone) (.inr hcf) hrun).1
-    · rename_i target hsome
-      obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      rw [state_ofFrame]
-      have hne : message.target ≠ none := by rw [hsome]; exact Option.some_ne_none _
-      exact (processMessage_rebuildState hfork vfirst (hcode hne) (.inr hcf) hrun).1
+  rcases processMessageCall_state_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
+  · rw [hs]
+    exact valid.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
+  obtain ⟨vfirst, hcf, hdep, hcode⟩ := prepareFirstFrame_rebuildState valid hcaller htarget hprep
+  rcases hcase with ⟨hnone, evm, _, hrun, hs⟩ | ⟨_, hsome, evm, _, hrun, hs⟩
+  · rw [hs]
+    exact (processCreateMessage_rebuildState hfork vfirst (hdep hnone) (.inr hcf) hrun).1
+  · rw [hs]
+    have hne : message.target ≠ none := by rw [hsome]; exact Option.some_ne_none _
+    exact (processMessage_rebuildState hfork vfirst (hcode hne) (.inr hcf) hrun).1
 
 /-! ## The deletions -/
 

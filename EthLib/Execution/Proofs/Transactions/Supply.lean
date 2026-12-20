@@ -106,23 +106,16 @@ theorem supplyLe_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     SupplyLe fork state output.state := by
-  rw [processMessageCall_unfold] at h
-  split at h
-  · split at h
-    · cases h
-    · cases h
-      exact SupplyLe.of_eq rfl rfl
-  rename_i first hfirst
+  rcases processMessageCall_state_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
+  · rw [hs]
+    exact SupplyLe.of_eq rfl rfl
   have start : SupplyLe fork state first.state :=
     SupplyLe.of_eq (supply_prepareFirstFrame hfirst) (createdAccounts_prepareFirstFrame hfirst)
-  split at h
-  · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    cases h
-    rw [state_ofFrame]
+  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
+  · rw [hs]
     exact start.trans (supplyLe_processCreateMessage hrun)
-  · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    cases h
-    rw [state_ofFrame]
+  · rw [hs]
     exact start.trans (supplyLe_processMessage hrun)
 
 end Meter

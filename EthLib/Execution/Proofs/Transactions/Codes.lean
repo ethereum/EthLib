@@ -129,28 +129,17 @@ private theorem allCodes_processMessageCall [LawfulGasMeter Meter] {chainId : Na
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     AllCodes output.state := by
-  rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      exact .of_same (state := state) (fun _ => rfl) (fun _ => rfl) rfl available
-  · rw [hprep] at h
-    dsimp only at h
-    have vfirst := allCodes_prepareFirstFrame available hprep
-    split at h
-    · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      rw [state_ofFrame]
-      exact ⟨hasCodes_processCreateMessage hrun vfirst.1,
-        hasPreCodes_processCreateMessage hrun vfirst.2⟩
-    · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      rw [state_ofFrame]
-      exact ⟨hasCodes_processMessage hrun vfirst.1, hasPreCodes_processMessage hrun vfirst.2⟩
+  rcases processMessageCall_state_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
+  · rw [hs]
+    exact .of_same (state := state) (fun _ => rfl) (fun _ => rfl) rfl available
+  have vfirst := allCodes_prepareFirstFrame available hprep
+  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
+  · rw [hs]
+    exact ⟨hasCodes_processCreateMessage hrun vfirst.1,
+      hasPreCodes_processCreateMessage hrun vfirst.2⟩
+  · rw [hs]
+    exact ⟨hasCodes_processMessage hrun vfirst.1, hasPreCodes_processMessage hrun vfirst.2⟩
 
 /-! ## The transaction -/
 
@@ -368,25 +357,12 @@ private theorem noMiss_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} (available : AllCodes state) :
     NoMiss (processMessageCall (Meter := Meter) chainId message state substate auths paid) := by
   rintro _ h c rfl
-  rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · cases h
-      exact noMissRead_prepareFirstFrame available c read hprep
-    · cases h
-  · rw [hprep] at h
-    dsimp only at h
-    have vfirst := allCodes_prepareFirstFrame available hprep
-    split at h
-    · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processCreateMessage_ne_missingCode vfirst.1 c h
-      · cases h
-    · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processMessage_ne_missingCode vfirst.1 c h
-      · cases h
+  rcases processMessageCall_error_cases h with ⟨read, hprep, _⟩ | ⟨first, hprep, hcase⟩
+  · exact noMissRead_prepareFirstFrame available c read hprep
+  have vfirst := allCodes_prepareFirstFrame available hprep
+  rcases hcase with ⟨_, h⟩ | ⟨_, _, h⟩
+  · exact processCreateMessage_ne_missingCode vfirst.1 c h
+  · exact processMessage_ne_missingCode vfirst.1 c h
 
 /-- A run of a transaction never aborts for a missing code, when its block holds every code. -/
 private theorem noMiss_runTransaction [LawfulGasMeter Meter] {env : BlockEnvironment fork}
@@ -394,38 +370,17 @@ private theorem noMiss_runTransaction [LawfulGasMeter Meter] {env : BlockEnviron
     (available : HasCodes (TransactionState.ofBlock block)) :
     NoMiss (runTransaction Meter env block included tx) := by
   rintro _ h c rfl
-  rw [runTransaction_unfold] at h
-  rcases Base.bind_eq_error h with h | ⟨target, -, h⟩
-  · unfold messageTarget at h
-    split at h
-    · cases h
-    · obtain ⟨e, -, he⟩ := Base.mapError_eq_error h
-      cases he
-  rcases Base.bind_eq_error h with h | ⟨bought, hBought, h⟩
-  · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error h
-    cases hee
-    unfold buyGas at he
+  rcases runTransaction_state_error_cases h with he | ⟨_, _, _, -, hbought, -, hcase⟩
+  · unfold buyGas at he
     rw [paidBaseFee_empty] at he
     rcases Base.bind_eq_error he with he | ⟨mid, -, he⟩
     · exact modifyState_ne_missingCode (fun _ _ h => by cases h) c he
     · exact modifyState_ne_missingCode (fun _ _ h => by split at h <;> cases h) c he
-  have vb := allCodes_buyGas (allCodes_ofBlock available) (Base.mapError_ok_iff.mp hBought)
-  dsimp only at h
-  rcases Base.bind_eq_error h with h | ⟨message, -, h⟩
-  · rw [transactionMessage_eq] at h
-    cases h
-  rcases Base.bind_eq_error h with h | ⟨output, hOutput, h⟩
+  have vb := allCodes_buyGas (allCodes_ofBlock available) hbought
+  rcases hcase with h | ⟨_, -, h⟩
   · exact noMiss_processMessageCall vb _ h c rfl
-  rcases Base.bind_eq_error h with h | ⟨⟨settled, used⟩, -, h⟩
-  · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error h
-    cases hee
-    obtain ⟨_, he⟩ := error_settleGas he
+  · obtain ⟨_, he⟩ := error_settleGas h
     cases he
-  rcases Base.bind_eq_error h with h | ⟨deleted, -, h⟩
-  · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error h
-    cases hee
-    exact deleteAccounts_ne_error _ _ _ he
-  · cases h
 
 /-- A call on a block that holds every code keeps the code of each account available. -/
 theorem processMessageCall_hasCodes [LawfulGasMeter Meter] {chainId : Nat}

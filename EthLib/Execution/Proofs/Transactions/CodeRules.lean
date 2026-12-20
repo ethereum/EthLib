@@ -127,27 +127,16 @@ theorem keepsCodeRules_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
       .ok output) :
     KeepsCodeRules (TxCodeRules fork) state output.state := by
   have hmono : ∀ code, CodeRules fork code → TxCodeRules fork code := fun _ => .inl
-  rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      exact .of_codeWrites rfl
-  · rw [hprep] at h
-    dsimp only at h
-    have vfirst := keepsCodeRules_prepareFirstFrame hauth hprep
-    split at h
-    · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      rw [state_ofFrame]
-      exact vfirst.trans ((keepsCodeRules_processCreateMessage hrun).mono hmono)
-    · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      rw [state_ofFrame]
-      exact vfirst.trans ((keepsCodeRules_processMessage hrun).mono hmono)
+  rcases processMessageCall_state_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
+  · rw [hs]
+    exact .of_codeWrites rfl
+  have vfirst := keepsCodeRules_prepareFirstFrame hauth hprep
+  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
+  · rw [hs]
+    exact vfirst.trans ((keepsCodeRules_processCreateMessage hrun).mono hmono)
+  · rw [hs]
+    exact vfirst.trans ((keepsCodeRules_processMessage hrun).mono hmono)
 
 /-! ## The transaction -/
 

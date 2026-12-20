@@ -257,25 +257,18 @@ private theorem createdRead_processMessageCall [LawfulGasMeter Meter] {chainId :
       .ok output) :
     -- Every account that the state of `output` created is among its account reads.
     CreatedRead output.state := by
-  rw [processMessageCall_unfold] at h
-  split at h
-  · split at h
-    · cases h
-    · cases h
-      exact fun address hmem => absurd hmem (hnone address)
-  rename_i first hfirst
+  rcases processMessageCall_state_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
+  · rw [hs]
+    exact fun address hmem => absurd hmem (hnone address)
   have hstart : CreatedRead first.state := fun address hmem =>
     absurd (createdAccounts_prepareFirstFrame hfirst ▸ hmem) (hnone address)
-  split at h
-  · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    cases h
-    rw [state_ofFrame]
+  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
+  · rw [hs]
     refine createdRead_processCreateMessage hstart ?_ hrun
     rw [(substate_prepareFirstFrame hfirst).2.2.2]
     exact currentRead_prepareFirstFrame recipient hfirst
-  · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    cases h
-    rw [state_ofFrame]
+  · rw [hs]
     exact createdRead_processMessage hstart hrun
 
 end Message

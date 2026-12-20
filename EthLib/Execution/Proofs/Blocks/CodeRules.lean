@@ -80,28 +80,17 @@ private theorem keepsCodeOrigin_processMessageCall {Meter : Type} [GasMeter Mete
     (h : Transactions.processMessageCall (Meter := Meter) chainId message state substate auths
       paid = .ok output) :
     KeepsCodeOrigin state output.state := by
-  rw [Transactions.processMessageCall_unfold] at h
-  rcases hprep : Transactions.prepareFirstFrame (Meter := Meter) chainId message state substate
-    auths paid with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      -- A halt before the first frame keeps the writes, with new reads.
-      exact ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩
-  · rw [hprep] at h
-    dsimp only at h
-    have vfirst := Transactions.keepsCodeOrigin_prepareFirstFrame hprep
-    split at h
-    · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      rw [Transactions.state_ofFrame]
-      exact vfirst.trans (keepsCodeOrigin_processCreateMessage hrun)
-    · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      rw [Transactions.state_ofFrame]
-      exact vfirst.trans (keepsCodeOrigin_processMessage hrun)
+  rcases Transactions.processMessageCall_state_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
+  · rw [hs]
+    -- A halt before the first frame keeps the writes, with new reads.
+    exact ⟨rfl, fun _ h => h, fun _ => .inr (.inr rfl)⟩
+  have vfirst := Transactions.keepsCodeOrigin_prepareFirstFrame hprep
+  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
+  · rw [hs]
+    exact vfirst.trans (keepsCodeOrigin_processCreateMessage hrun)
+  · rw [hs]
+    exact vfirst.trans (keepsCodeOrigin_processMessage hrun)
 
 /-- A message keeps the origin of the code hashes and the rules of its codes.
 

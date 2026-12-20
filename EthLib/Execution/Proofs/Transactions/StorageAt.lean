@@ -397,30 +397,23 @@ theorem keptOrRead_processMessageCall {chainId : Nat} {message : Message fork}
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     KeptOrRead address state output.state := by
-  rw [processMessageCall_unfold] at h
-  split at h
+  rcases processMessageCall_state_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
   · -- A halt before the first frame keeps the state, up to its reads.
-    split at h
-    · cases h
-    · cases h
-      exact .inl (.of_eq fun _ => rfl)
-  · rename_i first hfirst
-    have hstart : KeptOrWiped address state first.state :=
-      keptOrWiped_prepareFirstFrame hfirst
-    -- The first frame runs at the recipient, which its preparation reads.
-    have hread : first.message.currentTarget = address → address ∈ first.state.accountReads :=
-      fun hat => by
-        rw [← hat, (substate_prepareFirstFrame hfirst).2.2.2]
-        exact currentRead_prepareFirstFrame recipient hfirst
-    split at h
-    · obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      rw [state_ofFrame]
-      exact .of_keptOrWiped hstart (keptOrRead_processCreateMessage hrun hread)
-    · obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      rw [state_ofFrame]
-      exact .of_keptOrWiped hstart (keptOrRead_processMessage hrun hread)
+    rw [hs]
+    exact .inl (.of_eq fun _ => rfl)
+  have hstart : KeptOrWiped address state first.state :=
+    keptOrWiped_prepareFirstFrame hfirst
+  -- The first frame runs at the recipient, which its preparation reads.
+  have hread : first.message.currentTarget = address → address ∈ first.state.accountReads :=
+    fun hat => by
+      rw [← hat, (substate_prepareFirstFrame hfirst).2.2.2]
+      exact currentRead_prepareFirstFrame recipient hfirst
+  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
+  · rw [hs]
+    exact .of_keptOrWiped hstart (keptOrRead_processCreateMessage hrun hread)
+  · rw [hs]
+    exact .of_keptOrWiped hstart (keptOrRead_processMessage hrun hread)
 
 /-- A transaction keeps or wipes the storage of `address`, unless it reads the account.
 
