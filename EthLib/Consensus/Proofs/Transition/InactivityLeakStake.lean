@@ -180,6 +180,10 @@ theorem twoThirds_of_leak
       -- The amount is the start bound plus the downward band and one, less the bound's floor.
       (start + preset.downwardBand + 1 - (threshold + preset.EFFECTIVE_BALANCE_INCREMENT.toNat)) ≤
         -- On mainnet from Bellatrix, a threshold of 16 ETH takes at most 5,488 epochs from 32 ETH.
+        --
+        -- The bias: Altair beacon chain specification, §Configs, Inactivity penalties.
+        --
+        -- The quotient: Bellatrix beacon chain specification, §Presets, Rewards and penalties.
         epochs) :
     -- After that many epochs or more, twice the active balance is at most thrice the voters'.
     2 * total.toNat ≤ 3 * voterTotal.toNat := by

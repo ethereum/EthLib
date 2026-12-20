@@ -103,7 +103,9 @@ A recent epoch is the previous or the current one.
 
 The registry must stay within its limit.
 
-The lists of flags must have one entry for each validator, and the flag index must be below 8. -/
+The lists of flags must have one entry for each validator, and the flag index must be below 8.
+
+The flags are one byte in the Altair beacon chain specification, §Types. -/
 theorem getUnslashedParticipatingIndices_exists_ok (within : state.RegistryWithinLimit)
     (altair : .altair ≤ fork) (flagIndex : UInt64) (small : flagIndex < 8) {epoch : Epoch}
     (recent : epoch = getPreviousEpoch state ∨ epoch = getCurrentEpoch state)
@@ -142,7 +144,9 @@ theorem getUnslashedParticipatingIndices_exists_ok (within : state.RegistryWithi
 
 /-- From Altair, at a flag index of 8 or more, the lookup of participants fails with that index.
 
-The epoch must be recent and have an active validator, under the hypotheses of success. -/
+The epoch must be recent and have an active validator, under the hypotheses of success.
+
+The flags are one byte in the Altair beacon chain specification, §Types. -/
 theorem getUnslashedParticipatingIndices_eq_error_of_eight_le (within : state.RegistryWithinLimit)
     (altair : .altair ≤ fork) {flagIndex : UInt64} (large : 8 ≤ flagIndex) {epoch : Epoch}
     (recent : epoch = getPreviousEpoch state ∨ epoch = getCurrentEpoch state)

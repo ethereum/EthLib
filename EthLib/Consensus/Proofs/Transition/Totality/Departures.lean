@@ -259,7 +259,9 @@ It counts the largest cap in whole increments, rounded up as a margin.
 
 Each increment counts at the largest base reward of one.
 
-The factor 54 is the sum of the weights of the three flags. -/
+The factor 54 is the sum of the weights of the three flags.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 def Preset.departureWeight (preset : Preset) : Nat :=
   (preset.largestEffectiveBalance + preset.EFFECTIVE_BALANCE_INCREMENT.toNat - 1) /
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.largestPerIncrement * 54
@@ -382,7 +384,9 @@ The factor 2 counts the previous and the current epoch.
 
 The largest base reward of one increment is added as a margin.
 
-The factor 54 is the sum of the weights of the three flags. -/
+The factor 54 is the sum of the weights of the three flags.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 def attestationWeightBound (preset : Preset) (budget : Nat) : Nat :=
   (2 * (preset.BASE_REWARD_FACTOR.toNat * (Nat.sqrt budget + 2)) + preset.largestPerIncrement) * 54
 

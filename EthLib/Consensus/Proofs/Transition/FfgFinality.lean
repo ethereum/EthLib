@@ -7,6 +7,8 @@ public import EthLib.Consensus.Proofs.Transition.FfgRoots
 
 The epoch step finalizes by four rules on the bits of justification.
 
+The rules: Phase 0 beacon chain specification, §Epoch processing, Justification and finalization.
+
 Between two slots, bit `i` of a state stands for the epoch `i + 1` before the current one.
 
 In the model, each rule is `k`-finalization with `k = 1` or `k = 2`, as in Gasper Definition 4.9.

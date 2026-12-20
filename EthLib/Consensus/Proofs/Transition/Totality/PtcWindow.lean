@@ -52,7 +52,9 @@ structure PtcDrawable (state : BeaconState preset fork) (epoch : Epoch) : Prop w
   The bound is one more than the most committees of a slot, times the slots of an epoch. -/
   committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
     preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64
-  /-- The shuffle has at most 256 rounds, so each round number fits in one byte. -/
+  /-- The shuffle has at most 256 rounds, so each round number fits in one byte.
+
+  The Phase 0 beacon chain specification encodes a round number in one byte, §Helpers, Misc. -/
   rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
 
 /-- Two states with the same registry and mixes have the same beacon committee members in a slot. -/
@@ -174,6 +176,8 @@ theorem size_slotCommitteeMembers_le {state : BeaconState preset fork} {slot : S
 /-- The draws of the payload timeliness committees end when each slot has a member at the cap. -/
 theorem PtcDrawsEnd.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
     -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
+    --
+    -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
     -- No effective balance is above the cap of the draw.
     (capped : ∀ validator ∈ state.validators.data,
@@ -237,6 +241,8 @@ theorem computePtc_ok {state : BeaconState preset fork} {slot : Slot}
     (committeeRoom : state.validators.data.size * (preset.MAX_COMMITTEES_PER_SLOT.toNat + 1) *
       preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     -- The shuffle has at most 256 rounds.
+    --
+    -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256) :
     -- The committee of the slot is drawn.
     ∃ committee, computePtc state slot = .ok committee := by

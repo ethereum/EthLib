@@ -395,6 +395,8 @@ private theorem rewards_atCap
   simp only [List.cons_append, List.nil_append, List.map_cons, List.map_nil, List.sum_cons,
     List.sum_nil] at lower ⊢
   -- The three flags take at most 54 of 64 parts of one base reward.
+  --
+  -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
   unfold Preset.capPenalty
   generalize preset.MAX_EFFECTIVE_BALANCE.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat *
     (preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat /

@@ -64,6 +64,8 @@ structure WithdrawalsPass (state : BeaconState preset fork) (gloas : .glamsterda
   -- The registry is not empty, so the next sweep has a start.
   nonempty : 0 < state.validators.data.size
   -- Each registry has at most 2^40 entries, so that a withdrawal index names one entry.
+  --
+  -- The flag `2^40`: Gloas beacon chain specification, §Constants, Index flags.
   validatorsFit : state.validators.data.size ≤ 2 ^ 40
   buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40
   balancesMatch : BalancesMatch state
@@ -857,7 +859,9 @@ private theorem foldlM_applyWithdrawal_ok
     rw [List.foldlM_cons, step, ok_bind]
     exact restOk
 
-/-- A withdrawal that can be applied names an index below 2^41. -/
+/-- A withdrawal that can be applied names an index below 2^41.
+
+The Gloas beacon chain specification sets the builder flag `2^40`, §Constants, Index flags. -/
 private theorem NamesInside.small {gloas : .glamsterdam ≤ fork} {withdrawal : Withdrawal}
     (named : NamesInside state gloas withdrawal)
     (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
@@ -916,7 +920,9 @@ private theorem updateNextWithdrawalBuilderIndex_exists
 
 /-- The start of the next sweep passes from a start below 2^40.
 
-Each withdrawal must name an index below 2^41. -/
+Each withdrawal must name an index below 2^41.
+
+The Gloas beacon chain specification sets the builder flag `2^40`, §Constants, Index flags. -/
 private theorem nextSweepStart_exists (fits : preset.WithdrawalsFit) {capella : .shapella ≤ fork}
     {withdrawals : Array Withdrawal}
     (start : (state.nextWithdrawalValidatorIndex capella).toNat < 2 ^ 40)

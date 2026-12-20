@@ -31,6 +31,10 @@ When no flag was set by more balance than is active, the rise over one epoch is 
 The effective balances follow the balances within the hysteresis band.
 
 So their sum stays at most a fixed multiple of the sum of the balances, 4/3 on mainnet.
+
+The ratio is `Q / (Q - D)` for the hysteresis quotient `Q = 4` and downward multiplier `D = 1`.
+
+The Phase 0 beacon chain specification sets both on mainnet, §Presets, Misc.
 -/
 
 @[expose] public section
@@ -45,7 +49,9 @@ variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset 
 
 It is the base reward factor times two more than the root of the active balance, times 54/64.
 
-The weights of the three flags add up to 54, out of a denominator of 64. -/
+The weights of the three flags add up to 54, out of a denominator of 64.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 def Preset.epochIssuance (preset : Preset) (total : Nat) : Nat :=
   preset.BASE_REWARD_FACTOR.toNat * (Nat.sqrt total + 2) * 54 / 64
 
@@ -121,6 +127,8 @@ theorem processEffectiveBalanceUpdates_effectiveBalanceSum_le
     -- The update of the effective balances takes `state` to `after`.
     (computed : processEffectiveBalanceUpdates state = .ok after) :
     -- The multiple is the quotient over the quotient less the downward multiplier, 4/3 on mainnet.
+    --
+    -- Quotient 4, multiplier 1 on mainnet: Phase 0 beacon chain specification, §Presets, Misc.
     effectiveBalanceSum after *
         (preset.HYSTERESIS_QUOTIENT.toNat - preset.HYSTERESIS_DOWNWARD_MULTIPLIER.toNat) ≤
       balanceSum after * preset.HYSTERESIS_QUOTIENT.toNat := by
@@ -173,7 +181,9 @@ theorem div_mul_div_sqrt_le {total increment : Nat} (positive : 0 < total) (fact
 
 /-- The rise of the rewards over one epoch is at most the issuance bound.
 
-The rise is one base reward per increment for each active increment, times 54/64. -/
+The rise is one base reward per increment for each active increment, times 54/64.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 private theorem rise_le_epochIssuance {total increment : Nat} (positive : 0 < total) :
     total / increment * (increment * preset.BASE_REWARD_FACTOR.toNat / Nat.sqrt total) * 54 / 64 ≤
       preset.epochIssuance total := by

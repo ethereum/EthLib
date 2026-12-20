@@ -323,7 +323,9 @@ def StatesSized (config : Config) (checks : SignatureChecks) (forked : ForkedBea
 
 /-- The draws of an epoch end when each meets a validator at the cap of its fork.
 
-The products of each draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
+The products of each draw fit in 64 bits, and the shuffle has at most 256 rounds.
+
+The Phase 0 beacon chain specification encodes a round number in one byte, §Helpers, Misc. -/
 theorem EpochDraws.drawsEnd {state : BeaconState preset fork} (fits : DrawFits preset fork)
     (draws : EpochDraws config checks state) : EpochDrawsEnd config checks state where
   keys := draws.keys
@@ -336,7 +338,9 @@ theorem EpochDraws.drawsEnd {state : BeaconState preset fork} (fits : DrawFits p
 
 /-- The draws of an upgrade end when each meets a validator at the cap of its fork.
 
-The products of each draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
+The products of each draw fit in 64 bits, and the shuffle has at most 256 rounds.
+
+The Phase 0 beacon chain specification encodes a round number in one byte, §Helpers, Misc. -/
 theorem UpgradeDraws.drawsEnd {forked : ForkedBeaconState preset}
     (fits : ∀ fork, DrawFits preset fork) (draws : UpgradeDraws forked) :
     UpgradeDrawsEnd forked := by
@@ -360,7 +364,9 @@ theorem UpgradeDraws.drawsEnd {forked : ForkedBeaconState preset}
 
 /-- The draws of a run end when each meets a validator at the cap of its fork.
 
-The products of each draw fit in 64 bits, and the shuffle has at most 256 rounds. -/
+The products of each draw fit in 64 bits, and the shuffle has at most 256 rounds.
+
+The Phase 0 beacon chain specification encodes a round number in one byte, §Helpers, Misc. -/
 theorem DrawsAtCap.drawsEnd {forked : ForkedBeaconState preset} {count : Nat}
     (fits : ∀ fork, DrawFits preset fork) (draws : DrawsAtCap config checks forked count) :
     DrawsEnd config checks forked count := fun steps lt reached advanced =>

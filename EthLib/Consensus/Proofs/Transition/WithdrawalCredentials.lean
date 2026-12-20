@@ -16,6 +16,10 @@ Along slots, epochs, fork upgrades and blocks, a validator's credentials change 
 
 A consolidation request turns the `0x01` prefix into the compounding prefix `0x02`.
 
+The Phase 0 beacon chain specification sets `0x01`, §Constants, Withdrawal prefixes.
+
+The Electra beacon chain specification sets `0x02` in the same section.
+
 A signed change in a block turns BLS credentials into an execution address.
 
 So an execution address stays fixed.
@@ -784,6 +788,10 @@ theorem withdrawalCredentials_of_run
       -- Either the credentials are unchanged.
       (w.withdrawalCredentials = v.withdrawalCredentials ∨
         -- Or the `0x01` prefix became the compounding prefix, and the other bytes stay.
+        --
+        -- `0x01`: Phase 0 beacon chain specification, §Constants, Withdrawal prefixes.
+        --
+        -- `0x02`: Electra beacon chain specification, §Constants, Withdrawal prefixes.
         (hasEth1WithdrawalCredential v = true ∧
           w.withdrawalCredentials =
             v.withdrawalCredentials.set 0 COMPOUNDING_WITHDRAWAL_PREFIX[0]) ∨

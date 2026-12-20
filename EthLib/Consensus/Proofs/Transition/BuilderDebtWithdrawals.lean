@@ -69,6 +69,8 @@ private theorem BuilderDebtSettled.alias
   -- A withdrawal names a builder by its index with a flag at bit 40.
   --
   -- So an index must stay below 2^40 to name one builder alone, for builders and for validators.
+  --
+  -- The flag `2^40`: Gloas beacon chain specification, §Constants, Index flags.
   by_cases inside : pending.builderIndex.toNat < 2 ^ 40
   · exact .inl ((convertBuilderIndexToValidatorIndex_inj inside small).mp same)
   · right

@@ -35,6 +35,10 @@ def FlagsWithinActive (state : BeaconState preset fork) : Prop :=
   --
   -- That reward is at most the rise of this weight, over 448.
   --
+  -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+  --
+  -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
+  --
   -- Within an epoch the base reward per increment stays.
   --
   -- So these rises add up to at most the weight at the end of the epoch.
@@ -86,7 +90,9 @@ private theorem hasFlag_zero (flag : Fin PARTICIPATION_FLAG_WEIGHTS.length) :
   revert flag
   decide +kernel
 
-/-- One epoch of participation weighs at most 54 times the given base reward per increment. -/
+/-- One epoch of participation weighs at most 54 times the given base reward per increment.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 private theorem weigh_le
     -- A base reward per increment, a state, the flags of one epoch and a mark per position.
     (perIncrement : Nat) (state : BeaconState preset fork)

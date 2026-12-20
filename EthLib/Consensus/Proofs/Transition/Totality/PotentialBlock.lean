@@ -197,6 +197,10 @@ theorem processBlock_supplyPotential_le {engine : ExecutionEngine preset fork}
         (slashedBalanceSum after - slashedBalanceSum state) /
           (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT.toNat +
         -- From Altair, the attestations pay at most the rise of the weight of the flags, over 448.
+        --
+        -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+        --
+        -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
         (flagRewardWeight preset (blockPerIncrement preset state) after -
           flagRewardWeight preset (blockPerIncrement preset state) state) / 448 +
         -- The sync aggregate pays at most its own bound.

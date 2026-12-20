@@ -745,7 +745,11 @@ theorem ChainStep.flagsActive {forked after : ForkedBeaconState preset}
 
 /-- A run of steps of a chain keeps the pending attestations well formed.
 
-The least inclusion delay must be positive; it is one slot on mainnet and minimal. -/
+The least inclusion delay must be positive; it is one slot on mainnet and minimal.
+
+The Phase 0 beacon chain specification sets one slot on mainnet, §Presets, Time parameters.
+
+The minimal Phase 0 preset sets the same value. -/
 theorem pendingWellFormed_of_chainSteps
     (delay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
     {first last : ForkedBeaconState preset}
@@ -766,7 +770,11 @@ theorem pendingWellFormed_of_chainSteps
 
 The pending attestations at its start must be well formed.
 
-The least inclusion delay must be positive; it is one slot on mainnet and minimal. -/
+The least inclusion delay must be positive; it is one slot on mainnet and minimal.
+
+The Phase 0 beacon chain specification sets one slot on mainnet, §Presets, Time parameters.
+
+The minimal Phase 0 preset sets the same value. -/
 theorem flagsActive_of_chainSteps (delay : 0 < preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat)
     {first last : ForkedBeaconState preset}
     (steps : Relation.ReflTransGen (ChainStep config checks) first last)
