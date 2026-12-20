@@ -14,6 +14,7 @@ Not yet released.
   `Run.slashedIn_activeSetAt_subset` (new, same file) states that a key slashed at the first state is active there when it is active at the last state, in an epoch at or after the current one of the first state.
   `Run.slashingCount_append` (new, same file) adds the slashing counts of two runs in sequence.
   No existing statement changes.
+
 - In Lean, a message of the p2p capability is rejected as too large exactly when it is compressed and its Snappy preamble declares more than 16 MiB ([#6850](https://github.com/ethereum/EthLib/pull/6850)).
   It is compressed when the session uses Snappy and the message is not Hello, and the error carries the declared size.
   An uncompressed message is never rejected as too large by this reader.
