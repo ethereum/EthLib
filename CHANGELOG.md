@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the RPC proofs read JSON objects and arrays through the shared lemmas ([#6880](https://github.com/ethereum/EthLib/pull/6880)).
+  `array_listJson_of_mem` (new, `Serialization/Proofs/JsonRpc.lean`) shows that a list reads back from its encoding when each of its items reads back from its own.
+  The RPC proofs of access lists, withdrawals, account proofs, transactions and simulated blocks use it and the existing JSON object laws in place of their own proofs.
 - In Lean, a property of a block body that each of its steps keeps holds at the end of a successful body ([#6884](https://github.com/ethereum/EthLib/pull/6884)).
   `BodyInvariant` (new, `Execution/Proofs/Blocks/BodyInvariant.lean`) lists what the property and a relation of the steps must meet.
   `BodyInvariant.applyBody` (new, same file) lifts the property through the DAO transfer, the system calls, the transactions, the withdrawals, the requests and the rewards.

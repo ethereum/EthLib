@@ -145,10 +145,8 @@ private theorem storageProofOfJson_storageProofJson {s : StorageProof}
 /-- The reader of the slots of an answer reads back the slots that the writer writes. -/
 private theorem array_storageProofOfJson (what : String) {l : List StorageProof}
     (hkeys : ∀ s ∈ l, s.key.asBytes = true ∨ ByteOrder.ofBE s.key.slot.toList < 16 ^ 63) :
-    array what storageProofOfJson (listJson storageProofJson l) = .ok l := by
-  rw [array_listJson]
-  exact (Base.mapM_eq_ok_map (g := id) fun s hs =>
-    storageProofOfJson_storageProofJson (hkeys s hs)).trans (by rw [List.map_id])
+    array what storageProofOfJson (listJson storageProofJson l) = .ok l :=
+  array_listJson_of_mem what fun s hs => storageProofOfJson_storageProofJson (hkeys s hs)
 
 /-- The reader of answers reads back what the writer writes, for a nonce below `2^64`.
 
