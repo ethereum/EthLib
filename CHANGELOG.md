@@ -5530,6 +5530,7 @@ Not yet released.
   - `Serialization.Ssz.slotRoot` moves from `Serialization/Proofs/Ssz/Codec/RootUnfold.lean` to `Serialization/Proofs/Ssz/Codec/RootLaws.lean` with its name, and replaces a private copy in `Serialization/Proofs/Ssz/Codec/Summary.lean`.
     Callers are unaffected.
   Migration: write `byteElements` for `byteValues`, `byteElements_length` for `byteValues_length`, and `Rooted.hashTreeRoot_eq_value` for `hashTreeRoot_rooted`.
+
 - In Lean, seven facts about `Nat.log2` and folds by the maximum move from the SSZ Merkle proofs to Base, in namespace `EthLib.Base` ([#6866](https://github.com/ethereum/EthLib/pull/6866)).
   A consensus safety bound no longer imports the SSZ multiproof proofs for one fact about lists.
   `le_foldl_max` and `member_le_foldl_max` move from `Serialization/Proofs/Ssz/Merkle/MultiproofPositions.lean` to `Base/Proofs/List.lean`.
