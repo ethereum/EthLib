@@ -547,11 +547,12 @@ theorem callAt_previous {u : ValidatorIndex} {events : List ℕ}
   subst eq
   exact ⟨fcr', List.getElem?_eq_getElem lt, before, lastOk⟩
 
-/-- A successful call has a next slot. -/
+/-- After a successful call, the slot after the slot of its store fits in 64 bits. -/
 theorem exists_next_slot_of_onFastConfirmation {store : Store preset fork}
-    {optimistic : OptimisticStore preset fork} {fcr after : FastConfirmationStore}
-    -- The call succeeds, and the clock of its store is in the slot `slot`.
-    (called : store.onFastConfirmation config optimistic fcr = .ok after) {slot : Slot}
+    {optimistic : OptimisticStore preset fork} {fcr after : FastConfirmationStore} {slot : Slot}
+    -- The call succeeds.
+    (called : store.onFastConfirmation config optimistic fcr = .ok after)
+    -- The clock of its store is in the slot `slot`.
     (slotOk : store.getCurrentSlot config = .ok slot) :
     -- The slot after `slot` fits in 64 bits.
     ∃ next, addChecked slot 1 = .ok next := by
@@ -565,7 +566,9 @@ theorem exists_next_slot_of_onFastConfirmation {store : Store preset fork}
   exact ⟨next, mapError_ok_iff.mp nextOk⟩
 
 /-- At an epoch's first slot, a call observes the unrealized checkpoint of the call before. -/
-theorem observed_eq_unrealized_of_epoch_start (long : 1 < preset.SLOTS_PER_EPOCH)
+theorem observed_eq_unrealized_of_epoch_start
+    -- An epoch has more than one slot.
+    (long : 1 < preset.SLOTS_PER_EPOCH)
     {storeBefore store : Store preset fork}
     {optimisticBefore optimistic : OptimisticStore preset fork}
     {fcr between after : FastConfirmationStore} {slotBefore slot : Slot}

@@ -6,13 +6,11 @@ public import EthLib.Consensus.Proofs.ForkChoice.HonestConfirmations
 /-!
 # Proofs: consecutive runs of an honest validator under the duty to run the rule
 
-The duty asks an honest validator to run the rule at the start of each slot of a range.
-
-Its runs then come at consecutive slots, in the order of their slots.
+Under the duty, the runs of an honest validator over a range of slots come at consecutive slots.
 
 Each run reads the rule store that the run before returned.
 
-So they form the run of calls that the theorems on confirmed calls take as a hypothesis.
+They form the calls, with their slots, that the theorems on confirmed calls take.
 -/
 
 @[expose] public section
@@ -126,10 +124,14 @@ private theorem confirming_unique {a b : Slot} {n : ℕ} {f g : FastConfirmation
 
 The range starts at the first slot that starts in the execution, so no run comes before it.
 
-Each run reads the rule store that the run before returned, and records its head. -/
+Each run reads the rule store that the run before returned.
+
+It records the head of the run before as its previous head. -/
 theorem Confirms.calls_of_range
     -- The slot set, stabilisation time and confirming duty on the execution.
-    {slots : Set Slot} {stable : ℕ} (duty : Confirms slots stable e) (honest : v ∈ J)
+    {slots : Set Slot} {stable : ℕ} (duty : Confirms slots stable e)
+    -- The validator is honest.
+    (honest : v ∈ J)
     -- The validator starts with no run and the rule store of its store's finalized checkpoint.
     (initial : (e.start v).Initial)
     -- The last slot is `k` slots after the first slot.
@@ -141,12 +143,12 @@ theorem Confirms.calls_of_range
     (beginOk : computeTimeAtSlotMs config genesisTimeMs firstSlot = .ok begin)
     -- The first slot starts at or after the start of the execution and `stable`.
     (started : e.startTime ≤ begin.toNat) (stabilised : stable ≤ begin.toNat)
-    -- The start of the last slot fits in 64 bits.
+    -- The start time of the last slot fits in 64 bits.
     (finishOk : computeTimeAtSlotMs config genesisTimeMs lastSlot = .ok finish)
     -- Every earlier slot starts before the execution, so the validator cannot run the rule there.
     (early : ∀ slot < firstSlot, ∀ time, IsSlotStart config genesisTimeMs slot time →
       time < e.startTime) :
-    -- The events of the runs, in increasing order, and the optimistic store each run read.
+    -- One event per slot of the range, in increasing order, and the optimistic store of each run.
     ∃ (events : List ℕ) (optimistic : ℕ → OptimisticStore preset fork),
       events.length = k + 1 ∧ events.Pairwise (· < ·) ∧
       -- The `i`-th event is the duty's run at slot `firstSlot + i`.
@@ -158,17 +160,19 @@ theorem Confirms.calls_of_range
         -- The store is up to date at the call.
         UpToDate config checks sources (e.toForkChoice.world n).time
           ((e.toForkChoice.world n).view v) ((e.toForkChoice.world n).state v) ∧
-        -- The call is at the start of its slot.
+        -- The clock of the store is in the slot, and the call is at the start of that slot.
         (∃ start, ((e.toForkChoice.world n).state v).getCurrentSlot config = .ok slot ∧
           computeTimeAtSlotMs config genesisTimeMs slot = .ok start ∧
           (e.toForkChoice.world n).time = start.toNat) ∧
-        -- The run before is that of the slot before: the run finds it as its last run.
+        -- The run finds the run of the slot before as its last run, and reads its returned store.
         ∀ j m, i = j + 1 → events[j]? = some m → ∀ prev before, ConfirmAt e v prev m before →
           ((e.world n).state v).lastSlot = some prev ∧ ((e.world n).state v).fcr = before ∧
           -- Its previous head is the head of the run before.
           (∃ head, ((e.world m).state v).store.getHead config = .ok head ∧
             before.currentSlotHead = head.root ∧ after.previousSlotHead = head.root) ∧
-          -- At an epoch's first slot, its observed checkpoint is the run before's unrealized one.
+          -- Suppose an epoch has more than one slot, and the slot is the first of an epoch.
+          --
+          -- The run then observes the unrealized justified checkpoint of the run before's store.
           (1 < preset.SLOTS_PER_EPOCH → isStartSlotAtEpoch preset slot = .ok true →
             after.currentEpochObservedJustifiedCheckpoint =
               ((e.world m).state v).store.unrealizedJustifiedCheckpoint) ∧
@@ -188,7 +192,7 @@ theorem Confirms.calls_of_range
     UInt64.le_iff_toNat_le.mpr (by rw [slotNat i hi]; omega)
   have highI : ∀ i ≤ k, slotOf i ≤ lastSlot := fun i hi =>
     UInt64.le_iff_toNat_le.mpr (by rw [slotNat i hi]; omega)
-  -- Each slot of the range starts, no earlier than the first slot (checked time arithmetic).
+  -- Each slot of the range has a start time, no earlier than that of the first slot.
   have startOf : ∀ i ≤ k, ∃ start,
       computeTimeAtSlotMs config genesisTimeMs (slotOf i) = .ok start ∧
         begin.toNat ≤ start.toNat := by
@@ -223,7 +227,7 @@ theorem Confirms.calls_of_range
     exact Classical.epsilon_spec (p := fun o => ∀ slot fcr, ConfirmAt e v slot n fcr →
       ((e.world n).state v).store.onFastConfirmation config o ((e.world n).state v).fcr = .ok fcr)
       ⟨o, fun slot' fcr' r' => (confirming_unique r r').2 ▸ ok⟩ slot fcr r
-  -- The runs come in the order of their slots, with no run of the validator between two of them.
+  -- The runs come in the order of their slots, with no run between two consecutive ones.
   have ordered : ∀ i j, i ≤ k → j ≤ k → i < j → eventOf i < eventOf j := fun i j hi hj ij =>
     confirming_order (run i hi) (run j hj)
       (UInt64.lt_iff_toNat_lt.mpr (by rw [slotNat i hi, slotNat j hj]; omega))

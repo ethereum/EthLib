@@ -9,11 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, under the duty `Confirms`, the fast confirmation runs of an honest validator from the first slot of an execution form consecutive `CallAt` calls inside `Execution.toForkChoice` ([#6907](https://github.com/ethereum/EthLib/pull/6907)).
+- In Lean, under the duty `Confirms`, the fast confirmation runs of an honest validator from the first slot that starts in an execution form consecutive `CallAt` calls inside `Execution.toForkChoice` ([#6907](https://github.com/ethereum/EthLib/pull/6907)).
   `Confirms.calls_of_range` (new, `Consensus/Proofs/ForkChoice/ConsecutiveConfirmations.lean`) proves that each run finds the slot before as its last run and reads the rule store that the run before returned.
   Each run records the head of the run before as its previous head.
-  At the first slot of an epoch, the run observes the unrealized justified checkpoint of the store of the run before.
-  `ConfirmedCalls.exists_next_slot_of_onFastConfirmation` and `ConfirmedCalls.observed_eq_unrealized_of_epoch_start` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) are now public, and `ConfirmedCalls.call_succ` uses the second one.
+  When an epoch has more than one slot, at the first slot of an epoch, the run observes the unrealized justified checkpoint of the store of the run before.
+  `ConfirmedCalls.exists_next_slot_of_onFastConfirmation` (was the private `next_exists`) and `ConfirmedCalls.observed_eq_unrealized_of_epoch_start` (new) are public theorems of `Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`.
 
 - In Lean, raising the hash budget of the EIP-1459 DNS discovery walk preserves any resolved list and any error other than `tooManyEntries` ([#6906](https://github.com/ethereum/EthLib/pull/6906)).
   `walk_eq_of_le` and `resolve_eq_of_le` (new, `Networking/Proofs/DnsDisc.lean`) show that `tooManyEntries` is the only outcome a larger budget can change.
