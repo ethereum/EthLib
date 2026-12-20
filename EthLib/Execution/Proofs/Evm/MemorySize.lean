@@ -127,14 +127,8 @@ theorem size_processCreateMessage_mod [LawfulGasMeter Meter] {message : Message 
     {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
     ended.val.memory.size % 32 = 0 := by
-  rw [processCreateMessage_unfold] at h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · cases h
-  · cases h
-    rw [memory_depositCode ‹depositCode _ _ _ = .ok _›]
-    exact size_processMessage_mod hrun
+  obtain ⟨_, ran, _, hrun, hd⟩ := processCreateMessage_eq_ok_iff.mp h
+  rw [memory_depositCode hd]
+  exact size_processMessage_mod hrun
 
 end EthLib.Execution.Evm

@@ -388,7 +388,7 @@ theorem prepareCreation_ne_error {state : TransactionState} {address : Address}
     nofun
   · nofun
 
-/-! ## The errors of a creation -/
+/-! ## The end of a creation -/
 
 /-- A creation fails exactly when its message fails, from the prepared state, with that error.
 
@@ -420,6 +420,49 @@ theorem processCreateMessage_eq_error_iff [LawfulGasMeter Meter]
   · rintro ⟨prepared, hprep, hm⟩
     rw [processCreateMessage_unfold, hprep]
     simp only [bind, Except.bind, hm]
+
+/-- A creation ends with a frame exactly when its message and the deposit of the code both end.
+
+The message runs from the prepared state, and the deposit gives the frame of the creation. -/
+theorem processCreateMessage_eq_ok_iff [LawfulGasMeter Meter]
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The frame at the end of the creation.
+    {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }} :
+    -- The creation ends with the frame `ended`.
+    processCreateMessage fork message state substate meter held = .ok ended ↔
+      ∃ prepared ran,
+        -- The creation prepares the account at the target, which gives `prepared`.
+        prepareCreation fork state message.currentTarget = .ok prepared ∧
+        -- The message runs from `prepared` and ends with the frame `ran`.
+        processMessage fork message prepared substate meter held = .ok ran ∧
+        -- The deposit of the code of `ran`, with the state before the creation, gives `ended`.
+        depositCode fork state ran.val = .ok ended.val := by
+  constructor
+  · intro h
+    rw [processCreateMessage_unfold] at h
+    obtain ⟨prepared, hprep, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨ran, hran, h⟩ := Base.bind_ok_iff.mp h
+    refine ⟨prepared, ran, hprep, hran, ?_⟩
+    obtain ⟨evm, used⟩ := ran
+    dsimp only at h ⊢
+    split at h
+    · cases h
+    · rename_i after hd
+      rw [← Except.ok.inj h]
+      exact hd
+  · rintro ⟨prepared, ⟨evm, used⟩, hprep, hran, hdep⟩
+    rw [processCreateMessage_unfold, hprep]
+    simp only [bind, Except.bind, hran]
+    dsimp only at hdep ⊢
+    split
+    · rename_i e hd
+      rw [hd] at hdep
+      cases hdep
+    · rename_i after hd
+      rw [hd] at hdep
+      exact congrArg Except.ok (Subtype.ext (Except.ok.inj hdep))
 
 /-! ## Errors that abort the run -/
 

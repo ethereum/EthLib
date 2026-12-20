@@ -327,15 +327,8 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
                 (skip _ hpa (.inr (by split at hnone <;> first | exact hnone | contradiction)))
     refine ⟨callCase, ?_⟩
     intro message state substate meter held hn ended h
-    rw [processCreateMessage_unfold] at h
-    obtain ⟨prepared, hp, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-    dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      exact create hp (callCase message prepared substate meter held hn _ hrun)
-        ‹depositCode _ _ _ = .ok _›
+    obtain ⟨prepared, ran, hp, hrun, hd⟩ := processCreateMessage_eq_ok_iff.mp h
+    exact create hp (callCase message prepared substate meter held hn _ hrun) hd
 
 /-- At every fork, every successful call satisfies `Mcall`, and every creation `Mcreate`. -/
 theorem processMessage_rel_byKind [LawfulGasMeter Meter]
