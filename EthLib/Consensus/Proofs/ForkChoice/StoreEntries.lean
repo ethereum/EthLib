@@ -273,7 +273,7 @@ private theorem recordBlockTimeliness_entries {root : Root} {after : Store prese
 
 private theorem updateProposerBoostRoot_keeps {head root : Root} {after : Store preset fork}
     (updated : a.updateProposerBoostRoot config head root = .ok after) : Fixes a after := by
-  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, rfl⟩ <;>
+  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, -, rfl⟩ <;>
     exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem computePulledUpTip_entries {root : Root} {after : Store preset fork}

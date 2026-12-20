@@ -429,7 +429,7 @@ theorem onBlock_checkpointStates_latestMessages {checks : SignatureChecks}
       run.boosted.latestMessages = run.recorded.latestMessages := by
     have boost := run.boostedOk
     generalize run.boosted = boosted at boost ⊢
-    rcases updateProposerBoostRoot_eq boost with rfl | ⟨-, rfl⟩ <;> exact ⟨rfl, rfl⟩
+    rcases updateProposerBoostRoot_eq boost with rfl | ⟨-, -, rfl⟩ <;> exact ⟨rfl, rfl⟩
   have pulled := computePulledUpTip_checkpointStates_latestMessages run.pulledOk
   have updated := updateCheckpoints_checkpointStates_latestMessages
     (store := run.boosted) run.state.currentJustifiedCheckpoint run.state.finalizedCheckpoint

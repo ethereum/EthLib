@@ -260,7 +260,7 @@ theorem recordBlockTimeliness_boost {root : Root} {after : Store preset fork}
 private theorem updateProposerBoostRoot_boost {head root : Root} {after : Store preset fork}
     (updated : store.updateProposerBoostRoot config head root = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot ∨ after.proposerBoostRoot = root := by
-  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, rfl⟩
+  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, -, rfl⟩
   · exact .inl rfl
   · exact .inr rfl
 

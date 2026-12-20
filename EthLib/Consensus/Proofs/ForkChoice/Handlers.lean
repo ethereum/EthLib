@@ -740,7 +740,7 @@ theorem recordBlockTimeliness_eq {root : Root} {after : Store preset fork}
     (recorded : store.recordBlockTimeliness config root = .ok after) :
     -- The entry of the block is `timely`, and the map of the payload committee is `ptc`.
     ∃ (timely : Bool) (ptc : Since .glamsterdam fork (Std.TreeMap Root Bool)),
-      -- From Gloas, `ptc` is the map of the store with one more entry for the block.
+      -- From Gloas, `ptc` is the map of the store with the entry at `root` set to `ptcTimely`.
       (∀ gloas : .glamsterdam ≤ fork, ∃ ptcTimely : Bool,
         ptc gloas = (store.ptcTimeliness gloas).insert root ptcTimely) ∧
       -- The store `after` has the two maps, and nothing else changes.
@@ -749,7 +749,7 @@ theorem recordBlockTimeliness_eq {root : Root} {after : Store preset fork}
         ptcTimeliness := ptc } := by
   unfold recordBlockTimeliness at recorded
   simp only [bind_ok_iff, pure, Except.pure] at recorded
-  obtain ⟨_, _, timely, _, _, _, _, _, recorded⟩ := recorded
+  obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recorded
   split at recorded
   · -- From Gloas the payload committee's map gets its entry too.
     simp only [bind_ok_iff, Except.ok.injEq] at recorded
@@ -797,16 +797,20 @@ theorem recordBlockTimeliness_ptc {root : Root} {after : Store preset fork}
   exact ⟨block, current, time, deadline, block_ok_iff.mp found, currentOk, timeOk, deadlineOk,
     by simp⟩
 
-/-- The boost update either keeps the store, or sets the boost on an unboosted store. -/
+/-- The boost update either keeps the store, or sets the boost on an unboosted store.
+
+It sets the boost only for a block recorded as timely. -/
 theorem updateProposerBoostRoot_eq {head root : Root} {after : Store preset fork}
     (updated : store.updateProposerBoostRoot config head root = .ok after) :
     after = store ∨
-      (store.proposerBoostRoot = Vector.replicate 32 0 ∧
+      (store.blockTimeliness[root]? = some true ∧
+        store.proposerBoostRoot = Vector.replicate 32 0 ∧
         after = { store with proposerBoostRoot := root }) := by
   unfold updateProposerBoostRoot at updated
   split at updated
   rotate_left
   · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at updated
+  rename_i found
   simp only [bind_ok_iff, pure_bind] at updated
   obtain ⟨_, _, _, _, _, _, updated⟩ := updated
   split at updated
@@ -814,7 +818,7 @@ theorem updateProposerBoostRoot_eq {head root : Root} {after : Store preset fork
     rename_i taken
     simp only [pure, Except.pure, Except.ok.injEq] at updated
     subst updated
-    exact .inr ⟨taken.2.1, rfl⟩
+    exact .inr ⟨found.trans (congrArg some taken.1), taken.2.1, rfl⟩
   · simp only [pure, Except.pure, Except.ok.injEq] at updated
     subst updated
     exact .inl rfl
@@ -828,7 +832,7 @@ theorem updateProposerBoostRoot_frame {head root : Root} {after : Store preset f
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ SameCheckpoints store after ∧
       after.unrealizedJustifications = store.unrealizedJustifications := by
-  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, rfl⟩ <;>
+  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, -, rfl⟩ <;>
     exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
 
 /-- The store changes at most in its two vote maps of the payload committee. -/

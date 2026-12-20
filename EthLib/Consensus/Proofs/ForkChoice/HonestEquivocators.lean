@@ -97,7 +97,7 @@ private theorem recordBlockTimeliness_equivocatingIndices {s s' : Store preset f
 private theorem updateProposerBoostRoot_equivocatingIndices {s s' : Store preset fork}
     {head root : Root} (updated : s.updateProposerBoostRoot config head root = .ok s') :
     s'.equivocatingIndices = s.equivocatingIndices := by
-  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, rfl⟩ <;> rfl
+  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, -, rfl⟩ <;> rfl
 
 /-- Storing the state of a target keeps the equivocators. -/
 private theorem storeTargetCheckpointState_equivocatingIndices {s s' : Store preset fork}
