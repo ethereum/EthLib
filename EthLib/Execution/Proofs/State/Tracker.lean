@@ -327,7 +327,7 @@ theorem accountExists_destroyAccount_of_ne (tx : TransactionState) {address othe
 
 /-- A property of a state still holds after the removal of its empty touched accounts.
 
-It suffices that each deletion of a listed address that exists and is empty keeps the property. -/
+It suffices that each deletion of a touched account that exists and is empty keeps the property. -/
 theorem destroyTouchedEmptyAccounts_invariant {fork : Fork} {tx : TransactionState}
     {touched : List Address}
     -- The property of a state.
