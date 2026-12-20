@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.ErrorsMeet
 public import EthLib.Execution.Proofs.Evm.Call.Codes
+public import EthLib.Execution.Proofs.Evm.Call.Funded
 import EthLib.Execution.Proofs.Evm.Instructions.Errors
 
 /-!
@@ -37,11 +38,6 @@ private theorem NoMiss.of_noAbort {α : Type} {r : Except EvmError α}
 private theorem NoMiss.ne {α : Type} {r : Except EvmError α} (h : NoMiss r) (c : Hash32) :
     r ≠ .error (.state (.missingCode c)) :=
   fun he => h _ he c rfl
-
-/-- A result that is never a failure for a missing code has no missing code. -/
-private theorem NoMiss.of_ne {α : Type} {r : Except EvmError α}
-    (h : ∀ c, r ≠ .error (.state (.missingCode c))) : NoMiss r :=
-  fun _ he c hc => h c (by cases hc; exact he)
 
 /-- A write of the state that fails with no missing code has none as an error of the frame. -/
 private theorem NoMiss.mapError_state {α : Type} {x : Except State.StateError α}
@@ -308,17 +304,6 @@ theorem step_ne_missingCode [LawfulGasMeter Meter] {evm : Evm fork Meter}
 
 /-! ## A run of a frame -/
 
-/-- The resume of a caller after a message it sent has no missing code. -/
-private theorem noMiss_resume [LawfulGasMeter Meter] {evm caller child : Evm fork Meter}
-    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : step fork evm = .ok (.child caller message resume)) : NoMiss (resume child) := by
-  -- A caller resumes from its child with no lookup of code.
-  rcases step_eq_child_resume h with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
-  · simp only [resumeCall]
-    no_miss
-  · simp only [resumeCreate]
-    no_miss
-
 /-- The rules for no call or creation to abort for a missing code.
 
 Both conditions are that the state holds every code, and so is the invariant of a frame. -/
@@ -326,23 +311,11 @@ private theorem missingCodeRules [LawfulGasMeter Meter] :
     MessageErrorRules fork Meter (fun e => ∀ c, e ≠ .state (.missingCode c))
       (fun _ state => HasCodes state) (fun _ state => HasCodes state)
       (fun evm : Evm fork Meter => HasCodes evm.state) where
-  prepare {message state _} available hprep := by
-    have marked : HasCodes ((state.destroyStorage message.currentTarget).markAccountCreated
-        message.currentTarget) := hasCodes_of_getCode (fun _ => rfl) (fun _ => .inl rfl) available
-    rcases prepareCreation_eq_ok hprep with ⟨-, hinc⟩ | ⟨-, rfl⟩
-    · exact hasCodes_incrementNonce hinc marked
-    · exact marked
+  prepare available hprep := (hasCodes_prepareCreation hprep).1 available
   transfer _ _ _ hx _ he := by
     cases he
     exact moveEther_ne_missingCode _ _ _ _ _ hx
-  enter {message state _ _ _} _ available hentered := by
-    have start : HasCodes (startState fork message state) := by
-      rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
-      · exact hasCodes_touchAccount _ available
-      · exact available
-    rcases hentered with ⟨-, rfl, -⟩ | ⟨-, hentry, -⟩
-    · exact start
-    · exact hasCodes_moveEther hentry start
+  enter _ available hentered := (hasCodes_entered hentered).1 available
   stepAbort available hs _ c he := by
     subst he
     exact step_ne_missingCode available c hs
@@ -350,7 +323,7 @@ private theorem missingCodeRules [LawfulGasMeter Meter] :
   send available hs := by split <;> exact (stepRules_hasCodes.step hs).1.2.1 available
   resumeAbort _ hs hr _ c he := by
     subst he
-    exact NoMiss.ne (noMiss_resume hs) c hr
+    exact resume_ne_state hs _ hr
   resumeOk available hs hc hr := by
     rw [(sameContext_of_step_eq_child hs hr).state, state_incorporateChild]
     have held := (stepRules_hasCodes.step hs).1.2.1 available

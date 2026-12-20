@@ -210,45 +210,42 @@ theorem processMessage_error_cases [LawfulGasMeter Meter] (fork : Fork) (message
         runFrame (step fork) (step_decreases fork) message.gas (messageRunner fork message.gas)
           (startFrame message entry entrySubstate meter) held = .error e := by
   rw [processMessage_unfold] at h
-  simp only [Except.map] at h
-  split at h
-  · rename_i hdo
-    cases h
-    split at hdo
-    · rename_i transfers
-      rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-      · obtain ⟨e', hx, he⟩ := Base.mapError_eq_error hm
-        exact Or.inl ⟨transfers.1, transfers.2, e', hx, he.symm⟩
-      refine Or.inr ?_
-      rcases hpa : precompileAddress fork message with _ | addr
-      · simp only [hpa] at hdo
-        split at hdo
-        · rename_i hrun
-          cases hdo
-          exact ⟨_, _, Or.inr ⟨transfers, Base.mapError_ok_iff.mp hentry,
-            by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
-        · cases hdo
-      · simp only [hpa] at hdo
-        split at hdo
-        · cases hdo
-        · split at hdo <;> cases hdo
-    · rename_i transfers
-      rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-      · cases hm
-      cases hentry
-      refine Or.inr ?_
-      rcases hpa : precompileAddress fork message with _ | addr
-      · simp only [hpa] at hdo
-        split at hdo
-        · rename_i hrun
-          cases hdo
-          exact ⟨_, _, Or.inl ⟨transfers, rfl, by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
-        · cases hdo
-      · simp only [hpa] at hdo
-        split at hdo
-        · cases hdo
-        · split at hdo <;> cases hdo
-  · cases h
+  dsimp only at h
+  have hdo := Base.map_eq_error_iff.mp h
+  split at hdo
+  · rename_i transfers
+    rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
+    · obtain ⟨e', hx, he⟩ := Base.mapError_eq_error hm
+      exact Or.inl ⟨transfers.1, transfers.2, e', hx, he.symm⟩
+    refine Or.inr ?_
+    rcases hpa : precompileAddress fork message with _ | addr
+    · simp only [hpa] at hdo
+      split at hdo
+      · rename_i hrun
+        cases hdo
+        exact ⟨_, _, Or.inr ⟨transfers, Base.mapError_ok_iff.mp hentry,
+          by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
+      · cases hdo
+    · simp only [hpa] at hdo
+      split at hdo
+      · cases hdo
+      · split at hdo <;> cases hdo
+  · rename_i transfers
+    rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
+    · cases hm
+    cases hentry
+    refine Or.inr ?_
+    rcases hpa : precompileAddress fork message with _ | addr
+    · simp only [hpa] at hdo
+      split at hdo
+      · rename_i hrun
+        cases hdo
+        exact ⟨_, _, Or.inl ⟨transfers, rfl, by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
+      · cases hdo
+    · simp only [hpa] at hdo
+      split at hdo
+      · cases hdo
+      · split at hdo <;> cases hdo
 
 /-- The rules for every failure of a call or a creation to meet a property `P` of errors. -/
 structure MessageErrorRules (fork : Fork) (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]

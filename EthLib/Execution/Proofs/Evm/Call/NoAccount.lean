@@ -80,19 +80,6 @@ private theorem step_eq_child_hosts {evm caller : Evm fork Meter} {message : Mes
 
 /-! ## Calls and creations -/
 
-/-- A move of ether never fails for no account. -/
-private theorem moveEther_ne_noAccount (tx : TransactionState) (sender recipient : Address)
-    (amount : Base.U256) (address : Address) :
-    (tx.moveEther fork sender recipient amount).mapError EvmError.state ≠
-      .error (.state (.noAccount address)) := by
-  intro h
-  cases hx : tx.moveEther fork sender recipient amount with
-  | ok a => rw [hx] at h; cases h
-  | error e =>
-    rw [hx] at h
-    cases h
-    rcases State.TransactionState.error_moveEther hx with h | h <;> cases h
-
 /-- The rules for no call or creation to fail for no account. -/
 private theorem noAccountRules [LawfulGasMeter Meter] :
     -- No failure of a call or creation is an error for no account, at any address.
@@ -117,7 +104,7 @@ private theorem noAccountRules [LawfulGasMeter Meter] :
         (Nat.le_trans (by decide) hge)))
   transfer _ _ _ hx _ he := by
     cases he
-    exact moveEther_ne_noAccount _ _ _ _ _ (by rw [hx]; rfl)
+    rcases State.TransactionState.error_moveEther hx with h | h <;> cases h
   enter _ hosts hentered := by
     rcases hentered with ⟨-, rfl, -⟩ | ⟨-, hentry, -⟩
     · exact hosts

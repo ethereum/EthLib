@@ -98,11 +98,7 @@ private theorem overflowRules [LawfulGasMeter Meter] :
     cases he
     exact TransactionState.moveEther_ne_balanceOverflow
       (by rw [supply_startState]; exact hroom.lt) _ _ _ _ hx
-  enter _ hroom hentered := by
-    rcases hentered with ⟨-, rfl, -⟩ | ⟨-, hentry, -⟩
-    · exact hroom.mono (Nat.le_of_eq (supply_startState _ _))
-    · exact hroom.mono
-        (Nat.le_of_eq ((TransactionState.supply_moveEther hentry).trans (supply_startState _ _)))
+  enter _ hroom hentered := hroom.mono (Nat.le_of_eq (supply_entered hentered))
   stepAbort inv hs _ address he := by
     subst he
     exact step_ne_balanceOverflow inv address hs
