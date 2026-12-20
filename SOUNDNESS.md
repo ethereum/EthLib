@@ -4748,12 +4748,14 @@ A Ping with SYN gets a Ping with ACK and the same value, and a Go Away from the 
 `receive_ping` (`Networking/Proofs/Libp2p/YamuxSession.lean`) proves the reply to a Ping.
 `run_parity` proves that every stream in the table has a nonzero ID of its opener's parity.
 `send_window` proves that the data sent on a stream is at most 256 KiB plus the deltas of the Window Updates without RST received on it.
+`run_send_data_ok` proves that Data frames without flags that this side sends on one stream take exactly their total length from its window when it fits.
+`run_send_data_error` proves that a run past the window fails on the first frame longer than the window left before it.
 The table keeps the open streams by ID, and a stream leaves it once both directions are closed: by FIN each way, or by a RST of either side.
 Each side keeps the highest ID that it opened, and a stream whose ID is at or below the mark of its opener and that is not in the table is closed.
 `isClosedId_of_fin` and `isClosedId_of_rst` prove that FIN both ways, or any RST, closes a stream, and `isClosedId_iff` states which IDs are closed: those outside the table that some opening by the same side reached.
 
 The source leaves several cases open, and each refused one gets its own error.
-Data beyond the window of the receiver is `windowExceeded`, though the source says only to track the window and names no reaction.
+Data beyond the window is `windowExceeded`, whichever side sends it, though the source says only to track the window and names no reaction.
 Frames that the peer wrote before it learned of a RST by this side may still arrive, and the table cannot tell them from other late frames once the stream has left it.
 So every frame of the peer without SYN on a closed ID is accepted and dropped, and a frame of this side on it is `closedStream`.
 That covers an ID that its opener passed over, and data of the peer after its own FIN once both FINs are in, which is `afterFin` while this side's direction is still open.
