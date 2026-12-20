@@ -682,6 +682,42 @@ theorem computeWeakSubjectivityPeriodElectra_le_mainnet
   Nat.le_trans (computeWeakSubjectivityPeriodElectra_le (by decide) (by decide) (by decide) h)
     (by decide)
 
+/-- In Electra and Fulu, on mainnet, the period is at least 3532 epochs from `2^23` ether.
+
+From `2^23` ether the churn is the total over `2^16`, rounded down, not its floor of 128 ether. -/
+theorem le_computeWeakSubjectivityPeriodElectra_mainnet
+    -- A mainnet state, its total active balance and a period.
+    {state : BeaconState Preset.mainnet fork} {total : Gwei} {period : Epoch}
+    -- The total active balance of `state` is `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
+    -- The total active balance is at least `2^23` ether.
+    (large : 2 ^ 23 * 10 ^ 9 ≤ total.toNat)
+    -- The rule of Electra gives the period `period` for `state`.
+    (periodOk : computeWeakSubjectivityPeriodElectra Config.mainnet state = .ok period) :
+    -- The period is at least 3532 epochs.
+    3532 ≤ period.toNat := by
+  obtain ⟨_, churn, totalPeriod, churnOk, hperiod⟩ :=
+    computeWeakSubjectivityPeriodElectra_eq_ok_iff.mp periodOk
+  cases totalOk.symm.trans totalPeriod
+  obtain ⟨_, totalChurn, -, churnValue⟩ := getBalanceChurnLimit_ok_iff.mp churnOk
+  cases totalOk.symm.trans totalChurn
+  obtain ⟨-, -, hpos, -, hvalue⟩ := balanceChurnPeriod_eq_ok_iff.mp hperiod
+  subst churnValue
+  simp only [toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div] at hpos hvalue
+  have hdelay : Config.mainnet.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat = 256 := by decide
+  have hi : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 1000000000 := by decide
+  have hQ : Config.mainnet.CHURN_LIMIT_QUOTIENT.toNat = 65536 := by decide
+  have hm : Config.mainnet.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat = 128000000000 := by decide
+  simp only [hdelay, hi, hQ, hm] at hpos hvalue
+  rw [hvalue]
+  generalize total.toNat = t at *
+  -- From `2^23` ether the share `t / 2^16` reaches the floor, and rounding only lowers it.
+  have hmax : max 128000000000 (t / 65536) = t / 65536 := Nat.max_eq_right (by omega)
+  rw [hmax] at hpos ⊢
+  generalize hc : t / 65536 - t / 65536 % 1000000000 = c at hpos ⊢
+  have hdiv : 3276 ≤ 10 * t / (200 * c) := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  omega
+
 /-- From Gloas: the three churns follow from the total active balance, and bound it above. -/
 private theorem gloasWeightedChurn_bounds
     -- A configuration, a state, a total balance and a churn.

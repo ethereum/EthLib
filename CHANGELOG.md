@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, on mainnet, the Electra weak subjectivity period is at least 3532 epochs from `2^23` ether of total active balance ([#6910](https://github.com/ethereum/EthLib/pull/6910)).
+  `le_computeWeakSubjectivityPeriodElectra_mainnet` (new, `Consensus/Proofs/WeakSubjectivity.lean`) proves it; the bound is reached at `2^23` ether.
+  With the Gloas bound of 1658 epochs, a Gloas period is then at most half an Electra period, as EIP-8061 expects.
+
 - In Lean, Beacon API answers by root stay sound on stores that the fork choice handlers reach while removing invalid payloads at any point ([#6911](https://github.com/ethereum/EthLib/pull/6911)).
   `Store.ReachableWithInvalidPayloads` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) adds `onInvalidPayload` steps to `Store.Reachable`, and `Store.Reachable.reachableWithInvalidPayloads` (new, same file) embeds every reachable store.
   `Store.ReachableWithInvalidPayloads.blockStates_contains`, `.exists_blockState` and `.blockState_latestBlockHeader` (new, same file) show that such a store keeps a state exactly where it keeps a block.
