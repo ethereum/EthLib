@@ -5521,6 +5521,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the 64-bit word arithmetic keeps one copy of the wrapping sum lemma and of the borrow subtraction ([#6865](https://github.com/ethereum/EthLib/pull/6865)).
+  `Word64.add_exact` (`Cryptography/Word64.lean`) goes: it repeated `Base.Uint64.toNat_add_of_lt`, which moves from `Base/Proofs/Uint64.lean` to `Base/Uint64.lean` with the same name and statement.
+  `Secp256k1.Montgomery.subtractColumnCarry` goes: it computed the same words as `Word64.subWithBorrow`, which the difference of products now calls.
+  `Word64.subWithBorrow_lo_add` and `Word64.subWithBorrow_hi_le_two` (new) state the result of the subtraction for any borrow in: the equation, and a borrow out of at most 2.
+  `Word64.toNat_and_one` (new) states that the low bit of a word is the word mod 2, in place of two private copies in the secp256k1 files.
+  Migration: `Word64.add_exact h` becomes `Base.Uint64.toNat_add_of_lt h`, and `subtractColumnCarry pos neg carry` becomes `subWithBorrow pos neg carry`.
 - In Lean, the facts about the bytes of a slice of a byte array move to `Base/Proofs/ByteList.lean`, in namespace `EthLib.Base` ([#6863](https://github.com/ethereum/EthLib/pull/6863)).
   They sat in the RLP and DER proofs, but hold for any byte array.
   So the DER, scrypt and ChaCha20-Poly1305 proofs no longer keep private copies.
