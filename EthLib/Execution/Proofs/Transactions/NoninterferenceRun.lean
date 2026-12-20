@@ -101,17 +101,9 @@ private theorem reads_settleGas {env : BlockEnvironment fork}
 
 /-- A deletion of the touched empty accounts keeps every read. -/
 theorem readsLe_destroyTouchedEmptyAccounts (tx : TransactionState)
-    (touched : List Address) : tx.ReadsLe (tx.destroyTouchedEmptyAccounts fork touched) := by
-  unfold TransactionState.destroyTouchedEmptyAccounts
-  split
-  · exact .refl tx
-  · induction touched generalizing tx with
-    | nil => exact .refl tx
-    | cons address rest ih =>
-      simp only [List.foldl_cons]
-      split
-      · exact (readsLe_destroyAccount tx address).trans (ih _)
-      · exact ih tx
+    (touched : List Address) : tx.ReadsLe (tx.destroyTouchedEmptyAccounts fork touched) :=
+  TransactionState.destroyTouchedEmptyAccounts_invariant tx.ReadsLe (.refl tx)
+    fun s hs address _ _ => hs.trans (readsLe_destroyAccount s address)
 
 /-- The deletion of the marked accounts keeps every read. -/
 theorem readsLe_deleteMarkedAccounts {tx tx' : TransactionState}
@@ -336,29 +328,22 @@ private theorem createdRead_processMessageCall [LawfulGasMeter Meter] {chainId :
       .ok output) :
     -- Every account that the state of `output` created is among its account reads.
     CreatedRead output.state := by
-  rw [processMessageCall_unfold] at h
-  split at h
-  · split at h
-    · cases h
-    · cases h
-      exact fun address hmem => absurd hmem (hnone address)
-  rename_i first hfirst
+  rcases processMessageCall_ok_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
+  · rw [hs]
+    exact fun address hmem => absurd hmem (hnone address)
   have hstart : CreatedRead first.state := fun address hmem =>
     absurd (createdAccounts_prepareFirstFrame hfirst ▸ hmem) (hnone address)
-  split at h
-  · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    cases h
-    have hrun := createdRead_processCreateMessage hstart (by
+  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
+  · have hrun := createdRead_processCreateMessage hstart (by
       rw [(substate_prepareFirstFrame hfirst).2.2.2]
       exact currentRead_prepareFirstFrame recipient hfirst) hrun
-    rw [state_ofFrame]
+    rw [hs, state_ofFrame]
     split
     · exact hrun
     · exact createdRead_writePendingCode hrun
-  · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    cases h
-    have hrun := createdRead_processMessage hstart hrun
-    rw [state_ofFrame]
+  · have hrun := createdRead_processMessage hstart hrun
+    rw [hs, state_ofFrame]
     split
     · exact hrun
     · exact createdRead_writePendingCode hrun

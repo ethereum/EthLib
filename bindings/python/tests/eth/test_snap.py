@@ -190,7 +190,8 @@ def test_access_lists_answer(lists: list[rlp.Item], accepted: bool) -> None:
 
 # The example of GetTrieNodes: an account node, then two storage nodes of another account.
 # 0x3a is the odd leaf path [a], and 0x0012 the even extension path [1, 2].
-TRIE_PATHS = [[H[0]], [H[1], b"\x3a", b"\x00\x12"]]
+# The root of the account trie, then two storage nodes of the account with hash H[1].
+TRIE_PATHS = [[b"\x00"], [H[1], b"\x3a", b"\x00\x12"]]
 
 
 def _trie_nodes_request(paths: list[list[bytes]]) -> bytes:
@@ -218,12 +219,47 @@ def test_trie_nodes_answer(count: int, request_id: int, accepted: bool) -> None:
 
 
 @pytest.mark.parametrize(
+    "paths",
+    [
+        # A path of 62 nibbles: flag 0, padding 0, then 31 bytes, 32 bytes in all.
+        [[b"\x00" + H[0][:31]]],
+        # A path of 63 nibbles: flag 1 and the first nibble, then 31 bytes.
+        [[b"\x1a" + H[0][:31]]],
+        # The same paths in the storage trie of an account.
+        [[H[1], b"\x00" + H[0][:31], b"\x1a" + H[0][:31]]],
+    ],
+)
+def test_trie_nodes_long_compact_path(paths: list[list[bytes]]) -> None:
+    # A compact path of 32 bytes names one node, like a shorter one.
+    count = max(1, len(paths[0]) - 1)
+    request = _trie_nodes_request(paths)
+    assert trie_nodes_answer(request, rlp.encode([_p(7), [b"\xc0"] * count])) is True
+    assert trie_nodes_answer(request, rlp.encode([_p(7), [b"\xc0"] * (count + 1)])) is False
+
+
+@pytest.mark.parametrize(
     "paths, message, code",
     [
         ([[b"\x00" * 33]], "a trie node path has 33 bytes, more than 32", 5),
         # A first nibble above 3 is not a compact encoding.
-        ([[b"\x40"]], "a partial trie node path is not a valid compact encoding", 6),
-        ([[H[0]], []], "a list of trie node paths is empty", 7),
+        ([[b"\x40"]], "a trie node path is not a valid compact encoding", 6),
+        # A path of 32 bytes alone reads as compact, so these plain bytes, with padding 1, fail.
+        ([[b"\x40" + bytes(31)]], "a trie node path is not a valid compact encoding", 6),
+        ([[H[0]]], "a trie node path is not a valid compact encoding", 6),
+        # The same holds for a storage path.
+        ([[H[1], H[0]]], "a trie node path is not a valid compact encoding", 6),
+        ([[b"\x00"], []], "a list of trie node paths is empty", 7),
+        # The account of a storage group is its full hash, never a compact path.
+        (
+            [[b"\x00", b"\x00"]],
+            "the account hash of a storage path list is not 32 bytes long (it has 1)",
+            8,
+        ),
+        (
+            [[H[1][:31], b"\x00"]],
+            "the account hash of a storage path list is not 32 bytes long (it has 31)",
+            8,
+        ),
     ],
 )
 def test_trie_nodes_bad_path(paths: list[list[bytes]], message: str, code: int) -> None:

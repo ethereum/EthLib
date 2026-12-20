@@ -214,12 +214,18 @@ def UINT256_MAX : Base.U256 := BitVec.allOnes 256
 
 A withdrawal names a validator or a builder through the same index field.
 
-[EIP-7732](https://eips.ethereum.org/EIPS/eip-7732#index-flags) defines it. -/
+[EIP-7732][eip-7732] defines it.
+
+[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#index-flags
+-/
 def BUILDER_INDEX_FLAG : UInt64 := 2 ^ 40
 
 /-- From Gloas: the domain type of a builder's bid and of its payload envelope.
 
-[EIP-7732](https://eips.ethereum.org/EIPS/eip-7732#domains) defines the four Gloas domains. -/
+[EIP-7732][eip-7732] defines the four Gloas domains.
+
+[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#domains
+-/
 def DOMAIN_BEACON_BUILDER : DomainType := #v[0x0B, 0x00, 0x00, 0x00]
 
 /-- From Gloas: the domain type of a vote of the payload timeliness committee. -/
@@ -233,12 +239,18 @@ def DOMAIN_BUILDER_DEPOSIT : DomainType := #v[0x0E, 0x00, 0x00, 0x00]
 
 /-- From Gloas: the builder index of a payload that the proposer built itself, `2^64 - 1`.
 
-[EIP-7732](https://eips.ethereum.org/EIPS/eip-7732#misc) defines it. -/
+[EIP-7732][eip-7732] defines it.
+
+[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#misc
+-/
 def BUILDER_INDEX_SELF_BUILD : BuilderIndex := UInt64.ofNat (2 ^ 64 - 1)
 
 /-- From Gloas: the numerator of the share of attesting balance that releases a builder payment.
 
-[EIP-7732](https://eips.ethereum.org/EIPS/eip-7732#misc) sets the share to 6/10. -/
+[EIP-7732][eip-7732] sets the share to 6/10.
+
+[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#misc
+-/
 def BUILDER_PAYMENT_THRESHOLD_NUMERATOR : UInt64 := 6
 
 /-- From Gloas: the denominator of the share of attesting balance that releases a payment. -/
@@ -246,24 +258,36 @@ def BUILDER_PAYMENT_THRESHOLD_DENOMINATOR : UInt64 := 10
 
 /-- From Gloas: the first byte of the withdrawal credentials of a builder.
 
-[EIP-7732](https://eips.ethereum.org/EIPS/eip-7732#withdrawal-prefixes) defines it. -/
+[EIP-7732][eip-7732] defines it.
+
+[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#withdrawal-prefixes
+-/
 def BUILDER_WITHDRAWAL_PREFIX : Vector UInt8 1 := #v[0xB0]
 
 /-- From Gloas: the version of the builders that may submit payloads.
 
-[EIP-7732](https://eips.ethereum.org/EIPS/eip-7732#builder-versions) defines it. -/
+[EIP-7732][eip-7732] defines it.
+
+[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-versions
+-/
 def PAYLOAD_BUILDER_VERSION : UInt8 := 0
 
 /-- From Gloas: the type of a builder deposit request.
 
-[EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#constants) defines it. -/
+[EIP-8282][eip-8282] defines it.
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants
+-/
 def BUILDER_DEPOSIT_REQUEST_TYPE : Vector UInt8 1 :=
   -- The byte 0x03.
   #v[Base.RequestType.builderDeposit.toByte]
 
 /-- From Gloas: the type of a builder exit request.
 
-[EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#constants) defines it. -/
+[EIP-8282][eip-8282] defines it.
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants
+-/
 def BUILDER_EXIT_REQUEST_TYPE : Vector UInt8 1 :=
   -- The byte 0x04.
   #v[Base.RequestType.builderExit.toByte]

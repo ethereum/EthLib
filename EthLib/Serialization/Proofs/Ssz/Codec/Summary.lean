@@ -43,11 +43,6 @@ theorem hashTreeRoot_chunk {data : Bytes} (width : data.size = bytesPerChunk) :
     Bind.bind, Except.bind, pure, Except.pure]
   rfl
 
-/-- The root one leaf position contributes, a gap counting as a zero node. -/
-private def slotRoot : Option (Desc × Value) → Except Err Bytes
-  | none => .ok zeroChunk
-  | some (shape, value) => hashTreeRoot shape value
-
 /-- Two lists mapped to the same results give the same traversal. -/
 private theorem mapM_of_map {α β : Type} {f : α → Except Err Bytes} {g : β → Except Err Bytes} :
     ∀ {left : List α} {right : List β}, left.map f = right.map g → left.mapM f = right.mapM g

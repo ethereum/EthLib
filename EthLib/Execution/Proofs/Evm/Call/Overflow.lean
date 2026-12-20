@@ -84,168 +84,38 @@ theorem step_ne_balanceOverflow [LawfulGasMeter Meter] {evm : Evm fork Meter}
   rw [← TransactionState.supply_eq_of_sameOutside same] at room
   exact selfdestructTransfer_ne_balanceOverflow room _ _ address h
 
-/-- A run of a frame never overflows a balance when the supply of its frame leaves room. -/
-private theorem runFrame_ne_balanceOverflow [LawfulGasMeter Meter]
-    -- The gas bound, and a bound `supply` on the supply in wei.
-    {bound supply : Nat}
-    -- The runner of messages below the gas bound.
-    {runChild : MessageRunner fork Meter bound}
-    -- The bound `supply` leaves room for every credit of a message.
-    (room : SupplyRoom fork supply)
-    -- A message that the runner runs from a supply of at most `supply` never overflows a balance.
-    (never : ∀ caller message lt, caller.state.supply ≤ supply →
-      ∀ address, runChild caller message lt ≠ .error (.state (.balanceOverflow address)))
-    -- Each message that the runner completes ends with at most the supply of its caller.
-    (keeps : ∀ caller message lt ended, runChild caller message lt = .ok ended →
-      ended.val.state.supply ≤ caller.state.supply)
-    -- The frame, within the gas `bound`.
-    {evm : Evm fork Meter} {within : GasMeter.gasHeld evm.gas ≤ bound}
-    -- The frame holds a supply of at most `supply`.
-    (le : evm.state.supply ≤ supply)
-    -- The address of a balance.
-    (address : Address) :
-    -- The run of the frame does not fail with an overflow of the balance at `address`.
-    runFrame (step fork) (step_decreases fork) bound runChild evm within ≠
-      .error (.state (.balanceOverflow address)) := by
-  -- No step raises the supply.
-  --
-  -- So every frame of a message has at most the supply that the message starts with.
-  have T := fun {evm : Evm fork Meter} {result} (h : step fork evm = .ok result) =>
-    (stepRules_supply_le (fork := fork) (Meter := Meter)).step_of_approve
-      (fun _ => supply_approveStep_le) h
-  revert le
-  refine runFrame_induct
-    (motive := fun evm _ r => evm.state.supply ≤ supply →
-      r ≠ .error (.state (.balanceOverflow address)))
-    ?case1 ?case2 ?case3 ?case4 ?case5 ?case6 ?case7 ?case8 evm within
-  all_goals (intros; rename_i le)
-  case case1 _ _ hstep _ =>
-    intro h
-    cases h
-    exact step_ne_balanceOverflow (room.mono le) address hstep
-  case case3 hstep _ ih => exact ih (Nat.le_trans (T hstep) le)
-  case case4 hstep _ _ ran =>
-    intro h
-    cases h
-    exact never _ _ _ (Nat.le_trans (T hstep).1 le) address ran
-  case case5 hstep _ _ _ _ _ resumed _ =>
-    intro h
-    cases h
-    exact resume_ne_state hstep _ resumed
-  case case7 hstep _ _ _ ran _ resumed _ ih =>
-    refine ih ?_
-    rw [(sameContext_of_step_eq_child hstep resumed).state, state_incorporateChild]
-    exact Nat.le_trans (keeps _ _ _ _ ran) (Nat.le_trans (T hstep).1 le)
-  all_goals nofun
+/-- The rules for no call or creation to overflow a balance when the supply leaves room.
 
-/-- No call or creation overflows a balance when the supply it starts with leaves room. -/
-theorem processMessage_ne_balanceOverflow_of_gas [LawfulGasMeter Meter]
-    -- The gas of the message, the measure of a strong induction over calls and creations together.
-    (n : Nat) :
-    -- Take a call with `n` gas, its state and substate, and a meter holding at most that gas.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-      -- The supply of the state leaves room for every credit of a message.
-      SupplyRoom fork state.supply → ∀ address,
-        -- The call does not fail with an overflow of the balance at any address.
-        processMessage fork message state substate meter held ≠
-          .error (.state (.balanceOverflow address))) ∧
-    -- Take a creation with `n` gas, its state and substate, and a meter holding at most that gas.
-    (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
-      (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-      -- The supply of the state leaves room for every credit of a message.
-      SupplyRoom fork state.supply → ∀ address,
-        -- The creation does not fail with an overflow of the balance at any address.
-        processCreateMessage fork message state substate meter held ≠
-          .error (.state (.balanceOverflow address))) := by
-  induction n using Nat.strongRecOn with
-  | _ n ih =>
-    -- Each message that a frame sends has less gas, so the induction covers it.
-    have never : ∀ (caller : Evm fork Meter) (child : Message fork), child.gas < n →
-        SupplyRoom fork caller.state.supply → ∀ address,
-        (match child.target with
-          | some _ => processMessage (Meter := Meter) fork child caller.state caller.substate.child
-          | none => processCreateMessage (Meter := Meter) fork child caller.state
-            caller.substate.child) ≠ .error (.state (.balanceOverflow address)) := by
-      intro caller child lt room address h
-      split at h
-      · exact (ih child.gas lt).1 child _ _ _ _ rfl room address h
-      · exact (ih child.gas lt).2 child _ _ _ _ rfl room address h
-    -- Each message that returns a frame ends with at most the supply of its caller.
-    --
-    -- A frame that fails gives back the supply of its start.
-    have keeps : ∀ (caller : Evm fork Meter) (child : Message fork) ended, (match child.target with
-          | some _ => processMessage (Meter := Meter) fork child caller.state caller.substate.child
-          | none => processCreateMessage (Meter := Meter) fork child caller.state
-            caller.substate.child) = .ok ended → ended.val.state.supply ≤ caller.state.supply := by
-      intro caller child ended h
-      split at h
-      · exact supply_processMessage_le h
-      · exact supply_processCreateMessage_le h
-    have call : ∀ (message : Message fork) (state : TransactionState) (substate : Substate)
-        (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
-        SupplyRoom fork state.supply → ∀ address,
-        processMessage fork message state substate meter held ≠
-          .error (.state (.balanceOverflow address)) := by
-      intro message state substate meter held hn room address h
-      rw [processMessage_unfold] at h
-      simp only [Except.map] at h
-      split at h
-      · rename_i hdo
-        cases h
-        -- The frame starts with the supply of the message, so its run never overflows.
-        have ran : ∀ {entry : TransactionState}, entry.supply ≤ state.supply →
-            ∀ {e} {substate' : Substate}
-            (h : runFrame (step fork) (step_decreases fork) message.gas
-              (fun caller child _ => match child.target with
-                | some _ => processMessage fork child caller.state caller.substate.child
-                | none => processCreateMessage fork child caller.state caller.substate.child)
-              (startFrame message entry substate' meter) held = .error e),
-            e ≠ .state (.balanceOverflow address) := fun entered _ _ hrun he => by
-          subst he
-          exact runFrame_ne_balanceOverflow room
-            (fun caller child lt le => never caller child (hn ▸ lt) (room.mono le))
-            (fun caller child _ ended ran => keeps caller child ended ran) entered address hrun
-        have started := supply_startState message state
-        split at hdo
-        · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-          · cases hx : (startState fork message state).moveEther fork message.caller
-              message.currentTarget message.value with
-            | ok a => rw [hx] at hm; cases hm
-            | error e' =>
-              rw [hx] at hm
-              cases hm
-              -- The move of a value takes the value from the caller first.
-              --
-              -- So the target ends with at most what two distinct balances hold.
-              --
-              -- That is at most the supply.
-              exact TransactionState.moveEther_ne_balanceOverflow (started ▸ room.lt) _ _ _
-                address hx
-          have entered := (TransactionState.supply_moveEther
-            (Base.mapError_ok_iff.mp hentry)).trans started
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo
-               obtain ⟨_, se, hse, he⟩ := runPrecompile_eq_error_code hrun
-               cases he; cases State.TransactionState.error_getCode hse)
-            | (rename_i hrun; cases hdo; exact ran (Nat.le_of_eq entered) hrun rfl)
-        · rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
-          · cases hm
-          cases hentry
-          repeat' split at hdo
-          all_goals first
-            | (cases hdo; done)
-            | (rename_i hrun; cases hdo
-               obtain ⟨_, se, hse, he⟩ := runPrecompile_eq_error_code hrun
-               cases he; cases State.TransactionState.error_getCode hse)
-            | (rename_i hrun; cases hdo; exact ran (Nat.le_of_eq started) hrun rfl)
-      · cases h
-    refine ⟨call, fun message state substate meter held hn room address h => ?_⟩
-    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
-    exact call message prepared substate meter held hn
-      (by rwa [supply_prepareCreation hprep]) address hm
+The invariant of a frame is that the supply of its state leaves room.
+
+No step raises the supply, and no message ends with more supply than its caller has. -/
+private theorem overflowRules [LawfulGasMeter Meter] :
+    MessageErrorRules fork Meter (fun e => ∀ address, e ≠ .state (.balanceOverflow address))
+      (fun _ state => SupplyRoom fork state.supply) (fun _ state => SupplyRoom fork state.supply)
+      (fun evm : Evm fork Meter => SupplyRoom fork evm.state.supply) where
+  prepare hk hprep := by rwa [supply_prepareCreation hprep]
+  -- The move takes the value from the caller first, so the target ends within the supply.
+  transfer hroom _ _ hx _ he := by
+    cases he
+    exact TransactionState.moveEther_ne_balanceOverflow
+      (by rw [supply_startState]; exact hroom.lt) _ _ _ _ hx
+  enter _ hroom hentered := hroom.mono (Nat.le_of_eq (supply_entered hentered))
+  stepAbort inv hs _ address he := by
+    subst he
+    exact step_ne_balanceOverflow inv address hs
+  next inv hs := inv.mono (stepRules_supplyLe.step hs).1
+  send inv hs := by split <;> exact inv.mono (stepRules_supplyLe.step hs).1.1
+  resumeAbort _ hs hr _ address he := by
+    subst he
+    exact resume_ne_state hs _ hr
+  resumeOk inv hs hc hr := by
+    simp only [processRunner] at hc
+    refine inv.mono ?_
+    rw [(sameContext_of_step_eq_child hs hr).state, state_incorporateChild]
+    refine Nat.le_trans ?_ (stepRules_supplyLe.step hs).1.1
+    split at hc
+    · exact (supplyLe_processMessage hc).1
+    · exact (supplyLe_processCreateMessage hc).1
 
 /-- No call overflows a balance when the supply it starts with leaves room. -/
 theorem processMessage_ne_balanceOverflow [LawfulGasMeter Meter] {message : Message fork}
@@ -254,8 +124,7 @@ theorem processMessage_ne_balanceOverflow [LawfulGasMeter Meter] {message : Mess
     (address : Address) :
     processMessage fork message state substate meter held ≠
       .error (.state (.balanceOverflow address)) :=
-  (processMessage_ne_balanceOverflow_of_gas message.gas).1 message state substate meter held rfl
-    room address
+  fun h => (overflowRules.errorsMeet message state substate meter held).1 room _ h address rfl
 
 /-- No creation overflows a balance when the supply it starts with leaves room. -/
 theorem processCreateMessage_ne_balanceOverflow [LawfulGasMeter Meter] {message : Message fork}
@@ -264,7 +133,6 @@ theorem processCreateMessage_ne_balanceOverflow [LawfulGasMeter Meter] {message 
     (address : Address) :
     processCreateMessage fork message state substate meter held ≠
       .error (.state (.balanceOverflow address)) :=
-  (processMessage_ne_balanceOverflow_of_gas message.gas).2 message state substate meter held rfl
-    room address
+  fun h => (overflowRules.errorsMeet message state substate meter held).2 room _ h address rfl
 
 end EthLib.Execution.Evm

@@ -525,6 +525,54 @@ theorem validateSingleAttestation_of_wrong_subnet
     hasState, atHead, inRange, subnetOf, wrong, bind, Except.bind, pure, Except.pure,
     Except.mapError]
 
+/-- A single attestation is accepted only on the subnet that the head state gives.
+
+Its committee index is then below the committee count of the head state. -/
+theorem subnet_of_validateSingleAttestation_accept
+    -- The single attestation passes gossip validation on `subnetId`.
+    (accepted : validateSingleAttestation config checks seen store statuses electra attestation
+      currentTimeMs subnetId = .ok .accept) :
+    -- The state after the head is `current`.
+    ∃ current, store.headState config = .ok current ∧
+      -- The committee index is below the count of `current` at the target epoch.
+      attestation.committeeIndex < getCommitteeCountPerSlot current attestation.data.target.epoch ∧
+      -- With that count, the subnet of the committee is `subnetId`, the subnet of the topic.
+      computeSubnetForAttestation preset config
+        (getCommitteeCountPerSlot current attestation.data.target.epoch)
+        attestation.data.slot attestation.committeeIndex = .ok subnetId := by
+  unfold validateSingleAttestation at accepted
+  by_cases hseen : (attestation.data.target.epoch, attestation.attesterIndex) ∈
+      seen.attestationValidatorEpochs
+  · simp [hseen, ignoreUnless, ValidationResult.andThenM, pure, Except.pure] at accepted
+  · simp only [hseen, List.contains_eq_mem, decide_false, Bool.not_false, ignoreUnless, ↓reduceIte,
+      ValidationResult.andThenM] at accepted
+    cases hd : dataIndexOutcome fork attestation.data.index "attestation data index is non-zero"
+        "attestation data index must be 0 or 1" with
+    | ignore _ | reject _ => simp [hd, pure, Except.pure] at accepted
+    | accept =>
+      simp only [hd] at accepted
+      cases hv : votedBlockOutcome store attestation.data.beaconBlockRoot with
+      | ignore _ | reject _ => simp [hv, pure, Except.pure] at accepted
+      | accept =>
+        simp only [hv, bind, Except.bind] at accepted
+        cases head : store.headState config with
+        | error => simp [head] at accepted
+        | ok current =>
+          simp only [head] at accepted
+          by_cases hidx : attestation.committeeIndex <
+              getCommitteeCountPerSlot current attestation.data.target.epoch
+          · simp only [hidx, rejectUnless] at accepted
+            cases hsub : computeSubnetForAttestation preset config
+                (getCommitteeCountPerSlot current attestation.data.target.epoch)
+                attestation.data.slot attestation.committeeIndex with
+            | error => simp [hsub, Except.mapError] at accepted
+            | ok subnet =>
+              simp only [hsub, Except.mapError] at accepted
+              by_cases heq : subnet = subnetId
+              · exact ⟨current, rfl, hidx, heq ▸ hsub⟩
+              · simp [heq, pure, Except.pure] at accepted
+          · simp [hidx, rejectUnless, pure, Except.pure] at accepted
+
 end Single
 
 /-! ## Attestations, before Electra -/
@@ -830,6 +878,44 @@ theorem validateBeaconAttestation_of_wrong_subnet
       .ok (.reject "attestation is for wrong subnet") := by
   simp [validateBeaconAttestation, votedBlockOutcome, known, hasState, atHead, inRange, subnetOf,
     wrong, bind, Except.bind, pure, Except.pure, Except.mapError]
+
+/-- An attestation is accepted only on the subnet that the head state gives.
+
+Its committee index is then below the committee count of the head state. -/
+theorem subnet_of_validateBeaconAttestation_accept
+    -- The attestation passes gossip validation on `subnetId`.
+    (accepted : validateBeaconAttestation config checks seen store early attestation currentTimeMs
+      subnetId = .ok .accept) :
+    -- The state after the head is `current`.
+    ∃ current, store.headState config = .ok current ∧
+      -- The committee index is below the count of `current` at the target epoch.
+      attestation.data.index < getCommitteeCountPerSlot current attestation.data.target.epoch ∧
+      -- With that count, the subnet of the committee is `subnetId`, the subnet of the topic.
+      computeSubnetForAttestation preset config
+        (getCommitteeCountPerSlot current attestation.data.target.epoch)
+        attestation.data.slot attestation.data.index = .ok subnetId := by
+  unfold validateBeaconAttestation at accepted
+  cases hv : votedBlockOutcome store attestation.data.beaconBlockRoot with
+  | ignore _ | reject _ => simp [hv, ValidationResult.andThenM, pure, Except.pure] at accepted
+  | accept =>
+    simp only [hv, ValidationResult.andThenM, bind, Except.bind] at accepted
+    cases head : store.headState config with
+    | error => simp [head] at accepted
+    | ok current =>
+      simp only [head] at accepted
+      by_cases hidx : attestation.data.index <
+          getCommitteeCountPerSlot current attestation.data.target.epoch
+      · simp only [hidx, rejectUnless] at accepted
+        cases hsub : computeSubnetForAttestation preset config
+            (getCommitteeCountPerSlot current attestation.data.target.epoch)
+            attestation.data.slot attestation.data.index with
+        | error => simp [hsub, Except.mapError] at accepted
+        | ok subnet =>
+          simp only [hsub, Except.mapError] at accepted
+          by_cases heq : subnet = subnetId
+          · exact ⟨current, rfl, hidx, heq ▸ hsub⟩
+          · simp [heq, pure, Except.pure] at accepted
+      · simp [hidx, rejectUnless, pure, Except.pure] at accepted
 
 end Attestations
 

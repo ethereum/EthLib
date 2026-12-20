@@ -96,20 +96,9 @@ theorem keepsCodeOrigin_prepareFirstFrame {chainId : Nat}
     {auths : List Authorization} {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    KeepsCodeOrigin fork state first.state := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact keepsCodeOrigin_recordAccountRead _ _
-  | some target =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    have vdone := keepsCodeOrigin_applyAuthorizations run.doneOk
-    -- The read of the recipient, if the call makes one, only records a read.
-    have v1 : KeepsCodeOrigin fork state run.read :=
-      run.read_of (vdone.trans (keepsCodeOrigin_recordAccountRead _ _)) vdone
-    have v2 : KeepsCodeOrigin fork state (run.read.recordAccountRead target) :=
-      v1.trans (keepsCodeOrigin_recordAccountRead _ _)
-    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
-    exact run.result_of (fun _ => v2) fun _ _ _ => v2.trans (keepsCodeOrigin_recordAccountRead _ _)
+    KeepsCodeOrigin fork state first.state :=
+  prepareFirstFrame_state_of (P := KeepsCodeOrigin fork state) (.refl _)
+    (fun _ hdone => keepsCodeOrigin_applyAuthorizations hdone)
+    (fun _ _ v => v.trans (keepsCodeOrigin_recordAccountRead _ _)) h
 
 end EthLib.Execution.Transactions

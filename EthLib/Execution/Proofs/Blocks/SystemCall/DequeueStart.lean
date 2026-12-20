@@ -296,11 +296,7 @@ theorem spec_dequeue {system wsys wstart rest : Nat}
       simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hd256, Nat.mod_eq_of_lt hm256] at h
       omega
     have hn : numDequeued c.maxPerBlock r = c.maxPerBlock := Nat.min_eq_right (by omega)
-    jump_step
-    jump_step
-    jump_step
-    jump_step
-    jump_step
+    iterate 5 jump_step
     refine Spec.reshape (s' := [BitVec.ofNat 256 0, BitVec.ofNat 256 (numDequeued c.maxPerBlock r),
       r 2, r 3]) (by rw [hn]; rfl) rfl rfl ?_
     exact Spec.consequence (hrest' _ ss₂ _ r hacc' hS ⟨hht, hex⟩ (by omega)) (fun _ h => h) post

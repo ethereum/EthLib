@@ -17,7 +17,7 @@ The lemmas here run these bytes at any offset: the exit contract uses them, and 
 
 Source: [EIP-8282][eip-8282-fee], its fee and its system call.
 
-[eip-8282-fee]: https://eips.ethereum.org/EIPS/eip-8282#request-fee
+[eip-8282-fee]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#request-fee
 -/
 
 @[expose] public section
@@ -340,10 +340,7 @@ theorem spec_fee
     refine sload_then (Nat.le_trans (by decide) hfork) (by fee_code) (by fee_code) (by omega)
       hpure fun g₂ ss₂ hg₂ hl₂ => ?_
     simp only [storageOf_recordStorageRead, hr]
-    fee_step
-    fee_step
-    fee_step
-    fee_step
+    iterate 4 fee_step
     have hlt := lt_of_feeFits (by decide) (by decide) (hfits hinh)
     unfold effectiveExcess at hlt hcont
     have ht' : target < 2 ^ 256 := by omega
@@ -354,11 +351,7 @@ theorem spec_fee
       refine Triple.seq (jumpi_taken (hl 76 (by decide)) (by fee_code) (by omega) hz
         (by rw [hc.toNat_dest (by decide)]; exact hc.dest81)) ?_
       rw [hc.toNat_dest (by decide)]
-      fee_step
-      fee_step
-      fee_step
-      fee_step
-      fee_step
+      iterate 5 fee_step
       have he : add (sub (r 1#256) (BitVec.ofNat 256 target)) (r 0) =
           BitVec.ofNat 256 ((r 0).toNat + ((r 1#256).toNat - target)) := by
         simp only [add, sub]
@@ -422,13 +415,7 @@ theorem spec_getFee
           Answer state result evm :=
       fun _ _ h => h.of_readsAs
         (((TransactionState.ReadsAs.refl _).recordStorageRead _ _).recordStorageRead _ _)
-    fee_step
-    fee_step
-    fee_step
-    fee_step
-    fee_step
-    fee_step
-    fee_step
+    iterate 7 fee_step
     by_cases h0 : message.calldata.size = 0
     · have hz : BitVec.ofNat 256 message.calldata.size = 0 := by rw [h0]; rfl
       fee_step
@@ -491,10 +478,7 @@ theorem spec_input
     rw [hsize]
     simp [equal]
   refine hc.spec_fee hfork hpure hfits (by omega) hrev fun hinh g ss hg hlogs => ?_
-  fee_step
-  fee_step
-  fee_step
-  fee_step
+  iterate 4 fee_step
   refine Triple.seq (jumpi_taken (hl 141 (by decide)) (by fee_code) (by omega) hz
     (by rw [hc.toNat_dest (by decide)]; exact hc.dest158)) ?_
   rw [hc.toNat_dest (by decide)]
@@ -669,10 +653,7 @@ theorem spec_excess
         (WritesStorage.recordStorageRead _ _ _ _) (WritesStorage.recordStorageRead _ _ _ _)) h3,
         h4⟩
     have hw : BitVec.ofNat 256 (2 ^ 256 - 1) = EXCESS_INHIBITOR := rfl
-    tail_step
-    tail_step
-    tail_step
-    tail_step
+    iterate 4 tail_step
     by_cases hinh : r 0 = EXCESS_INHIBITOR
     · -- The inhibitor holds: the excess goes back to 0.
       have hz : equal (BitVec.ofNat 256 (2 ^ 256 - 1)) (r 0) ≠ 0 := by
@@ -683,11 +664,7 @@ theorem spec_excess
       refine Triple.seq (jumpi_taken (hl 78 (by decide)) (by tail_code) (by omega) hz
         (by rw [hc.toNat_dest (by decide)]; exact hc.dest89)) ?_
       rw [hc.toNat_dest (by decide)]
-      tail_step
-      tail_step
-      tail_step
-      tail_step
-      tail_step
+      iterate 5 tail_step
       refine Triple.seq (jump (hl 96 (by decide)) (by tail_code) (by omega)
         (by rw [hc.toNat_dest (by decide)]; exact hc.dest141)) ?_
       rw [hc.toNat_dest (by decide)]
@@ -718,11 +695,7 @@ theorem spec_excess
         rfl
       rw [hv]
       have ht' : target < 2 ^ 256 := by omega
-      tail_step
-      tail_step
-      tail_step
-      tail_step
-      tail_step
+      iterate 5 tail_step
       rw [hs]
       tail_step
       tail_step
@@ -738,10 +711,7 @@ theorem spec_excess
         tail_step
         tail_step
         rw [hs]
-        tail_step
-        tail_step
-        tail_step
-        tail_step
+        iterate 4 tail_step
         refine Triple.seq (jump (hl 106 (by decide)) (by tail_code) (by omega)
           (by rw [hc.toNat_dest (by decide)]; exact hc.dest141)) ?_
         rw [hc.toNat_dest (by decide)]
@@ -761,12 +731,7 @@ theorem spec_excess
             (BitVec.ofNat 256 target) = 0 := by
           rw [greaterThan, ite_eq_right (by rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat,
             Nat.mod_eq_of_lt hb', Nat.mod_eq_of_lt ht']; exact hgt)]
-        tail_step
-        tail_step
-        tail_step
-        tail_step
-        tail_step
-        tail_step
+        iterate 6 tail_step
         refine Triple.seq (jump (hl 96 (by decide)) (by tail_code) (by omega)
           (by rw [hc.toNat_dest (by decide)]; exact hc.dest141)) ?_
         rw [hc.toNat_dest (by decide), ite_eq_right hgt]

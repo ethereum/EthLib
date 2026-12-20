@@ -81,26 +81,36 @@ theorem post (rules : ChargeRules R) {a b c : Evm fork Meter} (hab : R a b)
     R a c :=
   rules.trans hab (rules.static (.of_sameContext same) gas error size)
 
+/-- The rules for a charge of execution gas give the rules for a step that keeps the context. -/
+theorem toContext (rules : ChargeRules R) : ContextRules R where
+  trans := rules.trans
+  keep same gas error memory :=
+    rules.static (.of_sameContext same) gas error fun _ => by rw [memory]
+  charge h := by
+    obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact rules.charge hc
+
+/-- The rules for a charge of execution gas give those for a step that grows or writes memory. -/
+theorem toMemory (rules : ChargeRules R) : MemoryRules R where
+  toContextRules := rules.toContext
+  grow := rules.chargeMemory
+  write same gas error size := rules.static (.of_sameContext same) gas error size
+
 /-- A pop keeps the relation. -/
 theorem popWord_keeps (rules : ChargeRules R) {evm after : Evm fork Meter} {x : U256}
-    (h : popWord evm = .ok (x, after)) : R evm after := by
-  obtain ⟨⟨_, _⟩, -, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.refl _)
+    (h : popWord evm = .ok (x, after)) : R evm after :=
+  rules.toContext.popWord_keeps h
 
 /-- A push keeps the relation. -/
 theorem pushWord_keeps (rules : ChargeRules R) {evm after : Evm fork Meter} {x : U256}
-    (h : pushWord evm x = .ok after) : R evm after := by
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.refl _)
+    (h : pushWord evm x = .ok after) : R evm after :=
+  rules.toContext.pushWord_keeps h
 
 /-- A charge of execution gas keeps the relation. -/
 theorem chargeGas_keeps (rules : ChargeRules R) {evm after : Evm fork Meter} {amount : Nat}
-    (h : chargeGas evm amount = .ok after) : R evm after := by
-  obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.charge hc
+    (h : chargeGas evm amount = .ok after) : R evm after :=
+  rules.toContext.charge h
 
 /-- A charge of a price and of the growth of memory keeps the relation. -/
 theorem chargeGasAndMemory_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
@@ -127,6 +137,12 @@ theorem recordAccountRead_keeps (rules : ChargeRules R) (evm : Evm fork Meter)
     (address : Address) : R evm (recordAccountRead evm address) :=
   rules.static (staticStep_recordAccountRead evm address) rfl rfl fun _ => rfl
 
+/-- The rules for a charge of execution gas give those for a step that reads another account. -/
+theorem toAccount (rules : ChargeRules R) : AccountRules R where
+  toMemoryRules := rules.toMemory
+  access := rules.accessAddress_keeps
+  record := rules.recordAccountRead_keeps
+
 /-- A record of the read of a slot keeps the relation. -/
 theorem recordStorageRead_keeps (rules : ChargeRules R) (evm : Evm fork Meter)
     (address : Address) (key : Bytes32) : R evm (recordStorageRead evm address key) :=
@@ -150,332 +166,153 @@ theorem popTopics_keeps (rules : ChargeRules R) {evm after : Evm fork Meter} {n 
 /-- An instruction with one operand keeps the relation. -/
 theorem unaryOp_keeps (rules : ChargeRules R) {cost : Nat} {f : U256 → U256}
     {evm after : Evm fork Meter} (h : unaryOp cost f evm = .ok after) :
-    R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.chargeGas_keeps h2) (rules.pushWord_keeps h3)))
+    R evm after :=
+  rules.toContext.unaryOp_keeps h
 
 /-- An instruction with two operands keeps the relation. -/
 theorem binaryOp_keeps (rules : ChargeRules R) {cost : Nat} {f : U256 → U256 → U256}
     {evm after : Evm fork Meter} (h : binaryOp cost f evm = .ok after) :
-    R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
-    (rules.trans (rules.chargeGas_keeps h3) (rules.pushWord_keeps h4))))
+    R evm after :=
+  rules.toContext.binaryOp_keeps h
 
 /-- An instruction with three operands keeps the relation. -/
 theorem ternaryOp_keeps (rules : ChargeRules R) {cost : Nat} {f : U256 → U256 → U256 → U256}
     {evm after : Evm fork Meter} (h : ternaryOp cost f evm = .ok after) :
-    R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
-    (rules.trans (rules.popWord_keeps h3)
-      (rules.trans (rules.chargeGas_keeps h4) (rules.pushWord_keeps h5)))))
+    R evm after :=
+  rules.toContext.ternaryOp_keeps h
 
 /-- POP keeps the relation. -/
 theorem popStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : popStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.chargeGas_keeps h2))
+    (h : popStep evm = .ok after) : R evm after :=
+  rules.toContext.popStep_keeps h
 
 /-- PUSHn keeps the relation. -/
 theorem pushN_keeps (rules : ChargeRules R) {n : Fin 33} {evm after : Evm fork Meter}
-    (h : pushN n evm = .ok after) : R evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.chargeGas_keeps h1) (rules.pushWord_keeps h2))
+    (h : pushN n evm = .ok after) : R evm after :=
+  rules.toContext.pushN_keeps h
 
 /-- DUPn keeps the relation. -/
 theorem dupN_keeps (rules : ChargeRules R) {n : Fin 16} {evm after : Evm fork Meter}
-    (h : dupN n evm = .ok after) : R evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · cases h
-  · obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact rules.post (rules.trans (rules.chargeGas_keeps h1) (rules.pushWord_keeps h2))
+    (h : dupN n evm = .ok after) : R evm after :=
+  rules.toContext.dupN_keeps h
 
 /-- SWAPn keeps the relation. -/
 theorem swapN_keeps (rules : ChargeRules R) {n : Fin 16} {evm after : Evm fork Meter}
-    (h : swapN n evm = .ok after) : R evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-    · cases h
-      exact rules.post (rules.chargeGas_keeps h1)
-  · cases h
+    (h : swapN n evm = .ok after) : R evm after :=
+  rules.toContext.swapN_keeps h
 
 /-- DUPN keeps the relation. -/
 theorem dupnStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : dupnStep evm = .ok after) : R evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-    · obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact rules.post (rules.trans (rules.chargeGas_keeps h1) (rules.pushWord_keeps h2))
-  · cases h
+    (h : dupnStep evm = .ok after) : R evm after :=
+  rules.toContext.dupnStep_keeps h
 
 /-- SWAPN keeps the relation. -/
 theorem swapnStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : swapnStep evm = .ok after) : R evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-      exact rules.post (rules.chargeGas_keeps h1)
-    · cases h
-  · cases h
+    (h : swapnStep evm = .ok after) : R evm after :=
+  rules.toContext.swapnStep_keeps h
 
 /-- EXCHANGE keeps the relation. -/
 theorem exchangeStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : exchangeStep evm = .ok after) : R evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-      exact rules.post (rules.chargeGas_keeps h1)
-    · cases h
-  · cases h
+    (h : exchangeStep evm = .ok after) : R evm after :=
+  rules.toContext.exchangeStep_keeps h
 
 /-- EXP keeps the relation. -/
 theorem expStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : expStep fork evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
-    (rules.trans (rules.chargeGas_keeps h3) (rules.pushWord_keeps h4))))
+    (h : expStep fork evm = .ok after) : R evm after :=
+  rules.toContext.expStep_keeps h
 
 /-- KECCAK256 keeps the relation. -/
 theorem keccak256Step_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : keccak256Step evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
-    (rules.trans (rules.chargeGasAndMemory_keeps h3) (rules.pushWord_keeps h4))))
+    (h : keccak256Step evm = .ok after) : R evm after :=
+  rules.toMemory.keccak256Step_keeps h
 
 /-- Each instruction that reads and writes only the stack, and KECCAK256, keeps the relation. -/
 theorem stackOnlyStep_keeps (rules : ChargeRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter}
-    (hf : stackOnlyStep fork op = some f) (h : f evm = .ok after) : R evm after := by
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hf <;>
-    (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf) <;>
-    subst hf <;> first
-    | exact rules.binaryOp_keeps h
-    | exact rules.unaryOp_keeps h
-    | exact rules.ternaryOp_keeps h
-    | exact rules.expStep_keeps h
-    | exact rules.keccak256Step_keeps h
-    | exact rules.popStep_keeps h
-    | exact rules.pushN_keeps h
-    | exact rules.dupN_keeps h
-    | exact rules.swapN_keeps h
-    | exact rules.dupnStep_keeps h
-    | exact rules.swapnStep_keeps h
-    | exact rules.exchangeStep_keeps h
+    (hf : stackOnlyStep fork op = some f) (h : f evm = .ok after) : R evm after :=
+  rules.toMemory.stackOnlyStep_keeps hf h
 
 /-! ## The instructions that move or read the program counter, and STOP -/
 
 /-- An instruction that reads the frame keeps the relation. -/
 theorem readFrame_keeps (rules : ChargeRules R) {cost : Nat} {value : Evm fork Meter → U256}
     {evm after : Evm fork Meter} (h : readFrame cost value evm = .ok after) :
-    R evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.chargeGas_keeps h1) (rules.pushWord_keeps h2))
+    R evm after :=
+  rules.toContext.readFrame_keeps h
 
 /-- An instruction that reads a number of the environment keeps the relation. -/
 theorem readNumber_keeps (rules : ChargeRules R) {cost : Nat} {value : Evm fork Meter → Nat}
     {evm after : Evm fork Meter} (h : readNumber cost value evm = .ok after) :
-    R evm after := by
-  unfold readNumber at h
-  split at h
-  · exact rules.readFrame_keeps h
-  · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
+    R evm after :=
+  rules.readFrame_keeps (readFrame_of_readNumber h)
 
 /-- JUMP keeps the relation. -/
 theorem jumpStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : jumpStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  have paid := rules.trans (rules.popWord_keeps h1) (rules.chargeGas_keeps h2)
-  split at h
-  · cases h
-    exact rules.post paid
-  · cases h
+    (h : jumpStep evm = .ok after) : R evm after :=
+  rules.toContext.jumpStep_keeps h
 
 /-- JUMPI keeps the relation. -/
 theorem jumpiStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : jumpiStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  have paid := rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.popWord_keeps h2) (rules.chargeGas_keeps h3))
-  split at h
-  · cases h
-    exact rules.post paid
-  · split at h
-    · cases h
-      exact rules.post paid
-    · cases h
+    (h : jumpiStep evm = .ok after) : R evm after :=
+  rules.toContext.jumpiStep_keeps h
 
 /-- JUMPDEST keeps the relation. -/
 theorem jumpdestStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : jumpdestStep evm = .ok after) : R evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.chargeGas_keeps h1)
+    (h : jumpdestStep evm = .ok after) : R evm after :=
+  rules.toContext.jumpdestStep_keeps h
 
-/-- Each instruction that moves or reads the program counter, and STOP, keeps the relation. -/
+/-- Each instruction of control flow keeps the relation. -/
 theorem controlFlowStep_keeps (rules : ChargeRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter}
-    (hf : controlFlowStep op = some f) (h : f evm = .ok after) : R evm after := by
-  cases op <;> simp only [controlFlowStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
-  case stop =>
-    cases h
-    exact rules.post (rules.refl _)
-  all_goals first
-    | exact rules.readFrame_keeps h
-    | exact rules.jumpStep_keeps h
-    | exact rules.jumpiStep_keeps h
-    | exact rules.jumpdestStep_keeps h
+    (hf : controlFlowStep op = some f) (h : f evm = .ok after) : R evm after :=
+  rules.toContext.controlFlowStep_keeps hf h
 
 /-! ## The instructions that move bytes to or from memory -/
 
 /-- MLOAD keeps the relation. -/
 theorem mloadStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : mloadStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.chargeGasAndMemory_keeps h2) (rules.pushWord_keeps h3)))
+    (h : mloadStep evm = .ok after) : R evm after :=
+  rules.toMemory.mloadStep_keeps h
 
 /-- MSTORE keeps the relation. -/
 theorem mstoreStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : mstoreStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.popWord_keeps h2) (rules.chargeGasAndMemory_keeps h3)))
-    (size := fun hmod => by
-      simp only [advance]; exact size_memoryWrite_chargeGasAndMemory hmod h3 (size_wordBytes _))
+    (h : mstoreStep evm = .ok after) : R evm after :=
+  rules.toMemory.mstoreStep_keeps h
 
 /-- MSTORE8 keeps the relation. -/
 theorem mstore8Step_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : mstore8Step evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.popWord_keeps h2) (rules.chargeGasAndMemory_keeps h3)))
-    (size := fun hmod => by
-      simp only [advance]; exact size_memoryWrite_chargeGasAndMemory hmod h3 rfl)
+    (h : mstore8Step evm = .ok after) : R evm after :=
+  rules.toMemory.mstore8Step_keeps h
 
 /-- MCOPY keeps the relation. -/
 theorem mcopyStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : mcopyStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
-    (rules.trans (rules.popWord_keeps h3) (rules.chargeGasAndMemory_keeps h4))))
-    (size := fun hmod => size_memoryWrite_mcopy hmod h4)
+    (h : mcopyStep evm = .ok after) : R evm after :=
+  rules.toMemory.mcopyStep_keeps h
 
 /-- CALLDATALOAD keeps the relation. -/
 theorem calldataloadStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : calldataloadStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.chargeGas_keeps h2) (rules.pushWord_keeps h3)))
+    (h : calldataloadStep evm = .ok after) : R evm after :=
+  rules.toContext.calldataloadStep_keeps h
 
 /-- A copy to memory keeps the relation. -/
 theorem copyToMemory_keeps (rules : ChargeRules R) {base : Nat} {source : ByteArray}
     {evm after : Evm fork Meter} (h : copyToMemory base source evm = .ok after) :
-    R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
-    (rules.trans (rules.popWord_keeps h3) (rules.chargeGasAndMemory_keeps h4))))
-    (size := fun hmod => by
-      simp only [advance]
-      exact size_memoryWrite_chargeGasAndMemory hmod h4 (by simp [size_bufferBytes]))
+    R evm after :=
+  rules.toMemory.copyToMemory_keeps h
 
 /-- RETURNDATACOPY keeps the relation. -/
 theorem returndatacopyStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : returndatacopyStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · cases h
-  · rename_i inside
-    cases h
-    -- RETURNDATACOPY grows memory only after its bound check, as one charge for gas and memory.
-    have grow := chargeGasAndMemory_of_chargeGas h4
-    refine rules.post (rules.trans (rules.popWord_keeps h1)
-      (rules.trans (rules.popWord_keeps h2)
-        (rules.trans (rules.popWord_keeps h3) (rules.chargeGasAndMemory_keeps grow))))
-      (size := fun hmod => ?_)
-    have fits := size_memoryReadBytes (Nat.le_of_not_gt inside)
-    have kept := size_memoryWrite_chargeGasAndMemory hmod grow fits
-    exact kept
+    (h : returndatacopyStep evm = .ok after) : R evm after :=
+  rules.toMemory.returndatacopyStep_keeps h
 
 /-- Each instruction that moves bytes to or from memory keeps the relation. -/
 theorem memoryDataStep_keeps (rules : ChargeRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter}
-    (hf : memoryDataStep op = some f) (h : f evm = .ok after) : R evm after := by
-  cases op <;> simp only [memoryDataStep, Option.some.injEq, reduceCtorEq] at hf <;> subst hf
-  case mload => exact rules.mloadStep_keeps h
-  case mstore => exact rules.mstoreStep_keeps h
-  case mstore8 => exact rules.mstore8Step_keeps h
-  case mcopy => exact rules.mcopyStep_keeps h
-  case calldataload => exact rules.calldataloadStep_keeps h
-  case calldatacopy | codecopy => exact rules.copyToMemory_keeps h
-  case returndatacopy => exact rules.returndatacopyStep_keeps h
-  all_goals exact rules.readFrame_keeps h
+    (hf : memoryDataStep op = some f) (h : f evm = .ok after) : R evm after :=
+  rules.toMemory.memoryDataStep_keeps hf h
 
 /-! ## RETURN and REVERT -/
 
@@ -512,130 +349,50 @@ theorem returnOpStep_keeps (rules : ChargeRules R) {op : Op}
 
 /-- BLOCKHASH keeps the relation. -/
 theorem blockhashStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : blockhashStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.chargeGas_keeps h2) (rules.pushWord_keeps h3)))
+    (h : blockhashStep evm = .ok after) : R evm after :=
+  rules.toContext.blockhashStep_keeps h
 
 /-- BLOBHASH keeps the relation. -/
 theorem blobhashStep_keeps (rules : ChargeRules R) {hf : .dencun ≤ fork}
     {evm after : Evm fork Meter} (h : blobhashStep hf evm = .ok after) :
-    R evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.chargeGas_keeps h2) (rules.pushWord_keeps h3)))
+    R evm after :=
+  rules.toContext.blobhashStep_keeps h
 
 /-- Each instruction that reads the environment keeps the relation. -/
 theorem environmentStep_keeps (rules : ChargeRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter}
-    (hf : environmentStep fork op = some f) (h : f evm = .ok after) : R evm after := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf
-  case blockhash =>
-    subst hf
-    exact rules.blockhashStep_keeps h
-  case blobhash =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.blobhashStep_keeps h
-    · cases hf
-  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
-  all_goals first
-    | cases hf
-    | exact rules.readFrame_keeps h
-    | exact rules.readNumber_keeps h
+    (hf : environmentStep fork op = some f) (h : f evm = .ok after) : R evm after :=
+  rules.toContext.environmentStep_keeps hf h
 
 /-! ## The instructions that read another account -/
 
 /-- BALANCE keeps the relation. -/
 theorem balanceStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : balanceStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.accessAddress_keeps _ _)
-      (rules.trans (rules.chargeGas_keeps h2)
-        (rules.trans (rules.recordAccountRead_keeps _ _) (rules.pushWord_keeps h3)))))
+    (h : balanceStep evm = .ok after) : R evm after :=
+  rules.toAccount.balanceStep_keeps h
 
 /-- EXTCODESIZE keeps the relation. -/
 theorem extcodesizeStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : extcodesizeStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.accessAddress_keeps _ _)
-      (rules.trans (rules.chargeGas_keeps h2)
-        (rules.trans (rules.recordAccountRead_keeps _ _) (rules.pushWord_keeps h3)))))
+    (h : extcodesizeStep evm = .ok after) : R evm after :=
+  rules.toAccount.extcodesizeStep_keeps h
 
 /-- EXTCODECOPY keeps the relation. -/
 theorem extcodecopyStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : extcodecopyStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨word, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
-    (rules.trans (rules.popWord_keeps h3) (rules.trans (rules.popWord_keeps h4)
-      (rules.trans (rules.accessAddress_keeps _ _)
-        (rules.trans (rules.chargeGasAndMemory_keeps h5) (rules.recordAccountRead_keeps _ _)))))))
-    (size := fun hmod => by
-      simp only [advance, recordAccountRead]
-      exact size_memoryWrite_chargeGasAndMemory hmod h5 (by simp [size_bufferBytes]))
+    (h : extcodecopyStep evm = .ok after) : R evm after :=
+  rules.toAccount.extcodecopyStep_keeps h
 
 /-- EXTCODEHASH keeps the relation. -/
 theorem extcodehashStep_keeps (rules : ChargeRules R) {evm after : Evm fork Meter}
-    (h : extcodehashStep evm = .ok after) : R evm after := by
-  obtain ⟨⟨word, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact rules.post (rules.trans (rules.popWord_keeps h1)
-    (rules.trans (rules.accessAddress_keeps _ _)
-      (rules.trans (rules.chargeGas_keeps h2)
-        (rules.trans (rules.recordAccountRead_keeps _ _) (rules.pushWord_keeps h3)))))
+    (h : extcodehashStep evm = .ok after) : R evm after :=
+  rules.toAccount.extcodehashStep_keeps h
 
 /-- Each instruction that reads another account keeps the relation. -/
 theorem accountStep_keeps (rules : ChargeRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)}
     {evm after : Evm fork Meter}
-    (hf : accountStep fork op = some f) (h : f evm = .ok after) : R evm after := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf
-  case balance =>
-    subst hf
-    exact rules.balanceStep_keeps h
-  case extcodesize =>
-    subst hf
-    exact rules.extcodesizeStep_keeps h
-  case extcodecopy =>
-    subst hf
-    exact rules.extcodecopyStep_keeps h
-  case extcodehash =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.extcodehashStep_keeps h
-    · cases hf
-  case selfbalance =>
-    split at hf
-    · simp only [Option.some.injEq] at hf
-      subst hf
-      exact rules.trans (rules.recordAccountRead_keeps _ _) (rules.readFrame_keeps h)
-    · cases hf
+    (hf : accountStep fork op = some f) (h : f evm = .ok after) : R evm after :=
+  rules.toAccount.accountStep_keeps hf h
 
 /-! ## The instructions that use storage -/
 

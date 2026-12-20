@@ -3,6 +3,7 @@ module
 import EthLib.Execution.Proofs.Evm.Instructions.Return
 public import EthLib.Execution.Proofs.Evm.Call.ChargeSteps
 public import EthLib.Execution.Proofs.Evm.Instructions.SetSelfDelegate
+import EthLib.Execution.Proofs.Evm.Call.Instructions
 public import EthLib.Execution.Proofs.Evm.Call.Run
 
 /-!
@@ -372,23 +373,8 @@ theorem finishCall_keeps (rules : MeterRules Q)
 theorem popCallOperands_keeps (rules : MeterRules Q) {kind : CallKind}
     {evm after : Evm fork Meter} {call : CallOperands}
     (h : popCallOperands kind evm = .ok (call, after)) : Q evm.gas after.gas := by
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e5⟩, h5, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e6⟩, h6, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e7⟩, h7, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  have p3 : Q e2.gas e3.gas := by
-    unfold popCallValue at h3
-    split at h3
-    · exact rules.popWord_keeps h3
-    · cases h3
-      exact rules.refl _
-  exact rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
-    (rules.trans p3 (rules.trans (rules.popWord_keeps h4) (rules.trans (rules.popWord_keeps h5)
-      (rules.trans (rules.popWord_keeps h6) (rules.popWord_keeps h7))))))
+  rw [popCallOperands_eq_ok h]
+  exact rules.refl _
 
 /-- The access to a delegate keeps the meter. -/
 theorem accessDelegation_keeps (rules : MeterRules Q) {evm after : Evm fork Meter}

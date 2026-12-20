@@ -1,6 +1,7 @@
 module
 
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.ByteList
 public import EthLib.Serialization.Proofs.Rlp.Bytes
 public import EthLib.Serialization.Proofs.Rlp.Encode
 public import EthLib.Serialization.Proofs.Rlp.Loops
@@ -21,7 +22,8 @@ No encoding is a proper prefix of another.
 
 namespace EthLib.Serialization.Rlp
 
-open EthLib.Base (byteArray_eq_of_toList)
+open EthLib.Base (byteArray_eq_of_toList extract_toList_cons extract_toList_eq_append
+  extract_toList_eq_cons extract_toList_of_le)
 
 /-- The short prefix `offset + length` reads back as its kind and its length. -/
 theorem readPrefix_short (kind : PayloadKind) (length : Nat) (h : length < 56) (input : ByteArray)

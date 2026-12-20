@@ -41,10 +41,13 @@ structure AccountRecord where
 
 /-- The builder of a block access list, while the body of the block runs. -/
 structure AccessListBuilder where
-  -- Position 0 holds the system calls before the transactions, and `i + 1` holds transaction `i`.
-  --
-  -- After the `n` transactions, position `n + 1` holds the withdrawals and the system calls.
-  /-- The block access index of the current position in the body of the block. -/
+  /-- The block access index of the current position in the body, as [EIP-7928][eip7928] assigns it.
+
+  Position 0 holds the system calls before the transactions, and `i + 1` holds transaction `i`.
+
+  After the `n` transactions, position `n + 1` holds the withdrawals, then the system calls.
+
+  [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#blockaccessindex-assignment -/
   blockAccessIndex : BlockAccessIndex
   /-- The block state at the start of the current position, before its first write. -/
   positionStartState : BlockState
@@ -69,10 +72,13 @@ def beginBlockAccessIndex (accessListBuilder : AccessListBuilder)
 def positionStartAccount (accessListBuilder : AccessListBuilder) (address : Address) : Account :=
   (TransactionState.ofBlock accessListBuilder.positionStartState).getAccount address
 
-/-- The word at a key of the storage of an address when the current position began. -/
+/-- The value at the storage key `storageKey` of the account at `address`, when the position began.
+
+A storage key is the 32-byte index of a slot in the storage of the account. -/
 def positionStartStorage (accessListBuilder : AccessListBuilder) (address : Address)
-    (key : Bytes32) : U256 :=
-  (TransactionState.ofBlock accessListBuilder.positionStartState).getStorage address key
+    (storageKey : Bytes32) : U256 :=
+  -- The block state at the start of the position, read as the state of a transaction.
+  (TransactionState.ofBlock accessListBuilder.positionStartState).getStorage address storageKey
 
 /-- Apply `change` to the record of an account, which joins the list if it is not there yet. -/
 def modifyRecord (accessListBuilder : AccessListBuilder) (address : Address)

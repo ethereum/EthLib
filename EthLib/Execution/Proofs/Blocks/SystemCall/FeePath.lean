@@ -379,10 +379,8 @@ theorem spec_pay {m : Nat} {P : Evm fork Nat → Prop}
       (by evm_code [hb, hl, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER])
       (by omega) hz hc.dest136) ?_
     simp only [BitVec.reduceToNat]
-    evm_step [hb, hl, hc.push139, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]
-    evm_step [hb, hl, hc.push139, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]
-    evm_step [hb, hl, hc.push139, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]
-    evm_step [hb, hl, hc.push139, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]
+    iterate 4 evm_step
+      [hb, hl, hc.push139, ne_eq, Nat.reduceEqDiff, not_false_eq_true, FEE_PATH_NUMBER]
     by_cases hp : F ≤ message.value.toNat
     · have hlt : lessThan message.value (BitVec.ofNat 256 F) = 0 := by
         simp only [lessThan, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hF]

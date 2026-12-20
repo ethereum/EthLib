@@ -1164,86 +1164,24 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
       HasNonceOrCode caller.state message.caller := by
   have hdep : evm.state.accountDeployable message.currentTarget = true :=
     step_eq_child_deployable h ht
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · rename_i op hop
-      split at h
-      · cases h
-      split at h
-      · cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm <;>
-          simp [hr, Functor.map, Except.map] at h
-      · split at h
-        · rename_i run hm
-          rcases messageInstruction_eq_some hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
-          · exact absurd ht (callStep_target_ne h)
-          · obtain ⟨createRun, launched⟩ := createStepUsing_run h
-            have sc := createRun.sameContext
-            -- In the context and the launch, the frame after the charge becomes `paid`.
-            generalize createRun.paid = paid at sc launched
-            unfold launchCreateUsing at launched
-            dsimp only at launched
-            split at launched
-            · obtain ⟨_, _, hc'⟩ := Base.map_ok_iff.mp launched
-              cases hc'
-            obtain ⟨address, -, launched⟩ := Base.bind_ok_iff.mp launched
-            rcases keepReads_eq_ok launched with hr | ⟨_, hc'⟩
-            · obtain ⟨e1, h1, hr⟩ := Base.bind_ok_iff.mp hr
-              obtain ⟨e2, h2, hr⟩ := Base.bind_ok_iff.mp hr
-              obtain ⟨state, hst, hr⟩ := Base.bind_ok_iff.mp hr
-              split at hr
-              · cases hr
-                have hst' := Base.mapError_ok_iff.mp hst
-                have sc_all := (chargeStateGas_sameContext h1).trans (chargeGas_sameContext h2)
-                have hsw_e2 : SameWrites e2.state evm.state := by
-                  rw [sc_all.state]
-                  obtain ⟨_, ha⟩ := accessAddress_snd (recordAccountRead
-                    { paid with returnData := .empty } paid.message.currentTarget) address
-                  exact (SameWrites.recordAccountRead _ address).trans
-                    (by
-                      rw [ha]
-                      exact (SameWrites.recordAccountRead paid.state _).trans
-                        ⟨by rw [sc.state], by rw [sc.state], by rw [sc.state], by rw [sc.state],
-                          by rw [sc.state]⟩)
-                have hp_e2 : e2.state.blockState = evm.state.blockState := by
-                  rw [sc_all.state]
-                  obtain ⟨_, ha⟩ := accessAddress_snd (recordAccountRead
-                    { paid with returnData := .empty } paid.message.currentTarget) address
-                  change (recordAccountRead
-                    (accessAddress _ address).2 address).state.blockState = _
-                  rw [ha]
-                  exact sc.state ▸ rfl
-                obtain ⟨hself, hother⟩ := TransactionState.getAccount_incrementNonce hst'
-                have hnc_caller : HasNonceOrCode state paid.message.currentTarget := by
-                  left
-                  rw [hself]
-                  exact Nat.succ_le_succ (Nat.zero_le _)
-                refine ⟨?_, hnc_caller⟩
-                have hne : address ≠ evm.message.currentTarget := by
-                  intro heq
-                  subst heq
-                  obtain ⟨hn0, hc0⟩ := TransactionState.accountDeployable_eq_true_iff.mp hdep
-                  rcases hnc with hn | hc'
-                  · exact absurd (hn0 ▸ hn) (by decide)
-                  · exact hc' hc0
-                have hne' : address ≠ paid.message.currentTarget := by
-                  rwa [sc.message]
-                have hacc_eq : state.getAccount address = evm.state.getAccount address := by
-                  have ho : state.getAccountOptional address =
-                      e2.state.getAccountOptional address := hother address hne'
-                  exact (congrArg (Option.getD · EMPTY_ACCOUNT) ho).trans
-                    (hsw_e2.getAccount hp_e2 address)
-                rw [TransactionState.accountDeployable_congr hacc_eq]
-                exact hdep
-              · obtain ⟨_, _, hr⟩ := Base.bind_ok_iff.mp hr
-                cases hr
-            · cases hc'
-        · cases h
-  · simp only [stopStep, Functor.map, Except.map, Except.ok.injEq] at h
-    cases h
+  obtain ⟨raised, others⟩ := step_eq_child_create_accounts h ht
+  have hne : message.currentTarget ≠ evm.message.currentTarget := by
+    intro heq
+    obtain ⟨hn0, hc0⟩ := TransactionState.accountDeployable_eq_true_iff.mp hdep
+    rw [heq] at hn0 hc0
+    rcases hnc with hn | hc'
+    · exact absurd (hn0 ▸ hn) (by decide)
+    · exact hc' hc0
+  refine ⟨?_, ?_⟩
+  · have kept : caller.state.getAccount message.currentTarget =
+        evm.state.getAccount message.currentTarget := by
+      unfold TransactionState.getAccount
+      rw [others _ hne]
+    rw [TransactionState.accountDeployable_congr kept]
+    exact hdep
+  · left
+    rw [step_eq_child_create_caller h ht, raised]
+    exact Nat.succ_le_succ (Nat.zero_le _)
 
 /-! ## Messages and creations -/
 

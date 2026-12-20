@@ -20,7 +20,7 @@ The source is [`execution/snap.md`][snap] of the devp2p specifications.
   It adds GetBlockAccessLists (0x08) and BlockAccessLists (0x09).
 
 [snap1]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md
-[eip-8189]: https://eips.ethereum.org/EIPS/eip-8189
+[eip-8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md
 -/
 
 @[expose] public section
@@ -202,12 +202,14 @@ inductive SnapError where
   | unknownId (id : Nat)
   /-- The data is not RLP of the shape that the message asks for. -/
   | rlp (error : RlpError)
-  /-- A trie node path of GetTrieNodes is longer than 32 bytes. -/
+  /-- A compact trie node path of GetTrieNodes is longer than 32 bytes. -/
   | pathLength (size : Nat)
-  /-- A partial trie node path of GetTrieNodes is not a valid compact encoding. -/
+  /-- A trie node path of GetTrieNodes is not a valid compact encoding. -/
   | compactPath (error : Trie.HexPrefixError)
   /-- A list of trie node paths of GetTrieNodes is empty, so it names no account. -/
   | emptyPathGroup
+  /-- The account of a list of storage paths of GetTrieNodes does not have 32 bytes. -/
+  | accountHashLength (size : Nat)
   deriving DecidableEq, Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -221,6 +223,7 @@ def SnapError.code : SnapError → UInt32
   | .pathLength _ => 5
   | .compactPath _ => 6
   | .emptyPathGroup => 7
+  | .accountHashLength _ => 8
 
 namespace SnapMessage
 
@@ -256,7 +259,7 @@ def toItem : SnapMessage → Item
   -- An access list is an RLP list.
   --
   -- So EthLib embeds each list as its item, as EIP-8189 describes the message.
-  -- https://eips.ethereum.org/EIPS/eip-8189#specification
+  -- https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#specification
   | blockAccessLists i ls => .list [Codec.toItem i, .list (ls.map (·.item))]
 
 /-- Whether a version uses a message ID: 0x06 and 0x07 on snap/1, 0x08 and 0x09 on snap/2. -/
@@ -385,30 +388,47 @@ def accessListsAnswer (expected : List Hash32) (lists : List Encoded) : Bool :=
 abbrev TriePath := List Trie.Nibble
 
 /--
-The path that the bytes of a GetTrieNodes request name, as [snap/1][snap1] reads them.
+The trie node path that the bytes of a GetTrieNodes request name, as [snap/1][snap1] reads them.
+
+A node path is compact encoded, so this reads every path but the account of a storage group.
 
 [snap1]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06
 -/
 def readPath (bytes : ByteArray) : Except SnapError TriePath :=
-  -- A full path has 32 bytes, read as 64 nibbles, the high one of each byte first.
+  -- The text reads a path of fewer than 32 bytes as compact, and one of 32 bytes as full.
   --
-  -- Any 32 bytes read as a full path, though a compact path of 62 or 63 nibbles also has 32 bytes.
-  if bytes.size = 32 then .ok (Trie.bytesToNibbleList bytes)
-  -- A partial path has fewer bytes and is compact encoded.
+  -- A compact path of 62 or 63 nibbles also has 32 bytes, so the length cannot tell them apart.
   --
-  -- It is read as `HP(x, t)` of Appendix C of the Yellow Paper, and its leaf flag `t` is dropped.
-  else if bytes.size < 32 then
+  -- So this check reads by position: only the first path of a list of storage paths is full.
+  --
+  -- Every other path names a node, and a node at 64 nibbles needs two hashes that share 63.
+  --
+  -- So every path read here is compact, and up to 63 nibbles a compact path has at most 32 bytes.
+  if bytes.size ≤ 32 then
+    -- It is read as `HP(x, t)` of Appendix C of the Yellow Paper, and its flag `t` is dropped.
     match Trie.compactToNibbleList bytes with
     | .ok decoded => .ok decoded.path
     | .error e => .error (.compactPath e)
   -- A path of more than 32 bytes is an error.
   else .error (.pathLength bytes.size)
 
+/--
+The account that the first path of a list of storage paths names, as [snap/1][snap1] reads it.
+
+That path is the full path of the account: its hash, plain binary encoded.
+
+[snap1]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06
+-/
+def readAccountHash (bytes : ByteArray) : Except SnapError TriePath :=
+  -- The 32 bytes read as 64 nibbles, the high one of each byte first.
+  if bytes.size = 32 then .ok (Trie.bytesToNibbleList bytes)
+  else .error (.accountHashLength bytes.size)
+
 /-- One list of paths of GetTrieNodes: an account node, or storage nodes of one account. -/
 inductive PathGroup where
   /-- The node at a path in the account trie. -/
   | account (path : TriePath)
-  /-- The nodes at some paths in the storage trie of the account at a path; at least one. -/
+  /-- The nodes at some paths in the storage trie of the account with a hash; at least one. -/
   | storage (account : TriePath) (slots : List TriePath) (nonempty : slots ≠ [])
   deriving DecidableEq
 
@@ -417,7 +437,9 @@ The group that one list of paths names.
 
 A list of one path names an account node.
 
-The first path of a longer list names an account, and the others name nodes of its storage trie.
+The first path of a longer list is the hash of an account.
+
+The others name nodes of its storage trie.
 -/
 def readGroup : List ByteArray → Except SnapError PathGroup
   | [] => .error .emptyPathGroup
@@ -425,7 +447,7 @@ def readGroup : List ByteArray → Except SnapError PathGroup
   | [path] => return .account (← readPath path)
   -- More: the first path names the account, and the others name nodes of its storage trie.
   | account :: slot :: more => do
-    let account ← readPath account
+    let account ← readAccountHash account
     let slot ← readPath slot
     let more ← more.mapM readPath
     return .storage account (slot :: more) (List.cons_ne_nil _ _)

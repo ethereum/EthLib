@@ -169,15 +169,6 @@ theorem mem_of_findRangeCollision (hash : ByteArray → Hash32) {trie : Trie}
 
 /-! ## Following the nodes of the range proof -/
 
-/-- An extension that decodes consumes at least one nibble. -/
-private theorem segment_ne_nil_of_decodeNode {item : Item} {keySegment : List Nibble}
-    {subnode : Item} (h : decodeNode item = .ok (.extension keySegment subnode)) :
-    keySegment ≠ [] := by
-  rintro rfl
-  unfold decodeNode at h
-  repeat' split at h
-  all_goals simp_all
-
 /-- Distinct paths that share a prefix are honest after it. -/
 private theorem honest_of_prefix {entries : List (List Nibble × ByteArray)} {pre : List Nibble}
     (hpre : ∀ entry ∈ entries, pre <+: entry.1) (hnodup : (entries.map Prod.fst).Nodup)
@@ -374,7 +365,7 @@ private theorem follow_rangeProofBelow
                 · simp [hentries, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at hcheck
             | extension keySegment subnode =>
               dsimp only at hcheck ⊢
-              have hsegment := segment_ne_nil_of_decodeNode hdecode
+              have hsegment : keySegment ≠ [] := ((decodeNode_eq_ok_iff _ _).mp hdecode).2 _ _ rfl
               by_cases hprefixes :
                   (entries.all fun x => (pre ++ keySegment).isPrefixOf x.fst) = true
               · rw [ite_eq_left hprefixes] at hcheck
@@ -557,7 +548,7 @@ theorem verifyProof_rangeKeyProof
           apply find?_congr
           intro entry _
           simp only [Function.comp_apply]
-          rw [Bool.eq_iff_iff, sameBytes_iff, decide_eq_true_iff]
+          rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]
           exact ⟨fun h => hashBytes_injective h, fun h => by rw [h]⟩
         · simp only [hempty, ↓reduceIte, Bool.false_eq_true] at hverify ⊢
           -- The walk from the root, with the proof that the range gives the key.
@@ -686,7 +677,7 @@ theorem verifyRange_sound_secured
       apply find?_congr
       intro entry _
       simp only [Function.comp_apply]
-      rw [Bool.eq_iff_iff, sameBytes_iff, decide_eq_true_iff]
+      rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]
       exact ⟨fun h => by rw [h], fun h => hashBytes_injective h⟩
     · exact .inr (.inl hfound)
 

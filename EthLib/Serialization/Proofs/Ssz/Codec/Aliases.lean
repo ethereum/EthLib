@@ -11,10 +11,6 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.RootHasher
 
 namespace EthLib.Serialization.Ssz
 
-/-- Re-express each byte as the value of a one-byte unsigned integer. -/
-def byteValues (data : Bytes) : List Value :=
-  data.data.toList.map fun byte => .uint byte.toNat
-
 /-- Each byte encodes to itself when read as a one-byte integer. -/
 theorem serializeEach_bytes (data : List UInt8) :
     serializeEach (.uint 1) (data.map fun byte => .uint byte.toNat) =
@@ -41,11 +37,11 @@ private theorem byteSlots_content (data : List UInt8) (start : Nat) :
 
 /-- Byte sequences use no offsets, so they encode to their input or meet the size bound. -/
 theorem serializeSequence_bytes (data : Bytes) :
-    serializeSequence (.uint 1) (byteValues data) =
+    serializeSequence (.uint 1) (byteElements data) =
       if data.size ≥ 2 ^ (8 * bytesPerOffset) then .error (.offsetOverflow data.size)
       else .ok data := by
   -- Treat each original byte as one fixed-width integer payload.
-  unfold serializeSequence assembleSequence byteValues
+  unfold serializeSequence assembleSequence byteElements
   rw [serializeEach_bytes]
   simp only [Bind.bind, Except.bind, Desc.isFixed, Desc.fixedSize, Option.isSome_some]
   -- The sequence contains exactly one inline slot for each byte.
@@ -61,13 +57,13 @@ theorem serializeSequence_bytes (data : Bytes) :
     Except.pure, *, (byteSlots_content _ _).1, (byteSlots_content data.data.toList 0).2]
 
 /-- Re-expressing bytes preserves the number of sequence elements. -/
-@[simp] theorem byteValues_length (data : Bytes) : (byteValues data).length = data.size := by
-  simp [byteValues]
+@[simp] theorem byteElements_length (data : Bytes) : (byteElements data).length = data.size := by
+  simp [byteElements]
 
 /-- Both fixed-byte spellings serialize alike, every refusal included. -/
 theorem serialize_byteVector_alias (data : Bytes) (length : Nat) :
     serialize (.byteVector length) (.bytes data) =
-      serialize (.vector (.uint 1) length) (.seq (byteValues data)) := by
+      serialize (.vector (.uint 1) length) (.seq (byteElements data)) := by
   -- The count is checked first on both paths, then the same size bound.
   rw [serialize_vector_seq]
   by_cases counted : data.size = length <;>
@@ -77,7 +73,7 @@ theorem serialize_byteVector_alias (data : Bytes) (length : Nat) :
 /-- Both bounded-byte spellings serialize alike, every refusal included. -/
 theorem serialize_byteList_alias (data : Bytes) (limit : Nat) :
     serialize (.byteList limit) (.bytes data) =
-      serialize (.list (.uint 1) limit) (.seq (byteValues data)) := by
+      serialize (.list (.uint 1) limit) (.seq (byteElements data)) := by
   -- The limit is checked first on both paths, then the same size bound.
   rw [serialize_list_seq]
   by_cases within : data.size ≤ limit <;>
@@ -100,15 +96,15 @@ private theorem deserializeEach_bytes :
 /-- Cutting bytes into one-byte slices and decoding each gives the integer spelling. -/
 private theorem deserializeEach_byteSlices (data : Bytes) :
     deserializeEach (.uint 1) ((List.range data.size).map fun i => data.extract i (i + 1)) =
-      .ok (byteValues data) := by
+      .ok (byteElements data) := by
   rw [deserializeEach_bytes _ (by simp; omega)]
   congr 1
   -- The slice at each position holds exactly the byte at that position.
   apply List.ext_getElem
-  · simp [byteValues]
+  · simp [byteElements]
   · intro i inside _
     simp only [List.length_map, List.length_range] at inside
-    simp only [List.getElem_map, List.getElem_range, byteValues, Array.getElem_toList]
+    simp only [List.getElem_map, List.getElem_range, byteElements, Array.getElem_toList]
     -- The slice is read through the array that holds the bytes.
     rw [Base.byteArray_getElem?_eq_data, ByteArray.data_extract,
       Array.getElem?_eq_getElem (by simp; omega), Option.getD_some]
@@ -117,7 +113,7 @@ private theorem deserializeEach_byteSlices (data : Bytes) :
 /-- Both fixed-byte spellings decode the same input alike, every refusal included. -/
 theorem deserialize_byteVector_alias (data : Bytes) (length : Nat) :
     deserialize (.vector (.uint 1) length) data =
-      (deserialize (.byteVector length) data).map fun _ => .seq (byteValues data) := by
+      (deserialize (.byteVector length) data).map fun _ => .seq (byteElements data) := by
   simp only [deserialize, vectorSlices, Desc.fixedSize]
   -- The size bound is checked first on both paths, then the same byte count.
   by_cases large : data.size ≥ 2 ^ (8 * bytesPerOffset)
@@ -132,7 +128,7 @@ theorem deserialize_byteVector_alias (data : Bytes) (length : Nat) :
 /-- Both bounded-byte spellings decode the same input alike, every refusal included. -/
 theorem deserialize_byteList_alias (data : Bytes) (limit : Nat) :
     deserialize (.list (.uint 1) limit) data =
-      (deserialize (.byteList limit) data).map fun _ => .seq (byteValues data) := by
+      (deserialize (.byteList limit) data).map fun _ => .seq (byteElements data) := by
   simp only [deserialize, listSlices, Desc.fixedSize]
   -- The size bound is checked first on both paths, then the same limit.
   by_cases large : data.size ≥ 2 ^ (8 * bytesPerOffset)
@@ -140,7 +136,7 @@ theorem deserialize_byteList_alias (data : Bytes) (limit : Nat) :
   -- An empty input is an empty list on one path and empty bytes on the other.
   by_cases empty : data = .empty
   · subst empty
-    simp [deserializeEach_nil, byteValues, Bind.bind, Except.bind, Except.map, pure, Except.pure]
+    simp [deserializeEach_nil, byteElements, Bind.bind, Except.bind, Except.map, pure, Except.pure]
   -- Otherwise each byte is one element, so the element count is the byte count.
   have filled : data.size ≠ 0 := fun zero => empty (ByteArray.size_eq_zero_iff.mp zero)
   by_cases within : data.size ≤ limit
@@ -165,29 +161,29 @@ theorem packElements_bytes (data : Bytes) :
 /-- A fixed byte array and a vector of bytes lay down the same tree, or refuse alike. -/
 theorem merkleLayout_byteVector_alias (data : Bytes) (length : Nat) :
     merkleLayout (.byteVector length) (.bytes data) =
-      merkleLayout (.vector (.uint 1) length) (.seq (byteValues data)) := by
+      merkleLayout (.vector (.uint 1) length) (.seq (byteElements data)) := by
   -- The byte count determines the same rounded-up node capacity on both paths.
   by_cases counted : data.size = length <;>
-    simp [merkleLayout, counted, sequenceLayout, Desc.isBasic, Desc.itemLength, byteValues,
+    simp [merkleLayout, counted, sequenceLayout, Desc.isBasic, Desc.itemLength, byteElements,
       serializeEach_bytes, packElements_bytes, chunksForBytes, packBytes_size, Bind.bind,
       Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-- A bounded byte array and a list of bytes lay down the same nodes and length commitment. -/
 theorem merkleLayout_byteList_alias (data : Bytes) (limit : Nat) :
     merkleLayout (.byteList limit) (.bytes data) =
-      merkleLayout (.list (.uint 1) limit) (.seq (byteValues data)) := by
+      merkleLayout (.list (.uint 1) limit) (.seq (byteElements data)) := by
   -- Both the element count and the capacity count bytes, so even limit failures coincide.
-  simp [merkleLayout, sequenceLayout, Desc.isBasic, Desc.itemLength,
-    byteValues, serializeEach_bytes, packElements_bytes, Bind.bind, Except.bind, pure, Except.pure]
+  simp [merkleLayout, sequenceLayout, Desc.isBasic, Desc.itemLength, byteElements,
+    serializeEach_bytes, packElements_bytes, Bind.bind, Except.bind, pure, Except.pure]
 
 /-- Fixed byte arrays and byte vectors have identical Merkle roots, or refuse alike. -/
 theorem hashTreeRoot_byteVector_alias (data : Bytes) (length : Nat) :
     hashTreeRoot (.byteVector length) (.bytes data) =
-      hashTreeRoot (.vector (.uint 1) length) (.seq (byteValues data)) := by
+      hashTreeRoot (.vector (.uint 1) length) (.seq (byteElements data)) := by
   -- Packed leaves consume no recursive rooting budget, so the two type depths are immaterial.
   by_cases counted : data.size = length <;>
     simp [hashTreeRoot_eq_nesting, Desc.nesting, hashTreeRootAt_succ, merkleLayout, counted,
-      sequenceLayout, Desc.isBasic, Desc.itemLength, byteValues, serializeEach_bytes,
+      sequenceLayout, Desc.isBasic, Desc.itemLength, byteElements, serializeEach_bytes,
       packElements_bytes, chunksForBytes, packBytes_size, layoutChunksAt_eq, MerkleLayout.packing,
       Leaves.count, Bind.bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
@@ -195,11 +191,11 @@ theorem hashTreeRoot_byteVector_alias (data : Bytes) (length : Nat) :
 /-- Bounded byte arrays and byte lists have identical roots and identical limit failures. -/
 theorem hashTreeRoot_byteList_alias (data : Bytes) (limit : Nat) :
     hashTreeRoot (.byteList limit) (.bytes data) =
-      hashTreeRoot (.list (.uint 1) limit) (.seq (byteValues data)) := by
+      hashTreeRoot (.list (.uint 1) limit) (.seq (byteElements data)) := by
   -- Both paths pack the same bytes and mix in the same element count.
   by_cases over : limit < data.size <;> cases hw : lengthWord data.size <;>
     simp [hashTreeRoot_eq_nesting, Desc.nesting, hashTreeRootAt_succ, merkleLayout, over, hw,
-      sequenceLayout, Desc.isBasic, Desc.itemLength, byteValues, serializeEach_bytes,
+      sequenceLayout, Desc.isBasic, Desc.itemLength, byteElements, serializeEach_bytes,
       packElements_bytes, layoutChunksAt_eq, MerkleLayout.packing, Leaves.count, Bind.bind,
       Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 

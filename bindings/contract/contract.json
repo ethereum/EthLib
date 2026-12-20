@@ -12663,7 +12663,7 @@
    "errors": [],
    "error_class": "ConsensusError",
    "docstring":
-   "The fewest epochs back from the current one over which a node must serve blocks, at a fork.\n\nIt covers the time a validator needs to withdraw, plus half of a churn quotient, rounded down.\n\nBefore Gloas, that quotient is `CHURN_LIMIT_QUOTIENT`.\n\nFrom Gloas, it comes from the weak subjectivity arithmetic of [EIP-8061].\n\nLet `E` be `CHURN_LIMIT_QUOTIENT_GLOAS` and `C` be `CONSOLIDATION_CHURN_LIMIT_QUOTIENT`.\n\nFor a large validator set the capped activation churn is negligible, so it drops out.\n\nThe exit churn is the stake over `E`, and the consolidation churn is the stake over `C`.\n\nExits weigh 2/3 against 1 for consolidations.\n\nThe stake over that weighted churn is `3 * E * C / (2 * C + 3 * E)`, rounded down.\n\nThe configuration values are 64-bit, so a sum or product of 2^64 or more is an error.\n\nFrom Gloas, a zero denominator is an error too, which happens exactly when both quotients are 0.\n\n[EIP-8061]: https://eips.ethereum.org/EIPS/eip-8061#weak-subjectivity-period"},
+   "The fewest epochs back from the current one over which a node must serve blocks, at a fork.\n\nIt covers the time a validator needs to withdraw, plus half of a churn quotient, rounded down.\n\nBefore Gloas, that quotient is `CHURN_LIMIT_QUOTIENT`.\n\nFrom Gloas, it comes from the weak subjectivity arithmetic of [EIP-8061].\n\nLet `E` be `CHURN_LIMIT_QUOTIENT_GLOAS` and `C` be `CONSOLIDATION_CHURN_LIMIT_QUOTIENT`.\n\nFor a large validator set the capped activation churn is negligible, so it drops out.\n\nThe exit churn is the stake over `E`, and the consolidation churn is the stake over `C`.\n\nExits weigh 2/3 against 1 for consolidations.\n\nThe stake over that weighted churn is `3 * E * C / (2 * C + 3 * E)`, rounded down.\n\nThe configuration values are 64-bit, so a sum or product of 2^64 or more is an error.\n\nFrom Gloas, a zero denominator is an error too, which happens exactly when both quotients are 0.\n\n[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#weak-subjectivity-period"},
   {"summary":
    "The gossip topics of a fork, in the order of the fork that adds each one.",
    "signature": "(name: str, fork: str) -> list[str]",
@@ -15414,7 +15414,7 @@
       {"constructor": "totalTooLarge", "code": 503}]}],
    "error_class": "EthWireError",
    "docstring":
-   "The checks that EIP-7975 asks of the receipts of a block that arrive in parts.\n\n`gasLimits` holds the gas limit of each transaction of the block, in order.\n\n`sizes` holds the size in bytes of each receipt delivered so far, from the first one.\n\n- No more receipts than transactions; the list is complete when there are as many.\n\nThe EIP asks that the count of receipts \"matches\" the count of transactions.\n\nA list still in parts has fewer, so EthLib reads the rule as \"at most\" until the list is complete.\n\n- Each receipt is at most the gas limit of its transaction divided by 8.\n- All the receipts together are at most the gas limit of the block divided by 8.\n\nThe EIP says only \"allowed by the block gas limit\" for the total.\n\nSo EthLib applies the bound of one transaction to the whole block.\n\nThe Rationale of the EIP derives that bound from the gas.\n\nThe source is the specification of [EIP-7975][eip-7975].\n\n[eip-7975]: https://eips.ethereum.org/EIPS/eip-7975#specification"},
+   "The checks that EIP-7975 asks of the receipts of a block that arrive in parts.\n\n`gasLimits` holds the gas limit of each transaction of the block, in order.\n\n`sizes` holds the size in bytes of each receipt delivered so far, from the first one.\n\n- No more receipts than transactions; the list is complete when there are as many.\n\nThe EIP asks that the count of receipts \"matches\" the count of transactions.\n\nA list still in parts has fewer, so EthLib reads the rule as \"at most\" until the list is complete.\n\n- Each receipt is at most the gas limit of its transaction divided by 8.\n- All the receipts together are at most the gas limit of the block divided by 8.\n\nThe EIP says only \"allowed by the block gas limit\" for the total.\n\nSo EthLib applies the bound of one transaction to the whole block.\n\nThe Rationale of the EIP derives that bound from the gas.\n\nThe source is the specification of [EIP-7975][eip-7975].\n\n[eip-7975]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification"},
   {"summary":
    "Whether the groups of cells of a Cells response open the commitments of their transactions.",
    "signature":
@@ -15453,7 +15453,8 @@
       {"constructor": "rlp", "code": 2},
       {"constructor": "pathLength", "code": 5},
       {"constructor": "compactPath", "code": 6},
-      {"constructor": "emptyPathGroup", "code": 7}]}],
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]}],
    "error_class": "SnapError",
    "docstring":
    "The canonical data of the message with the ID `id` and the data `data`, on a version.\n\nIt reads the message, and returns the data once the message reads.\n\nThe decoder takes only the canonical encoding of a message, so the data is that encoding."},
@@ -15470,7 +15471,8 @@
       {"constructor": "rlp", "code": 2},
       {"constructor": "pathLength", "code": 5},
       {"constructor": "compactPath", "code": 6},
-      {"constructor": "emptyPathGroup", "code": 7}]}],
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]}],
    "error_class": "SnapError",
    "docstring":
    "Whether the ByteCodes data `response` answers the GetByteCodes data `request`.\n\nIt must repeat the request ID, and the codes must hash to requested hashes, in order."},
@@ -15488,7 +15490,8 @@
       {"constructor": "rlp", "code": 2},
       {"constructor": "pathLength", "code": 5},
       {"constructor": "compactPath", "code": 6},
-      {"constructor": "emptyPathGroup", "code": 7}]}],
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]}],
    "error_class": "SnapError",
    "docstring":
    "Whether `response` answers a GetBlockAccessLists `request`, given each block's access list hash.\n\nThe request is GetBlockAccessLists data, and the response BlockAccessLists data."},
@@ -15505,7 +15508,8 @@
       {"constructor": "rlp", "code": 2},
       {"constructor": "pathLength", "code": 5},
       {"constructor": "compactPath", "code": 6},
-      {"constructor": "emptyPathGroup", "code": 7}]}],
+      {"constructor": "emptyPathGroup", "code": 7},
+      {"constructor": "accountHashLength", "code": 8}]}],
    "error_class": "SnapError",
    "docstring":
    "Whether the snap/1 TrieNodes data `response` answers the GetTrieNodes data `request`.\n\nIt must repeat the request ID, and hold at most one node per requested node.\n\nA path that cannot be read is an error."},

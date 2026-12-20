@@ -39,7 +39,7 @@ Every operation is on 64-bit integers.
 A product or a sum that reaches `2^64` is an error, and so is a division by zero.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251
-[EIP-8061]: https://eips.ethereum.org/EIPS/eip-8061#churn-computations
+[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#churn-computations
 -/
 
 @[expose] public section
@@ -177,7 +177,7 @@ def computeWeakSubjectivityPeriodElectra (config : Config) (state : BeaconState 
 
 [EIP-8061] gives the weights.
 
-[EIP-8061]: https://eips.ethereum.org/EIPS/eip-8061#churn-computations
+[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#churn-computations
 -/
 def gloasWeightedChurn (config : Config) (state : BeaconState preset fork) :
     Except WeakSubjectivityError Gwei := do

@@ -46,11 +46,6 @@ theorem addChecked_error_iff {a b : UInt64} {fault : ArithError} :
   · rename_i tooLarge
     simp only [Except.error.injEq, Nat.le_of_not_lt tooLarge, and_true, eq_comm]
 
-/-- A wrapping sum below `2^64` is the sum on `Nat`. -/
-theorem toNat_add_of_lt {a b : UInt64} (h : a.toNat + b.toNat < 2 ^ 64) :
-    (a + b).toNat = a.toNat + b.toNat := by
-  rw [UInt64.toNat_add, Nat.mod_eq_of_lt h]
-
 /-- A sum below `2^64` succeeds, and it returns the wrapping sum. -/
 theorem addChecked_of_lt {a b : UInt64} (h : a.toNat + b.toNat < 2 ^ 64) :
     addChecked a b = .ok (a + b) :=

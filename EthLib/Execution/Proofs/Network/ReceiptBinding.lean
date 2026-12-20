@@ -19,7 +19,7 @@ With parts before the last, it needs fewer receipts than gas limits and the EIP-
 
 [eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#networking
 [eth69]: https://eips.ethereum.org/EIPS/eip-7642#receipts-message-changes
-[eth70]: https://eips.ethereum.org/EIPS/eip-7975#specification
+[eth70]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification
 -/
 
 public section

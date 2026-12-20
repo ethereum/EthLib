@@ -429,17 +429,6 @@ private def SweepPays (state : BeaconState preset fork) (epoch : Epoch) (before 
         isPartiallyWithdrawableValidator preset fork validator left = true ∧
         withdrawal.amount = left - maxEffectiveBalanceAtFork preset fork validator))
 
-/-- Two positions of a sweep that wraps around a registry name different validators.
-
-The positions are fewer than the size of the registry. -/
-private theorem mod_ne_of_lt {start t u count : Nat} (lt : t < u) (small : u < count) :
-    (start + t) % count ≠ (start + u) % count := by
-  intro same
-  have divides : count ∣ (start + u) - (start + t) :=
-    Nat.dvd_of_mod_eq_zero (Nat.sub_mod_eq_zero_of_mod_eq same.symm)
-  have := Nat.le_of_dvd (by omega) divides
-  omega
-
 /-- The loop of the sweep pays each validator it visits as a full or partial sweep, at most once. -/
 private theorem getValidatorsSweepWithdrawals_loop_pays
     -- The prior withdrawals, the epoch and the limit of the loop.
@@ -537,7 +526,7 @@ private theorem getValidatorsSweepWithdrawals_loop_pays
         rw [Array.getElem_toList] at found
         obtain ⟨t, earlier, value⟩ := named k (by simpa using inside)
         rw [← found, value, isLast, position] at equal
-        exact mod_ne_of_lt earlier (by omega) equal
+        exact Nat.mod_ne_of_sub_lt (by omega) (by omega) equal.symm
     split at computed
     · rename_i full
       simp only [bind_ok_iff, liftAccessor_ok, liftArith, mapError_ok_iff,

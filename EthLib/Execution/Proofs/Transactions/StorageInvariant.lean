@@ -349,71 +349,66 @@ theorem goodAt_processMessageCall
     (fresh : address ∉ state.createdAccounts)
     (pending : state.pendingCode[address]? = none) :
     -- After the message, the account holds `code` and its storage meets the invariant.
-    GoodAt address code Inv output.state ∧ address ∉ output.state.createdAccounts := by
-  rw [processMessageCall_unfold] at h
-  split at h
+    GoodAt address code Inv output.state ∧
+      -- The account at `address` is still not created by the transaction.
+      address ∉ output.state.createdAccounts := by
+  rcases processMessageCall_ok_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
   · -- A halt before the first frame keeps the state, up to its reads.
-    split at h
-    · cases h
-    · cases h
-      exact ⟨good.of_keepsAt (.of_eq rfl (fun _ => rfl) rfl), fresh⟩
-  · rename_i first hfirst
-    obtain ⟨keeps, runs, hcodeAddress⟩ := prepareFirstFrame_keepsAt hyp recipient apart.1 hfirst
-    -- No frame of the run of the first frame outputs a code that collides.
-    have far := apart.2 first hfirst
-    unfold FirstFrame.start at far
-    rw [(substate_prepareFirstFrame hfirst).2.2.1] at far
-    have good1 : GoodAt address code Inv first.state := good.of_keepsAt keeps
-    -- The account holds code, so a message never creates it.
-    have hcode1 : (first.state.getAccount address).codeHash ≠ EMPTY_CODE_HASH := by
-      rw [good1.1.1]
-      exact hyp.hash_ne
-    -- The account at `address` is still not created by the transaction.
-    have fresh1 : address ∉ first.state.createdAccounts := by
-      rw [createdAccounts_prepareFirstFrame hfirst]
-      exact fresh
-    have runs1 := runs good.1
-    -- The run starts with no pending code hash at `address`, and SETSELFDELEGATE records none.
-    have none1 : NoPendingAt address code first.state :=
-      ⟨good1.1, by rw [pendingCode_prepareFirstFrame hfirst]; exact pending⟩
-    split at h
-    · -- A creation goes to an address without code.
-      rename_i hnone
-      obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      have hne : first.message.currentTarget ≠ address := fun hat =>
-        absurd ((substate_prepareFirstFrame hfirst).2.2.1.trans hnone) (runs1 hat).2
-      have fr := createsFresh_processCreateMessage hrun
-      rw [hnone] at far
-      have good2 := goodAt_processCreateMessage hyp indicators frames hrun far
-        ((hcodeAddress hnone).trans (creates hnone)) good1 hne
-      refine ⟨?_, fun mem => ?_⟩
-      · rw [state_ofFrame]
-        split
-        · exact good2
-        · exact goodAt_writePendingCode good2 fun _ => .of_none
-            (noPendingAt_processCreateMessage hyp indicators hrun far
-              ((hcodeAddress hnone).trans (creates hnone)) hne none1).2
-      · rcases fr.fresh address (by rwa [createdAccounts_ofFrame] at mem) fresh1 with h0 | h0
-        · exact hcode1 h0.2
-        · exact hne h0.symm
-    · rename_i t hsome
-      obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      -- A call runs code only at an account that holds code.
-      have fr := createsFresh_processMessage hrun fun hs =>
-        .inl (codeHash_prepareFirstFrame (by rw [hsome, ← recipient t hsome]) hfirst hs)
-      rw [hsome] at far
-      have good2 := goodAt_processMessage hyp indicators frames hrun far good1 runs1
-      refine ⟨?_, fun mem => ?_⟩
-      · rw [state_ofFrame]
-        split
-        · exact good2
-        · exact goodAt_writePendingCode good2 fun _ => .of_none
-            (noPendingAt_processMessage hyp indicators hrun far none1).2
-      · rcases fr.fresh address (by rwa [createdAccounts_ofFrame] at mem) fresh1 with h0 | h0
-        · exact hcode1 h0.2
-        · exact h0.elim
+    rw [hs]
+    exact ⟨good.of_keepsAt (.of_eq rfl (fun _ => rfl) rfl), fresh⟩
+  obtain ⟨keeps, runs, hcodeAddress⟩ := prepareFirstFrame_keepsAt hyp recipient apart.1 hfirst
+  -- No frame of the run of the first frame outputs a code that collides.
+  have far := apart.2 first hfirst
+  unfold FirstFrame.start at far
+  rw [(substate_prepareFirstFrame hfirst).2.2.1] at far
+  have good1 : GoodAt address code Inv first.state := good.of_keepsAt keeps
+  -- The account holds code, so a message never creates it.
+  have hcode1 : (first.state.getAccount address).codeHash ≠ EMPTY_CODE_HASH := by
+    rw [good1.1.1]
+    exact hyp.hash_ne
+  -- The account at `address` is still not created by the transaction.
+  have fresh1 : address ∉ first.state.createdAccounts := by
+    rw [createdAccounts_prepareFirstFrame hfirst]
+    exact fresh
+  have runs1 := runs good.1
+  -- The run starts with no pending code hash at `address`, and SETSELFDELEGATE records none.
+  have none1 : NoPendingAt address code first.state :=
+    ⟨good1.1, by rw [pendingCode_prepareFirstFrame hfirst]; exact pending⟩
+  rcases hcase with ⟨hnone, evm, _, hrun, hs⟩ | ⟨t, hsome, evm, _, hrun, hs⟩
+  · -- A creation goes to an address without code.
+    have hne : first.message.currentTarget ≠ address := fun hat =>
+      absurd ((substate_prepareFirstFrame hfirst).2.2.1.trans hnone) (runs1 hat).2
+    have fr := createsFresh_processCreateMessage hrun
+    rw [hnone] at far
+    have good2 := goodAt_processCreateMessage hyp indicators frames hrun far
+      ((hcodeAddress hnone).trans (creates hnone)) good1 hne
+    rw [hs]
+    refine ⟨?_, fun mem => ?_⟩
+    · rw [state_ofFrame]
+      split
+      · exact good2
+      · exact goodAt_writePendingCode good2 fun _ => .of_none
+          (noPendingAt_processCreateMessage hyp indicators hrun far
+            ((hcodeAddress hnone).trans (creates hnone)) hne none1).2
+    · rcases fr.fresh address (by rwa [createdAccounts_ofFrame] at mem) fresh1 with h0 | h0
+      · exact hcode1 h0.2
+      · exact hne h0.symm
+  · -- A call runs code only at an account that holds code.
+    have fr := createsFresh_processMessage hrun fun hs =>
+      .inl (codeHash_prepareFirstFrame (by rw [hsome, ← recipient t hsome]) hfirst hs)
+    rw [hsome] at far
+    have good2 := goodAt_processMessage hyp indicators frames hrun far good1 runs1
+    rw [hs]
+    refine ⟨?_, fun mem => ?_⟩
+    · rw [state_ofFrame]
+      split
+      · exact good2
+      · exact goodAt_writePendingCode good2 fun _ => .of_none
+          (noPendingAt_processMessage hyp indicators hrun far none1).2
+    · rcases fr.fresh address (by rwa [createdAccounts_ofFrame] at mem) fresh1 with h0 | h0
+      · exact hcode1 h0.2
+      · exact h0.elim
 
 /-- From Cancun, a transaction keeps the invariant and the account at `address`.
 

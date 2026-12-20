@@ -83,27 +83,13 @@ theorem processMessageCall_ne_noAccount [LawfulGasMeter Meter]
     processMessageCall (Meter := Meter) chainId message state substate auths paid ≠
       .error (.state (.noAccount address)) := by
   intro h
-  rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · cases h
-      exact prepareFirstFrame_ne_state (fun _ h => by cases h) read hprep
-    · cases h
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    -- A creation needs nothing: its new address gets an account when the creation starts.
-    · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processCreateMessage_ne_noAccount address h
-      · cases h
-    · rename_i to hto
-      rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · rw [target to hto] at hto
-        exact processMessage_ne_noAccount (hosts_prepareFirstFrame hto hprep) address h
-      · cases h
+  rcases processMessageCall_error_cases h with ⟨read, hprep, _⟩ | ⟨first, hprep, hcase⟩
+  · exact prepareFirstFrame_ne_state (fun _ h => by cases h) read hprep
+  rcases hcase with ⟨_, h⟩ | ⟨to, hto, h⟩
+  -- A creation needs nothing: its new address gets an account when the creation starts.
+  · exact processCreateMessage_ne_noAccount address h
+  · rw [target to hto] at hto
+    exact processMessage_ne_noAccount (hosts_prepareFirstFrame hto hprep) address h
 
 /-- A run of a transaction never fails for a write of storage with no account. -/
 private theorem runTransaction_ne_noAccount [LawfulGasMeter Meter]
@@ -111,35 +97,15 @@ private theorem runTransaction_ne_noAccount [LawfulGasMeter Meter]
     (address : Address) :
     runTransaction Meter env block included tx ≠ .error (.state (.noAccount address)) := by
   intro h
-  rw [runTransaction_unfold] at h
-  rcases Base.bind_eq_error h with h | ⟨target, htarget, h⟩
-  · unfold messageTarget at h
-    split at h
-    · cases h
-    · obtain ⟨e, -, he⟩ := Base.mapError_eq_error h
-      cases he
   -- The purchase of gas, the authorizations, the settlement and the deletions write no storage.
-  rcases Base.bind_eq_error h with h | ⟨bought, -, h⟩
-  · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error h
-    cases hee
-    cases error_buyGas he
-  rcases Base.bind_eq_error h with h | ⟨message, hmsg, h⟩
-  · rw [transactionMessage_eq] at h
-    cases h
-  have own := recipient_of_transactionMessage htarget hmsg
-  rcases Base.bind_eq_error h with h | ⟨output, -, h⟩
-  · exact processMessageCall_ne_noAccount (message := { message with
+  rcases runTransaction_state_error_cases h with
+    he | ⟨_, _, message, htarget, -, hmsg, h | ⟨_, -, h⟩⟩
+  · cases error_buyGas he
+  · have own := recipient_of_transactionMessage htarget hmsg
+    exact processMessageCall_ne_noAccount (message := { message with
       reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }) own address h
-  rcases Base.bind_eq_error h with h | ⟨⟨settled, used⟩, -, h⟩
-  · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error h
-    cases hee
-    obtain ⟨_, he⟩ := error_settleGas he
+  · obtain ⟨_, he⟩ := error_settleGas h
     cases he
-  rcases Base.bind_eq_error h with h | ⟨deleted, -, h⟩
-  · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error h
-    cases hee
-    exact deleteAccounts_ne_error _ _ _ he
-  · cases h
 
 end
 

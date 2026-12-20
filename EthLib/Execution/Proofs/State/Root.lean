@@ -187,9 +187,9 @@ private theorem find_eq_of_findSecuredCollision (hash : ByteArray → Hash32)
     (entries₁.find? fun entry => entry.1 = key).map Prod.snd =
       (entries₂.find? fun entry => entry.1 = key).map Prod.snd := by
   have hsame : ∀ entries : List (ByteArray × ByteArray),
-      (entries.find? fun entry => sameBytes entry.1 key) =
+      (entries.find? fun entry => entry.1 == key) =
         entries.find? fun entry => entry.1 = key := fun entries =>
-    find?_congr entries fun entry _ => by rw [Bool.eq_iff_iff, sameBytes_iff, decide_eq_true_iff]
+    find?_congr entries fun entry _ => by rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]
   rcases root_binding_secured hash hroot₁ hroot₂ hnodup₁ hnodup₂ key with hval | ⟨_, hf, -⟩
   · rwa [hsame, hsame] at hval
   · simp [hnone] at hf

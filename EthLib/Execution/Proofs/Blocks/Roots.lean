@@ -174,14 +174,14 @@ theorem valueAt_of_indexedEntries (hash : ByteArray → Hash32) {values : List B
     simp only [Fin.getElem_fin] at hentry
     have hkey' : entries[i].1 = key := (Except.ok.inj (hkey.symm.trans hentry.1)).symm
     -- The search finds an entry with the key, and that entry is the one at the index.
-    cases hfind : entries.find? (fun entry => sameBytes entry.1 key) with
+    cases hfind : entries.find? (fun entry => entry.1 == key) with
     | none =>
       have := List.find?_eq_none.mp hfind entries[i] (List.getElem_mem hi)
-      simp [(sameBytes_iff _ _).mpr hkey'] at this
+      simp [beq_iff_eq.mpr hkey'] at this
     | some entry =>
       have hmem := List.mem_of_find?_eq_some hfind
-      have hsame := (sameBytes_iff _ _).mp (List.find?_some
-        (p := fun entry : ByteArray × ByteArray => sameBytes entry.1 key) hfind)
+      have hsame := beq_iff_eq.mp (List.find?_some
+        (p := fun entry : ByteArray × ByteArray => entry.1 == key) hfind)
       obtain ⟨_, rfl⟩ := hunique entry hmem hsame
       rw [List.getElem?_eq_getElem (length_of_indexedEntries h ▸ hi)]
       simp [hentry.2]
@@ -190,7 +190,7 @@ theorem valueAt_of_indexedEntries (hash : ByteArray → Hash32) {values : List B
     rw [List.find?_eq_none.mpr]
     · rfl
     · intro entry hmem hsame
-      exact hi (hunique entry hmem ((sameBytes_iff _ _).mp hsame)).1
+      exact hi (hunique entry hmem (beq_iff_eq.mp hsame)).1
 
 /-- The collision in the proofs of the first index, below the longer length, of two lists. -/
 def findIndexedCollision (hash : ByteArray → Hash32) (values₁ values₂ : List ByteArray) :

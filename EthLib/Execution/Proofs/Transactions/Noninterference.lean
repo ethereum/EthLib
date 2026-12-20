@@ -973,7 +973,7 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
       rw [txEnv_prepareFirstFrame hprep]
       exact hframe
     have hcurrent : first.message.currentTarget ∈ first.state.accountReads := by
-      rw [currentTarget_prepareFirstFrame hprep]
+      rw [(substate_prepareFirstFrame hprep).2.2.2]
       exact currentRead_prepareFirstFrame recipient hprep
     split at h
     · rename_i htarget
@@ -1015,7 +1015,7 @@ theorem processMessageCall_agrees [LawfulGasMeter Meter] {block : BlockState}
       dsimp only at hrest hstate hreads hle
       have ht : account target := by
         refine hreads.account _ (hle.accountReads _ ?_)
-        rw [recipient target htarget, ← currentTarget_prepareFirstFrame hprep]
+        rw [recipient target htarget, ← (substate_prepareFirstFrame hprep).2.2.2]
         exact hcurrent
       rw [h2]
       dsimp only

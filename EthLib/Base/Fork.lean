@@ -162,7 +162,7 @@ inductive Fork where
 
   An export whose rules at this fork are missing rejects it as not yet specified.
 
-  [eip-7773]: https://eips.ethereum.org/EIPS/eip-7773 -/
+  [eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md -/
   | glamsterdam
   /-- Hegotá, Heze with Bogotá, changes both layers.
 

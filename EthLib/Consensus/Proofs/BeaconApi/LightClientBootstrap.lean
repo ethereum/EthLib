@@ -56,12 +56,6 @@ theorem consensusForkAtEpoch_started {config : Config} {epoch : Epoch}
     simp only [order, Fork.ctorIdx, UInt64.le_iff_toNat_le, Nat.not_le] at * <;>
     omega
 
-/-- A value stored with its root has the root of the bare value. -/
-theorem hashTreeRoot_rooted {α : Type} [SszType α] (rooted : Rooted α) :
-    SszType.hashTreeRoot rooted = SszType.hashTreeRoot rooted.value := by
-  simp only [SszType.hashTreeRoot]
-  rw [show SszType.root rooted = SszType.root rooted.value from rooted.built]
-
 /-- The header of a block is valid for the fork of its slot, when the fork schedule gives it. -/
 theorem blockToLightClientHeader_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
@@ -429,7 +423,7 @@ theorem bootstrapFor_valid [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
   rw [stated, Except.ok.injEq] at stateRooted
   rw [proved, Except.ok.injEq] at proved'
   subst stateRooted proved'
-  rw [hashTreeRoot_rooted] at nodeRooted
+  rw [Rooted.hashTreeRoot_eq_value] at nodeRooted
   have stateRoot : header.beacon.stateRoot = block.stateRoot := by rw [beacon]
   unfold initializeLightClientStore
   simp only [LightClientError.requireFork, altair, ↓reduceIte, valid, trusted, nodeRooted, layout,

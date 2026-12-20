@@ -20,6 +20,8 @@ They also split a list at the first element that fails a test, and join the two 
 They also read a prefix or a suffix off a list that starts or ends with it.
 
 The prefix reader is also a test of the prefix, then a drop of its length.
+
+They also read an index as a split of a list, and place each element after a merge sort.
 -/
 
 @[expose] public section
@@ -595,6 +597,133 @@ theorem _root_.List.findIdx?_eq_of_nodup {α : Type} [DecidableEq α] {l : List 
   have := hl.eq_of_getElem_eq (by omega) hj h
   omega
 
+/-- An index holds an element exactly when the list splits there around that element. -/
+theorem _root_.List.getElem?_eq_some_iff_append {α : Type} {xs : List α} {i : Nat} {x : α} :
+    xs[i]? = some x ↔ ∃ left right, xs = left ++ x :: right ∧ i = left.length := by
+  constructor
+  · intro found
+    obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp found
+    refine ⟨xs.take i, xs.drop (i + 1), ?_, (List.length_take_of_le (Nat.le_of_lt hi)).symm⟩
+    rw [← List.drop_eq_getElem_cons hi, List.take_append_drop]
+  · rintro ⟨left, right, rfl, rfl⟩
+    simp
+
+/-- A filtered list holds a kept element at the count of the kept elements before it. -/
+theorem _root_.List.getElem?_filter_eq_some_iff {α : Type} {xs : List α} {p : α → Bool}
+    {i : Nat} {x : α} :
+    (xs.filter p)[i]? = some x ↔
+      ∃ left right, xs = left ++ x :: right ∧ p x = true ∧ i = (left.filter p).length := by
+  rw [List.getElem?_eq_some_iff_append]
+  constructor
+  · rintro ⟨front, back, split, rfl⟩
+    obtain ⟨a, b, rfl, rfl, rest⟩ := List.filter_eq_append_iff.mp split
+    obtain ⟨skip, tail, rfl, rejects, keep, rfl⟩ := List.filter_eq_cons_iff.mp rest
+    refine ⟨a ++ skip, tail, (List.append_assoc ..).symm, keep, ?_⟩
+    rw [List.filter_append, List.filter_eq_nil_iff.mpr rejects, List.append_nil]
+  · rintro ⟨left, right, rfl, keep, rfl⟩
+    exact ⟨left.filter p, right.filter p, by
+      rw [List.filter_append, List.filter_cons_of_pos keep], rfl⟩
+
+/-- Merge sort by a total preorder commutes with a filter. -/
+theorem _root_.List.mergeSort_filter {α : Type} {le : α → α → Bool}
+    (trans : ∀ a b c, le a b → le b c → le a c) (total : ∀ a b, le a b || le b a)
+    (keep : α → Bool) (l : List α) :
+    (l.filter keep).mergeSort le = (l.mergeSort le).filter keep := by
+  -- Each step inserts the head after the sorted tail elements that must come before it.
+  have split (a : α) (l : List α) : ∃ front back, l.mergeSort le = front ++ back ∧
+      (a :: l).mergeSort le = front ++ a :: back ∧
+      (∀ b ∈ front, (!le a b) = true) ∧ ∀ b ∈ back, (!le a b) = false := by
+    obtain ⟨front, back, sorted, rest, before⟩ := List.mergeSort_cons trans total a l
+    have ordered := List.pairwise_mergeSort trans total (a :: l)
+    rw [sorted, List.pairwise_append, List.pairwise_cons] at ordered
+    exact ⟨front, back, rest, sorted, before, fun b hb => by simp [ordered.2.1.1 b hb]⟩
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+    obtain ⟨front, back, rest, sorted, before, after⟩ := split a l
+    rw [sorted, List.filter_append]
+    by_cases kept : keep a
+    · obtain ⟨front', back', rest', sorted', before', after'⟩ := split a (l.filter keep)
+      rw [ih, rest, List.filter_append] at rest'
+      -- Both splits end their front at the first element that may follow the head.
+      have fronts : front' = front.filter keep := by
+        rw [← List.takeWhile_append_of_head? before' fun b hb =>
+            after' b (List.mem_of_mem_head? hb), ← rest',
+          List.takeWhile_append_of_head? (fun b hb => before b (List.mem_filter.mp hb).1)
+            fun b hb => after b (List.mem_filter.mp (List.mem_of_mem_head? hb)).1]
+      subst fronts
+      rw [List.filter_cons_of_pos kept, sorted', List.filter_cons_of_pos kept,
+        List.append_cancel_left rest'.symm]
+    · rw [List.filter_cons_of_neg kept, List.filter_cons_of_neg kept, ih, rest, List.filter_append]
+
+/-- In a sorted list, an element sits after the strictly earlier ones and its ties to its left. -/
+private theorem getElem?_eq_some_iff_of_pairwise {α : Type} {R : α → α → Prop} {xs : List α}
+    (ordered : xs.Pairwise R) {i : Nat} {x : α} {earlier tied : α → Bool}
+    -- The element ties with itself.
+    (self : tied x = true)
+    -- The element is not strictly earlier than itself.
+    (strict : earlier x = false)
+    -- An element ordered before it is either strictly earlier or tied, not both.
+    (before : ∀ y, R y x → earlier y = !tied y)
+    -- An element ordered after it is not strictly earlier.
+    (after : ∀ y, R x y → earlier y = false) :
+    -- The index holds the element exactly when the element has a place among its ties.
+    xs[i]? = some x ↔
+      -- The index counts the strictly earlier elements, then the ties before that place.
+      ∃ k, (xs.filter tied)[k]? = some x ∧ i = (xs.filter earlier).length + k := by
+  have rank (left right : List α) (split : xs = left ++ x :: right) :
+      (xs.filter earlier).length + (left.filter tied).length = left.length := by
+    rw [split, List.pairwise_append] at ordered
+    have front : left.filter earlier = left.filter (fun y => !tied y) :=
+      List.filter_congr fun y hy => before y (ordered.2.2 y hy x List.mem_cons_self)
+    have back : right.filter earlier = [] :=
+      List.filter_eq_nil_iff.mpr fun y hy =>
+        Bool.eq_false_iff.mp (after y ((List.pairwise_cons.mp ordered.2.1).1 y hy))
+    rw [split, List.filter_append, List.filter_cons_of_neg (Bool.eq_false_iff.mp strict),
+      front, back, List.append_nil, Nat.add_comm, ← List.length_append]
+    exact (List.filter_append_perm tied left).length_eq
+  constructor
+  · intro found
+    obtain ⟨left, right, split, rfl⟩ := List.getElem?_eq_some_iff_append.mp found
+    exact ⟨_, List.getElem?_filter_eq_some_iff.mpr ⟨left, right, split, self, rfl⟩,
+      (rank left right split).symm⟩
+  · rintro ⟨k, found, rfl⟩
+    obtain ⟨left, right, split, _, rfl⟩ := List.getElem?_filter_eq_some_iff.mp found
+    exact List.getElem?_eq_some_iff_append.mpr ⟨left, right, split, rank left right split⟩
+
+/-- Merge sort puts an element after those that must precede it and after its ties to its left. -/
+theorem _root_.List.getElem?_mergeSort_eq_some_iff {α : Type} {le : α → α → Bool}
+    (trans : ∀ a b c, le a b → le b c → le a c) (total : ∀ a b, le a b || le b a)
+    {l : List α} {i : Nat} {x : α} :
+    -- The index holds the element exactly when it splits the input there.
+    (l.mergeSort le)[i]? = some x ↔
+      ∃ left right, l = left ++ x :: right ∧
+        -- The index counts the elements that must precede it, then its ties to its left.
+        i = (l.filter fun y => !le x y).length +
+          (left.filter fun y => le x y && le y x).length := by
+  have reflexive : le x x = true := by simpa using total x x
+  -- The ties of the element are sorted already, so the sort keeps them in place.
+  have ties : (l.mergeSort le).filter (fun y => le x y && le y x) =
+      l.filter fun y => le x y && le y x := by
+    rw [← List.mergeSort_filter trans total]
+    apply List.mergeSort_of_pairwise
+    rw [List.pairwise_filter]
+    exact List.pairwise_of_forall fun a b first second => by
+      simp only [Bool.and_eq_true] at first second
+      exact trans a x b first.2 second.1
+  rw [getElem?_eq_some_iff_of_pairwise (List.pairwise_mergeSort trans total l)
+      (earlier := fun y => !le x y) (tied := fun y => le x y && le y x)
+      (by simp [reflexive]) (by simp [reflexive]) (fun y hy => by simp [hy])
+      fun y hy => by simp [hy],
+    ((List.mergeSort_perm l le).filter _).length_eq, ties]
+  constructor
+  · rintro ⟨k, found, rfl⟩
+    obtain ⟨left, right, split, -, rfl⟩ := List.getElem?_filter_eq_some_iff.mp found
+    exact ⟨left, right, split, rfl⟩
+  · rintro ⟨left, right, split, rfl⟩
+    exact ⟨_, List.getElem?_filter_eq_some_iff.mpr
+      ⟨left, right, split, by simp [reflexive], rfl⟩, rfl⟩
+
 /-- Dropping the front where a test holds keeps each member that fails the test. -/
 theorem mem_dropWhile_of_eq_false {α : Type} {test : α → Bool} {member : α}
     (failed : test member = false) {list : List α} (found : member ∈ list) :
@@ -878,6 +1007,29 @@ theorem le_foldl_min_iff {α : Type} (f : α → Nat) (n : Nat) :
   | entry :: rest, start => by
     simp only [List.foldl_cons, le_foldl_min_iff f n rest, List.forall_mem_cons, Nat.le_min]
     exact and_assoc
+
+/-- Folding by the maximum never goes below the starting value. -/
+theorem le_foldl_max (values : List Nat) (initial : Nat) : initial ≤ values.foldl max initial := by
+  induction values generalizing initial with
+  | nil => exact Nat.le_refl _
+  | cons head rest ih => exact Nat.le_trans (Nat.le_max_left _ _) (ih _)
+
+/-- Folding by the maximum bounds every value folded. -/
+theorem member_le_foldl_max {values : List Nat} {value : Nat} (member : value ∈ values)
+    (initial : Nat) : value ≤ values.foldl max initial := by
+  induction values generalizing initial with
+  | nil => simp at member
+  | cons head rest ih =>
+    rcases List.mem_cons.mp member with rfl | member
+    · exact Nat.le_trans (Nat.le_max_right initial value) (le_foldl_max rest _)
+    · exact ih member _
+
+/-- A left fold of `max` is at most a bound exactly when the start and every entry are. -/
+theorem foldl_max_le_iff (l : List Nat) (start c : Nat) :
+    l.foldl max start ≤ c ↔ start ≤ c ∧ ∀ a ∈ l, a ≤ c := by
+  induction l generalizing start with
+  | nil => simp
+  | cons head tail ih => simp [List.foldl, ih, Nat.max_le, and_assoc]
 
 /-- A fold of minimums does not depend on the order of its terms. -/
 theorem foldl_min_perm {α : Type} (f : α → Nat) {l l' : List α} (hperm : l.Perm l')

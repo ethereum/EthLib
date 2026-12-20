@@ -1,6 +1,7 @@
 module
 
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.ByteList
 import EthLib.Base.Proofs.Except
 import EthLib.Serialization.Proofs.Rlp.Bound
 public import EthLib.Serialization.Proofs.Rlp.RoundTrip
@@ -19,7 +20,8 @@ So no item has two accepted encodings, and two decoders that follow this specifi
 
 namespace EthLib.Serialization.Rlp
 
-open EthLib.Base (byteArray_eq_of_toList)
+open EthLib.Base (byteArray_eq_of_toList extract_toList_cons extract_toList_of_le
+  extract_toList_split length_extract_toList)
 
 /-- What an accepted length in the long form is made of. -/
 theorem readLongLength_ok {input : ByteArray} {pos stop : Nat} {kind kind' : PayloadKind}

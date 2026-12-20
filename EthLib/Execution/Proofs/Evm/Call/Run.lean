@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Proofs.ErrorsMeet
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Execution.Proofs.Evm.Call.MessageCall
 
@@ -14,14 +15,14 @@ The frame that resumes after a message needs a fact about the frame that ends th
 
 That fact relates the message, its start state, substate and meter, and the frame that ends it.
 
-This fact then holds of every call and creation, by strong induction on the gas of the message.
+This fact, and a property of the errors of calls and creations, hold by induction on the gas.
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Fork)
+open EthLib.Base (ErrorsMeet Fork)
 open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -219,6 +220,206 @@ theorem Entered.unique {message : Message fork} {state entry entry' : Transactio
   · rw [he] at he'
     exact ⟨(Except.ok.inj he').symm, rfl⟩
 
+/-- The runner of the messages that a frame sends: it runs each call or creation as a message.
+
+Each message runs from the state of its caller and a child of the substate of its caller. -/
+abbrev processRunner [LawfulGasMeter Meter] (fork : Fork) (bound : Nat) :
+    MessageRunner fork Meter bound := fun caller child _ =>
+  match child.target with
+  | some _ => processMessage fork child caller.state caller.substate.child
+  | none => processCreateMessage fork child caller.state caller.substate.child
+
+/-- A call that fails either fails to move its value, or fails in the run of its frame. -/
+theorem processMessage_eq_error_cases [LawfulGasMeter Meter] {message : Message fork}
+    -- The state, the substate and the meter that the message starts from.
+    {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas} {e : EvmError}
+    -- The run of the message ends with the error `e`.
+    (h : processMessage fork message state substate meter held = .error e) :
+    -- Either the message moves a value, and that move fails with the error `e'` that gives `e`.
+    (message.shouldTransferValue = true ∧ message.value ≠ 0 ∧
+        ∃ e', (startState fork message state).moveEther fork message.caller
+          message.currentTarget message.value = .error e' ∧ e = .state e') ∨
+      -- Or the frame starts from an entry state and substate, with no precompile selected.
+      ∃ (entry : TransactionState) (entrySubstate : Substate),
+        Entered fork message state substate entry entrySubstate ∧
+        precompileAddress fork message = none ∧
+        -- And its run, by the runner of the children of the message, ends with `e`.
+        runFrame (step fork) (step_decreases fork) message.gas (processRunner fork message.gas)
+          (startFrame message entry entrySubstate meter) held = .error e := by
+  rw [processMessage_unfold] at h
+  dsimp only at h
+  have hdo := Base.map_eq_error_iff.mp h
+  split at hdo
+  · rename_i transfers
+    rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
+    · obtain ⟨e', hx, he⟩ := Base.mapError_eq_error hm
+      exact Or.inl ⟨transfers.1, transfers.2, e', hx, he.symm⟩
+    refine Or.inr ?_
+    rcases hpa : precompileAddress fork message with _ | addr
+    · simp only [hpa] at hdo
+      split at hdo
+      · rename_i hrun
+        cases hdo
+        exact ⟨_, _, Or.inr ⟨transfers, Base.mapError_ok_iff.mp hentry,
+          by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
+      · cases hdo
+    · simp only [hpa] at hdo
+      split at hdo
+      · cases hdo
+      · split at hdo <;> cases hdo
+  · rename_i transfers
+    rcases Base.bind_eq_error hdo with hm | ⟨entry, hentry, hdo⟩
+    · cases hm
+    cases hentry
+    refine Or.inr ?_
+    rcases hpa : precompileAddress fork message with _ | addr
+    · simp only [hpa] at hdo
+      split at hdo
+      · rename_i hrun
+        cases hdo
+        exact ⟨_, _, Or.inl ⟨transfers, rfl, by split <;> first | rfl | contradiction⟩, rfl, hrun⟩
+      · cases hdo
+    · simp only [hpa] at hdo
+      split at hdo
+      · cases hdo
+      · split at hdo <;> cases hdo
+
+/-- The rules for every failure of a call or a creation to meet a property `P` of errors. -/
+structure MessageErrorRules (fork : Fork) (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
+    -- The property of errors.
+    (P : EvmError → Prop)
+    -- `A` is the condition of a call on its message and the state it is given, before it starts.
+    --
+    -- `K` is the condition of a creation on its message and its state before its preparation.
+    --
+    -- A successful preparation establishes `A` on the prepared state.
+    (A K : Message fork → TransactionState → Prop)
+    -- `I` is the invariant of a running frame that a message starts, and that its steps keep.
+    (I : Evm fork Meter → Prop) : Prop where
+  /-- A creation that meets `K` and prepares its new address starts a call that meets `A`. -/
+  prepare : ∀ {message : Message fork} {state prepared : TransactionState},
+    K message state → prepareCreation fork state message.currentTarget = .ok prepared →
+    A message prepared
+  /-- A call that meets `A` and fails to move its value fails with an error that meets `P`.
+
+  The move is from the caller to the target, from the start state of the message. -/
+  transfer : ∀ {message : Message fork} {state : TransactionState} {e : State.StateError},
+    A message state → message.shouldTransferValue = true → message.value ≠ 0 →
+    (startState fork message state).moveEther fork message.caller message.currentTarget
+      message.value = .error e → P (.state e)
+  /-- A call that meets `A` starts a frame with the invariant.
+
+  The frame starts from each state and substate that the call enters, with any meter. -/
+  enter : ∀ {message : Message fork} {state entry : TransactionState}
+    {substate entrySubstate : Substate} (meter : Meter), A message state →
+    Entered fork message state substate entry entrySubstate →
+    I (startFrame message entry entrySubstate meter)
+  /-- An error with which a step from a frame with the invariant aborts meets `P`. -/
+  stepAbort : ∀ {evm : Evm fork Meter} {e : EvmError}, I evm → step fork evm = .error e →
+    e.aborts = true → P e
+  /-- A step from a frame with the invariant that gives the next frame keeps the invariant. -/
+  next : ∀ {evm after : Evm fork Meter}, I evm → step fork evm = .ok (.next after) → I after
+  /-- A step from a frame with the invariant that sends a message sends one that meets `A` or `K`.
+
+  A call meets `A` and a creation meets `K`, on the state of the caller. -/
+  send : ∀ {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}, I evm →
+    step fork evm = .ok (.child caller message resume) →
+    match message.target with
+    | some _ => A message caller.state
+    | none => K message caller.state
+  /-- A step from a frame with the invariant sends a message, and the resume of its caller aborts.
+
+  The error that it aborts with meets `P`. -/
+  resumeAbort : ∀ {evm caller child : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)} {e : EvmError}, I evm →
+    step fork evm = .ok (.child caller message resume) → resume child = .error e →
+    e.aborts = true → P e
+  /-- A step from a frame with the invariant sends a message, and the runner ends it in `ended`.
+
+  If the resume of the caller then succeeds, its frame has the invariant. -/
+  resumeOk : ∀ {evm caller after : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)} {bound : Nat}
+    {lt : message.gas < bound} {ended : { child : Evm fork Meter //
+      GasMeter.gasHeld child.gas ≤ message.gas }}, I evm →
+    step fork evm = .ok (.child caller message resume) →
+    processRunner (Meter := Meter) fork bound caller message lt = .ok ended →
+    resume ended.val = .ok after → I after
+
+/-- Every failure of a call that meets `A`, and of a creation that meets `K`, meets `P`. -/
+theorem MessageErrorRules.errorsMeet [LawfulGasMeter Meter] {P : EvmError → Prop}
+    {A K : Message fork → TransactionState → Prop} {I : Evm fork Meter → Prop}
+    -- The rules for the property `P`, the conditions `A` and `K` and the invariant `I`.
+    (rules : MessageErrorRules fork Meter P A K I)
+    -- The message, and the state, the substate and the meter that it starts from.
+    (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
+    -- The meter holds at most the gas of the message.
+    (held : GasMeter.gasHeld meter ≤ message.gas) :
+    -- A call that meets `A` fails only with errors that meet `P`.
+    (A message state → ErrorsMeet P (processMessage fork message state substate meter held)) ∧
+    -- A creation that meets `K` fails only with errors that meet `P`.
+    (K message state →
+      ErrorsMeet P (processCreateMessage fork message state substate meter held)) := by
+  suffices ∀ n (message : Message fork) (state : TransactionState) (substate : Substate)
+      (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
+      (A message state → ErrorsMeet P (processMessage fork message state substate meter held)) ∧
+      (K message state →
+        ErrorsMeet P (processCreateMessage fork message state substate meter held)) from
+    this _ message state substate meter held rfl
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro message state substate meter held hn
+    -- Each message that a frame sends has less gas, so the induction covers it.
+    have sent : ∀ (caller : Evm fork Meter) (child : Message fork) (lt : child.gas < message.gas),
+        (match child.target with
+          | some _ => A child caller.state
+          | none => K child caller.state) →
+        ErrorsMeet P (processRunner (Meter := Meter) fork message.gas caller child lt) := by
+      intro caller child lt ok
+      simp only [processRunner]
+      split
+      · rename_i ht
+        simp only [ht] at ok
+        exact (ih child.gas (hn ▸ lt) child _ _ _ _ rfl).1 ok
+      · rename_i ht
+        simp only [ht] at ok
+        exact (ih child.gas (hn ▸ lt) child _ _ _ _ rfl).2 ok
+    -- The run of a frame with the invariant fails only with an error that meets `P`.
+    have ran : ∀ (evm : Evm fork Meter) (within : GasMeter.gasHeld evm.gas ≤ message.gas),
+        I evm → ErrorsMeet P (runFrame (step fork) (step_decreases fork) message.gas
+          (processRunner (Meter := Meter) fork message.gas) evm within) := by
+      intro evm within
+      refine runFrame_induct (motive := fun evm _ r => I evm → ErrorsMeet P r)
+        ?case1 ?case2 ?case3 ?case4 ?case5 ?case6 ?case7 ?case8 evm within
+      case case1 => exact fun _ _ _ _ hs ab inv => ErrorsMeet.error (rules.stepAbort inv hs ab)
+      case case2 => exact fun _ _ _ _ _ _ _ => ErrorsMeet.ok _
+      case case3 => exact fun _ _ _ _ hs _ ih inv => ih (rules.next inv hs)
+      case case4 =>
+        exact fun _ _ _ _ _ _ hs _ _ hr inv =>
+          ErrorsMeet.error (sent _ _ _ (rules.send inv hs) _ hr)
+      case case5 =>
+        exact fun _ _ _ _ _ _ hs _ _ _ _ _ hr ab inv =>
+          ErrorsMeet.error (rules.resumeAbort inv hs hr ab)
+      case case6 => exact fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => ErrorsMeet.ok _
+      case case7 =>
+        exact fun _ _ _ _ _ _ hs _ _ _ hc _ hr _ ih inv => ih (rules.resumeOk inv hs hc hr)
+      case case8 => exact fun _ _ _ _ => ErrorsMeet.ok _
+    have call : ∀ (state : TransactionState) (substate : Substate) (meter : Meter)
+        (held : GasMeter.gasHeld meter ≤ message.gas), A message state →
+        ErrorsMeet P (processMessage fork message state substate meter held) := by
+      intro state substate meter held ha e h
+      rcases processMessage_eq_error_cases h with
+        ⟨transfers, nonzero, e', hx, he⟩ | ⟨entry, entrySubstate, hentered, -, hrun⟩
+      · cases he
+        exact rules.transfer ha transfers nonzero hx
+      · exact ran _ _ (rules.enter meter ha hentered) e hrun
+    refine ⟨call state substate meter held, fun hk e h => ?_⟩
+    obtain ⟨prepared, hprep, hm⟩ := processCreateMessage_eq_error_iff.mp h
+    exact call prepared substate meter held (rules.prepare hk hprep) e hm
+
 /-- A relation `M` of messages, as a relation of a caller, a message and the frame that ends it.
 
 The message starts from the caller's state, a child of the caller's substate and a new meter. -/
@@ -407,15 +608,8 @@ theorem processMessage_frame_byKind [LawfulGasMeter Meter]
             · cases hdo
     refine ⟨callCase, ?_⟩
     intro message state substate meter held hn ended h
-    rw [processCreateMessage_unfold] at h
-    obtain ⟨prepared, hp, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-    dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      exact create hp (callCase message prepared substate meter held hn _ hrun)
-        ‹depositCode _ _ _ = .ok _›
+    obtain ⟨prepared, ran, hp, hrun, hd⟩ := processCreateMessage_eq_ok_iff.mp h
+    exact create hp (callCase message prepared substate meter held hn _ hrun) hd
 
 /-- At every fork, every successful call satisfies `Mcall`, and every creation `Mcreate`. -/
 theorem processMessage_rel_byKind [LawfulGasMeter Meter]

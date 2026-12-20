@@ -140,16 +140,7 @@ private theorem hoare_frame
         evm_stepG [CODE, CODE_NUMBER]
         evm_stepG [CODE, CODE_NUMBER]
         rw [hcaller, equal_SYSTEM_ADDRESS_self]
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
+        iterate 10 evm_stepG [CODE, CODE_NUMBER]
         exact Triple.consequence (sstore_stuck (by evm_code [CODE, CODE_NUMBER])
           (by evm_code [CODE, CODE_NUMBER]) (.inl hstatic)) (fun _ h => h) fun _ h => .inr h
     · -- Any other call only reads.
@@ -169,30 +160,13 @@ private theorem hoare_frame
       evm_stepG [CODE, CODE_NUMBER]
       evm_stepG [CODE, CODE_NUMBER]
       rw [hcaller, equal_SYSTEM_ADDRESS_self]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
+      iterate 7 evm_stepG [CODE, CODE_NUMBER]
       exact stuck (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER])
     · have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
+      iterate 9 evm_stepG [CODE, CODE_NUMBER]
       by_cases hs : sub (BitVec.ofNat 256 message.calldata.size) 32#256 = 0
       · -- An input of 32 bytes reads the number.
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
-        evm_stepG [CODE, CODE_NUMBER]
+        iterate 4 evm_stepG [CODE, CODE_NUMBER]
         exact stuck (by evm_code [CODE, CODE_NUMBER]) (by evm_code [CODE, CODE_NUMBER])
       · -- Any other input reverts first.
         evm_stepG [CODE, CODE_NUMBER]

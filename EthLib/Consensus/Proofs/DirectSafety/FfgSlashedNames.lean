@@ -1,9 +1,11 @@
 module
 
 public import EthLib.Consensus.Proofs.DirectSafety.FfgWeightChange
+public import EthLib.Consensus.Proofs.Transition.SlashedExit
 public import EthLib.Consensus.Proofs.Transition.SlashedNames
 public import EthLib.Consensus.Proofs.Transition.Totality.SlashedBlock
 public import EthLib.Consensus.Proofs.Transition.ValidatorCaps
+import EthLib.Consensus.Proofs.Transition.ChainRoots
 
 /-!
 # Proofs: the validators that the slashings of a run name
@@ -17,6 +19,10 @@ So the two slashed terms of the change bound are bounded by keys counted at that
 One form keeps the stake of the keys slashed at the start, and of attester slashings, as terms.
 
 The other counts them, at most as many for each block as the totality proofs count.
+
+A third form holds at every step of a run after a state.
+
+Of the keys slashed at that state, it counts only those still active there.
 -/
 
 @[expose] public section
@@ -71,6 +77,14 @@ def Run.slashingCount {x : ForkedBeaconState preset} :
     {y : ForkedBeaconState preset} → Run config checks x y → ℕ
   | _, .nil => 0
   | _, .snoc pre step => pre.slashingCount + step.slashingCount
+
+/-- The slashing count of two runs in sequence is the sum of their counts. -/
+theorem Run.slashingCount_append {a b c : ForkedBeaconState preset}
+    (pre : Run config checks a b) (tail : Run config checks b c) :
+    (pre.append tail).slashingCount = pre.slashingCount + tail.slashingCount := by
+  induction tail with
+  | nil => rfl
+  | snoc tail step ih => simp only [Run.append, Run.slashingCount, ih, Nat.add_assoc]
 
 /-- The slashings of a step name at most as many keys as the slashing count of its block. -/
 theorem Step.length_named_le_slashingCount {x y : ForkedBeaconState preset}
@@ -265,5 +279,89 @@ theorem Run.slashedTerms_le_slashingCount {g x u : ForkedBeaconState preset}
   rw [slashedIn_unslashedSetAt, stake_empty] at first
   simp only [Nat.add_mul, Nat.mul_assoc] at first second start namedX namedU ⊢
   omega
+
+/-- **A key slashed at `x` and active later on a run from `x` is active at `x`.**
+
+A slashed key has reached its activation.
+
+A slashing assigns its exit, and a run keeps that exit, so the exit is after the later epoch. -/
+theorem Run.slashedIn_activeSetAt_subset {g x last : ForkedBeaconState preset}
+    -- A run from genesis reaches `x`, and goes on to `last`.
+    (shared : Run config checks g x) (tail : Run config checks x last)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The withdrawal delay is positive, so a slashing assigns an exit.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- An epoch at or after the current epoch of `x`.
+    {epoch : Epoch} (from_x : getCurrentEpoch x.state ≤ epoch) :
+    -- The keys slashed at `x` and active at that epoch at `last` are active at `x`.
+    slashedIn x.state (activeSetAt last.state epoch.toNat) ⊆
+      slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat) := by
+  -- Each registry reached from genesis fits 64-bit indices.
+  have indexable :=
+    (Run.invariant (Genesis.invariant genesis) (shared.append tail)).registryIndexable
+  have indexableX := (Run.invariant (Genesis.invariant genesis) shared).registryIndexable
+  intro index member
+  simp only [slashedIn, Finset.mem_filter, activeSetAt_toNat, List.mem_toFinset] at member ⊢
+  obtain ⟨active, marked⟩ := member
+  refine ⟨?_, marked⟩
+  obtain ⟨later, read, isActive⟩ :=
+    (mem_getActiveValidatorIndices_of_indexable indexable).mp active
+  cases found : x.state.validators.data[index.toNat]? with
+  | none => simp [found] at marked
+  | some validator =>
+    have flag : validator.slashed = true := by simpa [found] using marked
+    -- The slashing assigned the exit by `x`, and the run kept it up to `last`.
+    have assigned := run_slashed_exit_assigned shared genesis caps delay _ _ found flag
+    have same :=
+      ((Internal.CapStep.run tail caps).1.frozen _ _ _ found read assigned).1
+    -- A slashed validator of a run from genesis has reached its activation epoch.
+    have activated := (shared.slashed_activated genesis _ _ found flag).1
+    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq] at isActive
+    refine (mem_getActiveValidatorIndices_of_indexable indexableX).mpr ⟨validator, found, ?_⟩
+    simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨activated, UInt64.lt_of_le_of_lt from_x (same ▸ isActive.2)⟩
+
+/-- **The slashed terms at each step of a run after `x` have one bound, read at `x` and the run.**
+
+It is the bound that the window needs at a step, for an epoch at or after the current epoch of `x`.
+
+It counts the slashings of the run three times, plus the slashed keys active at `x`.
+
+Each of them weighs at most the largest effective balance. -/
+theorem Run.slashedTerms_le_of_contains {g x last u w : ForkedBeaconState preset}
+    -- A run from genesis reaches `x`, and goes on to `last`.
+    (shared : Run config checks g x) (tail : Run config checks x last)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- The withdrawal delay is positive, so a slashing assigns an exit.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- A step of the run after `x`, from `u`.
+    (step : Step config checks u w) (inTail : tail.Contains step)
+    -- An epoch at or after the current epoch of `x`.
+    {epoch : Epoch} (from_x : getCurrentEpoch x.state ≤ epoch) :
+    -- The two slashed terms of the change bound.
+    2 * stake (fun i => balanceAt x.state i.toNat)
+        (slashedIn u.state (unslashedSetAt x.state)) +
+      stake (fun i => balanceAt u.state i.toNat)
+        (slashedIn u.state (activeSetAt last.state epoch.toNat)) ≤
+    -- The slashings of the run, three times, and the slashed keys active at `x`, at the cap.
+    (3 * tail.slashingCount +
+        (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
+      preset.largestEffectiveBalance := by
+  obtain ⟨pre, post, split⟩ := tail.contains_split step inTail
+  -- The run from `x` to the step counts at most the slashings of the whole run.
+  have counted : pre.slashingCount ≤ tail.slashingCount := by
+    rw [split, Run.slashingCount_append, Run.slashingCount]
+    omega
+  have bound := shared.slashedTerms_le_slashingCount pre genesis caps
+    (activeSetAt last.state epoch.toNat)
+  have old := Finset.card_le_card
+    (shared.slashedIn_activeSetAt_subset tail genesis caps delay from_x)
+  exact bound.trans (Nat.mul_le_mul_right _ (by omega))
 
 end EthLib.Consensus

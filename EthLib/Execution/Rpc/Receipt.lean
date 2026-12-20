@@ -19,8 +19,8 @@ Sources, at commit `074c220` of execution-apis:
 - the notes of [`eth_simulateV1`][simulate]: the position of a log in its block
 
 [receipt]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/receipt.yaml
-[eip-7778]: https://eips.ethereum.org/EIPS/eip-7778#specification
-[eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#receipt-semantics
+[eip-7778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#specification
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#receipt-semantics
 [simulate]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx
 -/
 

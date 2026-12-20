@@ -233,7 +233,7 @@ The EIP also has clients ignore the gas limit schedule for duties before the fir
 
 Every entry starts at or after that epoch, so it recommends nothing before that epoch anyway.
 
-[EIP-8261]: https://eips.ethereum.org/EIPS/eip-8261#gas-limit-schedule
+[EIP-8261]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8261.md#gas-limit-schedule
 -/
 def getScheduledGasLimit (config : Config) (epoch : Epoch) : Option UInt64 :=
   -- The limit of the entry with the latest start at or before the epoch, as EIP-8261 says.
@@ -245,7 +245,7 @@ def getScheduledGasLimit (config : Config) (epoch : Epoch) : Option UInt64 :=
 
 The Gloas configuration states the rules.
 
-[EIP-8261]: https://eips.ethereum.org/EIPS/eip-8261#gas-limit-schedule -/
+[EIP-8261]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8261.md#gas-limit-schedule -/
 def gasLimitScheduleValid (config : Config) : Bool :=
   -- A gas limit schedule that breaks one of these rules makes the configuration invalid.
   --

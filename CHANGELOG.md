@@ -9,6 +9,194 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a reachable fork-choice store walks from each known block back to the anchor ([#6894](https://github.com/ethereum/EthLib/pull/6894)).
+  The walk succeeds and lists a chain of parent links at increasing slots.
+  `Store.Reachable.getAncestorRoots_chain` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) shows it for `Store.getAncestorRoots`, when the anchor block is not after the anchor state.
+  `Store.Reachable.parent_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) shows that each known block other than the anchor block has a known parent at a lower slot.
+  Unlike `Reachable.parentsBelow`, it needs no condition on the parent root of the anchor block.
+  The chain can feed the two chain hypotheses of `isValidBlocksByRangeResponse_of_backfillFromAnchor`.
+  That theorem also needs the anchor block to have the slot and parent root of the anchor state's latest block header.
+  No existing statement changes.
+
+- In Lean, five proofs that limit the errors of calls and creations share one induction ([#6890](https://github.com/ethereum/EthLib/pull/6890)).
+  `MessageErrorRules` (new, `Execution/Proofs/Evm/Call/Run.lean`) lists what a property of errors, the conditions on a call and a creation, and an invariant of their frames must meet.
+  `MessageErrorRules.errorsMeet` (new, same file) proves by strong induction on the gas that every failure of such a call or creation meets the property.
+  `processMessage_eq_error_cases` (new, same file) shows that a failed call either fails to move its value or fails in the run of its frame.
+  The proofs in `Funded.lean`, `Overflow.lean`, `MissingCode.lean`, `NoAccount.lean` and `StateAborts.lean` (same folder) give the rules in place of their own inductions.
+  `hasCodes_entered` and `hasCodes_prepareCreation` (`Execution/Proofs/Evm/Call/Codes.lean`) become public.
+  No other existing statement changes; the removals are listed under the changes that break callers.
+
+- In Lean, the deliveries, message cache, IWANT answers and answer counts of a received gossipsub RPC have a closed form ([#6895](https://github.com/ethereum/EthLib/pull/6895)).
+  `receiveRpc_delivered_eq` (new, `Networking/Proofs/Gossip/Router.lean`) lists the delivered messages: none from a graylisted sender that is not explicit, and otherwise the new, accepted publications on joined topics, in order.
+  `receiveRpc_mcache_eq` (new, same file) shows that the message cache gets each delivered message, in order, and nothing else.
+  `receiveRpc_answers_eq` (new, same file) lists the answers to the IWANTs, in the order of their IDs, each while its count stays below the retransmission limit.
+  A sender below the graylist or gossip threshold that is not explicit gets none.
+  `receiveRpc_answered_eq` (new, same file) gives the count of answers of each ID to the sender.
+  When the cache after the RPC holds the ID, each of its asks adds one while the count is below the limit.
+  No existing statement changes.
+
+- In Lean, a filter of delivered relay payloads commutes with the sort by value, and each payload has an exact place in the sorted answer ([#6892](https://github.com/ethereum/EthLib/pull/6892)).
+  `List.mergeSort_filter` (new, `Base/Proofs/List.lean`) shows that a merge sort by a total preorder commutes with a filter.
+  `List.getElem?_mergeSort_eq_some_iff` (new, same file) gives the index of each element after a merge sort: the elements that must precede it, then its ties to its left in the input.
+  `List.getElem?_eq_some_iff_append` and `List.getElem?_filter_eq_some_iff` (new, same file) read an index of a list and of a filtered list as a split of the list.
+  `sortBy_filter` and `getElem?_sortBy_eq_some_iff` (new, `Consensus/Proofs/RelayApi.lean`) state both facts for the relay sort; `sortBy_stable` now follows from the first.
+  No existing statement changes.
+
+- In Lean, a creation ends with a frame exactly when its message and the deposit of the code both end ([#6891](https://github.com/ethereum/EthLib/pull/6891)).
+  The message runs from the prepared state, and the deposit gives the frame of the creation.
+  `processCreateMessage_eq_ok_iff` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states it, beside the existing characterization of its errors.
+  Five creation proofs use it, in `Execution/Proofs/Evm/Logic/Deposit.lean`, `Execution/Proofs/Evm/Logic/Marks.lean`, `Execution/Proofs/Evm/Call/Run.lean`, `Execution/Proofs/Evm/MemorySize.lean` and `Execution/Proofs/Transactions/Failed.lean`; no existing statement changes.
+
+- In Lean, from Electra, each queued partial withdrawal of a validator is at most its pending balance to withdraw ([#6893](https://github.com/ethereum/EthLib/pull/6893)).
+  `le_getPendingBalanceToWithdraw` (new, `Consensus/Proofs/Accessors.lean`) bounds the amount of each such withdrawal by the sum that the accessor returns for the validator, when that sum is below `2^64`.
+  No existing statement changes.
+
+- In Lean, proofs in 21 files share the cases of a message call and of a failed transaction run ([#6887](https://github.com/ethereum/EthLib/pull/6887)).
+  `processMessageCall_ok_cases` and `processMessageCall_error_cases` (new, `Execution/Proofs/Transactions/Process.lean`) list how a message call succeeds or fails: at the preparation of its first frame, or in the run of that frame as a creation or a call.
+  `runTransaction_state_error_cases` (new, same file) shows that a run fails with an error of the state only at the purchase of gas, in its message call or at the settlement of gas.
+  `prepareFirstFrame_state_of` (new, `Execution/Proofs/Transactions/FirstFrame.lean`) shows that a property of states that holds before the preparation, and that the authorizations and the reads of accounts keep, holds at the state of the first frame.
+  `prepareFirstFrame_fields` (new, same file) shows that the first frame keeps its message and its substate, except for the code, the code address, the use of precompiles, the gas and the accessed addresses.
+  For a creation, only the gas changes.
+  No existing statement changes.
+
+- In Lean, three proofs about the operand pops of a call read the existing result law of the pops ([#6889](https://github.com/ethereum/EthLib/pull/6889)).
+  The law `popCallOperands_eq_ok` (`Execution/Proofs/Evm/Call/Instructions.lean`) says that the pops change only the stack.
+  `popCallOperands_keeps` in `MeterSteps.lean` and the proofs of the error in `Halts.lean` and of the slot surplus in `SlotSurplusCalls.lean` (same folder) read it.
+  They no longer walk the six or seven pops, and two private copies of that walk go.
+  No existing statement changes.
+
+- In Lean, the proof that each stack, control-flow, environment, memory and account-read instruction that succeeds keeps a relation of two frames is written once for any relation that meets a set of rules ([#6886](https://github.com/ethereum/EthLib/pull/6886)).
+  `ContextRules` and `MemoryRules` (new, `Execution/Proofs/Evm/Step.lean`) and `AccountRules` (new, `Execution/Proofs/Evm/Instructions/AccountData.lean`) list the conditions under which a relation holds across each part of an instruction that keeps memory, writes memory or reads another account.
+  The `*_keeps` theorems (new) in these three namespaces show that one instruction keeps such a relation.
+  The facts about the same context, the same memory and a size of memory that stays a multiple of 32 now follow from them.
+  So do the facts about static steps, logs and charges of execution gas.
+  No existing statement changes.
+
+- In Lean, two tries that set pairs in order, hash their keys alike and read alike have one root ([#6882](https://github.com/ethereum/EthLib/pull/6882)).
+  `trieGet_setPairs_append` (new, `Execution/Proofs/Trie/Root.lean`) shows that one more pair gives its key that value and leaves each other key as it was.
+  `mem_setPairs_iff` (new, same file) shows that a pair is an entry of the trie exactly when its value is not empty and its key reads that value.
+  `root_setPairs_eq_of_trieGet_eq` (new, `Execution/Proofs/Trie/Binding.lean`) shows that two such tries that read the same value at every key have one root.
+  Otherwise the key search of the first trie returns a collision of the hash.
+  No existing statement changes.
+
+- In Lean, a trie node decodes from an item exactly when the item is the node's RLP structure and the node is no extension with an empty path ([#6881](https://github.com/ethereum/EthLib/pull/6881)).
+  `decodeNode_eq_ok_iff` (new, `Execution/Proofs/Trie/Proof.lean`) states it.
+  It replaces a private lemma in `Execution/Proofs/Trie/RangeBinding.lean`; no existing statement changes.
+  `root_eq_map_prepareProof` (new, same file) states that the root of a trie is the hash of the root encoding that its prepared proof trie stores, errors included.
+
+- In Lean, the RPC proofs read JSON objects and arrays through the shared lemmas ([#6880](https://github.com/ethereum/EthLib/pull/6880)).
+  `array_listJson_of_mem` (new, `Serialization/Proofs/JsonRpc.lean`) shows that a list reads back from its encoding when each item of the list reads back from its own; `array_listJson_of` now follows from it.
+  The proofs of block access lists, withdrawals, account proofs and transactions use these and the existing JSON object laws in place of their own proofs; the account proofs also use `Nat.length_toDigits_le_iff` from core Lean.
+  The proof about simulated blocks reads the existing `simulateBlock_valid_header` in place of a weaker private copy.
+  No existing statement changes.
+
+- In Lean, a property of a block body that each of its steps keeps holds at the end of a successful body ([#6884](https://github.com/ethereum/EthLib/pull/6884)).
+  `BodyInvariant` (new, `Execution/Proofs/Blocks/BodyInvariant.lean`) lists what the property and a relation of the steps must meet.
+  `BodyInvariant.applyBody` (new, same file) lifts the property through the DAO transfer, the system calls, the transactions, the withdrawals, the requests and the rewards.
+  The proofs of four properties now read it in place of their own walks through the body.
+  The body keeps every code available, every nonce and every recorded nonce within the bound, and the origin and rules of codes.
+  No existing statement changes.
+
+- In Lean, a creation that an EVM step sends raises the nonce of its creator by one and changes no other account record ([#6888](https://github.com/ethereum/EthLib/pull/6888)).
+  `step_eq_child_create_accounts` (new, `Execution/Proofs/Evm/Call/StepRules.lean`) states it, in the state of the frame that waits for the creation.
+  `step_eq_child_create_caller` (new, same file) states that the creator is the current account of the step.
+  The proofs of `step_eq_child_create_nonce_le` and `accountDeployable_of_create_step` read them in place of their own unfolding of the step.
+  No existing statement changes.
+
+- In Lean, ten proofs about the removal of the empty touched accounts share one walk of the deletions ([#6879](https://github.com/ethereum/EthLib/pull/6879)).
+  `destroyTouchedEmptyAccounts_invariant` (new, `Execution/Proofs/State/Tracker.lean`) shows that a property survives the removal when each deletion of a touched account that exists and is empty keeps it.
+  The proofs in `Tracker.lean`, `Frame.lean`, `Supply.lean` and `Wiped.lean` (same folder), and in `Execution/Proofs/Transactions/Deletion.lean` and `Execution/Proofs/Transactions/NoninterferenceRun.lean`, read it in place of their own walk of the deletions.
+  Several proofs of a successful move or creation of ether split it into its steps with `bind_ok_iff` from `Base/Except.lean`.
+  No existing statement changes.
+
+- In Lean, an attestation submitted to a pool endpoint passes only on the subnet that the head state computes for it ([#6872](https://github.com/ethereum/EthLib/pull/6872)).
+  `voteSubnet_lt` (new, `Consensus/Proofs/BeaconApi/Submit.lean`) bounds the subnet that the node picks by the number of attestation subnets, when that number is positive.
+  `validateItem_voteSubnet_beacon` and `validateItem_voteSubnet_single` (new, same file) show that an attestation item before Electra, and a single attestation item from Electra, passes only with its committee index below the committee count of the head state and its subnet computed from that state.
+  `submitPool_attestations_subnet` and `submitPool_singleAttestations_subnet` (new, same file) state the same for each attestation of an accepted request.
+  `validate_of_messageFailure_eq_none` (new, same file) shows that a message that does not fail is accepted by gossip.
+  `subnet_of_validateBeaconAttestation_accept` and `subnet_of_validateSingleAttestation_accept` (new, `Consensus/Proofs/Gossip/Attestation.lean`) show that gossip accepts an attestation only on the subnet that the head state gives, with its committee index in range.
+  No existing statement changes.
+
+- In Lean, three facts about X25519 decoding are stated ([#6875](https://github.com/ethereum/EthLib/pull/6875)).
+  `exists_decodeScalar_eq_iff` (new, `Cryptography/Proofs/X25519.lean`) states that the clamped scalars are exactly the multiples of eight that are at least `2 ^ 254` and below `2 ^ 255`.
+  `encodeUCoordinate_decodeUCoordinate_eq_iff` (new, same file) states that decoding then encoding returns the input bytes exactly when they read as a number below `2 ^ 255 - 19`.
+  `decodeUCoordinate_set_of_and_127_eq` (new, same file) states that a change to bit 255 of an encoded coordinate does not change its decoding.
+  No existing statement changes.
+
+- In Lean, a cell batch whose error polynomial is not zero accepts fewer challenges than its cell count ([#6873](https://github.com/ethereum/EthLib/pull/6873)).
+  `CellBatchInput.card_filter_acceptsAt_le` (new, `Cryptography/Proofs/Kzg/PeerDasBatchGames.lean`) bounds the number of accepting challenges by the number of cell indices minus one.
+  No existing statement changes.
+
+- In Lean, a move of a value that is not 0 from an account with a nonce or code keeps every word of storage ([#6877](https://github.com/ethereum/EthLib/pull/6877)).
+  From Paris, a write that leaves an account empty deletes it with its storage.
+  Such a move leaves neither party empty, so no word changes, also when the sender is the recipient.
+  `getStorage_moveEther_of_nonceOrCode` (new, `Execution/Proofs/State/Frame.lean`) states it at every fork.
+  No existing statement changes.
+
+- In Lean, two proof helpers move next to the facts they belong to, and two proofs reuse shared lemmas ([#6876](https://github.com/ethereum/EthLib/pull/6876)).
+  `Networking.Gossip.ValidationResult.withoutReason` moves from `Consensus/Proofs/Gossip/AttesterSlashingOrder.lean` to `Networking/Proofs/Gossip/Validation.lean`; its name does not change.
+  `foldl_max_le_iff` (new, `Base/Proofs/List.lean`) was private in `Consensus/Proofs/DirectSafety/Apriori/BoundMono.lean`.
+  `Engine/Proofs/HeaderProofGindex.lean` reads `log2_two_pow_add` from `Base/Proofs/Nat.lean` in place of its own proof.
+  `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean` reads `foldl_max_le_iff` in place of its own proof of one direction.
+  No existing statement changes.
+
+- In Lean, the header byte of a compressed BLS point has one set of flag lemmas for `G1` and `G2` ([#6870](https://github.com/ethereum/EthLib/pull/6870)).
+  `CompressedHeader.signSet_compressedFlag_ne_zero`, `signSet_infinityFlag_eq_zero`, `signSet_signFlag_ne_zero` and `signSet_highBits_eq` (new, `Cryptography/Proofs/Bls/Compress.lean`) read each field back from a byte with the sign flag set.
+  `signClear_compressedFlag_ne_zero`, `signClear_infinityFlag_eq_zero`, `signClear_signFlag_eq_zero` and `signClear_highBits_eq` (new, same file) read them back from a byte with the sign flag clear.
+  `highBits_or_flags_eq_self` (new, same file) rebuilds a compressed header byte from its five low bits and its sign flag.
+  They replace private copies in `Compress.lean` and `G2Compress.lean`, and two private wrappers of `mul_ne_zero` are removed.
+  No existing public statement changes.
+
+- In Lean, a block or vote that was just recorded passes its check again exactly when no earlier record conflicts with it ([#6856](https://github.com/ethereum/EthLib/pull/6856)).
+  `checkBlock_recordBlock_eq_ok_iff` and `checkAttestation_recordAttestation_eq_ok_iff` (new, `Consensus/Proofs/SlashingProtection.lean`) state when the repeat passes.
+  After the record, a block at its slot with another signing root is refused.
+  So is a vote with its target epoch and another signing root, or a vote that surrounds it or that it surrounds.
+  `checkBlock_recordBlock_eq_error_of_root_ne`, `checkAttestation_recordAttestation_eq_error_of_root_ne` and `checkAttestation_recordAttestation_eq_error_of_surround` (new, same file) state these refusals.
+  No existing statement changes.
+
+- In Lean, a new form of accountable safety over two runs derives the slashed bound, so the caller no longer gives it ([#6853](https://github.com/ethereum/EthLib/pull/6853), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+  `accountable_safety_slack_of_forked_runs_slashingCount` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) derives it from the slashings of the two branches and the slashed keys active at `x`.
+  `RunWindowQueueBounds` (new, same file) holds the caller bounds other than the slashed one, and `RunWindowBounds` now extends it.
+  `RunWindowQueueBounds.toRunWindowBounds` (new, same file) gives the slashed field from the run.
+  `Run.slashedTerms_le_of_contains` and `Run.slashedIn_activeSetAt_subset` no longer take a registry hypothesis: a run from genesis gives it.
+
+- In Lean, the slashed terms of the Casper FFG change bound have one bound for every step of a run, read at its first state and its slashings ([#6852](https://github.com/ethereum/EthLib/pull/6852), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+  `Run.slashedTerms_le_of_contains` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) states it for each epoch at or after the current epoch of that state, in the form of `RunWindowBounds.slashedTerms`.
+  `Run.slashedIn_activeSetAt_subset` (new, same file) states that a key slashed at the first state is active there when it is active at the last state, in an epoch at or after the current one of the first state.
+  `Run.slashingCount_append` (new, same file) adds the slashing counts of two runs in sequence.
+  No existing statement changes.
+
+- In Lean, a message of the p2p capability is rejected as too large exactly when it is compressed and its Snappy preamble declares more than 16 MiB ([#6850](https://github.com/ethereum/EthLib/pull/6850)).
+  It is compressed when the session uses Snappy and the message is not Hello, and the error carries the declared size.
+  An uncompressed message is never rejected as too large by this reader.
+  `decodeMessage_eq_error_tooLarge_iff` (new, `Networking/Proofs/Devp2p/P2p.lean`) states it for frame data, `decodeBody_eq_error_tooLarge_iff` (new, same file) for the body after the message ID, and `messageData_eq_error_tooLarge_iff` (new, same file) for the message data alone.
+  `Message.ofItem_eq_error` (new, same file) states that the reader of a message item fails only on its RLP, or on an ID of `0x04` or more.
+  `splitFrame_eq_error` (new, same file) states that the reader of the message ID fails only on its RLP.
+
+- In Lean, a frame is refused for a closed mplex stream exactly when this side sends it and it opens no stream ([#6851](https://github.com/ethereum/EthLib/pull/6851)).
+  `step_eq_error_closedStream_iff` (new, `Networking/Proofs/Libp2p/MplexSession.lean`) states it.
+  A frame that the other side sends is never refused for a closed stream.
+
+- In Lean, a light client store starts from a bootstrap exactly when the header, its root and the committee branch pass ([#6849](https://github.com/ethereum/EthLib/pull/6849)).
+  `initializeLightClientStore_eq_ok_iff` (new, `Consensus/Proofs/LightClient/Sync.lean`) states it, and gives the store it returns.
+  No existing statement changes.
+
+- In Lean, a creation or any step that sends a message leaves the caller and the message less gas than the frame held ([#6845](https://github.com/ethereum/EthLib/pull/6845)).
+  `createStep_child_lt` (new, `Execution/Proofs/Evm/Logic/MeterRun.lean`) states it for CREATE and CREATE2, with the resume of a creation.
+  `step_child_lt` (new, same file) states it for any step, and bounds each frame that the resume gives by the gas of the caller and of the child.
+  That frame runs exactly when the frame before the step ran.
+
+- In Lean, along a chain whose total difficulty never falls, at most one block of proof of work is terminal ([#6844](https://github.com/ethereum/EthLib/pull/6844)).
+  `eq_of_isTerminalPowBlock` (new, `Engine/Proofs/TransitionConfiguration.lean`) states it.
+  `exists_isTerminalPowBlock_iff` (new, same file) states that such a chain has a terminal block exactly when it starts below the terminal total difficulty and reaches it.
+  `isTerminalPowBlock_eq_false_of_zero` (new, same file) states that no block is terminal when the terminal total difficulty is zero.
+
+- In Lean, the snap path reader is characterized on every compact trie path ([#6842](https://github.com/ethereum/EthLib/pull/6842), [#6846](https://github.com/ethereum/EthLib/pull/6846)).
+  `readPath_compact_eq_ok_iff` (new, `Execution/Proofs/Network/Snap.lean`) states that a compact path reads back as itself exactly when it has at most 63 nibbles.
+  `readPath_compact_eq_error` (new, same file) states that a compact path of 64 or more nibbles is rejected for its length.
+  `Trie.size_nibbleListToCompact` (new, `Execution/Proofs/Trie/HexPrefix.lean`) states that the encoding of a path has half its nibbles, rounded down, plus one byte.
+  It replaces a private bound in `Execution/Proofs/Trie/Total.lean`; no existing statement changes.
+
 - In Lean, from Electra, a full-exit withdrawal request on the state that it returned returns that state ([#6838](https://github.com/ethereum/EthLib/pull/6838)).
   So a copy of a full exit that directly follows it changes nothing, when the withdrawability delay is positive.
   `processWithdrawalRequest_replay_noop_of_fullExit` (new, `Consensus/Proofs/Transition/WithdrawalReplay.lean`) states it.
@@ -6210,6 +6398,82 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, four induction forms of the errors of calls and creations are removed, and the runner of the messages of a frame moves ([#6890](https://github.com/ethereum/EthLib/pull/6890)).
+  - `processMessage_ne_insufficientBalance_of_gas`, `processMessage_ne_balanceOverflow_of_gas`, `processMessage_ne_missingCode_of_gas` and `processMessage_ne_noAccount_of_gas` (`Execution/Proofs/Evm/Call/`) are removed: their gas argument no longer drives the proof.
+  - `Execution.Evm.Logic.processRunner` (`Execution/Proofs/Evm/Logic/Message.lean`) becomes `Execution.Evm.processRunner` (`Execution/Proofs/Evm/Call/Run.lean`), with the same body; the proofs of noninterference use it in place of a private copy.
+  Migration: use `processMessage_ne_insufficientBalance` and `processCreateMessage_ne_insufficientBalance`, and the same pair for the other three errors; write `processRunner` in place of `Logic.processRunner`.
+
+- The Keymanager API decodes the percent-encoding of the query of `POST /eth/v1/validator/{pubkey}/voluntary_exit`, as [RFC 3986 §2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.4) specifies ([#6871](https://github.com/ethereum/EthLib/pull/6871)).
+  The client splits the query into pairs at `&` and each pair at its first `=`, and only then decodes each name and value.
+  With a local validator key and a view of the chain, `?epoch=%39` and `?%65poch=9` now get an exit signed for epoch 9.
+  Before, the first got HTTP 400, and the second got an exit signed for the current epoch.
+  `?epoch` with no `=` now gets HTTP 400, since its value is empty; before, it got an exit signed for the current epoch.
+  So does `?epoch&epoch=9`, since the first pair named `epoch` counts; before, it got an exit signed for epoch 9.
+  `percentDecode?` (new, `Base/PercentEncoding.lean`) decodes one component of a URI, with the helper `percentDecodeFrom?` (new).
+  Migration: send `epoch=` and the epoch, or leave the parameter out for the current epoch.
+
+- In Lean, the trie compares two keys with the core equality of byte arrays ([#6868](https://github.com/ethereum/EthLib/pull/6868)).
+  Core Lean already compares the bytes of two byte arrays in `==`, and already proves it lawful.
+  - `Execution.Trie.sameBytes` (`Execution/Trie/Root.lean`) is removed; `trieGet` reads `k == key`.
+    The statements of `valueAt_plain`, `valueAt_secured` and `root_binding_secured` read `entry.1 == key` in place of `sameBytes entry.1 key`.
+  - `Execution.Trie.sameBytes_iff` (`Execution/Proofs/Trie/Root.lean`) is removed.
+  - The scoped `LawfulBEq ByteArray` instance of `Networking/Gossip/Router.lean` is removed; the core instance applies.
+  Migration: write `a == b` in place of `sameBytes a b`, and use `beq_iff_eq` in place of `sameBytes_iff a b`.
+
+- In Lean, two SSZ proof names are removed or renamed, and a consensus lemma about SSZ moves to SSZ under a new name ([#6867](https://github.com/ethereum/EthLib/pull/6867)).
+  One definition also moves.
+  - `Serialization.Ssz.byteValues` (`Serialization/Proofs/Ssz/Codec/Aliases.lean`) is removed: it had the body of `Serialization.Ssz.byteElements` (`Serialization/Ssz/Codec/Json.lean`).
+    `byteValues_length` is renamed `byteElements_length`.
+    The statements of `serializeSequence_bytes` and of the eight `*_alias` theorems in that file now name `byteElements`; each states the same fact.
+  - `Consensus.BeaconApi.hashTreeRoot_rooted` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) moves to `Serialization/Proofs/Ssz/Typed/RootedValue.lean` as `Serialization.Ssz.Rooted.hashTreeRoot_eq_value`, with the same statement.
+  - `Serialization.Ssz.slotRoot` moves from `Serialization/Proofs/Ssz/Codec/RootUnfold.lean` to `Serialization/Proofs/Ssz/Codec/RootLaws.lean` with its name, and replaces a private copy in `Serialization/Proofs/Ssz/Codec/Summary.lean`.
+    Callers are unaffected.
+  Migration: write `byteElements` for `byteValues`, `byteElements_length` for `byteValues_length`, and `Rooted.hashTreeRoot_eq_value` for `hashTreeRoot_rooted`.
+
+- In Lean, seven facts about `Nat.log2` and folds by the maximum move from the SSZ Merkle proofs to Base, in namespace `EthLib.Base` ([#6866](https://github.com/ethereum/EthLib/pull/6866)).
+  A consensus safety bound no longer imports the SSZ multiproof proofs for one fact about lists.
+  `le_foldl_max` and `member_le_foldl_max` move from `Serialization/Proofs/Ssz/Merkle/MultiproofPositions.lean` to `Base/Proofs/List.lean`.
+  `log2_two_pow_add` (from `MultiproofPositions.lean`), `log2_pos` and `two_pow_log2_add_mod` (from `Serialization/Proofs/Ssz/Merkle/Branch.lean`), and `log2_half` and `log2_small` (from `Serialization/Proofs/Ssz/Merkle/ClaimChecks.lean`) move to `Base/Proofs/Nat.lean`.
+  No statement changes.
+  `Nat.mod_ne_of_sub_lt` moves from `Consensus/Proofs/Accessors.lean` to `Base/Proofs/Nat.lean` under the same name, and two private variants in Consensus proofs are removed; their callers now use it.
+  `UInt8.compare_eq_compare_toNat` (`Base/Proofs/ByteOrder.lean`) is removed, since Batteries states it as `UInt8.compare_eq_toNat_compare_toNat`.
+  A private `UInt64` copy in `Consensus/Proofs/ForkChoice/Ghost.lean` is removed for the same reason.
+  Migration: replace `Serialization.Ssz.X` with `Base.X` for each of the seven names.
+  Replace `UInt8.compare_eq_compare_toNat` with `UInt8.compare_eq_toNat_compare_toNat`, from `Batteries.Data.UInt`.
+
+- In Lean, the 64-bit word arithmetic keeps one copy of the wrapping sum lemma and of the borrow subtraction ([#6865](https://github.com/ethereum/EthLib/pull/6865)).
+  `Word64.add_exact` (`Cryptography/Word64.lean`) goes: it repeated `Base.Uint64.toNat_add_of_lt`, which moves from `Base/Proofs/Uint64.lean` to `Base/Uint64.lean` with the same name and statement.
+  `Secp256k1.Montgomery.subtractColumnCarry` goes: it computed the same words as `Word64.subWithBorrow`, which the difference of products now calls.
+  `Word64.subWithBorrow_lo_add` and `Word64.subWithBorrow_hi_le_two` (new) state the result of the subtraction for any borrow in: the equation, and a borrow out of at most 2.
+  `Word64.toNat_and_one` (new) states that the low bit of a word is the word mod 2, in place of two private copies in the secp256k1 files.
+  Migration: `Word64.add_exact h` becomes `Base.Uint64.toNat_add_of_lt h`, and `subtractColumnCarry pos neg carry` becomes `subWithBorrow pos neg carry`.
+- In Lean, the facts about the bytes of a slice of a byte array move to `Base/Proofs/ByteList.lean`, in namespace `EthLib.Base` ([#6863](https://github.com/ethereum/EthLib/pull/6863)).
+  They sat in the RLP and DER proofs, but hold for any byte array.
+  So the DER, scrypt and ChaCha20-Poly1305 proofs no longer keep private copies.
+  - `Serialization.Rlp.length_extract_toList`, `extract_toList_of_le`, `extract_toList_cons`, `extract_toList_eq_cons`, `extract_toList_split` and `extract_toList_eq_append` (`Serialization/Proofs/Rlp/Bytes.lean`) → `Base.length_extract_toList`, `Base.extract_toList_of_le`, `Base.extract_toList_cons`, `Base.extract_toList_eq_cons`, `Base.extract_toList_split` and `Base.extract_toList_eq_append`.
+  - `Serialization.Proofs.Der.size_eq_length` and `Serialization.Proofs.Der.data_toList_eq_nil_of_isEmpty` (`Serialization/Proofs/Der.lean`) → `Base.size_eq_length` and `Base.data_toList_eq_nil_of_isEmpty`.
+  - `Base.extract_toList_eq_take_drop` (new, `Base/Proofs/ByteList.lean`) states that the bytes of a slice are the bytes after its start, up to its end.
+    It replaces the private copies in the DER, scrypt and ChaCha20-Poly1305 proofs.
+  No statement changes.
+  Migration: import `EthLib.Base.Proofs.ByteList`, and use the `Base` names or `open EthLib.Base`.
+
+- The snap/1 GetTrieNodes check reads a trie node path by its position in its list, not by its length ([#6846](https://github.com/ethereum/EthLib/pull/6846)).
+  The source reads a path of fewer than 32 bytes as compact and a full path as plain bytes, but a compact path of 62 or 63 nibbles also has 32 bytes.
+  Before, any 32 bytes read as a full path: such a compact path read with its flag nibbles in front, and 32 bytes that are no compact encoding were accepted.
+  Now the first path of a list of more than one path is the hash of the account, plain 32 bytes, and every other path is compact, up to 32 bytes.
+  - `readPath` (`Execution/Network/Snap.lean`) reads every path of at most 32 bytes as compact.
+    `readAccountHash` (new, same file) reads the account of a storage group, and `SnapError.accountHashLength` (new, code 8) rejects one that does not have 32 bytes.
+  - `readPath_full` (`Execution/Proofs/Network/Snap.lean`) is removed; `readAccountHash_of_size` and `readAccountHash_of_size_ne` (new, same file) state the reading of the account.
+    `readPath_compact` takes `path.length ≤ 63` in place of an encoding of fewer than 32 bytes.
+    `readPath_compact_eq_full_even` and `readPath_compact_eq_full_odd` are removed, since those paths now read as themselves.
+    `readPath_eq_ok_iff` (new, same file) states that bytes read as a path exactly when they encode it compactly and it has at most 63 nibbles.
+    `length_account_of_readGroup` (new, same file) states that the account of a storage group that reads has 64 nibbles.
+  - In Python, `trie_nodes_answer` raises `SnapError` with code 6 for a path of 32 bytes that is no compact encoding, alone or in the storage trie.
+    It raises code 8 for an account of a storage group that does not have 32 bytes.
+    The message of code 6 no longer says "partial".
+  Migration: name a node of the account trie, even the root, by its compact path, such as `b"\x00"` for the root, and the account of a storage group by its hash.
+  Use `readAccountHash_of_size` in place of `readPath_full`, and pass the number of nibbles to `readPath_compact`.
 
 - In Lean, `PartialDataColumnSidecar.blobIndices_of_all` is removed ([#6837](https://github.com/ethereum/EthLib/pull/6837)).
   Migration: use `PartialDataColumnSidecar.blobIndices_eq_range_iff.mpr` (new, `Consensus/Proofs/DataAvailability/Column.lean`).

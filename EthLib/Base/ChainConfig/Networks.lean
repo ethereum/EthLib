@@ -33,7 +33,7 @@ Sources:
 [eip-6110]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-6110.md#configuration
 [eip-6953-pow]: https://eips.ethereum.org/EIPS/eip-6953#proof-of-work-network-upgrades
 [eip-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#transition-block-validity
-[eip-7643]: https://eips.ethereum.org/EIPS/eip-7643#pre-pos-root
+[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#pre-pos-root
 [eip-6953-pos]: https://eips.ethereum.org/EIPS/eip-6953#post-merge-upgrades
 [eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#activation
 [genesis]: https://github.com/eth-clients/mainnet/blob/3a84741ff96881da10c59bc120a3636a3a6a5ecc/metadata/genesis.json

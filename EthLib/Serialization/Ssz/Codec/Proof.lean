@@ -12,7 +12,7 @@ The tree is the one the root of the value hashes, so a node is `H(left || right)
 
 [EIP-7916][eip7916] gives the spine of a progressive shape its indices.
 
-[eip7916]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-7916.md#progressive-merkle-tree
+[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#progressive-merkle-tree
 -/
 
 @[expose] public section

@@ -17,7 +17,7 @@ Progressive lists and bitlists follow [EIP-7916][eip7916].
 
 Their optional limit follows the reference, for [lists][collections] and [bitlists][bitfields].
 
-[eip7916]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-7916.md#progressivelisttype-and-progressivebitlist
+[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#progressivelisttype-and-progressivebitlist
 [collections]: https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/collections.py#L678
 [bitfields]: https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/bitfields.py#L612
 -/

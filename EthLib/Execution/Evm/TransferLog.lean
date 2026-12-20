@@ -19,7 +19,7 @@ Sources, at commit `1ca0818` of execution-apis:
 - [EIP-7708][eip7708], in Last Call: the transfer log and the moves that write it
 - the [notes of `eth_simulateV1`][notes]: the logs of a simulation before Glamsterdam
 
-[eip7708]: https://eips.ethereum.org/EIPS/eip-7708#specification
+[eip7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
 [notes]: https://github.com/ethereum/execution-apis/blob/1ca0818569467cff85b7f41372f22e728d5daa14/docs-api/docs/ethsimulatev1-notes.mdx#eth-transfer-logs
 -/
 

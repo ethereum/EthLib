@@ -8,6 +8,8 @@ public import EthLib.Networking.Gossip.Validation
 A chain of checks accepts exactly when every check in it accepts.
 
 So an accepted message meets each condition that the chain states.
+
+An outcome without its reason compares two chains by their verdicts alone.
 -/
 
 @[expose] public section
@@ -15,6 +17,12 @@ So an accepted message meets each condition that the chain states.
 namespace EthLib.Networking.Gossip
 
 namespace ValidationResult
+
+/-- An outcome without its reason: accept, ignore or reject. -/
+def withoutReason : ValidationResult → ValidationResult
+  | .accept => .accept
+  | .ignore _ => .ignore ""
+  | .reject _ => .reject ""
 
 @[simp] theorem accept_andThen (next : Unit → ValidationResult) :
     accept.andThen next = next () := rfl

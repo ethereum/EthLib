@@ -8,6 +8,8 @@ Checked arithmetic on 64-bit unsigned integers.
 A result of `2^64` or more is an overflow, and a result below zero is an underflow.
 
 Each checked operation returns an error there, never a value that wraps.
+
+A wrapping sum that stays below `2^64` is the exact sum.
 -/
 
 @[expose] public section
@@ -29,6 +31,11 @@ namespace Uint64
 /-- `a + b`, an overflow if the sum is `2^64` or more. -/
 def addChecked (a b : UInt64) : Except ArithError UInt64 :=
   if a.toNat + b.toNat < 2 ^ 64 then .ok (a + b) else .error .overflow
+
+/-- A wrapping sum below `2^64` is the sum on `Nat`. -/
+theorem toNat_add_of_lt {a b : UInt64} (h : a.toNat + b.toNat < 2 ^ 64) :
+    (a + b).toNat = a.toNat + b.toNat := by
+  rw [UInt64.toNat_add, Nat.mod_eq_of_lt h]
 
 /-- `a - b`, an underflow if `b > a`. -/
 def subChecked (a b : UInt64) : Except ArithError UInt64 :=

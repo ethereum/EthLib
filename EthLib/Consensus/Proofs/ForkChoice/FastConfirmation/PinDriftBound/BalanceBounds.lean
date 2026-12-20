@@ -1083,17 +1083,10 @@ theorem inducedR_le
                 (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat)) +
         -- The penalty costs the leak of its `s` increments, each with one unit of rounding.
         s * (pinTerms config pulled anc fin).slashLeak := by
-  have fold : ∀ (l : List ℕ) (b c : ℕ), b ≤ c → (∀ x ∈ l, x ≤ c) → l.foldl max b ≤ c := by
-    intro l
-    induction l with
-    | nil => exact fun _ _ le _ => le
-    | cons x xs ih =>
-      exact fun b c le all => ih _ c (max_le le (all x List.mem_cons_self))
-        fun y m => all y (List.mem_cons_of_mem _ m)
-  have mono := Internal.leakAt_mono config pulled anc fin i (fold _ 0 _ (Nat.zero_le _) fun v member
-    => by
+  have mono := Internal.leakAt_mono config pulled anc fin i
+    ((Base.foldl_max_le_iff _ _ _).mpr ⟨Nat.zero_le _, fun v member => by
     obtain ⟨z, inPath, rfl⟩ := List.mem_map.mp member
-    exact envelope z inPath)
+    exact envelope z inPath⟩)
   have first := leakAt_add_le config pulled anc fin incPos i
     ((pinTerms config pulled anc fin).ebUp i) a
   have second := leakAt_add_le config pulled anc fin incPos i

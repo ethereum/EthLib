@@ -273,7 +273,7 @@ From Glamsterdam, a revert also rolls back the state gas of the frame, by [EIP-8
 
 An exceptional halt has already rolled it back.
 
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-halts-and-reverts
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
 -/
 def rollbackOnError (snapshot : TransactionState) (evm : Evm fork Meter) : Evm fork Meter :=
   -- A frame that fails puts back the state from before the message.
@@ -312,7 +312,7 @@ From Glamsterdam, it pays 6 gas a word to hash the code, then 1530 state gas a b
 
 That price is from [EIP-8037][eip8037-code], in Last Call.
 
-[eip8037-code]: https://eips.ethereum.org/EIPS/eip-8037#parameter-changes
+[eip8037-code]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#parameter-changes
 -/
 def chargeCodeDeposit (fork : Fork) (meter : Meter) (size : Nat) : Except EvmError Meter :=
   if fork ≥ .glamsterdam then do

@@ -21,16 +21,6 @@ The theorem compares outcomes without their reasons, and an error stays the same
 
 @[expose] public section
 
-namespace EthLib.Networking.Gossip.ValidationResult
-
-/-- An outcome without its reason: accept, ignore or reject. -/
-def withoutReason : ValidationResult → ValidationResult
-  | .accept => .accept
-  | .ignore _ => .ignore ""
-  | .reject _ => .reject ""
-
-end EthLib.Networking.Gossip.ValidationResult
-
 namespace EthLib.Consensus
 
 open Base Networking.Gossip Networking.Gossip.ValidationResult

@@ -255,17 +255,6 @@ structure Meets (callee : Evm fork Meter → Message fork → Evm fork Meter →
   /-- The runner fails only with an error that aborts the run. -/
   aborts : ∀ caller message lt e, runChild caller message lt = .error e → e.aborts = true
 
-/-- The runner of the messages of the code of a message: a call or a creation, under any bound.
-
-It runs each message from the state and the substate of its caller. -/
-abbrev processRunner (fork : Fork) {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
-    (bound : Nat) :
-    MessageRunner fork Meter bound :=
-  fun caller child _ =>
-    match child.target with
-    | some _ => processMessage fork child caller.state caller.substate.child
-    | none => processCreateMessage fork child caller.state caller.substate.child
-
 /-- The runner of the messages of a frame of a message meets the assumption that always holds.
 
 It runs a call or a creation, as the code of a message runs them, for every bound on their gas.

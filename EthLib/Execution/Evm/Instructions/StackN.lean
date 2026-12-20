@@ -8,7 +8,9 @@ public import EthLib.Execution.Evm.Step
 
 DUPN, SWAPN and EXCHANGE, which reach items of the stack that DUP16 and SWAP16 cannot reach.
 
-Source: [EIP-8024](https://eips.ethereum.org/EIPS/eip-8024#specification).
+Source: [EIP-8024][eip-8024].
+
+[eip-8024]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8024.md#specification
 -/
 
 @[expose] public section

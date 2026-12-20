@@ -245,82 +245,64 @@ theorem environmentStep_slotnum_of_lt (h : fork < .glamsterdam) :
   have hNot : ¬ .glamsterdam ≤ fork := fun hle => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le h hle)
   simp [environmentStep, hNot]
 
+namespace ContextRules
+
+variable {R : Evm fork Meter → Evm fork Meter → Prop}
+
+/-- BLOCKHASH keeps the relation. -/
+theorem blockhashStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
+    (h : blockhashStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1)
+    (rules.trans (rules.charge h2) (rules.pushWord_keeps h3)))
+
+/-- BLOBHASH, at a fork from Dencun on, keeps the relation. -/
+theorem blobhashStep_keeps (rules : ContextRules R) {hf : .dencun ≤ fork}
+    {evm after : Evm fork Meter} (h : blobhashStep hf evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1)
+    (rules.trans (rules.charge h2) (rules.pushWord_keeps h3)))
+
+/-- Each instruction that reads the environment keeps the relation. -/
+theorem environmentStep_keeps (rules : ContextRules R) {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
+    (hf : environmentStep fork op = some f) (h : f evm = .ok after) : R evm after := by
+  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hf
+  case blockhash =>
+    subst hf
+    exact rules.blockhashStep_keeps h
+  case blobhash =>
+    split at hf
+    · simp only [Option.some.injEq] at hf
+      subst hf
+      exact rules.blobhashStep_keeps h
+    · cases hf
+  all_goals (repeat' split at hf) <;> (try simp only [Option.some.injEq] at hf) <;> (try subst hf)
+  all_goals first
+    | cases hf
+    | exact rules.readFrame_keeps h
+    | exact rules.readNumber_keeps h
+
+end ContextRules
+
 /-- Each instruction of the environment keeps the message, the state, the substate and the code. -/
 theorem environmentStep_sameContext {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : environmentStep fork op = some step) {evm after : Evm fork Meter}
-    (h : step evm = .ok after) : SameContext evm after := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals first
-    | (subst hstep; exact readFrame_sameContext h)
-    | (subst hstep; exact readNumber_sameContext h)
-    | skip
-  case prevrandao =>
-    split at hstep <;> (simp only [Option.some.injEq] at hstep; subst hstep)
-    · exact readFrame_sameContext h
-    · exact readNumber_sameContext h
-  case chainid | basefee | blobbasefee | slotnum =>
-    split at hstep
-    · simp only [Option.some.injEq] at hstep
-      subst hstep
-      first | exact readFrame_sameContext h | exact readNumber_sameContext h
-    · cases hstep
-  case blobhash =>
-    split at hstep
-    · simp only [Option.some.injEq] at hstep
-      subst hstep
-      obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact (((popWord_sameContext h1).trans (chargeGas_sameContext h2)).trans
-        (pushWord_sameContext h3)).advance
-    · cases hstep
-  case blockhash =>
-    subst hstep
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact (((popWord_sameContext h1).trans (chargeGas_sameContext h2)).trans
-      (pushWord_sameContext h3)).advance
+    (h : step evm = .ok after) : SameContext evm after :=
+  ContextRules.sameContext.environmentStep_keeps hstep h
 
 /-- Each instruction of the environment keeps memory. -/
 theorem memory_environmentStep {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : environmentStep fork op = some step) {evm after : Evm fork Meter}
-    (h : step evm = .ok after) : after.memory = evm.memory := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals first
-    | (subst hstep; exact memory_readFrame h)
-    | (subst hstep; exact memory_readNumber h)
-    | skip
-  case prevrandao =>
-    split at hstep <;> (simp only [Option.some.injEq] at hstep; subst hstep)
-    · exact memory_readFrame h
-    · exact memory_readNumber h
-  case chainid | basefee | blobbasefee | slotnum =>
-    split at hstep
-    · simp only [Option.some.injEq] at hstep
-      subst hstep
-      first | exact memory_readFrame h | exact memory_readNumber h
-    · cases hstep
-  case blobhash =>
-    split at hstep
-    · simp only [Option.some.injEq] at hstep
-      subst hstep
-      obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      simp only [advance, memory_pushWord h3, memory_chargeGas h2, (popWord_eq_ok h1).2.1]
-    · cases hstep
-  case blockhash =>
-    subst hstep
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    simp only [advance, memory_pushWord h3, memory_chargeGas h2, (popWord_eq_ok h1).2.1]
+    (h : step evm = .ok after) : after.memory = evm.memory :=
+  ContextRules.sameMemory.environmentStep_keeps hstep h
 
 end EthLib.Execution.Evm

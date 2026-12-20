@@ -511,22 +511,7 @@ private theorem deq_body
       4 + 4 * (read 2 + BitVec.ofNat 256 k) := by
     simp only [add, mul]
     bv_omega
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 16 evm_step [CODE, CODE_NUMBER_eq]
   rw [hsl]
   generalize hgo : mul 116#256 (BitVec.ofNat 256 k) = off at hoff
   generalize hsl' : 4 + 4 * (read 2 + BitVec.ofNat 256 k) = sl
@@ -540,11 +525,7 @@ private theorem deq_body
     hMs hoff (e := 32) (by rw [← hgo]; rcases k01 with rfl | rfl <;> decide) (by omega)
     (by omega)
     fun M₁ hM₁ hM₁s => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 5 evm_step [CODE, CODE_NUMBER_eq]
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER_eq])
     (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) hpure fun g1 ss1 hg1 _ => ?_
   evm_step [CODE, CODE_NUMBER_eq]
@@ -552,11 +533,7 @@ private theorem deq_body
     hM₁s (t := off.toNat + 20) (by rw [← hgo]; rcases k01 with rfl | rfl <;> decide) (e := 32)
     (by rw [← hgo]; rcases k01 with rfl | rfl <;> decide) (by omega) (by omega)
     fun M₂ hM₂ hM₂s => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 5 evm_step [CODE, CODE_NUMBER_eq]
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER_eq])
     (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) hpure fun g2 ss2 hg2 _ => ?_
   evm_step [CODE, CODE_NUMBER_eq]
@@ -564,11 +541,7 @@ private theorem deq_body
     hM₂s (t := off.toNat + 52) (by rw [← hgo]; rcases k01 with rfl | rfl <;> decide) (e := 32)
     (by rw [← hgo]; rcases k01 with rfl | rfl <;> decide) (by omega) (by omega)
     fun M₃ hM₃ hM₃s => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 5 evm_step [CODE, CODE_NUMBER_eq]
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER_eq])
     (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) hpure fun g3 ss3 hg3 _ => ?_
   evm_step [CODE, CODE_NUMBER_eq]
@@ -608,12 +581,7 @@ private theorem deq_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss 
     Spec fork (At CODE message 233 [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g S ss
       returnData) Q := by
   have heq : equal (BitVec.ofNat 256 c) (BitVec.ofNat 256 c) ≠ 0 := by simp [equal]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 6 evm_step [CODE, CODE_NUMBER_eq]
   exact next _ (by omega)
 
 /-- From the head of the loop at byte 233, the loop writes the records from request `k` up to `c`.

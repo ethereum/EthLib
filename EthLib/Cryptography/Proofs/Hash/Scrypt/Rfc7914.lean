@@ -5,6 +5,7 @@ public import EthLib.Cryptography.Proofs.Hash.Scrypt
 public import EthLib.Cryptography.Proofs.Octets
 import EthLib.Base.Proofs.Word32
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.ByteList
 import EthLib.Base.Proofs.ByteOrder
 import Mathlib.Tactic.IntervalCases
 
@@ -27,7 +28,7 @@ open EthLib.Cryptography.Models
 namespace EthLib.Cryptography.Hash.Scrypt
 
 open EthLib.Base (rotl32 uint32OfBytes uint32Byte byteArray_eq_of_toList
-  repeat_apply_eq_repeat_succ)
+  repeat_apply_eq_repeat_succ extract_toList_eq_take_drop)
 
 /-! ## Words and the double round -/
 
@@ -480,12 +481,6 @@ theorem pbkdf2Sha256_one_eq_ok_iff_spec (password salt key : ByteArray) (length 
 
 /-! ## scrypt -/
 
-/-- Octets `s` to `s + c` of a string are the model's slice of its list. -/
-private theorem toList_extract (b : ByteArray) (s c : Nat) :
-    (b.extract s (s + c)).data.toList = (b.data.toList.drop s).take c := by
-  rw [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
-    Nat.add_sub_cancel_left]
-
 /-- A list of `p` pieces of `c` values each is the join of those pieces. -/
 private theorem eq_flatMap_pieces {α : Type} (c : Nat) :
     ∀ (p : Nat) (l : List α), l.length = c * p →
@@ -523,7 +518,8 @@ theorem scrypt_eq_ok_iff_spec (password salt key : ByteArray) (n r p length : Na
     simp only [List.flatMap_def]
     refine congrArg List.flatten (List.map_congr_left fun k member => ?_)
     have mixedBlock := ((romix_eq_ok_iff_spec _ _ n r).mp (h2 k (List.mem_range.mp member))).2.2.2
-    rwa [toList_extract, toList_extract] at mixedBlock
+    rwa [extract_toList_eq_take_drop, extract_toList_eq_take_drop, Nat.add_sub_cancel_left]
+      at mixedBlock
   constructor
   · intro h
     exact ⟨MAX_LENGTH_eq_spec ▸ scrypt_ok_iff.mp ⟨key, h⟩, derived h⟩

@@ -13,7 +13,7 @@ Sources: [EIP-7002][eip-7002], [EIP-7251][eip-7251], [EIP-8282][eip-8282] and [E
 
 [eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#system-call
 [eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#system-call
-[eip-8282]: https://eips.ethereum.org/EIPS/eip-8282#system-call
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
 -/
 

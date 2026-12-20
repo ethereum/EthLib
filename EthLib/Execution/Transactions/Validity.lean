@@ -157,7 +157,7 @@ def accessListCharges (fork : Fork) (accessList : List Access) : Nat × Nat :=
 [EIP-8038][eip-8038] raises them to 2900 and 2000 at Glamsterdam.
 
 [eip-2930]: https://eips.ethereum.org/EIPS/eip-2930#specification
-[eip-8038]: https://eips.ethereum.org/EIPS/eip-8038#parameters -/
+[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#parameters -/
 def accessListCost (fork : Fork) (accessList : List Access) : Nat :=
   let (addresses, keys) := accessListCharges fork accessList
   addresses + keys
@@ -171,7 +171,7 @@ def accessListBytes (accessList : List Access) : Nat :=
 
 [EIP-7981][eip-7981] adds it to the intrinsic gas and to the floor.
 
-[eip-7981]: https://eips.ethereum.org/EIPS/eip-7981#specification -/
+[eip-7981]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7981.md#specification -/
 def accessListDataCost (fork : Fork) (accessList : List Access) : Nat :=
   if fork ≥ .glamsterdam then
     -- EIP-7981: 64 gas per byte of the access list.
@@ -198,7 +198,7 @@ inductive BaseCostCase where
 
 /-- The rule that sets the base, by fork, recipient and value, under [EIP-2780][eip-2780].
 
-[eip-2780]: https://eips.ethereum.org/EIPS/eip-2780#intrinsic-gas-costs -/
+[eip-2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#intrinsic-gas-costs -/
 def baseCostCase (fork : Fork) (sender : Address) (tx : Transaction) : BaseCostCase :=
   if fork ≥ .glamsterdam then
     match tx.to with
@@ -211,7 +211,7 @@ def baseCostCase (fork : Fork) (sender : Address) (tx : Transaction) : BaseCostC
 
 /-- The gas for each base case under [EIP-2780][eip-2780].
 
-[eip-2780]: https://eips.ethereum.org/EIPS/eip-2780#intrinsic-gas-costs -/
+[eip-2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#intrinsic-gas-costs -/
 def BaseCostCase.cost (baseCase : BaseCostCase) (fork : Fork) : Nat :=
   match baseCase with
   -- `G_transaction`, a term of `g_0`: 21000.
@@ -239,7 +239,7 @@ def baseCost (fork : Fork) (sender : Address) (tx : Transaction) : Nat :=
 
 [EIP-8037][eip-8037] lowers it to 7816 at Glamsterdam, and charges the rest at run time.
 
-[eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#parameter-changes -/
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#parameter-changes -/
 def authorizationCost (fork : Fork) : Nat :=
   (gasSchedule fork).TX_AUTHORIZATION
 
@@ -337,7 +337,7 @@ Before Glamsterdam they are the tokens.
 
 From Glamsterdam, [EIP-7976][eip-7976] counts 4 tokens for every byte.
 
-[eip-7976]: https://eips.ethereum.org/EIPS/eip-7976#specification -/
+[eip-7976]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7976.md#specification -/
 def floorTokens (fork : Fork) (data : ByteArray) : Nat :=
   -- EIP-7976 counts 4 floor tokens for every byte, zero or not.
   --
@@ -417,7 +417,7 @@ By default every rule holds, as in a real block.
 [EIP-7825][eip-7825] caps the gas limit, and [EIP-8037][eip-8037] adds the two caps on the gas.
 
 [eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
-[eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-validation -/
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation -/
 structure LiftedRules where
   /-- Skip the check that the nonce of the transaction is the nonce of its sender. -/
   nonce : Bool := false
@@ -471,7 +471,7 @@ Sources: [EIP-7825][eip-7825], [EIP-8037][eip-8037], [EIP-2681][eip-2681], [EIP-
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#blob-transaction
 [eip-7702]: https://eips.ethereum.org/EIPS/eip-7702#set-code-transaction
 [eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
-[eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#transaction-validation
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation
 [eip-2681]: https://eips.ethereum.org/EIPS/eip-2681#specification
 [eip-1559]: https://eips.ethereum.org/EIPS/eip-1559#specification -/
 def validateTransaction (fork : Fork) (sender : Address) (tx : Transaction)

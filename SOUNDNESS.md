@@ -3605,6 +3605,12 @@ The variants `root_binding_setPairs` and `verifyProof_sound_setPairs` apply to t
 Later entries replace earlier values of the same key, and an empty value removes its key.
 `trieGet_setPairs` (`Execution/Proofs/Trie/Root.lean`) proves that each key then has the value of its last pair.
 `size_ne_zero_of_mem_setPairs` proves that the trie holds no empty value, which its root would reject.
+`trieGet_setPairs_append` proves that one more pair sets its key and leaves each other key as it was.
+`mem_setPairs_iff` proves that a pair is an entry of the trie exactly when its key reads its value.
+The value must also not be empty.
+`root_setPairs_eq_of_trieGet_eq` (`Execution/Proofs/Trie/Binding.lean`) proves a converse of `root_binding_setPairs`, stated with the read of a key.
+Two such tries that hash their keys alike and read the same value at every key have one root.
+Otherwise the first trie is secured, and `findPathCollision` returns two of its keys with one hash.
 `nodup_keys_setPairs` proves that this construction gives distinct keys, as the trie of Yellow Paper Appendix D (Shanghai version) assumes, so callers need no distinctness hypothesis.
 This construction is the path of Python `trie.root`, through `Execution/Exports/Trie.lean`.
 `root_of_rootExport` (`Execution/Proofs/Exports/Trie.lean`) proves that the export returns the root of this trie, built from its decoded pairs.
@@ -3852,7 +3858,7 @@ The session accepts an empty Transactions message from the peer, which the sourc
 
 ### DNS node lists
 
-`Entry.parse` and `Entry.toText` (`Networking/DnsDisc.lean`) read and write the entries of a node list of [EIP-1459](https://eips.ethereum.org/EIPS/eip-1459): the root, a branch, a link and a node record.
+`Entry.parse` and `Entry.toText` (`Networking/DnsDisc.lean`) read and write the entries of a node list of [EIP-1459](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1459.md): the root, a branch, a link and a node record.
 They follow the [DNS Record Structure](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/dnsdisc.md#L20-L102) of `dnsdisc.md`, the maintained text of the EIP.
 The hashes and keys are in the base32 of RFC 4648, the signature in its URL-safe base64, both without padding.
 `subdomain` gives the name at which an entry sits, and `Root.verify` checks the signature of a root against the compressed public key of a URL.
@@ -5027,7 +5033,7 @@ That text sets no order, and EthLib reads it as the order of the request, which 
 It does not ask for a list for every block, so a node may leave out any block, even one that it has.
 `servesReceipts_of_lt` (`Execution/Proofs/Network/Receipts.lean`) states that such an answer keeps the complete lists of some of the requested blocks that the node has, in order.
 From eth/70, [the same section](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#receipts-0x10) says that a node without the receipts of a block "should end the response at that block".
-It also says that the first list "should start at that index", where [EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#specification) says shall.
+It also says that the first list "should start at that index", where [EIP-7975](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification) says shall.
 A list cannot name its block, so EthLib takes both recommendations as the rule.
 [Basic Operation](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#basic-operation) asks for soft limits on responses, and EthLib reads such a limit as a cut at the end, so any prefix of the complete answer passes.
 `servesReceipts_false_iff` and `servesReceipts_true_iff` state that a passing answer is a prefix of the complete answer that `serveReceipts` gives.
@@ -5039,7 +5045,7 @@ That rule reads the lists only, so it leaves out the size condition of the flag:
 `receiptsResponse` (`Execution/Network/Message.lean`) is the rule on the whole message, and it adds that condition.
 A set flag needs the message with its last list complete to be larger than `RECEIPTS_SIZE_LIMIT` once encoded, before Snappy compression.
 `serveReceipts_take_of_servesReceiptsFrom` states that this message is the response with its last list completed by a non-empty tail.
-The section and [Basic Operation](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#basic-operation) write 10 MiB, as does the [Motivation of EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#motivation).
+The section and [Basic Operation](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#basic-operation) write 10 MiB, as does the [Motivation of EIP-7975](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#motivation).
 The rule is strict, so a flag set below that size fails, a cut at the soft limit of 2 MiB included; such a node ends its answer before the block instead.
 The section says only that the flag "indicates" the overflow, so this condition, and the reading of the overflow as that of the response with its last list complete, are EthLib's.
 The rule does not bound the size of the response itself, which is a limit of the receiver.
@@ -5054,7 +5060,7 @@ The sizes are those that `receiptSizes` reads from the answer, and the rule trus
 Before eth/70 a list always arrives whole, so nothing is held and no flag is read.
 The rule reads the flag only for the last list of an answer, and the first index only for its first block.
 The node cannot check that the server was right to set the flag, so it trusts it.
-While the flag cuts the list short, the list holds fewer receipts than the block has transactions, as [EIP-7975](https://eips.ethereum.org/EIPS/eip-7975#specification) says that it misses some.
+While the flag cuts the list short, the list holds fewer receipts than the block has transactions, as [EIP-7975](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification) says that it misses some.
 All its receipts so far must also pass the checks of the EIP, or the node drops them.
 Once the list is complete, it must match the receipts root of the header, as Receipt Encoding and Validity asks.
 A failed root cannot tell which part is wrong, so the node then drops the part it held too.
@@ -5099,7 +5105,7 @@ No theorem derives that premise from the transition of the block.
 ### The block access lists and the cells of the eth protocol
 
 `accessListsResponse` (`Execution/Network/Message.lean`) checks a BlockAccessLists answer of eth/71 against the access list hashes of the requested blocks.
-It follows "BlockAccessLists (0x13)" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13), and the response size limit of [EIP-8159](https://eips.ethereum.org/EIPS/eip-8159#response-size-limit).
+It follows "BlockAccessLists (0x13)" in [`execution/eth.md`](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13), and the response size limit of [EIP-8159](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#response-size-limit).
 The soft limit there tells the peer when to stop appending entries, so a response may hold only the first entries that its request asks for.
 `accessListsResponse_eq_true_iff` (`Execution/Proofs/Network/Message.lean`) states when an answer passes: it repeats the request ID and has no more entries than the hashes that the caller gives.
 Each entry is the RLP empty string, or the bytes it was decoded from have that hash under Keccak-256.
@@ -5110,17 +5116,22 @@ The check trusts these hashes: it reads neither the block hashes of the request 
 
 `trieNodesAnswer` (`Execution/Network/Snap.lean`) checks a TrieNodes answer of snap/1 against the paths of its GetTrieNodes request, after "GetTrieNodes (0x06)" in [`caps/snap.md` at `a1d196b`](https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06).
 Each list of paths names one account node, or nodes of the storage trie of the account at its first path.
-A path of 32 bytes is a full path, and a shorter one a compact partial path; `readPath_full` and `readPath_compact` (`Execution/Proofs/Network/Snap.lean`) state both readings.
+The check reads the first path of a list of more than one path as the hash of the account, plain 32 bytes; `readAccountHash_of_size` and `readAccountHash_of_size_ne` (`Execution/Proofs/Network/Snap.lean`) state that only 32 bytes read.
+Every other path is compact encoded; `readPath_eq_ok_iff` (same file) states that bytes read as a path exactly when they encode it compactly and it has at most 63 nibbles.
 The check asks only for no more nodes than the request names, so an empty answer, the reply of a peer without the state, passes.
 `nodeCount_readGroup` counts one node per path after the first, and one for a list of one path, and `trieNodesAnswer_take` states that each prefix of an accepted answer is accepted.
 The nodes are requested by path, not by hash, so the check reads no node: a requester can check a node only once it holds the parent, and the source fixes no such check.
 The source leaves these points open, and the check takes one reading of each.
 
-- A partial path of 62 or 63 nibbles has a compact encoding of 32 bytes, which the rule "<32 bytes" does not cover; it reads here as a full path.
+- The source reads a path of fewer than 32 bytes as compact, and a full path as plain bytes.
+  A path of 62 or 63 nibbles has a compact encoding of 32 bytes, so the length cannot tell the two apart.
+  The check reads a path by its position instead: the first of a storage group is the full path of an account, and every other path is compact, at 62 and 63 nibbles too.
+  A node at 64 nibbles needs two keys that share 63 nibbles, so two keccak hashes that agree on 252 bits; an honest request never names one.
 - The source names the compact encoding, not the meaning of its leaf flag, so the flag is dropped.
 - A path of more than 32 bytes is an error.
 - An empty list of paths is an error, since it names no account.
-- The account path of a storage group may be partial; the source groups the paths by account and does not say that this path is full.
+- The source does not say that the account path of a storage group is full, and states no length for it; by its rule a partial one would be compact.
+  The check takes the account hash, plain 32 bytes, since a storage trie is found by the hash of its account, and rejects any other length.
 - An empty path is an error, since it is no compact encoding; the root of a trie has the compact path `0x00`.
 
 `checkCellsResponse_eq_ok_iff` (`Execution/Proofs/Network/Message.lean`) states that a Cells answer of eth/72 passes exactly when it repeats the request ID and its cells pass `checkCells` (`Execution/Network/Cells.lean`).
@@ -5596,7 +5607,7 @@ The document does not require the first number to be a multiple of 8192, and Eth
 
 A header proof ties a header of a history file to the canonical chain, through roots that the verifier trusts.
 The [Portal history network](https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header) defines five proofs, which the ere document numbers 0 to 4.
-Before the Merge, the block hash climbs a branch of 15 nodes to the root of its epoch in the accumulator of [EIP-7643](https://eips.ethereum.org/EIPS/eip-7643).
+Before the Merge, the block hash climbs a branch of 15 nodes to the root of its epoch in the accumulator of [EIP-7643](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md).
 After it, the block hash climbs to the root of a beacon block, and that root climbs to a historical root, or from Capella to a block summary root.
 From Gloas, the leaf is the parent block hash of the bid of the next beacon block, which only a revealed payload sets.
 `verifyHeaderProof` (`Execution/History/HeaderProof.lean`) checks a typed proof, and rejects a type that does not suit the fork of the header, which the Portal text asks with a SHOULD.
@@ -8411,8 +8422,24 @@ This form charges an offender of an attester slashing as change, not as accounta
 An attester slashing may hold two attestations with one source and one target.
 That is no offence of the model, so its keys cannot move to the accountable side on its account.
 No theorem moves any offender to the accountable side.
-No theorem bounds the keys slashed at `x`, or the slashings of the run, from the window alone.
-So the caller still supplies the bound on the two terms.
+`Run.slashedTerms_le_of_contains` (same file) bounds the two terms at every step of a run after `x`, for each epoch at or after the current epoch of `x`.
+That is the form of the `slashedTerms` field when the window starts at or after that epoch.
+It counts the slashings of the whole run after `x`, and the keys slashed and active at `x`.
+A key slashed at `x` and active later is active at `x` (`Run.slashedIn_activeSetAt_subset`).
+A slashed key has reached its activation, a slashing assigns its exit, and a run keeps that exit.
+Both assume a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
+The registry of each state of a run from genesis fits 64-bit indices (`Run.invariant`), so neither asks it.
+No theorem bounds the slashed keys active at `x`, or the slashings of the run, from the window alone.
+`RunWindowQueueBounds.toRunWindowBounds` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) turns the other caller bounds of a run into `RunWindowBounds`, with this bound as `slashed`.
+It needs the window to start at or after the current epoch of `x`.
+`accountable_safety_slack_of_forked_runs_slashingCount` (same file) is the form over two runs with no slashed premise.
+Its slashed charge counts three times the slashings of the branch with more of them.
+It adds the slashed keys active at `x`, each at `largestEffectiveBalance`.
+It adds a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` to the premises.
+It derives the root and RANDAO buffers of the base form from `Parameters`, so it does not ask them.
+The charge inherits the looseness above: one large attester slashing on either branch can push the error past the whole stake.
+It also counts the slashings of each branch up to its last state, past the window.
+The chain form `accountable_safety_slack_of_runs` still takes the slashed bound from the caller.
 
 `accountable_safety_slack_of_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) puts both bounds into `accountable_safety_of_change_slack` along a chain that ends before PQ, for a state `x` from Electra, Gloas included.
 Two finalized checkpoints of the refinement whose blocks conflict give two slack-justified checkpoints between them, with slashable validators of both sets.
@@ -8466,12 +8493,13 @@ The caller bounds of each branch (`RunWindowBounds`) are those of the chain form
 The inherited, rise and slashed bounds are asked where that run leaves an epoch, for each epoch from `lo` to `hi` that the state reads.
 The churn caps and the charges are asked of every step of that run, up to its last state, though the proof reads them only up to the states of the window.
 From Gloas the registry of the last state bounds that of every such state, since the registry only grows.
+The form `accountable_safety_slack_of_forked_runs_slashingCount` asks only the bounds other than `slashed` (`RunWindowQueueBounds`).
 The order on blocks must keep the root links of every step of both runs, as `Run.slackFinalized` asks.
 The order of every reachable state (`toChainRoot`) meets that premise, but it holds every collision of reachable headers, so the conflict of two blocks cannot be shown under it (see `ChainRoot`).
 The meaningful order holds only the root links that the states of the two runs record; there two roots of different branches conflict unless the runs record one root for two blocks.
 No theorem yet defines that order or derives the conflict of the two finalized blocks under it with a named collision, so no concrete fork discharges the conflict premise yet.
 
-The two slashed terms stay a caller bound, as above.
+`accountable_safety_slack_of_forked_runs` takes the two slashed terms as a caller bound; the form with slashing counts derives them, as above.
 After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.
 The slashable stake counts only validators unslashed at `x`, whose keys both branches share, and a new index counts as change.
 
@@ -9646,7 +9674,7 @@ They follow the churn limits, the issuance bound `Preset.epochIssuanceBeforeAlta
 Each of these is a function of plain numbers, and its `At` form reads those numbers at `x`.
 
 From Gloas, the floor account of a key at a withdrawal event, `FloorTrace.event_any_fork` (`DirectSafety/Apriori/Ceiling.lean`), and the floor trace of a step, `FloorTrace.step_general_of_route` and `FloorTrace.step`, assume that the registry at the end of the step holds at most `2^40` validators.
-From Gloas the registry is a progressive list, as [EIP-7688](https://eips.ethereum.org/EIPS/eip-7688) specifies, so its type has no limit, and no rule refuses a new validator past `VALIDATOR_REGISTRY_LIMIT`.
+From Gloas the registry is a progressive list, as [EIP-7688](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md) specifies, so its type has no limit, and no rule refuses a new validator past `VALIDATOR_REGISTRY_LIMIT`.
 A validator index from `2^40` on carries the builder flag `BUILDER_INDEX_FLAG`, so the withdrawals read it as a builder.
 The premise reflects a bound that lies outside the beacon state.
 On a network whose genesis validators came from the deposit contract, as on mainnet, every validator comes from a deposit.
@@ -10457,7 +10485,7 @@ So they hold when `eth_call` returns data (`fields_active_of_ethCall_eq_ok`), an
 Once the block resolves, preparation checks that the chosen fork precedes Hegotá.
 It then rejects an empty list of blob hashes or a blob fee cap without hashes (`prepareCall_emptyBlobHashes`, `prepareCall_blobFeeWithoutHashes`).
 The method specifies no error code for these rejections.
-EthLib uses `-32000`, the code for invalid input in [EIP-1474](https://eips.ethereum.org/EIPS/eip-1474#error-codes), as the fixtures expect.
+EthLib uses `-32000`, the code for invalid input in [EIP-1474](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1474.md#error-codes), as the fixtures expect.
 The blob checks run before the checks of the kind.
 So a request that fails one gets `-32000` even if its fields also conflict or it lacks a recipient.
 If both blob checks pass, conflicting fields, a kind 3 or 4 request without a recipient, a foreign chain or an oversized number give `-32602`.
@@ -10649,7 +10677,7 @@ Where the source is silent or conflicts with itself for the blocks, EthLib follo
 - `maxUsedGas` is the gas used with no refund, so from Pectra it is at least the call data floor, as the fixtures show;
 - a failed call returns no data, and a revert puts its output in the `data` of its error, which the schema of a failed call now requires;
 - a failure other than a revert gets `-32015` with a message of EthLib's choice, which the source leaves to the client;
-- with `traceTransfers`, a transfer of 0 wei or from an account to itself gets no `0xeeee…eeee` log, as [EIP-7708](https://eips.ethereum.org/EIPS/eip-7708#specification) rules, which the notes leave open; this covers CALLCODE with value and SELFDESTRUCT to itself;
+- with `traceTransfers`, a transfer of 0 wei or from an account to itself gets no `0xeeee…eeee` log, as [EIP-7708](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification) rules, which the notes leave open; this covers CALLCODE with value and SELFDESTRUCT to itself;
 - no fixture of the pin covers the `0xeeee…eeee` logs, since every simulated block of the fixtures is from Glamsterdam, so hand-built tests check them;
 - a revert error has the message "execution reverted", without the decoded reason that the fixtures add.
 
@@ -12041,6 +12069,10 @@ They call the same dispatch as gossip, `validateGossipMessage` (`Consensus/Gossi
 `validateItem_syncSubnets_seat` shows that an item of a sync committee message passes only if its validator holds a seat in the sync committee that signs in the slot of the message.
 It rests on `seat_of_validateSyncCommitteeMessage_accept` (`Consensus/Proofs/Gossip/SyncCommittee.lean`): gossip accepts a message only on a subnet of a seat of its validator.
 `submitPool_syncCommitteeMessages_seat` shows the same for each message of an accepted request.
+`voteSubnet_lt` shows that the subnet the node picks for an attestation is below the number of attestation subnets, when that number is positive.
+`validateItem_voteSubnet_beacon` shows that before Electra an attestation item passes only on the subnet computed from the head state, with its committee index below the committee count of that state.
+`validateItem_voteSubnet_single` shows the same from Electra for a single attestation, and `submitPool_attestations_subnet` and `submitPool_singleAttestations_subnet` show it for each attestation of an accepted request.
+They rest on `subnet_of_validateBeaconAttestation_accept` and `subnet_of_validateSingleAttestation_accept` (`Consensus/Proofs/Gossip/Attestation.lean`): gossip accepts an attestation only on the subnet that the head state gives.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_pool.py`) submits each object of the pinned gossip cases of the pool topics to its endpoint.
 It checks that the object fails exactly when gossip does not accept it, with the reason of the case.
 It leaves out the cases whose reason is a wrong subnet, since the node picks the subnet itself, and the cases that send objects of another topic.
@@ -12293,7 +12325,9 @@ Points that remain open:
   When it finds no subnet, it validates the object on subnet 0, where gossip fails at or before its check of the subnet.
   The order of the checks of the validators gives this.
   For a sync committee message, `syncSubnets_of_no_seat` and `validateItem_syncSubnets_seat` state that such an item goes on subnet 0 alone and fails.
-  No theorem states which check fails, and none covers an attestation.
+  For an attestation, `validateItem_voteSubnet_beacon` and `validateItem_voteSubnet_single` state that an item passes only on a subnet computed from the head state.
+  So an item on the fallback fails.
+  No theorem states which check fails.
   For a sync committee message, the first check of gossip reads the keys seen on that subnet.
   So with keys seen under another head, the reason on subnet 0 can be "already seen" where another subnet would give a wrong subnet.
 - A sync committee message is validated on every subnet, and each subnet where it passes keeps its keys; the item fails with the reason of the first subnet where it fails.
@@ -12885,12 +12919,17 @@ So an exit that such a client signs after any run of calls verifies (`verify_of_
 The two calls of a move, a delete and an import, keep it as well (`keyed_deleteKeys`, `keyed_importKeystores`).
 The Python suite signs the exit of the case `basic` of the voluntary exits of consensus-specs, at Capella and at Deneb, and gets its signature byte for byte.
 
-The source leaves three points about the exit open, and EthLib takes these readings:
+The source leaves four points about the exit open, and EthLib takes these readings:
 
 - A key that the client holds but whose validator is not in the state, or not active.
   EthLib answers HTTP 400 when no validator has the key, and does not check that the validator is active; the chain checks that when it processes the exit.
 - Whether a remote key, which the client does not hold, is served: EthLib answers HTTP 404, as for an unknown key.
 - How the client learns the current epoch and the registry: from the state that it is given.
+- How the client reads the query: it splits it into pairs at `&`, and each pair at its first `=`.
+  Then it decodes the percent-encoding of each name and value ([RFC 3986 §2.1](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.1)), after the split, as [§2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.4) requires.
+  The first pair named `epoch` gives the epoch; a pair whose name does not decode is skipped.
+  A pair with no `=` has an empty value, as in the form encoding of the URL Standard.
+  So `?epoch` alone gets HTTP 400 for a key that the client holds.
 
 A key moved between two clients keeps its slashing protection, by the use case "Move a key" of the source (`Consensus/Proofs/KeymanagerApi/Move.lean`).
 The old client holds the key as a local key that can be deleted, and no remote signer holds it.
@@ -13219,7 +13258,7 @@ The specification lists the active validators of an epoch by their indices, and 
 That construction rejects a value of `2^64` or more, so the specification fails when a validator at a registry position of `2^64` or more is active.
 `getActiveValidatorIndices` returns a plain list and never fails; at such a position it would take the position modulo `2^64`.
 Before Gloas the type of the registry bounds it by the limit of the preset, a 64-bit integer (`2^40` in the mainnet and minimal presets), so no position reaches `2^64`.
-From Gloas the type of the registry has no length limit ([EIP-7688](https://eips.ethereum.org/EIPS/eip-7688#converted-types)).
+From Gloas the type of the registry has no length limit ([EIP-7688](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#converted-types)).
 A new validator still gets the size of the registry as its index, and that index must be below `2^64` (`getIndexForNewValidator_ok_iff`).
 So a transition never adds a validator at a position of `2^64` or more, and only a starting state built outside the transition can hold one.
 
@@ -13267,11 +13306,11 @@ That fee is the gas limit times the gas price, or times the maximum fee per gas.
 The readings differ in one case: a gas limit of `2^256` or more with a price of 0.
 The block must then have a gas limit at least as large, and the unbounded reading accepts the transaction, where EthLib refuses it.
 That case needs a chain whose gas limit reaches `2^256`, and it exists only before Fusaka.
-From Fusaka [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825#specification) caps the gas limit of a transaction at `2^24`, and from Glamsterdam [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037#transaction-validation) caps it at `2^32 - 1`.
+From Fusaka [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825#specification) caps the gas limit of a transaction at `2^24`, and from Glamsterdam [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation) caps it at `2^32 - 1`.
 
 At the fork to Gloas, a pending deposit with builder credentials and a valid signature makes a builder, even for the key of a validator (`onboardDeposit`, `Consensus/Transition/Upgrade.lean`).
-[EIP-7732](https://eips.ethereum.org/EIPS/eip-7732#fork-transition) still says that the key of an existing or pending validator is never converted.
-EthLib follows the later rule of the consensus layer, which keeps the two registries apart, as [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#motivation) describes.
+[EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-transition) still says that the key of an existing or pending validator is never converted.
+EthLib follows the later rule of the consensus layer, which keeps the two registries apart, as [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#motivation) describes.
 [EIPs#12627](https://github.com/ethereum/EIPs/pull/12627), still open, brings that rule to EIP-7732.
 
 At the upgrade to PQ, a validator whose registration is a consolidation counts as unregistered, so it exits by the fork epoch and keeps its balance (`getValidatorPqRegistrations`, `Consensus/Transition/UpgradePq.lean`).
@@ -13317,10 +13356,10 @@ Implementations differ on this case, and execution-specs skips its tests as unde
 Mainnet holds 28 such accounts, all from before EIP-161 ([EIP-7610, Motivation](https://github.com/ethereum/EIPs/blob/7707fe333322ed68d1b5efa50bdb4f35909255a7/EIPS/eip-7610.md#motivation)).
 A creation reaches one only through a spent nonce of its deployer, or a preimage of a Keccak-256 hash cut to 160 bits, since section 7 of the [Yellow Paper](https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex) derives each new address from such a hash.
 A chain whose genesis allocates such an account reaches the case too.
-[EIP-8037](https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-new-accounts) still describes the storage collision of EIP-7610, and [EIPs#12732](https://github.com/ethereum/EIPs/pull/12732), still open, removes it.
+[EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-new-accounts) still describes the storage collision of EIP-7610, and [EIPs#12732](https://github.com/ethereum/EIPs/pull/12732), still open, removes it.
 
 Empty accounts in the state before a block are a case that no source after Paris defines.
-[EIP-7523](https://eips.ethereum.org/EIPS/eip-7523#specification) states that none exists on a chain past Paris.
+[EIP-7523](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification) states that none exists on a chain past Paris.
 From Paris, EthLib keeps an empty account that a call of no value touches, as execution-specs does.
 The touch rule of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification) deletes it, and implementations apply that rule, so a state test with such an account before the block gets other states from them.
 No theorem of EthLib assumes that the state before a block holds no empty account, so on such a state the theorems describe EthLib's reading.
@@ -13450,7 +13489,7 @@ Both results come from one induction over the run, `Run.builderKeysHold`, for an
 A new key is one that the list lacks, with a deposit signature that the check accepts.
 No theorem outside `Consensus/Proofs/Transition/BuilderKeys.lean` uses `BuilderKeysValid` or `BuilderKeysDistinct`: the run theorems still read only `KeysValid`.
 A builder key may equal the key of a validator, and no theorem relates the keys of the two registries.
-After the fork to Gloas, [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282#motivation) keys the two registries independently.
+After the fork to Gloas, [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#motivation) keys the two registries independently.
 EIP-8282 keeps the onboarding of EIP-7732 at the fork, which never converts the key of an existing or pending validator.
 Unlike EIP-7732, EthLib also keys the two registries independently at the fork, as the paragraph on `onboardDeposit` above records.
 

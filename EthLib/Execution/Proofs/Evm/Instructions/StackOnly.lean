@@ -222,134 +222,105 @@ theorem keccak256Step_of_extendMemory_eq_zero {evm : Evm fork Meter} {start size
   rw [keccak256Step_cons h, noGrowth]
   simp only [Nat.add_zero, memoryExtend_zero]
 
-/-- After DUP succeeds, the state has updated gas and stack, and its PC advances by one. -/
-private theorem dupN_eq_ok {n : Fin 16} {evm after : Evm fork Meter}
-    (h : dupN n evm = .ok after) :
-    ∃ stack gas, after = advance { evm with gas, stack } := by
-  obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨gas, -, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
-  split at h <;> try contradiction
-  obtain ⟨_, hp, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨stack, -, hp⟩ := Base.bind_ok_iff.mp hp
-  cases hp
-  cases h
-  exact ⟨stack, gas, rfl⟩
+namespace ContextRules
 
-/-- After SWAP succeeds, the state has updated gas and stack, and its PC advances by one. -/
-private theorem swapN_eq_ok {n : Fin 16} {evm after : Evm fork Meter}
-    (h : swapN n evm = .ok after) :
-    ∃ stack gas, after = advance { evm with gas, stack } := by
-  obtain ⟨_, hc, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨gas, -, rfl⟩ := chargeGas_eq_ok_iff_charge.mp hc
-  split at h <;> try contradiction
-  split at h <;> cases h
-  exact ⟨_, gas, rfl⟩
+variable {R : Evm fork Meter → Evm fork Meter → Prop}
+
+/-- POP keeps the relation. -/
+theorem popStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
+    (h : popStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.charge h2))
+
+/-- PUSHn keeps the relation. -/
+theorem pushN_keeps (rules : ContextRules R) {n : Fin 33} {evm after : Evm fork Meter}
+    (h : pushN n evm = .ok after) : R evm after := by
+  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.charge h1) (rules.pushWord_keeps h2))
+
+/-- DUPn keeps the relation. -/
+theorem dupN_keeps (rules : ContextRules R) {n : Fin 16} {evm after : Evm fork Meter}
+    (h : dupN n evm = .ok after) : R evm after := by
+  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
+  split at h
+  · cases h
+  · obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact rules.post (rules.trans (rules.charge h1) (rules.pushWord_keeps h2))
+
+/-- SWAPn keeps the relation. -/
+theorem swapN_keeps (rules : ContextRules R) {n : Fin 16} {evm after : Evm fork Meter}
+    (h : swapN n evm = .ok after) : R evm after := by
+  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
+  split at h <;> (try split at h) <;> cases h <;> exact rules.post (rules.charge h1)
+
+/-- EXP keeps the relation. -/
+theorem expStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
+    (h : expStep fork evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+    (rules.trans (rules.charge h3) (rules.pushWord_keeps h4))))
+
+end ContextRules
+
+namespace MemoryRules
+
+variable {R : Evm fork Meter → Evm fork Meter → Prop}
+
+/-- KECCAK256 keeps the relation. -/
+theorem keccak256Step_keeps (rules : MemoryRules R) {evm after : Evm fork Meter}
+    (h : keccak256Step evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+    (rules.trans (rules.grow h3) (rules.pushWord_keeps h4))))
+
+/-- Each instruction that reads and writes only the stack, and KECCAK256, keeps the relation. -/
+theorem stackOnlyStep_keeps (rules : MemoryRules R) {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
+    (hf : stackOnlyStep fork op = some f) (h : f evm = .ok after) : R evm after := by
+  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hf <;>
+    (try split at hf) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hf) <;>
+    subst hf <;> first
+    | exact rules.binaryOp_keeps h
+    | exact rules.unaryOp_keeps h
+    | exact rules.ternaryOp_keeps h
+    | exact rules.expStep_keeps h
+    | exact rules.keccak256Step_keeps h
+    | exact rules.popStep_keeps h
+    | exact rules.pushN_keeps h
+    | exact rules.dupN_keeps h
+    | exact rules.swapN_keeps h
+    | exact rules.dupnStep_keeps h
+    | exact rules.swapnStep_keeps h
+    | exact rules.exchangeStep_keeps h
+
+end MemoryRules
 
 /-- Each stack instruction, and KECCAK256, keeps the message, state, substate and code. -/
 theorem stackOnlyStep_sameContext {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : stackOnlyStep fork op = some step) {evm after : Evm fork Meter}
-    (h : step evm = .ok after) : SameContext evm after := by
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | exact dupnStep_sameContext h
-    | exact swapnStep_sameContext h
-    | exact exchangeStep_sameContext h
-    | exact unaryOp_sameContext h
-    | exact binaryOp_sameContext h
-    | exact ternaryOp_sameContext h
-    | skip
-  case exp | keccak256 =>
-    simp only [expStep, keccak256Step] at h
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    first
-      | exact ((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-          (chargeGas_sameContext h3)).trans (pushWord_sameContext h4)).advance
-      | exact ((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-          (chargeGasAndMemory_sameContext h3)).trans (pushWord_sameContext h4)).advance
-  case pop =>
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact ((popWord_sameContext h1).trans (chargeGas_sameContext h2)).advance
-  case push =>
-    obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    exact ((chargeGas_sameContext h1).trans (pushWord_sameContext h2)).advance _
-  case dup =>
-    obtain ⟨_, _, rfl⟩ := dupN_eq_ok h
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  case swap =>
-    obtain ⟨_, _, rfl⟩ := swapN_eq_ok h
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    (h : step evm = .ok after) : SameContext evm after :=
+  MemoryRules.sameContext.stackOnlyStep_keeps hstep h
 
 /-- Each stack instruction, and KECCAK256, keeps the size of memory a multiple of 32. -/
 theorem size_stackOnlyStep_mod {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : stackOnlyStep fork op = some step) {evm after : Evm fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : step evm = .ok after) :
-    after.memory.size % 32 = 0 := by
-  suffices keep : op ≠ .keccak256 → after.memory = evm.memory by
-    by_cases hk : op = .keccak256
-    · subst hk
-      simp only [stackOnlyStep, Option.some.injEq] at hstep
-      subst hstep
-      obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-      obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      simp only [advance, memory_pushWord h4]
-      refine size_chargeGasAndMemory_mod ?_ h3
-      rw [(popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]
-      exact hmod
-    · rw [keep hk]
-      exact hmod
-  intro hk
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | exact absurd rfl hk
-    | exact memory_dupnStep h
-    | exact memory_swapnStep h
-    | exact memory_exchangeStep h
-    | exact memory_unaryOp h
-    | exact memory_binaryOp h
-    | exact memory_ternaryOp h
-    | skip
-  case exp =>
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    simp only [advance, memory_pushWord h4, memory_chargeGas h3, (popWord_eq_ok h2).2.1,
-      (popWord_eq_ok h1).2.1]
-  case pop =>
-    obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    simp only [advance, memory_chargeGas h2, (popWord_eq_ok h1).2.1]
-  case push =>
-    obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    simp only [advance, memory_pushWord h2, memory_chargeGas h1]
-  case dup =>
-    obtain ⟨_, _, rfl⟩ := dupN_eq_ok h
-    rfl
-  case swap =>
-    obtain ⟨_, _, rfl⟩ := swapN_eq_ok h
-    rfl
+    after.memory.size % 32 = 0 :=
+  MemoryRules.alignedMemorySize.stackOnlyStep_keeps hstep h hmod
 
 end EthLib.Execution.Evm

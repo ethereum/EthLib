@@ -196,6 +196,74 @@ theorem decodeNode_branch (subnodes : Vector Item 16) (value : ByteArray) :
   rw [htake]
   rfl
 
+/-- An item decodes as the node `node` exactly when it is the RLP structure of that node.
+
+An extension must also consume at least one nibble, and a leaf may have an empty path.
+
+The statement covers the shape of the item only, not whether a child reference resolves. -/
+theorem decodeNode_eq_ok_iff (item : Item) (node : InternalNode) :
+    decodeNode item = .ok node ↔
+      -- The item is the RLP structure of the node.
+      item = unencoded (some node) ∧
+        -- An extension consumes at least one nibble.
+        ∀ segment child, node = .extension segment child → segment ≠ [] := by
+  constructor
+  · intro h
+    match item with
+    | .bytes _ => cases h
+    | .list items =>
+      by_cases hpair : ∃ compact second, items = [.bytes compact, second]
+      · obtain ⟨compact, second, rfl⟩ := hpair
+        cases hc : compactToNibbleList compact with
+        | error e => simp [decodeNode, hc] at h
+        | ok decoded =>
+          obtain ⟨path, isLeaf⟩ := decoded
+          have hcompact := (compactToNibbleList_eq_ok_iff compact path isLeaf).mp hc
+          cases isLeaf with
+          | true =>
+            cases second with
+            | bytes value =>
+              simp only [decodeNode, hc, Except.ok.injEq] at h
+              subst h
+              simp [unencoded, hcompact]
+            | list _ => simp [decodeNode, hc] at h
+          | false =>
+            cases path with
+            | nil => simp [decodeNode, hc] at h
+            | cons nibble rest =>
+              simp only [decodeNode, hc, Except.ok.injEq] at h
+              subst h
+              simp [unencoded, hcompact]
+      · by_cases hlen : items.length = 17
+        · have hdrop : items.drop 16 = [items[16]] := by
+            rw [List.drop_eq_getElem_cons (by omega), List.drop_eq_nil_of_le (by omega)]
+          rw [decodeNode_seventeen items hlen] at h
+          generalize items[16] = last at h hdrop
+          cases last with
+          | list _ => cases h
+          | bytes value =>
+            simp only [Except.ok.injEq] at h
+            subst h
+            refine ⟨?_, by simp⟩
+            simp only [unencoded, Vector.toList_mk, Item.list.injEq]
+            rw [← hdrop]
+            exact (List.take_append_drop 16 items).symm
+        · exfalso
+          unfold decodeNode at h
+          split at h
+          · rename_i compact second heq
+            exact hpair ⟨compact, second, by injection heq⟩
+          · rename_i _ items' _ heq
+            cases heq
+            simp [hlen] at h
+          · cases h
+  · rintro ⟨rfl, hsegment⟩
+    cases node with
+    | leaf restOfKey value => exact decodeNode_leaf restOfKey value
+    | extension keySegment subnode =>
+      exact decodeNode_extension (hsegment keySegment subnode rfl) subnode
+    | branch subnodes value => exact decodeNode_branch subnodes value
+
 /-! ## Following a reference -/
 
 /-- How a parent holds a node, from the encoding of the node. -/
@@ -552,6 +620,27 @@ theorem getProof_of_prepareProof {hash : ByteArray → Hash32} {trie : Trie} {t 
     getProof hash trie key = t.proof hash key := by
   simp only [prepareProof, ExceptT.run] at h
   simp only [getProof, getProofM, ExceptT.run, exceptT_id_bind, h, ProofTrie.proof, Except.bind]
+
+/-- The root of a trie is the hash of the encoded root node that the prepared trie stores.
+
+The equation covers errors: the root fails exactly when the preparation fails.
+
+Both then give the same error. -/
+theorem root_eq_map_prepareProof (hash : ByteArray → Hash32) (trie : Trie) :
+    root hash trie = (prepareProof hash trie).map fun t => hash t.encodedRoot := by
+  simp only [root_eq, prepareProof, prepareProofM, ExceptT.run, exceptT_id_bind,
+    exceptT_id_adapt, exceptT_id_monadLift, except_bind_eq, prepareData]
+  cases prepareDataM (m := Id) hash trie.data trie.secured with
+  | error => rfl
+  | ok obj =>
+    have hfits : longestPath obj < 0 + (longestPath obj + 1) := by omega
+    simp only [Except.bind, Except.mapError]
+    rw [← patricializeAux_eq_patricialize hash hfits, ← proofTreeAux_fst, ExceptT.run]
+    cases proofTreeAuxM (m := Id) hash (longestPath obj + 1) obj 0 with
+    | error e => rfl
+    | ok pair =>
+      simp only [Except.map, pure, Except.pure]
+      cases encode (unencoded pair.1) <;> rfl
 
 /-! ## The value at the end of a path -/
 
@@ -1085,14 +1174,14 @@ theorem verifyProof_nil_eq_ok_iff {hash : ByteArray → Hash32} {root : Hash32} 
 
 /-- In a plain trie, the value that a proof gives is the value of the key itself, which `trieGet` reads. -/
 theorem valueAt_plain (hash : ByteArray → Hash32) (data : List (ByteArray × ByteArray)) (key : ByteArray) :
-    valueAt hash ⟨false, data⟩ key = (data.find? fun entry => sameBytes entry.1 key).map Prod.snd := by
+    valueAt hash ⟨false, data⟩ key = (data.find? fun entry => entry.1 == key).map Prod.snd := by
   unfold valueAt
   congr 1
   apply find?_congr
   intro entry _
   -- Two keys have the same nibbles exactly when they are the same bytes.
   simp only [keyPath_eq, Bool.false_eq_true, ↓reduceIte]
-  rw [Bool.eq_iff_iff, decide_eq_true_iff, sameBytes_iff]
+  rw [Bool.eq_iff_iff, decide_eq_true_iff, beq_iff_eq]
   constructor
   · intro h
     exact bytesToNibbleList_injective h
@@ -1105,14 +1194,14 @@ No other key of the trie may share the hash of the key. -/
 theorem valueAt_secured (hash : ByteArray → Hash32) {data : List (ByteArray × ByteArray)}
     {key : ByteArray} (hkey : ∀ other ∈ data.map Prod.fst, other ≠ key → hash other ≠ hash key) :
     valueAt hash ⟨true, data⟩ key =
-      (data.find? fun entry => sameBytes entry.1 key).map Prod.snd := by
+      (data.find? fun entry => entry.1 == key).map Prod.snd := by
   unfold valueAt
   congr 1
   apply find?_congr
   intro entry hmem
   -- One path means one hash, and no other key has the hash of the key.
   simp only [keyPath_eq, ↓reduceIte]
-  rw [Bool.eq_iff_iff, decide_eq_true_iff, sameBytes_iff]
+  rw [Bool.eq_iff_iff, decide_eq_true_iff, beq_iff_eq]
   refine ⟨fun h => ?_, fun h => by rw [h]⟩
   have hhash := hashBytes_injective (bytesToNibbleList_injective h)
   exact Decidable.byContradiction fun hne => hkey entry.1 (List.mem_map_of_mem hmem) hne hhash

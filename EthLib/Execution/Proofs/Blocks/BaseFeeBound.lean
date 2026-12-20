@@ -25,8 +25,8 @@ Sources: [EIP-1559][eip1559], [EIP-3529][eip3529], and [EIP-7778][eip7778] with 
 
 [eip1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
 [eip3529]: https://eips.ethereum.org/EIPS/eip-3529#specification
-[eip7778]: https://eips.ethereum.org/EIPS/eip-7778#specification
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#block-level-gas-accounting
+[eip7778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#specification
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#block-level-gas-accounting
 -/
 
 @[expose] public section

@@ -29,8 +29,10 @@ def snapMessage : SnapError → String
   | .unknownId id => s!"message ID {id} is not used by this snap version"
   | .rlp _ => "message data is not RLP of the expected shape"
   | .pathLength size => s!"a trie node path has {size} bytes, more than 32"
-  | .compactPath _ => "a partial trie node path is not a valid compact encoding"
+  | .compactPath _ => "a trie node path is not a valid compact encoding"
   | .emptyPathGroup => "a list of trie node paths is empty"
+  | .accountHashLength size =>
+    s!"the account hash of a storage path list is not 32 bytes long (it has {size})"
 
 /-- A rejected message reaches Python with its code, and its message names the fault. -/
 instance : ExportError SnapError where

@@ -225,7 +225,7 @@ def Seen.recordDataColumnSidecar (seen : Seen) (before : fork < .glamsterdam)
 
 The sidecar is checked against the commitments of the bid of its block, as [EIP-7732] specifies.
 
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#p2p-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#p2p-changes
 -/
 def validateGloasDataColumnSidecar (config : Config) (setup : TrustedSetup) (seen : Seen)
     (store : Store preset) (gloas : .glamsterdam ≤ fork)

@@ -31,7 +31,7 @@ The other sources are these:
 [e3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#specification
 [e4844]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting
 [e4895]: https://eips.ethereum.org/EIPS/eip-4895#specification
-[e8246]: https://eips.ethereum.org/EIPS/eip-8246#specification
+[e8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification
 [yp]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
 -/
 

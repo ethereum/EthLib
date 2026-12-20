@@ -154,6 +154,32 @@ theorem Message.ofItem_eq_ok_iff {id : Nat} {item : Item} {m : Message} :
       rw [hx (fun _ hne => nomatch hne), List.append_nil, ← hf]
       exact Message.ofItem_toItem _
 
+/-- Reading an RLP item as a message fails only on its RLP, or on an ID of `0x04` or more. -/
+theorem Message.ofItem_eq_error {id : Nat} {item : Item} {e : P2pError}
+    (h : Message.ofItem id item = .error e) :
+    (∃ r, e = .rlp r) ∨ (e = .unknownId id ∧ 0x04 ≤ id) := by
+  unfold Message.ofItem at h
+  split at h
+  · cases hc : (Codec.ofItem item : Except RlpError Hello) <;>
+      simp [hc, Except.mapError, Functor.map, Except.map] at h
+    exact .inl ⟨_, h.symm⟩
+  · split at h
+    · cases h
+    · rename_i r
+      cases hc : (Codec.ofItem r : Except RlpError Nat) <;>
+        simp [hc, Except.mapError, Functor.map, Except.map] at h
+      exact .inl ⟨_, h.symm⟩
+    · cases h; exact .inl ⟨_, rfl⟩
+    · cases h; exact .inl ⟨_, rfl⟩
+  · split_ifs at h
+    cases h; exact .inl ⟨_, rfl⟩
+  · split_ifs at h
+    cases h; exact .inl ⟨_, rfl⟩
+  · rename_i h0 h1 h2 h3
+    simp only [imp_false] at h0 h1 h2 h3
+    cases h
+    exact .inr ⟨rfl, by omega⟩
+
 /-- The frame data starts with the message ID, and the reader stops right after it. -/
 private theorem decodeItem_id_append {id : Nat} {idE : ByteArray}
     (hid : encode (Item.scalar id) = .ok idE) (rest : ByteArray) :
@@ -192,6 +218,15 @@ theorem lt_of_splitFrame_append {id : Nat} {idE rest : ByteArray} {p : Nat × By
     cases hid'
     exact hn
 
+/-- Reading the message ID of frame data fails only on its RLP. -/
+theorem splitFrame_eq_error {frame : ByteArray} {e : P2pError}
+    (h : splitFrame frame = .error e) : ∃ r, e = .rlp r := by
+  simp only [splitFrame, Base.bind_eq_error_iff, Base.mapError_eq_error_iff] at h
+  rcases h with ⟨r, -, rfl⟩ | ⟨_, -, ⟨r, -, rfl⟩ | ⟨_, -, h⟩⟩
+  · exact ⟨r, rfl⟩
+  · exact ⟨r, rfl⟩
+  · cases h
+
 /-- Every message ID is below `2^64`. -/
 private theorem Message.id_lt (m : Message) : m.id < 2 ^ 64 := by
   cases m <;> simp [Message.id]
@@ -215,6 +250,34 @@ theorem messageData_tooLarge {size : Nat} {rest : ByteArray} {tail : List UInt8}
     messageData true rest = .error (.tooLarge size) := by
   simp only [messageData, ↓reduceIte, hpre, Except.mapError, bind, Except.bind, hsize]
   rfl
+
+/--
+Message data is rejected as too large exactly when it is compressed and declares over 16 MiB.
+
+It declares its size in its Snappy preamble, and the error carries that size.
+-/
+theorem messageData_eq_error_tooLarge_iff {compressed : Bool} {size : Nat} {rest : ByteArray} :
+    messageData compressed rest = .error (.tooLarge size) ↔
+      compressed = true ∧ (∃ tail, Snappy.readPreamble rest.data.toList = .ok (size, tail)) ∧
+        MAX_MESSAGE_SIZE < size := by
+  constructor
+  · intro h
+    cases compressed with
+    | false => cases h
+    | true =>
+      simp only [messageData, ↓reduceIte, Except.mapError, bind, Except.bind] at h
+      cases hpre : Snappy.readPreamble rest.data.toList with
+      | error e => simp [hpre] at h
+      | ok p =>
+        by_cases hsize : MAX_MESSAGE_SIZE < p.1
+        · simp only [hpre, hsize, ↓reduceIte, throw, throwThe, MonadExceptOf.throw,
+            Except.error.injEq, P2pError.tooLarge.injEq] at h
+          subst h
+          exact ⟨rfl, ⟨p.2, rfl⟩, hsize⟩
+        -- Past the size check, only a Snappy error can follow.
+        · cases hd : Snappy.decompress rest <;> simp [hpre, hsize, hd] at h
+  · rintro ⟨rfl, ⟨tail, hpre⟩, hsize⟩
+    exact messageData_tooLarge hpre hsize
 
 /-- Compressed message data that a reader accepts is the decompressed block, of at most 16 MiB. -/
 theorem size_le_of_messageData {rest data : ByteArray} (h : messageData true rest = .ok data) :
@@ -289,6 +352,47 @@ theorem decodeMessage_encodeMessage {snappy : Bool} {m : Message} {data frame : 
     (h : encodeMessage snappy m = .ok frame) : decodeMessage snappy frame = .ok m := by
   obtain ⟨rest, hs, hb⟩ := decodeBody_encodeMessage hdata hsize h
   simp only [decodeMessage, hs, bind, Except.bind, hb]
+
+/--
+A body is rejected as too large exactly when it is compressed and declares over 16 MiB.
+
+It is compressed when the session uses Snappy and the message is not Hello.
+
+It declares its size in its Snappy preamble, and the error carries that size.
+-/
+theorem decodeBody_eq_error_tooLarge_iff {snappy : Bool} {id size : Nat} {rest : ByteArray} :
+    decodeBody snappy id rest = .error (.tooLarge size) ↔
+      snappy = true ∧ id ≠ 0x00 ∧
+        (∃ tail, Snappy.readPreamble rest.data.toList = .ok (size, tail)) ∧
+        MAX_MESSAGE_SIZE < size := by
+  simp only [decodeBody, Base.bind_eq_error_iff, Base.mapError_eq_error_iff,
+    messageData_eq_error_tooLarge_iff, Bool.and_eq_true, bne_iff_ne, ne_eq, and_assoc]
+  constructor
+  · rintro (h | ⟨data, -, ⟨e, -, he⟩ | ⟨item, -, h⟩⟩)
+    · exact h
+    -- An RLP error is not a size error.
+    · cases he
+    · rcases Message.ofItem_eq_error h with ⟨_, he⟩ | ⟨he, -⟩ <;> cases he
+  · exact Or.inl
+
+/--
+Frame data is rejected as too large exactly when its body is.
+
+So the reader of the message ID never gives that error.
+-/
+theorem decodeMessage_eq_error_tooLarge_iff {snappy : Bool} {frame : ByteArray} {size : Nat} :
+    decodeMessage snappy frame = .error (.tooLarge size) ↔
+      ∃ id rest, splitFrame frame = .ok (id, rest) ∧ snappy = true ∧ id ≠ 0x00 ∧
+        (∃ tail, Snappy.readPreamble rest.data.toList = .ok (size, tail)) ∧
+        MAX_MESSAGE_SIZE < size := by
+  simp only [decodeMessage, Base.bind_eq_error_iff, decodeBody_eq_error_tooLarge_iff]
+  constructor
+  · rintro (h | ⟨⟨id, rest⟩, hs, h⟩)
+    · obtain ⟨_, he⟩ := splitFrame_eq_error h
+      cases he
+    · exact ⟨id, rest, hs, h⟩
+  · rintro ⟨id, rest, hs, h⟩
+    exact .inr ⟨(id, rest), hs, h⟩
 
 /--
 With Snappy, a message other than Hello whose preamble declares more than 16 MiB is rejected.

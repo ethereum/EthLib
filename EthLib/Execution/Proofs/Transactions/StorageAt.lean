@@ -340,14 +340,8 @@ theorem transfer_prepareFirstFrame {chainId : Nat} {message : Message fork}
       first.message.shouldTransferValue = message.shouldTransferValue ∧
       -- A creation keeps its code address.
       (message.target = none → first.message.codeAddress = message.codeAddress) := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact ⟨rfl, rfl, rfl, fun _ => rfl⟩
-  | some _ =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- With or without a delegate, the frame keeps the caller, the value and the transfer.
-    exact run.result_of (fun _ => ⟨rfl, rfl, rfl, nofun⟩) fun _ _ _ => ⟨rfl, rfl, rfl, nofun⟩
+  obtain ⟨⟨_, _, _, hm⟩, -, hcode⟩ := prepareFirstFrame_fields h
+  refine ⟨?_, ?_, ?_, fun hnone => by rw [(hcode hnone).1]⟩ <;> rw [hm]
 
 /-! ## The message and the transaction -/
 
@@ -374,30 +368,23 @@ theorem keptOrRead_processMessageCall {chainId : Nat} {message : Message fork}
     · rcases k with k | k
       · exact .inl (k.trans keptOrWiped_writePendingCode)
       · exact .inr (by rw [(writePendingCode_fields fork evm.state).2.2.2.2.2.2.1]; exact k)
-  rw [processMessageCall_unfold] at h
-  split at h
+  rcases processMessageCall_ok_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
   · -- A halt before the first frame keeps the state, up to its reads.
-    split at h
-    · cases h
-    · cases h
-      exact .inl (.of_eq fun _ => rfl)
-  · rename_i first hfirst
-    have hstart : KeptOrWiped address state first.state :=
-      keptOrWiped_prepareFirstFrame hfirst
-    -- The first frame runs at the recipient, which its preparation reads.
-    have hread : first.message.currentTarget = address → address ∈ first.state.accountReads :=
-      fun hat => by
-        rw [← hat, (substate_prepareFirstFrame hfirst).2.2.2]
-        exact currentRead_prepareFirstFrame recipient hfirst
-    split at h
-    · obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      exact ofFrame _ _ _ _
-        (.of_keptOrWiped hstart (keptOrRead_processCreateMessage hrun hread))
-    · obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      exact ofFrame _ _ _ _
-        (.of_keptOrWiped hstart (keptOrRead_processMessage hrun hread))
+    rw [hs]
+    exact .inl (.of_eq fun _ => rfl)
+  have hstart : KeptOrWiped address state first.state :=
+    keptOrWiped_prepareFirstFrame hfirst
+  -- The first frame runs at the recipient, which its preparation reads.
+  have hread : first.message.currentTarget = address → address ∈ first.state.accountReads :=
+    fun hat => by
+      rw [← hat, (substate_prepareFirstFrame hfirst).2.2.2]
+      exact currentRead_prepareFirstFrame recipient hfirst
+  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
+  · rw [hs]
+    exact ofFrame _ _ _ _ (.of_keptOrWiped hstart (keptOrRead_processCreateMessage hrun hread))
+  · rw [hs]
+    exact ofFrame _ _ _ _ (.of_keptOrWiped hstart (keptOrRead_processMessage hrun hread))
 
 /-- A transaction keeps or wipes the storage of `address`, unless it reads the account.
 

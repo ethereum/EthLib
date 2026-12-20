@@ -28,7 +28,14 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
-/-- A position in the body of a block, a 32-bit number in EIP-7928. -/
+/-! ## The list and its RLP form
+
+Each structure comes with its RLP form, and the list with its hash.
+
+Each number in an RLP form is a scalar with no leading zero byte, as in a header.
+-/
+
+/-- A position in the block, a 32-bit number in EIP-7928. -/
 abbrev BlockAccessIndex := UInt32
 
 /-- The new value of a storage slot at a position in the block. -/
@@ -39,6 +46,30 @@ structure StorageChange where
   value : U256
   deriving DecidableEq, Repr
 
+namespace StorageChange
+
+/-- The item `[block_access_index, new_value]` of EIP-7928. -/
+def toItem (c : StorageChange) : Item :=
+  .list [
+    -- The position in the block.
+    Codec.toItem c.blockAccessIndex,
+    -- The value of the slot after that position.
+    Codec.toItem c.value]
+
+/-- The change that an item `[block_access_index, new_value]` of EIP-7928 holds. -/
+def ofItem (item : Item) : Except RlpError StorageChange := do
+  -- The item is a list of exactly two fields.
+  let items ← item.fields 2
+  -- The first field is the position in the block.
+  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
+  -- The second field is the value of the slot after that position.
+  let (value, _) ← Item.readField (α := U256) 2 items
+  return ⟨blockAccessIndex, value⟩
+
+end StorageChange
+
+instance : Codec StorageChange := ⟨StorageChange.toItem, StorageChange.ofItem⟩
+
 /-- The balance of an account after a position in the block. -/
 structure BalanceChange where
   /-- The position in the block. -/
@@ -46,6 +77,30 @@ structure BalanceChange where
   /-- The balance after that position, in wei. -/
   balance : U256
   deriving DecidableEq, Repr
+
+namespace BalanceChange
+
+/-- The item `[block_access_index, post_balance]` of EIP-7928. -/
+def toItem (c : BalanceChange) : Item :=
+  .list [
+    -- The position in the block.
+    Codec.toItem c.blockAccessIndex,
+    -- The balance of the account after that position.
+    Codec.toItem c.balance]
+
+/-- The change that an item `[block_access_index, post_balance]` of EIP-7928 holds. -/
+def ofItem (item : Item) : Except RlpError BalanceChange := do
+  -- The item is a list of exactly two fields.
+  let items ← item.fields 2
+  -- The first field is the position in the block.
+  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
+  -- The second field is the balance of the account after that position.
+  let (balance, _) ← Item.readField (α := U256) 2 items
+  return ⟨blockAccessIndex, balance⟩
+
+end BalanceChange
+
+instance : Codec BalanceChange := ⟨BalanceChange.toItem, BalanceChange.ofItem⟩
 
 /-- The nonce of an account after a position in the block. -/
 structure NonceChange where
@@ -55,6 +110,30 @@ structure NonceChange where
   nonce : UInt64
   deriving DecidableEq, Repr
 
+namespace NonceChange
+
+/-- The item `[block_access_index, new_nonce]` of EIP-7928. -/
+def toItem (c : NonceChange) : Item :=
+  .list [
+    -- The position in the block.
+    Codec.toItem c.blockAccessIndex,
+    -- The nonce of the account after that position.
+    Codec.toItem c.nonce]
+
+/-- The change that an item `[block_access_index, new_nonce]` of EIP-7928 holds. -/
+def ofItem (item : Item) : Except RlpError NonceChange := do
+  -- The item is a list of exactly two fields.
+  let items ← item.fields 2
+  -- The first field is the position in the block.
+  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
+  -- The second field is the nonce of the account after that position.
+  let (nonce, _) ← Item.readField (α := UInt64) 2 items
+  return ⟨blockAccessIndex, nonce⟩
+
+end NonceChange
+
+instance : Codec NonceChange := ⟨NonceChange.toItem, NonceChange.ofItem⟩
+
 /-- The code of an account after a position in the block. -/
 structure CodeChange where
   /-- The position in the block. -/
@@ -63,6 +142,30 @@ structure CodeChange where
   code : ByteArray
   deriving DecidableEq
 
+namespace CodeChange
+
+/-- The item `[block_access_index, new_code]` of EIP-7928. -/
+def toItem (c : CodeChange) : Item :=
+  .list [
+    -- The position in the block.
+    Codec.toItem c.blockAccessIndex,
+    -- The code of the account after that position.
+    Codec.toItem c.code]
+
+/-- The change that an item `[block_access_index, new_code]` of EIP-7928 holds. -/
+def ofItem (item : Item) : Except RlpError CodeChange := do
+  -- The item is a list of exactly two fields.
+  let items ← item.fields 2
+  -- The first field is the position in the block.
+  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
+  -- The second field is the code of the account after that position.
+  let (code, _) ← Item.readField (α := ByteArray) 2 items
+  return ⟨blockAccessIndex, code⟩
+
+end CodeChange
+
+instance : Codec CodeChange := ⟨CodeChange.toItem, CodeChange.ofItem⟩
+
 /-- The changes of one storage slot of an account. -/
 structure SlotChanges where
   /-- The key of the slot. -/
@@ -70,6 +173,30 @@ structure SlotChanges where
   /-- Its new values, by position in the block. -/
   changes : List StorageChange
   deriving DecidableEq, Repr
+
+namespace SlotChanges
+
+/-- The item `[slot, [changes]]` of EIP-7928. -/
+def toItem (s : SlotChanges) : Item :=
+  .list [
+    -- The storage key of the slot.
+    Codec.toItem s.slot,
+    -- The changes of the slot, each a position and a value.
+    Codec.toItem s.changes]
+
+/-- The slot changes that an item `[slot, [changes]]` of EIP-7928 holds. -/
+def ofItem (item : Item) : Except RlpError SlotChanges := do
+  -- The item is a list of exactly two fields.
+  let items ← item.fields 2
+  -- The first field is the storage key of the slot.
+  let (slot, items) ← Item.readField (α := U256) 2 items
+  -- The second field is the list of the changes of the slot.
+  let (changes, _) ← Item.readField (α := List StorageChange) 2 items
+  return ⟨slot, changes⟩
+
+end SlotChanges
+
+instance : Codec SlotChanges := ⟨SlotChanges.toItem, SlotChanges.ofItem⟩
 
 /-- An account that the block touches, and its changes, field by field. -/
 structure AccountChanges where
@@ -87,6 +214,46 @@ structure AccountChanges where
   codeChanges : List CodeChange
   deriving DecidableEq
 
+namespace AccountChanges
+
+/-- The item of an account in EIP-7928: its address, then its five lists, in order. -/
+def toItem (a : AccountChanges) : Item :=
+  .list [
+    -- The address of the account.
+    Codec.toItem a.address,
+    -- The slots that the block writes, with their new values.
+    Codec.toItem a.storageChanges,
+    -- The storage keys that the block reads and does not change.
+    Codec.toItem a.storageReads,
+    -- The changes of the balance.
+    Codec.toItem a.balanceChanges,
+    -- The changes of the nonce.
+    Codec.toItem a.nonceChanges,
+    -- The changes of the code.
+    Codec.toItem a.codeChanges]
+
+/-- The account that an item of six fields holds, in the order of EIP-7928. -/
+def ofItem (item : Item) : Except RlpError AccountChanges := do
+  -- The item is a list of exactly six fields.
+  let items ← item.fields 6
+  -- The address of the account.
+  let (address, items) ← Item.readField (α := Address) 6 items
+  -- The slots that the block writes, with their new values.
+  let (storageChanges, items) ← Item.readField (α := List SlotChanges) 6 items
+  -- The storage keys that the block reads and does not change.
+  let (storageReads, items) ← Item.readField (α := List U256) 6 items
+  -- The changes of the balance.
+  let (balanceChanges, items) ← Item.readField (α := List BalanceChange) 6 items
+  -- The changes of the nonce.
+  let (nonceChanges, items) ← Item.readField (α := List NonceChange) 6 items
+  -- The changes of the code.
+  let (codeChanges, _) ← Item.readField (α := List CodeChange) 6 items
+  return ⟨address, storageChanges, storageReads, balanceChanges, nonceChanges, codeChanges⟩
+
+end AccountChanges
+
+instance : Codec AccountChanges := ⟨AccountChanges.toItem, AccountChanges.ofItem⟩
+
 /-- The block access list: one entry for each account that the block touches.
 
 The list is not part of the block body.
@@ -97,119 +264,6 @@ A change records the position in the block at which the value holds:
 - `i + 1` after the transaction `i`;
 - `n + 1` after the last of `n` transactions. -/
 abbrev BlockAccessList := List AccountChanges
-
-/-! ## The RLP form
-
-Each change is the list of its position and its value, and an account is the list of its six fields.
-
-Each number in the RLP form is a scalar with no leading zero byte, as in a header.
--/
-
-namespace StorageChange
-
-/-- The item `[blockAccessIndex, value]`. -/
-def toItem (c : StorageChange) : Item :=
-  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.value]
-
-/-- The change that an item `[blockAccessIndex, value]` holds. -/
-def ofItem (item : Item) : Except RlpError StorageChange := do
-  let items ← item.fields 2
-  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
-  let (value, _) ← Item.readField (α := U256) 2 items
-  return ⟨blockAccessIndex, value⟩
-
-end StorageChange
-
-instance : Codec StorageChange := ⟨StorageChange.toItem, StorageChange.ofItem⟩
-
-namespace BalanceChange
-
-/-- The item `[blockAccessIndex, balance]`. -/
-def toItem (c : BalanceChange) : Item :=
-  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.balance]
-
-/-- The change that an item `[blockAccessIndex, balance]` holds. -/
-def ofItem (item : Item) : Except RlpError BalanceChange := do
-  let items ← item.fields 2
-  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
-  let (balance, _) ← Item.readField (α := U256) 2 items
-  return ⟨blockAccessIndex, balance⟩
-
-end BalanceChange
-
-instance : Codec BalanceChange := ⟨BalanceChange.toItem, BalanceChange.ofItem⟩
-
-namespace NonceChange
-
-/-- The item `[blockAccessIndex, nonce]`. -/
-def toItem (c : NonceChange) : Item :=
-  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.nonce]
-
-/-- The change that an item `[blockAccessIndex, nonce]` holds. -/
-def ofItem (item : Item) : Except RlpError NonceChange := do
-  let items ← item.fields 2
-  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
-  let (nonce, _) ← Item.readField (α := UInt64) 2 items
-  return ⟨blockAccessIndex, nonce⟩
-
-end NonceChange
-
-instance : Codec NonceChange := ⟨NonceChange.toItem, NonceChange.ofItem⟩
-
-namespace CodeChange
-
-/-- The item `[blockAccessIndex, code]`. -/
-def toItem (c : CodeChange) : Item :=
-  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.code]
-
-/-- The change that an item `[blockAccessIndex, code]` holds. -/
-def ofItem (item : Item) : Except RlpError CodeChange := do
-  let items ← item.fields 2
-  let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
-  let (code, _) ← Item.readField (α := ByteArray) 2 items
-  return ⟨blockAccessIndex, code⟩
-
-end CodeChange
-
-instance : Codec CodeChange := ⟨CodeChange.toItem, CodeChange.ofItem⟩
-
-namespace SlotChanges
-
-/-- The item `[slot, changes]`. -/
-def toItem (s : SlotChanges) : Item := .list [Codec.toItem s.slot, Codec.toItem s.changes]
-
-/-- The slot changes that an item `[slot, changes]` holds. -/
-def ofItem (item : Item) : Except RlpError SlotChanges := do
-  let items ← item.fields 2
-  let (slot, items) ← Item.readField (α := U256) 2 items
-  let (changes, _) ← Item.readField (α := List StorageChange) 2 items
-  return ⟨slot, changes⟩
-
-end SlotChanges
-
-instance : Codec SlotChanges := ⟨SlotChanges.toItem, SlotChanges.ofItem⟩
-
-namespace AccountChanges
-
-/-- The item of an account: its address, then its five lists of changes, in order. -/
-def toItem (a : AccountChanges) : Item :=
-  .list [Codec.toItem a.address, Codec.toItem a.storageChanges, Codec.toItem a.storageReads,
-    Codec.toItem a.balanceChanges, Codec.toItem a.nonceChanges, Codec.toItem a.codeChanges]
-
-/-- The account that an item of six fields holds. -/
-def ofItem (item : Item) : Except RlpError AccountChanges := do
-  let items ← item.fields 6
-  let (address, items) ← Item.readField (α := Address) 6 items
-  let (storageChanges, items) ← Item.readField (α := List SlotChanges) 6 items
-  let (storageReads, items) ← Item.readField (α := List U256) 6 items
-  let (balanceChanges, items) ← Item.readField (α := List BalanceChange) 6 items
-  let (nonceChanges, items) ← Item.readField (α := List NonceChange) 6 items
-  let (codeChanges, _) ← Item.readField (α := List CodeChange) 6 items
-  return ⟨address, storageChanges, storageReads, balanceChanges, nonceChanges, codeChanges⟩
-
-end AccountChanges
-
-instance : Codec AccountChanges := ⟨AccountChanges.toItem, AccountChanges.ofItem⟩
 
 namespace BlockAccessList
 
@@ -232,33 +286,6 @@ The checks here read the list alone: its order, its uniqueness and its size.
 
 Whether the list matches the execution of the block is a rule of the block.
 -/
-
-/-- Whether each number of a list is below the next one. -/
-def ascending : List Nat → Bool
-  | a :: b :: rest => a < b && ascending (b :: rest)
-  | _ => true
-
-/-- An address as a number, so that numbers order addresses as their bytes do. -/
-def addressKey (address : Address) : Nat := ByteOrder.ofBE address.toList
-
-/-- The gas per item in the [EIP-7928 size limit][size].
-
-The items are the accounts, and the distinct storage keys of each account.
-
-[size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint -/
-def ITEM_COST : Nat := 2000
-
-/-- The extra items per block that [EIP-8483][size] allows for system calls and withdrawals.
-
-They use no block gas.
-
-[size]: https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit -/
-def BAL_SYSTEM_ITEMS : Nat := 12000
-
-/-- The maximum number of items in a block access list at `fork`, from Glamsterdam. -/
-def itemLimit (fork : Fork) (gasLimit : Nat) : Nat :=
-  -- From Hegotá, EIP-8483 adds a fixed allowance after EIP-7928 rounds the quotient down.
-  gasLimit / ITEM_COST + if .hegota ≤ fork then BAL_SYSTEM_ITEMS else 0
 
 /-- Why a block access list breaks a rule of its form. -/
 inductive Error where
@@ -301,6 +328,14 @@ def Error.code : Error → UInt32
   | .codeChangesNotAscending _ => 409
   | .tooManyItems .. => 410
 
+/-- Whether each number of a list is below the next one. -/
+def ascending : List Nat → Bool
+  | a :: b :: rest => a < b && ascending (b :: rest)
+  | _ => true
+
+/-- An address as a number, so that numbers order addresses as their bytes do. -/
+def addressKey (address : Address) : Nat := ByteOrder.ofBE address.toList
+
 /-- Check the order and the uniqueness rules of one account. -/
 def checkAccount (a : AccountChanges) : Except Error Unit := do
   let address := a.address
@@ -332,14 +367,35 @@ def checkAccount (a : AccountChanges) : Except Error Unit := do
 /-- Check that each account comes after the one before it, by address.
 
 The error names the first account that does not. -/
-def checkAddresses : List AccountChanges → Except Error Unit
+def checkAddresses : BlockAccessList → Except Error Unit
   -- The accounts come in strict lexicographic order of address.
   --
-  -- So each address appears at most once; EIP-7928 asks exactly once, and this check gives at most.
+  -- So each address appears at most once.
+  --
+  -- EIP-7928 asks exactly once, and this check gives at most once.
   | a :: b :: rest =>
     if addressKey a.address < addressKey b.address then checkAddresses (b :: rest)
     else .error (.accountsNotAscending b.address)
   | _ => pure ()
+
+/-- The gas per item in the [EIP-7928 size limit][size].
+
+The items are the accounts, and the distinct storage keys of each account.
+
+[size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint -/
+def ITEM_COST : Nat := 2000
+
+/-- The extra items per block that [EIP-8483][size] allows for system calls and withdrawals.
+
+They use no block gas.
+
+[size]: https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit -/
+def BAL_SYSTEM_ITEMS : Nat := 12000
+
+/-- The maximum number of items in a block access list at `fork`, from Glamsterdam. -/
+def itemLimit (fork : Fork) (gasLimit : Nat) : Nat :=
+  -- From Hegotá, EIP-8483 adds a fixed allowance after EIP-7928 rounds the quotient down.
+  gasLimit / ITEM_COST + if .hegota ≤ fork then BAL_SYSTEM_ITEMS else 0
 
 /-- The items of a list: its accounts, and the written and read keys of each.
 

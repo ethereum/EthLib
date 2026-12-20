@@ -32,7 +32,7 @@ theorem exists_map_toArray : ∀ {nodes : List Bytes}, (∀ node ∈ nodes, node
 theorem getBranchIndices_ok {gindex : Nat} (named : 2 ≤ gindex) :
     ∃ indices, getBranchIndices gindex = .ok indices := by
   -- An index of at least two has its leading bit above bit zero.
-  have positive : Nat.log2 gindex ≠ 0 := Nat.ne_of_gt (log2_pos named)
+  have positive : Nat.log2 gindex ≠ 0 := Nat.ne_of_gt (Base.log2_pos named)
   have measured : gindexLength gindex = .ok (Nat.log2 gindex) := by
     have indexed : ¬gindex < 1 := by omega
     simp [gindexLength, gindexDepth, indexed, positive, bind, Except.bind]
@@ -66,8 +66,8 @@ theorem buildProof_isValidMerkleBranch (a : α) (sized : Sized a) {gindex : Nat}
   subst same
   refine ⟨vectorRoot, branch, typedRoot, built, ?_⟩
   -- The generalized index is its leading bit plus its index within its level.
-  rw [isValidMerkleBranch_iff_verifyMerkleProof (log2_pos named)
-    (Nat.mod_lt _ (Nat.two_pow_pos _)), two_pow_log2_add_mod (by omega)]
+  rw [isValidMerkleBranch_iff_verifyMerkleProof (Base.log2_pos named)
+    (Nat.mod_lt _ (Nat.two_pow_pos _)), Base.two_pow_log2_add_mod (by omega)]
   exact verified
 
 end SszType

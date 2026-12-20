@@ -35,8 +35,8 @@ The EIPs that add or change an instruction define it:
 [eip2681]: https://eips.ethereum.org/EIPS/eip-2681#specification
 [eip2929]: https://eips.ethereum.org/EIPS/eip-2929#specification
 [eip3860]: https://eips.ethereum.org/EIPS/eip-3860#specification
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-new-accounts
-[eip8038]: https://eips.ethereum.org/EIPS/eip-8038#createcreate2
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-new-accounts
+[eip8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#createcreate2
 -/
 
 @[expose] public section

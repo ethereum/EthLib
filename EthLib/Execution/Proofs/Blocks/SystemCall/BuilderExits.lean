@@ -17,8 +17,8 @@ The code is the 458 bytes built from the reference that [EIP-8282][eip-8282-ref]
 
 Source: [EIP-8282][eip-8282-exit], the exit requests and the system call.
 
-[eip-8282-ref]: https://eips.ethereum.org/EIPS/eip-8282#reference-implementation
-[eip-8282-exit]: https://eips.ethereum.org/EIPS/eip-8282#exit-requests
+[eip-8282-ref]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#reference-implementation
+[eip-8282-exit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#exit-requests
 -/
 
 @[expose] public section
@@ -289,11 +289,7 @@ private theorem user_start {Q : Evm fork Nat → Prop} (hcaller : message.caller
     (next : Spec fork (At CODE message 26 [] .empty (gas - 21) state substate returnData) Q) :
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) Q := by
   have hc' := equal_SYSTEM_ADDRESS_of_ne hcaller
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 5 evm_step [CODE, CODE_NUMBER_eq]
   exact next
 
 /-- A call from another address, whose input is not 48 bytes, gets the fee or reverts. -/
@@ -388,10 +384,7 @@ theorem spec_add
     generalize Fees.BlobBaseFee.fakeExponential MIN_REQUEST_FEE
       (effectiveExcess TARGET_EXIT_REQUESTS_PER_BLOCK (storageOf state message.currentTarget))
       REQUEST_FEE_UPDATE_FRACTION (by decide) = F at hF ⊢
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
-    evm_step [CODE, CODE_NUMBER_eq]
+    iterate 4 evm_step [CODE, CODE_NUMBER_eq]
     by_cases hp : F ≤ message.value.toNat
     · -- The value pays the fee: the code adds the request.
       have hlt : lessThan message.value (BitVec.ofNat 256 F) = 0 := by
@@ -526,22 +519,7 @@ private theorem deq_body
     bv_omega
   have hMk := hM.1
   rw [Nat.zero_add, size_taken size_record] at hMk
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 16 evm_step [CODE, CODE_NUMBER_eq]
   rw [hsl]
   generalize hgo : mul 68#256 (BitVec.ofNat 256 k) = off at hoff
   generalize hsl' : 4 + 3 * (read 2 + BitVec.ofNat 256 k) = sl
@@ -553,22 +531,14 @@ private theorem deq_body
   evm_step [CODE, CODE_NUMBER_eq]
   refine mstore_grow (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
     hMs hoff (by omega) (by omega) fun M₁ e₁ g₁ hM₁ hf₁ hs₁ hm₁ hg₁ => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 5 evm_step [CODE, CODE_NUMBER_eq]
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER_eq])
     (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) hpure fun g2 ss2 hg2 _ => ?_
   evm_step [CODE, CODE_NUMBER_eq]
   have h20 : (add 20#256 off).toNat = 68 * k + 20 := toNat_add_ofNat_of_lt hoff (by omega)
   refine mstore_grow (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
     hm₁ h20 (by omega) (by omega) fun M₂ e₂ g3 hM₂ hf₂ hs₂ hm₂ hg3 => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 5 evm_step [CODE, CODE_NUMBER_eq]
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER_eq])
     (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) hpure fun g4 ss4 hg4 _ => ?_
   evm_step [CODE, CODE_NUMBER_eq]
@@ -576,10 +546,7 @@ private theorem deq_body
     toNat_add_ofNat_of_lt h20 (by omega)
   refine mstore_grow (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
     hm₂ h52 (by omega) (by omega) fun M₃ e₃ g5 hM₃ hf₃ hs₃ hm₃ hg5 => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 4 evm_step [CODE, CODE_NUMBER_eq]
   simp only [storageOf_recordStorageRead, hread] at hM₁ hM₂ hM₃ ⊢
   have hR := holds_recordHead hM (size_taken size_record read k) hM₁ hM₂ hM₃ hf₁ hf₂ hf₃
   refine Spec.reshape (s' := [BitVec.ofNat 256 (k + 1), BitVec.ofNat 256 c, read 2, tail])
@@ -602,12 +569,7 @@ private theorem deq_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss 
     Spec fork (At CODE message 247 [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g S ss
       returnData) Q := by
   have heq : equal (BitVec.ofNat 256 c) (BitVec.ofNat 256 c) ≠ 0 := by simp [equal]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 6 evm_step [CODE, CODE_NUMBER_eq]
   exact next _ (by omega)
 
 /-- From byte 247, with memory empty, the code takes the requests and ends the system call. -/

@@ -154,7 +154,7 @@ def shouldExtendPayload (fork : Fork) (root : Root) :
 
 [EIP-7732] decides the payload of the previous slot by this tiebreaker, not by attestation weight.
 
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#fork-choice-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
 -/
 def getPayloadStatusTiebreaker (fork : Fork) (node : ForkChoiceNode) :
     Except ForkChoiceError UInt8 := do

@@ -166,25 +166,19 @@ theorem noncesFit_processMessageCall {Meter : Type} [GasMeter Meter] [LawfulGasM
     (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
       .ok output) :
     output.state.NoncesFit := by
-  rw [processMessageCall_unfold] at h
-  split at h
-  · split at h
-    · cases h
-    · cases h
-      exact noncesFit_of_getAccountOptional
-        (fun address => (State.TransactionState.sameOutside_withReadsOf state _ address
-          List.not_mem_nil).1.symm) hfit
-  rename_i first hfirst
+  rcases processMessageCall_ok_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
+  · rw [hs]
+    exact noncesFit_of_getAccountOptional
+      (fun address => (State.TransactionState.sameOutside_withReadsOf state _ address
+        List.not_mem_nil).1.symm) hfit
   have fit := noncesFit_prepareFirstFrame hfirst hfit
-  split at h
-  · rename_i hnone
-    obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    cases h
+  rcases hcase with ⟨hnone, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
+  · rw [hs]
     refine noncesFit_ofFrame _ _ _ (noncesFit_processCreateMessage fit ?_ hrun)
     rw [prepareFirstFrame_create_nonce hfirst hnone]
     decide
-  · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    cases h
+  · rw [hs]
     exact noncesFit_ofFrame _ _ _ (noncesFit_processMessage fit hrun)
 
 /-- The removal of the empty touched accounts raises no nonce. -/

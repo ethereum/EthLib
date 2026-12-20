@@ -286,7 +286,7 @@ def ptcTimely (root : Root) : Except ForkChoiceError Bool :=
 
 Every block of the store is tested, so each must have its timeliness.
 
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#fork-choice-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
 -/
 def shouldApplyProposerBoost (fork : Fork) : Except ForkChoiceError Bool := do
   -- Without a boosted block the boost does not apply; else `s` is the slot of that block.

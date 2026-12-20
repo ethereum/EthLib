@@ -20,6 +20,8 @@ The converse direction shows that the encoding is canonical.
 - Every point that decompression returns lies on the curve.
 - Compressing it gives back the exact input bytes.
 - So two different byte strings never decode to the same point.
+
+The lemmas on the flags of the header byte serve the `G2` encoding too.
 -/
 @[expose] public section
 
@@ -227,11 +229,102 @@ theorem val_of_fromBytesBE {b : ByteArray} {x : Fp} (h : Fp.fromBytesBE b = .ok 
 
 end EthLib.Cryptography.Bls.Fp
 
+/-! ## Flags in the compressed header byte
+
+Byte 0 of a compressed point carries three flags above the five high bits of `x`.
+
+```text
+    bit    7            6          5      4 3 2 1 0
+         [ compressed | infinity | sign | high bits of x ]
+           0x80         0x40       0x20   0x1f
+```
+
+In `G2`, the high bits are those of `x.c1`.
+
+A canonical coordinate is below `2^381`, so its top byte is below `0x20`, clear of the flags.
+
+Each lemma below reads one field back from the byte that compression writes, in `G1` and `G2`.
+
+The last one rebuilds the byte from the fields that decompression reads.
+-/
+
+namespace EthLib.Cryptography.Bls.CompressedHeader
+
+set_option maxRecDepth 4000
+
+/-- Compression with the sign set keeps the compression flag readable. -/
+theorem signSet_compressedFlag_ne_zero (B0 : UInt8) :
+    (B0 ||| 0x80 ||| 0x20) &&& 0x80 ≠ 0 := by
+  -- Check all 256 byte values in the kernel.
+  rcases B0 with ⟨⟨i⟩⟩; revert i; decide
+
+/-- For a top byte below `0x20`, compression with the sign set leaves the infinity flag clear. -/
+theorem signSet_infinityFlag_eq_zero (B0 : UInt8) (hb0 : B0 < 0x20) :
+    (B0 ||| 0x80 ||| 0x20) &&& 0x40 = 0 := by
+  -- Check all 256 byte values in the kernel, where values from 0x20 up hold vacuously.
+  rcases B0 with ⟨⟨i⟩⟩; revert i hb0; decide
+
+/-- Compression with the sign set makes the sign flag readable. -/
+theorem signSet_signFlag_ne_zero (B0 : UInt8) :
+    (B0 ||| 0x80 ||| 0x20) &&& 0x20 ≠ 0 := by
+  -- Check all 256 byte values in the kernel.
+  rcases B0 with ⟨⟨i⟩⟩; revert i; decide
+
+/-- For a top byte below `0x20`, compression with the sign set keeps the high bits readable. -/
+theorem signSet_highBits_eq (B0 : UInt8) (hb0 : B0 < 0x20) :
+    (B0 ||| 0x80 ||| 0x20) &&& 0x1f = B0 := by
+  -- Check all 256 byte values in the kernel, where values from 0x20 up hold vacuously.
+  rcases B0 with ⟨⟨i⟩⟩; revert i hb0; decide
+
+/-- Compression with the sign clear keeps the compression flag readable. -/
+theorem signClear_compressedFlag_ne_zero (B0 : UInt8) :
+    (B0 ||| 0x80) &&& 0x80 ≠ 0 := by
+  -- Check all 256 byte values in the kernel.
+  rcases B0 with ⟨⟨i⟩⟩; revert i; decide
+
+/-- For a top byte below `0x20`, compression with the sign clear leaves the infinity flag clear. -/
+theorem signClear_infinityFlag_eq_zero (B0 : UInt8) (hb0 : B0 < 0x20) :
+    (B0 ||| 0x80) &&& 0x40 = 0 := by
+  -- Check all 256 byte values in the kernel, where values from 0x20 up hold vacuously.
+  rcases B0 with ⟨⟨i⟩⟩; revert i hb0; decide
+
+/-- For a top byte below `0x20`, compression with the sign clear leaves the sign flag clear. -/
+theorem signClear_signFlag_eq_zero (B0 : UInt8) (hb0 : B0 < 0x20) :
+    (B0 ||| 0x80) &&& 0x20 = 0 := by
+  -- Check all 256 byte values in the kernel, where values from 0x20 up hold vacuously.
+  rcases B0 with ⟨⟨i⟩⟩; revert i hb0; decide
+
+/-- For a top byte below `0x20`, compression with the sign clear keeps the high bits readable. -/
+theorem signClear_highBits_eq (B0 : UInt8) (hb0 : B0 < 0x20) :
+    (B0 ||| 0x80) &&& 0x1f = B0 := by
+  -- Check all 256 byte values in the kernel, where values from 0x20 up hold vacuously.
+  rcases B0 with ⟨⟨i⟩⟩; revert i hb0; decide
+
+/-- A compressed header byte is rebuilt from its five low bits and its sign flag.
+
+The byte must have the compression flag set and the infinity flag clear.
+
+```text
+    head            = 1 0 s x x x x x
+    head &&& 0x1f   = 0 0 0 x x x x x
+    | 0x80          = 1 0 0 x x x x x
+    | 0x20 (if s)   = 1 0 s x x x x x  = head
+```
+-/
+theorem highBits_or_flags_eq_self (head : UInt8)
+    (hc : (head &&& 0x80) ≠ 0) (hi : (head &&& 0x40) = 0) :
+    (if (head &&& 0x20) ≠ 0 then (head &&& 0x1f) ||| 0x80 ||| 0x20
+     else (head &&& 0x1f) ||| 0x80) = head := by
+  -- Check all 256 byte values in the kernel.
+  rcases head with ⟨⟨i⟩⟩; revert i hc hi; decide
+
+end EthLib.Cryptography.Bls.CompressedHeader
 
 namespace EthLib.Cryptography.Bls.G1
 
 open WeierstrassCurve.Jacobian
 open scoped EthLib.Cryptography.Bls.Fp
+open EthLib.Cryptography.Bls.CompressedHeader
 
 set_option maxRecDepth 4000
 
@@ -425,69 +518,6 @@ private theorem uncompress_of_facts
   rw [show y = ya from by
     simpa only [y, hhead] using sign_recovery' hysq hsg]
 
-/-! ## Flags in the compressed header byte
-
-Byte 0 of a compressed point carries three flags above the five high bits of `x`.
-
-```text
-    bit    7            6          5      4 3 2 1 0
-         [ compressed | infinity | sign | high bits of x ]
-           0x80         0x40       0x20   0x1f
-```
-
-A canonical `x` is below `2^381`, so its top byte is below `0x20` and never overlaps the flags.
-
-Each lemma below reads one field back from the byte that compression writes.
--/
-
-/-- Compression with the sign set keeps the compression flag readable. -/
-private theorem b0_pos_c (B0 : UInt8) :
-    (B0 ||| 0x80 ||| 0x20) &&& 0x80 ≠ 0 := by
-  -- Check all 256 byte values in the kernel.
-  rcases B0 with ⟨⟨i⟩⟩; revert i; decide
-
-/-- Compression with the sign set leaves the infinity flag clear. -/
-private theorem b0_pos_i (B0 : UInt8) (hb0 : B0 < 0x20) :
-    (B0 ||| 0x80 ||| 0x20) &&& 0x40 = 0 := by
-  -- Check all 256 byte values in the kernel, where values from 0x20 up hold vacuously.
-  rcases B0 with ⟨⟨i⟩⟩; revert i hb0; decide
-
-/-- Compression with the sign set makes the sign flag readable. -/
-private theorem b0_pos_s (B0 : UInt8) :
-    (B0 ||| 0x80 ||| 0x20) &&& 0x20 ≠ 0 := by
-  -- Check all 256 byte values in the kernel.
-  rcases B0 with ⟨⟨i⟩⟩; revert i; decide
-
-/-- Compression with the sign set keeps the five high bits of `x` readable. -/
-private theorem b0_pos_m (B0 : UInt8) (hb0 : B0 < 0x20) :
-    (B0 ||| 0x80 ||| 0x20) &&& 0x1f = B0 := by
-  -- Check all 256 byte values in the kernel, where values from 0x20 up hold vacuously.
-  rcases B0 with ⟨⟨i⟩⟩; revert i hb0; decide
-
-/-- Compression with the sign clear keeps the compression flag readable. -/
-private theorem b0_neg_c (B0 : UInt8) :
-    (B0 ||| 0x80) &&& 0x80 ≠ 0 := by
-  -- Check all 256 byte values in the kernel.
-  rcases B0 with ⟨⟨i⟩⟩; revert i; decide
-
-/-- Compression with the sign clear leaves the infinity flag clear. -/
-private theorem b0_neg_i (B0 : UInt8) (hb0 : B0 < 0x20) :
-    (B0 ||| 0x80) &&& 0x40 = 0 := by
-  -- Check all 256 byte values in the kernel, where values from 0x20 up hold vacuously.
-  rcases B0 with ⟨⟨i⟩⟩; revert i hb0; decide
-
-/-- Compression with the sign clear leaves the sign flag clear. -/
-private theorem b0_neg_s (B0 : UInt8) (hb0 : B0 < 0x20) :
-    (B0 ||| 0x80) &&& 0x20 = 0 := by
-  -- Check all 256 byte values in the kernel, where values from 0x20 up hold vacuously.
-  rcases B0 with ⟨⟨i⟩⟩; revert i hb0; decide
-
-/-- Compression with the sign clear keeps the five high bits of `x` readable. -/
-private theorem b0_neg_m (B0 : UInt8) (hb0 : B0 < 0x20) :
-    (B0 ||| 0x80) &&& 0x1f = B0 := by
-  -- Check all 256 byte values in the kernel, where values from 0x20 up hold vacuously.
-  rcases B0 with ⟨⟨i⟩⟩; revert i hb0; decide
-
 /-- **Compression round-trip.**
 
 For any valid point `p`, `compress` followed by `uncompress` succeeds.
@@ -536,30 +566,31 @@ theorem uncompress_compress {p : G1} (h : Valid p) :
           rw [ite_eq_left hs,
             byteArray_get!_set!_self _ _ (by rw [ByteArray.size_set!, hsz48]; decide),
             byteArray_get!_set!_self _ _ (by rw [hsz48]; decide)]
-        refine uncompress_of_facts (by rw [hhead]; exact b0_pos_c B0)
-          (by rw [hhead]; exact b0_pos_i B0 hb0) ?_ ?_ hsqrt hysq
+        refine uncompress_of_facts (by rw [hhead]; exact signSet_compressedFlag_ne_zero B0)
+          (by rw [hhead]; exact signSet_infinityFlag_eq_zero B0 hb0) ?_ ?_ hsqrt hysq
         · rw [hhead]
-          exact ⟨fun _ => hs, fun _ => b0_pos_s B0⟩
+          exact ⟨fun _ => hs, fun _ => signSet_signFlag_ne_zero B0⟩
         · refine byteArray_ext_get! (by rw [ByteArray.size_set!, hsize, hsz48]) (fun i hi' => ?_)
           rw [ByteArray.size_set!, hsize] at hi'
           by_cases hi0 : i = 0
           · subst hi0
             rw [byteArray_get!_set!_self _ _ (by rw [hsize]; decide), hhead, ← hB0]
-            exact b0_pos_m B0 hb0
+            exact signSet_highBits_eq B0 hb0
           · rw [byteArray_get!_set!_ne _ _ hi0, hother i hi0]
       · have hhead : (bytesOfVector (compress p)).get! 0 = B0 ||| 0x80 := by
           rw [hcp]; dsimp only
           rw [ite_eq_right hs, byteArray_get!_set!_self _ _ (by rw [hsz48]; decide)]
-        refine uncompress_of_facts (by rw [hhead]; exact b0_neg_c B0)
-          (by rw [hhead]; exact b0_neg_i B0 hb0) ?_ ?_ hsqrt hysq
+        refine uncompress_of_facts (by rw [hhead]; exact signClear_compressedFlag_ne_zero B0)
+          (by rw [hhead]; exact signClear_infinityFlag_eq_zero B0 hb0) ?_ ?_ hsqrt hysq
         · rw [hhead]
-          exact ⟨fun hne => absurd (b0_neg_s B0 hb0) hne, fun hh => absurd hh hs⟩
+          exact ⟨fun hne => absurd (signClear_signFlag_eq_zero B0 hb0) hne,
+            fun hh => absurd hh hs⟩
         · refine byteArray_ext_get! (by rw [ByteArray.size_set!, hsize, hsz48]) (fun i hi' => ?_)
           rw [ByteArray.size_set!, hsize] at hi'
           by_cases hi0 : i = 0
           · subst hi0
             rw [byteArray_get!_set!_self _ _ (by rw [hsize]; decide), hhead, ← hB0]
-            exact b0_neg_m B0 hb0
+            exact signClear_highBits_eq B0 hb0
           · rw [byteArray_get!_set!_ne _ _ hi0, hother i hi0]
     -- The Jacobian representative is generally not preserved, but the underlying curve point is.
     --
@@ -820,24 +851,6 @@ private theorem signBit_select {yPos : Fp} (hypos : yPos ≠ 0)
   -- Signs agree: keep the root.
   · rw [ite_eq_left (by simp [hP, hs]), Bool.eq_false_iff.mpr hs, decide_eq_false hP]
 
-/-- A compressed header byte is rebuilt from its five low bits and its sign flag.
-
-The byte must have the compression flag set and the infinity flag clear.
-
-```text
-    head            = 1 0 s x x x x x
-    head &&& 0x1f   = 0 0 0 x x x x x
-    | 0x80          = 1 0 0 x x x x x
-    | 0x20 (if s)   = 1 0 s x x x x x  = head
-```
--/
-private theorem head_reconstruct (head : UInt8)
-    (hc : (head &&& 0x80) ≠ 0) (hi : (head &&& 0x40) = 0) :
-    (if (head &&& 0x20) ≠ 0 then (head &&& 0x1f) ||| 0x80 ||| 0x20
-     else (head &&& 0x1f) ||| 0x80) = head := by
-  -- Check all 256 byte values in the kernel.
-  rcases head with ⟨⟨i⟩⟩; revert i hc hi; decide
-
 /-- A point with `z = 1` is already affine. -/
 private theorem toAffine_of_z_one (x y : Fp) :
     ({ x, y, z := Fp.one } : G1).toAffine = (x, y) :=
@@ -948,13 +961,13 @@ theorem compress_uncompress {b : Vector UInt8 48} {q : G1}
     by_cases hs : (B.get! 0 &&& 0x20) ≠ 0
     -- Sign flag set: compression also sets 0x20, which rebuilds the header byte.
     · have hsy : Fp.signBit y = true := by rw [hsign, decide_eq_true hs]
-      have hrec := head_reconstruct (B.get! 0) hc hi
+      have hrec := highBits_or_flags_eq_self (B.get! 0) hc hi
       rw [ite_eq_left hs] at hrec
       rw [ite_eq_left hsy, hbase, byteArray_get!_set!_self B _ h0lt,
         byteArray_set!_set!, hrec, byteArray_set!_get!_self B h0lt]
     -- Sign flag clear: compression leaves 0x20 clear, which is the header byte.
     · have hsy : ¬ Fp.signBit y = true := by rw [hsign, decide_eq_false hs]; decide
-      have hrec := head_reconstruct (B.get! 0) hc hi
+      have hrec := highBits_or_flags_eq_self (B.get! 0) hc hi
       rw [ite_eq_right hs] at hrec
       rw [ite_eq_right hsy, hbase, hrec, byteArray_set!_get!_self B h0lt]
 

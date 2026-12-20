@@ -12,7 +12,7 @@ Twice the envelope over three weighs exits at four thirds and activations at two
 
 Those are the weights of [EIP-8061].
 
-[EIP-8061]: https://eips.ethereum.org/EIPS/eip-8061#weak-subjectivity-period
+[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#weak-subjectivity-period
 -/
 
 @[expose] public section

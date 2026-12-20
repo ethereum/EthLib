@@ -772,49 +772,38 @@ theorem processMessageCall_rebuildState [LawfulGasMeter Meter]
       .ok output) :
     -- The state after the message has the rebuild property.
     RebuildState fork block output.state := by
-  rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      exact valid.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
-  · rw [hprep] at h
-    dsimp only at h
-    obtain ⟨vfirst, -, hdep, hcode⟩ :=
-      prepareFirstFrame_rebuildState_of_caller apart valid htarget hprep
-    -- From Hegotá, the first frame holds no pending code hash.
-    have hempty : .hegota ≤ fork → first.state.pendingCode = ∅ := fun hf =>
-      (pendingCode_prepareFirstFrame hprep).trans (hpending hf)
-    have vpend : .hegota ≤ fork → PendingCodesValid first.state ∧ PendingApart first.state :=
-      fun hf => ⟨pendingCodesValid_of_pendingCode_eq_empty (hempty hf), fun _ _ hp => by
-        simp [hempty hf] at hp⟩
-    -- A successful end writes the pending code hashes.
-    have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
-        RebuildState fork block evm.state →
-        (.hegota ≤ fork → PendingCodesValid evm.state ∧ PendingApart evm.state) →
-        RebuildState fork block (CallOutput.ofFrame evm r t).state := by
-      intro evm r t v p
-      rw [state_ofFrame]
-      split
-      · exact v
-      · exact v.writePendingCode_of p nonempty
-    split at h
-    · rename_i hnone
-      obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      exact hframe (processCreateMessage_rebuildState hfork vfirst (hdep hnone) hrun).1
-        fun hf => ⟨pendingCodesValid_processCreateMessage hrun (vpend hf).1,
-          ((processMessage_apartKept _).2 _ _ _ _ _ rfl _ hrun).2 hf (vpend hf).2⟩
-    · rename_i target hsome
-      obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      have hne : message.target ≠ none := by rw [hsome]; exact Option.some_ne_none _
-      exact hframe (processMessage_rebuildState hfork vfirst (hcode hne) hrun).1
-        fun hf => ⟨pendingCodesValid_processMessage hrun (vpend hf).1,
-          ((processMessage_apartKept _).1 _ _ _ _ _ rfl _ hrun).2 hf (vpend hf).2⟩
+  rcases processMessageCall_ok_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
+  · rw [hs]
+    exact valid.of_sameWrites (SameWrites.withReadsOf _ _) rfl rfl
+  obtain ⟨vfirst, -, hdep, hcode⟩ :=
+    prepareFirstFrame_rebuildState_of_caller apart valid htarget hprep
+  -- From Hegotá, the first frame holds no pending code hash.
+  have hempty : .hegota ≤ fork → first.state.pendingCode = ∅ := fun hf =>
+    (pendingCode_prepareFirstFrame hprep).trans (hpending hf)
+  have vpend : .hegota ≤ fork → PendingCodesValid first.state ∧ PendingApart first.state :=
+    fun hf => ⟨pendingCodesValid_of_pendingCode_eq_empty (hempty hf), fun _ _ hp => by
+      simp [hempty hf] at hp⟩
+  -- A successful end writes the pending code hashes.
+  have hframe : ∀ {evm : Evm fork Meter} {r : Nat} {t : Std.ExtTreeSet Address},
+      RebuildState fork block evm.state →
+      (.hegota ≤ fork → PendingCodesValid evm.state ∧ PendingApart evm.state) →
+      RebuildState fork block (CallOutput.ofFrame evm r t).state := by
+    intro evm r t v p
+    rw [state_ofFrame]
+    split
+    · exact v
+    · exact v.writePendingCode_of p nonempty
+  rcases hcase with ⟨hnone, evm, _, hrun, hs⟩ | ⟨_, hsome, evm, _, hrun, hs⟩
+  · rw [hs]
+    exact hframe (processCreateMessage_rebuildState hfork vfirst (hdep hnone) hrun).1
+      fun hf => ⟨pendingCodesValid_processCreateMessage hrun (vpend hf).1,
+        ((processMessage_apartKept _).2 _ _ _ _ _ rfl _ hrun).2 hf (vpend hf).2⟩
+  · rw [hs]
+    have hne : message.target ≠ none := by rw [hsome]; exact Option.some_ne_none _
+    exact hframe (processMessage_rebuildState hfork vfirst (hcode hne) hrun).1
+      fun hf => ⟨pendingCodesValid_processMessage hrun (vpend hf).1,
+        ((processMessage_apartKept _).1 _ _ _ _ _ rfl _ hrun).2 hf (vpend hf).2⟩
 
 /-! ## The deletions -/
 

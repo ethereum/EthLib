@@ -19,7 +19,7 @@ For a run of a transaction, the wipes hide zeros when no empty account holds sto
 Source: [EIP-2200][eip2200], the refunds of net gas metering, and [EIP-7523][eip7523].
 
 [eip2200]: https://eips.ethereum.org/EIPS/eip-2200#specification
-[eip7523]: https://eips.ethereum.org/EIPS/eip-7523#specification
+[eip7523]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification
 -/
 
 @[expose] public section

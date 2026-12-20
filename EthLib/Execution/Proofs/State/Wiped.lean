@@ -159,20 +159,9 @@ theorem keptOrWiped_touchAccount (other : Address) :
 
 /-- The deletion of the touched empty accounts keeps or wipes the storage of every address. -/
 theorem keptOrWiped_destroyTouchedEmptyAccounts (touched : List Address) :
-    KeptOrWiped address tx (tx.destroyTouchedEmptyAccounts fork touched) := by
-  unfold destroyTouchedEmptyAccounts
-  split
-  · exact .refl _ _
-  · induction touched generalizing tx with
-    | nil => exact .refl _ _
-    | cons other rest ih =>
-      simp only [List.foldl_cons]
-      refine KeptOrWiped.trans ?_ ih
-      by_cases hx : tx.accountExistsAndIsEmpty other = true
-      · rw [ite_eq_left hx]
-        exact keptOrWiped_destroyAccount other
-      · rw [ite_eq_right hx]
-        exact .refl _ _
+    KeptOrWiped address tx (tx.destroyTouchedEmptyAccounts fork touched) :=
+  destroyTouchedEmptyAccounts_invariant (KeptOrWiped address tx) (.refl _ _)
+    fun _ hs a _ _ => hs.trans (keptOrWiped_destroyAccount a)
 
 /-! ## Wipes of an empty account -/
 
@@ -407,20 +396,9 @@ theorem keptOrWipedEmpty_touchAccount (other : Address) :
 
 It wipes it only from an empty account. -/
 theorem keptOrWipedEmpty_destroyTouchedEmptyAccounts (touched : List Address) :
-    KeptOrWipedEmpty address tx (tx.destroyTouchedEmptyAccounts fork touched) := by
-  unfold destroyTouchedEmptyAccounts
-  split
-  · exact .refl _ _
-  · induction touched generalizing tx with
-    | nil => exact .refl _ _
-    | cons other rest ih =>
-      simp only [List.foldl_cons]
-      refine KeptOrWipedEmpty.trans ?_ ih
-      by_cases hx : tx.accountExistsAndIsEmpty other = true
-      · rw [ite_eq_left hx]
-        exact keptOrWipedEmpty_destroyAccount fun ho =>
-          ho ▸ emptyAt_of_accountExistsAndIsEmpty hx
-      · rw [ite_eq_right hx]
-        exact .refl _ _
+    KeptOrWipedEmpty address tx (tx.destroyTouchedEmptyAccounts fork touched) :=
+  destroyTouchedEmptyAccounts_invariant (KeptOrWipedEmpty address tx) (.refl _ _)
+    fun _ hs _ _ hx => hs.trans (keptOrWipedEmpty_destroyAccount fun ho =>
+      ho ▸ emptyAt_of_accountExistsAndIsEmpty hx)
 
 end EthLib.Execution.State.TransactionState

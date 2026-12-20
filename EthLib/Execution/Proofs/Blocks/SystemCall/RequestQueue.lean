@@ -469,25 +469,12 @@ theorem feeLoop_exit
         (g - 49) state substate returnData) := by
   have hl : ∀ i, i < 113 → o + i < code.size := fun i h => by have := hc.size; omega
   rw [hacc]
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
+  iterate 6 loop_step
   -- The accumulator is 0, so the JUMPI at byte `o + 84` lands at `o + 104`.
   refine Triple.seq (jumpi_taken (hl 84 (by decide)) (by loop_code) (by omega) (by decide)
     (by rw [hc.toNat_dest (by decide)]; exact hc.dest104)) ?_
   rw [hc.toNat_dest (by decide)]
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
+  iterate 9 loop_step
   refine reshape ?_ rfl rfl
   rw [fakeExponential_eq_partialSum hacc, div_ofNat hps hd]
 
@@ -522,29 +509,7 @@ theorem feeLoop_body
     Nat.lt_of_le_of_lt (Nat.le_add_left _ _) hps
   have hz : isZero (greaterThan (BitVec.ofNat 256 (accum 1 x.toNat d j)) 0) = 0 := by
     simp [isZero, greaterThan, Nat.mod_eq_of_lt ha, Nat.pos_of_ne_zero hacc]
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
+  iterate 23 loop_step
   -- The JUMP at byte `o + 103` goes back to the head at `o + 77`.
   refine Triple.seq (jump (hl 103 (by decide)) (by loop_code) (by omega)
     (by rw [hc.toNat_dest (by decide)]; exact hc.dest77)) ?_
@@ -645,12 +610,7 @@ theorem feeLoop (hfork : .shapella ≤ fork) (hc : FeeLoopCode code o) {x : U256
         [BitVec.ofNat 256 (fakeExponential 1 x.toNat d hpos)] memory g' state substate returnData
           evm) := by
   have hl : ∀ i, i < 113 → o + i < code.size := fun i h => by have := hc.size; omega
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
-  loop_step
+  iterate 6 loop_step
   have e : mul (BitVec.ofNat 256 d) 1#256 = BitVec.ofNat 256 (accum 1 x.toNat d 0) := by
     rw [mul, BitVec.ofNat_mul_ofNat, accum, Nat.mul_comm]
   refine Triple.seq (reshape (s' := [BitVec.ofNat 256 (partialSum 1 x.toNat d 0),

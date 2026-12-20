@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.Proofs.List
+public import EthLib.Base.Proofs.Nat
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Accessors
 public import EthLib.Consensus.Credentials
@@ -733,6 +734,31 @@ theorem getPendingBalanceToWithdraw_eq_ok_zero_iff {state : BeaconState preset f
     refine ⟨?_, each⟩
     rw [List.sum_eq_zero_iff_forall_eq_nat.mpr (by simpa using each)]
     omega
+
+/-- From Electra, the pending balance of a validator bounds the amount of each of its withdrawals.
+
+The withdrawals are those that wait in the queue of pending partial withdrawals. -/
+theorem le_getPendingBalanceToWithdraw {state : BeaconState preset fork}
+    -- From Electra, a validator, an amount and one withdrawal.
+    {electra : .pectra ≤ fork} {index : ValidatorIndex} {amount : Gwei}
+    {withdrawal : PendingPartialWithdrawal}
+    -- The pending balance of the validator is `amount`.
+    (pending : getPendingBalanceToWithdraw state electra index = .ok amount)
+    -- The withdrawal waits in the queue of pending partial withdrawals.
+    (member : withdrawal ∈ (state.pendingPartialWithdrawals electra).data.toList)
+    -- It belongs to the validator.
+    (owned : withdrawal.validatorIndex = index) :
+    -- The amount of the withdrawal is at most the pending balance.
+    withdrawal.amount ≤ amount := by
+  rw [UInt64.le_iff_toNat_le, (getPendingBalanceToWithdraw_ok_iff.mp pending).2]
+  -- The withdrawal passes the filter on the validator.
+  have kept : withdrawal ∈ (state.pendingPartialWithdrawals electra).data.toList.filter
+      (·.validatorIndex = index) := List.mem_filter.mpr ⟨member, by simpa using owned⟩
+  -- The amount is one term of the sum, and the other terms are natural numbers.
+  obtain ⟨before, after, split⟩ := List.append_of_mem
+    (List.mem_map_of_mem (f := fun entry : PendingPartialWithdrawal => entry.amount.toNat) kept)
+  rw [split, List.sum_append, List.sum_cons]
+  omega
 
 /-- The validator churn limit succeeds exactly when the churn quotient is not 0.
 
@@ -3011,14 +3037,6 @@ theorem readCircular_writeCircular {α : Type} {n : UInt64} {buffer written : Ve
   · next nonzero =>
     cases computed
     simp [readCircular, nonzero]
-
-/-- Two numbers that differ by less than a length lie at different positions modulo it. -/
-theorem _root_.Nat.mod_ne_of_sub_lt {low high length : Nat} (lt : low < high)
-    (close : high - low < length) : high % length ≠ low % length := by
-  intro same
-  have zero := Nat.sub_mod_eq_zero_of_mod_eq same
-  rw [Nat.mod_eq_of_lt close] at zero
-  omega
 
 /-- A write to a circular buffer leaves the entry at every other position unchanged. -/
 theorem readCircular_writeCircular_of_ne {α : Type} {n : UInt64}

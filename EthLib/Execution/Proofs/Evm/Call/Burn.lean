@@ -18,7 +18,7 @@ A step that gives the next frame lowers the supply by the burn of the step.
 A step that sends a message gives a caller frame with the supply of the frame before.
 
 [e6780]: https://eips.ethereum.org/EIPS/eip-6780#specification
-[e8246]: https://eips.ethereum.org/EIPS/eip-8246#specification
+[e8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification
 -/
 
 @[expose] public section

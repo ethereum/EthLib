@@ -262,7 +262,7 @@ An error comes with the state so far, whose reads stay, by EIP-7928.
 
 [eip684]: https://eips.ethereum.org/EIPS/eip-684#specification
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
-[eip2780]: https://eips.ethereum.org/EIPS/eip-2780#runtime-gas-costs -/
+[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#runtime-gas-costs -/
 def prepareFirstFrame {fork : Fork} (chainId : Nat) (message : Message fork)
     (state : TransactionState) (substate : Substate) (auths : List Authorization)
     (paidWrites : Std.ExtTreeSet Address) :
@@ -493,7 +493,7 @@ It also pays that of the target, for a creation or a transfer of ether.
 
 [EIP-2780][eip2780] defines them.
 
-[eip2780]: https://eips.ethereum.org/EIPS/eip-2780#eip-7702-authorization-processing -/
+[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#eip-7702-authorization-processing -/
 def paidWrites (sender target : Address) (tx : Transaction) : Std.ExtTreeSet Address :=
   -- The intrinsic gas pays the first write of the sender.
   let paid := (∅ : Std.ExtTreeSet Address).insert sender

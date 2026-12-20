@@ -34,7 +34,7 @@ Neither changes how the rewards are computed.
 No EIP specifies the Altair rewards themselves, so this comment states them.
 
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#beacon-chain-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#beacon-chain-changes
 -/
 
 @[expose] public section
@@ -631,7 +631,7 @@ theorem processAttestationAltair_balance {config : Config} {checks : SignatureCh
   -- Writing the flags keeps the balances, and from Gloas so does weighing the payment.
   -- From Gloas an attestation weighs a builder payment, as [EIP-7732] specifies.
   -- Neither that nor the committees of Electra change how the rewards are computed.
-  -- [EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#beacon-chain-changes
+  -- [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#beacon-chain-changes
   have balances : run.result.balances = run.raised.balances := by
     rw [run.result_writes]
   have written : (setEpochParticipation state

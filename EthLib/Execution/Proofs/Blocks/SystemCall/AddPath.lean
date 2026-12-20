@@ -271,19 +271,11 @@ theorem head_then
   generalize ht : storageOf S message.currentTarget 3#256 = t at hw2 next ⊢
   head_step
   slots_step
-  head_step
-  head_step
-  head_step
-  head_step
-  head_step
+  iterate 5 head_step
   refine sstore_then (Nat.le_trans (by decide) hfork) (by head_code) (by head_code) hstatic hacc1
     (by omega) fun S3 hw3 hacc3 g3 ss3 hg3 hl3 => ?_
   have hw3 := WritesStorage.trans hw2 hw3
-  head_step
-  head_step
-  head_step
-  head_step
-  head_step
+  iterate 5 head_step
   refine sstore_then (Nat.le_trans (by decide) hfork) (by head_code) (by head_code) hstatic hacc3
     (by omega) fun S4 hw4 hacc4 g4 ss4 hg4 hl4 => ?_
   have hw4 := WritesStorage.trans hw3 hw4
@@ -514,10 +506,7 @@ theorem last_then
   refine sstore_then (Nat.le_trans (by decide) hfork) (by last_code) (by last_code) hstatic hacc
     (by omega) fun S1 hw1 hacc1 g1 ss1 hg1 hl1 => ?_
   rw [ho, ← Nat.add_zero o2]
-  log_step
-  log_step
-  log_step
-  log_step
+  iterate 4 log_step
   refine Triple.seq (mstore (by log_code) (by log_code)
     (by simp only [ByteArray.size_empty, extendMemory_word]; omega)) ?_
   rw [ByteArray.size_empty, extendMemory_word]

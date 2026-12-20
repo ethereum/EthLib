@@ -25,7 +25,7 @@ A deposit to a withdrawn validator is credited outside the churn.
 A deposit to a validator that exits waits at the end of the queue.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
-[EIP-8061]: https://eips.ethereum.org/EIPS/eip-8061#deposit-processing
+[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#deposit-processing
 -/
 
 @[expose] public section

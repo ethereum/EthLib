@@ -27,7 +27,7 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base (Fork)
 open EthLib.Execution.State (TransactionState)
-open Logic (Reaches StepBy processRunner)
+open Logic (Reaches StepBy)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -165,20 +165,12 @@ theorem runFrame_of_codeStarts [LawfulGasMeter Meter] {message : Message fork}
   | none =>
     simp only [ht] at h starts
     obtain ⟨prepared, hp, starts⟩ := starts
-    rw [processCreateMessage_unfold] at h
-    obtain ⟨prepared', hp', h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨prepared', ran, hp', hrun, hd⟩ := processCreateMessage_eq_ok_iff.mp h
     rw [hp] at hp'
     cases hp'
-    obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-    dsimp only at h
-    split at h
-    · cases h
-    · rename_i after hd
-      cases h
-      obtain ⟨within, last, hlast, err, sub⟩ :=
-        runFrame_of_processMessage (ended := ⟨evm, used⟩) hrun plain starts
-          (error_depositCode hd ok)
-      exact ⟨within, last, hlast, err, ((createdAccounts_depositCode hd).2.trans sub)⟩
+    obtain ⟨within, last, hlast, err, sub⟩ :=
+      runFrame_of_processMessage (ended := ran) hrun plain starts (error_depositCode hd ok)
+    exact ⟨within, last, hlast, err, ((createdAccounts_depositCode hd).2.trans sub)⟩
 
 /-! ## The end of a run -/
 

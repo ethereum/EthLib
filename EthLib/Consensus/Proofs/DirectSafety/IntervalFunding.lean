@@ -411,21 +411,6 @@ private theorem replayRewards_altair {fork : Fork} (altair : .altair ≤ fork)
       ordinaryOk, inactivityOk, ordinaryReplay, inactivityReplay,
       bind, Except.bind]
 
-private theorem replay_distinct_exists {α σ ε : Type} {step : σ → α → Except ε σ}
-    (key : α → Nat) (Ready : σ → α → Prop)
-    (advance : ∀ last x, Ready last x → ∃ next, step last x = .ok next ∧
-      ∀ y, key y ≠ key x → Ready last y → Ready next y) :
-    ∀ (xs : List α) (start : σ), (xs.map key).Nodup → (∀ x ∈ xs, Ready start x) →
-      ∃ out, xs.foldlM step start = .ok out
-  | [], start, _, _ => ⟨start, rfl⟩
-  | x :: rest, start, distinct, ready => by
-    rw [List.map_cons, List.nodup_cons] at distinct
-    obtain ⟨next, stepped, keeps⟩ := advance start x (ready x List.mem_cons_self)
-    obtain ⟨out, folded⟩ := replay_distinct_exists key Ready advance rest next distinct.2
-      fun y member => keeps y (fun same => distinct.1 (same ▸ List.mem_map_of_mem member))
-        (ready y (List.mem_cons_of_mem _ member))
-    exact ⟨out, by rw [List.foldlM_cons, stepped]; exact folded⟩
-
 private theorem replay_apply_exists {fork : Fork} (s : BeaconState preset fork)
     (rewards penalties : Array Gwei)
     (lengths : rewards.size = s.validators.data.size ∧ penalties.size = s.validators.data.size)
@@ -434,7 +419,7 @@ private theorem replay_apply_exists {fork : Fork} (s : BeaconState preset fork)
         balance.toNat + (rewards.getD i 0).toNat < 2 ^ 64) :
     ∃ t, applyAllDeltas s { rewards, penalties } = .ok t := by
   unfold applyAllDeltas
-  refine replay_distinct_exists id (fun (last : BeaconState preset fork) i =>
+  refine foldlM_exists_ok_of_distinct id (fun (last : BeaconState preset fork) i =>
       ∃ inside : i < last.balances.data.size, i < 2 ^ 64 ∧ i < rewards.size ∧
         i < penalties.size ∧ last.balances.data[i].toNat + (rewards.getD i 0).toNat < 2 ^ 64)
     (fun last i ⟨inside, lt, reward, penalty, fit⟩ => ?_) _ s (by simpa using List.nodup_range) ?_

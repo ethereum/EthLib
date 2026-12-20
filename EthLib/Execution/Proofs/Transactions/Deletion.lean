@@ -51,14 +51,9 @@ theorem substate_prepareFirstFrame {chainId : Nat} {message : Message fork}
       first.message.target = message.target ∧
       -- It runs that message at the same address.
       first.message.currentTarget = message.currentTarget := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact ⟨rfl, rfl, htarget, rfl⟩
-  | some _ =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- With or without a delegate, the frame keeps these fields.
-    exact run.result_of (fun _ => ⟨rfl, rfl, htarget, rfl⟩) fun _ _ _ => ⟨rfl, rfl, htarget, rfl⟩
+  obtain ⟨⟨_, _, _, hm⟩, ⟨_, hs⟩, -⟩ := prepareFirstFrame_fields h
+  rw [hm, hs]
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The first frame of a transaction keeps the refund counter of the substate it is given. -/
 theorem refundCounter_prepareFirstFrame {chainId : Nat} {message : Message fork}
@@ -67,14 +62,8 @@ theorem refundCounter_prepareFirstFrame {chainId : Nat} {message : Message fork}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
     first.substate.refundCounter = substate.refundCounter := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    rfl
-  | some _ =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- With or without a delegate, the frame keeps the refund counter.
-    exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
+  obtain ⟨-, ⟨_, hs⟩, -⟩ := prepareFirstFrame_fields h
+  rw [hs]
 
 /-- The first frame of a transaction keeps the approval context of the substate it is given. -/
 theorem frame_prepareFirstFrame {chainId : Nat} {message : Message fork}
@@ -327,13 +316,9 @@ theorem deleteAccounts_invariant
     · exact clear s address s' marked hs step
     · cases step
       exact destroy s address (.inl marked) hs
-  unfold State.TransactionState.destroyTouchedEmptyAccounts
-  split
-  · exact held
-  · refine List.foldlRecOn (motive := P) _ _ held fun s hs address hmem => ?_
-    split
-    · next empty => exact destroy s address (.inr ⟨Std.ExtTreeSet.mem_toList.mp hmem, empty⟩) hs
-    · exact hs
+  exact State.TransactionState.destroyTouchedEmptyAccounts_invariant P held
+    fun s hs address hmem empty =>
+      destroy s address (.inr ⟨Std.ExtTreeSet.mem_toList.mp hmem, empty⟩) hs
 
 /-! ## The deletion of the marked accounts -/
 
@@ -749,7 +734,7 @@ private theorem nodup_accountsToDelete (output : CallOutput) :
 /-- The account at an address after the deletions, by [EIP-8246][e8246] and [EIP-161][e161].
 
 [e161]: https://eips.ethereum.org/EIPS/eip-161#specification
-[e8246]: https://eips.ethereum.org/EIPS/eip-8246#specification -/
+[e8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification -/
 theorem getAccountOptional_deleteAccounts {state state' : State.TransactionState}
     -- The output `output` is the output of the message.
     {output : CallOutput}

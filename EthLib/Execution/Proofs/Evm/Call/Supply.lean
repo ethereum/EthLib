@@ -18,7 +18,7 @@ From Glamsterdam, it never does: the account keeps its balance, by [EIP-8246][e8
 The deletions at the end of a transaction are not part of a message, so they are not covered here.
 
 [e6780]: https://eips.ethereum.org/EIPS/eip-6780#specification
-[e8246]: https://eips.ethereum.org/EIPS/eip-8246#specification
+[e8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification
 -/
 
 @[expose] public section

@@ -49,18 +49,6 @@ private theorem byte_quantityJson (what : String) {n : Nat} (h : n < 256) :
   have := byte_byteJson what n.toUInt8
   simpa [byteJson, Nat.mod_eq_of_lt h] using this
 
-/-- The reader of a list reads back a list whose items each read back from their writer. -/
-private theorem array_of_items {α : Type} (what : String) (f : Lean.Json → Read α)
-    (g : α → Lean.Json) (items : List α) (h : ∀ x ∈ items, f (g x) = .ok x) :
-    array what f (listJson g items) = .ok items := by
-  rw [array_listJson]
-  induction items with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.mapM_cons]
-    rw [h x (by simp), ih (fun y hy => h y (by simp [hy]))]
-    rfl
-
 /-- The JSON of a quantity is not `null`. -/
 private theorem isNull_quantityJson (n : Nat) : (quantityJson n).isNull = false :=
   Base.Toolchain.Json.isNull_str _
@@ -185,9 +173,9 @@ theorem access_accessJson (a : Access) : access (accessJson a) = .ok a := by
   unfold access accessJson
   simp only [hfs, Base.ok_bind]
   rw [ite_eq_left hex]
-  simp only [r1, r2, Base.ok_bind, address_dataJson, array_of_items _ (bytes32 "storage key")
-    (fun (k : Bytes32) => dataJson k.toList) _
-    (fun k _ => fixedBytes_dataJson "storage key" k false)]
+  simp only [r1, r2, Base.ok_bind, address_dataJson,
+    array_listJson_of _ (f := bytes32 "storage key") (g := fun (k : Bytes32) => dataJson k.toList)
+      (fun k => fixedBytes_dataJson "storage key" k false)]
   rfl
 
 /-- The reader of authorizations reads back the authorization that its writer writes. -/
@@ -262,7 +250,7 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
     simp only [hfs, Base.ok_bind, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11,  rto, byteJson,
       u256Json, accessListJson, uint_quantityJson, uint256_quantityJson, uint64_toDigits,
       bytes_dataJson, byte_quantityJson _ hy, yParity_byte hy,
-      array_of_items _ access accessJson _ (fun a _ => access_accessJson a)]
+      array_listJson_of _ access_accessJson]
     rfl
   case feeMarket t =>
     have hy : t.yParity.toNat < 256 := h
@@ -278,7 +266,7 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
       byteJson,
       u256Json, accessListJson, uint_quantityJson, uint256_quantityJson, uint64_toDigits,
       bytes_dataJson, byte_quantityJson _ hy, yParity_byte hy,
-      array_of_items _ access accessJson _ (fun a _ => access_accessJson a)]
+      array_listJson_of _ access_accessJson]
     rfl
   case blob t =>
     have hy : t.yParity.toNat < 256 := h
@@ -299,7 +287,7 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
       bytes_dataJson, byte_quantityJson _ hy, yParity_byte hy,
       array_versionedHash_listJson,
       address_dataJson,
-      array_of_items _ access accessJson _ (fun a _ => access_accessJson a)]
+      array_listJson_of _ access_accessJson]
     rfl
   case setCode t =>
     have hy : t.yParity.toNat < 256 := h
@@ -321,9 +309,8 @@ private theorem transactionOfJson_extra (extra : List (String × Lean.Json)) (g 
       rn, byteJson,
       u256Json, accessListJson, uint_quantityJson, uint256_quantityJson, uint64_toDigits,
       bytes_dataJson, byte_quantityJson _ hy, yParity_byte hy,
-      array_of_items _ authorization authorizationJson _
-      (fun a _ => authorization_authorizationJson a), address_dataJson,
-      array_of_items _ access accessJson _ (fun a _ => access_accessJson a)]
+      array_listJson_of _ authorization_authorizationJson, address_dataJson,
+      array_listJson_of _ access_accessJson]
     rfl
 
 /-- The reader of transactions reads back the transaction that its writer writes.
@@ -367,11 +354,6 @@ theorem parityIsByte_of_recoverSender {fork : Fork} {tx : Transaction} {sender :
     obtain ⟨i, hi, -⟩ := bind_ok_iff.mp ha
     exact parityRecovery_lt hi
 
-/-- A step whose error is mapped succeeds only when the step succeeds with that value. -/
-private theorem ok_of_mapError {ε ε' α : Type} {f : ε → ε'} {x : Except ε α} {a : α}
-    (h : x.mapError f = .ok a) : x = .ok a := by
-  cases x <;> simp_all [Except.mapError]
-
 /-- The reader of transactions reads the transaction back from the object that a method returns. -/
 theorem transactionOfJson_transactionInfoJson {r : BlockRecord} {index : Nat} {tx : Transaction}
     {info : TransactionInfo} (h : r.transactionInfo index tx = .ok info) :
@@ -381,7 +363,7 @@ theorem transactionOfJson_transactionInfoJson {r : BlockRecord} {index : Nat} {t
   obtain ⟨hash, -, h⟩ := bind_ok_iff.mp h
   have hinfo := Except.ok.inj h
   subst hinfo
-  have hpar := parityIsByte_of_recoverSender (ok_of_mapError hs)
+  have hpar := parityIsByte_of_recoverSender (mapError_ok_iff.mp hs)
   exact transactionOfJson_extra _ _ tx (by simp) (by simp [txNames])
     (by rintro t rfl; rfl) (by rintro t rfl; rfl) hpar
 

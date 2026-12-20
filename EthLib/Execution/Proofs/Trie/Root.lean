@@ -503,11 +503,6 @@ theorem prepareData_ok (hash : ByteArray → Hash32) (secured : Bool) :
 
 /-! ## Getting and setting a key -/
 
-/-- The trie compares two keys by their bytes, so it finds them equal exactly when they are. -/
-theorem sameBytes_iff (a b : ByteArray) : sameBytes a b = true ↔ a = b := by
-  cases a; cases b
-  simp [sameBytes]
-
 /-- The keys of a trie that sets pairs in order are distinct, as Yellow Paper Appendix D assumes.
 -/
 theorem nodup_keys_setPairs (pairs : List (ByteArray × ByteArray)) :
@@ -649,17 +644,17 @@ private theorem mem_logEntries {log : Array ByteArray}
 private theorem trieGet_logEntries (log : Array ByteArray)
     (table : Std.TreeMap ByteArray (Nat × ByteArray))
     (hb : PlacesKeys (log, table)) (key : ByteArray) :
-    ((logEntries log table).find? fun (k, _) => sameBytes k key).map Prod.snd =
+    ((logEntries log table).find? fun (k, _) => k == key).map Prod.snd =
       (table[key]?).map Prod.snd := by
   -- An entry of the log is a key of the table with the value that the table gives it.
   have hmem := fun e => @mem_logEntries log table e
   cases hk : table[key]? with
   | none =>
     -- No entry has the key.
-    have : ((logEntries log table).find? fun (k, _) => sameBytes k key) = none := by
+    have : ((logEntries log table).find? fun (k, _) => k == key) = none := by
       rw [List.find?_eq_none]
       rintro ⟨k, v⟩ he hsame
-      have := sameBytes_iff _ _ |>.1 hsame
+      have := beq_iff_eq.1 hsame
       obtain ⟨_, h2⟩ := hmem _ he
       simp only at h2 this
       rw [this, hk] at h2
@@ -673,14 +668,14 @@ private theorem trieGet_logEntries (log : Array ByteArray)
       refine List.mem_filterMap.2 ⟨(key, p), ?_, by simp [hk]⟩
       rw [List.mem_zipIdx_iff_getElem?]
       simp [hp, hlog]
-    have hsome : ((logEntries log table).find? fun (k, _) => sameBytes k key).isSome := by
+    have hsome : ((logEntries log table).find? fun (k, _) => k == key).isSome := by
       rw [List.find?_isSome]
-      exact ⟨(key, v), hin, by simp [sameBytes_iff]⟩
+      exact ⟨(key, v), hin, by simp⟩
     obtain ⟨⟨k, v'⟩, hfind⟩ := Option.isSome_iff_exists.1 hsome
     have hmem' := List.mem_of_find?_eq_some hfind
     have hsame := List.find?_some hfind
     obtain ⟨_, h2⟩ := hmem _ hmem'
-    have h3 := sameBytes_iff _ _ |>.1 hsame
+    have h3 := beq_iff_eq.1 hsame
     simp only at h2 h3
     rw [h3, hk] at h2
     cases h2
@@ -713,9 +708,6 @@ theorem trieGet_setPairs (secured : Bool) (pairs : List (ByteArray × ByteArray)
       simp [this]
     · simp [h0]
 
-/-! ## Error codes -/
-
-
 /-- A trie that sets pairs in order holds no empty value, which its root would reject. -/
 theorem size_ne_zero_of_mem_setPairs {pairs : List (ByteArray × ByteArray)}
     {entry : ByteArray × ByteArray} (h : entry ∈ setPairs pairs) : entry.2.size ≠ 0 := by
@@ -730,6 +722,58 @@ theorem size_ne_zero_of_mem_setPairs {pairs : List (ByteArray × ByteArray)}
   intro h0
   rcases hf : (pairs.reverse.find? fun pair => pair.1 == entry.1) with _ | pair <;>
     simp_all [Option.filter_some]
+
+/-- Setting one more pair last gives its key that value and leaves each other key as it was.
+
+An empty value removes the key, and an unset key reads the empty value. -/
+theorem trieGet_setPairs_append (secured : Bool) (pairs : List (ByteArray × ByteArray))
+    (key value query : ByteArray) :
+    trieGet { secured, data := setPairs (pairs ++ [(key, value)]) } query =
+      if key = query then value else trieGet { secured, data := setPairs pairs } query := by
+  rw [trieGet_setPairs, trieGet_setPairs]
+  by_cases h : key = query
+  · simp [h]
+  · have hf : (key == query) = false := by simpa using h
+    simp [hf, h]
+
+/-- A pair is an entry of a trie that sets pairs in order exactly when two facts hold.
+
+Its value is not empty, and its key reads that value from the trie. -/
+theorem mem_setPairs_iff (secured : Bool) (pairs : List (ByteArray × ByteArray))
+    (key value : ByteArray) :
+    (key, value) ∈ setPairs pairs ↔
+      value.size ≠ 0 ∧ trieGet { secured, data := setPairs pairs } key = value := by
+  constructor
+  · intro h
+    refine ⟨size_ne_zero_of_mem_setPairs h, ?_⟩
+    obtain ⟨hplaces, -⟩ := foldl_setPairStep pairs
+    unfold setPairs at h
+    unfold setPairs trieGet
+    generalize pairs.foldl setPairStep (#[], ∅) = st at h hplaces
+    obtain ⟨log, table⟩ := st
+    -- The table holds the entry, and a search of the entries returns the value in the table.
+    obtain ⟨p, hp⟩ := mem_logEntries h
+    simp only at hp ⊢
+    rw [trieGet_logEntries log table hplaces key, hp]
+    rfl
+  · rintro ⟨h0, h⟩
+    unfold trieGet at h
+    cases hf : (setPairs pairs).find? fun (k, _) => k == key with
+    | none =>
+      -- An unset key reads the empty value, whose size is zero.
+      simp only [hf, Option.map_none, Option.getD_none] at h
+      subst h
+      simp at h0
+    | some entry =>
+      obtain ⟨k, v⟩ := entry
+      simp only [hf, Option.map_some, Option.getD_some] at h
+      subst h
+      have hs := List.find?_some hf
+      have hk := beq_iff_eq.1 hs
+      subst hk
+      exact List.mem_of_find?_eq_some hf
+
+/-! ## Error codes -/
 
 /-- Two errors with one code come from one constructor. -/
 theorem TrieError.code_injective (e₁ e₂ : TrieError) (h : e₁.code = e₂.code) :

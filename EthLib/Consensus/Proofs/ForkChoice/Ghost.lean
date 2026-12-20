@@ -6,6 +6,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.Head
 public import EthLib.Consensus.Proofs.Models.ForkChoice.LmdGhost
 public import EthLib.Consensus.Proofs.Transition.FfgStake
 import EthLib.Consensus.Proofs.ForkChoice.Supporters
+import Batteries.Data.UInt
 
 /-!
 # Proofs: the head of the fork choice is LMD-GHOST
@@ -933,17 +934,13 @@ theorem rootValue_some_injective {a b : Root} (h : rootValue (some a) = rootValu
   simp only [rootValue] at h
   rw [← ByteOrder.toBE_ofBE a, ← ByteOrder.toBE_ofBE b, h]
 
-private theorem _root_.UInt64.compare_eq_compare_toNat (a b : UInt64) :
-    compare a b = compare a.toNat b.toNat := by
-  simp only [compare, compareOfLessAndEq, UInt64.lt_iff_toNat_lt, ← UInt64.toNat_inj]
-
 /-- A weighted node at least as large as another is as large by weight, root and tiebreaker. -/
 theorem toLex_le_of_compareWeighted_tiebreaker {x y : WeightedNode}
     (ge : (compareWeighted x y).isGE) :
     toLex (y.weight.toNat, toLex (rootValue (some y.node.root), y.tiebreaker.toNat)) ≤
       toLex (x.weight.toNat, toLex (rootValue (some x.node.root), x.tiebreaker.toNat)) := by
-  simp only [compareWeighted, compareLex, compareOn, UInt64.compare_eq_compare_toNat,
-    UInt8.compare_eq_compare_toNat, compare_eq_compare_rootValue] at ge
+  simp only [compareWeighted, compareLex, compareOn, UInt64.compare_eq_toNat_compare_toNat,
+    UInt8.compare_eq_toNat_compare_toNat, compare_eq_compare_rootValue] at ge
   generalize x.weight.toNat = a, y.weight.toNat = b, rootValue (some x.node.root) = c,
     rootValue (some y.node.root) = d, x.tiebreaker.toNat = e, y.tiebreaker.toNat = f at ge ⊢
   rw [Prod.Lex.toLex_le_toLex, Prod.Lex.toLex_le_toLex]

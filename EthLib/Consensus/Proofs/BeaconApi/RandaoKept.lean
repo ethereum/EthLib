@@ -22,14 +22,6 @@ open Base
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
 
-/-- Two epochs less than a period apart, in that order, sit at different entries. -/
-private theorem mod_ne_of_lt {period early late : Nat} (lt : early < late)
-    (near : late < early + period) : late % period ≠ early % period := by
-  intro same
-  have apart : period ∣ late - early := Nat.dvd_of_mod_eq_zero (Nat.sub_mod_eq_zero_of_mod_eq same)
-  have := Nat.le_of_dvd (by omega) apart
-  omega
-
 /-- A write at an epoch reached after a held past epoch keeps the mix of that past epoch. -/
 private theorem read_of_mixesKeptBut {written epoch : Epoch}
     {middle : BeaconState preset fork} (kept : MixesKeptBut written state middle)
@@ -41,7 +33,7 @@ private theorem read_of_mixesKeptBut {written epoch : Epoch}
   intro same
   have entries := congrArg UInt64.toNat same
   simp only [UInt64.toNat_mod] at entries
-  exact mod_ne_of_lt lt near entries.symm
+  exact Nat.mod_ne_of_sub_lt lt (by omega) entries.symm
 
 /-- One slot keeps the mix of each epoch up to the current one, still held after the slot. -/
 private theorem advanceSlot_read (computed : advanceSlot config checks state = .ok after)

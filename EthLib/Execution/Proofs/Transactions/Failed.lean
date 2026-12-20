@@ -21,7 +21,7 @@ A halt before the first frame undoes the authorizations, as [EIP-8037][e8037] as
 A frame that fails keeps each accepted authorization, as [EIP-7702][e7702] asks.
 
 [e7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
-[e8037]: https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-halts-and-reverts
+[e8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
 -/
 
 @[expose] public section
@@ -137,17 +137,10 @@ theorem processCreateMessage_reads_of_error [LawfulGasMeter Meter]
     (h : processCreateMessage fork message state substate meter held = .ok ended)
     (herr : ended.val.error.isSome = true) :
     State.TransactionState.ReadsAs ended.val.state state := by
-  rw [processCreateMessage_unfold] at h
-  obtain ⟨prepared, hp, h⟩ := bind_ok_iff.mp h
-  obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-  have hblockState : evm.state.blockState = state.blockState :=
+  obtain ⟨prepared, ran, hp, hrun, hdeposit⟩ := processCreateMessage_eq_ok_iff.mp h
+  have hblockState : ran.val.state.blockState = state.blockState :=
     (blockState_processMessage hrun).trans (blockState_prepareCreation hp)
-  dsimp only at h
-  split at h
-  · cases h
-  rename_i after hdeposit
-  cases h
-  simp only at herr ⊢
+  generalize ended.val = after at hdeposit herr ⊢
   unfold depositCode at hdeposit
   dsimp only at hdeposit
   -- Each way the deposit fails rolls back to the snapshot, code included.
@@ -207,26 +200,11 @@ theorem prepareFirstFrame_sameOutside {chainId : Nat} {message : Message fork}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    SameOutside (auths.filterMap recoverAuthority) state first.state := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact (State.TransactionState.sameOutside_recordAccountRead _ _).mono (List.nil_subset _)
-  | some target =>
-    have read : ∀ {s : State.TransactionState} (address : Address),
-        SameOutside (auths.filterMap recoverAuthority) state s →
-        SameOutside (auths.filterMap recoverAuthority) state (s.recordAccountRead address) :=
-      fun address hs =>
-        (hs.trans (State.TransactionState.sameOutside_recordAccountRead _ address)).mono
-          (by simp)
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    have hauth : SameOutside (auths.filterMap recoverAuthority) state run.done.state :=
-      sameOutside_foldlM_applyAuthorization run.doneOk
-    -- After the authorizations, the first frame only records reads.
-    have base : SameOutside (auths.filterMap recoverAuthority) state run.read :=
-      run.read_of (read _ hauth) hauth
-    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
-    exact run.result_of (fun _ => read _ base) fun _ _ _ => read _ (read _ base)
+    SameOutside (auths.filterMap recoverAuthority) state first.state :=
+  prepareFirstFrame_state_of (P := SameOutside (auths.filterMap recoverAuthority) state)
+    (SameOutside.refl _ _) (fun _ hdone => sameOutside_foldlM_applyAuthorization hdone)
+    (fun _ address hs =>
+      (hs.trans (State.TransactionState.sameOutside_recordAccountRead _ address)).mono (by simp)) h
 
 /-- The state after a message that fails reads as the state before it, but at the authorities.
 
@@ -620,18 +598,9 @@ theorem createdAccounts_prepareFirstFrame {chainId : Nat} {message : Message for
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
-    first.state.createdAccounts = state.createdAccounts := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    rfl
-  | some target =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    have hcreated := createdAccounts_foldlM_applyAuthorization run.doneOk
-    -- The read of the recipient, if the call makes one, keeps the created accounts.
-    have base : run.read.createdAccounts = state.createdAccounts := run.read_of hcreated hcreated
-    -- A read keeps the created accounts, with or without a delegate.
-    exact run.result_of (fun _ => base) fun _ _ _ => base
+    first.state.createdAccounts = state.createdAccounts :=
+  prepareFirstFrame_state_of (P := fun s => s.createdAccounts = state.createdAccounts) rfl
+    (fun _ hdone => createdAccounts_foldlM_applyAuthorization hdone) (fun _ _ v => v) h
 
 end Meter
 
@@ -1101,7 +1070,7 @@ theorem processTransaction_authority_of_error {block : State.BlockState}
 
 /-- From Glamsterdam, a first frame that halts undoes every authorization, by [EIP-8037][e8037].
 
-[e8037]: https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-halts-and-reverts -/
+[e8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts -/
 theorem processTransaction_authority_of_firstFrameHalts {block : State.BlockState}
     -- The transaction is processed with output `out`.
     (h : processTransaction env block included tx = .ok out)
