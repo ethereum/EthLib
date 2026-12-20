@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the walk of each stack, control-flow, environment, memory and account-read instruction that succeeds is proved once for any relation that meets a set of rules ([#6886](https://github.com/ethereum/EthLib/pull/6886)).
-  `ContextRules` and `MemoryRules` (new, `Execution/Proofs/Evm/Step.lean`) and `AccountRules` (new, `Execution/Proofs/Evm/Instructions/AccountData.lean`) list the steps across which a relation of two frames must hold: steps that keep memory, that write memory and that read another account.
+- In Lean, the proof that each stack, control-flow, environment, memory and account-read instruction that succeeds keeps a relation of two frames is written once for any relation that meets a set of rules ([#6886](https://github.com/ethereum/EthLib/pull/6886)).
+  `ContextRules` and `MemoryRules` (new, `Execution/Proofs/Evm/Step.lean`) and `AccountRules` (new, `Execution/Proofs/Evm/Instructions/AccountData.lean`) list the conditions under which a relation holds across each part of an instruction that keeps memory, writes memory or reads another account.
   The `*_keeps` theorems (new) in these three namespaces show that one instruction keeps such a relation.
   The facts about the same context, the same memory and a size of memory that stays a multiple of 32 now follow from them.
   So do the facts about static steps, logs and charges of execution gas.
