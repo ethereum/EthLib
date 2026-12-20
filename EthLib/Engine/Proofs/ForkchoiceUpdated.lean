@@ -1921,6 +1921,111 @@ theorem payloadIdInput_inj {fork : Fork} {head head' : Hash32} {a a' : PayloadAt
       exact ⟨funext fun _ => toBE_eight_inj hn, funext fun _ => toBE_eight_inj hg'⟩
     · exact ⟨Since.eq_of_not_le hg _ _, Since.eq_of_not_le hg _ _⟩
 
+/-- Each encoded withdrawal adds 44 bytes to the payload ID preimage. -/
+private theorem flatMap_withdrawal_length (ws : List Execution.Blocks.Withdrawal) :
+    (ws.flatMap fun w =>
+      (Base.ByteOrder.toBE 8 w.index.toNat).toList ++
+        (Base.ByteOrder.toBE 8 w.validatorIndex.toNat).toList ++
+        w.address.toList ++
+        (Base.ByteOrder.toBE 8 w.amount.toNat).toList).length = 44 * ws.length := by
+  induction ws with
+  | nil => rfl
+  | cons w ws ih =>
+    simp only [List.flatMap_cons, List.length_append, List.length_cons,
+      Vector.length_toList, ih]
+    omega
+
+/-- The byte length of the payload ID preimage by fork and withdrawal count. -/
+theorem payloadIdInput_size
+    -- The fork, head block hash, and payload attributes.
+    {fork : Fork} (head : Hash32) (a : PayloadAttributes fork) :
+    -- 92-byte prefix plus 44 bytes per withdrawal, 32 for Dencun, and 16 for Glamsterdam.
+    (payloadIdInput head a).size =
+      92 + (if h : Fork.shapella ≤ fork then 44 * (a.withdrawals h).length else 0) +
+        (if Fork.dencun ≤ fork then 32 else 0) +
+        (if Fork.glamsterdam ≤ fork then 16 else 0) := by
+  unfold payloadIdInput
+  have harr : ∀ l : List UInt8, l.toArray.size = l.length := fun l => by simp
+  simp only [ByteArray.size, harr, List.length_append, Vector.length_toList]
+  by_cases hs : Fork.shapella ≤ fork <;> by_cases hd : Fork.dencun ≤ fork <;>
+    by_cases hg : Fork.glamsterdam ≤ fork <;>
+    simp only [hs, hd, hg, dite_true, dite_false, ite_true, ite_false,
+      flatMap_withdrawal_length, List.length_nil, List.length_append,
+      Vector.length_toList] <;> omega
+
+/-- A Glamsterdam payload ID preimage never equals a pre-Glamsterdam preimage. -/
+theorem payloadIdInput_ne_of_glamsterdam
+    -- Two forks, head hashes, and payload attributes.
+    {f g : Fork} (head head' : Hash32) (a : PayloadAttributes f) (a' : PayloadAttributes g)
+    -- One fork is at least Glamsterdam and the other is earlier.
+    (hg : Fork.glamsterdam ≤ f) (hg' : ¬ Fork.glamsterdam ≤ g) :
+    -- Their preimage lengths differ modulo 44, so the byte arrays differ.
+    payloadIdInput head a ≠ payloadIdInput head' a' := by
+  intro h
+  have hsize := congrArg ByteArray.size h
+  rw [payloadIdInput_size, payloadIdInput_size] at hsize
+  have hmod := congrArg (· % 44) hsize
+  by_cases hs : Fork.shapella ≤ f <;> by_cases hd : Fork.dencun ≤ f <;>
+    by_cases hs' : Fork.shapella ≤ g <;> by_cases hd' : Fork.dencun ≤ g <;>
+    simp [hs, hd, hs', hd', hg, hg'] at hmod <;> omega
+
+/-- A Dencun or Electra payload ID preimage never equals a pre-Dencun preimage. -/
+theorem payloadIdInput_ne_of_dencun
+    -- Two forks, head hashes, and payload attributes.
+    {f g : Fork} (head head' : Hash32) (a : PayloadAttributes f) (a' : PayloadAttributes g)
+    -- One fork is Dencun before Glamsterdam and the other is before Dencun.
+    (hd : Fork.dencun ≤ f) (hg : ¬ Fork.glamsterdam ≤ f) (hd' : ¬ Fork.dencun ≤ g) :
+    -- Their preimage lengths differ modulo 44, so the byte arrays differ.
+    payloadIdInput head a ≠ payloadIdInput head' a' := by
+  intro h
+  have hsize := congrArg ByteArray.size h
+  rw [payloadIdInput_size, payloadIdInput_size] at hsize
+  have hmod := congrArg (· % 44) hsize
+  have hg' : ¬ Fork.glamsterdam ≤ g := fun hgg =>
+    hd' (Nat.le_trans (by decide : Fork.dencun ≤ Fork.glamsterdam) hgg)
+  by_cases hs : Fork.shapella ≤ f <;> by_cases hs' : Fork.shapella ≤ g <;>
+    simp [hs, hs', hd, hg, hd', hg'] at hmod <;> omega
+
+/-- Paris and Shapella preimages agree iff shared fields match and withdrawals are empty. -/
+theorem payloadIdInput_paris_shapella_iff
+    -- The head hashes and Paris and Shapella payload attributes.
+    (head head' : Hash32) (a : PayloadAttributes .paris) (a' : PayloadAttributes .shapella) :
+    -- The two preimages are equal exactly when the common fields match and withdrawals are empty.
+    payloadIdInput head a = payloadIdInput head' a' ↔
+      head = head' ∧ a.timestamp = a'.timestamp ∧
+        a.prevRandao = a'.prevRandao ∧
+        a.suggestedFeeRecipient = a'.suggestedFeeRecipient ∧
+        a'.withdrawals (by decide) = [] := by
+  constructor
+  · intro h
+    have e := congrArg (fun b : ByteArray => b.data.toList) h
+    simp only [payloadIdInput, List.append_assoc] at e
+    have hparis : ¬ Fork.shapella ≤ Fork.paris := by decide
+    have hparisD : ¬ Fork.dencun ≤ Fork.paris := by decide
+    have hparisG : ¬ Fork.glamsterdam ≤ Fork.paris := by decide
+    have hshapD : ¬ Fork.dencun ≤ Fork.shapella := by decide
+    have hshapG : ¬ Fork.glamsterdam ≤ Fork.shapella := by decide
+    rw [dite_eq_left (by decide : Fork.shapella ≤ Fork.shapella)] at e
+    simp only [hparis, hparisD, hparisG, hshapD, hshapG, dite_false, List.append_nil] at e
+    obtain ⟨hHead, e⟩ := List.append_inj e (by simp)
+    obtain ⟨hTime, e⟩ := List.append_inj e (by simp)
+    obtain ⟨hRandao, e⟩ := List.append_inj e (by simp)
+    rw [← List.append_nil (Vector.toList a.suggestedFeeRecipient)] at e
+    obtain ⟨hFee, hW⟩ := List.append_inj e (by simp)
+    refine ⟨Vector.toList_inj.mp hHead, toBE_eight_inj hTime,
+      Vector.toList_inj.mp hRandao, Vector.toList_inj.mp hFee, ?_⟩
+    cases hw : a'.withdrawals (by decide) with
+    | nil => rfl
+    | cons w ws => simp [hw] at hW
+  · rintro ⟨rfl, hTime, hRandao, hFee, hW⟩
+    simp only [payloadIdInput]
+    have hparis : ¬ Fork.shapella ≤ Fork.paris := by decide
+    have hparisD : ¬ Fork.dencun ≤ Fork.paris := by decide
+    have hparisG : ¬ Fork.glamsterdam ≤ Fork.paris := by decide
+    have hshapD : ¬ Fork.dencun ≤ Fork.shapella := by decide
+    have hshapG : ¬ Fork.glamsterdam ≤ Fork.shapella := by decide
+    simp [hparis, hparisD, hparisG, hshapD, hshapG, hTime, hRandao, hFee, hW]
+
 /-- Bytes to hash that agree give the same head and the same timestamp, at any two forks. -/
 private theorem payloadIdInput_head_timestamp {fork fork' : Fork} {head head' : Hash32}
     {a : PayloadAttributes fork} {a' : PayloadAttributes fork'}

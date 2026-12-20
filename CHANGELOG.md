@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, Engine payload ID preimages separate Glamsterdam, Dencun/Electra, and pre-Dencun forks by length modulo 44, while Paris and Shapella agree iff shared fields match and withdrawals are empty.
+  `payloadIdInput_size`, `payloadIdInput_ne_of_glamsterdam`, `payloadIdInput_ne_of_dencun`, and `payloadIdInput_paris_shapella_iff` (new, `Engine/Proofs/ForkchoiceUpdated.lean`) state the size formula, cross-fork separation, and Paris-Shapella aliasing condition.
+  No existing statement changes.
+
 - In Lean, a reachable fork-choice store walks from each known block back to the anchor ([#6894](https://github.com/ethereum/EthLib/pull/6894)).
   The walk succeeds and lists a chain of parent links at increasing slots.
   `Store.Reachable.getAncestorRoots_chain` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) shows it for `Store.getAncestorRoots`, when the anchor block is not after the anchor state.
