@@ -16,12 +16,8 @@ Not yet released.
   Unlike `Reachable.parentsBelow`, it needs no condition on the parent root of the anchor block.
   The chain can feed the two chain hypotheses of `isValidBlocksByRangeResponse_of_backfillFromAnchor`.
   That theorem also needs the anchor block to have the slot and parent root of the anchor state's latest block header.
-  The chain meets the two chain hypotheses of `isValidBlocksByRangeResponse_of_backfillFromAnchor` when the anchor block has the slot and parent root of the anchor state's latest block header.
-- In Lean, in a reachable fork-choice store the walk from each known block back to the anchor succeeds and lists a chain of parent links at increasing slots ([#6894](https://github.com/ethereum/EthLib/pull/6894)).
-  `ancestorChain_of_reachable` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) shows it for `Store.getAncestorRoots` on a `Store.Reachable` store whose anchor block is not after the anchor state.
-  The chain is what `isValidBlocksByRangeResponse_of_backfillFromAnchor` asks of the blocks above the anchor.
-- In Lean, a reachable fork-choice store holds the linked, slot-ascending chain above its anchor needed for by-range block serving.
-  `servedChain_of_reachable` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) connects `Store.ReachableAt` and `Store.getAncestorRoots` to `serveBlocksByRange` and `isValidBlocksByRangeResponse`.
+  No existing statement changes.
+
 - In Lean, five proofs that limit the errors of calls and creations share one induction ([#6890](https://github.com/ethereum/EthLib/pull/6890)).
   `MessageErrorRules` (new, `Execution/Proofs/Evm/Call/Run.lean`) lists what a property of errors, the conditions on a call and a creation, and an invariant of their frames must meet.
   `MessageErrorRules.errorsMeet` (new, same file) proves by strong induction on the gas that every failure of such a call or creation meets the property.
