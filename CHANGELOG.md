@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a reachable fork-choice store walks from each known block back to the anchor ([#6894](https://github.com/ethereum/EthLib/pull/6894)).
+  The walk succeeds and lists a chain of parent links at increasing slots.
+  `Store.Reachable.getAncestorRoots_chain` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) shows it for `Store.getAncestorRoots`, when the anchor block is not after the anchor state.
+  `Store.Reachable.parent_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) shows that each known block other than the anchor block has a known parent at a lower slot.
+  Unlike `Reachable.parentsBelow`, it needs no condition on the parent root of the anchor block.
+  The chain can feed the two chain hypotheses of `isValidBlocksByRangeResponse_of_backfillFromAnchor`.
+  That theorem also needs the anchor block to have the slot and parent root of the anchor state's latest block header.
+  No existing statement changes.
+
 - In Lean, five proofs that limit the errors of calls and creations share one induction ([#6890](https://github.com/ethereum/EthLib/pull/6890)).
   `MessageErrorRules` (new, `Execution/Proofs/Evm/Call/Run.lean`) lists what a property of errors, the conditions on a call and a creation, and an invariant of their frames must meet.
   `MessageErrorRules.errorsMeet` (new, same file) proves by strong induction on the gas that every failure of such a call or creation meets the property.
