@@ -358,12 +358,10 @@ theorem specG_reads (hfork : .shapella ≤ fork)
     SpecG.consequence (get_revertG hfork hl hg) (fun _ h => h) fun _ h => h.1
   iterate 9 evm_stepG [CODE, CODE_NUMBER]
   by_cases hs : sub (BitVec.ofNat 256 message.calldata.size) 32#256 = 0
-  · evm_stepG [CODE, CODE_NUMBER]
-    iterate 7 evm_stepG [CODE, CODE_NUMBER]
+  · iterate 8 evm_stepG [CODE, CODE_NUMBER]
     by_cases hc1 : greaterThan (loadWord message.calldata 0 32)
         (sub (BitVec.ofNat 256 message.blockEnv.number) 1#256) = 0
-    · evm_stepG [CODE, CODE_NUMBER]
-      iterate 7 evm_stepG [CODE, CODE_NUMBER]
+    · iterate 8 evm_stepG [CODE, CODE_NUMBER]
       by_cases hc2 : greaterThan (sub (BitVec.ofNat 256 message.blockEnv.number)
           (loadWord message.calldata 0 32)) 8191#256 = 0
       · evm_stepG [CODE, CODE_NUMBER]
