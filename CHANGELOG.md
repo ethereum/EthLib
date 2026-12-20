@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, five proofs that limit the errors of calls and creations share one induction ([#6890](https://github.com/ethereum/EthLib/pull/6890)).
+  `MessageErrorRules` (new, `Execution/Proofs/Evm/Call/Run.lean`) lists what a property of errors, the conditions on a call and a creation, and an invariant of their frames must meet.
+  `MessageErrorRules.errorsMeet` (new, same file) proves by strong induction on the gas that every failure of such a call or creation meets the property.
+  `processMessage_eq_error_cases` (new, same file) shows that a failed call either fails to move its value or fails in the run of its frame.
+  The proofs in `Funded.lean`, `Overflow.lean`, `MissingCode.lean`, `NoAccount.lean` and `StateAborts.lean` (same folder) give the rules in place of their own inductions.
+  `hasCodes_entered` and `hasCodes_prepareCreation` (`Execution/Proofs/Evm/Call/Codes.lean`) become public.
+  No other existing statement changes; the removals are listed under the changes that break callers.
+
 - In Lean, the deliveries, message cache, IWANT answers and answer counts of a received gossipsub RPC have a closed form ([#6895](https://github.com/ethereum/EthLib/pull/6895)).
   `receiveRpc_delivered_eq` (new, `Networking/Proofs/Gossip/Router.lean`) lists the delivered messages: none from a graylisted sender that is not explicit, and otherwise the new, accepted publications on joined topics, in order.
   `receiveRpc_mcache_eq` (new, same file) shows that the message cache gets each delivered message, in order, and nothing else.
@@ -5641,6 +5649,11 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, four induction forms of the errors of calls and creations are removed, and the runner of the messages of a frame moves ([#6890](https://github.com/ethereum/EthLib/pull/6890)).
+  - `processMessage_ne_insufficientBalance_of_gas`, `processMessage_ne_balanceOverflow_of_gas`, `processMessage_ne_missingCode_of_gas` and `processMessage_ne_noAccount_of_gas` (`Execution/Proofs/Evm/Call/`) are removed: their gas argument no longer drives the proof.
+  - `Execution.Evm.Logic.processRunner` (`Execution/Proofs/Evm/Logic/Message.lean`) becomes `Execution.Evm.processRunner` (`Execution/Proofs/Evm/Call/Run.lean`), with the same body; the proofs of noninterference use it in place of a private copy.
+  Migration: use `processMessage_ne_insufficientBalance` and `processCreateMessage_ne_insufficientBalance`, and the same pair for the other three errors; write `processRunner` in place of `Logic.processRunner`.
 
 - The Keymanager API decodes the percent-encoding of the query of `POST /eth/v1/validator/{pubkey}/voluntary_exit`, as [RFC 3986 §2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.4) specifies ([#6871](https://github.com/ethereum/EthLib/pull/6871)).
   The client splits the query into pairs at `&` and each pair at its first `=`, and only then decodes each name and value.

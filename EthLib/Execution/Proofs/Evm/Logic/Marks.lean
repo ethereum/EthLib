@@ -27,7 +27,7 @@ namespace EthLib.Execution.Evm
 
 open EthLib.Base (Fork)
 open EthLib.Execution.State (TransactionState)
-open Logic (Reaches StepBy processRunner)
+open Logic (Reaches StepBy)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 

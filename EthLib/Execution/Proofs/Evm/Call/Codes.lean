@@ -94,7 +94,7 @@ theorem stepRules_hasCodes :
 /-- The state that a message enters keeps the code of each account of the state it is sent from.
 
 That holds for the accounts of the state and for those before the transaction. -/
-private theorem hasCodes_entered {message : Message fork} {state entry : TransactionState}
+theorem hasCodes_entered {message : Message fork} {state entry : TransactionState}
     {substate entrySubstate : Substate}
     (h : Entered fork message state substate entry entrySubstate) :
     (HasCodes state → HasCodes entry) ∧ (HasPreCodes state → HasPreCodes entry) := by
@@ -111,7 +111,7 @@ private theorem hasCodes_entered {message : Message fork} {state entry : Transac
 /-- The preparation of a creation keeps the code of each account available.
 
 That holds for the accounts of the state and for those before the transaction. -/
-private theorem hasCodes_prepareCreation {state prepared : TransactionState} {address : Address}
+theorem hasCodes_prepareCreation {state prepared : TransactionState} {address : Address}
     (h : prepareCreation fork state address = .ok prepared) :
     (HasCodes state → HasCodes prepared) ∧ (HasPreCodes state → HasPreCodes prepared) := by
   have marked : (HasCodes state →
