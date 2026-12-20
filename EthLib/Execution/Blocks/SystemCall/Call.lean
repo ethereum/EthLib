@@ -50,14 +50,11 @@ def systemCallWith {fork : Fork} {M : Type → Type} [Monad M] [MonadExceptOf Ev
   -- EIP-2935: the accesses end with the call, so the history storage account stays cold after it.
   let substate := systemSubstate blockEnv target
   -- With an observer that never fails, only an aborting error, such as missing code, fails it.
-  let messageCallOutput ← if fork ≥ .glamsterdam then
-      -- From Glamsterdam, the meter of EIP-8037 also meters state gas.
-      processMessageCallWith (Meter := StateGasMeter) observe blockEnv.chainId.toNat message
-        startState substate
-    -- Up to BPO5, the gas meter is one counter of the gas left.
-    else
-      processMessageCallWith (Meter := Nat) observe blockEnv.chainId.toNat message startState
-        substate
+  --
+  -- The call runs with the gas meter of the fork: from Glamsterdam, the meter of EIP-8037.
+  let messageCallOutput ← withForkMeter fork fun Meter =>
+    processMessageCallWith (Meter := Meter) observe blockEnv.chainId.toNat message startState
+      substate
   return { postState := messageCallOutput.state
            returnData := messageCallOutput.output
            error := messageCallOutput.error }

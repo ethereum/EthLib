@@ -379,12 +379,9 @@ def CallSetup.runWith {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] (
     (onAuthorizationRefund : Nat → M Unit := fun _ => pure ()) :
     M CallOutput :=
   let paid := paidWrites s.sender s.message.currentTarget s.transaction
-  -- From Glamsterdam, the meter of EIP-8037; before, one counter of gas.
-  if s.fork ≥ .glamsterdam then
-    processMessageCallWith (Meter := StateGasMeter) observe s.blockEnv.chainId.toNat
-      s.message s.state s.substate s.transaction.authorizations paid onAuthorizationRefund
-  else
-    processMessageCallWith (Meter := Nat) observe s.blockEnv.chainId.toNat s.message s.state
+  -- The call runs with the gas meter of its fork.
+  withForkMeter s.fork fun Meter =>
+    processMessageCallWith (Meter := Meter) observe s.blockEnv.chainId.toNat s.message s.state
       s.substate s.transaction.authorizations paid onAuthorizationRefund
 
 /-- Run the message of a call as the state transition runs the message of a transaction.
