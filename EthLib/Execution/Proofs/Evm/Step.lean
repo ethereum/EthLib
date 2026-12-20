@@ -182,15 +182,6 @@ theorem chargeGasAndMemory_sameContext {evm after : Evm fork Meter} {cost : Nat}
   have := chargeGas_sameContext hc
   exact ⟨this.message, this.state, this.substate, this.code⟩
 
-/-- An instruction that reads the frame keeps the message, the state, the substate and the code. -/
-theorem readFrame_sameContext {cost : Nat} {value : Evm fork Meter → U256}
-    {evm after : Evm fork Meter} (h : readFrame cost value evm = .ok after) :
-    SameContext evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact ((chargeGas_sameContext h1).trans (pushWord_sameContext h2)).advance
-
 /-- An instruction that reads a number and succeeds is the one that reads that number as a word.
 
 So every fact about an instruction that reads the frame holds for it. -/
@@ -202,47 +193,6 @@ theorem readFrame_of_readNumber {cost : Nat} {value : Evm fork Meter → Nat}
   · exact h
   · obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
     cases h
-
-/-- An instruction that reads a number keeps the message, the state, the substate and the code. -/
-theorem readNumber_sameContext {cost : Nat} {value : Evm fork Meter → Nat}
-    {evm after : Evm fork Meter} (h : readNumber cost value evm = .ok after) :
-    SameContext evm after :=
-  readFrame_sameContext (readFrame_of_readNumber h)
-
-/-- A one-operand instruction keeps the message, the state, the substate and the code. -/
-theorem unaryOp_sameContext {cost : Nat} {f : U256 → U256} {evm after : Evm fork Meter}
-    (h : unaryOp cost f evm = .ok after) : SameContext evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact (((popWord_sameContext h1).trans (chargeGas_sameContext h2)).trans
-    (pushWord_sameContext h3)).advance
-
-/-- A two-operand instruction keeps the message, the state, the substate and the code. -/
-theorem binaryOp_sameContext {cost : Nat} {f : U256 → U256 → U256} {evm after : Evm fork Meter}
-    (h : binaryOp cost f evm = .ok after) : SameContext evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact ((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-    (chargeGas_sameContext h3)).trans (pushWord_sameContext h4)).advance
-
-/-- A three-operand instruction keeps the message, the state, the substate and the code. -/
-theorem ternaryOp_sameContext {cost : Nat} {f : U256 → U256 → U256 → U256}
-    {evm after : Evm fork Meter} (h : ternaryOp cost f evm = .ok after) :
-    SameContext evm after := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact (((((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-    (popWord_sameContext h3)).trans (chargeGas_sameContext h4)).trans
-    (pushWord_sameContext h5)).advance
 
 omit [GasMeter Meter] in
 /-- A pop from a stack with `word` on top gives `word` and the frame with the rest. -/
@@ -303,14 +253,163 @@ theorem memory_chargeGas {evm after : Evm fork Meter} {amount : Nat}
   cases h
   rfl
 
-/-- An instruction that reads the frame keeps memory. -/
-theorem memory_readFrame {cost : Nat} {value : Evm fork Meter → U256}
-    {evm after : Evm fork Meter} (h : readFrame cost value evm = .ok after) :
-    after.memory = evm.memory := by
+/-- A charge of state gas keeps memory. -/
+theorem memory_chargeStateGas {evm after : Evm fork Meter} {amount : Nat}
+    (h : chargeStateGas evm amount = .ok after) : after.memory = evm.memory := by
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  rfl
+
+/-! ## The relations that a successful instruction keeps -/
+
+/-- The rules for a relation `R` of two frames to hold of each successful step of an instruction.
+
+The relation must be transitive.
+
+It must hold of a charge of execution gas.
+
+It must hold of two frames with the same context, meter, error and memory. -/
+structure ContextRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop where
+  /-- The relation is transitive. -/
+  trans : ∀ {a b c}, R a b → R b c → R a c
+  /-- Two frames with the same message, state, substate, code, meter, error and memory are related.
+  -/
+  keep : ∀ {a b}, SameContext a b → b.gas = a.gas → b.error = a.error → b.memory = a.memory →
+    R a b
+  /-- A charge of execution gas keeps the relation. -/
+  charge : ∀ {a b : Evm fork Meter} {amount : Nat}, chargeGas a amount = .ok b → R a b
+
+/-- Having the same message, state, substate and code is a relation that a step keeps. -/
+theorem ContextRules.sameContext : ContextRules (SameContext (fork := fork) (Meter := Meter)) where
+  trans := SameContext.trans
+  keep same _ _ _ := same
+  charge := chargeGas_sameContext
+
+/-- Having the same memory is a relation that a step keeps. -/
+theorem ContextRules.memory :
+    ContextRules (fun a b : Evm fork Meter => b.memory = a.memory) where
+  trans hab hbc := hbc.trans hab
+  keep _ _ _ memory := memory
+  charge := memory_chargeGas
+
+namespace ContextRules
+
+variable {R : Evm fork Meter → Evm fork Meter → Prop}
+
+/-- Every frame is related to itself. -/
+theorem refl (rules : ContextRules R) (evm : Evm fork Meter) : R evm evm :=
+  rules.keep (.refl evm) rfl rfl rfl
+
+/-- A related step, then a step that keeps the context, meter, error and memory, is related.
+
+The second step keeps the message, state, substate, code, meter, error and memory. -/
+theorem post (rules : ContextRules R) {a b c : Evm fork Meter} (hab : R a b)
+    (same : SameContext b c := by exact ⟨rfl, rfl, rfl, rfl⟩) (gas : c.gas = b.gas := by rfl)
+    (error : c.error = b.error := by rfl) (memory : c.memory = b.memory := by rfl) : R a c :=
+  rules.trans hab (rules.keep same gas error memory)
+
+/-- A pop keeps the relation. -/
+theorem popWord_keeps (rules : ContextRules R) {evm after : Evm fork Meter} {x : U256}
+    (h : popWord evm = .ok (x, after)) : R evm after := by
+  obtain ⟨⟨_, _⟩, -, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.refl _)
+
+/-- A push keeps the relation. -/
+theorem pushWord_keeps (rules : ContextRules R) {evm after : Evm fork Meter} {x : U256}
+    (h : pushWord evm x = .ok after) : R evm after := by
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.refl _)
+
+/-- An instruction that reads the frame keeps the relation. -/
+theorem readFrame_keeps (rules : ContextRules R) {cost : Nat} {value : Evm fork Meter → U256}
+    {evm after : Evm fork Meter} (h : readFrame cost value evm = .ok after) : R evm after := by
   obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
   cases h
-  simp only [advance, memory_pushWord h2, memory_chargeGas h1]
+  exact rules.post (rules.trans (rules.charge h1) (rules.pushWord_keeps h2))
+
+/-- An instruction that reads a number keeps the relation. -/
+theorem readNumber_keeps (rules : ContextRules R) {cost : Nat} {value : Evm fork Meter → Nat}
+    {evm after : Evm fork Meter} (h : readNumber cost value evm = .ok after) : R evm after :=
+  rules.readFrame_keeps (readFrame_of_readNumber h)
+
+/-- A one-operand instruction keeps the relation. -/
+theorem unaryOp_keeps (rules : ContextRules R) {cost : Nat} {f : U256 → U256}
+    {evm after : Evm fork Meter} (h : unaryOp cost f evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1)
+    (rules.trans (rules.charge h2) (rules.pushWord_keeps h3)))
+
+/-- A two-operand instruction keeps the relation. -/
+theorem binaryOp_keeps (rules : ContextRules R) {cost : Nat} {f : U256 → U256 → U256}
+    {evm after : Evm fork Meter} (h : binaryOp cost f evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+    (rules.trans (rules.charge h3) (rules.pushWord_keeps h4))))
+
+/-- A three-operand instruction keeps the relation. -/
+theorem ternaryOp_keeps (rules : ContextRules R) {cost : Nat} {f : U256 → U256 → U256 → U256}
+    {evm after : Evm fork Meter} (h : ternaryOp cost f evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+    (rules.trans (rules.popWord_keeps h3)
+      (rules.trans (rules.charge h4) (rules.pushWord_keeps h5)))))
+
+end ContextRules
+
+/-- A three-operand instruction keeps the message, the state, the substate and the code. -/
+theorem ternaryOp_sameContext {cost : Nat} {f : U256 → U256 → U256 → U256}
+    {evm after : Evm fork Meter} (h : ternaryOp cost f evm = .ok after) :
+    SameContext evm after :=
+  ContextRules.sameContext.ternaryOp_keeps h
+
+/-- A three-operand instruction keeps memory. -/
+theorem memory_ternaryOp {cost : Nat} {f : U256 → U256 → U256 → U256}
+    {evm after : Evm fork Meter} (h : ternaryOp cost f evm = .ok after) :
+    after.memory = evm.memory :=
+  ContextRules.memory.ternaryOp_keeps h
+
+/-- An instruction that reads the frame keeps the message, the state, the substate and the code. -/
+theorem readFrame_sameContext {cost : Nat} {value : Evm fork Meter → U256}
+    {evm after : Evm fork Meter} (h : readFrame cost value evm = .ok after) :
+    SameContext evm after :=
+  ContextRules.sameContext.readFrame_keeps h
+
+/-- An instruction that reads a number keeps the message, the state, the substate and the code. -/
+theorem readNumber_sameContext {cost : Nat} {value : Evm fork Meter → Nat}
+    {evm after : Evm fork Meter} (h : readNumber cost value evm = .ok after) :
+    SameContext evm after :=
+  readFrame_sameContext (readFrame_of_readNumber h)
+
+/-- A one-operand instruction keeps the message, the state, the substate and the code. -/
+theorem unaryOp_sameContext {cost : Nat} {f : U256 → U256} {evm after : Evm fork Meter}
+    (h : unaryOp cost f evm = .ok after) : SameContext evm after :=
+  ContextRules.sameContext.unaryOp_keeps h
+
+/-- A two-operand instruction keeps the message, the state, the substate and the code. -/
+theorem binaryOp_sameContext {cost : Nat} {f : U256 → U256 → U256} {evm after : Evm fork Meter}
+    (h : binaryOp cost f evm = .ok after) : SameContext evm after :=
+  ContextRules.sameContext.binaryOp_keeps h
+
+/-- An instruction that reads the frame keeps memory. -/
+theorem memory_readFrame {cost : Nat} {value : Evm fork Meter → U256}
+    {evm after : Evm fork Meter} (h : readFrame cost value evm = .ok after) :
+    after.memory = evm.memory :=
+  ContextRules.memory.readFrame_keeps h
 
 /-- An instruction that reads a number keeps memory. -/
 theorem memory_readNumber {cost : Nat} {value : Evm fork Meter → Nat}
@@ -320,43 +419,13 @@ theorem memory_readNumber {cost : Nat} {value : Evm fork Meter → Nat}
 
 /-- A one-operand instruction keeps memory. -/
 theorem memory_unaryOp {cost : Nat} {f : U256 → U256} {evm after : Evm fork Meter}
-    (h : unaryOp cost f evm = .ok after) : after.memory = evm.memory := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  simp only [advance, memory_pushWord h3, memory_chargeGas h2, (popWord_eq_ok h1).2.1]
+    (h : unaryOp cost f evm = .ok after) : after.memory = evm.memory :=
+  ContextRules.memory.unaryOp_keeps h
 
 /-- A two-operand instruction keeps memory. -/
 theorem memory_binaryOp {cost : Nat} {f : U256 → U256 → U256} {evm after : Evm fork Meter}
-    (h : binaryOp cost f evm = .ok after) : after.memory = evm.memory := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  simp only [advance, memory_pushWord h4, memory_chargeGas h3, (popWord_eq_ok h2).2.1,
-    (popWord_eq_ok h1).2.1]
-
-/-- A three-operand instruction keeps memory. -/
-theorem memory_ternaryOp {cost : Nat} {f : U256 → U256 → U256 → U256}
-    {evm after : Evm fork Meter} (h : ternaryOp cost f evm = .ok after) :
-    after.memory = evm.memory := by
-  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  simp only [advance, memory_pushWord h5, memory_chargeGas h4, (popWord_eq_ok h3).2.1,
-    (popWord_eq_ok h2).2.1, (popWord_eq_ok h1).2.1]
-
-/-- A charge of state gas keeps memory. -/
-theorem memory_chargeStateGas {evm after : Evm fork Meter} {amount : Nat}
-    (h : chargeStateGas evm amount = .ok after) : after.memory = evm.memory := by
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  rfl
+    (h : binaryOp cost f evm = .ok after) : after.memory = evm.memory :=
+  ContextRules.memory.binaryOp_keeps h
 
 /-! ## A charge for gas and memory -/
 
@@ -468,6 +537,53 @@ theorem byteAtOrZero_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat
     {ranges : List (U256 × U256)} (h : chargeGasAndMemory evm cost ranges = .ok after) (i : Nat) :
     byteAtOrZero after.memory i = byteAtOrZero evm.memory i := by
   rw [memory_chargeGasAndMemory h, byteAtOrZero_memoryExtend]
+
+/-! ## The relations that a successful instruction that writes memory keeps -/
+
+/-- The rules for a relation `R` of two frames to hold of each successful step that writes memory.
+
+The relation must obey the rules of a step that keeps the context and memory.
+
+It must hold of a charge for gas and memory.
+
+It must hold of a step that keeps the size of memory when that size is a multiple of 32. -/
+structure MemoryRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop
+    extends ContextRules R where
+  /-- A charge for gas and memory keeps the relation. -/
+  grow : ∀ {a b : Evm fork Meter} {cost : Nat} {ranges : List (U256 × U256)},
+    chargeGasAndMemory a cost ranges = .ok b → R a b
+  /-- Two frames with the same message, state, substate, code, meter and error are related.
+
+  The size of memory must stay the same when the size before is a multiple of 32. -/
+  write : ∀ {a b}, SameContext a b → b.gas = a.gas → b.error = a.error →
+    (a.memory.size % 32 = 0 → b.memory.size = a.memory.size) → R a b
+
+/-- Having the same message, state, substate and code is a relation that a step keeps. -/
+theorem MemoryRules.sameContext : MemoryRules (SameContext (fork := fork) (Meter := Meter)) where
+  toContextRules := ContextRules.sameContext
+  grow := chargeGasAndMemory_sameContext
+  write same _ _ _ := same
+
+/-- A step that starts from a size of memory that is a multiple of 32 ends at one. -/
+theorem MemoryRules.aligned :
+    MemoryRules (fun a b : Evm fork Meter => a.memory.size % 32 = 0 → b.memory.size % 32 = 0) where
+  trans hab hbc ha := hbc (hab ha)
+  keep _ _ _ memory ha := by rw [memory]; exact ha
+  charge h ha := by rw [memory_chargeGas h]; exact ha
+  grow h ha := size_chargeGasAndMemory_mod ha h
+  write _ _ _ size ha := by rw [size ha]; exact ha
+
+/-- A related step, then a step that keeps the context, meter and error, is related.
+
+The second step keeps the message, state, substate, code, meter and error.
+
+It keeps the size of memory when that size is a multiple of 32. -/
+theorem MemoryRules.postWrite {R : Evm fork Meter → Evm fork Meter → Prop}
+    (rules : MemoryRules R) {a b c : Evm fork Meter} (hab : R a b)
+    (same : SameContext b c := by exact ⟨rfl, rfl, rfl, rfl⟩) (gas : c.gas = b.gas := by rfl)
+    (error : c.error = b.error := by rfl)
+    (size : b.memory.size % 32 = 0 → c.memory.size = b.memory.size) : R a c :=
+  rules.trans hab (rules.write same gas error size)
 
 /-! ## The size of memory after a step -/
 

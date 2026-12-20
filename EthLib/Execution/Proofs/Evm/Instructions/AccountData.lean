@@ -351,81 +351,122 @@ theorem byteAtOrZero_extcodecopyStep [GasMeter Meter] {evm after : Evm fork Mete
       rw [byteAtOrZero_bufferRead, ite_eq_left_iff.mpr (fun hc => absurd (by omega) hc)]
     · exact hmem i
 
+/-- The rules for a relation `R` of two frames to hold of each step that reads another account.
+
+The relation must obey the rules of a step that grows or writes memory.
+
+It must hold of an access to an address and of a record of the read of an account. -/
+structure AccountRules [GasMeter Meter] (R : Evm fork Meter → Evm fork Meter → Prop) : Prop
+    extends MemoryRules R where
+  /-- An access to an address keeps the relation. -/
+  access : ∀ (evm : Evm fork Meter) (address : Address), R evm (accessAddress evm address).2
+  /-- A record of the read of an account keeps the relation. -/
+  record : ∀ (evm : Evm fork Meter) (address : Address), R evm (recordAccountRead evm address)
+
+/-- A step that starts from a size of memory that is a multiple of 32 ends at one. -/
+theorem AccountRules.aligned [GasMeter Meter] :
+    AccountRules (fun a b : Evm fork Meter => a.memory.size % 32 = 0 → b.memory.size % 32 = 0)
+    where
+  toMemoryRules := MemoryRules.aligned
+  access evm address ha := by rw [memory_accessAddress evm address]; exact ha
+  record _ _ ha := ha
+
+namespace AccountRules
+
+variable [GasMeter Meter] {R : Evm fork Meter → Evm fork Meter → Prop}
+
+/-- BALANCE keeps the relation. -/
+theorem balanceStep_keeps (rules : AccountRules R) {evm after : Evm fork Meter}
+    (h : balanceStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1)
+    (rules.trans (rules.access _ _)
+      (rules.trans (rules.charge h2) (rules.trans (rules.record _ _) (rules.pushWord_keeps h3)))))
+
+/-- EXTCODESIZE keeps the relation. -/
+theorem extcodesizeStep_keeps (rules : AccountRules R) {evm after : Evm fork Meter}
+    (h : extcodesizeStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1)
+    (rules.trans (rules.access _ _)
+      (rules.trans (rules.charge h2) (rules.trans (rules.record _ _) (rules.pushWord_keeps h3)))))
+
+/-- EXTCODECOPY keeps the relation. -/
+theorem extcodecopyStep_keeps (rules : AccountRules R) {evm after : Evm fork Meter}
+    (h : extcodecopyStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h3, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨⟨_, _⟩, h4, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.postWrite (rules.trans (rules.popWord_keeps h1) (rules.trans (rules.popWord_keeps h2)
+    (rules.trans (rules.popWord_keeps h3) (rules.trans (rules.popWord_keeps h4)
+      (rules.trans (rules.access _ _) (rules.trans (rules.grow h5) (rules.record _ _)))))))
+    (size := fun hmod => by
+      simp only [advance, recordAccountRead]
+      exact size_memoryWrite_chargeGasAndMemory hmod h5 (by simp [size_bufferBytes]))
+
+/-- EXTCODEHASH keeps the relation. -/
+theorem extcodehashStep_keeps (rules : AccountRules R) {evm after : Evm fork Meter}
+    (h : extcodehashStep evm = .ok after) : R evm after := by
+  obtain ⟨⟨_, _⟩, h1, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨_, h3, h⟩ := Base.bind_ok_iff.mp h
+  cases h
+  exact rules.post (rules.trans (rules.popWord_keeps h1)
+    (rules.trans (rules.access _ _)
+      (rules.trans (rules.charge h2) (rules.trans (rules.record _ _) (rules.pushWord_keeps h3)))))
+
+/-- Each instruction that reads another account keeps the relation. -/
+theorem accountStep_keeps (rules : AccountRules R) {op : Op}
+    {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
+    (hf : accountStep fork op = some f) (h : f evm = .ok after) : R evm after := by
+  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hf
+  case balance =>
+    subst hf
+    exact rules.balanceStep_keeps h
+  case extcodesize =>
+    subst hf
+    exact rules.extcodesizeStep_keeps h
+  case extcodecopy =>
+    subst hf
+    exact rules.extcodecopyStep_keeps h
+  case extcodehash =>
+    split at hf
+    · simp only [Option.some.injEq] at hf
+      subst hf
+      exact rules.extcodehashStep_keeps h
+    · cases hf
+  case selfbalance =>
+    split at hf
+    · simp only [Option.some.injEq] at hf
+      subst hf
+      exact rules.trans (rules.record _ _) (rules.readFrame_keeps h)
+    · cases hf
+
+end AccountRules
+
 /-- EXTCODEHASH keeps the size of memory a multiple of 32. -/
 theorem size_extcodehashStep_mod [GasMeter Meter] {evm after : Evm fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : extcodehashStep evm = .ok after) :
-    after.memory.size % 32 = 0 := by
-  obtain ⟨⟨x, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  simp only [advance]
-  rw [memory_pushWord h3]
-  simp only [recordAccountRead]
-  rw [memory_chargeGas h2]
-  exact (congrArg (fun m : ByteArray => m.size % 32)
-    ((memory_accessAddress e1 (toAddressMasked x)).trans (popWord_eq_ok h1).2.1)).trans hmod
+    after.memory.size % 32 = 0 :=
+  AccountRules.aligned.extcodehashStep_keeps h hmod
 
 /-- Each instruction that reads another account keeps the size of memory a multiple of 32. -/
 theorem size_accountStep_mod [GasMeter Meter] {op : Op}
     {step : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some step) {evm after : Evm fork Meter}
     (hmod : evm.memory.size % 32 = 0) (h : step evm = .ok after) :
-    after.memory.size % 32 = 0 := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
-  case extcodehash | selfbalance =>
-    split at hstep
-    · simp only [Option.some.injEq] at hstep
-      subst hstep
-      first
-        | (rw [memory_readFrame h]; exact hmod)
-        | exact size_extcodehashStep_mod hmod h
-    · cases hstep
-  all_goals subst hstep
-  case balance =>
-    obtain ⟨⟨x, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    simp only [advance]
-    rw [memory_pushWord h3]
-    simp only [recordAccountRead]
-    rw [memory_chargeGas h2]
-    exact (congrArg (fun m : ByteArray => m.size % 32)
-      ((memory_accessAddress e1 (toAddressMasked x)).trans (popWord_eq_ok h1).2.1)).trans hmod
-  case extcodesize =>
-    obtain ⟨⟨x, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    simp only [advance]
-    rw [memory_pushWord h3]
-    simp only [recordAccountRead]
-    rw [memory_chargeGas h2]
-    exact (congrArg (fun m : ByteArray => m.size % 32)
-      ((memory_accessAddress e1 (toAddressMasked x)).trans (popWord_eq_ok h1).2.1)).trans hmod
-  case extcodecopy =>
-    obtain ⟨⟨x, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨⟨_, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨accessed, ha⟩ := accessAddress_snd e4 (toAddressMasked x)
-    dsimp only at h
-    rw [show accessAddress e4 (toAddressMasked x) = ((accessAddress e4 (toAddressMasked x)).1,
-        { e4 with substate := { e4.substate with accessedAddresses := accessed } }) from
-        Prod.ext rfl ha] at h
-    dsimp only at h
-    obtain ⟨e5, h5, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨code, -, h⟩ := Base.bind_ok_iff.mp h
-    cases h
-    have m4 : e4.memory.size % 32 = 0 := by
-      rw [(popWord_eq_ok h4).2.1, (popWord_eq_ok h3).2.1, (popWord_eq_ok h2).2.1,
-        (popWord_eq_ok h1).2.1]
-      exact hmod
-    simp only [advance, recordAccountRead]
-    refine size_memoryWrite_chargeGasAndMemory_mod (evm := { e4 with
-      substate := { e4.substate with accessedAddresses := accessed } }) m4 h5 ?_
-    simp [size_bufferBytes]
+    after.memory.size % 32 = 0 :=
+  AccountRules.aligned.accountStep_keeps hstep h hmod
 
 end EthLib.Execution.Evm
