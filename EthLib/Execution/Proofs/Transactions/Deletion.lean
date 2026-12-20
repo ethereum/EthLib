@@ -50,14 +50,9 @@ theorem substate_prepareFirstFrame {chainId : Nat} {message : Message fork}
       first.message.target = message.target ∧
       -- It runs that message at the same address.
       first.message.currentTarget = message.currentTarget := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact ⟨rfl, rfl, htarget, rfl⟩
-  | some _ =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- With or without a delegate, the frame keeps these fields.
-    exact run.result_of (fun _ => ⟨rfl, rfl, htarget, rfl⟩) fun _ _ _ => ⟨rfl, rfl, htarget, rfl⟩
+  obtain ⟨⟨_, _, _, hm⟩, ⟨_, hs⟩, -⟩ := prepareFirstFrame_fields h
+  rw [hm, hs]
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The first frame of a transaction keeps the refund counter of the substate it is given. -/
 theorem refundCounter_prepareFirstFrame {chainId : Nat} {message : Message fork}
@@ -66,14 +61,8 @@ theorem refundCounter_prepareFirstFrame {chainId : Nat} {message : Message fork}
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
     first.substate.refundCounter = substate.refundCounter := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    rfl
-  | some _ =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- With or without a delegate, the frame keeps the refund counter.
-    exact run.result_of (fun _ => rfl) fun _ _ _ => rfl
+  obtain ⟨-, ⟨_, hs⟩, -⟩ := prepareFirstFrame_fields h
+  rw [hs]
 
 /-- The output of a frame leaves to delete only accounts that the frame marks. -/
 theorem accountsToDelete_ofFrame_subset (evm : Evm fork Meter) (refund : Nat)

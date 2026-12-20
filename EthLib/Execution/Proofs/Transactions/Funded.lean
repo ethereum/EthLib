@@ -108,24 +108,13 @@ private theorem funded_prepareFirstFrame {chainId : Nat} {message : Message fork
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
       .ok first) :
     Funded first.message first.state := by
-  have read : ∀ (s : TransactionState) (address other : Address),
-      ((s.recordAccountRead address).getAccount other).balance = (s.getAccount other).balance :=
-    fun _ _ _ => by simp
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact Funded.of_balance funded rfl rfl rfl (read _ _ _)
-  | some target =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    have hauth := balance_foldlM_applyAuthorization message.caller run.doneOk
-    -- The read of the recipient, if the call makes one, keeps the balance of the caller.
-    have base : (run.read.getAccount message.caller).balance =
-        (state.getAccount message.caller).balance :=
-      run.read_of ((read _ _ _).trans hauth) hauth
-    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
-    exact run.result_of (fun _ => Funded.of_balance funded rfl rfl rfl ((read _ _ _).trans base))
-      fun _ _ _ =>
-        Funded.of_balance funded rfl rfl rfl ((read _ _ _).trans ((read _ _ _).trans base))
+  obtain ⟨⟨_, _, _, hm⟩, -⟩ := prepareFirstFrame_fields h
+  refine Funded.of_balance funded (by rw [hm]) (by rw [hm]) (by rw [hm]) ?_
+  exact prepareFirstFrame_state_of
+    (P := fun s =>
+      (s.getAccount message.caller).balance = (state.getAccount message.caller).balance)
+    rfl (fun _ hdone => balance_foldlM_applyAuthorization message.caller hdone)
+    (fun _ _ v => by simpa using v) h
 
 /-- A message whose caller holds its value never fails for a balance below an amount. -/
 theorem processMessageCall_ne_insufficientBalance [LawfulGasMeter Meter]
@@ -135,25 +124,12 @@ theorem processMessageCall_ne_insufficientBalance [LawfulGasMeter Meter]
     processMessageCall (Meter := Meter) chainId message state substate auths paid ≠
       .error (.state (.insufficientBalance address)) := by
   intro h
-  rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · cases h
-      exact prepareFirstFrame_ne_state (fun _ h => by cases h) read hprep
-    · cases h
-  · rw [hprep] at h
-    dsimp only at h
-    have ready := funded_prepareFirstFrame funded hprep
-    split at h
-    · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processCreateMessage_ne_insufficientBalance ready address h
-      · cases h
-    · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processMessage_ne_insufficientBalance ready address h
-      · cases h
+  rcases processMessageCall_error_cases h with ⟨read, hprep, _⟩ | ⟨first, hprep, hcase⟩
+  · exact prepareFirstFrame_ne_state (fun _ h => by cases h) read hprep
+  have ready := funded_prepareFirstFrame funded hprep
+  rcases hcase with ⟨_, h⟩ | ⟨_, _, h⟩
+  · exact processCreateMessage_ne_insufficientBalance ready address h
+  · exact processMessage_ne_insufficientBalance ready address h
 
 /-- A run of a transaction never fails for a short balance. -/
 private theorem runTransaction_ne_insufficientBalance [LawfulGasMeter Meter]
@@ -169,20 +145,13 @@ private theorem runTransaction_ne_insufficientBalance [LawfulGasMeter Meter]
     runTransaction Meter env block included tx ≠
       .error (.state (.insufficientBalance address)) := by
   intro h
-  rw [runTransaction_unfold] at h
-  rcases Base.bind_eq_error h with h | ⟨target, -, h⟩
-  · unfold messageTarget at h
-    split at h
-    · cases h
-    · obtain ⟨e, -, he⟩ := Base.mapError_eq_error h
-      cases he
   -- The sender holds the fee, and after it the value.
   obtain ⟨bought, hBought, kept⟩ := buyGas_ok funds
-  rw [hBought] at h
-  dsimp only [Except.mapError, bind, Except.bind] at h
-  rcases Base.bind_eq_error h with h | ⟨message, hmsg, h⟩
-  · rw [transactionMessage_eq] at h
-    cases h
+  rcases runTransaction_state_error_cases h with
+    he | ⟨_, _, message, -, hbought, hmsg, hcase⟩
+  · rw [hBought] at he
+    cases he
+  cases hBought.symm.trans hbought
   have key : message.caller = included.sender ∧ message.value = tx.value ∧
       message.shouldTransferValue = true := by
     cases transactionMessage_eq.symm.trans hmsg
@@ -192,23 +161,14 @@ private theorem runTransaction_ne_insufficientBalance [LawfulGasMeter Meter]
     show message.value ≤ (bought.getAccount message.caller).balance
     rw [key.1, key.2.1, BitVec.le_def]
     omega
-  rcases Base.bind_eq_error h with h | ⟨output, -, h⟩
+  rcases hcase with h | ⟨_, -, h⟩
   -- The authorizations keep every balance, so the first message is funded.
   --
   -- No funded message fails for a balance below an amount.
   · exact processMessageCall_ne_insufficientBalance funded address h
   -- The settlement only credits.
-  rcases Base.bind_eq_error h with h | ⟨⟨settled, used⟩, -, h⟩
-  · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error h
-    cases hee
-    obtain ⟨_, he⟩ := error_settleGas he
+  · obtain ⟨_, he⟩ := error_settleGas h
     cases he
-  -- The deletions never check a balance.
-  rcases Base.bind_eq_error h with h | ⟨deleted, -, h⟩
-  · obtain ⟨e, he, hee⟩ := Base.mapError_eq_error h
-    cases hee
-    exact deleteAccounts_ne_error _ _ _ he
-  · cases h
 
 end
 

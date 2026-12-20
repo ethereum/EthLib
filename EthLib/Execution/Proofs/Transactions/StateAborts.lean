@@ -105,22 +105,6 @@ private theorem calm_prepareFirstFrame {chainId : Nat} {message : Message fork}
          | (rw [LawfulGasMeter.charge_error he']; nofun)
          | (rw [LawfulGasMeter.chargeState_error he']; nofun))
 
-omit [LawfulGasMeter Meter] in
-/-- The first frame of a message keeps the block and the transaction of the message. -/
-private theorem env_prepareFirstFrame {chainId : Nat} {message : Message fork}
-    {state : TransactionState} {substate : Substate} {auths : List Authorization}
-    {paid : Std.ExtTreeSet Base.Address} {first : FirstFrame fork Meter}
-    (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
-    first.message.blockEnv = message.blockEnv ∧ first.message.txEnv = message.txEnv := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact ⟨rfl, rfl⟩
-  | some _ =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- With or without a delegate, the frame keeps the block and the transaction.
-    exact run.result_of (fun _ => ⟨rfl, rfl⟩) fun _ _ _ => ⟨rfl, rfl⟩
-
 /-! ## The message and the run of a transaction -/
 
 /-- A transaction message from a state whose nonces fit fails only with an error of the state. -/
@@ -137,32 +121,19 @@ theorem processMessageCall_eq_error {chainId : Nat} {message : Message fork}
       .error e) :
     -- The error is an error of the state.
     ∃ error, e = .state error := by
-  rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e', read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · rename_i aborts
-      cases h
-      exact calm_prepareFirstFrame hprep aborts
-    · cases h
-  · rw [hprep] at h
-    dsimp only at h
-    have fit := noncesFit_prepareFirstFrame hprep hfit
-    -- The first frame keeps the environment of the message.
-    obtain ⟨hblock, htx⟩ := env_prepareFirstFrame hprep
-    have words : WordsFit first.message.blockEnv first.message.txEnv := hblock ▸ htx ▸ hwords
-    split at h
-    · rename_i hnone
-      rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · refine processCreateMessage_eq_error fit words ?_ h
-        rw [prepareFirstFrame_create_nonce hprep hnone]
-        decide
-      · cases h
-    · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processMessage_eq_error fit words h
-      · cases h
+  rcases processMessageCall_error_cases h with ⟨_, hprep, aborts⟩ | ⟨first, hprep, hcase⟩
+  · exact calm_prepareFirstFrame hprep aborts
+  have fit := noncesFit_prepareFirstFrame hprep hfit
+  -- The first frame keeps the environment of the message.
+  obtain ⟨⟨_, _, _, hm⟩, -⟩ := prepareFirstFrame_fields hprep
+  have words : WordsFit first.message.blockEnv first.message.txEnv := by
+    rw [hm]
+    exact hwords
+  rcases hcase with ⟨hnone, h⟩ | ⟨_, _, h⟩
+  · refine processCreateMessage_eq_error fit words ?_ h
+    rw [prepareFirstFrame_create_nonce hprep hnone]
+    decide
+  · exact processMessage_eq_error fit words h
 
 /-- A run of a transaction on a block whose nonces fit fails only with an error of the state.
 

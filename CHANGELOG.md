@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, proofs in 21 files share the cases of a message call and of a failed transaction run ([#6887](https://github.com/ethereum/EthLib/pull/6887)).
+  `processMessageCall_ok_cases` and `processMessageCall_error_cases` (new, `Execution/Proofs/Transactions/Process.lean`) list how a message call succeeds or fails: at the preparation of its first frame, or in the run of that frame as a creation or a call.
+  `runTransaction_state_error_cases` (new, same file) shows that a run fails with an error of the state only at the purchase of gas, in its message call or at the settlement of gas.
+  `prepareFirstFrame_state_of` (new, `Execution/Proofs/Transactions/FirstFrame.lean`) shows that a property of states that holds before the preparation, and that the authorizations and the reads of accounts keep, holds at the state of the first frame.
+  `prepareFirstFrame_fields` (new, same file) shows that the first frame keeps its message and its substate, except for the code, the code address, the use of precompiles, the gas and the accessed addresses.
+  For a creation, only the gas changes.
+  No existing statement changes.
+
 - In Lean, three proofs about the operand pops of a call read the existing result law of the pops ([#6889](https://github.com/ethereum/EthLib/pull/6889)).
   The law `popCallOperands_eq_ok` (`Execution/Proofs/Evm/Call/Instructions.lean`) says that the pops change only the stack.
   `popCallOperands_keeps` in `MeterSteps.lean` and the proofs of the error in `Halts.lean` and of the slot surplus in `SlotSurplusCalls.lean` (same folder) read it.

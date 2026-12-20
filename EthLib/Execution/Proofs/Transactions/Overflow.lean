@@ -72,28 +72,15 @@ theorem processMessageCall_ne_balanceOverflow [LawfulGasMeter Meter]
     processMessageCall (Meter := Meter) chainId message state substate auths paid ≠
       .error (.state (.balanceOverflow address)) := by
   intro h
-  rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · cases h
-      exact prepareFirstFrame_ne_state (fun _ h => by cases h) read hprep
-    · cases h
-  · rw [hprep] at h
-    dsimp only at h
-    -- The authorizations keep every balance.
-    have froom : SupplyRoom fork first.state.supply := by
-      rwa [supply_prepareFirstFrame hprep]
-    -- No call or creation overflows a balance when the supply it starts with leaves room.
-    split at h
-    · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processCreateMessage_ne_balanceOverflow froom address h
-      · cases h
-    · rcases Base.bind_eq_error h with h | ⟨_, -, h⟩
-      · exact processMessage_ne_balanceOverflow froom address h
-      · cases h
+  rcases processMessageCall_error_cases h with ⟨read, hprep, _⟩ | ⟨first, hprep, hcase⟩
+  · exact prepareFirstFrame_ne_state (fun _ h => by cases h) read hprep
+  -- The authorizations keep every balance.
+  have froom : SupplyRoom fork first.state.supply := by
+    rwa [supply_prepareFirstFrame hprep]
+  -- No call or creation overflows a balance when the supply it starts with leaves room.
+  rcases hcase with ⟨_, h⟩ | ⟨_, _, h⟩
+  · exact processCreateMessage_ne_balanceOverflow froom address h
+  · exact processMessage_ne_balanceOverflow froom address h
 
 /-- A run of a transaction never overflows a balance when the supply before it leaves room.
 
@@ -105,55 +92,24 @@ private theorem runTransaction_ne_balanceOverflow [LawfulGasMeter Meter]
     (room : SupplyRoom fork (TransactionState.ofBlock block).supply) (address : Address) :
     runTransaction Meter env block included tx ≠ .error (.state (.balanceOverflow address)) := by
   intro h
-  rw [runTransaction_unfold] at h
-  rcases Base.bind_eq_error h with h | ⟨target, -, h⟩
-  · unfold messageTarget at h
-    split at h
-    · cases h
-    · unfold Except.mapError at h
-      split at h <;> cases h
   -- The sender first pays the fee for the whole gas limit and the blob gas.
-  rcases Base.bind_eq_error h with h | ⟨bought, hbought, h⟩
-  · unfold Except.mapError at h
-    split at h
-    · rename_i he'
-      cases h
-      cases error_buyGas he'
-    · cases h
-  have hbought := Base.mapError_ok_iff.mp hbought
+  rcases runTransaction_state_error_cases h with he | ⟨_, bought, _, -, hbought, -, hcase⟩
+  · cases error_buyGas he
   have hbuy := (supply_buyGas hbought).1
-  rcases Base.bind_eq_error h with h | ⟨message, -, h⟩
-  · rw [transactionMessage_eq] at h
-    cases h
-  rcases Base.bind_eq_error h with h | ⟨output, houtput, h⟩
+  rcases hcase with h | ⟨output, houtput, h⟩
   -- So the first message starts with at most the supply before the transaction.
   · exact processMessageCall_ne_balanceOverflow (room.mono (by omega)) address h
   have hended := (supplyLe_processMessageCall houtput).1
-  rcases Base.bind_eq_error h with h | ⟨⟨settled, used⟩, -, h⟩
-  · unfold Except.mapError at h
-    split at h
-    · rename_i he'
-      cases h
-      -- The settlement credits the refund of the sender and the priority fee of the beneficiary.
-      refine settleGas_ne_balanceOverflow ?_ _ he'
-      -- Those two add up to at most the fee that the sender paid.
-      --
-      -- So each credit raises one balance to at most the supply before the transaction.
-      have conserve := settlement_conserves hMin hPrice
-        (output.gasLeft + output.reservoir) output.refund
-      have := room.lt
-      dsimp only at conserve
-      omega
-    · cases h
-  rcases Base.bind_eq_error h with h | ⟨deleted, -, h⟩
-  · unfold Except.mapError at h
-    split at h
-    · rename_i he'
-      cases h
-      -- The deletions at the end credit nothing.
-      exact deleteAccounts_ne_error _ _ _ he'
-    · cases h
-  · cases h
+  -- The settlement credits the refund of the sender and the priority fee of the beneficiary.
+  refine settleGas_ne_balanceOverflow ?_ _ h
+  -- Those two add up to at most the fee that the sender paid.
+  --
+  -- So each credit raises one balance to at most the supply before the transaction.
+  have conserve := settlement_conserves hMin hPrice
+    (output.gasLeft + output.reservoir) output.refund
+  have := room.lt
+  dsimp only at conserve
+  omega
 
 end
 

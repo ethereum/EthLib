@@ -247,53 +247,44 @@ theorem goodAt_processMessageCall
     GoodAt address code Inv output.state ∧
       -- The account at `address` is still not created by the transaction.
       address ∉ output.state.createdAccounts := by
-  rw [processMessageCall_unfold] at h
-  split at h
+  rcases processMessageCall_ok_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hfirst, hcase⟩
   · -- A halt before the first frame keeps the state, up to its reads.
-    split at h
-    · cases h
-    · cases h
-      exact ⟨good.of_keepsAt (.of_eq rfl (fun _ => rfl) rfl), fresh⟩
-  · rename_i first hfirst
-    obtain ⟨keeps, runs, hcodeAddress⟩ := prepareFirstFrame_keepsAt hyp recipient apart.1 hfirst
-    -- No frame of the run of the first frame outputs a code that collides.
-    have far := apart.2 first hfirst
-    unfold FirstFrame.start at far
-    rw [(substate_prepareFirstFrame hfirst).2.2.1] at far
-    have good1 : GoodAt address code Inv first.state := good.of_keepsAt keeps
-    -- The account holds code, so a message never creates it.
-    have hcode1 : (first.state.getAccount address).codeHash ≠ EMPTY_CODE_HASH := by
-      rw [good1.1.1]
-      exact hyp.hash_ne
-    have fresh1 : address ∉ first.state.createdAccounts := by
-      rw [createdAccounts_prepareFirstFrame hfirst]
-      exact fresh
-    have runs1 := runs good.1
-    split at h
-    · -- A creation goes to an address without code.
-      rename_i hnone
-      obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      have hne : first.message.currentTarget ≠ address := fun hat =>
-        absurd ((substate_prepareFirstFrame hfirst).2.2.1.trans hnone) (runs1 hat).2
-      have fr := createsFresh_processCreateMessage hrun
-      rw [hnone] at far
-      rw [state_ofFrame]
-      refine ⟨goodAt_processCreateMessage hyp frames hrun far
-        ((hcodeAddress hnone).trans (creates hnone)) good1 hne, fun mem => ?_⟩
-      rcases fr.fresh address mem fresh1 with h0 | h0
-      · exact hcode1 h0.2
-      · exact hne h0.symm
-    · rename_i t hsome
-      obtain ⟨⟨evm, _⟩, hrun, h⟩ := bind_ok_iff.mp h
-      cases h
-      have fr := createsFresh_processMessage hrun
-      rw [hsome] at far
-      rw [state_ofFrame]
-      refine ⟨goodAt_processMessage hyp frames hrun far good1 runs1, fun mem => ?_⟩
-      rcases fr.fresh address mem fresh1 with h0 | h0
-      · exact hcode1 h0.2
-      · exact h0.elim
+    rw [hs]
+    exact ⟨good.of_keepsAt (.of_eq rfl (fun _ => rfl) rfl), fresh⟩
+  obtain ⟨keeps, runs, hcodeAddress⟩ := prepareFirstFrame_keepsAt hyp recipient apart.1 hfirst
+  -- No frame of the run of the first frame outputs a code that collides.
+  have far := apart.2 first hfirst
+  unfold FirstFrame.start at far
+  rw [(substate_prepareFirstFrame hfirst).2.2.1] at far
+  have good1 : GoodAt address code Inv first.state := good.of_keepsAt keeps
+  -- The account holds code, so a message never creates it.
+  have hcode1 : (first.state.getAccount address).codeHash ≠ EMPTY_CODE_HASH := by
+    rw [good1.1.1]
+    exact hyp.hash_ne
+  have fresh1 : address ∉ first.state.createdAccounts := by
+    rw [createdAccounts_prepareFirstFrame hfirst]
+    exact fresh
+  have runs1 := runs good.1
+  rcases hcase with ⟨hnone, evm, _, hrun, hs⟩ | ⟨_, hsome, evm, _, hrun, hs⟩
+  · -- A creation goes to an address without code.
+    have hne : first.message.currentTarget ≠ address := fun hat =>
+      absurd ((substate_prepareFirstFrame hfirst).2.2.1.trans hnone) (runs1 hat).2
+    have fr := createsFresh_processCreateMessage hrun
+    rw [hnone] at far
+    rw [hs, state_ofFrame]
+    refine ⟨goodAt_processCreateMessage hyp frames hrun far
+      ((hcodeAddress hnone).trans (creates hnone)) good1 hne, fun mem => ?_⟩
+    rcases fr.fresh address mem fresh1 with h0 | h0
+    · exact hcode1 h0.2
+    · exact hne h0.symm
+  · have fr := createsFresh_processMessage hrun
+    rw [hsome] at far
+    rw [hs, state_ofFrame]
+    refine ⟨goodAt_processMessage hyp frames hrun far good1 runs1, fun mem => ?_⟩
+    rcases fr.fresh address mem fresh1 with h0 | h0
+    · exact hcode1 h0.2
+    · exact h0.elim
 
 /-- From Cancun, a transaction keeps the invariant and the account at `address`.
 

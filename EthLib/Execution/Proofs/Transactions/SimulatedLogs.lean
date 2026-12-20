@@ -27,23 +27,6 @@ open EthLib.Execution.State (BlockState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-- The first frame of a transaction keeps both lists of logs of the substate it is given. -/
-private theorem logs_prepareFirstFrame {chainId : Nat} {message : Message fork}
-    {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
-    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
-    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
-      .ok first) :
-    first.substate.logs = substate.logs ∧
-      first.substate.simulatedLogs = substate.simulatedLogs := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact ⟨rfl, rfl⟩
-  | some _ =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    -- With or without a delegate, the frame keeps both lists of logs.
-    exact run.result_of (fun _ => ⟨rfl, rfl⟩) fun _ _ _ => ⟨rfl, rfl⟩
-
 /-- The first frame of a transaction keeps the simulated logs of the substate it is given.
 
 Everything else that it computes does not read them. -/
@@ -145,9 +128,10 @@ theorem simulatedLogs_processMessageCall [LawfulGasMeter Meter]
     · cases h
       rfl
   rename_i first hfirst
-  obtain ⟨hlogs, hsim⟩ := logs_prepareFirstFrame hfirst
   have equal : first.substate.simulatedLogs = first.substate.logs := by
-    rw [hlogs, hsim, start]
+    obtain ⟨-, ⟨_, hs⟩, -⟩ := prepareFirstFrame_fields hfirst
+    rw [hs]
+    exact start
   split at h
   · obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
     cases h

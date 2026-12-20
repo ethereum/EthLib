@@ -92,30 +92,6 @@ private theorem keepsCodeRules_foldlM_applyAuthorization {chainId : Nat} :
 
 /-! ## The message -/
 
-/-- Preparing the first frame of a message keeps the rules. -/
-private theorem keepsCodeRules_prepareFirstFrame {chainId : Nat} {message : Message fork}
-    {state : TransactionState} {substate : Substate} {auths : List Authorization}
-    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
-    (hauth : auths = [] ∨ .pectra ≤ fork)
-    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
-      .ok first) :
-    KeepsCodeRules (TxCodeRules fork) state first.state := by
-  cases htarget : message.target with
-  | none =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps htarget h
-    exact .of_codeWrites rfl
-  | some target =>
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_call_steps htarget h
-    have vdone : KeepsCodeRules (TxCodeRules fork) state run.done.state :=
-      keepsCodeRules_foldlM_applyAuthorization hauth run.doneOk
-    -- Every later step only records reads, which keep the written codes.
-    have v1 : KeepsCodeRules (TxCodeRules fork) state run.read :=
-      run.read_of (vdone.trans (.of_codeWrites rfl)) vdone
-    have v2 : KeepsCodeRules (TxCodeRules fork) state (run.read.recordAccountRead target) :=
-      v1.trans (.of_codeWrites rfl)
-    -- The frame starts from the read of its code: of the recipient, or also of the delegate.
-    exact run.result_of (fun _ => v2) fun _ _ _ => v2.trans (.of_codeWrites rfl)
-
 /-- The message of a transaction keeps the rules.
 
 It deploys code, which meets the rules of a deployed code at its fork. -/
@@ -127,27 +103,18 @@ theorem keepsCodeRules_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
       .ok output) :
     KeepsCodeRules (TxCodeRules fork) state output.state := by
   have hmono : ∀ code, CodeRules fork code → TxCodeRules fork code := fun _ => .inl
-  rw [processMessageCall_unfold] at h
-  rcases hprep : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid
-    with ⟨e, read⟩ | first
-  · rw [hprep] at h
-    dsimp only at h
-    split at h
-    · cases h
-    · cases h
-      exact .of_codeWrites rfl
-  · rw [hprep] at h
-    dsimp only at h
-    have vfirst := keepsCodeRules_prepareFirstFrame hauth hprep
-    split at h
-    · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      rw [state_ofFrame]
-      exact vfirst.trans ((keepsCodeRules_processCreateMessage hrun).mono hmono)
-    · obtain ⟨⟨evm, used⟩, hrun, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      rw [state_ofFrame]
-      exact vfirst.trans ((keepsCodeRules_processMessage hrun).mono hmono)
+  rcases processMessageCall_ok_cases h with
+    ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
+  · rw [hs]
+    exact .of_codeWrites rfl
+  have vfirst := prepareFirstFrame_state_of (P := KeepsCodeRules (TxCodeRules fork) state)
+    (.refl _) (fun _ hdone => keepsCodeRules_foldlM_applyAuthorization hauth hdone)
+    (fun _ _ v => v.trans (.of_codeWrites rfl)) hprep
+  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
+  · rw [hs, state_ofFrame]
+    exact vfirst.trans ((keepsCodeRules_processCreateMessage hrun).mono hmono)
+  · rw [hs, state_ofFrame]
+    exact vfirst.trans ((keepsCodeRules_processMessage hrun).mono hmono)
 
 /-! ## The transaction -/
 
