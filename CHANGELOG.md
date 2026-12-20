@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the accountable safety form over two runs no longer needs a slashed bound from the caller ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
+- In Lean, the accountable safety form over two runs no longer needs a slashed bound from the caller ([#6853](https://github.com/ethereum/EthLib/pull/6853), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `accountable_safety_slack_of_forked_runs_of_slashings` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) derives it from the slashings of the two branches and the slashed keys active at `x`.
   `RunWindowQueueBounds` (new, same file) holds the caller bounds other than the slashed one, and `RunWindowBounds` now extends it.
   `RunWindowQueueBounds.toRunWindowBounds` (new, same file) gives the slashed field from the run.
