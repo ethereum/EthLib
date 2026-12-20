@@ -92,6 +92,30 @@ theorem churn_le_of_balanceChurnPeriod_eq_ok {minDelay total churn period : UInt
   rw [hperiod, Nat.add_sub_cancel_left, hD, ← Nat.mul_assoc, Nat.mul_comm 200, Nat.mul_assoc]
   exact Nat.div_mul_le_self _ _
 
+/-- From Electra: a churn `k` times as large cuts the epochs of churn of the period `k` times. -/
+theorem mul_epochs_le_of_balanceChurnPeriod_eq_ok
+    -- The delay, the total balance, two churns, their periods and a factor `k`.
+    {minDelay total churn churn' period period' : UInt64} {k : Nat}
+    -- The second churn is at least `k` times the first.
+    (scaled : k * churn.toNat ≤ churn'.toNat)
+    -- The first churn gives the period `period`.
+    (h : balanceChurnPeriod minDelay total churn = .ok period)
+    -- The second churn gives the period `period'`.
+    (h' : balanceChurnPeriod minDelay total churn' = .ok period') :
+    -- `k` times the epochs of churn of the second period fit in those of the first.
+    k * (period'.toNat - minDelay.toNat) ≤ period.toNat - minDelay.toNat := by
+  obtain ⟨-, -, pos, -, hperiod⟩ := balanceChurnPeriod_eq_ok_iff.mp h
+  obtain ⟨-, -, -, -, hperiod'⟩ := balanceChurnPeriod_eq_ok_iff.mp h'
+  rw [hperiod, hperiod', Nat.add_sub_cancel_left, Nat.add_sub_cancel_left]
+  apply (Nat.le_div_iff_mul_le (by omega)).mpr
+  -- Each of the `q'` epochs of the second period spends `200 c'`, at least `200 k c`, of `10 t`.
+  calc k * (10 * total.toNat / (200 * churn'.toNat)) * (200 * churn.toNat)
+      = 10 * total.toNat / (200 * churn'.toNat) * (200 * (k * churn.toNat)) := by
+        rw [Nat.mul_comm k, Nat.mul_assoc, Nat.mul_left_comm k]
+    _ ≤ 10 * total.toNat / (200 * churn'.toNat) * (200 * churn'.toNat) :=
+        Nat.mul_le_mul_left _ (Nat.mul_le_mul_left 200 scaled)
+    _ ≤ 10 * total.toNat := Nat.div_mul_le_self _ _
+
 /-- From Electra: the period keeps a safety margin of `1/3 - SAFETY_DECAY/100` of the balance. -/
 theorem safetyMargin_of_balanceChurnPeriod_eq_ok
     -- The delay, the total balance, the churn, the period, and a stake `x`.
@@ -862,6 +886,88 @@ theorem computeWeakSubjectivityPeriodGloas_le_mainnet
   have hdiv : 10 * t / (200 * w) < 1403 := (Nat.div_lt_iff_lt_mul (by omega)).mpr (by omega)
   omega
 
+/-- On mainnet from Gloas, from `2^23` ether, the weighted churn is at least twice Electra's.
+
+From `2^23` ether the Electra churn leaves its floor of 128 ether, so it grows with the balance.
+
+The Electra churn is that of any state with the same total active balance. -/
+theorem two_mul_getBalanceChurnLimit_le_gloasWeightedChurn_mainnet {fork' : Base.Fork}
+    -- A mainnet state at or after Gloas, a state of any fork, a total balance and two churns.
+    {state : BeaconState Preset.mainnet fork} {state' : BeaconState Preset.mainnet fork'}
+    {total weighted electra : Gwei}
+    -- The fork of `state` is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- Both states have the total active balance `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
+    (totalOk' : getTotalActiveBalance state' = .ok total)
+    -- The total active balance is at least `2^23` ether.
+    (large : 2 ^ 23 * 10 ^ 9 ≤ total.toNat)
+    -- The weighted churn of EIP-8061 at `state` is `weighted`.
+    (weightedOk : gloasWeightedChurn Config.mainnet state = .ok weighted)
+    -- The Electra churn of balance at `state'` is `electra`.
+    (electraOk : getBalanceChurnLimit Config.mainnet state' = .ok electra) :
+    -- The weighted churn is at least twice the Electra churn.
+    2 * electra.toNat ≤ weighted.toNat := by
+  obtain ⟨exit, activation, consolidation, exitOk, activationOk, consolidationOk, -, -, value⟩ :=
+    gloasWeightedChurn_eq_ok_iff.mp weightedOk
+  rw [getActivationChurnLimit_of_exit exitOk, Except.ok.injEq] at activationOk
+  obtain ⟨_, totalExit, -, exitValue⟩ := getExitChurnLimit_ok_iff.mp exitOk
+  cases totalOk.symm.trans totalExit
+  obtain ⟨_, totalElectra, -, electraValue⟩ := getBalanceChurnLimit_ok_iff.mp electraOk
+  cases totalOk'.symm.trans totalElectra
+  have quotient : Config.mainnet.CONSOLIDATION_CHURN_LIMIT_QUOTIENT ≠ 0 := by decide
+  simp only [getConsolidationChurnLimit, gloas, ↓reduceIte, totalOk, liftArith, Uint64.divChecked,
+    quotient, Except.mapError, bind, Except.bind, pure, Except.pure,
+    Except.ok.injEq] at consolidationOk
+  subst activationOk exitValue consolidationOk electraValue
+  simp only [UInt64.toNat_min, toNat_roundToIncrement, UInt64.toNat_max, UInt64.toNat_div] at value ⊢
+  have increment : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 1000000000 := by decide
+  have exitQuotient : Config.mainnet.CHURN_LIMIT_QUOTIENT_GLOAS.toNat = 32768 := by decide
+  have consolidationQuotient :
+      Config.mainnet.CONSOLIDATION_CHURN_LIMIT_QUOTIENT.toNat = 65536 := by decide
+  have electraQuotient : Config.mainnet.CHURN_LIMIT_QUOTIENT.toNat = 65536 := by decide
+  have least : Config.mainnet.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat = 128000000000 := by decide
+  have cap :
+      Config.mainnet.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS.toNat = 256000000000 := by decide
+  simp only [increment, exitQuotient, consolidationQuotient, electraQuotient, least, cap]
+    at value ⊢
+  generalize total.toNat = t at *
+  generalize weighted.toNat = w at *
+  omega
+
+/-- On mainnet from Gloas, from `2^23` ether, the epochs of churn are at most half of Electra's.
+
+EIP-8061 says that it roughly halves the period.
+
+The Electra period is that of any state with the same total active balance. -/
+theorem two_mul_computeWeakSubjectivityPeriodGloas_le_electra_mainnet {fork' : Base.Fork}
+    -- A mainnet state at or after Gloas, a state of any fork, a total balance and two periods.
+    {state : BeaconState Preset.mainnet fork} {state' : BeaconState Preset.mainnet fork'}
+    {total : Gwei} {period period' : Epoch}
+    -- The fork of `state` is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- Both states have the total active balance `total`.
+    (totalOk : getTotalActiveBalance state = .ok total)
+    (totalOk' : getTotalActiveBalance state' = .ok total)
+    -- The total active balance is at least `2^23` ether.
+    (large : 2 ^ 23 * 10 ^ 9 ≤ total.toNat)
+    -- The rule of Gloas gives the period `period` for `state`.
+    (periodOk : computeWeakSubjectivityPeriodGloas Config.mainnet state = .ok period)
+    -- The rule of Electra gives the period `period'` for `state'`.
+    (periodOk' : computeWeakSubjectivityPeriodElectra Config.mainnet state' = .ok period') :
+    -- Twice the epochs beyond the withdrawal delay of the Gloas period fit in those of Electra.
+    2 * (period.toNat - Config.mainnet.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) ≤
+      period'.toNat - Config.mainnet.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat := by
+  obtain ⟨total₁, weighted, totalOk₁, weightedOk, periodOk⟩ :=
+    computeWeakSubjectivityPeriodGloas_eq_ok_iff.mp periodOk
+  cases totalOk.symm.trans totalOk₁
+  obtain ⟨total₂, electra, totalOk₂, electraOk, periodOk'⟩ :=
+    computeWeakSubjectivityPeriodElectra_eq_ok_iff.mp periodOk'
+  cases totalOk'.symm.trans totalOk₂
+  exact mul_epochs_le_of_balanceChurnPeriod_eq_ok
+    (two_mul_getBalanceChurnLimit_le_gloasWeightedChurn_mainnet gloas totalOk totalOk' large
+      weightedOk electraOk) periodOk' periodOk
+
 /-! ## The staleness check -/
 
 /-- After the first slot of the epoch, the root of the checkpoint block is the one the state holds.
@@ -1040,267 +1146,5 @@ theorem isWithinWeakSubjectivityPeriod_of_slot_le {storeFork storeFork' : Base.F
     ⟨hepoch, hroot, period, slot', hperiod, hslot', hlt, ?_⟩
   have := of_decide_eq_true hdecide.symm
   exact (decide_eq_true (Nat.le_trans hepochLe this)).symm
-
-
-/-! ## Gloas weighted churn vs Electra balance churn on mainnet -/
-
-/-- Exact mainnet values of the Gloas weighted churn and Electra balance churn. -/
-private theorem gloasWeightedChurn_mainnet_values
-    -- A state at or after Gloas and its total active balance.
-    {state : BeaconState Preset.mainnet fork} {total : Gwei}
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The total active balance of the state is `total`.
-    (totalOk : getTotalActiveBalance state = .ok total) :
-    -- Both churn limits succeed with their exact natural-number values.
-    ∃ weighted electra : Gwei,
-      gloasWeightedChurn Config.mainnet state = .ok weighted ∧
-      getBalanceChurnLimit Config.mainnet state = .ok electra ∧
-      electra.toNat = max 128000000000 (total.toNat / 65536) -
-        max 128000000000 (total.toNat / 65536) % 1000000000 ∧
-      weighted.toNat =
-        2 * (max 128000000000 (total.toNat / 32768) -
-            max 128000000000 (total.toNat / 32768) % 1000000000) / 3 +
-          min 256000000000 (max 128000000000 (total.toNat / 32768) -
-            max 128000000000 (total.toNat / 32768) % 1000000000) / 3 +
-          (total.toNat / 65536 - total.toNat / 65536 % 1000000000) := by
-  have ht : total.toNat < 2 ^ 64 := total.toNat_lt_size
-  have two64 : (2 % 2 ^ 64 : Nat) = 2 := rfl
-  have three64 : (3 % 2 ^ 64 : Nat) = 3 := rfl
-  have exitEq : getExitChurnLimit Config.mainnet state =
-      .ok (roundToIncrement Preset.mainnet (max 128000000000 (total / 32768))) := by
-    have q : Config.mainnet.CHURN_LIMIT_QUOTIENT_GLOAS = 32768 := rfl
-    have m : Config.mainnet.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA = 128000000000 := rfl
-    unfold getExitChurnLimit
-    rw [totalOk, q, m]
-    simp only [liftArith, Uint64.divChecked, bind, Except.bind, Except.mapError]
-    rfl
-  have electraEq : getBalanceChurnLimit Config.mainnet state =
-      .ok (roundToIncrement Preset.mainnet (max 128000000000 (total / 65536))) := by
-    have q : Config.mainnet.CHURN_LIMIT_QUOTIENT = 65536 := rfl
-    have m : Config.mainnet.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA = 128000000000 := rfl
-    unfold getBalanceChurnLimit
-    rw [totalOk, q, m]
-    simp only [liftArith, Uint64.divChecked, bind, Except.bind, Except.mapError]
-    rfl
-  have activationEq : getActivationChurnLimit Config.mainnet state =
-      .ok (min 256000000000
-        (roundToIncrement Preset.mainnet (max 128000000000 (total / 32768)))) := by
-    have c : Config.mainnet.MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS = 256000000000 := rfl
-    unfold getActivationChurnLimit
-    rw [exitEq, c]
-    simp only [bind, Except.bind]
-    rfl
-  have consolidationEq : getConsolidationChurnLimit Config.mainnet state =
-      .ok (roundToIncrement Preset.mainnet (total / 65536)) := by
-    have q : Config.mainnet.CONSOLIDATION_CHURN_LIMIT_QUOTIENT = 65536 := rfl
-    unfold getConsolidationChurnLimit
-    rw [ite_eq_left gloas, totalOk, q]
-    simp only [liftArith, Uint64.divChecked, bind, Except.bind, Except.mapError]
-    rfl
-  have roundNat : ∀ amount : Gwei,
-      (roundToIncrement Preset.mainnet amount).toNat =
-        amount.toNat - amount.toNat % 1000000000 := by
-    intro amount
-    have inc : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT = 1000000000 := rfl
-    unfold roundToIncrement
-    rw [inc, UInt64.toNat_sub_of_le _ _
-      (UInt64.le_iff_toNat_le.mpr (by rw [UInt64.toNat_mod]; exact Nat.mod_le _ _)),
-      UInt64.toNat_mod]
-    rfl
-  have maxNat : ∀ a b : Gwei, (max a b).toNat = max a.toNat b.toNat := by
-    intro a b
-    by_cases h : a ≤ b
-    · have hle : a.toNat ≤ b.toNat := UInt64.le_iff_toNat_le.mp h
-      simp [max, h]; omega
-    · have hlt : ¬ a.toNat ≤ b.toNat := fun hh => h (UInt64.le_iff_toNat_le.mpr hh)
-      simp [max, h]; omega
-  have minNat : ∀ a b : Gwei, (min a b).toNat = min a.toNat b.toNat := by
-    intro a b
-    by_cases h : a ≤ b
-    · have hle : a.toNat ≤ b.toNat := UInt64.le_iff_toNat_le.mp h
-      simp [min, h]; omega
-    · have hlt : ¬ a.toNat ≤ b.toNat := fun hh => h (UInt64.le_iff_toNat_le.mpr hh)
-      simp [min, h]; omega
-  have exitNat : (roundToIncrement Preset.mainnet
-        (max 128000000000 (total / 32768))).toNat =
-      max 128000000000 (total.toNat / 32768) -
-        max 128000000000 (total.toNat / 32768) % 1000000000 := by
-    rw [roundNat]
-    congr 1 <;> simp [maxNat, UInt64.toNat_div]
-  have electraNat : (roundToIncrement Preset.mainnet
-        (max 128000000000 (total / 65536))).toNat =
-      max 128000000000 (total.toNat / 65536) -
-        max 128000000000 (total.toNat / 65536) % 1000000000 := by
-    rw [roundNat]
-    congr 1 <;> simp [maxNat, UInt64.toNat_div]
-  have consolidationNat : (roundToIncrement Preset.mainnet (total / 65536)).toNat =
-      total.toNat / 65536 - total.toNat / 65536 % 1000000000 := by
-    rw [roundNat, UInt64.toNat_div]
-    rfl
-  have activationNat : (min 256000000000
-        (roundToIncrement Preset.mainnet (max 128000000000 (total / 32768)))).toNat =
-      min 256000000000 (max 128000000000 (total.toNat / 32768) -
-        max 128000000000 (total.toNat / 32768) % 1000000000) := by
-    rw [minNat, exitNat]
-    rfl
-  obtain ⟨weighted, weightedNat⟩ := Uint64.exists_toNat_eq
-    (n := 2 * (max 128000000000 (total.toNat / 32768) -
-          max 128000000000 (total.toNat / 32768) % 1000000000) / 3 +
-        min 256000000000 (max 128000000000 (total.toNat / 32768) -
-          max 128000000000 (total.toNat / 32768) % 1000000000) / 3 +
-        (total.toNat / 65536 - total.toNat / 65536 % 1000000000)) (by omega)
-  have weightedEq : gloasWeightedChurn Config.mainnet state = .ok weighted := by
-    refine gloasWeightedChurn_eq_ok_iff.mpr ⟨_, _, _, exitEq, activationEq, consolidationEq,
-      by omega, by omega, ?_⟩
-    rw [weightedNat, exitNat, activationNat, consolidationNat]
-  exact ⟨weighted, _, weightedEq, electraEq, electraNat, weightedNat⟩
-
-/-- On mainnet from Gloas, both the weighted churn and the Electra balance churn succeed. -/
-theorem gloasWeightedChurn_and_balanceChurnLimit_exists_mainnet
-    -- A mainnet state at or after Gloas and its total active balance.
-    {state : BeaconState Preset.mainnet fork} {total : Gwei}
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The total active balance of the state is `total`.
-    (totalOk : getTotalActiveBalance state = .ok total) :
-    -- Both churn computations succeed.
-    ∃ weighted electra : Gwei,
-      gloasWeightedChurn Config.mainnet state = .ok weighted ∧
-      getBalanceChurnLimit Config.mainnet state = .ok electra := by
-  obtain ⟨weighted, electra, weightedEq, electraEq, -, -⟩ :=
-    gloasWeightedChurn_mainnet_values gloas totalOk
-  exact ⟨weighted, electra, weightedEq, electraEq⟩
-
-/-- On mainnet from Gloas, weighted churn is below Electra churn iff balance is below 65,536 ETH. -/
-theorem gloasWeightedChurn_lt_balanceChurnLimit_iff_mainnet
-    -- A mainnet state at or after Gloas, its total active balance and both churns.
-    {state : BeaconState Preset.mainnet fork} {total weighted electra : Gwei}
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The total active balance of the state is `total`.
-    (totalOk : getTotalActiveBalance state = .ok total)
-    -- The Gloas weighted churn of the state is `weighted`.
-    (weightedOk : gloasWeightedChurn Config.mainnet state = .ok weighted)
-    -- The Electra balance churn of the state is `electra`.
-    (electraOk : getBalanceChurnLimit Config.mainnet state = .ok electra) :
-    -- The weighted churn is strictly below the Electra churn iff total balance is below 65,536 ETH.
-    weighted < electra ↔ total.toNat < 65536000000000 := by
-  obtain ⟨w, e, wEq, eEq, eNat, wNat⟩ := gloasWeightedChurn_mainnet_values gloas totalOk
-  cases weightedOk.symm.trans wEq
-  cases electraOk.symm.trans eEq
-  rw [UInt64.lt_iff_toNat_lt, wNat, eNat]
-  omega
-
-/-- From 65,536 ETH on mainnet at Gloas, weighted churn exceeds Electra churn, and only then. -/
-theorem balanceChurnLimit_lt_gloasWeightedChurn_iff_mainnet
-    -- A mainnet state at or after Gloas, its total active balance and both churns.
-    {state : BeaconState Preset.mainnet fork} {total weighted electra : Gwei}
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The total active balance of the state is `total`.
-    (totalOk : getTotalActiveBalance state = .ok total)
-    -- The Gloas weighted churn of the state is `weighted`.
-    (weightedOk : gloasWeightedChurn Config.mainnet state = .ok weighted)
-    -- The Electra balance churn of the state is `electra`.
-    (electraOk : getBalanceChurnLimit Config.mainnet state = .ok electra) :
-    -- The Electra churn is strictly below the weighted churn iff total balance reaches 65,536 ETH.
-    electra < weighted ↔ 65536000000000 ≤ total.toNat := by
-  obtain ⟨w, e, wEq, eEq, eNat, wNat⟩ := gloasWeightedChurn_mainnet_values gloas totalOk
-  cases weightedOk.symm.trans wEq
-  cases electraOk.symm.trans eEq
-  rw [UInt64.lt_iff_toNat_lt, wNat, eNat]
-  omega
-
-/-- Below 65,536 ETH on mainnet from Gloas, weighted churn is 1 Gwei below the 128 ETH floor. -/
-theorem gloasWeightedChurn_mainnet_of_lt
-    -- A mainnet state at or after Gloas, its total active balance and both churns.
-    {state : BeaconState Preset.mainnet fork} {total weighted electra : Gwei}
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The total active balance of the state is `total`.
-    (totalOk : getTotalActiveBalance state = .ok total)
-    -- The Gloas weighted churn of the state is `weighted`.
-    (weightedOk : gloasWeightedChurn Config.mainnet state = .ok weighted)
-    -- The Electra balance churn of the state is `electra`.
-    (electraOk : getBalanceChurnLimit Config.mainnet state = .ok electra)
-    -- The total active balance is below 65,536 ether.
-    (below : total.toNat < 65536000000000) :
-    -- The weighted churn is 1 Gwei below 128 ether and the Electra churn is 128 ether.
-    weighted.toNat = 127999999999 ∧ electra.toNat = 128000000000 := by
-  obtain ⟨w, e, wEq, eEq, eNat, wNat⟩ := gloasWeightedChurn_mainnet_values gloas totalOk
-  cases weightedOk.symm.trans wEq
-  cases electraOk.symm.trans eEq
-  exact ⟨by rw [wNat]; omega, by rw [eNat]; omega⟩
-
-/-- Below 65,536 ETH on mainnet from Gloas, the Gloas period is at least the Electra period. -/
-theorem balanceChurnPeriod_electra_le_gloas_mainnet
-    -- A mainnet state at or after Gloas, its total balance, both churns, a delay and both periods.
-    {state : BeaconState Preset.mainnet fork} {total weighted electra delay : Gwei}
-    {periodGloas periodElectra : Epoch}
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The total active balance of the state is `total`.
-    (totalOk : getTotalActiveBalance state = .ok total)
-    -- The Gloas weighted churn of the state is `weighted`.
-    (weightedOk : gloasWeightedChurn Config.mainnet state = .ok weighted)
-    -- The Electra balance churn of the state is `electra`.
-    (electraOk : getBalanceChurnLimit Config.mainnet state = .ok electra)
-    -- The total active balance is below 65,536 ether.
-    (below : total.toNat < 65536000000000)
-    -- The Gloas period succeeds with `periodGloas`.
-    (gloasPeriodOk : balanceChurnPeriod delay total weighted = .ok periodGloas)
-    -- The Electra period succeeds with `periodElectra`.
-    (electraPeriodOk : balanceChurnPeriod delay total electra = .ok periodElectra) :
-    -- The Electra period is at most the Gloas period.
-    periodElectra ≤ periodGloas := by
-  obtain ⟨-, -, wPos, -, pG⟩ := balanceChurnPeriod_eq_ok_iff.mp gloasPeriodOk
-  obtain ⟨-, -, -, -, pE⟩ := balanceChurnPeriod_eq_ok_iff.mp electraPeriodOk
-  have wlt : weighted.toNat < electra.toNat :=
-    UInt64.lt_iff_toNat_lt.mp
-      ((gloasWeightedChurn_lt_balanceChurnLimit_iff_mainnet gloas totalOk weightedOk electraOk).mpr
-        below)
-  apply UInt64.le_iff_toNat_le.mpr
-  rw [pG, pE]
-  have hdiv :
-      10 * total.toNat / (200 * electra.toNat) ≤
-        10 * total.toNat / (200 * weighted.toNat) :=
-    Nat.div_le_div_left (by omega) (by omega)
-  omega
-
-/-- From 65,536 ETH on mainnet from Gloas, the Gloas period is at most the Electra period. -/
-theorem balanceChurnPeriod_gloas_le_electra_mainnet
-    -- A mainnet state at or after Gloas, its total balance, both churns, a delay and both periods.
-    {state : BeaconState Preset.mainnet fork} {total weighted electra delay : Gwei}
-    {periodGloas periodElectra : Epoch}
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The total active balance of the state is `total`.
-    (totalOk : getTotalActiveBalance state = .ok total)
-    -- The Gloas weighted churn of the state is `weighted`.
-    (weightedOk : gloasWeightedChurn Config.mainnet state = .ok weighted)
-    -- The Electra balance churn of the state is `electra`.
-    (electraOk : getBalanceChurnLimit Config.mainnet state = .ok electra)
-    -- The total active balance is at least 65,536 ether.
-    (atLeast : 65536000000000 ≤ total.toNat)
-    -- The Gloas period succeeds with `periodGloas`.
-    (gloasPeriodOk : balanceChurnPeriod delay total weighted = .ok periodGloas)
-    -- The Electra period succeeds with `periodElectra`.
-    (electraPeriodOk : balanceChurnPeriod delay total electra = .ok periodElectra) :
-    -- The Gloas period is at most the Electra period.
-    periodGloas ≤ periodElectra := by
-  obtain ⟨-, -, -, -, pG⟩ := balanceChurnPeriod_eq_ok_iff.mp gloasPeriodOk
-  obtain ⟨-, -, ePos, -, pE⟩ := balanceChurnPeriod_eq_ok_iff.mp electraPeriodOk
-  have elt : electra.toNat < weighted.toNat :=
-    UInt64.lt_iff_toNat_lt.mp
-      ((balanceChurnLimit_lt_gloasWeightedChurn_iff_mainnet gloas totalOk weightedOk electraOk).mpr
-        atLeast)
-  apply UInt64.le_iff_toNat_le.mpr
-  rw [pG, pE]
-  have hdiv :
-      10 * total.toNat / (200 * weighted.toNat) ≤
-        10 * total.toNat / (200 * electra.toNat) :=
-    Nat.div_le_div_left (by omega) (by omega)
-  omega
 
 end EthLib.Consensus

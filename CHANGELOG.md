@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, on mainnet from Gloas, the weak subjectivity period spends at most half the epochs of churn of the Electra rule, from `2^23` ether of total active balance ([#6910](https://github.com/ethereum/EthLib/pull/6910)).
+  `two_mul_computeWeakSubjectivityPeriodGloas_le_electra_mainnet` (new, `Consensus/Proofs/WeakSubjectivity.lean`) compares the two rules at the same total active balance, as EIP-8061 does.
+  `two_mul_getBalanceChurnLimit_le_gloasWeightedChurn_mainnet` (new, same file) shows the weighted churn is at least twice the Electra churn there.
+  `mul_epochs_le_of_balanceChurnPeriod_eq_ok` (new, same file) shows a churn `k` times as large cuts the epochs of churn `k` times.
 - In Lean, on mainnet from Gloas, the weighted churn and the Electra balance churn cross sharply at 65,536 ether of total active balance.
   `gloasWeightedChurn_lt_balanceChurnLimit_iff_mainnet`, `balanceChurnLimit_lt_gloasWeightedChurn_iff_mainnet` and `gloasWeightedChurn_mainnet_of_lt` (new, `Consensus/Proofs/WeakSubjectivity.lean`) prove the crossover and the 1 Gwei gap below it.
   `balanceChurnPeriod_electra_le_gloas_mainnet` and `balanceChurnPeriod_gloas_le_electra_mainnet` (new, same file) prove the weak-subjectivity period reverses order at the same threshold.
