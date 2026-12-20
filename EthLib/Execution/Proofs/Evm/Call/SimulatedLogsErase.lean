@@ -280,9 +280,13 @@ macro_rules
 private def Keeps (run : Evm fork Meter → Except EvmError (Evm fork Meter)) : Prop :=
   ∀ logs evm, run (evm.prependSimulatedLogs logs) = (·.prependSimulatedLogs logs) <$> run evm
 
-/-- Prove `Keeps run` from `dispatcher op = some run`, where `op` is the opcode.
+/-- Show that each instruction of one dispatcher keeps the logs in front.
 
-Each case that gives an instruction unfolds the listed definitions, then uses `prepend_free`. -/
+It takes the opcode, the hypothesis that the dispatcher gives the instruction, then the dispatcher.
+
+A case where the dispatcher gives no instruction closes at once.
+
+Each other case unfolds the listed definitions and moves the logs through each part. -/
 local syntax "keep_dispatch " ident ppSpace ident ppSpace ident
   " [" Lean.Parser.Tactic.simpLemma,* "]" : tactic
 
