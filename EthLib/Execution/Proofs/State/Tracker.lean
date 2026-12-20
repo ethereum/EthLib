@@ -325,15 +325,9 @@ theorem accountExists_destroyAccount_of_ne (tx : TransactionState) {address othe
   unfold accountExists destroyAccount
   rw [getAccountOptional_setAccount_of_ne _ _ hne, getAccountOptional_destroyStorage]
 
-/-- A property `P` of the transaction state holds after the removal of the empty touched accounts.
+/-- A property `P` of `tx` holds after the removal of the empty touched accounts.
 
-It holds when `P` holds for `tx`.
-
-It also needs this step.
-
-Take a state `s` with `P s` and an address `a` in `touched`.
-
-When `a` exists in `s` and is empty there, `P` holds for `s` after the deletion of `a`. -/
+Each deletion of an address of `touched` that exists and is empty must keep `P`. -/
 theorem destroyTouchedEmptyAccounts_invariant {fork : Fork} {tx : TransactionState}
     {touched : List Address} (P : TransactionState → Prop) (initial : P tx)
     (step : ∀ s, P s → ∀ a ∈ touched,
