@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a message of the p2p capability is rejected as too large exactly when it is compressed and its Snappy preamble declares more than 16 MiB ([#6850](https://github.com/ethereum/EthLib/pull/6850)).
+  It is compressed when the session uses Snappy and the message is not Hello, and the error carries the declared size.
+  An uncompressed message is never rejected as too large by this reader.
+  `decodeMessage_eq_error_tooLarge_iff` (new, `Networking/Proofs/Devp2p/P2p.lean`) states it for frame data, `decodeBody_eq_error_tooLarge_iff` (new, same file) for the body after the message ID, and `messageData_eq_error_tooLarge_iff` (new, same file) for the message data alone.
+  `Message.ofItem_eq_error` (new, same file) states that the reader of a message item fails only on its RLP, or on an ID of `0x04` or more.
+  `splitFrame_eq_error` (new, same file) states that the reader of the message ID fails only on its RLP.
+
 - In Lean, a frame is refused for a closed mplex stream exactly when this side sends it and it opens no stream ([#6851](https://github.com/ethereum/EthLib/pull/6851)).
   `step_eq_error_closedStream_iff` (new, `Networking/Proofs/Libp2p/MplexSession.lean`) states it.
   A frame that the other side sends is never refused for a closed stream.
