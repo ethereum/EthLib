@@ -1089,14 +1089,10 @@ private theorem split_pair_lt (a : WordPair) : a.toNat < splitLimit := by
   simp only [WordPair.toNat, splitLimit]
   omega
 
-private theorem split_signBit (a : UInt64) : (a &&& 1).toNat = a.toNat % 2 := by
-  rw [UInt64.toNat_and]
-  exact Nat.and_two_pow_sub_one_eq_mod _ 1
-
 private theorem split_low192_mod (a : Raw) :
     splitLow192 a % splitModulus =
       (⟨a.w0,a.w1⟩ : WordPair).toNat + splitLimit * (a.w2 &&& 1).toNat := by
-  rw [split_signBit]
+  rw [toNat_and_one]
   have h := Nat.mod_add_div a.w2.toNat 2
   have hh := split_pair_lt ⟨a.w0,a.w1⟩
   have hb : a.w2.toNat % 2 < 2 := Nat.mod_lt _ (by decide)
@@ -1141,7 +1137,7 @@ private theorem split_signedMagnitude_spec (a : Raw) (x : Int)
   let bit := a.w2 &&& 1
   have hw := split_pair_lt w
   have hbit : bit.toNat < 2 := by
-    rw [show bit.toNat = a.w2.toNat % 2 from split_signBit _]
+    rw [show bit.toNat = a.w2.toNat % 2 from toNat_and_one _]
     exact Nat.mod_lt _ (by decide)
   have hm := congrArg (fun z : SplitResidue => (z.val : Int)) h
   rw [ZMod.val_natCast, ZMod.val_intCast, split_low192_mod] at hm
@@ -1384,8 +1380,8 @@ private theorem weightWord (x y : UInt64) :
 
 private theorem weightRound (x : UInt64) :
     ((x >>> 15) &&& 1).toNat = x.toNat / 2^15 % 2 := by
-  rw [UInt64.toNat_and, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
-  exact Nat.and_two_pow_sub_one_eq_mod _ 1
+  rw [toNat_and_one, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
+  rfl
 
 private theorem roundWordPair (lo hi flag : UInt64)
     (hbound : lo.toNat + 2^64*hi.toNat + flag.toNat < 2^128) :
@@ -1394,7 +1390,7 @@ private theorem roundWordPair (lo hi flag : UInt64)
   let b := yes (lo+flag < lo)
   have hs := add_with_carry lo flag
   change (lo+flag).toNat + 2^64*b.toNat = lo.toNat + flag.toNat at hs
-  have h := add_exact (a:=hi) (b:=b) (by omega)
+  have h := Base.Uint64.toNat_add_of_lt (a:=hi) (b:=b) (by omega)
   change (lo+flag).toNat + (hi+b).toNat *2^64 = _
   rw [h]
   omega

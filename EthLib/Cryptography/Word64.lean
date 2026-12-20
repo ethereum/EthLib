@@ -1,5 +1,7 @@
 module
 
+import EthLib.Base.Uint64
+
 /-!
 # 64-bit word arithmetic
 
@@ -13,6 +15,8 @@ The Montgomery forms of the base fields of secp256k1 and secp256r1 run on these 
 @[expose] public section
 
 namespace EthLib.Cryptography.Word64
+
+open EthLib.Base.Uint64 (toNat_add_of_lt)
 
 /-- The radix of one word, `2^64`. -/
 abbrev wordRadix : Nat := 2^64
@@ -37,6 +41,10 @@ theorem low_toNat (x : UInt64) : (x &&& 0xFFFFFFFF).toNat = x.toNat % 2^32 := by
   rw [UInt64.toNat_and]
   change x.toNat &&& (2^32 - 1) = x.toNat % 2^32
   exact Nat.and_two_pow_sub_one_eq_mod _ _
+
+/-- The low bit of a word is the word mod `2`. -/
+theorem toNat_and_one (x : UInt64) : (x &&& 1).toNat = x.toNat % 2 := by
+  rw [UInt64.toNat_and, UInt64.toNat_one, Nat.and_one_is_mod]
 
 /-- The high half of a word is the word divided by `2^32`. -/
 theorem high_toNat (x : UInt64) : (x >>> 32).toNat = x.toNat / 2^32 := by
@@ -100,11 +108,6 @@ private theorem mul_exact {a b : UInt64} (h : a.toNat*b.toNat ≤ (halfRadix - 1
     (a*b).toNat = a.toNat*b.toNat := by
   rw [UInt64.toNat_mul, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt h (by decide))]
 
-/-- A word sum below `2^64` does not wrap. -/
-theorem add_exact {a b : UInt64} (h : a.toNat + b.toNat < 2^64) :
-    (a+b).toNat = a.toNat+b.toNat := by
-  rw [UInt64.toNat_add, Nat.mod_eq_of_lt h]
-
 /-- The high half of a product, from the four products of its halves. -/
 private theorem model_mulHigh (a b c d : Nat) :
     let w0 := a * c
@@ -166,14 +169,14 @@ theorem mulHigh_spec (a b : UInt64) : (mulHigh a b).toNat = a.toNat*b.toNat / 2^
   have ht : t.toNat = a1.toNat*b0.toNat + (w0.toNat/halfRadix) := by
     have hw0 : w0.toNat/halfRadix < halfRadix := Nat.div_lt_of_lt_mul w0.toNat_lt
     change (a1*b0 + (w0 >>> 32)).toNat = _
-    rw [add_exact (by
+    rw [toNat_add_of_lt (by
       rw [mul_exact h10, high_eq w0]
       exact Nat.lt_of_le_of_lt (Nat.add_le_add h10 (half_le hw0)) (by decide)),
       mul_exact h10, high_eq w0]
   have hw : w1.toNat = a0.toNat*b1.toNat + t.toNat % halfRadix := by
     have htm := Nat.mod_lt t.toNat (show 0 < halfRadix by decide)
     change (a0*b1 + (t &&& 0xffffffff)).toNat = _
-    rw [add_exact (by
+    rw [toNat_add_of_lt (by
       rw [mul_exact h01, low_eq t]
       exact Nat.lt_of_le_of_lt (Nat.add_le_add h01 (half_le htm)) (by decide)),
       mul_exact h01, low_eq t]
@@ -182,10 +185,10 @@ theorem mulHigh_spec (a b : UInt64) : (mulHigh a b).toNat = a.toNat*b.toNat / 2^
   have he : (mulHigh a b).toNat = a1.toNat*b1.toNat + t.toNat/halfRadix + w1.toNat/halfRadix := by
     change (a1*b1 + (t >>> 32) + (w1 >>> 32)).toNat = _
     have h1 := Nat.add_le_add h11 (half_le htd)
-    have e := add_exact (a := a1*b1) (b := t >>> 32) (by
+    have e := toNat_add_of_lt (a := a1*b1) (b := t >>> 32) (by
       rw [mul_exact h11, high_eq t]
       exact Nat.lt_of_le_of_lt h1 (by decide))
-    rw [add_exact (by
+    rw [toNat_add_of_lt (by
       rw [e, mul_exact h11, high_eq t, high_eq w1]
       exact Nat.lt_of_le_of_lt (Nat.add_le_add h1 (half_le hwd)) (by decide)),
       e, mul_exact h11, high_eq t, high_eq w1]
@@ -257,8 +260,8 @@ theorem mac_spec (a b w cin : UInt64) :
       a.toNat*b.toNat + w.toNat + cin.toNat := by omega
   have hh : hi.toNat + c1.toNat + c2.toNat < 2^64 := by omega
   change t.toNat + 2^64 * (hi + c1 + c2).toNat = _
-  rw [add_exact (a := hi + c1) (b := c2) (by rw [add_exact (by omega)]; exact hh),
-    add_exact (a := hi) (b := c1) (by omega)]
+  rw [toNat_add_of_lt (a := hi + c1) (b := c2) (by rw [toNat_add_of_lt (by omega)]; exact hh),
+    toNat_add_of_lt (a := hi) (b := c1) (by omega)]
   exact eh
 
 /-- A word difference and the subtrahend give the minuend, plus `2^64` on a borrow. -/
@@ -307,16 +310,33 @@ theorem addWithCarry_spec (a b carry : UInt64) (hc : carry.toNat ≤ 1) :
   simp only [addWithCarry, yes_sum, wordRadix] at h0 h1 ⊢
   omega
 
+/-- For any borrow in, low word plus subtrahends is the minuend plus `2^64` times the borrow out. -/
+theorem subWithBorrow_lo_add (a b borrow : UInt64) :
+    (subWithBorrow a b borrow).lo.toNat + b.toNat + borrow.toNat =
+      a.toNat + wordRadix * (subWithBorrow a b borrow).hi.toNat := by
+  have h0 := sub_split a b
+  have h1 := sub_split (a - b) borrow
+  simp only [subWithBorrow, yes_sum, wordRadix] at h0 h1 ⊢
+  omega
+
+/-- For any borrow in, the borrow out is at most two. -/
+theorem subWithBorrow_hi_le_two (a b borrow : UInt64) :
+    (subWithBorrow a b borrow).hi.toNat ≤ 2 := by
+  have h0 := yes_le_one (a < b)
+  have h1 := yes_le_one (a - b < borrow)
+  simp only [subWithBorrow, yes_sum]
+  omega
+
 /-- A subtraction word plus the subtrahends equals the minuend and the borrow. -/
 theorem subWithBorrow_spec (a b borrow : UInt64) (hc : borrow.toNat ≤ 1) :
     (subWithBorrow a b borrow).lo.toNat + b.toNat + borrow.toNat =
       a.toNat + wordRadix * (subWithBorrow a b borrow).hi.toNat ∧
     (subWithBorrow a b borrow).hi.toNat ≤ 1 := by
-  have h0 := sub_split a b
-  have h1 := sub_split (a - b) borrow
+  have h := subWithBorrow_lo_add a b borrow
   have hb := b.toNat_lt
-  have hl := (a - b - borrow).toNat_lt
-  simp only [subWithBorrow, yes_sum, wordRadix] at h0 h1 ⊢
+  have hl := (subWithBorrow a b borrow).lo.toNat_lt
+  refine ⟨h, ?_⟩
+  simp only [wordRadix] at h
   omega
 
 /-! ## Montgomery reduction -/
