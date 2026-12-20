@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a block parameter reads back unchanged exactly when any numeric value avoids `[2^252, 2^256)`, while numbers in that range read as hashes.
+  `hash32_quantityJson_eq_ok_iff`, `blockNumberOrTagOrHash_number_eq_hash`, and `blockNumberOrTagOrHash_blockParamJson_eq_ok_iff` (new, `Execution/Proofs/Rpc/BlockParam.lean`) give the exact round-trip and aliasing frontier.
+  No existing statement changes.
+
 - In Lean, a reachable fork-choice store walks from each known block back to the anchor ([#6894](https://github.com/ethereum/EthLib/pull/6894)).
   The walk succeeds and lists a chain of parent links at increasing slots.
   `Store.Reachable.getAncestorRoots_chain` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) shows it for `Store.getAncestorRoots`, when the anchor block is not after the anchor state.

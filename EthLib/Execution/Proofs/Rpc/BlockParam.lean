@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Rpc.BlockParam
 public import EthLib.Serialization.Proofs.JsonRpc
+import EthLib.Base.Proofs.Nat
 
 /-!
 # Proofs: the block parameter
@@ -305,5 +306,184 @@ theorem blockNumberOrTagOrHash_hashString (what : String) (h : Hash32) :
   simp only [dataJson]
   rw [hx]
   split <;> simp_all [pure, Except.pure]
+
+
+/-- A natural number writes in 64 hexadecimal digits exactly when it lies in `[2^252, 2^256)`. -/
+private theorem digits_length_eq {n : Nat} :
+    (Nat.toDigits 16 n).length = 64 ↔ 2 ^ 252 ≤ n ∧ n < 2 ^ 256 := by
+  have h63 : (16 : Nat) ^ 63 = 2 ^ 252 := by decide
+  have h64 : (16 : Nat) ^ 64 = 2 ^ 256 := by decide
+  constructor
+  · intro h
+    constructor
+    · by_cases hc : n < 2 ^ 252
+      · have hle : (Nat.toDigits 16 n).length ≤ 63 :=
+          (Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 63) (by omega) (by omega)).mpr
+            (by omega)
+        omega
+      · omega
+    · have hlt : n < 16 ^ 64 :=
+        (Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 64) (by omega) (by omega)).mp
+          (by omega)
+      omega
+  · rintro ⟨h1, h2⟩
+    have hle : (Nat.toDigits 16 n).length ≤ 64 :=
+      (Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 64) (by omega) (by omega)).mpr
+        (by omega)
+    have hgt : ¬ (Nat.toDigits 16 n).length ≤ 63 := by
+      intro hle63
+      have hlt : n < 16 ^ 63 :=
+        (Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 63) (by omega) (by omega)).mp hle63
+      omega
+    omega
+
+/-- Reading a lowercase hexadecimal digit character recovers its numeric value. -/
+private theorem hexValue_digitChar (d : Nat) (hd : d < 16) :
+    hexValue? (Nat.digitChar d) = some d.toUInt8 := by
+  have h : Nat.digitChar d = hexDigitChar (Fin.mk d hd) := by
+    simp only [EthLib.Base.digitChar_eq]
+    revert d
+    decide +revert
+  rw [h, hexValue?_hexDigitChar]
+
+/-- An even-length list of lowercase hexadecimal digits parses into half as many bytes. -/
+private theorem hexBytesFrom_digits :
+    ∀ (cs : List Char) (out : ByteArray),
+      (∀ c ∈ cs, ∃ d, d < 16 ∧ c = Nat.digitChar d) →
+      cs.length % 2 = 0 →
+      ∃ b : ByteArray, hexBytesFrom? cs out = some (out ++ b) ∧ b.size = cs.length / 2
+  | [], out, _, _ => ⟨.empty, by simp [hexBytesFrom?], rfl⟩
+  | [_], _, _, hlen => by simp at hlen
+  | c1 :: c2 :: rest, out, hall, hlen => by
+      obtain ⟨d1, hd1, rfl⟩ := hall c1 (by simp)
+      obtain ⟨d2, hd2, rfl⟩ := hall c2 (by simp)
+      obtain ⟨b, hb, hsize⟩ := hexBytesFrom_digits rest
+        (out.push (16 * d1.toUInt8 + d2.toUInt8))
+        (fun c hc => hall c (by simp [hc])) (by
+          simp only [List.length_cons] at hlen ⊢
+          omega)
+      refine ⟨ByteArray.mk ((16 * d1.toUInt8 + d2.toUInt8) :: b.data.toList).toArray, ?_, ?_⟩
+      · simp only [hexBytesFrom?, hexValue_digitChar d1 hd1,
+          hexValue_digitChar d2 hd2, bind, Option.bind]
+        rw [hb]
+        congr 1
+        apply ByteArray.ext
+        apply Array.ext'
+        simp [ByteArray.data_append]
+      · have hb1 : (ByteArray.mk ((16 * d1.toUInt8 + d2.toUInt8) :: b.data.toList).toArray).size =
+            b.size + 1 := by simp
+        rw [hb1, hsize]
+        simp only [List.length_cons]
+        omega
+
+/-- A quantity parses as a 32-byte hash exactly when it lies in `[2^252, 2^256)`. -/
+theorem hash32_quantityJson_eq_ok_iff
+    -- The field name used in error messages and the numeric quantity.
+    (what : String) (n : Nat) :
+    -- The quantity parses as a 32-byte hash exactly when its hex text has 64 digits.
+    (∃ h, hash32 what (quantityJson n) = .ok h) ↔ 2 ^ 252 ≤ n ∧ n < 2 ^ 256 := by
+  constructor
+  · rintro ⟨v, hv⟩
+    rw [← digits_length_eq]
+    unfold hash32 at hv
+    rw [fixedBytes_false_eq_ok_iff] at hv
+    have h := congrArg String.toList (Lean.Json.str.inj hv)
+    unfold quantityJson at h
+    rw [String.toList_append, toList_hexString, String.toList_ofList] at h
+    have hlen := congrArg List.length (List.append_cancel_left (as := ['0', 'x']) h)
+    have hvlen := length_flatMap_byteHexDigits v.toList
+    have hs : v.toList.length = 32 := by simp
+    simp only [← List.flatMap_def, String.toList_ofList] at hlen
+    omega
+  · intro hn
+    have hlen : (Nat.toDigits 16 n).length = 64 := digits_length_eq.mpr hn
+    obtain ⟨b, hb, hsize⟩ := hexBytesFrom_digits (Nat.toDigits 16 n) .empty
+      (toDigits_hex n).1 (by omega)
+    have hb' : hexBytes? (Nat.toDigits 16 n) = some b := by
+      simpa [hexBytes?] using hb
+    have hsize32 : b.size = 32 := by omega
+    refine ⟨Vector.mk b.data hsize32, ?_⟩
+    unfold hash32
+    rw [fixedBytes_eq_ok_iff]
+    show bytesOf what false (quantityJson n) = .ok b
+    unfold bytesOf quantityJson
+    rw [hexDigits_ascii what (Nat.toDigits 16 n) (fun c hc => by
+      obtain ⟨d, hd, rfl⟩ := (toDigits_hex n).1 c hc
+      exact (asciiHexValue_digitChar d hd).2)]
+    have hchars : ((Nat.toDigits 16 n).map fun c => c.val.toUInt8).toByteArray.data.toList.map
+        Char.ofUInt8 = Nat.toDigits 16 n := by
+      simp only [List.data_toByteArray, List.map_map]
+      calc (Nat.toDigits 16 n).map (Char.ofUInt8 ∘ fun c => c.val.toUInt8)
+          = (Nat.toDigits 16 n).map id := by
+            apply List.map_congr_left
+            intro c hc
+            obtain ⟨d, hd, rfl⟩ := (toDigits_hex n).1 c hc
+            have key : ∀ d : Fin 16,
+                Char.ofUInt8 (Nat.digitChar d.val).val.toUInt8 = Nat.digitChar d.val := by
+              simp only [EthLib.Base.digitChar_eq]
+              decide
+            simp only [Function.comp_apply, id_eq]
+            exact key (Fin.mk d hd)
+        _ = Nat.toDigits 16 n := List.map_id _
+    have hupper : (((Nat.toDigits 16 n).map fun c => c.val.toUInt8).toByteArray.data.toList.map
+        Char.ofUInt8).any Char.isUpper = false := by
+      rw [hchars, List.any_eq_false]
+      intro c hc
+      obtain ⟨d, hd, rfl⟩ := (toDigits_hex n).1 c hc
+      have key : ∀ d : Fin 16, (Nat.digitChar d.val).isUpper = false := by
+        simp only [EthLib.Base.digitChar_eq]
+        decide
+      rw [key (Fin.mk d hd)]
+      simp
+    have hsz : ((Nat.toDigits 16 n).map fun c => c.val.toUInt8).toByteArray.size % 2 = 0 := by
+      simp [hlen]
+    rw [hchars] at hupper
+    simp only [bind, Except.bind, hsz, hupper, hchars, hb', pure, Except.pure,
+      Bool.not_false, Bool.true_and]
+    simp
+
+/-- A numeric block parameter in `[2^252, 2^256)` reads back as a non-canonical hash. -/
+theorem blockNumberOrTagOrHash_number_eq_hash
+    -- The field name and a 64-hex-digit block number.
+    (what : String) {n : Nat}
+    -- The number has 64 hexadecimal digits.
+    (lo : 2 ^ 252 ≤ n) (hi : n < 2 ^ 256) :
+    -- The parser reads its JSON encoding as a hash without the canonical flag.
+    ∃ h, blockNumberOrTagOrHash what (blockParamJson (.number n)) = .ok (.hash h false) := by
+  obtain ⟨h, hh⟩ := (hash32_quantityJson_eq_ok_iff what n).mpr ⟨lo, hi⟩
+  refine ⟨h, ?_⟩
+  unfold blockNumberOrTagOrHash
+  rw [blockParamJson, hh]
+  rfl
+
+/-- A block parameter reads back unchanged exactly when a number avoids `[2^252, 2^256)`. -/
+theorem blockNumberOrTagOrHash_blockParamJson_eq_ok_iff
+    -- The field name and the encoded block parameter.
+    (what : String) (p : BlockParam) :
+    -- Tags, hashes, and numbers outside `[2^252, 2^256)` round-trip unchanged.
+    blockNumberOrTagOrHash what (blockParamJson p) = .ok p ↔
+      ∀ n, p = .number n → n < 2 ^ 252 ∨ 2 ^ 256 ≤ n := by
+  constructor
+  · intro hread n hp
+    subst hp
+    by_cases hn : n < 2 ^ 252 ∨ 2 ^ 256 ≤ n
+    · exact hn
+    · exfalso
+      obtain ⟨h, hh⟩ := blockNumberOrTagOrHash_number_eq_hash what (n := n) (by omega) (by omega)
+      rw [hh] at hread
+      cases hread
+  · intro hn
+    cases p with
+    | number n =>
+      apply blockNumberOrTagOrHash_number
+      cases h : hash32 what (quantityJson n) with
+      | error e => rfl
+      | ok v =>
+        exfalso
+        have := (hash32_quantityJson_eq_ok_iff what n).mp ⟨v, h⟩
+        have := hn n rfl
+        omega
+    | tag t => exact blockNumberOrTagOrHash_tag what t
+    | hash h c => exact blockNumberOrTagOrHash_hash what h c
 
 end EthLib.Execution.Rpc
