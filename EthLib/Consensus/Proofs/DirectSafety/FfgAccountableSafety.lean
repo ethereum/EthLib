@@ -262,7 +262,7 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
   -- The reference weights are the effective balances of `x` on its unslashed set, zero outside.
   rwa [stake_supported, stake_supported, Finset.inter_self] at bound
 
-/-- The caller bounds after `x` other than the slashed one; exits and rises are at `lo` to `hi`. -/
+/-- The caller bounds after `x` but the slashed one; inherited exits and rises read `lo` to `hi`. -/
 structure RunWindowQueueBounds (config : Config) (checks : SignatureChecks)
     {x last : ForkedBeaconState preset} (tail : Run config checks x last) (lo hi : Nat)
     (exitCap cap big inherited rise : Nat) : Prop where
@@ -294,6 +294,7 @@ structure RunWindowQueueBounds (config : Config) (checks : SignatureChecks)
     ∀ epoch : Epoch, (epoch = getCurrentEpoch u.state ∨ epoch = getPreviousEpoch u.state) →
     lo ≤ epoch.toNat → epoch.toNat ≤ hi →
     pre.departureRise (· = (epoch + 1).toNat) ≤ rise
+
 /-- The caller bounds after `x`; the exit, rise and slashed bounds are at epochs `lo` to `hi`. -/
 structure RunWindowBounds (config : Config) (checks : SignatureChecks)
     {x last : ForkedBeaconState preset} (tail : Run config checks x last) (lo hi : Nat)
@@ -536,7 +537,9 @@ theorem accountable_safety_slack_of_forked_runs {β : Type*} [Preorder β] {bloc
 
 /-- **The slashed bound of a run after `x` follows from the run, so a caller need not give it.**
 
-It counts the slashings of the run three times and the slashed keys active at `x`, at the cap. -/
+It counts the slashings of the run three times and the slashed keys active at `x`.
+
+Each of them weighs at most the largest effective balance. -/
 theorem RunWindowQueueBounds.toRunWindowBounds {g x last : ForkedBeaconState preset}
     -- A run from genesis reaches `x`, and goes on to `last`.
     (shared : Run config checks g x) {tail : Run config checks x last}
@@ -565,12 +568,18 @@ theorem RunWindowQueueBounds.toRunWindowBounds {g x last : ForkedBeaconState pre
 open scoped Classical in
 /-- **Conflicting branches bound the stake of `x` with no slashed bound from the caller.**
 
-It is `accountable_safety_slack_of_forked_runs` with the slashed bound derived from the branches.
+It is the form over two runs above, with the slashed bound derived from the branches.
 
-The bound counts the slashings of the longer branch three times, and the slashed keys active at `x`.
+It counts three times the slashings of the branch with more of them.
 
-Each of them weighs at most the largest effective balance. -/
-theorem accountable_safety_slack_of_forked_runs_of_slashings {β : Type*} [Preorder β]
+It adds the slashed keys active at `x`.
+
+Each of them weighs at most the largest effective balance.
+
+An attester slashing counts every key it lists.
+
+So one large attester slashing can push the error past the whole stake. -/
+theorem accountable_safety_slack_of_forked_runs_slashingCount {β : Type*} [Preorder β]
     {block : Root → β}
     {g x left right : ForkedBeaconState preset}
     -- A run from genesis reaches a state `x`, and two runs go on from `x`.
@@ -584,10 +593,6 @@ theorem accountable_safety_slack_of_forked_runs_of_slashings {β : Type*} [Preor
     (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The seed lookahead is at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The buffer of roots covers three epochs.
-    (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
-    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The preset meets the conditions of the direct safety proof.
     (parameters : Parameters preset)
     -- The effective-balance caps of the preset are in order.
@@ -671,7 +676,7 @@ theorem accountable_safety_slack_of_forked_runs_of_slashings {β : Type*} [Preor
               ffgVotes block (shared.append toRight).stepVotes) v} ∩ unslashedSetAt x.state) +
         -- The error is the drift, the slashed charge, and twice the queue terms.
         2 * (Apriori.forkDrift (config := config) x high +
-          -- The slashed charge counts the slashings of the longer branch three times.
+          -- The slashed charge counts three times the slashings of the branch with more of them.
           (3 * max toLeft.slashingCount toRight.slashingCount +
             -- It adds the keys slashed and active at `x`, each at the largest effective balance.
             (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
@@ -680,7 +685,7 @@ theorem accountable_safety_slack_of_forked_runs_of_slashings {β : Type*} [Preor
             max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat +
             inherited + rise))
     := by
-  -- The charge of each branch is at most the charge of the longer one.
+  -- The charge of each branch is at most the charge of the branch with more slashings.
   have charge : ∀ count, count ≤ max toLeft.slashingCount toRight.slashingCount →
       (3 * count + (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
         preset.largestEffectiveBalance ≤
@@ -688,16 +693,12 @@ theorem accountable_safety_slack_of_forked_runs_of_slashings {β : Type*} [Preor
         (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
           preset.largestEffectiveBalance := fun _ le =>
     Nat.mul_le_mul_right _ (by omega)
-  have lowest : (getCurrentEpoch x.state).toNat ≤
-      min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat :=
-    from_x
+  -- The buffers that the base form asks follow from the conditions on the preset.
   exact accountable_safety_slack_of_forked_runs shared toLeft toRight genesis electra twoSlots
-    maxLookahead window apart parameters caps aligned meetsLeft meetsRight hc leftSets rightSets
-    guard from_x to_high
-    (leftBounds.toRunWindowBounds shared genesis caps delay lowest
-      (charge _ (le_max_left _ _)))
-    (rightBounds.toRunWindowBounds shared genesis caps delay lowest
-      (charge _ (le_max_right _ _)))
+    maxLookahead (by have := parameters.roots; omega) parameters.lookahead parameters caps aligned
+    meetsLeft meetsRight hc leftSets rightSets guard from_x to_high
+    (leftBounds.toRunWindowBounds shared genesis caps delay from_x (charge _ (le_max_left _ _)))
+    (rightBounds.toRunWindowBounds shared genesis caps delay from_x (charge _ (le_max_right _ _)))
 
 open scoped Classical in
 /-- Two branches from `x` share one map of active sets when they agree on what both weigh late. -/
