@@ -5,11 +5,11 @@ public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ReqResp.Serving
 
 /-!
-# Proofs: by-range serving from a reachable fork-choice store
+# Proofs: the ancestor chain of a reachable fork-choice store
 
 In a reachable store, every known block connects back to the anchor block by parent links.
 
-Along that chain the slots increase, in the order that a by-range answer needs.
+Along that chain the slots increase.
 
 The anchor block must not be after the anchor state.
 -/
@@ -135,21 +135,21 @@ private theorem walkToAnchor {store : Store preset fork} {anchorRoot : Root}
 
 With the anchor in front, it lists a chain: each block names the one before as parent.
 
-Their slots increase, as the blocks above the anchor in a by-range answer must.
+Their slots increase.
 
 The block may be on any branch: the head block is one case, and nothing here picks it out. -/
 theorem _root_.EthLib.Consensus.Store.Reachable.getAncestorRoots_chain
     {store : Store preset fork} {anchorRoot root : Root}
     {block : BeaconBlock preset fork}
-    -- The store is reachable from the anchor state and anchor block.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block slot does not exceed the anchor state slot.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store is reachable from the anchor state and anchor block.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block hashes to `anchorRoot`.
     (anchorRooted : SszType.hashTreeRoot anchorBlock = .ok anchorRoot)
     -- The store knows the block at `root`.
     (found : store.blocks[root]? = some block) :
-    -- The walk lists the roots of the served blocks `above`, oldest first.
+    -- The walk lists the roots of the blocks `above`, oldest first.
     ∃ above : List ResponseBlock,
       store.getAncestorRoots root anchorRoot = .ok (above.map ResponseBlock.root) ∧
       -- Each of them reads a known block that hashes to its root, with its slot and parent root.
