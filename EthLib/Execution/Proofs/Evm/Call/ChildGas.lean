@@ -41,16 +41,10 @@ theorem callStep_child_depth {kind : CallKind} {evm caller : Evm fork Meter}
     dsimp only at h
     rcases keepReads_eq_ok h with h | ⟨_, hc⟩
     · obtain ⟨⟨subCall, e5⟩, -, h⟩ := Base.bind_ok_iff.mp h
-      unfold Evm.finishCall finishCallUsing at h
-      split at h
-      · cases h
-      dsimp only at h
-      split at h
-      · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
-      · unfold Evm.genericCall at h
-        split at h
-        · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
-        · cases h; rfl
+      rcases finishCall_eq_ok h with ⟨_, hc, -⟩ | hc
+      · cases hc
+      · cases hc
+        rfl
     · cases hc
   · cases hc
 
@@ -155,16 +149,10 @@ private theorem finishCall_child_gas {kind : CallKind} {call : CallOperands} {ca
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : finishCall kind call callee subCall newAccount expandBy evm =
       .ok (.child caller message resume)) : message.gas = subCall := by
-  unfold Evm.finishCall finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
-  · unfold Evm.genericCall at h
-    split at h
-    · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h; cases hc
-    · cases h; rfl
+  rcases finishCall_eq_ok h with ⟨_, hc, -⟩ | hc
+  · cases hc
+  · cases hc
+    rfl
 
 /-- From Tangerine Whistle, the extra price of a call is at least 100.
 

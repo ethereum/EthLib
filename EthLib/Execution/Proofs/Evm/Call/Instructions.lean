@@ -614,6 +614,52 @@ theorem finishCall_of_skip {kind : CallKind} {call : CallOperands}
     obtain ⟨stack, hst, rfl⟩ := skipCall_eq_ok hs
     exact ⟨_, stack, rfl, hst, rfl⟩
 
+/-- The end of a call that succeeds either runs no message, or sends its message.
+
+With no message, the calling frame lacks the value or is at the depth limit.
+
+It then refills the state gas of a new account and gets back the gas and the reservoir.
+
+With a message, the calling frame sends it and resumes from it. -/
+theorem finishCall_eq_ok {kind : CallKind} {call : CallOperands}
+    -- The callee, the message gas, the state gas of a new account, the memory growth and the frame.
+    {callee : Callee} {subCall newAccount expandBy : Nat} {evm : Evm fork Meter}
+    -- The result of the step that ends the call.
+    {result : StepResult fork Meter}
+    -- The end of the call succeeds with `result`.
+    (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
+    -- The step sends no message, and the frame goes on with a state `after`.
+    (∃ after, result = .next after ∧
+      -- The frame `frame` is that of the caller, with its memory grown.
+      let frame := callerFrame evm expandBy
+      -- That frame lacks the value, or its depth plus 1 exceeds the depth limit.
+      ((frame.state.getAccount frame.message.currentTarget).balance < call.value ∨
+        frame.message.depth + 1 > STACK_DEPTH_LIMIT) ∧
+      -- The frame gets back the gas, the reservoir and the new account state gas.
+      skipCall (refillStateGas frame newAccount) subCall (GasMeter.reservoir evm.gas) =
+        .ok after) ∨
+      -- Or the step sends the message of the call from the calling frame, and resumes that frame.
+      result = .child (callerFrame evm expandBy)
+        (callMessage kind call callee subCall (GasMeter.reservoir evm.gas)
+          (callerFrame evm expandBy))
+        (resumeCall fork (callerFrame evm expandBy) newAccount call.outputStart
+          call.outputSize) := by
+  unfold finishCall finishCallUsing at h
+  split at h
+  · cases h
+  dsimp only at h
+  split at h
+  · rename_i balance
+    obtain ⟨after, returned, rfl⟩ := Base.map_ok_iff.mp h
+    exact .inl ⟨after, rfl, .inl balance, returned⟩
+  · unfold genericCall at h
+    split at h
+    · rename_i depth
+      obtain ⟨after, returned, rfl⟩ := Base.map_ok_iff.mp h
+      exact .inl ⟨after, rfl, .inr depth, returned⟩
+    · cases h
+      exact .inr rfl
+
 /-! ## The caller after a callee that fails -/
 
 /-- The caller after a callee that fails or reverts. -/

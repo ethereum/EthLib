@@ -190,25 +190,11 @@ theorem finishCall_follows {kind : CallKind} {call : CallOperands} {callee : Cal
       before evm) (pos : 1 ≤ takes)
     (h : finishCall kind call callee subCall newAccount expandBy evm = .ok result) :
     result.FollowsTables takes 1 (callBaseCost fork false) before := by
-  unfold finishCall finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
   have caller := (paid.trans (callerFrame_moves evm expandBy)).weaken (t' := takes) (l' := 0)
     (p' := subCall + callBaseCost fork false)
-  have skip : ∀ {after}, skipCall (refillStateGas (callerFrame evm expandBy) newAccount) subCall
-      (GasMeter.reservoir evm.gas) = .ok after →
-      StepResult.FollowsTables takes 1 (callBaseCost fork false) before (.next after) :=
-    fun hs => (skipCall_moves ((caller.trans (refillStateGas_moves _ _)).weaken) hs).toFollows
-  split at h
-  · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-    exact skip hs
-  · unfold genericCall at h
-    split at h
-    · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
-      exact skip hs
-    · cases h
-      exact followsTablesChild_of_moves caller.weaken pos fun _ _ hr => resumeCall_code_stack hr
+  rcases finishCall_eq_ok h with ⟨after, rfl, -, hs⟩ | rfl
+  · exact (skipCall_moves ((caller.trans (refillStateGas_moves _ _)).weaken) hs).toFollows
+  · exact followsTablesChild_of_moves caller.weaken pos fun _ _ hr => resumeCall_code_stack hr
 
 /-- A call takes its words and pays at least its price, or halts once it has read the state. -/
 theorem callStep_follows {kind : CallKind} {evm : Evm fork Meter}

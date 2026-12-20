@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Evm.Interpreter
 import EthLib.Base.Proofs.Except
+import EthLib.Execution.Proofs.Evm.Call.Instructions
 
 /-!
 # Proofs: charge evidence of calls and creations
@@ -95,6 +96,22 @@ private theorem payCallUsing_ok {α : Type}
       · exact Nat.min_le_left _ _
       · exact Nat.le_refl _
 
+/-- Recording each outcome of the end of a call with its reservoir maps the end of the call.
+
+The reservoir that it records is that of the paying frame. -/
+private theorem finishCallUsing_record {α : Type} (record : Nat → StepResult fork Meter → α)
+    (kind : CallKind) (call : CallOperands) (callee : Callee)
+    (subCall newAccount expandBy : Nat) (evm : Evm fork Meter) :
+    finishCallUsing (fun reservoir outcome => record reservoir <$> outcome) kind call callee
+        subCall newAccount expandBy evm =
+      record (GasMeter.reservoir evm.gas) <$>
+        finishCall kind call callee subCall newAccount expandBy evm := by
+  unfold finishCall finishCallUsing
+  split
+  · rfl
+  dsimp only
+  split <;> rfl
+
 private theorem finishCallUsing_ok {α : Type}
     -- The record of the reservoir and the step result.
     {record : Nat → StepResult fork Meter → α}
@@ -125,24 +142,11 @@ private theorem finishCallUsing_ok {α : Type}
         -- The frame gets back the gas, the reservoir and the new account state gas.
         skipCall (refillStateGas frame newAccount) gas (GasMeter.reservoir paid.gas) =
           .ok after := by
-  unfold finishCallUsing at h
-  split at h
-  · cases h
-  dsimp only at h
-  split at h
-  · rename_i balance
-    obtain ⟨step, finished, rfl⟩ := Base.map_ok_iff.mp h
-    obtain ⟨after, returned, rfl⟩ := Base.map_ok_iff.mp finished
-    exact ⟨.next after, rfl, .inl balance, returned⟩
-  · unfold genericCall at h
-    split at h
-    · rename_i depth
-      obtain ⟨step, finished, rfl⟩ := Base.map_ok_iff.mp h
-      obtain ⟨after, returned, rfl⟩ := Base.map_ok_iff.mp finished
-      exact ⟨.next after, rfl, .inr depth, returned⟩
-    · obtain ⟨step, finished, rfl⟩ := Base.map_ok_iff.mp h
-      cases finished
-      exact ⟨_, rfl, rfl, rfl⟩
+  rw [finishCallUsing_record] at h
+  obtain ⟨step, finished, rfl⟩ := Base.map_ok_iff.mp h
+  rcases finishCall_eq_ok finished with ⟨after, rfl, reason, returned⟩ | rfl
+  · exact ⟨_, rfl, reason, returned⟩
+  · exact ⟨_, rfl, rfl, rfl⟩
 
 /-- A successful charged call step either halts or gives the charges and grant of the step. -/
 theorem callStepWithCharges_ok
