@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, raising the EIP-1459 DNS discovery entry budget preserves any resolved list and any error other than `tooManyEntries`.
+  `walk_eq_of_le` and `resolve_eq_of_le` (new, `Networking/Proofs/DnsDisc.lean`) show that `tooManyEntries` is the only outcome a larger budget can change.
+
 - In Lean, from Paris, every transaction, system call and block body run without simulation overrides keeps every word of storage of an empty or absent account at 0 ([#6905](https://github.com/ethereum/EthLib/pull/6905)).
   `emptyAccountsHoldNoStorage_processTransaction` and `emptyAccountsHoldNoStorage_runTransaction` (new, `Execution/Proofs/Transactions/EmptyStorage.lean`) show it for a transaction, with any precompiles and lifted rules.
   They go through the purchase of gas, the authorizations of EIP-7702, the message, the settlement of gas and the deletions, each in its own new theorem of that file.

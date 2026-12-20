@@ -3778,6 +3778,7 @@ One root means the same subtree hashes and sequence number, so the statement cov
 Its sequence number is at least the one seen last.
 `records_of_resolve` and `links_of_resolve` state that, in a resolved list, each entry that a subtree reaches through its branches is a branch or a leaf of that subtree.
 So no record sits under the root of links, and no link under the root of records.
+`walk_eq_of_le` and `resolve_eq_of_le` state that raising the entry budget preserves any resolved list and any error other than `tooManyEntries`.
 
 The security of a list thus rests on the 128 bits of the truncated Keccak-256.
 Whoever builds the tree chooses its texts, so a birthday collision, at about 2^64 hashes, helps only the key holder, who could sign two lists anyway.

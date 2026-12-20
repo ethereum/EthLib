@@ -876,4 +876,103 @@ theorem links_of_resolve {lookup : String → Option String} {key : Vector UInt8
   cases hp2
   cases e <;> simp_all [Subtree.Holds]
 
+
+/-- A walk that does not run out of budget gives the same result at any larger budget.
+
+This covers both a resolved list and any error other than `tooManyEntries`. -/
+theorem walk_eq_of_le
+    -- The DNS lookup and the domain of the list.
+    {lookup : String → Option String} {domain : String}
+    -- Two entry budgets, the second at least the first.
+    {budget budget' : Nat} (le : budget ≤ budget')
+    -- The pending entries, the visited entries and the entries found so far.
+    {pending visited : List (Subtree × Hash)} {found : Found}
+    -- The walk at the smaller budget does not hit the budget limit.
+    (within : walk lookup domain budget pending visited found ≠ .error .tooManyEntries) :
+    -- The walk at the larger budget gives the same outcome.
+    walk lookup domain budget' pending visited found =
+      walk lookup domain budget pending visited found := by
+  induction budget generalizing budget' pending visited found with
+  | zero =>
+    cases pending with
+    | nil =>
+      cases budget' <;> rfl
+    | cons _ _ =>
+      exact absurd rfl within
+  | succ budget ih =>
+    obtain ⟨budget', rfl⟩ : ∃ n, budget' = n + 1 := ⟨budget' - 1, by omega⟩
+    have le' : budget ≤ budget' := by omega
+    cases pending with
+    | nil => rfl
+    | cons head rest =>
+      rcases head with ⟨tree, hash⟩
+      by_cases hv : (tree, hash) ∈ visited
+      · simp only [walk, hv, ↓reduceIte] at within ⊢
+        exact ih le' within
+      · simp only [walk, hv, ↓reduceIte] at within ⊢
+        cases hl : lookup (nameOf hash domain) with
+        | none => rfl
+        | some text =>
+          simp only [hl] at within ⊢
+          by_cases hh : hashOf text = hash
+          · simp only [hh, ↓reduceIte] at within ⊢
+            cases hp : Entry.parse text with
+            | error err => rfl
+            | ok entry =>
+              simp only [hp, bind, Except.bind] at within ⊢
+              cases entry with
+              | root _ => rfl
+              | branch hashes => exact ih le' within
+              | enr record =>
+                cases tree with
+                | records =>
+                  by_cases hr : EthLib.Networking.Enr.verifyV4 record = true
+                  · simp only [hr, ↓reduceIte] at within ⊢
+                    exact ih le' within
+                  · simp [hr, throw, throwThe, MonadExceptOf.throw]
+                | links => rfl
+              | link url =>
+                cases tree with
+                | records => rfl
+                | links => exact ih le' within
+          · simp [hh, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+
+/-- Resolving a list without hitting the budget limit gives the same result at any larger budget.
+
+This covers both a resolved list and any error other than `tooManyEntries`. -/
+theorem resolve_eq_of_le
+    -- The DNS lookup, the signing key, the last sequence number seen and the domain.
+    {lookup : String → Option String} {key : Vector UInt8 33} {seenSeq : Nat} {domain : String}
+    -- Two entry budgets, the second at least the first.
+    {budget budget' : Nat} (le : budget ≤ budget')
+    -- Resolving at the smaller budget does not hit the budget limit.
+    (within : resolve lookup key seenSeq domain budget ≠ .error .tooManyEntries) :
+    -- Resolving at the larger budget gives the same outcome.
+    resolve lookup key seenSeq domain budget' = resolve lookup key seenSeq domain budget := by
+  unfold resolve at within ⊢
+  cases hl : lookup domain with
+  | none => rfl
+  | some text =>
+    simp only [hl] at within ⊢
+    cases hp : Entry.parse text with
+    | error err => rfl
+    | ok entry =>
+      simp only [hp, bind, Except.bind] at within ⊢
+      cases entry with
+      | root root =>
+        by_cases hv : root.verify key = true
+        · by_cases hs : seenSeq ≤ root.seq
+          · simp only [hv, hs, ↓reduceIte] at within ⊢
+            have walkWithin :
+                walk lookup domain budget [(.records, root.enrRoot), (.links, root.linkRoot)]
+                  [] ⟨[], []⟩ ≠ .error .tooManyEntries := by
+              intro hit
+              simp [hit] at within
+            rw [walk_eq_of_le le walkWithin]
+          · simp [hv, hs, throw, throwThe, MonadExceptOf.throw]
+        · simp [hv, throw, throwThe, MonadExceptOf.throw]
+      | branch _ => rfl
+      | enr _ => rfl
+      | link _ => rfl
+
 end EthLib.Networking.DnsDisc
