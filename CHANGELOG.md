@@ -19,10 +19,8 @@ Not yet released.
   `exists_isTerminalPowBlock_iff` (new, same file) states that such a chain has a terminal block exactly when it starts below the terminal total difficulty and reaches it.
   `isTerminalPowBlock_eq_false_of_zero` (new, same file) states that no block is terminal when the terminal total difficulty is zero.
 
-- In Lean, the snap path reader is characterized on every compact trie path ([#6842](https://github.com/ethereum/EthLib/pull/6842)).
-  `readPath_compact_eq_ok_iff` (new, `Execution/Proofs/Network/Snap.lean`) states that a compact path reads back as itself exactly when it has at most 61 nibbles.
-  `readPath_compact_eq_full_even` and `readPath_compact_eq_full_odd` (new, same file) state that a compact path of 62 or 63 nibbles has 32 bytes and reads as a full path.
-  That full path starts with the flag nibble, and with a padding nibble when the path is even.
+- In Lean, the snap path reader is characterized on every compact trie path ([#6842](https://github.com/ethereum/EthLib/pull/6842), [#6846](https://github.com/ethereum/EthLib/pull/6846)).
+  `readPath_compact_eq_ok_iff` (new, `Execution/Proofs/Network/Snap.lean`) states that a compact path reads back as itself exactly when it has at most 63 nibbles.
   `readPath_compact_eq_error` (new, same file) states that a compact path of 64 or more nibbles is rejected for its length.
   `Trie.size_nibbleListToCompact` (new, `Execution/Proofs/Trie/HexPrefix.lean`) states that the encoding of a path has half its nibbles, rounded down, plus one byte.
   It replaces a private bound in `Execution/Proofs/Trie/Total.lean`; no existing statement changes.
@@ -5488,6 +5486,23 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- The snap/1 GetTrieNodes check reads a trie node path by its position in its list, not by its length ([#6846](https://github.com/ethereum/EthLib/pull/6846)).
+  The source reads a path of fewer than 32 bytes as compact and a full path as plain bytes, but a compact path of 62 or 63 nibbles also has 32 bytes.
+  Before, any 32 bytes read as a full path: such a compact path read with its flag nibbles in front, and 32 bytes that are no compact encoding were accepted.
+  Now the first path of a list of more than one path is the hash of the account, plain 32 bytes, and every other path is compact, up to 32 bytes.
+  - `readPath` (`Execution/Network/Snap.lean`) reads every path of at most 32 bytes as compact.
+    `readAccountHash` (new, same file) reads the account of a storage group, and `SnapError.accountHashLength` (new, code 8) rejects one that does not have 32 bytes.
+  - `readPath_full` (`Execution/Proofs/Network/Snap.lean`) is removed; `readAccountHash_of_size` and `readAccountHash_of_size_ne` (new, same file) state the reading of the account.
+    `readPath_compact` takes `path.length ≤ 63` in place of an encoding of fewer than 32 bytes.
+    `readPath_compact_eq_full_even` and `readPath_compact_eq_full_odd` are removed, since those paths now read as themselves.
+    `readPath_eq_ok_iff` (new, same file) states that bytes read as a path exactly when they encode it compactly and it has at most 63 nibbles.
+    `length_account_of_readGroup` (new, same file) states that the account of a storage group that reads has 64 nibbles.
+  - In Python, `trie_nodes_answer` raises `SnapError` with code 6 for a path of 32 bytes that is no compact encoding, alone or in the storage trie.
+    It raises code 8 for an account of a storage group that does not have 32 bytes.
+    The message of code 6 no longer says "partial".
+  Migration: name a node of the account trie, even the root, by its compact path, such as `b"\x00"` for the root, and the account of a storage group by its hash.
+  Use `readAccountHash_of_size` in place of `readPath_full`, and pass the number of nibbles to `readPath_compact`.
 
 - In Lean, `PartialDataColumnSidecar.blobIndices_of_all` is removed ([#6837](https://github.com/ethereum/EthLib/pull/6837)).
   Migration: use `PartialDataColumnSidecar.blobIndices_eq_range_iff.mpr` (new, `Consensus/Proofs/DataAvailability/Column.lean`).

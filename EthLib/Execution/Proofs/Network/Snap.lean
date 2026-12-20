@@ -353,64 +353,74 @@ theorem of_accessListsAnswer {expected : List Hash32} {lists : List Encoded}
 
 /-! ## Trie node paths -/
 
-/-- A path of 32 bytes reads as its 64 nibbles. -/
-theorem readPath_full {bytes : ByteArray} (h : bytes.size = 32) :
-    readPath bytes = .ok (Trie.bytesToNibbleList bytes) := by
-  simp [readPath, h]
+/-- An account hash of 32 bytes reads as its 64 nibbles. -/
+theorem readAccountHash_of_size {bytes : ByteArray} (h : bytes.size = 32) :
+    readAccountHash bytes = .ok (Trie.bytesToNibbleList bytes) := by
+  simp [readAccountHash, h]
 
-/-- A compact path of fewer than 32 bytes reads as the nibbles it encodes, whatever its flag. -/
+/-- An account hash of any other length is rejected, with its length. -/
+theorem readAccountHash_of_size_ne {bytes : ByteArray} (h : bytes.size ≠ 32) :
+    readAccountHash bytes = .error (.accountHashLength bytes.size) := by
+  simp [readAccountHash, h]
+
+/-- A compact path of at most 63 nibbles reads as the nibbles it encodes, whatever its flag.
+
+Its encoding has 32 bytes at 62 and 63 nibbles, and it still reads as a compact path. -/
 theorem readPath_compact (path : TriePath) (isLeaf : Bool)
-    (h : (Trie.nibbleListToCompact path isLeaf).size < 32) :
+    -- The path has at most 63 nibbles, so its encoding has at most 32 bytes.
+    (h : path.length ≤ 63) :
     readPath (Trie.nibbleListToCompact path isLeaf) = .ok path := by
-  simp [readPath, Nat.ne_of_lt h, h, Trie.compactToNibbleList_nibbleListToCompact]
-
-/-- A compact path of 62 nibbles reads as a full path, since its encoding has 32 bytes.
-
-That full path keeps the flag nibble and the padding nibble in front of the path. -/
-theorem readPath_compact_eq_full_even (path : TriePath) (isLeaf : Bool)
-    (h : path.length = 62) :
-    readPath (Trie.nibbleListToCompact path isLeaf) =
-      .ok ((if isLeaf then 2 else 0) :: 0 :: path) := by
-  rw [readPath_full (by rw [Trie.size_nibbleListToCompact]; omega),
-    Trie.bytesToNibbleList_nibbleListToCompact_even (by omega)]
-
-/-- A compact path of 63 nibbles reads as a full path, since its encoding has 32 bytes.
-
-That full path keeps the flag nibble in front of the path. -/
-theorem readPath_compact_eq_full_odd (path : TriePath) (isLeaf : Bool)
-    (h : path.length = 63) :
-    readPath (Trie.nibbleListToCompact path isLeaf) = .ok ((if isLeaf then 3 else 1) :: path) := by
-  rw [readPath_full (by rw [Trie.size_nibbleListToCompact]; omega),
-    Trie.bytesToNibbleList_nibbleListToCompact_odd (by omega)]
+  have hsize := Trie.size_nibbleListToCompact path isLeaf
+  simp [readPath, show (Trie.nibbleListToCompact path isLeaf).size ≤ 32 by omega,
+    Trie.compactToNibbleList_nibbleListToCompact]
 
 /-- A compact path of 64 or more nibbles exceeds 32 bytes and is rejected. -/
-theorem readPath_compact_eq_error (path : TriePath) (isLeaf : Bool) (h : 64 ≤ path.length) :
+theorem readPath_compact_eq_error (path : TriePath) (isLeaf : Bool)
+    -- The path has at least 64 nibbles, so its encoding has at least 33 bytes.
+    (h : 64 ≤ path.length) :
     readPath (Trie.nibbleListToCompact path isLeaf) =
       .error (.pathLength (path.length / 2 + 1)) := by
   have hsize := Trie.size_nibbleListToCompact path isLeaf
   unfold readPath
-  rw [ite_eq_right (by omega), ite_eq_right (by omega), hsize]
+  rw [ite_eq_right (by omega), hsize]
 
-/-- With either flag, a compact path reads back as itself exactly when it has at most 61 nibbles. -/
+/-- With either flag, a compact path reads back as itself exactly when it has at most 63 nibbles. -/
 theorem readPath_compact_eq_ok_iff (path : TriePath) (isLeaf : Bool) :
-    readPath (Trie.nibbleListToCompact path isLeaf) = .ok path ↔ path.length ≤ 61 := by
-  refine ⟨fun hread => ?_, fun h =>
-    readPath_compact path isLeaf (by rw [Trie.size_nibbleListToCompact]; omega)⟩
-  refine Nat.le_of_not_gt fun hgt => ?_
-  -- At 62 or 63 nibbles the path read back is longer than the path.
-  by_cases h62 : path.length = 62
-  · rw [readPath_compact_eq_full_even path isLeaf h62, Except.ok.injEq] at hread
-    have hlen := congrArg List.length hread
-    simp only [List.length_cons] at hlen
-    omega
-  by_cases h63 : path.length = 63
-  · rw [readPath_compact_eq_full_odd path isLeaf h63, Except.ok.injEq] at hread
-    have hlen := congrArg List.length hread
-    simp only [List.length_cons] at hlen
-    omega
+    readPath (Trie.nibbleListToCompact path isLeaf) = .ok path ↔ path.length ≤ 63 := by
+  refine ⟨fun hread => Nat.le_of_not_gt fun hgt => ?_, readPath_compact path isLeaf⟩
   -- From 64 nibbles the read fails.
   rw [readPath_compact_eq_error path isLeaf (by omega)] at hread
   cases hread
+
+/-- Bytes read as a path exactly when they encode it compactly and it has at most 63 nibbles.
+
+So no bytes read as a path of more than 63 nibbles. -/
+theorem readPath_eq_ok_iff (bytes : ByteArray) (path : TriePath) :
+    readPath bytes = .ok path ↔
+      -- The bytes are the compact encoding of the path, with the leaf flag or without it.
+      (Trie.nibbleListToCompact path true = bytes ∨ Trie.nibbleListToCompact path false = bytes) ∧
+        -- The path has at most 63 nibbles, so its encoding has at most 32 bytes.
+        path.length ≤ 63 := by
+  constructor
+  · intro h
+    unfold readPath at h
+    split at h
+    · split at h
+      · rename_i decoded hdec
+        obtain ⟨decodedPath, isLeaf⟩ := decoded
+        simp only [Except.ok.injEq] at h
+        subst h
+        -- The decoder accepts only encodings, and an encoding of 32 bytes has at most 63 nibbles.
+        have henc := Trie.nibbleListToCompact_of_compactToNibbleList hdec
+        have hsize := Trie.size_nibbleListToCompact decodedPath isLeaf
+        rw [henc] at hsize
+        refine ⟨?_, by omega⟩
+        cases isLeaf
+        · exact .inr henc
+        · exact .inl henc
+      · cases h
+    · cases h
+  · rintro ⟨hbytes | hbytes, hlen⟩ <;> subst hbytes <;> exact readPath_compact path _ hlen
 
 /-- A group read from a list of paths asks for one node per path after the first.
 
@@ -425,11 +435,33 @@ theorem nodeCount_readGroup {paths : List ByteArray} {group : PathGroup}
     subst h
     simp [nodeCount]
   · simp only [readGroup] at h
-    cases ha : readPath account <;> cases hs : readPath slot <;>
+    cases ha : readAccountHash account <;> cases hs : readPath slot <;>
       cases hm : more.mapM readPath <;>
       simp [ha, hs, hm, bind, Except.bind, pure, Except.pure] at h
     subst h
     simp [nodeCount, mapM_ok_length hm]
+
+/-- The account of a storage group read from a list of paths is a full path of 64 nibbles. -/
+theorem length_account_of_readGroup {paths : List ByteArray} {account : TriePath}
+    {slots : List TriePath} {nonempty : slots ≠ []}
+    -- The list reads as a storage group with this account.
+    (h : readGroup paths = .ok (.storage account slots nonempty)) :
+    account.length = 64 := by
+  rcases paths with _ | ⟨first, _ | ⟨slot, more⟩⟩
+  · cases h
+  · simp only [readGroup] at h
+    cases hr : readPath first <;> simp [hr, bind, Except.bind, pure, Except.pure] at h
+  · simp only [readGroup] at h
+    cases ha : readAccountHash first <;> cases hs : readPath slot <;>
+      cases hm : more.mapM readPath <;>
+      simp [ha, hs, hm, bind, Except.bind, pure, Except.pure] at h
+    obtain ⟨rfl, -⟩ := h
+    -- Only 32 bytes read as an account hash, and they hold 64 nibbles.
+    by_cases hsize : first.size = 32
+    · rw [readAccountHash_of_size hsize, Except.ok.injEq] at ha
+      rw [← ha, Trie.length_bytesToNibbleList, hsize]
+    · rw [readAccountHash_of_size_ne hsize] at ha
+      cases ha
 
 /-- The lists of paths read as one group each, in order. -/
 theorem length_readGroups {paths : List (List ByteArray)} {groups : List PathGroup}

@@ -4999,17 +4999,22 @@ The check trusts these hashes: it reads neither the block hashes of the request 
 
 `trieNodesAnswer` (`Execution/Network/Snap.lean`) checks a TrieNodes answer of snap/1 against the paths of its GetTrieNodes request, after "GetTrieNodes (0x06)" in [`caps/snap.md` at `a1d196b`](https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md#gettrienodes-0x06).
 Each list of paths names one account node, or nodes of the storage trie of the account at its first path.
-A path of 32 bytes is a full path, and a shorter one a compact partial path; `readPath_full` and `readPath_compact` (`Execution/Proofs/Network/Snap.lean`) state both readings.
+The check reads the first path of a list of more than one path as the hash of the account, plain 32 bytes; `readAccountHash_of_size` and `readAccountHash_of_size_ne` (`Execution/Proofs/Network/Snap.lean`) state that only 32 bytes read.
+Every other path is compact encoded; `readPath_eq_ok_iff` (same file) states that bytes read as a path exactly when they encode it compactly and it has at most 63 nibbles.
 The check asks only for no more nodes than the request names, so an empty answer, the reply of a peer without the state, passes.
 `nodeCount_readGroup` counts one node per path after the first, and one for a list of one path, and `trieNodesAnswer_take` states that each prefix of an accepted answer is accepted.
 The nodes are requested by path, not by hash, so the check reads no node: a requester can check a node only once it holds the parent, and the source fixes no such check.
 The source leaves these points open, and the check takes one reading of each.
 
-- A partial path of 62 or 63 nibbles has a compact encoding of 32 bytes, which the rule "<32 bytes" does not cover; it reads here as a full path.
+- The source reads a path of fewer than 32 bytes as compact, and a full path as plain bytes.
+  A path of 62 or 63 nibbles has a compact encoding of 32 bytes, so the length cannot tell the two apart.
+  The check reads a path by its position instead: the first of a storage group is the full path of an account, and every other path is compact, at 62 and 63 nibbles too.
+  A node at 64 nibbles needs two keys that share 63 nibbles, so two keccak hashes that agree on 252 bits; an honest request never names one.
 - The source names the compact encoding, not the meaning of its leaf flag, so the flag is dropped.
 - A path of more than 32 bytes is an error.
 - An empty list of paths is an error, since it names no account.
-- The account path of a storage group may be partial; the source groups the paths by account and does not say that this path is full.
+- The source does not say that the account path of a storage group is full, and states no length for it; by its rule a partial one would be compact.
+  The check takes the account hash, plain 32 bytes, since a storage trie is found by the hash of its account, and rejects any other length.
 - An empty path is an error, since it is no compact encoding; the root of a trie has the compact path `0x00`.
 
 `checkCellsResponse_eq_ok_iff` (`Execution/Proofs/Network/Message.lean`) states that a Cells answer of eth/72 passes exactly when it repeats the request ID and its cells pass `checkCells` (`Execution/Network/Cells.lean`).
