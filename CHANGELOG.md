@@ -5521,6 +5521,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the facts about the bytes of a slice of a byte array move to `Base/Proofs/ByteList.lean`, in namespace `EthLib.Base` ([#6863](https://github.com/ethereum/EthLib/pull/6863)).
+  They sat in the RLP and DER proofs, but hold for any byte array.
+  So the DER, scrypt and ChaCha20-Poly1305 proofs no longer keep private copies.
+  - `Serialization.Rlp.length_extract_toList`, `extract_toList_of_le`, `extract_toList_cons`, `extract_toList_eq_cons`, `extract_toList_split` and `extract_toList_eq_append` (`Serialization/Proofs/Rlp/Bytes.lean`) → `Base.length_extract_toList`, `Base.extract_toList_of_le`, `Base.extract_toList_cons`, `Base.extract_toList_eq_cons`, `Base.extract_toList_split` and `Base.extract_toList_eq_append`.
+  - `Serialization.Proofs.Der.size_eq_length` and `Serialization.Proofs.Der.data_toList_eq_nil_of_isEmpty` (`Serialization/Proofs/Der.lean`) → `Base.size_eq_length` and `Base.data_toList_eq_nil_of_isEmpty`.
+  - `Base.extract_toList_eq_take_drop` (new, `Base/Proofs/ByteList.lean`) states that the bytes of a slice are the bytes after its start, up to its end.
+    It replaces the private copies in the DER, scrypt and ChaCha20-Poly1305 proofs.
+  No statement changes.
+  Migration: import `EthLib.Base.Proofs.ByteList`, and use the `Base` names or `open EthLib.Base`.
+
 - The snap/1 GetTrieNodes check reads a trie node path by its position in its list, not by its length ([#6846](https://github.com/ethereum/EthLib/pull/6846)).
   The source reads a path of fewer than 32 bytes as compact and a full path as plain bytes, but a compact path of 62 or 63 nibbles also has 32 bytes.
   Before, any 32 bytes read as a full path: such a compact path read with its flag nibbles in front, and 32 bytes that are no compact encoding were accepted.

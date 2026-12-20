@@ -3,6 +3,7 @@ module
 public import EthLib.Cryptography.Proofs.Models.Rfc8439
 public import EthLib.Cryptography.Proofs.Octets
 public import EthLib.Cryptography.Proofs.ChaCha20Poly1305
+import EthLib.Base.Proofs.ByteList
 import EthLib.Base.Proofs.ByteOrder
 import EthLib.Base.Proofs.List
 
@@ -293,14 +294,6 @@ theorem clampR_eq_spec (key : Key) :
   simp only [Nat.zero_add, List.drop_zero] at this
   rw [clampR, Rfc8439.clamp, ofLE_eq_leNum, this]
 
-/-- Chunk `i` of the code is the model's slice `msg[16 i .. 16 i + 15]`. -/
-private theorem chunk_toList (message : ByteArray) (i : Nat) :
-    (message.extract (16 * i) (16 * i + 16)).data.toList =
-      (message.data.toList.drop (16 * i)).take 16 := by
-  rw [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop]
-  congr 1
-  omega
-
 /-- The accumulator of the code is the model's `a` before `s` is added, RFC 8439 §2.5.1. -/
 theorem poly1305Accumulator_eq_spec (key : Key) (message : ByteArray) :
     poly1305Accumulator (clampR key) message =
@@ -314,10 +307,12 @@ theorem poly1305Accumulator_eq_spec (key : Key) (message : ByteArray) :
   congr 1
   funext a i
   rw [leNum_append_singleton, ofLE_eq_leNum]
-  simp only [Vector.toList_mk, chunk_toList]
+  -- Chunk `i` of the code is the model's slice `msg[16 i .. 16 i + 15]`.
+  simp only [Vector.toList_mk, Base.extract_toList_eq_take_drop, Nat.add_sub_cancel_left]
   have hsize : (message.extract (16 * i) (16 * i + 16)).size =
       ((message.data.toList.drop (16 * i)).take 16).length := by
-    rw [← chunk_toList]; simp; omega
+    simp
+    omega
   rw [hsize]
   simp [Nat.mul_comm]
 

@@ -5,6 +5,7 @@ public import EthLib.Base.Proofs.List
 public import EthLib.Networking.Libp2p.Tls
 public import EthLib.Networking.Proofs.Libp2p.PeerId
 public import EthLib.Serialization.Proofs.Der
+import EthLib.Base.Proofs.ByteList
 import EthLib.Cryptography.Proofs.Secp256r1.Encoding
 public import EthLib.Base.Except
 import EthLib.Base.Proofs.CodeInjective
@@ -1036,8 +1037,8 @@ theorem criticalOid_spec (es : List Extension)
 
 /-! ## The P-256 key of a certificate -/
 
-open Proofs.Der (data_toList_eq_nil_of_isEmpty data_toList_eq_of_read_ok read_eq_ok_of_length_lt
-  exists_read_of_children_eq_ok_pair children_eq_ok_cons_of_read children_empty size_eq_length)
+open Proofs.Der (data_toList_eq_of_read_ok read_eq_ok_of_length_lt
+  exists_read_of_children_eq_ok_pair children_eq_ok_cons_of_read children_empty)
 
 /-- The fields of a value are its children, after a check of its tag. -/
 private theorem fields_ok_iff {tag : UInt8} {value : Der.Value} {values : List Der.Value} :

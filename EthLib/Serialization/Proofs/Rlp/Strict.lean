@@ -1,6 +1,7 @@
 module
 
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.ByteList
 public import EthLib.Serialization.Proofs.Rlp.Bytes
 import EthLib.Serialization.Proofs.Rlp.Loops
 import EthLib.Serialization.Proofs.Rlp.RoundTrip
@@ -31,6 +32,7 @@ Each one could be read as an item, but the encoding writes that item with fewer 
 
 namespace EthLib.Serialization.Rlp
 
+open EthLib.Base (extract_toList_eq_append extract_toList_eq_cons length_extract_toList)
 
 /-- A whole input whose first item fails fails with the same error.
 
