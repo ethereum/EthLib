@@ -92,7 +92,7 @@ theorem bytesToNibbleList_nibbleListToCompact_odd {x : List Nibble} (h : x.lengt
     bytesToNibbleList (nibbleListToCompact x isLeaf) = (if isLeaf then 3 else 1) :: x := by
   rw [nibbleListToCompact, dite_eq_right (by omega), bytesToNibbleList_packNibbles]
 
-/-- The encoding of a path has one byte more than half the path, rounded down. -/
+/-- The encoding of a path has half its nibbles, rounded down, plus one byte. -/
 theorem size_nibbleListToCompact (x : List Nibble) (isLeaf : Bool) :
     (nibbleListToCompact x isLeaf).size = x.length / 2 + 1 := by
   have hlen := length_bytesToNibbleList (nibbleListToCompact x isLeaf)
