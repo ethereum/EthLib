@@ -230,11 +230,8 @@ theorem sameOutside_moveEther {fork : Fork} {tx tx' : TransactionState}
     (h : tx.moveEther fork sender recipient amount = .ok tx') :
     SameOutside [sender, recipient] tx tx' := by
   unfold moveEther at h
-  cases h1 : tx.modifyState fork sender (Account.debit sender amount) with
-  | error e => simp [h1, bind, Except.bind] at h
-  | ok mid =>
-    rw [h1] at h
-    exact ((sameOutside_modifyState h1).trans (sameOutside_modifyState h)).mono (by simp)
+  obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
+  exact ((sameOutside_modifyState h1).trans (sameOutside_modifyState h)).mono (by simp)
 
 /-- Moving ether keeps the storage of every address other than the two parties. -/
 theorem getStorage_moveEther_of_ne {fork : Fork} {tx tx' : TransactionState}
@@ -320,79 +317,61 @@ theorem sameOutside_moveEther_self {fork : Fork}
     (hcode : (tx.getAccount address).codeHash ≠ EMPTY_CODE_HASH)
     (h : tx.moveEther fork address address amount = .ok tx') : SameOutside [] tx tx' := by
   unfold moveEther at h
-  cases h1 : tx.modifyState fork address (Account.debit address amount) with
-  | error e => simp [h1, bind, Except.bind] at h
-  | ok mid =>
-    rw [h1] at h
-    have debit : ∀ account, Account.debit address amount (tx.getAccount address) = .ok account →
-        account.codeHash ≠ EMPTY_CODE_HASH := by
+  obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
+  have debit : ∀ account, Account.debit address amount (tx.getAccount address) = .ok account →
+      account.codeHash ≠ EMPTY_CODE_HASH := by
+    intro account hf
+    rw [Account.debit_frame hf]
+    exact hcode
+  obtain ⟨acc1, hf1, rfl⟩ := modifyState_eq_of_code h1 debit
+  simp only [Account.debit] at hf1
+  split at hf1
+  · cases hf1
+  · cases hf1
+    have hget : ((tx.recordAccountRead address).setAccount address
+        (some { tx.getAccount address with balance := (tx.getAccount address).balance - amount
+          })).getAccount address =
+        { tx.getAccount address with balance := (tx.getAccount address).balance - amount } := by
+      simp [getAccount, getAccountOptional_setAccount_self]
+    change modifyState fork _ address (Account.credit address amount) = .ok tx' at h
+    have credit : ∀ account, Account.credit address amount
+        (((tx.recordAccountRead address).setAccount address (some { tx.getAccount address with
+          balance := (tx.getAccount address).balance - amount })).getAccount address) =
+          .ok account → account.codeHash ≠ EMPTY_CODE_HASH := by
       intro account hf
-      rw [Account.debit_frame hf]
+      rw [hget] at hf
+      rw [Account.credit_frame hf]
       exact hcode
-    obtain ⟨acc1, hf1, rfl⟩ := modifyState_eq_of_code h1 debit
-    simp only [Account.debit] at hf1
-    split at hf1
-    · cases hf1
-    · cases hf1
-      have hget : ((tx.recordAccountRead address).setAccount address
-          (some { tx.getAccount address with balance := (tx.getAccount address).balance - amount
-            })).getAccount address =
-          { tx.getAccount address with balance := (tx.getAccount address).balance - amount } := by
-        simp [getAccount, getAccountOptional_setAccount_self]
-      change modifyState fork _ address (Account.credit address amount) = .ok tx' at h
-      have credit : ∀ account, Account.credit address amount
-          (((tx.recordAccountRead address).setAccount address (some { tx.getAccount address with
-            balance := (tx.getAccount address).balance - amount })).getAccount address) =
-            .ok account → account.codeHash ≠ EMPTY_CODE_HASH := by
-        intro account hf
-        rw [hget] at hf
-        rw [Account.credit_frame hf]
-        exact hcode
-      obtain ⟨acc2, hf2, rfl⟩ := modifyState_eq_of_code h credit
-      rw [hget] at hf2
-      simp only [Account.credit] at hf2
-      split at hf2
-      · cases hf2
-        intro b _
-        refine ⟨?_, fun _ => rfl, fun _ => rfl⟩
-        by_cases hb : b = address
-        · subst hb
-          have hsome : tx.getAccountOptional b = some (tx.getAccount b) := by
-            cases hx : tx.getAccountOptional b with
-            | some account => simp [getAccount, hx]
-            | none => exact absurd (by simp [getAccount, hx, EMPTY_ACCOUNT]) hcode
-          rw [hsome, getAccountOptional_setAccount_self]
-          congr 1
-          cases hacc : tx.getAccount b
-          simp [BitVec.sub_add_cancel]
-        · simp [getAccountOptional_setAccount_of_ne _ _ hb]
-      · cases hf2
+    obtain ⟨acc2, hf2, rfl⟩ := modifyState_eq_of_code h credit
+    rw [hget] at hf2
+    simp only [Account.credit] at hf2
+    split at hf2
+    · cases hf2
+      intro b _
+      refine ⟨?_, fun _ => rfl, fun _ => rfl⟩
+      by_cases hb : b = address
+      · subst hb
+        have hsome : tx.getAccountOptional b = some (tx.getAccount b) := by
+          cases hx : tx.getAccountOptional b with
+          | some account => simp [getAccount, hx]
+          | none => exact absurd (by simp [getAccount, hx, EMPTY_ACCOUNT]) hcode
+        rw [hsome, getAccountOptional_setAccount_self]
+        congr 1
+        cases hacc : tx.getAccount b
+        simp [BitVec.sub_add_cancel]
+      · simp [getAccountOptional_setAccount_of_ne _ _ hb]
+    · cases hf2
 
 /-- The deletion of the touched empty accounts touches those accounts only. -/
 theorem sameOutside_destroyTouchedEmptyAccounts (fork : Fork) (tx : TransactionState)
     (touched : List Address) :
-    SameOutside touched tx (tx.destroyTouchedEmptyAccounts fork touched) := by
-  unfold destroyTouchedEmptyAccounts
-  split
-  · exact SameOutside.refl _ tx
-  · -- Each step deletes at most the account it visits, which `touched` lists.
-    suffices ∀ (rest : List Address) (acc : TransactionState), (∀ a ∈ rest, a ∈ touched) →
-        SameOutside touched acc (rest.foldl (fun tx address =>
-          if tx.accountExistsAndIsEmpty address then tx.destroyAccount address else tx) acc) from
-      this touched tx fun _ h => h
-    intro rest
-    induction rest with
-    | nil => exact fun acc _ => SameOutside.refl _ acc
-    | cons head rest ih =>
-      intro acc hsub
-      simp only [List.foldl_cons]
-      have step : SameOutside touched acc
-          (if acc.accountExistsAndIsEmpty head then acc.destroyAccount head else acc) := by
-        split
-        · exact (sameOutside_destroyAccount acc head).mono
-            (by simpa using hsub head (by simp))
-        · exact SameOutside.refl _ acc
-      exact (step.trans (ih _ fun a ha => hsub a (by simp [ha]))).mono (by simp)
+    SameOutside touched tx (tx.destroyTouchedEmptyAccounts fork touched) :=
+  -- Each step deletes at most the account it visits, which `touched` lists.
+  destroyTouchedEmptyAccounts_invariant (SameOutside touched tx) (SameOutside.refl _ tx)
+    fun s hs a ha _ =>
+      have step : SameOutside touched s (s.destroyAccount a) :=
+        (sameOutside_destroyAccount s a).mono (by simpa using ha)
+      (hs.trans step).mono (by simp)
 
 /-! ## The block of the state
 
@@ -448,11 +427,8 @@ theorem blockState_moveEther {fork : Fork} {tx tx' : TransactionState}
     {sender recipient : Address} {amount : U256}
     (h : tx.moveEther fork sender recipient amount = .ok tx') : tx'.blockState = tx.blockState := by
   unfold moveEther at h
-  cases h1 : tx.modifyState fork sender (Account.debit sender amount) with
-  | error e => simp [h1, bind, Except.bind] at h
-  | ok mid =>
-    rw [h1] at h
-    exact (blockState_modifyState h).trans (blockState_modifyState h1)
+  obtain ⟨mid, h1, h⟩ := bind_ok_iff.mp h
+  exact (blockState_modifyState h).trans (blockState_modifyState h1)
 
 /-- A successful creation of ether keeps the block state. -/
 theorem blockState_createEther {fork : Fork} {tx tx' : TransactionState} {address : Address}
@@ -489,16 +465,9 @@ theorem blockState_clearAccountPreservingBalance {fork : Fork} {tx tx' : Transac
 /-- The deletion of the touched empty accounts keeps the block state. -/
 theorem blockState_destroyTouchedEmptyAccounts (fork : Fork) (tx : TransactionState)
     (touched : List Address) :
-    (tx.destroyTouchedEmptyAccounts fork touched).blockState = tx.blockState := by
-  unfold destroyTouchedEmptyAccounts
-  split
-  · rfl
-  · induction touched generalizing tx with
-    | nil => rfl
-    | cons head rest ih =>
-      simp only [List.foldl_cons]
-      rw [ih]
-      split <;> rfl
+    (tx.destroyTouchedEmptyAccounts fork touched).blockState = tx.blockState :=
+  destroyTouchedEmptyAccounts_invariant (fun s => s.blockState = tx.blockState) rfl
+    fun _ hs _ _ _ => hs
 
 /-- A rollback keeps the block state it rolls back. -/
 theorem blockState_restoreTxState (tx snapshot : TransactionState) :
