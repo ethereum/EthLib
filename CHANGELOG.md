@@ -6137,6 +6137,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- On the PQ branch, in Lean, `bootstrapFor_ok_of_reachable` and `bootstrapFor_error_iff_of_reachable` (`Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) no longer take the hypothesis `hezePq` ([#6832](https://github.com/ethereum/EthLib/pull/6832)).
+  That hypothesis put the Heze fork epoch at or before the PQ fork epoch.
+  Both already assume a fork before PQ, so the fork schedule alone puts a block of Heze from the Heze fork epoch on.
+  Migration: drop the argument.
 - The sign endpoint with the rule of EIP-3076 refuses a block or a vote of another chain than its record with status 412, and keeps the record ([#6803](https://github.com/ethereum/EthLib/pull/6803)).
   A request is of another chain when its fork info names another genesis validators root.
   Before, it signed such a request and recorded it, so a request of another chain could block a later one of the signer's chain.

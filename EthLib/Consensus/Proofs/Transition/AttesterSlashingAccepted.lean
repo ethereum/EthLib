@@ -463,11 +463,10 @@ private theorem kept_slashValidator
       after.genesisValidatorsRoot = state.genesisValidatorsRoot ∧
       -- The validator registry keeps its size.
       after.validators.data.size = state.validators.data.size ∧
-      -- Every validator keeps its keys, activation epoch, and non-newly-slashed fields.
+      -- Every validator keeps its keys and non-newly-slashed fields.
       ∀ other old, getValidator state other = .ok old →
         ∃ new, getValidator after other = .ok new ∧
           new.pubkey = old.pubkey ∧ new.xmssPubkey = old.xmssPubkey ∧
-          new.activationEpoch = old.activationEpoch ∧
           (new.slashed = true ∨
             (new.slashed = old.slashed ∧ new.withdrawableEpoch = old.withdrawableEpoch)) := by
   obtain ⟨run, rfl⟩ := slashValidator_ok computed
@@ -490,8 +489,7 @@ private theorem kept_slashValidator
   · subst same
     -- The exited record has the keys of the record before the exit.
     have exitedKeys : run.validator.pubkey = old.pubkey ∧
-        run.validator.xmssPubkey = old.xmssPubkey ∧
-        run.validator.activationEpoch = old.activationEpoch := by
+        run.validator.xmssPubkey = old.xmssPubkey := by
       obtain ⟨validator, readOk, ⟨_, exitedEq⟩ | ⟨_, queued, exitEpoch,
         withdrawableEpoch, queue, _, set⟩⟩ :=
         initiateValidatorExit_ok run.exitedOk
@@ -503,7 +501,7 @@ private theorem kept_slashValidator
         have eq : run.validator = old :=
           Except.ok.inj (run.validatorOk.symm.trans read)
         rw [eq]
-        exact ⟨rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl⟩
       · rw [found] at readOk
         cases readOk
         have read : getValidator run.exited other =
@@ -512,16 +510,16 @@ private theorem kept_slashValidator
         have eq : run.validator = { old with exitEpoch, withdrawableEpoch } :=
           Except.ok.inj (run.validatorOk.symm.trans read)
         rw [eq]
-        exact ⟨rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl⟩
     -- The slashed position holds the exited record, marked slashed.
     refine ⟨{ run.validator with
       slashed := true
       withdrawableEpoch := max run.validator.withdrawableEpoch run.withdrawable },
-      ?_, exitedKeys.1, exitedKeys.2.1, exitedKeys.2.2, .inl rfl⟩
+      ?_, exitedKeys.1, exitedKeys.2, .inl rfl⟩
     rw [getValidator_of_validators_eq registry]
     exact getValidator_setValidator_self run.markedOk
   · -- Every other position is untouched by both validator writes.
-    refine ⟨old, ?_, rfl, rfl, rfl, .inr ⟨rfl, rfl⟩⟩
+    refine ⟨old, ?_, rfl, rfl, .inr ⟨rfl, rfl⟩⟩
     rw [getValidator_of_validators_eq registry,
       getValidator_setValidator_of_ne run.markedOk same]
     obtain ⟨validator, readOk, ⟨_, exitedEq⟩ | ⟨_, queued, exitEpoch,
@@ -555,11 +553,10 @@ private theorem kept_fold
       after.genesisValidatorsRoot = state.genesisValidatorsRoot ∧
       -- The validator registry keeps its size.
       after.validators.data.size = state.validators.data.size ∧
-      -- Every validator keeps its keys, activation epoch, and non-newly-slashed fields.
+      -- Every validator keeps its keys and non-newly-slashed fields.
       ∀ other old, getValidator state other = .ok old →
         ∃ new, getValidator after other = .ok new ∧
           new.pubkey = old.pubkey ∧ new.xmssPubkey = old.xmssPubkey ∧
-          new.activationEpoch = old.activationEpoch ∧
           (new.slashed = true ∨
             (new.slashed = old.slashed ∧ new.withdrawableEpoch = old.withdrawableEpoch)) := by
   apply foldlM_slashIfSlashable_rel
@@ -570,23 +567,22 @@ private theorem kept_fold
       ∀ other old, getValidator s other = .ok old →
         ∃ new, getValidator t other = .ok new ∧ new.pubkey = old.pubkey ∧
           new.xmssPubkey = old.xmssPubkey ∧
-          new.activationEpoch = old.activationEpoch ∧
           (new.slashed = true ∨
             (new.slashed = old.slashed ∧
               new.withdrawableEpoch = old.withdrawableEpoch))) _ _ _ computed
   · intro s
     exact ⟨rfl, rfl, rfl, rfl, fun other old found =>
-      ⟨old, found, rfl, rfl, rfl, .inr ⟨rfl, rfl⟩⟩⟩
+      ⟨old, found, rfl, rfl, .inr ⟨rfl, rfl⟩⟩⟩
   · intro first second third one two
     refine ⟨two.1.trans one.1, two.2.1.trans one.2.1,
       two.2.2.1.trans one.2.2.1, two.2.2.2.1.trans one.2.2.2.1, ?_⟩
     intro other old found
-    obtain ⟨middle, middleFound, middlePubkey, middleXmss, middleActivation,
-      middleCase⟩ := one.2.2.2.2 other old found
-    obtain ⟨new, newFound, newPubkey, newXmss, newActivation, newCase⟩ :=
+    obtain ⟨middle, middleFound, middlePubkey, middleXmss, middleCase⟩ :=
+      one.2.2.2.2 other old found
+    obtain ⟨new, newFound, newPubkey, newXmss, newCase⟩ :=
       two.2.2.2.2 other middle middleFound
     refine ⟨new, newFound, newPubkey.trans middlePubkey,
-      newXmss.trans middleXmss, newActivation.trans middleActivation, ?_⟩
+      newXmss.trans middleXmss, ?_⟩
     rcases newCase with slashed | ⟨slashedEq, withdrawableEq⟩
     · exact .inl slashed
     · rcases middleCase with middleSlashed | ⟨middleSlashedEq,
@@ -612,7 +608,6 @@ private theorem valid_of_kept
       ∀ other old, getValidator state other = .ok old →
         ∃ new, getValidator after other = .ok new ∧ new.pubkey = old.pubkey ∧
           new.xmssPubkey = old.xmssPubkey ∧
-          new.activationEpoch = old.activationEpoch ∧
           (new.slashed = true ∨
             (new.slashed = old.slashed ∧
               new.withdrawableEpoch = old.withdrawableEpoch)))
@@ -627,7 +622,7 @@ private theorem valid_of_kept
   · -- Before PQ the BLS keys and the domain are what the check reads.
     apply isValidIndexedAttestation_of_signerKeys before valid
     · intro index member validator found
-      obtain ⟨new, newFound, pubkey, -, -, -⟩ := kept.2.2.2.2 index validator found
+      obtain ⟨new, newFound, pubkey, -, -⟩ := kept.2.2.2.2 index validator found
       exact ⟨new, newFound, pubkey⟩
     · rw [kept.2.1]
     · exact kept.2.2.1
@@ -650,7 +645,7 @@ private theorem valid_of_kept
       intro index member
       cases found : getValidator state index with
       | ok old =>
-        obtain ⟨new, newFound, -, xmss, -, -⟩ := kept.2.2.2.2 index old found
+        obtain ⟨new, newFound, -, xmss, -⟩ := kept.2.2.2.2 index old found
         simp only [liftAccessor, newFound, Except.mapError, bind,
           Except.bind, pure, Except.pure, xmss]
       | error fault =>
