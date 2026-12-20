@@ -182,7 +182,9 @@ theorem TX_DATA_TOKEN_FLOOR_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glams
     (gasSchedule fork).TX_DATA_TOKEN_FLOOR = 16 := by
   simp [gasSchedule, h]
 
-/-- The price to access and write the account of a creation is 12000, as EIP-8038 lists it. -/
+/-- The price to access and write the account of a creation is 12000.
+
+It is `CREATE_ACCESS` of EIP-8038 §Parameters. -/
 theorem createAccess_eq : CREATE_ACCESS = 12000 := by
   decide
 

@@ -20,10 +20,18 @@ namespace EthLib.Execution.Evm.Precompiles.Blake2f
 
 open EthLib.Cryptography.Hash
 
-/-- The input length in bytes, `4 + 64 + 128 + 8 + 8 + 1`, EIP-152 Specification. -/
+/-- The input length in bytes, `4 + 64 + 128 + 8 + 8 + 1`.
+
+The specification of [EIP-152][eip-152] takes exactly 213 bytes.
+
+[eip-152]: https://eips.ethereum.org/EIPS/eip-152#specification -/
 def INPUT_BYTES : Nat := 213
 
-/-- The output length in bytes: the 8 words of the new state. -/
+/-- The output length in bytes: the 8 words of the new state `h`.
+
+The specification of [EIP-152][eip-152] returns `h` in the encoding of its input, 64 bytes.
+
+[eip-152]: https://eips.ethereum.org/EIPS/eip-152#specification -/
 def OUTPUT_BYTES : Nat := 64
 
 /-- An input of the right length. -/
@@ -117,7 +125,9 @@ def output (data : ByteArray) : Except Blake2fError (Vector UInt8 OUTPUT_BYTES) 
 
 /-! ## The price -/
 
-/-- The price of each round, from EIP-152. -/
+/-- `GFROUND = 1` of [EIP-152][eip-152]: the price of each round.
+
+[eip-152]: https://eips.ethereum.org/EIPS/eip-152#gas-costs-and-benchmarks -/
 def GAS_PER_ROUND : Nat := 1
 
 /-- The gas a call is charged: one gas per round, for a 213-byte input.

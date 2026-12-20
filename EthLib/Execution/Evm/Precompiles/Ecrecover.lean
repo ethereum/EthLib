@@ -39,7 +39,7 @@ A new constructor takes a new code, so that each code keeps its meaning. -/
 def EcrecoverError.code : EcrecoverError → UInt32
   | .outOfGas .. => 1
 
-/-- The gas of a call, from Appendix E of the Yellow Paper. -/
+/-- The gas of a call: `g_r = 3000` of `Xi_ECREC` in Appendix E of the Yellow Paper. -/
 def GAS_ECRECOVER : Nat := 3000
 
 /-- 32 bytes of the call data from `start`, zero-padded on the right. -/

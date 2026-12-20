@@ -279,7 +279,9 @@ theorem sstoreStateRefill_ne_zero {original current new : U256}
   · assumption
   · exact absurd rfl hs
 
-/-- The state gas of a new slot: 64 bytes at 1530 gas a byte. -/
+/-- The state gas of a new slot: 64 bytes at 1530 gas a byte.
+
+It is `GAS_STORAGE_SET` of EIP-8037 §Parameter changes, `STATE_BYTES_PER_STORAGE_SET x CPSB`. -/
 theorem storageSetStateGas_eq : STORAGE_SET_STATE_GAS = 97920 := rfl
 
 /-- Before Istanbul, a write costs 20000 to fill a zero slot, and 5000 otherwise. -/

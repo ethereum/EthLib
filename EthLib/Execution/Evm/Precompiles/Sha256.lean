@@ -23,13 +23,14 @@ namespace EthLib.Execution.Evm.Precompiles.Sha256
 
 open EthLib.Execution.Evm (wordPrice)
 
-/-- The size of the output in bytes: one SHA-256 digest. -/
+/-- The size of the output in bytes: one SHA-256 digest, `o[0..31]` of `Xi_SHA256` in Appendix E.
+-/
 def OUTPUT_BYTES : Nat := Cryptography.Hash.Sha256.DIGEST_SIZE_BYTES
 
-/-- The price of every call, from Appendix E of the Yellow Paper. -/
+/-- The price of every call: the 60 of `g_r` of `Xi_SHA256` in Appendix E of the Yellow Paper. -/
 def GAS_BASE : Nat := 60
 
-/-- The price of each word of call data, from Appendix E of the Yellow Paper. -/
+/-- The price of each word of call data: the 12 of `g_r` of `Xi_SHA256` in Appendix E. -/
 def GAS_PER_WORD : Nat := 12
 
 /-- The gas a call with `size` bytes of call data is charged. -/

@@ -29,10 +29,16 @@ open EthLib.Cryptography.Kzg (Bytes48 TrustedSetup VersionedHash kzgCommitmentTo
   validateKzgG1Point verifyKzgProofWith)
 open EthLib.Cryptography.Kzg.Constants (FIELD_ELEMENTS_PER_BLOB)
 
-/-- The size of the call data: a versioned hash, two field elements and two compressed G1 points. -/
+/-- The size of the call data: a versioned hash, two field elements and two compressed G1 points.
+
+The point evaluation precompile of [EIP-4844][eip-4844] asserts that the input has 192 bytes.
+
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#point-evaluation-precompile -/
 def INPUT_BYTES : Nat := 192
 
-/-- The price of every call, from EIP-4844, Parameters. -/
+/-- `POINT_EVALUATION_PRECOMPILE_GAS` of [EIP-4844][eip-4844]: the price of every call.
+
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters -/
 def GAS_POINT_EVALUATION : Nat := 50000
 
 /-- Why a point evaluation call fails. -/
@@ -110,13 +116,15 @@ def successOutput : ByteArray :=
 
 Once the length is checked, the call data splits into fields of 32, 32, 32, 48 and 48 bytes. -/
 def pointEvaluation (data : ByteArray) (gas : Nat) : Except PointEvaluationError ByteArray :=
-  -- EIP-4844: the input has 192 bytes.
+  -- EIP-4844 §Point evaluation precompile: the input has 192 bytes.
   --
   -- It is checked before the gas, and either failure consumes all the gas given.
   if fits : data.size = INPUT_BYTES then do
     -- The call costs `POINT_EVALUATION_PRECOMPILE_GAS`.
     if gas < GAS_POINT_EVALUATION then
       throw (.outOfGas GAS_POINT_EVALUATION gas)
+    -- EIP-4844 §Point evaluation precompile slices the input as follows.
+    --
     -- The versioned hash is bytes 0 to 31, `z` bytes 32 to 63 and `y` bytes 64 to 95.
     --
     -- The commitment is bytes 96 to 143, and the proof bytes 144 to 191.

@@ -29,7 +29,9 @@ variable {fork : Fork} {Meter : Type}
 
 /-! ## Prices -/
 
-/-- The state gas of a new account is 120 bytes at 1530 gas each. -/
+/-- The state gas of a new account is 120 bytes at 1530 gas each.
+
+It is `GAS_NEW_ACCOUNT` of EIP-8037 §Parameter changes, `STATE_BYTES_PER_NEW_ACCOUNT x CPSB`. -/
 theorem newAccountStateGas_eq : NEW_ACCOUNT_STATE_GAS = 183600 := rfl
 
 /-- From Glamsterdam, sending value with a call costs 11300 execution gas. -/
