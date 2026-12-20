@@ -219,25 +219,25 @@ theorem stepRules_settledLe :
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- Whether the second frame keeps the settled accounts, nonces and block state of the first. -/
-private abbrev SettledStep (a b : Evm fork Meter) : Prop :=
+abbrev SettledStep (a b : Evm fork Meter) : Prop :=
   (SettledLe fork a.state b.state ∧ NonceLe a.state b.state) ∧ b.state.blockState =
     a.state.blockState
 
 /-- Each write of a step keeps the settled accounts, the nonces and the block state. -/
-private theorem stepRules_settledStep :
+theorem stepRules_settledStep :
     StepRules fork (SettledStep (fork := fork) (Meter := Meter)) :=
   (stepRules_settledLe.and stepRules_nonceLe).and stepRules_blockState
 
 /-! ## Messages -/
 
 /-- What a creation keeps: the settled accounts, the nonces and the block state. -/
-private def CreateSettled (_message : Message fork) (state : TransactionState)
+def CreateSettled (_message : Message fork) (state : TransactionState)
     (_substate : Substate) (_meter : Meter) (ended : Evm fork Meter) : Prop :=
   (SettledLe fork state ended.state ∧ NonceLe state ended.state) ∧
     ended.state.blockState = state.blockState
 
 /-- What a call keeps: what a creation keeps, and its message. -/
-private def CallSettled (message : Message fork) (state : TransactionState) (substate : Substate)
+def CallSettled (message : Message fork) (state : TransactionState) (substate : Substate)
     (meter : Meter) (ended : Evm fork Meter) : Prop :=
   CreateSettled message state substate meter ended ∧ ended.message = message
 
@@ -258,6 +258,57 @@ theorem settledLe_entered {message : Message fork} {state entry : TransactionSta
   · exact ⟨settledLe_startState message state, nonceLe_startState message state⟩
   · exact ⟨(settledLe_startState message state).trans (settledLe_moveEther hm),
       (nonceLe_startState message state).trans (nonceLe_moveEther hm)⟩
+
+/-- A call whose frame keeps the settled accounts, nonces and block keeps them in the end. -/
+theorem callSettled_rollbackOnError {message : Message fork} {state entry : TransactionState}
+    {substate entrySubstate : Substate} {meter : Meter} {ended : Evm fork Meter}
+    (hentered : Entered fork message state substate entry entrySubstate)
+    (hrun : SettledStep (startFrame message entry entrySubstate meter) ended)
+    -- The frame keeps its message.
+    (hm : ended.message = message) :
+    CallSettled message state substate meter (rollbackOnError state ended) := by
+  obtain ⟨⟨hs, hn⟩, hp⟩ := hrun
+  obtain ⟨⟨hs0, hn0⟩, hp0⟩ := settledLe_entered hentered
+  have hpar : ended.state.blockState = state.blockState := hp.trans hp0
+  refine ⟨⟨⟨?_, ?_⟩, (blockState_rollbackOnError state ended).trans hpar⟩,
+    (message_rollbackOnError state ended).trans hm⟩
+  -- A frame that fails rolls back to its snapshot.
+  --
+  -- There, every settled account of its start is settled.
+  · rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
+    · exact settledLe_restoreTxState hpar
+    · exact hs0.trans hs
+  · rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
+    · exact nonceLe_restoreTxState hpar
+    · exact hn0.trans hn
+
+/-- A creation whose init code keeps the settled accounts, nonces and block keeps them after it. -/
+theorem createSettled_depositCode {message : Message fork} {state prepared : TransactionState}
+    {substate : Substate} {meter : Meter} {evm after : Evm fork Meter}
+    (hprep : prepareCreation fork state message.currentTarget = .ok prepared)
+    (hmcall : CallSettled message prepared substate meter evm)
+    (hdep : depositCode fork state evm = .ok after) :
+    CreateSettled message state substate meter after := by
+  obtain ⟨⟨⟨hs, hn⟩, hp⟩, hm⟩ := hmcall
+  have hpar : evm.state.blockState = state.blockState := hp.trans
+    (blockState_prepareCreation hprep)
+  have hn' := (nonceLe_prepareCreation hprep).trans hn
+  refine ⟨⟨?_, nonceLe_depositCode hn' hpar hdep⟩, (blockState_depositCode hdep).trans hpar⟩
+  -- The deposit of code fails and rolls back, keeps the state, or writes the code.
+  rcases (depositCode_cases hdep).2.2 with hst | hst | hst
+  · rw [hst]
+    exact settledLe_restoreTxState hpar
+  · rw [hst]
+    exact (settledLe_prepareCreation hprep).trans hs
+  · refine ((settledLe_prepareCreation hprep).trans hs).trans (settledLe_setCode ?_ hst)
+    intro hfork
+    -- The deposit of code goes to a new account.
+    --
+    -- From Spurious Dragon, that account holds a nonce of at least 1.
+    have h1 := nonce_ne_zero_prepareCreation hprep (Nat.le_trans (by decide) hfork)
+    have h2 := hn message.currentTarget
+    rw [hm]
+    omega
 
 /-- By induction on gas, calls and creations keep the settled accounts and lower no nonce. -/
 private theorem processMessage_settled_induction [LawfulGasMeter Meter] (n : Nat) :
@@ -284,7 +335,10 @@ private theorem processMessage_settled_induction [LawfulGasMeter Meter] (n : Nat
     (Mcall := CallSettled) (Mcreate := CreateSettled) T.refl T.trans (fun _ _ => trivial)
     (fun evm error _ => T.static (staticStep_exceptionalHalt evm error)) ?_
     (fun _ _ => T.sameContext ⟨rfl, rfl, rfl, rfl⟩)
-    (fun h _ => T.static (staticStep_runPrecompile h)) ?_ ?_ n
+    (fun h _ => T.static (staticStep_runPrecompile h))
+    (fun hentered hrun =>
+      callSettled_rollbackOnError hentered (hrun trivial).1 (hrun trivial).2.1)
+    createSettled_depositCode n
   · intro evm result _ h
     have r := T.step h
     cases result with
@@ -309,41 +363,6 @@ private theorem processMessage_settled_induction [LawfulGasMeter Meter] (n : Nat
         exact r.1.2.1
       · rw [same.code, code_incorporateChild]
         exact r.1.2.2
-  · intro message state entry substate entrySubstate meter ended hentered hrun
-    obtain ⟨⟨⟨hs, hn⟩, hp⟩, hm, -⟩ := hrun trivial
-    obtain ⟨⟨hs0, hn0⟩, hp0⟩ := settledLe_entered hentered
-    have hpar : ended.state.blockState = state.blockState := hp.trans hp0
-    refine ⟨⟨⟨?_, ?_⟩, (blockState_rollbackOnError state ended).trans hpar⟩,
-      (message_rollbackOnError state ended).trans hm⟩
-    -- A frame that fails rolls back to its snapshot.
-    --
-    -- There, every settled account of its start is settled.
-    · rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
-      · exact settledLe_restoreTxState hpar
-      · exact hs0.trans hs
-    · rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
-      · exact nonceLe_restoreTxState hpar
-      · exact hn0.trans hn
-  · intro message state prepared substate meter evm after hprep hmcall hdep
-    obtain ⟨⟨⟨hs, hn⟩, hp⟩, hm⟩ := hmcall
-    have hpar : evm.state.blockState = state.blockState := hp.trans
-      (blockState_prepareCreation hprep)
-    have hn' := (nonceLe_prepareCreation hprep).trans hn
-    refine ⟨⟨?_, nonceLe_depositCode hn' hpar hdep⟩, (blockState_depositCode hdep).trans hpar⟩
-    rcases (depositCode_cases hdep).2.2 with hst | hst | hst
-    · rw [hst]
-      exact settledLe_restoreTxState hpar
-    · rw [hst]
-      exact (settledLe_prepareCreation hprep).trans hs
-    · refine ((settledLe_prepareCreation hprep).trans hs).trans (settledLe_setCode ?_ hst)
-      intro hfork
-      -- The deposit of code goes to a new account.
-      --
-      -- From Spurious Dragon, that account holds a nonce of at least 1.
-      have h1 := nonce_ne_zero_prepareCreation hprep (Nat.le_trans (by decide) hfork)
-      have h2 := hn message.currentTarget
-      rw [hm]
-      omega
 
 /-- A call that returns a frame keeps every settled account, whether or not the frame fails. -/
 theorem settledLe_processMessage [LawfulGasMeter Meter] {message : Message fork}
