@@ -16,7 +16,8 @@ Not yet released.
   `VcvioShake.f1600_lanes` (new, same file) states that VCVio's Keccak-f[1600] on `lanes s` gives `lanes (keccakF s)` for every state `s`.
   `Cryptography/Proofs/Hash/Keccak.lean` imports the new module.
   `toList_data_squeezeBytes_of_le` (new, `Cryptography/Proofs/Hash/Keccak/Shake.lean`) states that squeezing `n` bytes at offset `p` appends state bytes `p` to `p + n - 1` when `p + n ≤ rate`.
-  `squeezeBytes_add_of_add_eq` (new, same file) states that a squeeze through the end of the block squeezes the rest of the block, then continues from the permuted state at offset 0.
+  `squeezeBytes_add_of_add_eq` (new, same file) states that a squeeze through the end of the block first squeezes the rest of it.
+  It then goes on from the permuted state at offset 0.
   Both hold for any permutation and any rate.
   `size_padShake` (`Cryptography/Proofs/Hash/Keccak/ShakeSponge.lean`) becomes public.
   `toUInt8_shiftRight_shiftLeft_toUInt64` (same file) is the former private `shift_byte_extract`, now public.
