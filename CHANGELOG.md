@@ -14,6 +14,8 @@ Not yet released.
   `BodyInvariant.applyBody` (new, same file) lifts the property through the DAO transfer, the system calls, the transactions, the withdrawals, the requests and the rewards.
   The proofs of four properties now read it in place of their own walks through the body.
   The body keeps every code available, every nonce and every recorded nonce within the bound, and the origin and rules of codes.
+  No existing statement changes.
+
 - In Lean, a creation that an EVM step sends raises the nonce of its creator by one and changes no other account record ([#6888](https://github.com/ethereum/EthLib/pull/6888)).
   `step_eq_child_create_accounts` (new, `Execution/Proofs/Evm/Call/StepRules.lean`) states it, in the state of the frame that waits for the creation.
   `step_eq_child_create_caller` (new, same file) states that the creator is the current account of the step.
