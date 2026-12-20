@@ -369,6 +369,28 @@ theorem chargedGas_le {fork : Fork} (hfork : fork ≥ .fusaka) {data : ByteArray
     exact gasCost_le hfork (Nat.le_of_not_lt h1) (Nat.le_of_not_lt h3) (Nat.le_of_not_lt h2)
       (exponentHead_lt _ _)
 
+/-- A call is charged exactly when its lengths pass EIP-7823, and then it is charged the price.
+
+The bound of EIP-7823 applies from Fusaka only.
+
+The lengths are the three lengths that the input sets, and the price is that of the fork. -/
+theorem chargedGas_eq_ok_iff {fork : Fork} {data : ByteArray} {cost : Nat} :
+    -- The call is charged `cost`.
+    chargedGas fork data = .ok cost ↔
+      -- The bound of EIP-7823 applies from Fusaka only, and then each length is at most 1024.
+      (fork ≥ .fusaka →
+        (parseLengths data).base ≤ MAX_LENGTH_BYTES ∧
+          (parseLengths data).exponent ≤ MAX_LENGTH_BYTES ∧
+          (parseLengths data).modulus ≤ MAX_LENGTH_BYTES) ∧
+        -- The cost is the price that the input sets at the fork.
+        cost = requiredGas fork data (parseLengths data) := by
+  rw [← checkLengthsAt_eq_ok_iff]
+  unfold chargedGas
+  dsimp only
+  split
+  · next e he => simp [he]
+  · next he => simp [he, eq_comm]
+
 /-- Before Fusaka, an empty base and modulus return no byte once the gas covers the least price.
 
 The least price is 0 before Berlin and 200 from Berlin, whatever the exponent length. -/

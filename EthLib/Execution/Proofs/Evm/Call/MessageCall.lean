@@ -421,6 +421,54 @@ theorem processCreateMessage_eq_error_iff [LawfulGasMeter Meter]
     rw [processCreateMessage_unfold, hprep]
     simp only [bind, Except.bind, hm]
 
+/-- A creation ends with a frame exactly when its message ends and the deposit of code ends with it.
+
+The message runs from the prepared state of the new account.
+
+The deposit takes the state before the creation as its snapshot.
+
+The frame of the message is returned as it ends, with the gas bound that it carries. -/
+theorem processCreateMessage_eq_ok_iff [LawfulGasMeter Meter]
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    -- The meter holds at most the gas of the message.
+    {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The frame at the end of the creation.
+    {ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }} :
+    -- The creation ends with the frame `ended`.
+    processCreateMessage fork message state substate meter held = .ok ended ↔
+      -- The state `prepared` and the frame `ran` are as follows.
+      ∃ prepared ran,
+        -- The creation prepares the account at the target, which gives `prepared`.
+        prepareCreation fork state message.currentTarget = .ok prepared ∧
+        -- The message runs from `prepared` and ends with the frame `ran`.
+        processMessage fork message prepared substate meter held = .ok ran ∧
+        -- The deposit of the code of `ran`, with the state before the creation, gives `ended`.
+        depositCode fork state ran.val = .ok ended.val := by
+  constructor
+  · intro h
+    rw [processCreateMessage_unfold] at h
+    obtain ⟨prepared, hprep, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨ran, hran, h⟩ := Base.bind_ok_iff.mp h
+    refine ⟨prepared, ran, hprep, hran, ?_⟩
+    obtain ⟨evm, used⟩ := ran
+    dsimp only at h ⊢
+    split at h
+    · cases h
+    · rename_i after hd
+      rw [← Except.ok.inj h]
+      exact hd
+  · rintro ⟨prepared, ⟨evm, used⟩, hprep, hran, hdep⟩
+    rw [processCreateMessage_unfold, hprep]
+    simp only [bind, Except.bind, hran]
+    dsimp only at hdep ⊢
+    split
+    · rename_i e hd
+      rw [hd] at hdep
+      cases hdep
+    · rename_i after hd
+      rw [hd] at hdep
+      exact congrArg Except.ok (Subtype.ext (Except.ok.inj hdep))
+
 /-! ## Errors that abort the run -/
 
 /-- An error of the state aborts the run. -/
@@ -535,6 +583,42 @@ theorem precompileAddress_of_precompiles {message : Message fork} {code precompi
     (hpre : Precompiles.isPrecompile fork precompile.toU256.toNat = true) :
     precompileAddress fork message = some precompile.toU256.toNat := by
   simp only [precompileAddress, hcode, Option.bind_some, hmap, hpre, ↓reduceIte]
+
+/-- A message selects a precompile exactly when its code address is mapped to one that the fork has.
+
+The transaction maps the code address of the message to an address, as in a simulation.
+
+The fork has a precompile at that address, and the selection is the number of that address.
+
+The flag that turns precompiles off does not change the selection. -/
+theorem precompileAddress_eq_some_iff {message : Message fork} {n : Nat} :
+    -- The message selects the precompile with the number `n`.
+    precompileAddress fork message = some n ↔
+      -- The code address and its mapped address are as follows.
+      ∃ code address,
+        -- The message has the code address `code`.
+        message.codeAddress = some code ∧
+        -- The transaction maps `code` to `address`.
+        message.txEnv.precompiles code = some address ∧
+        -- The fork has a precompile at the number of `address`.
+        Precompiles.isPrecompile fork address.toU256.toNat = true ∧
+        -- The selection is that number.
+        n = address.toU256.toNat := by
+  constructor
+  · intro h
+    unfold precompileAddress at h
+    cases hc : message.codeAddress with
+    | none => simp [hc] at h
+    | some code =>
+      cases hm : message.txEnv.precompiles code with
+      | none => simp [hc, hm] at h
+      | some address =>
+        by_cases hp : Precompiles.isPrecompile fork address.toU256.toNat = true
+        · simp only [hc, hm, Option.bind_some, hp, ↓reduceIte, Option.some.injEq] at h
+          exact ⟨code, address, rfl, hm, hp, h.symm⟩
+        · simp [hc, hm, hp] at h
+  · rintro ⟨code, address, hcode, hmap, hpre, rfl⟩
+    exact precompileAddress_of_precompiles hcode hmap hpre
 
 /-- A message to a precompile with precompiles off ends with no error, no output and its meter. -/
 theorem processMessage_of_disablePrecompiles [LawfulGasMeter Meter] {message : Message fork}
