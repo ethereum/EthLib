@@ -326,7 +326,9 @@ theorem root_secured_eq (hash : ByteArray → Hash32) {data data' : List (ByteAr
 
 /-- Two tries that set pairs in order and read the same value at every key have the same root.
 
-The paths of the entries of the first trie must be distinct.
+Both tries use one hash function, and either both hash their keys or neither does.
+
+The key paths of the entries of the first trie, under that hash and flag, must be distinct.
 
 The two lists of pairs can differ in their history and in the order of the entries. -/
 theorem root_setPairs_eq_of_trieGet_eq (hash : ByteArray → Hash32) (secured : Bool)

@@ -708,9 +708,6 @@ theorem trieGet_setPairs (secured : Bool) (pairs : List (ByteArray × ByteArray)
       simp [this]
     · simp [h0]
 
-/-! ## Error codes -/
-
-
 /-- A trie that sets pairs in order holds no empty value, which its root would reject. -/
 theorem size_ne_zero_of_mem_setPairs {pairs : List (ByteArray × ByteArray)}
     {entry : ByteArray × ByteArray} (h : entry ∈ setPairs pairs) : entry.2.size ≠ 0 := by
@@ -758,26 +755,11 @@ theorem mem_setPairs_iff (secured : Bool) (pairs : List (ByteArray × ByteArray)
     have hs := List.find?_some hfind
     have hk := (sameBytes_iff k key).1 hs
     subst hk
-    -- A list with distinct keys holds one value for a key.
-    have one : ∀ (l : List (ByteArray × ByteArray)) (k v v' : ByteArray),
-        (l.map Prod.fst).Nodup → (k, v) ∈ l → (k, v') ∈ l → v = v' := by
-      intro l k v v' hnd hv hv'
-      induction l with
-      | nil => simp at hv
-      | cons x l ih =>
-        rw [List.map_cons, List.nodup_cons] at hnd
-        have hfst : ∀ w : ByteArray, (k, w) ∈ l → x.1 ≠ k := fun w hw hx =>
-          hnd.1 (hx ▸ List.mem_map.2 ⟨(k, w), hw, rfl⟩)
-        rcases List.mem_cons.1 hv with h1 | h1
-        · rcases List.mem_cons.1 hv' with h2 | h2
-          · rw [← h1] at h2
-            exact (Prod.mk.inj h2).2.symm
-          · exact (hfst _ h2 (by rw [← h1])).elim
-        · rcases List.mem_cons.1 hv' with h2 | h2
-          · exact (hfst _ h1 (by rw [← h2])).elim
-          · exact ih hnd.2 h1 h2
     simp only [trieGet, hfind, Option.map_some, Option.getD_some]
-    exact one _ _ _ _ (nodup_keys_setPairs pairs) hmem h
+    -- The keys are distinct, so two entries with one key are one entry.
+    have hnd : ((setPairs pairs).filterMap fun entry => some entry.1).Nodup := by
+      simpa using nodup_keys_setPairs pairs
+    exact (Prod.mk.inj (List.inj_on_of_nodup_filterMap hnd hmem h rfl rfl)).2
   · rintro ⟨h0, h⟩
     unfold trieGet at h
     cases hf : (setPairs pairs).find? fun (k, _) => sameBytes k key with
@@ -794,6 +776,8 @@ theorem mem_setPairs_iff (secured : Bool) (pairs : List (ByteArray × ByteArray)
       have hk := (sameBytes_iff k key).1 hs
       subst hk
       exact List.mem_of_find?_eq_some hf
+
+/-! ## Error codes -/
 
 /-- Two errors with one code come from one constructor. -/
 theorem TrieError.code_injective (e₁ e₂ : TrieError) (h : e₁.code = e₂.code) :
