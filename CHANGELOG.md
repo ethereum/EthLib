@@ -16,7 +16,7 @@ Not yet released.
   The proofs in `Funded.lean`, `Overflow.lean`, `MissingCode.lean`, `NoAccount.lean` and `StateAborts.lean` (same folder) give the rules in place of their own inductions.
   `hasCodes_entered` and `hasCodes_prepareCreation` (`Execution/Proofs/Evm/Call/Codes.lean`) become public.
   No other existing statement changes; the removals are listed under the changes that break callers.
-  The statements of the calls and creations that these files prove do not change.
+
 - In Lean, the deliveries, message cache, IWANT answers and answer counts of a received gossipsub RPC have a closed form ([#6895](https://github.com/ethereum/EthLib/pull/6895)).
   `receiveRpc_delivered_eq` (new, `Networking/Proofs/Gossip/Router.lean`) lists the delivered messages: none from a graylisted sender that is not explicit, and otherwise the new, accepted publications on joined topics, in order.
   `receiveRpc_mcache_eq` (new, same file) shows that the message cache gets each delivered message, in order, and nothing else.
