@@ -1,6 +1,6 @@
 module
 
-public import EthLib.Execution.Proofs.Blocks.BodyRules
+public import EthLib.Execution.Proofs.Blocks.BodyInvariant
 public import EthLib.Execution.Proofs.Blocks.Failures
 public import EthLib.Execution.Proofs.Blocks.SystemCall
 public import EthLib.Execution.Proofs.Blocks.Transition
@@ -131,12 +131,14 @@ theorem systemCall_ne_missingCode (env : BlockEnvironment fork) {block : BlockSt
 /-- The steps of a block body keep the code of each account available.
 
 A step relates a transaction state that holds every code to one that holds every code. -/
-private theorem bodyRules_hasCodes :
-    BodyRules fork (fun b => HasCodes (.ofBlock b.blockState)) (fun a t => HasCodes a → HasCodes t)
-    where
+private theorem bodyInvariant_hasCodes :
+    BodyInvariant fork (fun b => HasCodes (.ofBlock b.blockState))
+      (fun a t => HasCodes a → HasCodes t) where
   refl _ := id
   trans hab hbc available := hbc (hab available)
+  -- The DAO transfer moves ether, and it changes only balances.
   move step available := Transactions.hasCodes_moveEther step available
+  -- Withdrawals and rewards create ether, and they change only balances.
   create step available := Transactions.hasCodes_createEther step available
   reset _ available := available
   index _ _ available := available
@@ -150,7 +152,7 @@ theorem applyBody_hasCodes {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (available : HasCodes (.ofBlock start)) (h : applyBody config env block start = .ok output) :
     HasCodes (.ofBlock output.block) :=
-  bodyRules_hasCodes.applyBody available h
+  bodyInvariant_hasCodes.applyBody available h
 
 /-! ## Failures with no missing code -/
 
@@ -195,7 +197,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
     · exact hi _ _ h
   dao _ _ := notMissing_state fun _ => foldlM_ne_error_of_step (fun _ _ h => by
     rcases TransactionState.error_moveEther h with h | h <;> cases h) _ _
-  dao_inv _ _ available h := bodyRules_hasCodes.daoTransfer available h
+  dao_inv _ _ available h := bodyInvariant_hasCodes.daoTransfer available h
   start _ available := notMissing_aborted fun c =>
     startSystemCalls_ne_error (fun s => HasCodes (.ofBlock s))
       (fun _ target data codes => systemCall_ne_missingCode env target data codes c)
@@ -203,25 +205,26 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
         obtain ⟨_, hb⟩ := BodyState.joinCall_ok_of_hasCodes b (systemCall_hasCodes codes called)
         rw [hb] at h
         cases h)
-      (fun _ _ _ _ _ codes called joined => bodyRules_hasCodes.joinSystemCall codes called joined)
+      (fun _ _ _ _ _ codes called joined =>
+        bodyInvariant_hasCodes.joinSystemCall codes called joined)
       available
-  start_inv _ _ available h := bodyRules_hasCodes.startSystemCalls available h
+  start_inv _ _ available h := bodyInvariant_hasCodes.startSystemCalls available h
   inclusion _ _ _ available _ he := fun ⟨_, h⟩ => by
     rcases h with h | h | ⟨_, h⟩ <;> cases h
     exact Transactions.checkInclusion_ne_missingCode available _ he
   process _ _ _ available _ :=
     notMissing_aborted (Transactions.processTransaction_ne_missingCode available)
   process_out _ _ _ _ available _ h := (Transactions.processTransaction_hasCodes h available).1
-  transaction_inv _ _ _ _ available h := bodyRules_hasCodes.applyTransaction available h
+  transaction_inv _ _ _ _ available h := bodyInvariant_hasCodes.applyTransaction available h
   joinCall body _ available _ h := by
     obtain ⟨b, hb⟩ := BodyState.joinCall_ok_of_hasCodes body available
     rw [hb] at h
     cases h
   withdraw _ _ _ := notMissing_state fun _ => withdrawalState_ne_error nofun
-  withdraw_out _ _ _ available h := bodyRules_hasCodes.withdrawalState h available
+  withdraw_out _ _ _ available h := bodyInvariant_hasCodes.withdrawalState_rel h available
   withdraw_inv _ _ _ _ available withdrawn joined :=
-    (bodyRules_hasCodes (fork := fork)).join available
-      (bodyRules_hasCodes.withdrawalState withdrawn) joined
+    (bodyInvariant_hasCodes (fork := fork)).join available
+      (bodyInvariant_hasCodes.withdrawalState_rel withdrawn) joined
   skip_inv _ _ available := available
   code s target available _ h := by
     obtain ⟨code, hcode⟩ := available target
@@ -234,7 +237,7 @@ private theorem leaves (config : ChainConfig) (env : BlockEnvironment fork)
   call_failed _ _ _ _ _ _ _ _ := fun ⟨_, h⟩ => by rcases h with h | h | ⟨_, h⟩ <;> cases h
   call_out _ _ _ _ available h := systemCall_hasCodes available h
   call_inv _ _ _ _ _ available called joined :=
-    bodyRules_hasCodes.joinSystemCall available called joined
+    bodyInvariant_hasCodes.joinSystemCall available called joined
   rewards _ _ := notMissing_state fun _ => payRewards_ne_error nofun
 
 /-- The body of a block on a block state that holds every code never aborts for a missing code.

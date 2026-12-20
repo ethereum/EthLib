@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.AccessListRebuild
-public import EthLib.Execution.Proofs.Blocks.BodyRules
+public import EthLib.Execution.Proofs.Blocks.BodyInvariant
 public import EthLib.Execution.Proofs.Blocks.Replay
 public import EthLib.Execution.Proofs.Transactions.NoncesFit
 public import EthLib.Execution.Proofs.Blocks.Unfold
@@ -49,13 +49,16 @@ theorem systemCall_noncesFit {env : BlockEnvironment fork} {block : BlockState}
 /-- The steps of a block body keep every nonce within the bound.
 
 A step relates a transaction state within the bound to one within the bound. -/
-private theorem bodyRules_noncesFit :
-    BodyRules fork (fun b => b.blockState.NoncesFit) (fun a t => a.NoncesFit → t.NoncesFit) where
+private theorem bodyInvariant_noncesFit :
+    BodyInvariant fork (fun b => b.blockState.NoncesFit)
+      (fun a t => a.NoncesFit → t.NoncesFit) where
   refl _ := id
   trans hab hbc fit := hbc (hab fit)
+  -- The DAO transfer moves ether, and it changes only balances.
   move step fit address := by
     rw [(TransactionState.moveEther_nonce_codeHash step address).1]
     exact fit address
+  -- Withdrawals and rewards create ether, and they change only balances.
   create step fit address := by
     rw [(TransactionState.getAccount_createEther step address).2.1]
     exact fit address
@@ -65,6 +68,7 @@ private theorem bodyRules_noncesFit :
     rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
     exact keeps hfit address
   join hfit keeps h := BodyState.noncesFit_joinCall h (keeps hfit)
+  -- Each system call and each transaction keeps the bound.
   system h fit := systemCall_noncesFit fit h
   transaction hcheck h fit := noncesFit_processTransaction fit hcheck h
 
@@ -73,21 +77,21 @@ theorem applyTransaction_noncesFit {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : Transaction} (hfit : before.block.NoncesFit)
     (h : applyTransaction env index before tx = .ok after) :
     after.block.NoncesFit :=
-  bodyRules_noncesFit.applyTransaction hfit h
+  bodyInvariant_noncesFit.applyTransaction hfit h
 
 /-- The transactions of a block keep every nonce within the bound. -/
 theorem applyTransactions_noncesFit {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {output : BodyOutput fork} (hfit : body.blockState.NoncesFit)
     (h : applyTransactions env body transactions = .ok output) :
     output.block.NoncesFit :=
-  bodyRules_noncesFit.applyTransactions hfit h
+  bodyInvariant_noncesFit.applyTransactions hfit h
 
 /-- The system calls at the start of a block keep every nonce within the bound. -/
 theorem startSystemCalls_noncesFit {env : BlockEnvironment fork} {parentHash : Hash32}
     {body body' : BodyState} (hfit : body.blockState.NoncesFit)
     (h : startSystemCalls env parentHash body = .ok body') :
     body'.blockState.NoncesFit :=
-  bodyRules_noncesFit.startSystemCalls hfit h
+  bodyInvariant_noncesFit.startSystemCalls hfit h
 
 /-- The requests of a block keep every nonce within the bound. -/
 theorem blockRequests_noncesFit {depositContract : Address} {env : BlockEnvironment fork}
@@ -95,20 +99,20 @@ theorem blockRequests_noncesFit {depositContract : Address} {env : BlockEnvironm
     (hfit : body.blockState.NoncesFit)
       (h : blockRequests depositContract env body logs = .ok result) :
     result.body.blockState.NoncesFit :=
-  bodyRules_noncesFit.blockRequests hfit h
+  bodyInvariant_noncesFit.blockRequests hfit h
 
 /-- The DAO transfer keeps every nonce within the bound. -/
 theorem daoTransfer_noncesFit {config : ChainConfig} {number : Nat}
     {start state : BlockState} (hfit : start.NoncesFit)
     (h : daoTransfer config fork number start = .ok state) : state.NoncesFit :=
-  bodyRules_noncesFit.daoTransfer hfit h
+  bodyInvariant_noncesFit.daoTransfer hfit h
 
 /-- The body of a block keeps every nonce within the bound. -/
 theorem applyBody_noncesFit {config : ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : BlockState} {output : BlockOutput fork}
     (hfit : start.NoncesFit) (h : applyBody config env block start = .ok output) :
     output.block.NoncesFit :=
-  bodyRules_noncesFit.applyBody hfit h
+  bodyInvariant_noncesFit.applyBody hfit h
 
 /-- A block that passes its transition keeps every nonce within the bound.
 
@@ -270,12 +274,13 @@ private theorem BodyFits.init {block : BlockState} (hfit : block.NoncesFit) :
 /-- The steps of a block body keep the block state and the recorded nonces within the bound.
 
 A step relates a transaction state within the bound to one within the bound. -/
-private theorem bodyRules_bodyFits :
-    BodyRules fork BodyFits (fun a t => a.NoncesFit → t.NoncesFit) :=
-  { bodyRules_noncesFit with
+private theorem bodyInvariant_bodyFits :
+    BodyInvariant fork BodyFits (fun a t => a.NoncesFit → t.NoncesFit) :=
+  { bodyInvariant_noncesFit with
     reset _ hb := BodyFits.init hb.1
     index _ _ hb := hb
-    incorporate hb keeps := ⟨(bodyRules_noncesFit (fork := fork)).incorporate hb.1 keeps, hb.2⟩
+    -- A step that runs as its own transaction leaves the builder as it was.
+    incorporate hb keeps := ⟨(bodyInvariant_noncesFit (fork := fork)).incorporate hb.1 keeps, hb.2⟩
     join hb keeps h := hb.joinCall (keeps hb.1) h }
 
 /-- The body of a block records every new nonce within the bound of EIP-2681.
@@ -298,7 +303,8 @@ theorem applyBody_nonceChanges_le {config : ChainConfig} {env : BlockEnvironment
     -- That nonce is within the bound.
     nonce ≤ MAX_NONCE := by
   -- The builder starts with no record, on a block state within the bound.
-  refine (bodyRules_bodyFits.applyBody (BodyFits.init hfit) h).2 address blockAccessIndex nonce ?_
+  refine (bodyInvariant_bodyFits.applyBody (BodyFits.init hfit) h).2 address blockAccessIndex
+    nonce ?_
   rw [hrecord]
   exact hnonce
 

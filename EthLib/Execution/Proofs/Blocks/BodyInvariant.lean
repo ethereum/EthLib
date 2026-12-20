@@ -2,14 +2,15 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.SystemCall
 public import EthLib.Execution.Proofs.Blocks.Transition
-public import EthLib.Execution.Proofs.Blocks.Unfold
 
 /-!
 # Proofs: a property that each step of the body of a block keeps
 
-`BodyRules` states what a property of the body and a relation of transaction states must meet.
+A property of the body, and a relation of the transaction states of its steps, can meet rules.
 
-A property that meets them and holds on the new body holds at the end of a successful body.
+A property that meets them holds at the end of a successful body.
+
+It must hold on the body with no record, on the block state before the body runs.
 -/
 
 @[expose] public section
@@ -23,12 +24,12 @@ open EthLib.Execution.Transactions (Transaction checkInclusion processTransactio
 
 variable {fork : Fork}
 
-/-- A property `P` of a body that each step of a body keeps, with a relation `R` of its steps.
+/-- Rules for a property `P` of a body and a relation `R` of its steps, so that the body keeps `P`.
 
 `R` relates the transaction state that a step starts from to the one that it ends on.
 
-It is reflexive and transitive. -/
-structure BodyRules (fork : Fork) (P : BodyState → Prop)
+`R` is reflexive and transitive. -/
+structure BodyInvariant (fork : Fork) (P : BodyState → Prop)
     (R : TransactionState → TransactionState → Prop) : Prop where
   /-- A state is related to itself. -/
   refl : ∀ s, R s s
@@ -40,7 +41,7 @@ structure BodyRules (fork : Fork) (P : BodyState → Prop)
   create : ∀ {s t a x}, s.createEther fork a x = .ok t → R s t
   /-- The body with no record, on the block state of a body with `P`, has `P`. -/
   reset : ∀ b, P b → P (.init b.blockState)
-  /-- A body with `P`, at a new position of the access list, has `P`. -/
+  /-- A body with `P`, at a new position of the block access list, has `P`. -/
   index : ∀ b i, P b → P (b.beginBlockAccessIndex i)
   /-- The writes of a step, joined with no record, keep `P` of a body with `P`. -/
   incorporate : ∀ {b t}, P b → R (.ofBlock b.blockState) t →
@@ -60,95 +61,95 @@ structure BodyRules (fork : Fork) (P : BodyState → Prop)
 variable {P : BodyState → Prop} {R : TransactionState → TransactionState → Prop}
 
 /-- A creation of ether for each member of a list, in order, is a step. -/
-private theorem BodyRules.foldCreate (rules : BodyRules fork P R) {α : Type} {f : α → Address}
+private theorem BodyInvariant.foldCreate (inv : BodyInvariant fork P R) {α : Type} {f : α → Address}
     {g : α → U256} {xs : List α} {start t : TransactionState}
     (h : xs.foldlM (fun tx x => tx.createEther fork (f x) (g x)) start = .ok t) : R start t :=
-  foldlM_ok_rel R rules.refl rules.trans (fun _ _ _ step => rules.create step) h
+  foldlM_ok_rel R inv.refl inv.trans (fun _ _ _ step => inv.create step) h
 
 /-- The rewards of the beneficiary and the ommers, as one transaction, are a step. -/
-private theorem BodyRules.rewards (rules : BodyRules fork P R) {t t' : TransactionState}
+private theorem BodyInvariant.rewards (inv : BodyInvariant fork P R) {t t' : TransactionState}
     {coinbase : Address} {number : Nat} {ommers : List (Address × Nat)}
     (h : payRewards fork t coinbase number ommers = .ok t') : R t t' := by
   unfold payRewards at h
   split at h
   · cases h
-    exact rules.refl _
+    exact inv.refl _
   · obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
-    exact rules.trans (rules.create hmid) (rules.foldCreate h)
+    exact inv.trans (inv.create hmid) (inv.foldCreate h)
 
 /-- A step that runs as a transaction of its own, on the block state of a body, keeps the property.
 
 The body must have the property, and `step` must relate its start state to its end state. -/
-private theorem BodyRules.runStep (rules : BodyRules fork P R) {b : BodyState}
+private theorem BodyInvariant.runStep (inv : BodyInvariant fork P R) {b : BodyState}
     {block' : BlockState}
     {step : TransactionState → Except State.StateError TransactionState}
     (hb : P b) (hstep : ∀ t, step (.ofBlock b.blockState) = .ok t → R (.ofBlock b.blockState) t)
     (h : runAsTransaction b.blockState step = .ok block') : P { b with blockState := block' } := by
   obtain ⟨t, ht, rfl⟩ := runAsTransaction_eq_ok h
-  exact rules.incorporate hb (hstep t ht)
+  exact inv.incorporate hb (hstep t ht)
 
 /-- A system call on the block state of a body that joins it keeps the property of the body.
 
 The body must have the property. -/
-theorem BodyRules.joinSystemCall (rules : BodyRules fork P R) {env : BlockEnvironment fork}
+theorem BodyInvariant.joinSystemCall (inv : BodyInvariant fork P R) {env : BlockEnvironment fork}
     {body body' : BodyState} {target : Address} {data : ByteArray} {out : SystemCallOutput}
     (hb : P body) (hcall : systemCall env body.blockState target data = .ok out)
     (hjoin : body.joinCall out.postState = .ok body') : P body' :=
-  rules.join hb (rules.system hcall) hjoin
+  inv.join hb (inv.system hcall) hjoin
 
 /-- The withdrawals on a block state, as one transaction state, are a step on that block state. -/
-theorem BodyRules.withdrawalState (rules : BodyRules fork P R) {block : BlockState}
+theorem BodyInvariant.withdrawalState_rel (inv : BodyInvariant fork P R) {block : BlockState}
     {withdrawals : List Withdrawal} {t : TransactionState}
     (h : withdrawalState fork block withdrawals = .ok t) : R (.ofBlock block) t :=
-  rules.foldCreate h
+  inv.foldCreate h
 
-/-- The DAO transfer keeps the property of a new body on its start block state.
+/-- The DAO transfer keeps the property of the body with no record on its block state.
 
-The property must hold for the new body on the block state `start`. -/
-theorem BodyRules.daoTransfer (rules : BodyRules fork P R) {config : ChainConfig} {number : Nat}
-    {start state : BlockState} (hb : P (.init start))
+The property must hold for the body with no record on the block state `start`. -/
+theorem BodyInvariant.daoTransfer (inv : BodyInvariant fork P R) {config : ChainConfig}
+    {number : Nat} {start state : BlockState} (hb : P (.init start))
     (h : daoTransfer config fork number start = .ok state) : P (.init state) := by
   unfold Blocks.daoTransfer at h
   split at h
-  · exact rules.reset _ (rules.runStep hb (fun _ hdao => foldlM_ok_rel R rules.refl rules.trans
-      (fun _ _ _ step => rules.move step) hdao) h)
+  · exact inv.reset _ (inv.runStep hb (fun _ hdao => foldlM_ok_rel R inv.refl inv.trans
+      (fun _ _ _ step => inv.move step) hdao) h)
   · cases h
     exact hb
 
 /-- The system calls at the start of a block keep the property of a body that has it. -/
-theorem BodyRules.startSystemCalls (rules : BodyRules fork P R) {env : BlockEnvironment fork}
+theorem BodyInvariant.startSystemCalls (inv : BodyInvariant fork P R) {env : BlockEnvironment fork}
     {parentHash : Hash32} {body body' : BodyState} (hb : P body)
     (h : startSystemCalls env parentHash body = .ok body') : P body' := by
   obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok h
   have first : P mid := by
     by_cases hd : .dencun ≤ fork
     · obtain ⟨out, hout, hjoin⟩ := hFirst hd
-      exact rules.joinSystemCall hb hout hjoin
+      exact inv.joinSystemCall hb hout hjoin
     · rw [hNoFirst hd]
       exact hb
   by_cases hp : .pectra ≤ fork
   · obtain ⟨out, hout, hjoin⟩ := hSecond hp
-    exact rules.joinSystemCall first hout hjoin
+    exact inv.joinSystemCall first hout hjoin
   · rw [hNoSecond hp]
     exact first
 
 /-- A transaction that enters the body keeps the property of the body before it. -/
-theorem BodyRules.applyTransaction (rules : BodyRules fork P R) {env : BlockEnvironment fork}
+theorem BodyInvariant.applyTransaction (inv : BodyInvariant fork P R) {env : BlockEnvironment fork}
     {index : Nat} {before after : BodyOutput fork} {tx : Transaction} (hb : P before.body)
     (h : applyTransaction env index before tx = .ok after) : P after.body := by
   obtain ⟨txRun, rfl⟩ := applyTransaction_steps h
-  exact rules.join (rules.index _ _ hb) (rules.transaction txRun.includedOk txRun.outOk)
+  exact inv.join (inv.index _ _ hb) (inv.transaction txRun.includedOk txRun.outOk)
     txRun.bodyOk
 
 /-- The transactions of a block keep the property of the body that they start from. -/
-theorem BodyRules.applyTransactions (rules : BodyRules fork P R) {env : BlockEnvironment fork}
+theorem BodyInvariant.applyTransactions (inv : BodyInvariant fork P R) {env : BlockEnvironment fork}
     {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
     (hb : P body) (h : applyTransactions env body transactions = .ok output) : P output.body :=
   (applyTransactions_steps (fun a b : BodyOutput fork => P a.body → P b.body) (fun _ => id)
-    (fun hab hbc fit => hbc (hab fit)) (fun h fit => rules.applyTransaction fit h) h).1 hb
+    (fun hab hbc fit => hbc (hab fit)) (fun h fit => inv.applyTransaction fit h) h).1 hb
 
 /-- The requests of a block keep the property of the body that they start from. -/
-theorem BodyRules.blockRequests (rules : BodyRules fork P R) {depositContract : Address}
+theorem BodyInvariant.blockRequests (inv : BodyInvariant fork P R) {depositContract : Address}
     {env : BlockEnvironment fork} {body : BodyState} {logs : List Log} {result : RequestsOutput}
     (hb : P body) (h : blockRequests depositContract env body logs = .ok result) :
     P result.body := by
@@ -158,30 +159,30 @@ theorem BodyRules.blockRequests (rules : BodyRules fork P R) {depositContract : 
     exact foldlM_ok_invariant (fun st : RequestsOutput => P st.body)
       (fun _ _ _ fit hstep => by
         obtain ⟨out, hout, hjoin, -⟩ := readRequest_eq_ok hstep
-        exact rules.joinSystemCall fit (checkedSystemCall_ok hout).2.1 hjoin)
+        exact inv.joinSystemCall fit (checkedSystemCall_ok hout).2.1 hjoin)
       (b' := read) hb hread
   · rw [hNoPectra hp]
     exact hb
 
-/-- The body of a block keeps the property of the new body on its start block state.
+/-- The body of a block keeps the property of the body with no record on its start block state.
 
 Its steps are the DAO transfer, system calls, transactions, withdrawals, requests and rewards.
 
-The property must hold for the new body on `start`. -/
-theorem BodyRules.applyBody (rules : BodyRules fork P R) {config : ChainConfig}
+The property must hold for the body with no record on `start`. -/
+theorem BodyInvariant.applyBody (inv : BodyInvariant fork P R) {config : ChainConfig}
     {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
     {output : BlockOutput fork} (hb : P (.init start))
     (h : applyBody config env block start = .ok output) : P output.body := by
   obtain ⟨run, rfl⟩ := applyBody_steps h
-  have txs := rules.applyTransactions
-    (rules.startSystemCalls (rules.daoTransfer hb run.transferredOk) run.startedOk) run.txsOk
+  have txs := inv.applyTransactions
+    (inv.startSystemCalls (inv.daoTransfer hb run.transferredOk) run.startedOk) run.txsOk
   have withdrawn : P run.withdrawn := by
     by_cases hShapella : .shapella ≤ fork
     · obtain ⟨_, htx, hj⟩ := run.withdrawnOk hShapella
-      exact rules.join (rules.index _ _ txs) (rules.withdrawalState htx) hj
+      exact inv.join (inv.index _ _ txs) (inv.withdrawalState_rel htx) hj
     · rw [run.withdrawnBefore hShapella]
-      exact rules.index _ _ txs
-  exact rules.runStep (rules.blockRequests (result := ⟨run.requested, _⟩) withdrawn
-    run.requestedOk) (fun _ hp => rules.rewards hp) run.rewardedOk
+      exact inv.index _ _ txs
+  exact inv.runStep (inv.blockRequests (result := ⟨run.requested, _⟩) withdrawn
+    run.requestedOk) (fun _ hp => inv.rewards hp) run.rewardedOk
 
 end EthLib.Execution.Blocks

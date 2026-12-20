@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.BodyGas
-public import EthLib.Execution.Proofs.Blocks.BodyRules
+public import EthLib.Execution.Proofs.Blocks.BodyInvariant
 public import EthLib.Execution.Proofs.Blocks.SystemCall
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import EthLib.Execution.Proofs.Transactions.CodeOrigin
@@ -294,12 +294,14 @@ private theorem Carried.incorporate {pre : State} {block : BlockState} {tx : Tra
 
 /-- The steps of a block body carry the codes.
 
-A step relates a transaction state to one that keeps its origin and rules of codes. -/
-private theorem bodyRules_carried (pre : State) :
-    BodyRules fork (fun b => Carried pre fork b.blockState) (Keeps fork) where
+A step relates a transaction state to one that keeps the origin and the rules of its codes. -/
+private theorem bodyInvariant_carried (pre : State) :
+    BodyInvariant fork (fun b => Carried pre fork b.blockState) (Keeps fork) where
   refl tx := ⟨.refl tx, .refl tx⟩
   trans hab hbc := ⟨hab.1.trans hbc.1, hab.2.trans hbc.2⟩
+  -- A move of ether changes only balances, and writes no code.
   move step := ⟨.moveEther step, .of_codeWrites (codeWrites_moveEther step)⟩
+  -- A creation of ether changes only one balance, and writes no code.
   create := keeps_createEther
   reset _ carried := carried
   index _ _ carried := carried
@@ -335,7 +337,7 @@ theorem stateTransition_codeRules
   -- The state after the block is the state that the output of its body gives.
   dsimp only [StateTransitionRun.result, BodyResult.postState] at hpost hcode
   have carried : Carried chain.state fork run.body.output.block :=
-    (bodyRules_carried chain.state).applyBody (carried_start chain.state) hbody
+    (bodyInvariant_carried chain.state).applyBody (carried_start chain.state) hbody
   rw [State.BlockState.getAccountOptional_applyChanges] at hpost
   rw [State.BlockState.getCode_applyChanges] at hcode
   have hacc : (TransactionState.ofBlock run.body.output.block).getAccount address = account := by
