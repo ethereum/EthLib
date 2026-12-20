@@ -403,6 +403,26 @@ theorem run_receive_writeAfterClose
     rcases hmsg with hm | hm <;> simp [hm, hc'.1, hc'.2, hc]
   · rcases hmsg with hm | hm <;> simp_all
 
+/-- A step reports a closed stream exactly when this side sends a non-open frame on one. -/
+theorem step_eq_error_closedStream_iff {remote : Bool} {streams : Streams} {frame : Frame}
+    {id : Nat} {opened : Bool} :
+    step remote streams frame = .error (.closedStream id opened) ↔
+      remote = false ∧ frame.flag ≠ .newStream ∧
+        streamKey false frame = (id, opened) ∧ streams.closed (id, opened) = true := by
+  unfold step Streams.closed
+  cases remote <;>
+    simp only [Bool.true_eq_false, Bool.false_eq_true, ↓reduceIte, true_and, false_and, iff_false,
+      Bool.and_eq_true, Option.isNone_iff_eq_none, decide_eq_true_eq]
+  · generalize hk : streamKey false frame = k
+    rcases k with ⟨kId, kOpen⟩
+    split
+    all_goals try split
+    all_goals simp_all
+    all_goals rintro rfl rfl; simp_all
+  · split
+    all_goals try split
+    all_goals simp_all
+
 /-- Two errors with one code come from one constructor. -/
 theorem _root_.EthLib.Networking.Libp2p.Mplex.MplexSessionError.code_injective
     (e₁ e₂ : MplexSessionError) (h : e₁.code = e₂.code) : e₁.ctorIdx = e₂.ctorIdx := by
