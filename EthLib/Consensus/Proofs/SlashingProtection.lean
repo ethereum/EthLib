@@ -796,10 +796,14 @@ theorem checkBlock_recordBlock_eq_ok_iff {interchange : Interchange} {pubkey : B
     · rcases List.mem_singleton.mp self with rfl
       simp [SignedBlockRecord.conflictsWith]
 
-/-- After a block is recorded, another block at the same slot is refused as slashable. -/
+/-- After a block is recorded, a block at its slot with another signing root is refused. -/
 theorem checkBlock_recordBlock_eq_error_of_root_ne {interchange : Interchange}
-    {pubkey : BLSPubkey} {slot : Slot} {root other : Root} (differ : root ≠ other) :
-    (interchange.recordBlock pubkey slot root).checkBlock pubkey slot other =
+    -- The validator key, the slot, the recorded signing root and the new one.
+    {pubkey : BLSPubkey} {slot : Slot} {root newRoot : Root}
+    -- The new block has another signing root.
+    (differ : root ≠ newRoot) :
+    -- The check of the new block fails as a slashable block at the slot.
+    (interchange.recordBlock pubkey slot root).checkBlock pubkey slot newRoot =
       .error (.slashableBlock slot) :=
   checkBlock_eq_error_of_conflictsWith
     (by rw [blocksOf_recordBlock]; exact List.mem_append_right _ List.mem_cons_self)
@@ -830,17 +834,17 @@ theorem checkAttestation_recordAttestation_eq_ok_iff {interchange : Interchange}
         simp [SignedAttestationRecord.isSlashableWith]
     · simp [isRepeatAttestation]
 
-/-- After a vote is recorded, another vote with its target epoch is refused as a double vote. -/
+/-- After a vote is recorded, a vote with its target epoch and another signing root is refused. -/
 theorem checkAttestation_recordAttestation_eq_error_of_root_ne {interchange : Interchange}
     -- The validator key and the recorded vote.
     {pubkey : BLSPubkey} {source target : Epoch} {root : Root}
     -- The new vote, with any source epoch and the same target epoch.
-    {source' : Epoch} {root' : Root}
+    {newSource : Epoch} {newRoot : Root}
     -- The new vote has another signing root.
-    (differ : root ≠ root') :
-    -- The check of the new vote fails as a slashable vote.
+    (differ : root ≠ newRoot) :
+    -- The check of the new vote fails as a slashable vote, with its own epochs.
     (interchange.recordAttestation pubkey source target root).checkAttestation
-        pubkey source' target root' = .error (.slashableAttestation source' target) :=
+        pubkey newSource target newRoot = .error (.slashableAttestation newSource target) :=
   checkAttestation_eq_error_of_isSlashableWith
     (by rw [attestationsOf_recordAttestation]; exact List.mem_append_right _ List.mem_cons_self)
     (SignedAttestationRecord.isSlashableWith_eq_true_iff.mpr (.inl ⟨rfl, by simpa using differ⟩))
@@ -850,12 +854,13 @@ theorem checkAttestation_recordAttestation_eq_error_of_surround {interchange : I
     -- The validator key and the recorded vote.
     {pubkey : BLSPubkey} {source target : Epoch} {root : Root}
     -- The new vote.
-    {source' target' : Epoch} {root' : Root}
+    {newSource newTarget : Epoch} {newRoot : Root}
     -- The new vote surrounds the recorded vote, or the recorded vote surrounds it.
-    (surround : source' < source ∧ target < target' ∨ source < source' ∧ target' < target) :
-    -- The check of the new vote fails as a slashable vote.
+    (surround : newSource < source ∧ target < newTarget ∨ source < newSource ∧ newTarget < target) :
+    -- The check of the new vote fails as a slashable vote, with its own epochs.
     (interchange.recordAttestation pubkey source target root).checkAttestation
-        pubkey source' target' root' = .error (.slashableAttestation source' target') :=
+        pubkey newSource newTarget newRoot =
+      .error (.slashableAttestation newSource newTarget) :=
   checkAttestation_eq_error_of_isSlashableWith
     (by rw [attestationsOf_recordAttestation]; exact List.mem_append_right _ List.mem_cons_self)
     (SignedAttestationRecord.isSlashableWith_eq_true_iff.mpr (.inr surround))
