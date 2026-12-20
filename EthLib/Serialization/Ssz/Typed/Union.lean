@@ -13,7 +13,7 @@ The rules are stated in EthLib's own terms, one step per comment.
 
 Source: [EIP-8016][eip8016].
 
-[eip8016]: https://github.com/ethereum/EIPs/blob/f2a1996987ca6753f026f7265dfac9c036bcfa58/EIPS/eip-8016.md#compatibleunionselector-type
+[eip8016]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8016.md#compatibleunionselector-type
 -/
 
 @[expose] public section

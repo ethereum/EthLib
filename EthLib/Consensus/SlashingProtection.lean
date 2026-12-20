@@ -44,8 +44,8 @@ The conditions of the EIP leave out two more checks, and so does this module:
 
 Import follows the minimal strategy of the EIP, in its section Advice for Minimal Databases.
 
-[EIP-3076]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3076.md
-[schema]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3076.md#L49
+[EIP-3076]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3076.md
+[schema]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3076.md#L49
 [tests]: https://github.com/eth-clients/slashing-protection-interchange-tests/blob/bb7900688eecd287d8723154faac6addb5e63336/tests/generated/wrong_genesis_validators_root.json
 -/
 
@@ -537,7 +537,7 @@ It does not compare the genesis validators roots of the two; the checked import 
 
 [EIP-3076, Advice for Minimal Databases][minimal] recommends keeping these maxima of each key.
 
-[minimal]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3076.md#advice-for-minimal-databases
+[minimal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3076.md#advice-for-minimal-databases
 -/
 def importFile (held file : Interchange) : Interchange :=
   -- Advice for Minimal Databases: the maxima of the file, merged with the record held.
@@ -553,7 +553,7 @@ def importFile (held file : Interchange) : Interchange :=
 
 The [schema of EIP-3076][schema] says that the root serves to uniquely identify the chain.
 
-[schema]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3076.md#L49
+[schema]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3076.md#L49
 -/
 def sameChain (held file : Interchange) : Bool :=
   file.genesisValidatorsRoot == held.genesisValidatorsRoot
