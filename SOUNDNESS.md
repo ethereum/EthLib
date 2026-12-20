@@ -8285,6 +8285,7 @@ It needs the window to start at or after the current epoch of `x`.
 Its slashed charge counts three times the slashings of the branch with more of them.
 It adds the slashed keys active at `x`, each at `largestEffectiveBalance`.
 It adds a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` to the premises.
+It derives the root and RANDAO buffers of the base form from `Parameters`, so it does not ask them.
 The charge inherits the looseness above: one large attester slashing on either branch can push the error past the whole stake.
 It also counts the slashings of each branch up to its last state, past the window.
 The chain form `accountable_safety_slack_of_runs` still takes the slashed bound from the caller.

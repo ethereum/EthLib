@@ -262,7 +262,9 @@ theorem accountable_safety_slack_of_runs {β : Type*} [Preorder β] {block : Roo
   -- The reference weights are the effective balances of `x` on its unslashed set, zero outside.
   rwa [stake_supported, stake_supported, Finset.inter_self] at bound
 
-/-- The caller bounds after `x` but the slashed one; inherited exits and rises read `lo` to `hi`. -/
+/-- The caller bounds after `x` other than the slashed one.
+
+The inherited exits and the rises are read at epochs `lo` to `hi`. -/
 structure RunWindowQueueBounds (config : Config) (checks : SignatureChecks)
     {x last : ForkedBeaconState preset} (tail : Run config checks x last) (lo hi : Nat)
     (exitCap cap big inherited rise : Nat) : Prop where
@@ -300,7 +302,7 @@ structure RunWindowBounds (config : Config) (checks : SignatureChecks)
     {x last : ForkedBeaconState preset} (tail : Run config checks x last) (lo hi : Nat)
     (exitCap cap big inherited rise slashed : Nat) : Prop
     extends RunWindowQueueBounds config checks tail lo hi exitCap cap big inherited rise where
-  /-- There, the two terms of the validators slashed at that state add at most `slashed`. -/
+  /-- Where a step leaves its epoch, the terms of the keys slashed there add at most `slashed`. -/
   slashedTerms : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
     tail.Contains step → getCurrentEpoch u.state < getCurrentEpoch w.state →
     ∀ epoch : Epoch, (epoch = getCurrentEpoch u.state ∨ epoch = getPreviousEpoch u.state) →
@@ -570,15 +572,7 @@ open scoped Classical in
 
 It is the form over two runs above, with the slashed bound derived from the branches.
 
-It counts three times the slashings of the branch with more of them.
-
-It adds the slashed keys active at `x`.
-
-Each of them weighs at most the largest effective balance.
-
-An attester slashing counts every key it lists.
-
-So one large attester slashing can push the error past the whole stake. -/
+One large attester slashing on either branch can push the error past the whole stake. -/
 theorem accountable_safety_slack_of_forked_runs_slashingCount {β : Type*} [Preorder β]
     {block : Root → β}
     {g x left right : ForkedBeaconState preset}
