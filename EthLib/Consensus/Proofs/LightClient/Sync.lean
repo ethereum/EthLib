@@ -10,11 +10,11 @@ import Batteries.Data.UInt
 /-!
 # Proofs: the light client sync protocol
 
-One theorem each says when initializing a store succeeds.
+One theorem each says when a step of the client succeeds.
 
-Others say when applying, forcing, processing or validating an update succeeds.
+The steps initialize a store, or apply, force, process or validate an update.
 
-It also gives the store that the step returns.
+For each step but validation, the theorem also gives the store that the step returns.
 
 The ranking of updates is a strict weak order.
 
@@ -85,7 +85,9 @@ theorem SyncAggregate.participants_le (aggregate : SyncAggregate preset) :
   unfold SyncAggregate.participants
   simpa using List.count_le_length (a := true) (l := aggregate.syncCommitteeBits.bits.toList)
 
-/-- Initializing a store succeeds exactly when the header is valid, trusted and holds the committee.
+/-- Initializing a store succeeds exactly when the header is valid and trusted.
+
+The committee must also climb to the state root of the header.
 
 The store holds the bootstrap header as finalized and optimistic, and the bootstrap committee. -/
 theorem initializeLightClientStore_eq_ok_iff {config : Config} {trustedBlockRoot : Root}
