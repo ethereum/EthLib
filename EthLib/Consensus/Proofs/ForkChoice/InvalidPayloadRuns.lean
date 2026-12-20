@@ -10,7 +10,9 @@ import EthLib.Consensus.Proofs.Transition.StateTransition
 
 Such a store takes every step of a reachable store, and drops an invalid payload at any point.
 
-It keeps a state exactly at the roots where it keeps a block.
+A removal may name any block and any hash, so these runs include every run of a node.
+
+Such a store keeps a state exactly at the roots where it keeps a block.
 
 Each kept block sits at its own root, and its state has the state root that the block names.
 -/
@@ -106,7 +108,8 @@ private structure RootSound (anchored : Prop) (store : Store preset fork) : Prop
   /-- The store keeps a state exactly at the roots where it keeps a block. -/
   keys : ∀ root, store.blockStates.contains root = store.blocks.contains root
   /-- Each kept block sits at its own root, with a state of the state root that it names. -/
-  held : ∀ ⦃root : Root⦄ ⦃block : BeaconBlock preset fork⦄, store.blocks[root]? = some block →
+  held : ∀ ⦃root : Root⦄ ⦃block : BeaconBlock preset fork⦄,
+    store.blocks[root]? = some block →
     ∃ state : BeaconState preset fork, store.blockStates[root]? = some state ∧
       SszType.hashTreeRoot block = .ok root ∧ SszType.hashTreeRoot state = .ok block.stateRoot ∧
       (anchored → BlockStateAgrees block state)
@@ -236,7 +239,7 @@ theorem ReachableWithInvalidPayloads.blockState_root
 theorem ReachableWithInvalidPayloads.blockState_latestBlockHeader
     -- The handlers build the store from the anchor, with invalid payloads removed.
     (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
-    -- The anchor block is at the slot of the anchor state.
+    -- The anchor state sits at the slot of the anchor block.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The latest header of the anchor state matches the anchor block but for the state root.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧

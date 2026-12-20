@@ -11,7 +11,8 @@ Not yet released.
 
 - In Lean, Beacon API answers by root stay sound on stores that the fork choice handlers reach while removing invalid payloads at any point ([#6911](https://github.com/ethereum/EthLib/pull/6911)).
   `Store.ReachableWithInvalidPayloads` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) adds `onInvalidPayload` steps to `Store.Reachable`, and `Store.Reachable.reachableWithInvalidPayloads` (new, same file) embeds every reachable store.
-  `Store.ReachableWithInvalidPayloads.blockStates_contains`, `.blockState_root` and `.blockState_latestBlockHeader` (new, same file) show that each kept block sits at its own root with a state of its state root, slot and header.
+  `Store.ReachableWithInvalidPayloads.blockStates_contains`, `.blockState_root` and `.blockState_latestBlockHeader` (new, same file) show that such a store keeps a state exactly where it keeps a block.
+  Each block sits at its own root, and its state has the block's state root, slot and header.
   `stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads` and `resolveStateId_root_eq_none_iff_of_reachableWithInvalidPayloads` (new, `Consensus/Proofs/BeaconApi/StateQueries.lean`) keep queries by state root sound, and state exactly when they miss.
   `bootstrapFor_valid_of_reachableWithInvalidPayloads`, `bootstrapFor_ok_iff_of_reachableWithInvalidPayloads` and `bootstrapFor_error_iff_of_reachableWithInvalidPayloads` (new, `Consensus/Proofs/BeaconApi/LightClientBootstrapReachable.lean`) carry light client bootstrap validity and the exact set of served roots over such runs.
 

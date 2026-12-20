@@ -20,7 +20,7 @@ A Fulu store also needs the block to be from the Electra fork epoch on.
 
 An invalid payload keeps the answer of each root whose block stays, so the bootstrap still works.
 
-The same holds along runs that remove invalid payloads at any point.
+The validity and the served roots also hold for stores reached with invalid payloads removed.
 -/
 
 @[expose] public section
@@ -33,8 +33,7 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork}
 
-/-- With invalid payloads removed, a served bootstrap starts a light client that trusts its block.
--/
+/-- After invalid payload removals, a served bootstrap starts a light client of its block. -/
 theorem bootstrapFor_valid_of_reachableWithInvalidPayloads
     -- The sizes of the preset that the block and the state hold are nonzero.
     [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
@@ -183,11 +182,15 @@ theorem bootstrapFor_error_iff_of_reachableWithInvalidPayloads
     bootstrapFor config store root = .error (noBootstrap root) ↔
       -- That holds exactly when no block of the root meets the conditions of a bootstrap.
       ¬∃ block : BeaconBlock preset fork, store.blocks[root]? = some block ∧
+        -- The block is from the Altair fork epoch on.
         config.ALTAIR_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot ∧
+        -- The fork schedule gives the fork of the store at the slot of the block.
         config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork ∧
+        -- At Fulu, the block is also from the Electra fork epoch on.
         (fork = .fusaka →
           config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) := by
-  rw [← bootstrapFor_ok_iff_of_reachableWithInvalidPayloads reachable anchorSlot anchorHeader root]
+  rw [← bootstrapFor_ok_iff_of_reachableWithInvalidPayloads reachable anchorSlot anchorHeader
+    root]
   constructor
   · rintro refused ⟨bootstrap, served⟩
     rw [served] at refused
@@ -355,3 +358,5 @@ theorem bootstrapFor_valid_of_onInvalidPayload
     ∃ lightClient, initializeLightClientStore config root bootstrap = .ok lightClient :=
   bootstrapFor_valid_of_reachableWithInvalidPayloads
     (.invalidPayload reachable.reachableWithInvalidPayloads invalidated) ordered served
+
+end EthLib.Consensus.BeaconApi

@@ -15,8 +15,6 @@ In a store that the handlers reach, each state that it keeps has the state root 
 
 So the root that the API reports for a state named by its root is that same root.
 
-With invalid payloads removed too, a query by state root misses exactly when no kept block names it.
-
 The genesis state from deposits has its three finality checkpoints at epoch 0 with the zero root.
 
 From epoch 2, justification copies checkpoints or justifies an epoch after 0; other steps keep them.
@@ -102,9 +100,12 @@ theorem stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads
 
 /-- In a reachable store, a state named by its root has that root. -/
 theorem stateRoot_resolveStateId_root
+    -- The handlers build the store from an anchor block and the state after it.
     (reachable : Store.Reachable config anchorState anchorBlock store)
     {root blockRoot : Root} {state : BeaconState preset fork}
+    -- The query by state root `root` gives the state after the block at `blockRoot`.
     (resolved : resolveStateId config store (.root root) = some (blockRoot, state)) :
+    -- The state hashes to `root`.
     stateRoot state = .ok root :=
   (stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads
     reachable.reachableWithInvalidPayloads resolved).1
