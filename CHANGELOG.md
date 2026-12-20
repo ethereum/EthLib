@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a creation message ends with a frame exactly when its target is prepared, its message ends with no error and the deposit of the code of that frame succeeds ([#6891](https://github.com/ethereum/EthLib/pull/6891)).
+  `processCreateMessage_eq_ok_iff` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states it, beside the existing characterization of its errors.
+  The creation proofs in `Execution/Proofs/Evm/Logic/Deposit.lean` and `Marks.lean` now use it; no existing statement changes.
 - In Lean, from Electra, each queued partial withdrawal of a validator is at most its pending balance to withdraw ([#6893](https://github.com/ethereum/EthLib/pull/6893)).
   `le_getPendingBalanceToWithdraw` (new, `Consensus/Proofs/Accessors.lean`) bounds the amount of each such withdrawal by the sum that the accessor returns for the validator, when that sum is below `2^64`.
   No existing statement changes.

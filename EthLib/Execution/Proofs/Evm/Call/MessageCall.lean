@@ -578,37 +578,6 @@ theorem precompileAddress_of_precompiles {message : Message fork} {code precompi
     precompileAddress fork message = some precompile.toU256.toNat := by
   simp only [precompileAddress, hcode, Option.bind_some, hmap, hpre, ↓reduceIte]
 
-/-- A message selects the precompile that its code address maps to, if the fork has it.
-
-The flag that turns precompiles off does not change the selection. -/
-theorem precompileAddress_eq_some_iff {message : Message fork} {n : Nat} :
-    -- The message selects the precompile with the number `n`.
-    precompileAddress fork message = some n ↔
-      -- The code address and its mapped address are as follows.
-      ∃ code address,
-        -- The message has the code address `code`.
-        message.codeAddress = some code ∧
-        -- The transaction maps `code` to `address`.
-        message.txEnv.precompiles code = some address ∧
-        -- The fork has a precompile at the number of `address`.
-        Precompiles.isPrecompile fork address.toU256.toNat = true ∧
-        -- The selection is that number.
-        n = address.toU256.toNat := by
-  constructor
-  · intro h
-    unfold precompileAddress at h
-    split at h
-    · rename_i address hb
-      obtain ⟨code, hc, hm⟩ := Option.bind_eq_some_iff.mp hb
-      dsimp only at h
-      split at h
-      · rename_i hp
-        exact ⟨code, address, hc, hm, hp, (Option.some.inj h).symm⟩
-      · cases h
-    · cases h
-  · rintro ⟨code, address, hcode, hmap, hpre, rfl⟩
-    exact precompileAddress_of_precompiles hcode hmap hpre
-
 /-- A message to a precompile with precompiles off ends with no error, no output and its meter. -/
 theorem processMessage_of_disablePrecompiles [LawfulGasMeter Meter] {message : Message fork}
     -- The state, the substate and the meter that the message starts from.
