@@ -11170,6 +11170,8 @@ EthLib keeps the one given first, in the order of the input.
 The light client of the [source](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/altair/light-client/sync-protocol.md#process_light_client_update) keeps its best valid update on a tie in the same way.
 `bestUpdatesByPeriod_first` shows that, after a successful selection, the update kept for a period is the first counted candidate of highest rank in it.
 Among the counted candidates of that period, earlier ones rank strictly lower and later ones rank at most as high.
+`getElem?_bestUpdatesByPeriod_append` joins two batches of candidates, when the selection of each batch and of the joined batch succeeds.
+In each period, the joined batch keeps the better of the best updates of the two batches, and the one of the first batch on a rank tie.
 
 The last two fields of the rank break the remaining ties in favour of the earlier attested slot, then the earlier signature slot.
 `LightClientUpdate.slots_eq_of_updateRank_eq` (`Consensus/Proofs/LightClient/Sync.lean`) shows that two updates of equal rank have the same attested slot and the same signature slot, even at different forks.

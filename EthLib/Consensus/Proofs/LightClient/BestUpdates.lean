@@ -276,19 +276,65 @@ private theorem FirstBest.rank_le {period : UInt64} {update other : AnyLightClie
   · exact List.le_refl _
   · exact later other mem counted same
 
+/-- Candidates that do not rank above the chosen update join the candidates after it. -/
+private theorem FirstBest.append_of_rank_le {period : UInt64} {update : AnyLightClientUpdate preset}
+    {seen more : List (AnyLightClientUpdate preset)} (first : FirstBest period update seen)
+    (keep : ∀ other ∈ more, other.2.isConsidered = true → other.period = period →
+      updateRank other.2 ≤ updateRank update.2) :
+    FirstBest period update (seen ++ more) := by
+  obtain ⟨counted, same, before, after, rfl, earlier, later⟩ := first
+  refine ⟨counted, same, before, after ++ more, by simp, earlier, ?_⟩
+  intro other mem
+  rcases List.mem_append.mp mem with mem | mem
+  · exact later other mem
+  · exact keep other mem
+
 /-- A new candidate that does not rank above the chosen update joins the candidates after it. -/
 private theorem FirstBest.append {period : UInt64} {update last : AnyLightClientUpdate preset}
     {seen : List (AnyLightClientUpdate preset)} (first : FirstBest period update seen)
     (keep : last.2.isConsidered = true → last.period = period →
       updateRank last.2 ≤ updateRank update.2) :
-    FirstBest period update (seen ++ [last]) := by
+    FirstBest period update (seen ++ [last]) :=
+  first.append_of_rank_le fun other mem => by
+    rw [List.mem_singleton.mp mem]
+    exact keep
+
+/-- Candidates that rank below the chosen update join the candidates before it. -/
+private theorem FirstBest.prepend_of_rank_lt {period : UInt64}
+    {update : AnyLightClientUpdate preset} {front seen : List (AnyLightClientUpdate preset)}
+    (first : FirstBest period update seen)
+    (below : ∀ other ∈ front, other.2.isConsidered = true → other.period = period →
+      updateRank other.2 < updateRank update.2) :
+    FirstBest period update (front ++ seen) := by
   obtain ⟨counted, same, before, after, rfl, earlier, later⟩ := first
-  refine ⟨counted, same, before, after ++ [last], List.append_assoc .., earlier, ?_⟩
+  refine ⟨counted, same, front ++ before, after, by simp, ?_, later⟩
   intro other mem
-  simp only [List.mem_append, List.mem_singleton] at mem
-  rcases mem with mem | rfl
-  · exact later other mem
-  · exact keep
+  rcases List.mem_append.mp mem with mem | mem
+  · exact below other mem
+  · exact earlier other mem
+
+/-- A period has at most one first counted candidate of highest rank. -/
+private theorem FirstBest.unique {period : UInt64} {one two : AnyLightClientUpdate preset}
+    {seen : List (AnyLightClientUpdate preset)} (firstOne : FirstBest period one seen)
+    (firstTwo : FirstBest period two seen) : one = two := by
+  have oneAbove := fun {other} => firstOne.rank_le (other := other)
+  have twoAbove := fun {other} => firstTwo.rank_le (other := other)
+  obtain ⟨oneCounted, oneSame, oneBefore, oneAfter, oneList, oneLower, -⟩ := firstOne
+  obtain ⟨twoCounted, twoSame, twoBefore, twoAfter, twoList, twoLower, -⟩ := firstTwo
+  have oneMem : one ∈ seen := by simp [oneList]
+  have twoMem : two ∈ seen := by simp [twoList]
+  have oneAt : seen[oneBefore.length]? = some one := by simp [oneList]
+  have twoAt : seen[twoBefore.length]? = some two := by simp [twoList]
+  -- The one read first would rank strictly below the other, yet at least as high.
+  rcases Nat.lt_trichotomy oneBefore.length twoBefore.length with lt | eq | gt
+  · rw [twoList, List.append_assoc, List.getElem?_append_left lt] at oneAt
+    exact absurd (twoLower one (List.mem_of_getElem? oneAt) oneCounted oneSame)
+      (List.not_lt.mpr (oneAbove twoMem twoCounted twoSame))
+  · rw [eq, twoAt] at oneAt
+    exact (Option.some.inj oneAt).symm
+  · rw [oneList, List.append_assoc, List.getElem?_append_left gt] at twoAt
+    exact absurd (oneLower two (List.mem_of_getElem? twoAt) twoCounted twoSame)
+      (List.not_lt.mpr (twoAbove oneMem oneCounted oneSame))
 
 /-- Each period keeps the first counted update of highest rank among the updates read.
 
@@ -613,168 +659,96 @@ theorem bestUpdatesByPeriod_ok [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] :
   foldlM_ok (S := fun _ => True) (fun a b _ _ => isBetterAnyUpdate_ok a b) candidates ∅
     (fun _ _ => trivial) (fun _ _ _ => trivial)
 
-/-- Whether a candidate counts toward the best update of `period`. -/
-private def countsFor (period : UInt64) (u : AnyLightClientUpdate preset) : Prop :=
-  u.2.isConsidered = true ∧ u.period = period
+/-! ## Joining two batches of candidates -/
 
-/-- Whether `u` is the first highest-ranked counted candidate of `period` in `updates`. -/
-private def winsPeriod (period : UInt64) (updates : List (AnyLightClientUpdate preset))
-    (u : AnyLightClientUpdate preset) : Prop :=
-  countsFor period u ∧ ∃ front suffix, updates = front ++ u :: suffix ∧
-    (∀ v ∈ front, countsFor period v → updateRank v.2 < updateRank u.2) ∧
-    (∀ v ∈ suffix, countsFor period v → updateRank v.2 ≤ updateRank u.2)
+/-- On success, a first counted candidate of highest rank in a period is its best update. -/
+private theorem getElem?_of_firstBest (ok : bestUpdatesByPeriod config candidates = .ok best)
+    (first : FirstBest period update candidates) : best[period]? = some update := by
+  have mem : update ∈ candidates := by
+    obtain ⟨-, -, before, after, rfl, -⟩ := first
+    simp
+  have filled := bestUpdatesByPeriod_isSome ok mem first.1
+  change (best[update.period]?).isSome = true at filled
+  rw [first.2.1] at filled
+  obtain ⟨chosen, found⟩ := Option.isSome_iff_exists.mp filled
+  rw [found, ((bestOf_bestUpdatesByPeriod ok).1 period chosen found).unique first]
 
-private theorem winsPeriod_of_getElem? {xs : List (AnyLightClientUpdate preset)}
-    {m : Std.TreeMap UInt64 (AnyLightClientUpdate preset)} {period : UInt64}
-    {u : AnyLightClientUpdate preset}
-    (ok : bestUpdatesByPeriod config xs = .ok m) (found : m[period]? = some u) :
-    winsPeriod period xs u := by
-  obtain ⟨considered, hp, before, after, lists, lower, atMost⟩ :=
-    bestUpdatesByPeriod_first ok found
-  exact ⟨⟨considered, hp⟩, before, after, by simpa using lists,
-    fun v hv hc => lower v hv hc.1 hc.2, fun v hv hc => atMost v hv hc.1 hc.2⟩
+/-- On success, a period has no best update exactly when no counted candidate falls in it. -/
+private theorem getElem?_eq_none_iff (ok : bestUpdatesByPeriod config candidates = .ok best) :
+    best[period]? = none ↔
+      ∀ other ∈ candidates, other.2.isConsidered = true → other.period ≠ period := by
+  constructor
+  · intro empty other mem considered same
+    have filled := bestUpdatesByPeriod_isSome ok mem considered
+    change (best[other.period]?).isSome = true at filled
+    rw [same, empty] at filled
+    cases filled
+  · intro none
+    cases found : best[period]? with
+    | none => rfl
+    | some chosen =>
+      obtain ⟨considered, same, -⟩ := bestUpdatesByPeriod_first ok found
+      exact (none chosen (bestUpdatesByPeriod_mem ok found) considered same).elim
 
-private theorem getElem?_eq_none_of_not_countsFor {xs : List (AnyLightClientUpdate preset)}
-    {m : Std.TreeMap UInt64 (AnyLightClientUpdate preset)} {period : UInt64}
-    (ok : bestUpdatesByPeriod config xs = .ok m)
-    (empty : ∀ u ∈ xs, ¬ countsFor period u) : m[period]? = none := by
-  cases found : m[period]? with
-  | none => rfl
-  | some u =>
-    exact (empty u (bestUpdatesByPeriod_mem ok found)
-      (winsPeriod_of_getElem? ok found).1).elim
+/-- On success, joining two batches keeps, in each period, the better of their best updates.
 
-private theorem not_countsFor_of_getElem?_eq_none {xs : List (AnyLightClientUpdate preset)}
-    {m : Std.TreeMap UInt64 (AnyLightClientUpdate preset)} {period : UInt64}
-    (ok : bestUpdatesByPeriod config xs = .ok m) (empty : m[period]? = none) :
-    ∀ u ∈ xs, ¬ countsFor period u := by
-  intro u hu hc
-  have found := bestUpdatesByPeriod_isSome ok hu hc.1
-  change m[u.period]?.isSome = true at found
-  rw [hc.2, empty] at found
-  cases found
-
-private theorem winsPeriod_max {period : UInt64} {xs : List (AnyLightClientUpdate preset)}
-    {u : AnyLightClientUpdate preset} (wins : winsPeriod period xs u) :
-    ∀ v ∈ xs, countsFor period v → updateRank v.2 ≤ updateRank u.2 := by
-  obtain ⟨_, before, after, rfl, earlier, later⟩ := wins
-  intro v hv hc
-  rcases List.mem_append.mp hv with h | h
-  · exact List.le_of_lt (earlier v h hc)
-  · rcases List.mem_cons.mp h with rfl | tail
-    · exact List.le_refl _
-    · exact later v tail hc
-
-private theorem mem_before_of_getElem? {xs before after : List (AnyLightClientUpdate preset)}
-    {u v : AnyLightClientUpdate preset} {i : Nat}
-    (list : xs = before ++ u :: after) (bound : i < before.length)
-    (found : xs[i]? = some v) : v ∈ before := by
-  rw [list, List.getElem?_append_left bound] at found
-  exact List.mem_of_getElem? found
-
-private theorem winsPeriod_unique {period : UInt64} {xs : List (AnyLightClientUpdate preset)}
-    {a b : AnyLightClientUpdate preset}
-    (wa : winsPeriod period xs a) (wb : winsPeriod period xs b) : a = b := by
-  have aLe := winsPeriod_max wa
-  have bLe := winsPeriod_max wb
-  obtain ⟨qa, left, tail, hLeft, strictA, _⟩ := wa
-  obtain ⟨qb, right, rest, hRight, strictB, _⟩ := wb
-  have au : xs[left.length]? = some a := by simp [hLeft]
-  have bu : xs[right.length]? = some b := by simp [hRight]
-  rcases Nat.lt_trichotomy left.length right.length with h | h | h
-  · exact (List.not_lt.mpr (aLe b (by simp [hRight]) qb)
-      (strictB a (mem_before_of_getElem? hRight h au) qa)).elim
-  · rw [h, bu] at au
-    exact (Option.some.inj au).symm
-  · exact (List.not_lt.mpr (bLe a (by simp [hLeft]) qa)
-      (strictA b (mem_before_of_getElem? hLeft h bu) qb)).elim
-
-private theorem getElem?_of_winsPeriod {xs : List (AnyLightClientUpdate preset)}
-    {m : Std.TreeMap UInt64 (AnyLightClientUpdate preset)} {period : UInt64}
-    {u : AnyLightClientUpdate preset}
-    (ok : bestUpdatesByPeriod config xs = .ok m) (w : winsPeriod period xs u) :
-    m[period]? = some u := by
-  cases found : m[period]? with
-  | none =>
-    obtain ⟨hc, before, after, list, _, _⟩ := w
-    exact (not_countsFor_of_getElem?_eq_none ok found u (by simp [list]) hc).elim
-  | some v => exact congrArg some (winsPeriod_unique (winsPeriod_of_getElem? ok found) w)
-
-private theorem winsPeriod_append_left {period : UInt64}
-    {xs ys : List (AnyLightClientUpdate preset)} {u : AnyLightClientUpdate preset}
-    (chosen : winsPeriod period xs u)
-    (others : ∀ v ∈ ys, countsFor period v → updateRank v.2 ≤ updateRank u.2) :
-    winsPeriod period (xs ++ ys) u := by
-  obtain ⟨hc, before, after, rfl, earlier, later⟩ := chosen
-  refine ⟨hc, before, after ++ ys, by simp, earlier, ?_⟩
-  intro v hv q
-  rcases List.mem_append.mp hv with h | h
-  · exact later _ h q
-  · exact others _ h q
-
-private theorem winsPeriod_append_right {period : UInt64}
-    {xs ys : List (AnyLightClientUpdate preset)} {u : AnyLightClientUpdate preset}
-    (chosen : winsPeriod period ys u)
-    (others : ∀ v ∈ xs, countsFor period v → updateRank v.2 < updateRank u.2) :
-    winsPeriod period (xs ++ ys) u := by
-  obtain ⟨hc, before, after, rfl, earlier, later⟩ := chosen
-  refine ⟨hc, xs ++ before, after, by simp, ?_, later⟩
-  intro v hv q
-  rcases List.mem_append.mp hv with h | h
-  · exact others _ h q
-  · exact earlier _ h q
-
-/-- Joining two batches of updates picks, in each period, the better of the two batch winners.
-
-On a rank tie, the winner from the earlier batch stays. -/
+On a rank tie, the best update of the first batch stays. -/
 theorem getElem?_bestUpdatesByPeriod_append
-    -- Two batches of candidate updates and their per-period winners.
+    -- Two batches of candidates, the second read after the first.
     {left right : List (AnyLightClientUpdate preset)}
-    {a b merged : Std.TreeMap UInt64 (AnyLightClientUpdate preset)}
-    -- The first batch gives the winner map `a`.
-    (hleft : bestUpdatesByPeriod config left = .ok a)
-    -- The second batch gives the winner map `b`.
-    (hright : bestUpdatesByPeriod config right = .ok b)
-    -- The joined batch gives the winner map `merged`.
-    (hmerged : bestUpdatesByPeriod config (left ++ right) = .ok merged)
+    {leftBest rightBest merged : Std.TreeMap UInt64 (AnyLightClientUpdate preset)}
+    -- The best updates of the first batch alone are `leftBest`.
+    (leftOk : bestUpdatesByPeriod config left = .ok leftBest)
+    -- The best updates of the second batch alone are `rightBest`.
+    (rightOk : bestUpdatesByPeriod config right = .ok rightBest)
+    -- The best updates of the joined batch are `merged`.
+    (mergedOk : bestUpdatesByPeriod config (left ++ right) = .ok merged)
     -- Any sync committee period.
     (period : UInt64) :
-    -- The joined winner is the better of the two batch winners, keeping the earlier on a tie.
+    -- The joined batch keeps the best update of either batch when only one has a best update.
+    --
+    -- When both have one, it keeps the second only if it ranks strictly higher.
     merged[period]? =
-      match a[period]?, b[period]? with
-      | some x, some y => some (if updateRank x.2 < updateRank y.2 then y else x)
-      | some x, none => some x
-      | none, some y => some y
-      | none, none => none := by
-  cases ha : a[period]? with
+      Option.merge (fun leftWinner rightWinner =>
+          if updateRank leftWinner.2 < updateRank rightWinner.2 then rightWinner else leftWinner)
+        leftBest[period]? rightBest[period]? := by
+  have leftNone := (getElem?_eq_none_iff (period := period) leftOk).mp
+  have rightNone := (getElem?_eq_none_iff (period := period) rightOk).mp
+  cases leftFound : leftBest[period]? with
   | none =>
-    cases hb : b[period]? with
+    cases rightFound : rightBest[period]? with
     | none =>
-      apply getElem?_eq_none_of_not_countsFor hmerged
-      intro u hu
-      rcases List.mem_append.mp hu with h | h
-      · exact not_countsFor_of_getElem?_eq_none hleft ha _ h
-      · exact not_countsFor_of_getElem?_eq_none hright hb _ h
-    | some y =>
-      exact getElem?_of_winsPeriod hmerged (winsPeriod_append_right
-        (winsPeriod_of_getElem? hright hb)
-        (fun u hu h => (not_countsFor_of_getElem?_eq_none hleft ha u hu h).elim))
-  | some x =>
-    cases hb : b[period]? with
+      refine (getElem?_eq_none_iff mergedOk).mpr fun other mem => ?_
+      rcases List.mem_append.mp mem with mem | mem
+      · exact leftNone leftFound other mem
+      · exact rightNone rightFound other mem
+    | some rightWinner =>
+      -- No counted candidate of the first batch falls in the period.
+      exact getElem?_of_firstBest mergedOk
+        (((bestOf_bestUpdatesByPeriod rightOk).1 period _ rightFound).prepend_of_rank_lt
+          fun other mem considered same =>
+            (leftNone leftFound other mem considered same).elim)
+  | some leftWinner =>
+    have leftFirst := (bestOf_bestUpdatesByPeriod leftOk).1 period _ leftFound
+    cases rightFound : rightBest[period]? with
     | none =>
-      exact getElem?_of_winsPeriod hmerged (winsPeriod_append_left
-        (winsPeriod_of_getElem? hleft ha)
-        (fun u hu h => (not_countsFor_of_getElem?_eq_none hright hb u hu h).elim))
-    | some y =>
-      have wx := winsPeriod_of_getElem? hleft ha
-      have wy := winsPeriod_of_getElem? hright hb
-      dsimp only
-      by_cases better : updateRank x.2 < updateRank y.2
-      · rw [ite_eq_left better]
-        exact getElem?_of_winsPeriod hmerged (winsPeriod_append_right wy (fun u hu h =>
-          List.lt_of_le_of_lt (winsPeriod_max wx u hu h) better))
-      · rw [ite_eq_right better]
-        exact getElem?_of_winsPeriod hmerged (winsPeriod_append_left wx (fun u hu h =>
-          List.le_trans (winsPeriod_max wy u hu h) (List.not_lt.mp better)))
+      -- No counted candidate of the second batch falls in the period.
+      exact getElem?_of_firstBest mergedOk (leftFirst.append_of_rank_le
+        fun other mem considered same =>
+          (rightNone rightFound other mem considered same).elim)
+    | some rightWinner =>
+      have rightFirst := (bestOf_bestUpdatesByPeriod rightOk).1 period _ rightFound
+      simp only [Option.merge]
+      by_cases better : updateRank leftWinner.2 < updateRank rightWinner.2
+      · -- The second winner ranks above every counted candidate of the first batch.
+        rw [ite_eq_left better]
+        exact getElem?_of_firstBest mergedOk (rightFirst.prepend_of_rank_lt
+          fun other mem considered same =>
+            List.lt_of_le_of_lt (leftFirst.rank_le mem considered same) better)
+      · -- The first winner ranks at least as high as every counted candidate of the second.
+        rw [ite_eq_right better]
+        exact getElem?_of_firstBest mergedOk (leftFirst.append_of_rank_le
+          fun other mem considered same =>
+            List.le_trans (rightFirst.rank_le mem considered same) (List.not_lt.mp better))
 
 end EthLib.Consensus
