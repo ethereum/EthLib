@@ -280,90 +280,25 @@ macro_rules
 private def Keeps (run : Evm fork Meter → Except EvmError (Evm fork Meter)) : Prop :=
   ∀ logs evm, run (evm.prependSimulatedLogs logs) = (·.prependSimulatedLogs logs) <$> run evm
 
-private theorem unaryOp_keeps (cost : Nat) (f : U256 → U256) :
-    Keeps (unaryOp (fork := fork) (Meter := Meter) cost f) := by
-  intro logs evm
-  simp only [unaryOp]
-  prepend_free
+/-- Prove `Keeps run` from `dispatcher op = some run`, where `op` is the opcode.
 
-private theorem binaryOp_keeps (cost : Nat) (f : U256 → U256 → U256) :
-    Keeps (binaryOp (fork := fork) (Meter := Meter) cost f) := by
-  intro logs evm
-  simp only [binaryOp]
-  prepend_free
+Each case that gives an instruction unfolds the listed definitions, then uses `prepend_free`. -/
+local syntax "keep_dispatch " ident ppSpace ident ppSpace ident
+  " [" Lean.Parser.Tactic.simpLemma,* "]" : tactic
 
-private theorem ternaryOp_keeps (cost : Nat) (f : U256 → U256 → U256 → U256) :
-    Keeps (ternaryOp (fork := fork) (Meter := Meter) cost f) := by
-  intro logs evm
-  simp only [ternaryOp]
-  prepend_free
-
-private theorem readFrame_keeps (cost : Nat) (value : Evm fork Meter → U256)
-    (hvalue : ∀ logs evm, value (evm.prependSimulatedLogs logs) = value evm) :
-    Keeps (readFrame cost value) := by
-  intro logs evm
-  simp only [readFrame]
-  prepend_free
-  simp only [hvalue]
-
-private theorem readNumber_keeps (cost : Nat) (value : Evm fork Meter → Nat)
-    (hvalue : ∀ logs evm, value (evm.prependSimulatedLogs logs) = value evm) :
-    Keeps (readNumber cost value) := by
-  intro logs evm
-  simp only [readNumber, hvalue]
-  split
-  · exact readFrame_keeps cost _ (fun _ _ => rfl) logs evm
-  · prepend_free
-
-private theorem expStep_keeps : Keeps (expStep (Meter := Meter) fork) := by
-  intro logs evm
-  simp only [expStep]
-  prepend_free
-
-private theorem keccak256Step_keeps :
-    Keeps (keccak256Step (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [keccak256Step]
-  prepend_free
-
-private theorem popStep_keeps : Keeps (popStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [popStep]
-  prepend_free
-
-private theorem pushN_keeps (n : Fin 33) :
-    Keeps (pushN (fork := fork) (Meter := Meter) n) := by
-  intro logs evm
-  simp only [pushN]
-  prepend_free
-
-private theorem dupN_keeps (n : Fin 16) :
-    Keeps (dupN (fork := fork) (Meter := Meter) n) := by
-  intro logs evm
-  simp only [dupN]
-  prepend_free
-
-private theorem swapN_keeps (n : Fin 16) :
-    Keeps (swapN (fork := fork) (Meter := Meter) n) := by
-  intro logs evm
-  simp only [swapN]
-  prepend_free
-
-private theorem dupnStep_keeps : Keeps (dupnStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [dupnStep]
-  prepend_free
-
-private theorem swapnStep_keeps : Keeps (swapnStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [swapnStep]
-  prepend_free
-
-private theorem exchangeStep_keeps :
-    Keeps (exchangeStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [exchangeStep]
-  prepend_free
+macro_rules
+  | `(tactic| keep_dispatch $op $hstep $dispatch [$defs,*]) =>
+    `(tactic| (
+      cases $op:ident <;>
+        simp only [$dispatch:ident, Option.some.injEq, reduceCtorEq] at $hstep:ident
+      all_goals (try split at $hstep:ident) <;>
+        (try simp only [Option.some.injEq, reduceCtorEq] at $hstep:ident) <;>
+        (try subst $hstep:ident)
+      all_goals first
+        | cases $hstep:ident
+        | (intro logs evm
+           simp only [$defs,*]
+           prepend_free)))
 
 omit [GasMeter Meter] in
 private theorem stopStep_keeps : Keeps (stopStep (fork := fork) (Meter := Meter)) := by
@@ -371,257 +306,37 @@ private theorem stopStep_keeps : Keeps (stopStep (fork := fork) (Meter := Meter)
   simp only [stopStep]
   prepend_free
 
-private theorem jumpStep_keeps : Keeps (jumpStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [jumpStep]
-  prepend_free
-
-private theorem jumpiStep_keeps : Keeps (jumpiStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [jumpiStep]
-  prepend_free
-
-private theorem jumpdestStep_keeps :
-    Keeps (jumpdestStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [jumpdestStep]
-  prepend_free
-
-private theorem mloadStep_keeps : Keeps (mloadStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [mloadStep]
-  prepend_free
-
-private theorem mstoreStep_keeps : Keeps (mstoreStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [mstoreStep]
-  prepend_free
-
-private theorem mstore8Step_keeps :
-    Keeps (mstore8Step (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [mstore8Step]
-  prepend_free
-
-private theorem mcopyStep_keeps : Keeps (mcopyStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [mcopyStep]
-  prepend_free
-
-private theorem calldataloadStep_keeps :
-    Keeps (calldataloadStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [calldataloadStep]
-  prepend_free
-
-private theorem copyToMemory_keeps (base : Nat) (source : Evm fork Meter → ByteArray)
-    (hsource : ∀ logs evm, source (evm.prependSimulatedLogs logs) = source evm) :
-    Keeps (fun evm => copyToMemory base (source evm) evm) := by
-  intro logs evm
-  simp only [copyToMemory, hsource]
-  prepend_free
-
-private theorem returndatacopyStep_keeps :
-    Keeps (returndatacopyStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [returndatacopyStep]
-  prepend_free
-
-private theorem returnStep_keeps : Keeps (returnStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [returnStep, haltWithOutput]
-  prepend_free
-
-private theorem revertStep_keeps : Keeps (revertStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [revertStep, haltWithOutput]
-  prepend_free
-
-private theorem blockhashStep_keeps :
-    Keeps (blockhashStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [blockhashStep]
-  prepend_free
-
-private theorem blobhashStep_keeps (h : .dencun ≤ fork) :
-    Keeps (blobhashStep (Meter := Meter) h) := by
-  intro logs evm
-  simp only [blobhashStep]
-  prepend_free
-
-private theorem logStep_keeps (n : Nat) :
-    Keeps (logStep (fork := fork) (Meter := Meter) n) := by
-  intro logs evm
-  simp only [logStep]
-  prepend_free
-
 private theorem stackOnlyStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : stackOnlyStep fork op = some run) : Keeps run := by
-  cases op <;> simp only [stackOnlyStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | with_reducible exact unaryOp_keeps _ _
-    | with_reducible exact binaryOp_keeps _ _
-    | with_reducible exact ternaryOp_keeps _ _
-    | with_reducible exact expStep_keeps
-    | with_reducible exact keccak256Step_keeps
-    | with_reducible exact popStep_keeps
-    | with_reducible exact pushN_keeps _
-    | with_reducible exact dupN_keeps _
-    | with_reducible exact swapN_keeps _
-    | with_reducible exact dupnStep_keeps
-    | with_reducible exact swapnStep_keeps
-    | with_reducible exact exchangeStep_keeps
+  keep_dispatch op hstep stackOnlyStep
+    [unaryOp, binaryOp, ternaryOp, expStep, keccak256Step, popStep, pushN, dupN, swapN, dupnStep,
+      swapnStep, exchangeStep]
 
 private theorem controlFlowStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : controlFlowStep op = some run) : Keeps run := by
-  cases op <;> simp only [controlFlowStep, Option.some.injEq, reduceCtorEq] at hstep <;>
-    subst hstep
-  · exact stopStep_keeps
-  · exact jumpStep_keeps
-  · exact jumpiStep_keeps
-  · exact readFrame_keeps _ _ fun _ _ => rfl
-  · exact readFrame_keeps _ _ fun _ _ => rfl
-  · exact jumpdestStep_keeps
+  keep_dispatch op hstep controlFlowStep
+    [stopStep, jumpStep, jumpiStep, jumpdestStep, readFrame]
 
 private theorem memoryDataStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : memoryDataStep op = some run) : Keeps run := by
-  cases op <;> simp only [memoryDataStep, Option.some.injEq, reduceCtorEq] at hstep <;>
-    subst hstep
-  all_goals first
-    | with_reducible exact mloadStep_keeps
-    | with_reducible exact mstoreStep_keeps
-    | with_reducible exact mstore8Step_keeps
-    | with_reducible exact mcopyStep_keeps
-    | with_reducible exact calldataloadStep_keeps
-    | with_reducible exact returndatacopyStep_keeps
-    | with_reducible exact readFrame_keeps _ _ fun _ _ => rfl
-    | with_reducible exact copyToMemory_keeps _ (fun evm => evm.message.calldata) fun _ _ => rfl
-    | with_reducible exact copyToMemory_keeps _ (fun evm => evm.code) fun _ _ => rfl
-
-private theorem returnOpStep_keeps {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : returnOpStep fork op = some run) : Keeps run := by
-  cases op <;> simp only [returnOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  · subst hstep
-    exact returnStep_keeps
-  · split at hstep
-    · cases hstep
-      exact revertStep_keeps
-    · cases hstep
+  keep_dispatch op hstep memoryDataStep
+    [mloadStep, mstoreStep, mstore8Step, mcopyStep, calldataloadStep, returndatacopyStep,
+      copyToMemory, readFrame]
 
 private theorem environmentStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : environmentStep fork op = some run) : Keeps run := by
-  cases op <;> simp only [environmentStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | with_reducible exact blockhashStep_keeps
-    | with_reducible exact blobhashStep_keeps _
-    | with_reducible exact readFrame_keeps _ _ fun _ _ => rfl
-    | with_reducible exact readNumber_keeps _ _ fun _ _ => rfl
-
-private theorem logOpStep_keeps {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : logOpStep op = some run) : Keeps run := by
-  cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hstep
-  subst hstep
-  exact logStep_keeps _
-
-
-/-- BALANCE keeps the logs in front. -/
-private theorem balanceStep_keeps : Keeps (balanceStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [balanceStep]
-  prepend_free
-
-/-- EXTCODESIZE keeps the logs in front. -/
-private theorem extcodesizeStep_keeps :
-    Keeps (extcodesizeStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [extcodesizeStep]
-  prepend_free
-
-/-- EXTCODECOPY keeps the logs in front. -/
-private theorem extcodecopyStep_keeps :
-    Keeps (extcodecopyStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [extcodecopyStep]
-  prepend_free
-
-/-- EXTCODEHASH keeps the logs in front. -/
-private theorem extcodehashStep_keeps :
-    Keeps (extcodehashStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [extcodehashStep]
-  prepend_free
+  keep_dispatch op hstep environmentStep [blockhashStep, blobhashStep, readFrame, readNumber]
 
 /-- Each instruction that reads another account keeps the logs in front. -/
 private theorem accountStep_keeps {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (hstep : accountStep fork op = some run) : Keeps run := by
-  cases op <;> simp only [accountStep, Option.some.injEq, reduceCtorEq] at hstep
-  all_goals (try split at hstep) <;> (try simp only [Option.some.injEq, reduceCtorEq] at hstep) <;>
-    (try subst hstep)
-  all_goals first
-    | cases hstep
-    | exact balanceStep_keeps
-    | exact extcodesizeStep_keeps
-    | exact extcodecopyStep_keeps
-    | exact extcodehashStep_keeps
-    | (intro logs evm
-       simp only [prepend_proj, recordAccountRead_prepend]
-       exact readFrame_keeps _ _ (fun _ _ => rfl) _ _)
-
-/-- SLOAD keeps the logs in front. -/
-private theorem sloadStep_keeps : Keeps (sloadStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [sloadStep]
-  prepend_free
-
-/-- SSTORE keeps the logs in front. -/
-private theorem sstoreStep_keeps : Keeps (sstoreStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [sstoreStep]
-  prepend_free
-
-/-- Each instruction of storage keeps the logs in front. -/
-private theorem storageStep_keeps {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : storageStep op = some run) : Keeps run := by
-  cases op <;> simp only [storageStep, Option.some.injEq, reduceCtorEq] at hstep <;> subst hstep
-  · exact sloadStep_keeps
-  · exact sstoreStep_keeps
-
-/-- TLOAD keeps the logs in front. -/
-private theorem tloadStep_keeps : Keeps (tloadStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [tloadStep]
-  prepend_free
-
-/-- TSTORE keeps the logs in front. -/
-private theorem tstoreStep_keeps : Keeps (tstoreStep (fork := fork) (Meter := Meter)) := by
-  intro logs evm
-  simp only [tstoreStep]
-  prepend_free
-
-/-- Each instruction of transient storage keeps the logs in front. -/
-private theorem transientStorageStep_keeps {op : Op}
-    {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (hstep : transientStorageStep fork op = some run) : Keeps run := by
-  cases op <;> simp only [transientStorageStep, reduceCtorEq] at hstep
-  all_goals split at hstep <;> simp only [Option.some.injEq, reduceCtorEq] at hstep
-  · subst hstep
-    exact tloadStep_keeps
-  · subst hstep
-    exact tstoreStep_keeps
+  keep_dispatch op hstep accountStep
+    [balanceStep, extcodesizeStep, extcodecopyStep, extcodehashStep, readFrame]
 
 omit [GasMeter Meter] in
 /-- The end of SELFDESTRUCT puts its transfer log after the logs in front. -/
@@ -655,12 +370,12 @@ private theorem instruction_keeps {op : Op}
   · exact stackOnlyStep_keeps hf
   · exact controlFlowStep_keeps hf
   · exact memoryDataStep_keeps hf
-  · exact returnOpStep_keeps hf
+  · keep_dispatch op hf returnOpStep [returnStep, revertStep, haltWithOutput]
   · exact environmentStep_keeps hf
   · exact accountStep_keeps hf
-  · exact storageStep_keeps hf
-  · exact transientStorageStep_keeps hf
-  · exact logOpStep_keeps hf
+  · keep_dispatch op hf storageStep [sloadStep, sstoreStep]
+  · keep_dispatch op hf transientStorageStep [tloadStep, tstoreStep]
+  · keep_dispatch op hf logOpStep [logStep]
   · exact selfdestructOpStep_keeps hf
 
 /-! ## Calls and creations keep the logs in front -/
