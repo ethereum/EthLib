@@ -2817,6 +2817,377 @@ theorem receiveRpc_answered :
       msgId validate now src rpc s hn _ rfl
     exact ⟨A1, A2⟩
 
+section Replies
+
+/-- Filtering the elements of a list with their prefixes, for one more element at the end. -/
+private theorem filterMap_zipIdx_take_append {α β : Type} (f : List α → α → Option β)
+    (xs : List α) (a : α) :
+    (xs ++ [a]).zipIdx.filterMap (fun x => f ((xs ++ [a]).take x.2) x.1) =
+      xs.zipIdx.filterMap (fun x => f (xs.take x.2) x.1) ++ (f xs a).toList := by
+  rw [List.zipIdx_append, List.filterMap_append]
+  congr 1
+  · apply EthLib.Base.filterMap_congr
+    rintro ⟨b, i⟩ hi
+    obtain ⟨_, h, _⟩ := List.mem_zipIdx hi
+    dsimp only
+    rw [List.take_append_of_le_length (by omega : i ≤ xs.length)]
+  · simp only [Nat.zero_add, List.zipIdx_cons, List.filterMap_cons,
+      List.take_append_of_le_length (Nat.le_refl xs.length), List.take_length]
+    cases f xs a <;> rfl
+
+/-- The answers to the IDs `ids` in order: an ID gets its cached message while its quota allows. -/
+private def iwantReplies (cache : MessageCache) (src : PeerId) (limit : Nat)
+    (old : MessageId → Nat) (ids : List MessageId) : List (PeerId × Message) :=
+  ids.zipIdx.filterMap fun x =>
+    if old x.1 + (ids.take x.2).count x.1 < limit then
+      (cache.get x.1).map (src, ·)
+    else none
+
+/-- The answers to the IDs `ids`, then to one more ID. -/
+private theorem iwantReplies_append (cache : MessageCache) (src : PeerId) (limit : Nat)
+    (old : MessageId → Nat) (ids : List MessageId) (a : MessageId) :
+    iwantReplies cache src limit old (ids ++ [a]) = iwantReplies cache src limit old ids ++
+      (if old a + ids.count a < limit then ((cache.get a).map (src, ·)).toList else []) := by
+  have h := filterMap_zipIdx_take_append (fun prev id =>
+    if old id + prev.count id < limit then (cache.get id).map (src, ·) else none) ids a
+  rw [iwantReplies, h]
+  by_cases ok : old a + ids.count a < limit <;> simp only [ok, ↓reduceIte] <;> rfl
+
+/-- The count of answers of an ID after the IDs `ids`: it grows by its occurrences, up to the limit.
+
+It stays when the cache does not hold the ID. -/
+private def answeredAfter (cache : MessageCache) (limit : Nat) (old : MessageId → Nat)
+    (ids : List MessageId) (id : MessageId) : Nat :=
+  old id + if (cache.get id).isSome then min (limit - old id) (ids.count id) else 0
+
+/-- For a cached ID, the count after the IDs `ids` is below the limit when it is without the cap. -/
+private theorem answeredAfter_lt_iff (cache : MessageCache) (limit : Nat) (old : MessageId → Nat)
+    (ids : List MessageId) (id : MessageId) (m : Message) (hit : cache.get id = some m) :
+    answeredAfter cache limit old ids id < limit ↔ old id + ids.count id < limit := by
+  simp only [answeredAfter, hit, Option.isSome_some, ↓reduceIte]
+  omega
+
+/-- The IDs `ids` of IWANTs keep the deliveries, and give the answers and counts in closed form. -/
+private theorem answerId_foldl_eq (c : ClientChoices) (src : PeerId) (s : RouterState)
+    (k : GossipCounts) (o : RouterOutput) (ids : List MessageId) :
+    -- The counts of answers to the sender before the IDs.
+    let old := fun id => countOf k.answered (src, id)
+    -- The counts and output after the IDs.
+    let r := ids.foldl (answerId c src s) (k, o)
+    -- The deliveries stay.
+    r.2.delivered = o.delivered ∧
+    -- The answers to the IDs follow the old answers.
+    r.2.answers = o.answers ++ iwantReplies s.mcache src c.gossipRetransmission old ids ∧
+    -- The count of answers of each ID to the sender.
+    ∀ id, countOf r.1.answered (src, id) =
+      answeredAfter s.mcache c.gossipRetransmission old ids id := by
+  intro old
+  rw [← List.reverse_reverse ids]
+  generalize ids.reverse = rev
+  induction rev with
+  | nil =>
+    refine ⟨rfl, by simp [iwantReplies], fun id => ?_⟩
+    simp [answeredAfter, old]
+  | cons a rev ih =>
+    rw [List.reverse_cons, List.foldl_append, iwantReplies_append]
+    generalize hx : rev.reverse.foldl (answerId c src s) (k, o) = acc at ih ⊢
+    obtain ⟨k', o'⟩ := acc
+    obtain ⟨sent, answers, counted⟩ := ih
+    dsimp only at sent answers counted
+    have other (b : MessageId) (h : b ≠ a) :
+        countOf k'.answered (src, b) =
+          answeredAfter s.mcache c.gossipRetransmission old (rev.reverse ++ [a]) b := by
+      rw [counted]
+      simp [answeredAfter, List.count_append, Ne.symm h]
+    simp only [List.foldl_cons, List.foldl_nil, answerId]
+    cases hit : s.mcache.get a with
+    | none =>
+      refine ⟨sent, by simp [answers], fun id => ?_⟩
+      by_cases h : id = a
+      · subst id
+        rw [counted]
+        simp [answeredAfter, hit]
+      · exact other id h
+    | some m =>
+      dsimp only
+      have elig := answeredAfter_lt_iff s.mcache c.gossipRetransmission old rev.reverse a m hit
+      by_cases allow : old a + rev.reverse.count a < c.gossipRetransmission
+      · have lt : countOf k'.answered (src, a) < c.gossipRetransmission :=
+          (counted a).symm ▸ elig.mpr allow
+        simp only [ite_eq_right (Nat.not_le_of_lt lt), ite_eq_left allow]
+        refine ⟨sent, ?_, fun id => ?_⟩
+        · rw [answers, List.append_assoc]
+          rfl
+        · by_cases h : id = a
+          · subst id
+            rw [countOf_setCount_self, counted]
+            simp only [answeredAfter, hit, Option.isSome_some, ↓reduceIte, List.count_append,
+              List.count_singleton_self]
+            omega
+          · rw [countOf_setCount_ne _ _ (by simp [h])]
+            exact other id h
+      · have ge : c.gossipRetransmission ≤ countOf k'.answered (src, a) :=
+          (counted a).symm ▸ Nat.le_of_not_gt (mt elig.mp allow)
+        simp only [ite_eq_left ge, ite_eq_right allow, List.append_nil]
+        refine ⟨sent, answers, fun id => ?_⟩
+        by_cases h : id = a
+        · subst id
+          rw [counted]
+          simp only [answeredAfter, hit, Option.isSome_some, ↓reduceIte, List.count_append,
+            List.count_singleton_self]
+          omega
+        · exact other id h
+
+/-- Whether an ID is seen: in the seen cache, or the ID of a message of `xs` on a joined topic.
+
+A lifetime of zero makes no inserted ID seen. -/
+private def seenBefore (s : RouterState) (msgId : Message → MessageId) (now ttl : Nat)
+    (xs : List Message) (id : MessageId) : Bool :=
+  s.seen.contains now ttl id ||
+    (decide (0 < ttl) && xs.any fun m => decide (m.topic ∈ s.topics ∧ id = msgId m))
+
+/-- An ID is seen after one more message when it was seen, or it is the ID of that message. -/
+private theorem seenBefore_append (s : RouterState) (msgId : Message → MessageId) (now ttl : Nat)
+    (xs : List Message) (m : Message) (id : MessageId) :
+    seenBefore s msgId now ttl (xs ++ [m]) id = true ↔
+      seenBefore s msgId now ttl xs id = true ∨ (m.topic ∈ s.topics ∧ id = msgId m ∧ 0 < ttl) := by
+  simp only [seenBefore, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
+    Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  by_cases t : 0 < ttl <;> simp [t, or_assoc]
+
+/-- The message `m` after the messages `xs`, if delivered: joined topic, new ID and accepted. -/
+private def deliverAfter (s : RouterState) (msgId : Message → MessageId)
+    (validate : Message → ValidationResult) (now ttl : Nat) (xs : List Message) (m : Message) :
+    Option Message :=
+  if m.topic ∉ s.topics ∨ seenBefore s msgId now ttl xs (msgId m) then none
+  else if validate m = .accept then some m else none
+
+/-- The delivered messages of the list `xs`, each read after the messages before it. -/
+private def deliveries (s : RouterState) (msgId : Message → MessageId)
+    (validate : Message → ValidationResult) (now ttl : Nat) (xs : List Message) :=
+  xs.zipIdx.filterMap fun x => deliverAfter s msgId validate now ttl (xs.take x.2) x.1
+
+/-- The delivered messages of a list, then of one more message. -/
+private theorem deliveries_append (s : RouterState) (msgId : Message → MessageId)
+    (validate : Message → ValidationResult) (now ttl : Nat) (xs : List Message) (m : Message) :
+    deliveries s msgId validate now ttl (xs ++ [m]) =
+      deliveries s msgId validate now ttl xs ++
+        (deliverAfter s msgId validate now ttl xs m).toList :=
+  filterMap_zipIdx_take_append (deliverAfter s msgId validate now ttl) xs m
+
+/-- The fold of the messages delivers them in closed form, and caches each delivered one. -/
+private theorem message_fold_deliveries (p : GossipsubParameters) (c : ClientChoices)
+    (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
+    (src : PeerId) (s : RouterState) (xs : List Message) :
+    -- The state and output after the messages.
+    let r := xs.foldl (receiveMessage p c msgId validate now src) (s, {})
+    -- The delivered messages in closed form.
+    let sent := deliveries s msgId validate now (p.seen_ttl * 1000) xs
+    -- The topics stay.
+    r.1.topics = s.topics ∧
+    -- The seen cache holds the IDs seen before the fold, and those of joined messages.
+    (∀ id, r.1.seen.contains now (p.seen_ttl * 1000) id = true ↔
+      seenBefore s msgId now (p.seen_ttl * 1000) xs id = true) ∧
+    -- The fold delivers `sent`.
+    r.2.delivered = sent ∧
+    -- The message cache gets each delivered message, in order.
+    r.1.mcache = sent.foldl (fun cache m => cache.put (msgId m) m) s.mcache := by
+  rw [← List.reverse_reverse xs]
+  generalize xs.reverse = rev
+  induction rev with
+  | nil => simp [seenBefore, deliveries]
+  | cons m rev ih =>
+    rw [List.reverse_cons, List.foldl_append]
+    generalize rev.reverse.foldl (receiveMessage p c msgId validate now src) (s, {}) = a at ih ⊢
+    obtain ⟨x, out⟩ := a
+    obtain ⟨topics, seen, sent, cache⟩ := ih
+    dsimp only at topics seen sent cache
+    have skip : (m.topic ∉ x.topics ∨ x.seen.contains now (p.seen_ttl * 1000) (msgId m)) ↔
+        (m.topic ∉ s.topics ∨
+          seenBefore s msgId now (p.seen_ttl * 1000) rev.reverse (msgId m)) := by
+      rw [topics, seen]
+    simp only [List.foldl_cons, List.foldl_nil, receiveMessage, deliveries_append, deliverAfter]
+    by_cases old : m.topic ∉ s.topics ∨
+        seenBefore s msgId now (p.seen_ttl * 1000) rev.reverse (msgId m)
+    · simp only [ite_eq_left (skip.mpr old), ite_eq_left old, Option.toList_none,
+        List.append_nil]
+      refine ⟨topics, fun id => ?_, sent, cache⟩
+      rw [seen, seenBefore_append]
+      apply (or_iff_left_of_imp ?_).symm
+      rintro ⟨inTopic, rfl, _⟩
+      exact old.resolve_left (fun outside => outside inTopic)
+    · have joined : m.topic ∈ s.topics := Classical.byContradiction (fun h => old (.inl h))
+      have updated (id : MessageId) :
+          (x.seen.insert now (msgId m)).contains now (p.seen_ttl * 1000) id = true ↔
+            seenBefore s msgId now (p.seen_ttl * 1000) (rev.reverse ++ [m]) id = true := by
+        rw [Cache.contains_insert_eq, seen, seenBefore_append]
+        simp [joined]
+      simp only [ite_eq_right (mt skip.mp old), ite_eq_right old]
+      cases validate m <;>
+        simp only [reduceCtorEq, ↓reduceIte, Option.toList_none, Option.toList_some,
+          List.append_nil, List.foldl_append, List.foldl_cons, List.foldl_nil, sent, cache] <;>
+        exact ⟨topics, updated, by trivial, by trivial⟩
+
+/-- The IDs that the IWANTs of a control message ask for: per IWANT, its 20-byte IDs, each once. -/
+private def iwantIds (ctrl : Control) : List MessageId :=
+  ctrl.iwant.flatMap fun w => (w.messageIds.filterMap MessageId.ofBytes?).eraseDups
+
+/-- One RPC gives its deliveries, cache, answers and answer counts from the state before it. -/
+private theorem receiveRpc_replies_facts :
+    -- The router and output after the RPC.
+    let r := receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s
+    -- The delivered messages: none from a graylisted sender that is not explicit.
+    let ms := if (standing src).belowGraylist = true ∧ src ∉ s.explicit then []
+      else deliveries s msgId validate now (p.seen_ttl * 1000) rpc.publish
+    -- The IDs asked for: none from such a sender, or one below the gossip threshold.
+    let ids := if ((standing src).belowGraylist = true ∨ (standing src).belowGossip = true) ∧
+        src ∉ s.explicit then [] else iwantIds rpc.control
+    -- The counts of answers to the sender before the RPC.
+    let old := fun id => countOf s.counts.answered (src, id)
+    r.2.delivered = ms ∧
+    r.1.mcache = ms.foldl (fun cache m => cache.put (msgId m) m) s.mcache ∧
+    r.2.answers = iwantReplies r.1.mcache src c.gossipRetransmission old ids ∧
+    ∀ id, countOf r.1.counts.answered (src, id) =
+      answeredAfter r.1.mcache c.gossipRetransmission old ids id := by
+  intro r ms ids old
+  by_cases hn : (standing src).belowGraylist = true ∧ src ∉ s.explicit
+  · have hr := receiveRpc_graylist p c backoffMs pruneBackoffMs standing msgId validate now src
+      rpc s hn.1 hn.2
+    have hi : ids = [] := ite_eq_left_of_eq_true _ _ (eq_true ⟨.inl hn.1, hn.2⟩)
+    have hm : ms = [] := ite_eq_left_of_eq_true _ _ (eq_true hn)
+    simp only [r]
+    rw [hi, hm, hr]
+    exact ⟨rfl, rfl, by simp [iwantReplies], fun id => by simp [answeredAfter, old]⟩
+  obtain ⟨pt, pp, s1, a1, a2, s3, t, _dn, _k, -, -, hs1, ha1, ha2, hs3, ht, hr1, hr2⟩ :=
+    receiveRpc_eq p c backoffMs pruneBackoffMs standing msgId validate now src rpc s hn
+  subst hs1
+  have hms : ms = deliveries s msgId validate now (p.seen_ttl * 1000) rpc.publish :=
+    ite_eq_right_of_eq_false _ _ (eq_false hn)
+  -- The messages: the delivered ones, and the counts and explicit peers that stay.
+  obtain ⟨⟨se, mc, e1, -⟩, -, -, -, noAnswer⟩ := message_fold p c now src msgId validate
+    { s with peerTopics := pt, peerPartial := pp } rpc.publish
+  obtain ⟨-, -, delivered, cached⟩ := message_fold_deliveries p c msgId validate now src
+    { s with peerTopics := pt, peerPartial := pp } rpc.publish
+  rw [← ha1] at e1 noAnswer delivered cached
+  -- The GRAFTs and PRUNEs keep the explicit peers, the cache, the deliveries and the answers.
+  obtain ⟨-, gx, -, gm, -, gd, ga, -⟩ :=
+    graft_fold p c.pruneBackoffS backoffMs now src (standing src).negative a1 rpc.control.graft
+  rw [← ha2] at gx gm gd ga
+  obtain ⟨-, px, pm, -⟩ := prune_fold pruneBackoffMs now src a2.1 [] rpc.control.prune
+  rw [← hs3] at px pm
+  have hc3 : s3.counts = s.counts := by
+    rw [hs3, prune_counts, ha2, graft_counts, e1]
+  have hx3 : s3.explicit = s.explicit := by
+    rw [px, gx, e1]
+  have hm3 : s3.mcache = ms.foldl (fun cache m => cache.put (msgId m) m) s.mcache := by
+    rw [pm, gm, cached, hms]
+    rfl
+  have hd2 : a2.2.delivered = ms := by
+    rw [gd, delivered, hms]
+    rfl
+  have hmr : r.1.mcache = s3.mcache := by
+    simp only [r, hr1]
+  have hcr : r.1.counts.answered = t.1.answered := by
+    simp only [r, hr1]
+  have hor : r.2.delivered = t.2.delivered ∧ r.2.answers = t.2.answers := by
+    simp only [r, hr2, and_self]
+  rw [hmr, hcr, hor.1, hor.2, hm3]
+  rw [hm3] at hmr
+  rw [hx3] at ht
+  by_cases quiet : (standing src).belowGossip = true ∧ src ∉ s.explicit
+  · have hi : ids = [] := ite_eq_left_of_eq_true _ _ (eq_true ⟨.inr quiet.1, quiet.2⟩)
+    rw [ht, ite_eq_left_of_eq_true _ _ (eq_true quiet), hi]
+    refine ⟨hd2, rfl, by rw [ga, noAnswer]; simp [iwantReplies], fun id => ?_⟩
+    simp [answeredAfter, old, hc3]
+  · have hi : ids = iwantIds rpc.control := ite_eq_right_of_eq_false _ _ (eq_false (by
+      rintro ⟨h | h, hx⟩
+      · exact hn ⟨h, hx⟩
+      · exact quiet ⟨h, hx⟩))
+    rw [ht, ite_eq_right_of_eq_false _ _ (eq_false quiet), hi]
+    -- The IHAVEs keep the answers, their counts and the deliveries.
+    obtain ⟨-, id1, ia1, ik1, -⟩ := ihave_fold p now src c s3 s3.counts a2.2 rpc.control.ihave
+    generalize rpc.control.ihave.foldl (receiveIHave p c now src s3) (s3.counts, a2.2) = st
+      at id1 ia1 ik1 ⊢
+    obtain ⟨k, o⟩ := st
+    have h := answerId_foldl_eq c src s3 k o (iwantIds rpc.control)
+    dsimp only at h id1 ia1 ik1
+    unfold iwantIds at h
+    rw [List.foldl_flatMap] at h
+    rw [ik1, hc3, ia1, ga, noAnswer, List.nil_append, id1, hd2, hm3] at h
+    unfold iwantIds
+    exact ⟨h.1, rfl, h.2.1, h.2.2⟩
+
+/-- The messages that an RPC delivers, in order: its new, accepted publications on joined topics.
+
+A publication is new when its ID is neither in the seen cache nor that of an earlier publication
+on a joined topic. -/
+theorem receiveRpc_delivered_eq :
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.delivered =
+      -- None from a graylisted sender that is not explicit.
+      if (standing src).belowGraylist = true ∧ src ∉ s.explicit then [] else
+        -- Otherwise each publication `x.1` at index `x.2`, in order.
+        rpc.publish.zipIdx.filterMap fun x =>
+          -- Its ID is in the seen cache, or an earlier publication on a joined topic has it.
+          let seen := s.seen.contains now (p.seen_ttl * 1000) (msgId x.1) ||
+            (decide (0 < p.seen_ttl * 1000) && (rpc.publish.take x.2).any fun prev =>
+              decide (prev.topic ∈ s.topics ∧ msgId x.1 = msgId prev))
+          -- It is delivered when its topic is joined, its ID is new and it is accepted.
+          if x.1.topic ∉ s.topics ∨ seen then none
+          else if validate x.1 = .accept then some x.1 else none :=
+  (receiveRpc_replies_facts p c backoffMs pruneBackoffMs standing msgId validate now src rpc
+    s).1
+
+/-- An RPC caches each message it delivers, in order, and changes the message cache no other way. -/
+theorem receiveRpc_mcache_eq :
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.mcache =
+      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
+        s).2.delivered.foldl (fun cache m => cache.put (msgId m) m) s.mcache := by
+  obtain ⟨d, m, -⟩ :=
+    receiveRpc_replies_facts p c backoffMs pruneBackoffMs standing msgId validate now src rpc s
+  rw [d]
+  exact m
+
+/-- The answers of an RPC to its IWANTs, in the order of their IDs.
+
+An ID gets the message of the cache after the RPC, while its answers stay below the limit. -/
+theorem receiveRpc_answers_eq :
+    -- The router and output after the RPC.
+    let r := receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s
+    -- The IDs read: none from a sender below the graylist or gossip threshold, unless explicit.
+    let ids := if ((standing src).belowGraylist = true ∨ (standing src).belowGossip = true) ∧
+        src ∉ s.explicit then []
+      -- Otherwise, per IWANT, the IDs of 20 bytes, each once.
+      else rpc.control.iwant.flatMap fun w => (w.messageIds.filterMap MessageId.ofBytes?).eraseDups
+    -- Each ID `x.1` at index `x.2`, in order.
+    r.2.answers = ids.zipIdx.filterMap fun x =>
+      -- Its old count and its earlier occurrences stay below the limit.
+      if countOf s.counts.answered (src, x.1) + (ids.take x.2).count x.1 <
+          c.gossipRetransmission then
+        -- Then the sender gets the message that the cache holds, if any.
+        (r.1.mcache.get x.1).map (src, ·)
+      else none :=
+  (receiveRpc_replies_facts p c backoffMs pruneBackoffMs standing msgId validate now src rpc
+    s).2.2.1
+
+/-- The count of answers of an ID to the sender of an RPC: it grows by its asks, up to the limit.
+
+It stays when the cache after the RPC does not hold the ID. -/
+theorem receiveRpc_answered_eq (id : MessageId) :
+    -- The router after the RPC.
+    let r := (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1
+    -- The IDs read, as in the answers.
+    let ids := if ((standing src).belowGraylist = true ∨ (standing src).belowGossip = true) ∧
+        src ∉ s.explicit then []
+      else rpc.control.iwant.flatMap fun w => (w.messageIds.filterMap MessageId.ofBytes?).eraseDups
+    -- The old count.
+    let old := countOf s.counts.answered (src, id)
+    countOf r.counts.answered (src, id) = old +
+      -- It grows by the occurrences of the ID, up to the limit, when the cache holds it.
+      if (r.mcache.get id).isSome then min (c.gossipRetransmission - old) (ids.count id) else 0 :=
+  (receiveRpc_replies_facts p c backoffMs pruneBackoffMs standing msgId validate now src rpc
+    s).2.2.2 id
+
+end Replies
 
 section IDontWant
 
