@@ -249,7 +249,7 @@ instance : LawfulGasMeter StateGasMeter where
 
 From Glamsterdam it is the meter of EIP-8037, with state gas.
 
-Up to BPO5 it is one counter of the gas left. -/
+Before Glamsterdam it is one counter of the gas left. -/
 -- Inlined before compilation, so each branch compiles a run specialized to its own meter.
 @[macro_inline]
 def withForkMeter {α : Type} (fork : Fork)
