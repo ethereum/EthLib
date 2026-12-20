@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two proof helpers move next to the facts they belong to, and two proofs reuse shared lemmas ([#6876](https://github.com/ethereum/EthLib/pull/6876)).
+  `Networking.Gossip.ValidationResult.withoutReason` moves from `Consensus/Proofs/Gossip/AttesterSlashingOrder.lean` to `Networking/Proofs/Gossip/Validation.lean`; its name does not change.
+  `foldl_max_le_iff` (new, `Base/Proofs/List.lean`) was private in `Consensus/Proofs/DirectSafety/Apriori/BoundMono.lean`.
+  `Engine/Proofs/HeaderProofGindex.lean` reads `log2_two_pow_add` from `Base/Proofs/Nat.lean` in place of its own proof.
+  `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/BalanceBounds.lean` reads `foldl_max_le_iff` in place of its own proof of one direction.
+  No existing statement changes.
 - In Lean, the header byte of a compressed BLS point has one set of flag lemmas for `G1` and `G2` ([#6870](https://github.com/ethereum/EthLib/pull/6870)).
   `CompressedHeader.signSet_compressedFlag_ne_zero`, `signSet_infinityFlag_eq_zero`, `signSet_signFlag_ne_zero` and `signSet_highBits_eq` (new, `Cryptography/Proofs/Bls/Compress.lean`) read each field back from a byte with the sign flag set.
   `signClear_compressedFlag_ne_zero`, `signClear_infinityFlag_eq_zero`, `signClear_signFlag_eq_zero` and `signClear_highBits_eq` (new, same file) read them back from a byte with the sign flag clear.
