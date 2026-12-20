@@ -8276,10 +8276,13 @@ That is the form of the `slashedTerms` field when the window starts at or after 
 It counts the slashings of the whole run after `x`, and the keys slashed and active at `x`.
 A key slashed at `x` and active later is active at `x` (`Run.slashedIn_activeSetAt_subset`).
 A slashed key has reached its activation, a slashing assigns its exit, and a run keeps that exit.
-Both assume a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` and a registry of the last state with at most `2^64` keys.
-The registry bound holds by type before Gloas, and follows from the `room` field from Gloas.
+Both assume a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`; the registry of each state of a run from genesis fits 64-bit indices (`Run.invariant`).
 No theorem bounds the slashed keys active at `x`, or the slashings of the run, from the window alone.
-No theorem puts this bound into `accountable_safety_slack_of_forked_runs`, so the caller still supplies the bound on the two terms there.
+`RunWindowQueueBounds.toRunWindowBounds` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) turns the other caller bounds of a run into `RunWindowBounds`, with this bound as `slashed`.
+It needs the window to start at or after the current epoch of `x`.
+`accountable_safety_slack_of_forked_runs_of_slashings` (same file) is the form over two runs with no slashed premise.
+Its error counts the slashings of the branch with more of them three times, plus the slashed keys active at `x`, each at `largestEffectiveBalance`.
+It adds a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` to the premises.
 
 `accountable_safety_slack_of_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) puts both bounds into `accountable_safety_of_change_slack` along a chain, for a state `x` from Electra, Gloas included.
 Two finalized checkpoints of the refinement whose blocks conflict give two slack-justified checkpoints between them, with slashable validators of both sets.
@@ -8330,6 +8333,7 @@ Each weight is read from the state before a step of its branch that leaves its e
 `Run.contains_append_right_of_le_epoch` (`Consensus/Proofs/Transition/Trace.lean`) places that step after `x`, since it leaves an epoch at or after that of `x`.
 So the run after `x` splits at that step, and its first part is the run from `x` to the state of the weight; no premise asks for that run.
 The caller bounds of each branch (`RunWindowBounds`) are those of the chain form, asked of the run after `x` and with one set of constants for both branches.
+The form `accountable_safety_slack_of_forked_runs_of_slashings` asks only the bounds other than `slashed` (`RunWindowQueueBounds`).
 The inherited, rise and slashed bounds are asked where that run leaves an epoch, for each epoch from `lo` to `hi` that the state reads.
 The churn caps and the charges are asked of every step of that run, up to its last state, though the proof reads them only up to the states of the window.
 From Gloas the registry of the last state bounds that of every such state, since the registry only grows.

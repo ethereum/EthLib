@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.DirectSafety.FfgWeightChange
 public import EthLib.Consensus.Proofs.Transition.SlashedExit
+import EthLib.Consensus.Proofs.Transition.ChainRoots
 public import EthLib.Consensus.Proofs.Transition.SlashedNames
 public import EthLib.Consensus.Proofs.Transition.Totality.SlashedBlock
 public import EthLib.Consensus.Proofs.Transition.ValidatorCaps
@@ -293,15 +294,15 @@ theorem Run.slashedIn_activeSetAt_subset {g x last : ForkedBeaconState preset}
     (caps : CapOrder preset)
     -- The withdrawal delay is positive, so a slashing assigns an exit.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- Each position of the registry of `last` fits 64 bits.
-    (indexable : last.state.RegistryIndexable)
     -- An epoch at or after the current epoch of `x`.
     {epoch : Epoch} (from_x : getCurrentEpoch x.state ≤ epoch) :
     -- The keys slashed at `x` and active at that epoch at `last` are active at `x`.
     slashedIn x.state (activeSetAt last.state epoch.toNat) ⊆
       slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat) := by
-  have indexableX : x.state.RegistryIndexable :=
-    Nat.le_trans (registryGrows_of_chainSteps tail.chainSteps) indexable
+  -- Each registry reached from genesis fits 64-bit indices.
+  have indexable :=
+    (Run.invariant (Genesis.invariant genesis) (shared.append tail)).registryIndexable
+  have indexableX := (Run.invariant (Genesis.invariant genesis) shared).registryIndexable
   intro index member
   simp only [slashedIn, Finset.mem_filter, activeSetAt_toNat, List.mem_toFinset] at member ⊢
   obtain ⟨active, marked⟩ := member
@@ -339,8 +340,6 @@ theorem Run.slashedTerms_le_of_contains {g x last u w : ForkedBeaconState preset
     (caps : CapOrder preset)
     -- The withdrawal delay is positive, so a slashing assigns an exit.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- Each position of the registry of `last` fits 64 bits.
-    (indexable : last.state.RegistryIndexable)
     -- A step of the run after `x`, from `u`.
     (step : Step config checks u w) (inTail : tail.Contains step)
     -- An epoch at or after the current epoch of `x`.
@@ -362,7 +361,7 @@ theorem Run.slashedTerms_le_of_contains {g x last u w : ForkedBeaconState preset
   have bound := shared.slashedTerms_le_slashingCount pre genesis caps
     (activeSetAt last.state epoch.toNat)
   have old := Finset.card_le_card
-    (shared.slashedIn_activeSetAt_subset tail genesis caps delay indexable from_x)
+    (shared.slashedIn_activeSetAt_subset tail genesis caps delay from_x)
   exact bound.trans (Nat.mul_le_mul_right _ (by omega))
 
 end EthLib.Consensus
