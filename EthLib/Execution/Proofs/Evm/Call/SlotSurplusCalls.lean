@@ -129,13 +129,6 @@ private theorem slotSurplus_chargeStateGas {evm after : Evm fork StateGasMeter} 
 
 /-! ## The calls -/
 
-/-- The pops of the operands of a call keep the surplus. -/
-private theorem surplusKept_popCallOperands {kind : CallKind} {evm after : Evm fork StateGasMeter}
-    {call : CallOperands} (h : popCallOperands kind evm = .ok (call, after)) :
-    SurplusKept evm after := by
-  rw [popCallOperands_eq_ok h]
-  exact ⟨rfl, le_rfl⟩
-
 /-- The access to a delegate keeps the surplus. -/
 private theorem surplusKept_accessDelegation {evm after : Evm fork StateGasMeter}
     {address : Address} {known : Nat} {callee : Callee}
@@ -229,9 +222,12 @@ private theorem callStep_paysSlots (hfork : .glamsterdam ≤ fork) {kind : CallK
     cases h
   let e2 := (accessAddress e1 call.address).2
   have ha := surplusKept_accessAddress e1 call.address
+  have hp : SurplusKept evm e1 := by
+    rw [popCallOperands_eq_ok h1]
+    exact ⟨rfl, le_rfl⟩
   -- The pops, the access and the read of the address keep the surplus.
   have s3 : SurplusKept evm (recordAccountRead e2 call.address) :=
-    ((surplusKept_popCallOperands h1).trans ha).trans (surplusKept_recordAccountRead _ _)
+    (hp.trans ha).trans (surplusKept_recordAccountRead _ _)
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
   · obtain ⟨⟨callee, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
