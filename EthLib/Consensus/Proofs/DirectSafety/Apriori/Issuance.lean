@@ -208,7 +208,11 @@ The participant reward is the base rewards of the total, times `2 / 64`, per slo
 
 The proposer share is at most a seventh of it.
 
-The reward divides by the slots of an epoch, so a reward that exists makes them positive. -/
+The reward divides by the slots of an epoch, so a reward that exists makes them positive.
+
+The sync weight is 2 and the proposer weight 8, of 64.
+
+The Altair beacon chain specification sets them, §Constants, Incentivization weights. -/
 theorem syncCredit_le {fork : Fork} {s : BeaconState preset fork}
     {reward proposer total : Gwei} (rewardOk : syncParticipantReward s = .ok reward)
     (share : proposer.toNat * 7 ≤ reward.toNat) (totalOk : getTotalActiveBalance s = .ok total) :
@@ -521,7 +525,11 @@ theorem replayRewards_credit_sum
   rw [lastSum, noReward, thirdSum, secondSum, firstSum, secondSize, firstSize]
   simp only [List.map_nil, List.sum_nil, Nat.zero_add, Nat.add_zero]
 
-/-- The credits of the rewards pass, from Altair, are its three flag rewards, each bounded. -/
+/-- The credits of the rewards pass, from Altair, are its three flag rewards, each bounded.
+
+The source, target and head weights, 14, 26 and 14 of 64, sum to 54.
+
+The Altair beacon chain specification sets them, §Constants, Incentivization weights. -/
 theorem replayRewards_credits_le
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)

@@ -24,6 +24,8 @@ A source of 2048 ether that drains to 32 through the exit churn, then consolidat
 
 A bound read at `x` counts its 2048.
 
+The Electra beacon chain specification sets both balances, §Presets, Gwei values.
+
 Past Gloas the margin holds less two thirds of the a priori drift beyond three churns per epoch.
 
 From a state at Gloas, the source envelope gives the margin less a small excess.
@@ -199,6 +201,8 @@ theorem source_safety_of_weakSubjectivityPeriod {g x a b : ForkedBeaconState pre
         -- It is at most the accountable stake plus two thirds of the larger excess.
         300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           -- At decay 10, no excess and no slashing, at least `7/30` of the total is accountable.
+          --
+          -- The Phase 0 weak subjectivity guide sets the decay at 10, §Configs.
           3 * SAFETY_DECAY.toNat * total.toNat +
           -- Two thirds of the larger excess of the two runs are added.
           200 * max
@@ -1320,6 +1324,8 @@ theorem source_safety_of_weakSubjectivityPeriod_before_electra
         -- It is at most the accountable stake plus two thirds of the larger excess.
         300 * Models.stake (effectiveWeight x.state) (accountableKeys shared left right) +
           -- At decay 10, no excess and no slashing, at least `7/30` of the total is accountable.
+          --
+          -- The Phase 0 weak subjectivity guide sets the decay at 10, §Configs.
           3 * SAFETY_DECAY.toNat * total.toNat +
           -- Two thirds of the larger excess of the two runs are added.
           200 * max

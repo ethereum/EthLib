@@ -475,7 +475,15 @@ theorem anchorRegistryRoom_of_run {checks : SignatureChecks} {g : ForkedBeaconSt
 
 An epoch adds at most 16 validators of pending deposits and 32 blocks of 16 deposits each.
 
-The extra 512 is the blocks of the horizon's own epoch. -/
+The extra 512 is the blocks of the horizon's own epoch.
+
+The Phase 0 beacon chain specification sets 32 slots, §Presets, Time parameters.
+
+It sets 16 deposits a block, §Presets, Max operations per block.
+
+The Electra beacon chain specification sets 16 pending deposits an epoch.
+
+It does so in §Presets, Pending deposits processing. -/
 theorem genesisRegistryRoom_mainnet_iff {first : Fork}
     {genesis : BeaconState Preset.mainnet first} {horizon : ℕ} :
     GenesisRegistryRoom Preset.mainnet genesis horizon ↔
@@ -490,7 +498,11 @@ theorem genesisRegistryRoom_mainnet_iff {first : Fork}
 
 /-- On mainnet, a state with at most `2^20` validators leaves room for horizons up to 2082406399.
 
-That is about 25,000 years at 12-second slots. -/
+That is about 25,000 years at 12-second slots.
+
+The Phase 0 beacon chain specification sets 32 slots an epoch, §Presets, Time parameters.
+
+It sets slots of 12000 ms, §Configs, Time parameters. -/
 theorem genesisRegistryRoom_mainnet {first : Fork} {genesis : BeaconState Preset.mainnet first}
     (small : genesis.validators.data.size ≤ 2 ^ 20) {horizon : ℕ}
     (inHorizon : horizon ≤ 2082406399) : GenesisRegistryRoom Preset.mainnet genesis horizon :=

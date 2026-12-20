@@ -414,7 +414,11 @@ def consolidationHorizon (x : ForkedBeaconState preset) (high : Nat) : Nat :=
 
 It bounds the exit churn and the deposit churn where each step of a run starts.
 
-At most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`; on mainnet, less below `2^24` ether. -/
+At most `MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT`; on mainnet, less below `2^24` ether.
+
+On mainnet that cap is 256 ether, and the churn divides the total by `2^16`.
+
+The Electra and Phase 0 beacon chain specifications set them, §Configs, Validator cycle. -/
 def activationExitRate (x : ForkedBeaconState preset) (high : Nat)
     (events : List (BalanceEvent preset)) : Nat :=
   Apriori.activationExitChurn preset config
