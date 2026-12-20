@@ -41,10 +41,13 @@ structure AccountRecord where
 
 /-- The builder of a block access list, while the body of the block runs. -/
 structure AccessListBuilder where
-  -- Position 0 holds the system calls before the transactions, and `i + 1` holds transaction `i`.
-  --
-  -- After the `n` transactions, position `n + 1` holds the withdrawals and the system calls.
-  /-- The block access index of the current position in the body of the block. -/
+  /-- The block access index of the current position in the body, as [EIP-7928][eip7928] assigns it.
+
+  Position 0 holds the system calls before the transactions, and `i + 1` holds transaction `i`.
+
+  After the `n` transactions, position `n + 1` holds the withdrawals, then the system calls.
+
+  [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#blockaccessindex-assignment -/
   blockAccessIndex : BlockAccessIndex
   /-- The block state at the start of the current position, before its first write. -/
   positionStartState : BlockState
