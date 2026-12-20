@@ -85,11 +85,11 @@ structure ChainView where
 def queryEpoch (query : String) : Except KeymanagerError (Option Epoch) :=
   -- The source: an optional query parameter epoch, a 64-bit integer in decimal digits.
   --
-  -- OpenAPI's default form style: the query is pairs joined by `&`, each a name, `=` and a value.
+  -- OpenAPI 3.1, form style, the default for a query: pairs joined by `&`, each `name=value`.
   --
-  -- EthLib's choice, as the URL Standard reads a form: a pair with no `=` has an empty value.
+  -- EthLib's choice, like the URL Standard's form parser: a pair with no `=` has an empty value.
   --
-  -- An empty value is no Uint64, so `epoch` alone does not read.
+  -- An empty value has no decimal digit, so `epoch` alone does not read.
   let pairs := (query.splitOn "&").map fun pair =>
     let (name, rest) := pair.toList.span (· ≠ '=')
     (String.ofList name, String.ofList (rest.drop 1))
@@ -99,12 +99,12 @@ def queryEpoch (query : String) : Except KeymanagerError (Option Epoch) :=
   --
   -- EthLib's choice: the first pair named epoch counts.
   --
-  -- A name with a broken percent-encoding is not epoch, so its pair is skipped.
+  -- EthLib's choice: a name that does not decode to UTF-8 is not epoch, so its pair is skipped.
   match pairs.find? (percentDecode? ·.1 == some "epoch") with
   | some (_, value) =>
     match percentDecode? value with
     | some text => some <$> readUint64 "epoch" (.str text)
-    -- A value with a broken percent-encoding does not read.
+    -- EthLib's choice: a value that does not decode to UTF-8 does not read.
     | none => .error (.field "epoch")
   | none => .ok none
 

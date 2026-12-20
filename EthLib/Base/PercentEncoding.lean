@@ -5,9 +5,12 @@ public import EthLib.Base.Hex
 /-!
 # `Base.PercentEncoding`
 
-The percent-encoding of a URI component, read back, by [RFC 3986 §2.1].
+Decoding of the percent-encoding of a URI component, by [RFC 3986 §2.1].
+
+A `+` stays a `+`, unlike in the form parser of the [URL Standard].
 
 [RFC 3986 §2.1]: https://www.rfc-editor.org/rfc/rfc3986.html#section-2.1
+[URL Standard]: https://url.spec.whatwg.org/#urlencoded-parsing
 -/
 
 @[expose] public section
@@ -28,9 +31,9 @@ def percentDecodeFrom? : List Char → ByteArray → Option ByteArray
   -- Any other character stands for itself, in UTF-8.
   | c :: rest, out => percentDecodeFrom? rest ((String.utf8EncodeChar c).foldl .push out)
 
-/-- A component of a URI with its percent-encoded bytes decoded, if the result is UTF-8.
+/-- A component of a URI with its percent-encoded bytes decoded.
 
-A `+` stays a `+`: only the form encoding of the URL Standard reads it as a space. -/
+The result is none when a `%` lacks two hex digits after it, or the bytes are not UTF-8. -/
 def percentDecode? (component : String) : Option String := do
   String.fromUTF8? (← percentDecodeFrom? component.toList .empty)
 

@@ -893,7 +893,7 @@ def test_voluntary_exit_matches_consensus_specs(fork: str, name: str):
             # RFC 3986 §2.3: %39 is the digit 9 and %65 the letter e, so both name epoch 9.
             ("POST", f"{path}?epoch=%39", {}),
             ("POST", f"{path}?%65poch=9", {}),
-            # RFC 3986 §2.1: a hex digit of an escape may be uppercase, and %6F is the letter o.
+            # RFC 3986 §2.1: a percent-encoding may use uppercase hex digits; %6F is the letter o.
             ("POST", f"{path}?ep%6Fch=9", {}),
             # A name that does not decode is not epoch, so the epoch after it counts.
             ("POST", f"{path}?%zz=1&epoch=9", {}),
@@ -933,7 +933,7 @@ def test_voluntary_exit_matches_consensus_specs(fork: str, name: str):
         },
     )
     assert responses[7] == (404, {"message": "The key was not found on the server"})
-    # A percent-encoded epoch, or name, signs the same exit as the plain one.
+    # An encoded epoch or name, and an undecodable name before epoch=9, sign the exit of epoch 9.
     assert responses[8:12] == [responses[5]] * 4
     assert responses[12:16] == [(400, {"message": "the epoch of the query does not read"})] * 4
 

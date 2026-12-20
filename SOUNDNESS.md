@@ -12467,9 +12467,10 @@ The source leaves four points about the exit open, and EthLib takes these readin
 - Whether a remote key, which the client does not hold, is served: EthLib answers HTTP 404, as for an unknown key.
 - How the client learns the current epoch and the registry: from the state that it is given.
 - How the client reads the query: it splits it into pairs at `&`, and each pair at its first `=`.
-  Then it decodes the percent-encoding of each name and value, by [RFC 3986 §2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.4).
+  Then it decodes the percent-encoding of each name and value ([RFC 3986 §2.1](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.1)), after the split, as [§2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.4) requires.
   The first pair named `epoch` gives the epoch; a pair whose name does not decode is skipped.
-  A pair with no `=` has an empty value, as in the form encoding of the URL Standard, so `?epoch` alone gets HTTP 400.
+  A pair with no `=` has an empty value, as in the form encoding of the URL Standard.
+  So `?epoch` alone gets HTTP 400 for a key that the client holds.
 
 A key moved between two clients keeps its slashing protection, by the use case "Move a key" of the source (`Consensus/Proofs/KeymanagerApi/Move.lean`).
 The old client holds the key as a local key that can be deleted, and no remote signer holds it.
