@@ -762,7 +762,7 @@ private theorem joined_width_eq (left right : List Bytes) (leftBytes rightBytes 
   rw [offsetSlots_append, bodyWidth_append, List.length_append, Nat.add_mul, leftSize, rightSize]
   omega
 
-/-- Two variable-width encodings join unless four bytes cannot name their total size. -/
+/-- Two joined runs overflow exactly when their two encodings together reach `2^32` bytes. -/
 theorem assemble_offset_append
     -- Two runs of variable-size elements.
     (left right : List Bytes) (leftBytes rightBytes : Bytes)
@@ -794,7 +794,7 @@ theorem assemble_offset_append_size
   obtain ⟨joinedSize, -⟩ := written_offsets (left ++ right) joined joinedWrote
   rw [joinedSize, joined_width_eq left right leftBytes rightBytes leftWrote rightWrote]
 
-/-- Joining two variable-width encodings rebases the left and right offset tables. -/
+/-- Joining two runs of variable-size elements shifts the offsets of both tables. -/
 theorem readOffsets_assemble_offset_append
     -- Two runs of variable-size elements, their encodings, and the encoding of the joined run.
     (left right : List Bytes) (leftBytes rightBytes joined : Bytes)

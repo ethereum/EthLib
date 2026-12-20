@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, joining two variable-width SSZ encodings rebases their offset tables and concatenates their bodies ([#6899](https://github.com/ethereum/EthLib/pull/6899)).
-  `assemble_offset_append` (new, `Serialization/Proofs/Ssz/Codec/Table.lean`) gives the joined encoding, and its overflow error once the two sizes together reach `2^32`.
+- In Lean, joining two SSZ encodings of variable-size elements rebases their offset tables and concatenates their bodies ([#6899](https://github.com/ethereum/EthLib/pull/6899)).
+  `assemble_offset_append` (new, `Serialization/Proofs/Ssz/Codec/Table.lean`) shows that the joined encoding fails with an overflow error exactly when the two sizes together reach `2^32`.
   `assemble_offset_append_size`, `readOffsets_assemble_offset_append` and `extract_assemble_offset_append` (new, same file) give its size, its offsets and its bodies from the two encodings.
   `assemble_offset_eq`, `offsetSlots_append`, `runningOffsets_append` and `runningOffsets_add` (new, same file) and `bodyWidth_append` (new, `Serialization/Proofs/Ssz/Codec/Loops.lean`) support them.
   `concatParts_append` moves from `Serialization/Proofs/Ssz/Codec/CanonicalTable.lean` to `Serialization/Proofs/Ssz/Codec/Table.lean`; its name and statement do not change.
