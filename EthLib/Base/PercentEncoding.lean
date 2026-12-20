@@ -33,7 +33,9 @@ def percentDecodeFrom? : List Char → ByteArray → Option ByteArray
 
 /-- A component of a URI with its percent-encoded bytes decoded.
 
-The result is none when a `%` lacks two hex digits after it, or the bytes are not UTF-8. -/
+The result is none when a `%` lacks two hex digits after it, or the bytes are not UTF-8.
+
+EthLib's choice: RFC 3986 does not read a broken `%`, and the URL Standard keeps it as it is. -/
 def percentDecode? (component : String) : Option String := do
   String.fromUTF8? (← percentDecodeFrom? component.toList .empty)
 

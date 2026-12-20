@@ -5540,6 +5540,7 @@ Not yet released.
   With a local validator key and a view of the chain, `?epoch=%39` and `?%65poch=9` now get an exit signed for epoch 9.
   Before, the first got HTTP 400, and the second got an exit signed for the current epoch.
   `?epoch` with no `=` now gets HTTP 400, since its value is empty; before, it got an exit signed for the current epoch.
+  So does `?epoch&epoch=9`, since the first pair named `epoch` counts; before, it got an exit signed for epoch 9.
   `percentDecode?` (new, `Base/PercentEncoding.lean`) decodes one component of a URI, with the helper `percentDecodeFrom?` (new).
   Migration: send `epoch=` and the epoch, or leave the parameter out for the current epoch.
 - In Lean, the trie compares two keys with the core equality of byte arrays ([#6868](https://github.com/ethereum/EthLib/pull/6868)).

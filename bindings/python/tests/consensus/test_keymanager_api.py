@@ -897,6 +897,7 @@ def test_voluntary_exit_matches_consensus_specs(fork: str, name: str):
             ("POST", f"{path}?ep%6Fch=9", {}),
             # A name that does not decode is not epoch, so the epoch after it counts.
             ("POST", f"{path}?%zz=1&epoch=9", {}),
+            ("POST", f"{path}?%FF=1&epoch=9", {}),
             # A name with no value, and a percent sign without two hex digits, do not read.
             ("POST", f"{path}?epoch", {}),
             ("POST", f"{path}?epoch=%3", {}),
@@ -904,6 +905,8 @@ def test_voluntary_exit_matches_consensus_specs(fork: str, name: str):
             ("POST", f"{path}?epoch=9%26x=1", {}),
             # %FF alone is no UTF-8 text.
             ("POST", f"{path}?epoch=%FF", {}),
+            # The first pair named epoch counts, even with no value.
+            ("POST", f"{path}?epoch&epoch=9", {}),
         ],
     )
     message = {"epoch": str(epoch), "validator_index": str(index)}
@@ -934,8 +937,8 @@ def test_voluntary_exit_matches_consensus_specs(fork: str, name: str):
     )
     assert responses[7] == (404, {"message": "The key was not found on the server"})
     # An encoded epoch or name, and an undecodable name before epoch=9, sign the exit of epoch 9.
-    assert responses[8:12] == [responses[5]] * 4
-    assert responses[12:16] == [(400, {"message": "the epoch of the query does not read"})] * 4
+    assert responses[8:13] == [responses[5]] * 5
+    assert responses[13:18] == [(400, {"message": "the epoch of the query does not read"})] * 5
 
 
 def test_voluntary_exit_without_chain():

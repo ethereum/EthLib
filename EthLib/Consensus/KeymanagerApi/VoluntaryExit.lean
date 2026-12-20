@@ -99,12 +99,12 @@ def queryEpoch (query : String) : Except KeymanagerError (Option Epoch) :=
   --
   -- EthLib's choice: the first pair named epoch counts.
   --
-  -- EthLib's choice: a name that does not decode to UTF-8 is not epoch, so its pair is skipped.
+  -- EthLib's choice: a name that fails to decode is not epoch, so its pair is skipped.
   match pairs.find? (percentDecode? ·.1 == some "epoch") with
   | some (_, value) =>
     match percentDecode? value with
     | some text => some <$> readUint64 "epoch" (.str text)
-    -- EthLib's choice: a value that does not decode to UTF-8 does not read.
+    -- EthLib's choice: a value that fails to decode does not read.
     | none => .error (.field "epoch")
   | none => .ok none
 
