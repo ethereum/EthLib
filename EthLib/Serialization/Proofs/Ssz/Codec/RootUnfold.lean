@@ -8,11 +8,6 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.RootLaws
 
 namespace EthLib.Serialization.Ssz
 
-/-- The leaf one layout position contributes: a nested value's root, or the zero node for a gap. -/
-def slotRoot : Option (Desc × Value) → Except Err Bytes
-  | none => .ok zeroChunk
-  | some (shape, value) => hashTreeRoot shape value
-
 /-- The leaves of a layout: its packed nodes, or the roots of its nested values. -/
 def leafChunks : Leaves → Except Err (Array Bytes)
   | .packed chunks => .ok chunks

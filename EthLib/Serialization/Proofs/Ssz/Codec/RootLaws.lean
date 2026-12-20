@@ -4,11 +4,20 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.RootHasher
 public import EthLib.Serialization.Proofs.Ssz.Codec.LayoutLaws
 public import EthLib.Base.Proofs.MapM
 
-/-! Type depth bounds rooting, and materialized leaves preserve positions and intervals. -/
+/-!
+Type depth bounds rooting, and materialized leaves preserve positions and intervals.
+
+It also names the leaf root that one layout position contributes.
+-/
 
 @[expose] public section
 
 namespace EthLib.Serialization.Ssz
+
+/-- The leaf one layout position contributes: a nested value's root, or the zero node for a gap. -/
+def slotRoot : Option (Desc × Value) → Except Err Bytes
+  | none => .ok zeroChunk
+  | some (shape, value) => hashTreeRoot shape value
 
 private theorem mapM_window {α β ε : Type} (f : α → Except ε β)
     {xs : List α} {ys : List β} (success : xs.mapM f = .ok ys)

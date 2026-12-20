@@ -17,6 +17,12 @@ namespace EthLib.Serialization.Ssz
 
 open SszType
 
+/-- A value stored with its root has the root of the bare value. -/
+theorem Rooted.hashTreeRoot_eq_value {α : Type} [SszType α] (rooted : Rooted α) :
+    SszType.hashTreeRoot rooted = SszType.hashTreeRoot rooted.value := by
+  simp only [SszType.hashTreeRoot]
+  rw [show SszType.root rooted = SszType.root rooted.value from rooted.built]
+
 variable {α : Type} [SszType α] [LawfulSszType α]
 
 /-- The kept root of a rooted value is the root of its untyped value. -/
