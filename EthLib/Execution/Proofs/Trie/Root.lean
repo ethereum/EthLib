@@ -746,20 +746,16 @@ theorem mem_setPairs_iff (secured : Bool) (pairs : List (ByteArray × ByteArray)
   constructor
   · intro h
     refine ⟨size_ne_zero_of_mem_setPairs h, ?_⟩
-    -- The search for the key finds an entry, and the keys are distinct, so it is this one.
-    have hsome : ((setPairs pairs).find? fun (k, _) => sameBytes k key).isSome := by
-      rw [List.find?_isSome]
-      exact ⟨(key, value), h, by simp [sameBytes_iff]⟩
-    obtain ⟨⟨k, v⟩, hfind⟩ := Option.isSome_iff_exists.1 hsome
-    have hmem := List.mem_of_find?_eq_some hfind
-    have hs := List.find?_some hfind
-    have hk := (sameBytes_iff k key).1 hs
-    subst hk
-    simp only [trieGet, hfind, Option.map_some, Option.getD_some]
-    -- The keys are distinct, so two entries with one key are one entry.
-    have hnd : ((setPairs pairs).filterMap fun entry => some entry.1).Nodup := by
-      simpa using nodup_keys_setPairs pairs
-    exact (Prod.mk.inj (List.inj_on_of_nodup_filterMap hnd hmem h rfl rfl)).2
+    obtain ⟨hplaces, -⟩ := foldl_setPairStep pairs
+    unfold setPairs at h
+    unfold setPairs trieGet
+    generalize pairs.foldl setPairStep (#[], ∅) = st at h hplaces
+    obtain ⟨log, table⟩ := st
+    -- The entry is in the table, and the log search gives the value of the table.
+    obtain ⟨p, hp⟩ := mem_logEntries h
+    simp only at hp ⊢
+    rw [trieGet_logEntries log table hplaces key, hp]
+    rfl
   · rintro ⟨h0, h⟩
     unfold trieGet at h
     cases hf : (setPairs pairs).find? fun (k, _) => sameBytes k key with
