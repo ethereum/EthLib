@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a validator's withdrawal address is set once across any run of slots, epochs, fork upgrades and blocks.
+  `withdrawalCredentials_of_run` (new, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) classifies every credential change along a `Run`.
+  Credentials stay unchanged, upgrade from execution to compounding, or move from BLS via a valid signed `BLSToExecutionChange` in a block.
+  `executionWithdrawalAddress_of_run`, `processBlsToExecutionChange_of_run_execution` and `expectedWithdrawals_address_of_run` (new, same file) prove the consequences.
+  A set execution address never changes, rejects later BLS changes with `notBlsCredentials`, and receives every expected validator withdrawal.
 - In Lean, under the duty `Confirms`, the fast confirmation runs of an honest validator from the first slot that starts in an execution form consecutive `CallAt` calls inside `Execution.toForkChoice` ([#6907](https://github.com/ethereum/EthLib/pull/6907)).
   `Confirms.calls_of_range` (new, `Consensus/Proofs/ForkChoice/ConsecutiveConfirmations.lean`) proves that each run finds the slot before as its last run and reads the rule store that the run before returned.
   Each run records the head of the run before as its previous head.
