@@ -15,7 +15,7 @@ A creation must start at an address with no nonce or code, and each nested creat
 
 Source: [EIP-8037][eip8037], its reservoir model and its accounting for halts and reverts.
 
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#specification
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification
 -/
 
 @[expose] public section

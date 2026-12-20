@@ -185,7 +185,10 @@ structure Preset where
   FIELD_ELEMENTS_PER_CELL : UInt64
   /-- From Gloas: the number of members of the payload timeliness committee of a slot.
 
-  [EIP-7732](https://eips.ethereum.org/EIPS/eip-7732#misc-1) defines it. -/
+  [EIP-7732][eip-7732] defines it.
+
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#misc-1
+  -/
   PTC_SIZE : UInt64
   /-- From Gloas: the most payload attestations in one block. -/
   MAX_PAYLOAD_ATTESTATIONS : UInt64

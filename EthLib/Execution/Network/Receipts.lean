@@ -20,7 +20,7 @@ From eth/70 on, a peer may send part of the receipts of a block, as [EIP-7975][e
 - GetReceipts gains `firstBlockReceiptIndex`, the first receipt to send of the first block.
 - Receipts gains `lastBlockIncomplete`, set when the list of the last block is cut short.
 
-[eip-7975]: https://eips.ethereum.org/EIPS/eip-7975#specification
+[eip-7975]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification
 -/
 
 @[expose] public section
@@ -193,7 +193,7 @@ The Rationale of the EIP derives that bound from the gas.
 
 The source is the specification of [EIP-7975][eip-7975].
 
-[eip-7975]: https://eips.ethereum.org/EIPS/eip-7975#specification
+[eip-7975]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification
 -/
 def checkPartialReceipts (gasLimits : List Nat) (blockGasLimit : Nat) (sizes : List Nat) :
     Except PartialReceiptsError Unit := do
@@ -347,7 +347,7 @@ Before eth/70, the source is the section Receipts (0x10) at [`b0c213d`][receipts
 
 [get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getreceipts-0x0f
 [receipts]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#receipts-0x10
-[eip-7975]: https://eips.ethereum.org/EIPS/eip-7975#specification
+[eip-7975]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification
 [receipts69]: https://github.com/ethereum/devp2p/blob/b0c213de97978053a0f62c3ea4d23c0a3d8784bc/caps/eth.md#receipts-0x10
 -/
 def servesReceipts (version : EthVersion) (stored : Hash32 → Option (List Item))

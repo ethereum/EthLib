@@ -52,7 +52,7 @@ In the bound, twice the drift divided by three weighs loss and gain at four thir
 
 These are the weights of exits and of activations in [EIP-8061], Security Considerations.
 
-[EIP-8061]: https://eips.ethereum.org/EIPS/eip-8061#weak-subjectivity-period
+[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#weak-subjectivity-period
 -/
 noncomputable def stateDrift (x y : ForkedBeaconState preset) : Nat :=
   2 * referenceLoss x y + referenceGain x y + 2 * boundaryStake y

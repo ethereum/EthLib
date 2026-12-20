@@ -11,7 +11,7 @@ The caller drops every log of a message that fails, the transfer log too.
 
 Source: [EIP-7708][eip7708], which adds the transfer log of a move of value.
 
-[eip7708]: https://eips.ethereum.org/EIPS/eip-7708#specification
+[eip7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
 -/
 
 @[expose] public section
@@ -182,7 +182,7 @@ From Glamsterdam, the [EIP-7708][eip7708] log of a positive move to another acco
 
 Every later log follows them.
 
-[eip7708]: https://eips.ethereum.org/EIPS/eip-7708#specification
+[eip7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
 -/
 theorem processMessage_logs_prefix [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter} {held}
@@ -203,7 +203,7 @@ From Glamsterdam, the [EIP-7708][eip7708] log of a positive move to another acco
 
 Every later log follows them.
 
-[eip7708]: https://eips.ethereum.org/EIPS/eip-7708#specification
+[eip7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
 -/
 theorem processCreateMessage_logs_prefix [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter} {held}

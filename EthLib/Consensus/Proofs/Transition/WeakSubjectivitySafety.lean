@@ -45,7 +45,8 @@ theorem accountable_safety_of_weakSubjectivityPeriod {config : Config}
     (periodOk : computeWeakSubjectivityPeriod config state = .ok period)
     -- The value `churn` is the churn that the period uses.
     (churnOk :
-      -- From Gloas, it is the churn of https://eips.ethereum.org/EIPS/eip-8061#churn-computations.
+      -- From Gloas, it is the churn of EIP-8061, section Churn computations.
+      -- https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#churn-computations
       if .glamsterdam ≤ fork then
         -- That churn weighs exits two thirds, activations one third and consolidations one.
         gloasWeightedChurn config state = .ok churn
@@ -152,7 +153,8 @@ theorem accountable_safety_of_weakSubjectivityPeriod_of_windows {config : Config
       Justified V (fun index => balanceAt state index.toNat) genesis votes c →
       -- Deposits fund joins, at most a churn of https://eips.ethereum.org/EIPS/eip-7251 per epoch.
       stake (fun index => balanceAt state index.toNat)
-          -- A join counts once in the change, per https://eips.ethereum.org/EIPS/eip-8061.
+          -- A join counts once in the change, per EIP-8061.
+          -- https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md
           (V c \ (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset) ≤
         (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * churn.toNat)
     -- The stake that left each set since the trusted set is at most one churn per epoch of churn.
@@ -161,7 +163,8 @@ theorem accountable_safety_of_weakSubjectivityPeriod_of_windows {config : Config
       Justified V (fun index => balanceAt state index.toNat) genesis votes c →
       -- Exits drain leaves, at most a churn of https://eips.ethereum.org/EIPS/eip-7251 per epoch.
       stake (fun index => balanceAt state index.toNat)
-          -- A leave counts twice in the change, per https://eips.ethereum.org/EIPS/eip-8061.
+          -- A leave counts twice in the change, per EIP-8061.
+          -- https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md
           ((getActiveValidatorIndices state (getCurrentEpoch state)).toFinset \ V c) ≤
         (period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * churn.toNat) :
     -- Then there are two checkpoints `l` and `r`.

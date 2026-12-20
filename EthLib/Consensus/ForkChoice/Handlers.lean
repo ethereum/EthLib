@@ -368,7 +368,7 @@ The index of the attestation is that vote: 1 when the payload is present, else 0
 
 [EIP-7732] gives the index that meaning.
 
-[EIP-7732]: https://eips.ethereum.org/EIPS/eip-7732#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
 -/
 def validatePayloadVote (gloas : .glamsterdam ≤ fork) (attestation : Attestation preset fork)
     (voted : BeaconBlock preset fork) : Except ForkChoiceError Unit :=

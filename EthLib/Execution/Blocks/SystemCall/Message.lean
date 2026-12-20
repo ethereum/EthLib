@@ -10,7 +10,7 @@ The message and the starting substate of a system call.
 Sources: [EIP-4788][eip-4788] and, from Glamsterdam, [EIP-8037][eip-8037], in Last Call.
 
 [eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#block-processing
-[eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#system-contracts-and-system-transactions
+[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#system-contracts-and-system-transactions
 -/
 
 @[expose] public section

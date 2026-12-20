@@ -32,10 +32,10 @@ The EIPs that change the instruction define it:
 [eip2929]: https://eips.ethereum.org/EIPS/eip-2929#selfdestruct-changes
 [eip3529]: https://eips.ethereum.org/EIPS/eip-3529#specification
 [eip6780]: https://eips.ethereum.org/EIPS/eip-6780#specification
-[eip7708]: https://eips.ethereum.org/EIPS/eip-7708#specification
-[eip8037]: https://eips.ethereum.org/EIPS/eip-8037#gas-accounting-for-new-accounts
-[eip8038]: https://eips.ethereum.org/EIPS/eip-8038#selfdestruct
-[eip8246]: https://eips.ethereum.org/EIPS/eip-8246#specification
+[eip7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-new-accounts
+[eip8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#selfdestruct
+[eip8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification
 -/
 
 @[expose] public section

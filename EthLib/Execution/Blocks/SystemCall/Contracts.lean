@@ -55,7 +55,7 @@ def CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
 
 It queues the deposits of the builders of EIP-7732, for the consensus layer.
 
-[eip-8282]: https://eips.ethereum.org/EIPS/eip-8282#constants -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def BUILDER_DEPOSIT_CONTRACT_ADDRESS : Address :=
   Address.ofNat 0x0000bFF46984e3725691FA540a8C7589300D8282
 
@@ -63,7 +63,7 @@ def BUILDER_DEPOSIT_CONTRACT_ADDRESS : Address :=
 
 It queues the exits of the builders of EIP-7732, for the consensus layer.
 
-[eip-8282]: https://eips.ethereum.org/EIPS/eip-8282#constants -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
   Address.ofNat 0x000064D678505ad48F8cCb093BC65613800E8282
 

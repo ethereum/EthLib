@@ -77,8 +77,8 @@ structure Receipt (fork : Fork) : Type where
 
   [EIP-7778][eip-7778] and [EIP-8037][eip-8037] make this change.
 
-  [eip-7778]: https://eips.ethereum.org/EIPS/eip-7778#specification
-  [eip-8037]: https://eips.ethereum.org/EIPS/eip-8037#receipt-semantics -/
+  [eip-7778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#specification
+  [eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#receipt-semantics -/
   cumulativeGasUsed : Nat
   /-- The Bloom filter of the logs. -/
   bloom : Bytes256

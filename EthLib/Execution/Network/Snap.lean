@@ -20,7 +20,7 @@ The source is [`execution/snap.md`][snap] of the devp2p specifications.
   It adds GetBlockAccessLists (0x08) and BlockAccessLists (0x09).
 
 [snap1]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md
-[eip-8189]: https://eips.ethereum.org/EIPS/eip-8189
+[eip-8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md
 -/
 
 @[expose] public section
@@ -256,7 +256,7 @@ def toItem : SnapMessage → Item
   -- An access list is an RLP list.
   --
   -- So EthLib embeds each list as its item, as EIP-8189 describes the message.
-  -- https://eips.ethereum.org/EIPS/eip-8189#specification
+  -- https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#specification
   | blockAccessLists i ls => .list [Codec.toItem i, .list (ls.map (·.item))]
 
 /-- Whether a version uses a message ID: 0x06 and 0x07 on snap/1, 0x08 and 0x09 on snap/2. -/

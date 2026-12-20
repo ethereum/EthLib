@@ -16,7 +16,7 @@ Gloas also rejects an indexed attestation with more indices than one slot can ho
 
 [EIP-7688] asks for such a check on each list that it makes progressive.
 
-[EIP-7688]: https://eips.ethereum.org/EIPS/eip-7688#specification
+[EIP-7688]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#specification
 -/
 
 @[expose] public section

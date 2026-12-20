@@ -15,7 +15,7 @@ Each code that a call or a creation writes was written before it, or meets the r
 
 [eip170]: https://eips.ethereum.org/EIPS/eip-170#specification
 [eip3541]: https://eips.ethereum.org/EIPS/eip-3541#specification
-[eip7954]: https://eips.ethereum.org/EIPS/eip-7954#specification
+[eip7954]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7954.md#specification
 -/
 
 @[expose] public section
