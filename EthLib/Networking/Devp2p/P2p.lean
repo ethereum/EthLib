@@ -60,7 +60,7 @@ def SNAPPY_VERSION : Nat := 5
 
 /-- The largest decompressed message that a peer accepts, 16 MiB.
 
-[§Message Encoding][encoding] rejects uncompressed data larger than 16 MiB.
+[§Message Encoding][encoding] says a peer should reject uncompressed data larger than 16 MiB.
 
 [encoding]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#message-encoding -/
 def MAX_MESSAGE_SIZE : Nat := 16 * 1024 * 1024

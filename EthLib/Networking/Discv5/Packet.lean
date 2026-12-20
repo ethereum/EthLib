@@ -290,7 +290,7 @@ The wire text names AES-GCM but not its tag length.
 
 The 16 byte MAC is stated in [§Encryption/Decryption][vectors] of the discv5 test vectors.
 
-It is the tag length `t = 128` bits of NIST SP 800-38D, §5.2.1.2.
+A 128-bit tag is one of the lengths that NIST SP 800-38D, §5.2.1.2 allows.
 
 [vectors]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire-test-vectors.md#encryptiondecryption -/
 def TAG_SIZE : Nat := 16

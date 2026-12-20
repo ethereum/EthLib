@@ -47,6 +47,9 @@ def FrameError.code : FrameError → UInt32
 
 [§Framing][framing] pads the header and the frame data to a 16-byte boundary.
 
+Each MAC is the first 16 bytes of a Keccak-256 digest, in [§MAC][mac].
+
+[mac]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#mac
 [framing]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#framing -/
 def BLOCK_SIZE : Nat := 16
 

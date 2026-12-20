@@ -19,9 +19,7 @@ open EthLib.Serialization.Rlp
 
 /-- The largest request ID, in bytes.
 
-The first field of every message is the request ID, a byte string of at most 8 bytes.
-
-That is `request-id` of length `<= 8` in [§Protocol Messages][messages] of `discv5-wire.md`.
+The request ID, first field of each message, has at most 8 bytes: [§Protocol Messages][messages].
 
 [messages]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#protocol-messages -/
 def MAX_REQUEST_ID_SIZE : Nat := 8

@@ -354,6 +354,8 @@ def decodeRpc (maxPayloadSize : UInt64) (bytes : ByteArray) : Except RpcError Rp
   let bound ← (maxMessageSize maxPayloadSize).mapError .arith
   -- The bound counts the whole RPC, with its topics, control messages and protobuf framing.
   --
+  -- That is §Gossipsub size limits of the Phase 0 networking specification.
+  --
   -- Each RPC on a stream is prefixed with its length, an unsigned varint, not part of these bytes.
   --
   -- A longer RPC is rejected before any record is read.

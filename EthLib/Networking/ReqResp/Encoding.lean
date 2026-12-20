@@ -39,12 +39,13 @@ def MAX_ERROR_MESSAGE_SIZE : UInt64 := 256
 
 /-- The most compressed bytes a reader accepts after a declared length `n`: `32 + n + n / 6`.
 
-It is `max_compressed_len`, in §Maximum message sizes of the Phase 0 networking specification.
+It is `max_compressed_len` of §Maximum message sizes of the Phase 0 networking specification.
 
-It is the worst-case size of a Snappy block of `n` bytes, from `snappy.cc` of `google/snappy`:
-<https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc#L224>
+That is the worst-case size of a Snappy block of `n` bytes, from [`snappy.cc`][snappy].
 
-The sum is a 64-bit integer, so a value of 2^64 or more is an error. -/
+The sum is a 64-bit integer, so a value of 2^64 or more is an error.
+
+[snappy]: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/snappy.cc#L224 -/
 def maxCompressedLen (n : UInt64) : Except ArithError UInt64 := do
   -- `32 + n + n / 6`, where each sum is a checked 64-bit addition.
   addChecked (← addChecked 32 n) (← divChecked n 6)

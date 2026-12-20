@@ -169,9 +169,7 @@ The codes of the identity and SHA-256 multihashes are from the [multicodec table
 [codes]: https://github.com/multiformats/multicodec/blob/4268a8d991bbbd70abc7a20e90cc183463265931/table.csv
 -/
 
-/-- The multicodec `libp2p-key`, 0x72, of a peer ID written as a CID.
-
-It is the `libp2p-key` multicodec (0x72) of [§String representation][text].
+/-- The multicodec `libp2p-key`, 0x72, of a peer ID as a CID, in [§String representation][text].
 
 [text]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/peer-ids/peer-ids.md#string-representation -/
 def libp2pKeyCodec : Nat := 0x72

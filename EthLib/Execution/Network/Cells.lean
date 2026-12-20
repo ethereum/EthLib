@@ -35,7 +35,7 @@ def GET_CELLS_ID : Nat := 0x14
 [message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#cells-0x15 -/
 def CELLS_ID : Nat := 0x15
 
-/-- The size of a cell in bytes, 2 KiB: `cell: B_2048` of [§Cells (0x15)][cells].
+/-- The size of a cell in bytes, 2 KiB: each cell is a `B_2048` in [§Cells (0x15)][cells].
 
 [cells]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#cells-0x15 -/
 def BYTES_PER_CELL : Nat := 2048
