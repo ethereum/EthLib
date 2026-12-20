@@ -5,6 +5,7 @@ public import EthLib.Base.Except
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.ByteOrder
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.ByteList
 
 /-!
 # DER reader checks
@@ -388,11 +389,6 @@ theorem integer_redundant_zero (next : UInt8) (rest : List UInt8)
 
 /-! ## The length octets -/
 
-/-- The bytes of a slice are the bytes after its start, up to its end. -/
-private theorem toList_extract (b : ByteArray) (x y : Nat) :
-    (b.extract x y).data.toList = (b.data.toList.drop x).take (y - x) := by
-  rw [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop]
-
 /-- A read gives `value` and `rest` exactly when the input encodes `value` in DER, then `rest`. -/
 theorem read_ok_iff {input rest : ByteArray} {value : Value} :
     -- The read succeeds with `value` and `rest` exactly when the facts below hold.
@@ -440,7 +436,7 @@ theorem read_ok_iff {input rest : ByteArray} {value : Value} :
       simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       simp only [List.length_cons] at hsz
-      simp only [toList_extract, hL, hsize, hsz]
+      simp only [extract_toList_eq_take_drop, hL, hsize, hsz]
       have hm : min (2 + first.toNat) (more.length + 1 + 1) - 2 = first.toNat := by omega
       have e : 2 + first.toNat = first.toNat + 1 + 1 := by omega
       rw [hm, e]
@@ -474,7 +470,7 @@ theorem read_ok_iff {input rest : ByteArray} {value : Value} :
       simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       simp only [List.length_cons] at hsz
-      simp only [toList_extract, hL, hsize, hsz]
+      simp only [extract_toList_eq_take_drop, hL, hsize, hsz]
       -- The length octets: `c` bytes, the first nonzero, worth `n`.
       have hlen : (head :: tail).length = first.toNat - 128 := by
         rw [← htake, List.length_take]; omega
@@ -519,7 +515,7 @@ theorem read_ok_iff {input rest : ByteArray} {value : Value} :
     generalize hR : rest.data.toList = R at *
     have hext : ∀ x y,
         (input.extract x y).data.toList = (input.data.toList.drop x).take (y - x) :=
-      fun x y => toList_extract input x y
+      fun x y => extract_toList_eq_take_drop input x y
     -- Run the reader on the encoding, in the short form and then in the long form.
     rcases hcases with ⟨hs, he⟩ | ⟨k, hlo, hhi, hk, h128, he⟩
     · rw [he] at hin
@@ -1616,11 +1612,6 @@ theorem validate_eq_error_tag {value : Value}
 
 /-! ## SEQUENCE and SET OF -/
 
-/-- The size of a byte array is the length of its octet list. -/
-theorem size_eq_length (b : ByteArray) : b.size = b.data.toList.length := by
-  rw [Array.length_toList]
-  rfl
-
 /-- A value that the reader returns has an encoding longer than its content, by its header. -/
 theorem size_lt_of_read_ok {input rest : ByteArray} {v : Value}
     (h : read input = .ok (v, rest)) :
@@ -1629,13 +1620,6 @@ theorem size_lt_of_read_ok {input rest : ByteArray} {v : Value}
   refine ⟨?_, by rw [size_eq_length, size_eq_length, size_eq_length, hin, List.length_append]⟩
   rw [size_eq_length, size_eq_length]
   rcases hv with ⟨-, hv⟩ | ⟨k, -, -, -, -, hv⟩ <;> rw [hv] <;> simp <;> omega
-
-/-- An empty byte array has no octets. -/
-theorem data_toList_eq_nil_of_isEmpty {b : ByteArray} (h : b.isEmpty = true) :
-    b.data.toList = [] := by
-  have : b.size = 0 := by simpa [ByteArray.isEmpty] using h
-  rw [size_eq_length] at this
-  exact List.eq_nil_of_length_eq_zero this
 
 /-- An input whose first value has under 128 content octets starts with that value.
 
@@ -1729,30 +1713,14 @@ theorem children_sizes {input : ByteArray} {vs : List Value} (h : children input
     simp only [Header.value, ByteArray.size_extract]
     omega
 
-/-- The octets of a nonempty range start with its first octet. -/
-private theorem extract_toList_succ {input : ByteArray} {i j : Nat} (h : i < j)
-    (hj : j ≤ input.size) :
-    (input.extract i j).data.toList =
-      input[i]?.getD 0 :: (input.extract (i + 1) j).data.toList := by
-  have hi : i < input.data.toList.length := by
-    rw [Array.length_toList]
-    exact Nat.lt_of_lt_of_le h hj
-  simp only [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop]
-  rw [List.drop_eq_getElem_cons hi, show j - i = (j - (i + 1)) + 1 by omega, List.take_succ_cons]
-  congr 1
-  rw [getElem?_pos input i (Nat.lt_of_lt_of_le h hj)]
-  simp [ByteArray.getElem_eq_getElem_data]
-
-/-- An empty range has no octets. -/
-private theorem extract_toList_nil {input : ByteArray} {i j : Nat} (h : j ≤ i) :
-    (input.extract i j).data.toList = [] := by
-  simp [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
-    show j - i = 0 by omega]
-
 /-- The comparison loop decides the order of the two ranges, octet by octet. -/
 private theorem encodingLe_go {input : ByteArray} {l : Nat} (hl : l ≤ input.size) :
     ∀ n i k, i + n ≤ input.size → encodingLe.go input l n i k =
       decide ((input.extract i (i + n)).data.toList ≤ (input.extract k l).data.toList) := by
+  -- The loop reads a byte with a default of zero, which a position in range never uses.
+  have head : ∀ m, m < input.size → input[m]! = input[m]?.getD 0 := fun m hm => by
+    rw [getElem!_pos input m hm, getElem?_pos input m hm]
+    rfl
   intro n
   induction n with
   | zero =>
@@ -1761,11 +1729,12 @@ private theorem encodingLe_go {input : ByteArray} {l : Nat} (hl : l ≤ input.si
   | succ n ih =>
     intro i k hi
     simp only [encodingLe.go]
-    rw [extract_toList_succ (by omega) hi]
+    rw [extract_toList_cons input i _ (by omega) hi, head i (by omega)]
     by_cases hk : l ≤ k
-    · rw [ite_eq_left hk, extract_toList_nil hk]
+    · rw [ite_eq_left hk, extract_toList_of_le input _ _ hk]
       simp
-    · rw [ite_eq_right hk, extract_toList_succ (by omega) hl, show i + (n + 1) = i + 1 + n by omega]
+    · rw [ite_eq_right hk, extract_toList_cons input k l (by omega) hl, head k (by omega),
+        show i + (n + 1) = i + 1 + n by omega]
       by_cases h1 : input[i]?.getD 0 < input[k]?.getD 0
       · simp [h1, List.cons_le_cons_iff]
       · by_cases h2 : input[k]?.getD 0 < input[i]?.getD 0
@@ -1784,7 +1753,7 @@ private theorem encodingLe_eq {input : ByteArray} {i j k l : Nat} (hj : j ≤ in
   unfold encodingLe
   by_cases hij : i ≤ j
   · rw [encodingLe_go hl (j - i) i k (by omega), show i + (j - i) = j by omega]
-  · rw [show j - i = 0 by omega, extract_toList_nil (by omega : j ≤ i)]
+  · rw [show j - i = 0 by omega, extract_toList_of_le input i j (by omega)]
     simp [encodingLe.go, List.nil_le]
 
 /-- The order check of siblings holds exactly when all their encodings come in order. -/

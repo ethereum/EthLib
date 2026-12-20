@@ -6,6 +6,7 @@ public import EthLib.Serialization.Rlp.Codec
 public import EthLib.Serialization.Proofs.Rlp.Canonical
 public import EthLib.Serialization.Proofs.Rlp.Scalar
 import EthLib.Base.Proofs.Bytes
+import EthLib.Base.Proofs.ByteList
 
 /-!
 # Proofs: typed RLP codecs
