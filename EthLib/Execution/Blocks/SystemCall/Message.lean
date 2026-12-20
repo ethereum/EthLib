@@ -21,7 +21,13 @@ open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.Transactions (startAccessedAddressesOf)
 
-/-- The gas that a system call starts with, beside its reservoir of state gas. -/
+/-- The gas that a system call starts with, beside its reservoir of state gas.
+
+It is the gas limit, 30,000,000, of the block processing of [EIP-4788][eip-4788].
+
+EIP-2935, EIP-7002, EIP-7251 and EIP-8282 give their system calls the same gas limit.
+
+[eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#block-processing -/
 def SYSTEM_TRANSACTION_GAS : Nat :=
   -- EIP-4788, EIP-2935, EIP-7002, EIP-7251, EIP-8282: each calls its contract with 30_000_000 gas.
   30000000

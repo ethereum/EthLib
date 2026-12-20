@@ -28,10 +28,18 @@ open EthLib.Base (U256)
 open EthLib.Execution.Fees.BlobBaseFee (fakeExponential)
 open EthLib.Execution.Blocks.RequestQueue
 
-/-- The fee at an excess of 0, 1 wei, by EIP-8282. -/
+/-- The fee at an excess of 0, 1 wei.
+
+It is `MIN_REQUEST_FEE` of the constants of [EIP-8282][eip-8282].
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def MIN_REQUEST_FEE : Nat := 1
 
-/-- The divisor of the excess in the exponent of the fee, 17, by EIP-8282. -/
+/-- The divisor of the excess in the exponent of the fee, 17.
+
+It is `REQUEST_FEE_UPDATE_FRACTION` of the constants of [EIP-8282][eip-8282].
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def REQUEST_FEE_UPDATE_FRACTION : Nat := 17
 
 /-- The excess of a call: the stored excess, plus the requests of the block above the target. -/

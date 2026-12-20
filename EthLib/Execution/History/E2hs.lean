@@ -24,21 +24,41 @@ open EthLib.Base
 open EthLib.Serialization
 open EthLib.Serialization.E2store (Record)
 
-/-- The type of a CompressedHeaderWithProof record. -/
+/-- The type of a CompressedHeaderWithProof record.
+
+It is the type `[0x03, 0x01]` that the [e2hs document][e2hs] gives that entry.
+
+[e2hs]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/e2hs.md -/
 def COMPRESSED_HEADER_WITH_PROOF : UInt16 := 0x0301
 
-/-- The record types of the e2hs document. -/
+/-- The record types of the e2hs document.
+
+They are the five entries of the structure of the [e2hs document][e2hs].
+
+[e2hs]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/e2hs.md -/
 def E2HS_TYPES : List UInt16 :=
   [E2store.VERSION, COMPRESSED_HEADER_WITH_PROOF, COMPRESSED_BODY, COMPRESSED_RECEIPTS,
     BLOCK_INDEX]
 
-/-- The number of blocks of a file. -/
+/-- The number of blocks of a file.
+
+The [e2hs document][e2hs] asks every file to hold a contiguous section of 8192 blocks.
+
+[e2hs]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/e2hs.md -/
 def E2HS_BLOCKS : Nat := 8192
 
-/-- The most bytes of the RLP of a header. -/
+/-- The most bytes of the RLP of a header.
+
+It is `MAX_HEADER_LENGTH`, `2^11`, of the constants of the [Portal history network][portal].
+
+[portal]: https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#constants -/
 def MAX_HEADER_LENGTH : Nat := 2048
 
-/-- The most bytes of the proof of a header. -/
+/-- The most bytes of the proof of a header.
+
+It is `MAX_HEADER_PROOF_LENGTH` of the constants of the [Portal history network][portal].
+
+[portal]: https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#constants -/
 def MAX_HEADER_PROOF_LENGTH : Nat := 1024
 
 /-- A header with its proof, as the Portal network sends it. -/

@@ -22,7 +22,11 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
-/-- A withdrawal, as EIP-4895 defines it. -/
+/-- A withdrawal, as the system-level operation of [EIP-4895][eip-4895] defines it.
+
+The EIP lists its four fields in this order, each with its type and, for the amount, its unit.
+
+[eip-4895]: https://eips.ethereum.org/EIPS/eip-4895#system-level-operation-withdrawal -/
 structure Withdrawal where
   /-- The position of the withdrawal among all withdrawals, from 0. -/
   index : UInt64
@@ -30,7 +34,7 @@ structure Withdrawal where
   validatorIndex : UInt64
   /-- The account that receives the ether. -/
   address : Address
-  /-- The amount, in Gwei. -/
+  /-- The amount, in Gwei: `10^9` wei each. -/
   amount : UInt64
   deriving DecidableEq, Repr
 

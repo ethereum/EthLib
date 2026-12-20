@@ -37,10 +37,18 @@ structure Account where
   codeHash : Hash32
   deriving DecidableEq, Repr
 
-/-- The Keccak-256 hash of the empty byte string, the code hash of an account with no code. -/
+/-- The Keccak-256 hash of the empty byte string, the code hash of an account with no code.
+
+It is `KEC(())` of a simple account in §4.1 of the [Yellow Paper][yp].
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex -/
 def EMPTY_CODE_HASH : Hash32 := Cryptography.Hash.Keccak.keccak256 .empty
 
-/-- The account with nonce 0, balance 0 and no code. -/
+/-- The account with nonce 0, balance 0 and no code.
+
+It meets `EMPTY(σ, a)` of §4.1 of the [Yellow Paper][yp]: code hash `KEC(())`, nonce 0, balance 0.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex -/
 def EMPTY_ACCOUNT : Account := { nonce := 0, balance := 0, codeHash := EMPTY_CODE_HASH }
 
 /-- The RLP item of an account with the root of its storage. -/

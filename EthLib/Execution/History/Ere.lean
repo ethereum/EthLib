@@ -25,20 +25,34 @@ open EthLib.Base
 open EthLib.Serialization
 open EthLib.Serialization.E2store (Record)
 
-/-- The type of a CompressedSlimReceipts record. -/
+/-- The type of a CompressedSlimReceipts record.
+
+It is the type `[0x0a, 0x00]` of that entry in the specification of the [ere document][ere].
+
+[ere]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/ere.md#specification -/
 def COMPRESSED_SLIM_RECEIPTS : UInt16 := 0x0a00
 
-/-- The type of a Proof record. -/
+/-- The type of a Proof record.
+
+It is the type `[0x0b, 0x00]` of that entry in the specification of the [ere document][ere].
+
+[ere]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/ere.md#specification -/
 def PROOF : UInt16 := 0x0b00
 
-/-- The type of a DynamicBlockIndex record, `g2` in ASCII. -/
+/-- The type of a DynamicBlockIndex record, `g2` in ASCII.
+
+It is the type `[0x67, 0x32]` of that entry in the specification of the [ere document][ere].
+
+[ere]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/ere.md#specification -/
 def DYNAMIC_BLOCK_INDEX : UInt16 := 0x6732
 
-/-- The record types of the ere document.
+/-- The record types of the ere document: the eight entries of its [specification][ere].
 
 EthLib reads its grammar so that no other record of a file takes one of them.
 
-So a second Version record, as in two files put together, is not an ere file. -/
+So a second Version record, as in two files put together, is not an ere file.
+
+[ere]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/ere.md#specification -/
 def ERE_TYPES : List UInt16 :=
   [E2store.VERSION, COMPRESSED_HEADER, COMPRESSED_BODY, COMPRESSED_SLIM_RECEIPTS, PROOF,
     TOTAL_DIFFICULTY, ACCUMULATOR, DYNAMIC_BLOCK_INDEX]

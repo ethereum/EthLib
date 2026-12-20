@@ -38,7 +38,7 @@ Source: [`Paper.tex` at `efc5f9a`][yp].
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [eip1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
-[eip7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
+[eip7825]: https://eips.ethereum.org/EIPS/eip-7825#gas-cap
 [eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation
 -/
 
@@ -269,17 +269,29 @@ inductive TxType where
 
 namespace TxType
 
-/-- The byte of a type, its EIP-2718 `TransactionType`, and 0 for the legacy type. -/
+/-- The byte of a type, its EIP-2718 `TransactionType`, and 0 for the legacy type.
+
+The [Yellow Paper][yp], §4.2, gives 0 to a legacy transaction.
+
+Types 1 and 2 come from [EIP-2930][eip-2930] and [EIP-1559][eip-1559].
+
+Types 3 and 4 come from [EIP-4844][eip-4844] and [EIP-7702][eip-7702].
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
+[eip-2930]: https://eips.ethereum.org/EIPS/eip-2930#definitions
+[eip-1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
+[eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters
+[eip-7702]: https://eips.ethereum.org/EIPS/eip-7702#parameters -/
 def toByte : TxType → UInt8
   -- Yellow Paper §4.2: `T_x = 0` for a legacy transaction.
   | .legacy => 0
-  -- EIP-2930: the type `0x01`.
+  -- EIP-2930, Definitions: the `TransactionType` 1.
   | .accessList => 1
-  -- EIP-1559: the type `0x02`.
+  -- EIP-1559, Specification: the `TransactionType` 2.
   | .feeMarket => 2
-  -- EIP-4844: `BLOB_TX_TYPE`, the type `0x03`.
+  -- EIP-4844, Parameters: `BLOB_TX_TYPE`, the type `0x03`.
   | .blob => 3
-  -- EIP-7702: `SET_CODE_TX_TYPE`, the type `0x04`.
+  -- EIP-7702, Parameters: `SET_CODE_TX_TYPE`, the type `0x04`.
   | .setCode => 4
 
 /-- The type whose byte is a given byte, or none for a byte of no type. -/

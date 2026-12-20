@@ -15,7 +15,7 @@ The fee split from London follows [EIP-1559, Specification][fees].
 This covers the fee phases, not the message or the account deletions of a whole transaction.
 
 [fees]: https://eips.ethereum.org/EIPS/eip-1559#specification
-[execution]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex#L727
+[execution]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex#L865
 -/
 
 @[expose] public section

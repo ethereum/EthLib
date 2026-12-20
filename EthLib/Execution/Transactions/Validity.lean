@@ -136,9 +136,11 @@ def accessListCharges (fork : Fork) (accessList : List Access) : Nat × Nat :=
 
 [EIP-2930][eip-2930] adds it at Berlin, at 2400 and 1900 gas.
 
+They are its `ACCESS_LIST_ADDRESS_COST` and `ACCESS_LIST_STORAGE_KEY_COST`.
+
 [EIP-8038][eip-8038] raises them to 2900 and 2000 at Glamsterdam.
 
-[eip-2930]: https://eips.ethereum.org/EIPS/eip-2930#specification
+[eip-2930]: https://eips.ethereum.org/EIPS/eip-2930#parameters
 [eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#parameters -/
 def accessListCost (fork : Fork) (accessList : List Access) : Nat :=
   let (addresses, keys) := accessListCharges fork accessList
@@ -238,11 +240,11 @@ def creationCharges (fork : Fork) (size : Nat) : Nat × Nat :=
 
 It is 32000 from Homestead, by [EIP-2](https://eips.ethereum.org/EIPS/eip-2#specification).
 
-From Shapella, [EIP-3860][eip-3860] adds the price of init code.
+From Shapella, [EIP-3860][eip-3860] adds the price of init code, `INITCODE_WORD_COST` per word.
 
 From Glamsterdam, the base holds the price of the deployment, so only the init code remains.
 
-[eip-3860]: https://eips.ethereum.org/EIPS/eip-3860#rules -/
+[eip-3860]: https://eips.ethereum.org/EIPS/eip-3860#parameters -/
 def createCost (fork : Fork) (size : Nat) : Nat :=
   -- `G_txcreate + R(||T_i||)` if `T_t = {}`, a term of `g_0`; the caller checks `T_t = {}`.
   let (creation, initcode) := creationCharges fork size
@@ -398,7 +400,7 @@ By default every rule holds, as in a real block.
 
 [EIP-7825][eip-7825] caps the gas limit, and [EIP-8037][eip-8037] adds the two caps on the gas.
 
-[eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
+[eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#gas-cap
 [eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation -/
 structure LiftedRules where
   /-- Skip the check that the nonce of the transaction is the nonce of its sender. -/
@@ -450,7 +452,7 @@ Sources: [EIP-7825][eip-7825], [EIP-8037][eip-8037], [EIP-2681][eip-2681], [EIP-
 [eip-2930]: https://eips.ethereum.org/EIPS/eip-2930#specification
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#blob-transaction
 [eip-7702]: https://eips.ethereum.org/EIPS/eip-7702#set-code-transaction
-[eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#specification
+[eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#gas-cap
 [eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation
 [eip-2681]: https://eips.ethereum.org/EIPS/eip-2681#specification
 [eip-1559]: https://eips.ethereum.org/EIPS/eip-1559#specification -/

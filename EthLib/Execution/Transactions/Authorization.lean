@@ -33,10 +33,18 @@ open EthLib.Execution.Evm.GasCosts
 open EthLib.Execution.State (StateError TransactionState)
 open EthLib.Serialization.Rlp
 
-/-- The byte before the encoding of an authorization in the hash that its authority signs. -/
+/-- The byte before the encoding of an authorization in the hash that its authority signs.
+
+It is `MAGIC` of [EIP-7702][eip-7702].
+
+[eip-7702]: https://eips.ethereum.org/EIPS/eip-7702#parameters -/
 def SET_CODE_TX_MAGIC : UInt8 := 0x05
 
-/-- The address that clears the code of an authority: twenty zero bytes. -/
+/-- The address that clears the code of an authority: twenty zero bytes.
+
+Step 8 of the behavior of [EIP-7702][eip-7702] writes no delegation indicator for it.
+
+[eip-7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior -/
 def NULL_ADDRESS : Address := Vector.replicate 20 0
 
 /-- The hash that the authority of an authorization signs, to agree to run the code of an address.

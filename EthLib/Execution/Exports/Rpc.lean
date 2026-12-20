@@ -217,7 +217,11 @@ Then come the head, safe and finalized hashes, the network ID and whether to che
 abbrev ViewInputs :=
   PyValue × ByteArray × List (String × ByteArray) × (Hash32 × Hash32 × Hash32) × Nat × Bool
 
-/-- An optional numeric field of the chain configuration, below 2^64 as EIP-6122 requires. -/
+/-- An optional numeric field of the chain configuration, below 2^64.
+
+The specification of [EIP-6122][eip-6122] reads fork block numbers and timestamps as `uint64`.
+
+[eip-6122]: https://eips.ethereum.org/EIPS/eip-6122#specification -/
 def configNat (j : Json) (name : String) : Result (Option Nat) := do
   match j.getObjVal? name with
   | .error _ => return none

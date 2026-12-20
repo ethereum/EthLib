@@ -39,26 +39,48 @@ open EthLib.Execution.Fees.BlobBaseFee (fakeExponential)
 
 /-! ## The contract -/
 
-/-- The most requests that a block takes from the queue, 2, by EIP-7251. -/
+/-- The most requests that a block takes from the queue, 2.
+
+It is `MAX_CONSOLIDATION_REQUESTS_PER_BLOCK` of the constants of [EIP-7251][eip-7251].
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer -/
 def MAX_CONSOLIDATION_REQUESTS_PER_BLOCK : Nat := 2
 
-/-- The requests per block that keep the fee where it is, 1, by EIP-7251. -/
+/-- The requests per block that keep the fee where it is, 1.
+
+It is `TARGET_CONSOLIDATION_REQUESTS_PER_BLOCK` of the constants of [EIP-7251][eip-7251].
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer -/
 def TARGET_CONSOLIDATION_REQUESTS_PER_BLOCK : Nat := 1
 
-/-- The fee at an excess of 0, 1 wei, by EIP-7251. -/
+/-- The fee at an excess of 0, 1 wei.
+
+It is `MIN_CONSOLIDATION_REQUEST_FEE` of the constants of [EIP-7251][eip-7251].
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer -/
 def MIN_CONSOLIDATION_REQUEST_FEE : Nat := 1
 
-/-- The divisor of the excess in the exponent of the fee, 17, by EIP-7251. -/
+/-- The divisor of the excess in the exponent of the fee, 17.
+
+It is `CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION` of the constants of [EIP-7251][eip-7251].
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer -/
 def CONSOLIDATION_REQUEST_FEE_UPDATE_FRACTION : Nat := 17
 
-/-- The slots of each request in the queue: the caller, then the 96 bytes of input in three. -/
+/-- The slots of each request in the queue: the caller, then the 96 bytes of input in three.
+
+The [EIP-7251][eip-7251] request queue stores request `i` from slot `4 + 4 i`.
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#add-consolidation-request -/
 def SLOTS_PER_REQUEST : Nat := 4
 
 /-- The code of the contract as one number: its 414 bytes, the first byte highest.
 
-The input of the deployment transaction of EIP-7251 is 45 bytes of constructor, then these bytes.
+The [deployment][eip-7251] input is 45 bytes of constructor, then these bytes.
 
-Here they come in ten runs of 40 bytes, then a run of 14 bytes. -/
+Here they come in ten runs of 40 bytes, then a run of 14 bytes.
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#deployment -/
 def CODE_NUMBER : Nat :=
   0x3373fffffffffffffffffffffffffffffffffffffffe1460d35760115f54807fffffffffffffffff * 256 ^ 374 +
   0xffffffffffffffffffffffffffffffffffffffffffffffff1461019a57600182026001905f5b5f82 * 256 ^ 334 +
@@ -72,7 +94,9 @@ def CODE_NUMBER : Nat :=
   0xffffff141561017357505f5b6001546001828201116101885750505f61018e565b01600190035b5f * 256 ^ 14 +
   0x555f6001556074025ff35b5f5ffd
 
-/-- The code of the consolidation request contract, 414 bytes, by EIP-7251. -/
+/-- The code of the consolidation request contract, 414 bytes, the bytecode of [EIP-7251][eip-7251].
+
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#bytecode -/
 def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 414
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/

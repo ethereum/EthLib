@@ -28,34 +28,64 @@ open EthLib.Base
 open EthLib.Serialization
 open EthLib.Serialization.E2store (Record)
 
-/-- The type of a CompressedHeader record. -/
+/-- The type of a CompressedHeader record.
+
+It is the type `0x0300` of that entry in the [era1 document][era1].
+
+[era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def COMPRESSED_HEADER : UInt16 := 0x0300
 
-/-- The type of a CompressedBody record. -/
+/-- The type of a CompressedBody record.
+
+It is the type `0x0400` of that entry in the [era1 document][era1].
+
+[era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def COMPRESSED_BODY : UInt16 := 0x0400
 
-/-- The type of a CompressedReceipts record. -/
+/-- The type of a CompressedReceipts record.
+
+It is the type `0x0500` of that entry in the [era1 document][era1].
+
+[era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def COMPRESSED_RECEIPTS : UInt16 := 0x0500
 
-/-- The type of a TotalDifficulty record. -/
+/-- The type of a TotalDifficulty record.
+
+It is the type `0x0600` of that entry in the [era1 document][era1].
+
+[era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def TOTAL_DIFFICULTY : UInt16 := 0x0600
 
-/-- The type of an Accumulator record. -/
+/-- The type of an Accumulator record.
+
+It is the type `0x0700` of that entry in the [era1 document][era1].
+
+[era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def ACCUMULATOR : UInt16 := 0x0700
 
-/-- The type of a BlockIndex record, `f2` in ASCII. -/
+/-- The type of a BlockIndex record, `f2` in ASCII.
+
+It is the type `0x6632` of that entry in the [era1 document][era1].
+
+[era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def BLOCK_INDEX : UInt16 := 0x6632
 
-/-- The record types of the era1 document.
+/-- The record types of the era1 document: the seven entries that the [era1 document][era1] lists.
 
 EthLib reads its grammar so that no other record of a file takes one of them.
 
-So a second Version record, as in two files put together, is not an era1 file. -/
+So a second Version record, as in two files put together, is not an era1 file.
+
+[era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def ERA1_TYPES : List UInt16 :=
   [E2store.VERSION, COMPRESSED_HEADER, COMPRESSED_BODY, COMPRESSED_RECEIPTS, TOTAL_DIFFICULTY,
     ACCUMULATOR, BLOCK_INDEX]
 
-/-- The most blocks a file holds, the limit of the list under the accumulator. -/
+/-- The most blocks a file holds, the limit of the list under the accumulator.
+
+The [era1 document][era1] limits the accumulator to 8192 header records, and so the file.
+
+[era1]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era1.md -/
 def MAX_ERA1_BLOCKS : Nat := 8192
 
 /-- What the accumulator holds for one block. -/
