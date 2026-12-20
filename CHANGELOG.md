@@ -15,7 +15,7 @@ Not yet released.
   `PartialDataColumnSidecar.blobIndices_size` (new, same file) states that there are as many indices as set bits, the count that the gossip checks compare with the cells and proofs.
   `PartialDataColumnSidecar.blobIndices_eq_range_iff` (new, same file) states that the indices are every position of the bitmap, in order, exactly when every bit is set.
   Its reverse direction replaces `PartialDataColumnSidecar.blobIndices_of_all`.
-  It replaces `PartialDataColumnSidecar.blobIndices_of_all`, its reverse direction.
+
 - In Lean, the Engine API test for a method name with its version is characterized exactly ([#6836](https://github.com/ethereum/EthLib/pull/6836)).
   `isVersionedMethod_iff` (new, `Engine/Proofs/Capabilities.lean`) states that a name passes it exactly when it is `versionedMethod method version` for a nonempty method of ASCII letters and a positive version.
   `List.of_mem_span_fst` (new, `Base/Proofs/List.lean`) states that every element of the first part of a split passes the predicate.
