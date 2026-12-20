@@ -30,7 +30,8 @@ Not yet released.
   `slashedFlagAt_slashings` (new, same file) keeps the flag at each other position, and the evidence walk of `Run.slashed_evidence` now reads it.
   `Step.slashed_of_slashed` and `Run.slashed_of_slashed` (new, same file) carry the statement to a step and to a run.
   `Run.Honest.slashed_of_slashed` now follows from it.
-  `Run.Honest.slashed_of_slashed` now follows from it, and two private lemmas that repeated the walk of a block are gone.
+  No existing statement changes.
+
 - In Lean, VCVio's `shake256` equals EthLib's `shake256` for every message and every output length in bytes ([#6830](https://github.com/ethereum/EthLib/pull/6830)).
   `VcvioShake.vcvio_shake256_eq` (new, `Cryptography/Proofs/Hash/Keccak/VcvioShake.lean`) states it.
   `VcvioShake.lanes` (new, same file) lists the 25 lanes of an EthLib `State` as an array, lane `(x, y)` at index `x + 5 * y`, as VCVio orders them.
