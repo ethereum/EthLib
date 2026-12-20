@@ -14,6 +14,8 @@ Not yet released.
   Each voter has no flag in the epoch of the slot at the start, a flag at the end, and only same-slot votes at the slot in that epoch.
   `Run.slotPaymentReleased_of_quorum` (new, `Consensus/Proofs/ProposerPayment.lean`) states that the slot step that ends the next epoch then releases the payment, when the quorum is at most that weight.
   `ForkedBeaconState.slotPaymentAmount` and `ForkedBeaconState.slotEpochFlags` (new, `Consensus/Proofs/PaymentWeight.lean`) read the amount of the payment of a slot and the flags of a validator in the epoch of a slot.
+  No existing statement changes.
+
 - In Lean, from Altair, finality resumes after an inactivity leak once the blocks of two epochs in a row, from the end of the leak run on, include the votes of all the leak's voters but a missed set in each epoch ([#6826](https://github.com/ethereum/EthLib/pull/6826), leak part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   `finalized_of_leakRun_included` (new, `Consensus/Proofs/LeakFinality.lean`) states that either the leak run stops leaking or raises finality, or the slot step at the end of the second epoch finalizes the first at its block root.
   It holds at every fork from Altair, Gloas included, for a leak run within one fork and under the guard of the a priori drift at the end of that run.
