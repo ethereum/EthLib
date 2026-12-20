@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a creation or any step that sends a message leaves the caller and the message less gas than the frame held ([#6845](https://github.com/ethereum/EthLib/pull/6845)).
+  `createStep_child_lt` (new, `Execution/Proofs/Evm/Logic/MeterRun.lean`) states it for CREATE and CREATE2, with the resume of a creation.
+  `step_child_lt` (new, same file) states it for any step, and bounds each frame that the resume gives by the gas of the caller and of the child.
+  That frame runs exactly when the frame before the step ran.
+
 - In Lean, along a chain whose total difficulty never falls, at most one block of proof of work is terminal ([#6844](https://github.com/ethereum/EthLib/pull/6844)).
   `eq_of_isTerminalPowBlock` (new, `Engine/Proofs/TransitionConfiguration.lean`) states it.
   `exists_isTerminalPowBlock_iff` (new, same file) states that such a chain has a terminal block exactly when it starts below the terminal total difficulty and reaches it.

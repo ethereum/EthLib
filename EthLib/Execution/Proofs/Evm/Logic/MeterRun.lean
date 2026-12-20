@@ -59,11 +59,44 @@ theorem gasHeld_lowerMeter_le (evm : Evm fork StateGasMeter) (message : Message 
     GasMeter.gasHeld (lowerMeter evm message).gas ≤ message.gas :=
   Nat.min_le_right _ _
 
-/-! ## The gas of a call that sends a message -/
+/-! ## The gas of a call or a creation that sends a message -/
 
 section Child
 
 variable {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+
+/-- A call that has paid more than the gas of its message sends it, from a frame that has paid. -/
+private theorem finishCall_child_pays {kind : CallKind} {call : CallOperands} {callee : Callee}
+    -- Take the gas passed on, the state gas of a new account, the growth, the payment and frames.
+    {subCall newAccount expandBy cost : Nat} {before evm caller : Evm fork Meter}
+    -- Take the message and the resume of the caller.
+    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The frame `evm` holds at least `cost` less gas than `before`, and runs as it does.
+    (paid : Pays cost before evm)
+    -- The gas of the message is less than that payment.
+    (lt : subCall < cost)
+    -- The end of the call sends `message` from `caller`.
+    (h : finishCall kind call callee subCall newAccount expandBy evm =
+      .ok (.child caller message resume)) :
+    -- The caller holds more than the message's gas less than `before` holds, and runs as it does.
+    Pays (message.gas + 1) before caller ∧
+      -- The resume is that of a call from `caller`, for some output range.
+      ∃ newAccount outputStart outputSize,
+        resume = resumeCall fork caller newAccount outputStart outputSize := by
+  unfold finishCall finishCallUsing at h
+  split at h
+  · cases h
+  · dsimp only at h
+    have paidCaller := paid.callerFrame expandBy
+    split at h
+    · simp only [Functor.map, Except.map] at h
+      split at h <;> cases h
+    · unfold genericCall at h
+      split at h
+      · simp only [Functor.map, Except.map] at h
+        split at h <;> cases h
+      · cases h
+        exact ⟨paidCaller.mono (by simp only [callMessage]; omega), _, _, _, rfl⟩
 
 /-- A call that has paid more than the gas of its message sends it, and resumes its caller. -/
 theorem finishCall_child_lt {kind : CallKind} {call : CallOperands} {callee : Callee}
@@ -83,28 +116,15 @@ theorem finishCall_child_lt {kind : CallKind} {call : CallOperands} {callee : Ca
       -- The resume is that of a call from `caller`, for some output range.
       ∃ newAccount outputStart outputSize,
         resume = resumeCall fork caller newAccount outputStart outputSize := by
-  unfold finishCall finishCallUsing at h
-  split at h
-  · cases h
-  · dsimp only at h
-    have paidCaller := (paid.callerFrame expandBy).gasHeld
-    split at h
-    · simp only [Functor.map, Except.map] at h
-      split at h <;> cases h
-    · unfold genericCall at h
-      split at h
-      · simp only [Functor.map, Except.map] at h
-        split at h <;> cases h
-      · cases h
-        exact ⟨by simp only [callMessage]; omega, _, _, _, rfl⟩
+  obtain ⟨paidCaller, resumes⟩ := finishCall_child_pays paid lt h
+  have := paidCaller.gasHeld
+  exact ⟨by omega, resumes⟩
 
-/-- A call that sends a message resumes its caller.
-
-The caller and the message hold less gas than the frame. -/
-theorem callStep_child_lt {kind : CallKind} {evm caller : Evm fork Meter} {message : Message fork}
-    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+/-- A call that sends a message sends it from a frame that has paid more than its gas. -/
+private theorem callStep_child_pays {kind : CallKind} {evm caller : Evm fork Meter}
+    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : callStep kind evm = .ok (.child caller message resume)) :
-    GasMeter.gasHeld caller.gas + message.gas < GasMeter.gasHeld evm.gas ∧
+    Pays (message.gas + 1) evm caller ∧
       ∃ newAccount outputStart outputSize,
         resume = resumeCall fork caller newAccount outputStart outputSize := by
   rw [callStep_eq] at h
@@ -128,9 +148,109 @@ theorem callStep_child_lt {kind : CallKind} {evm caller : Evm fork Meter} {messa
       obtain ⟨cost, lt, p4⟩ := payCall_pays pos above h4
       have paid := ((((popCallOperands_pays h1).trans p2).trans
         (recordAccountRead_pays _ call.address)).trans (accessDelegation_pays h3)).trans p4
-      exact finishCall_child_lt (paid.mono (by omega)) lt h
+      exact finishCall_child_pays (paid.mono (by omega)) lt h
     · cases he
   · cases he
+
+/-- A call that sends a message resumes its caller.
+
+The caller and the message hold less gas than the frame. -/
+theorem callStep_child_lt {kind : CallKind} {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : callStep kind evm = .ok (.child caller message resume)) :
+    GasMeter.gasHeld caller.gas + message.gas < GasMeter.gasHeld evm.gas ∧
+      ∃ newAccount outputStart outputSize,
+        resume = resumeCall fork caller newAccount outputStart outputSize := by
+  obtain ⟨paid, resumes⟩ := callStep_child_pays h
+  have := paid.gasHeld
+  exact ⟨by omega, resumes⟩
+
+/-- A creation that sends a message sends it from a frame that has paid more than its gas. -/
+private theorem createStep_child_pays {create2 : Bool} {evm caller : Evm fork Meter}
+    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : createStep create2 evm = .ok (.child caller message resume)) :
+    Pays (message.gas + 1) evm caller ∧
+      ∃ newAccount address, resume = resumeCreate fork caller newAccount address := by
+  obtain ⟨_, _, _, _, _, _, _, _, paid, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
+  have charged := ((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
+    (popSalt_pays h4)).trans (chargeGasAndMemory_pays h5)
+  -- The base price of a creation is positive at every fork.
+  have pos : 0 < createBaseCost fork := by
+    unfold createBaseCost
+    dsimp only [gasSchedule]
+    repeat' split
+    all_goals decide
+  have h := (genericCreateUsing_eq_ok h).2.2
+  unfold launchCreateUsing at h
+  dsimp only at h
+  have start : Pays _ evm
+      (recordAccountRead { paid with returnData := .empty } paid.message.currentTarget) :=
+    charged.congr rfl rfl
+  split at h
+  · obtain ⟨_, -, hc⟩ := Base.map_ok_iff.mp h
+    cases hc
+  · obtain ⟨address, -, h⟩ := Base.bind_ok_iff.mp h
+    rcases keepReads_eq_ok h with h | ⟨_, hc⟩
+    · obtain ⟨e1, h1, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨e2, h2, h⟩ := Base.bind_ok_iff.mp h
+      obtain ⟨state, -, h⟩ := Base.bind_ok_iff.mp h
+      have access := (accessAddress_pays
+        (recordAccountRead { paid with returnData := .empty } paid.message.currentTarget)
+        address).trans (recordAccountRead_pays _ address)
+      have sent : Pays _ evm { e2 with state } :=
+        (((start.trans access).trans (chargeStateGas_pays h1)).trans
+          (chargeGas_pays h2)).congr rfl rfl
+      split at h
+      · cases h
+        exact ⟨sent.drain.mono (by dsimp only; omega), _, _, rfl⟩
+      · obtain ⟨_, -, hc⟩ := Base.bind_ok_iff.mp h
+        cases hc
+    · cases hc
+
+/-- A creation that sends a message resumes its caller as a creation.
+
+The caller and the message hold less gas than the frame. -/
+theorem createStep_child_lt {create2 : Bool} {evm caller : Evm fork Meter}
+    {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : createStep create2 evm = .ok (.child caller message resume)) :
+    GasMeter.gasHeld caller.gas + message.gas < GasMeter.gasHeld evm.gas ∧
+      ∃ newAccount address, resume = resumeCreate fork caller newAccount address := by
+  obtain ⟨paid, resumes⟩ := createStep_child_pays h
+  have := paid.gasHeld
+  exact ⟨by omega, resumes⟩
+
+/-- A step that sends a message leaves the caller and the message less gas than the frame held. -/
+theorem step_child_lt
+    -- Take the frame, the caller after the step, its message and its resume.
+    {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The step of the frame sends `message` from `caller`.
+    (h : step fork evm = .ok (.child caller message resume)) :
+    -- The caller and the message hold less gas than the frame.
+    GasMeter.gasHeld caller.gas + message.gas < GasMeter.gasHeld evm.gas ∧
+      -- Each frame `after` that the resume gives from any frame `child`
+      ∀ child after, resume child = .ok after →
+        -- holds at most the gas of the caller and of `child` together,
+        GasMeter.gasHeld after.gas ≤ GasMeter.gasHeld caller.gas + GasMeter.gasHeld child.gas ∧
+          -- and runs exactly when the frame ran.
+          after.running = evm.running := by
+  -- A step that sends a message runs a call instruction or a creation.
+  obtain ⟨paid, resumes⟩ : Pays (message.gas + 1) evm caller ∧
+      ∀ child after, resume child = .ok after →
+        GasMeter.gasHeld after.gas ≤ GasMeter.gasHeld caller.gas + GasMeter.gasHeld child.gas ∧
+          after.running = caller.running := by
+    rcases step_eq_ok_iff.mp h with ⟨-, hc⟩ | ⟨_, _, _, ⟨_, _, -, -, hc⟩ | ⟨_, -, hrun, h⟩⟩
+    · cases hc
+    · cases hc
+    · rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+      · obtain ⟨paid, _, _, _, rfl⟩ := callStep_child_pays h
+        exact ⟨paid, fun _ _ => resumeCall_gasHeld⟩
+      · obtain ⟨paid, _, _, rfl⟩ := createStep_child_pays h
+        exact ⟨paid, fun _ _ => resumeCreate_gasHeld⟩
+  have := paid.gasHeld
+  refine ⟨by omega, fun child after resumed => ?_⟩
+  obtain ⟨gas, running⟩ := resumes child after resumed
+  exact ⟨gas, running.trans paid.running⟩
 
 end Child
 
