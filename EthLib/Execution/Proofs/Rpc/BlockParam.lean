@@ -2,7 +2,8 @@ module
 
 public import EthLib.Execution.Rpc.BlockParam
 public import EthLib.Serialization.Proofs.JsonRpc
-import EthLib.Base.Proofs.Nat
+import EthLib.Base.Proofs.ByteOrder
+import EthLib.Execution.Proofs.Rpc.Base
 
 /-!
 # Proofs: the block parameter
@@ -11,9 +12,10 @@ Each reader of a block parameter reads back what the writer writes.
 
 A tag, and a hash in the object of EIP-1898, read back.
 
-A number reads back when its text is no hash, which holds for every number below `2^252`.
+A number reads back exactly when it lies outside `[2^252, 2^256)`.
 
-A number with 64 hex digits reads as a hash, as the official fixtures read it.
+A number in that range has 64 hex digits and reads as the hash of its 32 bytes, as the official
+fixtures read it.
 
 A range rejects the tag `pending`.
 
@@ -261,28 +263,106 @@ theorem blockNumberOrTagOrHash_hash (what : String) (h : Hash32) (c : Bool) :
   simp only [hnone, hh, hc, hall, requireCanonical, hx]
   rfl
 
+/-- A number has 64 hex digits exactly when it lies in `[2^252, 2^256)`. -/
+private theorem length_toDigits_eq_64_iff {n : Nat} :
+    (Nat.toDigits 16 n).length = 64 ↔ 2 ^ 252 ≤ n ∧ n < 2 ^ 256 := by
+  have h63 : (16 : Nat) ^ 63 = 2 ^ 252 := by decide
+  have h64 : (16 : Nat) ^ 64 = 2 ^ 256 := by decide
+  have le63 := Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 63) (by omega) (by omega)
+  have le64 := Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 64) (by omega) (by omega)
+  omega
+
+/-- Two hex digits, the high one first, are the digits of the byte that they write. -/
+private theorem byteHexDigits_digitChar {d e : Nat} (hd : d < 16) (he : e < 16) :
+    byteHexDigits (16 * d + e).toUInt8 = [Nat.digitChar d, Nat.digitChar e] := by
+  have hb : (16 * d + e).toUInt8.toNat = 16 * d + e := by
+    simp only [Nat.toUInt8_eq, UInt8.toNat_ofNat']
+    omega
+  rw [digitChar_eq_hexDigitChar d hd, digitChar_eq_hexDigitChar e he]
+  simp only [byteHexDigits, hb]
+  congr <;> omega
+
+/-- An even number of hex digits are the digits of some bytes, two per byte. -/
+private theorem exists_flatMap_byteHexDigits :
+    ∀ (cs : List Char), (∀ c ∈ cs, ∃ d, d < 16 ∧ c = Nat.digitChar d) → cs.length % 2 = 0 →
+      ∃ bytes : List UInt8, cs = bytes.flatMap byteHexDigits
+  | [], _, _ => ⟨[], rfl⟩
+  | [_], _, hlen => by simp at hlen
+  | c1 :: c2 :: rest, hall, hlen => by
+    obtain ⟨d, hd, rfl⟩ := hall c1 (by simp)
+    obtain ⟨e, he, rfl⟩ := hall c2 (by simp)
+    obtain ⟨bytes, hbytes⟩ := exists_flatMap_byteHexDigits rest
+      (fun c hc => hall c (by simp [hc])) (by simp only [List.length_cons] at hlen; omega)
+    refine ⟨(16 * d + e).toUInt8 :: bytes, ?_⟩
+    rw [List.flatMap_cons, byteHexDigits_digitChar hd he, hbytes]
+    rfl
+
+/-- Bytes whose hex digits are those of a number write that number, the high byte first. -/
+private theorem ofBE_of_toDigits_eq {n : Nat} {bytes : List UInt8}
+    (h : Nat.toDigits 16 n = bytes.flatMap byteHexDigits) : ByteOrder.ofBE bytes = n := by
+  have hv := (toDigits_hex n).2.1
+  simp only [digitValue] at hv
+  rw [h, foldl_byteHexDigits] at hv
+  rw [ByteOrder.ofBE_eq_foldl]
+  exact hv
+
+/-- The text of a number reads as a hash exactly when its digits are those of the hash. -/
+private theorem hash32_quantityJson_eq_ok_iff_digits {what : String} {n : Nat} {h : Hash32} :
+    hash32 what (quantityJson n) = .ok h ↔
+      Nat.toDigits 16 n = h.toList.flatMap byteHexDigits := by
+  unfold hash32
+  rw [fixedBytes_false_eq_ok_iff]
+  unfold quantityJson
+  constructor
+  · intro hv
+    have hv := congrArg String.toList (Lean.Json.str.inj hv)
+    rw [String.toList_append, toList_hexString] at hv
+    simp only [String.toList_ofList] at hv
+    exact List.append_cancel_left (as := ['0', 'x']) hv
+  · intro hv
+    congr 1
+    apply String.toList_inj.mp
+    rw [String.toList_append, toList_hexString]
+    simp only [String.toList_ofList, hv]
+    rfl
+
+/-- The text of a number reads as a hash exactly when it lies in `[2^252, 2^256)`.
+
+The hash is then the 32 bytes of the number, the most significant first. -/
+theorem hash32_quantityJson_eq_ok_iff
+    -- The field name, the number and the hash are any.
+    {what : String} {n : Nat} {h : Hash32} :
+    -- The text of the number reads as the hash exactly when the rest holds.
+    hash32 what (quantityJson n) = .ok h ↔
+      -- The hash is the 32 big-endian bytes of the number, which has 64 hex digits.
+      h = ByteOrder.toBE 32 n ∧ 2 ^ 252 ≤ n ∧ n < 2 ^ 256 := by
+  rw [hash32_quantityJson_eq_ok_iff_digits]
+  constructor
+  · intro hd
+    have hlen : (Nat.toDigits 16 n).length = 64 := by
+      rw [hd, length_flatMap_byteHexDigits]
+      simp
+    refine ⟨?_, length_toDigits_eq_64_iff.mp hlen⟩
+    rw [← ofBE_of_toDigits_eq hd, ByteOrder.toBE_ofBE]
+  · rintro ⟨rfl, range⟩
+    have hlen := length_toDigits_eq_64_iff.mpr range
+    obtain ⟨bytes, hb⟩ := exists_flatMap_byteHexDigits _ (toDigits_hex n).1 (by omega)
+    have hsize : bytes.length = 32 := by
+      have := congrArg List.length hb
+      rw [length_flatMap_byteHexDigits] at this
+      omega
+    have hv : (ByteOrder.toBE 32 n).toList = bytes := by
+      rw [← ofBE_of_toDigits_eq hb]
+      exact ByteOrder.toList_toBE_ofBE_of_length hsize
+    rw [hv]
+    exact hb
+
 /-- The text of a number below `2^252` has fewer than 64 digits, so it is no hash. -/
 theorem hash32_quantityJson_of_lt (what : String) {n : Nat} (hn : n < 2 ^ 252) :
     (hash32 what (quantityJson n)).toOption = none := by
   cases h : hash32 what (quantityJson n) with
   | error e => rfl
-  | ok v =>
-    exfalso
-    unfold hash32 at h
-    rw [fixedBytes_false_eq_ok_iff] at h
-    have h := congrArg String.toList (Lean.Json.str.inj h)
-    unfold quantityJson at h
-    rw [String.toList_append, toList_hexString, String.toList_ofList] at h
-    have h := congrArg List.length (List.append_cancel_left (as := ['0', 'x']) h)
-    have hv := length_flatMap_byteHexDigits v.toList
-    have hs : v.toList.length = 32 := by simp
-    simp only [← List.flatMap_def] at h
-    have hd := (Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 63) (by omega)
-      (by omega)).mpr (by
-        have : (16 : Nat) ^ 63 = 2 ^ 252 := by decide
-        omega)
-    simp only [String.toList_ofList] at h
-    omega
+  | ok v => exact absurd (hash32_quantityJson_eq_ok_iff.mp h).2.1 (by omega)
 
 /-- A number, a tag or a hash reads back a number whose text is no hash. -/
 theorem blockNumberOrTagOrHash_number (what : String) {n : Nat}
@@ -308,169 +388,31 @@ theorem blockNumberOrTagOrHash_hashString (what : String) (h : Hash32) :
   split <;> simp_all [pure, Except.pure]
 
 
-/-- A natural number writes in 64 hexadecimal digits exactly when it lies in `[2^252, 2^256)`. -/
-private theorem digits_length_eq {n : Nat} :
-    (Nat.toDigits 16 n).length = 64 ↔ 2 ^ 252 ≤ n ∧ n < 2 ^ 256 := by
-  have h63 : (16 : Nat) ^ 63 = 2 ^ 252 := by decide
-  have h64 : (16 : Nat) ^ 64 = 2 ^ 256 := by decide
-  constructor
-  · intro h
-    constructor
-    · by_cases hc : n < 2 ^ 252
-      · have hle : (Nat.toDigits 16 n).length ≤ 63 :=
-          (Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 63) (by omega) (by omega)).mpr
-            (by omega)
-        omega
-      · omega
-    · have hlt : n < 16 ^ 64 :=
-        (Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 64) (by omega) (by omega)).mp
-          (by omega)
-      omega
-  · rintro ⟨h1, h2⟩
-    have hle : (Nat.toDigits 16 n).length ≤ 64 :=
-      (Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 64) (by omega) (by omega)).mpr
-        (by omega)
-    have hgt : ¬ (Nat.toDigits 16 n).length ≤ 63 := by
-      intro hle63
-      have hlt : n < 16 ^ 63 :=
-        (Nat.length_toDigits_le_iff (b := 16) (n := n) (k := 63) (by omega) (by omega)).mp hle63
-      omega
-    omega
-
-/-- Reading a lowercase hexadecimal digit character recovers its numeric value. -/
-private theorem hexValue_digitChar (d : Nat) (hd : d < 16) :
-    hexValue? (Nat.digitChar d) = some d.toUInt8 := by
-  have h : Nat.digitChar d = hexDigitChar (Fin.mk d hd) := by
-    simp only [EthLib.Base.digitChar_eq]
-    revert d
-    decide +revert
-  rw [h, hexValue?_hexDigitChar]
-
-/-- An even-length list of lowercase hexadecimal digits parses into half as many bytes. -/
-private theorem hexBytesFrom_digits :
-    ∀ (cs : List Char) (out : ByteArray),
-      (∀ c ∈ cs, ∃ d, d < 16 ∧ c = Nat.digitChar d) →
-      cs.length % 2 = 0 →
-      ∃ b : ByteArray, hexBytesFrom? cs out = some (out ++ b) ∧ b.size = cs.length / 2
-  | [], out, _, _ => ⟨.empty, by simp [hexBytesFrom?], rfl⟩
-  | [_], _, _, hlen => by simp at hlen
-  | c1 :: c2 :: rest, out, hall, hlen => by
-      obtain ⟨d1, hd1, rfl⟩ := hall c1 (by simp)
-      obtain ⟨d2, hd2, rfl⟩ := hall c2 (by simp)
-      obtain ⟨b, hb, hsize⟩ := hexBytesFrom_digits rest
-        (out.push (16 * d1.toUInt8 + d2.toUInt8))
-        (fun c hc => hall c (by simp [hc])) (by
-          simp only [List.length_cons] at hlen ⊢
-          omega)
-      refine ⟨ByteArray.mk ((16 * d1.toUInt8 + d2.toUInt8) :: b.data.toList).toArray, ?_, ?_⟩
-      · simp only [hexBytesFrom?, hexValue_digitChar d1 hd1,
-          hexValue_digitChar d2 hd2, bind, Option.bind]
-        rw [hb]
-        congr 1
-        apply ByteArray.ext
-        apply Array.ext'
-        simp [ByteArray.data_append]
-      · have hb1 : (ByteArray.mk ((16 * d1.toUInt8 + d2.toUInt8) :: b.data.toList).toArray).size =
-            b.size + 1 := by simp
-        rw [hb1, hsize]
-        simp only [List.length_cons]
-        omega
-
-/-- A quantity parses as a 32-byte hash exactly when it lies in `[2^252, 2^256)`. -/
-theorem hash32_quantityJson_eq_ok_iff
-    -- The field name used in error messages and the numeric quantity.
-    (what : String) (n : Nat) :
-    -- The quantity parses as a 32-byte hash exactly when its hex text has 64 digits.
-    (∃ h, hash32 what (quantityJson n) = .ok h) ↔ 2 ^ 252 ≤ n ∧ n < 2 ^ 256 := by
-  constructor
-  · rintro ⟨v, hv⟩
-    rw [← digits_length_eq]
-    unfold hash32 at hv
-    rw [fixedBytes_false_eq_ok_iff] at hv
-    have h := congrArg String.toList (Lean.Json.str.inj hv)
-    unfold quantityJson at h
-    rw [String.toList_append, toList_hexString, String.toList_ofList] at h
-    have hlen := congrArg List.length (List.append_cancel_left (as := ['0', 'x']) h)
-    have hvlen := length_flatMap_byteHexDigits v.toList
-    have hs : v.toList.length = 32 := by simp
-    simp only [← List.flatMap_def, String.toList_ofList] at hlen
-    omega
-  · intro hn
-    have hlen : (Nat.toDigits 16 n).length = 64 := digits_length_eq.mpr hn
-    obtain ⟨b, hb, hsize⟩ := hexBytesFrom_digits (Nat.toDigits 16 n) .empty
-      (toDigits_hex n).1 (by omega)
-    have hb' : hexBytes? (Nat.toDigits 16 n) = some b := by
-      simpa [hexBytes?] using hb
-    have hsize32 : b.size = 32 := by omega
-    refine ⟨Vector.mk b.data hsize32, ?_⟩
-    unfold hash32
-    rw [fixedBytes_eq_ok_iff]
-    show bytesOf what false (quantityJson n) = .ok b
-    unfold bytesOf quantityJson
-    rw [hexDigits_ascii what (Nat.toDigits 16 n) (fun c hc => by
-      obtain ⟨d, hd, rfl⟩ := (toDigits_hex n).1 c hc
-      exact (asciiHexValue_digitChar d hd).2)]
-    have hchars : ((Nat.toDigits 16 n).map fun c => c.val.toUInt8).toByteArray.data.toList.map
-        Char.ofUInt8 = Nat.toDigits 16 n := by
-      simp only [List.data_toByteArray, List.map_map]
-      calc (Nat.toDigits 16 n).map (Char.ofUInt8 ∘ fun c => c.val.toUInt8)
-          = (Nat.toDigits 16 n).map id := by
-            apply List.map_congr_left
-            intro c hc
-            obtain ⟨d, hd, rfl⟩ := (toDigits_hex n).1 c hc
-            have key : ∀ d : Fin 16,
-                Char.ofUInt8 (Nat.digitChar d.val).val.toUInt8 = Nat.digitChar d.val := by
-              simp only [EthLib.Base.digitChar_eq]
-              decide
-            simp only [Function.comp_apply, id_eq]
-            exact key (Fin.mk d hd)
-        _ = Nat.toDigits 16 n := List.map_id _
-    have hupper : (((Nat.toDigits 16 n).map fun c => c.val.toUInt8).toByteArray.data.toList.map
-        Char.ofUInt8).any Char.isUpper = false := by
-      rw [hchars, List.any_eq_false]
-      intro c hc
-      obtain ⟨d, hd, rfl⟩ := (toDigits_hex n).1 c hc
-      have key : ∀ d : Fin 16, (Nat.digitChar d.val).isUpper = false := by
-        simp only [EthLib.Base.digitChar_eq]
-        decide
-      rw [key (Fin.mk d hd)]
-      simp
-    have hsz : ((Nat.toDigits 16 n).map fun c => c.val.toUInt8).toByteArray.size % 2 = 0 := by
-      simp [hlen]
-    rw [hchars] at hupper
-    simp only [bind, Except.bind, hsz, hupper, hchars, hb', pure, Except.pure,
-      Bool.not_false, Bool.true_and]
-    simp
-
-/-- A numeric block parameter in `[2^252, 2^256)` reads back as a non-canonical hash. -/
+/-- A number in `[2^252, 2^256)` reads as the hash of its 32 bytes, without the flag. -/
 theorem blockNumberOrTagOrHash_number_eq_hash
-    -- The field name and a 64-hex-digit block number.
+    -- The field name and the number are any.
     (what : String) {n : Nat}
-    -- The number has 64 hexadecimal digits.
+    -- The number has 64 hex digits.
     (lo : 2 ^ 252 ≤ n) (hi : n < 2 ^ 256) :
-    -- The parser reads its JSON encoding as a hash without the canonical flag.
-    ∃ h, blockNumberOrTagOrHash what (blockParamJson (.number n)) = .ok (.hash h false) := by
-  obtain ⟨h, hh⟩ := (hash32_quantityJson_eq_ok_iff what n).mpr ⟨lo, hi⟩
-  refine ⟨h, ?_⟩
+    -- The text of the number reads as the hash of its big-endian bytes, with the flag off.
+    blockNumberOrTagOrHash what (blockParamJson (.number n)) =
+      .ok (.hash (ByteOrder.toBE 32 n) false) := by
   unfold blockNumberOrTagOrHash
-  rw [blockParamJson, hh]
+  rw [blockParamJson, hash32_quantityJson_eq_ok_iff.mpr ⟨rfl, lo, hi⟩]
   rfl
 
-/-- A block parameter reads back unchanged exactly when a number avoids `[2^252, 2^256)`. -/
+/-- A block parameter reads back exactly when it is not a number in `[2^252, 2^256)`. -/
 theorem blockNumberOrTagOrHash_blockParamJson_eq_ok_iff
-    -- The field name and the encoded block parameter.
+    -- The field name and the block parameter are any.
     (what : String) (p : BlockParam) :
-    -- Tags, hashes, and numbers outside `[2^252, 2^256)` round-trip unchanged.
+    -- Tags, hashes and numbers outside `[2^252, 2^256)` read back.
     blockNumberOrTagOrHash what (blockParamJson p) = .ok p ↔
       ∀ n, p = .number n → n < 2 ^ 252 ∨ 2 ^ 256 ≤ n := by
   constructor
-  · intro hread n hp
-    subst hp
+  · rintro hread n rfl
     by_cases hn : n < 2 ^ 252 ∨ 2 ^ 256 ≤ n
     · exact hn
-    · exfalso
-      obtain ⟨h, hh⟩ := blockNumberOrTagOrHash_number_eq_hash what (n := n) (by omega) (by omega)
-      rw [hh] at hread
+    · rw [blockNumberOrTagOrHash_number_eq_hash what (by omega) (by omega)] at hread
       cases hread
   · intro hn
     cases p with
@@ -479,8 +421,7 @@ theorem blockNumberOrTagOrHash_blockParamJson_eq_ok_iff
       cases h : hash32 what (quantityJson n) with
       | error e => rfl
       | ok v =>
-        exfalso
-        have := (hash32_quantityJson_eq_ok_iff what n).mp ⟨v, h⟩
+        have := (hash32_quantityJson_eq_ok_iff.mp h).2
         have := hn n rfl
         omega
     | tag t => exact blockNumberOrTagOrHash_tag what t
