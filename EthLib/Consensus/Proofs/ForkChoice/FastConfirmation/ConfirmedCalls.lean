@@ -547,11 +547,14 @@ theorem callAt_previous {u : ValidatorIndex} {events : List ℕ}
   subst eq
   exact ⟨fcr', List.getElem?_eq_getElem lt, before, lastOk⟩
 
-/-- A successful call has a next slot. -/
-private theorem next_exists {store : Store preset fork} {optimistic : OptimisticStore preset fork}
-    {fcr after : FastConfirmationStore}
-    (called : store.onFastConfirmation config optimistic fcr = .ok after) {slot : Slot}
+/-- After a successful call, the slot after the slot of its store fits in 64 bits. -/
+theorem exists_next_slot_of_onFastConfirmation {store : Store preset fork}
+    {optimistic : OptimisticStore preset fork} {fcr after : FastConfirmationStore} {slot : Slot}
+    -- The call succeeds.
+    (called : store.onFastConfirmation config optimistic fcr = .ok after)
+    -- The clock of its store is in the slot `slot`.
     (slotOk : store.getCurrentSlot config = .ok slot) :
+    -- The slot after `slot` fits in 64 bits.
     ∃ next, addChecked slot 1 = .ok next := by
   unfold Store.onFastConfirmation at called
   simp only [bind_ok_iff] at called
@@ -561,6 +564,39 @@ private theorem next_exists {store : Store preset fork} {optimistic : Optimistic
   obtain ⟨slot', slotOk', next, nextOk, -⟩ := update
   obtain rfl : slot = slot' := Except.ok.inj (slotOk.symm.trans slotOk')
   exact ⟨next, mapError_ok_iff.mp nextOk⟩
+
+/-- At an epoch's first slot, a call observes the unrealized checkpoint of the call before. -/
+theorem observed_eq_unrealized_of_epoch_start
+    -- An epoch has more than one slot.
+    (long : 1 < preset.SLOTS_PER_EPOCH)
+    {storeBefore store : Store preset fork}
+    {optimisticBefore optimistic : OptimisticStore preset fork}
+    {fcr between after : FastConfirmationStore} {slotBefore slot : Slot}
+    -- The call before succeeds and returns `between`.
+    (calledBefore : storeBefore.onFastConfirmation config optimisticBefore fcr = .ok between)
+    -- The clock of the store of the call before is in the slot `slotBefore`.
+    (slotBeforeOk : storeBefore.getCurrentSlot config = .ok slotBefore)
+    -- The call reads `between` and succeeds.
+    (called : store.onFastConfirmation config optimistic between = .ok after)
+    -- The clock of the store of the call is in the slot `slot`.
+    (slotOk : store.getCurrentSlot config = .ok slot)
+    -- The slot `slot` is the slot after `slotBefore`.
+    (step : addChecked slotBefore 1 = .ok slot)
+    -- The slot `slot` is the first slot of an epoch.
+    (atStart : isStartSlotAtEpoch preset slot = .ok true) :
+    -- The call observes the unrealized justified checkpoint of the store of the call before.
+    after.currentEpochObservedJustifiedCheckpoint =
+      storeBefore.unrealizedJustifiedCheckpoint := by
+  obtain ⟨current, currentOk, -, keepGreatest, startCase, -⟩ :=
+    Store.onFastConfirmation_checkpoints called
+  obtain rfl : slot = current := Except.ok.inj (slotOk.symm.trans currentOk)
+  obtain ⟨previous, previousOk, toGreatest, -, -, -⟩ :=
+    Store.onFastConfirmation_checkpoints calledBefore
+  obtain rfl : slotBefore = previous := Except.ok.inj (slotBeforeOk.symm.trans previousOk)
+  obtain ⟨next, nextOk⟩ := exists_next_slot_of_onFastConfirmation called slotOk
+  rw [(startCase atStart).1,
+    keepGreatest next nextOk (isStartSlotAtEpoch_next_eq_false long nextOk atStart),
+    toGreatest slot step atStart]
 
 /-- The premises of the run of calls, bundled once. -/
 structure CallsCtx (anchor : Store preset fork) (u : ValidatorIndex) (events : List ℕ)
@@ -642,7 +678,7 @@ theorem call_zero (long : 1 < preset.SLOTS_PER_EPOCH) {n : ℕ}
   · have st : isStartSlotAtEpoch preset slot = .ok true := by
       rw [isStartSlotAtEpoch_eq]
       simp [zero]
-    obtain ⟨next, nextOk⟩ := next_exists called slotOk
+    obtain ⟨next, nextOk⟩ := exists_next_slot_of_onFastConfirmation called slotOk
     rw [(atStart st).1, keepPrev next nextOk (isStartSlotAtEpoch_next_eq_false long nextOk st)]
     rfl
   · have st : isStartSlotAtEpoch preset slot = .ok false := by
@@ -682,24 +718,19 @@ theorem call_succ
   obtain ⟨mn, tlt⟩ := call_order ctx prev.1 calls.1 (by omega)
   obtain ⟨slotN, slotNOk, slotNNat, -⟩ := call_slot ctx calls.1
   obtain ⟨slotM, slotMOk, slotMNat, -⟩ := call_slot ctx prev.1
-  obtain ⟨sN, sNOk, -, keepPrev, atStart, notStart⟩ :=
-    Store.onFastConfirmation_checkpoints calls.2.2
+  obtain ⟨sN, sNOk, -, -, -, notStart⟩ := Store.onFastConfirmation_checkpoints calls.2.2
   obtain rfl : slotN = sN := Except.ok.inj (slotNOk.symm.trans sNOk)
-  obtain ⟨sM, sMOk, toPrev, -, -, -⟩ := Store.onFastConfirmation_checkpoints prev.2.2
-  obtain rfl : slotM = sM := Except.ok.inj (slotMOk.symm.trans sMOk)
   refine ⟨m, fcr', prev, mn, tlt, slotN, slotNOk, slotNNat, ?_⟩
   by_cases zero : slotN.toNat % preset.SLOTS_PER_EPOCH.toNat = 0
   · have st : isStartSlotAtEpoch preset slotN = .ok true := by
       rw [isStartSlotAtEpoch_eq]
       simp [zero]
-    obtain ⟨next, nextOk⟩ := next_exists calls.2.2 slotNOk
     have step : addChecked slotM 1 = .ok slotN := addChecked_ok_iff.mpr ⟨by
       have := slotN.toNat_lt
       simp only [UInt64.toNat_one]
       omega, by simp only [UInt64.toNat_one]; omega⟩
-    refine .inl ⟨st, ?_⟩
-    rw [(atStart st).1, keepPrev next nextOk (isStartSlotAtEpoch_next_eq_false ctx.long nextOk st),
-      toPrev slotN step st]
+    exact .inl ⟨st, observed_eq_unrealized_of_epoch_start ctx.long prev.2.2 slotMOk calls.2.2
+      slotNOk step st⟩
   · have st : isStartSlotAtEpoch preset slotN = .ok false := by
       rw [isStartSlotAtEpoch_eq]
       simp [zero]

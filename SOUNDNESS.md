@@ -7055,7 +7055,11 @@ A safety theorem would take a set that holds every slot from the stabilisation t
 The state of an honest validator at the start of an execution is free; a safety theorem would take the start `ConfirmingState.Initial`, with no run and the store of the rule from the finalized checkpoint, and a reachable store.
 `exists_votes_and_confirmations_execution` gives an execution where one honest validator runs the rule at slot zero and votes in that slot.
 No execution yet has a run at each slot, which needs the rule to succeed at every slot.
-No theorem yet shows that, under the duty, the runs of a validator come at consecutive slots, so that the head that the rule records for the slot before is the head of the run before.
+`Confirms.calls_of_range` shows that, under the duty, the runs of an honest validator from the first slot that starts in an execution come at consecutive slots.
+It takes a validator in its initial state, and a range whose first slot is the first slot that starts in the execution.
+The runs form `CallAt` calls inside `Execution.toForkChoice`, and each run records the head of the run before as its previous head.
+Its facts on the run before apply from the second run on, and no execution built yet has runs at two slots.
+The theorems on confirmed calls also ask the epoch of the anchor to come before the epoch of the first slot, so they compose with it only when the execution starts after that epoch.
 
 A safety argument moves ancestry facts from the store of one node to the store of another.
 `Store.getAncestor_transport_or_collision` and `Store.isAncestor_transport_or_collision` (`Consensus/Proofs/ForkChoice/SharedAncestry.lean`) do that for any two stores, at every fork.
