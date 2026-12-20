@@ -253,235 +253,91 @@ theorem ReceivedFilter.keeps_slot (slot : Slot) (entry : BidTraceV2WithTimestamp
     ({ slot := some slot } : ReceivedFilter).keeps entry ↔ entry.bid.trace.slot = slot := by
   simp [ReceivedFilter.keeps, eq_comm]
 
+/-- Sorting lowest first compares payloads by a total preorder on their values. -/
+private theorem ascending_preorder :
+    (∀ a b c : BidTraceV2, decide (a.trace.value ≤ b.trace.value) = true →
+      decide (b.trace.value ≤ c.trace.value) = true →
+        decide (a.trace.value ≤ c.trace.value) = true) ∧
+    ∀ a b : BidTraceV2,
+      (decide (a.trace.value ≤ b.trace.value) || decide (b.trace.value ≤ a.trace.value)) = true :=
+  ⟨fun a b c first second => by
+    simp only [decide_eq_true_eq] at first second ⊢
+    bv_omega, fun a b => by
+    simp only [Bool.or_eq_true, decide_eq_true_eq]
+    bv_omega⟩
+
+/-- Sorting highest first compares payloads by a total preorder on their values. -/
+private theorem descending_preorder :
+    (∀ a b c : BidTraceV2, decide (b.trace.value ≤ a.trace.value) = true →
+      decide (c.trace.value ≤ b.trace.value) = true →
+        decide (c.trace.value ≤ a.trace.value) = true) ∧
+    ∀ a b : BidTraceV2,
+      (decide (b.trace.value ≤ a.trace.value) || decide (a.trace.value ≤ b.trace.value)) = true :=
+  ⟨fun a b c first second => ascending_preorder.1 c b a second first,
+    fun a b => ascending_preorder.2 b a⟩
+
 /-- Sorted lowest first, the values never decrease, and the payloads are those of the input. -/
 theorem sortBy_ascending (entries : List BidTraceV2) :
     (sortBy .ascending entries).Pairwise (fun a b => a.trace.value ≤ b.trace.value) ∧
       (sortBy .ascending entries).Perm entries := by
   refine ⟨?_, List.mergeSort_perm _ _⟩
-  have sorted := List.pairwise_mergeSort
-    (le := fun a b : BidTraceV2 => decide (a.trace.value ≤ b.trace.value))
-    (fun a b c first second => by
-      simp only [decide_eq_true_eq] at first second ⊢
-      bv_omega)
-    (fun a b => by
-      simp only [Bool.or_eq_true, decide_eq_true_eq]
-      bv_omega)
-    entries
-  simpa [sortBy] using sorted
+  simpa [sortBy] using List.pairwise_mergeSort ascending_preorder.1 ascending_preorder.2 entries
 
 /-- Sorted highest first, the values never increase, and the payloads are those of the input. -/
 theorem sortBy_descending (entries : List BidTraceV2) :
     (sortBy .descending entries).Pairwise (fun a b => b.trace.value ≤ a.trace.value) ∧
       (sortBy .descending entries).Perm entries := by
   refine ⟨?_, List.mergeSort_perm _ _⟩
-  have sorted := List.pairwise_mergeSort
-    (le := fun a b : BidTraceV2 => decide (b.trace.value ≤ a.trace.value))
-    (fun a b c first second => by
-      simp only [decide_eq_true_eq] at first second ⊢
-      bv_omega)
-    (fun a b => by
-      simp only [Bool.or_eq_true, decide_eq_true_eq]
-      bv_omega)
-    entries
-  simpa [sortBy] using sorted
+  simpa [sortBy] using List.pairwise_mergeSort descending_preorder.1 descending_preorder.2 entries
+
+/-- Filtering delivered payloads before or after sorting produces the same list. -/
+theorem sortBy_filter (order : OrderBy) (keep : BidTraceV2 → Bool) (entries : List BidTraceV2) :
+    sortBy order (entries.filter keep) = (sortBy order entries).filter keep := by
+  cases order
+  · exact List.mergeSort_filter ascending_preorder.1 ascending_preorder.2 keep entries
+  · exact List.mergeSort_filter descending_preorder.1 descending_preorder.2 keep entries
 
 /-- Payloads of equal value keep their input order, in either order of the sort. -/
 theorem sortBy_stable (order : OrderBy) (entries : List BidTraceV2) (value : U256) :
     (sortBy order entries).filter (fun entry => entry.trace.value = value) =
       entries.filter (fun entry => entry.trace.value = value) := by
-  -- The payloads of one value form a sublist of the input that the sort keeps in place.
-  have stable (le : BidTraceV2 → BidTraceV2 → Bool)
-      (trans : ∀ a b c, le a b = true → le b c = true → le a c = true)
-      (total : ∀ a b, (le a b || le b a) = true)
+  -- The payloads of one value are sorted already, so sorting them changes nothing.
+  have ties (le : BidTraceV2 → BidTraceV2 → Bool)
       (equal : ∀ a b, a.trace.value = b.trace.value → le a b = true) :
-      (entries.mergeSort le).filter (fun entry => entry.trace.value = value) =
-        entries.filter (fun entry => entry.trace.value = value) := by
-    have ordered : (entries.filter fun entry => entry.trace.value = value).Pairwise
-        (fun a b => le a b = true) := by
-      rw [List.pairwise_filter]
-      exact List.pairwise_of_forall fun a b first second => by
-        simp only [decide_eq_true_eq] at first second
-        exact equal a b (first.trans second.symm)
-    have kept := (List.sublist_mergeSort trans total ordered List.filter_sublist).filter
-      (fun entry : BidTraceV2 => decide (entry.trace.value = value))
-    rw [List.filter_filter, show (fun entry : BidTraceV2 =>
-        (decide (entry.trace.value = value) && decide (entry.trace.value = value)))
-          = fun entry => decide (entry.trace.value = value) by simp] at kept
-    exact (kept.eq_of_length ((List.mergeSort_perm _ _).filter _).length_eq.symm).symm
+      (entries.filter fun entry => entry.trace.value = value).Pairwise (fun a b => le a b) := by
+    rw [List.pairwise_filter]
+    exact List.pairwise_of_forall fun a b first second => by
+      simp only [decide_eq_true_eq] at first second
+      exact equal a b (first.trans second.symm)
+  rw [← sortBy_filter]
   cases order
-  · exact stable _ (fun a b c first second => by
-      simp only [decide_eq_true_eq] at first second ⊢
-      bv_omega) (fun a b => by
-      simp only [Bool.or_eq_true, decide_eq_true_eq]
-      bv_omega) fun a b same => by simp [same]
-  · exact stable _ (fun a b c first second => by
-      simp only [decide_eq_true_eq] at first second ⊢
-      bv_omega) (fun a b => by
-      simp only [Bool.or_eq_true, decide_eq_true_eq]
-      bv_omega) fun a b same => by simp [same]
+  · exact List.mergeSort_of_pairwise (ties _ fun a b same => by simp [same])
+  · exact List.mergeSort_of_pairwise (ties _ fun a b same => by simp [same])
 
-private theorem lookup_split {α : Type} {xs : List α} {i : Nat} {x : α} :
-    xs[i]? = some x ↔
-      ∃ left right, xs = left ++ x :: right ∧ i = left.length := by
-  constructor
-  · intro found
-    obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp found
-    refine ⟨xs.take i, xs.drop (i + 1), ?_, (List.length_take_of_le (Nat.le_of_lt hi)).symm⟩
-    rw [← List.drop_eq_getElem_cons hi, List.take_append_drop]
-  · rintro ⟨left, right, rfl, rfl⟩
-    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
-    rfl
-
-private theorem lookup_filter {α : Type} {xs : List α} {p : α → Bool} {i : Nat} {x : α} :
-    (xs.filter p)[i]? = some x ↔
-      ∃ left right, xs = left ++ x :: right ∧ p x = true ∧ i = (left.filter p).length := by
-  rw [lookup_split]
-  constructor
-  · rintro ⟨front, back, split, rfl⟩
-    obtain ⟨a, b, rfl, rfl, rest⟩ := List.filter_eq_append_iff.mp split
-    obtain ⟨skip, tail, rfl, rejects, keep, rfl⟩ := List.filter_eq_cons_iff.mp rest
-    refine ⟨a ++ skip, tail, (List.append_assoc ..).symm, keep, ?_⟩
-    rw [List.filter_append, List.filter_eq_nil_iff.mpr rejects, List.append_nil]
-  · rintro ⟨left, right, rfl, keep, rfl⟩
-    exact ⟨left.filter p, right.filter p, by
-      rw [List.filter_append, List.filter_cons_of_pos keep], rfl⟩
-
-private theorem ordered_lookup {α : Type} {xs : List α} {R : α → α → Prop}
-    (ordered : xs.Pairwise R) (i : Nat) (x : α) (earlier tied : α → Bool)
-    (self : tied x = true) (strict : earlier x = false)
-    (before : ∀ y, R y x → earlier y = !tied y)
-    (after : ∀ y, R x y → earlier y = false) :
-    xs[i]? = some x ↔
-      ∃ k, (xs.filter tied)[k]? = some x ∧ i = (xs.filter earlier).length + k := by
-  have rank (left right : List α) (split : xs = left ++ x :: right) :
-      (xs.filter earlier).length + (left.filter tied).length = left.length := by
-    rw [split, List.pairwise_append] at ordered
-    have front : left.filter earlier = left.filter (fun y => !tied y) :=
-      List.filter_congr fun y hy => before y (ordered.2.2 y hy x List.mem_cons_self)
-    have back : right.filter earlier = [] := by
-      apply List.filter_eq_nil_iff.mpr
-      intro y hy
-      exact Bool.eq_false_iff.mp (after y ((List.pairwise_cons.mp ordered.2.1).1 y hy))
-    rw [split, List.filter_append, List.filter_cons_of_neg (Bool.eq_false_iff.mp strict),
-      front, back, List.append_nil, Nat.add_comm, ← List.length_append]
-    exact (List.filter_append_perm tied left).length_eq
-  constructor
-  · intro found
-    obtain ⟨left, right, split, rfl⟩ := lookup_split.mp found
-    exact ⟨_, lookup_filter.mpr ⟨left, right, split, self, rfl⟩, (rank left right split).symm⟩
-  · rintro ⟨k, found, rfl⟩
-    obtain ⟨left, right, split, _, rfl⟩ := lookup_filter.mp found
-    exact lookup_split.mpr ⟨left, right, split, rank left right split⟩
-
-private theorem stable_filter_rank {α : Type} (xs : List α) (keep : α → Bool)
-    (sort : List α → List α) (R : α → α → Prop) (earlier tied : α → α → Bool)
-    -- The sort orders its input and preserves its multiset.
-    (orders : ∀ ys, (sort ys).Pairwise R ∧ (sort ys).Perm ys)
-    -- Ties keep their input order.
-    (stable : ∀ ys x, (sort ys).filter (tied x) = ys.filter (tied x))
-    -- Every entry ties with itself and is not strictly earlier than itself.
-    (self : ∀ x, tied x x = true ∧ earlier x x = false)
-    -- Entries ordered before x are either strictly earlier or tied.
-    (before : ∀ x y, R y x → earlier x y = !tied x y)
-    -- Entries ordered after x are not strictly earlier.
-    (after : ∀ x y, R x y → earlier x y = false) :
-    -- Filtering commutes with sorting.
-    sort (xs.filter keep) = (sort xs).filter keep ∧
-    -- Each retained entry lands at the count of earlier entries plus ties to its left.
-    ∀ (i : Nat) (x : α), (sort (xs.filter keep))[i]? = some x ↔
-      ∃ left right, xs = left ++ x :: right ∧ keep x = true ∧
-        i = (xs.filter fun y => earlier x y && keep y).length +
-          (left.filter fun y => tied x y && keep y).length := by
-  have lookup (ys : List α) (ordered : ys.Pairwise R) (perm : ys.Perm (xs.filter keep))
-      (preserved : ∀ x, ys.filter (tied x) = (xs.filter keep).filter (tied x))
-      (i : Nat) (x : α) :
-      ys[i]? = some x ↔
-        ∃ left right, xs = left ++ x :: right ∧ keep x = true ∧
-          i = (xs.filter fun y => earlier x y && keep y).length +
-            (left.filter fun y => tied x y && keep y).length := by
-    rw [ordered_lookup ordered i x (earlier x) (tied x) (self x).1 (self x).2
-      (before x) (after x), (perm.filter (earlier x)).length_eq, preserved,
-      List.filter_filter, List.filter_filter]
-    constructor
-    · rintro ⟨k, hit, rfl⟩
-      obtain ⟨left, right, split, pass, rfl⟩ := lookup_filter.mp hit
-      exact ⟨left, right, split, (Bool.and_eq_true_iff.mp pass).2, rfl⟩
-    · rintro ⟨left, right, split, pass, rfl⟩
-      exact ⟨_, lookup_filter.mpr
-        ⟨left, right, split, Bool.and_eq_true_iff.mpr ⟨(self x).1, pass⟩, rfl⟩, rfl⟩
-  have first := lookup _ (orders (xs.filter keep)).1 (orders (xs.filter keep)).2
-    (stable (xs.filter keep))
-  refine ⟨?_, first⟩
-  have commute (ys : List α) (p : α → Bool) :
-      (ys.filter keep).filter p = (ys.filter p).filter keep := by
-    rw [List.filter_filter, List.filter_filter]
-    exact List.filter_congr fun _ _ => Bool.and_comm ..
-  have last := lookup _ ((orders xs).1.filter keep) ((orders xs).2.filter keep)
-    (fun x => by rw [commute, stable, commute xs])
-  exact List.ext_getElem? fun i => Option.ext fun x => (first i x).trans (last i x).symm
-
-private theorem strict_of_le_u256 {a b : U256} (h : a ≤ b) :
-    decide (a < b) = !decide (a = b) := by
-  by_cases eq : a = b
-  · subst b
-    simp [BitVec.lt_irrefl]
-  · have lt := BitVec.not_le.mp fun rev => eq (BitVec.le_antisymm h rev)
-    simp [lt, eq]
-
-private theorem sortBy_filter_and_rank (order : OrderBy) (keep : BidTraceV2 → Bool)
-    (entries : List BidTraceV2) :
-    -- Filtering commutes with sorting.
-    sortBy order (entries.filter keep) = (sortBy order entries).filter keep ∧
-    -- Each retained payload lands at the count of earlier values plus ties to its left.
-    ∀ (i : Nat) (bid : BidTraceV2),
-      (sortBy order (entries.filter keep))[i]? = some bid ↔
-        ∃ left right, entries = left ++ bid :: right ∧ keep bid = true ∧
-          i = (entries.filter fun y =>
-            (if order = .ascending then decide (y.trace.value < bid.trace.value)
-             else decide (bid.trace.value < y.trace.value)) && keep y).length +
-            (left.filter fun y => decide (y.trace.value = bid.trace.value) &&
-              keep y).length := by
-  refine stable_filter_rank entries keep (sortBy order)
-    (fun a b => if order = .ascending then a.trace.value ≤ b.trace.value
-      else b.trace.value ≤ a.trace.value)
-    (fun x y => if order = .ascending then decide (y.trace.value < x.trace.value)
-      else decide (x.trace.value < y.trace.value))
-    (fun x y => decide (y.trace.value = x.trace.value))
-    ?_ (fun ys x => sortBy_stable order ys x.trace.value) ?_ ?_ ?_
-  · intro ys
-    cases order
-    · exact sortBy_ascending ys
-    · exact sortBy_descending ys
-  · intro x
-    simp [BitVec.lt_irrefl]
-  · intro x y h
-    cases order
-    · exact strict_of_le_u256 h
-    · change decide (x.trace.value < y.trace.value) = !decide (y.trace.value = x.trace.value)
-      have le : x.trace.value ≤ y.trace.value := h
-      simpa only [eq_comm] using strict_of_le_u256 le
-  · intro x y h
-    cases order
-    · exact decide_eq_false (BitVec.not_lt.mpr (show x.trace.value ≤ y.trace.value from h))
-    · exact decide_eq_false (BitVec.not_lt.mpr (show y.trace.value ≤ x.trace.value from h))
-
-/-- Filtering delivered payloads before or after sorting produces the same list. -/
-theorem sortBy_filter (order : OrderBy) (keep : BidTraceV2 → Bool) (entries : List BidTraceV2) :
-    sortBy order (entries.filter keep) = (sortBy order entries).filter keep :=
-  (sortBy_filter_and_rank order keep entries).1
-
-/-- A retained payload lands after all earlier values and all ties to its left. -/
-theorem getElem?_sortBy_filter_iff (order : OrderBy) (keep : BidTraceV2 → Bool)
-    (entries : List BidTraceV2) (i : Nat) (bid : BidTraceV2) :
-    -- The position holds bid exactly when bid is a retained input entry at that rank.
-    (sortBy order (entries.filter keep))[i]? = some bid ↔
-      ∃ left right, entries = left ++ bid :: right ∧ keep bid = true ∧
-        i = (entries.filter fun y =>
-          (if order = .ascending then decide (y.trace.value < bid.trace.value)
-           else decide (bid.trace.value < y.trace.value)) && keep y).length +
-          (left.filter fun y => decide (y.trace.value = bid.trace.value) &&
-            keep y).length :=
-  (sortBy_filter_and_rank order keep entries).2 i bid
+/-- A payload sits after the payloads that sort strictly before it and its ties to its left. -/
+theorem getElem?_sortBy_eq_some_iff (order : OrderBy) (entries : List BidTraceV2) (i : Nat)
+    (bid : BidTraceV2) :
+    -- The index holds the payload exactly when the payload splits the input there.
+    (sortBy order entries)[i]? = some bid ↔
+      ∃ left right, entries = left ++ bid :: right ∧
+        -- The index counts the payloads that sort strictly before it in the order.
+        i = (entries.filter fun y => if order = .ascending
+            then decide (y.trace.value < bid.trace.value)
+            else decide (bid.trace.value < y.trace.value)).length +
+          -- It then counts the payloads of equal value to its left in the input.
+          (left.filter fun y => decide (y.trace.value = bid.trace.value)).length := by
+  -- Not before in the order means strictly after, and both ways before means equal.
+  have strict (a b : U256) : (!decide (a ≤ b)) = decide (b < a) := by
+    simp only [← decide_not, BitVec.not_le]
+  have tie (a b : U256) : (decide (a ≤ b) && decide (b ≤ a)) = decide (b = a) := by
+    simp only [← Bool.decide_and, decide_eq_decide]
+    exact ⟨fun both => BitVec.le_antisymm both.2 both.1,
+      fun same => same ▸ ⟨BitVec.le_refl _, BitVec.le_refl _⟩⟩
+  cases order
+  · rw [sortBy, List.getElem?_mergeSort_eq_some_iff ascending_preorder.1 ascending_preorder.2]
+    simp only [strict, tie, ite_true]
+  · rw [sortBy, List.getElem?_mergeSort_eq_some_iff descending_preorder.1 descending_preorder.2]
+    simp only [strict, tie, reduceCtorEq, ite_false, eq_comm]
 
 /-! ## The validators that a relay lists -/
 
