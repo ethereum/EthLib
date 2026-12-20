@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the header byte of a compressed BLS point has one set of flag lemmas for `G1` and `G2` ([#6870](https://github.com/ethereum/EthLib/pull/6870)).
+  `CompressedHeader.signSet_compressedFlag_ne_zero`, `signSet_infinityFlag_eq_zero`, `signSet_signFlag_ne_zero` and `signSet_highBits_eq` (new, `Cryptography/Proofs/Bls/Compress.lean`) read each field back from a byte with the sign flag set.
+  `signClear_compressedFlag_ne_zero`, `signClear_infinityFlag_eq_zero`, `signClear_signFlag_eq_zero` and `signClear_highBits_eq` (new, same file) read them back from a byte with the sign flag clear.
+  `highBits_or_flags_eq_self` (new, same file) rebuilds a compressed header byte from its five low bits and its sign flag.
+  They replace private copies in `Compress.lean` and `G2Compress.lean`, and two private wrappers of `mul_ne_zero` are removed.
+  No existing public statement changes.
+
 - In Lean, a block or vote that was just recorded passes its check again exactly when no earlier record conflicts with it ([#6856](https://github.com/ethereum/EthLib/pull/6856)).
   `checkBlock_recordBlock_eq_ok_iff` and `checkAttestation_recordAttestation_eq_ok_iff` (new, `Consensus/Proofs/SlashingProtection.lean`) state when the repeat passes.
   After the record, a block at its slot with another signing root is refused.
