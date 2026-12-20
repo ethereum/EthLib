@@ -373,6 +373,110 @@ theorem PartialDataColumnSidecar.blobIndices_of_all {preset : Preset} {fork : Fo
   rw [Array.filter_eq_self.mpr fun x member => all x.1 (Array.fst_mem_of_mem_zipIdx member)]
   exact Array.ext (by simp) fun i _ _ => by simp
 
+/-- A blob index appears in the present-cell list when its bitmap bit is set. -/
+theorem PartialDataColumnSidecar.mem_blobIndices_iff {preset : Preset} {fork : Fork}
+    {sidecar : PartialDataColumnSidecar preset fork} {i : Nat} :
+    i ∈ sidecar.blobIndices ↔ sidecar.cellsPresentBitmap.bits[i]? = some true := by
+  unfold PartialDataColumnSidecar.blobIndices
+  rw [← Array.mem_toList_iff]
+  simp only [Array.toList_map, Array.toList_filter, Array.toList_zipIdx,
+    List.mem_map, List.mem_filter, Prod.exists, List.mem_zipIdx_iff_getElem?]
+  constructor
+  · rintro ⟨a, b, ⟨h, rfl⟩, rfl⟩
+    simpa using h
+  · intro h
+    exact ⟨true, i, ⟨by simpa using h, rfl⟩, rfl⟩
+
+/-- Filtering zipped bits by set bits keeps positions increasing and matches the set-bit count. -/
+private theorem zipIdx_filter_map_aux :
+    ∀ (l : List Bool) (n : Nat),
+      (((l.zipIdx n).filter (·.1)).map (·.2)).Pairwise (· < ·) ∧
+        (((l.zipIdx n).filter (·.1)).map (·.2)).length = (l.filter id).length
+  | [], _ => by simp
+  | false :: l, n => by
+    have h := zipIdx_filter_map_aux l (n + 1)
+    exact ⟨by simpa [List.zipIdx_cons] using h.1, by simpa [List.zipIdx_cons] using h.2⟩
+  | true :: l, n => by
+    have h := zipIdx_filter_map_aux l (n + 1)
+    refine ⟨?_, ?_⟩
+    · rw [List.zipIdx_cons]
+      simp only [List.filter_cons, List.map_cons, ↓reduceIte]
+      refine List.Pairwise.cons ?_ h.1
+      intro y hy
+      simp only [List.mem_map, List.mem_filter] at hy
+      obtain ⟨p, ⟨hp, -⟩, rfl⟩ := hy
+      have := List.le_snd_of_mem_zipIdx hp
+      omega
+    · rw [List.zipIdx_cons]
+      simp [h.2]
+
+/-- The present-cell blob indices are strictly increasing. -/
+theorem PartialDataColumnSidecar.blobIndices_pairwise_lt {preset : Preset} {fork : Fork}
+    (sidecar : PartialDataColumnSidecar preset fork) :
+    sidecar.blobIndices.toList.Pairwise (· < ·) := by
+  unfold PartialDataColumnSidecar.blobIndices
+  simp only [Array.toList_map, Array.toList_filter, Array.toList_zipIdx]
+  exact (zipIdx_filter_map_aux sidecar.cellsPresentBitmap.bits.toList 0).1
+
+/-- The present-cell blob indices contain no duplicates. -/
+theorem PartialDataColumnSidecar.blobIndices_nodup {preset : Preset} {fork : Fork}
+    (sidecar : PartialDataColumnSidecar preset fork) :
+    sidecar.blobIndices.toList.Nodup :=
+  sidecar.blobIndices_pairwise_lt.imp Nat.ne_of_lt
+
+/-- The number of present-cell blob indices equals the number of set bits in the bitmap. -/
+theorem PartialDataColumnSidecar.blobIndices_size {preset : Preset} {fork : Fork}
+    (sidecar : PartialDataColumnSidecar preset fork) :
+    sidecar.blobIndices.size = (sidecar.cellsPresentBitmap.bits.filter id).size := by
+  unfold PartialDataColumnSidecar.blobIndices
+  have hf : ∀ {α : Type} (xs : Array α) (p : α → Bool),
+      (xs.filter p).size = (xs.toList.filter p).length := by
+    intro α xs p
+    rw [← Array.toList_filter, Array.size_eq_length_toList]
+  rw [Array.size_map, hf, hf, Array.toList_zipIdx, ← List.length_map]
+  exact (zipIdx_filter_map_aux sidecar.cellsPresentBitmap.bits.toList 0).2
+
+/-- The present-cell blob indices are empty when no bit in the bitmap is set. -/
+theorem PartialDataColumnSidecar.blobIndices_eq_empty_iff {preset : Preset} {fork : Fork}
+    {sidecar : PartialDataColumnSidecar preset fork} :
+    sidecar.blobIndices = #[] ↔ ∀ bit ∈ sidecar.cellsPresentBitmap.bits, bit = false := by
+  constructor
+  · intro empty bit hbit
+    cases bit with
+    | false => rfl
+    | true =>
+      obtain ⟨j, hbj⟩ := Array.mem_iff_getElem?.mp hbit
+      have hj : j ∈ sidecar.blobIndices :=
+        PartialDataColumnSidecar.mem_blobIndices_iff.mpr hbj
+      rw [empty] at hj
+      simp at hj
+  · intro noneSet
+    apply Array.eq_empty_of_size_eq_zero
+    rw [PartialDataColumnSidecar.blobIndices_size]
+    have hfilter : sidecar.cellsPresentBitmap.bits.filter id = #[] := by
+      apply Array.filter_eq_empty_iff.mpr
+      intro bit hbit
+      simp [noneSet bit hbit]
+    rw [hfilter]
+    rfl
+
+/-- The present-cell blob indices cover the full range when every bit in the bitmap is set. -/
+theorem PartialDataColumnSidecar.blobIndices_eq_range_iff {preset : Preset} {fork : Fork}
+    {sidecar : PartialDataColumnSidecar preset fork} :
+    sidecar.blobIndices = Array.range sidecar.cellsPresentBitmap.bits.size ↔
+      ∀ bit ∈ sidecar.cellsPresentBitmap.bits, bit = true := by
+  constructor
+  · intro full bit hbit
+    obtain ⟨j, hbj⟩ := Array.mem_iff_getElem?.mp hbit
+    have hj : j < sidecar.cellsPresentBitmap.bits.size :=
+      (Array.getElem?_eq_some_iff.mp hbj).1
+    have hmem : j ∈ sidecar.blobIndices := by
+      rw [full]
+      simp [Array.mem_range, hj]
+    rw [PartialDataColumnSidecar.mem_blobIndices_iff, hbj] at hmem
+    exact Option.some.inj hmem
+  · exact PartialDataColumnSidecar.blobIndices_of_all
+
 /-- A check that returns true reads as true once its errors read as false. -/
 private theorem getD_toOption_of_ok {ε : Type} {result : Except ε Bool}
     (checked : result = .ok true) : result.toOption.getD false = true := by
