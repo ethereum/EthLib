@@ -12,16 +12,7 @@ Not yet released.
 - In Lean, on mainnet, the Electra weak subjectivity period is at least 3532 epochs from `2^23` ether of total active balance ([#6910](https://github.com/ethereum/EthLib/pull/6910)).
   `le_computeWeakSubjectivityPeriodElectra_mainnet` (new, `Consensus/Proofs/WeakSubjectivity.lean`) proves it; the bound is reached at `2^23` ether.
   With the Gloas bound of 1658 epochs, a Gloas period is then at most half an Electra period, as EIP-8061 expects.
-- In Lean, on mainnet, a weak subjectivity period from Gloas is at most half one of Electra and Fulu from `2^23` ether of total active balance ([#6910](https://github.com/ethereum/EthLib/pull/6910)).
-  EIP-8061 expects its change to roughly halve the period.
-  `two_mul_computeWeakSubjectivityPeriodGloas_le_electra_mainnet` (new, same file) combines it with the Gloas bound of 1658 epochs.
-- In Lean, on mainnet from Gloas, the weak subjectivity period spends at most half the epochs of churn of the Electra rule, from `2^23` ether of total active balance ([#6910](https://github.com/ethereum/EthLib/pull/6910)).
-  `two_mul_computeWeakSubjectivityPeriodGloas_le_electra_mainnet` (new, `Consensus/Proofs/WeakSubjectivity.lean`) compares the two rules at the same total active balance, as EIP-8061 does.
-  `two_mul_getBalanceChurnLimit_le_gloasWeightedChurn_mainnet` (new, same file) shows the weighted churn is at least twice the Electra churn there.
-  `mul_epochs_le_of_balanceChurnPeriod_eq_ok` (new, same file) shows a churn `k` times as large cuts the epochs of churn `k` times.
-- In Lean, on mainnet from Gloas, the weighted churn and the Electra balance churn cross sharply at 65,536 ether of total active balance.
-  `gloasWeightedChurn_lt_balanceChurnLimit_iff_mainnet`, `balanceChurnLimit_lt_gloasWeightedChurn_iff_mainnet` and `gloasWeightedChurn_mainnet_of_lt` (new, `Consensus/Proofs/WeakSubjectivity.lean`) prove the crossover and the 1 Gwei gap below it.
-  `balanceChurnPeriod_electra_le_gloas_mainnet` and `balanceChurnPeriod_gloas_le_electra_mainnet` (new, same file) prove the weak-subjectivity period reverses order at the same threshold.
+
 - In Lean, Beacon API answers by root stay sound on stores that the fork choice handlers reach while removing invalid payloads at any point ([#6911](https://github.com/ethereum/EthLib/pull/6911)).
   `Store.ReachableWithInvalidPayloads` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) adds `onInvalidPayload` steps to `Store.Reachable`, and `Store.Reachable.reachableWithInvalidPayloads` (new, same file) embeds every reachable store.
   `Store.ReachableWithInvalidPayloads.blockStates_contains`, `.exists_blockState` and `.blockState_latestBlockHeader` (new, same file) show that such a store keeps a state exactly where it keeps a block.
