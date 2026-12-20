@@ -383,7 +383,7 @@ theorem prepareFirstFrame_call_eq_ok {target : Address}
 
 /-- A property of states that holds at the start holds at the state of the first frame.
 
-It holds of the state after the authorizations and after each record of a read.
+It holds if it holds after any successful authorizations and each record of a read keeps it.
 
 It covers the reads of the created address, of the recipient, of its code and of its delegate. -/
 theorem prepareFirstFrame_state_of {P : TransactionState → Prop}
@@ -416,7 +416,9 @@ theorem prepareFirstFrame_state_of {P : TransactionState → Prop}
 
 A creation keeps its code address.
 
-The accessed addresses of the substate, and the code of the message, change at most. -/
+The gas, code, code address and choice of precompiles of the message change at most.
+
+The accessed addresses of the substate change at most. -/
 theorem prepareFirstFrame_fields
     -- The preparation of the first frame succeeds with `first`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
