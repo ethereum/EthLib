@@ -378,6 +378,104 @@ theorem encrypt_eq_ok_iff (key : Key) (nonce : Nonce) (aad plaintext ciphertext 
       subst heq
       exact ⟨rfl, rfl⟩
 
+/-! ## The quarter round -/
+
+private theorem rotl32_rotl32 (x n : UInt32) (h1 : 0 < n.toNat) (h2 : n.toNat < 32) :
+    Base.rotl32 (Base.rotl32 x n) (32 - n) = x := by
+  have h32 : (32 : UInt32).toNat = 32 := rfl
+  have hm : (32 - n).toNat = 32 - n.toNat := by
+    rw [UInt32.toNat_sub_of_le 32 n (UInt32.le_iff_toNat_le.mpr (by omega)), h32]
+  have hm_lt : (32 - n).toNat < 32 := by omega
+  have hsub : 32 - (32 - n.toNat) = n.toNat := by omega
+  apply UInt32.toNat_inj.mp
+  rw [Base.toNat_rotl32 _ (32 - n) hm_lt, Base.toNat_rotl32 x n h2, hm, hsub]
+  have hx : x.toNat < 2 ^ 32 := x.toNat_lt
+  have hpow : 2 ^ n.toNat * 2 ^ (32 - n.toNat) = 2 ^ 32 := by
+    rw [← Nat.pow_add, Nat.add_sub_of_le (by omega)]
+  have hpos1 : 0 < 2 ^ n.toNat := Nat.pow_pos (by omega)
+  have hpos2 : 0 < 2 ^ (32 - n.toNat) := Nat.pow_pos (by omega)
+  let q := x.toNat / 2 ^ (32 - n.toNat)
+  let r := x.toNat % 2 ^ (32 - n.toNat)
+  have hqr : x.toNat = q * 2 ^ (32 - n.toNat) + r := by
+    rw [Nat.mul_comm]
+    exact (Nat.div_add_mod x.toNat (2 ^ (32 - n.toNat))).symm
+  have hr : r < 2 ^ (32 - n.toNat) := Nat.mod_lt _ hpos2
+  have hq : q < 2 ^ n.toNat := by
+    rw [Nat.div_lt_iff_lt_mul hpos2]
+    omega
+  have hmul : x.toNat * 2 ^ n.toNat % 2 ^ 32 = r * 2 ^ n.toNat := by
+    rw [hqr, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm (2 ^ (32 - n.toNat)) (2 ^ n.toNat), hpow,
+      Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt]
+    calc r * 2 ^ n.toNat < 2 ^ (32 - n.toNat) * 2 ^ n.toNat := Nat.mul_lt_mul_of_pos_right hr hpos1
+      _ = 2 ^ 32 := by rw [Nat.mul_comm, hpow]
+  rw [hmul]
+  have hdiv : (r * 2 ^ n.toNat + q) / 2 ^ n.toNat = r := by
+    rw [Nat.add_comm, Nat.add_mul_div_right _ _ hpos1, Nat.div_eq_of_lt hq, Nat.zero_add]
+  have hmod : (r * 2 ^ n.toNat + q) * 2 ^ (32 - n.toNat) % 2 ^ 32 = q * 2 ^ (32 - n.toNat) := by
+    rw [Nat.add_mul, Nat.mul_assoc, hpow, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt]
+    calc q * 2 ^ (32 - n.toNat) < 2 ^ n.toNat * 2 ^ (32 - n.toNat) :=
+        Nat.mul_lt_mul_of_pos_right hq hpos2
+      _ = 2 ^ 32 := hpow
+  rw [hdiv, hmod, ← hqr]
+
+private theorem xor_cancel (a b : UInt32) : (a ^^^ b) ^^^ b = a := by
+  apply UInt32.toBitVec_inj.mp
+  simp [BitVec.xor_assoc]
+
+private def quarterRoundInv (t : UInt32 × UInt32 × UInt32 × UInt32) :
+    UInt32 × UInt32 × UInt32 × UInt32 :=
+  let (a, b, c, d) := t
+  let b1 := Base.rotl32 b 25 ^^^ c
+  let c1 := c - d
+  let d1 := Base.rotl32 d 24 ^^^ a
+  let a1 := a - b1
+  let b0 := Base.rotl32 b1 20 ^^^ c1
+  let c0 := c1 - d1
+  let d0 := Base.rotl32 d1 16 ^^^ a1
+  let a0 := a1 - b0
+  (a0, b0, c0, d0)
+
+private theorem quarterRoundInv_quarterRound (a b c d : UInt32) :
+    quarterRoundInv (quarterRound a b c d) = (a, b, c, d) := by
+  have r7 : ∀ x, Base.rotl32 (Base.rotl32 x 7) 25 = x := fun x =>
+    rotl32_rotl32 x 7 (by decide) (by decide)
+  have r8 : ∀ x, Base.rotl32 (Base.rotl32 x 8) 24 = x := fun x =>
+    rotl32_rotl32 x 8 (by decide) (by decide)
+  have r12 : ∀ x, Base.rotl32 (Base.rotl32 x 12) 20 = x := fun x =>
+    rotl32_rotl32 x 12 (by decide) (by decide)
+  have r16 : ∀ x, Base.rotl32 (Base.rotl32 x 16) 16 = x := fun x =>
+    rotl32_rotl32 x 16 (by decide) (by decide)
+  simp only [quarterRound, quarterRoundInv, r7, r8, r12, r16, xor_cancel, UInt32.add_sub_cancel]
+
+private theorem quarterRound_quarterRoundInv (a b c d : UInt32) :
+    quarterRound (quarterRoundInv (a, b, c, d)).1 (quarterRoundInv (a, b, c, d)).2.1
+      (quarterRoundInv (a, b, c, d)).2.2.1 (quarterRoundInv (a, b, c, d)).2.2.2 = (a, b, c, d) := by
+  have r25 : ∀ x, Base.rotl32 (Base.rotl32 x 25) 7 = x := fun x =>
+    rotl32_rotl32 x 25 (by decide) (by decide)
+  have r24 : ∀ x, Base.rotl32 (Base.rotl32 x 24) 8 = x := fun x =>
+    rotl32_rotl32 x 24 (by decide) (by decide)
+  have r20 : ∀ x, Base.rotl32 (Base.rotl32 x 20) 12 = x := fun x =>
+    rotl32_rotl32 x 20 (by decide) (by decide)
+  have r16 : ∀ x, Base.rotl32 (Base.rotl32 x 16) 16 = x := fun x =>
+    rotl32_rotl32 x 16 (by decide) (by decide)
+  simp only [quarterRound, quarterRoundInv, r25, r24, r20, r16, xor_cancel, UInt32.sub_add_cancel]
+
+/-- The quarter round is injective on its four input words, RFC 8439 §2.1. -/
+theorem quarterRound_injective {a b c d a' b' c' d' : UInt32}
+    (h : quarterRound a b c d = quarterRound a' b' c' d') :
+    a = a' ∧ b = b' ∧ c = c' ∧ d = d' := by
+  have h1 := quarterRoundInv_quarterRound a b c d
+  have h2 := quarterRoundInv_quarterRound a' b' c' d'
+  rw [h] at h1
+  rw [h1] at h2
+  exact ⟨congrArg Prod.fst h2, congrArg (fun p => p.2.1) h2,
+    congrArg (fun p => p.2.2.1) h2, congrArg (fun p => p.2.2.2) h2⟩
+
+/-- Every four-word tuple is the output of the quarter round on some four input words. -/
+theorem quarterRound_surjective (a b c d : UInt32) :
+    ∃ a' b' c' d' : UInt32, quarterRound a' b' c' d' = (a, b, c, d) :=
+  ⟨_, _, _, _, quarterRound_quarterRoundInv a b c d⟩
+
 /-! ## The padding of the MAC input -/
 
 /-- The padding is `n` zero bytes exactly when `n` is below 16 and completes a multiple of 16.
