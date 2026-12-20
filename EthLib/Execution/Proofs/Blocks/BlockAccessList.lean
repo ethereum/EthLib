@@ -116,15 +116,9 @@ theorem ascending_of_pairwise : ∀ {l : List Nat}, l.Pairwise (· < ·) → asc
 theorem nodup_of_ascending {l : List Nat} (h : ascending l = true) : l.Nodup :=
   (pairwise_of_ascending h).imp Nat.ne_of_lt
 
-/-- Two addresses with one number are equal. -/
-theorem addressKey_injective : Function.Injective addressKey := by
-  intro a b h
-  rw [← ByteOrder.toBE_ofBE a, ← ByteOrder.toBE_ofBE b]
-  exact congrArg _ h
-
 /-- The address test passes exactly when the numbers of the addresses ascend. -/
 theorem checkAddresses_eq_ok_iff (bal : BlockAccessList) :
-    checkAddresses bal = .ok () ↔ ascending (bal.map (addressKey ·.address)) = true := by
+    checkAddresses bal = .ok () ↔ ascending (bal.map (·.address.toNat)) = true := by
   induction bal with
   | nil => simp [checkAddresses, ascending, pure, Except.pure]
   | cons a rest ih =>
@@ -142,7 +136,7 @@ theorem checkAddresses_eq_ok_iff (bal : BlockAccessList) :
 /-- The checks of a list pass exactly when each of its three parts passes. -/
 theorem check_eq_ok_iff (bal : BlockAccessList) (gasLimit : Nat) :
     check bal gasLimit = .ok () ↔ (∀ a ∈ bal, checkAccount a = .ok ()) ∧
-      ascending (bal.map (addressKey ·.address)) = true ∧
+      ascending (bal.map (·.address.toNat)) = true ∧
       itemCount bal ≤ gasLimit / ITEM_COST := by
   simp only [check, bind_unit_ok_iff, forM_ok_iff, checkAddresses_eq_ok_iff, ensure_ok_iff]
 
@@ -150,9 +144,9 @@ theorem check_eq_ok_iff (bal : BlockAccessList) (gasLimit : Nat) :
 theorem nodup_addresses_of_check {bal : BlockAccessList} {gasLimit : Nat}
     (h : check bal gasLimit = .ok ()) : (bal.map (·.address)).Nodup := by
   have hKeys := nodup_of_ascending ((check_eq_ok_iff bal gasLimit).mp h).2.1
-  rw [show bal.map (addressKey ·.address) = (bal.map (·.address)).map addressKey by
+  rw [show bal.map (·.address.toNat) = (bal.map (·.address)).map Address.toNat by
     simp [Function.comp_def]] at hKeys
-  exact List.Pairwise.of_map addressKey (fun _ _ hne heq => hne (congrArg addressKey heq)) hKeys
+  exact List.Pairwise.of_map Address.toNat (fun _ _ hne heq => hne (congrArg _ heq)) hKeys
 
 /-- In an account that passes its checks, no key is written twice, read twice, or both. -/
 theorem nodup_keys_of_checkAccount {a : AccountChanges} (h : checkAccount a = .ok ()) :

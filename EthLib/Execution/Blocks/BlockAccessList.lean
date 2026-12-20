@@ -332,9 +332,6 @@ def ascending : List Nat → Bool
   | a :: b :: rest => a < b && ascending (b :: rest)
   | _ => true
 
-/-- An address as a number, so that numbers order addresses as their bytes do. -/
-def addressKey (address : Address) : Nat := ByteOrder.ofBE address.toList
-
 /-- Check the order and the uniqueness rules of one account. -/
 def checkAccount (a : AccountChanges) : Except Error Unit := do
   let address := a.address
@@ -367,13 +364,14 @@ def checkAccount (a : AccountChanges) : Except Error Unit := do
 
 The error names the first account that does not. -/
 def checkAddresses : BlockAccessList → Except Error Unit
-  -- The accounts come in strict lexicographic order of address.
+  -- EIP-7928: the accounts come in lexicographic order of address, each exactly once.
   --
-  -- So each address appears at most once.
+  -- This check asks for strict order, so each address appears at most once.
   --
   -- EIP-7928 asks exactly once, and this check gives at most once.
   | a :: b :: rest =>
-    if addressKey a.address < addressKey b.address then checkAddresses (b :: rest)
+    -- Big-endian numbers order addresses as the lexicographic order of their bytes.
+    if a.address.toNat < b.address.toNat then checkAddresses (b :: rest)
     else .error (.accountsNotAscending b.address)
   | _ => pure ()
 

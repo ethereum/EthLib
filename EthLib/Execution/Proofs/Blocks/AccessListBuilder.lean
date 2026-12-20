@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Blocks.AccessListBuilder
 public import EthLib.Execution.Proofs.Blocks.BlockAccessList
 public import EthLib.Base.Proofs.U256
+import EthLib.Base.Proofs.Address
 import EthLib.Base.Proofs.List
 
 /-!
@@ -124,13 +125,13 @@ theorem checkAccount_toChanges (address : Address) (r : AccountRecord) :
 theorem checkAddresses_build (b : AccessListBuilder) : checkAddresses b.build = .ok () := by
   rw [checkAddresses_eq_ok_iff]
   refine ascending_of_pairwise ?_
-  have := pairwise_lt_mergeSort (fun x : AccountChanges => addressKey x.address)
+  have := pairwise_lt_mergeSort (fun x : AccountChanges => x.address.toNat)
     (l := b.accounts.toList.map fun (address, r) => r.toChanges address) ?_
   · simpa [AccessListBuilder.build] using this
   have keys : (b.accounts.toList.map Prod.fst).Nodup := by
     rw [Std.ExtTreeMap.map_fst_toList_eq_keys]
     exact Std.ExtTreeMap.nodup_keys
-  have := nodup_map_of_injective addressKey_injective keys
+  have := nodup_map_of_injective Address.toNat_injective keys
   rw [List.map_map] at this
   simpa [List.map_map, Function.comp_def, AccountRecord.toChanges] using this
 

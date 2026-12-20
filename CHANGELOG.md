@@ -5756,6 +5756,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, an address has a function for its number, and the block access list no longer keeps its own copy of it ([#6914](https://github.com/ethereum/EthLib/pull/6914)).
+  `Address.toNat` (new, `Base/Address.lean`) reads the 20 bytes of an address big-endian; `Address.toU256` is now defined from it and computes what it computed before.
+  `Address.toNat_lt`, `toNat_ofNat`, `toNat_ofNat_of_lt`, `ofNat_toNat`, `toNat_injective` and `toNat_inj` (new, `Base/Proofs/Address.lean`) make it and `Address.ofNat` a pair of inverse maps between addresses and the numbers below 2^160.
+  `Address.compare_toNat` and `Address.toNat_lt_toNat` (new, same file) show that numbers order addresses as Lean core does, byte by byte from the first byte.
+  That is the lexicographic order that EIP-7928 asks for.
+  `BlockAccessList.addressKey` and `addressKey_injective` are removed.
+  The check of the addresses, the sort of the builder, `checkAddresses_eq_ok_iff` and `check_eq_ok_iff` use `Address.toNat` in their place, with the same value.
+  `Address.toNat_toU256` now states `a.toU256.toNat = a.toNat`.
+  The proof that the DAO fork lists each account once (`Execution/Proofs/Blocks/DaoFork.lean`) reads the addresses with `Address.toNat` too.
+  Migration: write `a.toNat` for `addressKey a` and `Address.toNat_injective` for `addressKey_injective`; after `rw [Address.toNat_toU256]`, unfold `Address.toNat` where the old right side `ByteOrder.ofBE a.toList` was needed.
+
 - In Lean, the transaction, the system call and the call of the RPC choose the gas meter of their fork through one function ([#6900](https://github.com/ethereum/EthLib/pull/6900)).
   `withForkMeter` (new, `Execution/Evm/Machine/Frame.lean`) takes a body that works with any lawful gas meter, and runs it with `StateGasMeter` from Glamsterdam and `Nat` before.
   `processTransactionWith`, `systemCallWith` and `CallSetup.runWith` now unfold to a call of it, and compute what they computed before.
