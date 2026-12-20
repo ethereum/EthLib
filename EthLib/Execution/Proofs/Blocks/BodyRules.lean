@@ -7,15 +7,9 @@ public import EthLib.Execution.Proofs.Blocks.Unfold
 /-!
 # Proofs: a property that each step of the body of a block keeps
 
-A body runs the DAO transfer, system calls, transactions, withdrawals, requests and rewards.
-
-A property of the body that each of these steps keeps holds at the end of the body.
-
 `BodyRules` states what a property of the body and a relation of transaction states must meet.
 
-A theorem then lifts the property through the whole body.
-
-If the body runs successfully and the property holds on the new body, it holds at the end.
+A property that meets them and holds on the new body holds at the end of a successful body.
 -/
 
 @[expose] public section
@@ -25,8 +19,7 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Execution.Evm
 open EthLib.Execution.State (BlockState TransactionState)
-open EthLib.Execution.Transactions (Included Transaction TransactionOutput checkInclusion
-  processTransaction)
+open EthLib.Execution.Transactions (Transaction checkInclusion processTransaction)
 
 variable {fork : Fork}
 
