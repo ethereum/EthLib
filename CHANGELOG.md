@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a creation ends with a frame exactly when its message, run from the prepared state, ends with a frame ([#6891](https://github.com/ethereum/EthLib/pull/6891)).
-  The frame of the creation is the one that the deposit of the code gives.
+- In Lean, a creation ends with a frame exactly when its message and the deposit of the code both end ([#6891](https://github.com/ethereum/EthLib/pull/6891)).
+  The message runs from the prepared state, and the deposit gives the frame of the creation.
   `processCreateMessage_eq_ok_iff` (new, `Execution/Proofs/Evm/Call/MessageCall.lean`) states it, beside the existing characterization of its errors.
   Five creation proofs use it, in `Execution/Proofs/Evm/Logic/Deposit.lean`, `Execution/Proofs/Evm/Logic/Marks.lean`, `Execution/Proofs/Evm/Call/Run.lean`, `Execution/Proofs/Evm/MemorySize.lean` and `Execution/Proofs/Transactions/Failed.lean`; no existing statement changes.
   The creation proofs in `Execution/Proofs/Evm/Logic/Deposit.lean` and `Marks.lean` now use it; no existing statement changes.

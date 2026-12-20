@@ -421,9 +421,9 @@ theorem processCreateMessage_eq_error_iff [LawfulGasMeter Meter]
     rw [processCreateMessage_unfold, hprep]
     simp only [bind, Except.bind, hm]
 
-/-- A creation ends with a frame exactly when its message, run from the prepared state, ends.
+/-- A creation ends with a frame exactly when its message and the deposit of the code both end.
 
-The frame of the creation is the one that the deposit of the code gives. -/
+The message runs from the prepared state, and the deposit gives the frame of the creation. -/
 theorem processCreateMessage_eq_ok_iff [LawfulGasMeter Meter]
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
     -- The meter holds at most the gas of the message.
