@@ -17,25 +17,6 @@ namespace EthLib.Execution.Trie
 open EthLib.Base
 open EthLib.Serialization.Rlp
 
-/-- The packed bytes of an even run of nibbles number half of them. -/
-private theorem length_packNibbles :
-    (x : List Nibble) → (h : x.length % 2 = 0) → (packNibbles x h).length = x.length / 2
-  | [], _ => rfl
-  | [_], h => by simp at h
-  | _ :: _ :: rest, h => by
-    simp only [packNibbles, List.length_cons, length_packNibbles rest]
-    omega
-
-/-- The hex-prefix encoding of a path has at most one byte more than half the path. -/
-private theorem size_nibbleListToCompact (x : List Nibble) (isLeaf : Bool) :
-    (nibbleListToCompact x isLeaf).size ≤ x.length / 2 + 1 := by
-  unfold nibbleListToCompact
-  split
-  · simp [ByteArray.size, length_packNibbles]
-    omega
-  · simp [ByteArray.size, length_packNibbles]
-    omega
-
 /-- A node that encodes is held by its parent as an item of at most 33 encoded bytes. -/
 private theorem encodeInternalNode_ok (hash : ByteArray → Hash32) (node : Option InternalNode)
     (e : ByteArray) (h : encode (unencoded node) = .ok e) :
@@ -102,7 +83,7 @@ private theorem patricializeStep_encodes
     refine ⟨_, patricializeStep_singleton .., ?_⟩
     have hk := hobj _ List.mem_cons_self
     simp only at hk
-    have hc := size_nibbleListToCompact (key.drop level) true
+    have hc := Nat.le_of_eq (size_nibbleListToCompact (key.drop level) true)
     obtain ⟨e, he, -⟩ := encode_list_exists_ok_of_size_le (2 ^ 33)
       [.bytes (nibbleListToCompact (key.drop level) true), .bytes value] (by
         intro i hi
@@ -139,7 +120,8 @@ private theorem patricializeStep_encodes
     · refine ⟨_, rfl, ?_⟩
       generalize List.foldl _ _ _ = k
       have hf := (hobj first List.mem_cons_self).1
-      have hc := size_nibbleListToCompact (List.take k (List.drop level first.1)) false
+      have hc :=
+        Nat.le_of_eq (size_nibbleListToCompact (List.take k (List.drop level first.1)) false)
       obtain ⟨eh, heh, hle⟩ := (hheldOf (level + k)).2
       obtain ⟨e, he, -⟩ := encode_list_exists_ok_of_size_le (2 ^ 33)
         [.bytes (nibbleListToCompact (List.take k (List.drop level first.1)) false),
