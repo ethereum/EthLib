@@ -365,7 +365,7 @@ theorem address_eq_ok_iff {what : String} {j : Lean.Json} {a : Address} :
 @[expose] def digitValue (c : UInt8) : Nat := ((asciiHexValue false c).getD 0).toNat
 
 /-- The digit that Lean core writes for a value below sixteen is the lowercase hex digit. -/
-private theorem digitChar_eq_hexDigitChar : ∀ n (h : n < 16),
+theorem digitChar_eq_hexDigitChar : ∀ n (h : n < 16),
     Nat.digitChar n = hexDigitChar ⟨n, h⟩ := by
   simp only [Base.digitChar_eq]
   decide
