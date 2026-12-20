@@ -150,40 +150,6 @@ theorem stepRules_noncesFit :
   incrementNonce _ _ hn h hfit := noncesFit_incrementNonce hfit hn h
   incorporate h := by rw [state_incorporateChild]; exact h
 
-/-- The address of a creation that a launch sends has nonce at most 1 in its caller. -/
-private theorem launchCreate_child_nonce_le {evm caller : Evm fork Meter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {message : Message fork}
-    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : launchCreate evm value initCode salt = .ok (.child caller message resume)) :
-    (caller.state.getAccount message.currentTarget).nonce ≤ 1 := by
-  unfold Evm.launchCreate launchCreateUsing at h
-  dsimp only at h
-  split at h
-  · obtain ⟨_, _, hc⟩ := Base.map_ok_iff.mp h
-    cases hc
-  obtain ⟨address, -, h⟩ := Base.bind_ok_iff.mp h
-  rcases keepReads_eq_ok h with hr | ⟨_, hc⟩
-  · obtain ⟨e1, -, hr⟩ := Base.bind_ok_iff.mp hr
-    obtain ⟨e2, -, hr⟩ := Base.bind_ok_iff.mp hr
-    obtain ⟨state, hst, hr⟩ := Base.bind_ok_iff.mp hr
-    split at hr
-    · rename_i hd
-      cases hr
-      have h0 := TransactionState.nonce_eq_zero_of_accountDeployable hd
-      obtain ⟨hself, hother⟩ :=
-        TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp hst)
-      dsimp only
-      by_cases hne : address = evm.message.currentTarget
-      · subst hne
-        rw [hself]
-        simp only [h0, Nat.le_refl]
-      · unfold TransactionState.getAccount at h0 ⊢
-        rw [hother address hne, h0]
-        exact Nat.zero_le _
-    · obtain ⟨_, -, hr⟩ := Base.bind_ok_iff.mp hr
-      cases hr
-  · cases hc
-
 /-- The address of a creation that a successful step sends has nonce at most 1 in its caller.
 
 The step checks that the address has nonce 0, then raises the nonce of the creator.
@@ -193,24 +159,16 @@ theorem step_eq_child_create_nonce_le {evm caller : Evm fork Meter} {message : M
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) (create : message.target = none) :
     (caller.state.getAccount message.currentTarget).nonce ≤ 1 := by
-  unfold Evm.step Evm.stepWith at h
-  dsimp (config := { zeta := false }) only [id] at h
-  split at h
-  · dsimp only at h
-    split at h
-    · cases h
-    · rename_i op hop
-      split at h
-      · cases hr : ‹Evm fork Meter → Except EvmError (Evm fork Meter)› evm <;>
-          simp [hr, Functor.map, Except.map] at h
-      · split at h
-        · rename_i run hm
-          rcases messageInstruction_eq_some hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
-          · exact absurd create (callStep_target_ne h)
-          · obtain ⟨_, launched⟩ := createStepUsing_run h
-            exact launchCreate_child_nonce_le launched
-        · cases h
-  · simp [stopStep, Functor.map, Except.map] at h
+  obtain ⟨raised, others⟩ := step_eq_child_create_accounts h create
+  have zero := TransactionState.nonce_eq_zero_of_accountDeployable
+    (step_eq_child_deployable h create)
+  by_cases hne : message.currentTarget = evm.message.currentTarget
+  · rw [hne] at zero ⊢
+    rw [raised]
+    exact Nat.succ_le_succ (Nat.le_of_eq zero)
+  · unfold TransactionState.getAccount at zero ⊢
+    rw [others _ hne, zero]
+    exact Nat.zero_le _
 
 /-- A call keeps every nonce within the bound, and its block state, after its rollback.
 

@@ -626,7 +626,15 @@ private def Sends (evm : Evm fork Meter) : StepResult fork Meter → Prop
     -- The message is within the depth limit.
     message.depth ≤ STACK_DEPTH_LIMIT ∧
     -- The caller holds, in the state that the message starts from, the value that it moves.
-    Funded message caller.state
+    Funded message caller.state ∧
+    -- A creation comes from the current target of `evm`, which changes only in its nonce, by one.
+    (message.target = none → message.caller = evm.message.currentTarget ∧
+      caller.state.getAccount evm.message.currentTarget =
+        { evm.state.getAccount evm.message.currentTarget with
+          nonce := (evm.state.getAccount evm.message.currentTarget).nonce + 1 } ∧
+      -- No other account changes.
+      ∀ other, other ≠ evm.message.currentTarget →
+        caller.state.getAccountOptional other = evm.state.getAccountOptional other)
 
 /-- A result that says what it sends from a frame says it from a frame with the same accounts.
 
@@ -636,12 +644,12 @@ private theorem Sends.lift {evm evm' : Evm fork Meter} {result : StepResult fork
   cases result with
   | next _ => trivial
   | child caller message resume =>
-    obtain ⟨r1, r2, r3, r4, r7, r5, r6, r8, r9, bounds⟩ := r
+    obtain ⟨r1, r2, r3, r4, r7, r5, r6, r8, r9, bounds, funded, r10⟩ := r
     have hd : ∀ a, evm'.state.accountDeployable a = evm.state.accountDeployable a := by
       intro a
       exact State.TransactionState.accountDeployable_congr (getAccount_of_staticStep h a)
     refine ⟨r1, fun c => ?_, fun c => ?_, r4, fun c hne => (r7 c (h.message ▸ hne)).of_staticStep h,
-      h.message ▸ r5, h.message ▸ r6, r8, fun t => h.message ▸ r9 t, bounds⟩
+      h.message ▸ r5, h.message ▸ r6, r8, fun t => h.message ▸ r9 t, bounds, funded, fun c => ?_⟩
     · rw [← hd]
       exact r2 c
     · rcases r3 c with hc | hc
@@ -649,6 +657,10 @@ private theorem Sends.lift {evm evm' : Evm fork Meter} {result : StepResult fork
       · refine .inr fun nonempty => ?_
         rw [← getAccount_of_staticStep h]
         exact hc nonempty
+    · obtain ⟨k1, k2, k3⟩ := r10 c
+      rw [h.message] at k1 k2 k3
+      rw [getAccount_of_staticStep h] at k2
+      exact ⟨k1, k2, fun other hne => (k3 other hne).trans (h.state other (by simp)).1⟩
 
 /-- The successful end of a call instruction says what it sends. -/
 private theorem sends_finishCall
@@ -711,9 +723,9 @@ private theorem sends_finishCall
         · exact absurd (by simp [hk]) hne
       -- DELEGATECALL moves no value.
       by_cases hk : kind = .delegatecall
-      · exact ⟨by simp [hk], depth, by simp [Funded, hk]⟩
+      · exact ⟨by simp [hk], depth, by simp [Funded, hk], by simp⟩
       -- CALL and CALLCODE move value from the current account, which holds it; STATICCALL moves 0.
-      · refine ⟨by simp [hk], depth, fun _ => ?_⟩
+      · refine ⟨by simp [hk], depth, fun _ => ?_, by simp⟩
         simp only [value_callMessage, caller_callMessage, hk, ↓reduceIte]
         exact BitVec.not_lt.mp hfunds
 
@@ -785,7 +797,7 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
     · rename_i hd
       cases hr
       refine ⟨.inr ⟨_, _, rfl⟩, fun _ => ?_, fun c => absurd rfl c, ?_, fun c => absurd rfl c, ?_,
-        ?_, fun _ => rfl, fun _ => rfl, ?_, ?_⟩
+        ?_, fun _ => rfl, fun _ => rfl, ?_, ?_, fun _ => ?_⟩
       rotate_left
       · obtain ⟨_, -, hacc, -⟩ := State.TransactionState.reads_modifyState
           (Base.mapError_ok_iff.mp hstate)
@@ -805,6 +817,14 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
         rw [(State.TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp hstate)).1,
           getAccount_of_staticStep c2]
         exact BitVec.not_lt.mp fun hlt => hcheck (.inl hlt)
+      · obtain ⟨hself, hother⟩ :=
+          State.TransactionState.getAccount_incrementNonce (Base.mapError_ok_iff.mp hstate)
+        refine ⟨rfl, ?_, fun other hne => ?_⟩
+        · dsimp only
+          rw [hself, getAccount_of_staticStep c2]
+        · dsimp only
+          rw [hother other hne]
+          exact (c2.state other (by simp)).1
       rw [← State.TransactionState.accountDeployable_congr (getAccount_of_staticStep c2 _)]
       exact hd
     · obtain ⟨e3, -, hr⟩ := Base.bind_ok_iff.mp hr
@@ -892,7 +912,35 @@ theorem depth_le_of_step_eq_child {evm caller : Evm fork Meter} {message : Messa
 theorem step_eq_child_funded {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) : Funded message caller.state :=
-  (sends_step h).2.2.2.2.2.2.2.2.2.2
+  (sends_step h).2.2.2.2.2.2.2.2.2.2.1
+
+/-- A creation that a successful step sends comes from the current account of the step. -/
+theorem step_eq_child_create_caller {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The step of `evm` sends a message, and the caller frame waits for its result.
+    (h : step fork evm = .ok (.child caller message resume))
+    -- The message creates a contract.
+    (create : message.target = none) :
+    message.caller = evm.message.currentTarget :=
+  ((sends_step h).2.2.2.2.2.2.2.2.2.2.2 create).1
+
+/-- A creation that a successful step sends raises the nonce of its creator by one.
+
+It changes no other field and no other account. -/
+theorem step_eq_child_create_accounts {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The step of `evm` sends a message, and the caller frame waits for its result.
+    (h : step fork evm = .ok (.child caller message resume))
+    -- The message creates a contract.
+    (create : message.target = none) :
+    -- In the caller frame, the current account of `evm` has only its nonce raised, by one.
+    caller.state.getAccount evm.message.currentTarget =
+        { evm.state.getAccount evm.message.currentTarget with
+          nonce := (evm.state.getAccount evm.message.currentTarget).nonce + 1 } ∧
+      -- Every other account, present or absent, is the same there as in `evm`.
+      ∀ other, other ≠ evm.message.currentTarget →
+        caller.state.getAccountOptional other = evm.state.getAccountOptional other :=
+  ((sends_step h).2.2.2.2.2.2.2.2.2.2.2 create).2
 
 /-- A call instruction sends only messages with a target. -/
 theorem callStep_target_ne {kind : CallKind} {evm caller : Evm fork Meter}
