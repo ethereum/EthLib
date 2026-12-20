@@ -83,6 +83,41 @@ theorem CellBatchInput.acceptsAt_of_cellOpeningValid {s : TrustedSetup} {τ : Fr
   ⟨(exists_ok_of_cellOpeningValid h₁ h₂ h₃ hv).1, by
     rw [errorPoly_eq_zero_of_cellOpeningValid h₁ h₃ hv, Polynomial.eval_zero]⟩
 
+/-- **A batch with a verdict and a zero error polynomial accepts every challenge.** -/
+theorem CellBatchInput.acceptsAt_of_errorPoly_eq_zero {s : TrustedSetup} {τ : Fr}
+    {y : CellBatchInput} {b : Bool}
+    (verdict : verifyCellKzgProofBatch s y.commitments y.cellIndices y.cells y.proofs = .ok b)
+    (zero : y.toCellBatch.errorPoly τ scalarOf scalarOf = 0) (x : Fr) : y.AcceptsAt s τ x :=
+  ⟨⟨b, verdict⟩, by rw [zero, Polynomial.eval_zero]⟩
+
+/-- **For a nonzero error polynomial with a verdict, accepting challenges are its roots.** -/
+theorem CellBatchInput.acceptsAt_iff_mem_roots {s : TrustedSetup} {τ : Fr} {y : CellBatchInput}
+    {b : Bool}
+    (verdict : verifyCellKzgProofBatch s y.commitments y.cellIndices y.cells y.proofs = .ok b)
+    (nonzero : y.toCellBatch.errorPoly τ scalarOf scalarOf ≠ 0) (x : Fr) :
+    y.AcceptsAt s τ x ↔ x ∈ (y.toCellBatch.errorPoly τ scalarOf scalarOf).roots := by
+  simp [CellBatchInput.AcceptsAt, Polynomial.mem_roots nonzero, verdict]
+
+/-- **A batch with a nonzero error polynomial accepts fewer challenges than its cell count.** -/
+theorem CellBatchInput.card_acceptsAt_le {s : TrustedSetup} {τ : Fr} {y : CellBatchInput}
+    (nonzero : y.toCellBatch.errorPoly τ scalarOf scalarOf ≠ 0) :
+    letI := Classical.decPred (y.AcceptsAt s τ)
+    (Finset.univ.filter (y.AcceptsAt s τ)).card ≤ y.cellIndices.size - 1 := by
+  classical
+  have sub : Finset.univ.filter (y.AcceptsAt s τ) ⊆
+      (y.toCellBatch.errorPoly τ scalarOf scalarOf).roots.toFinset := by
+    intro x hx
+    rw [Finset.mem_filter] at hx
+    rw [Multiset.mem_toFinset, Polynomial.mem_roots nonzero]
+    exact hx.2.2
+  calc
+    (Finset.univ.filter (y.AcceptsAt s τ)).card ≤
+        (y.toCellBatch.errorPoly τ scalarOf scalarOf).roots.toFinset.card :=
+      Finset.card_le_card sub
+    _ ≤ (y.toCellBatch.errorPoly τ scalarOf scalarOf).roots.card := Multiset.toFinset_card_le _
+    _ ≤ (y.toCellBatch.errorPoly τ scalarOf scalarOf).natDegree := Polynomial.card_roots' _
+    _ ≤ y.cellIndices.size - 1 := natDegree_errorPoly_le _ _
+
 /-! ## Reductions with a bad event -/
 
 /-- **The union bound for two reductions and a bad event.** -/
