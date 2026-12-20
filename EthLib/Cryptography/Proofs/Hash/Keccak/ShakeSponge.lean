@@ -210,7 +210,8 @@ private theorem size_paddingShake (rate len : Nat) :
     (paddingShake rate len).size = rate - len % rate := by
   simp [paddingShake, ByteArray.size]
 
-private theorem size_padShake {rate : Nat} (hr : 0 < rate) (msg : ByteArray) :
+/-- At a positive rate, a padded message fills whole blocks: the rate times the block count. -/
+theorem size_padShake {rate : Nat} (hr : 0 < rate) (msg : ByteArray) :
     (padShake rate msg).size = rate * blockCount rate msg.size := by
   have hmod := Nat.mod_lt msg.size hr
   rw [padShake, ByteArray.size_append, size_paddingShake, blockCount, Nat.mul_add, Nat.mul_one]
@@ -537,7 +538,11 @@ theorem vecLane40_lanes5Bytes (w : UInt64 × UInt64 × UInt64 × UInt64 × UInt6
   exact Prod.ext (lane_reconstruct w0) (Prod.ext (lane_reconstruct w1)
     (Prod.ext (lane_reconstruct w2) (Prod.ext (lane_reconstruct w3) (lane_reconstruct w4))))
 
-private theorem shift_byte_extract (b : UInt8) (m1 m2 : Nat) (hm1 : m1 < 8) (hm2 : m2 < 8) :
+/-- A byte shifted to byte `m1` of a lane reads back at byte `m2` as itself if `m2 = m1`, else 0.
+
+Both byte positions are below 8. -/
+theorem toUInt8_shiftRight_shiftLeft_toUInt64 (b : UInt8) (m1 m2 : Nat) (hm1 : m1 < 8)
+    (hm2 : m2 < 8) :
     ((b.toUInt64 <<< UInt64.ofNat (8 * m1)) >>> UInt64.ofNat (8 * m2)).toUInt8 =
       if m1 = m2 then b else 0 := by
   apply UInt8.eq_of_toBitVec_eq
@@ -571,14 +576,14 @@ private theorem byte_of_pack8_at (b0 b1 b2 b3 b4 b5 b6 b7 : UInt8) (j : Fin 8) :
   dsimp only
   simp only [UInt64.shiftRight_or, UInt64.toUInt8_or]
   have e0 : (b0.toUInt64 >>> UInt64.ofNat (8 * j.val)).toUInt8 = if 0 = j.val then b0 else 0 := by
-    simpa using shift_byte_extract b0 0 j.val (by omega) j.isLt
-  have e1 := shift_byte_extract b1 1 j.val (by omega) j.isLt
-  have e2 := shift_byte_extract b2 2 j.val (by omega) j.isLt
-  have e3 := shift_byte_extract b3 3 j.val (by omega) j.isLt
-  have e4 := shift_byte_extract b4 4 j.val (by omega) j.isLt
-  have e5 := shift_byte_extract b5 5 j.val (by omega) j.isLt
-  have e6 := shift_byte_extract b6 6 j.val (by omega) j.isLt
-  have e7 := shift_byte_extract b7 7 j.val (by omega) j.isLt
+    simpa using toUInt8_shiftRight_shiftLeft_toUInt64 b0 0 j.val (by omega) j.isLt
+  have e1 := toUInt8_shiftRight_shiftLeft_toUInt64 b1 1 j.val (by omega) j.isLt
+  have e2 := toUInt8_shiftRight_shiftLeft_toUInt64 b2 2 j.val (by omega) j.isLt
+  have e3 := toUInt8_shiftRight_shiftLeft_toUInt64 b3 3 j.val (by omega) j.isLt
+  have e4 := toUInt8_shiftRight_shiftLeft_toUInt64 b4 4 j.val (by omega) j.isLt
+  have e5 := toUInt8_shiftRight_shiftLeft_toUInt64 b5 5 j.val (by omega) j.isLt
+  have e6 := toUInt8_shiftRight_shiftLeft_toUInt64 b6 6 j.val (by omega) j.isLt
+  have e7 := toUInt8_shiftRight_shiftLeft_toUInt64 b7 7 j.val (by omega) j.isLt
   change (b0.toUInt64 >>> UInt64.ofNat (8 * j.val)).toUInt8 |||
     ((b1.toUInt64 <<< UInt64.ofNat (8 * 1)) >>> UInt64.ofNat (8 * j.val)).toUInt8 |||
     ((b2.toUInt64 <<< UInt64.ofNat (8 * 2)) >>> UInt64.ofNat (8 * j.val)).toUInt8 |||
@@ -731,7 +736,7 @@ private theorem absorbBlock_padShake_last (S : State) (msg : ByteArray) :
           fin_cases j <;> rfl
         rw [h1, getD_bytesOfLane_laneAt _ _ _ j.isLt]
       rw [hsh, hsh, byteAtOrZero_padShake (by decide),
-        shift_byte_extract 0x1E ((msg.size % RATE_256) % 8) j.val
+        toUInt8_shiftRight_shiftLeft_toUInt64 0x1E ((msg.size % RATE_256) % 8) j.val
           (Nat.mod_lt _ (by decide)) j.isLt]
       by_cases hjeq : (msg.size % RATE_256) % 8 = j.val
       · have hpos : RATE_256 * (blockCount RATE_256 msg.size - 1) +

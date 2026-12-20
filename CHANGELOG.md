@@ -9,6 +9,20 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, VCVio's `shake256` equals EthLib's `shake256` for every message and every output length in bytes ([#6830](https://github.com/ethereum/EthLib/pull/6830)).
+  `VcvioShake.vcvio_shake256_eq` (new, `Cryptography/Proofs/Hash/Keccak/VcvioShake.lean`) states it.
+  `VcvioShake.lanes` (new, same file) lists the 25 lanes of an EthLib `State` as an array, lane `(x, y)` at index `x + 5 * y`, as VCVio orders them.
+  `VcvioShake.size_lanes` and `VcvioShake.getElem!_lanes` (new, same file) give its length and its entries, which read 0 past the 25 lanes.
+  `VcvioShake.f1600_lanes` (new, same file) states that VCVio's Keccak-f[1600] on `lanes s` gives `lanes (keccakF s)` for every state `s`.
+  `Cryptography/Proofs/Hash/Keccak.lean` imports the new module.
+  `toList_data_squeezeBytes_of_le` (new, `Cryptography/Proofs/Hash/Keccak/Shake.lean`) states that squeezing `n` bytes at offset `p` appends state bytes `p` to `p + n - 1` when `p + n ≤ rate`.
+  `squeezeBytes_add_of_add_eq` (new, same file) states that a squeeze through the end of the block first squeezes the rest of it.
+  It then goes on from the permuted state at offset 0.
+  Both hold for any permutation and any rate.
+  `size_padShake` (`Cryptography/Proofs/Hash/Keccak/ShakeSponge.lean`) becomes public.
+  `toUInt8_shiftRight_shiftLeft_toUInt64` (same file) is the former private `shift_byte_extract`, now public.
+  No existing statement changes.
+
 - In Lean, from Gloas, the weight of a builder payment grows along a run by at least the stake of its new same-slot voters, and a payment whose weight at the start of the run plus that stake reaches the quorum is released at the end of the next epoch (part of [#6515](https://github.com/ethereum/EthLib/issues/6515), [#6828](https://github.com/ethereum/EthLib/pull/6828)).
   `Run.slotPaymentWeight_ge` (new, `Consensus/Proofs/PaymentWeight.lean`) takes a run that starts after the slot and ends with a positive amount for the payment.
   Each voter has no flag in the epoch of the slot at the start, a flag at the end, and only same-slot votes at the slot in that epoch.
