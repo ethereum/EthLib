@@ -41,7 +41,7 @@ def lanes (s : State) : Array UInt64 :=
 @[simp] theorem size_lanes (s : State) : (lanes s).size = 25 := rfl
 
 /-- Entry `i` of the lanes of a state is lane `i` of the state, and 0 past the 25 lanes. -/
-theorem getElem!_lanes (s : State) (i : Nat) : (lanes s)[i]! = s.getD i := by
+@[simp] theorem getElem!_lanes (s : State) (i : Nat) : (lanes s)[i]! = s.getD i := by
   by_cases hi : i < 25
   · interval_cases i <;> rfl
   · -- Both sides read past the end and give 0.

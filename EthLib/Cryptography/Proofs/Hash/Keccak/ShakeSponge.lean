@@ -210,7 +210,7 @@ private theorem size_paddingShake (rate len : Nat) :
     (paddingShake rate len).size = rate - len % rate := by
   simp [paddingShake, ByteArray.size]
 
-/-- A message of `len` bytes, padded at a positive rate, is `len / rate + 1` blocks long. -/
+/-- At a positive rate, a padded message fills whole blocks: the rate times the block count. -/
 theorem size_padShake {rate : Nat} (hr : 0 < rate) (msg : ByteArray) :
     (padShake rate msg).size = rate * blockCount rate msg.size := by
   have hmod := Nat.mod_lt msg.size hr
@@ -538,7 +538,9 @@ theorem vecLane40_lanes5Bytes (w : UInt64 × UInt64 × UInt64 × UInt64 × UInt6
   exact Prod.ext (lane_reconstruct w0) (Prod.ext (lane_reconstruct w1)
     (Prod.ext (lane_reconstruct w2) (Prod.ext (lane_reconstruct w3) (lane_reconstruct w4))))
 
-/-- Byte `b` shifted to byte `m1 < 8` of a lane reads back as `b` at byte `m1`, and 0 elsewhere. -/
+/-- A byte shifted to byte `m1` of a lane reads back at byte `m2` as itself if `m2 = m1`, else 0.
+
+Both byte positions are below 8. -/
 theorem toUInt8_shiftRight_shiftLeft_toUInt64 (b : UInt8) (m1 m2 : Nat) (hm1 : m1 < 8)
     (hm2 : m2 < 8) :
     ((b.toUInt64 <<< UInt64.ofNat (8 * m1)) >>> UInt64.ofNat (8 * m2)).toUInt8 =
