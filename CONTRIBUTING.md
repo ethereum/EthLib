@@ -43,6 +43,7 @@ A Final EIP changes only to correct errata and add non-normative clarifications,
 A Draft, Review, Last Call or Stagnant EIP can still change its rules, and a Living EIP is updated continually.
 In a Lean file, a link to an EIP in any status other than Final points to its file in `ethereum/EIPs`, at the commit that `tests/sources.toml` pins under `ethereum/EIPs`, such as `https://github.com/ethereum/EIPs/blob/<commit>/EIPS/eip-7928.md#specification`.
 This includes a Withdrawn EIP, although EIP-1 gives that status finality under its number.
+A Moved EIP is an ERC whose file left `ethereum/EIPs`, so link it in `ethereum/ERCs` instead.
 So the link shows the text that the code follows, and a bump of the pin is one diff of every cited EIP.
 When an EIP becomes Final, its links move back to `eips.ethereum.org`.
 
@@ -733,7 +734,7 @@ When you link an EIP in a Lean file, also check the links to `eips.ethereum.org`
 uv run --no-project --python 3.12 python scripts/check_eip_links.py
 ```
 
-In each Lean file under `EthLib/` that git tracks, it counts the links to `eips.ethereum.org` for each EIP, and reads the status of the EIP in `scripts/check_eip_links_statuses.tsv`.
+In each Lean file under `EthLib/` that git tracks or would add, it counts the links to `eips.ethereum.org` for each EIP, and reads the status of the EIP in `scripts/check_eip_links_statuses.tsv`.
 It fails when a file holds more links to an EIP that is not Final than `scripts/check_eip_links_baseline.txt` lists, and gives the link to use in place of the first one.
 It does not read links into `ethereum/EIPs`, so it does not check that such a link names the pinned commit.
 It also fails on a link to an EIP that the table does not list, even a Final one, until `--refresh` adds it.
@@ -745,7 +746,7 @@ So a bump of the pin also rebuilds the table, from a git repository of `ethereum
 uv run --no-project --python 3.12 python scripts/check_eip_links.py --refresh path/to/EIPs
 ```
 
-`--refresh` reads each status from the file at the pinned commit, not from the working tree, and fails when the repository does not hold that commit.
+`--refresh` reads each status from the file at the pinned commit, not from the working tree, and fails when the repository does not hold that commit or when a linked EIP is Moved.
 
 `scripts/check_eip_links_baseline.txt` lists, for each file, how many links to each EIP that is not Final remain to pin.
 Lower or remove its entries only: a new link to an EIP that is not Final is pinned, never added to the list.
