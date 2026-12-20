@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, in a reachable fork-choice store the walk from each known block back to the anchor succeeds and lists a chain of parent links at increasing slots ([#6894](https://github.com/ethereum/EthLib/pull/6894)).
+  `ancestorChain_of_reachable` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) shows it for `Store.getAncestorRoots` on a `Store.Reachable` store whose anchor block is not after the anchor state.
+  The chain is what `isValidBlocksByRangeResponse_of_backfillFromAnchor` asks of the blocks above the anchor.
 - In Lean, a reachable fork-choice store holds the linked, slot-ascending chain above its anchor needed for by-range block serving.
   `servedChain_of_reachable` (new, `Consensus/Proofs/ReqResp/ServingReachable.lean`) connects `Store.ReachableAt` and `Store.getAncestorRoots` to `serveBlocksByRange` and `isValidBlocksByRangeResponse`.
 - In Lean, five proofs that limit the errors of calls and creations share one induction ([#6890](https://github.com/ethereum/EthLib/pull/6890)).
