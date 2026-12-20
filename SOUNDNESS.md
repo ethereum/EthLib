@@ -5153,7 +5153,8 @@ A digest is four bytes of a hash, so two forks of one chain could share one, and
 There `firstEpochOfDigest_sharedVersion_altair` shows that the search reads Phase 0 from the digest of Altair.
 `digestsIdentify_eq_true_iff` states that the check passes exactly when the search reads back the fork at every epoch.
 `digestsIdentify_eq_false_iff` states that it fails exactly when two epochs at which the digest can change share a digest but have different forks.
-`digestsIdentify_eq_true_iff_fork_eq` states that it passes exactly when any two epochs with one digest have one fork, so a receiver can read the fork from the digest by any search.
+`digestsIdentify_eq_true_iff_fork_eq` states that it passes exactly when any two epochs with one digest have one fork.
+So on a chain that passes, every epoch with a digest has the same fork, whichever one a receiver finds.
 The check concerns only reading the fork from a digest: no theorem states that digests separate chains or periods of blob parameters.
 The check depends only on the configuration and the genesis validators root, so a chain runs it once.
 It reads at most nine epochs, plus one for each entry of the blob schedule.

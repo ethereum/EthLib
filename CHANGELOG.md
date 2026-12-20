@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the fork-digest search returns the least listed epoch with the digest, and the check of a configuration fails exactly when two listed epochs of different forks share a digest ([#6927](https://github.com/ethereum/EthLib/pull/6927)).
+- In Lean, the fork-digest search returns the least listed epoch with the digest, and the check of a chain's configuration and genesis validators root fails exactly when two listed epochs of different forks share a digest ([#6927](https://github.com/ethereum/EthLib/pull/6927)).
   `firstEpochOfDigest_eq_some_iff` (new, `Consensus/Proofs/ForkDigest.lean`) characterizes the epoch that the search returns.
   `digestsIdentify_eq_true_iff` (new, same file) shows that the check passes exactly when the search reads back the fork at every epoch.
   `digestsIdentify_eq_false_iff` (new, same file) characterizes its failure by such a pair of epochs.
