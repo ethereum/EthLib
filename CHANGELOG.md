@@ -13,8 +13,7 @@ Not yet released.
   Slow means `3 delta T ≤ Delta (T - t)`: the churn of `delta` validators of `T` ether is at most a third of what `Delta` deposits per epoch can top up.
   `churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn` (new, `Consensus/Proofs/WeakSubjectivity.lean`) shows that the epochs of the Phase 0 rule then move at most `N t / 20` ether, at every balance.
   `churn_le_of_computeWeakSubjectivityPeriod_lt_electra` and `accountable_safety_of_weakSubjectivityPeriod_of_lt_electra` take large balances or a slow churn, in place of large balances alone.
-- In Lean, Phase 0 weak subjectivity epochs with small balances keep the churn margin when deposits dominate churn.
-  `churn_le_of_phase0PeriodEpochs_of_small` (new, `Consensus/Proofs/WeakSubjectivity.lean`) bounds the churn over the top-up-bounded epochs by `N * t / 20` whenever `320 * t ≤ 230 * T` and `3 * delta * T ≤ Delta * (T - t)`.
+
 - In Lean, joining two SSZ encodings of variable-size elements rebases their offset tables and concatenates their bodies ([#6899](https://github.com/ethereum/EthLib/pull/6899)).
   `assemble_offset_append` (new, `Serialization/Proofs/Ssz/Codec/Table.lean`) shows that the joined encoding fails with an overflow error exactly when the two sizes together reach `2^32`.
   `assemble_offset_append_size`, `readOffsets_assemble_offset_append` and `extract_assemble_offset_append` (new, same file) give its size, its offsets and its bodies from the two encodings.
