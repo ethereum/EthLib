@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a block or vote that was just recorded passes its check again exactly when no earlier record conflicts with it, and a double or surround message against it is refused ([#6856](https://github.com/ethereum/EthLib/pull/6856)).
+  `checkBlock_recordBlock_eq_ok_iff` and `checkAttestation_recordAttestation_eq_ok_iff` (new, `Consensus/Proofs/SlashingProtection.lean`) state the repeat.
+  `checkBlock_recordBlock_eq_error_of_root_ne`, `checkAttestation_recordAttestation_eq_error_of_root_ne` and `checkAttestation_recordAttestation_eq_error_of_surround` (new, same file) state the refusals.
+  No existing statement changes.
+
 - In Lean, a new form of accountable safety over two runs derives the slashed bound, so the caller no longer gives it ([#6853](https://github.com/ethereum/EthLib/pull/6853), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `accountable_safety_slack_of_forked_runs_slashingCount` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) derives it from the slashings of the two branches and the slashed keys active at `x`.
   `RunWindowQueueBounds` (new, same file) holds the caller bounds other than the slashed one, and `RunWindowBounds` now extends it.

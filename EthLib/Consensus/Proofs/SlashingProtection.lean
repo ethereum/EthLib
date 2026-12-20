@@ -779,7 +779,9 @@ theorem attestationsOf_entriesOf {interchange : Interchange} {keys : List BLSPub
 /-- Rechecking a recorded block passes exactly when no earlier block conflicts with it. -/
 theorem checkBlock_recordBlock_eq_ok_iff {interchange : Interchange} {pubkey : BLSPubkey}
     {slot : Slot} {root : Root} :
+    -- The check of the block, after it is recorded, passes.
     (interchange.recordBlock pubkey slot root).checkBlock pubkey slot root = .ok () ↔
+      -- No block recorded before it conflicts with it.
       ∀ block ∈ interchange.blocksOf pubkey, block.conflictsWith slot root = false := by
   rw [checkBlock_eq_ok_iff, blocksOf_recordBlock]
   constructor
@@ -794,20 +796,22 @@ theorem checkBlock_recordBlock_eq_ok_iff {interchange : Interchange} {pubkey : B
     · rcases List.mem_singleton.mp self with rfl
       simp [SignedBlockRecord.conflictsWith]
 
-/-- Rechecking a different block at the same slot after recording fails as slashable. -/
-theorem checkBlock_recordBlock_of_ne {interchange : Interchange} {pubkey : BLSPubkey}
-    {slot : Slot} {root other : Root} (differ : other ≠ root) :
+/-- After a block is recorded, another block at the same slot is refused as slashable. -/
+theorem checkBlock_recordBlock_eq_error_of_root_ne {interchange : Interchange}
+    {pubkey : BLSPubkey} {slot : Slot} {root other : Root} (differ : root ≠ other) :
     (interchange.recordBlock pubkey slot root).checkBlock pubkey slot other =
       .error (.slashableBlock slot) :=
   checkBlock_eq_error_of_conflictsWith
     (by rw [blocksOf_recordBlock]; exact List.mem_append_right _ List.mem_cons_self)
-    (by simp [SignedBlockRecord.conflictsWith, Ne.symm differ])
+    (by simp [SignedBlockRecord.conflictsWith, differ])
 
 /-- Rechecking a recorded vote passes exactly when no earlier vote is slashable with it. -/
 theorem checkAttestation_recordAttestation_eq_ok_iff {interchange : Interchange}
     {pubkey : BLSPubkey} {source target : Epoch} {root : Root} :
+    -- The check of the vote, after it is recorded, passes.
     (interchange.recordAttestation pubkey source target root).checkAttestation
         pubkey source target root = .ok () ↔
+      -- No vote recorded before it is slashable with it.
       ∀ att ∈ interchange.attestationsOf pubkey,
         att.isSlashableWith source target root = false := by
   rw [checkAttestation_eq_ok_iff, attestationsOf_recordAttestation]
@@ -826,22 +830,35 @@ theorem checkAttestation_recordAttestation_eq_ok_iff {interchange : Interchange}
         simp [SignedAttestationRecord.isSlashableWith]
     · simp [isRepeatAttestation]
 
-/-- Rechecking a conflicting vote after recording fails as slashable. -/
-theorem checkAttestation_recordAttestation_of_isSlashableWith {interchange : Interchange}
+/-- After a vote is recorded, another vote with its target epoch is refused as a double vote. -/
+theorem checkAttestation_recordAttestation_eq_error_of_root_ne {interchange : Interchange}
     -- The validator key and the recorded vote.
     {pubkey : BLSPubkey} {source target : Epoch} {root : Root}
-    -- The new vote checked against the record.
+    -- The new vote, with any source epoch and the same target epoch.
+    {source' : Epoch} {root' : Root}
+    -- The new vote has another signing root.
+    (differ : root ≠ root') :
+    -- The check of the new vote fails as a slashable vote.
+    (interchange.recordAttestation pubkey source target root).checkAttestation
+        pubkey source' target root' = .error (.slashableAttestation source' target) :=
+  checkAttestation_eq_error_of_isSlashableWith
+    (by rw [attestationsOf_recordAttestation]; exact List.mem_append_right _ List.mem_cons_self)
+    (SignedAttestationRecord.isSlashableWith_eq_true_iff.mpr (.inl ⟨rfl, by simpa using differ⟩))
+
+/-- After a vote is recorded, a vote that surrounds it or that it surrounds is refused. -/
+theorem checkAttestation_recordAttestation_eq_error_of_surround {interchange : Interchange}
+    -- The validator key and the recorded vote.
+    {pubkey : BLSPubkey} {source target : Epoch} {root : Root}
+    -- The new vote.
     {source' target' : Epoch} {root' : Root}
-    -- The recorded vote is slashable with the new vote.
-    (slashable : SignedAttestationRecord.isSlashableWith
-        { sourceEpoch := source, targetEpoch := target, signingRoot := some root }
-        source' target' root' = true) :
+    -- The new vote surrounds the recorded vote, or the recorded vote surrounds it.
+    (surround : source' < source ∧ target < target' ∨ source < source' ∧ target' < target) :
     -- The check of the new vote fails as a slashable vote.
     (interchange.recordAttestation pubkey source target root).checkAttestation
         pubkey source' target' root' = .error (.slashableAttestation source' target') :=
   checkAttestation_eq_error_of_isSlashableWith
     (by rw [attestationsOf_recordAttestation]; exact List.mem_append_right _ List.mem_cons_self)
-    slashable
+    (SignedAttestationRecord.isSlashableWith_eq_true_iff.mpr (.inr surround))
 
 /-! ## A signer's history -/
 
