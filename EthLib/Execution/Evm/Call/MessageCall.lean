@@ -177,6 +177,18 @@ def rollbackOnError (snapshot : TransactionState) (evm : Evm fork Meter) : Evm f
       gas := if evm.error = some .revert then GasMeter.rollback evm.gas else evm.gas }
   else evm
 
+/-- The rollback of a frame on error never raises the gas that the frame holds. -/
+theorem gasHeld_rollbackOnError_le [LawfulGasMeter Meter] {snapshot : TransactionState}
+    {evm : Evm fork Meter} :
+    GasMeter.gasHeld (rollbackOnError snapshot evm).gas ≤ GasMeter.gasHeld evm.gas := by
+  unfold rollbackOnError
+  split
+  · dsimp only
+    split
+    · exact LawfulGasMeter.gasHeld_rollback _
+    · exact Nat.le_refl _
+  · exact Nat.le_refl _
+
 /-- The state at the start of the creation of the account at `address`, at fork `fork`.
 
 Its storage is wiped, and it is recorded as created.
@@ -212,8 +224,8 @@ def chargeCodeDeposit (fork : Fork) (meter : Meter) (size : Nat) : Except EvmErr
   else GasMeter.charge meter (size * CODE_DEPOSIT_PER_BYTE)
 
 /-- The deposit of the code leaves no more gas than the meter held. -/
-theorem gasHeld_chargeCodeDeposit_le [LawfulGasMeter Meter] {meter after : Meter} {size : Nat}
-    (h : chargeCodeDeposit fork meter size = .ok after) :
+private theorem gasHeld_chargeCodeDeposit_le [LawfulGasMeter Meter] {meter after : Meter}
+    {size : Nat} (h : chargeCodeDeposit fork meter size = .ok after) :
     GasMeter.gasHeld after ≤ GasMeter.gasHeld meter := by
   unfold chargeCodeDeposit at h
   split at h
@@ -339,14 +351,8 @@ def processMessageWith [LawfulGasMeter Meter] {M : Type → Type} [Monad M]
     M { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } :=
   let rollback (ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }) :
       { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } :=
-    ⟨rollbackOnError state ended.val, by
-      unfold rollbackOnError
-      split
-      · dsimp only
-        split
-        · exact Nat.le_trans (LawfulGasMeter.gasHeld_rollback _) ended.property
-        · exact ended.property
-      · exact ended.property⟩
+    ⟨rollbackOnError state ended.val,
+      Nat.le_trans gasHeld_rollbackOnError_le ended.property⟩
   rollback <$> do
     let state := startState fork message state
     -- A message that transfers a nonzero value moves it from the caller to the target.

@@ -755,26 +755,13 @@ private theorem exists_bind_ok {α β : Type} {x : Except EvmError α} {a : α}
   rw [hx]
   exact hk
 
-/-- A rollback leaves at most the gas of the message. -/
-private theorem gasHeld_rollbackOnError_le [LawfulGasMeter Meter] {message : Message fork}
-    (state : TransactionState)
-    (ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }) :
-    GasMeter.gasHeld (rollbackOnError state ended.val).gas ≤ message.gas := by
-  unfold rollbackOnError
-  split
-  · dsimp only
-    split
-    · exact Nat.le_trans (LawfulGasMeter.gasHeld_rollback _) ended.property
-    · exact ended.property
-  · exact ended.property
-
 /-- A call enters its state, runs its body, and rolls back on an error. -/
 private theorem processMessage_eq [LawfulGasMeter Meter] (message : Message fork)
     (state : TransactionState) (substate : Substate) (meter : Meter)
     (held : GasMeter.gasHeld meter ≤ message.gas) :
     processMessage fork message state substate meter held =
       Except.map (fun ended => ⟨rollbackOnError state ended.val,
-        gasHeld_rollbackOnError_le state ended⟩)
+        Nat.le_trans gasHeld_rollbackOnError_le ended.property⟩)
         (enterState fork message state >>= runBody fork message substate meter held) := by
   rw [processMessage_unfold]
   unfold enterState runBody enterSubstate
