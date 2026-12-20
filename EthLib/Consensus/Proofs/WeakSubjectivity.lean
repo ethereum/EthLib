@@ -422,54 +422,56 @@ theorem churn_le_of_phase0PeriodEpochs_eq_ok {N t T delta Delta epochs : UInt64}
   rw [closed]
   exact churnEpochs_le largeBalances averageLe
 
-/-- Phase 0: with small balances, the rule keeps the churn margin when deposits dominate.
+/-- Phase 0: with a slow churn, the epochs of the rule are few enough at every balance.
 
-When `3 * delta * T ≤ Delta * (T - t)`, the top-up-bounded epochs move at most `N t / 20` ether. -/
-theorem churn_le_of_phase0PeriodEpochs_of_small
-    -- Validator count, average and largest balances in ether, churn, deposit rate, and epochs.
+The ether moved counts `delta` validators of `T` ether in each epoch.
+
+Take a churn of at most `Delta (T - t) / (3 T)` validators, with `Delta` deposits per epoch.
+
+Then the epochs of the rule move at most `N t / 20` ether. -/
+theorem churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn
+    -- Validator count, average and largest balances in ether, churn, deposits, and epochs.
     {N t T delta Delta epochs : UInt64}
     -- The Phase 0 rule returns `epochs`.
     (h : phase0PeriodEpochs N t T delta Delta = .ok epochs)
-    -- Small balances: the rule takes the top-up branch.
-    (smallBalances : 320 * t.toNat ≤ 230 * T.toNat)
-    -- Deposits per epoch dominate churn relative to the balance spread.
-    (depositDominates : 3 * delta.toNat * T.toNat ≤ Delta.toNat * (T.toNat - t.toNat)) :
-    -- The epochs move at most a twentieth of the total balance `N * t`.
+    -- The churn in ether is at most a third of the top-ups that the deposits allow.
+    (slowChurn : 3 * delta.toNat * T.toNat ≤ Delta.toNat * (T.toNat - t.toNat)) :
+    -- The epochs move at most a twentieth of the total balance `N t`.
     20 * (epochs.toNat * delta.toNat * T.toNat) ≤ N.toNat * t.toNat := by
-  -- With small balances the rule takes its epochs for top-ups.
-  have closed := phase0PeriodEpochs_eq_ok h
-  have notLarge : ¬ 230 * T.toNat < 320 * t.toNat := Nat.not_lt.mpr smallBalances
-  simp only [notLarge, ↓reduceIte] at closed
-  by_cases hzero : Delta.toNat * (T.toNat - t.toNat) = 0
-  · -- A zero denominator in natural-number division yields zero epochs.
-    have hden : 200 * Delta.toNat * (T.toNat - t.toNat) = 0 := by
-      rw [Nat.mul_assoc, hzero, Nat.mul_zero]
-    rw [closed, hden]
-    simp
-  · -- Multiply through by `10 * (Delta * (T - t))` and cancel the positive factor.
-    have hpos : 0 < 10 * (Delta.toNat * (T.toNat - t.toNat)) := by
-      have : 0 < Delta.toNat * (T.toNat - t.toNat) := Nat.pos_of_ne_zero hzero
-      omega
-    have hdiv : epochs.toNat * (200 * Delta.toNat * (T.toNat - t.toNat)) ≤
+  by_cases large : 230 * T.toNat < 320 * t.toNat
+  · by_cases averageLe : t.toNat ≤ T.toNat
+    · -- With large balances the churn bound holds without the hypothesis.
+      exact churn_le_of_phase0PeriodEpochs_eq_ok h large averageLe
+    · -- An average above the largest balance leaves no room, so no churn.
+      rw [Nat.sub_eq_zero_of_le (Nat.le_of_not_le averageLe), Nat.mul_zero, Nat.le_zero,
+        Nat.mul_assoc, Nat.mul_eq_zero] at slowChurn
+      rcases slowChurn with three | none
+      · exact absurd three (by decide)
+      · rw [Nat.mul_assoc, none, Nat.mul_zero, Nat.mul_zero]
+        exact Nat.zero_le _
+  · -- With small balances the rule takes its epochs for top-ups.
+    have closed := phase0PeriodEpochs_eq_ok h
+    simp only [large, ↓reduceIte] at closed
+    have quotient : epochs.toNat * (200 * Delta.toNat * (T.toNat - t.toNat)) ≤
         30 * N.toNat * t.toNat := by
       rw [closed]
       exact Nat.div_mul_le_self _ _
-    have key : 20 * (epochs.toNat * delta.toNat * T.toNat) *
-          (10 * (Delta.toNat * (T.toNat - t.toNat))) ≤
-        N.toNat * t.toNat * (10 * (Delta.toNat * (T.toNat - t.toNat))) := by
-      calc 20 * (epochs.toNat * delta.toNat * T.toNat) *
-            (10 * (Delta.toNat * (T.toNat - t.toNat)))
-          = (delta.toNat * T.toNat) *
-              (epochs.toNat * (200 * Delta.toNat * (T.toNat - t.toNat))) := by grind
-        _ ≤ (delta.toNat * T.toNat) * (30 * N.toNat * t.toNat) :=
-            Nat.mul_le_mul_left _ hdiv
-        _ = (3 * delta.toNat * T.toNat) * (10 * (N.toNat * t.toNat)) := by grind
-        _ ≤ (Delta.toNat * (T.toNat - t.toNat)) * (10 * (N.toNat * t.toNat)) :=
-            Nat.mul_le_mul_right _ depositDominates
-        _ = N.toNat * t.toNat * (10 * (Delta.toNat * (T.toNat - t.toNat))) := by grind
-    exact Nat.le_of_mul_le_mul_right key hpos
+    -- Multiply both sides by 30.
+    refine Nat.le_of_mul_le_mul_right ?_ (by decide : 0 < 30)
+    have scale : ∀ x : Nat, 20 * x * 30 = 200 * (3 * x) := fun x => by omega
+    calc 20 * (epochs.toNat * delta.toNat * T.toNat) * 30
+        = 200 * epochs.toNat * (3 * delta.toNat * T.toNat) := by
+          rw [scale]
+          ac_rfl
+      _ ≤ 200 * epochs.toNat * (Delta.toNat * (T.toNat - t.toNat)) :=
+          Nat.mul_le_mul_left _ slowChurn
+      _ = epochs.toNat * (200 * Delta.toNat * (T.toNat - t.toNat)) := by ac_rfl
+      _ ≤ 30 * N.toNat * t.toNat := quotient
+      _ = N.toNat * t.toNat * 30 := by ac_rfl
 
-/-- Before Electra, with large balances, the churn epochs move at most a twentieth of the total. -/
+/-- Before Electra, with large balances or a slow churn, the epochs move at most a twentieth.
+
+The twentieth is of the total, and the ether moved counts the churn at the largest balance. -/
 theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
     -- A configuration and a state.
     {config : Config}
@@ -491,9 +493,15 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
       (getActiveValidatorIndices state (getCurrentEpoch state)).length *
         preset.MAX_EFFECTIVE_BALANCE.toNat)
     -- Large balances, where the rule takes its epochs for churn: `230 T < 320 t`, in ether.
-    (largeBalances : 230 * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) <
-      320 * (total.toNat / (getActiveValidatorIndices state (getCurrentEpoch state)).length /
-        ETH_TO_GWEI.toNat)) :
+    (churnFits : 230 * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) <
+        320 * (total.toNat / (getActiveValidatorIndices state (getCurrentEpoch state)).length /
+          ETH_TO_GWEI.toNat) ∨
+      -- Or a slow churn, `3 delta T ≤ Delta (T - t)`, with `Delta` deposits per epoch.
+      3 * delta.toNat * (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat) ≤
+        preset.MAX_DEPOSITS.toNat * preset.SLOTS_PER_EPOCH.toNat *
+          (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat -
+            total.toNat / (getActiveValidatorIndices state (getCurrentEpoch state)).length /
+              ETH_TO_GWEI.toNat)) :
     -- The churn epochs, at `delta` validators of the largest balance each, move at most `total/20`.
     20 * ((period.toNat - config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) * delta.toNat *
       preset.MAX_EFFECTIVE_BALANCE.toNat) ≤ total.toNat := by
@@ -506,13 +514,13 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
   simp only [computeWeakSubjectivityPeriod, notGloas, notElectra, ↓reduceIte,
     computeWeakSubjectivityPeriodPhase0, bind_ok_iff, mapError_ok_iff, deltaOk,
     Except.ok.injEq, exists_eq_left'] at periodOk
-  obtain ⟨total', totalOk', average, averageOk, _, _, epochs, epochsOk, periodOk⟩ :=
-    periodOk
+  obtain ⟨total', totalOk', average, averageOk, deposits, depositsOk, epochs, epochsOk,
+    periodOk⟩ := periodOk
   rw [totalOk, Except.ok.injEq] at totalOk'
   subst totalOk'
   -- The arguments of the rule, read as natural numbers.
   generalize countEq : (getActiveValidatorIndices state (getCurrentEpoch state)).length = N
-    at totalLe largeBalances
+    at totalLe churnFits
   have hNat : (getActiveValidatorIndices state (getCurrentEpoch state)).length.toUInt64.toNat =
       N := countEq ▸ toNat_length_getActiveValidatorIndices within _
   obtain ⟨-, hAverage⟩ := divChecked_ok_iff.mp averageOk
@@ -528,9 +536,18 @@ theorem churn_le_of_computeWeakSubjectivityPeriod_lt_electra
   have average : total.toNat / N / ETH_TO_GWEI.toNat ≤
       preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat :=
     Nat.div_le_div_right (Nat.div_le_of_le_mul totalLe)
-  have fit := churn_le_of_phase0PeriodEpochs_eq_ok epochsOk
-  rw [hNat, ht, hT] at fit
-  have fit := fit largeBalances average
+  have hDeposits : deposits.toNat = preset.MAX_DEPOSITS.toNat * preset.SLOTS_PER_EPOCH.toNat :=
+    (mulChecked_ok_iff.mp depositsOk).2
+  have fit : 20 * (epochs.toNat * delta.toNat *
+      (preset.MAX_EFFECTIVE_BALANCE.toNat / ETH_TO_GWEI.toNat)) ≤
+      N * (total.toNat / N / ETH_TO_GWEI.toNat) := by
+    rcases churnFits with large | slow
+    · have fit := churn_le_of_phase0PeriodEpochs_eq_ok epochsOk
+      rw [hNat, ht, hT] at fit
+      exact fit large average
+    · have fit := churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn epochsOk
+      rw [hNat, ht, hT, hDeposits] at fit
+      exact fit slow
   -- The rule's average gives `N t` ether of stake at most.
   have averageStake : N * (total.toNat / N / ETH_TO_GWEI.toNat) * ETH_TO_GWEI.toNat ≤
       total.toNat := by

@@ -5798,7 +5798,11 @@ A top-up only speeds an attack, and a validator at the largest balance needs non
 With `N = 2^23` validators of 32 ether, `delta = 128` and `Delta = 512`, the source takes 6280 epochs for top-ups, while the churn allows 3276.
 Over 6280 epochs, the churn of validators alone lowers the bound of Gasper Theorem 8.3 to about 14% of the stake.
 EthLib takes the epochs for churn alone, which are the same wherever they are the longer, as in every row of the Phase 0 table of the source.
-With small balances, `230 T ≥ 320 t`, `churn_le_of_phase0PeriodEpochs_of_small` gives the margin bound when `3 * delta * T ≤ Delta * (T - t)`; below that ratio, no theorem relates the period to the margin.
+With small balances, `230 T ≥ 320 t`, the rule takes the epochs that top-ups of `Delta` deposits per epoch need.
+The theorem also covers them when the churn is slow, `3 delta T ≤ Delta (T - t)`: `churn_le_of_phase0PeriodEpochs_eq_ok_of_slowChurn` then gives `20 n delta T ≤ N t`.
+On mainnet, `T = 32` and `Delta = 512`, so a slow churn means `delta ≤ 48` at `t = 23`, which holds below about 3.2 million validators.
+With small balances and `3 delta T > Delta (T - t)`, no theorem relates the period to the margin.
+Since the model has no top-ups, the theorem does not cover the attack by top-ups for which the source sets these epochs.
 The Python suite checks the periods against the three tables of the rule, except for the rows whose states take minutes to build.
 
 ### Inactivity leak
@@ -9188,7 +9192,7 @@ Such a window also charges the activation and exit churn of the funded window as
 Last, it adds three times, per epoch, the count churn of `countWindow`, weighed at `MAX_EFFECTIVE_BALANCE`, above `c`.
 That term is zero unless the count path crosses a multiple of `CHURN_LIMIT_QUOTIENT` in the window; with 500,000 validators over 3571 epochs it is one validator per epoch, about 2.1% of the stake, which takes the margin from about 23.3% to about 21.9%.
 The theorem assumes large balances, `230 T < 320 t` in ether, with `T` here the largest effective balance and `t` the average active balance.
-There EthLib's Phase 0 period counts the churn of validators alone; with small balances it counts top-ups, which no churn bound covers.
+There EthLib's Phase 0 period counts the churn of validators alone; with small balances it counts top-ups, which this theorem does not cover.
 The source takes the longer of the churn and the top-up epochs (see the Phase 0 period above), so the theorem does not cover the extra epochs of the source's period.
 It also assumes that `MAX_EFFECTIVE_BALANCE` is a whole number of ether, as on both presets.
 `churn_le_of_computeWeakSubjectivityPeriod_lt_electra` (`Proofs/WeakSubjectivity.lean`) gives the arithmetic: the epochs of churn move at most a twentieth of the total.
