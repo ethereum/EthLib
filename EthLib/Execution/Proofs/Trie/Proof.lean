@@ -1180,15 +1180,17 @@ theorem verifyProof_nil_eq_ok_iff {hash : ByteArray → Hash32} {root : Hash32} 
   · -- Any other root needs its node, which the proof does not hold.
     simp [verifyProof, readNodes, hroot, resolve, size_hashBytes, Bind.bind, Except.bind]
 
+/-! ## A proof with nodes -/
+
 /-- A proof `encoded :: rest` gives `value` exactly when two conditions hold.
 
 First, `encoded` hashes to the root and is the encoding of some item.
 
-Second, the walk of that item down the key path gives `value` and uses all of `rest`.
+Second, the walk of that item down the path of the key gives `value` and uses all of `rest`.
 
-The walk has a budget of one more than the length of `keyPath hash secured key`.
+The walk has a budget of one step more than the length of that path.
 
-The item may be any RLP item, such as the encoding of the empty trie. -/
+Any RLP item may serve, such as the empty byte string, which encodes as the empty trie `0x80`. -/
 theorem verifyProof_cons_eq_ok_iff {hash : ByteArray → Hash32} {root : Hash32} {secured : Bool}
     {key : ByteArray} {encoded : ByteArray} {rest : List ByteArray} {value : Option ByteArray} :
     verifyProof hash root secured key (encoded :: rest) = .ok value ↔
