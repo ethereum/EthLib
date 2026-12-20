@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a message of the p2p capability is rejected as too large exactly when it is compressed and its Snappy preamble declares more than 16 MiB ([#6850](https://github.com/ethereum/EthLib/pull/6850)).
+  It is compressed when the session uses Snappy and the message is not Hello, and the error carries the declared size.
+  `decodeMessage_eq_error_tooLarge_iff` (new, `Networking/Proofs/Devp2p/P2p.lean`) states it for frame data, `decodeBody_eq_error_tooLarge_iff` (new, same file) for the body after the message ID, and `messageData_eq_error_tooLarge_iff` (new, same file) for the message data alone.
+  `Message.ofItem_eq_error` and `splitFrame_eq_error` (new, same file) state that the reader of a message item fails only on its RLP or an unknown ID, and the reader of the message ID only on its RLP.
 - In Lean, a devp2p message is rejected as too large exactly when its Snappy preamble declares more than 16 MiB ([#6850](https://github.com/ethereum/EthLib/pull/6850)).
   `decodeBody_eq_error_tooLarge_iff` (new, `Networking/Proofs/Devp2p/P2p.lean`) states it: the session uses Snappy, the message is not Hello, and the error carries the declared size.
   `messageData_eq_error_tooLarge_iff` (new, same file) states it for the message data alone.
