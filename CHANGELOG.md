@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the fork-digest search returns the least listed epoch with the digest, and the check of a chain's configuration and genesis validators root fails exactly when two listed epochs of different forks share a digest ([#6927](https://github.com/ethereum/EthLib/pull/6927)).
+  `firstEpochOfDigest_eq_some_iff` (new, `Consensus/Proofs/ForkDigest.lean`) characterizes the epoch that the search returns.
+  `digestsIdentify_eq_true_iff` (new, same file) shows that the check passes exactly when the search reads back the fork at every epoch.
+  `digestsIdentify_eq_false_iff` (new, same file) characterizes its failure by such a pair of epochs.
+  `digestsIdentify_eq_true_iff_fork_eq` (new, same file) shows that it passes exactly when any two epochs with the same digest have the same fork.
+
 - In Lean, a decoder of the fields of an RLP structure states how many items it takes, and its count adds up along the fields ([#6919](https://github.com/ethereum/EthLib/pull/6919)).
   `FieldsDecoder` (new, `Serialization/Rlp/Fields.lean`) is a lawful applicative with an exact runner, `Item.decodeFields`, and an at-least runner for EIP-8, `Item.decodeLeadingFields`.
   `presentIf`, `since` and `bindExcept` (new, same file) read a field from a fork or a version on, and a fallible step after the fields.

@@ -272,6 +272,30 @@ theorem firstEpochOfDigest_le {epoch start : Epoch} {digest : ForkDigest}
       rw [UInt64.le_iff_toNat_le] at le ⊢
       omega
 
+/-- The search returns the least listed epoch that has the digest. -/
+theorem firstEpochOfDigest_eq_some_iff {digest : ForkDigest} {start : Epoch} :
+    -- The search finds `start`.
+    firstEpochOfDigest config genesisValidatorsRoot digest = some start ↔
+      -- The epoch `start` is listed.
+      start ∈ config.digestEpochs ∧
+      -- Its computed digest is `digest`.
+      computeForkDigest config genesisValidatorsRoot start = .ok digest ∧
+      -- No earlier listed epoch has the digest `digest`.
+      ∀ earlier ∈ config.digestEpochs, earlier < start →
+        computeForkDigest config genesisValidatorsRoot earlier ≠ .ok digest := by
+  constructor
+  · intro found
+    obtain ⟨member, computed⟩ := firstEpochOfDigest_sound found
+    exact ⟨member, computed, fun earlier _ lt earlierComputed =>
+      UInt64.not_le.mpr lt (firstEpochOfDigest_le earlierComputed found)⟩
+  · rintro ⟨_, computed, least⟩
+    obtain ⟨foundEpoch, found⟩ := Option.isSome_iff_exists.mp (firstEpochOfDigest_isSome computed)
+    obtain ⟨foundMem, foundComputed⟩ := firstEpochOfDigest_sound found
+    -- The epoch found is at or before `start`, and no earlier listed epoch has the digest.
+    have same : foundEpoch = start := UInt64.le_antisymm (firstEpochOfDigest_le computed found)
+      (UInt64.not_lt.mp fun lt => least foundEpoch foundMem lt foundComputed)
+    rwa [same] at found
+
 /-- On a chain that passes the check, the search reads back the fork of a computed digest. -/
 theorem firstEpochOfDigest_recovers {epoch : Epoch} {digest : ForkDigest}
     -- A finite check passes: the search reads the right fork from the digest of each listed epoch.
@@ -302,6 +326,79 @@ theorem firstEpochOfDigest_ne_farFuture {epoch start : Epoch} {digest : ForkDige
   apply UInt64.toNat_inj.mp
   rw [far]
   omega
+
+/-- The check passes iff the search reads back the fork of every epoch from its digest. -/
+theorem digestsIdentify_eq_true_iff :
+    -- The finite check passes.
+    digestsIdentify config genesisValidatorsRoot = true ↔
+      -- At every epoch and its computed digest,
+      ∀ epoch digest,
+        computeForkDigest config genesisValidatorsRoot epoch = .ok digest →
+        -- the search on that digest finds an epoch of the same fork.
+        (firstEpochOfDigest config genesisValidatorsRoot digest).map config.consensusForkAtEpoch =
+          some (config.consensusForkAtEpoch epoch) := by
+  constructor
+  · intro identify epoch digest computed
+    exact firstEpochOfDigest_recovers identify computed
+  · intro recovers
+    refine List.all_eq_true.mpr fun epoch _ => ?_
+    obtain ⟨digest, computed⟩ := computeForkDigest_total config genesisValidatorsRoot epoch
+    simp [computed, recovers epoch digest computed]
+
+/-- The check fails iff two listed epochs of different forks have the same fork digest. -/
+theorem digestsIdentify_eq_false_iff :
+    -- The finite check fails.
+    digestsIdentify config genesisValidatorsRoot = false ↔
+      -- Two epochs of the list,
+      ∃ first ∈ config.digestEpochs, ∃ second ∈ config.digestEpochs,
+        -- with the same digest,
+        computeForkDigest config genesisValidatorsRoot first =
+          computeForkDigest config genesisValidatorsRoot second ∧
+        -- have different forks.
+        config.consensusForkAtEpoch first ≠ config.consensusForkAtEpoch second := by
+  constructor
+  · intro failed
+    obtain ⟨epoch, member, wrong⟩ := List.all_eq_false.mp failed
+    obtain ⟨digest, computed⟩ := computeForkDigest_total config genesisValidatorsRoot epoch
+    obtain ⟨start, found⟩ := Option.isSome_iff_exists.mp (firstEpochOfDigest_isSome computed)
+    obtain ⟨startMem, startComputed⟩ := firstEpochOfDigest_sound found
+    -- The epoch that the search finds has the digest of `epoch` but another fork.
+    refine ⟨start, startMem, epoch, member, by rw [startComputed, computed], ?_⟩
+    simpa [computed, found] using wrong
+  · rintro ⟨first, firstMem, second, secondMem, sameDigest, otherFork⟩
+    obtain ⟨digest, computed⟩ := computeForkDigest_total config genesisValidatorsRoot first
+    obtain ⟨start, found⟩ := Option.isSome_iff_exists.mp (firstEpochOfDigest_isSome computed)
+    -- The fork of the epoch found differs from the fork of `first` or from that of `second`.
+    by_cases startFirst : config.consensusForkAtEpoch start = config.consensusForkAtEpoch first
+    · refine List.all_eq_false.mpr ⟨second, secondMem, ?_⟩
+      simp [← sameDigest, computed, found, startFirst, otherFork]
+    · refine List.all_eq_false.mpr ⟨first, firstMem, ?_⟩
+      simp [computed, found, startFirst]
+
+/-- The check passes iff any two epochs with the same fork digest have the same fork. -/
+theorem digestsIdentify_eq_true_iff_fork_eq :
+    -- The finite check passes.
+    digestsIdentify config genesisValidatorsRoot = true ↔
+      -- Any two epochs, listed or not, with the same digest,
+      ∀ first second,
+        computeForkDigest config genesisValidatorsRoot first =
+          computeForkDigest config genesisValidatorsRoot second →
+        -- have the same fork.
+        config.consensusForkAtEpoch first = config.consensusForkAtEpoch second := by
+  constructor
+  · intro identify first second sameDigest
+    obtain ⟨digest, computed⟩ := computeForkDigest_total config genesisValidatorsRoot first
+    -- The search reads back the fork of each epoch from the one digest they share.
+    have readFirst := firstEpochOfDigest_recovers identify computed
+    have readSecond := firstEpochOfDigest_recovers identify (sameDigest ▸ computed)
+    exact Option.some.inj (readFirst.symm.trans readSecond)
+  · intro forkEq
+    -- Otherwise two listed epochs share a digest but have different forks.
+    rcases identify : digestsIdentify config genesisValidatorsRoot
+    · obtain ⟨first, -, second, -, sameDigest, otherFork⟩ :=
+        digestsIdentify_eq_false_iff.mp identify
+      exact absurd (forkEq first second sameDigest) otherFork
+    · rfl
 
 /-- Mainnet, with Altair given the version of genesis.
 

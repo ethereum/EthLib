@@ -5145,14 +5145,20 @@ These are epoch 0, the first epoch of each consensus fork, and, from Fulu, the f
 
 `computeForkDigest_digestStart` and `Config.consensusForkAtEpoch_digestStart` (`Consensus/Proofs/ForkDigest.lean`) state that the digest and the fork at each epoch are those at the latest of these epochs at or before it.
 `firstEpochOfDigest_sound` states that an epoch that the search finds has the digest, with no hypothesis.
+`firstEpochOfDigest_eq_some_iff` states that this epoch is the least of these epochs with the digest.
 `firstEpochOfDigest_recovers` states that the search reads back the fork at which a digest was computed, at every epoch.
 It needs `digestsIdentify`, a check of the chain's configuration and genesis validators root.
 A digest is four bytes of a hash, so two forks of one chain could share one, and nothing rules this out in general.
 `digestsIdentify_sharedVersion` shows that the hypothesis is needed: on mainnet with Altair given the version of genesis, the check fails.
 There `firstEpochOfDigest_sharedVersion_altair` shows that the search reads Phase 0 from the digest of Altair.
+`digestsIdentify_eq_true_iff` states that the check passes exactly when the search reads back the fork at every epoch.
+`digestsIdentify_eq_false_iff` states that it fails exactly when two epochs at which the digest can change share a digest but have different forks.
+`digestsIdentify_eq_true_iff_fork_eq` states that it passes exactly when any two epochs with one digest have one fork.
+So on a chain that passes, every epoch with a digest has the same fork, whichever one a receiver finds.
+The check concerns only reading the fork from a digest: no theorem states that digests separate chains or periods of blob parameters.
 The check depends only on the configuration and the genesis validators root, so a chain runs it once.
 It reads at most nine epochs, plus one for each entry of the blob schedule.
-It also reads the epoch of a fork left at the far future, which no message carries, so it can ask more than recovery needs.
+It also reads the epoch of a fork left at the far future, which no message carries, so it can fail on a shared digest that no message meets.
 `bindings/python/tests/consensus/test_fork_digest.py` runs it on mainnet, Sepolia and Hoodi, with their configurations and genesis validators roots from pinned sources, and it holds on each.
 There the digest in a bootnode record of each chain reads back the fork that the record's next fork version implies.
 On mainnet the check reads the root from the pinned genesis state, so it runs only with the archives.
