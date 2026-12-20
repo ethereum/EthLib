@@ -162,25 +162,28 @@ theorem le_decodeScalar (key : Key) : 2 ^ 254 ≤ decodeScalar key := by
   rw [decodeScalar_eq]
   omega
 
-/-- A number is a clamped scalar exactly when it is a multiple of 8 in `[2 ^ 254, 2 ^ 255)`.
+/-- A number is a clamped scalar exactly when it is a multiple of eight in `[2 ^ 254, 2 ^ 255)`.
 
-So the three bounds above describe the whole image of the clamp, RFC 7748 §5. -/
+So the three facts above describe the whole image of the clamp, RFC 7748 §5. -/
 theorem exists_decodeScalar_eq_iff (s : Nat) :
     (∃ key : Key, decodeScalar key = s) ↔ 2 ^ 254 ≤ s ∧ s < 2 ^ 255 ∧ s % 8 = 0 := by
   constructor
   · rintro ⟨key, rfl⟩
     exact ⟨le_decodeScalar key, decodeScalar_lt key, decodeScalar_mod_eight key⟩
   · rintro ⟨hlo, hhi, hmod⟩
-    have h32 : s < 256 ^ 32 := by
-      rw [show (256 : Nat) ^ 32 = 2 ^ 256 from by
-        rw [show (256 : Nat) = 2 ^ 8 from rfl, ← Nat.pow_mul]]
-      omega
+    have h32 : s < 256 ^ 32 := Nat.lt_trans hhi (by decide)
     -- The bytes of the number itself clamp back to it.
     refine ⟨ByteOrder.toLE 32 s, ?_⟩
     rw [decodeScalar_eq, ByteOrder.ofLE_toLE, Nat.mod_eq_of_lt h32]
     omega
 
 /-! ## The coordinate that the bytes carry -/
+
+/-- The field prime is below `2 ^ 255`. -/
+private theorem modulus_lt : modulus < 2 ^ 255 := by decide
+
+/-- A field element fits in 32 bytes. -/
+private theorem val_lt_256_pow_32 (u : Fp) : u.val < 256 ^ 32 := Nat.lt_trans u.isLt (by decide)
 
 /-- Decoding clears bit 255 and reduces modulo the field prime, RFC 7748 §5.
 
@@ -210,54 +213,47 @@ theorem val_decodeUCoordinate (u : Key) :
 /-- Decoding the bytes of a reduced coordinate returns that coordinate, RFC 7748 §5. -/
 @[simp] theorem decodeUCoordinate_encodeUCoordinate (u : Fp) :
     decodeUCoordinate (encodeUCoordinate u) = u := by
-  have hmod : modulus < 2 ^ 255 := Nat.sub_lt (Nat.two_pow_pos 255) (by decide)
-  have h32 : u.val < 256 ^ 32 := by
-    rw [show (256 : Nat) ^ 32 = 2 ^ 256 from by
-      rw [show (256 : Nat) = 2 ^ 8 from rfl, ← Nat.pow_mul]]
-    omega
   apply Fin.ext
-  rw [val_decodeUCoordinate, encodeUCoordinate, ByteOrder.ofLE_toLE, Nat.mod_eq_of_lt h32,
-    Nat.mod_eq_of_lt (show u.val < 2 ^ 255 by omega), Nat.mod_eq_of_lt u.isLt]
+  rw [val_decodeUCoordinate, encodeUCoordinate, ByteOrder.ofLE_toLE,
+    Nat.mod_eq_of_lt (val_lt_256_pow_32 u), Nat.mod_eq_of_lt (Nat.lt_trans u.isLt modulus_lt),
+    Nat.mod_eq_of_lt u.isLt]
 
 /-- Decoding then encoding returns the bytes exactly when they read as a number below the prime.
 
-RFC 7748 §5 calls the masked values from the prime to `2 ^ 255 - 1` non-canonical. -/
+So the round trip changes the bytes with bit 255 set, and the noncanonical values.
+
+RFC 7748 §5 calls the masked values from the prime to `2 ^ 255 - 1` noncanonical. -/
 theorem encodeUCoordinate_decodeUCoordinate_eq_iff (u : Key) :
     encodeUCoordinate (decodeUCoordinate u) = u ↔ ByteOrder.ofLE u < modulus := by
-  have hmod : modulus < 2 ^ 255 := Nat.sub_lt (Nat.two_pow_pos 255) (by decide)
   constructor
   · intro h
-    have hval : ByteOrder.ofLE (encodeUCoordinate (decodeUCoordinate u)) = ByteOrder.ofLE u :=
-      congrArg ByteOrder.ofLE h
-    have h32 : (decodeUCoordinate u).val < 256 ^ 32 := by
-      have : (256 : Nat) ^ 32 = 2 ^ 256 := by
-        rw [show (256 : Nat) = 2 ^ 8 from rfl, ← Nat.pow_mul]
-      have := (decodeUCoordinate u).isLt
-      omega
-    rw [encodeUCoordinate, ByteOrder.ofLE_toLE, Nat.mod_eq_of_lt h32] at hval
-    rw [← hval]
+    rw [← h, encodeUCoordinate, ByteOrder.ofLE_toLE, Nat.mod_eq_of_lt (val_lt_256_pow_32 _)]
     exact (decodeUCoordinate u).isLt
   · intro hlt
     have heq : (decodeUCoordinate u).val = ByteOrder.ofLE u := by
-      rw [val_decodeUCoordinate, Nat.mod_eq_of_lt (Nat.lt_trans hlt hmod), Nat.mod_eq_of_lt hlt]
+      rw [val_decodeUCoordinate, Nat.mod_eq_of_lt (Nat.lt_trans hlt modulus_lt),
+        Nat.mod_eq_of_lt hlt]
     rw [encodeUCoordinate, heq, ByteOrder.toLE_ofLE]
 
-/-- Decoding ignores bit 255, so flipping it gives other bytes with the same coordinate.
+/-- Decoding reads the last byte only below its bit 7, which is bit 255, RFC 7748 §5.
+
+So bytes that differ only in bit 255 decode to the same coordinate.
 
 RFC 7748 §5 asks X25519 to mask this bit. -/
-theorem decodeUCoordinate_set_xor_128 (u : Key) :
-    decodeUCoordinate (u.set 31 (u[31] ^^^ 128)) = decodeUCoordinate u := by
-  -- The mask clears bit 7 of the last byte, so the flip does not reach it.
-  have hbyte : ∀ b : UInt8, (b ^^^ 128) &&& 127 = b &&& 127 := by decide
+theorem decodeUCoordinate_set_of_and_127_eq (u : Key) {b : UInt8}
+    -- The new last byte agrees with the old one below bit 7.
+    (hb : b &&& (127 : UInt8) = u[31] &&& 127) :
+    -- Then the decoded coordinate does not change.
+    decodeUCoordinate (u.set 31 b) = decodeUCoordinate u := by
+  -- The mask sees the new last byte only through its low seven bits.
   have hmask : (Vector.ofFn fun i : Fin 32 =>
-        if i.val = 31 then (u.set 31 (u[31] ^^^ 128))[i] &&& 127
-        else (u.set 31 (u[31] ^^^ 128))[i])
+        if i.val = 31 then (u.set 31 b)[i] &&& 127 else (u.set 31 b)[i])
       = Vector.ofFn fun i : Fin 32 => if i.val = 31 then u[i] &&& 127 else u[i] := by
     apply Vector.ext
     intro i hi
     by_cases h : i = 31
     · subst h
-      simp [hbyte]
+      simp [hb]
     · simp [Vector.getElem_set, h, Ne.symm h]
   rw [decodeUCoordinate, decodeUCoordinate, hmask]
 
