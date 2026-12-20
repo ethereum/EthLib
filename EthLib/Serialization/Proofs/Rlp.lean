@@ -10,6 +10,7 @@ public import EthLib.Serialization.Proofs.Rlp.RoundTrip
 public import EthLib.Serialization.Proofs.Rlp.Canonical
 public import EthLib.Serialization.Proofs.Rlp.Scalar
 public import EthLib.Serialization.Proofs.Rlp.Codec
+public import EthLib.Serialization.Proofs.Rlp.Fields
 public import EthLib.Serialization.Proofs.Rlp.Encodings
 
 /-!
@@ -34,4 +35,6 @@ This module gathers the machine-checked properties of RLP.
 - `Proofs/Rlp/Encodings` proves that the encoding of a list splits into the encodings of its items.
 - `Proofs/Rlp/Codec` proves that each typed codec is lawful.
 - So a typed decoder accepts exactly the encoding of a value.
+- `Proofs/Rlp/Fields` proves that the decoders of fields form a lawful applicative.
+  It also proves that a decoder of at least its fields ignores the items after them.
 -/

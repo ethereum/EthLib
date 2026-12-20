@@ -2,7 +2,7 @@ module
 
 public import EthLib.Base.Address
 public import EthLib.Base.Hash32
-public import EthLib.Serialization.Rlp.Codec
+public import EthLib.Serialization.Rlp.Fields
 
 /-!
 # `Evm.Log`
@@ -32,16 +32,19 @@ structure Log where
   /-- The data of the log. -/
   data : ByteArray
 
-/-- A log is the list of its three fields, in order. -/
+/-- A log is the list of exactly its three fields, in order.
+
+A byte string, a list of another length or a field that its codec rejects fails. -/
 instance : Codec Log where
+  -- Yellow Paper §4.4.1: `O = (O_a, O_t, O_d)`.
   toItem l := .list [Codec.toItem l.address, Codec.toItem l.topics, Codec.toItem l.data]
-  ofItem item := do
-    match ← item.fields 3 with
-    | [address, topics, data] =>
-      return {
-        address := ← Item.field 0 address
-        topics := ← Item.field 1 topics
-        data := ← Item.field 2 data }
-    | items => .error (.wrongFieldCount 3 items.length)
+  -- Yellow Paper §4.4.1: a list of exactly the three fields of `O`, read in order.
+  ofItem := Item.decodeFields <| Log.mk
+    -- `O_a`, the address of the logger, 20 bytes.
+    <$> .field
+    -- `O_t`, the list of topics, each 32 bytes.
+    <*> .field
+    -- `O_d`, the data, any number of bytes.
+    <*> .field
 
 end EthLib.Execution.Blocks

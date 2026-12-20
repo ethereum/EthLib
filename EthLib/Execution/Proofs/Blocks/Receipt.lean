@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Blocks.Receipt
 public import EthLib.Execution.Proofs.Blocks.Bloom
 public import EthLib.Execution.Proofs.Transactions.Envelope
+public import EthLib.Serialization.Proofs.Rlp.Fields
 import EthLib.Base.Proofs.CodeInjective
 
 /-!
@@ -25,15 +26,24 @@ open EthLib.Execution.Transactions
 
 -- The RLP codec of a log is lawful.
 instance : LawfulCodec Log where
-  ofItem_toItem _ := Item.fields_bind_eq_ok.mpr
-    ⟨_, rfl, rfl, by simp [Item.field_toItem, bind, Except.bind, pure, Except.pure]⟩
+  ofItem_toItem l := by
+    -- The item is a list of three items, one per field.
+    rw [show Codec.ofItem (Codec.toItem l) = Item.decodeFields _ (.list _) from rfl,
+      Item.decodeFields_list, FieldsDecoder.decodeItems_of_length_eq _ _ rfl]
+    -- Each field reads back its value from its own item.
+    simp
+    -- The success of the decoded fields is the success of the log.
+    rfl
   toItem_of_ofItem h := by
-    obtain ⟨items, rfl, hLen, h⟩ := Item.fields_bind_eq_ok.mp h
-    match items, hLen, h with
-    | [x0, x1, x2], _, h =>
-      simp only [Item.field_bind_eq_ok, pure, Except.pure, Except.ok.injEq] at h
-      obtain ⟨y0, rfl, y1, rfl, y2, rfl, rfl⟩ := h
-      rfl
+    -- The item is a list of three items that the fields read completely.
+    obtain ⟨items, rfl, -, hRun⟩ := Item.decodeFields_eq_ok_iff.mp h
+    -- Each field took the item of its value, in order, so no item is left after the third.
+    simp only [FieldsDecoder.run_seq_eq_ok_iff, FieldsDecoder.run_map_eq_ok_iff,
+      FieldsDecoder.run_field_eq_ok_iff] at hRun
+    obtain ⟨_, _, _, ⟨_, _, _, ⟨_, ⟨_, hItems⟩, rfl⟩, ⟨_, rfl⟩, rfl⟩, ⟨_, rfl⟩, rfl⟩ := hRun
+    -- So the list is the list of the items of the three fields.
+    rw [FieldsDecoder.eq_map_fst_of_zipIdx_eq hItems]
+    rfl
 
 variable {fork : Fork}
 

@@ -2,7 +2,7 @@ module
 
 public import EthLib.Base.Hash32
 public import EthLib.Cryptography.Hash.Keccak
-public import EthLib.Serialization.Rlp.Codec
+public import EthLib.Serialization.Rlp.Fields
 
 /-!
 # `State.Account`
@@ -51,16 +51,26 @@ def Account.toItem (account : Account) (storageRoot : Hash32) : Item :=
 
 /-- The account and the storage root that an item holds.
 
-The item must be a list of exactly four fields, each of which holds a value of its type. -/
-def Account.ofItem (item : Item) : Except RlpError (Account × Hash32) := do
-  -- A list of exactly four items, in the order of §4.1.
-  match ← item.fields 4 with
-  | [nonce, balance, storageRoot, codeHash] =>
-    return ({ nonce := ← Codec.ofItem nonce
-              balance := ← Codec.ofItem balance
-              codeHash := ← Codec.ofItem codeHash },
-      ← Codec.ofItem storageRoot)
-  | items => .error (.wrongFieldCount 4 items.length)
+The item must be a list of exactly four fields, each of which holds a value of its type.
+
+A byte string, a list of another length or a field that its codec rejects fails.
+
+An error of a field is the error of its codec, without the position of the field. -/
+def Account.ofItem : Item → Except RlpError (Account × Hash32) :=
+  -- Yellow Paper §4.1: a list of exactly `(sigma[a]_n, sigma[a]_b, sigma[a]_s, sigma[a]_c)`.
+  Item.decodeFields <| FieldsDecoder.bindExcept
+    ((fun (nonce : Nat) (balance : U256) (storageRootItem : Item) (codeHash : Hash32) =>
+        (({ nonce, balance, codeHash } : Account), storageRootItem))
+      -- `sigma[a]_n`, the nonce, a scalar.
+      <$> .fieldWith Codec.ofItem
+      -- `sigma[a]_b`, the balance, a scalar below `2^256`.
+      <*> .fieldWith Codec.ofItem
+      -- `sigma[a]_s`, the storage root, 32 bytes, kept as its item until the code hash is read.
+      <*> .rawItem
+      -- `sigma[a]_c`, the code hash, 32 bytes.
+      <*> .fieldWith Codec.ofItem)
+    -- The storage root is decoded last: an item that fails at both fails on the code hash.
+    fun (account, storageRootItem) => do return (account, ← Codec.ofItem storageRootItem)
 
 /-- The RLP encoding of an account with its storage root: its value in the state trie. -/
 def encodeAccount (account : Account) (storageRoot : Hash32) : Except RlpError ByteArray :=
