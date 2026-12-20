@@ -154,9 +154,10 @@ theorem Message.ofItem_eq_ok_iff {id : Nat} {item : Item} {m : Message} :
       rw [hx (fun _ hne => nomatch hne), List.append_nil, ← hf]
       exact Message.ofItem_toItem _
 
-/-- Reading an RLP item as a message fails only on its RLP or on an unknown ID. -/
+/-- Reading an RLP item as a message fails only on its RLP, or on an ID of `0x04` or more. -/
 theorem Message.ofItem_eq_error {id : Nat} {item : Item} {e : P2pError}
-    (h : Message.ofItem id item = .error e) : (∃ r, e = .rlp r) ∨ e = .unknownId id := by
+    (h : Message.ofItem id item = .error e) :
+    (∃ r, e = .rlp r) ∨ (e = .unknownId id ∧ 0x04 ≤ id) := by
   unfold Message.ofItem at h
   split at h
   · cases hc : (Codec.ofItem item : Except RlpError Hello) <;>
@@ -174,7 +175,10 @@ theorem Message.ofItem_eq_error {id : Nat} {item : Item} {e : P2pError}
     cases h; exact .inl ⟨_, rfl⟩
   · split_ifs at h
     cases h; exact .inl ⟨_, rfl⟩
-  · cases h; exact .inr rfl
+  · rename_i h0 h1 h2 h3
+    simp only [imp_false] at h0 h1 h2 h3
+    cases h
+    exact .inr ⟨rfl, by omega⟩
 
 /-- The frame data starts with the message ID, and the reader stops right after it. -/
 private theorem decodeItem_id_append {id : Nat} {idE : ByteArray}
@@ -248,9 +252,9 @@ theorem messageData_tooLarge {size : Nat} {rest : ByteArray} {tail : List UInt8}
   rfl
 
 /--
-Message data is rejected as too large exactly when it is compressed and its size is over 16 MiB.
+Message data is rejected as too large exactly when it is compressed and declares over 16 MiB.
 
-That size is the one its Snappy preamble declares, which the error carries.
+It declares its size in its Snappy preamble, and the error carries that size.
 -/
 theorem messageData_eq_error_tooLarge_iff {compressed : Bool} {size : Nat} {rest : ByteArray} :
     messageData compressed rest = .error (.tooLarge size) ↔
@@ -350,11 +354,11 @@ theorem decodeMessage_encodeMessage {snappy : Bool} {m : Message} {data frame : 
   simp only [decodeMessage, hs, bind, Except.bind, hb]
 
 /--
-A body is rejected as too large exactly when it is compressed and its size is over 16 MiB.
+A body is rejected as too large exactly when it is compressed and declares over 16 MiB.
 
 It is compressed when the session uses Snappy and the message is not Hello.
 
-That size is the one its Snappy preamble declares, which the error carries.
+It declares its size in its Snappy preamble, and the error carries that size.
 -/
 theorem decodeBody_eq_error_tooLarge_iff {snappy : Bool} {id size : Nat} {rest : ByteArray} :
     decodeBody snappy id rest = .error (.tooLarge size) ↔
@@ -368,7 +372,7 @@ theorem decodeBody_eq_error_tooLarge_iff {snappy : Bool} {id size : Nat} {rest :
     · exact h
     -- An RLP error is not a size error.
     · cases he
-    · rcases Message.ofItem_eq_error h with ⟨_, he⟩ | he <;> cases he
+    · rcases Message.ofItem_eq_error h with ⟨_, he⟩ | ⟨he, -⟩ <;> cases he
   · exact Or.inl
 
 /--
