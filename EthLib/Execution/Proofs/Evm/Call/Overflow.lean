@@ -94,6 +94,7 @@ private theorem overflowRules [LawfulGasMeter Meter] :
       (fun _ state => SupplyRoom fork state.supply) (fun _ state => SupplyRoom fork state.supply)
       (fun evm : Evm fork Meter => SupplyRoom fork evm.state.supply) where
   prepare hk hprep := by rwa [supply_prepareCreation hprep]
+  -- The move takes the value from the caller first, so the target ends within the supply.
   transfer hroom _ _ hx _ he := by
     cases he
     exact TransactionState.moveEther_ne_balanceOverflow

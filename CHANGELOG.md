@@ -9,12 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the proofs that calls and creations never fail with a given error share one induction ([#6890](https://github.com/ethereum/EthLib/pull/6890)).
+- In Lean, the proofs that limit the errors of calls and creations share one induction ([#6890](https://github.com/ethereum/EthLib/pull/6890)).
   `MessageErrorRules` (new, `Execution/Proofs/Evm/Call/Run.lean`) lists what a property of errors, the conditions on a call and a creation, and an invariant of their frames must meet.
   `MessageErrorRules.errorsMeet` (new, same file) proves by strong induction on the gas that every failure of such a call or creation meets the property.
   `processMessage_eq_error_cases` (new, same file) shows that a failed call either fails to move its value or fails in the run of its frame.
   The proofs in `Funded.lean`, `Overflow.lean`, `MissingCode.lean`, `NoAccount.lean` and `StateAborts.lean` (same folder) give the rules in place of their own inductions.
   `hasCodes_entered` and `hasCodes_prepareCreation` (`Execution/Proofs/Evm/Call/Codes.lean`) become public.
+  No other existing statement changes; the removals are listed under the changes that break callers.
   The statements of the calls and creations that these files prove do not change.
 - In Lean, the deliveries, message cache, IWANT answers and answer counts of a received gossipsub RPC have a closed form ([#6895](https://github.com/ethereum/EthLib/pull/6895)).
   `receiveRpc_delivered_eq` (new, `Networking/Proofs/Gossip/Router.lean`) lists the delivered messages: none from a graylisted sender that is not explicit, and otherwise the new, accepted publications on joined topics, in order.

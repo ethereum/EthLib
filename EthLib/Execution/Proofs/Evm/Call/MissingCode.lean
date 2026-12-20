@@ -302,11 +302,11 @@ theorem step_ne_missingCode [LawfulGasMeter Meter] {evm : Evm fork Meter}
   NoMiss.ne (errorsMeet_step (fun _ _ => nofun)
     (noMiss_instruction · available) (noMiss_messageInstruction · available)) codeHash
 
-/-! ## A run of a frame -/
+/-! ## Calls and creations -/
 
 /-- The rules for no call or creation to abort for a missing code.
 
-Both conditions are that the state holds every code, and so is the invariant of a frame. -/
+Each condition, and the invariant of a frame, is that the state holds every code. -/
 private theorem missingCodeRules [LawfulGasMeter Meter] :
     MessageErrorRules fork Meter (fun e => ∀ c, e ≠ .state (.missingCode c))
       (fun _ state => HasCodes state) (fun _ state => HasCodes state)

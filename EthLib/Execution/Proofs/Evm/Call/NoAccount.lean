@@ -84,12 +84,13 @@ private theorem step_eq_child_hosts {evm caller : Evm fork Meter} {message : Mes
 private theorem noAccountRules [LawfulGasMeter Meter] :
     -- No failure of a call or creation is an error for no account, at any address.
     MessageErrorRules fork Meter (fun e => ∀ address, e ≠ .state (.noAccount address))
-      -- A call hosts its code only at an address settled in `startState` of its state.
+      -- A call runs code only at an address settled in the state that the call starts from.
       (fun message state => Hosts fork message (startState fork message state))
-      -- A creation meets its condition always.
+      -- A creation has no condition.
       (fun _ _ => True)
       -- A frame with code runs at an address settled in its state.
       (FrameHosts (fork := fork) (Meter := Meter)) where
+  -- A creation runs at its new address, which has an account once the creation starts.
   prepare {message _ prepared} _ hprep := fun _ => by
     rcases startState_cases message prepared with ⟨hlt, hs⟩ | ⟨hge, hs⟩ <;> rw [hs]
     -- Before Paris, the start of the creation touches it.

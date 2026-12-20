@@ -15,9 +15,7 @@ The frame that resumes after a message needs a fact about the frame that ends th
 
 That fact relates the message, its start state, substate and meter, and the frame that ends it.
 
-This fact then holds of every call and creation, by strong induction on the gas of the message.
-
-The same induction shows that every failure of a call or a creation meets a property of errors.
+This fact, and a property of the errors of calls and creations, holds by induction on the gas.
 -/
 
 @[expose] public section
@@ -181,7 +179,7 @@ theorem Entered.unique {message : Message fork} {state entry entry' : Transactio
   · rw [he] at he'
     exact ⟨(Except.ok.inj he').symm, rfl⟩
 
-/-- The runner of the messages that a frame sends: a call or a creation, as a message runs them.
+/-- The runner of the messages that a frame sends: it runs each call or creation as a message.
 
 Each message runs from the state of its caller and a child of the substate of its caller. -/
 abbrev processRunner [LawfulGasMeter Meter] (fork : Fork) (bound : Nat) :
@@ -192,7 +190,7 @@ abbrev processRunner [LawfulGasMeter Meter] (fork : Fork) (bound : Nat) :
 
 /-- A call that ends with an error either fails to move its value, or fails in the run of its frame.
 
-A frame that stops with an error of its own is not covered, since its run can still succeed. -/
+A step error that does not abort ends the frame instead, so the call does not fail with it. -/
 theorem processMessage_eq_error_cases [LawfulGasMeter Meter] {message : Message fork}
     -- The state, the substate and the meter that the message starts from.
     {state : TransactionState} {substate : Substate} {meter : Meter}
@@ -279,9 +277,7 @@ structure MessageErrorRules (fork : Fork) (Meter : Type) [GasMeter Meter] [Lawfu
     {substate entrySubstate : Substate} (meter : Meter), A message state →
     Entered fork message state substate entry entrySubstate →
     I (startFrame message entry entrySubstate meter)
-  /-- A step from a frame with the invariant can abort with an error.
-
-  That error meets `P`. -/
+  /-- An error with which a step from a frame with the invariant aborts meets `P`. -/
   stepAbort : ∀ {evm : Evm fork Meter} {e : EvmError}, I evm → step fork evm = .error e →
     e.aborts = true → P e
   /-- A step from a frame with the invariant that gives the next frame keeps the invariant. -/

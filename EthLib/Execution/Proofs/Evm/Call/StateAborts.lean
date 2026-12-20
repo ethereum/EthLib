@@ -256,7 +256,7 @@ theorem step_aborts_state [LawfulGasMeter Meter] {evm : Evm fork Meter} {e : Evm
     ∃ error, e = .state error :=
   (fine_step hfit hwords e h).state aborts
 
-/-! ## A run of a frame -/
+/-! ## The resume of a caller -/
 
 /-- The resume of a caller after a message it sent is fine. -/
 private theorem fine_resume [LawfulGasMeter Meter] {evm caller child : Evm fork Meter}

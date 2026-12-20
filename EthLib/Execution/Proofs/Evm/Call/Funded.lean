@@ -17,7 +17,7 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-! ## A run of a frame -/
+/-! ## The resume of a caller -/
 
 omit [GasMeter Meter] in
 /-- A push fails with no error of the state. -/
@@ -89,7 +89,7 @@ private theorem moveEther_ne_insufficientBalance {message : Message fork}
 
 A funded message is one whose caller holds the value that it moves.
 
-The invariant of a frame is trivial. -/
+The invariant of a frame always holds. -/
 private theorem fundedRules [LawfulGasMeter Meter] :
     MessageErrorRules fork Meter (fun e => ∀ address, e ≠ .state (.insufficientBalance address))
       Funded Funded (fun _ => True) where
