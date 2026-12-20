@@ -8271,11 +8271,13 @@ This form charges an offender of an attester slashing as change, not as accounta
 An attester slashing may hold two attestations with one source and one target.
 That is no offence of the model, so its keys cannot move to the accountable side on its account.
 No theorem moves any offender to the accountable side.
-`Run.slashedTerms_le_of_contains` (same file) gives one bound for every step of a run after `x`, in the form of the `slashedTerms` field.
-It counts the slashings of the whole run after `x`.
-Its count of old keys reads only `x`: the validators slashed at `x` whose exit epoch is after the current epoch of `x` (`slashedUnexitedAt`).
-A key slashed at `x` and active later has such an exit, since a slashing assigns the exit and a run keeps it (`Run.card_slashedIn_activeSetAt_le`).
+`Run.slashedTerms_le_of_contains` (same file) bounds the two terms at every step of a run after `x`, for each epoch at or after the current epoch of `x`.
+That is the form of the `slashedTerms` field when the window starts at or after that epoch.
+It counts the slashings of the whole run after `x`, and the keys slashed and active at `x`.
+A key slashed at `x` and active later is active at `x` (`Run.slashedIn_activeSetAt_subset`).
+A slashed key has reached its activation, a slashing assigns its exit, and a run keeps that exit.
 Both assume a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` and a registry of the last state with at most `2^64` keys.
+The registry bound holds by type before Gloas, and follows from the `room` field from Gloas.
 No theorem bounds the slashings of the run from the window alone.
 No theorem puts this bound into `accountable_safety_slack_of_forked_runs`, so the caller still supplies the bound on the two terms there.
 
