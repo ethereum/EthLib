@@ -673,6 +673,179 @@ theorem offset_encoding_size (parts : List Bytes) :
   -- Count the four-byte entries separately from the total payload bytes.
   rw [ByteArray.size_append, headOf_size, headWidth_offset, ← bodiesOf_size, bodiesOf_offset]
 
+/-- Concatenating byte lists distributes over joining parts. -/
+private theorem concatParts_append (xs ys : List Bytes) :
+    concatParts (xs ++ ys) = concatParts xs ++ concatParts ys := by
+  induction xs with
+  | nil => simp [concatParts]
+  | cons x xs ih => simp [concatParts, ih, ByteArray.append_assoc]
+
+/-- Offset slots distribute over list concatenation. -/
+private theorem offsetSlots_append (xs ys : List Bytes) :
+    offsetSlots (xs ++ ys) = offsetSlots xs ++ offsetSlots ys := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp [offsetSlots_cons, ih]
+
+/-- Body width adds across concatenated slot lists. -/
+private theorem bodyWidth_append (xs ys : List (Bool × Bytes)) :
+    bodyWidth (xs ++ ys) = bodyWidth xs + bodyWidth ys := by
+  induction xs with
+  | nil => simp [bodyWidth_nil]
+  | cons slot xs ih =>
+    obtain ⟨fixed, bytes⟩ := slot
+    cases fixed <;>
+      simp [bodyWidth_cons_inline, bodyWidth_cons_variable, ih, Nat.add_assoc]
+
+/-- Running offsets over concatenated sequences advance the second start by the first body width. -/
+theorem runningOffsets_append
+    -- Two variable-width byte sequences and the initial offset cursor.
+    (xs ys : List Bytes) (start : Nat) :
+    -- The second table starts after the first sequence's body bytes.
+    runningOffsets start (xs ++ ys) =
+      runningOffsets start xs ++ runningOffsets (start + bodyWidth (offsetSlots xs)) ys := by
+  induction xs generalizing start with
+  | nil => simp [runningOffsets, offsetSlots, bodyWidth_nil]
+  | cons x xs ih =>
+    simp [runningOffsets, ih, offsetSlots_cons, bodyWidth_cons_variable, Nat.add_assoc]
+
+/-- Shifting the starting offset adds the same delta to every running offset. -/
+theorem runningOffsets_add
+    -- A variable-width byte sequence, a starting cursor, and a shift.
+    (xs : List Bytes) (start delta : Nat) :
+    -- Every entry in the running offset table increases by `delta`.
+    runningOffsets (start + delta) xs = (runningOffsets start xs).map (· + delta) := by
+  induction xs generalizing start with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [runningOffsets, List.map_cons, List.cons.injEq, true_and]
+    rw [show start + delta + x.size = start + x.size + delta by omega, ih]
+
+/-- A successful variable-width encoding has exact total size and readable running offsets. -/
+private theorem written_offsets (xs : List Bytes) (bytes : Bytes)
+    (ok : assemble (xs.map fun _ => false) xs = .ok bytes) :
+    bytes.size = xs.length * bytesPerOffset + bodyWidth (offsetSlots xs) ∧
+    readOffsets bytes xs.length = runningOffsets (xs.length * bytesPerOffset) xs := by
+  have named := assemble_nameable (xs.map fun _ => false) xs bytes ok
+  rw [assemble_offset xs bytes ok]
+  refine ⟨offset_encoding_size xs, readOffsets_headOf xs _ _ ?_⟩
+  simpa only [← headWidth_offset xs, offsetSlots] using named
+
+/-- The body slice after the offset table equals the concatenation of the encoded parts. -/
+private theorem written_body (xs : List Bytes) (bytes : Bytes)
+    (ok : assemble (xs.map fun _ => false) xs = .ok bytes) :
+    bytes.extract (xs.length * bytesPerOffset) bytes.size = concatParts xs := by
+  rw [assemble_offset xs bytes ok]
+  apply ByteArray.extract_append_eq_right
+  · rw [headOf_size, headWidth_offset]
+  · exact ByteArray.size_append
+
+/-- Total header and body width of concatenated variable-width sequences equals the sum of sizes. -/
+private theorem joined_width_eq (left right : List Bytes) (a b : Bytes)
+    (ha : assemble (left.map fun _ => false) left = .ok a)
+    (hb : assemble (right.map fun _ => false) right = .ok b) :
+    headWidth (offsetSlots (left ++ right)) + bodyWidth (offsetSlots (left ++ right)) =
+      a.size + b.size := by
+  obtain ⟨sa, -⟩ := written_offsets left a ha
+  obtain ⟨sb, -⟩ := written_offsets right b hb
+  rw [headWidth_offset, offsetSlots_append, bodyWidth_append, List.length_append, Nat.add_mul,
+    sa, sb]
+  omega
+
+/-- Joining two variable-width encodings succeeds when their combined size fits in an offset. -/
+theorem assemble_offset_append_ok
+    -- Two variable-width sequences and their individual encodings.
+    (left right : List Bytes) (a b : Bytes)
+    -- The left sequence assembles to `a`.
+    (ha : assemble (left.map fun _ => false) left = .ok a)
+    -- The right sequence assembles to `b`.
+    (hb : assemble (right.map fun _ => false) right = .ok b)
+    -- The combined byte length stays below the offset ceiling.
+    (fits : a.size + b.size < 2 ^ (8 * bytesPerOffset)) :
+    -- The joined sequence assembles to a byte array whose size is the sum of the two sizes.
+    ∃ bytes, assemble ((left ++ right).map fun _ => false) (left ++ right) = .ok bytes ∧
+      bytes.size = a.size + b.size := by
+  have sum := joined_width_eq left right a b ha hb
+  let xs := left ++ right
+  have made : assemble (xs.map fun _ => false) xs =
+      .ok (headOf (xs.length * bytesPerOffset) (offsetSlots xs) ++ concatParts xs) := by
+    rw [assemble_eq]
+    change (do
+      if 2 ^ (8 * bytesPerOffset) ≤ headWidth (offsetSlots xs) + bodyWidth (offsetSlots xs) then
+        throw (Err.offsetOverflow (headWidth (offsetSlots xs) + bodyWidth (offsetSlots xs)))
+      return headOf (headWidth (offsetSlots xs)) (offsetSlots xs) ++ bodiesOf (offsetSlots xs)) = _
+    rw [show headWidth (offsetSlots xs) + bodyWidth (offsetSlots xs) = a.size + b.size from sum,
+      ite_eq_right (Nat.not_le.mpr fits)]
+    simp [headWidth_offset, bodiesOf_offset, pure, Except.pure]
+  obtain ⟨size, -⟩ := written_offsets xs _ made
+  refine ⟨_, made, ?_⟩
+  rw [size, ← headWidth_offset xs]
+  exact sum
+
+/-- Joining two variable-width encodings rebases the left and right offset tables. -/
+theorem readOffsets_assemble_offset_append
+    -- Two variable-width sequences, their encodings, and the joined encoding.
+    (left right : List Bytes) (a b bytes : Bytes)
+    -- The left sequence assembles to `a`.
+    (ha : assemble (left.map fun _ => false) left = .ok a)
+    -- The right sequence assembles to `b`.
+    (hb : assemble (right.map fun _ => false) right = .ok b)
+    -- The joined sequence assembles to `bytes`.
+    (hab : assemble ((left ++ right).map fun _ => false) (left ++ right) = .ok bytes) :
+    -- Left offsets gain the right header width; right offsets gain the full left encoding size.
+    readOffsets bytes (left.length + right.length) =
+      (readOffsets a left.length).map (· + right.length * bytesPerOffset) ++
+        (readOffsets b right.length).map (· + a.size) := by
+  obtain ⟨sa, ra⟩ := written_offsets left a ha
+  obtain ⟨-, rb⟩ := written_offsets right b hb
+  obtain ⟨-, offsets⟩ := written_offsets (left ++ right) bytes hab
+  rw [← List.length_append, offsets, runningOffsets_append, ra, rb]
+  simp only [List.length_append]
+  change runningOffsets ((left.length + right.length) * bytesPerOffset) left ++
+    runningOffsets ((left.length + right.length) * bytesPerOffset +
+      bodyWidth (offsetSlots left)) right = _
+  rw [Nat.add_mul, runningOffsets_add,
+    show left.length * bytesPerOffset + right.length * bytesPerOffset +
+      bodyWidth (offsetSlots left) = right.length * bytesPerOffset + a.size by omega,
+    runningOffsets_add]
+
+/-- The body slice of a joined variable-width encoding is the concatenation of both body slices. -/
+theorem extract_assemble_offset_append
+    -- Two variable-width sequences, their encodings, and the joined encoding.
+    (left right : List Bytes) (a b bytes : Bytes)
+    -- The left sequence assembles to `a`.
+    (ha : assemble (left.map fun _ => false) left = .ok a)
+    -- The right sequence assembles to `b`.
+    (hb : assemble (right.map fun _ => false) right = .ok b)
+    -- The joined sequence assembles to `bytes`.
+    (hab : assemble ((left ++ right).map fun _ => false) (left ++ right) = .ok bytes) :
+    -- Extracting after the combined header yields the two body slices concatenated.
+    bytes.extract ((left.length + right.length) * bytesPerOffset) bytes.size =
+      a.extract (left.length * bytesPerOffset) a.size ++
+        b.extract (right.length * bytesPerOffset) b.size := by
+  rw [← List.length_append, written_body (left ++ right) bytes hab, written_body left a ha,
+    written_body right b hb, concatParts_append]
+
+/-- Joining two variable-width encodings reports overflow at the combined offset ceiling. -/
+theorem assemble_offset_append_overflow
+    -- Two variable-width sequences and their individual encodings.
+    (left right : List Bytes) (a b : Bytes)
+    -- The left sequence assembles to `a`.
+    (ha : assemble (left.map fun _ => false) left = .ok a)
+    -- The right sequence assembles to `b`.
+    (hb : assemble (right.map fun _ => false) right = .ok b)
+    -- The combined byte length reaches or exceeds the offset ceiling.
+    (over : 2 ^ (8 * bytesPerOffset) ≤ a.size + b.size) :
+    -- Assembling the joined sequence fails with an offset overflow at the combined size.
+    assemble ((left ++ right).map fun _ => false) (left ++ right) =
+      .error (.offsetOverflow (a.size + b.size)) := by
+  have sum := joined_width_eq left right a b ha hb
+  rw [assemble_eq]
+  change (if headWidth (offsetSlots (left ++ right)) +
+    bodyWidth (offsetSlots (left ++ right)) ≥ _ then _ else _) = _
+  rw [sum, ite_eq_left over]
+  rfl
+
 /-- The first offset names where the bodies begin. -/
 theorem runningOffsets_head (start : Nat) (part : Bytes) (rest : List Bytes) :
     (runningOffsets start (part :: rest)).headD 0 = start := by

@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, joining two variable-width SSZ encodings rebases their offset tables and concatenates their bodies.
+  `runningOffsets_append`, `runningOffsets_add`, `assemble_offset_append_ok`, `readOffsets_assemble_offset_append`, `extract_assemble_offset_append`, and `assemble_offset_append_overflow` (new, `Serialization/Proofs/Ssz/Codec/Table.lean`) characterize the joined encoding and its overflow ceiling.
 - In Lean, a block parameter reads back exactly when it is not a number in `[2^252, 2^256)` ([#6897](https://github.com/ethereum/EthLib/pull/6897)).
   Such a number has 64 hex digits, so its text reads as the hash whose 32 bytes are the number, big-endian.
   `hash32_quantityJson_eq_ok_iff` (new, `Execution/Proofs/Rpc/BlockParam.lean`) shows when the text of a number reads as a hash, and which hash.
