@@ -9,11 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the deliveries, message cache, IWANT answers and answer counts of a received gossipsub RPC have a closed form in the state before it ([#6895](https://github.com/ethereum/EthLib/pull/6895)).
-  `receiveRpc_delivered_eq` (new, `Networking/Proofs/Gossip/Router.lean`) lists the delivered messages: the new, accepted publications on joined topics, in order.
+- In Lean, the deliveries, message cache, IWANT answers and answer counts of a received gossipsub RPC have a closed form ([#6895](https://github.com/ethereum/EthLib/pull/6895)).
+  `receiveRpc_delivered_eq` (new, `Networking/Proofs/Gossip/Router.lean`) lists the delivered messages: none from a graylisted sender that is not explicit, and otherwise the new, accepted publications on joined topics, in order.
   `receiveRpc_mcache_eq` (new, same file) shows that the message cache gets each delivered message, in order, and nothing else.
   `receiveRpc_answers_eq` (new, same file) lists the answers to the IWANTs, in the order of their IDs, each while its count stays below the retransmission limit.
-  `receiveRpc_answered_eq` (new, same file) gives the count of answers of each ID to the sender: the old count, plus its asks up to the limit when the cache holds it.
+  A sender below the graylist or gossip threshold that is not explicit gets none.
+  `receiveRpc_answered_eq` (new, same file) gives the count of answers of each ID to the sender.
+  When the cache after the RPC holds the ID, each of its asks adds one while the count is below the limit.
 - In Lean, an incoming GossipSub RPC determines its deliveries, updated message cache, ordered IWANT replies, and answer counters directly from the initial state.
   `receiveRpc_replies` (new, `Networking/Proofs/Gossip/WantReplies.lean`) characterizes delivered publications, cache updates, per-ID IWANT retransmission quotas, and sender/peer answer counters without extra preconditions.
 - In Lean, a filter of delivered relay payloads commutes with the sort by value, and each payload has an exact place in the sorted answer ([#6892](https://github.com/ethereum/EthLib/pull/6892)).

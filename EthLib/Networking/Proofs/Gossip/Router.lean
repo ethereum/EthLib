@@ -2835,7 +2835,7 @@ private theorem filterMap_zipIdx_take_append {α β : Type} (f : List α → α 
       List.take_append_of_le_length (Nat.le_refl xs.length), List.take_length]
     cases f xs a <;> rfl
 
-/-- The answers to the IDs `ids` in order: an ID gets its cached message while its quota allows. -/
+/-- The answers to the IDs `ids` in order: an ID gets its cached message while below the limit. -/
 private def iwantReplies (cache : MessageCache) (src : PeerId) (limit : Nat)
     (old : MessageId → Nat) (ids : List MessageId) : List (PeerId × Message) :=
   ids.zipIdx.filterMap fun x =>
@@ -2853,14 +2853,14 @@ private theorem iwantReplies_append (cache : MessageCache) (src : PeerId) (limit
   rw [iwantReplies, h]
   by_cases ok : old a + ids.count a < limit <;> simp only [ok, ↓reduceIte] <;> rfl
 
-/-- The count of answers of an ID after the IDs `ids`: it grows by its occurrences, up to the limit.
+/-- The count of answers of an ID after the IDs `ids`: its occurrences add while below the limit.
 
 It stays when the cache does not hold the ID. -/
 private def answeredAfter (cache : MessageCache) (limit : Nat) (old : MessageId → Nat)
     (ids : List MessageId) (id : MessageId) : Nat :=
   old id + if (cache.get id).isSome then min (limit - old id) (ids.count id) else 0
 
-/-- For a cached ID, the count after the IDs `ids` is below the limit when it is without the cap. -/
+/-- For a cached ID, the capped count after `ids` is below the limit exactly when the sum is. -/
 private theorem answeredAfter_lt_iff (cache : MessageCache) (limit : Nat) (old : MessageId → Nat)
     (ids : List MessageId) (id : MessageId) (m : Message) (hit : cache.get id = some m) :
     answeredAfter cache limit old ids id < limit ↔ old id + ids.count id < limit := by
@@ -3039,14 +3039,18 @@ private theorem receiveRpc_replies_facts :
     -- The delivered messages: none from a graylisted sender that is not explicit.
     let ms := if (standing src).belowGraylist = true ∧ src ∉ s.explicit then []
       else deliveries s msgId validate now (p.seen_ttl * 1000) rpc.publish
-    -- The IDs asked for: none from such a sender, or one below the gossip threshold.
+    -- The IDs asked for: none from a sender below either threshold, unless explicit.
     let ids := if ((standing src).belowGraylist = true ∨ (standing src).belowGossip = true) ∧
         src ∉ s.explicit then [] else iwantIds rpc.control
     -- The counts of answers to the sender before the RPC.
     let old := fun id => countOf s.counts.answered (src, id)
+    -- The delivered messages are `ms`.
     r.2.delivered = ms ∧
+    -- The message cache gets each of them, in order.
     r.1.mcache = ms.foldl (fun cache m => cache.put (msgId m) m) s.mcache ∧
+    -- The answers to the IDs, read against the cache after the RPC.
     r.2.answers = iwantReplies r.1.mcache src c.gossipRetransmission old ids ∧
+    -- The count of answers of each ID to the sender.
     ∀ id, countOf r.1.counts.answered (src, id) =
       answeredAfter r.1.mcache c.gossipRetransmission old ids id := by
   intro r ms ids old
@@ -3117,11 +3121,9 @@ private theorem receiveRpc_replies_facts :
     unfold iwantIds
     exact ⟨h.1, rfl, h.2.1, h.2.2⟩
 
-/-- The messages that an RPC delivers, in order: its new, accepted publications on joined topics.
-
-A publication is new when its ID is neither in the seen cache nor that of an earlier publication
-on a joined topic. -/
+/-- The messages that an RPC delivers, in order: its new, accepted publications on joined topics. -/
 theorem receiveRpc_delivered_eq :
+    -- The messages that the RPC delivers.
     (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.delivered =
       -- None from a graylisted sender that is not explicit.
       if (standing src).belowGraylist = true ∧ src ∉ s.explicit then [] else
@@ -3147,9 +3149,7 @@ theorem receiveRpc_mcache_eq :
   rw [d]
   exact m
 
-/-- The answers of an RPC to its IWANTs, in the order of their IDs.
-
-An ID gets the message of the cache after the RPC, while its answers stay below the limit. -/
+/-- The answers of an RPC to its IWANTs, in the order of their IDs. -/
 theorem receiveRpc_answers_eq :
     -- The router and output after the RPC.
     let r := receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s
@@ -3160,7 +3160,7 @@ theorem receiveRpc_answers_eq :
       else rpc.control.iwant.flatMap fun w => (w.messageIds.filterMap MessageId.ofBytes?).eraseDups
     -- Each ID `x.1` at index `x.2`, in order.
     r.2.answers = ids.zipIdx.filterMap fun x =>
-      -- Its old count and its earlier occurrences stay below the limit.
+      -- Its old count plus its earlier occurrences stays below the limit.
       if countOf s.counts.answered (src, x.1) + (ids.take x.2).count x.1 <
           c.gossipRetransmission then
         -- Then the sender gets the message that the cache holds, if any.
@@ -3169,9 +3169,7 @@ theorem receiveRpc_answers_eq :
   (receiveRpc_replies_facts p c backoffMs pruneBackoffMs standing msgId validate now src rpc
     s).2.2.1
 
-/-- The count of answers of an ID to the sender of an RPC: it grows by its asks, up to the limit.
-
-It stays when the cache after the RPC does not hold the ID. -/
+/-- The count of answers of an ID to the sender of an RPC: its asks add while below the limit. -/
 theorem receiveRpc_answered_eq (id : MessageId) :
     -- The router after the RPC.
     let r := (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1
@@ -3182,7 +3180,7 @@ theorem receiveRpc_answered_eq (id : MessageId) :
     -- The old count.
     let old := countOf s.counts.answered (src, id)
     countOf r.counts.answered (src, id) = old +
-      -- It grows by the occurrences of the ID, up to the limit, when the cache holds it.
+      -- It grows by the occurrences of the ID while below the limit, when the cache holds it.
       if (r.mcache.get id).isSome then min (c.gossipRetransmission - old) (ids.count id) else 0 :=
   (receiveRpc_replies_facts p c backoffMs pruneBackoffMs standing msgId validate now src rpc
     s).2.2.2 id
