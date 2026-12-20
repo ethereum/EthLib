@@ -25,45 +25,85 @@ open Base
 
 /-- The values of a preset, from Phase 0 to Gloas. -/
 structure Preset where
-  /-- The most committees in one slot. -/
+  /-- The most committees in one slot.
+
+  The Phase 0 beacon chain specification sets `2^6` on mainnet, §Presets, Misc. -/
   MAX_COMMITTEES_PER_SLOT : UInt64
-  /-- The committee size that the assignment of committees aims for. -/
+  /-- The committee size that the assignment of committees aims for.
+
+  The Phase 0 beacon chain specification sets `2^7` on mainnet, §Presets, Misc. -/
   TARGET_COMMITTEE_SIZE : UInt64
-  /-- The most validators in one committee. -/
+  /-- The most validators in one committee.
+
+  The Phase 0 beacon chain specification sets `2^11` on mainnet, §Presets, Misc. -/
   MAX_VALIDATORS_PER_COMMITTEE : UInt64
-  /-- The number of rounds of the shuffle. -/
+  /-- The number of rounds of the shuffle.
+
+  The Phase 0 beacon chain specification sets `90` on mainnet, §Presets, Misc. -/
   SHUFFLE_ROUND_COUNT : UInt64
-  /-- The balance increment divided by this is one step of hysteresis. -/
+  /-- The balance increment divided by this is one step of hysteresis.
+
+  The Phase 0 beacon chain specification sets `4` on mainnet, §Presets, Misc. -/
   HYSTERESIS_QUOTIENT : UInt64
-  /-- A balance more than this many steps below the effective balance lowers it. -/
+  /-- A balance more than this many steps below the effective balance lowers it.
+
+  The Phase 0 beacon chain specification sets `1` on mainnet, §Presets, Misc. -/
   HYSTERESIS_DOWNWARD_MULTIPLIER : UInt64
-  /-- A balance more than this many steps above the effective balance raises it. -/
+  /-- A balance more than this many steps above the effective balance raises it.
+
+  The Phase 0 beacon chain specification sets `5` on mainnet, §Presets, Misc. -/
   HYSTERESIS_UPWARD_MULTIPLIER : UInt64
-  /-- The smallest amount of a deposit. -/
+  /-- The smallest amount of a deposit.
+
+  The Phase 0 beacon chain specification sets `2^0 * 10^9` on mainnet, §Presets, Gwei values. -/
   MIN_DEPOSIT_AMOUNT : Gwei
-  /-- The largest effective balance of a validator before Electra. -/
+  /-- The largest effective balance of a validator before Electra.
+
+  The Phase 0 beacon chain specification sets `2^5 * 10^9` on mainnet, §Presets, Gwei values. -/
   MAX_EFFECTIVE_BALANCE : Gwei
-  /-- Each effective balance is a multiple of this amount. -/
+  /-- Each effective balance is a multiple of this amount.
+
+  The Phase 0 beacon chain specification sets `2^0 * 10^9` on mainnet, §Presets, Gwei values. -/
   EFFECTIVE_BALANCE_INCREMENT : Gwei
-  /-- The fewest slots from the slot of an attestation to the block that includes it. -/
+  /-- The fewest slots from the slot of an attestation to the block that includes it.
+
+  The Phase 0 beacon chain specification sets `2^0` on mainnet, §Presets, Time parameters. -/
   MIN_ATTESTATION_INCLUSION_DELAY : Slot
-  /-- The number of slots in one epoch. -/
+  /-- The number of slots in one epoch.
+
+  The Phase 0 beacon chain specification sets `2^5` on mainnet, §Presets, Time parameters. -/
   SLOTS_PER_EPOCH : Slot
-  /-- The committees of an epoch are fixed at least this many epochs before it starts. -/
+  /-- The committees of an epoch are fixed at least this many epochs before it starts.
+
+  The Phase 0 beacon chain specification sets `2^0` on mainnet, §Presets, Time parameters. -/
   MIN_SEED_LOOKAHEAD : Epoch
-  /-- An activation or an exit takes effect one more than this many epochs after the current one. -/
+  /-- An activation or an exit takes effect one more than this many epochs after the current one.
+
+  The Phase 0 beacon chain specification sets `2^2` on mainnet, §Presets, Time parameters. -/
   MAX_SEED_LOOKAHEAD : Epoch
-  /-- The number of epochs in one period of votes on the state of the deposit contract. -/
+  /-- The number of epochs in one period of votes on the state of the deposit contract.
+
+  The Phase 0 beacon chain specification sets `2^6` on mainnet, §Presets, Time parameters. -/
   EPOCHS_PER_ETH1_VOTING_PERIOD : Epoch
-  /-- The number of recent block roots and state roots that the state keeps. -/
+  /-- The number of recent block roots and state roots that the state keeps.
+
+  The Phase 0 beacon chain specification sets `2^13` on mainnet, §Presets, Time parameters. -/
   SLOTS_PER_HISTORICAL_ROOT : Slot
-  /-- The inactivity leak starts when finality lags the previous epoch by more than this. -/
+  /-- The inactivity leak starts when finality lags the previous epoch by more than this.
+
+  The Phase 0 beacon chain specification sets `2^2` on mainnet, §Presets, Time parameters. -/
   MIN_EPOCHS_TO_INACTIVITY_PENALTY : Epoch
-  /-- The number of recent epochs whose RANDAO mix the state keeps. -/
+  /-- The number of recent epochs whose RANDAO mix the state keeps.
+
+  The Phase 0 beacon chain specification sets `2^16` on mainnet, §Presets, State list lengths. -/
   EPOCHS_PER_HISTORICAL_VECTOR : Epoch
-  /-- The number of recent epochs whose slashed balance the state keeps. -/
+  /-- The number of recent epochs whose slashed balance the state keeps.
+
+  The Phase 0 beacon chain specification sets `2^13` on mainnet, §Presets, State list lengths. -/
   EPOCHS_PER_SLASHINGS_VECTOR : Epoch
-  /-- The most historical roots that the state can hold. -/
+  /-- The most historical roots that the state can hold.
+
+  The Phase 0 beacon chain specification sets `2^24` on mainnet, §Presets, State list lengths. -/
   HISTORICAL_ROOTS_LIMIT : UInt64
   /-- Before Gloas: the most validators that the registry can hold.
 
@@ -71,13 +111,23 @@ structure Preset where
 
   A validator at a position of 2^40 or more would then read as a builder in a withdrawal.
 
-  At every fork the value bounds the lists with one entry per validator in the API messages. -/
+  At every fork the value bounds the lists with one entry per validator in the API messages.
+
+  The Phase 0 beacon chain specification sets `2^40` on mainnet, §Presets, State list lengths. -/
   VALIDATOR_REGISTRY_LIMIT : UInt64
-  /-- The factor that scales the base reward. -/
+  /-- The factor that scales the base reward.
+
+  [EIP-2982 §Parameters][eip-2982] sets `2^6` on mainnet.
+
+  [eip-2982]: https://eips.ethereum.org/EIPS/eip-2982#parameters -/
   BASE_REWARD_FACTOR : UInt64
-  /-- Before Electra: the slashed effective balance divided by this is the whistleblower reward. -/
+  /-- Before Electra: the slashed effective balance divided by this is the whistleblower reward.
+
+  The Phase 0 beacon chain specification sets `2^9` on mainnet, §Presets, Rewards and penalties. -/
   WHISTLEBLOWER_REWARD_QUOTIENT : UInt64
-  /-- In Phase 0: a reward divided by this is the share of the block proposer. -/
+  /-- In Phase 0: a reward divided by this is the share of the block proposer.
+
+  The Phase 0 beacon chain specification sets `2^3` on mainnet, §Presets, Rewards and penalties. -/
   PROPOSER_REWARD_QUOTIENT : UInt64
   /-- In Phase 0: the divisor of the inactivity penalty.
 
@@ -85,61 +135,141 @@ structure Preset where
 
   [eip-2982]: https://eips.ethereum.org/EIPS/eip-2982#initial-punitive-parameters -/
   INACTIVITY_PENALTY_QUOTIENT : UInt64
-  /-- In Phase 0: the effective balance divided by this is the first penalty of a slashing. -/
+  /-- In Phase 0: the effective balance divided by this is the first penalty of a slashing.
+
+  [EIP-2982 §Parameters][eip-2982] sets `2^7` on mainnet.
+
+  [eip-2982]: https://eips.ethereum.org/EIPS/eip-2982#parameters -/
   MIN_SLASHING_PENALTY_QUOTIENT : UInt64
-  /-- In Phase 0: the factor of the total slashed balance in the penalty of a slashing. -/
+  /-- In Phase 0: the factor of the total slashed balance in the penalty of a slashing.
+
+  [EIP-2982 §Parameters][eip-2982] sets `1` on mainnet.
+
+  [eip-2982]: https://eips.ethereum.org/EIPS/eip-2982#parameters -/
   PROPORTIONAL_SLASHING_MULTIPLIER : UInt64
-  /-- The most proposer slashings in one block. -/
+  /-- The most proposer slashings in one block.
+
+  The Phase 0 beacon chain specification sets `2^4` on mainnet.
+
+  See §Presets, Max operations per block. -/
   MAX_PROPOSER_SLASHINGS : UInt64
-  /-- Before Electra: the most attester slashings in one block. -/
+  /-- Before Electra: the most attester slashings in one block.
+
+  The Phase 0 beacon chain specification sets `2^1` on mainnet.
+
+  See §Presets, Max operations per block. -/
   MAX_ATTESTER_SLASHINGS : UInt64
-  /-- Before Electra: the most attestations in one block. -/
+  /-- Before Electra: the most attestations in one block.
+
+  The Phase 0 beacon chain specification sets `2^7` on mainnet.
+
+  See §Presets, Max operations per block. -/
   MAX_ATTESTATIONS : UInt64
-  /-- The most deposits in one block. -/
+  /-- The most deposits in one block.
+
+  The Phase 0 beacon chain specification sets `2^4` on mainnet.
+
+  See §Presets, Max operations per block. -/
   MAX_DEPOSITS : UInt64
-  /-- The most voluntary exits in one block. -/
+  /-- The most voluntary exits in one block.
+
+  The Phase 0 beacon chain specification sets `2^4` on mainnet.
+
+  See §Presets, Max operations per block. -/
   MAX_VOLUNTARY_EXITS : UInt64
-  /-- In Altair: the divisor of the inactivity penalty. -/
+  /-- In Altair: the divisor of the inactivity penalty.
+
+  The Altair beacon chain specification sets `3 * 2^24` on mainnet.
+
+  See §Presets, Rewards and penalties. -/
   INACTIVITY_PENALTY_QUOTIENT_ALTAIR : UInt64
-  /-- In Altair: the effective balance divided by this is the first penalty of a slashing. -/
+  /-- In Altair: the effective balance divided by this is the first penalty of a slashing.
+
+  The Altair beacon chain specification sets `2^6` on mainnet, §Presets, Rewards and penalties. -/
   MIN_SLASHING_PENALTY_QUOTIENT_ALTAIR : UInt64
-  /-- In Altair: the factor of the total slashed balance in the penalty of a slashing. -/
+  /-- In Altair: the factor of the total slashed balance in the penalty of a slashing.
+
+  The Altair beacon chain specification sets `2` on mainnet, §Presets, Rewards and penalties. -/
   PROPORTIONAL_SLASHING_MULTIPLIER_ALTAIR : UInt64
-  /-- From Altair: the number of members of a sync committee. -/
+  /-- From Altair: the number of members of a sync committee.
+
+  The Altair beacon chain specification sets `2^9` on mainnet, §Presets, Sync committee. -/
   SYNC_COMMITTEE_SIZE : UInt64
-  /-- From Altair: the number of epochs that one sync committee serves. -/
+  /-- From Altair: the number of epochs that one sync committee serves.
+
+  The Altair beacon chain specification sets `2^8` on mainnet, §Presets, Sync committee. -/
   EPOCHS_PER_SYNC_COMMITTEE_PERIOD : Epoch
-  /-- From Altair: a light client accepts an update only with at least this many signers. -/
+  /-- From Altair: a light client accepts an update only with at least this many signers.
+
+  The Altair light client sync protocol sets `1` on mainnet, §Presets, Misc. -/
   MIN_SYNC_COMMITTEE_PARTICIPANTS : UInt64
   /-- From Altair: the age in slots past which a light client forces its best update.
 
-  The age runs from the slot of its finalized header to the current slot. -/
+  The age runs from the slot of its finalized header to the current slot.
+
+  The Altair light client sync protocol gives `32 * 256 = 8192` on mainnet, §Presets, Misc. -/
   UPDATE_TIMEOUT : Slot
-  /-- From Bellatrix: the divisor of the inactivity penalty. -/
+  /-- From Bellatrix: the divisor of the inactivity penalty.
+
+  The Bellatrix beacon chain specification sets `2^24` on mainnet.
+
+  See §Presets, Rewards and penalties. -/
   INACTIVITY_PENALTY_QUOTIENT_BELLATRIX : UInt64
-  /-- From Bellatrix to Deneb: the effective balance divided by this is the first penalty. -/
+  /-- From Bellatrix to Deneb: the effective balance divided by this is the first penalty.
+
+  The Bellatrix beacon chain specification sets `2^5` on mainnet.
+
+  See §Presets, Rewards and penalties. -/
   MIN_SLASHING_PENALTY_QUOTIENT_BELLATRIX : UInt64
-  /-- From Bellatrix: the factor of the total slashed balance in the penalty of a slashing. -/
+  /-- From Bellatrix: the factor of the total slashed balance in the penalty of a slashing.
+
+  The Bellatrix beacon chain specification sets `3` on mainnet, §Presets, Rewards and penalties. -/
   PROPORTIONAL_SLASHING_MULTIPLIER_BELLATRIX : UInt64
-  /-- From Bellatrix: the most bytes in one transaction of an execution payload. -/
+  /-- From Bellatrix: the most bytes in one transaction of an execution payload.
+
+  The Bellatrix beacon chain specification sets `2^30` on mainnet, §Presets, Execution. -/
   MAX_BYTES_PER_TRANSACTION : UInt64
-  /-- From Bellatrix: the most transactions in one execution payload. -/
+  /-- From Bellatrix: the most transactions in one execution payload.
+
+  The Bellatrix beacon chain specification sets `2^20` on mainnet, §Presets, Execution. -/
   MAX_TRANSACTIONS_PER_PAYLOAD : UInt64
-  /-- From Bellatrix: the number of bytes of the logs bloom of an execution payload. -/
+  /-- From Bellatrix: the number of bytes of the logs bloom of an execution payload.
+
+  The Bellatrix beacon chain specification sets `2^8` on mainnet, §Presets, Execution. -/
   BYTES_PER_LOGS_BLOOM : UInt64
-  /-- From Bellatrix: the most bytes of extra data in an execution payload. -/
+  /-- From Bellatrix: the most bytes of extra data in an execution payload.
+
+  The Bellatrix beacon chain specification sets `2^5` on mainnet, §Presets, Execution. -/
   MAX_EXTRA_DATA_BYTES : UInt64
-  /-- From Capella: the most changes of withdrawal credentials in one block. -/
+  /-- From Capella: the most changes of withdrawal credentials in one block.
+
+  The Capella beacon chain specification sets `2^4` on mainnet.
+
+  See §Presets, Max operations per block. -/
   MAX_BLS_TO_EXECUTION_CHANGES : UInt64
-  /-- From Capella: the most withdrawals in one execution payload. -/
+  /-- From Capella: the most withdrawals in one execution payload.
+
+  The Capella beacon chain specification sets `2^4` on mainnet, §Presets, Execution. -/
   MAX_WITHDRAWALS_PER_PAYLOAD : UInt64
-  /-- From Capella: the most validators that one sweep for withdrawals reads. -/
+  /-- From Capella: the most validators that one sweep for withdrawals reads.
+
+  The Capella beacon chain specification sets `2^14` on mainnet.
+
+  See §Presets, Withdrawals processing. -/
   MAX_VALIDATORS_PER_WITHDRAWALS_SWEEP : UInt64
-  /-- From Deneb: the most blob commitments in one block. -/
+  /-- From Deneb: the most blob commitments in one block.
+
+  The Deneb beacon chain specification sets `2^12` on mainnet, §Presets, Execution. -/
   MAX_BLOB_COMMITMENTS_PER_BLOCK : UInt64
-  /-- From Deneb: the depth of the proof that one blob commitment is in a block body. -/
+  /-- From Deneb: the depth of the proof that one blob commitment is in a block body.
+
+  The Deneb networking specification sets `17` on mainnet, §Presets. -/
   KZG_COMMITMENT_INCLUSION_PROOF_DEPTH : UInt64
-  /-- From Deneb: the number of field elements in a blob. -/
+  /-- From Deneb: the number of field elements in a blob.
+
+  [EIP-4844 §Parameters][eip-4844] sets `4096` on mainnet.
+
+  [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#parameters -/
   FIELD_ELEMENTS_PER_BLOB : UInt64
   /-- From Electra: the balance that activates a validator.
 
@@ -151,17 +281,27 @@ structure Preset where
 
   [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#consensus-layer) defines it. -/
   MAX_EFFECTIVE_BALANCE_ELECTRA : Gwei
-  /-- From Electra: the effective balance divided by this is the first penalty of a slashing. -/
+  /-- From Electra: the effective balance divided by this is the first penalty of a slashing.
+
+  The Electra beacon chain specification sets `2^12` on mainnet, §Presets, Rewards and penalties. -/
   MIN_SLASHING_PENALTY_QUOTIENT_ELECTRA : UInt64
-  /-- From Electra: the slashed effective balance divided by this is the whistleblower reward. -/
+  /-- From Electra: the slashed effective balance divided by this is the whistleblower reward.
+
+  The Electra beacon chain specification sets `2^12` on mainnet, §Presets, Rewards and penalties. -/
   WHISTLEBLOWER_REWARD_QUOTIENT_ELECTRA : UInt64
   /-- From Electra to before Gloas: the most pending deposits that the state can hold.
 
-  From Gloas the queue of pending deposits has no limit. -/
+  From Gloas the queue of pending deposits has no limit.
+
+  The Electra beacon chain specification sets `2^27` on mainnet, §Presets, State list lengths. -/
   PENDING_DEPOSITS_LIMIT : UInt64
-  /-- From Electra: the most pending partial withdrawals that the state can hold. -/
+  /-- From Electra: the most pending partial withdrawals that the state can hold.
+
+  The Electra beacon chain specification sets `2^27` on mainnet, §Presets, State list lengths. -/
   PENDING_PARTIAL_WITHDRAWALS_LIMIT : UInt64
-  /-- From Electra: the most pending consolidations that the state can hold. -/
+  /-- From Electra: the most pending consolidations that the state can hold.
+
+  The Electra beacon chain specification sets `2^18` on mainnet, §Presets, State list lengths. -/
   PENDING_CONSOLIDATIONS_LIMIT : UInt64
   /-- From Electra: the most attester slashings in one block.
 
@@ -171,19 +311,35 @@ structure Preset where
 
   [EIP-7549](https://eips.ethereum.org/EIPS/eip-7549#max_attestations-value) lowers it. -/
   MAX_ATTESTATIONS_ELECTRA : UInt64
-  /-- From Electra: the most deposit requests in one execution payload. -/
+  /-- From Electra: the most deposit requests in one execution payload.
+
+  The Electra beacon chain specification sets `2^13` on mainnet, §Presets, Execution. -/
   MAX_DEPOSIT_REQUESTS_PER_PAYLOAD : UInt64
-  /-- From Electra: the most withdrawal requests in one execution payload. -/
+  /-- From Electra: the most withdrawal requests in one execution payload.
+
+  The Electra beacon chain specification sets `2^4` on mainnet, §Presets, Execution. -/
   MAX_WITHDRAWAL_REQUESTS_PER_PAYLOAD : UInt64
-  /-- From Electra: the most consolidation requests in one execution payload. -/
+  /-- From Electra: the most consolidation requests in one execution payload.
+
+  The Electra beacon chain specification sets `2^1` on mainnet, §Presets, Execution. -/
   MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD : UInt64
-  /-- From Electra: the most pending partial withdrawals that one sweep processes. -/
+  /-- From Electra: the most pending partial withdrawals that one sweep processes.
+
+  The Electra beacon chain specification sets `2^3` on mainnet, §Presets, Withdrawals processing. -/
   MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP : UInt64
-  /-- From Electra: the most pending deposits that one epoch processes. -/
+  /-- From Electra: the most pending deposits that one epoch processes.
+
+  The Electra beacon chain specification sets `2^4` on mainnet.
+
+  See §Presets, Pending deposits processing. -/
   MAX_PENDING_DEPOSITS_PER_EPOCH : UInt64
-  /-- From Fulu: the depth of the proof that the list of blob commitments is in a block body. -/
+  /-- From Fulu: the depth of the proof that the list of blob commitments is in a block body.
+
+  The Fulu networking specification sets `4` on mainnet, §Presets. -/
   KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH : UInt64
-  /-- From Fulu: the number of field elements in a cell. -/
+  /-- From Fulu: the number of field elements in a cell.
+
+  The Fulu data availability sampling specification sets `64` on mainnet, §Presets, Blob. -/
   FIELD_ELEMENTS_PER_CELL : UInt64
   /-- From Gloas: the number of members of the payload timeliness committee of a slot.
 
@@ -192,13 +348,29 @@ structure Preset where
   [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#misc-1
   -/
   PTC_SIZE : UInt64
-  /-- From Gloas: the most payload attestations in one block. -/
+  /-- From Gloas: the most payload attestations in one block.
+
+  [EIP-7732 §Preset, Max operations per block][eip-7732] sets `2^2` on mainnet.
+
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#max-operations-per-block -/
   MAX_PAYLOAD_ATTESTATIONS : UInt64
-  /-- From Gloas: the most builder deposit requests in one execution payload. -/
+  /-- From Gloas: the most builder deposit requests in one execution payload.
+
+  [EIP-7732 §Preset, Execution][eip-7732] sets `2^6` on mainnet.
+
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#execution -/
   MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD : UInt64
-  /-- From Gloas: the most builder exit requests in one execution payload. -/
+  /-- From Gloas: the most builder exit requests in one execution payload.
+
+  [EIP-7732 §Preset, Execution][eip-7732] sets `2^4` on mainnet.
+
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#execution -/
   MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD : UInt64
-  /-- From Gloas: the most builders that one sweep for withdrawals reads. -/
+  /-- From Gloas: the most builders that one sweep for withdrawals reads.
+
+  [EIP-7732 §Preset, Withdrawals processing][eip-7732] sets `2^14` on mainnet.
+
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#withdrawals-processing -/
   MAX_BUILDERS_PER_WITHDRAWALS_SWEEP : UInt64
   /-- EthLib requires at least one slot in an epoch, which its sources do not state.
 
@@ -214,14 +386,20 @@ namespace Preset
 
 variable (preset : Preset)
 
-/-- From Fulu: the number of field elements in an extended blob, twice those of a blob. -/
+/-- From Fulu: the number of field elements in an extended blob, twice those of a blob.
+
+The Fulu data availability sampling specification defines it so, §Presets, Blob. -/
 def FIELD_ELEMENTS_PER_EXT_BLOB : UInt64 := 2 * preset.FIELD_ELEMENTS_PER_BLOB
 
-/-- From Fulu: the number of cells in an extended blob. -/
+/-- From Fulu: the number of cells in an extended blob.
+
+The Fulu data availability sampling specification defines it so, §Presets, Blob. -/
 def CELLS_PER_EXT_BLOB : UInt64 :=
   preset.FIELD_ELEMENTS_PER_EXT_BLOB / preset.FIELD_ELEMENTS_PER_CELL
 
-/-- From Fulu: the number of columns of the matrix of extended blobs, one for each cell. -/
+/-- From Fulu: the number of columns of the matrix of extended blobs, one for each cell.
+
+The Fulu data availability sampling specification defines it so, §Presets, Size parameters. -/
 def NUMBER_OF_COLUMNS : UInt64 := preset.CELLS_PER_EXT_BLOB
 
 /-- The mainnet preset. -/
