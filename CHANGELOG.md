@@ -5531,6 +5531,7 @@ Not yet released.
   A private `UInt64` copy in `Consensus/Proofs/ForkChoice/Ghost.lean` is removed for the same reason.
   Migration: replace `Serialization.Ssz.X` with `Base.X` for each of the seven names.
   Replace `UInt8.compare_eq_compare_toNat` with `UInt8.compare_eq_toNat_compare_toNat`, from `Batteries.Data.UInt`.
+
 - In Lean, the 64-bit word arithmetic keeps one copy of the wrapping sum lemma and of the borrow subtraction ([#6865](https://github.com/ethereum/EthLib/pull/6865)).
   `Word64.add_exact` (`Cryptography/Word64.lean`) goes: it repeated `Base.Uint64.toNat_add_of_lt`, which moves from `Base/Proofs/Uint64.lean` to `Base/Uint64.lean` with the same name and statement.
   `Secp256k1.Montgomery.subtractColumnCarry` goes: it computed the same words as `Word64.subWithBorrow`, which the difference of products now calls.
@@ -5544,6 +5545,7 @@ Not yet released.
   - `Serialization.Proofs.Der.size_eq_length` and `Serialization.Proofs.Der.data_toList_eq_nil_of_isEmpty` (`Serialization/Proofs/Der.lean`) → `Base.size_eq_length` and `Base.data_toList_eq_nil_of_isEmpty`.
   - `Base.extract_toList_eq_take_drop` (new, `Base/Proofs/ByteList.lean`) states that the bytes of a slice are the bytes after its start, up to its end.
     It replaces the private copies in the DER, scrypt and ChaCha20-Poly1305 proofs.
+  No statement changes.
   Migration: import `EthLib.Base.Proofs.ByteList`, and use the `Base` names or `open EthLib.Base`.
 
 - The snap/1 GetTrieNodes check reads a trie node path by its position in its list, not by its length ([#6846](https://github.com/ethereum/EthLib/pull/6846)).
