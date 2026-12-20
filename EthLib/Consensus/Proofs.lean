@@ -301,6 +301,7 @@ public import EthLib.Consensus.Proofs.Shuffle
 public import EthLib.Consensus.Proofs.Slasher
 public import EthLib.Consensus.Proofs.SlashingProtection
 public import EthLib.Consensus.Proofs.SlashingProtectionCollision
+public import EthLib.Consensus.Proofs.SlashingProtectionLimits
 public import EthLib.Consensus.Proofs.SlashingProtectionConvergence
 public import EthLib.Consensus.Proofs.ShufflePermutation
 public import EthLib.Consensus.Proofs.SignatureChecks
