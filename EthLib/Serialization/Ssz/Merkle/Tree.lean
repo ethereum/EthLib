@@ -18,8 +18,8 @@ The core rules of packing, bounded trees and mixing in are stated in EthLib's ow
 
 [EIP-7916][eip7916] defines the progressive tree, and [EIP-7495][eip7495] the layout word.
 
-[eip7916]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-7916.md#progressive-merkle-tree
-[eip7495]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-7495.md#merkleization
+[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#progressive-merkle-tree
+[eip7495]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7495.md#merkleization
 -/
 
 @[expose] public section

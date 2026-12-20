@@ -17,7 +17,7 @@ Its bits below the leading one are its turns, 1 for right, from the top down.
 
 [EIP-7916][eip7916] places the chunks of a progressive shape on a spine.
 
-[eip7916]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-7916.md#progressive-merkle-tree
+[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#progressive-merkle-tree
 -/
 
 @[expose] public section

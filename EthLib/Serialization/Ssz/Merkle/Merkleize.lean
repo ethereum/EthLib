@@ -14,7 +14,7 @@ Here `H` is the hash the caller gives.
 
 [EIP-7916][eip7916] defines the progressive tree: a spine of subtrees of 1, 4, 16, ... leaves.
 
-[eip7916]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-7916.md#progressive-merkle-tree
+[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#progressive-merkle-tree
 -/
 
 @[expose] public section
@@ -149,7 +149,7 @@ decreasing_by
 
 Source: [EIP-7916, Progressive Merkle tree][eip7916].
 
-[eip7916]: https://github.com/ethereum/EIPs/blob/875fcf6d084c096195fec170310514444f537133/EIPS/eip-7916.md#progressive-merkle-tree
+[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#progressive-merkle-tree
 -/
 def progressiveRoot (combine : α → α → α) (zero : α) (chunks : List α)
     (level : Nat := 0) : α :=
