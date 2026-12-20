@@ -675,10 +675,25 @@ macro_rules
       -- MLOAD, KECCAK256 and MCOPY read the first fact in the list that starts where they read.
       --
       -- Otherwise MLOAD and KECCAK256 read along the facts that cover the range.
+      --
+      -- A write that ends within memory keeps its size, even when that size is not a number.
+      --
+      -- Its opcode is checked first, and the bound fails without escaping `first`.
+      | (refine' Triple.seq (mstore_known_of_fit ?lt ?op ?fit ?gas) ?next
+         case op => evm_code [$ls,*]
+         case fit => evm_keepBytes evm_size
+         case lt => evm_code [$ls,*]
+         case gas => evm_gas)
       | (refine' Triple.seq (mstore_known ?lt ?op ?gas) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
          case gas => evm_memGas)
+      -- MSTORE8 within memory, tried first.
+      | (refine' Triple.seq (mstore8_known_of_fit ?lt ?op ?fit ?gas) ?next
+         case op => evm_code [$ls,*]
+         case fit => evm_keepBytes evm_size
+         case lt => evm_code [$ls,*]
+         case gas => evm_gas)
       | (refine' Triple.seq (mstore8_known ?lt ?op ?gas) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
@@ -706,6 +721,13 @@ macro_rules
          case op => evm_code [$ls,*]
          case read => evm_read
          case gas => evm_memGas)
+      -- CALLDATACOPY within memory, tried first.
+      | (refine' Triple.seq (calldatacopy_known_of_fit ?lt ?op ?nz ?fit ?gas) ?next
+         case op => evm_code [$ls,*]
+         case fit => evm_keepBytes evm_size
+         case lt => evm_code [$ls,*]
+         case nz => evm_decide
+         case gas => evm_memGas)
       | (refine' Triple.seq (calldatacopy_known ?lt ?op ?nz ?gas) ?next
          case lt => evm_code [$ls,*]
          case op => evm_code [$ls,*]
@@ -714,6 +736,17 @@ macro_rules
       -- MCOPY of the whole range of a fact, tried first.
       --
       -- The destination keeps only the parts of the facts outside it.
+      --
+      -- A destination within memory keeps its size, and is tried before the general rule.
+      | (refine' Triple.seq (mcopy_known_of_fit ?fork ?lt ?op ?nz ?fact ?len ?fit ?gas) ?next
+         case op => evm_code [$ls,*]
+         case fork => evm_fork
+         case fact => evm_fact
+         case len => evm_size
+         case fit => evm_keepBytes evm_size
+         case lt => evm_code [$ls,*]
+         case nz => evm_decide
+         case gas => evm_memGas)
       | (refine' Triple.seq (mcopy_known ?fork ?lt ?op ?nz ?fact ?len ?gas) ?next
          case fork => evm_fork
          case lt => evm_code [$ls,*]
