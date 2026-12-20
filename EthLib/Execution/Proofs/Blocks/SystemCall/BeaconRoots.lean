@@ -139,11 +139,7 @@ private theorem set_tail
       -- The codes stay.
       (∀ codeHash, evm.state.getCode codeHash = state.getCode codeHash) := by
   have hscale := one_le_storageGasScale fork
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
+  iterate 5 evm_step [CODE, CODE_NUMBER]
   obtain ⟨s', hs', ho', -, ha', hc', -, h'⟩ := sstore_of_account (code := CODE) (pc := 95)
     (gas := gas - 14) (rest := []) (key := add 8191#256 idx) (new := loadWord message.calldata 0 32)
     (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER])
@@ -185,14 +181,7 @@ theorem spec_set
   evm_step [CODE, CODE_NUMBER]
   evm_step [CODE, CODE_NUMBER]
   rw [hcaller, equal_SYSTEM_ADDRESS_self]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
-  evm_step [CODE, CODE_NUMBER]
+  iterate 8 evm_step [CODE, CODE_NUMBER]
   have hberlin : Fork.berlin ≤ fork := Nat.le_trans (by decide) hfork
   obtain ⟨s1, hs1, ho1, -, ha1, hc1, -, h1⟩ := sstore_of_account (code := CODE) (pc := 86)
     (gas := gas - 37) (rest := [mod message.blockEnv.timestamp 8191#256])
@@ -287,12 +276,7 @@ private theorem get_lookupG (hfork : .shapella ≤ fork) (hgas : 5000 ≤ gas) :
           inputWord message.calldata then
           some (storageOf state message.currentTarget (rootSlot (inputWord message.calldata)))
         else none)) := by
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
+  iterate 6 evm_stepG [CODE, CODE_NUMBER]
   by_cases h : inputWord message.calldata = 0
   · have h' : loadWord message.calldata 0 32 = 0 := h
     have hc : isZero (loadWord message.calldata 0 32) ≠ 0 := by simp [isZero, h']
@@ -304,12 +288,7 @@ private theorem get_lookupG (hfork : .shapella ≤ fork) (hgas : 5000 ≤ gas) :
     have hc : isZero (loadWord message.calldata 0 32) = 0 := by
       rw [isZero, ite_eq_right_iff]
       exact fun e => absurd e h'
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
+    iterate 6 evm_stepG [CODE, CODE_NUMBER]
     refine SpecG.seq (sloadG (code := CODE) (pc := 52) (gas := gas - 42)
       (key := mod (loadWord message.calldata 0 32) 8191#256)
       (rest := [loadWord message.calldata 0 32, mod (loadWord message.calldata 0 32) 8191#256])
@@ -352,15 +331,7 @@ theorem specG_get
       (Answer state (getRoot (storageOf state message.currentTarget)
         message.calldata)) := by
   have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
+  iterate 9 evm_stepG [CODE, CODE_NUMBER]
   rw [getRoot_eq]
   by_cases h : message.calldata.size = 32
   · have hs : equal (BitVec.ofNat 256 message.calldata.size) 32#256 ≠ 0 := by simp [equal, h]

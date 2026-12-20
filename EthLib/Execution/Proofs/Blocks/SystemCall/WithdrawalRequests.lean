@@ -540,22 +540,13 @@ private theorem deq_amount
     -- Then the code from byte 308, with `v`, `o`, `k`, `c` and the rest stacked, ends in `Q`.
     Spec fork (At CODE message 308 [v, o, BitVec.ofNat 256 k, BitVec.ofNat 256 c, r2, tail] M g S
       ss returnData) Q := by
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 7 evm_step [CODE, CODE_NUMBER_eq]
   have h68 : (add 16#256 o).toNat = 76 * k + 68 := toNat_add_ofNat_of_lt ho (by omega)
   generalize add 16#256 o = o' at h68 ⊢
   -- The eight bytes of the amount, the low 8 bytes of the word shifted right by 64 bits.
   refine amountBytesCode_CODE.spec (Nat.le_trans (by decide) hfork) h68 (by omega) hR hRs
     (holds_empty (by omega)) (by simp) (by omega) fun M' hR' hs' => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 4 evm_step [CODE, CODE_NUMBER_eq]
   rw [extract_wordBytes_shr, ByteArray.append_empty] at hR'
   exact Spec.reshape (s' := [BitVec.ofNat 256 (k + 1), BitVec.ofNat 256 c, r2, tail])
     (by rw [add, BitVec.ofNat_add_ofNat, Nat.add_comm]) rfl rfl (next M' _ hR' hs' (by omega))
@@ -610,22 +601,7 @@ private theorem deq_body
     bv_omega
   have hMk := hM.1
   rw [Nat.zero_add, size_taken size_record] at hMk
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 16 evm_step [CODE, CODE_NUMBER_eq]
   rw [hsl]
   generalize hgo : mul 76#256 (BitVec.ofNat 256 k) = off at hoff
   generalize hsl' : 4 + 3 * (read 2 + BitVec.ofNat 256 k) = sl
@@ -637,28 +613,17 @@ private theorem deq_body
   evm_step [CODE, CODE_NUMBER_eq]
   refine mstore_grow (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
     hMs hoff (by omega) (by omega) fun M₁ e₁ g₁ hM₁ hf₁ hs₁ hm₁ hg₁ => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 5 evm_step [CODE, CODE_NUMBER_eq]
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER_eq])
     (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) fun g2 ss2 hg2 _ => ?_
   evm_step [CODE, CODE_NUMBER_eq]
   have h20 : (add 20#256 off).toNat = 76 * k + 20 := toNat_add_ofNat_of_lt hoff (by omega)
   refine mstore_grow (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
     hm₁ h20 (by omega) (by omega) fun M₂ e₂ g3 hM₂ hf₂ hs₂ hm₂ hg3 => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 5 evm_step [CODE, CODE_NUMBER_eq]
   refine sload_then (Nat.le_trans (by decide) hfork) (by evm_code [CODE, CODE_NUMBER_eq])
     (by evm_code [CODE, CODE_NUMBER_eq]) (by omega) fun g4 ss4 hg4 _ => ?_
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 4 evm_step [CODE, CODE_NUMBER_eq]
   have h52 : (add 32#256 (add 20#256 off)).toNat = 76 * k + 52 :=
     toNat_add_ofNat_of_lt h20 (by omega)
   refine mstore_grow (by evm_code [CODE, CODE_NUMBER_eq]) (by evm_code [CODE, CODE_NUMBER_eq])
@@ -692,12 +657,7 @@ private theorem deq_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss 
     Spec fork (At CODE message 225 [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g S ss
       returnData) Q := by
   have heq : equal (BitVec.ofNat 256 c) (BitVec.ofNat 256 c) ≠ 0 := by simp [equal]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
-  evm_step [CODE, CODE_NUMBER_eq]
+  iterate 6 evm_step [CODE, CODE_NUMBER_eq]
   exact next _ (by omega)
 
 /-- From the head of the loop at byte 225, with memory empty, the code takes the requests. -/
