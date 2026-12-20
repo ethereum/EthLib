@@ -504,6 +504,7 @@ public import EthLib.Consensus.Proofs.Transition.ValidatorStep
 public import EthLib.Consensus.Proofs.Transition.WeakSubjectivityCheckpoint
 public import EthLib.Consensus.Proofs.Transition.WeakSubjectivitySafety
 public import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
+public import EthLib.Consensus.Proofs.Transition.WithdrawalReplay
 public import EthLib.Consensus.Proofs.Transition.Withdrawals
 public import EthLib.Consensus.Proofs.Transition.WithdrawalsPass
 public import EthLib.Consensus.Proofs.ValidatorClientContracts

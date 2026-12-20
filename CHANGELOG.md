@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, a full-exit withdrawal request on the state that it returned returns that state ([#6838](https://github.com/ethereum/EthLib/pull/6838)).
+  So a copy of a full exit that directly follows it changes nothing, when the withdrawability delay is positive.
+  `processWithdrawalRequest_replay_noop_of_fullExit` (new, `Consensus/Proofs/Transition/WithdrawalReplay.lean`) states it.
+  `processWithdrawalRequest_noop_of_exiting` (new, same file) gives the reason, for any amount and source address.
+  A request returns the state when the first validator with its key has started to exit.
+  `withdrawalRequest_cases_owed` (`Consensus/Proofs/Transition/Requests.lean`) now also states that a request that runs a partial withdrawal is not a full exit.
+  Migration: a caller that takes its third case apart takes one more component, before the acceptance.
+
 - In Lean, the blob indices of a partial data column sidecar are characterized by its bitmap of present cells ([#6837](https://github.com/ethereum/EthLib/pull/6837)).
   `PartialDataColumnSidecar.mem_blobIndices_iff` (new, `Consensus/Proofs/DataAvailability/Column.lean`) states that an index is listed exactly when its bit is set.
   `PartialDataColumnSidecar.blobIndices_pairwise_lt` (new, same file) states that the indices are strictly increasing.
