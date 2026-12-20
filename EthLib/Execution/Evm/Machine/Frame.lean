@@ -250,7 +250,8 @@ instance : LawfulGasMeter StateGasMeter where
 From Glamsterdam it is the meter of EIP-8037, with state gas.
 
 Up to BPO5 it is one counter of the gas left. -/
-@[inline]
+-- Inlined before compilation, so each branch compiles a run specialized to its own meter.
+@[macro_inline]
 def withForkMeter {α : Type} (fork : Fork)
     (run : (Meter : Type) → [GasMeter Meter] → [LawfulGasMeter Meter] → α) : α :=
   if fork ≥ .glamsterdam then run StateGasMeter else run Nat
