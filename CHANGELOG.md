@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the Engine API test for a method name with its version is characterized exactly ([#6836](https://github.com/ethereum/EthLib/pull/6836)).
+  `isVersionedMethod_iff` (new, `Engine/Proofs/Capabilities.lean`) states that a name passes it exactly when it is `versionedMethod method version` for a nonempty method of ASCII letters and a positive version.
+  `List.of_mem_span_fst` (new, `Base/Proofs/List.lean`) states that every element of the first part of a split passes the predicate.
+  `Base.ofDigitChars_pos` (`Base/Proofs/Digits.lean`) is now public.
+  No existing statement changes.
+
 - In Lean, the two slashed terms of the Casper FFG change bound are bounded by a count of keys ([#6831](https://github.com/ethereum/EthLib/pull/6831), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `Run.slashedIn_subset` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) states where a key of a set slashed at the end of a run comes from.
   It was slashed at the start, or it is in the set and in `Run.proposerNamed` or `Run.attesterNamed` (new, same file).
