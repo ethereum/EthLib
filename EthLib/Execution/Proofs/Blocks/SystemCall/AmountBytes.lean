@@ -156,60 +156,25 @@ theorem AmountBytesCode.spec {code : ByteArray} {o t : Nat} {p x : U256} {rest :
   have hD0 : Holds M (t + 7 + 1) ⟨D.data.toList.toArray⟩ := by
     simpa only [Array.toArray_toList] using hD
   rw [show o = o + 0 from rfl]
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
+  iterate 6 amount_step
   refine mstore8_step (by amount_code) (by amount_code) (toNat_add_ofNat_of_lt hp (by omega)) hR
     (by omega) hD0 (by omega) (by omega) fun M1 hR1 hD1 hs1 => ?_
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
+  iterate 6 amount_step
   refine mstore8_step (by amount_code) (by amount_code) (toNat_add_ofNat_of_lt hp (by omega)) hR1
     (by omega) hD1 (by omega) (by omega) fun M2 hR2 hD2 hs2 => ?_
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
+  iterate 6 amount_step
   refine mstore8_step (by amount_code) (by amount_code) (toNat_add_ofNat_of_lt hp (by omega)) hR2
     (by omega) hD2 (by omega) (by omega) fun M3 hR3 hD3 hs3 => ?_
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
+  iterate 6 amount_step
   refine mstore8_step (by amount_code) (by amount_code) (toNat_add_ofNat_of_lt hp (by omega)) hR3
     (by omega) hD3 (by omega) (by omega) fun M4 hR4 hD4 hs4 => ?_
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
+  iterate 6 amount_step
   refine mstore8_step (by amount_code) (by amount_code) (toNat_add_ofNat_of_lt hp (by omega)) hR4
     (by omega) hD4 (by omega) (by omega) fun M5 hR5 hD5 hs5 => ?_
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
+  iterate 6 amount_step
   refine mstore8_step (by amount_code) (by amount_code) (toNat_add_ofNat_of_lt hp (by omega)) hR5
     (by omega) hD5 (by omega) (by omega) fun M6 hR6 hD6 hs6 => ?_
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
-  amount_step
+  iterate 6 amount_step
   refine mstore8_step (by amount_code) (by amount_code) (toNat_add_ofNat_of_lt hp (by omega)) hR6
     (by omega) hD6 (by omega) (by omega) fun M7 hR7 hD7 hs7 => ?_
   refine mstore8_step (by amount_code) (by amount_code) hp hR7 (by omega) hD7 (by omega) (by omega)

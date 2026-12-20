@@ -131,10 +131,7 @@ theorem move_then
   head_step
   head_step
   rw [hnh]
-  head_step
-  head_step
-  head_step
-  head_step
+  iterate 4 head_step
   have heqv : r 3 = BitVec.ofNat 256 ((r 2).toNat + c) ↔ (r 2).toNat + c = (r 3).toNat := by
     constructor
     · intro e
@@ -153,11 +150,7 @@ theorem move_then
     refine Triple.seq (jumpi_taken (hl 9 (by decide)) (by head_code) (by omega) hz
       (by rw [hc.toNat_dest (by decide)]; exact hc.dest18)) ?_
     rw [hc.toNat_dest (by decide)]
-    head_step
-    head_step
-    head_step
-    head_step
-    head_step
+    iterate 5 head_step
     refine sstore_then (Nat.le_trans (by decide) hfork) (by head_code) (by head_code) hstatic hacc
       (by omega) fun S₁ hw₁ hacc₁ g₁ ss₁ hg₁ hl₁ => ?_
     head_step
@@ -423,10 +416,7 @@ theorem spec_count
     fun g₁ ss₁ hg₁ _ => ?_
   have hacc₁ : ((S.recordStorageRead message.currentTarget (U256.toBeBytes 1#256)
       ).getAccountOptional message.currentTarget).isSome = true := hacc
-  tail_step
-  tail_step
-  tail_step
-  tail_step
+  iterate 4 tail_step
   rw [hs]
   have hsub : target ≤ p + n → sub (BitVec.ofNat 256 (p + n)) (BitVec.ofNat 256 target) =
       BitVec.ofNat 256 (p + n - target) := by
@@ -464,13 +454,7 @@ theorem spec_count
   · have hz : greaterThan (BitVec.ofNat 256 (p + n)) (BitVec.ofNat 256 target) = 0 := by
       simp [greaterThan, Nat.mod_eq_of_lt hp, Nat.mod_eq_of_lt (by omega : target < 2 ^ 256),
         hgt]
-    tail_step
-    tail_step
-    tail_step
-    tail_step
-    tail_step
-    tail_step
-    tail_step
+    iterate 7 tail_step
     refine Triple.seq (hc.jump_to (k := 101) (by decide) hc.dest101 (by tail_code)
       (by tail_code) (by omega)) ?_
     simp only [hgt, ite_false]
@@ -529,14 +513,7 @@ theorem spec_excess
       rw [hinh, ← hw]
       decide
     simp only [Nat.reducePow, Nat.reduceSub] at hz
-    tail_step
-    tail_step
-    tail_step
-    tail_step
-    tail_step
-    tail_step
-    tail_step
-    tail_step
+    iterate 8 tail_step
     have hp : previousExcess (storageOf S message.currentTarget 0) = 0 := by
       unfold previousExcess
       rw [ite_eq_left hinh]
@@ -553,11 +530,7 @@ theorem spec_excess
       rw [equal, ite_eq_right hne, isZero, ite_eq_left rfl]
       decide
     simp only [Nat.reducePow, Nat.reduceSub] at hz
-    tail_step
-    tail_step
-    tail_step
-    tail_step
-    tail_step
+    iterate 5 tail_step
     refine Triple.seq (hc.jumpi_to (k := 74) (by decide) hc.dest74 (by tail_code)
       (by tail_code) hz (by omega)) ?_
     have hp : previousExcess (storageOf S message.currentTarget 0) =

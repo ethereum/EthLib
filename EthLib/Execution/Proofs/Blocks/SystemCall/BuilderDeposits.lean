@@ -352,11 +352,7 @@ private theorem user_start {Q : Evm fork Nat → Prop} (hcaller : message.caller
     (next : Spec fork (At CODE message 27 [] .empty (gas - 21) state substate returnData) Q) :
     Spec fork (At CODE message 0 [] .empty gas state substate returnData) Q := by
   have hc' := equal_SYSTEM_ADDRESS_of_ne hcaller
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
+  iterate 5 code_step
   exact next
 
 /-- A call from another address, whose input is not 184 bytes, gets the fee or reverts. -/
@@ -417,11 +413,7 @@ private theorem add_checks {S : TransactionState} {ss : Substate} {g F : Nat}
     -- Then the code from byte 159, with the fee alone on the stack, ends in `Q`.
     Spec fork (At CODE message 159 [BitVec.ofNat 256 F] .empty g S ss returnData) Q := by
   -- The value pays the fee.
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
+  iterate 5 code_step
   by_cases hp : message.value.toNat < F
   · have hlt : lessThan message.value (BitVec.ofNat 256 F) ≠ 0 := by
       simp only [lessThan, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hF]
@@ -436,10 +428,7 @@ private theorem add_checks {S : TransactionState} {ss : Substate} {g F : Nat}
     omega
   code_step
   -- The amount, the low 8 bytes of the word at byte 56 of the input.
-  code_step
-  code_step
-  code_step
-  code_step
+  iterate 4 code_step
   have hamt : (bitwiseAnd 18446744073709551615#256 (loadWord message.calldata 56 32)).toNat =
       amount message.calldata := by
     rw [toNat_bitwiseAnd, Nat.and_comm, amount]
@@ -447,10 +436,7 @@ private theorem add_checks {S : TransactionState} {ss : Substate} {g F : Nat}
       Nat.and_two_pow_sub_one_eq_mod]
   generalize bitwiseAnd 18446744073709551615#256 (loadWord message.calldata 56 32) = a at hamt
   -- The stake is at least the minimum.
-  code_step
-  code_step
-  code_step
-  code_step
+  iterate 4 code_step
   have h9 : (1000000000#256 : U256).toNat = 1000000000 := rfl
   by_cases ha : a.toNat < 1000000000
   · have hgt : greaterThan 1000000000#256 a ≠ 0 := by
@@ -464,13 +450,7 @@ private theorem add_checks {S : TransactionState} {ss : Substate} {g F : Nat}
     simp only [greaterThan, h9, gt_iff_lt, ha, ↓reduceIte]
   code_step
   -- The value, less the fee, pays the stake, the amount in wei.
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
+  iterate 7 code_step
   have ha64 : a.toNat < 2 ^ 64 := by rw [hamt, amount]; exact Nat.mod_lt _ (by decide)
   have hm : (mul 1000000000#256 a).toNat = amount message.calldata * 1000000000 := by
     simp only [mul, BitVec.toNat_mul, h9]
@@ -548,11 +528,7 @@ private theorem add_head {S : TransactionState} {ss : Substate} {g : Nat}
   have e3 : storageOf S message.currentTarget 3 = storageOf S message.currentTarget 3#256 := rfl
   rw [e3] at next
   generalize ht : storageOf S message.currentTarget 3#256 = t at hw2 next ⊢
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
+  iterate 5 code_step
   -- The first word of the input.
   code_step
   code_step
@@ -1033,13 +1009,7 @@ private theorem deq_amount {S : TransactionState} {ss : Substate} {M P : ByteArr
       Nat.zero_add] at h
     exact h
   -- The amount, the low 8 bytes of the word shifted right by 64 bits, and its offset.
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
+  iterate 7 code_step
   have hp : (add 16#256 o).toNat = n + 16 := toNat_add_ofNat_of_lt ho (by omega)
   generalize add 16#256 o = p at hp ⊢
   refine amountBytesCode_CODE.spec (Nat.le_trans (by decide) hfork) hp (by omega) hP.left hRs hD
@@ -1072,22 +1042,7 @@ private theorem deq_head {S : TransactionState} {ss : Substate} {M : ByteArray} 
       4 + 6 * (r2 + BitVec.ofNat 256 k) := by
     simp only [add, mul]
     bv_omega
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
+  iterate 16 code_step
   rw [hsl]
   exact next _ _ hoff (by omega)
 
@@ -1276,10 +1231,7 @@ private theorem deq_last {read : U256 → U256} {S : TransactionState} {ss : Sub
     (by simp only [ByteArray.size_append, size_wordBytes, hPs]) hm₁ (by omega) (by omega)
     fun M₂ g5 hR₂ hs₂ hm₂ hg5 => ?_
   -- The count goes up by one, and the code jumps back to the head of the loop.
-  code_step
-  code_step
-  code_step
-  code_step
+  iterate 4 code_step
   rw [funext hw₁.1] at hR₂
   have hs : M₂.size ≤ (184 * k + 223) / 32 * 32 := by omega
   clear hs₁ hs₂ hsz hmod
@@ -1405,12 +1357,7 @@ private theorem deq_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss 
     Spec fork (At CODE message 307 [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g S ss
       returnData) Q := by
   have heq : equal (BitVec.ofNat 256 c) (BitVec.ofNat 256 c) ≠ 0 := by simp [equal]
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
-  code_step
+  iterate 6 code_step
   exact next _ (by omega)
 
 /-- From byte 307, with memory empty, the code takes the requests and ends the system call. -/

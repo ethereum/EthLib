@@ -134,16 +134,7 @@ theorem specG_set
   evm_stepG [CODE, CODE_NUMBER]
   evm_stepG [CODE, CODE_NUMBER]
   rw [hcaller, equal_SYSTEM_ADDRESS_self]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
+  iterate 10 evm_stepG [CODE, CODE_NUMBER]
   have hberlin : Fork.berlin ≤ fork := Nat.le_trans (by decide) hfork
   obtain ⟨s1, hs1, ho1, -, ha1, hc1, -, h1⟩ := sstore_of_accountG (code := CODE) (pc := 81)
     (gas := gas - 43) (rest := []) (key := setKey message.blockEnv.number)
@@ -286,27 +277,12 @@ theorem specG_get
       (Answer state (getHash message.blockEnv.number
         (storageOf state message.currentTarget) message.calldata)) := by
   have hc := equal_SYSTEM_ADDRESS_of_ne hcaller
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
+  iterate 9 evm_stepG [CODE, CODE_NUMBER]
   rw [getHash_eq]
   simp only [inputWord]
   by_cases h : message.calldata.size = 32
   · have hs : sub (BitVec.ofNat 256 message.calldata.size) 32#256 = 0 := by rw [h]; rfl
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
+    iterate 8 evm_stepG [CODE, CODE_NUMBER]
     have hpar : (sub (BitVec.ofNat 256 message.blockEnv.number) 1#256).toNat =
         message.blockEnv.number - 1 := toNat_sub_of_le (by simpa using hnumber) hbound
     simp only [h, ite_true]
@@ -316,14 +292,7 @@ theorem specG_get
         rw [greaterThan, ite_eq_right_iff, hpar]
         intro e
         exact absurd e (by omega)
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
+      iterate 8 evm_stepG [CODE, CODE_NUMBER]
       have hdiff := toNat_sub_of_le (n := loadWord message.calldata 0 32) (Nat.le_of_lt hlt) hbound
       simp only [hlt, ite_true]
       by_cases hle : message.blockEnv.number ≤
@@ -387,34 +356,12 @@ theorem specG_reads (hfork : .shapella ≤ fork)
       SpecG fork (At CODE message 66 stack .empty g state substate returnData)
         fun evm => TransactionState.ReadsAs evm.state state := fun hl hg =>
     SpecG.consequence (get_revertG hfork hl hg) (fun _ h => h) fun _ h => h.1
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
-  evm_stepG [CODE, CODE_NUMBER]
+  iterate 9 evm_stepG [CODE, CODE_NUMBER]
   by_cases hs : sub (BitVec.ofNat 256 message.calldata.size) 32#256 = 0
-  · evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
-    evm_stepG [CODE, CODE_NUMBER]
+  · iterate 8 evm_stepG [CODE, CODE_NUMBER]
     by_cases hc1 : greaterThan (loadWord message.calldata 0 32)
         (sub (BitVec.ofNat 256 message.blockEnv.number) 1#256) = 0
-    · evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
-      evm_stepG [CODE, CODE_NUMBER]
+    · iterate 8 evm_stepG [CODE, CODE_NUMBER]
       by_cases hc2 : greaterThan (sub (BitVec.ofNat 256 message.blockEnv.number)
           (loadWord message.calldata 0 32)) 8191#256 = 0
       · evm_stepG [CODE, CODE_NUMBER]
