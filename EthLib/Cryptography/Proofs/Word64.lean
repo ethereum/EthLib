@@ -15,9 +15,9 @@ import Mathlib.Tactic.Ring
 
 Four words determine their integer, and their integer determines them.
 
-Four words and the eight 32-bit limbs of the shared Montgomery field hold the same integer.
+The generic Montgomery field on eight 32-bit limbs stores the same four words.
 
-So a field on four words takes its laws from the shared field.
+A modulus built from the operations on four words runs that field, so its laws hold for them.
 
 A field that gives the laws of its sum, difference and product gets the other laws from here.
 -/
@@ -89,22 +89,18 @@ theorem wide_narrow (w : Acc4) (h : w.top = 0) : wide (narrow w) = w := by
 
 A field on four words proves the laws of its own sum, difference and product.
 
-The other laws follow from them once, against the shared field on eight limbs.
+The other laws follow from them once, through the generic field on eight limbs.
 -/
 
 namespace Montgomery
 
 open EthLib.Cryptography.Montgomery (Limbs)
 
-/-- The laws of a Montgomery field on four words, mod `p`, and its constants on eight limbs.
+/-- The laws of a Montgomery field on four words, mod `p`.
 
 Each field proves the laws of its own sum, difference and product. -/
 class Laws (p : Nat) [Constants p] [Add (Montgomery p)] [Sub (Montgomery p)]
     [Mul (Montgomery p)] where
-  /-- The constants of `p` for the shared Montgomery field on eight 32-bit limbs. -/
-  params : Cryptography.Montgomery.Modulus 8
-  /-- Those constants are for `p`. -/
-  params_p : params.p = p
   /-- A sum holds the sum mod `p`. -/
   add_val : ∀ a b : Montgomery p, (a + b).raw.val = (a.raw.val + b.raw.val) % p
   /-- A difference holds the difference mod `p`. -/
@@ -132,20 +128,64 @@ theorem mont_ext {M : Cryptography.Montgomery.Modulus 8} {a b : Cryptography.Mon
 variable {p : Nat} [Constants p] [Add (Montgomery p)] [Sub (Montgomery p)] [Mul (Montgomery p)]
   [Laws p]
 
-/-- The shared Montgomery field on eight 32-bit limbs, at the constants of `p`. -/
-abbrev Shared (p : Nat) [Constants p] [Add (Montgomery p)] [Sub (Montgomery p)]
-    [Mul (Montgomery p)] [Laws p] := Cryptography.Montgomery (Laws.params (p := p))
-
-/-- The modulus is odd, since it has an inverse mod `2^32`. -/
+/-- The modulus is odd: for an even one, `R` times the product of `1` by `1` would be even. -/
 theorem modulus_odd : p % 2 = 1 := by
-  have h := (Laws.params (p := p)).pinv_spec
-  rw [Laws.params_p] at h
-  have h2 : (p * (Laws.params (p := p)).pinv.toNat + 1) % 2 = 0 := by
-    rw [← Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2^32), h]
-  rcases Nat.mod_two_eq_zero_or_one p with hp | hp
-  · rw [Nat.add_mod, Nat.mul_mod, hp] at h2
-    simp at h2
-  · exact hp
+  have hp := (Constants.bounds (p := p)).1
+  have h := Laws.mul_val (rawOne : Montgomery p) rawOne
+  have h1 : (rawOne : Montgomery p).raw.val = 1 :=
+    show Raw.val { w0 := 1, w1 := 0, w2 := 0, w3 := 0 } = 1 by decide
+  rw [h1, Nat.one_mul, Nat.mod_eq_of_lt hp] at h
+  rcases Nat.mod_two_eq_zero_or_one p with h0 | h0
+  · have h2 := congrArg (· % 2) h
+    simp only [Nat.mod_mod_of_dvd _ (Nat.dvd_of_mod_eq_zero h0)] at h2
+    omega
+  · exact h0
+
+/-- The integer of the limbs `a`, mod `p`, read into four words. -/
+def readLimbs (a : Limbs.T 8) : Montgomery p := readRaw (Fin.ofNat p (Limbs.val (n := 8) a))
+
+omit [Add (Montgomery p)] [Sub (Montgomery p)] [Mul (Montgomery p)] [Laws p] in
+/-- The limbs read into four words hold their integer mod `p`. -/
+theorem readLimbs_val (a : Limbs.T 8) : (readLimbs (p := p) a).raw.val = Limbs.val (n := 8) a % p :=
+  (rawOfNat_val _ (Nat.lt_trans (Fin.ofNat p _).isLt (Constants.bounds (p := p)).2)).trans
+    (Fin.val_ofNat _ _)
+
+/-- The field on four words, as a modulus of the generic Montgomery arithmetic on eight limbs.
+
+Its product, sum and difference run on the four words, after reducing each input mod `p`. -/
+def sharedModulus (p : Nat) [Constants p] [Add (Montgomery p)] [Sub (Montgomery p)]
+    [Mul (Montgomery p)] [Laws p] : Cryptography.Montgomery.Modulus 8 where
+  p := p
+  pLimbs := rawOfNat p
+  r1 := Constants.one (p := p)
+  r2 := Constants.square (p := p)
+  pLimbs_spec := by
+    rw [Cryptography.Montgomery.Limbs.val_raw, rawOfNat_val _ (Constants.bounds (p := p)).2]
+  odd := modulus_odd
+  r1_spec := by rw [Cryptography.Montgomery.Limbs.val_raw, Constants.one_val]
+  r2_spec := by rw [Cryptography.Montgomery.Limbs.val_raw, Constants.square_val]
+  mul a b := (readLimbs (p := p) a * readLimbs b).raw
+  mul_lt {a} b _ := by
+    rw [Cryptography.Montgomery.Limbs.val_raw]
+    exact (readLimbs (p := p) a * readLimbs b).lt
+  mul_val b ha := by
+    rw [Cryptography.Montgomery.Limbs.val_raw, show 32 * 8 = 256 from rfl, Laws.mul_val,
+      readLimbs_val, readLimbs_val, Nat.mod_eq_of_lt ha, Nat.mul_mod_mod]
+  add a b := (readLimbs (p := p) a + readLimbs b).raw
+  add_val ha hb := by
+    rw [Cryptography.Montgomery.Limbs.val_raw, Laws.add_val, readLimbs_val, readLimbs_val,
+      Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  sub a b := (readLimbs (p := p) a - readLimbs b).raw
+  sub_val ha hb := by
+    rw [Cryptography.Montgomery.Limbs.val_raw, Laws.sub_val, readLimbs_val, readLimbs_val,
+      Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+
+/-- The shared modulus is `p`. -/
+theorem sharedModulus_p : (sharedModulus p).p = p := rfl
+
+/-- The generic Montgomery field on eight limbs, run by the operations on four words. -/
+abbrev Shared (p : Nat) [Constants p] [Add (Montgomery p)] [Sub (Montgomery p)]
+    [Mul (Montgomery p)] [Laws p] := Cryptography.Montgomery (sharedModulus p)
 
 /-- Two integers below `p` with the same product by `R = 2^256` mod `p` are equal. -/
 theorem eq_of_radix_mul_mod {x y : Nat} (hx : x < p) (hy : y < p)
@@ -160,7 +200,7 @@ theorem eq_of_radix_mul_mod {x y : Nat} (hx : x < p) (hy : y < p)
 
 /-- The same Montgomery residue on the eight limbs of the shared field. -/
 def toMont (a : Montgomery p) : Shared p :=
-  ⟨narrow a.raw.words, by rw [val_narrow _ rfl, ← a.raw.val_eq, Laws.params_p]; exact a.lt⟩
+  ⟨narrow a.raw.words, by rw [val_narrow _ rfl, ← a.raw.val_eq, sharedModulus_p]; exact a.lt⟩
 
 /-- The limbs of a residue hold its integer. -/
 theorem toMont_val (a : Montgomery p) : Limbs.val (n := 8) (toMont a).limbs = a.raw.val :=
@@ -183,8 +223,8 @@ theorem toMont_zero : toMont (0 : Montgomery p) = 0 := by
 theorem toMont_one : toMont (1 : Montgomery p) = 1 := by
   apply mont_ext
   rw [toMont_val]
-  change (Constants.one (p := p)).val = Limbs.val (Laws.params (p := p)).r1
-  rw [Constants.one_val, (Laws.params (p := p)).r1_spec, Laws.params_p]
+  change (Constants.one (p := p)).val = Limbs.val (sharedModulus p).r1
+  rw [Constants.one_val, (sharedModulus p).r1_spec, sharedModulus_p]
 
 /-- Addition gives the same Montgomery residue in either representation. -/
 theorem toMont_add (a b : Montgomery p) : toMont (a + b) = toMont a + toMont b := by
@@ -192,9 +232,9 @@ theorem toMont_add (a b : Montgomery p) : toMont (a + b) = toMont a + toMont b :
   let x := toMont a
   let y := toMont b
   change Limbs.val (n := 8) (toMont (a + b)).limbs =
-    Limbs.val (n := 8) ((Laws.params (p := p)).add x.limbs y.limbs)
-  rw [toMont_val, Laws.add_val, (Laws.params (p := p)).add_val x.lt y.lt,
-    toMont_val, toMont_val, Laws.params_p]
+    Limbs.val (n := 8) ((sharedModulus p).add x.limbs y.limbs)
+  rw [toMont_val, Laws.add_val, (sharedModulus p).add_val x.lt y.lt,
+    toMont_val, toMont_val, sharedModulus_p]
 
 /-- Subtraction gives the same Montgomery residue in either representation. -/
 theorem toMont_sub (a b : Montgomery p) : toMont (a - b) = toMont a - toMont b := by
@@ -202,31 +242,26 @@ theorem toMont_sub (a b : Montgomery p) : toMont (a - b) = toMont a - toMont b :
   let x := toMont a
   let y := toMont b
   change Limbs.val (n := 8) (toMont (a - b)).limbs =
-    Limbs.val (n := 8) ((Laws.params (p := p)).sub x.limbs y.limbs)
-  rw [(Laws.params (p := p)).sub_val x.lt y.lt, toMont_val,
-    Laws.sub_val, toMont_val, toMont_val, Laws.params_p]
+    Limbs.val (n := 8) ((sharedModulus p).sub x.limbs y.limbs)
+  rw [(sharedModulus p).sub_val x.lt y.lt, toMont_val,
+    Laws.sub_val, toMont_val, toMont_val, sharedModulus_p]
 
 /-- Multiplication gives the same Montgomery residue in either representation. -/
 theorem toMont_mul (a b : Montgomery p) : toMont (a * b) = toMont a * toMont b := by
-  let M := Laws.params (p := p)
+  let M := sharedModulus p
   let x := toMont a
   let y := toMont b
-  have hspec := (Cryptography.Montgomery.mulLimbs_spec M x.limbs x.lt y.limbs).2
-  have hEq : Limbs.val (n := 8) (x * y).limbs =
-      Limbs.val (n := 8) (Cryptography.Montgomery.mulWords (Limbs.get M.pLimbs)
-        M.pinv (Limbs.get x.limbs) (Limbs.get y.limbs) Limbs.pack) := by
-    change Limbs.val (n := 8) (M.mul x.limbs y.limbs) = _
-    rw [M.mul_spec x.limbs y.limbs x.lt]
+  have hspec := M.mul_val y.limbs x.lt
   change _ = x * y
   apply mont_ext
   have aeq := toMont_val a
   have beq := toMont_val b
   have hm := Laws.mul_val a b
   have hc := toMont_val (a * b)
-  have hp : M.p = p := Laws.params_p
-  change (2^256 * _) % M.p = (Limbs.val (n := 8) x.limbs * Limbs.val (n := 8) y.limbs) % M.p
-    at hspec
-  rw [← hEq, aeq, beq, hp] at hspec
+  have hp : M.p = p := sharedModulus_p
+  change (2^256 * Limbs.val (n := 8) (x * y).limbs) % M.p =
+    (Limbs.val (n := 8) x.limbs * Limbs.val (n := 8) y.limbs) % M.p at hspec
+  rw [aeq, beq, hp] at hspec
   have hxy := (x * y).lt
   rw [hp] at hxy
   have hab := (toMont (a * b)).lt
@@ -245,17 +280,17 @@ theorem toMont_readRaw (a : Fin p) :
 
 /-- Both field implementations encode a canonical integer the same way. -/
 theorem toMont_ofFin (a : Fin p) :
-    toMont (ofFin a) = Cryptography.Montgomery.ofFin (a.cast Laws.params_p.symm) := by
-  let M := Laws.params (p := p)
+    toMont (ofFin a) = Cryptography.Montgomery.ofFin (a.cast sharedModulus_p.symm) := by
+  let M := sharedModulus p
   have h : toMont (montgomerySquare : Montgomery p) = ⟨M.r2, M.r2_lt⟩ := by
     apply mont_ext
     rw [toMont_val]
     change (Constants.square (p := p)).val = Limbs.val M.r2
-    rw [Constants.square_val, M.r2_spec, Laws.params_p]
+    rw [Constants.square_val, M.r2_spec, sharedModulus_p]
   simp only [ofFin, toMont_mul, h]
   change Cryptography.Montgomery.mulLimbs M M.r2 M.r2_lt (toMont (readRaw a)).limbs =
       Cryptography.Montgomery.mulLimbs M M.r2 M.r2_lt (Limbs.ofNat (a.val % M.p))
-  rw [Laws.params_p, Nat.mod_eq_of_lt a.isLt, toMont_readRaw]
+  rw [sharedModulus_p, Nat.mod_eq_of_lt a.isLt, toMont_readRaw]
 
 /-- Leaving either Montgomery representation gives the same integer. -/
 theorem toFin_val_eq (a : Montgomery p) :
@@ -267,7 +302,7 @@ theorem toFin_val_eq (a : Montgomery p) :
     apply Limbs.val_injective
     rw [toMont_val, Limbs.val_ofNat]
     rfl
-  exact congrArg (fun limbs => Limbs.val (Cryptography.Montgomery.mulLimbs (Laws.params (p := p))
+  exact congrArg (fun limbs => Limbs.val (Cryptography.Montgomery.mulLimbs (sharedModulus p)
     (toMont a).limbs (toMont a).lt limbs).limbs) h
 
 /-! ### The field read back -/
@@ -282,28 +317,28 @@ theorem toFin_zero : toFin (0 : Montgomery p) = 0 := by
 theorem toFin_one : toFin (1 : Montgomery p) = 1 := by
   apply Fin.ext
   rw [toFin_val_eq, toMont_one, Cryptography.Montgomery.toFin_one, Fin.val_one', Fin.val_one',
-    Laws.params_p]
+    sharedModulus_p]
 
 /-- A sum reads back as the sum. -/
 theorem toFin_add (a b : Montgomery p) : toFin (a + b) = toFin a + toFin b := by
   apply Fin.ext
   rw [Fin.val_add, toFin_val_eq, toFin_val_eq, toFin_val_eq, toMont_add,
     Cryptography.Montgomery.toFin_add, Fin.val_add]
-  exact congrArg _ Laws.params_p
+  exact congrArg _ sharedModulus_p
 
 /-- A difference reads back as the difference. -/
 theorem toFin_sub (a b : Montgomery p) : toFin (a - b) = toFin a - toFin b := by
   apply Fin.ext
   rw [Fin.sub_def, toFin_val_eq, toFin_val_eq, toFin_val_eq, toMont_sub,
     Cryptography.Montgomery.toFin_sub, Fin.sub_def]
-  simp only [Laws.params_p]
+  simp only [sharedModulus_p]
 
 /-- A product reads back as the product. -/
 theorem toFin_mul (a b : Montgomery p) : toFin (a * b) = toFin a * toFin b := by
   apply Fin.ext
   rw [Fin.val_mul, toFin_val_eq, toFin_val_eq, toFin_val_eq, toMont_mul,
     Cryptography.Montgomery.toFin_mul, Fin.val_mul]
-  exact congrArg _ Laws.params_p
+  exact congrArg _ sharedModulus_p
 
 /-- Distinct elements read back as distinct elements. -/
 theorem toFin_injective : Function.Injective (toFin (p := p)) := by

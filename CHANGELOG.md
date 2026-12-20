@@ -5450,6 +5450,27 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the BLS12-381 fields `Bls.Fp` and `Bls.Fr` have one implementation of their product, sum and difference: the one on six and four 64-bit words ([#6833](https://github.com/ethereum/EthLib/pull/6833), part of [#2478](https://github.com/ethereum/EthLib/issues/2478) and [#2479](https://github.com/ethereum/EthLib/issues/2479)).
+  Before, `Montgomery.Modulus` (`Cryptography/Montgomery.lean`) held a default product, sum and difference on 32-bit limbs, and `Fp` and `Fr` replaced them and proved the replacement equal to them.
+  Now each modulus gives its own and states their laws on the integers, so the 32-bit product is gone.
+  The definitions compute the same values with the same code, and no statement about field elements, curves, the pairing or KZG changes.
+  - `Montgomery.Modulus` loses the fields `pinv`, `pinv_spec`, `mul_spec`, `add_spec` and `sub_spec`, and its fields `mul`, `add` and `sub` lose their defaults.
+    It gains the fields `odd` (`p % 2 = 1`), `mul_lt` (`val (mul a b) < p` for `val a < p`) and `mul_val` (`2 ^ (32 n) * val (mul a b) % p = val a * val b % p` for `val a < p`).
+    It also gains `add_val` and `sub_val`, with the statements of the theorems `Modulus.add_val` and `Modulus.sub_val`, which they replace.
+    The theorem `Modulus.odd` (`Cryptography/Proofs/Montgomery.lean`) is now the field.
+  - Removed from `Cryptography/Montgomery.lean`: `mulCore`, `addCore`, `subCore`, `addCore_val`, `subCore_val`, `mulLimbs_spec` and `Internal.eq_of_radix_mul_mod`.
+  - `Cryptography/Montgomery/Product.lean` is removed, with `step`, `value`, `finalSubtract`, `mulWords`, `Internal.pos_of_pinv`, `Internal.step_spec`, `Internal.finalSubtract_out`, `Internal.finalSubtract_spec`, `Internal.mulWords_out` and `Internal.mulWords_spec`; `ltWords` moves to `Cryptography/Montgomery/Words.lean`.
+  - The class `Montgomery.Words` loses the fields `mac`, `sh`, `red`, `fold`, `mac_spec`, `sh_spec`, `red_spec` and `fold_eq`; `mac`, `loop`, `macS`, `shS`, `redS`, `Internal.mac_spec`, `Internal.loop_induct`, `Internal.macS_spec`, `Internal.shS_spec`, `Internal.redS_spec`, `Internal.num_mod` and `Internal.radix_mod` are removed.
+  - `Bls.Fp.pinv`, `Bls.Fr.pinv`, `Bls.Fp.mulWords_eq`, `Bls.Fp.addWords_eq`, `Bls.Fp.subWords_eq`, `Bls.Fr.mulWords_eq`, `Bls.Fr.addWords_eq` and `Bls.Fr.subWords_eq` are removed.
+    `Bls.Fp.addWords_val` and `Bls.Fp.subWords_val` take `a` and `b` implicitly.
+    `Bls.Fp.mulWords_lt`, `Bls.Fp.mulWords_val`, `Bls.Fr.mulWords_lt`, `Bls.Fr.mulWords_val`, `Bls.Fr.addWords_val` and `Bls.Fr.subWords_val` (new) state the laws of the fields of `Bls.Fp.params` and `Bls.Fr.params`.
+  - `Word64.Montgomery.Laws` (`Cryptography/Proofs/Word64.lean`) loses the fields `params` and `params_p`, and `Secp256k1.Fp.params` and `Secp256r1.Fp.params` are removed.
+    `Word64.Montgomery.sharedModulus` (new, same file) is the modulus of the shared field: its product, sum and difference are those of the field on four words, on the inputs reduced mod `p`.
+    `readLimbs`, `readLimbs_val` and `sharedModulus_p` (new, same file) serve it.
+  Migration: a new modulus sets `odd`, `mul`, `mul_lt`, `mul_val`, `add`, `add_val`, `sub` and `sub_val`.
+  Read the laws of the arithmetic from the fields `mul_lt`, `mul_val`, `add_val` and `sub_val` of the modulus, in place of `mulLimbs_spec`, `mul_spec`, `add_spec`, `sub_spec`, `addCore_val`, `subCore_val` and the removed equalities with the 32-bit limbs.
+  Write `M.pos` for `Internal.pos_of_pinv`, `M.odd` for `M.pinv_spec`, and `Word64.Montgomery.sharedModulus Fp.modulus` for `Secp256k1.Fp.params` and `Secp256r1.Fp.params`.
+
 - The Builder API follows `ethereum/builder-specs` at `fdd16ac` and the Beacon API its release `v5.0.0` ([#6825](https://github.com/ethereum/EthLib/pull/6825)).
   - From Bellatrix to Fulu, a proposer no longer checks the fee recipient of a bid, since the builder may name its own address and pay the proposer with a transaction ([ethereum/builder-specs#203](https://github.com/ethereum/builder-specs/pull/203)).
     `BuilderApi.processBid` (`Consensus/BuilderApi/Bid.lean`) loses its fee recipient argument, and `BidError.wrongFeeRecipient` is removed.

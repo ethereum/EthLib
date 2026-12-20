@@ -16,7 +16,6 @@ public import EthLib.Cryptography.Ethash
 public import EthLib.Cryptography.Montgomery
 public import EthLib.Cryptography.Montgomery.Fin
 public import EthLib.Cryptography.Montgomery.Limbs
-public import EthLib.Cryptography.Montgomery.Product
 public import EthLib.Cryptography.Montgomery.Words
 public import EthLib.Cryptography.SafeGcd
 public import EthLib.Cryptography.Word64

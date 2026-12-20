@@ -127,7 +127,7 @@ The words of `p` turn the multiple that a reduction step adds into shifts and su
 
 So the reduction is specific to `p`.
 
-That is why this form sits beside the Montgomery field on 32-bit limbs that other curves share. -/
+That is why this form has its own reduction, beside the generic word code. -/
 
 /-- One row of a product: add `a x`, then add the multiple of `p` that clears the low word.
 

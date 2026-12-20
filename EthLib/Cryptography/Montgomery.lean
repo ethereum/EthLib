@@ -1,7 +1,7 @@
 module
 
 public import EthLib.Cryptography.Inverse
-public import EthLib.Cryptography.Montgomery.Product
+public import EthLib.Cryptography.Montgomery.Limbs
 
 /-!
 # Montgomery arithmetic
@@ -10,9 +10,7 @@ Arithmetic mod an odd modulus `p` below `R = 2 ^ (32 n)`, on `n` limbs of 32 bit
 
 An element `a` is stored in Montgomery form, as `a R mod p`.
 
-Its product is the CIOS method of Koç, Acar and Kaliski, [IEEE Micro 16(3)][cios].
-
-[cios]: https://doi.org/10.1109/40.502403
+Each modulus gives its product, sum and difference; powers, inverses and bytes are built on them.
 -/
 
 @[expose] public section
@@ -23,122 +21,9 @@ open Montgomery.Internal
 
 namespace Montgomery
 
-/-! ## The modulus
+/-- An odd modulus `p` below `R = 2 ^ (32 n)`, with its Montgomery arithmetic.
 
-Every operation keeps its result below `p`, and the theorems here prove those bounds.
-
-The proofs that the operations agree with the integers mod `p` come with the other properties.
--/
-
-section Core
-
-variable {n : Nat} [Words n] [Limbs n]
-
-/-- The Montgomery product of the limbs `a` and `b`, for the modulus of limbs `p`.
-
-The compiler makes one copy for each limb count, with the code unrolled. -/
-@[specialize] def mulCore (a b : Limbs.T n) (p : @& Limbs.T n) (pinv : UInt64) : Limbs.T n :=
-  mulWords (Limbs.get p) pinv (Limbs.get a) (Limbs.get b) Limbs.pack
-
-/-- The sum of the limbs `a` and `b`, reduced once by the modulus of limbs `p`.
-
-The compiler makes one copy for each limb count, with the code unrolled. -/
-@[specialize] def addCore (a b : Limbs.T n) (p : @& Limbs.T n) : Limbs.T n :=
-  let s := Words.mac (Words.load (n := n) (Limbs.get a) 0) (Limbs.get b) 1 0 0
-  finalSubtract (Limbs.get p) s.1 s.2 Limbs.pack
-
-/-- The sum of the limbs `a` and `b`, below the limbs `p`, is `a + b mod p`. -/
-theorem addCore_val {a b p : Limbs.T n} (ha : Limbs.val a < Limbs.val p)
-    (hb : Limbs.val b < Limbs.val p) :
-    Limbs.val (addCore a b p) = (Limbs.val a + Limbs.val b) % Limbs.val p := by
-  have o : (1 : UInt64).toNat < 2 ^ 32 := by decide
-  have z : (0 : UInt64).toNat < 2 ^ 32 := by decide
-  obtain ⟨fl, el⟩ := load_spec (n := n) (Limbs.get a) 0
-  obtain ⟨fs, cs, es⟩ := Words.mac_spec _ (Limbs.get b) 1 0 0 (fl.mpr (Limbs.fits a 0))
-    (Limbs.fits b 0) o z
-  rw [el, UInt64.toNat_one, UInt64.toNat_zero, Nat.mul_one, Nat.add_zero] at es
-  have hv : value (Words.mac (Words.load (n := n) (Limbs.get a) 0) (Limbs.get b) 1 0 0) <
-      2 * num n (Limbs.get p) 0 := by
-    simp only [value]
-    unfold Limbs.val at ha hb
-    omega
-  obtain ⟨fr, er⟩ := finalSubtract_spec (Limbs.fits p 0)
-    (top := (Words.mac (Words.load (n := n) (Limbs.get a) 0) (Limbs.get b) 1 0 0).2) fs hv
-  rw [addCore, finalSubtract_out, Limbs.val_pack fr, er]
-  simp only [value]
-  unfold Limbs.val
-  rw [es]
-
-/-- `a - b` when `a ≥ b`, else `a - b + p`, for the limbs `a` and `b` and the limbs `p`.
-
-The compiler makes one copy for each limb count, with the code unrolled. -/
-@[specialize] def subCore (a b : Limbs.T n) (p : @& Limbs.T n) : Limbs.T n :=
-  let d := Words.subb (Words.load (n := n) (Limbs.get a) 0) (Limbs.get b) 0 0
-  if d.2 = 0 then Limbs.pack d.1 else Limbs.pack (Words.mac d.1 (Limbs.get p) 1 0 0).1
-
-/-- The difference of the limbs `a` and `b`, below the limbs `p`, is `a - b mod p`. -/
-theorem subCore_val {a b p : Limbs.T n} (ha : Limbs.val a < Limbs.val p)
-    (hb : Limbs.val b < Limbs.val p) :
-    Limbs.val (subCore a b p) = (Limbs.val a + Limbs.val p - Limbs.val b) % Limbs.val p := by
-  have z1 : (0 : UInt64).toNat ≤ 1 := by decide
-  have o : (1 : UInt64).toNat < 2 ^ 32 := by decide
-  have z : (0 : UInt64).toNat < 2 ^ 32 := by decide
-  obtain ⟨fl, el⟩ := load_spec (n := n) (Limbs.get a) 0
-  obtain ⟨fd, bd, ed⟩ := Words.subb_spec _ (Limbs.get b) 0 0 (fl.mpr (Limbs.fits a 0))
-    (Limbs.fits b 0) z1
-  rw [el, UInt64.toNat_zero, Nat.add_zero] at ed
-  have hR := num_lt fd
-  have hpR : Limbs.val p ≤ 2 ^ (32 * n) := Nat.le_of_lt (num_lt (Limbs.fits p 0))
-  unfold Limbs.val at ha hb hpR ⊢
-  unfold subCore
-  dsimp only
-  split
-  · rename_i h
-    have h' : (Words.subb (Words.load (n := n) (Limbs.get a) 0) (Limbs.get b) 0 0).2.toNat = 0 :=
-      by rw [h]; rfl
-    rw [← Limbs.val, Limbs.val_pack fd]
-    rw [h', Nat.mul_zero, Nat.add_zero] at ed
-    rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-    omega
-  · rename_i h
-    have h' : (Words.subb (Words.load (n := n) (Limbs.get a) 0) (Limbs.get b) 0 0).2.toNat = 1 :=
-      by
-        have : (Words.subb (Words.load (n := n) (Limbs.get a) 0) (Limbs.get b) 0 0).2.toNat ≠ 0 :=
-          fun h0 => h (UInt64.toNat_inj.mp h0)
-        omega
-    rw [h', Nat.mul_one] at ed
-    obtain ⟨fs, cs, es⟩ := Words.mac_spec _ (Limbs.get p) 1 0 0 fd (Limbs.fits p 0) o z
-    rw [UInt64.toNat_one, UInt64.toNat_zero, Nat.mul_one, Nat.add_zero] at es
-    rw [← Limbs.val, Limbs.val_pack fs]
-    generalize Words.subb (Words.load (n := n) (Limbs.get a) 0) (Limbs.get b) 0 0 = d at *
-    generalize Words.mac d.1 (Limbs.get p) 1 0 0 = s at *
-    have hs := num_lt fs
-    generalize num n (Limbs.get p) 0 = P at *
-    generalize 2 ^ (32 * n) = R at *
-    have hc : s.2.toNat = 1 := by
-      rcases Nat.lt_or_ge s.2.toNat 1 with h1 | h1
-      · rw [show s.2.toNat = 0 by omega, Nat.mul_zero] at es
-        omega
-      · rcases Nat.lt_or_ge s.2.toNat 2 with h2 | h2
-        · omega
-        · have : R * 2 ≤ R * s.2.toNat := Nat.mul_le_mul_left _ h2
-          omega
-    rw [hc, Nat.mul_one] at es
-    rw [Nat.mod_eq_of_lt (by omega)]
-    omega
-
-end Core
-
-/-- Integers below `p` with equal products by `R` mod `p` are equal, if `R` is invertible. -/
-theorem Internal.eq_of_radix_mul_mod {p R r x y : Nat} (hr : r * R % p = 1) (hx : x < p)
-    (hy : y < p) (h : R * x % p = R * y % p) : x = y := by
-  -- `z = r (R z mod p) mod p` for `z` below `p`.
-  have key (z : Nat) (hz : z < p) : z = r * (R * z % p) % p := by
-    rw [Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod, ← Nat.mul_assoc, Nat.mul_mod, hr, Nat.one_mul,
-      Nat.mod_mod, Nat.mod_eq_of_lt hz]
-  rw [key x hx, key y hy, h]
-
-/-- An odd modulus `p` below `R = 2 ^ (32 n)`, with the constants of its Montgomery arithmetic.
+Each modulus brings its own product, sum and difference, with their laws on the integers.
 
 The limbs of `p` are stored like the limbs of an element, so the code reads each one as a field. -/
 structure Modulus (n : Nat) [Words n] [Limbs n] where
@@ -146,45 +31,35 @@ structure Modulus (n : Nat) [Words n] [Limbs n] where
   p : Nat
   /-- The limbs of the modulus. -/
   pLimbs : Limbs.T n
-  /-- `-p⁻¹ mod 2 ^ 32`. -/
-  pinv : UInt64
   /-- `R mod p`, the form of `1`. -/
   r1 : Limbs.T n
   /-- `R ^ 2 mod p`, which puts an integer into Montgomery form. -/
   r2 : Limbs.T n
   /-- The limbs write the modulus. -/
   pLimbs_spec : Limbs.val pLimbs = p
-  /-- `p pinv = -1` mod `2 ^ 32`. -/
-  pinv_spec : (p * pinv.toNat + 1) % 2 ^ 32 = 0
+  /-- The modulus is odd, so `R` is invertible mod `p`. -/
+  odd : p % 2 = 1
   /-- The form of `1`. -/
   r1_spec : Limbs.val r1 = 2 ^ (32 * n) % p
   /-- The constant that puts an integer into Montgomery form. -/
   r2_spec : Limbs.val r2 = 2 ^ (32 * n) * 2 ^ (32 * n) % p
-  /-- The Montgomery product of the limbs `a`, below `p`, and `b`.
-
-  By default it is the CIOS product, unrolled whole. -/
-  mul : Limbs.T n → Limbs.T n → Limbs.T n := fun a b => mulCore a b pLimbs pinv
-  /-- The product is the CIOS product. -/
-  mul_spec : ∀ a b, Limbs.val a < p →
-      mul a b = mulWords (Limbs.get pLimbs) pinv (Limbs.get a) (Limbs.get b) Limbs.pack := by
-    intros
-    rw [EthLib.Cryptography.Montgomery.mulCore]
-  /-- The sum of the limbs `a` and `b`, both below `p`, reduced once.
-
-  By default it is the sum on the limbs, unrolled whole. -/
-  add : Limbs.T n → Limbs.T n → Limbs.T n := fun a b => addCore a b pLimbs
-  /-- The sum is the sum on the limbs. -/
-  add_spec : ∀ a b, Limbs.val a < p → Limbs.val b < p → add a b = addCore a b pLimbs := by
-    intros
-    rfl
-  /-- The difference of the limbs `a` and `b`, both below `p`, with `p` added on a borrow.
-
-  By default it is the difference on the limbs, unrolled whole. -/
-  sub : Limbs.T n → Limbs.T n → Limbs.T n := fun a b => subCore a b pLimbs
-  /-- The difference is the difference on the limbs. -/
-  sub_spec : ∀ a b, Limbs.val a < p → Limbs.val b < p → sub a b = subCore a b pLimbs := by
-    intros
-    rfl
+  /-- The Montgomery product `a b R⁻¹ mod p` of the limbs `a`, below `p`, and `b`. -/
+  mul : Limbs.T n → Limbs.T n → Limbs.T n
+  /-- The product of `a`, below `p`, and any `b` is below `p`. -/
+  mul_lt : ∀ {a : Limbs.T n} (b : Limbs.T n), Limbs.val a < p → Limbs.val (mul a b) < p
+  /-- The product of `a`, below `p`, and `b`, times `R`, is `a b` mod `p`. -/
+  mul_val : ∀ {a : Limbs.T n} (b : Limbs.T n), Limbs.val a < p →
+    2 ^ (32 * n) * Limbs.val (mul a b) % p = Limbs.val a * Limbs.val b % p
+  /-- The sum `a + b mod p` of the limbs `a` and `b`, both below `p`. -/
+  add : Limbs.T n → Limbs.T n → Limbs.T n
+  /-- The sum of `a` and `b`, below `p`, is `a + b mod p`. -/
+  add_val : ∀ {a b : Limbs.T n}, Limbs.val a < p → Limbs.val b < p →
+    Limbs.val (add a b) = (Limbs.val a + Limbs.val b) % p
+  /-- The difference `a - b mod p` of the limbs `a` and `b`, both below `p`. -/
+  sub : Limbs.T n → Limbs.T n → Limbs.T n
+  /-- The difference of `a` and `b`, below `p`, is `a - b mod p`. -/
+  sub_val : ∀ {a b : Limbs.T n}, Limbs.val a < p → Limbs.val b < p →
+    Limbs.val (sub a b) = (Limbs.val a + p - Limbs.val b) % p
   -- The inverse checks each candidate, so a wrong one costs time and nothing else.
   /-- A candidate for the inverse mod `p` of the integer that the limbs write, or none. -/
   invCandidate : Limbs.T n → Option (Limbs.T n) := fun _ => none
@@ -216,7 +91,9 @@ theorem Modulus.fits (M : Modulus n) : Fits n (Limbs.get M.pLimbs) 0 :=
 theorem Modulus.num_eq (M : Modulus n) : num n (Limbs.get M.pLimbs) 0 = M.p := M.pLimbs_spec
 
 /-- The modulus is positive. -/
-theorem Modulus.pos (M : Modulus n) : 0 < M.p := pos_of_pinv M.pinv_spec
+theorem Modulus.pos (M : Modulus n) : 0 < M.p := by
+  have := M.odd
+  omega
 
 /-- `R mod p` is below `p`. -/
 theorem Modulus.r1_lt (M : Modulus n) : Limbs.val M.r1 < M.p := by
@@ -228,38 +105,10 @@ theorem Modulus.r2_lt (M : Modulus n) : Limbs.val M.r2 < M.p := by
   rw [M.r2_spec]
   exact Nat.mod_lt _ M.pos
 
-/-- The sum of the limbs `a` and `b`, below `p`, is `a + b mod p`. -/
-theorem Modulus.add_val (M : Modulus n) {a b : Limbs.T n} (ha : Limbs.val a < M.p)
-    (hb : Limbs.val b < M.p) : Limbs.val (M.add a b) = (Limbs.val a + Limbs.val b) % M.p := by
-  rw [M.add_spec a b ha hb, ← M.pLimbs_spec]
-  rw [← M.pLimbs_spec] at ha hb
-  exact addCore_val ha hb
-
-/-- The difference of the limbs `a` and `b`, below `p`, is `a - b mod p`. -/
-theorem Modulus.sub_val (M : Modulus n) {a b : Limbs.T n} (ha : Limbs.val a < M.p)
-    (hb : Limbs.val b < M.p) :
-    Limbs.val (M.sub a b) = (Limbs.val a + M.p - Limbs.val b) % M.p := by
-  rw [M.sub_spec a b ha hb, ← M.pLimbs_spec]
-  rw [← M.pLimbs_spec] at ha hb
-  exact subCore_val ha hb
-
-/-- The Montgomery product of the limbs `a`, below `p`, and `b`. -/
-theorem mulLimbs_spec (M : Modulus n) (a : Limbs.T n) (ha : Limbs.val a < M.p) (b : Limbs.T n) :
-    Limbs.val (n := n)
-        (mulWords (Limbs.get M.pLimbs) M.pinv (Limbs.get a) (Limbs.get b) Limbs.pack) < M.p ∧
-      2 ^ (32 * n) * Limbs.val (n := n)
-          (mulWords (Limbs.get M.pLimbs) M.pinv (Limbs.get a) (Limbs.get b) Limbs.pack) % M.p =
-        Limbs.val a * Limbs.val b % M.p := by
-  obtain ⟨hf, hl, he⟩ := mulWords_spec M.fits (by rw [M.num_eq]; exact M.pinv_spec)
-    (Limbs.fits a 0) (by rw [M.num_eq]; exact ha) (Limbs.fits b 0)
-  rw [mulWords_out, Limbs.val_pack hf]
-  rw [M.num_eq] at hl he
-  exact ⟨hl, he⟩
-
 /-- The Montgomery product of `a`, below `p`, and `b`: `a b R⁻¹ mod p`. -/
 @[inline] def mulLimbs (M : Modulus n) (a : Limbs.T n) (ha : Limbs.val a < M.p) (b : Limbs.T n) :
     Montgomery M :=
-  ⟨M.mul a b, by rw [M.mul_spec a b ha]; exact (mulLimbs_spec M a ha b).1⟩
+  { limbs := M.mul a b, lt := M.mul_lt b ha }
 
 /-- Zero. -/
 @[inline] def zero : Montgomery M :=
@@ -500,10 +349,5 @@ instance : Pow (Montgomery M) Nat := ⟨pow⟩
 instance : NatCast (Montgomery M) := ⟨ofNat⟩
 
 end Montgomery
-
--- The limb arithmetic unrolls to long straight-line code once the limb count is fixed.
---
--- Unfolded on symbolic limbs, it grows quickly, so proofs use the specification lemmas.
-attribute [irreducible] Montgomery.mulCore Montgomery.addCore Montgomery.subCore
 
 end EthLib.Cryptography

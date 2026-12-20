@@ -288,11 +288,9 @@ end Montgomery
 
 The words hold `a R mod p`, below `p`, so each element has one encoding. -/
 abbrev Montgomery :=
-  -- The small complement is why this form sits beside the Montgomery field on 32-bit limbs.
+  -- The small complement is why this form has its own reduction, beside the generic word code.
   --
-  -- Other curves share that field.
-  --
-  -- These operations are proved against it at the constants of `p`.
+  -- The generic Montgomery laws reach it through a modulus built from these operations.
   Word64.Montgomery Fp.modulus
 
 /-- An element of the base field held in Montgomery form. -/
