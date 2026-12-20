@@ -162,36 +162,22 @@ theorem le_decodeScalar (key : Key) : 2 ^ 254 ≤ decodeScalar key := by
   rw [decodeScalar_eq]
   omega
 
-/-- Two keys clamp to the same scalar exactly when they agree on bits 3 to 253, RFC 7748 §5. -/
-theorem decodeScalar_eq_iff (a b : Key) :
-    decodeScalar a = decodeScalar b ↔
-      ByteOrder.ofLE a % 2 ^ 254 / 8 = ByteOrder.ofLE b % 2 ^ 254 / 8 := by
-  rw [decodeScalar_eq, decodeScalar_eq]
-  omega
-
 /-- A number is a clamped scalar exactly when it is a multiple of 8 in `[2 ^ 254, 2 ^ 255)`.
 
-The three bounds of RFC 7748 §5 are therefore exact. -/
+So the three bounds above describe the whole image of the clamp, RFC 7748 §5. -/
 theorem exists_decodeScalar_eq_iff (s : Nat) :
     (∃ key : Key, decodeScalar key = s) ↔ 2 ^ 254 ≤ s ∧ s < 2 ^ 255 ∧ s % 8 = 0 := by
   constructor
   · rintro ⟨key, rfl⟩
     exact ⟨le_decodeScalar key, decodeScalar_lt key, decodeScalar_mod_eight key⟩
   · rintro ⟨hlo, hhi, hmod⟩
-    refine ⟨ByteOrder.toLE 32 s, ?_⟩
     have h32 : s < 256 ^ 32 := by
-      have : (256 : Nat) ^ 32 = 2 ^ 256 := by
-        rw [show (256 : Nat) = 2 ^ 8 from rfl, ← Nat.pow_mul]
+      rw [show (256 : Nat) ^ 32 = 2 ^ 256 from by
+        rw [show (256 : Nat) = 2 ^ 8 from rfl, ← Nat.pow_mul]]
       omega
+    -- The bytes of the number itself clamp back to it.
+    refine ⟨ByteOrder.toLE 32 s, ?_⟩
     rw [decodeScalar_eq, ByteOrder.ofLE_toLE, Nat.mod_eq_of_lt h32]
-    have hsub : s % 2 ^ 254 = s - 2 ^ 254 := by
-      have h1 : s = 2 ^ 254 + (s - 2 ^ 254) := by omega
-      have h2 : s - 2 ^ 254 < 2 ^ 254 := by omega
-      calc
-        s % 2 ^ 254 = (2 ^ 254 + (s - 2 ^ 254)) % 2 ^ 254 := by rw [← h1]
-        _ = s - 2 ^ 254 := by rw [Nat.add_mod_left, Nat.mod_eq_of_lt h2]
-    have hdiv : (2 ^ 254 : Nat) % 8 = 0 := by decide
-    rw [hsub]
     omega
 
 /-! ## The coordinate that the bytes carry -/
@@ -233,9 +219,9 @@ theorem val_decodeUCoordinate (u : Key) :
   rw [val_decodeUCoordinate, encodeUCoordinate, ByteOrder.ofLE_toLE, Nat.mod_eq_of_lt h32,
     Nat.mod_eq_of_lt (show u.val < 2 ^ 255 by omega), Nat.mod_eq_of_lt u.isLt]
 
-/-- Re-encoding a decoded coordinate recovers the input bytes exactly when it is below the prime.
+/-- Decoding then encoding returns the bytes exactly when they read as a number below the prime.
 
-So the canonical encodings of RFC 7748 §5 are those below `2 ^ 255 - 19`. -/
+RFC 7748 §5 calls the masked values from the prime to `2 ^ 255 - 1` non-canonical. -/
 theorem encodeUCoordinate_decodeUCoordinate_eq_iff (u : Key) :
     encodeUCoordinate (decodeUCoordinate u) = u ↔ ByteOrder.ofLE u < modulus := by
   have hmod : modulus < 2 ^ 255 := Nat.sub_lt (Nat.two_pow_pos 255) (by decide)
@@ -256,56 +242,24 @@ theorem encodeUCoordinate_decodeUCoordinate_eq_iff (u : Key) :
       rw [val_decodeUCoordinate, Nat.mod_eq_of_lt (Nat.lt_trans hlt hmod), Nat.mod_eq_of_lt hlt]
     rw [encodeUCoordinate, heq, ByteOrder.toLE_ofLE]
 
-/-- Every coordinate encoding has a distinct encoding with the same decoded value, RFC 7748 §5.
+/-- Decoding ignores bit 255, so flipping it gives other bytes with the same coordinate.
 
-Toggling bit 255 changes the last byte while leaving the decoded coordinate unchanged. -/
-theorem exists_ne_decodeUCoordinate_eq (u : Key) :
-    ∃ v : Key, v ≠ u ∧ decodeUCoordinate v = decodeUCoordinate u := by
-  let v : Key := Vector.ofFn fun i : Fin 32 => if i.val = 31 then u[i] ^^^ 128 else u[i]
-  refine ⟨v, ?_, ?_⟩
-  · intro h
-    have h31 : v[31] = u[31] := congrArg (fun w : Key => w[31]) h
-    have hv31 : v[31] = u[31] ^^^ 128 := by simp [v]
-    rw [hv31] at h31
-    have hxor : u[31].toNat ^^^ 128 = u[31].toNat := by
-      simpa [UInt8.toNat_xor] using congrArg UInt8.toNat h31
-    have hbit := congrArg (fun n => n.testBit 7) hxor
-    have h128 : Nat.testBit 128 7 = true := by decide
-    rw [Nat.testBit_xor, h128] at hbit
-    cases hb : u[31].toNat.testBit 7 <;> simp [hb] at hbit
-  · apply Fin.ext
-    rw [val_decodeUCoordinate, val_decodeUCoordinate]
-    have hv : ByteOrder.ofLE v % 2 ^ 255 = ByteOrder.ofLE u % 2 ^ 255 := by
-      have hlow : (Vector.ofFn fun i : Fin 31 =>
-          (fun i : Fin 32 => if i.val = 31 then u[i] ^^^ 128 else u[i]) i.castSucc) =
-          Vector.ofFn fun i : Fin 31 => u[i.castSucc] := by
-        apply Vector.ext
-        intro i hi
-        simp [show i ≠ 31 by omega]
-      have hv_eq : ByteOrder.ofLE v =
-          ByteOrder.ofLE (Vector.ofFn fun i : Fin 31 => u[i.castSucc]) +
-            (u[31] ^^^ 128).toNat * 256 ^ 31 := by
-        rw [show v = Vector.ofFn (fun i : Fin 32 => if i.val = 31 then u[i] ^^^ 128 else u[i])
-          from rfl, ofLE_ofFn_castSucc, hlow]
-        rfl
-      have hu_eq : ByteOrder.ofLE u =
-          ByteOrder.ofLE (Vector.ofFn fun i : Fin 31 => u[i.castSucc]) +
-            u[31].toNat * 256 ^ 31 := by
-        have h := ofLE_ofFn_castSucc fun i : Fin 32 => u[i]
-        rwa [show (Vector.ofFn fun i : Fin 32 => u[i]) = u from
-          Vector.ext fun i hi => by simp] at h
-      have hmod128 : (u[31] ^^^ 128).toNat % 128 = u[31].toNat % 128 := by
-        rw [UInt8.toNat_xor]
-        apply Nat.eq_of_testBit_eq
-        intro i
-        simp only [Nat.testBit_mod_two_pow, show (128 : Nat) = 2 ^ 7 from rfl, Nat.testBit_xor]
-        by_cases h : i < 7
-        · simp [h, show Nat.testBit (128 : Nat) i = false from by
-            rw [show (128 : Nat) = 2 ^ 7 from rfl, Nat.testBit_two_pow]; simp [show 7 ≠ i by omega]]
-        · simp [h]
-      rw [hv_eq, hu_eq, ← mask_arith (ByteOrder.ofLE_lt _), ← mask_arith (ByteOrder.ofLE_lt _),
-        hmod128]
-    rw [hv]
+RFC 7748 §5 asks X25519 to mask this bit. -/
+theorem decodeUCoordinate_set_xor_128 (u : Key) :
+    decodeUCoordinate (u.set 31 (u[31] ^^^ 128)) = decodeUCoordinate u := by
+  -- The mask clears bit 7 of the last byte, so the flip does not reach it.
+  have hbyte : ∀ b : UInt8, (b ^^^ 128) &&& 127 = b &&& 127 := by decide
+  have hmask : (Vector.ofFn fun i : Fin 32 =>
+        if i.val = 31 then (u.set 31 (u[31] ^^^ 128))[i] &&& 127
+        else (u.set 31 (u[31] ^^^ 128))[i])
+      = Vector.ofFn fun i : Fin 32 => if i.val = 31 then u[i] &&& 127 else u[i] := by
+    apply Vector.ext
+    intro i hi
+    by_cases h : i = 31
+    · subst h
+      simp [hbyte]
+    · simp [Vector.getElem_set, h, Ne.symm h]
+  rw [decodeUCoordinate, decodeUCoordinate, hmask]
 
 /-- X25519 reads its coordinate only through the decoding, RFC 7748 §5. -/
 theorem x25519_encodeUCoordinate_decodeUCoordinate (key u : Key) :
