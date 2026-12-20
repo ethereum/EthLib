@@ -167,24 +167,16 @@ theorem storeTargetCheckpointState_kept {checks : SignatureChecks} {target : Che
       ∀ {checkpoint : Checkpoint} {state : BeaconState preset fork},
         store.checkpointStates[checkpoint]? = some state →
           after.checkpointStates[checkpoint]? = some state := by
-  unfold storeTargetCheckpointState at stored
-  split at stored
-  · simp only [pure, Except.pure, Except.ok.injEq] at stored
-    subst stored
-    exact ⟨rfl, fun found => found⟩
-  · rename_i absent
-    simp only [bind_ok_iff] at stored
-    obtain ⟨state, -, stored⟩ := stored
-    simp only [pure, Except.pure, Except.ok.injEq] at stored
-    subst stored
-    refine ⟨rfl, fun {checkpoint _} found => ?_⟩
+  rcases storeTargetCheckpointState_cases stored with ⟨-, rfl⟩ | ⟨state, absent, -, rfl⟩
+  · exact ⟨rfl, fun found => found⟩
+  · refine ⟨rfl, fun {checkpoint _} found => ?_⟩
     rw [Std.TreeMap.getElem?_insert]
     split
     · rename_i same
       exact absurd (Std.TreeMap.contains_iff_mem.mpr
         (Std.TreeMap.mem_iff_isSome_getElem?.mpr (by
           rw [Std.TreeMap.getElem?_congr same, found]
-          rfl))) absent
+          rfl))) (Bool.eq_false_iff.mp absent)
     · exact found
 
 /-- A newly recorded vote has its origin and the same successful indexed signature read. -/

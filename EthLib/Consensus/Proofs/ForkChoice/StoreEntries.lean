@@ -160,16 +160,9 @@ private theorem onTick_keeps {timeMs : UInt64} {after : Store preset fork}
 private theorem storeTargetCheckpointState_keeps {checks : SignatureChecks} {target : Checkpoint}
     {after : Store preset fork}
     (stored : a.storeTargetCheckpointState config checks target = .ok after) : Fixes a after := by
-  unfold storeTargetCheckpointState at stored
-  split at stored
-  · simp only [pure, Except.pure, Except.ok.injEq] at stored
-    subst stored
-    exact .refl _
-  · simp only [bind_ok_iff] at stored
-    obtain ⟨_, _, stored⟩ := stored
-    simp only [pure, Except.pure, Except.ok.injEq] at stored
-    subst stored
-    exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  rcases storeTargetCheckpointState_cases stored with ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩
+  · exact .refl _
+  · exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem onAttestation_keeps {checks : SignatureChecks}
     {attestation : Attestation preset fork} {isFromBlock : Bool} {after : Store preset fork}
@@ -264,34 +257,24 @@ private theorem recordBlockTimeliness_entries {root : Root} {after : Store prese
       (∀ gloas : .glamsterdam ≤ fork, ((after.ptcTimeliness gloas)[root]?).isSome) ∧
       (∀ r, r ≠ root → after.blockTimeliness[r]? = a.blockTimeliness[r]?) ∧
       ∀ g, after.payloads g = a.payloads g := by
-  unfold recordBlockTimeliness at recorded
-  simp only [bind_ok_iff, pure, Except.pure] at recorded
-  obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recorded
-  split at recorded
-  · simp only [bind_ok_iff, Except.ok.injEq] at recorded
-    obtain ⟨_, _, rfl⟩ := recorded
-    exact ⟨⟨fun _ h => h, fun _ h => isSome_insert_of h, fun g =>
-      ⟨fun _ h => isSome_insert_of h, fun _ h => h, fun _ h => h⟩⟩,
-      isSome_insert_self,
-      fun g => isSome_insert_self, fun r ne => by simp [getElem?_insert_root, Ne.symm ne],
-      fun _ => rfl⟩
-  · cases recorded
-    exact ⟨⟨fun _ h => h, fun _ h => isSome_insert_of h, fun g =>
-      ⟨fun _ h => h, fun _ h => h, fun _ h => h⟩⟩,
-      isSome_insert_self,
-      fun g => absurd g ‹_›, fun r ne => by simp [getElem?_insert_root, Ne.symm ne],
-      fun _ => rfl⟩
+  obtain ⟨_, ptc, ptcEntry, rfl⟩ := recordBlockTimeliness_eq recorded
+  refine ⟨⟨fun _ h => h, fun _ h => isSome_insert_of h, fun g => ?_⟩, isSome_insert_self,
+    fun g => ?_, fun r ne => by simp [getElem?_insert_root, Ne.symm ne], fun _ => rfl⟩
+  · -- From Gloas the entry of the payload committee is inserted into its map.
+    obtain ⟨_, entry⟩ := ptcEntry g
+    exact ⟨fun r h => by
+      show ((ptc g)[r]?).isSome
+      rw [entry]
+      exact isSome_insert_of h, fun _ h => h, fun _ h => h⟩
+  · obtain ⟨_, entry⟩ := ptcEntry g
+    show ((ptc g)[root]?).isSome
+    rw [entry]
+    exact isSome_insert_self
 
 private theorem updateProposerBoostRoot_keeps {head root : Root} {after : Store preset fork}
     (updated : a.updateProposerBoostRoot config head root = .ok after) : Fixes a after := by
-  unfold updateProposerBoostRoot at updated
-  split at updated
-  rotate_left
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at updated
-  simp only [bind_ok_iff, pure_bind] at updated
-  obtain ⟨_, _, _, _, _, _, updated⟩ := updated
-  split at updated <;> simp only [pure, Except.pure, Except.ok.injEq] at updated <;>
-    subst updated <;> exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, rfl⟩ <;>
+    exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem computePulledUpTip_entries {root : Root} {after : Store preset fork}
     (pulled : a.computePulledUpTip config root = .ok after) :

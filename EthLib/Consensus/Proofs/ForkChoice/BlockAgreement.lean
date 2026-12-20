@@ -385,15 +385,11 @@ theorem Execution.targetState_fixedChecks {anchor : Store preset fork}
       computeStartSlotAtEpoch preset target.epoch = .ok slot ∧
       -- The lookahead of `base` to `slot`, with the fixed signature checks, gives `state`.
       lookaheadState config checks base slot = .ok state := by
-  unfold Store.storeTargetCheckpointState at stored
-  split at stored
-  · simp only [pure, Except.pure, Except.ok.injEq] at stored
-    subst withTarget
-    exact e.checkpointStates_fixedChecks anchored start honest
+  rcases Store.storeTargetCheckpointState_cases stored with
+    ⟨-, rfl⟩ | ⟨computed, -, computedOk, rfl⟩
+  · exact e.checkpointStates_fixedChecks anchored start honest
       (Store.checkpointState_ok_iff.mp read)
-  · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at stored
-    obtain ⟨computed, computedOk, rfl⟩ := stored
-    have eq : computed = state := by simpa using Store.checkpointState_ok_iff.mp read
+  · have eq : computed = state := by simpa using Store.checkpointState_ok_iff.mp read
     subst computed
     unfold Store.computeCheckpointState Store.blockStateAtEpoch at computedOk
     simp only [bind_ok_iff] at computedOk

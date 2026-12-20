@@ -559,6 +559,28 @@ theorem tickToSlot_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store pre
                 omega
       · simp [pure, Except.pure] at stalled
 
+/-- Storing a checkpoint state keeps the store when it already holds the state.
+
+Otherwise it inserts the computed state. -/
+theorem storeTargetCheckpointState_cases {checks : SignatureChecks} {target : Checkpoint}
+    {after : Store preset fork}
+    (stored : store.storeTargetCheckpointState config checks target = .ok after) :
+    (store.checkpointStates.contains target = true ∧ after = store) ∨
+      ∃ state, store.checkpointStates.contains target = false ∧
+        store.computeCheckpointState config checks target = .ok state ∧
+        after = { store with checkpointStates := store.checkpointStates.insert target state } := by
+  unfold storeTargetCheckpointState at stored
+  split at stored
+  · -- The store holds the state of the target, and returns itself.
+    rename_i cached
+    simp only [pure, Except.pure, Except.ok.injEq] at stored
+    exact .inl ⟨cached, stored.symm⟩
+  · -- The store lacks it: the computed state is inserted.
+    rename_i absent
+    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at stored
+    obtain ⟨state, computed, rfl⟩ := stored
+    exact .inr ⟨state, Bool.eq_false_iff.mpr absent, computed, rfl⟩
+
 /-- Storing the state of a target keeps the checkpoints, the blocks, their states and the clock.
 
 It keeps the unrealized justifications too. -/
@@ -569,16 +591,9 @@ theorem storeTargetCheckpointState_frame {checks : SignatureChecks} {target : Ch
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ SameCheckpoints store after ∧
       after.unrealizedJustifications = store.unrealizedJustifications := by
-  unfold storeTargetCheckpointState at stored
-  split at stored
-  · simp only [pure, Except.pure, Except.ok.injEq] at stored
-    subst stored
-    exact ⟨CheckpointsAdvance.refl _, rfl, rfl, .refl _, .refl _, rfl⟩
-  · simp only [bind_ok_iff] at stored
-    obtain ⟨_, _, stored⟩ := stored
-    simp only [pure, Except.pure, Except.ok.injEq] at stored
-    subst stored
-    exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
+  rcases storeTargetCheckpointState_cases stored with ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩
+  · exact ⟨CheckpointsAdvance.refl _, rfl, rfl, .refl _, .refl _, rfl⟩
+  · exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
 
 /-- An attestation keeps the checkpoints, the blocks and their states.
 
@@ -715,6 +730,35 @@ theorem mem_equivocatingIndices_of_onAttesterSlashing {checks : SignatureChecks}
   rw [(onAttesterSlashing_eq_ok_iff.mp slashed).2.2]
   exact mem_addEquivocators
 
+/-- Recording timeliness inserts the entry of the block.
+
+From Gloas it also inserts the entry of the block for the payload committee.
+
+It changes nothing else. -/
+theorem recordBlockTimeliness_eq {root : Root} {after : Store preset fork}
+    -- Recording the timeliness of the block at `root` succeeds with the store `after`.
+    (recorded : store.recordBlockTimeliness config root = .ok after) :
+    -- The entry of the block is `timely`, and the map of the payload committee is `ptc`.
+    ∃ (timely : Bool) (ptc : Since .glamsterdam fork (Std.TreeMap Root Bool)),
+      -- From Gloas, `ptc` is the map of the store with one more entry for the block.
+      (∀ gloas : .glamsterdam ≤ fork, ∃ ptcTimely : Bool,
+        ptc gloas = (store.ptcTimeliness gloas).insert root ptcTimely) ∧
+      -- The store `after` has the two maps, and nothing else changes.
+      after = { store with
+        blockTimeliness := store.blockTimeliness.insert root timely,
+        ptcTimeliness := ptc } := by
+  unfold recordBlockTimeliness at recorded
+  simp only [bind_ok_iff, pure, Except.pure] at recorded
+  obtain ⟨_, _, timely, _, _, _, _, _, recorded⟩ := recorded
+  split at recorded
+  · -- From Gloas the payload committee's map gets its entry too.
+    simp only [bind_ok_iff, Except.ok.injEq] at recorded
+    obtain ⟨_, _, rfl⟩ := recorded
+    exact ⟨_, _, fun _ => ⟨_, rfl⟩, rfl⟩
+  · -- Before Gloas the payload committee's map is the one of the store.
+    cases recorded
+    exact ⟨_, store.ptcTimeliness, fun gloas => absurd gloas ‹_›, rfl⟩
+
 /-- Recording the timeliness of a block changes only the timeliness, and keeps the clock.
 
 It keeps the checkpoints and the unrealized justifications too. -/
@@ -724,15 +768,8 @@ theorem recordBlockTimeliness_frame {root : Root} {after : Store preset fork}
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ SameCheckpoints store after ∧
       after.unrealizedJustifications = store.unrealizedJustifications := by
-  unfold recordBlockTimeliness at recorded
-  simp only [bind_ok_iff, pure, Except.pure] at recorded
-  obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recorded
-  split at recorded
-  · simp only [bind_ok_iff, Except.ok.injEq] at recorded
-    obtain ⟨_, _, rfl⟩ := recorded
-    exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
-  · cases recorded
-    exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
+  obtain ⟨_, _, -, rfl⟩ := recordBlockTimeliness_eq recorded
+  exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
 
 /-- From Gloas a recorded block also gets whether it came before the payload committee's deadline.
 -/
@@ -760,6 +797,28 @@ theorem recordBlockTimeliness_ptc {root : Root} {after : Store preset fork}
   exact ⟨block, current, time, deadline, block_ok_iff.mp found, currentOk, timeOk, deadlineOk,
     by simp⟩
 
+/-- The boost update either keeps the store, or sets the boost on an unboosted store. -/
+theorem updateProposerBoostRoot_eq {head root : Root} {after : Store preset fork}
+    (updated : store.updateProposerBoostRoot config head root = .ok after) :
+    after = store ∨
+      (store.proposerBoostRoot = Vector.replicate 32 0 ∧
+        after = { store with proposerBoostRoot := root }) := by
+  unfold updateProposerBoostRoot at updated
+  split at updated
+  rotate_left
+  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at updated
+  simp only [bind_ok_iff, pure_bind] at updated
+  obtain ⟨_, _, _, _, _, _, updated⟩ := updated
+  split at updated
+  · -- The block is timely and first: it takes the boost, and none was held.
+    rename_i taken
+    simp only [pure, Except.pure, Except.ok.injEq] at updated
+    subst updated
+    exact .inr ⟨taken.2.1, rfl⟩
+  · simp only [pure, Except.pure, Except.ok.injEq] at updated
+    subst updated
+    exact .inl rfl
+
 /-- Updating the boost changes only the boosted root, and keeps the clock.
 
 It keeps the checkpoints and the unrealized justifications too. -/
@@ -769,14 +828,7 @@ theorem updateProposerBoostRoot_frame {head root : Root} {after : Store preset f
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ SameCheckpoints store after ∧
       after.unrealizedJustifications = store.unrealizedJustifications := by
-  unfold updateProposerBoostRoot at updated
-  split at updated
-  rotate_left
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at updated
-  simp only [bind_ok_iff, pure_bind] at updated
-  obtain ⟨_, _, _, _, _, _, updated⟩ := updated
-  split at updated <;> simp only [pure, Except.pure, Except.ok.injEq] at updated <;>
-    subst updated <;>
+  rcases updateProposerBoostRoot_eq updated with rfl | ⟨-, rfl⟩ <;>
     exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
 
 /-- The store changes at most in its two vote maps of the payload committee. -/
