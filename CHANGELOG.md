@@ -5528,6 +5528,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the trie compares two keys with the core equality of byte arrays ([#6868](https://github.com/ethereum/EthLib/pull/6868)).
+  Core Lean already compares the bytes of two byte arrays in `==`, and already proves it lawful.
+  - `Execution.Trie.sameBytes` (`Execution/Trie/Root.lean`) is removed; `trieGet` reads `k == key`.
+    The statements of `valueAt_plain`, `valueAt_secured` and `root_binding_secured` read `entry.1 == key` in place of `sameBytes entry.1 key`.
+  - `Execution.Trie.sameBytes_iff` (`Execution/Proofs/Trie/Root.lean`) is removed.
+  - The scoped `LawfulBEq ByteArray` instance of `Networking/Gossip/Router.lean` is removed; the core instance applies.
+  Migration: write `a == b` in place of `sameBytes a b`, and use `beq_iff_eq` in place of `sameBytes_iff a b`.
 - In Lean, two SSZ proof names are removed or renamed, and a consensus lemma about SSZ moves to SSZ under a new name ([#6867](https://github.com/ethereum/EthLib/pull/6867)).
   One definition also moves.
   - `Serialization.Ssz.byteValues` (`Serialization/Proofs/Ssz/Codec/Aliases.lean`) is removed: it had the body of `Serialization.Ssz.byteElements` (`Serialization/Ssz/Codec/Json.lean`).

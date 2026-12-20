@@ -244,10 +244,6 @@ structure Trie where
   /-- The keys and their values, in the order they were last added. -/
   data : List (ByteArray × ByteArray)
 
-/-- Whether two byte strings are equal, compared byte by byte in place. -/
-def sameBytes (a b : ByteArray) : Bool :=
-  a.data == b.data
-
 /-- Set one pair in a log of keys and a table from each key to its place in the log and its value.
 -/
 def setPairStep (state : Array ByteArray × Std.TreeMap ByteArray (Nat × ByteArray))
@@ -293,7 +289,7 @@ def setPairs (pairs : List (ByteArray × ByteArray)) : List (ByteArray × ByteAr
 
 /-- The value of `key`, or the empty byte string when `key` is not set. -/
 def trieGet (trie : Trie) (key : ByteArray) : ByteArray :=
-  ((trie.data.find? fun (k, _) => sameBytes k key).map Prod.snd).getD .empty
+  ((trie.data.find? fun (k, _) => k == key).map Prod.snd).getD .empty
 
 /-- The path of a key: its nibbles, after hashing it in a secured trie. -/
 def keyPathM {m : Type → Type} [Monad m] (hash : ByteArray → m Hash32) (secured : Bool)

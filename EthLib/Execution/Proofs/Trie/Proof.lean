@@ -1085,14 +1085,14 @@ theorem verifyProof_nil_eq_ok_iff {hash : ByteArray → Hash32} {root : Hash32} 
 
 /-- In a plain trie, the value that a proof gives is the value of the key itself, which `trieGet` reads. -/
 theorem valueAt_plain (hash : ByteArray → Hash32) (data : List (ByteArray × ByteArray)) (key : ByteArray) :
-    valueAt hash ⟨false, data⟩ key = (data.find? fun entry => sameBytes entry.1 key).map Prod.snd := by
+    valueAt hash ⟨false, data⟩ key = (data.find? fun entry => entry.1 == key).map Prod.snd := by
   unfold valueAt
   congr 1
   apply find?_congr
   intro entry _
   -- Two keys have the same nibbles exactly when they are the same bytes.
   simp only [keyPath_eq, Bool.false_eq_true, ↓reduceIte]
-  rw [Bool.eq_iff_iff, decide_eq_true_iff, sameBytes_iff]
+  rw [Bool.eq_iff_iff, decide_eq_true_iff, beq_iff_eq]
   constructor
   · intro h
     exact bytesToNibbleList_injective h
@@ -1105,14 +1105,14 @@ No other key of the trie may share the hash of the key. -/
 theorem valueAt_secured (hash : ByteArray → Hash32) {data : List (ByteArray × ByteArray)}
     {key : ByteArray} (hkey : ∀ other ∈ data.map Prod.fst, other ≠ key → hash other ≠ hash key) :
     valueAt hash ⟨true, data⟩ key =
-      (data.find? fun entry => sameBytes entry.1 key).map Prod.snd := by
+      (data.find? fun entry => entry.1 == key).map Prod.snd := by
   unfold valueAt
   congr 1
   apply find?_congr
   intro entry hmem
   -- One path means one hash, and no other key has the hash of the key.
   simp only [keyPath_eq, ↓reduceIte]
-  rw [Bool.eq_iff_iff, decide_eq_true_iff, sameBytes_iff]
+  rw [Bool.eq_iff_iff, decide_eq_true_iff, beq_iff_eq]
   refine ⟨fun h => ?_, fun h => by rw [h]⟩
   have hhash := hashBytes_injective (bytesToNibbleList_injective h)
   exact Decidable.byContradiction fun hne => hkey entry.1 (List.mem_map_of_mem hmem) hne hhash

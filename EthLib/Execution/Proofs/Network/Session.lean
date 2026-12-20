@@ -27,11 +27,6 @@ open EthLib.Base
 open EthLib.Networking.Devp2p
 open EthLib.Serialization.Rlp
 
-/-- Two byte arrays compare equal exactly when they are equal. -/
-private theorem byteArray_beq_iff (a b : ByteArray) : (a == b) = true ↔ a = b := by
-  show (a.data == b.data) = true ↔ a = b
-  rw [beq_iff_eq, ByteArray.ext_iff]
-
 /-- Before the peer's Status, every message other than Status is rejected. -/
 theorem receiveEth_beforeStatus (s : ForkSchedule) (number timestamp : Nat) (session : EthSession)
     (m : Message) (h : session.remoteStatus = none) (hm : ∀ st, m ≠ .status st) :
@@ -471,7 +466,7 @@ theorem run_no_blob (s : ForkSchedule) (number timestamp : Nat) (session next : 
 /-- The eth requirement of snap holds exactly when some shared capability is named eth. -/
 theorem snapAllowed_iff (offsets : List (Capability × Nat)) :
     snapAllowed offsets = true ↔ ∃ c n, (c, n) ∈ offsets ∧ c.name = ETH_NAME := by
-  simp only [snapAllowed, List.any_eq_true, byteArray_beq_iff]
+  simp only [snapAllowed, List.any_eq_true, beq_iff_eq]
   constructor
   · rintro ⟨⟨c, n⟩, hm, hc⟩
     exact ⟨c, n, hm, hc⟩

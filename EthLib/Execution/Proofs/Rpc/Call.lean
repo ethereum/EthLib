@@ -460,11 +460,6 @@ private theorem haltError_code (e : EvmError) :
   unfold haltError
   split <;> decide
 
-/-- A failed check fails because its condition does not hold. -/
-private theorem not_of_ensure_eq_error {c : Prop} [Decidable c] {err e : RpcError}
-    (h : ensure c err = .error e) : ¬c := fun hc => by
-  simp [ensure, hc] at h
-
 /-- Buying the gas keeps the block state of the transaction. -/
 private theorem buyGas_blockState {fork : Fork} {env : BlockEnvironment fork}
     {st st' : TransactionState} {a : Address} {t : Transaction}
@@ -600,9 +595,7 @@ private theorem prepareCall_error {v : ChainView} {tx : GenericTransaction} {p :
       cases s <;>
         simp [callInternalError, internalError, insufficientFunds, ErrorCode.toRpcError]
     | -- A value check fails only when the sender holds less than the value.
-      have hn := not_of_ensure_eq_error
-        (by assumption : ensure _ insufficientFunds.toRpcError = .error _)
-      obtain rfl := eq_of_ensure_eq_error
+      obtain ⟨hn, rfl⟩ := ensure_eq_error_iff.mp
         (by assumption : ensure _ insufficientFunds.toRpcError = .error _)
       refine ⟨by decide, fun hf _ => ⟨_, by assumption, ?_⟩⟩
       obtain ⟨hval, -, -⟩ := toTransaction_ok (by assumption)

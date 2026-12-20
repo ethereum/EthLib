@@ -63,10 +63,10 @@ private theorem findKeyCollision_of_subset {hash : ByteArray → Hash32} {keys b
   findKeyCollision_of_nodup hash keys (List.pairwise_map.mpr (hnodup.imp_of_mem
     fun hx hy hne => hash_ne_of_findKeyCollision hash big hnone _ (hsub _ hx) _ (hsub _ hy) hne))
 
-/-- A search by bytes finds the entry that a search by equality finds. -/
-private theorem find_sameBytes (data : List (ByteArray × ByteArray)) (key : ByteArray) :
-    (data.find? fun entry => sameBytes entry.1 key) = data.find? fun entry => entry.1 = key :=
-  find?_congr data fun entry _ => by rw [Bool.eq_iff_iff, sameBytes_iff, decide_eq_true_iff]
+/-- A search with `==` on the keys finds the entry that a search with `=` finds. -/
+private theorem find_key_beq (data : List (ByteArray × ByteArray)) (key : ByteArray) :
+    (data.find? fun entry => entry.1 == key) = data.find? fun entry => entry.1 = key :=
+  find?_congr data fun entry _ => by rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]
 
 /-- The keys of the state entries are the addresses of the state, as bytes. -/
 private theorem stateEntries_keys {hash : ByteArray → Hash32} {state : State}
@@ -164,7 +164,7 @@ theorem verify_ofState {hash : ByteArray → Hash32} {state : State} {address : 
   have hkeys := stateEntries_keys hentries
   have hvalue : valueAt hash ⟨true, entries⟩ ⟨address.toArray⟩ =
       (entries.find? fun entry => entry.1 = ⟨address.toArray⟩).map Prod.snd := by
-    rw [valueAt_secured hash ?_, find_sameBytes]
+    rw [valueAt_secured hash ?_, find_key_beq]
     intro other hother hne
     rw [hkeys] at hother
     exact hash_ne_of_findKeyCollision hash _ hfirst other (List.mem_cons_of_mem _ hother) _
@@ -252,7 +252,7 @@ theorem verify_ofState {hash : ByteArray → Hash32} {state : State} {address : 
     subst hs
     have hvalueS : valueAt hash ⟨true, sentries⟩ ⟨key.slot.toArray⟩ =
         (sentries.find? fun entry => entry.1 = ⟨key.slot.toArray⟩).map Prod.snd := by
-      rw [valueAt_secured hash ?_, find_sameBytes]
+      rw [valueAt_secured hash ?_, find_key_beq]
       intro other hother hne
       obtain ⟨k, hk', rfl⟩ := mem_storageEntries_keys hsentries other hother
       exact hash_ne_of_findKeyCollision hash _ hsecond _
