@@ -24,8 +24,6 @@ In a valid view, take a canonical block after the lowest.
 Suppose that its Bloom filter excludes the addresses or a topic position of a filter.
 
 Then the block has no log that the filter selects.
-
-Two views that share a canonical prefix give the same answer on a range below the fork point.
 -/
 
 public section
@@ -579,24 +577,6 @@ theorem Valid.not_selects_of_bloom {v : ChainView} {checkSeal : Bool}
       exact absurd this (by simp)
     simp [Filter.selects, hall]
 
-/-- Matching logs over two joined block runs computes the prefix first and then appends the tail. -/
-theorem matchingLogs_append
-    -- The view, the filter and the two block runs are any.
-    (v : ChainView) (f : Filter) (left right : List BlockRecord) :
-    -- Matching logs over `left ++ right` binds the prefix result to the tail result.
-    v.matchingLogs f (left ++ right) =
-      (v.matchingLogs f left).bind fun l => (v.matchingLogs f right).map (l ++ ·) := by
-  unfold matchingLogs
-  rw [List.filter_append, List.mapM_append]
-  cases (left.filter f.selectsIn).mapM (·.receiptInfos v.config) with
-  | error => rfl
-  | ok ls =>
-    cases (right.filter f.selectsIn).mapM (·.receiptInfos v.config) with
-    | error => rfl
-    | ok rs =>
-      simp [bind, Except.bind, pure, Except.pure, Except.map, List.flatten_append,
-        List.flatMap_append, List.filter_append]
-
 /-- Two views with the same chain config that read the same blocks give the same answer.
 
 This holds for both log lists and errors. -/
@@ -611,11 +591,13 @@ theorem getLogs_eq_of_filterBlocks_eq {old new : ChainView} {f : Filter}
 
 /-- Two views sharing a canonical prefix give the same answer on a range bounded by that prefix.
 
-The bounds resolve to the same numbers in both views, so a bound at the head needs equal heads.
+The bounds resolve to the same numbers in both views.
+
+A bound at the head, omitted or `latest`, then holds only when both chains are the shared prefix.
 
 This holds for both log lists and receipt errors. -/
 theorem getLogs_range_eq_of_common_prefix
-    -- Two views, a range filter, its resolved bounds and the shared prefix.
+    -- Two views, a range filter, its resolved bounds, the shared prefix and the two tails.
     {old new : ChainView} {f : Filter} {fromBlock toBlock : Option BlockParam} {first last : Nat}
     {common before after : List BlockRecord}
     -- Both views share the same chain configuration.
@@ -634,7 +616,7 @@ theorem getLogs_range_eq_of_common_prefix
     (newFirst : new.boundNumber fromBlock = .ok first)
     -- The last bound resolves to `last` in the second view.
     (newLast : new.boundNumber toBlock = .ok last)
-    -- The first bound is held in the first view, so in the second too.
+    -- The first bound is at or above the lowest block of the first view.
     (held : old.lowest.block.header.number ≤ first)
     -- The bounds are in order.
     (ordered : first ≤ last)
@@ -653,7 +635,7 @@ theorem getLogs_range_eq_of_common_prefix
     apply List.filter_eq_nil_iff.mpr
     intro r hr
     simp [Nat.not_le.mpr (h r hr)]
-  -- The prefix is not empty, since a block of the first view is held at or below `first`.
+  -- The prefix is not empty, since the lowest block of the first view is at or below `first`.
   obtain ⟨c, rest, rfl⟩ : ∃ c rest, common = c :: rest := by
     cases common with
     | cons c rest => exact ⟨c, rest, rfl⟩
