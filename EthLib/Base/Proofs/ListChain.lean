@@ -92,6 +92,14 @@ theorem isChain_append_pair {x y : α} {l : List α} (h : isChain r (l ++ [x]) =
     (related : r x y = true) : isChain r (l ++ [x, y]) = true :=
   isChain_append_cons h (by simp [related])
 
+/-- Two relations that agree on the elements of a list give the same check of it. -/
+theorem isChain_congr {s : α → α → Bool} {l : List α}
+    -- The two relations agree on each pair of elements of the list.
+    (agree : ∀ a ∈ l, ∀ b ∈ l, r a b = s a b) : isChain r l = isChain s l :=
+  Bool.eq_iff_iff.mpr (by
+    rw [isChain_eq_true, isChain_eq_true]
+    exact List.IsChain.iff_of_mem_imp fun a b ha hb => by rw [agree a ha b hb])
+
 /-- The check of the images of a list is the check of the list for the pulled-back relation. -/
 theorem isChain_map (f : β → α) (l : List β) :
     isChain r (l.map f) = isChain (fun a b => r (f a) (f b)) l :=
