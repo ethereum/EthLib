@@ -61,14 +61,7 @@ theorem chooseSource_signedBlinded (circuitBreaker : Bool) (bidArrival : Option 
 So the unblinded block, with the signing root of the signed blinded block, can still be signed. -/
 theorem checkBlock_recordBlock_self {held : Interchange} {pubkey : BLSPubkey} {slot : Slot}
     {root : Root} (passed : held.checkBlock pubkey slot root = .ok ()) :
-    (held.recordBlock pubkey slot root).checkBlock pubkey slot root = .ok () := by
-  unfold Interchange.checkBlock at passed ⊢
-  rw [blocksOf_recordBlock, checkBlockSigning_eq_ok_iff]
-  obtain ⟨clear, -⟩ := checkBlockSigning_eq_ok_iff.mp passed
-  refine ⟨fun block member => ?_, fun _ _ => Or.inr ?_⟩
-  · rcases List.mem_append.mp member with old | new
-    · exact clear block old
-    · simp_all [SignedBlockRecord.conflictsWith]
-  · simp [isRepeatBlock]
+    (held.recordBlock pubkey slot root).checkBlock pubkey slot root = .ok () :=
+  checkBlock_recordBlock_eq_ok_iff.mpr (checkBlock_eq_ok_iff.mp passed).1
 
 end EthLib.Consensus.BuilderApi
