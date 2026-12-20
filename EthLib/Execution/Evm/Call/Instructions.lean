@@ -727,7 +727,7 @@ theorem Pays.callerFrame [LawfulGasMeter Meter] {before evm : Evm fork Meter} {c
     paid.gasHeld, paid.running⟩
 
 /-- A call that paid more than the gas of its message lowers the measure of the frame. -/
-theorem genericCall_decreases [LawfulGasMeter Meter] {before evm : Evm fork Meter}
+private theorem genericCall_decreases [LawfulGasMeter Meter] {before evm : Evm fork Meter}
     {message : Message fork} {newAccount : Nat} {outputStart outputSize : U256} {cost : Nat}
     {result : StepResult fork Meter} (paid : Pays cost before evm) (lt : message.gas < cost)
     (running : before.running = true)
@@ -749,7 +749,7 @@ theorem genericCall_decreases [LawfulGasMeter Meter] {before evm : Evm fork Mete
     exact Pays.measure_lt ⟨by omega, r.trans paid.running⟩ running
 
 /-- A call that paid more than the gas it passes on lowers the measure of the frame. -/
-theorem finishCall_decreases [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperands}
+private theorem finishCall_decreases [LawfulGasMeter Meter] {kind : CallKind} {call : CallOperands}
     {callee : Callee} {subCall newAccount expandBy cost : Nat} {before evm : Evm fork Meter}
     {result : StepResult fork Meter} (paid : Pays cost before evm) (lt : subCall < cost)
     (running : before.running = true)
@@ -772,7 +772,7 @@ theorem finishCall_decreases [LawfulGasMeter Meter] {kind : CallKind} {call : Ca
     · exact genericCall_decreases caller lt running h
 
 /-- The price of the access of a call is at least 1 at every fork. -/
-theorem one_le_callBaseCost (fork : Fork) (cold : Bool) : 1 ≤ callBaseCost fork cold := by
+private theorem one_le_callBaseCost (fork : Fork) (cold : Bool) : 1 ≤ callBaseCost fork cold := by
   unfold callBaseCost accountAccessCost
   dsimp only [gasSchedule]
   repeat' split
