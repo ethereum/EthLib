@@ -164,9 +164,10 @@ theorem step_eq_child_create_nonce_le {evm caller : Evm fork Meter} {message : M
     (step_eq_child_deployable h create)
   by_cases hne : message.currentTarget = evm.message.currentTarget
   · rw [hne] at zero ⊢
-    rw [raised, zero]
-    exact Nat.le_refl _
-  · rw [others _ hne, zero]
+    rw [raised]
+    exact Nat.succ_le_succ (Nat.le_of_eq zero)
+  · unfold TransactionState.getAccount at zero ⊢
+    rw [others _ hne, zero]
     exact Nat.zero_le _
 
 /-- A call keeps every nonce within the bound, and its block state, after its rollback.

@@ -629,11 +629,12 @@ private def Sends (evm : Evm fork Meter) : StepResult fork Meter → Prop
     Funded message caller.state ∧
     -- A creation comes from the current target of `evm`, whose nonce rises by one.
     (message.target = none → message.caller = evm.message.currentTarget ∧
-      (caller.state.getAccount evm.message.currentTarget).nonce =
-        (evm.state.getAccount evm.message.currentTarget).nonce + 1 ∧
+      caller.state.getAccount evm.message.currentTarget =
+        { evm.state.getAccount evm.message.currentTarget with
+          nonce := (evm.state.getAccount evm.message.currentTarget).nonce + 1 } ∧
       -- No other account changes.
       ∀ other, other ≠ evm.message.currentTarget →
-        caller.state.getAccount other = evm.state.getAccount other)
+        caller.state.getAccountOptional other = evm.state.getAccountOptional other)
 
 /-- A result that says what it sends from a frame says it from a frame with the same accounts.
 
@@ -659,7 +660,7 @@ private theorem Sends.lift {evm evm' : Evm fork Meter} {result : StepResult fork
     · obtain ⟨k1, k2, k3⟩ := r10 c
       rw [h.message] at k1 k2 k3
       rw [getAccount_of_staticStep h] at k2
-      exact ⟨k1, k2, fun other hne => (k3 other hne).trans (getAccount_of_staticStep h other)⟩
+      exact ⟨k1, k2, fun other hne => (k3 other hne).trans (h.state other (by simp)).1⟩
 
 /-- The successful end of a call instruction says what it sends. -/
 private theorem sends_finishCall
@@ -822,9 +823,8 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
         · dsimp only
           rw [hself, getAccount_of_staticStep c2]
         · dsimp only
-          unfold State.TransactionState.getAccount
           rw [hother other hne]
-          exact getAccount_of_staticStep c2 other
+          exact (c2.state other (by simp)).1
       rw [← State.TransactionState.accountDeployable_congr (getAccount_of_staticStep c2 _)]
       exact hd
     · obtain ⟨e3, -, hr⟩ := Base.bind_ok_iff.mp hr
@@ -921,12 +921,13 @@ theorem step_eq_child_create_accounts {evm caller : Evm fork Meter} {message : M
     (h : step fork evm = .ok (.child caller message resume)) (create : message.target = none) :
     -- The creator of the message is the current target of `evm`.
     message.caller = evm.message.currentTarget ∧
-      -- That account has a nonce one above its nonce in `evm`, in the state of the caller frame.
-      (caller.state.getAccount evm.message.currentTarget).nonce =
-        (evm.state.getAccount evm.message.currentTarget).nonce + 1 ∧
-      -- Every other account is the same in the state of the caller frame as in `evm`.
+      -- In the state of the caller frame, that account has its nonce in `evm` plus one.
+      caller.state.getAccount evm.message.currentTarget =
+        { evm.state.getAccount evm.message.currentTarget with
+          nonce := (evm.state.getAccount evm.message.currentTarget).nonce + 1 } ∧
+      -- Every other account, present or absent, is the same there as in `evm`.
       ∀ other, other ≠ evm.message.currentTarget →
-        caller.state.getAccount other = evm.state.getAccount other :=
+        caller.state.getAccountOptional other = evm.state.getAccountOptional other :=
   (sends_step h).2.2.2.2.2.2.2.2.2.2.2 create
 
 /-- A call instruction sends only messages with a target. -/

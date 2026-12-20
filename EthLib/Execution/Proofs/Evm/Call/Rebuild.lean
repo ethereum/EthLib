@@ -761,7 +761,11 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
     · exact absurd (hn0 ▸ hn) (by decide)
     · exact hc' hc0
   refine ⟨?_, ?_⟩
-  · rw [TransactionState.accountDeployable_congr (others _ hne)]
+  · have kept : caller.state.getAccount message.currentTarget =
+        evm.state.getAccount message.currentTarget := by
+      unfold TransactionState.getAccount
+      rw [others _ hne]
+    rw [TransactionState.accountDeployable_congr kept]
     exact hdep
   · left
     rw [hcaller, raised]
