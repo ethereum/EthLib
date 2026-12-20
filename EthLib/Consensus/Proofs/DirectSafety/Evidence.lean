@@ -5,6 +5,7 @@ public import EthLib.Consensus.Proofs.Transition.Invariants
 public import EthLib.Consensus.Proofs.Transition.Block
 public import EthLib.Consensus.Proofs.Transition.TargetUpgrades
 import EthLib.Consensus.Proofs.Transition.EffectiveKept
+import EthLib.Consensus.Proofs.Transition.SlashedNames
 
 /-!
 # Slashed validators come from evidence on the selected history
@@ -328,20 +329,9 @@ private theorem block_backed {fork : Fork} {state after : BeaconState preset for
       SlashedKept.slashedKeptLaws.processBlsToExecutionChange
       (SlashedKept.slashedKeptLaws.processExecutionRequests SlashedKept.keep) run.operatedOk
   -- The slashings of the block change flags only at the positions that they name.
-  let Named (position : Nat) : Prop :=
-    (∃ sl ∈ block.body.proposerSlashings.data.toList,
-      sl.signedHeader1.message.proposerIndex.toNat = position) ∨
-    ∃ sl ∈ block.body.attesterSlashings.data.toList, ∃ i ∈ slashingIndices sl, i.toNat = position
-  have flags (position : Nat) (outside : ¬ Named position) :
+  have flags (position : Nat) (outside : ¬ block.SlashingNames position) :
       slashedFlagAt slashed position = slashedFlagAt run.input.result position :=
-    (slashedFlagAt_foldlM id slashingIndices
-      (fun _ _ _ ok position => slashedFlagAt_processAttesterSlashing ok position) attestersOk
-      position fun sl member i named equal => outside (.inr ⟨sl, member, i, named, equal⟩)).trans
-    (slashedFlagAt_foldlM id (fun sl => [sl.signedHeader1.message.proposerIndex])
-      (fun _ _ _ ok position outside =>
-        slashedFlagAt_processProposerSlashing ok position (outside _ List.mem_cons_self))
-      proposersOk position fun sl member i named equal =>
-        outside (.inl ⟨sl, member, List.mem_singleton.mp named ▸ equal⟩))
+    slashedFlagAt_slashings proposersOk attestersOk outside
   have kept := ((BlockFrame.foldlM (fun _ _ _ ok => frame_processProposerSlashing ok)
     proposersOk).trans (BlockFrame.foldlM (fun _ _ _ ok => frame_processAttesterSlashing ok)
       attestersOk)).pubkeysPrefix
@@ -352,7 +342,7 @@ private theorem block_backed {fork : Fork} {state after : BeaconState preset for
         (fun _ _ _ ok => sameSizes_processProposerSlashing ok) proposersOk).1, sizeInput]
   -- The evidence of the block names validators before it, whose keys the block keeps.
   have slashedBacked : SlashedBacked evidence slashed :=
-    .of_flags (origin := state) Named kept
+    .of_flags (origin := state) block.SlashingNames kept
       ((frame_operationsInput started).pubkeysPrefix.trans kept)
       flags (fun _ _ small => size ▸ small)
       (fun position named old found => named.elim

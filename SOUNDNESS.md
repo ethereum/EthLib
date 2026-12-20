@@ -8246,8 +8246,28 @@ Likewise, a validator slashed before `x` and still active in the epoch of the ch
 Both terms charge the whole stake of a slashed validator, not its change: a slashed reference validator still in the set costs twice its stake at `x` plus its weight.
 So an FFG offence that a block of the window includes as an attester slashing puts each offender in the first term when it is in the reference set, and in the second when it is in the set of the checkpoint.
 The bound of `accountable_safety_of_change_slack` then charges its stake as change, in addition to or instead of accountable stake.
-No theorem bounds the two terms.
 A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
+
+`Run.slashedIn_subset` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) follows a run from `x` to the state of the weight.
+A key of a set slashed there was slashed at `x`, or a slashing that a block of the run carries names it.
+It rests on `Run.slashed_of_slashed` (`Consensus/Proofs/Transition/SlashedNames.lean`): a block sets a slashed flag only where one of its slashings names the validator, and a slot sets none.
+`Run.balanceAt_le_largestEffectiveBalance` (same file as the subset) bounds each effective balance reached from genesis by `largestEffectiveBalance`, the largest cap of the preset.
+It assumes that the caps of the preset are in order.
+`Run.slashedTerms_le` (same file) bounds both terms, with the set of the checkpoint as `S`.
+It counts `MAX_PROPOSER_SLASHINGS` keys for each block three times at that cap, for the proposer slashings.
+The keys of the set already slashed at `x` keep their weight as a term.
+The keys of the two sets that the attester slashings of the run name keep their terms, under the stake of `x` and under the weight.
+`Run.slashedTerms_le_slashingCount` (same file) counts all these keys, at the same cap.
+It reads the slashing count of each block of the run: its proposer slashings, plus the indices of the first attestation of each attester slashing.
+Both terms are then at most three times the sum of these counts, plus the keys of the set slashed at `x`, times the cap.
+That last part is loose: each key slashed at `x` counts at the cap, not at its weight.
+From Electra one attester slashing may list 131072 indices on mainnet, so one block can push this form past the whole stake.
+This form charges an offender of an attester slashing as change, not as accountable stake.
+An attester slashing may hold two attestations with one source and one target.
+That is no offence of the model, so its keys cannot move to the accountable side on its account.
+No theorem moves any offender to the accountable side.
+No theorem bounds the keys slashed at `x`, or the slashings of the run, from the window alone.
+So the caller still supplies the bound on the two terms.
 
 `accountable_safety_slack_of_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) puts both bounds into `accountable_safety_of_change_slack` along a chain, for a state `x` from Electra, Gloas included.
 Two finalized checkpoints of the refinement whose blocks conflict give two slack-justified checkpoints between them, with slashable validators of both sets.
@@ -8262,7 +8282,8 @@ That state is at the last slot of an epoch, and its next step on the chain is a 
 The caller supplies three bounds, each for every such state of the window.
 `inherited` bounds the exits already set at `x` for the next epoch, which no theorem bounds from `x`.
 `rise` bounds the rise of the balances that the run charges there; `Run.departureRise_le` bounds it for each run, but not uniformly from `x`.
-`slashed` bounds the two terms of the validators slashed at the state of the weight, which no theorem bounds.
+`slashed` bounds the two terms of the validators slashed at the state of the weight.
+The bounds above give it only from the slashings of the run and the keys slashed at `x`.
 The theorem takes the two checkpoints from the current epoch of `x` to `high`, and the premises of both bounds for the state of each weight.
 It assumes a run from `x` to each state of the chain at the last slot of an epoch, followed by a slot step, from the lower checkpoint epoch to one past the higher one.
 No theorem gives that run from the chain, even for a chain that comes from a run, since `Run.chainSteps` goes one way.
