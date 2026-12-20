@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.BeaconApi.Submit
 public import EthLib.Consensus.Proofs.BeaconApi.Outcome
 public import EthLib.Consensus.Proofs.Gossip.Message
+public import EthLib.Consensus.Proofs.Gossip.Topics
 public import EthLib.Consensus.Proofs.HonestValidator
 
 /-!
@@ -334,6 +335,205 @@ theorem submitPool_syncCommitteeMessages_seat {messages : List SyncCommitteeMess
   exact validateItem_syncSubnets_seat passes
 
 end Sync
+
+section Vote
+
+/-- The subnet of a vote is below the number of attestation subnets when that count is positive. -/
+theorem voteSubnet_lt {data : AttestationData} {index : CommitteeIndex}
+    (positive : 0 < context.config.ATTESTATION_SUBNET_COUNT) :
+    voteSubnet context data index < context.config.ATTESTATION_SUBNET_COUNT := by
+  unfold voteSubnet
+  cases head : context.store.headState context.config with
+  | error => exact positive
+  | ok state =>
+    cases computed : computeSubnetForAttestation preset context.config
+        (getCommitteeCountPerSlot state data.target.epoch) data.slot index with
+    | error => simpa [computed, Except.toOption] using positive
+    | ok subnet =>
+      simpa [computed, Except.toOption] using
+        Proofs.Gossip.Topics.computeSubnetForAttestation_lt computed
+
+/-- An accepted pre-Electra attestation reads a head state, an in-range index and its subnet. -/
+private theorem subnet_of_validateBeaconAttestation_accept {early : fork < .pectra}
+    {attestation : Attestation preset fork} {subnetId : UInt64}
+    -- The attestation passes gossip validation on `subnetId`.
+    (accepted : validateBeaconAttestation context.config context.checks seen context.store early
+      attestation context.currentTimeMs subnetId = .ok .accept) :
+    -- The head state of the store can be read.
+    ∃ state, context.store.headState context.config = .ok state ∧
+      -- The committee index lies below the committee count of that state.
+      attestation.data.index < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
+      -- The subnet computed from that state is `subnetId`.
+      computeSubnetForAttestation preset context.config
+        (getCommitteeCountPerSlot state attestation.data.target.epoch)
+        attestation.data.slot attestation.data.index = .ok subnetId := by
+  unfold validateBeaconAttestation at accepted
+  cases hv : votedBlockOutcome context.store attestation.data.beaconBlockRoot with
+  | ignore _ | reject _ => simp [hv, ValidationResult.andThenM, pure, Except.pure] at accepted
+  | accept =>
+    simp only [hv, ValidationResult.andThenM, bind, Except.bind] at accepted
+    cases head : context.store.headState context.config with
+    | error => simp [head] at accepted
+    | ok state =>
+      simp only [head] at accepted
+      by_cases hidx : attestation.data.index <
+          getCommitteeCountPerSlot state attestation.data.target.epoch
+      · simp only [hidx, rejectUnless] at accepted
+        cases hsub : computeSubnetForAttestation preset context.config
+            (getCommitteeCountPerSlot state attestation.data.target.epoch)
+            attestation.data.slot attestation.data.index with
+        | error => simp [hsub, Except.mapError] at accepted
+        | ok subnet =>
+          simp only [hsub, Except.mapError] at accepted
+          by_cases heq : subnet = subnetId
+          · exact ⟨state, rfl, hidx, heq ▸ hsub⟩
+          · simp [heq, pure, Except.pure] at accepted
+      · simp [hidx, rejectUnless, pure, Except.pure] at accepted
+
+/-- An accepted single attestation reads a head state, an in-range index and its subnet. -/
+private theorem subnet_of_validateSingleAttestation_accept {electra : .pectra ≤ fork}
+    {attestation : SingleAttestation} {subnetId : UInt64}
+    -- The single attestation passes gossip validation on `subnetId`.
+    (accepted : validateSingleAttestation context.config context.checks seen context.store
+      context.statuses electra attestation context.currentTimeMs subnetId = .ok .accept) :
+    -- The head state of the store can be read.
+    ∃ state, context.store.headState context.config = .ok state ∧
+      -- The committee index lies below the committee count of that state.
+      attestation.committeeIndex < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
+      -- The subnet computed from that state is `subnetId`.
+      computeSubnetForAttestation preset context.config
+        (getCommitteeCountPerSlot state attestation.data.target.epoch)
+        attestation.data.slot attestation.committeeIndex = .ok subnetId := by
+  unfold validateSingleAttestation at accepted
+  by_cases hseen : (attestation.data.target.epoch, attestation.attesterIndex) ∈
+      seen.attestationValidatorEpochs
+  · simp [hseen, ignoreUnless, ValidationResult.andThenM, pure, Except.pure] at accepted
+  · simp only [hseen, List.contains_eq_mem, decide_false, Bool.not_false, ignoreUnless, ↓reduceIte,
+      ValidationResult.andThenM] at accepted
+    cases hd : dataIndexOutcome fork attestation.data.index "attestation data index is non-zero"
+        "attestation data index must be 0 or 1" with
+    | ignore _ | reject _ => simp [hd, pure, Except.pure] at accepted
+    | accept =>
+      simp only [hd] at accepted
+      cases hv : votedBlockOutcome context.store attestation.data.beaconBlockRoot with
+      | ignore _ | reject _ => simp [hv, pure, Except.pure] at accepted
+      | accept =>
+        simp only [hv, bind, Except.bind] at accepted
+        cases head : context.store.headState context.config with
+        | error => simp [head] at accepted
+        | ok state =>
+          simp only [head] at accepted
+          by_cases hidx : attestation.committeeIndex <
+              getCommitteeCountPerSlot state attestation.data.target.epoch
+          · simp only [hidx, rejectUnless] at accepted
+            cases hsub : computeSubnetForAttestation preset context.config
+                (getCommitteeCountPerSlot state attestation.data.target.epoch)
+                attestation.data.slot attestation.committeeIndex with
+            | error => simp [hsub, Except.mapError] at accepted
+            | ok subnet =>
+              simp only [hsub, Except.mapError] at accepted
+              by_cases heq : subnet = subnetId
+              · exact ⟨state, rfl, hidx, heq ▸ hsub⟩
+              · simp [heq, pure, Except.pure] at accepted
+          · simp [hidx, rejectUnless, pure, Except.pure] at accepted
+
+/-- Before Electra, an attestation item passes only when its subnet comes from the head state.
+
+Its committee index is below the committee count of that state, not a fallback to subnet 0. -/
+theorem validateItem_voteSubnet_beacon {early : fork < .pectra}
+    {attestation : Attestation preset fork}
+    -- The item of the attestation passes validation on its chosen subnet.
+    (passes : (validateItem context seen [.beaconAttestation early attestation
+      (voteSubnet context attestation.data attestation.data.index)]).1 = none) :
+    -- The head state of the store can be read.
+    ∃ state, context.store.headState context.config = .ok state ∧
+      -- The committee index lies below the committee count of that state.
+      attestation.data.index < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
+      -- The chosen subnet is the one computed from that state.
+      computeSubnetForAttestation preset context.config
+        (getCommitteeCountPerSlot state attestation.data.target.epoch)
+        attestation.data.slot attestation.data.index =
+        .ok (voteSubnet context attestation.data attestation.data.index) := by
+  simp only [validateItem, Option.or_none] at passes
+  unfold messageFailure at passes
+  split at passes
+  · rename_i outcome after gossip
+    cases outcome <;> simp only [failureReason, reduceCtorEq] at passes
+    have validated := validateGossipMessage_outcome gossip
+    simp only [GossipMessage.validate] at validated
+    exact subnet_of_validateBeaconAttestation_accept validated
+  · simp at passes
+
+/-- From Electra, a single attestation item passes only when its subnet comes from the head state.
+
+Its committee index is below the committee count of that state, not a fallback to subnet 0. -/
+theorem validateItem_voteSubnet_single {electra : .pectra ≤ fork}
+    {attestation : SingleAttestation}
+    -- The item of the single attestation passes validation on its chosen subnet.
+    (passes : (validateItem context seen [.singleAttestation electra attestation
+      (voteSubnet context attestation.data attestation.committeeIndex)]).1 = none) :
+    -- The head state of the store can be read.
+    ∃ state, context.store.headState context.config = .ok state ∧
+      -- The committee index lies below the committee count of that state.
+      attestation.committeeIndex < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
+      -- The chosen subnet is the one computed from that state.
+      computeSubnetForAttestation preset context.config
+        (getCommitteeCountPerSlot state attestation.data.target.epoch)
+        attestation.data.slot attestation.committeeIndex =
+        .ok (voteSubnet context attestation.data attestation.committeeIndex) := by
+  simp only [validateItem, Option.or_none] at passes
+  unfold messageFailure at passes
+  split at passes
+  · rename_i outcome after gossip
+    cases outcome <;> simp only [failureReason, reduceCtorEq] at passes
+    have validated := validateGossipMessage_outcome gossip
+    simp only [GossipMessage.validate] at validated
+    exact subnet_of_validateSingleAttestation_accept validated
+  · simp at passes
+
+/-- Before Electra, each attestation in an accepted request gets its subnet from the head state. -/
+theorem submitPool_attestations_subnet {early : fork < .pectra}
+    {attestations : List (Attestation preset fork)} {attestation : Attestation preset fork}
+    -- The pool submission of the attestations succeeds.
+    (accepted : (submitPool context seen (.attestations early attestations)).1 = .accepted)
+    -- The attestation belongs to the submitted list.
+    (mem : attestation ∈ attestations) :
+    -- The head state of the store can be read.
+    ∃ state, context.store.headState context.config = .ok state ∧
+      -- The committee index lies below the committee count of that state.
+      attestation.data.index < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
+      -- The chosen subnet is the one computed from that state.
+      computeSubnetForAttestation preset context.config
+        (getCommitteeCountPerSlot state attestation.data.target.epoch)
+        attestation.data.slot attestation.data.index =
+        .ok (voteSubnet context attestation.data attestation.data.index) := by
+  obtain ⟨position, inList, rfl⟩ := List.getElem_of_mem mem
+  have passes := submitList_accepted_iff.mp accepted position (by simpa [PoolRequest.items])
+  simp only [PoolRequest.items, List.getElem_map] at passes
+  exact validateItem_voteSubnet_beacon passes
+
+/-- From Electra, each single attestation in an accepted request gets its subnet from the head. -/
+theorem submitPool_singleAttestations_subnet {electra : .pectra ≤ fork}
+    {attestations : List SingleAttestation} {attestation : SingleAttestation}
+    -- The pool submission of the single attestations succeeds.
+    (accepted : (submitPool context seen (.singleAttestations electra attestations)).1 = .accepted)
+    -- The single attestation belongs to the submitted list.
+    (mem : attestation ∈ attestations) :
+    -- The head state of the store can be read.
+    ∃ state, context.store.headState context.config = .ok state ∧
+      -- The committee index lies below the committee count of that state.
+      attestation.committeeIndex < getCommitteeCountPerSlot state attestation.data.target.epoch ∧
+      -- The chosen subnet is the one computed from that state.
+      computeSubnetForAttestation preset context.config
+        (getCommitteeCountPerSlot state attestation.data.target.epoch)
+        attestation.data.slot attestation.committeeIndex =
+        .ok (voteSubnet context attestation.data attestation.committeeIndex) := by
+  obtain ⟨position, inList, rfl⟩ := List.getElem_of_mem mem
+  have passes := submitList_accepted_iff.mp accepted position (by simpa [PoolRequest.items])
+  simp only [PoolRequest.items, List.getElem_map] at passes
+  exact validateItem_voteSubnet_single passes
+
+end Vote
 
 /-- Every item of a request has at least one message. -/
 theorem PoolRequest.ne_nil_of_mem_items {request : PoolRequest preset fork}
