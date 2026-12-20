@@ -31,26 +31,15 @@ open EthLib.Execution.State (AccountProof StorageKey StorageProof State StorageM
 open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
-/-- A number below `16 ^ k` has at most `k` hex digits, when `k` is positive. -/
-private theorem toDigits_length_le {k : Nat} (hk : 0 < k) (n : Nat) (hn : n < 16 ^ k) :
-    (Nat.toDigits 16 n).length ≤ k := by
-  induction n using Nat.strongRecOn generalizing k with
-  | _ n ih =>
-    rw [Nat.toDigits_eq_ite (by decide : 1 < 16)]
-    split
-    · simp only [List.length_singleton]; omega
-    · rename_i h16
-      have hk2 : 2 ≤ k := by
-        rcases k with _ | _ | k
-        · omega
-        · simp at hn; omega
-        · omega
-      have := ih (n / 16) (by omega) (k := k - 1) (by omega) (by
-        rw [Nat.div_lt_iff_lt_mul (by omega)]
-        calc n < 16 ^ k := hn
-          _ = 16 ^ (k - 1) * 16 := by rw [← Nat.pow_succ]; congr 1; omega)
-      simp only [List.length_append, List.length_singleton]
-      omega
+/-- The digits of a number written as a quantity are those of its base-16 form, in ASCII. -/
+private theorem hexDigits_quantityJson (what : String) (n : Nat) :
+    hexDigits what (quantityJson n) =
+      .ok ((Nat.toDigits 16 n).map fun c => c.val.toUInt8).toByteArray := by
+  obtain ⟨hall, -, -⟩ := toDigits_hex n
+  unfold quantityJson
+  refine hexDigits_ascii _ _ fun c hc => ?_
+  obtain ⟨d, hd, rfl⟩ := hall c hc
+  exact (asciiHexValue_digitChar d hd).2
 
 /-- The reader of slots reads back the key that the writer writes as a quantity. -/
 theorem bytesMax32_quantityJson (what : String) (key : Bytes32) :
@@ -63,13 +52,9 @@ theorem bytesMax32_quantityJson (what : String) (key : Bytes32) :
     exact lt_of_lt_of_eq h2 (by decide)
   obtain ⟨hall, hval, -⟩ := toDigits_hex (ByteOrder.ofBE key.toList)
   simp only [digitValue] at hval
-  have hascii : ∀ c ∈ Nat.toDigits 16 (ByteOrder.ofBE key.toList), c.val ≤ 0x7F := by
-    intro c hc
-    obtain ⟨d, hd, rfl⟩ := hall c hc
-    exact (asciiHexValue_digitChar d hd).2
-  have hlen := toDigits_length_le (by decide : 0 < 64) _ hlt
-  unfold bytesMax32 quantityJson
-  rw [hexDigits_ascii _ _ hascii]
+  have hlen := (Nat.length_toDigits_le_iff (by decide : 1 < 16) (by decide : 0 < 64)).mpr hlt
+  unfold bytesMax32
+  rw [hexDigits_quantityJson]
   simp only [bind, Except.bind]
   have hsize : (List.map (fun c => c.val.toUInt8)
       (Nat.toDigits 16 (ByteOrder.ofBE key.toList))).toByteArray.size ≤ 64 := by simpa using hlen
@@ -85,16 +70,6 @@ theorem bytesMax32_quantityJson (what : String) (key : Bytes32) :
     obtain ⟨d, hd, rfl⟩ := hall c' hc'
     rw [(asciiHexValue_digitChar d hd).1]
     rfl
-
-/-- The digits of a number written as a quantity are those of its base-16 form, in ASCII. -/
-private theorem hexDigits_quantityJson (what : String) (n : Nat) :
-    hexDigits what (quantityJson n) =
-      .ok ((Nat.toDigits 16 n).map fun c => c.val.toUInt8).toByteArray := by
-  obtain ⟨hall, -, -⟩ := toDigits_hex n
-  unfold quantityJson
-  refine hexDigits_ascii _ _ fun c hc => ?_
-  obtain ⟨d, hd, rfl⟩ := hall c hc
-  exact (asciiHexValue_digitChar d hd).2
 
 /-- The reader of answer keys reads back the key that the writer writes.
 
@@ -114,7 +89,7 @@ theorem answerKey_storageKeyJson (what : String) {key : StorageKey}
   | false =>
     -- Written as a number below `16^63`, the key has at most 63 digits, and reads as a quantity.
     simp only [Bool.false_eq_true, false_or, ↓reduceIte] at h ⊢
-    have hlen := toDigits_length_le (by decide : 0 < 63) _ h
+    have hlen := (Nat.length_toDigits_le_iff (by decide : 1 < 16) (by decide : 0 < 63)).mpr h
     have hbits : ByteOrder.ofBE slot.toList < 2 ^ 256 := Nat.lt_of_lt_of_le h (by decide)
     have hsize : ¬(((Nat.toDigits 16 (ByteOrder.ofBE slot.toList)).map
         fun c => c.val.toUInt8).toByteArray.size = 64) := by
@@ -137,18 +112,7 @@ private theorem lookup_fields_mkObj {pairs : List (String × Lean.Json)} (what :
 private theorem proofNodes_proofNodesJson (what : String) (nodes : List ByteArray) :
     proofNodes what (proofNodesJson nodes) = .ok nodes := by
   unfold proofNodes proofNodesJson
-  rw [array_listJson]
-  induction nodes with
-  | nil => rfl
-  | cons n ns ih =>
-    simp only [List.mapM_cons]
-    have h : bytes what (dataJson n.toList) = .ok n := by
-      unfold dataJson
-      rw [bytes_hexString]
-      congr 1
-      exact ByteArray.ext (by simp [ByteArray.toList_eq_toList_data])
-    rw [h, ih]
-    rfl
+  simpa only [ByteArray.toList_eq_toList_data] using array_bytes_listJson what what nodes
 
 /-- The reader of one slot of an answer reads back what the writer writes. -/
 private theorem storageProofOfJson_storageProofJson {s : StorageProof}
@@ -183,13 +147,8 @@ private theorem array_storageProofOfJson (what : String) {l : List StorageProof}
     (hkeys : ∀ s ∈ l, s.key.asBytes = true ∨ ByteOrder.ofBE s.key.slot.toList < 16 ^ 63) :
     array what storageProofOfJson (listJson storageProofJson l) = .ok l := by
   rw [array_listJson]
-  induction l with
-  | nil => rfl
-  | cons s ss ih =>
-    simp only [List.mapM_cons]
-    rw [ih fun s hs => hkeys s (List.mem_cons_of_mem _ hs),
-      storageProofOfJson_storageProofJson (hkeys s List.mem_cons_self)]
-    rfl
+  exact (Base.mapM_eq_ok_map (g := id) fun s hs =>
+    storageProofOfJson_storageProofJson (hkeys s hs)).trans (by rw [List.map_id])
 
 /-- The reader of answers reads back what the writer writes, for a nonce below `2^64`.
 

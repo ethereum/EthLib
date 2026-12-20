@@ -933,45 +933,6 @@ private theorem applyBody_signed {fork : Fork} {config : ChainConfig}
     refine ⟨i, e, ?_, hP⟩
     simp only [hState, hBody, hEq, bind, Except.bind]
 
-/-- With validation and no overrides, a simulated block runs its filled calls as a real body. -/
-private theorem simulateBlock_valid_spec {chain chain' : BlockChain} {base : RecentBlock}
-    -- Take the fork, the number, the time, the gas budgets, the calls and the block.
-    {fork : Fork} {number time budget budget' : Nat} {calls : List GenericTransaction}
-    {b : SimulatedBlock}
-    -- Simulating `calls` without overrides and with validation succeeds with `chain'` and `b`.
-    (h : simulateBlock chain base fork number time { calls } true budget =
-      .ok (chain', budget', b)) :
-    -- There are a header, the filled calls with their senders, a body result and a hash.
-    ∃ (header : Header fork) (filled : List (Transaction × Address)) (result : BodyResult fork)
-      (hash : Hash32),
-      -- With the senders, all precompiles and only the gas cap lifted, the body gives `result`.
-      runBody chain ⟨header, filled.map (·.1), [], fun _ => []⟩
-        { senders := ((filled.map (·.2))[·]?), precompiles := some,
-          lifted := { totalGasCap := true } } = .ok result ∧
-      -- The block `b` holds the filled header, the calls, `hash`, the result and the senders.
-      b = ⟨{ fork := fork
-             block := ⟨fillHeader header result.output result.roots, filled.map (·.1), [],
-               fun _ => []⟩
-             hash := hash
-             postState := result.postState
-             receipts := result.output.receipts
-             logs := result.output.logs }, filled.map (·.2), result.output.transactionResults⟩ := by
-  have hState : overrideState fork chain.state [] = chain.state := by
-    simp [overrideState, applyOverrides]
-  have hMoves : simulatedPrecompiles [] = some := by
-    funext a
-    rfl
-  simp only [simulateBlock] at h
-  split at h
-  · rename_i parent hP
-    simp only [bind_ok_iff, mapError_ok_iff] at h
-    obtain ⟨_, -, _, -, _, -, _, -, _, -, filled, -, result, hResult, hash, -, hEq⟩ := h
-    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hEq
-    obtain ⟨-, -, rfl⟩ := hEq
-    rw [hState, hMoves] at hResult
-    exact ⟨_, filled.1, result, hash, hResult, rfl⟩
-  · simp [throw, throwThe, MonadExceptOf.throw] at h
-
 /-- Other transactions with the root `root` give the roots of an output with that root. -/
 private theorem outputRoots_of_transactionsRoot {fork : Fork} {txs txs' : List Transaction}
     {ws : Since .shapella fork (List Withdrawal)} {output : BlockOutput fork}
@@ -1288,8 +1249,10 @@ private theorem stateTransition_of_simulateBlock_or {chain chain' : BlockChain} 
         ((∃ s, b.senders[i]? = some s ∧ e = .senderNotEoa s)
           ∨ ∃ codeHash, e = .missingCode codeHash) := by
   -- Unlike the theorem below, this one takes the block check itself, and no codes of the state.
-  obtain ⟨header, filled, result, hash, hRun, rfl⟩ := simulateBlock_valid_spec h
+  obtain ⟨parent, parentHash, filled, result, hash, -, -, hRun, rfl⟩ := simulateBlock_valid_header h
   dsimp only at hFork hUnsigned hSenders hCheck ⊢
+  generalize simulatedHeader chain.config fork base parent parentHash number time {} true =
+    header at hRun hFork hCheck ⊢
   have hLen : (filled.map (·.2)).length = txs.length := by
     have := congrArg List.length hUnsigned
     simp only [List.length_map] at this ⊢
