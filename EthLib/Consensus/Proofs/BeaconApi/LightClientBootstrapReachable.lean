@@ -58,10 +58,8 @@ theorem bootstrapFor_valid_of_reachableWithInvalidPayloads
     rw [bootstrapFor_of_missing (.inl held)] at served
     cases served
   | some block =>
-    -- The store holds the block under its own root.
-    --
-    -- It holds the state after the block with the state root that the block names.
-    obtain ⟨state, stored, rooted, stated⟩ := reachable.blockState_root held
+    -- The store holds the block at its own root, and a state of the state root it names.
+    obtain ⟨state, stored, rooted, stated⟩ := reachable.exists_blockState held
     exact bootstrapFor_valid held stored rooted stated ordered served
 
 /-- A bootstrap served from a reachable store starts a light client that trusts its block. -/
@@ -132,7 +130,7 @@ theorem bootstrapFor_ok_iff_of_reachableWithInvalidPayloads
       (currentSyncCommitteeGindexAtSlot_eq_iff altair scheduled).mp indexed⟩
   · rintro ⟨block, held, fromAltair, scheduled, electraAtFulu⟩
     -- The store holds the state of the block, with the state root that the block names.
-    obtain ⟨state, heldState, -, stated⟩ := reachable.blockState_root held
+    obtain ⟨state, heldState, -, stated⟩ := reachable.exists_blockState held
     obtain ⟨atBlock, slotHeld, proposerHeld, parentHeld, bodyHeld⟩ :=
       reachable.blockState_latestBlockHeader anchorSlot anchorHeader held heldState
     -- The fork schedule gives the fork of the store at an epoch from Altair on, so from Altair.
@@ -160,7 +158,7 @@ theorem bootstrapFor_ok_iff_of_reachableWithInvalidPayloads
     simp [bootstrapFor, held, heldState, scheduled, created, Except.mapError]
 
 /-- With invalid payloads removed, a root gets code 404 iff it misses the bootstrap conditions. -/
-theorem bootstrapFor_error_iff_of_reachableWithInvalidPayloads
+theorem bootstrapFor_eq_noBootstrap_iff_of_reachableWithInvalidPayloads
     -- The sizes of the preset that the block and the state hold are nonzero.
     [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
@@ -236,7 +234,7 @@ theorem bootstrapFor_ok_iff_of_reachable
   constructor
   · rintro ⟨block, held, rest⟩
     -- The store holds the state of each block it knows.
-    obtain ⟨state, heldState, -⟩ := withInvalid.blockState_root held
+    obtain ⟨state, heldState, -⟩ := withInvalid.exists_blockState held
     exact ⟨block, state, held, heldState, rest⟩
   · rintro ⟨block, -, held, -, rest⟩
     exact ⟨block, held, rest⟩

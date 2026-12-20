@@ -71,7 +71,7 @@ theorem stateRoot_blockStates (reachable : Store.Reachable config anchorState an
     rw [message] at hashed
     exact hashed rfl
 
-/-- With invalid payloads removed, a state named by its root has that root and a kept block. -/
+/-- With invalid payloads removed, a state named by its root has that root. -/
 theorem stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads
     -- The handlers build the store from the anchor, with invalid payloads removed.
     (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
@@ -79,10 +79,7 @@ theorem stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads
     -- The query by state root `root` gives the state after the block at `blockRoot`.
     (resolved : resolveStateId config store (.root root) = some (blockRoot, state)) :
     -- The state hashes to `root`.
-    stateRoot state = .ok root ∧
-      -- The store keeps a block at `blockRoot` that names `root` as its state root.
-      ∃ block : BeaconBlock preset fork, store.blocks[blockRoot]? = some block ∧
-        block.stateRoot = root := by
+    stateRoot state = .ok root := by
   simp only [resolveStateId, blockOfStateRoot, stateAfterBlock, Option.bind_eq_some_iff,
     Option.map_eq_some_iff] at resolved
   obtain ⟨found, ⟨⟨key, block⟩, hfind, rfl⟩, stateFound, eq⟩ := resolved
@@ -92,11 +89,11 @@ theorem stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads
   obtain ⟨hst, pair⟩ := eq
   simp only [Prod.mk.injEq] at pair
   obtain ⟨rfl, rfl⟩ := pair
-  obtain ⟨kept, keptStored, -, stated⟩ := reachable.blockState_root mem
+  obtain ⟨kept, keptStored, -, stated⟩ := reachable.exists_blockState mem
   rw [hst, Option.some.injEq] at keptStored
   subst keptStored
   have hr : block.stateRoot = root := of_decide_eq_true hroot
-  exact ⟨by simp [stateRoot, stated, hr], block, mem, hr⟩
+  simp [stateRoot, stated, hr]
 
 /-- In a reachable store, a state named by its root has that root. -/
 theorem stateRoot_resolveStateId_root
@@ -108,7 +105,7 @@ theorem stateRoot_resolveStateId_root
     -- The state hashes to `root`.
     stateRoot state = .ok root :=
   (stateRoot_resolveStateId_root_of_reachableWithInvalidPayloads
-    reachable.reachableWithInvalidPayloads resolved).1
+    reachable.reachableWithInvalidPayloads resolved)
 
 /-- With invalid payloads removed, a query by state root misses iff no kept block names it. -/
 theorem resolveStateId_root_eq_none_iff_of_reachableWithInvalidPayloads
@@ -131,7 +128,7 @@ theorem resolveStateId_root_eq_none_iff_of_reachableWithInvalidPayloads
       simp [named] at this
     | some pair =>
       have mem := Std.TreeMap.mem_toList_iff_getElem?_eq_some.mp (List.mem_of_find?_eq_some hfind)
-      obtain ⟨state, stored, -⟩ := reachable.blockState_root mem
+      obtain ⟨state, stored, -⟩ := reachable.exists_blockState mem
       rw [absent pair.1 ⟨pair, hfind, rfl⟩] at stored
       cases stored
   · rintro absent - ⟨⟨key, block⟩, hfind, rfl⟩

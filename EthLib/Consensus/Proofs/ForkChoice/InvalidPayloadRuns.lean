@@ -10,7 +10,7 @@ import EthLib.Consensus.Proofs.Transition.StateTransition
 
 Such a store takes every step of a reachable store, and drops an invalid payload at any point.
 
-A removal may name any block and any hash, so these runs include every run of a node.
+A removal may name any block and any hash, so these runs include each run of these handlers.
 
 Such a store keeps a state exactly at the roots where it keeps a block.
 
@@ -101,9 +101,7 @@ private def BlockStateAgrees (block : BeaconBlock preset fork)
     state.latestBlockHeader.parentRoot = block.parentRoot ∧
     SszType.hashTreeRoot block.body = .ok state.latestBlockHeader.bodyRoot
 
-/-- The facts that each root of the store keeps, through additions and removals of blocks.
-
-The header agreement holds whenever the anchor state agrees with the anchor block. -/
+/-- The facts of each root, with the header agreement when the anchor state agrees. -/
 private structure RootSound (anchored : Prop) (store : Store preset fork) : Prop where
   /-- The store keeps a state exactly at the roots where it keeps a block. -/
   keys : ∀ root, store.blockStates.contains root = store.blocks.contains root
@@ -220,7 +218,7 @@ theorem ReachableWithInvalidPayloads.blockStates_contains
   reachable.rootSound.keys root
 
 /-- Each kept block sits at its own root, with a state of the state root that it names. -/
-theorem ReachableWithInvalidPayloads.blockState_root
+theorem ReachableWithInvalidPayloads.exists_blockState
     -- The handlers build the store from the anchor, with invalid payloads removed.
     (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
     {root : Root} {block : BeaconBlock preset fork}
