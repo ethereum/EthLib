@@ -210,7 +210,7 @@ theorem calculateMultiMerkleRootUnchecked_agrees
       rw [← keys, List.map_map]
       rfl
     rw [levels, List.map_append, List.foldl_append]
-    exact le_foldl_max _ _
+    exact Base.le_foldl_max _ _
   have consistent : Consistent sszNodeHash H (fun p => tree (positionGindex H p)) := by
     intro p low inside
     obtain ⟨named, depth⟩ := positionGindex_bounds inside

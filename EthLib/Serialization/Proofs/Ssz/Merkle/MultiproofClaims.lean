@@ -93,7 +93,7 @@ theorem multiproof_claim_verifies
     obtain ⟨pair, member, same⟩ := List.mem_map.mp zipped
     exact List.mem_map.mpr ⟨pair, List.mem_append_left _ member, by simp [same]⟩
   -- The selected branch never needs a parent equation above the supplied finite height.
-  have bound := member_le_foldl_max inside 0
+  have bound := Base.member_le_foldl_max inside 0
   have consistent := parents.branchConsistent (index := index) (by omega) bound
   have reconstructed := branch_rebuilds_root_on_path consistent built
   refine ⟨branch, built, (verifyMerkleProof_eq_true_iff ..).mpr ?_⟩

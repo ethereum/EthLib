@@ -5521,6 +5521,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, seven facts about `Nat.log2` and folds by the maximum move from the SSZ Merkle proofs to Base, in namespace `EthLib.Base` ([#6866](https://github.com/ethereum/EthLib/pull/6866)).
+  A consensus safety bound no longer imports the SSZ multiproof proofs for one fact about lists.
+  `le_foldl_max` and `member_le_foldl_max` move from `Serialization/Proofs/Ssz/Merkle/MultiproofPositions.lean` to `Base/Proofs/List.lean`.
+  `log2_two_pow_add` (from `MultiproofPositions.lean`), `log2_pos` and `two_pow_log2_add_mod` (from `Serialization/Proofs/Ssz/Merkle/Branch.lean`), and `log2_half` and `log2_small` (from `Serialization/Proofs/Ssz/Merkle/ClaimChecks.lean`) move to `Base/Proofs/Nat.lean`.
+  No statement changes.
+  `Nat.mod_ne_of_sub_lt` moves from `Consensus/Proofs/Accessors.lean` to `Base/Proofs/Nat.lean` under the same name, and two private variants in Consensus proofs are removed; their callers now use it.
+  `UInt8.compare_eq_compare_toNat` (`Base/Proofs/ByteOrder.lean`) is removed, since Batteries states it as `UInt8.compare_eq_toNat_compare_toNat`.
+  A private `UInt64` copy in `Consensus/Proofs/ForkChoice/Ghost.lean` is removed for the same reason.
+  Migration: replace `Serialization.Ssz.X` with `Base.X` for each of the seven names.
+  Replace `UInt8.compare_eq_compare_toNat` with `UInt8.compare_eq_toNat_compare_toNat`, from `Batteries.Data.UInt`.
+
 - In Lean, the 64-bit word arithmetic keeps one copy of the wrapping sum lemma and of the borrow subtraction ([#6865](https://github.com/ethereum/EthLib/pull/6865)).
   `Word64.add_exact` (`Cryptography/Word64.lean`) goes: it repeated `Base.Uint64.toNat_add_of_lt`, which moves from `Base/Proofs/Uint64.lean` to `Base/Uint64.lean` with the same name and statement.
   `Secp256k1.Montgomery.subtractColumnCarry` goes: it computed the same words as `Word64.subWithBorrow`, which the difference of products now calls.

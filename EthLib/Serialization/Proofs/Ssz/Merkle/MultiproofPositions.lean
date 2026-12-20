@@ -2,6 +2,8 @@ module
 
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Gindex
 public import EthLib.Cryptography.Proofs.Merkle.Multiproof.Basic
+public import EthLib.Base.Proofs.List
+public import EthLib.Base.Proofs.Nat
 
 /-!
 Generalized indices and positions in a Merkle tree of a fixed height.
@@ -16,11 +18,6 @@ The two namings agree on parents, siblings, children and ancestors.
 namespace EthLib.Serialization.Ssz
 
 open Cryptography.Merkle
-
-/-- The depth of `2^e + i` is `e`, for `i < 2^e`. -/
-theorem log2_two_pow_add {e i : Nat} (lt : i < 2 ^ e) : Nat.log2 (2 ^ e + i) = e :=
-  (Nat.log2_eq_iff (by have := Nat.two_pow_pos e; omega)).mpr
-    ⟨by omega, by rw [Nat.pow_succ]; omega⟩
 
 /-- An index is at least `2^d` and below `2^(d + 1)`, for its depth `d`. -/
 theorem gindex_bounds {g : Nat} (named : 1 ≤ g) :
@@ -61,13 +58,13 @@ theorem positionGindex_bounds {H : Nat} {p : Position} (inside : InTree H p) :
     1 ≤ positionGindex H p ∧ Nat.log2 (positionGindex H p) = H - p.level := by
   have range := (inTree_iff.mp inside).2
   exact ⟨by have := Nat.two_pow_pos (H - p.level); simp only [positionGindex]; omega,
-    log2_two_pow_add range⟩
+    Base.log2_two_pow_add range⟩
 
 /-- The position of the index of a node of the tree is the node. -/
 theorem gindexPosition_positionGindex {H : Nat} {p : Position} (inside : InTree H p) :
     gindexPosition H (positionGindex H p) = p := by
   obtain ⟨low, range⟩ := inTree_iff.mp inside
-  have depth := log2_two_pow_add range
+  have depth := Base.log2_two_pow_add range
   simp only [gindexPosition, positionGindex] at depth ⊢
   rw [depth]
   exact Position.ext (by dsimp only; omega) (by dsimp only; omega)
@@ -161,26 +158,10 @@ theorem gindexPosition_lift {H g : Nat} (deep : Nat.log2 g ≤ H) (k : Nat) :
 
 /-! ## Heights -/
 
-/-- Folding by the maximum never goes below the starting value. -/
-theorem le_foldl_max (values : List Nat) (initial : Nat) : initial ≤ values.foldl max initial := by
-  induction values generalizing initial with
-  | nil => exact Nat.le_refl _
-  | cons head rest ih => exact Nat.le_trans (Nat.le_max_left _ _) (ih _)
-
-/-- Folding by the maximum bounds every value folded. -/
-theorem member_le_foldl_max {values : List Nat} {value : Nat} (member : value ∈ values)
-    (initial : Nat) : value ≤ values.foldl max initial := by
-  induction values generalizing initial with
-  | nil => simp at member
-  | cons head rest ih =>
-    rcases List.mem_cons.mp member with rfl | member
-    · exact Nat.le_trans (Nat.le_max_right initial value) (le_foldl_max rest _)
-    · exact ih member _
-
 /-- Every index of a request is at most as deep as their tree. -/
 theorem log2_le_gindexHeight {indices : List Nat} {g : Nat} (member : g ∈ indices) :
     Nat.log2 g ≤ gindexHeight indices :=
-  member_le_foldl_max (List.mem_map_of_mem member) 0
+  Base.member_le_foldl_max (List.mem_map_of_mem member) 0
 
 /-- The paths of the positions of indices are the paths of the indices. -/
 theorem paths_gindexPosition {H : Nat} {indices : List Nat}
