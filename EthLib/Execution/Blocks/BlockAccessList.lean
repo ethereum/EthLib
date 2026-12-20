@@ -106,14 +106,21 @@ Each number in the RLP form is a scalar with no leading zero byte, as in a heade
 
 namespace StorageChange
 
-/-- The item `[blockAccessIndex, value]`. -/
+/-- The item `[block_access_index, new_value]` of EIP-7928. -/
 def toItem (c : StorageChange) : Item :=
-  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.value]
+  .list [
+    -- The position in the block.
+    Codec.toItem c.blockAccessIndex,
+    -- The value of the slot after that position.
+    Codec.toItem c.value]
 
-/-- The change that an item `[blockAccessIndex, value]` holds. -/
+/-- The change that an item `[block_access_index, new_value]` of EIP-7928 holds. -/
 def ofItem (item : Item) : Except RlpError StorageChange := do
+  -- The item is a list of exactly two fields.
   let items ← item.fields 2
+  -- The first field is the position in the block.
   let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
+  -- The second field is the value of the slot after that position.
   let (value, _) ← Item.readField (α := U256) 2 items
   return ⟨blockAccessIndex, value⟩
 
@@ -123,14 +130,21 @@ instance : Codec StorageChange := ⟨StorageChange.toItem, StorageChange.ofItem�
 
 namespace BalanceChange
 
-/-- The item `[blockAccessIndex, balance]`. -/
+/-- The item `[block_access_index, post_balance]` of EIP-7928. -/
 def toItem (c : BalanceChange) : Item :=
-  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.balance]
+  .list [
+    -- The position in the block.
+    Codec.toItem c.blockAccessIndex,
+    -- The balance of the account after that position.
+    Codec.toItem c.balance]
 
-/-- The change that an item `[blockAccessIndex, balance]` holds. -/
+/-- The change that an item `[block_access_index, post_balance]` of EIP-7928 holds. -/
 def ofItem (item : Item) : Except RlpError BalanceChange := do
+  -- The item is a list of exactly two fields.
   let items ← item.fields 2
+  -- The first field is the position in the block.
   let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
+  -- The second field is the balance of the account after that position.
   let (balance, _) ← Item.readField (α := U256) 2 items
   return ⟨blockAccessIndex, balance⟩
 
@@ -140,14 +154,21 @@ instance : Codec BalanceChange := ⟨BalanceChange.toItem, BalanceChange.ofItem�
 
 namespace NonceChange
 
-/-- The item `[blockAccessIndex, nonce]`. -/
+/-- The item `[block_access_index, new_nonce]` of EIP-7928. -/
 def toItem (c : NonceChange) : Item :=
-  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.nonce]
+  .list [
+    -- The position in the block.
+    Codec.toItem c.blockAccessIndex,
+    -- The nonce of the account after that position.
+    Codec.toItem c.nonce]
 
-/-- The change that an item `[blockAccessIndex, nonce]` holds. -/
+/-- The change that an item `[block_access_index, new_nonce]` of EIP-7928 holds. -/
 def ofItem (item : Item) : Except RlpError NonceChange := do
+  -- The item is a list of exactly two fields.
   let items ← item.fields 2
+  -- The first field is the position in the block.
   let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
+  -- The second field is the nonce of the account after that position.
   let (nonce, _) ← Item.readField (α := UInt64) 2 items
   return ⟨blockAccessIndex, nonce⟩
 
@@ -157,14 +178,21 @@ instance : Codec NonceChange := ⟨NonceChange.toItem, NonceChange.ofItem⟩
 
 namespace CodeChange
 
-/-- The item `[blockAccessIndex, code]`. -/
+/-- The item `[block_access_index, new_code]` of EIP-7928. -/
 def toItem (c : CodeChange) : Item :=
-  .list [Codec.toItem c.blockAccessIndex, Codec.toItem c.code]
+  .list [
+    -- The position in the block.
+    Codec.toItem c.blockAccessIndex,
+    -- The code of the account after that position.
+    Codec.toItem c.code]
 
-/-- The change that an item `[blockAccessIndex, code]` holds. -/
+/-- The change that an item `[block_access_index, new_code]` of EIP-7928 holds. -/
 def ofItem (item : Item) : Except RlpError CodeChange := do
+  -- The item is a list of exactly two fields.
   let items ← item.fields 2
+  -- The first field is the position in the block.
   let (blockAccessIndex, items) ← Item.readField (α := BlockAccessIndex) 2 items
+  -- The second field is the code of the account after that position.
   let (code, _) ← Item.readField (α := ByteArray) 2 items
   return ⟨blockAccessIndex, code⟩
 
@@ -174,13 +202,21 @@ instance : Codec CodeChange := ⟨CodeChange.toItem, CodeChange.ofItem⟩
 
 namespace SlotChanges
 
-/-- The item `[slot, changes]`. -/
-def toItem (s : SlotChanges) : Item := .list [Codec.toItem s.slot, Codec.toItem s.changes]
+/-- The item `[slot, [changes]]` of EIP-7928. -/
+def toItem (s : SlotChanges) : Item :=
+  .list [
+    -- The storage key of the slot.
+    Codec.toItem s.slot,
+    -- The changes of the slot, each a position and a value.
+    Codec.toItem s.changes]
 
-/-- The slot changes that an item `[slot, changes]` holds. -/
+/-- The slot changes that an item `[slot, [changes]]` of EIP-7928 holds. -/
 def ofItem (item : Item) : Except RlpError SlotChanges := do
+  -- The item is a list of exactly two fields.
   let items ← item.fields 2
+  -- The first field is the storage key of the slot.
   let (slot, items) ← Item.readField (α := U256) 2 items
+  -- The second field is the list of the changes of the slot.
   let (changes, _) ← Item.readField (α := List StorageChange) 2 items
   return ⟨slot, changes⟩
 
@@ -190,19 +226,37 @@ instance : Codec SlotChanges := ⟨SlotChanges.toItem, SlotChanges.ofItem⟩
 
 namespace AccountChanges
 
-/-- The item of an account: its address, then its five lists of changes, in order. -/
+/-- The item of an account in EIP-7928: its address, then its five lists, in order. -/
 def toItem (a : AccountChanges) : Item :=
-  .list [Codec.toItem a.address, Codec.toItem a.storageChanges, Codec.toItem a.storageReads,
-    Codec.toItem a.balanceChanges, Codec.toItem a.nonceChanges, Codec.toItem a.codeChanges]
+  .list [
+    -- The address of the account.
+    Codec.toItem a.address,
+    -- The slots that the block writes, with their new values.
+    Codec.toItem a.storageChanges,
+    -- The storage keys that the block reads and does not change.
+    Codec.toItem a.storageReads,
+    -- The changes of the balance.
+    Codec.toItem a.balanceChanges,
+    -- The changes of the nonce.
+    Codec.toItem a.nonceChanges,
+    -- The changes of the code.
+    Codec.toItem a.codeChanges]
 
-/-- The account that an item of six fields holds. -/
+/-- The account that an item of six fields holds, in the order of EIP-7928. -/
 def ofItem (item : Item) : Except RlpError AccountChanges := do
+  -- The item is a list of exactly six fields.
   let items ← item.fields 6
+  -- The address of the account.
   let (address, items) ← Item.readField (α := Address) 6 items
+  -- The slots that the block writes, with their new values.
   let (storageChanges, items) ← Item.readField (α := List SlotChanges) 6 items
+  -- The storage keys that the block reads and does not change.
   let (storageReads, items) ← Item.readField (α := List U256) 6 items
+  -- The changes of the balance.
   let (balanceChanges, items) ← Item.readField (α := List BalanceChange) 6 items
+  -- The changes of the nonce.
   let (nonceChanges, items) ← Item.readField (α := List NonceChange) 6 items
+  -- The changes of the code.
   let (codeChanges, _) ← Item.readField (α := List CodeChange) 6 items
   return ⟨address, storageChanges, storageReads, balanceChanges, nonceChanges, codeChanges⟩
 
@@ -319,10 +373,12 @@ def checkAccount (a : AccountChanges) : Except Error Unit := do
 /-- Check that each account comes after the one before it, by address.
 
 The error names the first account that does not. -/
-def checkAddresses : List AccountChanges → Except Error Unit
+def checkAddresses : BlockAccessList → Except Error Unit
   -- The accounts come in strict lexicographic order of address.
   --
-  -- So each address appears at most once; EIP-7928 asks exactly once, and this check gives at most.
+  -- So each address appears at most once.
+  --
+  -- EIP-7928 asks exactly once, and this check gives at most once.
   | a :: b :: rest =>
     if addressKey a.address < addressKey b.address then checkAddresses (b :: rest)
     else .error (.accountsNotAscending b.address)
