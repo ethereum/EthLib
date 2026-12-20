@@ -16,6 +16,7 @@ Not yet released.
   A request returns the state when the first validator with its key has started to exit.
   `withdrawalRequest_cases_owed` (`Consensus/Proofs/Transition/Requests.lean`) now also states that a request that runs a partial withdrawal is not a full exit.
   Migration: a caller that takes its third case apart takes one more component, before the acceptance.
+
 - In Lean, the blob indices of a partial data column sidecar are characterized by its bitmap of present cells ([#6837](https://github.com/ethereum/EthLib/pull/6837)).
   `PartialDataColumnSidecar.mem_blobIndices_iff` (new, `Consensus/Proofs/DataAvailability/Column.lean`) states that an index is listed exactly when its bit is set.
   `PartialDataColumnSidecar.blobIndices_pairwise_lt` (new, same file) states that the indices are strictly increasing.
