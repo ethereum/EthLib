@@ -29,8 +29,12 @@ def STACK_DEPTH_LIMIT : Nat := 1024
 
 /-! ## The caller after its callee -/
 
-/-- The address of the RIPEMD-160 precompile, 0x03. -/
-def RIPEMD160_ADDRESS : Address := Vector.ofFn fun i => if i.val = 19 then 3 else 0
+/-- The address of the RIPEMD-160 precompile, 0x03.
+
+The callee address `c = 3` of `Ξ` in equation (140) of the [Yellow Paper][yp], Shanghai version.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex -/
+def RIPEMD160_ADDRESS : Address := Address.ofNat 0x03
 
 /-- The accounts that a failed message leaves touched, from Spurious Dragon to Paris.
 
