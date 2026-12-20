@@ -21,18 +21,21 @@ Not yet released.
   The law `popCallOperands_eq_ok` (`Execution/Proofs/Evm/Call/Instructions.lean`) says that the pops change only the stack.
   `popCallOperands_keeps` in `MeterSteps.lean` and the proofs of the error in `Halts.lean` and of the slot surplus in `SlotSurplusCalls.lean` (same folder) read it.
   They no longer walk the six or seven pops, and two private copies of that walk go.
+  No existing statement changes.
 
 - In Lean, the proof that each stack, control-flow, environment, memory and account-read instruction that succeeds keeps a relation of two frames is written once for any relation that meets a set of rules ([#6886](https://github.com/ethereum/EthLib/pull/6886)).
   `ContextRules` and `MemoryRules` (new, `Execution/Proofs/Evm/Step.lean`) and `AccountRules` (new, `Execution/Proofs/Evm/Instructions/AccountData.lean`) list the conditions under which a relation holds across each part of an instruction that keeps memory, writes memory or reads another account.
   The `*_keeps` theorems (new) in these three namespaces show that one instruction keeps such a relation.
   The facts about the same context, the same memory and a size of memory that stays a multiple of 32 now follow from them.
   So do the facts about static steps, logs and charges of execution gas.
+  No existing statement changes.
 
 - In Lean, two tries that set pairs in order, hash their keys alike and read alike have one root ([#6882](https://github.com/ethereum/EthLib/pull/6882)).
   `trieGet_setPairs_append` (new, `Execution/Proofs/Trie/Root.lean`) shows that one more pair gives its key that value and leaves each other key as it was.
   `mem_setPairs_iff` (new, same file) shows that a pair is an entry of the trie exactly when its value is not empty and its key reads that value.
   `root_setPairs_eq_of_trieGet_eq` (new, `Execution/Proofs/Trie/Binding.lean`) shows that two such tries that read the same value at every key have one root.
   Otherwise the key search of the first trie returns a collision of the hash.
+  No existing statement changes.
 
 - In Lean, a trie node decodes from an item exactly when the item is the node's RLP structure and the node is no extension with an empty path ([#6881](https://github.com/ethereum/EthLib/pull/6881)).
   `decodeNode_eq_ok_iff` (new, `Execution/Proofs/Trie/Proof.lean`) states it.
