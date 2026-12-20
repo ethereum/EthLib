@@ -90,7 +90,7 @@ private theorem tickToSlot_equivocatingIndices {tickSlot : Slot} {start : Store 
 private theorem recordBlockTimeliness_equivocatingIndices {s s' : Store preset fork} {root : Root}
     (recorded : s.recordBlockTimeliness config root = .ok s') :
     s'.equivocatingIndices = s.equivocatingIndices := by
-  obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq recorded
+  obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq_ok_iff.mp recorded
   rfl
 
 /-- Updating the boost keeps the equivocators. -/

@@ -254,7 +254,7 @@ theorem onAttesterSlashing_boost {checks : SignatureChecks}
 theorem recordBlockTimeliness_boost {root : Root} {after : Store preset fork}
     (recorded : store.recordBlockTimeliness config root = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
-  obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq recorded
+  obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq_ok_iff.mp recorded
   rfl
 
 private theorem updateProposerBoostRoot_boost {head root : Root} {after : Store preset fork}

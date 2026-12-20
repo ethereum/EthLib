@@ -559,15 +559,17 @@ theorem tickToSlot_ne_tickNotAdvancing {tickSlot slot : Slot} (start : Store pre
                 omega
       · simp [pure, Except.pure] at stalled
 
-/-- Storing a checkpoint state succeeds in exactly two ways.
-
-The store holds the state and is kept, or it lacks the state, computes it, and inserts it. -/
+/-- Storing a checkpoint state keeps a store that holds it, or inserts the computed state. -/
 theorem storeTargetCheckpointState_eq_ok_iff {checks : SignatureChecks} {target : Checkpoint}
     {after : Store preset fork} :
+    -- Storing the state of `target` succeeds with the store `after`.
     store.storeTargetCheckpointState config checks target = .ok after ↔
+      -- The store holds the state of `target`, and `after` is the store.
       (store.checkpointStates.contains target = true ∧ after = store) ∨
+      -- Or the store lacks it, and the state of `target` computes to `state`.
       ∃ state, store.checkpointStates.contains target = false ∧
         store.computeCheckpointState config checks target = .ok state ∧
+        -- The store `after` has `state` inserted, and nothing else changes.
         after = { store with checkpointStates := store.checkpointStates.insert target state } := by
   constructor
   · intro stored
@@ -735,10 +737,10 @@ theorem mem_equivocatingIndices_of_onAttesterSlashing {checks : SignatureChecks}
   rw [(onAttesterSlashing_eq_ok_iff.mp slashed).2.2]
   exact mem_addEquivocators
 
-/-- Recording timeliness inserts the entries of the block from the clock, and nothing else. -/
-theorem recordBlockTimeliness_eq {root : Root} {after : Store preset fork}
+/-- Recording timeliness inserts the entry of the block that the clock gives, and nothing else. -/
+theorem recordBlockTimeliness_eq_ok_iff {root : Root} {after : Store preset fork} :
     -- Recording the timeliness of the block at `root` succeeds with the store `after`.
-    (recorded : store.recordBlockTimeliness config root = .ok after) :
+    store.recordBlockTimeliness config root = .ok after ↔
     -- The store holds the block at `root`, and the current slot is `current`.
     ∃ block current time due, store.blocks[root]? = some block ∧
       store.getCurrentSlot config = .ok current ∧
@@ -746,7 +748,7 @@ theorem recordBlockTimeliness_eq {root : Root} {after : Store preset fork}
       store.getTimeIntoSlotMs config = .ok time ∧ getAttestationDueMs config fork = .ok due ∧
       -- The map of the payload committee is `ptc`.
       ∃ ptc : Since .glamsterdam fork (Std.TreeMap Root Bool),
-        -- From Gloas, `ptc` adds the entry of the block, before the payload attestations are due.
+        -- From Gloas, `ptc` adds whether the block came before the payload attestations are due.
         (∀ gloas : .glamsterdam ≤ fork, ∃ ptcDue, getPayloadAttestationDueMs config = .ok ptcDue ∧
           ptc gloas = (store.ptcTimeliness gloas).insert root
             (decide (current = block.slot ∧ time < ptcDue))) ∧
@@ -755,19 +757,40 @@ theorem recordBlockTimeliness_eq {root : Root} {after : Store preset fork}
           blockTimeliness :=
             store.blockTimeliness.insert root (decide (current = block.slot ∧ time < due)),
           ptcTimeliness := ptc } := by
-  unfold recordBlockTimeliness at recorded
-  simp only [bind_ok_iff, pure, Except.pure] at recorded
-  obtain ⟨block, found, time, timeOk, due, dueOk, current, currentOk, recorded⟩ := recorded
-  split at recorded
-  · -- From Gloas the payload committee's map gets its entry too.
-    simp only [bind_ok_iff, Except.ok.injEq, mapError_ok_iff] at recorded
-    obtain ⟨ptcDue, ptcDueOk, rfl⟩ := recorded
-    exact ⟨block, current, time, due, block_ok_iff.mp found, currentOk, timeOk,
-      mapError_ok_iff.mp dueOk, _, fun _ => ⟨ptcDue, ptcDueOk, rfl⟩, rfl⟩
-  · -- Before Gloas the payload committee's map is the one of the store.
-    cases recorded
-    exact ⟨block, current, time, due, block_ok_iff.mp found, currentOk, timeOk,
-      mapError_ok_iff.mp dueOk, store.ptcTimeliness, fun gloas => absurd gloas ‹_›, rfl⟩
+  constructor
+  · intro recorded
+    unfold recordBlockTimeliness at recorded
+    simp only [bind_ok_iff, pure, Except.pure] at recorded
+    obtain ⟨block, found, time, timeOk, due, dueOk, current, currentOk, recorded⟩ := recorded
+    split at recorded
+    · -- From Gloas the payload committee's map gets its entry too.
+      simp only [bind_ok_iff, Except.ok.injEq, mapError_ok_iff] at recorded
+      obtain ⟨ptcDue, ptcDueOk, rfl⟩ := recorded
+      exact ⟨block, current, time, due, block_ok_iff.mp found, currentOk, timeOk,
+        mapError_ok_iff.mp dueOk, _, fun _ => ⟨ptcDue, ptcDueOk, rfl⟩, rfl⟩
+    · -- Before Gloas the payload committee's map is the one of the store.
+      cases recorded
+      exact ⟨block, current, time, due, block_ok_iff.mp found, currentOk, timeOk,
+        mapError_ok_iff.mp dueOk, store.ptcTimeliness, fun gloas => absurd gloas ‹_›, rfl⟩
+  · rintro ⟨block, current, time, due, found, currentOk, timeOk, dueOk, ptc, ptcEntry, rfl⟩
+    unfold recordBlockTimeliness
+    by_cases gloas : Fork.glamsterdam ≤ fork
+    · -- From Gloas the map of the payload committee is the store's with the entry inserted.
+      obtain ⟨ptcDue, ptcDueOk, entry⟩ := ptcEntry gloas
+      have inserted : ptc = fun _ => (store.ptcTimeliness gloas).insert root
+          (decide (current = block.slot ∧ time < ptcDue)) := by
+        funext
+        exact entry
+      subst inserted
+      simp [block_ok_iff.mpr found, timeOk, dueOk, currentOk, ptcDueOk, gloas, bind,
+        Except.bind, pure, Except.pure, Except.mapError]
+    · -- Before Gloas the map of the payload committee is the store's.
+      have kept : ptc = store.ptcTimeliness := by
+        funext gloas'
+        exact absurd gloas' gloas
+      subst kept
+      simp [block_ok_iff.mpr found, timeOk, dueOk, currentOk, gloas, bind, Except.bind, pure,
+        Except.pure, Except.mapError]
 
 /-- Recording the timeliness of a block changes only the timeliness, and keeps the clock.
 
@@ -778,7 +801,7 @@ theorem recordBlockTimeliness_frame {root : Root} {after : Store preset fork}
       after.blockStates = store.blockStates ∧
       SameClock store after ∧ SameCheckpoints store after ∧
       after.unrealizedJustifications = store.unrealizedJustifications := by
-  obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq recorded
+  obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq_ok_iff.mp recorded
   exact ⟨CheckpointsAdvance.of_eq (by rfl) (by rfl), rfl, rfl, ⟨rfl, rfl⟩, .refl _, rfl⟩
 
 /-- From Gloas a recorded block also gets whether it came before the payload committee's deadline.
@@ -800,14 +823,14 @@ theorem recordBlockTimeliness_ptc {root : Root} {after : Store preset fork}
       (after.ptcTimeliness gloas)[root]? =
         some (decide (current = block.slot ∧ time < deadline)) := by
   obtain ⟨block, current, time, -, found, currentOk, timeOk, -, ptc, ptcEntry, rfl⟩ :=
-    recordBlockTimeliness_eq recorded
+    recordBlockTimeliness_eq_ok_iff.mp recorded
   obtain ⟨deadline, deadlineOk, entry⟩ := ptcEntry gloas
   refine ⟨block, current, time, deadline, found, currentOk, timeOk, deadlineOk, ?_⟩
   show (ptc gloas)[root]? = _
   rw [entry]
   simp
 
-/-- The boost update gives the boost to a timely block with the dependent root of the head. -/
+/-- When its reads succeed, the update boosts a timely block if no boost is held and roots agree. -/
 theorem updateProposerBoostRoot_eq_ok_iff {head root : Root} {after : Store preset fork} :
     -- The boost update for the block at `root`, with the head at `head`, succeeds with `after`.
     store.updateProposerBoostRoot config head root = .ok after ↔

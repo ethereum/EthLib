@@ -257,7 +257,7 @@ private theorem recordBlockTimeliness_entries {root : Root} {after : Store prese
       (∀ gloas : .glamsterdam ≤ fork, ((after.ptcTimeliness gloas)[root]?).isSome) ∧
       (∀ r, r ≠ root → after.blockTimeliness[r]? = a.blockTimeliness[r]?) ∧
       ∀ g, after.payloads g = a.payloads g := by
-  obtain ⟨_, _, _, _, -, -, -, -, ptc, ptcEntry, rfl⟩ := recordBlockTimeliness_eq recorded
+  obtain ⟨_, _, _, _, -, -, -, -, ptc, ptcEntry, rfl⟩ := recordBlockTimeliness_eq_ok_iff.mp recorded
   refine ⟨⟨fun _ h => h, fun _ h => isSome_insert_of h, fun g => ?_⟩, isSome_insert_self,
     fun g => ?_, fun r ne => by simp [getElem?_insert_root, Ne.symm ne], fun _ => rfl⟩
   · -- From Gloas the map of the payload committee only gains an entry, so it keeps the old ones.
@@ -545,7 +545,7 @@ theorem recordBlockTimeliness_blockTimeliness {root : Root} {after : Store prese
       getAttestationDueMs config fork = .ok due ∧
       after.blockTimeliness[root]? = some (decide (current = block.slot ∧ time < due)) := by
   obtain ⟨block, current, time, due, found, currentOk, timeOk, dueOk, -, -, rfl⟩ :=
-    recordBlockTimeliness_eq recorded
+    recordBlockTimeliness_eq_ok_iff.mp recorded
   exact ⟨block, current, time, due, found, currentOk, timeOk, dueOk, by simp⟩
 
 /-- A new block gets its timeliness from the clock of the store.

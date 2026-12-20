@@ -423,7 +423,7 @@ theorem onBlock_checkpointStates_latestMessages {checks : SignatureChecks}
     have record := run.recordedOk
     rw [voted] at record
     generalize run.recorded = recorded at record ⊢
-    obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq record
+    obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq_ok_iff.mp record
     exact ⟨rfl, rfl⟩
   have boostedKept : run.boosted.checkpointStates = run.recorded.checkpointStates ∧
       run.boosted.latestMessages = run.recorded.latestMessages := by
