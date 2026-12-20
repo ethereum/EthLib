@@ -245,7 +245,7 @@ instance : LawfulGasMeter StateGasMeter where
     · simp only [↓reduceIte, StateGasMeter.repay]
       omega
 
-/-- Run `run` with the gas meter of the fork `fork`.
+/-- Run a body that works with any lawful gas meter, with the gas meter of the fork `fork`.
 
 From Glamsterdam it is the meter of EIP-8037, with state gas.
 

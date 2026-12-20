@@ -5675,15 +5675,13 @@ Not yet released.
   The other 6 are the proofs of the first experiment that unfold the step, all but `noMiss_createStep` and `cls_createStep`.
   No other existing statement changes.
 
-### Additions
+### Changes that break callers
 
 - In Lean, the transaction, the system call and the call of the RPC choose the gas meter of their fork through one function ([#6900](https://github.com/ethereum/EthLib/pull/6900)).
-  `withForkMeter` (new, `Execution/Evm/Machine/Frame.lean`) runs a body that takes any lawful gas meter with the meter of a fork: `StateGasMeter` from Glamsterdam, and `Nat` before it.
-  `processTransactionWith`, `systemCallWith` and `CallSetup.runWith` call it, and compute what they computed before.
-  `runTransactionWith` and `processMessageCallWith` still take any lawful meter, so a caller can still run a fork with the other meter.
-  All hand-written signatures and theorem statements are unchanged.
-
-### Changes that break callers
+  `withForkMeter` (new, `Execution/Evm/Machine/Frame.lean`) takes a body that works with any lawful gas meter, and runs it with `StateGasMeter` from Glamsterdam and `Nat` before.
+  `processTransactionWith`, `systemCallWith` and `CallSetup.runWith` now unfold to a call of it, and compute what they computed before.
+  Their signatures and every theorem statement are unchanged; `runTransactionWith` and `processMessageCallWith` still take any lawful meter.
+  Migration: in a proof that unfolds one of the three, unfold `withForkMeter` too, as in `rw [processTransactionWith, withForkMeter]`.
 
 - In Lean, the Phase 0 bounds of the weak subjectivity period take large balances or a slow churn ([#6896](https://github.com/ethereum/EthLib/pull/6896)).
   `churn_le_of_computeWeakSubjectivityPeriod_lt_electra` (`Consensus/Proofs/WeakSubjectivity.lean`) and `accountable_safety_of_weakSubjectivityPeriod_of_lt_electra` (`Consensus/Proofs/Transition/WeakSubjectivitySafety.lean`) replace the hypothesis `largeBalances` with the disjunction `largeOrSlowChurn`.
