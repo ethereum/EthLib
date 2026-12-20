@@ -3129,7 +3129,7 @@ theorem receiveRpc_delivered_eq :
       if (standing src).belowGraylist = true ∧ src ∉ s.explicit then [] else
         -- Otherwise each publication `x.1` at index `x.2`, in order.
         rpc.publish.zipIdx.filterMap fun x =>
-          -- Its ID is in the seen cache, or an earlier publication on a joined topic has it.
+          -- Its ID is seen: cached, or with a positive lifetime, in an earlier joined publication.
           let seen := s.seen.contains now (p.seen_ttl * 1000) (msgId x.1) ||
             (decide (0 < p.seen_ttl * 1000) && (rpc.publish.take x.2).any fun prev =>
               decide (prev.topic ∈ s.topics ∧ msgId x.1 = msgId prev))
@@ -3141,7 +3141,9 @@ theorem receiveRpc_delivered_eq :
 
 /-- An RPC caches each message it delivers, in order, and changes the message cache no other way. -/
 theorem receiveRpc_mcache_eq :
+    -- The message cache after the RPC.
     (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1.mcache =
+      -- Each delivered message, put in order into the old cache.
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc
         s).2.delivered.foldl (fun cache m => cache.put (msgId m) m) s.mcache := by
   obtain ⟨d, m, -⟩ :=
