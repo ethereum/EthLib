@@ -164,7 +164,7 @@ theorem le_decodeScalar (key : Key) : 2 ^ 254 ≤ decodeScalar key := by
 
 /-- A number is a clamped scalar exactly when it is a multiple of eight in `[2 ^ 254, 2 ^ 255)`.
 
-So the three facts above describe the whole image of the clamp, RFC 7748 §5. -/
+So the two bounds and the divisibility by eight give the whole image of the clamp, RFC 7748 §5. -/
 theorem exists_decodeScalar_eq_iff (s : Nat) :
     (∃ key : Key, decodeScalar key = s) ↔ 2 ^ 254 ≤ s ∧ s < 2 ^ 255 ∧ s % 8 = 0 := by
   constructor
