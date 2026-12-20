@@ -7623,12 +7623,12 @@ The theorems on one import take any held record.
 
 A record built by imports depends only on its chain and on the entries that it has seen.
 `foldl_importFile` (`Consensus/Proofs/SlashingProtectionConvergence.lean`) shows that any nonempty sequence of imports equals one compaction of the held entries and those of every file.
-`foldl_importFile_eq_of_mem_iff` concludes that two records of one chain that hold and import the same set of entries end equal.
+`foldl_importFile_eq_of_mem_iff` concludes that two records of one chain that hold and import the same set of entries end equal, if each imports at least one file.
 The order of the files, their batching, repeated entries, and which entries were held rather than imported do not change the result.
 This rests on the two choices above: no limit keeps a signing root, and each epoch limit is a maximum on its own.
 These results are about determinism, not safety; the theorems above give safety.
 `toMinimal_eq_iff` shows that two compact records are equal exactly when they share a root, name the same keys and give the same signing answers.
-The errors count: two records whose vote limits differ only in the source can refuse the same votes with different errors.
+The errors count: with the largest epoch as target limit, two records whose vote limits differ only in the source refuse every vote, with different errors.
 
 A signer also refuses a file of another chain, whose genesis validators root differs from that of its record.
 The five conditions of EIP-3076 do not include this check.

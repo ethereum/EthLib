@@ -1137,7 +1137,7 @@ private theorem blocksOf_toMinimal {record : Interchange} {key : BLSPubkey} {max
       block = { slot := maximum, signingRoot := none } := by
   unfold slotLimit at limit
   rw [Std.TreeMap.getD_eq_getD_getElem?] at limit
-  rw [(Interchange.blocksOf_attestationsOf_toMinimal record key).1, limit]
+  rw [Interchange.blocksOf_toMinimal_eq record key, limit]
   simp
 
 /-- The votes of a key after compaction are exactly its epoch limits, without a root. -/
@@ -1147,7 +1147,7 @@ private theorem attestationsOf_toMinimal {record : Interchange} {key : BLSPubkey
       attestation = { sourceEpoch := source, targetEpoch := target, signingRoot := none } := by
   unfold epochLimits at limits
   rw [Std.TreeMap.getD_eq_getD_getElem?] at limits
-  rw [(Interchange.blocksOf_attestationsOf_toMinimal record key).2, limits]
+  rw [Interchange.attestationsOf_toMinimal_eq record key, limits]
   simp
 
 /-- The least value of a field over a list where it is constant is that value. -/

@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, nonempty sequences of EIP-3076 minimal slashing protection imports converge to one canonical record on a chain ([#6909](https://github.com/ethereum/EthLib/pull/6909)).
   `Interchange.foldl_importFile` (new, `Consensus/Proofs/SlashingProtectionConvergence.lean`) proves that any nonempty sequence of imports equals one compaction of the held and imported entries.
-  `Interchange.foldl_importFile_eq_of_mem_iff` (new, same file) concludes that two records of one chain that hold and import the same set of entries end equal.
+  `Interchange.foldl_importFile_eq_of_mem_iff` (new, same file) concludes that two records of one chain that hold and import the same set of entries end equal, if each imports at least one file.
   `Interchange.toMinimal_eq_iff` (new, same file) proves that two compact records are equal exactly when they share a root, name the same keys and give the same signing answers, errors included.
   `foldlM_importChecked_eq_ok_iff` (new, `Consensus/Proofs/SlashingProtection.lean`) shows that checked imports in turn succeed exactly when every file is of the record's chain, and then equal the imports without the test.
   The exactness of the limits of each key (new, `Consensus/Proofs/SlashingProtectionLimits.lean`) is shared with the existing import theorems, whose private proofs of it are removed.

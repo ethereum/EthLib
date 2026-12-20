@@ -494,16 +494,14 @@ theorem toMinimal_eq_iff
       refine eq_of_checkBlockSigning_eq left.genesisValidatorsRoot fun slot => ?_
       have answer := blocks key slot left.genesisValidatorsRoot
       unfold Interchange.checkBlock at answer
-      rw [(blocksOf_attestationsOf_toMinimal left key).1,
-        (blocksOf_attestationsOf_toMinimal right key).1] at answer
+      rw [blocksOf_toMinimal_eq left key, blocksOf_toMinimal_eq right key] at answer
       exact answer
     have epochs : (left.limits[key]?.getD (none, none)).2 =
         (right.limits[key]?.getD (none, none)).2 := by
       refine eq_of_checkAttestationSigning_eq left.genesisValidatorsRoot fun source target => ?_
       have answer := votes key source target left.genesisValidatorsRoot
       unfold Interchange.checkAttestation at answer
-      rw [(blocksOf_attestationsOf_toMinimal left key).2,
-        (blocksOf_attestationsOf_toMinimal right key).2] at answer
+      rw [attestationsOf_toMinimal_eq left key, attestationsOf_toMinimal_eq right key] at answer
       exact answer
     cases found1 : left.limits[key]? <;> cases found2 : right.limits[key]? <;>
       simp only [found1, found2, Option.getD_none, Option.getD_some, Option.isSome_none,

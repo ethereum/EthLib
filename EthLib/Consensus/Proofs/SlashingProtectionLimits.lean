@@ -10,7 +10,7 @@ The one pass over a record keeps, for each key, the [greatest slot and epochs][m
 
 Each limit is held by some entry of the key, and bounds every entry of the key.
 
-The compact record then holds one entry per key, with these limits and no signing root.
+The messages of each key in the compact record are then these limits, without a signing root.
 
 [minimal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3076.md#advice-for-minimal-databases
 -/
@@ -338,7 +338,7 @@ private theorem filter_fst_eq_of_pairwise {β : Type} (key : BLSPubkey)
       exact absent pair.2 (by rw [← same]; exact List.mem_cons_self)
 
 /-- The messages of a key in a compact record are its limits, without a root. -/
-theorem blocksOf_attestationsOf_toMinimal (record : Interchange) (key : BLSPubkey) :
+private theorem messagesOf_toMinimal (record : Interchange) (key : BLSPubkey) :
     -- The blocks of the key are its single slot limit, if any.
     record.toMinimal.blocksOf key =
         ((record.limits[key]?.getD (none, none)).1.toList.map fun slot =>
@@ -359,5 +359,19 @@ theorem blocksOf_attestationsOf_toMinimal (record : Interchange) (key : BLSPubke
   | some limits =>
     have one := found limits (Std.TreeMap.mem_toList_iff_getElem?_eq_some.mpr value)
     constructor <;> rw [one] <;> simp
+
+/-- The blocks of a key in a compact record are its slot limit, if any, without a root. -/
+theorem blocksOf_toMinimal_eq (record : Interchange) (key : BLSPubkey) :
+    record.toMinimal.blocksOf key =
+      ((record.limits[key]?.getD (none, none)).1.toList.map fun slot =>
+        { slot := slot, signingRoot := none }) :=
+  (messagesOf_toMinimal record key).1
+
+/-- The votes of a key in a compact record are its epoch limits, if any, without a root. -/
+theorem attestationsOf_toMinimal_eq (record : Interchange) (key : BLSPubkey) :
+    record.toMinimal.attestationsOf key =
+      ((record.limits[key]?.getD (none, none)).2.toList.map fun pair =>
+        { sourceEpoch := pair.1, targetEpoch := pair.2, signingRoot := none }) :=
+  (messagesOf_toMinimal record key).2
 
 end EthLib.Consensus.Interchange
