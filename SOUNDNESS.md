@@ -8271,8 +8271,15 @@ This form charges an offender of an attester slashing as change, not as accounta
 An attester slashing may hold two attestations with one source and one target.
 That is no offence of the model, so its keys cannot move to the accountable side on its account.
 No theorem moves any offender to the accountable side.
-No theorem bounds the keys slashed at `x`, or the slashings of the run, from the window alone.
-So the caller still supplies the bound on the two terms.
+`Run.slashedTerms_le_of_contains` (same file) bounds the two terms at every step of a run after `x`, for each epoch at or after the current epoch of `x`.
+That is the form of the `slashedTerms` field when the window starts at or after that epoch.
+It counts the slashings of the whole run after `x`, and the keys slashed and active at `x`.
+A key slashed at `x` and active later is active at `x` (`Run.slashedIn_activeSetAt_subset`).
+A slashed key has reached its activation, a slashing assigns its exit, and a run keeps that exit.
+Both assume a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` and a registry of the last state with at most `2^64` keys.
+The registry bound holds by type before Gloas, and follows from the `room` field from Gloas.
+No theorem bounds the slashed keys active at `x`, or the slashings of the run, from the window alone.
+No theorem puts this bound into `accountable_safety_slack_of_forked_runs`, so the caller still supplies the bound on the two terms there.
 
 `accountable_safety_slack_of_runs` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) puts both bounds into `accountable_safety_of_change_slack` along a chain, for a state `x` from Electra, Gloas included.
 Two finalized checkpoints of the refinement whose blocks conflict give two slack-justified checkpoints between them, with slashable validators of both sets.
