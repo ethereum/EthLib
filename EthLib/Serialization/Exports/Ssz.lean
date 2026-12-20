@@ -31,6 +31,8 @@ open EthLib.Exports (UnreadArgument ExportError Result PyValue pyExport rejectAr
 
 /-- The deepest nesting of types or values that the exports read.
 
+It is EthLib's choice: SSZ bounds no nesting, and the reading of an argument needs a bound.
+
 From Python the converter bounds the nesting first, at 64 levels below an argument. -/
 def MAX_NESTING : Nat := 256
 

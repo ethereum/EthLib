@@ -21,15 +21,19 @@ So one input has many valid blocks.
 
 namespace EthLib.Networking.Snappy
 
-/-- The number of bits of a slot of the table of positions.
+/-- The number of bits of a slot index: the table of positions has 2^14 slots.
 
-The table of positions has 2^14 slots, so a slot has 14 bits.
+It is EthLib's choice: the format fixes no table, and any table gives a valid block.
 -/
 def tableBits : Nat := 14
 
 /-- The fewest matching bytes for which the compressor writes a copy.
 
+It is EthLib's choice: §2.2.2 of the [format][format] allows a copy of one byte.
+
 A copy element takes two or three bytes, so a shorter copy saves nothing.
+
+[format]: https://github.com/google/snappy/blob/946606459314e55d029c85f9a8c46f8809467f0f/format_description.txt
 -/
 def minCopyLength : Nat := 4
 
