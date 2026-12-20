@@ -5521,6 +5521,16 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, two SSZ proof names are removed or renamed, and a consensus lemma about SSZ moves to SSZ under a new name ([#6867](https://github.com/ethereum/EthLib/pull/6867)).
+  One definition also moves.
+  - `Serialization.Ssz.byteValues` (`Serialization/Proofs/Ssz/Codec/Aliases.lean`) is removed: it had the body of `Serialization.Ssz.byteElements` (`Serialization/Ssz/Codec/Json.lean`).
+    `byteValues_length` is renamed `byteElements_length`.
+    The statements of `serializeSequence_bytes` and of the eight `*_alias` theorems in that file now name `byteElements`; each states the same fact.
+  - `Consensus.BeaconApi.hashTreeRoot_rooted` (`Consensus/Proofs/BeaconApi/LightClientBootstrap.lean`) moves to `Serialization/Proofs/Ssz/Typed/RootedValue.lean` as `Serialization.Ssz.Rooted.hashTreeRoot_eq_value`, with the same statement.
+  - `Serialization.Ssz.slotRoot` moves from `Serialization/Proofs/Ssz/Codec/RootUnfold.lean` to `Serialization/Proofs/Ssz/Codec/RootLaws.lean` with its name, and replaces a private copy in `Serialization/Proofs/Ssz/Codec/Summary.lean`.
+    Callers are unaffected.
+  Migration: write `byteElements` for `byteValues`, `byteElements_length` for `byteValues_length`, and `Rooted.hashTreeRoot_eq_value` for `hashTreeRoot_rooted`.
+
 - In Lean, seven facts about `Nat.log2` and folds by the maximum move from the SSZ Merkle proofs to Base, in namespace `EthLib.Base` ([#6866](https://github.com/ethereum/EthLib/pull/6866)).
   A consensus safety bound no longer imports the SSZ multiproof proofs for one fact about lists.
   `le_foldl_max` and `member_le_foldl_max` move from `Serialization/Proofs/Ssz/Merkle/MultiproofPositions.lean` to `Base/Proofs/List.lean`.
