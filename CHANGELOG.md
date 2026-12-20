@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, `eth_getLogs` preserves answers over shared canonical prefixes and side-chain hash lookups.
-  `matchingLogs_append`, `getLogs_range_append`, `getLogs_range_eq_of_common_prefix` and `getLogs_hash_eq_of_byHash` (new, `Execution/Proofs/Rpc/Filter.lean`) decompose range queries over split canonical chains and prove exact agreement across views, including receipt errors.
+- In Lean, `eth_getLogs` gives the same answer across a reorg on a range below the fork point, and on a block hash that both views find ([#6903](https://github.com/ethereum/EthLib/pull/6903)).
+  `getLogs_range_eq_of_common_prefix` and `getLogs_hash_eq_of_byHash_eq` (new, `Execution/Proofs/Rpc/Filter.lean`) prove exact agreement of two views with the same chain config, receipt errors included.
+  `getLogs_eq_of_filterBlocks_eq` (new) shows that the answer depends only on the chain config and the blocks read, and `matchingLogs_append` (new) splits the matching logs of joined block runs.
   No existing statement changes.
 
 - In Lean, accountable safety from Phase 0 to Deneb also covers small balances, `230 T ≥ 320 t`, when the churn is slow, in its model without top-ups ([#6896](https://github.com/ethereum/EthLib/pull/6896)).
