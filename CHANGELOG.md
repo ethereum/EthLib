@@ -5805,6 +5805,25 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, CREATE and CREATE2 are told apart by a kind and a scheme instead of a Boolean flag and an optional salt ([#6955](https://github.com/ethereum/EthLib/pull/6955)).
+  `CreateKind` (new, `Execution/Evm/Call/Create.lean`) names the two instructions, as `CallKind` names the calls.
+  `CreateScheme` (new, same file) is CREATE, or CREATE2 with its salt, so a CREATE cannot carry a salt.
+  `CreateScheme.kind` and `CreateScheme.words` (new, same file) give the instruction of a scheme and the salt that it takes from the stack.
+  `CreateKind.popScheme` replaces `popSalt`, `CreateScheme.address` replaces `creationAddress`, and `CreateKind.hashCost` (new) prices the hash of CREATE2.
+  `createStep`, `createStepWithCharges`, `createStepUsing`, `createInstruction` and `createInstructionWithCharges` take or give a `CreateKind` for the Boolean; `launchCreate`, `launchCreateUsing`, `genericCreate` and `genericCreateUsing` take a `CreateScheme` for the optional salt.
+  `orElse_eq_some` is removed: Lean core's `Option.orElse_eq_orElse`, `Option.orElse_eq_or` and `Option.or_eq_some_iff` give the same fact.
+  `popSalt_pays`, `gas_popSalt`, `popSalt_moves` and `creationAddress_error` are renamed `popScheme_pays`, `gas_popScheme`, `popScheme_moves` and `CreateScheme.address_error`.
+  `popSalt_eq_ok` becomes `popScheme_eq_ok`, which states the kind of the scheme and its words in place of an existential salt word.
+  `CreateScheme.eq_of_words` (new, `Execution/Proofs/Evm/Call/Create.lean`) shows that the words on the stack fix a scheme of a given kind.
+  `CreateStepRun` holds a scheme of the kind of the instruction in place of a salt that CREATE left unconstrained.
+  These theorems take a scheme for a flag and a salt word: `launchCreate_of_createStep`, `createStep_child`, `createStep_skip`, `createStep_collision`, `createKindWith`, `createKindSkip`, `createKindCollision`, `createKind_stored`, `state_createStep` and `reads_createStep`.
+  `createStepWithCharges_collision` and `skippedCreateFrame_of_collision` give a scheme for a salt word; the first also states that the scheme has the kind of the step.
+  `messageInstruction_eq_some`, `stepWithCharges_collision`, `createStepUsing_steps`, `createStepUsing_run`, `createStep_fails`, `createStep_follows` and `popScheme_moves` quantify over or test a `CreateKind` in place of the Boolean.
+  The other lemmas about `createStep` take a `CreateKind` for the Boolean, and those about `launchCreate`, `genericCreate` and `genericCreateUsing` take a `CreateScheme` for the optional salt; `state_launchCreate` and `reads_launchCreate` state the address with `CreateScheme.address`.
+  Behaviour is unchanged, and each statement keeps its meaning.
+  In `scripts/EvmGasCoverage.lean`, a CREATE2 whose stack lacks its salt word no longer gets a CREATE address; a successful step never reaches that case.
+  Migration: write `.create` for `false` and `.create2` for `true`; write `.create` for CREATE with a salt word, and `.create2 salt` for CREATE2; write `scheme.words ++ rest` for `(if create2 then [salt] else []) ++ rest`.
+
 - In Lean, the premise `reaches` of `Run.slotPaymentReleased_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) bounds the quorum read on `middle`, the state before the slot step ([#6953](https://github.com/ethereum/EthLib/pull/6953); the theorem is from [#6828](https://github.com/ethereum/EthLib/pull/6828)).
   Before, it quantified over the states `cached` and `pending`, with `processSlot middle = .ok cached` and `epochBeforePayments config checks cached = .ok pending`, and bounded the quorum read on `pending`.
   Now it reads `∀ quorum, getBuilderPaymentQuorumThreshold middle = .ok quorum → quorum.toNat ≤ x.slotPaymentWeight slot + Models.stake balance voters`.

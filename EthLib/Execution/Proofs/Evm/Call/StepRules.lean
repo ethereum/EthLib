@@ -322,8 +322,8 @@ theorem launchCreate (rules : FrameStepRules fork R)
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
     (inc : ∀ {caller message child}, C caller message child →
       R caller (incorporateChild fork caller child)) {evm : Evm fork Meter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
-    (h : launchCreate evm value initCode salt = .ok result) :
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
+    (h : launchCreate evm value initCode scheme = .ok result) :
     result.Keeps R C evm := by
   unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
@@ -370,8 +370,8 @@ theorem launchCreate (rules : FrameStepRules fork R)
 theorem createStep (rules : FrameStepRules fork R)
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop}
     (inc : ∀ {caller message child}, C caller message child →
-      R caller (incorporateChild fork caller child)) {create2 : Bool} {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
+      R caller (incorporateChild fork caller child)) {kind : CreateKind} {evm : Evm fork Meter}
+    {result : StepResult fork Meter} (h : createStep kind evm = .ok result) :
     result.Keeps R C evm := by
   obtain ⟨run, launched⟩ := createStepUsing_run h
   exact rules.lift (rules.sameContext run.sameContext) (rules.launchCreate inc launched)
@@ -769,8 +769,8 @@ private theorem sends_callStep {kind : CallKind} {evm : Evm fork Meter}
 
 /-- A successful launch of a creation says what it sends. -/
 private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
-    (h : launchCreate evm value initCode salt = .ok result) : Sends evm result := by
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
+    (h : launchCreate evm value initCode scheme = .ok result) : Sends evm result := by
   unfold Evm.launchCreate launchCreateUsing at h
   dsimp only at h
   split at h
@@ -833,8 +833,8 @@ private theorem sends_launchCreate {evm : Evm fork Meter} {value : U256}
   · trivial
 
 /-- A successful step of CREATE or CREATE2 says what it sends. -/
-private theorem sends_createStep {create2 : Bool} {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
+private theorem sends_createStep {kind : CreateKind} {evm : Evm fork Meter}
+    {result : StepResult fork Meter} (h : createStep kind evm = .ok result) :
     Sends evm result := by
   obtain ⟨run, launched⟩ := createStepUsing_run h
   exact Sends.lift (.of_sameContext run.sameContext) (sends_launchCreate launched)

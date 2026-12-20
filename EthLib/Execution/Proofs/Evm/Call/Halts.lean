@@ -309,23 +309,23 @@ private theorem resultKept_callStep {kind : CallKind} {evm : Evm fork Meter}
 
 /-- The launch of a creation keeps the error, and so does the creator that resumes. -/
 private theorem resultKept_launchCreate {evm : Evm fork Meter} {value : Base.U256}
-    {initCode : ByteArray} {salt : Option Base.U256} {result : StepResult fork Meter}
-    (h : launchCreate evm value initCode salt = .ok result) : ResultKept evm result := by
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
+    (h : launchCreate evm value initCode scheme = .ok result) : ResultKept evm result := by
   simp only [launchCreate, launchCreateUsing] at h
   errkept_msg_tac
 
 omit [GasMeter Meter] in
 /-- The pop of the salt keeps the error. -/
-private theorem error_popSalt {create2 : Bool} {evm : Evm fork Meter}
-    {r : Option Base.U256 × Evm fork Meter} (h : popSalt create2 evm = .ok r) :
+private theorem error_popScheme {kind : CreateKind} {evm : Evm fork Meter}
+    {r : CreateScheme × Evm fork Meter} (h : kind.popScheme evm = .ok r) :
     r.2.error = evm.error := by
-  unfold popSalt at h
+  unfold CreateKind.popScheme at h
   split at h
+  · cases h
+    rfl
   · obtain ⟨p, hp, h⟩ := Base.bind_ok_iff.mp h
     cases h
     exact error_popWord hp
-  · cases h
-    rfl
 
 /-- A charge of gas and memory keeps the error. -/
 private theorem error_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat}
@@ -337,11 +337,11 @@ private theorem error_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Na
   rfl
 
 /-- CREATE and CREATE2 keep the error, or halt without abort. -/
-private theorem resultKept_createStep {create2 : Bool} {evm : Evm fork Meter}
-    {result : StepResult fork Meter} (h : createStep create2 evm = .ok result) :
+private theorem resultKept_createStep {kind : CreateKind} {evm : Evm fork Meter}
+    {result : StepResult fork Meter} (h : createStep kind evm = .ok result) :
     ResultKept evm result := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
-  have err := (error_chargeGasAndMemory h5).trans ((error_popSalt h4).trans
+  have err := (error_chargeGasAndMemory h5).trans ((error_popScheme h4).trans
     ((error_popWord h3).trans ((error_popWord h2).trans (error_popWord h1))))
   exact (resultKept_launchCreate (genericCreateUsing_eq_ok h).2.2).of_error_eq err
 

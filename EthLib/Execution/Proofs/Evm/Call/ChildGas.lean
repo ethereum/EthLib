@@ -56,9 +56,9 @@ theorem callStep_child_depth {kind : CallKind} {evm caller : Evm fork Meter}
 
 omit [LawfulGasMeter Meter] in
 /-- A creation that sends a message sends it one level below its caller. -/
-theorem createStep_child_depth {create2 : Bool} {evm caller : Evm fork Meter}
+theorem createStep_child_depth {kind : CreateKind} {evm caller : Evm fork Meter}
     {message : Message fork} {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : createStep create2 evm = .ok (.child caller message resume)) :
+    (h : createStep kind evm = .ok (.child caller message resume)) :
     message.depth = caller.message.depth + 1 := by
   obtain ⟨_, h⟩ := createStepUsing_run h
   unfold launchCreateUsing at h
@@ -81,7 +81,7 @@ private theorem step_eq_child_cases {evm caller : Evm fork Meter} {message : Mes
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) :
     (∃ kind, callStep kind evm = .ok (.child caller message resume)) ∨
-      ∃ create2, createStep create2 evm = .ok (.child caller message resume) := by
+      ∃ kind, createStep kind evm = .ok (.child caller message resume) := by
   rcases step_eq_ok_iff.mp h with ⟨-, hc⟩ | ⟨_, _, _, ⟨_, _, -, -, hc⟩ | ⟨_, -, hrun, h⟩⟩
   · cases hc
   · cases hc
@@ -246,15 +246,15 @@ private theorem callStep_child_gas
 /-- From Tangerine Whistle, a creation that sends a message holds at least 100 gas.
 
 Its message gets at most all but one 64th of that gas, less 100. -/
-private theorem createStep_child_gas (hfork : .tangerineWhistle ≤ fork) {create2 : Bool}
+private theorem createStep_child_gas (hfork : .tangerineWhistle ≤ fork) {kind : CreateKind}
     {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : createStep create2 evm = .ok (.child caller message resume)) :
+    (h : createStep kind evm = .ok (.child caller message resume)) :
     100 ≤ GasMeter.gasHeld evm.gas ∧
       message.gas ≤ maxMessageCallGas (GasMeter.gasHeld evm.gas - 100) := by
   obtain ⟨_, _, _, _, _, _, _, _, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have paid := (((((popWord_pays h1).trans (popWord_pays h2)).trans (popWord_pays h3)).trans
-    (popSalt_pays h4)).trans (chargeGasAndMemory_pays h5)).mono (m := createBaseCost fork)
+    (popScheme_pays h4)).trans (chargeGasAndMemory_pays h5)).mono (m := createBaseCost fork)
     (by omega)
   have base : 100 ≤ createBaseCost fork := by
     unfold createBaseCost

@@ -216,12 +216,12 @@ theorem createKind_stored
     (hfork : .berlin ≤ fork)
     -- The fork is before Glamsterdam.
     (hglam : fork < .glamsterdam)
-    -- Take whether the creation is CREATE2, the byte at `pc` and its opcode.
-    {create2 : Bool} {byte : UInt8} {op : Op}
+    -- Take the scheme of the new address, the byte at `pc` and its opcode.
+    {scheme : CreateScheme} {byte : UInt8} {op : Op}
     -- Take the assumption on the frames that end messages.
     {callee : Evm fork Nat → Message fork → Evm fork Nat → Prop}
     -- Take the operands, the rest of the stack, the init code and the new address.
-    {value start len salt : U256} {rest : List U256} {init : ByteArray} {address : Address}
+    {value start len : U256} {rest : List U256} {init : ByteArray} {address : Address}
     -- Take the change that the message makes, and whether it surely succeeds.
     {change : Change} {sure : Bool}
     -- The counter is inside the code.
@@ -233,7 +233,7 @@ theorem createKind_stored
     -- The opcode has no instruction that sends no message.
     (hnone : instruction (Meter := Nat) fork op = none)
     -- The opcode runs the creation, which sends a message.
-    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep create2))
+    (hrun : messageInstruction (Meter := Nat) fork op = some (createStep scheme.kind))
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
     -- The init code is the bytes of a fact of memory, so the creation grows no memory.
@@ -249,14 +249,14 @@ theorem createKind_stored
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives from the base state.
-    (haddr : creationAddress message.currentTarget (base.getAccount message.currentTarget).nonce
-      (if create2 then some salt else none) init = .ok address)
+    (haddr : scheme.address message.currentTarget (base.getAccount message.currentTarget).nonce
+      init = .ok address)
     -- The new address holds no code and a nonce of 0 in the base state, as EIP-684 asks.
     (hdeploy : base.accountDeployable address = true)
     -- The frame needs the price of the creation, whose base is 32000 before Glamsterdam.
     (hgas : createBaseCost fork +
         -- CREATE2 also pays 6 gas per word to hash the init code, by EIP-1014.
-        (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount len.toNat else 0) +
+        (scheme.kind.hashCost len.toNat) +
         -- From Shapella, the price adds 2 gas per word of init code, by EIP-3860.
         (if fork ≥ .shapella then initCodeCost len.toNat else 0) ≤ gas)
     -- The init code is arbitrary, so each frame that ends the message has an assumed effect.
@@ -264,7 +264,7 @@ theorem createKind_stored
       -- The creation passes on all but one 64th of the gas left, by EIP-150.
       CreateMessage message address init value (createMessageGas fork (gas -
         (createBaseCost fork +
-          (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount len.toNat else 0) +
+          (scheme.kind.hashCost len.toNat) +
           (if fork ≥ .shapella then initCodeCost len.toNat else 0)))) msg →
       -- The assumption may use the facts of the slots.
       (∀ fact ∈ slots, fact.Holds caller.state caller.substate) →
@@ -284,12 +284,12 @@ theorem createKind_stored
     -- Under the assumption on the frames that end messages, the triple holds.
     HoareUnder fork callee
       -- It starts from a frame of slots whose stack holds value, start, size, CREATE2 salt, rest.
-      (Stored code message pc (value :: start :: len :: ((if create2 then [salt] else []) ++ rest))
+      (Stored code message pc (value :: start :: len :: (scheme.words ++ rest))
         size facts gas slots refund base accessed returnData)
       -- It reaches a frame of the creation after its message, with the gas the callee leaves.
       (AfterCreate code message pc rest size facts gas
         (createBaseCost fork +
-          (if create2 then OPCODE_KECCAK256_PER_WORD * wordCount len.toNat else 0) +
+          (scheme.kind.hashCost len.toNat) +
           (if fork ≥ .shapella then initCodeCost len.toNat else 0))
         address failed (base.getAccount message.currentTarget).nonce slots refund base accessed
         change sure) := by
@@ -309,8 +309,8 @@ theorem createKind_stored
   have hdeploy' : evm.state.accountDeployable address = true := by
     rw [TransactionState.accountDeployable_eq_true_iff] at hdeploy ⊢
     exact ⟨hget address ▸ hdeploy.1, hget address ▸ hdeploy.2⟩
-  have hcreate := createKindWith (callee := callee) (create2 := create2) (value := value)
-    (start := start) (size := len) (salt := salt) (rest := rest) (address := address)
+  have hcreate := createKindWith (callee := callee) (scheme := scheme) (value := value)
+    (start := start) (size := len) (rest := rest) (address := address)
     (memory := evm.memory) (gas := gas) (state := evm.state) (substate := evm.substate)
     (returnData := returnData) hfork hglam hlt hbyte decoded hnone hrun hstatic hinit
     (by rw [hget]; exact hbal)
@@ -371,8 +371,9 @@ theorem create_stored
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives from the creator and its nonce.
-    (haddr : creationAddress message.currentTarget (base.getAccount message.currentTarget).nonce
-      none init = .ok address)
+    (haddr : CreateScheme.create.address message.currentTarget
+      (base.getAccount message.currentTarget).nonce
+      init = .ok address)
     -- The new address holds no code and a nonce of 0 in the base state, as EIP-684 asks.
     (hdeploy : base.accountDeployable address = true)
     -- The frame has the price of the creation, with the price of init code from Shapella.
@@ -407,7 +408,7 @@ theorem create_stored
         (createBaseCost fork + (if fork ≥ .shapella then initCodeCost len.toNat else 0))
         address failed (base.getAccount message.currentTarget).nonce slots refund base accessed
         change sure) :=
-  createKind_stored (create2 := false) (salt := 0) hfork hglam hlt hbyte
+  createKind_stored (scheme := .create) hfork hglam hlt hbyte
     (ofByte_of_decode (op := .create) rfl (Fork.frontier_le _)) instruction_create
     messageInstruction_create hstatic hinput hlen hinit hbal hnonce hdepth haddr hdeploy hgas
     heffect
@@ -443,8 +444,9 @@ theorem create2_stored
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives from the creator, salt and code.
-    (haddr : creationAddress message.currentTarget (base.getAccount message.currentTarget).nonce
-      (some salt) init = .ok address)
+    (haddr : (CreateScheme.create2 salt).address message.currentTarget
+      (base.getAccount message.currentTarget).nonce
+      init = .ok address)
     -- The new address holds no code and a nonce of 0 in the base state, as EIP-684 asks.
     (hdeploy : base.accountDeployable address = true)
     -- The frame has the price of the creation and of the hash of the init code, by EIP-1014.
@@ -483,7 +485,7 @@ theorem create2_stored
           (if fork ≥ .shapella then initCodeCost len.toNat else 0))
         address failed (base.getAccount message.currentTarget).nonce slots refund base accessed
         change sure) :=
-  createKind_stored (create2 := true) hfork hglam hlt hbyte
+  createKind_stored (scheme := .create2 salt) hfork hglam hlt hbyte
     (ofByte_of_decode (op := .create2) rfl (Nat.le_trans (by decide) hfork)) instruction_create2
     (messageInstruction_create2 (Nat.le_trans (by decide) hfork)) hstatic hinput hlen hinit hbal
     hnonce hdepth haddr hdeploy hgas heffect

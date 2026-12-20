@@ -63,10 +63,10 @@ theorem gas_popTopics {evm after : Evm fork Meter} {n : Nat}
     exact (ih h2).trans (gas_popWord h1)
 
 /-- The pop of the salt of a creation keeps the meter. -/
-theorem gas_popSalt {create2 : Bool} {evm after : Evm fork Meter} {salt : Option U256}
-    (h : popSalt create2 evm = .ok (salt, after)) : after.gas = evm.gas := by
-  unfold popSalt at h
-  cases create2
+theorem gas_popScheme {kind : CreateKind} {evm after : Evm fork Meter} {scheme : CreateScheme}
+    (h : kind.popScheme evm = .ok (scheme, after)) : after.gas = evm.gas := by
+  unfold CreateKind.popScheme at h
+  cases kind
   · cases h
     rfl
   · obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -475,11 +475,11 @@ theorem callStep_covers {kind : CallKind} {evm : Evm fork StateGasMeter}
   · exact .inr ⟨_, e, he, rfl⟩
 
 /-- A creation had the gas left for its price. -/
-theorem createStep_covers {create2 : Bool} {evm : Evm fork StateGasMeter}
-    {result : StepResult fork StateGasMeter} (h : createStep create2 evm = .ok result) :
+theorem createStep_covers {kind : CreateKind} {evm : Evm fork StateGasMeter}
+    {result : StepResult fork StateGasMeter} (h : createStep kind evm = .ok result) :
     createBaseCost fork ≤ GasMeter.gasLeft evm.gas := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, h1, h2, h3, h4, h5, -⟩ := createStepUsing_steps h
-  have := pops_coversMemory ((gas_popSalt h4).trans ((gas_popWord h3).trans
+  have := pops_coversMemory ((gas_popScheme h4).trans ((gas_popWord h3).trans
     ((gas_popWord h2).trans (gas_popWord h1)))) h5
   omega
 

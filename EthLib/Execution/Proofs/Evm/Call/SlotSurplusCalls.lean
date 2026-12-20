@@ -252,10 +252,10 @@ The frame it starts from must keep the error and the surplus of a running frame.
 
 Its current account must have a nonce or code. -/
 private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {value : U256}
-    {initCode : ByteArray} {salt : Option U256} {result : StepResult fork StateGasMeter}
+    {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork StateGasMeter}
     (running : start.running = true) (kept : SurplusKept start evm)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
-    (h : launchCreate evm value initCode salt = .ok result) :
+    (h : launchCreate evm value initCode scheme = .ok result) :
     StepResult.Keeps PaysSlots (ChildRel MessagePays) start result := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
@@ -330,21 +330,21 @@ private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {val
 /-- From Glamsterdam, the step of a creation pays for its slots, given what its message pays.
 
 The frame must run, and its current account must have a nonce or code. -/
-private theorem createStep_paysSlots {create2 : Bool} {evm : Evm fork StateGasMeter}
+private theorem createStep_paysSlots {kind : CreateKind} {evm : Evm fork StateGasMeter}
     {result : StepResult fork StateGasMeter} (running : evm.running = true)
     (hcode : HasNonceOrCode evm.state evm.message.currentTarget)
-    (h : createStep create2 evm = .ok result) :
+    (h : createStep kind evm = .ok result) :
     StepResult.Keeps PaysSlots (ChildRel MessagePays) evm result := by
   obtain ⟨_, _, _, _, _, _, e3, e4, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   -- The pop of the salt keeps the surplus and the context.
   have m4 : SurplusKept e3 e4 ∧ SameContext e3 e4 := by
-    unfold popSalt at h4
+    unfold CreateKind.popScheme at h4
     split at h4
+    · cases h4
+      exact ⟨surplusKept_refl _, SameContext.refl _⟩
     · obtain ⟨⟨_, e⟩, he, h4⟩ := Base.bind_ok_iff.mp h4
       cases h4
       exact ⟨surplusKept_popWord he, popWord_sameContext he⟩
-    · cases h4
-      exact ⟨surplusKept_refl _, SameContext.refl _⟩
   -- The pops and the charge keep the surplus, the state and the message.
   have k5 : SurplusKept evm e5 := ((((surplusKept_popWord h1).trans (surplusKept_popWord h2)).trans
     (surplusKept_popWord h3)).trans m4.1).trans (surplusKept_chargeGasAndMemory h5)

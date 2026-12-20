@@ -329,8 +329,8 @@ theorem callStep_keeps (rules : MeterRules Q)
 /-- A successful launch of a creation keeps the relation. -/
 theorem launchCreate_keeps (rules : MeterRules Q)
     {C : Evm fork Meter → Message fork → Evm fork Meter → Prop} {evm : Evm fork Meter}
-    {value : U256} {initCode : ByteArray} {salt : Option U256} {result : StepResult fork Meter}
-    (h : launchCreate evm value initCode salt = .ok result) :
+    {value : U256} {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork Meter}
+    (h : launchCreate evm value initCode scheme = .ok result) :
     result.Keeps (fun a b => Q a.gas b.gas) C evm := by
   unfold launchCreate launchCreateUsing at h
   dsimp only at h
@@ -358,19 +358,19 @@ theorem launchCreate_keeps (rules : MeterRules Q)
 
 /-- A successful step of CREATE or CREATE2 keeps the relation. -/
 theorem createStep_keeps (rules : MeterRules Q)
-    {C : Evm fork Meter → Message fork → Evm fork Meter → Prop} {create2 : Bool}
+    {C : Evm fork Meter → Message fork → Evm fork Meter → Prop} {kind : CreateKind}
     {evm : Evm fork Meter} {result : StepResult fork Meter}
-    (h : createStep create2 evm = .ok result) :
+    (h : createStep kind evm = .ok result) :
     result.Keeps (fun a b => Q a.gas b.gas) C evm := by
   obtain ⟨_, _, _, _, _, _, e3, e4, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
   have m4 : Q e3.gas e4.gas := by
-    unfold popSalt at h4
+    unfold CreateKind.popScheme at h4
     split at h4
+    · cases h4
+      exact rules.refl _
     · obtain ⟨⟨_, e⟩, he, h4⟩ := Base.bind_ok_iff.mp h4
       cases h4
       exact rules.popWord_keeps he
-    · cases h4
-      exact rules.refl _
   have m5 : Q evm.gas e5.gas := rules.trans (rules.popWord_keeps h1)
     (rules.trans (rules.popWord_keeps h2) (rules.trans (rules.popWord_keeps h3)
       (rules.trans m4 (rules.chargeGasAndMemory_keeps h5))))

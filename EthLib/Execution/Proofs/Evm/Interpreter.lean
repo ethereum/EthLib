@@ -284,16 +284,16 @@ theorem stepWithCharges_charge {evm : Evm fork Meter} {charge : CallCharge}
 theorem stepWithCharges_collision {evm : Evm fork Meter} {address : Base.Address} {burned : Nat}
     -- The step gives a collision at `address` that burns `burned` gas.
     (h : (stepWithCharges fork evm).2 = some (.collision address burned)) :
-    -- The counter is inside the code, and the step has an opcode, a CREATE2 flag and a result.
-    ∃ (inCode : evm.pc < evm.code.size) (op : Op) (create2 : Bool)
+    -- The counter is inside the code, and the step has an opcode, a creation kind and a result.
+    ∃ (inCode : evm.pc < evm.code.size) (op : Op) (kind : CreateKind)
       (result : StepResult fork Meter),
       -- The byte at the counter is that opcode at the fork.
       Op.ofByte fork evm.code[evm.pc] = some op ∧
-        -- The opcode runs the creation step, as CREATE2 when the flag is set, with charges.
+        -- The opcode runs the creation step of that kind, with charges.
         createInstructionWithCharges (Meter := Meter) fork op =
-          some (createStepWithCharges create2) ∧
+          some (createStepWithCharges kind) ∧
         -- That creation step succeeds with the result and gives the collision.
-        createStepWithCharges create2 evm = .ok (result, some (address, burned)) ∧
+        createStepWithCharges kind evm = .ok (result, some (address, burned)) ∧
         -- The step gives that result.
         (stepWithCharges fork evm).1 = .ok result := by
   obtain ⟨inCode, op, run, decoded, hm, he⟩ := stepWithCharges_of_charge h
@@ -314,13 +314,13 @@ theorem stepWithCharges_collision {evm : Evm fork Meter} {address : Base.Address
     cases hcr : createInstructionWithCharges (Meter := Meter) fork op with
     | none => simp [hc, hcr, HOrElse.hOrElse, OrElse.orElse, Option.orElse] at hm
     | some crun =>
-      obtain ⟨create2, rfl⟩ : ∃ create2, crun = createStepWithCharges create2 := by
+      obtain ⟨kind, rfl⟩ : ∃ kind, crun = createStepWithCharges kind := by
         cases op <;> simp [createInstructionWithCharges] at hcr <;>
           first | exact ⟨_, hcr.symm⟩ | exact ⟨_, hcr.2.symm⟩
       simp only [hc, hcr, Option.map_none, Option.map_some, HOrElse.hOrElse, OrElse.orElse,
         Option.orElse, Option.some.injEq] at hm
       subst hm
-      cases hr : createStepWithCharges create2 evm with
+      cases hr : createStepWithCharges kind evm with
       | error e => simp [hr] at h
       | ok p =>
         obtain ⟨result, collided⟩ := p
@@ -330,7 +330,7 @@ theorem stepWithCharges_collision {evm : Evm fork Meter} {address : Base.Address
           obtain ⟨address', burned'⟩ := collided
           simp only [hr, Option.map_some, Option.some.injEq, StepCharge.collision.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
-          exact ⟨create2, result, decoded, rfl, hr, by simp [hr]⟩
+          exact ⟨kind, result, decoded, rfl, hr, by simp [hr]⟩
 
 section Loop
 

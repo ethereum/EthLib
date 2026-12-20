@@ -220,11 +220,11 @@ private def callRules (fork : Fork) (charge : CallCharge) : Array GasRule := Id.
   rules := rules ++ whenRule charge.returnedReservoir.isSome .callSkipped
   return rules.push (.callGrant (charge.grantedGas < charge.requestedGas))
 
-private def creationRules (evm after : Evm fork Meter) (create2 : Bool)
+private def creationRules (evm after : Evm fork Meter) (kind : CreateKind)
     (child : Option (Message fork)) : Array GasRule := Id.run do
   let some start := evm.stack.val[1]? | return #[]
   let some size := evm.stack.val[2]? | return #[]
-  let mut rules := whenRule (create2 && size ≠ 0) .createHash ++
+  let mut rules := whenRule (kind.hashCost size.toNat > 0) .createHash ++
     whenRule (fork ≥ .shapella && size ≠ 0) .createInitCode
   let current := evm.message.currentTarget
   let nonce := (evm.state.getAccount current).nonce
@@ -236,9 +236,11 @@ private def creationRules (evm after : Evm fork Meter) (create2 : Bool)
   let address := match child with
     | some message => some message.currentTarget
     | none =>
-      let salt := if create2 then evm.stack.val[3]? else none
+      let scheme := match kind with
+        | .create => some CreateScheme.create
+        | .create2 => evm.stack.val[3]?.map .create2
       let initCode := memoryReadBytes after.memory start.toNat size.toNat
-      (creationAddress current nonce salt initCode).toOption
+      scheme.bind fun scheme => (scheme.address current nonce initCode).toOption
   return rules ++ whenRule (address.any fun target =>
     createNewAccountStateGas fork evm.state target > 0) .createNewAccountState
 
@@ -266,8 +268,8 @@ private def variableRules (op : Op) (evm after : Evm fork Meter)
   | .log n => #[.logData (nonzero 1)] ++ whenRule (n.val > 0) .logTopics
   | .sload => storageRules evm false
   | .sstore => storageRules evm true
-  | .create => creationRules evm after false child
-  | .create2 => creationRules evm after true child
+  | .create => creationRules evm after .create child
+  | .create2 => creationRules evm after .create2 child
   | .selfdestruct => selfdestructRules evm after
   | _ => #[]
 where
