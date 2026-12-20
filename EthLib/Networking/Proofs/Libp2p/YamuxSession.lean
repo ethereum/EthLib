@@ -11,7 +11,7 @@ import EthLib.Base.Proofs.CodeInjective
 - A Data frame with FIN, or with ACK and FIN, takes its data, then closes the peer's direction.
 - Along accepted frames from an empty session, every stream has a nonzero ID of its opener's parity.
 - The data that a side sends on a stream stays within the first window and the deltas it received.
-- Data that this side splits into frames spends exactly its total from the send window.
+- Data frames without flags from this side spend their total from the send window, if it fits.
 - A stream is closed once each side sent FIN on it, or once a frame on it carried RST.
 - A nonzero ID is closed iff it is out of the table and a SYN of its parity reached it.
 - The backlog counts the streams that the peer opened and that wait for an answer.
@@ -1253,7 +1253,7 @@ theorem step_ack_fin
   simp [step, hk, hz, hs, hsyn, Stream.apply, hack, hfin, hrst, hacked, hlocal, hopen, hw, bind,
     Except.bind, pure, Except.pure]
 
-/-- A Data frame without flags that this side sends on a stream spends its send window.
+/-- A Data frame without flags from this side takes its length from the stream's send window.
 
 The stream is one that this side opened, or that is acknowledged.
 
@@ -1275,7 +1275,7 @@ theorem step_send_data
     (flags : frame.flags = 0)
     -- The frame addresses stream `id`.
     (same : frame.streamId = id) :
-    -- The frame succeeds and deducts its length exactly when it fits in the send window.
+    -- The step deducts the frame's length when it fits the send window, else fails.
     step false session frame =
       if frame.length.toNat ≤ s.sendWindow then
         .ok (session.put id (some s)
@@ -1295,11 +1295,11 @@ theorem step_send_data
         notRst, enough, beyond, bind, Except.bind, pure, Except.pure, throw, throwThe,
         MonadExceptOf.throw]
 
-/-- Data that this side splits into frames without flags spends its total from the send window.
+/-- Data frames without flags that this side sends on one stream spend their total from its window.
 
 A run whose total fits succeeds, takes that total from the stream and keeps the other streams.
 
-A run whose total exceeds the window fails on the first frame that exceeds what is left of it. -/
+A run whose total exceeds the window fails with a window-exceeded error. -/
 theorem run_send_data
     -- The session, the stream ID, the stream `s` and the outgoing frames are any.
     {session : Session} {id : UInt32} {s : Stream} {frames : List Frame}
@@ -1325,7 +1325,7 @@ theorem run_send_data
         ∀ other, other ≠ id → final.find? other = session.find? other) ∧
     -- If the total payload exceeds the send window, the run fails.
     (s.sendWindow < (frames.map (·.length.toNat)).sum →
-      -- It fails on a frame longer than the window left before it.
+      -- It fails with a window-exceeded error, whose length exceeds its window.
       ∃ length window, window < length ∧
         run session (frames.map (false, ·)) = .error (.windowExceeded id length window)) := by
   induction frames generalizing session s with
