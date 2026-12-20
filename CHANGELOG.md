@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, on mainnet from Gloas, the weighted churn and the Electra balance churn cross sharply at 65,536 ether of total active balance.
+  `gloasWeightedChurn_lt_balanceChurnLimit_iff_mainnet`, `balanceChurnLimit_lt_gloasWeightedChurn_iff_mainnet` and `gloasWeightedChurn_mainnet_of_lt` (new, `Consensus/Proofs/WeakSubjectivity.lean`) prove the crossover and the 1 Gwei gap below it.
+  `balanceChurnPeriod_electra_le_gloas_mainnet` and `balanceChurnPeriod_gloas_le_electra_mainnet` (new, same file) prove the weak-subjectivity period reverses order at the same threshold.
 - In Lean, Beacon API answers by root stay sound on stores that the fork choice handlers reach while removing invalid payloads at any point ([#6911](https://github.com/ethereum/EthLib/pull/6911)).
   `Store.ReachableWithInvalidPayloads` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) adds `onInvalidPayload` steps to `Store.Reachable`, and `Store.Reachable.reachableWithInvalidPayloads` (new, same file) embeds every reachable store.
   `Store.ReachableWithInvalidPayloads.blockStates_contains`, `.exists_blockState` and `.blockState_latestBlockHeader` (new, same file) show that such a store keeps a state exactly where it keeps a block.
