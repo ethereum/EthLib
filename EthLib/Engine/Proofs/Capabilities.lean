@@ -91,7 +91,7 @@ theorem isVersionedMethod_versionedMethod {method : String} {version : Nat}
   simp only [hs, List.getLast?_reverse, List.all_reverse, letters, hhead]
   simp [hm]
 
-/-- A name passes exactly when it is the full name of a letter method at a positive version. -/
+/-- A name passes exactly when it names a method of ASCII letters at a positive version. -/
 theorem isVersionedMethod_iff {name : String} :
     IsVersionedMethod name ↔
       ∃ method version, name = versionedMethod method version ∧ method ≠ "" ∧
