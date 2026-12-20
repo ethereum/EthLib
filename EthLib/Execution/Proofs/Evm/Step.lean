@@ -14,7 +14,7 @@ The parts are pops, pushes, charges, and instructions of up to three operands.
 
 Each part keeps the message, the state, the substate and the code of the frame.
 
-It also gives rules under which a relation of two frames holds of each instruction that succeeds.
+It also gives rules under which a relation of two frames holds across each of these parts.
 -/
 
 @[expose] public section
@@ -262,14 +262,13 @@ theorem memory_chargeStateGas {evm after : Evm fork Meter} {amount : Nat}
   cases h
   rfl
 
-/-! ## The relations that a successful step that keeps the context and memory keeps -/
+/-! ## Rules for a relation across the steps that keep the context and memory -/
 
 /-- The rules for a relation `R` to hold of each successful step that keeps context and memory. -/
 structure ContextRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop where
   /-- The relation is transitive. -/
   trans : ∀ {a b c}, R a b → R b c → R a c
-  /-- Two frames with the same message, state, substate, code, meter, error and memory are related.
-  -/
+  /-- Frames with the same message, state, substate, code, meter, error and memory are related. -/
   keep : ∀ {a b}, SameContext a b → b.gas = a.gas → b.error = a.error → b.memory = a.memory →
     R a b
   /-- A charge of execution gas keeps the relation. -/
@@ -519,7 +518,7 @@ theorem byteAtOrZero_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat
     byteAtOrZero after.memory i = byteAtOrZero evm.memory i := by
   rw [memory_chargeGasAndMemory h, byteAtOrZero_memoryExtend]
 
-/-! ## The relations that a successful instruction that writes memory keeps -/
+/-! ## Rules for a relation across the steps that write memory -/
 
 /-- The rules for a relation `R` to hold of each successful step that writes memory. -/
 structure MemoryRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop

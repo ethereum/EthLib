@@ -294,7 +294,7 @@ theorem staticStep_exceptionalHalt (evm : Evm fork Meter) (e : EvmError) :
     StaticStep evm (exceptionalHalt evm e) :=
   ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl⟩
 
-/-- Being a static step meets the rules of a step that reads an account. -/
+/-- Being a static step meets the rules of a step that reads another account. -/
 theorem AccountRules.staticStep : AccountRules (StaticStep (fork := fork) (Meter := Meter)) where
   trans := StaticStep.trans
   keep same _ _ _ := .of_sameContext same

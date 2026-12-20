@@ -227,7 +227,7 @@ theorem jumpdestStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
   cases h
   exact rules.post (rules.charge h1)
 
-/-- Each instruction that moves or reads the program counter, and STOP, keeps the relation. -/
+/-- Each instruction of control flow keeps the relation. -/
 theorem controlFlowStep_keeps (rules : ContextRules R) {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     (hf : controlFlowStep op = some f) (h : f evm = .ok after) : R evm after := by

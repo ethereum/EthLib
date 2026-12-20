@@ -359,7 +359,7 @@ structure AccountRules [GasMeter Meter] (R : Evm fork Meter → Evm fork Meter �
   /-- A record of the read of an account keeps the relation. -/
   record : ∀ (evm : Evm fork Meter) (address : Address), R evm (recordAccountRead evm address)
 
-/-- Keeping the size of memory a multiple of 32 meets the rules of a step that reads an account. -/
+/-- A size of memory kept a multiple of 32 meets the rules of a step that reads another account. -/
 theorem AccountRules.alignedMemorySize [GasMeter Meter] :
     AccountRules (fun a b : Evm fork Meter => a.memory.size % 32 = 0 → b.memory.size % 32 = 0)
     where

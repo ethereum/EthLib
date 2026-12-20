@@ -781,7 +781,7 @@ theorem returndatacopyStep_keeps (rules : MemoryRules R) {evm after : Evm fork M
   · cases h
   · rename_i inside
     cases h
-    -- RETURNDATACOPY grows memory only after its bound check, as one charge for gas and memory.
+    -- The charge before the bound check and the growth after it form one charge for gas and memory.
     have grow := chargeGasAndMemory_of_chargeGas h4
     refine rules.postWrite (rules.trans (rules.popWord_keeps h1)
       (rules.trans (rules.popWord_keeps h2)
