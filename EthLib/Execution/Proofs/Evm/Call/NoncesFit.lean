@@ -159,7 +159,7 @@ theorem step_eq_child_create_nonce_le {evm caller : Evm fork Meter} {message : M
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) (create : message.target = none) :
     (caller.state.getAccount message.currentTarget).nonce ≤ 1 := by
-  obtain ⟨-, raised, others⟩ := step_eq_child_create_accounts h create
+  obtain ⟨raised, others⟩ := step_eq_child_create_accounts h create
   have zero := TransactionState.nonce_eq_zero_of_accountDeployable
     (step_eq_child_deployable h create)
   by_cases hne : message.currentTarget = evm.message.currentTarget

@@ -752,7 +752,7 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
       HasNonceOrCode caller.state message.caller := by
   have hdep : evm.state.accountDeployable message.currentTarget = true :=
     step_eq_child_deployable h ht
-  obtain ⟨hcaller, raised, others⟩ := step_eq_child_create_accounts h ht
+  obtain ⟨raised, others⟩ := step_eq_child_create_accounts h ht
   have hne : message.currentTarget ≠ evm.message.currentTarget := by
     intro heq
     obtain ⟨hn0, hc0⟩ := TransactionState.accountDeployable_eq_true_iff.mp hdep
@@ -768,7 +768,7 @@ theorem accountDeployable_of_create_step {evm caller : Evm fork Meter}
     rw [TransactionState.accountDeployable_congr kept]
     exact hdep
   · left
-    rw [hcaller, raised]
+    rw [step_eq_child_create_caller h ht, raised]
     exact Nat.succ_le_succ (Nat.zero_le _)
 
 /-! ## Messages and creations -/

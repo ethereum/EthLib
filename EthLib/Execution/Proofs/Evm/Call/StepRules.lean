@@ -627,7 +627,7 @@ private def Sends (evm : Evm fork Meter) : StepResult fork Meter → Prop
     message.depth ≤ STACK_DEPTH_LIMIT ∧
     -- The caller holds, in the state that the message starts from, the value that it moves.
     Funded message caller.state ∧
-    -- A creation comes from the current target of `evm`, whose nonce rises by one.
+    -- A creation comes from the current target of `evm`, which changes only in its nonce, by one.
     (message.target = none → message.caller = evm.message.currentTarget ∧
       caller.state.getAccount evm.message.currentTarget =
         { evm.state.getAccount evm.message.currentTarget with
@@ -914,21 +914,33 @@ theorem step_eq_child_funded {evm caller : Evm fork Meter} {message : Message fo
     (h : step fork evm = .ok (.child caller message resume)) : Funded message caller.state :=
   (sends_step h).2.2.2.2.2.2.2.2.2.2.1
 
-/-- A creation that a successful step sends raises the nonce of its creator and no other. -/
+/-- A creation that a successful step sends comes from the current account of the step. -/
+theorem step_eq_child_create_caller {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    -- The step of `evm` sends a message, and the caller frame waits for its result.
+    (h : step fork evm = .ok (.child caller message resume))
+    -- The message creates a contract.
+    (create : message.target = none) :
+    message.caller = evm.message.currentTarget :=
+  ((sends_step h).2.2.2.2.2.2.2.2.2.2.2 create).1
+
+/-- A creation that a successful step sends raises the nonce of its creator by one.
+
+It changes no other field and no other account. -/
 theorem step_eq_child_create_accounts {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    -- The step of `evm` sends a creation message from the caller frame, which waits for its result.
-    (h : step fork evm = .ok (.child caller message resume)) (create : message.target = none) :
-    -- The creator of the message is the current target of `evm`.
-    message.caller = evm.message.currentTarget ∧
-      -- In the state of the caller frame, that account has its nonce in `evm` plus one.
-      caller.state.getAccount evm.message.currentTarget =
+    -- The step of `evm` sends a message, and the caller frame waits for its result.
+    (h : step fork evm = .ok (.child caller message resume))
+    -- The message creates a contract.
+    (create : message.target = none) :
+    -- In the caller frame, the current account of `evm` has only its nonce raised, by one.
+    caller.state.getAccount evm.message.currentTarget =
         { evm.state.getAccount evm.message.currentTarget with
           nonce := (evm.state.getAccount evm.message.currentTarget).nonce + 1 } ∧
       -- Every other account, present or absent, is the same there as in `evm`.
       ∀ other, other ≠ evm.message.currentTarget →
         caller.state.getAccountOptional other = evm.state.getAccountOptional other :=
-  (sends_step h).2.2.2.2.2.2.2.2.2.2.2 create
+  ((sends_step h).2.2.2.2.2.2.2.2.2.2.2 create).2
 
 /-- A call instruction sends only messages with a target. -/
 theorem callStep_target_ne {kind : CallKind} {evm caller : Evm fork Meter}
