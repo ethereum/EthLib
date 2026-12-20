@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a cell batch whose error polynomial is not zero accepts fewer challenges than its cell count ([#6873](https://github.com/ethereum/EthLib/pull/6873)).
+  `CellBatchInput.card_filter_acceptsAt_le` (new, `Cryptography/Proofs/Kzg/PeerDasBatchGames.lean`) bounds the number of accepting challenges by the number of cell indices minus one.
+  No existing statement changes.
+
 - In Lean, a move of a value that is not 0 from an account with a nonce or code keeps every word of storage ([#6877](https://github.com/ethereum/EthLib/pull/6877)).
   From Paris, a write that leaves an account empty deletes it with its storage.
   Such a move leaves neither party empty, so no word changes, also when the sender is the recipient.
