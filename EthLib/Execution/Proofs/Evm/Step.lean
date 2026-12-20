@@ -260,9 +260,9 @@ theorem memory_chargeStateGas {evm after : Evm fork Meter} {amount : Nat}
   cases h
   rfl
 
-/-! ## The relations that a successful instruction keeps -/
+/-! ## The relations that a successful step that keeps the context and memory keeps -/
 
-/-- The rules for a relation `R` of two frames to hold of each successful step of an instruction.
+/-- The rules for a relation `R` to hold of each successful step that keeps the context and memory.
 
 The relation must be transitive.
 
@@ -285,7 +285,7 @@ theorem ContextRules.sameContext : ContextRules (SameContext (fork := fork) (Met
   keep same _ _ _ := same
   charge := chargeGas_sameContext
 
-/-- Having the same memory is a relation that a step keeps. -/
+/-- Having the same memory is a relation that a step that keeps the context and memory keeps. -/
 theorem ContextRules.memory :
     ContextRules (fun a b : Evm fork Meter => b.memory = a.memory) where
   trans hab hbc := hbc.trans hab
@@ -542,11 +542,13 @@ theorem byteAtOrZero_chargeGasAndMemory {evm after : Evm fork Meter} {cost : Nat
 
 /-- The rules for a relation `R` of two frames to hold of each successful step that writes memory.
 
-The relation must obey the rules of a step that keeps the context and memory.
+The relation must obey the rules of a step that keeps the context, meter, error and memory.
 
 It must hold of a charge for gas and memory.
 
-It must hold of a step that keeps the size of memory when that size is a multiple of 32. -/
+It must hold of a step that keeps the message, state, substate, code, meter and error.
+
+That step must also keep the size of memory when that size is a multiple of 32. -/
 structure MemoryRules (R : Evm fork Meter → Evm fork Meter → Prop) : Prop
     extends ContextRules R where
   /-- A charge for gas and memory keeps the relation. -/

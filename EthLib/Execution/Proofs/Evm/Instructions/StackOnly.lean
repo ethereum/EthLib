@@ -263,40 +263,6 @@ theorem swapN_keeps (rules : ContextRules R) {n : Fin 16} {evm after : Evm fork 
       exact rules.post (rules.charge h1)
   · cases h
 
-/-- DUPN keeps the relation. -/
-theorem dupnStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
-    (h : dupnStep evm = .ok after) : R evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-    · obtain ⟨_, h2, h⟩ := Base.bind_ok_iff.mp h
-      cases h
-      exact rules.post (rules.trans (rules.charge h1) (rules.pushWord_keeps h2))
-  · cases h
-
-/-- SWAPN keeps the relation. -/
-theorem swapnStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
-    (h : swapnStep evm = .ok after) : R evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-      exact rules.post (rules.charge h1)
-    · cases h
-  · cases h
-
-/-- EXCHANGE keeps the relation. -/
-theorem exchangeStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
-    (h : exchangeStep evm = .ok after) : R evm after := by
-  obtain ⟨_, h1, h⟩ := Base.bind_ok_iff.mp h
-  split at h
-  · split at h
-    · cases h
-      exact rules.post (rules.charge h1)
-    · cases h
-  · cases h
-
 /-- EXP keeps the relation. -/
 theorem expStep_keeps (rules : ContextRules R) {evm after : Evm fork Meter}
     (h : expStep fork evm = .ok after) : R evm after := by
