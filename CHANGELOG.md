@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a light client store starts from a bootstrap exactly when the header, its root and the committee branch pass ([#6849](https://github.com/ethereum/EthLib/pull/6849)).
+  `initializeLightClientStore_eq_ok_iff` (new, `Consensus/Proofs/LightClient/Sync.lean`) states it, and gives the store it returns.
+  No existing statement changes.
+
 - In Lean, a creation or any step that sends a message leaves the caller and the message less gas than the frame held ([#6845](https://github.com/ethereum/EthLib/pull/6845)).
   `createStep_child_lt` (new, `Execution/Proofs/Evm/Logic/MeterRun.lean`) states it for CREATE and CREATE2, with the resume of a creation.
   `step_child_lt` (new, same file) states it for any step, and bounds each frame that the resume gives by the gas of the caller and of the child.

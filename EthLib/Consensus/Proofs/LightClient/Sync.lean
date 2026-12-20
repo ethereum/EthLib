@@ -10,7 +10,9 @@ import Batteries.Data.UInt
 /-!
 # Proofs: the light client sync protocol
 
-One theorem each says when applying, forcing or processing an update succeeds.
+One theorem each says when initializing a store succeeds.
+
+Others say when applying, forcing, processing or validating an update succeeds.
 
 It also gives the store that the step returns.
 
@@ -83,25 +85,29 @@ theorem SyncAggregate.participants_le (aggregate : SyncAggregate preset) :
   unfold SyncAggregate.participants
   simpa using List.count_le_length (a := true) (l := aggregate.syncCommitteeBits.bits.toList)
 
-/-- Initializing a store succeeds exactly when the fork, header, root, and branch all pass. -/
+/-- Initializing a store succeeds exactly when the header is valid, trusted and holds the committee.
+
+The store holds the bootstrap header as finalized and optimistic, and the bootstrap committee. -/
 theorem initializeLightClientStore_eq_ok_iff {config : Config} {trustedBlockRoot : Root}
     {bootstrap : LightClientBootstrap preset fork} {store : LightClientStore preset fork} :
     -- Initializing a store from the bootstrap gives `store` exactly when all checks pass.
     initializeLightClientStore config trustedBlockRoot bootstrap = .ok store ↔
-      -- The fork is Altair or later, so it has a light client.
-      .altair ≤ fork ∧
-      -- The bootstrap header is valid for the fork of its slot.
+      -- The bootstrap header is valid for the fork of its slot, so the fork is Altair or later.
       isValidLightClientHeader config bootstrap.header = .ok true ∧
       -- The beacon header root matches the trusted block root.
       SszType.hashTreeRoot bootstrap.header.beacon = .ok trustedBlockRoot ∧
       -- The current sync committee climbs to the state root by its normalized branch.
+      --
+      -- Its generalized index is that of the state layout at the header slot.
       ∃ leaf gindex,
         SszType.hashTreeRoot bootstrap.currentSyncCommittee = .ok leaf ∧
         currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config
           bootstrap.header.beacon.slot = .ok gindex ∧
         isValidNormalizedMerkleBranch leaf bootstrap.currentSyncCommitteeBranch.toList gindex
           bootstrap.header.beacon.stateRoot = .ok true ∧
-        -- The new store holds the bootstrap header and committee, with zero signer counts.
+        -- The store holds the bootstrap header as finalized and optimistic, and its committee.
+        --
+        -- The next committee is empty, there is no best update, and both maxima of signers are 0.
         store = {
           finalizedHeader := bootstrap.header
           currentSyncCommittee := bootstrap.currentSyncCommittee
@@ -111,49 +117,19 @@ theorem initializeLightClientStore_eq_ok_iff {config : Config} {trustedBlockRoot
           previousMaxActiveParticipants := 0
           currentMaxActiveParticipants := 0 } := by
   unfold initializeLightClientStore
-  simp only [bind, Except.bind, pure, Except.pure, Base.ensure,
-    LightClientError.requireFork, LightClientError.liftRoot, Except.mapError]
+  simp only [Base.bind_ok_iff, Base.ensure_ok_iff, LightClientError.liftRoot_ok,
+    LightClientError.requireFork, pure, Except.pure, Except.ok.injEq]
   constructor
-  · intro h
-    by_cases haltair : Fork.altair ≤ fork
-    · simp only [haltair, ↓reduceIte] at h
-      cases hval : isValidLightClientHeader config bootstrap.header with
-      | error e => simp [hval] at h
-      | ok okVal =>
-        cases okVal with
-        | false => simp [hval] at h
-        | true =>
-          simp only [hval, ↓reduceIte] at h
-          cases hroot : SszType.hashTreeRoot bootstrap.header.beacon with
-          | error e => simp [hroot] at h
-          | ok headerRoot =>
-            simp only [hroot] at h
-            by_cases htrust : headerRoot = trustedBlockRoot
-            · subst htrust
-              simp only [↓reduceIte] at h
-              cases hleaf : SszType.hashTreeRoot bootstrap.currentSyncCommittee with
-              | error e => simp [hleaf] at h
-              | ok leaf =>
-                simp only [hleaf] at h
-                cases hgi : currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork)
-                    config bootstrap.header.beacon.slot with
-                | error e => simp [hgi] at h
-                | ok gindex =>
-                  simp only [hgi] at h
-                  cases hbr : isValidNormalizedMerkleBranch leaf
-                      bootstrap.currentSyncCommitteeBranch.toList gindex
-                      bootstrap.header.beacon.stateRoot with
-                  | error e => simp [hbr] at h
-                  | ok okBr =>
-                    cases okBr with
-                    | false => simp [hbr] at h
-                    | true =>
-                      simp only [hbr, ↓reduceIte, Except.ok.injEq] at h
-                      exact ⟨haltair, rfl, rfl, leaf, gindex, rfl, rfl, hbr, h.symm⟩
-            · simp [htrust] at h
-    · simp [haltair] at h
-  · rintro ⟨haltair, hval, hroot, leaf, gindex, hleaf, hgi, hbr, rfl⟩
-    simp [haltair, hval, hroot, hleaf, hgi, hbr]
+  · rintro ⟨_, _, _, validated, _, rfl, _, rooted, _, rfl, leaf, leafRooted,
+      gindex, indexed, _, climbs, _, rfl, rfl⟩
+    exact ⟨validated, rooted, leaf, gindex, leafRooted, indexed, climbs, rfl⟩
+  · rintro ⟨validated, rooted, leaf, gindex, leafRooted, indexed, climbs, rfl⟩
+    -- A valid header needs a fork with a light client, so the fork check passes.
+    have altair : Fork.altair ≤ fork := by
+      by_contra early
+      simp [isValidLightClientHeader, LightClientError.requireFork, early, bind, Except.bind]
+        at validated
+    simp [altair, validated, rooted, leafRooted, indexed, climbs]
 
 /-- Applying an update succeeds exactly when the fork has a light client and the periods fit. -/
 theorem applyLightClientUpdate_eq_ok_iff {store after : LightClientStore preset fork}
@@ -747,12 +723,8 @@ theorem initializeLightClientStore_headers {config : Config} {trustedBlockRoot :
     {bootstrap : LightClientBootstrap preset fork} {store : LightClientStore preset fork}
     (computed : initializeLightClientStore config trustedBlockRoot bootstrap = .ok store) :
     store.finalizedHeader = bootstrap.header ∧ store.optimisticHeader = bootstrap.header := by
-  unfold initializeLightClientStore at computed
-  simp only [bind, Except.bind, pure, Except.pure] at computed
-  repeat' split at computed
-  all_goals first
-    | (cases computed; done)
-    | (cases computed; exact ⟨rfl, rfl⟩)
+  obtain ⟨-, -, -, -, -, -, -, rfl⟩ := initializeLightClientStore_eq_ok_iff.mp computed
+  exact ⟨rfl, rfl⟩
 
 /-- Applying an update never moves either slot back.
 
