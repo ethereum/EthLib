@@ -12,7 +12,7 @@ After an IDONTWANT within the cap, the peer gets no relayed message of its ID fo
 
 After an RPC forwards or delivers a message, a later RPC in that lifetime skips its ID.
 
-Both hold along steps whose heartbeats come within that lifetime, the second with disconnections.
+Both hold along steps whose heartbeats come within that lifetime; the second allows disconnections.
 
 Along any steps, the extensions recorded for a peer stay those of its first RPC.
 

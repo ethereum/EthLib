@@ -4251,6 +4251,7 @@ The theorems state these properties.
   Each such heartbeat comes less than the lifetime of its own seen cache after the first RPC.
   There the last RPC takes any arguments and comes less than the lifetime of its own seen cache after the first RPC.
   Its message has, under its own ID function, the ID that the first RPC gives its message.
+  This contains the case of RPCs only, with the same parameters and ID function.
 - An RPC forwards each message it delivers to the mesh of its topic and to the explicit peers, and nothing else (`receiveRpc_forward_delivered`).
   It skips each of them that does not want the message, by an IDONTWANT read before the RPC.
   It also skips each of them that gets partial messages on the topic, by the record before the RPC.
