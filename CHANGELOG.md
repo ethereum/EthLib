@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the payment quorum that the epoch transition reads before the step of the payments is the quorum read before the slot step (part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+- In Lean, the payment quorum that the epoch transition reads before the step of the payments is the quorum read before the slot step ([#6953](https://github.com/ethereum/EthLib/pull/6953), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `getBuilderPaymentQuorumThreshold_epochBeforePayments` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) states it at every fork, for the state before `processSlot` and the state that `epochBeforePayments` reaches from the cached state.
   `activeStep_epochBeforePayments` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) states that the steps before the payments keep the slot at every fork.
   They also keep the active validators in each epoch up to `activityFixedEpoch` of the state before them.
@@ -5804,7 +5804,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the premise `reaches` of `Run.slotPaymentReleased_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) bounds the quorum read on `middle`, the state before the slot step (the theorem is from [#6828](https://github.com/ethereum/EthLib/pull/6828)).
+- In Lean, the premise `reaches` of `Run.slotPaymentReleased_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) bounds the quorum read on `middle`, the state before the slot step ([#6953](https://github.com/ethereum/EthLib/pull/6953); the theorem is from [#6828](https://github.com/ethereum/EthLib/pull/6828)).
   Before, it quantified over the states `cached` and `pending`, with `processSlot middle = .ok cached` and `epochBeforePayments config checks cached = .ok pending`, and bounded the quorum read on `pending`.
   Now it reads `∀ quorum, getBuilderPaymentQuorumThreshold middle = .ok quorum → quorum.toNat ≤ x.slotPaymentWeight slot + Models.stake balance voters`.
   With the other premises of the theorem, the two forms are equivalent, since `computed` and `ends` supply `cached` and `pending`.
