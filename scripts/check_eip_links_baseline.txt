@@ -20,7 +20,6 @@ EthLib/Consensus/Transition/BuilderRequests.lean EIP-8282 1
 EthLib/Consensus/Transition/ParentPayload.lean EIP-7732 1
 EthLib/Consensus/Transition/ParentPayload.lean EIP-8282 1
 EthLib/Consensus/Transition/StateTransition.lean EIP-7732 1
-EthLib/Execution/Evm/Call/MessageCall.lean EIP-7708 1
 EthLib/Execution/Evm/Gas/Prices.lean EIP-2780 1
 EthLib/Execution/Evm/Gas/Prices.lean EIP-7843 1
 EthLib/Execution/Evm/Gas/Prices.lean EIP-7976 1
