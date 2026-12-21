@@ -13110,6 +13110,7 @@ On mainnet that room lasts `2^34 - 2^21` slots after the slot of that header.
 The room of the validators stays a premise there: the upgrade keeps the Fulu registry, whose type allows up to `2^40` validators, so the upgrade guarantees no spare validator capacity.
 The "at least once" half is stated for a chain split at the epoch step, which fixes the step that pays.
 The quorum is read on the state that the epoch transition reaches before its step of the payments.
+`getBuilderPaymentQuorumThreshold_processSlot_epochBeforePayments` shows that it equals the quorum read before the slot step.
 A bid whose payment a slashing cancels may still be paid by the late path of the bid, and then the run releases it once.
 
 `Run.slotPaymentWeight_le` (`Consensus/Proofs/PaymentWeight.lean`) bounds where the weight of a payment comes from.
@@ -13156,11 +13157,11 @@ The run must start after the slot, because the bid of the block of the slot writ
 
 `Run.slotPaymentReleased_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) states the state half of proposer unconditional payment of EIP-7732.
 It takes the lower bound on a run that ends at the last slot of the epoch after the slot.
-The quorum that the epoch transition reads must be at most the weight at the start of the run plus the stake of the voters.
+The premise reads the quorum on the state before the slot step.
+`getBuilderPaymentQuorumThreshold_processSlot_epochBeforePayments` shows that this quorum equals the quorum read before the step of the payments, as `ReachesQuorum` reads it.
+That quorum must be at most the weight at the start of the run plus the stake of the voters.
 Then the slot step that ends that epoch releases the payment: it appends the payment to the builder pending withdrawals.
 A later payload then pays that withdrawal; no theorem here states that the queue drains.
-The quorum is read on the state that the epoch transition reaches before its step of the payments, as `ReachesQuorum` reads it.
-No theorem yet shows that it equals the quorum read on the state before the slot step.
 The theorem assumes the facts on the payments at the last state.
 `PaymentFacts.chainSteps` gives them from the facts at a Gloas state, with at least two slots in an epoch and at most `2^40` entries in each registry.
 No theorem yet derives the other premises from the network model, which #6515 tracks.

@@ -890,6 +890,32 @@ theorem effectiveKept_epochBeforePayments
         Nat.le_of_eq (congrArg (·.data.size) same).symm⟩
   exact kept.1
 
+/-- The epoch stages before the payments keep the total active balance, at every fork.
+
+They keep the slot, the active set of the current epoch, and each existing effective balance. -/
+theorem getTotalActiveBalance_epochBeforePayments
+    {fork : Fork} {state after : BeaconState preset fork}
+    (computed : epochBeforePayments config checks state = .ok after) :
+    getTotalActiveBalance after = getTotalActiveBalance state := by
+  have keeps := activeStep_epochBeforePayments computed
+  exact DirectSafety.total_active_congr (keeps.2.mono (getCurrentEpoch_le_activityFixedEpoch _))
+    (by simp only [getCurrentEpoch, keeps.1]) (effectiveKept_epochBeforePayments computed)
+
+/-- After the slot step and the epoch stages before the payments, the quorum is the one before.
+
+The payments stage reads the quorum on that state. -/
+theorem getBuilderPaymentQuorumThreshold_processSlot_epochBeforePayments
+    {fork : Fork} {state cached pending : BeaconState preset fork}
+    (cachedOk : processSlot state = .ok cached)
+    (pendingOk : epochBeforePayments config checks cached = .ok pending) :
+    getBuilderPaymentQuorumThreshold pending = getBuilderPaymentQuorumThreshold state := by
+  -- The slot step writes the roots, the header and the payload bits, so it keeps the validators.
+  obtain ⟨w, rfl⟩ := processSlot_ok cachedOk
+  have slotStep : getTotalActiveBalance (w.apply state) = getTotalActiveBalance state :=
+    DirectSafety.total_active_congr (ActiveKept.of_validators rfl _) rfl (effectiveKept_data rfl)
+  unfold getBuilderPaymentQuorumThreshold
+  rw [getTotalActiveBalance_epochBeforePayments pendingOk, slotStep]
+
 /-- An epoch stage keeps the balances, unless it is one of six stages.
 
 Those are rewards, registry updates, slashings, the two pending stages and effective balances.
