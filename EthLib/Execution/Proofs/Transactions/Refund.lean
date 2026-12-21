@@ -168,33 +168,22 @@ theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter
   have hsub' : 0 ≤ first.substate.refundCounter := by
     rw [refundCounter_prepareFirstFrame hfirst]
     exact hsub
-  by_cases hfork : fork < .istanbul
-  · -- Before Istanbul, no write lowers the counter.
-    exact ⟨fun _ _ h hok =>
-        hsub'.trans (processMessage_refundCounter_le_of_lt_istanbul hfork h hok),
-      fun _ _ h hok =>
-        hsub'.trans (processCreateMessage_refundCounter_le_of_lt_istanbul hfork h hok)⟩
-  -- From Istanbul, the first frame has no cleared slot, and the counter pays for those it adds.
-  have hsd : .spuriousDragon ≤ fork := Nat.le_trans (by decide) (Nat.not_lt.mp hfork)
   obtain ⟨vfirst, -, hdep, hcode⟩ := prepareFirstFrame_rebuildState valid hcaller htarget hfirst
   -- For a transaction, the wipes are at empty authorities that an authorization to address 0 names.
-  have hzero : clearedRefund fork first.state = 0 := by
-    unfold clearedRefund
-    rw [nonceOrCodeClearedSlots_eq_empty vfirst hwipe (hw.prepareFirstFrame hfirst)]
-    simp
-  have hclear : ∀ (s : TransactionState), 0 ≤ clearedRefund fork s := fun s =>
-    Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
-  refine ⟨fun ended hne h hok => ?_, fun ended hnone h hok => ?_⟩
-  · have := processMessage_clearedRefund_le hsd (hcode hne) h hok
-    have := hclear ended.val.state
-    omega
-  · -- A creation goes to an address with no nonce or code.
-    have hnc : ¬HasNonceOrCode first.state first.message.currentTarget := by
-      obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp (hdep hnone)
-      exact fun h => h.elim (fun h1 => absurd (hn ▸ h1) (by decide)) (fun h2 => h2 hc)
-    have := processCreateMessage_clearedRefund_le hsd hnc h hok
-    have := hclear ended.val.state
-    omega
+  --
+  -- So the first frame has no cleared slot.
+  --
+  -- A message that succeeds from it ends with at least the counter it starts with.
+  have hclear := nonceOrCodeClearedSlots_eq_empty vfirst hwipe (hw.prepareFirstFrame hfirst)
+  refine ⟨fun ended hne h hok => hsub'.trans
+      (processMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty (hcode hne) hclear
+        h hok),
+    fun ended hnone h hok => hsub'.trans ?_⟩
+  -- A creation goes to an address with no nonce or code.
+  have hnc : ¬HasNonceOrCode first.state first.message.currentTarget := by
+    obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp (hdep hnone)
+    exact fun h => h.elim (fun h1 => absurd (hn ▸ h1) (by decide)) (fun h2 => h2 hc)
+  exact processCreateMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty hnc hclear h hok
 
 /-- A frame that ends the message of a transaction with no error has a counter of at least 0. -/
 theorem prepareFirstFrame_refundCounter_nonneg [LawfulGasMeter Meter] {block : BlockState}

@@ -656,4 +656,64 @@ theorem processCreateMessage_refundCounter_le_of_lt_istanbul [LawfulGasMeter Met
     substate.refundCounter ≤ ended.val.substate.refundCounter :=
   (counter_induction hfork message.gas).2 message state substate meter held rfl ended h hok
 
+/-! ## A message that starts with no cleared slot -/
+
+/-- From no cleared slot, a successful call ends with at least the counter it starts with.
+
+Its code, if any, runs at an account with a nonce or code. -/
+theorem processMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty
+    [LawfulGasMeter Meter]
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- When the message has code, its current account has a nonce or code.
+    (hcode : message.code.size ≠ 0 → HasNonceOrCode state message.currentTarget)
+    -- No slot of an account with a nonce or code is cleared.
+    --
+    -- A cleared slot holds 0 now and held a word other than 0 before the transaction.
+    (hclear : nonceOrCodeClearedSlots state = ∅)
+    -- The call ends with the frame `ended`, with no error.
+    (h : processMessage fork message state substate meter held = .ok ended)
+    (hok : ended.val.error = none) :
+    -- The counter of `ended` is at least the counter that the message starts from.
+    substate.refundCounter ≤ ended.val.substate.refundCounter := by
+  by_cases hfork : fork < .istanbul
+  · -- Before Istanbul, no write lowers the counter.
+    exact processMessage_refundCounter_le_of_lt_istanbul hfork h hok
+  -- From Istanbul, the counter grows at least by the refund of the slots it leaves cleared.
+  have := processMessage_clearedRefund_le (Nat.le_trans (by decide) (Nat.not_lt.mp hfork))
+    hcode h hok
+  have hstart : clearedRefund fork state = 0 := by simp [clearedRefund, hclear]
+  have hend : 0 ≤ clearedRefund fork ended.val.state :=
+    Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
+  omega
+
+/-- From no cleared slot, a successful creation ends with at least the counter it starts with.
+
+It creates an account at an address with no nonce or code. -/
+theorem processCreateMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty
+    [LawfulGasMeter Meter]
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
+    {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- The address of the creation has no nonce or code.
+    (hcode : ¬HasNonceOrCode state message.currentTarget)
+    -- No slot of an account with a nonce or code is cleared.
+    --
+    -- A cleared slot holds 0 now and held a word other than 0 before the transaction.
+    (hclear : nonceOrCodeClearedSlots state = ∅)
+    -- The creation ends with the frame `ended`, with no error.
+    (h : processCreateMessage fork message state substate meter held = .ok ended)
+    (hok : ended.val.error = none) :
+    -- The counter of `ended` is at least the counter that the message starts from.
+    substate.refundCounter ≤ ended.val.substate.refundCounter := by
+  by_cases hfork : fork < .istanbul
+  · -- Before Istanbul, no write lowers the counter.
+    exact processCreateMessage_refundCounter_le_of_lt_istanbul hfork h hok
+  -- From Istanbul, the counter grows at least by the refund of the slots it leaves cleared.
+  have := processCreateMessage_clearedRefund_le (Nat.le_trans (by decide) (Nat.not_lt.mp hfork))
+    hcode h hok
+  have hstart : clearedRefund fork state = 0 := by simp [clearedRefund, hclear]
+  have hend : 0 ≤ clearedRefund fork ended.val.state :=
+    Int.mul_nonneg (Int.natCast_nonneg _) (Int.natCast_nonneg _)
+  omega
+
 end EthLib.Execution.Evm
