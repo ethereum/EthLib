@@ -14,8 +14,7 @@ Not yet released.
   So two byte arrays that read as the same index are equal.
   `readDynamicIndex_eq_ok_iff` (new, `Execution/Proofs/History/EreWrite.lean`) states it, as `E2store.readIndex_eq_ok_iff` does for the index record of era, era1 and e2hs files.
   `E2store.readInt64_emod` and `E2store.extract_eq_flatMap` are now public.
-- In Lean, a decoded ERE dynamic index uniquely determines every byte of its input.
-  `readDynamicIndex_inj` (new, `Execution/Proofs/History/Ere.lean`) proves that any two byte arrays decoding to the same `DynamicIndex` are equal.
+
 - In Lean, every node record of a list that DNS discovery resolves verifies under its own v4 key, and sits at a hash that the root of node records reaches ([#6991](https://github.com/ethereum/EthLib/pull/6991)).
   `verifyV4_of_mem_resolve` and `reaches_of_mem_resolve` (new, `Networking/Proofs/DnsDisc.lean`) state it.
   `mem_records_of_walk` (new) states it for a single walk, and `Reaches.cons` (new) adds a branch at the top of a chain of branches.
