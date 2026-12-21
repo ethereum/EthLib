@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, with the one-counter gas meter, a step of CREATE or CREATE2 fails, or halts its frame with an error, when its gas cannot pay its price.
+  `createStep_fails_of_lt` (new, `Execution/Proofs/Evm/Logic/Create.lean`) proves it at every fork for the price before the message.
+  That price is the base price, the hash of the init code for CREATE2, from Shanghai the price of the init code, and the growth of memory.
+  `createStep_fails_of_newAccount` (new, same file) proves it from Glamsterdam when the gas cannot also pay the state gas of a new account.
+  It asks that the balance, the nonce and the depth let the creation go on, and that no account be alive at the new address.
+
 - In Lean, a call or a creation that fails ends with its state gas meter at the baseline it started with: no spill, and the reservoir at that baseline ([#6967](https://github.com/ethereum/EthLib/pull/6967)).
   `StateGasMeter.processMessage_of_error` and `StateGasMeter.processCreateMessage_of_error` (new, `Execution/Proofs/Evm/Call/StateGasRestore.lean`) state it.
   `gas_processMessage_of_revert`, `gas_processMessage_of_halt` and their creation forms (new, `Execution/Proofs/Evm/Call/Halts.lean`) state that a revert ends with a rolled-back meter and any other failure with the meter of a halt, for any lawful meter.
