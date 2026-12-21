@@ -168,10 +168,6 @@ theorem toBE_bytesToFq2 {raw : List UInt8} (hlength : raw.length = 96) {a : Fp2}
 
 /-! ## G1 points -/
 
-/-- Binding a thrown error keeps the error. -/
-private theorem throw_bind {α β : Type} (e : Bls12381Error) (f : α → Except Bls12381Error β) :
-    (throw e >>= f) = throw e := rfl
-
 /-- The affine form of a point with `z = 1` is its `x` and `y`. -/
 theorem g1_toAffine_one (x y : Fp) : G1.toAffine { x, y, z := Fp.one } = (x, y) :=
   G1.Law.toAffine_mk_one Fp.embedding x y
@@ -230,7 +226,8 @@ theorem bytesToG1_eq_ok_iff {raw : List UInt8} {subgroupCheck : Bool} {p : G1} :
         have hnot : ¬(x.val = 0 ∧ y.val = 0 ∧ p = G1.zero) := fun h => hz ⟨h.1, h.2.1⟩
         simp only [hnot, false_or]
         cases hon : onCurveG1 x y <;> cases subgroupCheck <;>
-          cases hs : G1.inSubgroup ⟨x, y, Fp.one⟩ <;> simp [eq_comm, throw_bind, pure, Except.pure]
+          cases hs : G1.inSubgroup ⟨x, y, Fp.one⟩ <;>
+            simp [eq_comm, Base.throw_eq_error, Base.error_bind, pure, Except.pure]
 
 -- The kernel compares 96 bytes one by one, deeper than the default recursion limit.
 set_option maxRecDepth 4000 in
@@ -338,7 +335,8 @@ theorem bytesToG2_eq_ok_iff {raw : List UInt8} {subgroupCheck : Bool} {p : G2} :
           fun h => hz ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
         simp only [hnot, false_or]
         cases hon : onCurveG2 x y <;> cases subgroupCheck <;>
-          cases hs : G2.inSubgroup ⟨x, y, Fp2.one⟩ <;> simp [eq_comm, throw_bind, pure, Except.pure]
+          cases hs : G2.inSubgroup ⟨x, y, Fp2.one⟩ <;>
+            simp [eq_comm, Base.throw_eq_error, Base.error_bind, pure, Except.pure]
 
 -- The kernel compares 192 bytes one by one, deeper than the default recursion limit.
 set_option maxRecDepth 8000 in
