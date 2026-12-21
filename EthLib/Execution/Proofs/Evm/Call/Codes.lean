@@ -19,7 +19,7 @@ The same holds for the accounts before the transaction, since the block state st
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Address Fork)
+open EthLib.Base (Address Fork Hash32)
 open EthLib.Execution.State (EMPTY_CODE_HASH TransactionState)
 open EthLib.Execution.Transactions (HasCodes HasPreCodes)
 
@@ -27,46 +27,60 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## The origin of the code hashes -/
 
-/-- A state that keeps the origin of the code hashes of an earlier state keeps the code available. -/
-theorem KeepsCodeOrigin.availability {a b : TransactionState}
+/-- A state that keeps the origin of the code hashes of an earlier state finds some of its codes.
+
+It finds the code of each hash that it wrote or whose code the earlier state finds. -/
+private theorem KeepsCodeOrigin.getCode {a b : TransactionState} (h : KeepsCodeOrigin a b)
+    {hash : Hash32} (available : hash ∈ b.codeWrites ∨ ∃ code, a.getCode hash = .ok code) :
+    ∃ code, b.getCode hash = .ok code := by
+  by_cases empty : hash = EMPTY_CODE_HASH
+  · exact ⟨.empty, by simp [TransactionState.getCode, empty]⟩
+  cases hb : b.codeWrites[hash]? with
+  | some written => exact ⟨written, by simp [TransactionState.getCode, empty, hb]⟩
+  | none =>
+    have absent : hash ∉ b.codeWrites := by
+      simp [Std.ExtTreeMap.mem_iff_isSome_getElem?, hb]
+    obtain ⟨code, ha⟩ := available.resolve_left absent
+    have hna : a.codeWrites[hash]? = none :=
+      Std.ExtTreeMap.getElem?_eq_none fun hm => absent (h.2.1 hash hm)
+    exact ⟨code, by simpa [TransactionState.getCode, empty, hb, hna, h.1] using ha⟩
+
+/-- A state that keeps the origin of the code hashes of a state that holds every code holds it. -/
+theorem KeepsCodeOrigin.hasCodes {a b : TransactionState}
     -- The state `b` keeps the block state, the written code hashes and the code origin of `a`.
-    (h : KeepsCodeOrigin a b) :
-    -- If `a` holds the code of every account, so does `b`.
-    (HasCodes a → HasCodes b) ∧
-      -- If `a` holds the code of every account before the transaction, so does `b`.
-      (HasPreCodes a → HasPreCodes b) := by
-  have code : ∀ hash, (hash ∈ b.codeWrites ∨ ∃ code, a.getCode hash = .ok code) →
-      ∃ code, b.getCode hash = .ok code := by
-    intro hash available
-    by_cases empty : hash = EMPTY_CODE_HASH
-    · exact ⟨.empty, by simp [TransactionState.getCode, empty]⟩
-    cases hb : b.codeWrites[hash]? with
-    | some written => exact ⟨written, by simp [TransactionState.getCode, empty, hb]⟩
-    | none =>
-      have absent : hash ∉ b.codeWrites := by
-        simp [Std.ExtTreeMap.mem_iff_isSome_getElem?, hb]
-      obtain ⟨code, ha⟩ := available.resolve_left absent
-      have hna : a.codeWrites[hash]? = none :=
-        Std.ExtTreeMap.getElem?_eq_none fun hm => absent (h.2.1 hash hm)
-      exact ⟨code, by simpa [TransactionState.getCode, empty, hb, hna, h.1] using ha⟩
-  refine ⟨fun available x => ?_, fun available x => ?_⟩
-  · rcases h.2.2 x with empty | written | same
-    · exact ⟨.empty, by simp [TransactionState.getCode, empty]⟩
-    · exact code _ (.inl written)
-    · rw [same]
-      exact code _ (.inr (available x))
-  · have account : b.getPreStateAccount x = a.getPreStateAccount x := by
-      simp only [TransactionState.getPreStateAccount, TransactionState.getPreStateAccountOptional,
-        h.1]
-    rw [account]
-    exact code _ (.inr (available x))
+    (h : KeepsCodeOrigin a b)
+    -- The state `a` holds the code of every account.
+    (available : HasCodes a) :
+    -- So does `b`.
+    HasCodes b := by
+  intro x
+  rcases h.2.2 x with empty | written | same
+  · exact ⟨.empty, by simp [TransactionState.getCode, empty]⟩
+  · exact h.getCode (.inl written)
+  · rw [same]
+    exact h.getCode (.inr (available x))
+
+/-- A state that keeps the origin of the code hashes keeps every code before the transaction. -/
+theorem KeepsCodeOrigin.hasPreCodes {a b : TransactionState}
+    -- The state `b` keeps the block state, the written code hashes and the code origin of `a`.
+    (h : KeepsCodeOrigin a b)
+    -- The state `a` holds the code of every account before the transaction.
+    (available : HasPreCodes a) :
+    -- So does `b`.
+    HasPreCodes b := by
+  intro x
+  have account : b.getPreStateAccount x = a.getPreStateAccount x := by
+    simp only [TransactionState.getPreStateAccount, TransactionState.getPreStateAccountOptional,
+      h.1]
+  rw [account]
+  exact h.getCode (.inr (available x))
 
 /-! ## A step -/
 
 /-- Keeping the origin of the code hashes keeps the block state and code availability. -/
 private theorem keepsCodeOrigin_hasCodes {a b : TransactionState} (h : KeepsCodeOrigin a b) :
     b.blockState = a.blockState ∧ (HasCodes a → HasCodes b) ∧ (HasPreCodes a → HasPreCodes b) :=
-  ⟨h.1, h.availability⟩
+  ⟨h.1, h.hasCodes, h.hasPreCodes⟩
 
 /-- Each part of a step keeps the block state, and keeps the code of each account available.
 
@@ -97,7 +111,8 @@ theorem hasCodes_entered {message : Message fork} {state entry : TransactionStat
     {substate entrySubstate : Substate}
     (h : Entered fork message state substate entry entrySubstate) :
     (HasCodes state → HasCodes entry) ∧ (HasPreCodes state → HasPreCodes entry) :=
-  (keepsCodeOrigin_entered h).availability
+  have keeps := keepsCodeOrigin_entered h
+  ⟨keeps.hasCodes, keeps.hasPreCodes⟩
 
 /-- The preparation of a creation keeps the code of each account available.
 
@@ -105,7 +120,8 @@ That holds for the accounts of the state and for those before the transaction. -
 theorem hasCodes_prepareCreation {state prepared : TransactionState} {address : Address}
     (h : prepareCreation fork state address = .ok prepared) :
     (HasCodes state → HasCodes prepared) ∧ (HasPreCodes state → HasPreCodes prepared) :=
-  (keepsCodeOrigin_prepareCreation h).availability
+  have keeps := keepsCodeOrigin_prepareCreation h
+  ⟨keeps.hasCodes, keeps.hasPreCodes⟩
 
 /-- A successful call keeps the code of each account available. -/
 theorem hasCodes_processMessage [LawfulGasMeter Meter] {message : Message fork}
@@ -113,7 +129,7 @@ theorem hasCodes_processMessage [LawfulGasMeter Meter] {message : Message fork}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processMessage fork message state substate meter held = .ok ended)
     (available : HasCodes state) : HasCodes ended.val.state :=
-  (keepsCodeOrigin_processMessage h).availability.1 available
+  (keepsCodeOrigin_processMessage h).hasCodes available
 
 /-- A successful call keeps the code of each account before the transaction available. -/
 theorem hasPreCodes_processMessage [LawfulGasMeter Meter] {message : Message fork}
@@ -121,7 +137,7 @@ theorem hasPreCodes_processMessage [LawfulGasMeter Meter] {message : Message for
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processMessage fork message state substate meter held = .ok ended)
     (available : HasPreCodes state) : HasPreCodes ended.val.state :=
-  (keepsCodeOrigin_processMessage h).availability.2 available
+  (keepsCodeOrigin_processMessage h).hasPreCodes available
 
 /-- A successful creation keeps the code of each account available. -/
 theorem hasCodes_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
@@ -129,7 +145,7 @@ theorem hasCodes_processCreateMessage [LawfulGasMeter Meter] {message : Message 
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processCreateMessage fork message state substate meter held = .ok ended)
     (available : HasCodes state) : HasCodes ended.val.state :=
-  (keepsCodeOrigin_processCreateMessage h).availability.1 available
+  (keepsCodeOrigin_processCreateMessage h).hasCodes available
 
 /-- A successful creation keeps the code of each account before the transaction available. -/
 theorem hasPreCodes_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
@@ -137,6 +153,6 @@ theorem hasPreCodes_processCreateMessage [LawfulGasMeter Meter] {message : Messa
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processCreateMessage fork message state substate meter held = .ok ended)
     (available : HasPreCodes state) : HasPreCodes ended.val.state :=
-  (keepsCodeOrigin_processCreateMessage h).availability.2 available
+  (keepsCodeOrigin_processCreateMessage h).hasPreCodes available
 
 end EthLib.Execution.Evm

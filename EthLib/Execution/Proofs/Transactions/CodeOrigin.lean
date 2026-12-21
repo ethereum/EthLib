@@ -15,10 +15,9 @@ Each account of the state has no code, a written code, or its code hash in the b
 
 Each step of the preparation of the first frame keeps it, and so does every message.
 
-So does each part of a transaction: the purchase of gas, the message, the settlement and the
-deletions.
+So does each part of a transaction: buying gas, the message, settlement and deletions.
 
-Source: [EIP-7702, Behavior][eip7702].
+Source of the authorizations: [EIP-7702, Behavior][eip7702].
 
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
 -/

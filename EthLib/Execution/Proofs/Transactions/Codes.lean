@@ -33,7 +33,7 @@ private def AllCodes (state : TransactionState) : Prop :=
 /-- A change that keeps the origin of the code hashes keeps every code. -/
 private theorem AllCodes.of_keeps {state state' : TransactionState}
     (h : KeepsCodeOrigin state state') (available : AllCodes state) : AllCodes state' :=
-  ⟨h.availability.1 available.1, h.availability.2 available.2⟩
+  ⟨h.hasCodes available.1, h.hasPreCodes available.2⟩
 
 /-- A record of a read keeps every code. -/
 private theorem AllCodes.recordAccountRead {state : TransactionState} (address : Address)
@@ -243,7 +243,7 @@ theorem processMessageCall_hasCodes [LawfulGasMeter Meter] {chainId : Nat}
     (h : processMessageCall (Meter := Meter) chainId message (.ofBlock block) substate auths
       paid = .ok output) :
     HasCodes output.state :=
-  (keepsCodeOrigin_processMessageCall h).availability.1 available
+  (keepsCodeOrigin_processMessageCall h).hasCodes available
 
 /-- A call on a block that holds every code never aborts for a missing code. -/
 theorem processMessageCall_ne_missingCode [LawfulGasMeter Meter] {chainId : Nat}
@@ -260,9 +260,8 @@ end
 
 That holds for the accounts at its end and for those before it. -/
 theorem processTransaction_hasCodes {fork : Fork} {env : BlockEnvironment fork}
-    {block : BlockState} {included : Included} {tx : Transaction}
-    {precompiles : Address → Option Address} {lifted : LiftedRules} {output : TransactionOutput}
-    (h : processTransaction env block included tx precompiles lifted = .ok output)
+    {block : BlockState} {included : Included} {tx : Transaction} {output : TransactionOutput}
+    (h : processTransaction env block included tx = .ok output)
     (available : HasCodes (TransactionState.ofBlock block)) :
     HasCodes output.state ∧ HasPreCodes output.state :=
   (allCodes_ofBlock available).of_keeps (keepsCodeOrigin_processTransaction h)

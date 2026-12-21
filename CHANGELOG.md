@@ -9,10 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a state that keeps the origin of the code hashes of an earlier state keeps the code of each account available, and the proofs of code availability for calls, creations and transactions now follow from it ([#6986](https://github.com/ethereum/EthLib/pull/6986)).
-  `KeepsCodeOrigin.availability` (new, `Execution/Proofs/Evm/Call/Codes.lean`) states it, for the current accounts and for those before the transaction.
-  `keepsCodeOrigin_processMessageCall` and `keepsCodeOrigin_processTransaction` (new, `Execution/Proofs/Transactions/CodeOrigin.lean`) show that a message call and a transaction keep the origin of the code hashes; the second holds with any precompiles and lifted rules.
-  `keepsCodeOrigin_buyGas` and `processTransaction_hasCodes` now hold for any lifted rules, and the second also for any precompiles.
+- In Lean, a state that keeps the origin of the code hashes of an earlier state keeps the code of each account available ([#6986](https://github.com/ethereum/EthLib/pull/6986)).
+  The proofs of code availability for calls, creations and transactions now follow from it.
+  `KeepsCodeOrigin.hasCodes` and `KeepsCodeOrigin.hasPreCodes` (new, `Execution/Proofs/Evm/Call/Codes.lean`) state it, for the current accounts and for those before the transaction.
+  `keepsCodeOrigin_processMessageCall` and `keepsCodeOrigin_processTransaction` (new, `Execution/Proofs/Transactions/CodeOrigin.lean`) show that a message call and a transaction keep the origin of the code hashes.
+  The second holds with any precompiles and lifted rules, and `keepsCodeOrigin_buyGas` now holds for any lifted rules.
   `keepsCodeOrigin_recordAccountRead` is now public, and `codeWrites_deleteAccounts` moves to `Execution/Proofs/Transactions/CodeOrigin.lean`.
 - In Lean, Snappy copies of `len` bytes at one offset take `3 * ceil(len / 64)` bytes ([#6984](https://github.com/ethereum/EthLib/pull/6984)).
   They take 1 byte less when the offset is below 2048 and the last copy copies 4 to 11 bytes.
@@ -5967,7 +5968,7 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, `Evm.processMessage_hasCodes` (`Execution/Proofs/Evm/Call/Codes.lean`) is removed: its index on the gas of the message served only an induction that no longer runs ([#6986](https://github.com/ethereum/EthLib/pull/6986)).
-  Migration: use `hasCodes_processMessage`, `hasPreCodes_processMessage`, `hasCodes_processCreateMessage` and `hasPreCodes_processCreateMessage`, or `KeepsCodeOrigin.availability` of `keepsCodeOrigin_processMessage` and `keepsCodeOrigin_processCreateMessage`.
+  Migration: use `hasCodes_processMessage`, `hasPreCodes_processMessage`, `hasCodes_processCreateMessage` and `hasPreCodes_processCreateMessage`, or `KeepsCodeOrigin.hasCodes` and `KeepsCodeOrigin.hasPreCodes` of `keepsCodeOrigin_processMessage` and `keepsCodeOrigin_processCreateMessage`.
 
 - In Lean, `Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) asks that each state of the run that reads a block root at the slot reads the root of the block ([#6982](https://github.com/ethereum/EthLib/pull/6982)).
   Before, it asked the same of the state before each step of the run, which leaves out the last state.
