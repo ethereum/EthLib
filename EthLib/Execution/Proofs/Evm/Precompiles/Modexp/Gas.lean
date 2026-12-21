@@ -10,7 +10,7 @@ What the gas formula guarantees.
 - At every fork, the iteration count follows the case split of EIP-198 for the exponent.
 - From Fusaka, the price is never below the minimum, 500.
 - From Fusaka, for lengths in bounds, the price is at most 528449536.
-- From Fusaka, the price does not fall when an operand grows longer.
+- At every fork, the price does not fall when an operand grows longer, for the same exponent head.
 -/
 
 @[expose] public section
@@ -80,38 +80,96 @@ theorem min_gas_le_gasCost {fork : Fork} (hfork : fork ≥ .fusaka)
   simp only [gasCost, hfork, ite_true]
   exact Nat.le_max_left _ _
 
-/-- From Fusaka, a longer base does not lower the complexity. -/
-theorem complexity_mono_base {fork : Fork} (hfork : fork ≥ .fusaka) {b b' : Nat} (m : Nat)
-    (h : b ≤ b') : complexity fork b m ≤ complexity fork b' m := by
-  unfold complexity WORD_BYTES SMALL_LENGTH_BYTES MIN_COMPLEXITY
-  simp only [hfork, ite_true]
-  by_cases h1 : max b m > 32 <;> by_cases h2 : max b' m > 32
-  · rw [ite_eq_left h1, ite_eq_left h2]
-    -- Both operands are long: the word counts compare, and so do their squares.
-    have : (max b m + 8 - 1) / 8 ≤ (max b' m + 8 - 1) / 8 := by omega
-    exact Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left this 2)
-  · -- A longer base cannot be short when the shorter one is long.
-    omega
-  · rw [ite_eq_right h1, ite_eq_left h2]
-    -- The short side is 16.
-    --
-    -- A long operand has at least 5 words, so its complexity is at least 50.
-    have : 5 ≤ (max b' m + 8 - 1) / 8 := by omega
-    have : 5 ^ 2 ≤ ((max b' m + 8 - 1) / 8) ^ 2 := Nat.pow_le_pow_left this 2
-    omega
-  · rw [ite_eq_right h1, ite_eq_right h2]
-    -- Both operands are short: both cost 16.
-    exact Nat.le_refl _
+/-- Before Berlin, one extra byte of the longer operand strictly raises the complexity. -/
+private theorem complexity_lt_complexity_succ_of_lt_berlin {fork : Fork} (before : fork < .berlin)
+    (x : Nat) : complexity fork x 0 < complexity fork (x + 1) 0 := by
+  have notBerlin : ¬fork ≥ .berlin := Nat.not_le.mpr before
+  have notFusaka : ¬fork ≥ .fusaka := fun h => notBerlin (Nat.le_trans (by decide) h)
+  simp only [complexity, notFusaka, notBerlin, ↓reduceIte,
+    Nat.max_eq_left (Nat.zero_le x), Nat.max_eq_left (Nat.zero_le (x + 1))]
+  by_cases low : x < 64
+  · rw [ite_eq_left (by omega : x ≤ 64), ite_eq_left (by omega : x + 1 ≤ 64)]
+    exact (Nat.pow_lt_pow_iff_left (by decide : 2 ≠ 0)).mpr (by omega)
+  · by_cases joinLow : x = 64
+    · subst joinLow; decide
+    · by_cases mid : x < 1024
+      · rw [ite_eq_right (by omega : ¬x ≤ 64), ite_eq_left (by omega : x ≤ 1024),
+          ite_eq_right (by omega : ¬x + 1 ≤ 64), ite_eq_left (by omega : x + 1 ≤ 1024)]
+        have sq : x ^ 2 / 4 ≤ (x + 1) ^ 2 / 4 :=
+          Nat.div_le_div_right (Nat.pow_le_pow_left (Nat.le_succ x) 2)
+        omega
+      · by_cases joinHigh : x = 1024
+        · subst joinHigh; decide
+        · rw [ite_eq_right (by omega : ¬x ≤ 64), ite_eq_right (by omega : ¬x ≤ 1024),
+            ite_eq_right (by omega : ¬x + 1 ≤ 64), ite_eq_right (by omega : ¬x + 1 ≤ 1024)]
+          have sq : x ^ 2 / 16 ≤ (x + 1) ^ 2 / 16 :=
+            Nat.div_le_div_right (Nat.pow_le_pow_left (Nat.le_succ x) 2)
+          omega
 
-/-- From Fusaka, a longer modulus does not lower the complexity. -/
-theorem complexity_mono_modulus {fork : Fork} (hfork : fork ≥ .fusaka) (b : Nat) {m m' : Nat}
-    (h : m ≤ m') : complexity fork b m ≤ complexity fork b m' := by
+/-- Before Berlin, a strictly longer maximum operand has strictly higher complexity.
+
+EIP-198 rises at every byte, including the joins at 64 and 1024 bytes. -/
+theorem complexity_lt_complexity_of_lt_berlin {fork : Fork}
+    -- The fork is before Berlin.
+    (before : fork < .berlin)
+    -- The second pair has a strictly longer maximum operand.
+    {b m b' m' : Nat} (longer : max b m < max b' m') :
+    -- Its complexity is strictly higher.
+    complexity fork b m < complexity fork b' m' := by
+  have eqMax : ∀ u v, complexity fork u v = complexity fork (max u v) 0 := fun u v => by
+    simp only [complexity, Nat.max_eq_left (Nat.zero_le (max u v))]
+  rw [eqMax b m, eqMax b' m']
+  obtain ⟨d, hd⟩ : ∃ d, max b' m' = max b m + d + 1 := ⟨max b' m' - max b m - 1, by omega⟩
+  rw [hd]
+  clear hd longer
+  induction d with
+  | zero => exact complexity_lt_complexity_succ_of_lt_berlin before (max b m)
+  | succ d ih =>
+    have step := complexity_lt_complexity_succ_of_lt_berlin before (max b m + d + 1)
+    rw [show max b m + (d + 1) + 1 = (max b m + d + 1) + 1 by omega]
+    exact Nat.lt_trans ih step
+
+/-- At every fork, a longer base does not lower the complexity. -/
+theorem complexity_mono_base (fork : Fork) {b b' : Nat} (m : Nat) (h : b ≤ b') :
+    complexity fork b m ≤ complexity fork b' m := by
+  by_cases hfusaka : fork ≥ .fusaka
+  · unfold complexity WORD_BYTES SMALL_LENGTH_BYTES MIN_COMPLEXITY
+    simp only [hfusaka, ite_true]
+    by_cases h1 : max b m > 32 <;> by_cases h2 : max b' m > 32
+    · rw [ite_eq_left h1, ite_eq_left h2]
+      -- Both operands are long: the word counts compare, and so do their squares.
+      have : (max b m + 8 - 1) / 8 ≤ (max b' m + 8 - 1) / 8 := by omega
+      exact Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left this 2)
+    · -- A longer base cannot be short when the shorter one is long.
+      omega
+    · rw [ite_eq_right h1, ite_eq_left h2]
+      -- The short side is 16.
+      --
+      -- A long operand has at least 5 words, so its complexity is at least 50.
+      have : 5 ≤ (max b' m + 8 - 1) / 8 := by omega
+      have : 5 ^ 2 ≤ ((max b' m + 8 - 1) / 8) ^ 2 := Nat.pow_le_pow_left this 2
+      omega
+    · rw [ite_eq_right h1, ite_eq_right h2]
+      -- Both operands are short: both cost 16.
+      exact Nat.le_refl _
+  · by_cases hberlin : fork ≥ .berlin
+    · unfold complexity WORD_BYTES
+      simp only [hfusaka, hberlin, ↓reduceIte]
+      exact Nat.pow_le_pow_left (by omega) 2
+    · have before : fork < .berlin := Nat.lt_of_not_ge hberlin
+      by_cases eq : max b m = max b' m
+      · simp only [complexity, eq, Nat.le_refl]
+      · exact Nat.le_of_lt (complexity_lt_complexity_of_lt_berlin before (by omega))
+
+/-- At every fork, a longer modulus does not lower the complexity. -/
+theorem complexity_mono_modulus (fork : Fork) (b : Nat) {m m' : Nat} (h : m ≤ m') :
+    complexity fork b m ≤ complexity fork b m' := by
   -- The complexity is symmetric, so swap the two lengths and reuse the base case.
   have e : ∀ x y, complexity fork x y = complexity fork y x := by
     intro x y
     simp [complexity, Nat.max_comm]
   rw [e b m, e b m']
-  exact complexity_mono_base hfork b h
+  exact complexity_mono_base fork b h
 
 /-- A longer exponent does not lower the iteration count, for the same head, at every fork. -/
 theorem iterations_mono (fork : Fork) {l l' : Nat} (expHead : Nat) (h : l ≤ l') :
@@ -119,28 +177,31 @@ theorem iterations_mono (fork : Fork) {l l' : Nat} (expHead : Nat) (h : l ≤ l'
   unfold iterations ITERATIONS_PER_EXTRA_EXPONENT_BYTE EXPONENT_HEAD_BYTES
   by_cases hf : fork ≥ .fusaka <;> simp only [hf, ↓reduceIte] <;> split <;> split <;> omega
 
-/-- From Fusaka, the price does not fall when the base grows longer. -/
-theorem gasCost_mono_base {fork : Fork} (hfork : fork ≥ .fusaka) {b b' : Nat} (m e h : Nat)
-    (hb : b ≤ b') : gasCost fork b m e h ≤ gasCost fork b' m e h := by
-  simp only [gasCost, hfork, ite_true]
-  exact Nat.max_le.mpr ⟨Nat.le_max_left _ _,
-    Nat.le_trans (Nat.mul_le_mul_right _ (complexity_mono_base hfork m hb))
-      (Nat.le_max_right _ _)⟩
+/-- The price formula is monotone in its complexity and iteration count at every fork. -/
+private theorem gasCost_mono_parts (fork : Fork) {b m e h b' m' e' h' : Nat}
+    (hc : complexity fork b m ≤ complexity fork b' m')
+    (hi : iterations fork e h ≤ iterations fork e' h') :
+    gasCost fork b m e h ≤ gasCost fork b' m' e' h' := by
+  have prod : complexity fork b m * iterations fork e h ≤
+      complexity fork b' m' * iterations fork e' h' := Nat.mul_le_mul hc hi
+  unfold gasCost
+  by_cases hf : fork ≥ .fusaka <;> by_cases hb : fork ≥ .berlin <;>
+    simp only [hf, hb, ↓reduceIte] <;> omega
 
-/-- From Fusaka, the price does not fall when the modulus grows longer. -/
-theorem gasCost_mono_modulus {fork : Fork} (hfork : fork ≥ .fusaka) (b : Nat) {m m' : Nat}
-    (e h : Nat) (hm : m ≤ m') : gasCost fork b m e h ≤ gasCost fork b m' e h := by
-  simp only [gasCost, hfork, ite_true]
-  exact Nat.max_le.mpr ⟨Nat.le_max_left _ _,
-    Nat.le_trans (Nat.mul_le_mul_right _ (complexity_mono_modulus hfork b hm))
-      (Nat.le_max_right _ _)⟩
+/-- At every fork, the price does not fall when the base grows longer. -/
+theorem gasCost_mono_base (fork : Fork) {b b' : Nat} (m e h : Nat) (hb : b ≤ b') :
+    gasCost fork b m e h ≤ gasCost fork b' m e h :=
+  gasCost_mono_parts fork (complexity_mono_base fork m hb) (Nat.le_refl _)
 
-/-- From Fusaka, the price does not fall when the exponent grows longer, for the same head. -/
-theorem gasCost_mono_exponent {fork : Fork} (hfork : fork ≥ .fusaka) (b m : Nat) {l l' : Nat}
-    (h : Nat) (hl : l ≤ l') : gasCost fork b m l h ≤ gasCost fork b m l' h := by
-  simp only [gasCost, hfork, ite_true]
-  exact Nat.max_le.mpr ⟨Nat.le_max_left _ _,
-    Nat.le_trans (Nat.mul_le_mul_left _ (iterations_mono fork h hl)) (Nat.le_max_right _ _)⟩
+/-- At every fork, the price does not fall when the modulus grows longer. -/
+theorem gasCost_mono_modulus (fork : Fork) (b : Nat) {m m' : Nat} (e h : Nat) (hm : m ≤ m') :
+    gasCost fork b m e h ≤ gasCost fork b m' e h :=
+  gasCost_mono_parts fork (complexity_mono_modulus fork b hm) (Nat.le_refl _)
+
+/-- At every fork, the price does not fall when the exponent grows longer, for the same head. -/
+theorem gasCost_mono_exponent (fork : Fork) (b m : Nat) {l l' : Nat} (h : Nat) (hl : l ≤ l') :
+    gasCost fork b m l h ≤ gasCost fork b m l' h :=
+  gasCost_mono_parts fork (Nat.le_refl _) (iterations_mono fork h hl)
 
 /-- From Fusaka, for lengths in bounds, the price is at most 528449536.
 
@@ -157,8 +218,8 @@ theorem gasCost_le {fork : Fork} (hfork : fork ≥ .fusaka) {b m e h : Nat}
   unfold MAX_LENGTH_BYTES at hb hm he
   -- The complexity is largest at the longest lengths.
   have hc : complexity fork b m ≤ 32768 :=
-    calc complexity fork b m ≤ complexity fork 1024 m := complexity_mono_base hfork m hb
-      _ ≤ complexity fork 1024 1024 := complexity_mono_modulus hfork 1024 hm
+    calc complexity fork b m ≤ complexity fork 1024 m := complexity_mono_base fork m hb
+      _ ≤ complexity fork 1024 1024 := complexity_mono_modulus fork 1024 hm
       _ = 32768 := by simp [complexity, hfork, WORD_BYTES, SMALL_LENGTH_BYTES]
   -- The head has at most 256 bits, so the index of its highest bit is at most 255.
   have hlog : Nat.log2 h ≤ 255 := by
