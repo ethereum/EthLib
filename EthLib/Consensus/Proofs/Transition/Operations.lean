@@ -1009,6 +1009,8 @@ theorem processAttestationAltair_eq_ok_iff {attestation : Attestation preset for
         increaseBalance (setEpochParticipation state
             (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
           -- The reward is the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.
+          --
+          -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
           (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
             PROPOSER_WEIGHT)) = .ok raised ∧
         -- From Gloas the new attesters weigh a builder payment, which takes `raised` to `after`.
@@ -1088,6 +1090,8 @@ theorem processAttestationAltair_reads {attestation : Attestation preset fork}
       increaseBalance (setEpochParticipation state
           (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
         -- The reward is the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.
+        --
+        -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
         (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
           PROPOSER_WEIGHT)) = .ok raised ∧
       -- The steps after the proposer reward write only the pending payments of the builders.
@@ -1160,6 +1164,8 @@ theorem processAttestationAltair_reads_of_lt_gloas {attestation : Attestation pr
       increaseBalance (setEpochParticipation state
           (attestation.data.target.epoch == getCurrentEpoch state) updated) proposer
         -- The reward is the numerator over `(64 - 8) * 64 / 8 = 448`, rounded down.
+        --
+        -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
         (numerator / ((WEIGHT_DENOMINATOR - PROPOSER_WEIGHT) * WEIGHT_DENOMINATOR /
           PROPOSER_WEIGHT)) = .ok after := by
   obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed

@@ -93,6 +93,8 @@ theorem mem_getUnslashedParticipatingIndices_of_recent_flag
   rw [participation] at step
   dsimp only at step
   -- The read succeeds, so the flag index is below 8.
+  --
+  -- The flags are one byte: Altair beacon chain specification, §Types.
   split at step
   · cases step
   simp only [found, bind, Except.bind, Except.ok.injEq] at step

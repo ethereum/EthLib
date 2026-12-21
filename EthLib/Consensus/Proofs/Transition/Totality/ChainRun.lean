@@ -597,7 +597,11 @@ theorem processSlotsAcross_exists_ok_of_chain
 
 Before Gloas, the body types bound the count of deposits, the load and the withdrawal requests.
 
-The protocol does not cap the Gwei of the deposits, and it allows far more slashed validators. -/
+The protocol does not cap the Gwei of the deposits, and it allows far more slashed validators.
+
+The Phase 0 beacon chain specification sets 16 deposits, §Presets, Max operations per block.
+
+The Electra beacon chain specification sets 16 withdrawal requests, §Presets, Execution. -/
 def BlockLimits.mainnet : BlockLimits :=
   -- Its deposits and deposit requests bring in at most 10,000 ETH.
   { deposits := 10 ^ 13,
@@ -614,7 +618,11 @@ def BlockLimits.mainnet : BlockLimits :=
 
 It applies at most 16 deposits of the deposit contract, the most that a body holds.
 
-It raises the load by at most `2^14`, and carries at most 16 withdrawal requests. -/
+It raises the load by at most `2^14`, and carries at most 16 withdrawal requests.
+
+The Phase 0 beacon chain specification sets 16 deposits, §Presets, Max operations per block.
+
+The Electra beacon chain specification sets 16 withdrawal requests, §Presets, Execution. -/
 theorem blockLimits_mainnet_of_body {fork : Fork} (before : fork < .glamsterdam)
     (body : BeaconBlockBody Preset.mainnet fork) :
     blockDepositCount body ≤ BlockLimits.mainnet.joins ∧
@@ -674,6 +682,10 @@ def BlockStep.mainnet : BlockStep :=
   --
   -- The effective balances rise by at most 16 times 32 ETH.
   --
+  -- The Phase 0 beacon chain specification sets 16 deposits, §Presets, Max operations per block.
+  --
+  -- It sets the largest effective balance, 32 ETH, §Presets, Gwei values.
+  --
   -- The exit ceiling rises by at most `2^32` epochs.
   { supply := 10 ^ 9, effective := 16 * 32 * 10 ^ 9, ceiling := 2 ^ 32,
     -- In each epoch, the rewards for the attestations of active validators are at most 6 ETH.
@@ -689,6 +701,10 @@ def BlockStep.mainnet : BlockStep :=
     -- The whistleblower rewards of the chain are at most 778,000 ETH.
     --
     -- That covers the top plus the slashings of one block, over 511.
+    --
+    -- 512 times the rewards is at most the rise, which is at most the top plus the rewards.
+    --
+    -- The 512: Phase 0 beacon chain specification, §Presets, Rewards and penalties.
     --
     -- The slashed balances rise by at most 400 million ETH.
     whistle := 778 * 10 ^ 12, slashed := 4 * 10 ^ 17,

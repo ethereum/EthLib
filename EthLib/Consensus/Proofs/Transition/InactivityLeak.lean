@@ -7,7 +7,9 @@ public import EthLib.Consensus.Proofs.Transition.EpochParticipation
 
 The chain leaks when the finalized epoch is over four epochs behind the previous one, on mainnet.
 
-Then the update of the inactivity scores runs, and then the rewards and penalties.
+The Phase 0 beacon chain specification sets that delay of four, §Presets, Time parameters.
+
+In such an epoch the update of the inactivity scores runs, and then the rewards and penalties.
 
 These proofs state what the two steps do to each validator in such an epoch.
 
@@ -21,11 +23,19 @@ A validator pays the weight of each of the source and target flags that it did n
 
 That weight is a share of its base reward, 14/64 for the source and 26/64 for the target.
 
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights.
+
 A validator that did not set the target flag also pays an inactivity penalty.
 
 That penalty is its effective balance times its new score, over the score bias times a quotient.
 
+The Altair beacon chain specification sets the bias 4 on mainnet, §Configs, Inactivity penalties.
+
 The quotient is `3 * 2^24` at Altair and `2^24` from Bellatrix, on mainnet.
+
+The Altair beacon chain specification sets `3 * 2^24`, §Presets, Rewards and penalties.
+
+The Bellatrix beacon chain specification sets `2^24` in the same section.
 
 So the divisor is `3 * 2^26` at Altair and `2^26` from Bellatrix.
 
@@ -67,7 +77,13 @@ variable {preset : Preset} {fork : Base.Fork} {state scored after : BeaconState 
 
 From Bellatrix it is `2^26`.
 
-The divisor is the score bias times the penalty quotient of the fork. -/
+The divisor is the score bias times the penalty quotient of the fork.
+
+The Altair beacon chain specification sets `3 * 2^24`, §Presets, Rewards and penalties.
+
+The Bellatrix beacon chain specification sets `2^24` in the same section.
+
+The Altair beacon chain specification sets the bias 4 on mainnet, §Configs, Inactivity penalties. -/
 theorem scoreBias_mul_inactivityPenaltyQuotient_mainnet (altair : .altair ≤ fork) :
     Config.mainnet.INACTIVITY_SCORE_BIAS.toNat *
         (parameters Preset.mainnet fork).INACTIVITY_PENALTY_QUOTIENT.toNat =
@@ -120,6 +136,8 @@ theorem processRewardsAndPenalties_of_leak {config : Config}
     -- The registry is within its limit.
     (within : state.RegistryWithinLimit)
     -- `state` leaks: on mainnet its finalized epoch is over four behind its previous epoch.
+    --
+    -- The four: Phase 0 beacon chain specification, §Presets, Time parameters.
     (leak : isInInactivityLeak state = .ok true)
     -- The score update succeeds on `state`, taken after justification and finalization.
     (updated : processInactivityUpdates config state altair = .ok scored)
@@ -153,12 +171,16 @@ theorem processRewardsAndPenalties_of_leak {config : Config}
           -- An eligible validator that set the target flag loses one point of score, stopping at 0.
           score'.toNat = (if j.toUInt64 ∈ target then score.toNat - 1
             -- Any other eligible validator gains the score bias, 4 on mainnet.
+            --
+            -- The bias: Altair beacon chain specification, §Configs, Inactivity penalties.
             else score.toNat + config.INACTIVITY_SCORE_BIAS.toNat) ∧
           -- No eligible validator earns a reward, and its balance stops at zero.
           balance'.toNat = balance.toNat -
             -- A validator outside `source` pays the source weight of its base reward.
             ((if j.toUInt64 ∈ source then 0
                 -- The source weight is 14/64 of the base reward, rounded down.
+                --
+                -- Weights: Altair beacon chain specification, §Constants, Incentivization weights.
                 else base.toNat * TIMELY_SOURCE_WEIGHT.toNat / WEIGHT_DENOMINATOR.toNat) +
               -- A validator outside `target` pays the target weight of its base reward.
               (if j.toUInt64 ∈ target then 0
@@ -284,6 +306,8 @@ theorem processRewardsAndPenalties_of_leak {config : Config}
     -- A missed target also costs the inactivity penalty of the new score.
     --
     -- On mainnet its divisor is `3 * 2^26` at Altair and `2^26` from Bellatrix.
+    --
+    -- Quotients: Altair and Bellatrix beacon chain specifications, §Presets, Rewards and penalties.
     have inactivityDelta : (inactivityPenalties.getD j 0).toNat =
         if j.toUInt64 ∈ target then 0
         else state.validators.data[j].effectiveBalance.toNat * score'.toNat /

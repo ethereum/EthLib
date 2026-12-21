@@ -91,6 +91,8 @@ structure RunBounded (config : Config) (start : RunStart) (budget elapsed : Nat)
     --
     -- It is 4/3 on mainnet.
     --
+    -- Quotient 4, multiplier 1 on mainnet: Phase 0 beacon chain specification, §Presets, Misc.
+    --
     -- The bound says nothing when the downward multiplier is at least the quotient.
     --
     -- An epoch sets the effective balances within that ratio of the balances.

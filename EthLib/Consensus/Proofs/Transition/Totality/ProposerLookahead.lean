@@ -38,6 +38,8 @@ theorem computeSlotProposer_ok {state : BeaconState preset fork}
     -- The candidates, and the seed of the slot.
     {indices : Array ValidatorIndex} {seed : Bytes32}
     -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
+    --
+    -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
     -- Each candidate names a validator whose effective balance is at most the cap of the draw.
     (known : ∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
@@ -80,6 +82,8 @@ def ProposersDrawEnd (state : BeaconState preset fork) (epoch : Epoch) : Prop :=
 /-- The draws of the proposers of an epoch end when an active validator is at the cap. -/
 theorem ProposersDrawEnd.of_atCap {state : BeaconState preset fork} {epoch : Epoch}
     -- The products of the draw fit in 64 bits, and the shuffle has at most 256 rounds.
+    --
+    -- A round number is one byte: Phase 0 beacon chain specification, §Helpers, Misc.
     (fits : DrawFits preset fork)
     -- No effective balance is above the cap of the draw.
     (capped : ∀ validator ∈ state.validators.data,

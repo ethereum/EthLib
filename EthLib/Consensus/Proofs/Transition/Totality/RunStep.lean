@@ -125,7 +125,9 @@ structure RunConditions (preset : Preset) (config : Config) (start : RunStart)
   /-- The last epoch plus the lookahead and the buffers of mixes and slashings fits in 64 bits. -/
   epochRoom : lastEpoch + preset.MIN_SEED_LOOKAHEAD.toNat + 1 +
     preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat < 2 ^ 64
-  /-- The shuffle has at most 256 rounds, so each round number fits in one byte. -/
+  /-- The shuffle has at most 256 rounds, so each round number fits in one byte.
+
+  The Phase 0 beacon chain specification encodes a round number in one byte, §Helpers, Misc. -/
   rounds : preset.SHUFFLE_ROUND_COUNT.toNat ≤ 256
 
 /-! ## The facts that the conditions and the bounds give on a state of the run -/

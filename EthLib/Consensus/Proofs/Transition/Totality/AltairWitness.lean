@@ -36,7 +36,9 @@ def witnessValidator : Validator where
 
 /-- The sync committee of the witness: its one key, at every seat.
 
-Its aggregate key is the generator times the 512 seats. -/
+Its aggregate key is the generator times the 512 seats.
+
+The Altair beacon chain specification sets 512 seats on mainnet, §Presets, Sync committee. -/
 def witnessCommittee : SyncCommittee Preset.mainnet where
   pubkeys := Vector.replicate _ witnessKey
   aggregatePubkey := Signatures.pointToPubkey (G1.mul G1.generator 512)
@@ -50,6 +52,8 @@ def altairWitnessState : BeaconState Preset.mainnet .altair where
   genesisTime := 0
   genesisValidatorsRoot := Vector.replicate 32 0
   -- The slot is the first one of epoch 74240, the Altair fork epoch.
+  --
+  -- The Altair fork logic specification sets that epoch on mainnet, §Configs.
   slot := 74240 * 32
   forkVersions :=
     { previousVersion := Config.mainnet.GENESIS_FORK_VERSION

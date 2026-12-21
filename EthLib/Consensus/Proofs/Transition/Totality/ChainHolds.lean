@@ -431,7 +431,11 @@ theorem RunConditions.toChain {start : RunStart} {budget epochs lastEpoch : Nat}
 
 /-- What a validator that leaves the active set costs the chain at most, once.
 
-It is the bound on the weight of its flags over 448, rounded up. -/
+It is the bound on the weight of its flags over 448, rounded up.
+
+The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 def Preset.departureReward (preset : Preset) : Nat :=
   (preset.departureWeight + 447) / 448
 
@@ -445,10 +449,16 @@ So the supply and the potential count that weight, capped.
 
 The cap is the rewards of one epoch, plus a share for each validator that leaves at the epoch.
 
-Those that left in past epochs count in the bound so far. -/
+Those that left in past epochs count in the bound so far.
+
+The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 structure ChainCharge (start : RunStart) (step : BlockStep) (budget startEpoch blocks : Nat)
     {fork : Fork} (state : BeaconState preset fork) (whistled raised : Nat) : Prop where
-  /-- A whistleblower reward is at most the slashed effective balance over 512. -/
+  /-- A whistleblower reward is at most the slashed effective balance over 512.
+
+  The Phase 0 beacon chain specification sets 512, §Presets, Rewards and penalties. -/
   quotient : 512 * whistled ≤ raised
   /-- The slashed balances are within their start plus their rise. -/
   slashed : slashedBalanceSum state ≤ start.slashed + raised
@@ -517,6 +527,10 @@ structure ChainHolds (config : Config) (start : RunStart) (step : BlockStep)
   -- That weight starts at zero or more, so the rises add up to at most the weight now.
   --
   -- The bounds then count the rewards of the past epochs, and not the current one.
+  --
+  -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+  --
+  -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
   /-- Some whistleblower rewards and some rise of the slashed balances bound the slashings so far.
 
   The supply and the potential stay within the bounds that they raise. -/
@@ -569,12 +583,20 @@ theorem ChainCharge.le_top
       (departedSince state startEpoch + departingAt state (getCurrentEpoch state).toNat) ≤
         step.departures) :
     -- Times 511, the whistleblower rewards are at most the top of the potential.
+    --
+    -- 512 times the rewards is at most the rise, which is at most the top plus the rewards.
+    --
+    -- The 512: Phase 0 beacon chain specification, §Presets, Rewards and penalties.
     511 * whistled ≤ start.potentialTop preset step budget epochs ∧
       -- The rise of the slashed balances is at most that top plus the whistleblower rewards.
       raised ≤ start.potentialTop preset step budget epochs + whistled := by
   have potential := charge.potential
   have quotient := charge.quotient
   -- The capped weight is at most the rewards of one epoch and the shares leaving now, times 448.
+  --
+  -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+  --
+  -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
   have capped := Nat.min_le_right
     (flagRewardWeight preset (blockPerIncrement preset state) state)
     (448 * (step.rewards +
@@ -686,7 +708,9 @@ private theorem UpgradesPass.snoc {first reached : ForkedBeaconState preset}
 The bounds need no weight of the flags there: the rewards of the epochs so far count them. -/
 private structure FreshCharge (start : RunStart) (step : BlockStep) (budget startEpoch blocks : Nat)
     {fork : Fork} (state : BeaconState preset fork) (whistled raised : Nat) : Prop where
-  /-- A whistleblower reward is at most the slashed effective balance over 512. -/
+  /-- A whistleblower reward is at most the slashed effective balance over 512.
+
+  The Phase 0 beacon chain specification sets 512, §Presets, Rewards and penalties. -/
   quotient : 512 * whistled ≤ raised
   /-- The slashed balances are within their start plus their rise. -/
   slashed : slashedBalanceSum state ≤ start.slashed + raised

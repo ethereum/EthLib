@@ -80,6 +80,8 @@ def Preset.rewardsCeiling (preset : Preset) (budget : Nat) : Nat :=
   -- That product is multiplied by the increments of the budget.
   --
   -- The sum of these products over the three flags is then divided by the weight denominator, 64.
+  --
+  -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
   budget + preset.baseRewardCeiling * (PARTICIPATION_FLAG_WEIGHTS.map (·.toNat)).sum *
     preset.budgetIncrements budget / WEIGHT_DENOMINATOR.toNat
 
@@ -93,6 +95,8 @@ structure RewardsFit (preset : Preset) (config : Config) (budget scoreBound : Na
   perIncrement :
     preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64
   -- So must the increments of the budget times the weight denominator, 64.
+  --
+  -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
   activeIncrements : preset.budgetIncrements budget * WEIGHT_DENOMINATOR.toNat < 2 ^ 64
   -- The base reward bound times the weight of a flag times the increments of the budget must fit.
   flagNumerator : ∀ weight ∈ PARTICIPATION_FLAG_WEIGHTS,

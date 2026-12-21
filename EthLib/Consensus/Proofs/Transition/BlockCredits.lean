@@ -196,6 +196,10 @@ private theorem attestation_credit {attestation : Attestation preset fork}
           total.toNat = activeBalanceTotal s → getBaseReward s total index = .ok reward →
           reward.toNat = base index.toNat) →
         -- Then `448 * credit`, plus the flag sums of `s`, is at most the flag sums of `t`.
+        --
+        -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+        --
+        -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
         credit * ((WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) * WEIGHT_DENOMINATOR.toNat /
             PROPOSER_WEIGHT.toNat) + recentFlagSum s altair base count ≤
           recentFlagSum t altair base count := by
@@ -429,7 +433,9 @@ end KeptSteps
 
 /-! ### The operations of a block -/
 
-/-- The divisor of the proposer reward of an attestation, `(64 - 8) * 64 / 8 = 448`. -/
+/-- The divisor of the proposer reward of an attestation, `(64 - 8) * 64 / 8 = 448`.
+
+The Altair beacon chain specification sets these weights, §Constants, Incentivization weights. -/
 abbrev proposerDenominator : ℕ :=
   (WEIGHT_DENOMINATOR.toNat - PROPOSER_WEIGHT.toNat) * WEIGHT_DENOMINATOR.toNat /
     PROPOSER_WEIGHT.toNat
@@ -1176,6 +1182,10 @@ theorem block_balances {engine : ExecutionEngine preset fork}
         -- The weight `base` is zero past the registry of `s`.
         (∀ i, s.validators.data.size ≤ i → base i = 0) →
         -- Then `448 * credit`, plus the flag sums of `s`, is at most the flag sums of `t`.
+        --
+        -- The 448 is `(64 - 8) * 64 / 8`, from the weights 8 and 64.
+        --
+        -- The weights: Altair beacon chain specification, §Constants, Incentivization weights.
         credit * proposerDenominator + recentFlagSum s altair base count ≤
           recentFlagSum t altair base count) ∧
       -- Each old validator of `s` is later in `t`; each new one has no assigned activation epoch.
