@@ -13,11 +13,7 @@ Not yet released.
   `steps_receiveRpc_forward_once` (new, `Networking/Proofs/Gossip/Steps.lean`) shows that after an RPC forwards or delivers a message, no later RPC within the seen lifetime of its own parameters forwards or delivers its ID.
   Any RPCs, joins, leaves, publishes and disconnections may come between, and heartbeats less than the lifetime of their own seen cache after the first RPC.
   `StepWithin.seen_holds` (new) keeps the seen cache along each step of `StepWithin`, and a disconnection leaves it unchanged.
-  `StepWithin.seen_holds` (new) keeps the seen cache along those steps.
-- In Lean, gossipsub duplicate suppression holds across incoming RPCs, disconnects and heartbeats.
-  `receiveRpc_forward_once` (changed, `Networking/Proofs/Gossip/Router.lean`) now allows disconnect and heartbeat steps between the two RPCs.
-  Each heartbeat runs no later than the last RPC, with at least the same seen-cache lifetime.
-  Its statement changes, as "Changes that break callers" says.
+
 - In Lean, with the blocks of a node in increasing order of slot, only the request limit of the fork cuts its answer to a request for blocks by range ([#7011](https://github.com/ethereum/EthLib/pull/7011)).
   `serveBlocksByRange_eq_filter_take_maxRequestBlocks` (new, `Consensus/Proofs/ReqResp/Serving.lean`) shows it, and `serveBlocksByRange_eq_filter_of_le_maxRequestBlocks` (new) that a request within the limit gets every block that the node holds in its range.
   `serveBlocksByRange_partition` (new) shows that two adjacent requests, their answers joined and cut to the limit, give the answer to the request that covers both.
