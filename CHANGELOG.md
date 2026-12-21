@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, in a reachable store, the voting source of the head is at most the source of the honest vote, outside the case where the head state is the anchor state after genesis ([#7000](https://github.com/ethereum/EthLib/pull/7000)).
   `HonestVoteData.votingSource_epoch_le_source` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) proves it, for a preset whose block-root history covers two epochs.
   `processSlots_currentJustified_mono_of_justification` (new, `Consensus/Proofs/ForkChoice/RealizedJustification.lean`) states that advancing into a later epoch keeps at least the justified epoch of the justification step, and `processSlots_currentJustified_mono` is now public.
+  `Execution.notSlashable_of_viableHead` now derives its former `headSource` hypothesis from the history window and a narrower anchor assumption, as "Changes that break callers" says.
   `Execution.notSlashable_of_viableHead` now proves its former `headSource` hypothesis, as "Changes that break callers" says.
 - In Lean, on a reachable store whose block-root history covers two epochs, the voting source of the head is at most the source of the honest vote, outside an anchor head after genesis.
   `HonestVoteData.getVotingSource_le` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) proves this, and `processSlots_currentJustified_mono` (`Consensus/Proofs/ForkChoice/RealizedJustification.lean`) is now public.

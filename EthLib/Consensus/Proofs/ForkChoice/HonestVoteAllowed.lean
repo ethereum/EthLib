@@ -96,7 +96,7 @@ theorem HonestVoteData.source_settled {store : Store preset fork}
 
 /-- In a reachable store, the voting source of the head is at most the source of the honest vote.
 
-This can fail when the head state is the anchor state after genesis, in a later epoch. -/
+This can fail when the head state is the anchor state after the genesis epoch. -/
 theorem HonestVoteData.votingSource_epoch_le_source {store : Store preset fork}
     -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)

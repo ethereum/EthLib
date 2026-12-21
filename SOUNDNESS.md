@@ -6123,9 +6123,8 @@ The two assumptions:
   `HonestVoteData.votingSource_epoch_le_source` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) proves this.
   For a current-epoch head, advancing its state never lowers its justified epoch (`processSlots_currentJustified_mono`, `Consensus/Proofs/ForkChoice/RealizedJustification.lean`).
   For an earlier-epoch non-anchor head, its unrealized justification is the pull-up of its state (`Store.Reachable.unrealizedJustification_origin`, `Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`), reached at the next epoch start and never lowered after it (`processSlots_currentJustified_mono_of_justification`, `Consensus/Proofs/ForkChoice/RealizedJustification.lean`).
-  At an anchor head after genesis, in an epoch after that of the anchor, the voting source is the anchor epoch.
+  At an anchor head after genesis whose block lies in an earlier epoch than the store, the voting source is the anchor epoch.
   The justified epoch of the advanced anchor state can be earlier, so the bound can fail there.
-  In the epoch of the anchor the bound holds, but the assumption still excludes an anchor head.
 - The source epoch of each vote of `v` in its view is at most the justified epoch of the store of `v`.
   It can fail, for example, with a genesis anchor, blocks of epoch 1 that carry target votes of at least two thirds of the stake, and no block in epoch 2.
   The pulled-up justification of those blocks stays at epoch 0, since justification and finalization change nothing up to epoch 1.
