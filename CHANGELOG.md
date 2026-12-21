@@ -15,6 +15,7 @@ Not yet released.
   `keepsCodeOrigin_processMessageCall` and `keepsCodeOrigin_processTransaction` (new, `Execution/Proofs/Transactions/CodeOrigin.lean`) show that a message call and a transaction keep the origin of the code hashes.
   The second holds with any precompiles and lifted rules, and `keepsCodeOrigin_buyGas` now holds for any lifted rules.
   `keepsCodeOrigin_recordAccountRead` is now public, and `codeWrites_deleteAccounts` moves to `Execution/Proofs/Transactions/CodeOrigin.lean`.
+
 - In Lean, Snappy copies of `len` bytes at one offset take `3 * ceil(len / 64)` bytes ([#6984](https://github.com/ethereum/EthLib/pull/6984)).
   They take 1 byte less when the offset is below 2048 and the last copy copies 4 to 11 bytes.
   `length_copyElement` and `size_emitCopies` (new, `Networking/Proofs/Snappy/CompressSize.lean`) give the exact sizes of one copy element and of `emitCopies`.
