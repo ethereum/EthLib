@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.History.Ere
 public import EthLib.Execution.Proofs.History.Era1
 import EthLib.Base.Proofs.CodeInjective
+import EthLib.Serialization.Proofs.Ssz.Codec.CanonicalTable
 
 /-!
 # Proofs: the parts of the blocks of an ere file, and their chain
@@ -107,6 +108,109 @@ theorem readDynamicIndex_bounds {data : ByteArray} {index : DynamicIndex}
   obtain ⟨i, -, rfl⟩ := List.mem_map.mp hr
   obtain ⟨k, -, rfl⟩ := List.mem_map.mp ho
   exact E2store.readInt64_bounds data _
+
+/-- A decoded index records its header words, trailer words, and each 8-byte offset cell. -/
+private theorem readDynamicIndex_words {data : ByteArray} {index : DynamicIndex}
+    -- The byte array decodes to the index.
+    (h : readDynamicIndex data = .ok index) :
+    -- At least two components per block,
+    2 ≤ index.componentCount ∧
+      -- exact total byte length,
+      data.size = 24 + 8 * (index.componentCount * index.offsets.length) ∧
+      -- starting block number at offset 0,
+      index.startingNumber = Ssz.readUint data 0 8 ∧
+      -- component count in the penultimate 8-byte word,
+      index.componentCount = Ssz.readUint data (data.size - 16) 8 ∧
+      -- block count in the final 8-byte word,
+      index.offsets.length = Ssz.readUint data (data.size - 8) 8 ∧
+      -- and each offset cell read from its fixed 8-byte slot.
+      ∀ i < index.offsets.length, ∀ k < index.componentCount,
+        (index.offsets[i]?).bind (fun row => row[k]?) =
+          some (E2store.readInt64 data (8 + 8 * (index.componentCount * i + k))) := by
+  unfold readDynamicIndex at h
+  split at h
+  · cases h
+  dsimp only at h
+  split at h
+  · cases h
+  rename_i hc
+  split at h
+  · cases h
+  rename_i hs
+  generalize Ssz.readUint data (data.size - 16) 8 = c at hc hs h ⊢
+  generalize Ssz.readUint data (data.size - 8) 8 = n at hs h ⊢
+  obtain rfl := Except.ok.inj h
+  simp only [List.length_map, List.length_range]
+  refine ⟨by omega, by omega, True.intro, True.intro, True.intro, ?_⟩
+  intro i hi k hk
+  simp only [List.getElem?_map, List.getElem?_range, hi, hk, Option.map_some, Option.bind_some]
+
+/-- Reducing a signed 64-bit little-endian word modulo `2^64` recovers its unsigned value. -/
+private theorem readInt64_mod_two_pow (data : ByteArray) (pos : Nat) :
+    (E2store.readInt64 data pos % 2 ^ 64).toNat = Ssz.readUint data pos 8 := by
+  have fits := Ssz.readUint_lt data pos 8
+  unfold E2store.readInt64
+  rw [BitVec.toInt_emod_two_pow, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits, Int.toNat_natCast]
+
+/-- Two byte arrays of equal 8-byte-multiple size that agree on every 8-byte word are equal. -/
+private theorem eq_of_readUint_eight {a b : ByteArray} {count : Nat}
+    (sa : a.size = 8 * count) (sb : b.size = 8 * count)
+    (words : ∀ i < count, Ssz.readUint a (8 * i) 8 = Ssz.readUint b (8 * i) 8) :
+    a = b := by
+  apply ByteArray.ext_getElem (sa.trans sb.symm)
+  intro i ia ib
+  let word := i / 8
+  let within := i % 8
+  have wordLt : word < count := (Nat.div_lt_iff_lt_mul (by decide)).mpr (by omega)
+  have boundsA : 8 * word + 8 ≤ a.size := by omega
+  have boundsB : 8 * word + 8 ≤ b.size := by omega
+  have eq : a.extract (8 * word) (8 * word + 8) = b.extract (8 * word) (8 * word + 8) := by
+    rw [← Ssz.uintBytes_readUint_slice a _ _ boundsA, ← Ssz.uintBytes_readUint_slice b _ _ boundsB,
+      words word wordLt]
+  have subA : within < (a.extract (8 * word) (8 * word + 8)).size := by
+    rw [ByteArray.size_extract, Nat.min_eq_left boundsA]
+    have lt := Nat.mod_lt i (by decide : 0 < 8)
+    omega
+  have subB : within < (b.extract (8 * word) (8 * word + 8)).size := eq ▸ subA
+  have value : (a.extract (8 * word) (8 * word + 8))[within]'subA =
+      (b.extract (8 * word) (8 * word + 8))[within]'subB := by
+    congr
+  rw [ByteArray.getElem_extract, ByteArray.getElem_extract] at value
+  simpa [word, within, Nat.div_add_mod] using value
+
+/-- Two byte arrays that decode to the same dynamic index are identical. -/
+theorem readDynamicIndex_inj {data other : ByteArray} {index : DynamicIndex}
+    -- The first byte array decodes to the index.
+    (first : readDynamicIndex data = .ok index)
+    -- The second byte array decodes to the same index.
+    (second : readDynamicIndex other = .ok index) :
+    -- Both byte arrays are equal.
+    data = other := by
+  obtain ⟨positive, size, start, components, count, cell⟩ := readDynamicIndex_words first
+  obtain ⟨_, size', start', components', count', cell'⟩ := readDynamicIndex_words second
+  let body := index.componentCount * index.offsets.length
+  have sizeEq : data.size = other.size := size.trans size'.symm
+  apply eq_of_readUint_eight (count := body + 3) (by omega) (by omega)
+  intro w bound
+  by_cases head : w = 0
+  · subst w
+    simpa using start.symm.trans start'
+  by_cases tail : w = body + 2
+  · rw [show 8 * w = data.size - 8 by omega]
+    exact count.symm.trans (by simpa [sizeEq] using count')
+  by_cases prev : w = body + 1
+  · rw [show 8 * w = data.size - 16 by omega]
+    exact components.symm.trans (by simpa [sizeEq] using components')
+  · let q := w - 1
+    have rowLt : q / index.componentCount < index.offsets.length :=
+      (Nat.div_lt_iff_lt_mul (by omega)).mpr (by rw [Nat.mul_comm]; omega)
+    have colLt : q % index.componentCount < index.componentCount := Nat.mod_lt _ (by omega)
+    have off : 8 + 8 * (index.componentCount * (q / index.componentCount) +
+        q % index.componentCount) = 8 * w := by
+      rw [Nat.div_add_mod]; omega
+    have sameCell := Option.some.inj ((cell _ rowLt _ colLt).symm.trans (cell' _ rowLt _ colLt))
+    rw [off] at sameCell
+    rw [← readInt64_mod_two_pow data, ← readInt64_mod_two_pow other, sameCell]
 
 /-! ### The records and the blocks -/
 
