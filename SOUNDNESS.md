@@ -8618,6 +8618,8 @@ It applies the rule of the specification that finalizes the old current justifie
 `Run.justification_of_same_epoch` (`Consensus/Proofs/Transition/EpochReads.lean`) shows that the run of `e + 1` keeps the justified checkpoint and the bits that the end of `e` left.
 In the specification, that rule finalizes `e` at the end of `e + 1` only if `e` was justified at the end of `e`; no theorem states this necessity.
 So the votes for `e` that blocks of `e + 1` include cannot replace the first quorum: they justify `e` only at the end of `e + 1`, and then `e` is not finalized at the end of `e + 1`.
+`Run.finalized_previous_eq_currentJustified` (same file) proves that necessity at any fork.
+When a slot step at epoch end finalizes the previous epoch, that checkpoint was already the current justified checkpoint when the epoch began.
 
 `quorum_of_stakeMargin` (`Consensus/Proofs/StakeMovement.lean`) moves the two-thirds hypothesis of those steps to a starting state `x`.
 It takes a branch from `x` to a later state `w`, before Gloas, inside the window of the a priori drift and under its guard.

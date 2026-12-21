@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, finalizing the previous epoch at epoch end needs it to be justified when the epoch began.
+  This holds along any single-epoch run at any fork.
+  `Run.finalized_previous_eq_currentJustified` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) proves this necessity direction.
+  No existing statement changes.
 - In Lean, an uncompressed Snappy framed stream of `n` bytes has exact size `10 + n + 8 * ceil(n / 65536)`, and the framed stream that compresses has at least `10 + 8 * ceil(n / 65536)` bytes ([#6981](https://github.com/ethereum/EthLib/pull/6981)).
   `length_uncompressedChunk`, `length_encodeChunks_uncompressedChunk`, `le_length_encodeChunks` and `size_encodeFramesUncompressed` (new, `Networking/Proofs/Snappy/Frame.lean`) give the sizes of chunks and of the uncompressed stream.
   `length_dataChunk` and `le_size_encodeFrames` (new, `Networking/Proofs/Snappy/FrameEncode.lean`) give the size of a data chunk in its shorter form and the lower bound of the stream that compresses.
