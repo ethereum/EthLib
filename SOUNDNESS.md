@@ -3450,7 +3450,6 @@ From Glamsterdam, `BodyBurns.total_eq_zero_of_glamsterdam` proves that the total
 
 From Glamsterdam, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.
 `stateTransition_accessList_namesAccount_withdrawals` (`Execution/Proofs/Blocks/AccessListComplete.lean`) proves it.
-For exact support, `applyBody_namesAccount_iff`, `AccessListBuilder.length_build_le` and `applyBody_not_namesAccount_coinbase_of_empty` (`Execution/Proofs/Blocks/AccessListSupport.lean`) show that from Glamsterdam the built list names exactly the touched accounts, has minimum row count among lists covering them, and excludes the beneficiary of an empty block unless another phase touches it.
 EIP-7928 (Scope and Inclusion) asks for that entry whatever the amount of the withdrawal, so a withdrawal of 0 wei counts too.
 Withdrawals that succeed read an account exactly when one of them names it (`mem_accountReads_withdrawalState_iff`, `Execution/Proofs/Blocks/Withdrawal.lean`).
 The list that the builder builds after the body covers every account that they read, so it names each recipient (`applyBody_namesAccount_withdrawals`).
@@ -3469,8 +3468,14 @@ So `coinbase_mem_processTransaction` leaves out those forks.
 The list that the builder builds after the body covers every account that these runs read.
 So it names each system contract and each sender at every fork, each contract from its own fork (`applyBody_namesAccount_systemContracts`, `applyBody_namesAccount_senders`).
 Before Spurious Dragon and from Paris, it also names the fee recipient of a body with a transaction (`applyBody_namesAccount_coinbase`).
-No theorem says that the list leaves an account out.
-EIP-7928 leaves out the fee recipient of a block without transactions, for example, unless the block accesses it otherwise.
+
+From Glamsterdam, the list that the builder builds after a body names only the accounts that the body accessed.
+`applyBody_namesAccount_iff` (`Execution/Proofs/Blocks/AccessListSupport.lean`) proves that it names an account exactly when a call of the body accessed it.
+A call accesses an account when its final state records a read or a write of the account or of one of its storage keys.
+The calls are the system calls at the start, the withdrawals, the calls to the request contracts and the transactions.
+So a block without transactions names its fee recipient only when one of the other calls accesses it, as EIP-7928 asks in Recording Semantics by Change Type.
+The access is the one that the state of each call records.
+The theorem does not show which accounts a given contract or transaction reads, such as the address that sends the system calls.
 
 ### The authorizations of EIP-7702
 

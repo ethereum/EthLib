@@ -329,6 +329,15 @@ theorem namesAccount_build {b : AccessListBuilder} {address : Address}
   obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp (Std.ExtTreeMap.mem_iff_isSome_getElem?.mp h)
   exact ⟨r.toChanges address, toChanges_mem_build hr, rfl⟩
 
+/-- The list names an account exactly when the builder holds a record for it. -/
+theorem namesAccount_build_iff (b : AccessListBuilder) (address : Address) :
+    BlockAccessList.NamesAccount b.build address ↔ address ∈ b.accounts := by
+  refine ⟨?_, namesAccount_build⟩
+  rintro ⟨row, mem, rfl⟩
+  obtain ⟨⟨x, r⟩, h, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp mem)
+  exact Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr
+    (Option.isSome_iff_exists.mpr ⟨r, Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp h⟩)
+
 /-- Each named key is in the entry of its account: among its changed slots, or its reads. -/
 theorem namesKey_build {b : AccessListBuilder} {address : Address} {key : Bytes32}
     (h : b.NamesKey address key) : BlockAccessList.NamesKey b.build address key := by
