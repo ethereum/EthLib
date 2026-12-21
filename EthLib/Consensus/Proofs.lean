@@ -159,6 +159,7 @@ public import EthLib.Consensus.Proofs.KeymanagerApi.Server
 public import EthLib.Consensus.Proofs.KeymanagerApi.Settings
 public import EthLib.Consensus.Proofs.KeymanagerApi.Types
 public import EthLib.Consensus.Proofs.KeymanagerApi.VoluntaryExit
+public import EthLib.Consensus.Proofs.KeymanagerApi.VoluntaryExitRun
 public import EthLib.Consensus.Proofs.Frames
 public import EthLib.Consensus.Proofs.LeakFinality
 public import EthLib.Consensus.Proofs.Mutators

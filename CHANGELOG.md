@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an exit that the Keymanager API signs at Deneb or later, for a client whose keys match their secrets, verifies in every later state of a run before PQ ([#7022](https://github.com/ethereum/EthLib/pull/7022)).
+  `verify_of_signVoluntaryExit_of_run_lt_pq` (new, `Consensus/Proofs/KeymanagerApi/VoluntaryExitRun.lean`) derives that each validator keeps its key along the run, with no assumption on the registry.
+  From PQ, no BLS signature verifies under a validator key of a state reached from genesis (`verify_pubkey_eq_false_of_pq`, new), so such a client signs no exit (`signVoluntaryExit_ne_ok_of_pq`, new).
+  No existing statement changes.
+
 - In Lean on the PQ branch, the first of two deposits to a new key fixes its validator, when its credentials are not BLS credentials ([#7013](https://github.com/ethereum/EthLib/pull/7013), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
   The second deposit only adds its amount to the balance of that validator.
   `applyPendingDeposit_pq_newKey_topUp` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two deposits that name one new key, holds under any signature checks, and reads no credentials of the second.
