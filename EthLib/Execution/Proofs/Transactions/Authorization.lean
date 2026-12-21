@@ -757,6 +757,42 @@ theorem meter_applyAuthorizations {chainId : Nat} {state : TransactionState}
 
 end Meter
 
+/-! ## The refund of the authorizations -/
+
+/-- An authorization raises the refund by at most 12500 up to BPO5, and not at all from Glamsterdam.
+
+That is `PER_EMPTY_ACCOUNT_COST - PER_AUTH_BASE_COST` of [EIP-7702][eip7702], step 7.
+
+From Glamsterdam, [EIP-2780][eip2780] drops that refund.
+
+[eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
+[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#interactions-with-other-eips
+-/
+theorem refund_applyAuthorization_le {done done' : Delegations Meter} {auth : Authorization}
+    -- The authorization applies, from `done` to `done'`.
+    (h : applyAuthorization fork chainId done auth = .ok done') :
+    done'.refund ≤ done.refund + if fork < .glamsterdam then 12500 else 0 := by
+  rcases applyAuthorization_cases h with rfl | ⟨authority, -, -, ⟨-, rfl⟩ |
+    ⟨-, paid, state, refund, hpay, hdelegate, rfl⟩⟩
+  · omega
+  · simp
+  · -- The payment keeps the refund, and the delegation adds 12500 or 0.
+    rw [(state_payAuthorization hpay).2.2, (delegate_eq_ok hdelegate).1]
+    dsimp only
+    split <;> split <;> simp_all
+
+/-- The authorizations refund at most 12500 each up to BPO5, and nothing from Glamsterdam. -/
+theorem refund_applyAuthorizations_le {state : TransactionState}
+    {accessed paid : Std.ExtTreeSet Address} {meter : Meter} {auths : List Authorization}
+    {done : Delegations Meter}
+    -- The authorizations of the transaction apply, and leave `done`.
+    (h : applyAuthorizations fork chainId state accessed meter paid auths = .ok done) :
+    done.refund ≤ (if fork < .glamsterdam then 12500 else 0) * auths.length := by
+  -- The fold starts with no refund, and each step adds at most the bound.
+  have := foldlM_ok_le_add_sum (·.refund) (fun _ => if fork < .glamsterdam then 12500 else 0)
+    (fun _ _ _ hstep => refund_applyAuthorization_le hstep) h
+  simpa [List.map_const', List.sum_replicate_nat, Nat.mul_comm] using this
+
 /-! ## The authorizations succeed
 
 No statement here assumes anything of the recovery of an authority.
