@@ -5824,6 +5824,7 @@ Not yet released.
   In `scripts/EvmGasCoverage.lean`, a CREATE2 whose stack lacks its salt word no longer gets a CREATE address; a successful step never reaches that case.
   Migration: write `.create` for `false` and `.create2` for `true`; write `.create` for CREATE with a salt word, and `.create2 salt` for CREATE2; write `scheme.words ++ rest` for `(if create2 then [salt] else []) ++ rest`.
 
+
 - In Lean, the premise `reaches` of `Run.slotPaymentReleased_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) bounds the quorum read on `middle`, the state before the slot step ([#6953](https://github.com/ethereum/EthLib/pull/6953); the theorem is from [#6828](https://github.com/ethereum/EthLib/pull/6828)).
   Before, it quantified over the states `cached` and `pending`, with `processSlot middle = .ok cached` and `epochBeforePayments config checks cached = .ok pending`, and bounded the quorum read on `pending`.
   Now it reads `∀ quorum, getBuilderPaymentQuorumThreshold middle = .ok quorum → quorum.toNat ≤ x.slotPaymentWeight slot + Models.stake balance voters`.
