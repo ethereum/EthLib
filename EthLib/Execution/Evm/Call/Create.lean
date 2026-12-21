@@ -48,10 +48,7 @@ open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
-/-- The greatest nonce of an account, `2^64 - 1`, by the specification of [EIP-2681][eip-2681].
-
-[eip-2681]: https://eips.ethereum.org/EIPS/eip-2681#specification -/
-def MAX_NONCE : Nat := 2 ^ 64 - 1
+open EthLib.Execution.State (MAX_NONCE)
 
 /-- The gas that a creation passes on at fork `fork`, from the gas left after it pays.
 

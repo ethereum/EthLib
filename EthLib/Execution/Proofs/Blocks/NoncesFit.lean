@@ -24,7 +24,7 @@ namespace EthLib.Execution.Blocks
 
 open EthLib.Base
 open EthLib.Execution.Evm
-open EthLib.Execution.State (BlockState EMPTY_ACCOUNT State TransactionState)
+open EthLib.Execution.State (BlockState EMPTY_ACCOUNT MAX_NONCE State TransactionState)
 open EthLib.Execution.Transactions
 
 variable {fork : Fork}

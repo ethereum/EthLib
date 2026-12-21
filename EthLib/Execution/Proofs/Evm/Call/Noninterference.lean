@@ -22,7 +22,7 @@ These are local steps toward the coverage of [EIP-7928, Scope and Inclusion][bal
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Hash32)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Base.Fork} {Meter : Type} [GasMeter Meter]
 

@@ -37,6 +37,11 @@ structure Account where
   codeHash : Hash32
   deriving DecidableEq, Repr
 
+/-- The greatest nonce of an account, `2^64 - 1`, by [EIP-2681][eip-2681].
+
+[eip-2681]: https://eips.ethereum.org/EIPS/eip-2681#specification -/
+def MAX_NONCE : Nat := 2 ^ 64 - 1
+
 /-- The Keccak-256 hash of the empty byte string, the code hash of an account with no code.
 
 It is `KEC(())` of a simple account in §4.1 of the [Yellow Paper][yp].

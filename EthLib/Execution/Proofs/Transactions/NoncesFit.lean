@@ -21,7 +21,7 @@ namespace EthLib.Execution.State
 An absent account counts as none. -/
 def State.NoncesFit (state : State) : Prop :=
   ∀ address account, state.getAccountOptional address = some account →
-    account.nonce ≤ Evm.MAX_NONCE
+    account.nonce ≤ MAX_NONCE
 
 /-- Every account of the block state, with its writes, has a nonce of at most `2^64 - 1`. -/
 def BlockState.NoncesFit (block : BlockState) : Prop :=
@@ -49,7 +49,7 @@ theorem BlockState.noncesFit_ofState_iff (state : State) :
     unfold TransactionState.getAccount
     rw [same]
     cases hacc : state.getAccountOptional address with
-    | none => simp [EMPTY_ACCOUNT, Evm.MAX_NONCE]
+    | none => simp [EMPTY_ACCOUNT, MAX_NONCE]
     | some account => exact hfit address account hacc
 
 end EthLib.Execution.State
@@ -58,7 +58,7 @@ namespace EthLib.Execution.Transactions
 
 open EthLib.Base
 open EthLib.Execution.Evm
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Fork} {tx : Transaction}
 
@@ -89,7 +89,7 @@ private theorem noncesFit_applyAuthorization {chainId : Nat} {done done' : Deleg
       obtain ⟨code, -, haccept⟩ := bind_ok_iff.mp haccept
       simp only [pure, Except.pure, Except.ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at haccept
       exact haccept.2
-    have hlt : auth.nonce.toNat < 2 ^ 64 - 1 := by
+    have hlt : auth.nonce.toNat < MAX_NONCE := by
       simp only [authorizationInScope, Bool.and_eq_true, decide_eq_true_eq] at hscope
       exact hscope.2
     rw [hstate] at hself hother
@@ -97,7 +97,7 @@ private theorem noncesFit_applyAuthorization {chainId : Nat} {done done' : Deleg
     by_cases hne : address = authority
     · subst hne
       rw [hself]
-      simp only [State.TransactionState.getAccount_recordAccountRead, hnonce, MAX_NONCE]
+      simp only [State.TransactionState.getAccount_recordAccountRead, hnonce]
       omega
     · unfold State.TransactionState.getAccount
       rw [hother address hne]

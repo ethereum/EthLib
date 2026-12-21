@@ -20,14 +20,14 @@ namespace EthLib.Execution.State
 
 An absent account reads as the empty account, whose nonce is 0. -/
 def TransactionState.NoncesFit (tx : TransactionState) : Prop :=
-  ∀ address, (tx.getAccount address).nonce ≤ Evm.MAX_NONCE
+  ∀ address, (tx.getAccount address).nonce ≤ MAX_NONCE
 
 end EthLib.Execution.State
 
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork U256)
-open EthLib.Execution.State (Account StateError TransactionState)
+open EthLib.Execution.State (Account MAX_NONCE StateError TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 

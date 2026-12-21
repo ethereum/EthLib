@@ -377,7 +377,7 @@ theorem validateTransaction_eq_ok_iff
         -- Its gas limit covers the least gas limit of the fork.
         minimumGas fork sender tx ≤ tx.gas.toNat ∧
         -- Its nonce is below `2^64 - 1`.
-        tx.nonce.toNat < 2 ^ 64 - 1 ∧
+        tx.nonce.toNat < State.MAX_NONCE ∧
         -- From Shapella its init code has at most the size that the fork allows.
         (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork) ∧
         -- From Fusaka to BPO5 its gas limit is at most `2^24`.
@@ -433,7 +433,7 @@ theorem validateTransaction_ok
       -- Its gas limit covers the least gas limit of the fork.
       minimumGas fork sender tx ≤ tx.gas.toNat ∧
       -- Its nonce is below `2^64 - 1`.
-      tx.nonce.toNat < 2 ^ 64 - 1 ∧
+      tx.nonce.toNat < State.MAX_NONCE ∧
       -- From Shapella its init code has at most the size that the fork allows.
       (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork) ∧
       -- From Fusaka to BPO5 its gas limit is at most `2^24`.

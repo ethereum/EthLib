@@ -30,7 +30,7 @@ open EthLib.Base
 open EthLib.Cryptography.Secp256k1
 open EthLib.Execution.Evm (EvmError GasMeter delegationIndicator isValidDelegation)
 open EthLib.Execution.Evm.GasCosts
-open EthLib.Execution.State (StateError TransactionState)
+open EthLib.Execution.State (MAX_NONCE StateError TransactionState)
 open EthLib.Serialization.Rlp
 
 /-- The byte before the encoding of an authorization in the hash that its authority signs.
@@ -81,7 +81,7 @@ def authorizationInScope (chainId : Nat) (auth : Authorization) : Bool :=
   -- Step 1: the chain ID is 0 or the ID of the current chain.
   --
   -- Step 2: the nonce is below `2^64 - 1`.
-  (auth.chainId.toNat = 0 || auth.chainId.toNat = chainId) && auth.nonce.toNat < 2 ^ 64 - 1
+  (auth.chainId.toNat = 0 || auth.chainId.toNat = chainId) && auth.nonce.toNat < MAX_NONCE
 
 /-- Whether the authority may take an authorization: its code and its nonce allow it.
 
