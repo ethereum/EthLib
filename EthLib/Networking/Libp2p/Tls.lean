@@ -17,8 +17,8 @@ Peer authentication follows libp2p TLS, [Peer Authentication][auth] and [Public 
 Host keys may be secp256k1 or P-256; Ed25519 and RSA host keys are rejected as unsupported.
 
 [rfc5280]: https://www.rfc-editor.org/rfc/rfc5280#section-4.1
-[auth]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/tls/tls.md#peer-authentication
-[ext]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/tls/tls.md#libp2p-public-key-extension
+[auth]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/tls/tls.md#peer-authentication
+[ext]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/tls/tls.md#libp2p-public-key-extension
 -/
 
 @[expose] public section
@@ -358,7 +358,11 @@ def readCertificate (input : ByteArray) : Except TlsCertError Certificate := do
     | _ => throw .certificate
   | _ => throw .certificate
 
-/-- The libp2p public-key extension OID `1.3.6.1.4.1.53594.1.1`, as DER content. -/
+/-- The libp2p public-key extension OID `1.3.6.1.4.1.53594.1.1`, as DER content.
+
+The OID is fixed in [§libp2p Public Key Extension][extension].
+
+[extension]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/tls/tls.md#libp2p-public-key-extension -/
 def libp2pOid : Oid :=
   -- X.690 §8.19: 40 * 1 + 3 = 0x2b, then 6, 1, 4, 1, 53594 in base 128 as 83 a2 5a, 1 and 1.
   ⟨#[0x2b, 0x06, 0x01, 0x04, 0x01, 0x83, 0xa2, 0x5a, 0x01, 0x01]⟩
@@ -468,14 +472,18 @@ def signedKey (certificate : Certificate) : Except TlsCertError (ByteArray × By
   -- Two instances: RFC 5280 §4.2 forbids them, and the certificate reader rejects them already.
   | _ => throw (.duplicateExtension libp2pOid.data.toList)
 
-/-- The message the host key signs: `libp2p-tls-handshake:`, then the certificate's SPKI. -/
+/-- The message the host key signs: `libp2p-tls-handshake:`, then the certificate's SPKI.
+
+The prefix is fixed in [§libp2p Public Key Extension][extension].
+
+[extension]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/tls/tls.md#libp2p-public-key-extension -/
 def hostMessage (spki : ByteArray) : ByteArray :=
   -- The concatenation of the string and the encoded SubjectPublicKeyInfo of the certificate.
   "libp2p-tls-handshake:".toUTF8 ++ spki
 
 /-- Verify the host signature and derive the peer ID, libp2p peer IDs [Keys][keys].
 
-[keys]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/peer-ids/peer-ids.md#keys
+[keys]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/peer-ids/peer-ids.md#keys
 -/
 def authenticateHost (policy : Policy) (spki key signature : ByteArray) :
     Except TlsCertError ByteArray := do

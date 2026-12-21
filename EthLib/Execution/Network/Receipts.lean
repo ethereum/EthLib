@@ -32,10 +32,18 @@ open EthLib.Serialization.Rlp
 open EthLib.Execution.Blocks
 open EthLib.Execution.Transactions (TxType)
 
-/-- The message ID of GetReceipts. -/
+/-- The message ID of GetReceipts.
+
+It is the ID in the heading [§GetReceipts (0x0f)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#getreceipts-0x0f -/
 def GET_RECEIPTS_ID : Nat := 0x0f
 
-/-- The message ID of Receipts. -/
+/-- The message ID of Receipts.
+
+It is the ID in the heading [§Receipts (0x10)][message].
+
+[message]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#receipts-0x10 -/
 def RECEIPTS_ID : Nat := 0x10
 
 /-- The size in bytes that a Receipts message must overflow to cut a list short: 10 MiB.

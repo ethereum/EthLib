@@ -29,7 +29,11 @@ namespace EthLib.Networking.Discv4
 open EthLib.Cryptography.Secp256k1
 open EthLib.Serialization.Rlp
 
-/-- How long an endpoint proof lasts, in seconds: 12 hours. -/
+/-- How long an endpoint proof lasts, in seconds: 12 hours.
+
+A Pong within the last 12 hours verifies a sender, in [§Endpoint Proof][proof].
+
+[proof]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#endpoint-proof -/
 def ENDPOINT_PROOF_SECONDS : Nat := 12 * 3600
 
 /-- Where a packet comes from: its IP address and UDP port. -/

@@ -19,15 +19,17 @@ The multiplexer always has its own negotiation, since inlining it in the handsha
 
 The consensus layer names only Noise, and whether a node may propose another first is open.
 
-[up]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/connections/README.md#upgrading-connections
-[noise]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/noise/README.md#negotiation
+[up]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/connections/README.md#upgrading-connections
+[noise]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/noise/README.md#negotiation
 -/
 
 @[expose] public section
 
 namespace EthLib.Networking.Libp2p.Upgrade
 
-/-- The name of noise-libp2p in multistream-select. -/
+/-- The name of noise-libp2p in multistream-select, from [§Negotiation][negotiation].
+
+[negotiation]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/noise/README.md#negotiation -/
 def noiseId : ByteArray :=
   -- noise-libp2p is identified by the protocol ID string /noise.
   "/noise".toUTF8

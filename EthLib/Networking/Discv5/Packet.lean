@@ -23,19 +23,41 @@ namespace EthLib.Networking.Discv5
 
 open EthLib.Cryptography
 
-/-- The protocol ID at the start of every header, "discv5" in ASCII. -/
+/-- The protocol ID at the start of every header, "discv5" in ASCII.
+
+It is `protocol-id = "discv5"` of [§Protocol Header][header].
+
+[header]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#protocol-header -/
 def PROTOCOL_ID : List UInt8 := [0x64, 0x69, 0x73, 0x63, 0x76, 0x35]
 
-/-- The protocol version of the header, `0x0001`. -/
+/-- The protocol version of the header, `0x0001`.
+
+It is `version = 0x0001` of [§Protocol Header][header].
+
+[header]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#protocol-header -/
 def VERSION : List UInt8 := [0x00, 0x01]
 
-/-- The size of the header before the authdata: 6 + 2 + 1 + 12 + 2 bytes. -/
+/-- The size of the header before the authdata: 6 + 2 + 1 + 12 + 2 bytes.
+
+The terms are the protocol ID, `version`, `flag`, the `uint96` nonce and `authdata-size`.
+
+They are the fields of `static-header` in [§Protocol Header][header].
+
+[header]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#protocol-header -/
 def STATIC_HEADER_SIZE : Nat := 23
 
-/-- The smallest packet, in bytes. -/
+/-- The smallest packet, in bytes.
+
+It is the minimum size of 63 bytes of [§UDP Communication][udp].
+
+[udp]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#udp-communication -/
 def MIN_PACKET_SIZE : Nat := 63
 
-/-- The largest packet, in bytes. -/
+/-- The largest packet, in bytes.
+
+It is the maximum size of 1280 bytes of [§UDP Communication][udp].
+
+[udp]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#udp-communication -/
 def MAX_PACKET_SIZE : Nat := 1280
 
 /-- The authdata of a packet, one form for each flag. -/
@@ -262,7 +284,15 @@ def Packet.messageAd (p : Packet) : Except PacketError ByteArray := do
   -- `message-ad = masking-iv || header`.
   return ⟨(p.maskingIv.toList ++ (← p.header.encode)).toArray⟩
 
-/-- The size of the GCM tag that follows the ciphertext, in bytes. -/
+/-- The size of the GCM tag that follows the ciphertext, in bytes.
+
+The wire text names AES-GCM but not its tag length.
+
+The 16 byte MAC is stated in [§Encryption/Decryption][vectors] of the discv5 test vectors.
+
+A 128-bit tag is one of the lengths that NIST SP 800-38D, §5.2.1.2 allows.
+
+[vectors]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire-test-vectors.md#encryptiondecryption -/
 def TAG_SIZE : Nat := 16
 
 /-- The encrypted message: AES-128-GCM of the plaintext, then its 16-byte tag. -/

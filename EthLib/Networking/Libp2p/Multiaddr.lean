@@ -44,7 +44,9 @@ inductive Protocol where
 /-- The protocols, in the order of the table. -/
 def Protocol.all : List Protocol := [.ip4, .tcp, .udp, .ip6, .p2p, .quicV1]
 
-/-- The code of a protocol, from the table. -/
+/-- The code of a protocol, from the column `code` of [`protocols.csv`][table].
+
+[table]: https://github.com/multiformats/multiaddr/blob/7a0710a4a2a425f9280a148561a3ff5af80aa2f5/protocols.csv -/
 def Protocol.code : Protocol → Nat
   | .ip4 => 4
   | .tcp => 6
@@ -53,7 +55,9 @@ def Protocol.code : Protocol → Nat
   | .p2p => 421
   | .quicV1 => 461
 
-/-- The name of a protocol in text, from the table. -/
+/-- The name of a protocol in text, from the column `name` of [`protocols.csv`][table].
+
+[table]: https://github.com/multiformats/multiaddr/blob/7a0710a4a2a425f9280a148561a3ff5af80aa2f5/protocols.csv -/
 def Protocol.name : Protocol → String
   | .ip4 => "ip4"
   | .tcp => "tcp"

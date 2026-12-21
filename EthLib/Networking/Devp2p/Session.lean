@@ -13,7 +13,7 @@ The frame layer hands the session the data of each frame: the message ID, then t
 
 The Snappy compression of the messages after Hello comes from [EIP-706][eip706].
 
-[eip706]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-706.md#specification
+[eip706]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-706.md#specification
 
 The IDs from `0x10` on belong to the capabilities that both peers share.
 
@@ -61,7 +61,9 @@ inductive DisconnectReason where
   | other
 deriving DecidableEq, Repr
 
-/-- The number of a reason. -/
+/-- The number of a reason, from the table of reasons of [§Disconnect (0x01)][disconnect].
+
+[disconnect]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#disconnect-0x01 -/
 def DisconnectReason.toNat : DisconnectReason → Nat
   | .requested => 0x00
   | .tcpError => 0x01

@@ -11,7 +11,7 @@ State tuples contain keys and must be kept private and passed back without modif
 
 Framing follows [noise-libp2p][libp2p], "Wire Format".
 
-[libp2p]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/noise/README.md
+[libp2p]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/noise/README.md
 -/
 
 public section

@@ -16,7 +16,7 @@ The source marks mplex as deprecated and recommends QUIC or yamux instead.
 
 The source is the sections Message format and Protocol of [mplex][mplex].
 
-[mplex]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/mplex/README.md#message-format
+[mplex]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/mplex/README.md#message-format
 -/
 
 @[expose] public section
@@ -27,7 +27,9 @@ open EthLib.Networking.Encoding
 
 /-- The name of mplex in multistream-select.
 
-The networking specification of the consensus layer gives it, since the mplex source does not. -/
+The networking specification of the consensus layer gives it, since the mplex source does not.
+
+It is in §Multiplexing of the Phase 0 networking specification. -/
 def protocolId : ByteArray := "/mplex/6.7.0".toUTF8
 
 /-- What a frame does to its stream, from the section Flag Values. -/
@@ -48,7 +50,9 @@ inductive Flag where
   | resetInitiator
   deriving Repr, DecidableEq
 
-/-- The value of a flag, from 0 to 6. -/
+/-- The value of a flag, from 0 to 6, in [§Flag Values][flags].
+
+[flags]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/mplex/README.md#flag-values -/
 def Flag.toNat : Flag → Nat
   -- Flag Values: NewStream 0, MessageReceiver 1, MessageInitiator 2, CloseReceiver 3.
   --
@@ -81,12 +85,18 @@ def Flag.ends : Flag → Bool
 
 /-- The first stream ID that does not fit a header.
 
-A header holds 63 bits, and the flag takes three of them. -/
+A header holds 63 bits, and the flag takes three of them.
+
+The bound `2^60 - 1` on a stream ID is stated in [§Message format][format].
+
+[format]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/mplex/README.md#message-format -/
 def streamIdBound : Nat :=
   -- Message format: a header has at most 9 bytes, so the maximum stream ID is `2^60 - 1`.
   2 ^ 60
 
-/-- The most data in one message: 1 MiB, from the section Writing to a stream. -/
+/-- The most data in one message: 1 MiB, from [§Writing to a stream][writing].
+
+[writing]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/mplex/README.md#writing-to-a-stream -/
 def maxData : Nat :=
   -- Up to 1 MiB per message, that is `2^20` bytes.
   1048576

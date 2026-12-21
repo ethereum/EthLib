@@ -23,10 +23,14 @@ The pubsub interface of libp2p lets the application choose the function that com
 
 namespace EthLib.Networking.Gossip
 
-/-- The domain of data that does not decompress, or that declares more than the payload cap. -/
+/-- The domain of data that does not decompress, or that declares more than the payload cap.
+
+§Configs of the Phase 0 networking specification sets it, under the same name. -/
 def MESSAGE_DOMAIN_INVALID_SNAPPY : Vector UInt8 4 := #v[0x00, 0x00, 0x00, 0x00]
 
-/-- The domain of data that decompresses. -/
+/-- The domain of data that decompresses.
+
+§Configs of the Phase 0 networking specification sets it, under the same name. -/
 def MESSAGE_DOMAIN_VALID_SNAPPY : Vector UInt8 4 := #v[0x01, 0x00, 0x00, 0x00]
 
 namespace Phase0

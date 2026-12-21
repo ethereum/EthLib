@@ -33,10 +33,22 @@ open EthLib.Cryptography.Secp256k1
 /-- The size of `R`, a public key in the uncompressed form of SEC 1 v2 §2.3.3. -/
 def EPHEMERAL_KEY_SIZE : Nat := 65
 
-/-- The size of `iv`, one AES block. -/
+/-- The size of `iv`, one AES block.
+
+[§ECIES Encryption][ecies] uses AES-128 in CTR mode and gives `iv` no length.
+
+The `iv` is the first counter block of SP 800-38A §6.5.
+
+An AES block is 16 bytes, by FIPS 197 §3.1.
+
+[ecies]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#ecies-encryption -/
 def IV_SIZE : Nat := 16
 
-/-- The size of the tag `d`, one HMAC-SHA-256 output. -/
+/-- The size of the tag `d`, one HMAC-SHA-256 output.
+
+The MAC of [§ECIES Encryption][ecies] is HMAC with SHA-256, whose output is 32 bytes.
+
+[ecies]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#ecies-encryption -/
 def TAG_SIZE : Nat := 32
 
 /-- The bytes that a ciphertext adds to its message: `R`, `iv` and `d`. -/

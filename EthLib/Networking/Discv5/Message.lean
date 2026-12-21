@@ -19,10 +19,18 @@ open EthLib.Serialization.Rlp
 
 /-- The largest request ID, in bytes.
 
-The first field of every message is the request ID, a byte string of at most 8 bytes. -/
+The request ID, first field of each message, has at most 8 bytes: [§Protocol Messages][messages].
+
+[messages]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#protocol-messages -/
 def MAX_REQUEST_ID_SIZE : Nat := 8
 
-/-- The largest logarithmic distance between two node IDs. -/
+/-- The largest logarithmic distance between two node IDs, the bit length of a 256-bit XOR.
+
+Node IDs are 32 bytes, and `logdistance` is the length of their differing suffix in bits.
+
+Both come from [§Nodes, Records and Distances][distances] of `discv5-theory.md`.
+
+[distances]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-theory.md#nodes-records-and-distances -/
 def MAX_DISTANCE : Nat := 256
 
 /-- A message of discv5, one constructor for each message type.
@@ -82,7 +90,11 @@ def MessageError.code : MessageError → UInt32
 
 namespace Message
 
-/-- The message type byte. -/
+/-- The message type byte, `message-type` in the heading of each message section.
+
+The sections run from PING (0x01) to TOPICNODES (0x0A), in [§Protocol Messages][messages].
+
+[messages]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv5/discv5-wire.md#protocol-messages -/
 def type : Message → UInt8
   | .ping .. => 1
   | .pong .. => 2
