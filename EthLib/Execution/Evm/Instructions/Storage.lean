@@ -66,7 +66,7 @@ It is the price of SLOAD up to Berlin, and of a warm access from Berlin. -/
 def sstoreReadCost (fork : Fork) : Nat :=
   -- `WARM_STORAGE_READ_COST` from Berlin (EIP-2929, SSTORE changes).
   if fork ≥ .berlin then WARM_ACCESS
-  -- Before, `SLOAD_GAS`, the price of SLOAD (EIP-2200, Specification).
+  -- Before, the price of SLOAD, `SLOAD_GAS` from Istanbul (EIP-2200, Specification).
   else sloadCost fork false
 
 /-- The price of SSTORE to change a slot whose original value is not zero.
@@ -75,7 +75,7 @@ From Berlin, it leaves out the price of a cold access, which SSTORE adds on its 
 def sstoreResetCost (fork : Fork) : Nat :=
   -- From Berlin, `5000 - COLD_SLOAD_COST`: SSTORE adds the cold access itself (EIP-2929).
   if fork ≥ .berlin then COLD_STORAGE_WRITE - COLD_STORAGE_ACCESS
-  -- Before, `SSTORE_RESET_GAS`, `G_sreset` = 5000 (EIP-2200, Specification).
+  -- Before, 5000: `SSTORE_RESET_GAS` from Istanbul (EIP-2200), the Yellow Paper's before.
   else COLD_STORAGE_WRITE
 
 /-- The kind of an SSTORE write, which sets its price. -/

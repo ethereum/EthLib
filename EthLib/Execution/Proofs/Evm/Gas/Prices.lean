@@ -162,7 +162,7 @@ theorem refundStorageClear_of_london_le {fork : Fork} (h : fork ≥ .london)
 An address of an access list costs 2900, and a storage key costs 2000.
 
 A cold access to an account costs 3000, and the refund to clear a slot is 11616. -/
-theorem prices_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamsterdam) :
+theorem eip8038Prices_of_glamsterdam_le {fork : Fork} (h : fork ≥ .glamsterdam) :
     accessListAddressCost fork = 2900 ∧
       accessListStorageKeyCost fork = 2000 ∧
       accountAccessCost fork true = 3000 ∧

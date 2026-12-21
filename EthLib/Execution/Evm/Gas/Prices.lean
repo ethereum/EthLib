@@ -464,7 +464,9 @@ def sloadCost (fork : Fork) (cold : Bool) : Nat :=
 
 /-- The price of an access to an account at `fork`: cold on its first access in a transaction. -/
 def accountAccessCost (fork : Fork) (cold : Bool) : Nat :=
-  -- `G_coldaccountaccess`: 2600 from Berlin (EIP-2929), 3000 from Glamsterdam (EIP-8038).
+  -- `G_coldaccountaccess`: 2600 from Berlin (EIP-2929, Parameters).
+  --
+  -- 3000 from Glamsterdam (EIP-8038, Parameters).
   if cold then (if fork ≥ .glamsterdam then 3000 else 2600)
   -- `G_warmaccess`, 100 (EIP-2929, Parameters).
   else WARM_ACCESS
@@ -521,7 +523,9 @@ def accessListStorageKeyCost (fork : Fork) : Nat :=
 
 /-- `R_sclear`, the refund to clear a storage slot whose value is not zero. -/
 def storageClearRefund (fork : Fork) : Nat :=
-  -- From Glamsterdam, `(STORAGE_WRITE + COLD_STORAGE_ACCESS) * 4800 / 5000 = 11616` (EIP-8038).
+  -- From Glamsterdam, `(STORAGE_WRITE + COLD_STORAGE_ACCESS) * 4800 / 5000 = 11616`.
+  --
+  -- EIP-8038 gives the formula in Conversion to gas costs, and 11616 in Parameters.
   --
   -- The product comes first, so the division in `Nat` is exact: `12100 * 4800 = 11616 * 5000`.
   if fork ≥ .glamsterdam then (STORAGE_WRITE + COLD_STORAGE_ACCESS) * 4800 / 5000
@@ -540,6 +544,8 @@ namespace GasCosts
 /-- `CREATE_ACCESS`, the write and the cold access of a deployed account: 9000 + 3000 = 12000.
 
 [EIP-8038][eip-8038] gives it in Parameters and CREATE/CREATE2.
+
+It reads the cold price of Glamsterdam: a fork that changes that price restates it.
 
 [eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#createcreate2
 -/
