@@ -37,7 +37,7 @@ private theorem keepsCodeOrigin_recordAccountRead (tx : TransactionState) (addre
 /-- Buying gas keeps the origin of the code hashes, since it raises a nonce and takes a fee.
 
 That holds for any lifted rules. -/
-theorem keepsCodeOrigin_buyGas_lifted {env : BlockEnvironment fork}
+theorem keepsCodeOrigin_buyGas {env : BlockEnvironment fork}
     {state state' : TransactionState} {sender : Address} {tx : Transaction}
     {lifted : LiftedRules} (h : buyGas env state sender tx lifted = .ok state') :
     KeepsCodeOrigin state state' := by
@@ -49,12 +49,6 @@ theorem keepsCodeOrigin_buyGas_lifted {env : BlockEnvironment fork}
   · cases hupd
     rfl
   · cases hupd
-
-/-- Buying gas keeps the origin of the code hashes, since it raises a nonce and takes a fee. -/
-theorem keepsCodeOrigin_buyGas {env : BlockEnvironment fork}
-    {state state' : TransactionState} {sender : Address} {tx : Transaction}
-    (h : buyGas env state sender tx = .ok state') : KeepsCodeOrigin state state' :=
-  keepsCodeOrigin_buyGas_lifted h
 
 /-- An authorization that sets the code of its authority keeps the origin of the code hashes. -/
 theorem keepsCodeOrigin_delegate {state state' : TransactionState}

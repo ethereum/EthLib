@@ -229,7 +229,7 @@ private theorem keepsCode_runTransaction [LawfulGasMeter Meter]
   have hbuy := Base.mapError_ok_iff.mp hBought
   have hsettle := Base.mapError_ok_iff.mp hSettle
   have hdelete := Base.mapError_ok_iff.mp hDeleted
-  refine ⟨(keepsCodeOrigin_buyGas_lifted hbuy).trans
+  refine ⟨(keepsCodeOrigin_buyGas hbuy).trans
     ((keepsCodeOrigin_processMessageCall hOutput).trans
       ((keepsCodeOrigin_settleGas hsettle).trans (keepsCodeOrigin_deleteAccounts hdelete))),
     fun hauth => ?_⟩
