@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the RLP encoding of a whole tree holds the bytes of its byte strings, plus at most 9 bytes per node ([#6959](https://github.com/ethereum/EthLib/pull/6959)).
+  `encode_size_bounds` and `joinEncodings_size_bounds` (new, `Serialization/Proofs/Rlp/Bound.lean`) prove both bounds, for one tree and for a list of trees.
+  `encode_size_eq_leafByteCount_iff` (new, same file) shows that the encoding adds no byte only for a single byte below `0x80`.
+  `encode_exists_ok_of_size_bound` (new, same file) shows that a tree encodes when those bytes plus 9 bytes per node stay below `2^64`.
+  `isSingleLowByte_iff` (new, same file) shows that a byte string is its own encoding exactly when it is one byte below `0x80`.
 - In Lean, RLP item-tree encodings lie between their leaf bytes and leaf bytes plus 9 per node.
   Zero overhead holds exactly for a single byte below `0x80`.
   `leafBytes_le_encode_size`, `encode_size_le_leafBytes_add`, `encode_size_eq_leafBytes_iff` and `encode_exists_ok_of_tree_bound` (new, `Serialization/Proofs/Rlp/Bound.lean`) prove the tree bounds, zero-overhead classification and totality below `2^64`.
