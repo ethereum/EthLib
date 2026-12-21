@@ -18,6 +18,8 @@ import Batteries.Data.List.Lemmas
 The text of an entry and the entry determine each other.
 
 Two resolvers that serve one root, and whose lists both resolve, give the same list.
+
+Each node record of a resolved list verifies, and the root of node records reaches its hash.
 -/
 
 @[expose] public section
@@ -973,16 +975,17 @@ theorem links_of_resolve {lookup : String → Option String} {key : Vector UInt8
   rw [hpe] at hp2
   cases hp2
   cases e <;> simp_all [Subtree.Holds]
+
 /-! ## The node records of a list -/
 
-/-- A hash of the branch at the name of a hash is reached from it, with all it reaches. -/
+/-- What a hash of a branch reaches, the hash of the branch reaches too. -/
 theorem Reaches.cons {lookup : String → Option String} {domain : String} {top first : Hash}
     {text : String} {hashes : List Hash}
     -- The name of the hash serves a branch,
     (hl : lookup (nameOf top domain) = some text) (hp : Entry.parse text = .ok (.branch hashes))
     -- and one of its hashes reaches a hash.
     (hn : first ∈ hashes) {hash : Hash} (reach : Reaches lookup domain first hash) :
-    -- Then the hash is reached from the first hash.
+    -- Then the hash of the branch reaches it too.
     Reaches lookup domain top hash := by
   induction reach with
   | top => exact .branch .top hl hp hn
@@ -996,14 +999,16 @@ theorem mem_records_of_walk {lookup : String → Option String} {domain : String
       {outcome : Found} →
       -- The walk succeeds.
       walk lookup domain budget pending visited found = .ok outcome →
+      -- Take any record of the outcome:
       ∀ record ∈ outcome.records,
-        -- Each record of the outcome was already found,
+        -- it was already found,
         record ∈ found.records ∨
           -- or it verifies under its v4 key,
           Enr.verifyV4 record = true ∧
-            -- and a hash of node records still to read reaches a name that serves its text.
+            -- and a hash of node records still to read reaches a hash whose name serves a text,
             ∃ start hash text, (.records, start) ∈ pending ∧
               Reaches lookup domain start hash ∧ lookup (nameOf hash domain) = some text ∧
+              -- and the text has that hash and parses to the record.
               hashOf text = hash ∧ Entry.parse text = .ok (.enr record) := by
   intro budget
   induction budget with
@@ -1019,7 +1024,7 @@ theorem mem_records_of_walk {lookup : String → Option String} {domain : String
     rcases pending with _ | ⟨⟨tree, hash⟩, pending⟩
     · simp only [walk, pure, Except.pure, Except.ok.injEq] at h
       exact .inl (h ▸ mem)
-    -- A record found from the rest of the hashes still to read.
+    -- A record that some of the hashes still to read reach is reached from all of them.
     have later : ∀ {next : List (Subtree × Hash)} {found0 : Found},
         (∀ p ∈ next, p ∈ (tree, hash) :: pending) →
         (record ∈ found0.records ∨ Enr.verifyV4 record = true ∧
@@ -1085,6 +1090,7 @@ theorem verifyV4_of_mem_resolve {lookup : String → Option String} {key : Vecto
     (h : resolve lookup key seenSeq domain budget = .ok list)
     -- and the record is one of its node records.
     {record : Enr.Enr} (mem : record ∈ list.2.records) :
+    -- Then the record verifies under its v4 key.
     Enr.verifyV4 record = true := by
   obtain ⟨_, _, found, -, -, -, -, hw, rfl⟩ := resolve_ok h
   rcases mem_records_of_walk _ _ _ _ hw record mem with old | ⟨hr, -⟩
@@ -1103,10 +1109,11 @@ theorem reaches_of_mem_resolve {lookup : String → Option String} {key : Vector
     (hl : lookup domain = some text) (hp : Entry.parse text = .ok (.root root))
     -- and the record is one of its node records.
     {record : Enr.Enr} (mem : record ∈ list.2.records) :
-    -- The subtree of node records reaches a name that serves the text of the record.
+    -- The subtree of node records reaches a hash whose name serves a text,
     ∃ hash entryText, Reaches lookup domain root.enrRoot hash ∧
-      lookup (nameOf hash domain) = some entryText ∧ hashOf entryText = hash ∧
-      Entry.parse entryText = .ok (.enr record) := by
+      lookup (nameOf hash domain) = some entryText ∧
+      -- and the text has that hash and parses to the record.
+      hashOf entryText = hash ∧ Entry.parse entryText = .ok (.enr record) := by
   obtain ⟨text2, root2, found, hl2, hp2, -, -, hw, rfl⟩ := resolve_ok h
   obtain rfl : text2 = text := Option.some.inj (hl2.symm.trans hl)
   rw [hp] at hp2
