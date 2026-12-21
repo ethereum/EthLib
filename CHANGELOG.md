@@ -12,9 +12,7 @@ Not yet released.
 - In Lean, every node record of a list that DNS discovery resolves verifies under its own v4 key, and sits at a hash that the root of node records reaches ([#6991](https://github.com/ethereum/EthLib/pull/6991)).
   `verifyV4_of_mem_resolve` and `reaches_of_mem_resolve` (new, `Networking/Proofs/DnsDisc.lean`) state it.
   `mem_records_of_walk` (new) states it for a single walk, and `Reaches.cons` (new) adds a branch at the top of a chain of branches.
-  `mem_records_of_walk` and `Reaches.cons` (new) are the steps for a single walk.
-- In Lean, every node record returned by DNS discovery verifies under its v4 key and was served at the subdomain of its own text hash.
-  `record_of_walk` and `record_of_resolve` (new, `Networking/Proofs/DnsDisc.lean`) prove this for a walk and for `resolve`.
+
 - In Lean, the program logic covers too little gas at an opcode that pushes a value of the message, the transaction or the block ([#6988](https://github.com/ethereum/EthLib/pull/6988)).
   It holds at every fork, with the one-counter gas meter.
   `gas_shortG_of_environmentStep` and `gas_short_of_environmentStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that the frame halts exceptionally, with an error that does not abort the run.
