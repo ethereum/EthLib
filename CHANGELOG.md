@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, SHAKE256 equals a model of FIPS 202 on single bits, for every message and every output length in bytes.
+- In Lean, SHAKE256 equals a model of FIPS 202 on single bits, for every message and every output length in bytes ([#7034](https://github.com/ethereum/EthLib/pull/7034)).
   `shake256_eq_model` (new, `Cryptography/Proofs/Hash/Keccak/BitsShake.lean`) states it.
   `Models.KeccakBits.shake256` (new, `Cryptography/Proofs/Models/KeccakBits.lean`) is the model, written from §6.2 and Algorithm 8.
   `paddingShakeBits_eq` and `padShakeBits_eq` (new, `Cryptography/Proofs/Hash/Keccak/BitsShake.lean`) state that the padding bytes of SHAKE256 spell the bits `1111` and then pad10*1.
