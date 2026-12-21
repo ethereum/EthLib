@@ -504,10 +504,11 @@ structure GasSchedule where
   CREATE_BASE : Nat
   /-- The price of each authorization of a transaction, from Pectra. -/
   TX_AUTHORIZATION : Nat
-  -- The prices of the addition and the scalar multiplication on the alt_bn128 curve are here.
-  --
-  -- The other precompiles keep their prices with their own definitions.
-  /-- The price of the addition precompile of the alt_bn128 curve. -/
+  /-- The price of the addition precompile of the alt_bn128 curve.
+
+  This price and that of the scalar multiplication are the only precompile prices of the schedule.
+
+  The other precompiles keep their prices with their own definitions. -/
   PRECOMPILE_ECADD : Nat
   /-- The price of the scalar multiplication precompile of the alt_bn128 curve. -/
   PRECOMPILE_ECMUL : Nat
