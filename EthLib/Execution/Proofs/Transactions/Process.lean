@@ -341,7 +341,7 @@ That call starts from the state and the accesses that the authorizations leave.
 
 The frame then takes the refund of the authorizations.
 
-When one of the two calls fails, the other fails with the same error and state. -/
+So when one of the two calls fails, the other fails with the same error and state. -/
 theorem prepareFirstFrame_eq_of_applyAuthorizations_of_lt_glamsterdam
     {target : Address} {done : Delegations Meter}
     -- The fork comes before Glamsterdam.
