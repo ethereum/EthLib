@@ -551,7 +551,7 @@ end
 
 /-! ## The size -/
 
-/-- An uncompressed chunk adds eight bytes to its data: type, length and checksum (§1, §4.3). -/
+/-- An uncompressed chunk adds eight bytes to its data: type, length and checksum (§1, §3, §4.3). -/
 theorem length_uncompressedChunk (data : List UInt8) :
     (uncompressedChunk data).length = 8 + data.length := by
   simp only [uncompressedChunk, List.length_append, List.length_cons, Vector.length_toList]
@@ -574,15 +574,15 @@ theorem length_encodeChunks_uncompressedChunk {data : List UInt8} {fuel : Nat}
         List.length_take, List.length_drop, maxChunkLength] at hrest hfuel ⊢
       omega
 
-/-- Chunks of at least eight bytes each give at least eight bytes per piece of up to 65536 bytes.
--/
+/-- Chunks of at least eight bytes each give at least eight bytes per piece of up to 65536 bytes. -/
 theorem le_length_encodeChunks
-    -- `chunk` writes the chunk of one piece.
+    -- The function that writes one piece of the data as a chunk.
     {chunk : List UInt8 → List UInt8}
     -- Each chunk has at least eight bytes.
     (hchunk : ∀ piece : List UInt8, 8 ≤ (chunk piece).length)
     -- The fuel is at least the data length, so every piece is written.
     {data : List UInt8} {fuel : Nat} (hfuel : data.length ≤ fuel) :
+    -- The chunks give at least eight bytes for each piece of up to 65536 bytes.
     8 * ((data.length + 65535) / 65536) ≤ (encodeChunks chunk data fuel).length := by
   induction fuel generalizing data with
   | zero => simp [List.length_eq_zero_iff.mp (Nat.le_zero.mp hfuel)]
