@@ -8,7 +8,7 @@ public import EthLib.Execution.Proofs.Evm.Call.Create
 
 CREATE and CREATE2 send a message that runs init code from memory at a new address, or push 0.
 
-The rules take one counter of gas; those of a sent message hold from Berlin to before Glamsterdam.
+One counter pays all gas, with no reservoir; the rules that send a message hold from Berlin to BPO5.
 
 Out of scope: the deposit, and the rules for a creation in a static frame (see `Logic/Static.lean`).
 
@@ -340,8 +340,8 @@ theorem createStep_collision {scheme : CreateScheme}
     chargeStateGas, GasMeter.chargeState, hmg, hclash, halive, hinc, Except.mapError,
     GasMeter.gasLeft, refillStateGas, GasMeter.refill, pushWord, Stack.push, hlen, advance]
 
-/-- A creation does not succeed when its gas is below what it pays before its message. -/
-theorem createStep_fails_of_gas_lt
+/-- A creation fails with an error when its gas is below what it pays before its message. -/
+theorem createStep_eq_error_of_gas_lt
     -- The scheme of the new address, the frame, the operands and the stack below them.
     {scheme : CreateScheme}
     {evm : Evm fork Nat} {value start size : U256} {rest : List U256}
@@ -355,23 +355,24 @@ theorem createStep_fails_of_gas_lt
         (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
       -- It also pays the growth of memory.
       (extendMemory evm.memory.size [(start, size)]).cost) :
-    -- The step fails, or halts the frame with an error.
-    StepFails (createStep scheme.kind evm) := by
+    -- From Glamsterdam, a static frame fails before the pops, and otherwise the charge fails.
+    createStep scheme.kind evm = .error (if fork ≥ .glamsterdam ∧ evm.message.isStatic then
+      .writeInStaticContext else .outOfGas) := by
   rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
     state, substate, error⟩
-  simp only at hst hgas
+  simp only at hst hgas ⊢
   subst hst
-  -- From Glamsterdam, a static frame fails before the pops.
   by_cases hS : fork ≥ .glamsterdam ∧ message.isStatic = true
-  · left
-    exact ⟨.writeInStaticContext, by simp [createStep, createStepUsing, hS]; rfl⟩
-  left
+  · rw [ite_eq_left hS]
+    simp [createStep, createStepUsing, hS]
+    rfl
+  rw [ite_eq_right hS]
   cases scheme <;>
   simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost, Nat.add_zero,
     List.nil_append, List.cons_append] at hgas ⊢ <;>
-  exact ⟨.outOfGas, by simp [createStep, createStepUsing, hS, popWord, Stack.pop,
-    CreateKind.popScheme, CreateKind.hashCost, bind, Except.bind, pure, Except.pure,
-    chargeGasAndMemory, chargeGas, GasMeter.charge, hgas]⟩
+  simp [createStep, createStepUsing, hS, popWord, Stack.pop, CreateKind.popScheme,
+    CreateKind.hashCost, bind, Except.bind, pure, Except.pure, chargeGasAndMemory, chargeGas,
+    GasMeter.charge, hgas]
 
 /-- From Glamsterdam, with one counter of gas, a creation that cannot pay a new account fails. -/
 theorem createStep_fails_of_newAccount
@@ -414,7 +415,7 @@ theorem createStep_fails_of_newAccount
   by_cases h1 : evm.gas < createBaseCost fork + scheme.kind.hashCost size.toNat +
       (if fork ≥ .shapella then initCodeCost size.toNat else 0) +
       (extendMemory evm.memory.size [(start, size)]).cost
-  · exact createStep_fails_of_gas_lt hst h1
+  · exact .inl ⟨_, createStep_eq_error_of_gas_lt hst h1⟩
   rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
     state, substate, error⟩
   simp only [ge_iff_le, hsh, ite_true] at hst hbal hnonce hdepth haddr halive hgas h1 ⊢

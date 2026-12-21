@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, with the one-counter gas meter, a step of CREATE or CREATE2 fails, or halts its frame with an error, when its gas cannot pay its price ([#6966](https://github.com/ethereum/EthLib/pull/6966)).
-  `createStep_fails_of_gas_lt` (new, `Execution/Proofs/Evm/Logic/Create.lean`) proves it at every fork for the price before the message.
+  `createStep_eq_error_of_gas_lt` (new, `Execution/Proofs/Evm/Logic/Create.lean`) proves it at every fork for the price before the message, and names the error.
   That price is the base price, the price of hashing the init code for CREATE2, from Shanghai the price of the init code, and the growth of memory.
   `createStep_fails_of_newAccount` (new, same file) proves it from Glamsterdam when the gas cannot also pay the state gas of a new account.
   It asks that the balance, the nonce and the depth let the creation go on, and that no account be alive at the new address.
