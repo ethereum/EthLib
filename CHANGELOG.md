@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an honest proposal of the next slot above a block whose payload came on time applies that payload and queues the payment that its builder owes ([#7032](https://github.com/ethereum/EthLib/pull/7032)).
+  `ProposalAt.paymentRelease_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) needs a parent other than the anchor block and a head through it.
+  It also needs a positive payment quorum, at least two slots in an epoch and the builder debt invariant at the anchor.
+  The payment part needs the payment still in the window with a positive amount, and at most 2^40 entries in each registry after the block.
+  `VoteAt.head_full_of_timely` (new, same file) shows that an honest vote of the next slot, whose head goes through a block with a timely payload, names its full node with index 1, or a child of the next slot that builds on it with index 0.
+
 - In Lean, from Glamsterdam the block access list that a body builds names an account exactly when a call of the body accessed it ([#7031](https://github.com/ethereum/EthLib/pull/7031)).
   `AccessesAccount`, `AccessedOutsideTransactions` and `AccessedByTransactions` (new, `Execution/Proofs/Blocks/AccessListSupport.lean`) say when a call, the calls outside the transactions or a transaction accessed an account.
   `ApplyBodyRun.namesAccount_build_iff` (new, same file) proves it for a run of the body, and `AccessListBuilder.namesAccount_build_recordCall_iff` (new, same file) for one call.

@@ -13327,10 +13327,13 @@ The theorem derives that the head is the full node, so the bid of the proposal b
 The theorem takes the proposer's store as it is, so it does not show how the votes of the payload committee reach that store under synchrony.
 The assumption on the head is a statement on the weights of the votes in that store, and no theorem yet derives it from the network model.
 The guide also lets a proposer build on the parent of a late head; that case is outside `ProposalAt`, as above.
-Reveal safety covers more cases than this one, and no theorem states them yet:
+`VoteAt.head_full_of_timely` (same file) states the step of an honest attester of the next slot, under the same assumptions on its store.
+Either the head is then the full node of the block, and the vote names it with index 1.
+Or the head is a block of the next slot that builds on that full node, and the vote has index 0.
+During the next slot, the fork choice gives the empty and the full node of the block no weight, so these votes weigh on that choice only from the slot after.
+Reveal safety covers more cases than these, and no theorem states them yet:
 
 - a proposer of the next slot that is not honest, or that does not propose;
-- the honest attesters of the next slot, whose head is the full node when the payload committee voted so;
 - skipped slots after the block;
 - the child staying in the chain at later slots.
 
@@ -13340,7 +13343,14 @@ When the bid of a block builds on the block hash of the latest bid of its state,
 Open means that the window holds it with a positive amount, or that the window has left it while the late path keeps it open.
 The rest of the block then releases nothing, and the payment is closed after the block.
 It takes the hypotheses of `processBlock_paymentRelease`, which bounds the release of any block from above.
-No theorem yet shows that the state on which the honest proposal is processed has the bid of the block as its latest bid and the slot of the block as the slot of its latest header, so the two theorems are not joined.
+`ProposalAt.paymentRelease_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) joins `ProposalAt.extendsPayload_of_timely` and `processBlock_paymentRelease_of_full` for the honest proposal above.
+It also needs the builder debt invariant at the anchor state.
+The block must not be the anchor block.
+The state on which the proposal is processed has the bid of the block as its latest bid, and the slot of the block as the slot of its latest header.
+So the proposal applies the payload of the block, and its parent payload step queues the withdrawal of the bid of the block.
+That needs the payment to be still in the window with a positive amount.
+A bid without value records no payment, and a slashing of the proposer of the block, in the block itself, cancels it.
+The other parts of the theorem hold without that assumption.
 
 The same facts bound the builder index of each queued withdrawal.
 A step queues only the withdrawal of an open payment, which has a positive amount, so each queued withdrawal of the builders has one (`QueuedWithdrawalsFunded`, the fifth fact of `PaymentFacts`).
