@@ -335,6 +335,44 @@ theorem prepareFirstFrame_of_applyAuthorizations {target : Address} {c : ByteArr
       delegateCodeOk := nofun }
 
 omit [LawfulGasMeter Meter] in
+/-- Up to BPO5, the first frame of a call is the frame of the same call with no authorizations.
+
+That call starts from the state and the accesses that the authorizations leave.
+
+The frame then takes the refund of the authorizations. -/
+theorem prepareFirstFrame_eq_of_applyAuthorizations_of_lt_glamsterdam
+    {target : Address} {done : Delegations Meter}
+    -- The fork comes before Glamsterdam.
+    (hfork : fork < .glamsterdam)
+    -- The message is a call to `target`.
+    (htarget : message.target = some target)
+    -- The authorizations, from the fresh meter of the message, end with `done`.
+    (hdone : applyAuthorizations fork chainId state substate.accessedAddresses
+      (GasMeter.start message.gas message.reservoir) paid auths = .ok done) :
+    -- The first frame of the call with its authorizations is the frame below.
+    prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      -- The frame then takes the refund of `done`.
+      (fun first => { first with refund := done.refund }) <$>
+        -- It is the frame of the call with no authorizations, from the state of `done`.
+        prepareFirstFrame (Meter := Meter) chainId message done.state
+          -- Its accessed addresses are those of `done`.
+          { substate with accessedAddresses := done.accessed } [] paid := by
+  have hpre : ¬fork ≥ .glamsterdam := Nat.not_le_of_lt hfork
+  -- Up to BPO5, the authorizations leave the meter as it was.
+  have hmeter : done.meter = GasMeter.start message.gas message.reservoir :=
+    meter_foldlM_applyAuthorization_of_lt_glamsterdam hfork hdone
+  unfold prepareFirstFrame
+  simp only [htarget, hpre, false_and, ↓reduceIte]
+  rw [hdone, show (Except.ok done : Except (EvmError × State.TransactionState)
+    (Delegations Meter)) = pure done from rfl]
+  simp only [applyAuthorizations, List.foldlM_nil, pure_bind, map_bind, hmeter]
+  refine congrArg _ (funext fun code => ?_)
+  split
+  · rw [map_bind]
+    rfl
+  · rfl
+
+omit [LawfulGasMeter Meter] in
 /-- When the authorizations of a call fail, its first frame fails with the same error and state. -/
 theorem prepareFirstFrame_of_applyAuthorizations_error {target : Address}
     {e : EvmError × State.TransactionState} (htarget : message.target = some target)

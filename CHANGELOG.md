@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the authorizations of a set code transaction keep every balance, and up to BPO5 the first frame of a call reduces to the frame with no authorizations ([#7017](https://github.com/ethereum/EthLib/pull/7017)).
+  `balance_applyAuthorization` and `balance_foldlM_applyAuthorization` (now public, moved to `Execution/Proofs/Transactions/Authorization.lean`) state that one authorization, and a list of them, keep every balance.
+  `prepareFirstFrame_eq_of_applyAuthorizations_of_lt_glamsterdam` (new, `Execution/Proofs/Transactions/Process.lean`) states that up to BPO5 the first frame of a call is the frame with no authorizations, from the state and the accesses that they leave, with their refund.
 - In Lean, at every fork a transaction runs as under the state gas meter of EIP-8037, since up to BPO5 it runs alike under one counter ([#7018](https://github.com/ethereum/EthLib/pull/7018)).
   `processTransaction_eq_runTransaction_stateGasMeter` (new, `Execution/Proofs/Transactions/CounterMeter.lean`) states it for any precompiles and any lifted rules.
   `runTransaction_stateGasMeter_of_lt_glamsterdam` (new, same file) states that up to BPO5 a transaction runs to the same output under both meters.
