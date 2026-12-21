@@ -4245,7 +4245,8 @@ The theorems state these properties.
 - No RPC removes an ID from the seen cache, or makes its time earlier (`receiveRpc_seen`).
 - A forwarded or delivered message has its ID in the seen cache, with the time of the RPC or a later one.
 - So after a message is forwarded or delivered, no later RPC forwards or delivers its ID.
-  This holds within the lifetime of the seen cache, whatever RPCs come between, with any parameters, standing and validation.
+  This holds within the lifetime of the seen cache, whatever RPCs, disconnects and heartbeats come between.
+  Each heartbeat runs no later than the last RPC, with at least the same seen-cache lifetime.
   The first and the last RPC use the same parameters and the same message ID function.
 - An RPC forwards each message it delivers to the mesh of its topic and to the explicit peers, and nothing else (`receiveRpc_forward_delivered`).
   It skips each of them that does not want the message, by an IDONTWANT read before the RPC.
