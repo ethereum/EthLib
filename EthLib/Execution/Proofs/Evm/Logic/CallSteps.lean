@@ -14,7 +14,7 @@ The outcomes are these:
 
 - From Berlin, a call with no value, short of its price before the gas it passes on, fails or halts.
 - From Berlin, such a call at the greatest depth, with at least that price in gas, sends no message.
-- From Pectra, a call at any value fails, or halts the frame, if the state lacks the delegate code.
+- From Pectra, any call, at any value it pops, fails or halts if the state lacks the delegate code.
 
 Out of scope: a creation, and the other outcomes of a call that sends value (see `Logic/Call.lean`).
 -/
@@ -269,7 +269,7 @@ theorem callStep_fails_of_missing
     StepFails (callStep kind evm) :=
   callStep_fails_of_missing_value (v := 0) hst hcode hpectra hdelegate hmissing
 
-/-- From Pectra, with one counter, CALL or CALLCODE at any value fails without its delegate code. -/
+/-- CALL or CALLCODE at any value fails, or halts, when the state lacks the code of its delegate. -/
 theorem callStep_fails_of_missing_of_sendsValue
     -- The kind of the call is CALL or CALLCODE, which pop a value.
     {kind : CallKind} (hkind : kind.sendsValue = true)
@@ -277,7 +277,7 @@ theorem callStep_fails_of_missing_of_sendsValue
     {evm : Evm fork Nat} {g a v i isz o osz : U256} {rest : List U256} {calleeCode : ByteArray}
     -- `d` is the delegate, and `e` is the error of the state.
     {d : Address} {e : State.StateError}
-    -- The stack holds the operands, with the value `v`, any value, 0 included.
+    -- The stack holds the operands, with any value `v`, 0 included.
     (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
     -- The code of the callee is in the state.
     (hcode : evm.state.getCode (evm.state.getAccount (toAddressMasked a)).codeHash = .ok calleeCode)
