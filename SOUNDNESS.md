@@ -13217,8 +13217,8 @@ That bundles four facts that the run does not give, since its signature checks a
 Signatures of honest validators are not forged, an honest validator signs only by sending, the index that the run reads is that validator, and a store reachable from the anchor reads the vote.
 A run that carries such an honest vote cast before the start of the execution breaks it.
 Together with the withholding hypothesis, the assumption holds exactly when the run carries no honest vote for the block at its slot, so the theorem shows what that absence gives, not why it holds.
-It also assumes that the slot is not 0, and that each state of a step of the run that reads a block root at the slot reads the root of the block.
-That says only that the chain of the run holds the block at the slot; no theorem yet derives it from one state, though each step keeps the roots of the past slots that it still records.
+It assumes a nonzero slot, and one state of the run reading the block root at that slot (`Run.Records`).
+`Run.records_unique` (`Consensus/Proofs/Transition/ChainRoots.lean`) shows that every state of the run that reads a block root at that slot then reads the same root.
 The committees and the balances are read on the state before each block, not on one fixed state, so a validator may count as a member through different states.
 To compare the bound with the quorum, a later theorem must show that the committees of the slot agree on the states of its epoch and the next, and relate those balances to the total that the epoch step reads.
 Honest duties follow the assignment of the network model, not the committees of a state; the theorem needs no link between them, but proposer payment will.

@@ -431,6 +431,17 @@ private theorem Run.last_mem {first last : ForkedBeaconState preset}
   | nil => exact List.mem_singleton_self _
   | snoc pre _ => exact List.mem_append_right _ (List.mem_singleton_self _)
 
+/-- The state before a step of a run is one of the states of the run. -/
+theorem Run.before_mem {first last before after : ForkedBeaconState preset}
+    {run : Run config checks first last} {step : Step config checks before after}
+    -- The run contains the step.
+    (contains : run.Contains step) :
+    -- The state before the step is in the states of the run.
+    before ∈ run.states := by
+  induction contains with
+  | last pre _ => exact List.mem_append_left _ pre.last_mem
+  | earlier _ _ ih => exact List.mem_append_left _ ih
+
 /-- A step keeps the slot or moves it on by one. -/
 private theorem Step.slot_cases {middle last : ForkedBeaconState preset}
     (step : Step config checks middle last) :
@@ -498,6 +509,49 @@ private theorem Run.records_snoc {first middle last : ForkedBeaconState preset}
     rcases step.read_cases got with ⟨-, old⟩ | ⟨same, succ⟩
     · exact .inl ⟨middle, pre.last_mem, old⟩
     · exact .inr ⟨same, got, succ⟩
+
+/-- Two states of a run that read a block root at one slot read the same root. -/
+theorem Run.records_unique {first last : ForkedBeaconState preset}
+    -- The run whose states read the slot.
+    (run : Run config checks first last) {slot : Slot} {root other : Root}
+    -- One state of the run reads a root at the slot.
+    (firstRead : run.Records slot root)
+    -- Another state of the run reads a root at the same slot.
+    (secondRead : run.Records slot other) :
+    -- Both states read the same root.
+    root = other := by
+  obtain ⟨u, mu, ru⟩ := firstRead
+  obtain ⟨v, mv, rv⟩ := secondRead
+  induction run generalizing root other u v with
+  | nil =>
+    rw [Run.states, List.mem_singleton] at mu mv
+    subst mu
+    subst mv
+    rw [ru] at rv
+    exact Except.ok.inj rv
+  | @snoc middle last pre step ih =>
+    -- An earlier state and the last state read the same root at the slot.
+    have mixed : ∀ {a b : Root}, ∀ w ∈ pre.states,
+        getBlockRootAtSlot w.state slot = .ok a →
+        getBlockRootAtSlot last.state slot = .ok b → a = b := by
+      intro a b w mw rw' rl
+      rcases step.read_cases rl with ⟨-, old⟩ | ⟨same, -⟩
+      · exact ih w mw rw' middle pre.last_mem old
+      · exfalso
+        have below := UInt64.lt_iff_toNat_lt.mp (getBlockRootAtSlot_read rw').1
+        have le := pre.slot_le_last w mw
+        rw [same] at below
+        omega
+    rcases List.mem_append.mp mu with mu | mu <;> rcases List.mem_append.mp mv with mv | mv
+    · exact ih u mu ru v mv rv
+    · rw [List.mem_singleton.mp mv] at rv
+      exact mixed u mu ru rv
+    · rw [List.mem_singleton.mp mu] at ru
+      exact (mixed v mv rv ru).symm
+    · rw [List.mem_singleton.mp mu] at ru
+      rw [List.mem_singleton.mp mv] at rv
+      rw [ru] at rv
+      exact Except.ok.inj rv
 
 /-- A genesis state built from deposits holds the invariant of the transition. -/
 theorem Genesis.invariant {g : ForkedBeaconState preset} (genesis : Genesis config checks g) :
