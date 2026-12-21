@@ -13,8 +13,7 @@ Not yet released.
   So a decoder that splits a list first, then decodes each slice, finds the same items as the whole decoder.
   It fails exactly when the whole decoder reads no list.
   `decode_eq_ok_list_iff` (new, `Serialization/Proofs/Rlp/Encodings.lean`) proves this.
-- In Lean, once `listEncodings` splits a list into raw child slices, decoding the whole list succeeds with a list of items exactly when decoding each slice succeeds with those items.
-  `decode_list_eq_ok_iff_of_listEncodings` (new, `Serialization/Proofs/Rlp/Encodings.lean`) proves this.
+
 - In Lean, in a reachable store, the voting source of the head is at most the source of the honest vote, outside the case where the head state is the anchor state after genesis ([#7000](https://github.com/ethereum/EthLib/pull/7000)).
   `HonestVoteData.votingSource_epoch_le_source` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) proves it, for a preset whose block-root history covers two epochs.
   `processSlots_currentJustified_mono_of_justification` (new, `Consensus/Proofs/ForkChoice/RealizedJustification.lean`) states that advancing into a later epoch keeps at least the justified epoch of the justification step, and `processSlots_currentJustified_mono` is now public.
