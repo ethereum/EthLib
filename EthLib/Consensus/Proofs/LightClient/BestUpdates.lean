@@ -752,4 +752,61 @@ theorem getElem?_bestUpdatesByPeriod_append
           fun other mem considered same =>
             List.le_trans (rightFirst.rank_le mem considered same) (List.not_lt.mp better))
 
+/-- Two candidate lists with the same members have a best update for the same periods. -/
+theorem bestUpdatesByPeriod_isSome_eq_of_mem_iff {config : Config}
+    {one two : List (AnyLightClientUpdate preset)}
+    {best₁ best₂ : Std.TreeMap UInt64 (AnyLightClientUpdate preset)}
+    -- Both lists contain the same candidate updates.
+    (same : ∀ candidate, candidate ∈ one ↔ candidate ∈ two)
+    -- Selection succeeds on the first list.
+    (ok₁ : bestUpdatesByPeriod config one = .ok best₁)
+    -- Selection succeeds on the second list.
+    (ok₂ : bestUpdatesByPeriod config two = .ok best₂)
+    -- Let `period` be any sync committee period.
+    (period : UInt64) :
+    -- Both selections produce a best update for `period`, or neither does.
+    (best₁[period]?).isSome = (best₂[period]?).isSome := by
+  have half : ∀ {a b : List (AnyLightClientUpdate preset)}
+      {bestA bestB : Std.TreeMap UInt64 (AnyLightClientUpdate preset)},
+      (∀ candidate, candidate ∈ a → candidate ∈ b) →
+      bestUpdatesByPeriod config a = .ok bestA → bestUpdatesByPeriod config b = .ok bestB →
+      (bestA[period]?).isSome = true → (bestB[period]?).isSome = true := by
+    intro a b bestA bestB sub okA okB present
+    obtain ⟨kept, found⟩ := Option.isSome_iff_exists.mp present
+    obtain ⟨counted, -⟩ := bestUpdatesByPeriod_first okA found
+    obtain ⟨atPeriod, -⟩ := bestUpdatesByPeriod_period okA found
+    have other := bestUpdatesByPeriod_isSome okB (sub kept (bestUpdatesByPeriod_mem okA found))
+      counted
+    rwa [atPeriod] at other
+  exact Bool.eq_iff_iff.mpr ⟨half (fun c => (same c).mp) ok₁ ok₂,
+    half (fun c => (same c).mpr) ok₂ ok₁⟩
+
+/-- Two candidate lists with the same members pick best updates with the same two slots. -/
+theorem bestUpdatesByPeriod_slots_eq_of_mem_iff {config : Config}
+    {one two : List (AnyLightClientUpdate preset)}
+    {best₁ best₂ : Std.TreeMap UInt64 (AnyLightClientUpdate preset)} {period : UInt64}
+    {kept₁ kept₂ : AnyLightClientUpdate preset}
+    -- Both lists contain the same candidate updates.
+    (same : ∀ candidate, candidate ∈ one ↔ candidate ∈ two)
+    -- Selection succeeds on the first list.
+    (ok₁ : bestUpdatesByPeriod config one = .ok best₁)
+    -- Selection succeeds on the second list.
+    (ok₂ : bestUpdatesByPeriod config two = .ok best₂)
+    -- The first selection keeps `kept₁` for `period`.
+    (found₁ : best₁[period]? = some kept₁)
+    -- The second selection keeps `kept₂` for `period`.
+    (found₂ : best₂[period]? = some kept₂) :
+    -- Both best updates have the same attested slot.
+    kept₁.2.attestedHeader.beacon.slot = kept₂.2.attestedHeader.beacon.slot ∧
+      -- Both best updates have the same signature slot.
+      kept₁.2.signatureSlot = kept₂.2.signatureSlot := by
+  obtain ⟨counted₁, -⟩ := bestUpdatesByPeriod_first ok₁ found₁
+  obtain ⟨counted₂, -⟩ := bestUpdatesByPeriod_first ok₂ found₂
+  obtain ⟨period₁, -⟩ := bestUpdatesByPeriod_period ok₁ found₁
+  obtain ⟨period₂, -⟩ := bestUpdatesByPeriod_period ok₂ found₂
+  have notLower := bestUpdatesByPeriod_not_better ok₁ found₁
+    ((same kept₂).mpr (bestUpdatesByPeriod_mem ok₂ found₂)) counted₂ period₂
+  exact bestUpdatesByPeriod_slots_eq_of_not_lt ok₂ found₂
+    ((same kept₁).mp (bestUpdatesByPeriod_mem ok₁ found₁)) counted₁ period₁ notLower
+
 end EthLib.Consensus

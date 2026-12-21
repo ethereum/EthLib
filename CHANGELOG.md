@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, on one chain a full node derives one light client update per signature and attested slot, and one bootstrap per header slot.
+  `bestUpdatesByPeriod_isSome_eq_of_mem_iff` and `bestUpdatesByPeriod_slots_eq_of_mem_iff` (new, `Consensus/Proofs/LightClient/BestUpdates.lean`) show that two lists with the same candidates cover the same periods and pick the same two slots.
+  `createLightClientUpdate_optimistic_eq_of_run`, `createLightClientUpdate_eq_of_run` and `createLightClientBootstrap_eq_of_run` (new, `Consensus/Proofs/BeaconApi/LightClientRun.lean`) prove uniqueness of derived optimistic updates, full updates (given the same finalized block) and bootstraps along one run.
 - In Lean, the keys of both sync committees stay in the validator registry along every chain from any first state that holds them ([#6963](https://github.com/ethereum/EthLib/pull/6963)).
   `syncCommittee_keys_of_chainSteps` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) carries the keys of both sync committees in the registry along every chain, without requiring a Phase 0 genesis from deposits.
   `syncCommitteesResponse_error_code_of_chain` (new, `Consensus/Proofs/BeaconApi/SyncCommitteesReachable.lean`) shows that every error of the sync committees endpoint has code 400 along any such chain.
