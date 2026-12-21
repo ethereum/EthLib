@@ -11866,8 +11866,9 @@ Points that remain open:
 - A key of a sync committee names the first validator of the registry that holds it; the source does not say which validator a key held twice names.
   A key that no validator holds gives code 500.
   From Altair, every chain keeps the keys of both committees in the registry (`syncCommittee_keys_of_chainSteps`), starting from any state whose registry holds them.
-  So along any such chain—including a chain from a later-fork genesis or a checkpoint state—the sync committees answer never gets code 500 (`syncCommitteesResponse_error_code_of_chain`, with `syncCommitteesResponse_error_code_of_run` for a Phase 0 genesis of deposits).
-  The initial premise cannot be dropped: a key of the current committee outside the registry gives the default request code 500 (`syncCommitteesResponse_code_500_of_missing_key`).
+  So along any such chain, the sync committees answer never gets code 500 (`syncCommitteesResponse_error_code_of_chain`, with `syncCommitteesResponse_error_code_of_run` for a Phase 0 genesis of deposits).
+  This covers a chain from a later-fork genesis or a checkpoint state, when the registry of that state holds the keys of both committees.
+  That premise cannot be dropped: when a key of the current committee is outside the registry, the request for the current epoch gets code 500 (`syncCommitteesResponse_code_500_of_missing_key`).
   When the registry holds every current committee key, the sync aggregate step never fails for an unknown member (`processSyncAggregate_ne_unknownSyncCommitteeMember`, `Consensus/Proofs/Transition/SyncAggregate.lean`).
 - Every error of the PTC answer has code 400, since the source names no other code for a slot that the window does not hold.
 - The blinded block endpoint "only supports forks through Fulu" and names no code for a later block; EthLib gives code 400.

@@ -1445,82 +1445,29 @@ private theorem syncCommitteeKeysHeld_epochStage {k : EpochStage}
     {a b : BeaconState preset fork} (holds : SyncCommitteeKeysHeld a)
     (edge : EpochStage.Edge config checks k a b) : SyncCommitteeKeysHeld b := by
   by_cases altair : .altair ≤ fork
-  · cases k <;> simp only [EpochStage.Edge, altair, ↓reduceDIte] at edge
-    case justification =>
-      refine holds.transfer (SameSyncCommittees.processJustificationAndFinalization edge).keeps ?_
+  case neg => exact fun later => absurd later altair
+  by_cases sync : k = .syncCommittees
+  · -- The update keeps the next committee as the current one and draws the next from the registry.
+    subst sync
+    simp only [EpochStage.Edge, altair, ↓reduceDIte, Consensus.processSyncCommitteeUpdates,
+      bind_ok_iff, liftAccessor_ok] at edge
+    obtain ⟨_, _, edge⟩ := edge
+    split at edge
+    · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at edge
+      obtain ⟨committee, committeeOk, rfl⟩ := edge
+      intro _
+      exact ⟨(holds altair).2, getNextSyncCommittee_keys_mem committeeOk⟩
+    · cases edge
+      exact holds
+  -- Every other stage keeps both committees, and the registry keys only grow.
+  have keys : validatorKeys a <+: validatorKeys b := by
+    by_cases justification : k = .justification
+    · subst justification
+      simp only [EpochStage.Edge] at edge
       simp only [validatorKeys, (processJustificationAndFinalization_keeps edge).2.2.2.2.2.1]
       exact List.prefix_refl _
-    case inactivity =>
-      exact holds.transfer (SameSyncCommittees.processInactivityUpdates edge).keeps
-        (frame_processInactivityUpdates edge).pubkeysPrefix
-    case rewards =>
-      exact holds.transfer (SameSyncCommittees.processRewardsAndPenalties edge).keeps
-        (frame_processRewardsAndPenalties edge).pubkeysPrefix
-    case registry =>
-      exact holds.transfer (SameSyncCommittees.processRegistryUpdates edge).keeps
-        (frame_processRegistryUpdates edge).pubkeysPrefix
-    case slashings =>
-      exact holds.transfer (SameSyncCommittees.processSlashings edge).keeps
-        (frame_processSlashings edge).pubkeysPrefix
-    case eth1Reset =>
-      exact holds.transfer (SameSyncCommittees.processEth1DataReset edge).keeps
-        (frame_processEth1DataReset edge).pubkeysPrefix
-    case pendingDeposits =>
-      split at edge
-      · exact holds.transfer (SameSyncCommittees.processPendingDeposits edge).keeps
-          (frame_processPendingDeposits edge).pubkeysPrefix
-      · subst edge; exact holds
-    case pendingConsolidations =>
-      split at edge
-      · exact holds.transfer (SameSyncCommittees.processPendingConsolidations edge).keeps
-          (frame_processPendingConsolidations edge).pubkeysPrefix
-      · subst edge; exact holds
-    case payments =>
-      split at edge
-      · rw [processBuilderPendingPayments_eq edge]
-        exact holds.transfer ⟨rfl, rfl⟩ (List.prefix_refl _)
-      · subst edge; exact holds
-    case effectiveBalances =>
-      exact holds.transfer (SameSyncCommittees.processEffectiveBalanceUpdates edge).keeps
-        (frame_processEffectiveBalanceUpdates edge).pubkeysPrefix
-    case slashingsReset =>
-      exact holds.transfer (SameSyncCommittees.processSlashingsReset edge).keeps
-        (frame_processSlashingsReset edge).pubkeysPrefix
-    case randaoReset =>
-      exact holds.transfer (SameSyncCommittees.processRandaoMixesReset edge).keeps
-        (frame_processRandaoMixesReset edge).pubkeysPrefix
-    case history =>
-      split at edge
-      · exact holds.transfer (SameSyncCommittees.processHistoricalSummariesUpdate edge).keeps
-          (frame_processHistoricalSummariesUpdate edge).pubkeysPrefix
-      · exact holds.transfer (SameSyncCommittees.processHistoricalRootsUpdate edge).keeps
-          (frame_processHistoricalRootsUpdate edge).pubkeysPrefix
-    case participation =>
-      subst edge; exact holds
-    case syncCommittees =>
-      simp only [Consensus.processSyncCommitteeUpdates, bind_ok_iff, liftAccessor_ok] at edge
-      obtain ⟨_, _, edge⟩ := edge
-      split at edge
-      · simp only [bind_ok_iff, liftAccessor_ok, pure, Except.pure, Except.ok.injEq] at edge
-        obtain ⟨committee, committeeOk, rfl⟩ := edge
-        intro _
-        exact ⟨(holds altair).2, getNextSyncCommittee_keys_mem committeeOk⟩
-      · cases edge; exact holds
-    case proposerLookahead =>
-      split at edge
-      · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
-          Except.ok.injEq] at edge
-        obtain ⟨_, _, _, _, rfl⟩ := edge
-        exact holds.transfer ⟨rfl, rfl⟩ (List.prefix_refl _)
-      · subst edge; exact holds
-    case ptcWindow =>
-      split at edge
-      · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at edge
-        obtain ⟨_, _, _, _, rfl⟩ := edge
-        exact holds.transfer ⟨rfl, rfl⟩ (List.prefix_refl _)
-      · subst edge; exact holds
-  · intro impossible
-    exact (altair impossible).elim
+    · exact (edge.frame justification).pubkeysPrefix
+  exact holds.transfer (SyncCommitteeKeys.stage_keeps altair sync edge) keys
 
 /-- An epoch keeps the keys of both sync committees in the validator registry. -/
 private theorem syncCommitteeKeysHeld_processEpoch (holds : SyncCommitteeKeysHeld state)
@@ -1545,102 +1492,50 @@ private theorem syncCommitteeKeysHeld_advanceSlot (holds : SyncCommitteeKeysHeld
   · rw [← same] at cachedHeld
     exact cachedHeld.transfer ⟨rfl, rfl⟩ (List.prefix_refl _)
 
-/-- Carrying fields before Gloas keeps both sync committees in the registry. -/
-private theorem SyncCommitteeKeysHeld.carryFields {post : Fork} (upgrade : fork < post)
-    (before : post < .glamsterdam) (altair : .altair ≤ fork)
-    (holds : SyncCommitteeKeysHeld state) :
-    SyncCommitteeKeysHeld (Consensus.carryFields config post state upgrade before) := by
-  intro _
-  simpa [Consensus.carryFields, altair, validatorKeys, carryRooted] using holds altair
-
 /-- Each fork upgrade either draws both sync committees from the registry or carries them. -/
 private theorem syncCommitteeKeysHeld_upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (holds : SyncCommitteeKeysHeld pre.state)
     (ok : Consensus.upgradeNext config checks pre = .ok post) :
     SyncCommitteeKeysHeld post.val.state := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork
-  case phase0 =>
-    simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, upgraded, rfl⟩ := ok
-    simp only [Consensus.upgradeToAltair, bind_ok_iff, liftAccessor_ok,
-      pure, Except.pure, Except.ok.injEq] at upgraded
-    obtain ⟨_, _, committee, committeeOk, rfl⟩ := upgraded
-    intro _
-    exact ⟨getNextSyncCommittee_keys_mem committeeOk, getNextSyncCommittee_keys_mem committeeOk⟩
-  case altair | bellatrix | shapella =>
-    simp only [Consensus.upgradeNext, pure, Except.pure, Except.ok.injEq] at ok
-    subst ok
-    exact SyncCommitteeKeysHeld.carryFields (by dsimp; decide) (by dsimp; decide) (by decide) holds
-  case dencun =>
-    simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, upgraded, rfl⟩ := ok
-    simp only [Consensus.upgradeToElectra, bind_ok_iff] at upgraded
-    obtain ⟨_, _, _, _, _, _, _, _, _, queued, compounded⟩ := upgraded
-    have same := (SameSyncCommittees.foldlM
-      (fun _ _ _ ok => SameSyncCommittees.queuePreActivation ok) queued).trans
-      (SameSyncCommittees.foldlM (fun _ _ _ ok => SameSyncCommittees.queueCompoundingExcess ok)
-        compounded)
-    have keys := ((BlockFrame.foldlM (fun _ _ _ ok => frame_queuePreActivation ok) queued).trans
-      (BlockFrame.foldlM (fun _ _ _ ok => frame_queueCompoundingExcess ok)
-        compounded)).pubkeysPrefix
-    have carried : SyncCommitteeKeysHeld
-        (Consensus.carryFields config .pectra state (by decide) (by decide)) := by
-      have altair : .altair ≤ Fork.dencun := by decide
-      intro _
-      simpa [Consensus.carryFields, altair, validatorKeys, carryRooted] using holds altair
-    exact carried.transfer same.keeps keys
-  case pectra =>
-    simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, upgraded, rfl⟩ := ok
-    simp only [Consensus.upgradeToFulu, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at upgraded
-    obtain ⟨_, _, rfl⟩ := upgraded
-    have altair : .altair ≤ Fork.pectra := by decide
-    intro _
-    simpa [Consensus.carryFields, altair, validatorKeys, carryRooted] using holds altair
-  case fusaka =>
-    simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, upgraded, rfl⟩ := ok
-    simp only [Consensus.upgradeToGloas, bind_ok_iff] at upgraded
-    obtain ⟨_, _, _, _, onboarded⟩ := upgraded
-    obtain ⟨⟨_, _, rfl⟩, _⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-    intro _
-    exact holds (by dsimp; decide)
-  all_goals simp only [Consensus.upgradeNext] at ok; cases ok
+  have step := SyncCommitteeKeys.upgradeNextStep (P := fun _ => True) (fun _ _ _ _ => trivial) ok
+  intro altair
+  by_cases before : .altair ≤ pre.fork
+  · -- From Altair, the upgrade carries the keys of both committees, and the registry keys grow.
+    have keys := (upgradeFrame_upgradeNext ok).pubkeysPrefix
+    obtain ⟨current, next⟩ := holds before
+    obtain ⟨currentSame, nextSame⟩ := step.2 altair before
+    rw [currentSame, nextSame]
+    exact ⟨fun key member => keys.subset (current key member),
+      fun key member => keys.subset (next key member)⟩
+  · -- From Phase 0, the upgrade to Altair draws both committees from the registry.
+    obtain ⟨current, next, -⟩ := step.1 (fun later => absurd later before) altair
+    have project (key) (found : ∃ (i : Nat) (v : Validator),
+        post.val.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
+        v.activationEpoch ≠ FAR_FUTURE_EPOCH ∧
+        v.activationEpoch.toNat ≤ (getCurrentEpoch post.val.state).toNat + 1) :
+        key ∈ validatorKeys post.val.state := by
+      obtain ⟨_, v, read, rfl, -⟩ := found
+      exact List.mem_map.mpr ⟨v, by simpa using Array.mem_of_getElem? read, rfl⟩
+    exact ⟨fun key member => project key (current key member),
+      fun key member => project key (next key member)⟩
 
 /-- A chain step keeps the keys of both sync committees in the validator registry. -/
-theorem syncCommittee_keys_of_chainStep {first last : ForkedBeaconState preset}
-    -- One step of a chain from `first` to `last`.
-    (step : ChainStep config checks first last)
-    -- At Altair or later, the registry of `first` holds every key of both sync committees.
-    (holds : ∀ altair : .altair ≤ first.fork,
-      (∀ key ∈ (first.state.currentSyncCommittee altair).value.pubkeys.toList,
-        key ∈ validatorKeys first.state) ∧
-      (∀ key ∈ (first.state.nextSyncCommittee altair).value.pubkeys.toList,
-        key ∈ validatorKeys first.state))
-    -- The fork of `last` is Altair or later.
-    (altair : .altair ≤ last.fork) :
-    -- Every key of the current sync committee of `last` belongs to its registry.
-    (∀ key ∈ (last.state.currentSyncCommittee altair).value.pubkeys.toList,
-      key ∈ validatorKeys last.state) ∧
-    -- Every key of the next sync committee of `last` belongs to its registry.
-    (∀ key ∈ (last.state.nextSyncCommittee altair).value.pubkeys.toList,
-      key ∈ validatorKeys last.state) := by
-  have kept : SyncCommitteeKeysHeld last.state := by
-    cases step with
-    | slot ok =>
-      obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
-      exact processUpgrades_induction (property := fun post => SyncCommitteeKeysHeld post.state)
-        (forked := ⟨_, advanced⟩)
-        (fun before ok => syncCommitteeKeysHeld_upgradeNext before ok)
-        (syncCommitteeKeysHeld_advanceSlot holds slotOk) upgrades
-    | block engine signed _ ok =>
-      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
-      exact SyncCommitteeKeysHeld.transfer holds
-        (SameSyncCommittees.processBlock blockRun.processedOk).keeps
-        (frame_processBlock blockRun.processedOk).pubkeysPrefix
-  exact kept altair
+private theorem syncCommitteeKeysHeld_chainStep {first last : ForkedBeaconState preset}
+    (holds : SyncCommitteeKeysHeld first.state) (step : ChainStep config checks first last) :
+    SyncCommitteeKeysHeld last.state := by
+  cases step with
+  | slot ok =>
+    obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
+    exact processUpgrades_induction (property := fun post => SyncCommitteeKeysHeld post.state)
+      (forked := ⟨_, advanced⟩)
+      (fun before ok => syncCommitteeKeysHeld_upgradeNext before ok)
+      (syncCommitteeKeysHeld_advanceSlot holds slotOk) upgrades
+  | block engine signed _ ok =>
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    exact SyncCommitteeKeysHeld.transfer holds
+      (SameSyncCommittees.processBlock blockRun.processedOk).keeps
+      (frame_processBlock blockRun.processedOk).pubkeysPrefix
 
 /-- Every state of a chain holds the keys of both sync committees in its registry.
 
@@ -1664,7 +1559,7 @@ theorem syncCommittee_keys_of_chainSteps {first last : ForkedBeaconState preset}
       key ∈ validatorKeys last.state) := by
   induction steps with
   | refl => exact holds altair
-  | tail _ step ih => exact syncCommittee_keys_of_chainStep step ih altair
+  | tail _ step ih => exact syncCommitteeKeysHeld_chainStep (fun _ => ih _) step altair
 
 /-- Every current and next sync committee key in a run from genesis belongs to its registry. -/
 theorem Run.syncCommittee_keys {g x : ForkedBeaconState preset} (run : Run config checks g x)
@@ -1672,15 +1567,9 @@ theorem Run.syncCommittee_keys {g x : ForkedBeaconState preset} (run : Run confi
     (∀ key ∈ (x.state.currentSyncCommittee altair).value.pubkeys.toList,
       key ∈ validatorKeys x.state) ∧
     (∀ key ∈ (x.state.nextSyncCommittee altair).value.pubkeys.toList,
-      key ∈ validatorKeys x.state) := by
-  have project (key) (found : ∃ (i : Nat) (v : Validator),
-      x.state.validators.data[i]? = some v ∧ v.pubkey = key ∧
-      v.activationEpoch ≠ FAR_FUTURE_EPOCH) : key ∈ validatorKeys x.state := by
-    obtain ⟨i, v, read, rfl, _⟩ := found
-    exact List.mem_map.mpr ⟨v, by simpa using Array.mem_of_getElem? read, rfl⟩
-  obtain ⟨current, next⟩ := run.syncCommittee_activation_assigned genesis altair
-  exact ⟨fun key member => project key (current key member),
-    fun key member => project key (next key member)⟩
+      key ∈ validatorKeys x.state) :=
+  syncCommittee_keys_of_chainSteps run.chainSteps
+    (fun before => (Nat.not_le_of_lt genesis.before before).elim) altair
 
 /-- The epoch of a state. -/
 private abbrev epochOf (state : ForkedBeaconState preset) : Nat :=

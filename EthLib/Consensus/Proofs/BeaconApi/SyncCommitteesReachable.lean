@@ -20,7 +20,7 @@ open Base
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- Along a chain from a state whose registry holds both committees, every error has code 400.
+/-- Along a chain from a state whose registry holds the committee keys, every error has code 400.
 
 The first state may be at any fork, with no run behind it. -/
 theorem syncCommitteesResponse_error_code_of_chain {first last : ForkedBeaconState preset}

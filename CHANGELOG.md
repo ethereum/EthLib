@@ -9,8 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the keys of both sync committees stay in the validator registry along every chain from any first state that holds them.
-  `syncCommittee_keys_of_chainStep` and `syncCommittee_keys_of_chainSteps` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) carry sync-committee registry membership along arbitrary chains, without requiring a Phase 0 genesis from deposits.
+- In Lean, the keys of both sync committees stay in the validator registry along every chain from any first state that holds them ([#6963](https://github.com/ethereum/EthLib/pull/6963)).
+  `syncCommittee_keys_of_chainSteps` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) carries sync-committee registry membership along arbitrary chains, without requiring a Phase 0 genesis from deposits.
   `syncCommitteesResponse_error_code_of_chain` (new, `Consensus/Proofs/BeaconApi/SyncCommitteesReachable.lean`) shows that every error of the sync committees endpoint has code 400 along any such chain.
   `syncCommitteesResponse_code_500_of_missing_key` (new, `Consensus/Proofs/BeaconApi/Committees.lean`) shows that a missing current-committee key gives the default request code 500.
   `processSyncAggregate_ne_unknownSyncCommitteeMember` (new, `Consensus/Proofs/Transition/SyncAggregate.lean`) shows that the sync aggregate step of a block never fails for an unknown member when the registry holds the current committee keys.
