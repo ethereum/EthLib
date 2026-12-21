@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the first of two deposits to a new key fixes its validator, when its credentials are not BLS credentials ([#7013](https://github.com/ethereum/EthLib/pull/7013), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
+  The second deposit only adds its amount to the balance of that validator.
+  `applyPendingDeposit_pq_newKey_topUp` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two deposits that name one new key, holds under any signature checks, and reads no credentials of the second.
+  `applyPendingDeposit_pq_newKey_topUp_ok_iff` (new, same file) shows that, once the first has applied, the second deposit applies exactly when the sum of both amounts is below `2^64`.
+
 - In Lean, when both answers succeed, the attester duties answer gives a validator that sits in a committee of the unfiltered committees answer one duty per request of it, and any other validator none ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
   `attesterDuties_count_of_epochCommittees` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows it for any request, with or without a repeated index.
 
