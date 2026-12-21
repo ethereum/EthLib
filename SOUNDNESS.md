@@ -10859,7 +10859,8 @@ The duty answers are in `Consensus/BeaconApi/Duties.lean`: attester, proposer, s
 `attesterDuties_committee` (`Consensus/Proofs/BeaconApi/Duties.lean`) shows that each attester duty names a committee of its slot.
 The committee has the length of the duty and holds the validator at the position of the duty.
 `attesterDuties_complete` shows that a requested validator with a committee assignment has exactly one duty, when the request repeats no index.
-`attesterDuties_count_eq_epochCommittees_count` connects this to the unfiltered committee endpoint: each requested validator gets as many attester duties as seats in `epochCommittees`, and unrequested validators get none.
+`attesterDuties_count_of_epochCommittees` ties this to the unfiltered committees answer, under the same condition.
+A validator has one attester duty when it is requested and sits in a committee of that answer, and none otherwise.
 `attesterDuties_epoch` shows that each attester duty is in the requested epoch, with the count of committees per slot of the epoch and an index below it.
 `attesterDuties_epoch_bound` and `ptcDuties_epoch_bound` show that a request for an epoch after the next one gets the error of an invalid epoch, code 400.
 `attesterDuties_seed_gone` shows the same for an attester epoch too old for the mixes of the state to hold its seed.
