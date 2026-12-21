@@ -571,6 +571,7 @@ Then `none` is written as the empty byte string, and `Codec.decode_eq_ok_none_if
 The structures of the execution layer, such as the block header and the transactions, have their own `LawfulCodec` instances, proved under `Execution/Proofs/`.
 
 `listEncodings_of_encode` (`Proofs/Rlp/Encodings.lean`) proves that the encoding of a list splits into the encodings of its items, in order.
+`decode_eq_ok_list_iff` (same file) proves that bytes decode to a list of items exactly when `listEncodings` splits them into slices that decode, in order, to those items.
 An `Encoded` value keeps an item next to the bytes that the decoder read it from.
 Take a list kept with its own encoding.
 `Encoded.parts_of_encode` and `Encoded.parts_eq_ok_iff` prove that its parts are its items, each kept with its own encoding.
