@@ -13319,6 +13319,7 @@ When its payload is delivered, a block already queues the payment through the pa
 When its proposer is slashed, the payment is cancelled, as the specification defines.
 
 `ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
+`VoteAt.head_full_of_timely` and `ProposalAt.paymentRelease_of_timely` (`Consensus/Proofs/ForkChoice/BuilderRevealJoin.lean`) join that timely reveal step to the next-slot honest attester vote and to parent execution-payload application and builder payment withdrawal queuing.
 Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.
 Assume that the store has verified the payload of the block, that more than half of its payload committee voted that the payload was timely and that its blob data is available, and that the full node of the block is viable.
 Assume also that the head of the store goes through the block.
