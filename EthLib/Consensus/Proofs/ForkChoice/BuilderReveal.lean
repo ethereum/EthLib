@@ -375,7 +375,7 @@ theorem VoteAt.head_full_of_timely {anchor : Store preset fork}
   · exact .inl fullCase
   · exact .inr ⟨entry, known, childCase⟩
 
-/-- An honest proposal above a block with a timely payload applies it and queues its payment. -/
+/-- An honest proposal above a timely payload applies it and queues its payment if still pending. -/
 theorem ProposalAt.paymentRelease_of_timely {anchor : Store preset fork}
     -- The anchor store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)

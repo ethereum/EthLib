@@ -9,10 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, an honest proposal of the next slot above a block whose payload came on time applies that payload and queues the payment of its builder to the proposer ([#7032](https://github.com/ethereum/EthLib/pull/7032)).
-  `ProposalAt.paymentRelease_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) needs a parent other than the anchor block, and its payment still in the window with a positive amount.
+- In Lean, an honest proposal of the next slot above a block whose payload came on time applies that payload and queues the payment that its builder owes ([#7032](https://github.com/ethereum/EthLib/pull/7032)).
+  `ProposalAt.paymentRelease_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) needs a parent other than the anchor block and a head through it.
+  It also needs a positive payment quorum, at least two slots in an epoch and the builder debt invariant at the anchor.
+  The payment part needs the payment still in the window with a positive amount, and at most 2^40 entries in each registry after the block.
+  `VoteAt.head_full_of_timely` (new, same file) shows that an honest vote of the next slot, whose head goes through a block with a timely payload, names its full node with index 1, or a child of the next slot that builds on it with index 0.
   It also needs a positive payment quorum, at least two slots in an epoch, at most 2^40 entries in each registry, and the builder debt invariant at the anchor.
-  `VoteAt.head_full_of_timely` (new, same file) shows that an honest vote of the next slot whose head goes through the block names its full node with index 1, or a child of the next slot that builds on it with index 0.
 - In Lean, a timely EIP-7732 builder reveal aligns both the next-slot honest attester vote and the next-slot honest proposal transition, applying the parent execution payload and queuing the parent builder payment withdrawal.
   `VoteAt.head_full_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderRevealJoin.lean`) shows that an honest next-slot vote targets the full node with index 1 or a direct full-building child with index 0.
   `ProposalAt.paymentRelease_of_timely` (new) joins timely reveal to parent payload application and parent builder payment release under quorum, debt coverage and registry bounds.
