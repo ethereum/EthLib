@@ -187,7 +187,7 @@ def validatePayloadAttestationMessage (config : Config) (checks : SignatureCheck
   -- IGNORE unless the block is at the slot of the vote.
   (ignoreUnless (block.slot == data.slot)
     "payload attestation's block is not at the assigned slot").andThenM fun _ => do
-  -- The Gloas networking document, topic of payload attestation messages, reads the head state.
+  -- The Gloas networking specification reads the state after the head, §Global topics.
   let state ← store.headState config
   -- REJECT unless the index names a validator of the state after the head.
   match state.validators.data[index.toNat]? with

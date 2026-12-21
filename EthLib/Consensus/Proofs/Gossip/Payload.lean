@@ -439,7 +439,7 @@ theorem validatePayloadAttestationMessage_eq_accept
   all_goals simp_all [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
   all_goals omega
 
-/-- An accepted vote names a member of the payload timeliness committee of its slot. -/
+/-- An accepted vote names a member of the payload timeliness committee read in the head state. -/
 theorem exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept
     -- The vote is accepted.
     (accepted : validatePayloadAttestationMessage config checks seen store gloas message
