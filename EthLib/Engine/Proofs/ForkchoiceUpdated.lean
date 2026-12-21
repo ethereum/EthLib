@@ -77,19 +77,22 @@ theorem ancestors_prefix_of_le {fuel fuel' : Nat} (start : Hash32) (moreFuel : f
       obtain ⟨tail, htail⟩ := ih (fuel' := fuel'') payload.parentHash (by omega)
       exact ⟨tail, by simp [← htail]⟩
 
-/-- Once the walk stops short of its fuel, further fuel adds no ancestor. -/
+/-- Once the walk stops short of its fuel, any fuel above its length gives the same walk. -/
 theorem ancestors_eq_of_length_lt {fuel fuel' : Nat} {start : Hash32}
-    (ended : (ancestors tree fuel start).length < fuel) (moreFuel : fuel ≤ fuel') :
+    -- The walk with `fuel` reaches a block that the tree does not hold.
+    (ended : (ancestors tree fuel start).length < fuel)
+    -- The fuel `fuel'` exceeds the length of that walk, but may be below `fuel`.
+    (enoughFuel : (ancestors tree fuel start).length < fuel') :
     ancestors tree fuel' start = ancestors tree fuel start := by
   induction fuel generalizing fuel' start with
   | zero => omega
   | succ fuel ih =>
     obtain ⟨fuel'', rfl⟩ : ∃ k, fuel' = k + 1 := ⟨fuel' - 1, by omega⟩
-    unfold ancestors at ended ⊢
+    unfold ancestors at ended enoughFuel ⊢
     cases hlookup : tree[start]? with
     | none => rfl
     | some payload =>
-      simp only [hlookup, List.length_cons] at ended ⊢
+      simp only [hlookup, List.length_cons] at ended enoughFuel ⊢
       rw [ih (fuel' := fuel'') (start := payload.parentHash) (by omega) (by omega)]
 
 /-- A block that the tree holds is the first block of its chain. -/
@@ -138,7 +141,7 @@ theorem findOnChain_eq_none_of_length_lt {β : Type}
   rw [findOnChain_eq] at missed ⊢
   rcases Nat.le_total fuel fuel' with moreFuel | lessFuel
   -- With more fuel, the walk is the same.
-  · rwa [ancestors_eq_of_length_lt ended moreFuel]
+  · rwa [ancestors_eq_of_length_lt ended (Nat.lt_of_lt_of_le ended moreFuel)]
   -- With less fuel, the walk is a prefix of the walk that misses.
   · exact (ancestors_prefix_of_le tree hash lessFuel).findSome?_eq_none missed
 

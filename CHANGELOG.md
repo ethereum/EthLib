@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, with more fuel a walk down the chain of a payload tree keeps every block it collected, and once the walk ends, more fuel changes nothing ([#6965](https://github.com/ethereum/EthLib/pull/6965)).
   `length_ancestors_le` and `ancestors_prefix_of_le` (new, `Engine/Proofs/ForkchoiceUpdated.lean`) bound the walk by its fuel and extend it as a prefix with more fuel.
-  `ancestors_eq_of_length_lt` (new, same file) fixes the walk once it ends before its fuel runs out.
+  `ancestors_eq_of_length_lt` (new, same file) shows that a walk that ends before its fuel runs out is the same at any fuel above its length.
   `findOnChain_eq_some_of_le` (new, same file) shows that an answer found stays found with more fuel.
   `findOnChain_eq_none_of_length_lt` (new, same file) shows that a missing answer stays missing at every fuel once the walk ends before its fuel runs out.
 - In Lean, Engine payload-tree chain walks grow monotonically by prefix with fuel and stabilize once the walk ends.
