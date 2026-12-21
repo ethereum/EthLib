@@ -2,7 +2,7 @@
 #
 # The replay repeats the kernel work of the proofs, so it does not run on pull requests.
 # It runs on x86-64 on each push to master or pq, and every Monday.
-# GitHub runs a schedule on the default branch only, so pq gets its replays from its pushes.
+# GitHub runs a scheduled workflow on the default branch only, so pq gets its replays from its pushes.
 # It runs on arm64 every Monday and on a manual run, so that the build and the replay also pass on another CPU architecture.
 
 name: replay
@@ -15,11 +15,10 @@ on:
   workflow_dispatch:
 
 # A push does not cancel a scheduled run, which has its own group.
-# On master the running replay finishes, and a newer pending run replaces the older one.
-# On pq a newer push cancels the running replay.
+# On master and pq the running replay finishes, and a newer pending run replaces the older one.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/pq' }}
 
 permissions:
   contents: read
