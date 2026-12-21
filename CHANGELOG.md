@@ -12,11 +12,7 @@ Not yet released.
 - In Lean, steps of a chain of beacon states never lower the slot, and two states that they link both ways are equal ([#6999](https://github.com/ethereum/EthLib/pull/6999)).
   `chainSteps_antisymm` (new, `Consensus/Proofs/Transition/RootLinks.lean`) states that chain steps lead both ways between two states only when they are equal.
   `ChainStep.slot_le` and `slot_le_of_chainSteps` (new) state that the slot never falls along a chain.
-- In Lean, no run from `x` reaches an earlier chain state followed by a slot-moving step toward `x`.
-  `chainStep_slot` and `slot_le_of_chainSteps` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) show that slots advance by one or stay fixed along every chain.
-  `not_run_of_chainSteps_of_slot_ne` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) proves this.
-  `slot_eq_of_run_of_chainSteps` and `chainSteps_slot_eq_of_run` (new) show that only same-slot steps can lie between `x` and a chain-earlier state reached from `x`.
-  `WindowState.not_chainSteps_of_slot_ne` (new) excludes any window state at or after the epoch of `x` from preceding `x` through a slot step.
+
 - In Lean, RLP bytes decode to a list of items exactly when `listEncodings` splits them into slices that decode, in order, to those items ([#7002](https://github.com/ethereum/EthLib/pull/7002)).
   So a decoder that splits a list first, then decodes each slice, finds the same items as the whole decoder.
   It fails exactly when the whole decoder reads no list.
