@@ -5838,7 +5838,7 @@ Not yet released.
   `step_eq_child_create_nonce_le` moves to `Execution/Proofs/Evm/Call/StepRules.lean`, and `prepareFirstFrame_create_nonce` moves to `Execution/Proofs/Transactions/FirstFrame.lean`, where it takes the creation hypothesis first.
   The abort theorems `step_aborts_state`, `processMessage_eq_error`, `processCreateMessage_eq_error`, `processMessageCall_eq_error`, `runTransaction_eq_error`, `processTransaction_eq_error`, `applyBody_aborted`, `stateTransition_aborted` and `stateTransition_eq_error_invalid` drop their nonce hypotheses.
   `accountProofOfJson_accountProofJson` drops its bound on the nonce.
-  A theorem that is false at the wrapping nonce takes one hypothesis `guard : nonce ≠ MAX_NONCE`, such as `reads_incrementNonce`, `nonce_prepareCreation` and `keptOrWipedEmpty_incrementNonce`; its callers discharge it from the spec's own check.
+  A theorem that is false at the wrapping nonce takes a hypothesis that the nonce is not `2^64 - 1` (`guard : nonce ≠ MAX_NONCE`, or for `withFutureNonce_nonce` a bound on the transaction nonce), such as `reads_incrementNonce`, `nonce_prepareCreation` and `keptOrWipedEmpty_incrementNonce`; its callers discharge it from the spec's own check.
   `nonce_incrementNonce` (new, `Execution/Proofs/State/Tracker.lean`) states that a guarded rise adds exactly one, and `Execution/Proofs/State/Nonce.lean` (new) gives the arithmetic.
   `checkInclusion_sender_nonce_ne`, `validateTransaction_nonce_lt`, `nonce_lt_of_authorizationInScope`, `step_eq_child_create_nonce_ne`, `step_eq_child_create_creator_nonce_ne` and `toNat_add_length_acceptedBy` (new) give the guards and the exact nonce after the authorizations.
   `rule-history` reads `UInt64` constants, so `Execution.State.MAX_NONCE` keeps its line.

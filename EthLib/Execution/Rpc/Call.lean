@@ -330,7 +330,7 @@ def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : Stat
     --
     -- EthLib rejects it: a transaction from this sender fails the nonce bound of EIP-2681.
     --
-    -- The code -32000 is the choice of EthLib, as no fixture covers it.
+    -- The code -32000 is the generic code of a rejected call.
     ensure (account.nonce < State.MAX_NONCE) (callRuleError "the nonce of the sender is 2^64 - 1")
     -- The price per gas that the code sees: the effective gas price, or the node's choice.
     let price := if tx.namesFee then effectiveGasPrice baseFee t else choices.gasPrice

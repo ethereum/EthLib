@@ -172,7 +172,7 @@ The nonce of the transaction must be below the greatest nonce, which the state l
 theorem withFutureNonce_nonce (state : State.TransactionState) (sender : Address)
     (tx : Transaction)
     -- The nonce of the transaction is below the greatest nonce of EIP-2681.
-    (guard : tx.nonce.toNat < State.MAX_NONCE.toNat) :
+    (below : tx.nonce.toNat < State.MAX_NONCE.toNat) :
     -- So the nonce of the transaction is never above that of the sender.
     tx.nonce.toNat ≤ ((withFutureNonce state sender tx).getAccount sender).nonce.toNat := by
   unfold withFutureNonce
