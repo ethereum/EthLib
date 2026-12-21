@@ -462,7 +462,7 @@ def Item.nodeCountList : List Item → Nat
 
 end
 
-/-- A byte string is its own encoding exactly when it is one byte below `0x80`. -/
+/-- The test for a single low byte holds exactly on one byte below `0x80`. -/
 theorem isSingleLowByte_iff (data : ByteArray) :
     isSingleLowByte data = true ↔ ∃ b : UInt8, b < 0x80 ∧ data = ⟨#[b]⟩ := by
   constructor
