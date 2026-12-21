@@ -141,12 +141,13 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
       y.1 = v → isSlashableAttestationData y.2 data = false ∧
         -- Nor in the other order.
         isSlashableAttestationData data y.2 = false := by
-  intro m inView y signed own'
+  intro m inView y signed ofV
   by_cases sameSlot : y.2.slot = data.slot
-  · rw [alone m inView y signed own' sameSlot]
+  · rw [alone m inView y signed ofV sameSlot]
     exact ⟨isSlashableAttestationData_self _, isSlashableAttestationData_self _⟩
   have signedV : (v, y.2) ∈ statements config checks anchorState anchorBlock m := by
-    rwa [← own']
+    rwa [← ofV]
+  -- `MaySign` allowed the earlier vote at an earlier event.
   obtain ⟨k, before, oldIndex, oldAssigned, oldDeadline, oldGenesis, oldUpToDate, oldData, -⟩ :=
     e.exists_maySign_of_signed (e.view_subset_sent n v inView) signedV honest
   have forwardAll := e.forwardReachable
@@ -186,7 +187,7 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
       .ok (computeEpochAtSlot preset data.slot) := by
     simp [Store.getCurrentStoreEpoch, nowSlot, bind, Except.bind, pure, Except.pure]
   have allowed := Store.isViableLeaf_justified (viable head headOk) newSourceOk nowEpoch
-  exact isSlashableAttestationData_eq_false_of_justified (sourceBound m inView y signed own')
+  exact isSlashableAttestationData_eq_false_of_justified (sourceBound m inView y signed ofV)
     oldSettled targets (UInt64.le_of_eq newTarget) allowed newEpoch
 
 end Models.Network
