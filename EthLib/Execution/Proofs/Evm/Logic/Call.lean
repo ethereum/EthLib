@@ -1731,7 +1731,7 @@ theorem callcodeValueRoute
         msg.depth = message.depth + 1 ∧
         -- The message is static when the frame is.
         msg.isStatic = message.isStatic ∧
-        -- It runs no precompile when the route is a delegate.
+        -- It runs no precompile when the route goes through a delegate.
         msg.disablePrecompiles = route.isSome ∧
         -- The message is a CALLCODE.
         msg.isCallCode = true ∧
@@ -1876,7 +1876,7 @@ theorem callcodeValue
   (callcodeValueRoute (route := none) hfork hlt hbyte hbal hcode hdel hdepth hcold rfl
     hgas).consequence (fun _ h => h) fun _ h => h
 
-/-- CALL with a value `v`, which is not 0, to `to` along a route, with two ranges. -/
+/-- From Berlin, CALL with a value `v`, which is not 0, to `to` along a route. -/
 theorem callValueRoute
     -- The fork is Berlin or later, so the access of EIP-2929 is priced.
     (hfork : .berlin ≤ fork)
@@ -1957,7 +1957,7 @@ theorem callValueRoute
         msg.depth = message.depth + 1 ∧
         -- The message is not static.
         msg.isStatic = false ∧
-        -- It runs no precompile when the route is a delegate.
+        -- It runs no precompile when the route goes through a delegate.
         msg.disablePrecompiles = route.isSome ∧
         -- The message is not a CALLCODE.
         msg.isCallCode = false ∧

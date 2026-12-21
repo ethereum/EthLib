@@ -104,7 +104,8 @@ theorem Routes.recordAccountRead {state : State.TransactionState} {address : Add
 
 /-- Following a route keeps every account, since a read changes no account. -/
 @[simp] theorem getAccount_routeState (state : State.TransactionState) (route : Route)
-    (address : Address) : (routeState state route).getAccount address = state.getAccount address := by
+    (address : Address) :
+    (routeState state route).getAccount address = state.getAccount address := by
   cases route <;> simp [routeState]
 
 /-- Following a route keeps whether each account is alive. -/
@@ -115,18 +116,19 @@ theorem Routes.recordAccountRead {state : State.TransactionState} {address : Add
 
 /-- A call along a route reads and accesses the delegate of the route, if any, and runs its code.
 
-From Glamsterdam, a delegate fails the call when the gas is below the known price and its access. -/
+From Glamsterdam, the call fails when the gas cannot pay the prior price and the delegate's access.
+-/
 theorem accessDelegation_of_routes
-    -- The frame, the address of the call, the known price, the code at the address and its route.
+    -- The frame, the address of the call, the price known before the delegate, the code, its route.
     {evm : Evm fork Nat} {address : Address} {known : Nat} {calleeCode : ByteArray}
     {route : Route}
     -- The account at the address holds the code `calleeCode`.
     (hcode : evm.state.getCode (evm.state.getAccount address).codeHash = .ok calleeCode)
     -- The call to an account with that code follows `route`.
     (hroute : Routes fork evm.state calleeCode route) :
-    -- The access gives one of two results.
+    -- The access fails from Glamsterdam when the gas is short, and otherwise follows the route.
     accessDelegation evm address known =
-      -- From Glamsterdam, a delegate fails it when the gas is below the known price and the route.
+      -- From Glamsterdam, a delegate fails it when the gas cannot cover the known and route prices.
       if route.isSome ∧ fork ≥ .glamsterdam ∧
           evm.gas < known + routeCost fork evm.substate.accessedAddresses route then
         .error .outOfGas
