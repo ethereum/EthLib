@@ -911,6 +911,15 @@ theorem getStorageOriginal_modifyState {fork : Fork} {tx tx' : TransactionState}
   obtain ⟨account, -, rfl⟩ := modifyState_eq_ok_iff.mp h
   split <;> rfl
 
+/-- A new code keeps every word before the transaction. -/
+theorem getStorageOriginal_setCode {fork : Fork} {tx tx' : TransactionState} {address : Address}
+    {code : ByteArray} (h : tx.setCode fork address code = .ok tx') :
+    tx'.getStorageOriginal = tx.getStorageOriginal := by
+  dsimp only [setCode] at h
+  split at h
+  · exact getStorageOriginal_modifyState h
+  · exact (getStorageOriginal_modifyState h).trans rfl
+
 /-- A wipe of the storage keeps every word before the transaction. -/
 theorem getStorageOriginal_destroyStorage (tx : TransactionState) (address : Address) :
     (tx.destroyStorage address).getStorageOriginal = tx.getStorageOriginal := rfl
