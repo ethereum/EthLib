@@ -1,8 +1,9 @@
 module
 
 import EthLib.Execution.Proofs.Evm.Call.Instructions
-public import EthLib.Execution.Proofs.Evm.Call.MeterRules
-public import EthLib.Execution.Proofs.Evm.Call.StateGasRestore
+import EthLib.Execution.Proofs.Evm.Call.MeterRules
+public import EthLib.Execution.Proofs.Evm.Call.MeterSteps
+import EthLib.Execution.Proofs.Evm.Call.StateGasRestore
 
 /-!
 # Proofs: every message keeps the state gas meter repaid
@@ -15,7 +16,7 @@ So every step keeps a frame repaid, when each failed message gives back its rese
 
 A failed message does, so every call and creation from a repaid meter ends repaid.
 
-Sources: [EIP-8037][reservoir], its reservoir model, and [EIP-8037][merge], its merge of a child.
+Sources: [EIP-8037][reservoir], its reservoir model, and [EIP-8037][merge], its halts and reverts.
 
 [reservoir]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 [merge]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
@@ -47,9 +48,6 @@ theorem StateGasMeter.repaidRules :
 
 namespace StateGasMeter
 
-/-- The relation of two frames whose meters a repaid meter keeps repaid. -/
-private abbrev RepaidKept (a b : Evm fork StateGasMeter) : Prop := a.gas.Repaid → b.gas.Repaid
-
 /-- A drained repaid meter that gets back its reservoir after a refill stays repaid. -/
 private theorem repaid_credit_refill {meter : StateGasMeter} (repaid : meter.Repaid)
     (amount gas : Nat) :
@@ -66,9 +64,9 @@ private theorem repaid_credit_zero {meter : StateGasMeter} (repaid : meter.Repai
   simp only [GasMeter.credit, cancel, start]
   omega
 
-/-- A drained repaid meter stays repaid after a child that fails with its reservoir and no spill.
+/-- A drained repaid meter stays repaid after a child that fails with no spill and its reservoir.
 
-A child that succeeds repays the spill from the reservoir. -/
+After a child that succeeds, the merge repays the spill from the reservoir. -/
 private theorem repaid_absorb_drain {meter : StateGasMeter} (repaid : meter.Repaid)
     (child : StateGasMeter) (succeeded : Bool)
     (failed : succeeded = false → child.spill = 0 ∧ child.reservoir = meter.reservoir) :
@@ -124,31 +122,35 @@ private theorem repaid_resumeCreate {caller child after : Evm fork StateGasMeter
   · exact taken
   · exact repaid_refill taken _
 
-/-- What a step from a frame with the meter `meter` gives, when that meter is repaid.
+/-- What a step from a frame with the meter `meter` gives.
 
-The next frame is repaid.
-
-A message comes from the drained meter of a repaid meter, whose reservoir it carries.
-
-The frame that resumes is repaid, when a failed message has no spill and its carried reservoir. -/
+Each fact about a repaid frame holds when `meter` is repaid. -/
 private def RepaidStep (meter : StateGasMeter) : StepResult fork StateGasMeter → Prop
+  -- The next frame is repaid.
   | .next after => meter.Repaid → after.gas.Repaid
-  | .child caller message resume => meter.Repaid →
-      (∃ sender : StateGasMeter, caller.gas = drain sender ∧ sender.Repaid ∧
-        sender.reservoir = message.reservoir) ∧
-      ∀ child after,
+  -- The caller holds the drained meter of a sender, whose reservoir the message carries.
+  --
+  -- The sender is repaid.
+  --
+  -- So is the frame that resumes after a failed message with no spill and the reservoir it carried.
+  | .child caller message resume =>
+      (∃ sender : StateGasMeter, caller.gas = drain sender ∧
+        sender.reservoir = message.reservoir ∧ (meter.Repaid → sender.Repaid)) ∧
+      (meter.Repaid → ∀ child after,
         (child.error ≠ none → child.gas.spill = 0 ∧ child.gas.reservoir = message.reservoir) →
-        resume child = .ok after → after.gas.Repaid
+        resume child = .ok after → after.gas.Repaid)
 
-/-- A result that a later meter gives is one that an earlier meter gives. -/
+/-- A repaid result for a meter is one for an earlier meter whose repaid state carries over. -/
 private theorem RepaidStep.lift {before meter : StateGasMeter}
     {result : StepResult fork StateGasMeter} (kept : before.Repaid → meter.Repaid)
     (r : RepaidStep meter result) : RepaidStep before result := by
   cases result with
   | next after => exact fun repaid => r (kept repaid)
-  | child caller message resume => exact fun repaid => r (kept repaid)
+  | child caller message resume =>
+    obtain ⟨⟨sender, drained, carried, sent⟩, resumed⟩ := r
+    exact ⟨⟨sender, drained, carried, sent ∘ kept⟩, resumed ∘ kept⟩
 
-/-- A paid call, from the drained frame of a repaid meter, gives a repaid result. -/
+/-- A paid call, from a drained frame whose reservoir the message carries, gives a repaid result. -/
 private theorem repaidStep_genericCall {evm : Evm fork StateGasMeter} {message : Message fork}
     {newAccount : Nat} {outputStart outputSize : U256} {result : StepResult fork StateGasMeter}
     {meter : StateGasMeter} (drained : evm.gas = drain meter)
@@ -165,8 +167,7 @@ private theorem repaidStep_genericCall {evm : Evm fork StateGasMeter} {message :
     simp only [refillStateGas, drained, carried]
     exact credited
   · cases h
-    intro repaid
-    exact ⟨⟨meter, drained, repaid, carried.symm⟩, fun _ _ failed resumed =>
+    exact ⟨⟨meter, drained, carried.symm, id⟩, fun repaid _ _ failed resumed =>
       repaid_resumeCall drained repaid (carried ▸ failed) resumed⟩
 
 /-- The end of a paid call gives a repaid result. -/
@@ -198,7 +199,7 @@ private theorem repaidStep_callStep {kind : CallKind} {evm : Evm fork StateGasMe
   · simp only [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     cases h
   let e2 := (accessAddress e1 call.address).2
-  have s3 : RepaidKept evm (recordAccountRead e2 call.address) :=
+  have s3 : evm.gas.Repaid → (recordAccountRead e2 call.address).gas.Repaid :=
     rules.trans (rules.popCallOperands_keeps h1) (rules.accessAddress_keeps e1 call.address)
   obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
   rcases keepReads_eq_ok h with h | ⟨e, rfl⟩
@@ -234,8 +235,7 @@ private theorem repaidStep_launchCreate {evm : Evm fork StateGasMeter} {value : 
       rules.trans access (rules.trans (rules.chargeStateGas_keeps h1 :) (rules.chargeGas_keeps h2))
     split at hr
     · cases hr
-      intro repaid
-      exact ⟨⟨e2.gas, rfl, paid repaid, rfl⟩, fun _ _ failed resumed =>
+      exact ⟨⟨e2.gas, rfl, rfl, paid⟩, fun repaid _ _ failed resumed =>
         repaid_resumeCreate rfl (paid repaid) failed resumed⟩
     · obtain ⟨e3, h3, hr⟩ := Base.bind_ok_iff.mp hr
       cases hr
@@ -249,7 +249,7 @@ private theorem repaidStep_createStep {kind : CreateKind} {evm : Evm fork StateG
     RepaidStep evm.gas result := by
   have rules := repaidRules
   obtain ⟨_, _, _, _, _, _, e3, e4, e5, _, h1, h2, h3, h4, h5, h⟩ := createStepUsing_steps h
-  have m4 : RepaidKept e3 e4 := by
+  have m4 : e3.gas.Repaid → e4.gas.Repaid := by
     unfold CreateKind.popScheme at h4
     split at h4
     · cases h4
@@ -257,7 +257,7 @@ private theorem repaidStep_createStep {kind : CreateKind} {evm : Evm fork StateG
     · obtain ⟨⟨_, e⟩, he, h4⟩ := Base.bind_ok_iff.mp h4
       cases h4
       exact rules.popWord_keeps he
-  have m5 : RepaidKept evm e5 := rules.trans (rules.popWord_keeps h1)
+  have m5 : evm.gas.Repaid → e5.gas.Repaid := rules.trans (rules.popWord_keeps h1)
     (rules.trans (rules.popWord_keeps h2) (rules.trans (rules.popWord_keeps h3)
       (rules.trans m4 (rules.chargeGasAndMemory_keeps h5))))
   exact RepaidStep.lift m5 (repaidStep_launchCreate (genericCreateUsing_eq_ok h).2.2)
@@ -280,19 +280,16 @@ theorem StateGasMeter.repaid_of_step_eq_next {evm after : Evm fork StateGasMeter
     (h : step fork evm = .ok (.next after)) (repaid : evm.gas.Repaid) : after.gas.Repaid :=
   repaidStep_step h repaid
 
-/-- A step that sends a message from a repaid frame leaves the caller no reservoir.
-
-The caller also has no spill, unless the message carries no reservoir. -/
+/-- A step that sends a message leaves the caller no reservoir. -/
 theorem StateGasMeter.reservoir_of_step_eq_child {evm caller : Evm fork StateGasMeter}
     {message : Message fork}
     {resume : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
-    (h : step fork evm = .ok (.child caller message resume)) (repaid : evm.gas.Repaid) :
-    caller.gas.reservoir = 0 ∧ (message.reservoir = 0 ∨ caller.gas.spill = 0) := by
-  obtain ⟨⟨sender, drained, sent, carried⟩, -⟩ := repaidStep_step h repaid
-  rw [drained, ← carried]
-  exact ⟨rfl, sent⟩
+    (h : step fork evm = .ok (.child caller message resume)) : caller.gas.reservoir = 0 := by
+  obtain ⟨⟨sender, drained, -, -⟩, -⟩ := repaidStep_step h
+  rw [drained]
+  rfl
 
-/-- A frame that resumes after its message is repaid, when a failed message gives back its pools.
+/-- A frame that resumes after its message is repaid, if a failed message gives back its reservoir.
 
 A failed message must end with no spill, and with the reservoir that it carried. -/
 theorem StateGasMeter.repaid_of_step_eq_child
@@ -303,7 +300,7 @@ theorem StateGasMeter.repaid_of_step_eq_child
     (h : step fork evm = .ok (.child caller message resume))
     -- The frame is repaid.
     (repaid : evm.gas.Repaid)
-    -- The message ends with the frame `child`.
+    -- Any frame `child` that the message may end with, and the frame `after`.
     {child after : Evm fork StateGasMeter}
     -- If it failed, it has no spill, and the reservoir that the message carried.
     (failed : child.error ≠ none →
@@ -312,9 +309,9 @@ theorem StateGasMeter.repaid_of_step_eq_child
     (resumed : resume child = .ok after) :
     -- That frame is repaid.
     after.gas.Repaid :=
-  (repaidStep_step h repaid).2 child after failed resumed
+  (repaidStep_step h).2 repaid child after failed resumed
 
-/-- A run of a repaid frame ends repaid, when each failed message gives back its pools.
+/-- A run of a repaid frame ends repaid, when each failed message gives back its reservoir.
 
 The runner must end each failed message with no spill, and the reservoir that it carried. -/
 theorem StateGasMeter.repaid_runFrame
@@ -343,76 +340,28 @@ theorem StateGasMeter.repaid_runFrame
       | next after => exact repaid_of_step_eq_next hs
       | child caller message resume =>
         -- The caller has given up its reservoir.
-        exact ⟨fun r => Or.inl (reservoir_of_step_eq_child hs r).1,
+        exact ⟨fun _ => Or.inl (reservoir_of_step_eq_child hs),
           fun _ _ resumed failed r => repaid_of_step_eq_child hs r failed resumed⟩)
     (fun caller message lt ended _ ran => restores caller message lt ended ran) trivial h repaid
 
-/-- The rollback of a failed message keeps a repaid meter repaid. -/
-private theorem StateGasMeter.repaid_rollbackOnError (snapshot : TransactionState)
-    {evm : Evm fork StateGasMeter} (repaid : evm.gas.Repaid) :
-    (rollbackOnError snapshot evm).gas.Repaid := by
-  unfold rollbackOnError
-  split
-  · dsimp only
-    split
-    -- A revert leaves no spill.
-    · exact Or.inr rfl
-    · exact repaid
-  · exact repaid
-
-/-- A precompile keeps a repaid meter repaid. -/
-private theorem StateGasMeter.repaid_runPrecompile {address : Nat}
-    {evm after : Evm fork StateGasMeter} (h : runPrecompile fork address evm = some after)
-    (repaid : evm.gas.Repaid) : after.gas.Repaid := by
-  rcases runPrecompile_eq_some_iff.mp h with
-    ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, hc, rfl⟩
-  · exact repaidRules.exhaust _ repaid
-  · exact repaidRules.exhaust _ repaid
-  · exact repaidRules.charge hc repaid
-
-/-- The deposit of code keeps a repaid meter repaid. -/
-private theorem StateGasMeter.repaid_depositCode {snapshot : TransactionState}
-    {evm after : Evm fork StateGasMeter} (h : depositCode fork snapshot evm = .ok after)
-    (repaid : evm.gas.Repaid) : after.gas.Repaid := by
-  have rules := repaidRules
-  unfold depositCode at h
-  dsimp only at h
-  split at h
-  · cases h
-    exact repaid
-  split at h
-  · cases h
-    exact rules.exhaust _ repaid
-  split at h
-  · cases h
-    exact rules.exhaust _ repaid
-  split at h
-  · cases h
-    split
-    · exact rules.exhaust _ repaid
-    · exact repaid
-  rename_i hc
-  split at h
-  · cases h
-    exact rules.exhaust _ repaid
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  unfold chargeCodeDeposit at hc
-  split at hc
-  · obtain ⟨_, h1, h2⟩ := Base.bind_ok_iff.mp hc
-    exact rules.chargeState h2 (rules.charge h1 repaid)
-  · exact rules.charge hc repaid
-
 /-- A call that starts with a repaid meter ends with a repaid meter. -/
-theorem StateGasMeter.repaid_processMessage {message : Message fork}
-    {state : TransactionState} {substate : Substate} {meter : StateGasMeter}
+theorem StateGasMeter.repaid_processMessage
+    -- The message, the state and substate it starts from, and its meter.
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    {meter : StateGasMeter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The frame that ends the call.
     {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The call ends with that frame.
     (h : processMessage fork message state substate meter held = .ok ended)
-    (repaid : meter.Repaid) : ended.val.gas.Repaid := by
+    -- The meter starts repaid.
+    (repaid : meter.Repaid) :
+    -- It ends repaid.
+    ended.val.gas.Repaid := by
   rw [processMessage_unfold] at h
   obtain ⟨ran, hdo, rfl⟩ := Base.map_ok_iff.mp h
-  refine repaid_rollbackOnError state ?_
+  refine repaidRules.rollbackOnError state _ ?_
   dsimp only at hdo
   split at hdo
   all_goals obtain ⟨_, -, hdo⟩ := Base.bind_ok_iff.mp hdo
@@ -424,7 +373,7 @@ theorem StateGasMeter.repaid_processMessage {message : Message fork}
         exact repaid
       · split at hdo
         · cases hdo
-          exact repaid_runPrecompile ‹_› repaid
+          exact repaidRules.runPrecompile ‹_› repaid
         · cases hdo
           exact repaid
     · split at hdo
@@ -440,13 +389,21 @@ theorem StateGasMeter.repaid_processMessage {message : Message fork}
         · exact processCreateMessage_of_error childRan failed
 
 /-- A creation that starts with a repaid meter ends with a repaid meter. -/
-theorem StateGasMeter.repaid_processCreateMessage {message : Message fork}
-    {state : TransactionState} {substate : Substate} {meter : StateGasMeter}
+theorem StateGasMeter.repaid_processCreateMessage
+    -- The message, the state and substate it starts from, and its meter.
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    {meter : StateGasMeter}
+    -- The meter holds at most the gas of the message.
     {held : GasMeter.gasHeld meter ≤ message.gas}
+    -- The frame that ends the creation.
     {ended : { evm : Evm fork StateGasMeter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The creation ends with that frame.
     (h : processCreateMessage fork message state substate meter held = .ok ended)
-    (repaid : meter.Repaid) : ended.val.gas.Repaid := by
+    -- The meter starts repaid.
+    (repaid : meter.Repaid) :
+    -- It ends repaid.
+    ended.val.gas.Repaid := by
   obtain ⟨_, _, -, hrun, hd⟩ := processCreateMessage_eq_ok_iff.mp h
-  exact repaid_depositCode hd (repaid_processMessage hrun repaid)
+  exact repaidRules.depositCode hd (repaid_processMessage hrun repaid)
 
 end EthLib.Execution.Evm

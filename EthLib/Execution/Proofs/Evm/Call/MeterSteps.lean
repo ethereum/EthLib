@@ -12,7 +12,7 @@ A relation of two meters may hold of each operation that a frame applies to its 
 
 Then it holds from the meter of a frame before each successful instruction to the meter after it.
 
-A relation that only the messages of a call or a creation may break holds across all else.
+A relation that a credit or an absorb may break still holds across each instruction with no message.
 
 The meter operations are a charge, a refill, a halt, a revert, a drain, a credit and an absorb.
 
