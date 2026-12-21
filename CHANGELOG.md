@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, with more fuel a walk down the chain of a payload tree keeps every block it collected, and once the walk ends, more fuel changes nothing ([#6965](https://github.com/ethereum/EthLib/pull/6965)).
+  `length_ancestors_le` and `ancestors_prefix_of_le` (new, `Engine/Proofs/ForkchoiceUpdated.lean`) bound the walk by its fuel and extend it as a prefix with more fuel.
+  `ancestors_eq_of_length_lt` (new, same file) shows that a walk that ends before its fuel runs out is the same at any fuel above its length.
+  `findOnChain_eq_some_of_le` (new, same file) shows that an answer found stays found with more fuel.
+  `findOnChain_eq_none_of_length_lt` (new, same file) shows that a missing answer stays missing at every fuel once the walk ends before its fuel runs out.
+
 - In Lean, from Berlin and with the one-counter gas meter, the program logic covers CALL and CALLCODE with a value to an account whose code delegates to another account by EIP-7702 ([#6960](https://github.com/ethereum/EthLib/pull/6960)).
   `callStep_value_of_routes`, `callStep_callcode_value_of_routes`, `callValueRoute` and `callcodeValueRoute` (new, `Execution/Proofs/Evm/Logic/Call.lean`) take the route of the call in place of the premise that its code is no delegation, and pay the access to the delegate.
   The message then runs the code of the delegate with no precompile, and the value still moves to the address of the call.
