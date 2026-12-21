@@ -10962,8 +10962,8 @@ These cases of code 500 remain without a theorem:
   `dutiesResponse_proposer_internal_iff` gives code 500 exactly when such an entry is at a slot of the requested epoch.
   That holds for a served request: the first answer at the current epoch, or the second at an epoch of the seed lookahead.
   It also needs the slots of the epoch to fit in 64 bits, and the bound on the slot of the state.
-  `dutiesResponse_proposer_error_code_of_run` excludes such an entry only at a state that a run from the Phase 0 genesis state of deposits reaches.
-  Unlike the sync committees answer, it covers neither a chain whose genesis is at a later fork nor a checkpoint state with no run behind it.
+  `assignedProposers_of_chainSteps` (`Consensus/Proofs/Transition/AssignedProposers.lean`) and `dutiesResponse_proposer_error_code_of_chainSteps` (`Consensus/Proofs/BeaconApi/DutiesReachable.lean`) exclude such an entry along any chain from a pre-Fulu state (`AssignedProposers.of_lt_fusaka`) or a state whose lookahead is assigned.
+  That covers chains starting at a later fork, leaving only a decoded checkpoint state with no check of its lookahead.
 - Before Fulu, no theorem excludes a failed draw of the current epoch, which gives code 500 by `dutiesResponse_proposer_internal_iff_of_lt_fulu`.
   `dutiesResponse_proposer_error_of_lt_fulu` assumes that the draws of that epoch end (`ProposersDrawEnd`), as `getBeaconProposerIndices_ok` does.
   Under its other bounds, a draw of an epoch with active validators fails only for a product past 64 bits, or at `2^64` steps.

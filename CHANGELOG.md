@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, proposer duties from Fulu fail only with code 400 along any chain from a pre-Fulu or assigned state.
+  `AssignedProposers.of_lt_fusaka` and `assignedProposers_of_chainSteps` (new, `Consensus/Proofs/Transition/AssignedProposers.lean`) carry `AssignedProposers` along arbitrary `ChainStep` chains.
+  `dutiesResponse_proposer_error_code_of_chainSteps` (new, `Consensus/Proofs/BeaconApi/DutiesReachable.lean`) lifts that to proposer duty responses.
+
 - In Lean, `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) no longer assumes that each vote of the validator in its view is one that it signed ([#6989](https://github.com/ethereum/EthLib/pull/6989)).
   `Execution.exists_maySign_of_signed` shows that `MaySign` allowed each vote of an honest validator in a sent message at an earlier event, in every execution of the network model.
   Its statement changes, as "Changes that break callers" says.
