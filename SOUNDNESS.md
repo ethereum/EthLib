@@ -11868,8 +11868,9 @@ Points that remain open:
   From Altair, every chain keeps the keys of both committees in the registry (`syncCommittee_keys_of_chainSteps`), starting from any state whose registry holds them.
   So along any such chain, the sync committees answer never gets code 500 (`syncCommitteesResponse_error_code_of_chain`, with `syncCommitteesResponse_error_code_of_run` for a Phase 0 genesis of deposits).
   This covers a chain from a genesis at a later fork or from a checkpoint state, when the registry of that state holds the keys of both committees.
-  The half of that premise on the current committee cannot be dropped: when a key of that committee is outside the registry, the request for the current epoch gets code 500 (`syncCommitteesResponse_code_500_of_missing_key`).
-  The same premise on the current committee also rules out the unknown member failure of the sync aggregate step (`processSyncAggregate_ne_unknownSyncCommitteeMember`, `Consensus/Proofs/Transition/SyncAggregate.lean`).
+  The half of that premise on the current committee cannot be dropped.
+  When a key of that committee is outside the registry, the request for the current epoch gets code 500 (`syncCommitteesResponse_code_500_of_missing_key`).
+  The same premise on the current committee also excludes the unknown member failure of the sync aggregate step (`processSyncAggregate_ne_unknownSyncCommitteeMember`, `Consensus/Proofs/Transition/SyncAggregate.lean`).
 - Every error of the PTC answer has code 400, since the source names no other code for a slot that the window does not hold.
 - The blinded block endpoint "only supports forks through Fulu" and names no code for a later block; EthLib gives code 400.
 - The blobs answer reads an empty list of versioned hashes as a request for no blob, since the parameter is then specified.
