@@ -1286,7 +1286,7 @@ theorem lt_targetEpoch_of_importFile {held file : Interchange} {key : BLSPubkey}
   exact (epochs_of_toMinimal checks.1 checks.2 member).2
 
 /-- A block after every recorded block passes the first two conditions. -/
-private theorem checkBlockSigning_of_all_lt {blocks : List SignedBlockRecord} {slot : Slot}
+theorem checkBlockSigning_of_all_lt {blocks : List SignedBlockRecord} {slot : Slot}
     {root : Root} (after : ∀ block ∈ blocks, block.slot < slot) :
     checkBlockSigning blocks slot root = .ok () := by
   refine checkBlockSigning_eq_ok_iff.mpr ⟨fun block member => ?_, ?_⟩
@@ -1296,7 +1296,7 @@ private theorem checkBlockSigning_of_all_lt {blocks : List SignedBlockRecord} {s
 /-- A vote with a source at least, and a target after, every recorded vote passes the last three.
 
 No recorded vote has its target, and none surrounds it or is surrounded by it. -/
-private theorem checkAttestationSigning_of_all {votes : List SignedAttestationRecord}
+theorem checkAttestationSigning_of_all_le_of_all_lt {votes : List SignedAttestationRecord}
     {source target : Epoch} {root : Root} (above : ∀ vote ∈ votes, vote.sourceEpoch ≤ source)
     (after : ∀ vote ∈ votes, vote.targetEpoch < target) :
     checkAttestationSigning votes source target root = .ok () := by
@@ -1345,11 +1345,11 @@ theorem checkAttestationSigning_of_foldl_importFile {files : List Interchange}
     have after := lt_targetEpoch_of_importFile (all _ (List.mem_cons_self ..))
     intro file member
     rcases List.mem_cons.mp member with rfl | member
-    · exact checkAttestationSigning_of_all
+    · exact checkAttestationSigning_of_all_le_of_all_lt
         (fun old kept => above old (List.mem_append_left _ kept))
         (fun old kept => after old (List.mem_append_left _ kept))
     rcases List.mem_cons.mp member with rfl | member
-    · exact checkAttestationSigning_of_all
+    · exact checkAttestationSigning_of_all_le_of_all_lt
         (fun old kept => above old (List.mem_append_right _ kept))
         (fun old kept => after old (List.mem_append_right _ kept))
     · exact all file (List.mem_cons_of_mem _ member)
@@ -2060,7 +2060,7 @@ theorem checkAttestationSigning_of_importAndSignAttestations
           old.sourceEpoch ≤ data.source.epoch ∧ old.targetEpoch < data.target.epoch :=
         fun old kept => epochs_of_underEpochLimit (start := start.importFile file) signed
           (underEpochLimit_importFile (List.mem_append_left _ kept)) (by simpa using member)
-      exact checkAttestationSigning_of_all (fun old kept => (after old kept).1)
+      exact checkAttestationSigning_of_all_le_of_all_lt (fun old kept => (after old kept).1)
         (fun old kept => (after old kept).2)
     | signAttestation first =>
       obtain ⟨checked, later⟩ := bind_unit_ok_iff.mp signed
@@ -2255,7 +2255,7 @@ theorem checkAttestationSigning_of_importAndSignAttestations_of_importFile
     -- The signing check of the vote against the votes of the key in the file passes.
     checkAttestationSigning (file.attestationsOf pubkey) data.source.epoch data.target.epoch
       (signingRootOf data) = .ok () :=
-  checkAttestationSigning_of_all
+  checkAttestationSigning_of_all_le_of_all_lt
     (fun old kept => le_sourceEpoch_of_importAndSignAttestations_of_importFile signed order old
       (List.mem_append_right _ kept))
     (fun old kept => lt_targetEpoch_of_importAndSignAttestations_of_importFile signed order old
