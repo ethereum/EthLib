@@ -10,79 +10,40 @@ import EthLib.Execution.Proofs.History.EreWrite
 /-!
 # Proofs: the ere archive exports
 
-Writing a decoded ere file through the public export matches the internal writer.
+The public ere writer accepts every decoded file, and writes it as the internal writer does.
 
-When those bytes fit in `2^63 - 1`, reading them back gives the same export readout and filename.
+When it writes fewer than `2^63` bytes, they read back with the same readout and file name.
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.History.Exports
 
-open EthLib.Base (U256 bind_ok_iff)
+open EthLib.Base (Bytes32 U256)
 open EthLib.Exports (Result rejectArgument toResult)
 open EthLib.Serialization.E2store (Record)
 
-/-- The plain tuple of one block that the public ere writer takes. -/
-def exportBlock (block : EreBlock) :
+/-- The plain values of one block that the public ere writer takes. -/
+def ereBlockArgs (block : EreBlock) :
     ByteArray × ByteArray × Option ByteArray × Option Nat × Option (Option Nat × ByteArray) :=
   (block.header, block.body, block.receipts, block.totalDifficulty.map (·.toNat),
     block.proof.map fun
       | .typed proofType object => (some proofType.toNat, object)
       | .genesis data => (none, data))
 
-/-- Rebuild one block from its plain writer tuple, matching the loop in the public writer. -/
-private def rebuildBlock (startingNumber i : Nat) :
-    ByteArray × ByteArray × Option ByteArray × Option Nat × Option (Option Nat × ByteArray) →
-      Result EreBlock
-  | (header, body, receipts, td, proof) => do
-    let totalDifficulty ← td.mapM fun td => match U256.ofNat? td with
-      | some v => pure v
-      | none => rejectArgument none s!"a total difficulty of {td}, not below 2^256"
-    let genesis := startingNumber + i = 0
-    let proof ← proof.mapM fun
-      | (none, data) => if genesis then pure (EreProof.genesis data)
-        else rejectArgument none
-          s!"a proof without a type at block {i}, not block 0 of a file that starts at 0"
-      | (some type, object) => if genesis then
-          rejectArgument none "a proof with a type at block 0 of a file that starts at 0"
-        else match ProofType.ofNat? type with
-          | some proofType => pure (EreProof.typed proofType object)
-          | none => rejectArgument none s!"a proof type of {type}, not 0 to 4"
-    return { header, body, receipts, totalDifficulty, proof, difficulty := 0 }
+/-- The plain values of a file that the public ere writer takes. -/
+def encodeEreArgs (ere : Ere) :
+    Nat × List (ByteArray × ByteArray × Option ByteArray × Option Nat ×
+        Option (Option Nat × ByteArray)) ×
+      List (UInt16 × ByteArray) × Option Bytes32 :=
+  (ere.startingNumber, ere.blocks.map ereBlockArgs, ere.others.map fun r => (r.type, r.data),
+    ere.accumulator)
 
 /-- A proof matches its block number: untyped only at block 0, typed only after block 0. -/
 private def ProofAt (number : Nat) : Option EreProof → Prop
   | none => True
   | some (.genesis _) => number = 0
   | some (.typed _ _) => number ≠ 0
-
-/-- Reading a proof record always yields a typed proof. -/
-private theorem readProof_typed {i : Nat} {record : Record} {proof : EreProof}
-    (read : readProof i record = .ok proof) :
-    ∃ proofType object, proof = .typed proofType object := by
-  unfold readProof at read
-  obtain ⟨_, _, read⟩ := bind_ok_iff.mp read
-  obtain ⟨item, _, read⟩ := bind_ok_iff.mp read
-  obtain ⟨fields, _, read⟩ := bind_ok_iff.mp read
-  cases fields with
-  | nil => cases read
-  | cons t ts =>
-    cases ts with
-    | nil => cases read
-    | cons o rest =>
-      cases rest with
-      | cons _ _ => cases read
-      | nil =>
-        obtain ⟨type, _, read⟩ := bind_ok_iff.mp read
-        obtain ⟨object, _, read⟩ := bind_ok_iff.mp read
-        cases parsed : ProofType.ofNat? type with
-        | none =>
-          rw [parsed] at read
-          cases read
-        | some proofType =>
-          rw [parsed] at read
-          exact ⟨proofType, object, (Except.ok.inj read).symm⟩
 
 /-- Reading a single block produces a proof matching its block number. -/
 private theorem readEreBlock_proofAt {start i : Nat} {records : BlockRecords}
@@ -120,46 +81,46 @@ private theorem decodeEre_proofAt {bytes : ByteArray} {ere : Ere}
   rw [Nat.zero_add] at readBlock
   exact readEreBlock_proofAt readBlock
 
-/-- Rebuilding an exported block whose proof matches its block number zeroes only its difficulty. -/
-private theorem rebuildBlock_exportBlock (start i : Nat) (block : EreBlock)
+/-- The writer rebuilds a block whose proof matches its number, with a difficulty of 0. -/
+private theorem ereBlockOfArgs_ereBlockArgs (start i : Nat) (block : EreBlock)
     (validProof : ProofAt (start + i) block.proof) :
-    rebuildBlock start i (exportBlock block) = .ok { block with difficulty := 0 } := by
+    ereBlockOfArgs start i (ereBlockArgs block) = .ok { block with difficulty := 0 } := by
   cases block with
   | mk header body receipts td proof difficulty =>
     change ProofAt (start + i) proof at validProof
     cases proof with
     | none =>
-      cases td <;> simp [rebuildBlock, exportBlock, Option.mapM, U256.ofNat?_toNat,
+      cases td <;> simp [ereBlockOfArgs, ereBlockArgs, Option.mapM, U256.ofNat?_toNat,
         bind, pure, Except.bind, Except.pure] <;> rfl
     | some proof =>
       cases proof with
       | genesis data =>
         change start + i = 0 at validProof
-        cases td <;> simp [rebuildBlock, exportBlock, Option.mapM, U256.ofNat?_toNat, validProof,
-          bind, pure, Except.bind, Except.pure] <;> rfl
+        cases td <;> simp [ereBlockOfArgs, ereBlockArgs, Option.mapM, U256.ofNat?_toNat,
+          validProof, bind, pure, Except.bind, Except.pure] <;> rfl
       | typed proofType object =>
         change start + i ≠ 0 at validProof
         have notZero : ¬ (start = 0 ∧ i = 0) := by omega
         have roundtrip : ProofType.ofNat? proofType.toNat = some proofType := by
           cases proofType <;> rfl
-        cases td <;> simp [rebuildBlock, exportBlock, Option.mapM, U256.ofNat?_toNat, notZero,
-          roundtrip, bind, pure, Except.bind, Except.pure] <;> rfl
+        cases td <;> simp [ereBlockOfArgs, ereBlockArgs, Option.mapM, U256.ofNat?_toNat,
+          notZero, roundtrip, bind, pure, Except.bind, Except.pure] <;> rfl
 
-/-- Rebuilding every exported block of a list zeroes only each block's difficulty. -/
-private theorem rebuildBlock_mapIdxM (start : Nat) (blocks : List EreBlock)
+/-- The writer rebuilds blocks whose proofs match their numbers, each with a difficulty of 0. -/
+private theorem mapIdxM_ereBlockOfArgs (start : Nat) (blocks : List EreBlock)
     (validProofs : ∀ k (inBounds : k < blocks.length), ProofAt (start + k) blocks[k].proof) :
-    (blocks.map exportBlock).mapIdxM (rebuildBlock start) =
+    (blocks.map ereBlockArgs).mapIdxM (ereBlockOfArgs start) =
       .ok (blocks.map fun b => { b with difficulty := 0 }) := by
   have go (bs : List EreBlock) (acc : Array EreBlock)
       (valid : ∀ k (inBounds : k < bs.length), ProofAt (start + (acc.size + k)) bs[k].proof) :
-      List.mapIdxM.go (rebuildBlock start) (bs.map exportBlock) acc =
+      List.mapIdxM.go (ereBlockOfArgs start) (bs.map ereBlockArgs) acc =
         .ok (acc.toList ++ bs.map fun b => { b with difficulty := 0 }) := by
     induction bs generalizing acc with
     | nil => simp [List.mapIdxM.go, pure, Except.pure]
     | cons b bs ih =>
       have first := valid 0 (by simp)
       rw [List.getElem_cons_zero, Nat.add_zero] at first
-      simp only [List.map_cons, List.mapIdxM.go, rebuildBlock_exportBlock _ _ _ first,
+      simp only [List.map_cons, List.mapIdxM.go, ereBlockOfArgs_ereBlockArgs _ _ _ first,
         bind, Except.bind]
       rw [ih _ (fun k hk => by
         have step := valid (k + 1) (by simpa using hk)
@@ -168,124 +129,102 @@ private theorem rebuildBlock_mapIdxM (start : Nat) (blocks : List EreBlock)
       simp [List.append_assoc]
   simpa [List.mapIdxM] using go blocks #[] (fun k hk => by simpa using validProofs k hk)
 
-/-- The public writer agrees with the internal writer on any decoded ere file. -/
-theorem encodeEreOf_of_decodeEre
+/-- The public ere writer accepts every decoded file and writes the bytes of the internal writer. -/
+theorem encodeEreOf_eq_of_decodeEre
     -- The input bytes and the decoded ere file.
     {bytes : ByteArray} {ere : Ere}
     -- The input bytes decode as that ere file.
     (decoded : decodeEre bytes = .ok ere) :
-    -- Writing its exported fields gives the same result as writing the decoded file directly.
-    encodeEreOf (ere.startingNumber, ere.blocks.map exportBlock,
-      ere.others.map fun r => (r.type, r.data), ere.accumulator) =
-      toResult "ere file not written" (encodeEre ere) := by
+    -- Writing its plain values gives the result of writing the decoded file directly.
+    encodeEreOf (encodeEreArgs ere) = toResult "ere file not written" (encodeEre ere) := by
   have startingLt := decodeEre_startingNumber_lt decoded
+  -- All blocks hold the same parts, since one list of parts describes them.
   have uniformParts (b c : EreBlock) (hb : b ∈ ere.blocks) (hc : c ∈ ere.blocks) :
       b.receipts.isSome = c.receipts.isSome ∧
       b.totalDifficulty.isSome = c.totalDifficulty.isSome ∧
       b.proof.isSome = c.proof.isSome := by
     have same := (decodeEre_components decoded hb).symm.trans (decodeEre_components decoded hc)
     exact componentTypes_injective same
+  -- No other record has a type of the ere document.
   have noReservedOther : (ere.others.map fun r => (r.type, r.data)).find?
       (fun r => ERE_TYPES.contains r.1) = none := by
     apply List.find?_eq_none.mpr
     intro entry memEntry
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp memEntry
     simpa using decodeEre_others decoded hr
-  let zeroedBlocks := ere.blocks.map fun b => { b with difficulty := 0 }
-  have matchingParts : (zeroedBlocks.head?.map fun first =>
-      zeroedBlocks.findIdx? (fun b =>
-        (b.receipts.isSome, b.totalDifficulty.isSome, b.proof.isSome) !=
-        (first.receipts.isSome, first.totalDifficulty.isSome, first.proof.isSome))).join =
-      none := by
-    cases headEq : zeroedBlocks.head? with
-    | none => rfl
-    | some first =>
-      have memFirst : first ∈ zeroedBlocks := List.mem_of_head? headEq
-      change first ∈ ere.blocks.map (fun c => { c with difficulty := 0 }) at memFirst
-      obtain ⟨c, hc, heq⟩ := List.mem_map.mp memFirst
-      subst first
-      simp only [Option.map_some, Option.join_some]
-      apply List.findIdx?_eq_none_iff.mpr
-      intro b hb
-      change b ∈ ere.blocks.map (fun b => { b with difficulty := 0 }) at hb
-      obtain ⟨d, hd, heq⟩ := List.mem_map.mp hb
-      subst b
-      obtain ⟨r, t, p⟩ := uniformParts d c hd hc
-      simp [r, t, p]
-  unfold encodeEreOf
-  simp only [startingLt, ↓reduceIte]
-  change ((do
-    let blocks ← (ere.blocks.map exportBlock).mapIdxM (rebuildBlock ere.startingNumber)
-    if let some first := blocks.head? then
-      if let some i := blocks.findIdx? (fun b =>
-          (b.receipts.isSome, b.totalDifficulty.isSome, b.proof.isSome) !=
-          (first.receipts.isSome, first.totalDifficulty.isSome, first.proof.isSome)) then
-        rejectArgument none s!"block {i} holds other parts than block 0"
-    if let some (type, _) := (ere.others.map fun r => (r.type, r.data)).find?
-        (fun r => ERE_TYPES.contains r.1) then
-      rejectArgument none s!"an other record of the type {type}, a type of the ere document"
-    let normalized : Ere := {
-      startingNumber := ere.startingNumber
-      components := []
-      offsets := []
-      blocks := blocks
-      others := (ere.others.map fun r => (r.type, r.data)).map
-        (fun (type, data) => ({ type, data } : Record))
-      accumulator := ere.accumulator }
-    toResult "ere file not written" (encodeEre normalized)) : Result ByteArray) = _
-  rw [rebuildBlock_mapIdxM _ _ (decodeEre_proofAt decoded)]
-  -- The validation checks above rule out both argument-rejection branches.
-  simp only [bind, Except.bind]
   have othersId : (ere.others.map fun r => (r.type, r.data)).map
       (fun (type, data) => ({ type, data } : Record)) = ere.others := by
     simp only [List.map_map, Function.comp_def]
     exact List.map_id _
-  rw [noReservedOther, othersId]
-  cases headEq : zeroedBlocks.head? with
-  | none =>
-    simp only [← show zeroedBlocks = ere.blocks.map (fun b => { b with difficulty := 0 }) from rfl]
-    exact congrArg (toResult "ere file not written") (encodeEre_components_difficulty ere [] 0)
-  | some first =>
-    have noMismatch : zeroedBlocks.findIdx? (fun b =>
+  -- After the first block, no block holds other parts than the first.
+  have noMismatch : ∀ first ∈ (ere.blocks.map fun b => { b with difficulty := 0 }).head?,
+      (ere.blocks.map fun b => { b with difficulty := 0 }).findIdx? (fun b =>
         (b.receipts.isSome, b.totalDifficulty.isSome, b.proof.isSome) !=
         (first.receipts.isSome, first.totalDifficulty.isSome, first.proof.isSome)) = none := by
-      simpa [headEq] using matchingParts
-    simp only [← show zeroedBlocks = ere.blocks.map (fun b => { b with difficulty := 0 }) from rfl,
-      noMismatch]
+    intro first headEq
+    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp (List.mem_of_head? headEq)
+    apply List.findIdx?_eq_none_iff.mpr
+    intro b hb
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hb
+    obtain ⟨r, t, p⟩ := uniformParts d c hd hc
+    simp [r, t, p]
+  simp only [encodeEreOf, encodeEreArgs, startingLt, ↓reduceIte,
+    mapIdxM_ereBlockOfArgs _ _ (decodeEre_proofAt decoded), bind, Except.bind, noReservedOther,
+    othersId]
+  cases headEq : (ere.blocks.map fun b => { b with difficulty := 0 }).head? with
+  | none =>
+    exact congrArg (toResult "ere file not written") (encodeEre_components_difficulty ere [] 0)
+  | some first =>
+    simp only [noMismatch first headEq]
     exact congrArg (toResult "ere file not written") (encodeEre_components_difficulty ere [] 0)
 
-/-- Rewriting a decoded ere file within `2^63 - 1` bytes keeps its public reader output. -/
-theorem decodeEreOf_of_encodeEre
-    -- The original bytes, the rewritten bytes and the decoded ere file.
+/-- Bytes that the public ere writer makes of a decoded file read back as that file. -/
+private theorem decodeEre_of_encodeEreOf {original out : ByteArray} {ere : Ere}
+    -- The original bytes decode as that ere file.
+    (decoded : decodeEre original = .ok ere)
+    -- The public writer makes the written bytes of the plain values of that file.
+    (written : encodeEreOf (encodeEreArgs ere) = .ok out)
+    -- The written bytes are fewer than `2^63`.
+    (fits : out.size < 2 ^ 63) :
+    -- Only the offsets of the index change.
+    ∃ offsets, decodeEre out = .ok { ere with offsets } := by
+  rw [encodeEreOf_eq_of_decodeEre decoded] at written
+  have encoded : encodeEre ere = .ok out := by
+    cases h : encodeEre ere with
+    | error _ => simp [h, toResult, Except.mapError] at written
+    | ok bytes => simpa [h, toResult, Except.mapError] using written
+  obtain ⟨runs, runsOk⟩ := ereRuns_ok_iff.mpr (encodeEre_ok_iff.mp ⟨out, encoded⟩).2.1
+  exact ⟨_, decodeEre_encodeEre decoded encoded runsOk fits⟩
+
+/-- Writing a decoded file through the public ere writer keeps the public readout of its bytes. -/
+theorem decodeEreOf_eq_of_encodeEreOf
+    -- The original bytes, the written bytes and the decoded ere file.
     {original out : ByteArray} {ere : Ere}
     -- The original bytes decode as that ere file.
     (decoded : decodeEre original = .ok ere)
-    -- Writing the decoded file produces the rewritten bytes.
-    (encoded : encodeEre ere = .ok out)
-    -- The rewritten bytes stay below `2^63`.
+    -- The public writer makes the written bytes of the plain values of that file.
+    (written : encodeEreOf (encodeEreArgs ere) = .ok out)
+    -- The written bytes are fewer than `2^63`, so each offset fits in 8 signed bytes.
     (fits : out.size < 2 ^ 63) :
     -- The public reader returns the same result on both byte arrays.
     decodeEreOf out = decodeEreOf original := by
-  obtain ⟨runs, runsOk⟩ := ereRuns_ok_iff.mpr (encodeEre_ok_iff.mp ⟨out, encoded⟩).2.1
-  have roundtrip := decodeEre_encodeEre decoded encoded runsOk fits
-  unfold decodeEreOf
-  rw [roundtrip, decoded]
+  obtain ⟨offsets, roundtrip⟩ := decodeEre_of_encodeEreOf decoded written fits
+  simp only [decodeEreOf, roundtrip, decoded]
   rfl
 
-/-- Rewriting a decoded ere file within `2^63 - 1` bytes keeps its exported filename. -/
-theorem ereFileNameOf_of_encodeEre
-    -- The network name, the original bytes, the rewritten bytes and the decoded ere file.
+/-- Writing a decoded file through the public ere writer keeps the name of the file. -/
+theorem ereFileNameOf_eq_of_encodeEreOf
+    -- The network name, the original bytes, the written bytes and the decoded ere file.
     (network : String) {original out : ByteArray} {ere : Ere}
     -- The original bytes decode as that ere file.
     (decoded : decodeEre original = .ok ere)
-    -- Writing the decoded file produces the rewritten bytes.
-    (encoded : encodeEre ere = .ok out)
-    -- The rewritten bytes stay below `2^63`.
+    -- The public writer makes the written bytes of the plain values of that file.
+    (written : encodeEreOf (encodeEreArgs ere) = .ok out)
+    -- The written bytes are fewer than `2^63`, so each offset fits in 8 signed bytes.
     (fits : out.size < 2 ^ 63) :
-    -- The exported filename for that network is unchanged.
+    -- The name of the file on that network is the same for both byte arrays.
     ereFileNameOf (network, out) = ereFileNameOf (network, original) := by
-  obtain ⟨runs, runsOk⟩ := ereRuns_ok_iff.mpr (encodeEre_ok_iff.mp ⟨out, encoded⟩).2.1
-  have roundtrip := decodeEre_encodeEre decoded encoded runsOk fits
+  obtain ⟨offsets, roundtrip⟩ := decodeEre_of_encodeEreOf decoded written fits
   simp only [ereFileNameOf, roundtrip, decoded]
   rfl
 
