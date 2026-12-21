@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, at any fork, the slot step that ends an epoch finalizes a checkpoint of the previous epoch only if the epoch already held it as its current justified checkpoint ([#6979](https://github.com/ethereum/EthLib/pull/6979)).
+- In Lean, at any fork, the slot step that ends an epoch finalizes a checkpoint of the previous epoch only if the first state of a run inside the epoch held it as its current justified checkpoint ([#6979](https://github.com/ethereum/EthLib/pull/6979)).
   `Run.finalized_previous_eq_currentJustified` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) states it for a run inside one epoch, from its first state.
   `processJustificationAndFinalization_finalized` (new, `Consensus/Proofs/Transition/EpochJustification.lean`) states that justification and finalization keep the finalized checkpoint, or finalize one by a rule of the specification.
   `advanceSlotAcross_justification` (`Consensus/Proofs/Transition/FfgSlotSteps.lean`) is now public and holds at every fork: only its conclusion on the target votes needs Altair, and it also states that the state inside the step keeps the finalized checkpoint.

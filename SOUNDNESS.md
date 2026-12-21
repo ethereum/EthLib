@@ -8616,7 +8616,7 @@ The two sets of voters need not overlap, and each set and its active set are rea
 Then the slot step at the end of `e + 1` finalizes `(e, C)`.
 It applies the rule of the specification that finalizes the old current justified checkpoint when the last two epochs are justified.
 `Run.justification_of_same_epoch` (`Consensus/Proofs/Transition/EpochReads.lean`) shows that the run of `e + 1` keeps the justified checkpoint and the bits that the end of `e` left.
-In the specification, that rule finalizes `e` at the end of `e + 1` only if `e` was justified at the end of `e`.
+In the specification, a step finalizes `e` at the end of `e + 1` only if `e` was justified at the end of `e`.
 `Run.finalized_previous_eq_currentJustified` (`Consensus/Proofs/Transition/IncludedJustification.lean`) proves this necessity at any fork.
 Take a run inside `e + 1` and the slot step at its last slot, and assume that the step moves the finalized checkpoint to a checkpoint of `e`.
 That checkpoint is then the current justified checkpoint of the first state of the run.

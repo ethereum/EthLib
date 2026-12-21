@@ -18,7 +18,7 @@ Other blocks of the epoch, honest or not, keep those flags.
 
 Two such epochs in a row finalize the first.
 
-Conversely, the slot step that ends an epoch finalizes the previous epoch only if it was justified.
+Conversely, finalizing the previous epoch at epoch end needs it as the current justified checkpoint.
 
 So votes for it that blocks of the epoch include cannot by themselves finalize it at epoch end.
 -/
@@ -499,20 +499,20 @@ theorem Run.finalized_of_included
 
 /-! ## Finalizing the previous epoch needs a prior justified checkpoint -/
 
-/-- Finalizing the previous epoch at epoch end needs it justified at the first state of the run. -/
+/-- A step that finalizes the previous epoch at epoch end finalizes the current justified one. -/
 theorem Run.finalized_previous_eq_currentJustified
     -- The first state of the run, its last state, and the state after the slot step.
-    {first before after : ForkedBeaconState preset}
+    {first last after : ForkedBeaconState preset}
     -- A run of slots and blocks takes the first state to the last state.
-    (run : Run config checks first before)
+    (run : Run config checks first last)
     -- The run stays inside one epoch.
-    (sameEpoch : getCurrentEpoch before.state = getCurrentEpoch first.state)
+    (sameEpoch : getCurrentEpoch last.state = getCurrentEpoch first.state)
     -- The slot step takes the last state of the run to the next state.
-    (advanced : advanceSlotAcross config checks before = .ok after)
+    (advanced : advanceSlotAcross config checks last = .ok after)
     -- The last state of the run is at the last slot of its epoch.
-    (lastSlot : (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    (lastSlot : (last.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
     -- The step moves the finalized checkpoint.
-    (moved : after.state.finalizedCheckpoint ≠ before.state.finalizedCheckpoint)
+    (moved : after.state.finalizedCheckpoint ≠ last.state.finalizedCheckpoint)
     -- The epoch of the new finalized checkpoint is one before the epoch of the run.
     (previous : after.state.finalizedCheckpoint.epoch.toNat + 1 =
       (getCurrentEpoch first.state).toNat) :
