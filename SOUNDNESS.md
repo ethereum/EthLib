@@ -13099,12 +13099,14 @@ It reads the state that the client takes from its beacon node, which the call ta
 For a client whose keys have the public keys of their secret keys, a signed exit verifies under the key of its validator (`verify_of_signVoluntaryExit`, `Consensus/Proofs/KeymanagerApi/VoluntaryExit.lean`).
 It verifies against the signing root of the exit, under the domain of a voluntary exit in that state, which is the check that the processing of an exit makes.
 From Deneb, by [EIP-7044](https://eips.ethereum.org/EIPS/eip-7044#specification), the domain is fixed on the Capella fork version, so the exit verifies in every state of the same chain and configuration at a fork from Deneb on (`verify_of_signVoluntaryExit_of_dencun_le`).
-Along any pre-PQ run, `verify_of_signVoluntaryExit_of_run_lt_pq` (`Consensus/Proofs/KeymanagerApi/VoluntaryExitRun.lean`) derives both key and genesis-root preservation with no registry assumption.
-From PQ on, every reachable validator key is in request form, so no keyed client signs an exit (`signVoluntaryExit_ne_ok_of_pq`) and no BLS signature verifies under any validator key (`verify_eq_false_of_pq`).
+Along a run of the chain that stays before PQ, each validator keeps its key and the chain keeps its genesis validators root.
+So the exit verifies in every later state of the run before PQ, with no assumption on the registry (`verify_of_signVoluntaryExit_of_run_lt_pq`, `Consensus/Proofs/KeymanagerApi/VoluntaryExitRun.lean`).
 That each key has the public key of its secret key holds after any run of calls from a client whose keys have it, in particular one that holds no key (`keyed_handleRequest`, `keyed_of_run`, `Consensus/Proofs/KeymanagerApi/Keyed.lean`).
 The import derives the public key from the decrypted secret, a delete only removes keys, and no other call changes them.
 So an exit that such a client signs after any run of calls verifies (`verify_of_signVoluntaryExit_of_run`).
 The two calls of a move, a delete and an import, keep it as well (`keyed_deleteKeys`, `keyed_importKeystores`).
+From PQ, each key of a registry reached from genesis is in request form, and no BLS signature verifies under it (`verify_pubkey_eq_false_of_pq`).
+So from PQ such a client signs no exit in a state reached from genesis (`signVoluntaryExit_ne_ok_of_pq`).
 The Python suite signs the exit of the case `basic` of the voluntary exits of consensus-specs, at Capella and at Deneb, and gets its signature byte for byte.
 
 The source leaves four points about the exit open, and EthLib takes these readings:
