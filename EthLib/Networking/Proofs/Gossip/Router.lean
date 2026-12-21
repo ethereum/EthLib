@@ -2474,27 +2474,22 @@ theorem receiveRpc_forward_once {q : PeerId} {m : Message}
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward ∨
       m ∈
         (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.delivered)
-    -- Any RPCs, disconnects or heartbeats may come between, in any order.
+    -- Any RPCs may come between, with any sender, parameters, choices, message ID and validation.
     (steps : List (RouterState → RouterState))
-    -- The last RPC takes any other arguments, but the parameters and ID function of the first.
-    (c' : ClientChoices) (backoffMs' pruneBackoffMs' : Nat) (standing' : PeerId → Standing)
-    (validate' : Message → ValidationResult) (now' : Nat) (src' : PeerId) (rpc' : Rpc)
-    -- Each step is an RPC, a disconnect, or a heartbeat up to `now'` with no shorter seen TTL.
-    (hsteps : ∀ f ∈ steps,
-      (∃ (p' : GossipsubParameters) (c'' : ClientChoices) (backoffMs'' pruneBackoffMs'' : Nat)
-        (standing'' : PeerId → Standing) (msgId' : Message → MessageId)
-        (validate'' : Message → ValidationResult) (now'' : Nat) (src'' : PeerId) (rpc'' : Rpc),
-        f = fun r => (receiveRpc p' c'' backoffMs'' pruneBackoffMs'' standing'' msgId' validate''
-          now'' src'' rpc'' r).1) ∨
-      (∃ peer' : PeerId, f = fun r => (disconnect peer' r).1) ∨
-      (∃ (p' : GossipsubParameters) (c'' : ClientChoices) (choose' : Select) (rank' : Rank)
-        (standing'' : PeerId → Standing) (now'' : Nat),
-        now'' ≤ now' ∧ p.seen_ttl ≤ p'.seen_ttl ∧
-        f = fun r => (heartbeat p' c'' choose' rank' standing'' now'' r).1))
+    -- Each step is the reading of one RPC, with any arguments.
+    (hsteps : ∀ f ∈ steps, ∃ (p' : GossipsubParameters) (c' : ClientChoices)
+      (backoffMs' pruneBackoffMs' : Nat)
+      (standing' : PeerId → Standing) (msgId' : Message → MessageId)
+      (validate' : Message → ValidationResult) (now' : Nat) (src' : PeerId) (rpc' : Rpc),
+      f = fun r => (receiveRpc p' c' backoffMs' pruneBackoffMs' standing' msgId' validate' now'
+        src' rpc' r).1)
     -- The state `s'` follows the first RPC and the steps between, in order.
     {s' : RouterState} (hs' : s' = steps.foldl (fun r f => f r)
       (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1)
-    -- The last RPC comes less than the lifetime of the seen cache after the first.
+    -- The last RPC takes any other arguments, but the parameters and ID function of the first.
+    (c' : ClientChoices) (backoffMs' pruneBackoffMs' : Nat) (standing' : PeerId → Standing)
+    (validate' : Message → ValidationResult) (now' : Nat) (src' : PeerId) (rpc' : Rpc)
+    -- It comes less than the lifetime of the seen cache after the first.
     (ht : now' < now + p.seen_ttl * 1000)
     -- The message `m'` has the ID of `m`.
     {q' : PeerId} {m' : Message} (hid : msgId m' = msgId m) :
@@ -2512,13 +2507,8 @@ theorem receiveRpc_forward_once {q : PeerId} {m : Message}
     rw [hs']
     exact foldl_inv steps (fun r : RouterState => r.seen.Holds (msgId m) now)
       (fun r f => f r) (fun r f hf hr => by
-        rcases hsteps f hf with
-          ⟨p', c'', b', pb', st', mi', v', n', sr', r', rfl⟩ |
-          ⟨peer', rfl⟩ |
-          ⟨p', c'', ch', rk', st', n', hle, httl, rfl⟩
-        · exact receiveRpc_seen p' c'' b' pb' st' mi' v' n' sr' r' r hr
-        · exact hr
-        · exact Cache.holds_expire _ hr (by omega)) he
+        obtain ⟨p', c', b', pb', st', mi', v', n', sr', r', rfl⟩ := hsteps f hf
+        exact receiveRpc_seen p' c' b' pb' st' mi' v' n' sr' r' r hr) he
   exact receiveRpc_seen_skip p c' backoffMs' pruneBackoffMs' standing' msgId validate' now' src'
     rpc' _ he' ht hid
 

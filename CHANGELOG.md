@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, gossipsub duplicate suppression holds across heartbeats and disconnections ([#7009](https://github.com/ethereum/EthLib/pull/7009)).
+  `steps_receiveRpc_forward_once` (new, `Networking/Proofs/Gossip/Steps.lean`) shows that after an RPC forwards or delivers a message, no later RPC within the seen lifetime forwards or delivers its ID.
+  Any RPCs, joins, leaves, publishes and disconnections may come between, and heartbeats within the lifetime of their own seen cache.
+  `StepWithin.seen_holds` (new) keeps the seen cache along those steps.
 - In Lean, gossipsub duplicate suppression holds across incoming RPCs, disconnects and heartbeats.
   `receiveRpc_forward_once` (changed, `Networking/Proofs/Gossip/Router.lean`) now allows disconnect and heartbeat steps between the two RPCs.
   Each heartbeat runs no later than the last RPC, with at least the same seen-cache lifetime.
@@ -6035,10 +6039,6 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
-
-- `EthLib.Networking.Proofs.Gossip.Router.receiveRpc_forward_once`: its step hypothesis now also allows `disconnect` and `heartbeat` steps.
-  The last-RPC parameters now appear before the step hypothesis, so it can bound each heartbeat's time and seen-cache lifetime.
-  Migration: move the last-RPC arguments before the step hypothesis and wrap an RPC-only step proof in `Or.inl`.
 
 - In Lean, `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) replaces its `headSource` hypothesis with `window` and `notAnchor` ([#7000](https://github.com/ethereum/EthLib/pull/7000)).
   Migration: replace `headSource` with the two-epoch history bound, which both presets meet.

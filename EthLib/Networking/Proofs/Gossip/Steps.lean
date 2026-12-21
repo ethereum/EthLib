@@ -14,6 +14,10 @@ After an IDONTWANT within the cap, the peer gets no relayed message of its ID fo
 
 This holds along steps whose heartbeats come within that lifetime.
 
+After an RPC forwards or delivers a message, no later RPC in the seen lifetime does so again.
+
+This holds along the same steps, with disconnections too.
+
 Along any steps, the extensions recorded for a peer stay those of its first RPC.
 
 From a start with one entry per peer, the record keeps one entry per peer.
@@ -421,5 +425,85 @@ theorem steps_idontwant_skip
       (fun r f => f r) (fun r f hf hr => (hsteps f hf).dontSend_holds hr) he
   exact Router.receiveRpc_skip_dontSend p' c' backoffMs' pruneBackoffMs' standing' msgId'
     validate' now' src' rpc' s' he' ht hm
+
+/-- Publishing keeps every ID that the seen cache holds at a time. -/
+private theorem publish_seen_holds (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
+    (standing : PeerId → Standing) (msgId : Message → MessageId) (now : Nat) (m : Message)
+    {r : RouterState} {id : MessageId} {t : Nat} (h : r.seen.Holds id t) :
+    (publish p c sel standing msgId now m r).1.seen.Holds id t := by
+  unfold publish publishPeers
+  dsimp only
+  split
+  · exact h
+  · split
+    · exact Cache.holds_insert_mono _ _ _ _ h
+    · split <;> exact Cache.holds_insert_mono _ _ _ _ h
+
+/-- A step after a time keeps every ID that the seen cache holds at that time. -/
+theorem StepWithin.seen_holds {t : Nat} {f : RouterState → RouterState} (hf : StepWithin t f)
+    {r : RouterState} {id : MessageId} (h : r.seen.Holds id t) : (f r).seen.Holds id t := by
+  cases hf with
+  | receive p c b pb st mi v now src rpc =>
+    exact Router.receiveRpc_seen p c b pb st mi v now src rpc r h
+  | join p sel st now topic =>
+    unfold EthLib.Networking.Gossip.join
+    dsimp only
+    split <;> exact h
+  | leave c now topic =>
+    unfold EthLib.Networking.Gossip.leave
+    dsimp only
+    split <;> exact h
+  | publish p c sel st mi now m => exact publish_seen_holds p c sel st mi now m h
+  | heartbeat p c sel rank st now hnow => exact Cache.holds_expire _ h hnow
+
+/-- After an RPC forwards or delivers a message, no later RPC in the seen lifetime does so again.
+
+The later message has the ID of the first, each under the ID function of its own RPC. -/
+theorem steps_receiveRpc_forward_once
+    -- The parameters and choices of the router, and its two backoffs in milliseconds.
+    (p : GossipsubParameters) (c : ClientChoices) (backoffMs pruneBackoffMs : Nat)
+    -- The standing of each peer, the message ID and the validation.
+    (standing : PeerId → Standing) (msgId : Message → MessageId)
+    (validate : Message → ValidationResult)
+    -- The time, the sender, its RPC and the state before it.
+    (now : Nat) (src : PeerId) (rpc : Rpc) (s : RouterState)
+    {q : PeerId} {m : Message}
+    -- The first RPC forwards `m` to `q`, or delivers `m`.
+    (h : (q, m) ∈
+        (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.forward ∨
+      m ∈
+        (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).2.delivered)
+    -- Any steps may follow, with heartbeats less than their seen lifetime after the first RPC.
+    (steps : List (RouterState → RouterState))
+    -- Each step is an RPC, a join, a leave, a publish, such a heartbeat, or a disconnection.
+    (hsteps : ∀ f ∈ steps, StepWithin now f ∨ ∃ peer, f = fun r => (disconnect peer r).1)
+    -- The state `s'` follows the first RPC and those steps.
+    {s' : RouterState} (hs' : s' = steps.foldl (fun r f => f r)
+      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src rpc s).1)
+    -- The last RPC may take any arguments.
+    (p' : GossipsubParameters) (c' : ClientChoices) (backoffMs' pruneBackoffMs' : Nat)
+    (standing' : PeerId → Standing) (msgId' : Message → MessageId)
+    (validate' : Message → ValidationResult) (now' : Nat) (src' : PeerId) (rpc' : Rpc)
+    -- It comes before the first plus the seen lifetime of its own parameters.
+    (ht : now' < now + p'.seen_ttl * 1000)
+    -- The message `m'` has, under the ID function of the last RPC, the ID of `m` under the first.
+    {q' : PeerId} {m' : Message} (hid : msgId' m' = msgId m) :
+    -- The last RPC does not forward `m'` to `q'`.
+    (q', m') ∉ (receiveRpc p' c' backoffMs' pruneBackoffMs' standing' msgId' validate' now' src'
+        rpc' s').2.forward ∧
+      -- The last RPC does not deliver `m'`.
+      m' ∉ (receiveRpc p' c' backoffMs' pruneBackoffMs' standing' msgId' validate' now' src'
+        rpc' s').2.delivered := by
+  have he := Router.receiveRpc_forward_seen p c backoffMs pruneBackoffMs standing msgId validate
+    now src rpc s h
+  have he' : s'.seen.Holds (msgId m) now := by
+    rw [hs']
+    exact Router.foldl_inv steps (fun r : RouterState => r.seen.Holds (msgId m) now)
+      (fun r f => f r) (fun r f hf hr => by
+        rcases hsteps f hf with hw | ⟨peer, rfl⟩
+        · exact hw.seen_holds hr
+        · exact hr) he
+  exact Router.receiveRpc_seen_skip p' c' backoffMs' pruneBackoffMs' standing' msgId' validate'
+    now' src' rpc' s' he' ht hid
 
 end EthLib.Networking.Proofs.Gossip.Steps
