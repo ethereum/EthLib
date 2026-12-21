@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the export of the ere writer accepts every file that the reader decodes, and writes it as the internal writer does ([#6980](https://github.com/ethereum/EthLib/pull/6980)).
+- In Lean, no check of the export of the ere writer rejects the values of a file that the reader decodes, so the export gives the result of the internal writer ([#6980](https://github.com/ethereum/EthLib/pull/6980)).
   When the written file has fewer than `2^63` bytes, the exports of the reader and of the file name answer on it as on the original file.
   `ereBlockOfArgs` (new, `Execution/Exports/Ere.lean`) is the step of the writer that builds one block; the writer now calls it, with no change in behaviour.
   `ereBlockArgs`, `encodeEreArgs`, `encodeEreOf_eq_of_decodeEre`, `decodeEreOf_eq_of_encodeEreOf` and `ereFileNameOf_eq_of_encodeEreOf` (new, `Execution/Proofs/Exports/Ere.lean`) give the plain values of a file and prove these facts.

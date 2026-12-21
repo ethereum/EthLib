@@ -10,7 +10,7 @@ import EthLib.Execution.Proofs.History.EreWrite
 /-!
 # Proofs: the ere archive exports
 
-The public ere writer accepts every decoded file, and writes it as the internal writer does.
+No check of the public ere writer rejects a decoded file, so it gives the internal writer's result.
 
 When it writes fewer than `2^63` bytes, they read back with the same readout and file name.
 -/
@@ -129,7 +129,7 @@ private theorem mapIdxM_ereBlockOfArgs (start : Nat) (blocks : List EreBlock)
       simp [List.append_assoc]
   simpa [List.mapIdxM] using go blocks #[] (fun k hk => by simpa using validProofs k hk)
 
-/-- The public ere writer accepts every decoded file and writes the bytes of the internal writer. -/
+/-- On a decoded file, the public ere writer gives the result of the internal writer. -/
 theorem encodeEreOf_eq_of_decodeEre
     -- The input bytes and the decoded ere file.
     {bytes : ByteArray} {ere : Ere}
