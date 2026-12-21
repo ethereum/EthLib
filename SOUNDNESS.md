@@ -10711,7 +10711,10 @@ That is an epoch whose sum with the length of the buffer of mixes is at most the
 `epochSyncCommittees_aggregates` shows that its slices, put end to end, give back that list, when the count of subnets divides the size of a sync committee.
 `syncCommitteesResponse_error_code_of_keys` shows that every error of the sync committees answer has code 400 under one condition.
 From Altair, a validator of the registry holds each key of the current and the next committee.
-`syncCommitteesResponse_error_code_of_run` (`Consensus/Proofs/BeaconApi/SyncCommitteesReachable.lean`) shows that this holds on a state of a run from a genesis of deposits, so the answer never gets code 500 there.
+`syncCommittee_keys_of_chainSteps` (`Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) keeps both committees in the registry along every chain from a state that holds them.
+So `syncCommitteesResponse_error_code_of_chain` (`Consensus/Proofs/BeaconApi/SyncCommitteesReachable.lean`) prevents code 500 along any such chain.
+`syncCommitteesResponse_error_code_of_run` specializes this to a run from a genesis of deposits.
+A missing current-committee key gives the default request code 500 (`syncCommitteesResponse_code_500_of_missing_key`).
 `statePtc_ok_iff` shows that, from Gloas, the PTC answer is the committee that `getPtc` reads in the window of the state.
 `statePtc_error_iff` shows that it is an error exactly when one of four conditions holds.
 The state is before Gloas, or the epoch of the slot is before the Gloas fork epoch.
@@ -11862,10 +11865,10 @@ Points that remain open:
 - The PTC answer gives the same message for a slot before the Gloas fork epoch and for a slot outside the window; both get code 400.
 - A key of a sync committee names the first validator of the registry that holds it; the source does not say which validator a key held twice names.
   A key that no validator holds gives code 500.
-  From Altair, no key of either committee of a state of a run from a genesis of deposits is such a key.
-  So on such a state the sync committees answer never gets code 500 (`syncCommitteesResponse_error_code_of_run`).
-  That genesis is at Phase 0, so the result does not cover a chain whose genesis is at a later fork.
-  It does not cover a checkpoint state with no run behind it either; there it needs the keys of both committees in the registry (`syncCommitteesResponse_error_code_of_keys`).
+  From Altair, every chain keeps the keys of both committees in the registry (`syncCommittee_keys_of_chainSteps`), starting from any state whose registry holds them.
+  So along any such chain—including a chain from a later-fork genesis or a checkpoint state—the sync committees answer never gets code 500 (`syncCommitteesResponse_error_code_of_chain`, with `syncCommitteesResponse_error_code_of_run` for a Phase 0 genesis of deposits).
+  The initial premise cannot be dropped: a key of the current committee outside the registry gives the default request code 500 (`syncCommitteesResponse_code_500_of_missing_key`).
+  When the registry holds every current committee key, the sync aggregate step never fails for an unknown member (`processSyncAggregate_ne_unknownSyncCommitteeMember`, `Consensus/Proofs/Transition/SyncAggregate.lean`).
 - Every error of the PTC answer has code 400, since the source names no other code for a slot that the window does not hold.
 - The blinded block endpoint "only supports forks through Fulu" and names no code for a later block; EthLib gives code 400.
 - The blobs answer reads an empty list of versioned hashes as a request for no blob, since the parameter is then specified.

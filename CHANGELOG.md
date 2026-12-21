@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the keys of both sync committees stay in the validator registry along every chain from any first state that holds them.
+  `syncCommittee_keys_of_chainStep` and `syncCommittee_keys_of_chainSteps` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`) carry sync-committee registry membership along arbitrary chains, without requiring a Phase 0 genesis from deposits.
+  `syncCommitteesResponse_error_code_of_chain` (new, `Consensus/Proofs/BeaconApi/SyncCommitteesReachable.lean`) shows that every error of the sync committees endpoint has code 400 along any such chain.
+  `syncCommitteesResponse_code_500_of_missing_key` (new, `Consensus/Proofs/BeaconApi/Committees.lean`) shows that a missing current-committee key gives the default request code 500.
+  `processSyncAggregate_ne_unknownSyncCommitteeMember` (new, `Consensus/Proofs/Transition/SyncAggregate.lean`) shows that the sync aggregate step of a block never fails for an unknown member when the registry holds the current committee keys.
 - In Lean, with more fuel a walk down the chain of a payload tree keeps every block it collected, and once the walk ends, more fuel changes nothing ([#6965](https://github.com/ethereum/EthLib/pull/6965)).
   `length_ancestors_le` and `ancestors_prefix_of_le` (new, `Engine/Proofs/ForkchoiceUpdated.lean`) bound the walk by its fuel and extend it as a prefix with more fuel.
   `ancestors_eq_of_length_lt` (new, same file) shows that a walk that ends before its fuel runs out is the same at any fuel above its length.
