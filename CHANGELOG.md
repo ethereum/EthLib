@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two runs from a genesis that cache different headers at a slot order their roots by the links their states record ([#7029](https://github.com/ethereum/EthLib/pull/7029)).
+  Past that slot their finalized roots conflict in that order, and every checkpoint that both weigh starts before that slot, unless the runs hash to a SHA-256 collision or a zero root.
+  `RecordedRoot`, `toRecordedRoot`, `Run.Stamped`, `Run.FreshTip` and `Run.FinalizedPast` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) define the order and the cached headers.
+  `toRecordedRoot_le_of_contains`, `toRecordedRoot_conflicting_tips`, `toRecordedRoot_conflicting_finalized` and `exists_forkedSets_of_split` (new) give the premises of the forked accountable safety theorem; `header_binding` (`Hashes.lean`) is now public.
 - In Lean, two forked beacon runs induce a recorded-root preorder that separates fresh tips and finalized checkpoints past the fork slot absent a header hash collision, and places jointly weighed checkpoints in the fixed-activity window of the fork state.
   `recordedRootEdge`, `recordedRootOrder`, `Stamped`, `SeenEither`, `FreshTip` and `FinalizedPast` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) define the recorded-link preorder and stamped headers across two runs.
   `recordedRootOrder_of_contains`, `recordedRootOrder_conflicting_tips`, `recordedRootOrder_conflicting_finalized` and `recordedRootOrder_joint_activeSet` (new) discharge the step-order, conflict and joint-active-set premises for diverging runs from a valid slot-zero state.

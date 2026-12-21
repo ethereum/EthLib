@@ -1,24 +1,26 @@
 module
 
 public import EthLib.Consensus.Proofs.DirectSafety.FfgAccountableSafety
+public import EthLib.Consensus.Proofs.DirectSafety.Hashes
 public import EthLib.Consensus.Proofs.Transition.ChainRoots
-public import EthLib.Cryptography.Hash.Collision
-import EthLib.Consensus.Proofs.DirectSafety.Hashes
+import EthLib.Consensus.Proofs.Transition.Genesis
 import EthLib.Consensus.Proofs.Transition.PayloadInputs
 
 /-!
-# Recorded root preorder across two forked runs
+# Recorded root order across two forked runs
 
-Two runs sharing a prefix induce a root preorder from their recorded block-root links.
+Two runs from one genesis order roots by the block-root links that their states record.
 
-Absent a header hash collision, tips and finalized checkpoints past the fork slot conflict.
+Past a slot where the runs cache different headers, their tips conflict in that order.
+
+Otherwise the objects that the runs hash hold a SHA-256 collision or a zero root.
 -/
 
 @[expose] public section
 
 namespace EthLib.Consensus.DirectSafety
 
-open Base Serialization.Ssz.SszType Cryptography.Hash
+open Base Serialization.Ssz.SszType
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
   {g x y left right : ForkedBeaconState preset} {i j d : Nat} {h k : BeaconBlockHeader}
@@ -28,48 +30,59 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 def recordedRootEdge (states : List (ForkedBeaconState preset)) (a b : Root) : Prop :=
   ∃ s ∈ states, (a, b) ∈ rootLinks s.state
 
-/-- The least preorder on roots containing every recorded root link of the listed states. -/
-@[instance_reducible]
-def recordedRootOrder (states : List (ForkedBeaconState preset)) : Preorder Root where
-  le := Relation.ReflTransGen (recordedRootEdge states)
-  lt a b :=
-    Relation.ReflTransGen (recordedRootEdge states) a b ∧
-      ¬Relation.ReflTransGen (recordedRootEdge states) b a
+/-- The roots, ordered by the links that the given states record.
+
+Unlike the order of every reachable state, it holds no link of a header outside these states. -/
+def RecordedRoot (_states : List (ForkedBeaconState preset)) : Type :=
+  Root
+
+/-- Two roots are in order when recorded links lead from the older to the newer one. -/
+instance RecordedRoot.instPreorder (states : List (ForkedBeaconState preset)) :
+    Preorder (RecordedRoot states) where
+  le older newer := Relation.ReflTransGen (recordedRootEdge states) older newer
   le_refl _ := .refl
   le_trans _ _ _ := Relation.ReflTransGen.trans
 
+/-- Each root as a root ordered by the links of the given states. -/
+def toRecordedRoot (states : List (ForkedBeaconState preset)) (root : Root) :
+    RecordedRoot states :=
+  root
+
 /-- A slot step of the run at the given slot cached the header as the latest block header. -/
-def Stamped (run : Run config checks g y) (slot : Nat) (header : BeaconBlockHeader) : Prop :=
+def _root_.EthLib.Consensus.Run.Stamped (run : Run config checks g y) (slot : Nat)
+    (header : BeaconBlockHeader) : Prop :=
   ∃ u v, ∃ ok : advanceSlotAcross config checks u = .ok v,
     run.Contains (.slot ok) ∧ u.state.slot.toNat = slot ∧ v.state.latestBlockHeader = header
 
-/-- The header was cached by a slot step of at least one of the two runs. -/
-def SeenEither (L : Run config checks g left) (R : Run config checks g right)
-    (header : BeaconBlockHeader) : Prop :=
-  (∃ slot, Stamped L slot header) ∨ ∃ slot, Stamped R slot header
-
 /-- The root hashes a header stamped along the run whose own slot is at or after the fork slot. -/
-def FreshTip (run : Run config checks g y) (forkSlot : Nat) (root : Root) : Prop :=
-  ∃ slot header, Stamped run slot header ∧ forkSlot ≤ header.slot.toNat ∧
+def _root_.EthLib.Consensus.Run.FreshTip (run : Run config checks g y) (forkSlot : Nat)
+    (root : Root) : Prop :=
+  ∃ slot header, run.Stamped slot header ∧ forkSlot ≤ header.slot.toNat ∧
     hashTreeRoot header = .ok root
 
 /-- A header at or after the fork slot was stamped by the run at or before its finalized slot. -/
-def FinalizedPast (run : Run config checks g y) (forkSlot : Nat) : Prop :=
-  ∃ slot header, Stamped run slot header ∧ forkSlot ≤ header.slot.toNat ∧
+def _root_.EthLib.Consensus.Run.FinalizedPast (run : Run config checks g y) (forkSlot : Nat) :
+    Prop :=
+  ∃ slot header, run.Stamped slot header ∧ forkSlot ≤ header.slot.toNat ∧
     slot ≤ y.state.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat
+
+/-- The header was cached by a slot step of at least one of the two runs. -/
+private def SeenEither (L : Run config checks g left) (R : Run config checks g right)
+    (header : BeaconBlockHeader) : Prop :=
+  (∃ slot, L.Stamped slot header) ∨ ∃ slot, R.Stamped slot header
 
 section Helpers
 
 variable {run : Run config checks g y}
 
 /-- Appending a step preserves every stamped header of the run. -/
-private theorem stamped_snoc {step : Step config checks y x} (s : Stamped run i h) :
-    Stamped (run.snoc step) i h := by
+private theorem stamped_snoc {step : Step config checks y x} (s : run.Stamped i h) :
+    (run.snoc step).Stamped i h := by
   obtain ⟨u, v, ok, mem, atSlot, eq⟩ := s
   exact ⟨u, v, ok, .earlier mem step, atSlot, eq⟩
 
 /-- Two slot steps at the same slot along one run cache the same header. -/
-private theorem stamped_unique (one : Stamped run i h) (two : Stamped run i k) : h = k := by
+private theorem stamped_unique (one : run.Stamped i h) (two : run.Stamped i k) : h = k := by
   obtain ⟨u, v, ok, mem, pos, rfl⟩ := one
   obtain ⟨w, z, ok2, mem2, pos2, rfl⟩ := two
   have next := (advanceSlotAcross_cases ok).1
@@ -87,10 +100,10 @@ private theorem stamped_unique (one : Stamped run i h) (two : Stamped run i k) :
 private theorem last_stamped (start : g.state.slot = 0) (head : g.state.latestBlockHeader.slot = 0)
     (path : Run config checks g y) :
     (y.state.latestBlockHeader.slot = y.state.slot ∧
-      (0 < y.state.slot.toNat → ∃ f, Stamped path (y.state.slot.toNat - 1) f ∧
+      (0 < y.state.slot.toNat → ∃ f, path.Stamped (y.state.slot.toNat - 1) f ∧
         hashTreeRoot f = .ok y.state.latestBlockHeader.parentRoot)) ∨
     (y.state.latestBlockHeader.slot.toNat < y.state.slot.toNat ∧
-      Stamped path (y.state.slot.toNat - 1) y.state.latestBlockHeader) := by
+      path.Stamped (y.state.slot.toNat - 1) y.state.latestBlockHeader) := by
   induction path with
   | nil => exact .inl ⟨head.trans start.symm, by simp [start]⟩
   | @snoc u v pre step ih =>
@@ -119,19 +132,19 @@ private theorem last_stamped (start : g.state.slot = 0) (head : g.state.latestBl
 
 /-- Every header stamped along the run has a nonzero state root. -/
 private def StampedFilled (path : Run config checks g y) : Prop :=
-  ∀ i h, Stamped path i h → h.stateRoot ≠ Vector.replicate 32 0
+  ∀ i h, path.Stamped i h → h.stateRoot ≠ Vector.replicate 32 0
 
 /-- Stepping back one slot from a stamp stays on the same header across skips or hits its parent. -/
 private theorem stamped_prior (start : g.state.slot = 0)
     (head : g.state.latestBlockHeader.slot = 0) (filled : StampedFilled run)
-    (s : Stamped run i h) :
-    h.slot.toNat ≤ i ∧ (0 < i → ∃ f, Stamped run (i - 1) f ∧
+    (s : run.Stamped i h) :
+    h.slot.toNat ≤ i ∧ (0 < i → ∃ f, run.Stamped (i - 1) f ∧
       (h.slot.toNat < i → f = h) ∧
       (h.slot.toNat = i → hashTreeRoot f = .ok h.parentRoot)) := by
   obtain ⟨u, v, ok, mem, rfl, rfl⟩ := s
   obtain ⟨pre, post, eq⟩ := run.contains_split _ mem
-  have liftStamp {f} (old : Stamped pre (u.state.slot.toNat - 1) f) :
-      Stamped run (u.state.slot.toNat - 1) f := by
+  have liftStamp {f} (old : pre.Stamped (u.state.slot.toNat - 1) f) :
+      run.Stamped (u.state.slot.toNat - 1) f := by
     rw [eq]
     obtain ⟨w, z, ok2, mem2, pos, same⟩ := old
     exact ⟨w, z, ok2, (Run.contains_append _ _ _).mpr (.inl (.earlier mem2 _)), pos, same⟩
@@ -153,7 +166,7 @@ private theorem stamped_prior (start : g.state.slot = 0)
 private theorem stamped_of_getBlockRootAtSlot (start : g.state.slot = 0)
     (path : Run config checks g y) {slot : Slot}
     (read : getBlockRootAtSlot y.state slot = .ok a) :
-    ∃ h, Stamped path slot.toNat h ∧ hashTreeRoot h = .ok a := by
+    ∃ h, path.Stamped slot.toNat h ∧ hashTreeRoot h = .ok a := by
   induction path with
   | nil =>
     have lt := (getBlockRootAtSlot_ok_iff.mp read).1
@@ -175,7 +188,7 @@ private theorem stamped_of_getBlockRootAtSlot (start : g.state.slot = 0)
 
 /-- Any block root recorded by a run from slot zero hashes a stamped header of that run. -/
 private theorem stamped_of_records (start : g.state.slot = 0) {slot : Slot}
-    (read : run.Records slot a) : ∃ h, Stamped run slot.toNat h ∧ hashTreeRoot h = .ok a := by
+    (read : run.Records slot a) : ∃ h, run.Stamped slot.toNat h ∧ hashTreeRoot h = .ok a := by
   induction run with
   | nil =>
     obtain ⟨u, mem, read⟩ := read
@@ -200,8 +213,8 @@ private def HeadersBound (L : Run config checks g left) (R : Run config checks g
 private theorem stamped_disjoint_after_fork (start : g.state.slot = 0)
     (head : g.state.latestBlockHeader.slot = 0)
     (fl : StampedFilled L) (fr : StampedFilled R) (binds : HeadersBound L R)
-    (split : ∀ f, Stamped L d f → Stamped R d f → False)
-    (one : Stamped L i h) (two : Stamped R j h) (di : d ≤ i) (dj : d ≤ j) : False := by
+    (split : ∀ f, L.Stamped d f → R.Stamped d f → False)
+    (one : L.Stamped i h) (two : R.Stamped j h) (di : d ≤ i) (dj : d ≤ j) : False := by
   induction sum : i + j using Nat.strong_induction_on generalizing i j h with
   | ind n ih =>
     obtain ⟨li, back⟩ := stamped_prior start head fl one
@@ -229,9 +242,9 @@ private theorem freshTip_step (start : g.state.slot = 0)
     (head : g.state.latestBlockHeader.slot = 0)
     (fl : StampedFilled L) (fr : StampedFilled R) (binds : HeadersBound L R)
     (nz : ∀ h, SeenEither L R h → hashTreeRoot h ≠ .ok (Vector.replicate 32 0))
-    (sep : ∀ {i j h}, Stamped L i h → Stamped R j h → d ≤ i → d ≤ j → False)
-    (new : FreshTip L d a) (edge : recordedRootEdge (L.states ++ R.states) a b) :
-    FreshTip L d b := by
+    (sep : ∀ {i j h}, L.Stamped i h → R.Stamped j h → d ≤ i → d ≤ j → False)
+    (new : L.FreshTip d a) (edge : recordedRootEdge (L.states ++ R.states) a b) :
+    L.FreshTip d b := by
   obtain ⟨i, h, one, fresh, ha⟩ := new
   obtain ⟨s, mem, ⟨slot, read, next⟩ | ⟨zero, _⟩⟩ := edge
   · rcases List.mem_append.mp mem with inLeft | inRight
@@ -257,38 +270,40 @@ private theorem freshTip_step (start : g.state.slot = 0)
         (fresh.trans (stamped_prior start head fr sf).1)).elim
   · exact (nz h (.inl ⟨_, one⟩) (zero ▸ ha)).elim
 
-/-- Both endpoints of a contained step lie in the state list of the run. -/
-private theorem endpoints_mem_states {u v : ForkedBeaconState preset}
-    {step : Step config checks u v} (mem : run.Contains step) :
-    u ∈ run.states ∧ v ∈ run.states := by
+/-- The state after a contained step lies in the state list of the run. -/
+private theorem after_mem_states {u v : ForkedBeaconState preset}
+    {step : Step config checks u v} (mem : run.Contains step) : v ∈ run.states := by
   induction mem with
-  | last pre step =>
-    refine ⟨List.mem_append_left _ ?_, List.mem_append_right _ (List.mem_singleton_self _)⟩
-    cases pre with
-    | nil => exact List.mem_singleton_self _
-    | snoc => exact List.mem_append_right _ (List.mem_singleton_self _)
-  | earlier _ _ ih => exact ⟨List.mem_append_left _ ih.1, List.mem_append_left _ ih.2⟩
+  | last pre step => exact List.mem_append_right _ (List.mem_singleton_self _)
+  | earlier _ _ ih => exact List.mem_append_left _ ih
 
 /-- A checkpoint weighed along a run from slot zero hashes a header stamped at its epoch. -/
 private theorem stamped_of_checkpointWeights (start : g.state.slot = 0)
     {c : Models.Ffg.Checkpoint Root} (w : (run.checkpointWeights id c).Nonempty) :
-    ∃ h, Stamped run (c.epoch * preset.SLOTS_PER_EPOCH.toNat) h ∧
+    ∃ h, run.Stamped (c.epoch * preset.SLOTS_PER_EPOCH.toNat) h ∧
       hashTreeRoot h = .ok c.block := by
   obtain ⟨_, u, v, step, mem, _, epoch, root, _, got, rfl, _⟩ := w
   obtain ⟨slot, product, read⟩ := getBlockRoot_ok_iff.mp got
   dsimp only
   rw [← (Uint64.mulChecked_ok_iff.mp product).2]
-  exact stamped_of_records start ⟨u, (endpoints_mem_states mem).1, read⟩
+  exact stamped_of_records start ⟨u, Run.mem_states_of_contains mem, read⟩
 
-/-- Without a header collision, fresh tips on opposite branches conflict in the recorded order. -/
-private theorem freshTip_conflicting (start : g.state.slot = 0)
-    (head : g.state.latestBlockHeader.slot = 0) (fl : StampedFilled L) (fr : StampedFilled R)
-    (binds : HeadersBound L R)
+/-- Fresh tips on opposite branches conflict in the recorded order. -/
+private theorem freshTip_conflicting
+    -- The starting state and its latest block header are at slot zero.
+    (start : g.state.slot = 0) (head : g.state.latestBlockHeader.slot = 0)
+    -- The stamped headers have nonzero state roots, and header roots bind.
+    (fl : StampedFilled L) (fr : StampedFilled R) (binds : HeadersBound L R)
+    -- No stamped header hashes to the zero root.
     (nz : ∀ h, SeenEither L R h → hashTreeRoot h ≠ .ok (Vector.replicate 32 0))
-    (sep : ∀ {i j h}, Stamped L i h → Stamped R j h → d ≤ i → d ≤ j → False)
-    (one : FreshTip L d a) (two : FreshTip R d b) :
-    @Models.Ffg.Conflicting Root (recordedRootOrder (L.states ++ R.states)) a b := by
-  have excludes {z} (one : FreshTip L d z) (two : FreshTip R d z) : False := by
+    -- No header is stamped by both runs at or after the fork slot.
+    (sep : ∀ {i j h}, L.Stamped i h → R.Stamped j h → d ≤ i → d ≤ j → False)
+    -- A fresh tip of each run.
+    (one : L.FreshTip d a) (two : R.FreshTip d b) :
+    -- The two tips conflict in the recorded order.
+    Models.Ffg.Conflicting (toRecordedRoot (L.states ++ R.states) a)
+      (toRecordedRoot (L.states ++ R.states) b) := by
+  have excludes {z} (one : L.FreshTip d z) (two : R.FreshTip d z) : False := by
     obtain ⟨i, h, sh, fresh, ha⟩ := one
     obtain ⟨j, k, sk, fresh2, hb⟩ := two
     have eq := binds (.inl ⟨_, sh⟩) (.inr ⟨_, sk⟩) ha hb
@@ -296,8 +311,8 @@ private theorem freshTip_conflicting (start : g.state.slot = 0)
     exact sep sh sk (fresh.trans (stamped_prior start head fl sh).1)
       (fresh2.trans (stamped_prior start head fr sk).1)
   have swap : HeadersBound R L := fun s t => binds (Or.symm s) (Or.symm t)
-  have keep {z w} (new : FreshTip R d z) (edge : recordedRootEdge (L.states ++ R.states) z w) :
-      FreshTip R d w := by
+  have keep {z w} (new : R.FreshTip d z) (edge : recordedRootEdge (L.states ++ R.states) z w) :
+      R.FreshTip d w := by
     apply freshTip_step start head fr fl swap (fun h m => nz h (Or.symm m))
       (fun sk sh dj di => sep sh sk di dj) new
     obtain ⟨s, m, link⟩ := edge
@@ -321,10 +336,10 @@ private theorem freshTip_conflicting (start : g.state.slot = 0)
 /-- A finalized checkpoint past the fork slot is a fresh tip of the run. -/
 private theorem freshTip_finalized (start : g.state.slot = 0) (valid : Invariant g.state)
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    (new : FinalizedPast run d)
+    (new : run.FinalizedPast d)
     (early : g.state.slot.toNat <
       y.state.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat) :
-    FreshTip run d y.state.finalizedCheckpoint.root := by
+    run.FreshTip d y.state.finalizedCheckpoint.root := by
   obtain ⟨i, h, ⟨u, v, ok, mem, eq, rfl⟩, fresh, before⟩ := new
   obtain ⟨fits, record⟩ := (ChainRoots.of_run window valid run).checkpoints _ (by simp) early
   obtain ⟨k, ⟨w, z, ok2, mem2, eq2, rfl⟩, hash⟩ := stamped_of_records start record
@@ -341,23 +356,65 @@ private theorem freshTip_finalized (start : g.state.slot = 0) (valid : Invariant
     rw [UInt64.toNat_mul, Nat.mod_eq_of_lt (by omega)] at eq2
     omega
 
-/-- Split on whether header hashing is injective on headers seen across two runs. -/
-private theorem headersBound_or_collision (L : Run config checks g left)
-    (R : Run config checks g right) :
-    (∃ h k z, SeenEither L R h ∧ SeenEither L R k ∧
-      hashTreeRoot h = .ok z ∧ IsCollision hashTreeRoot (h, k)) ∨
-      HeadersBound L R := by
-  by_cases binds : HeadersBound L R
-  · exact .inr binds
-  · unfold HeadersBound at binds
-    push Not at binds
-    obtain ⟨h, k, z, sh, sk, first, second, ne⟩ := binds
-    exact .inl ⟨h, k, z, sh, sk, first, ne, first.trans second.symm⟩
+/-- The objects that a contained step hashes are objects that the run hashes. -/
+private theorem hashObjects_subset_of_contains {run : Run config checks g y}
+    {u v : ForkedBeaconState preset} {step : Step config checks u v} (mem : run.Contains step) :
+    step.hashObjects ⊆ run.hashObjects := by
+  induction mem with
+  | last pre step => exact fun _ member => List.mem_append_right pre.hashObjects member
+  | earlier _ next ih => exact fun _ member => List.mem_append_left next.hashObjects (ih member)
+
+/-- With no zero root among the objects of a run, its stamped headers bind and avoid zero roots. -/
+private theorem stamped_guards {run : Run config checks g y}
+    (nonzero : ∀ object ∈ run.hashObjects, object.root ≠ some (Vector.replicate 32 0))
+    (s : run.Stamped i h) :
+    .header h ∈ run.hashObjects ∧ h.stateRoot ≠ Vector.replicate 32 0 ∧
+      hashTreeRoot h ≠ .ok (Vector.replicate 32 0) := by
+  obtain ⟨u, v, ok, mem, _, rfl⟩ := s
+  have objects := hashObjects_subset_of_contains mem
+  have member : HashObject.header v.state.latestBlockHeader ∈ run.hashObjects :=
+    objects (by simp [Step.hashObjects])
+  refine ⟨member, ?_, fun zero => nonzero _ member (by simp [HashObject.root, zero,
+    Except.toOption])⟩
+  obtain ⟨-, -, -, root, hashed, header⟩ := advanceSlotAcross_cases ok
+  rw [header]
+  split
+  · intro zero
+    apply nonzero (.state u) (objects (by simp [Step.hashObjects]))
+    simp only [HashObject.root, hashed, ← zero, Except.toOption]
+  · assumption
+
+/-- Without hash evidence, the stamped headers of two runs bind and avoid zero roots. -/
+private theorem guards_of_not_hashEvidence {L : Run config checks g left}
+    {R : Run config checks g right} (none : ¬HashEvidence (L.hashObjects ++ R.hashObjects)) :
+    StampedFilled L ∧ StampedFilled R ∧ HeadersBound L R ∧
+      ∀ h, SeenEither L R h → hashTreeRoot h ≠ .ok (Vector.replicate 32 0) := by
+  have nonzero : ∀ object ∈ L.hashObjects ++ R.hashObjects,
+      object.root ≠ some (Vector.replicate 32 0) :=
+    fun object member zero => none (hashEvidence_iff.mpr (.inr ⟨object, member, zero⟩))
+  have onLeft {i h} (s : L.Stamped i h) :=
+    stamped_guards (fun object member => nonzero object (List.mem_append_left _ member)) s
+  have onRight {i h} (s : R.Stamped i h) :=
+    stamped_guards (fun object member => nonzero object (List.mem_append_right _ member)) s
+  have seen {h} (s : SeenEither L R h) : .header h ∈ L.hashObjects ++ R.hashObjects ∧
+      hashTreeRoot h ≠ .ok (Vector.replicate 32 0) := by
+    rcases s with ⟨_, s⟩ | ⟨_, s⟩
+    · exact ⟨List.mem_append_left _ (onLeft s).1, (onLeft s).2.2⟩
+    · exact ⟨List.mem_append_right _ (onRight s).1, (onRight s).2.2⟩
+  refine ⟨fun _ _ s => (onLeft s).2.1, fun _ _ s => (onRight s).2.1, ?_,
+    fun _ s => (seen s).2⟩
+  intro h k z one two hashH hashK
+  exact (header_binding _ h k (seen one).1 (seen two).1 z hashH hashK).resolve_right none
+
+/-- A genesis state built from deposits is at slot zero. -/
+private theorem genesis_slot (genesis : Genesis config checks g) : g.state.slot = 0 := by
+  obtain ⟨_, _, _, _, initialized⟩ := genesis
+  simpa [GENESIS_SLOT] using (initializeBeaconStateFromEth1_checkpoints initialized).1
 
 end Helpers
 
-/-- Every root link of a step in either run is ordered in the recorded root preorder of both. -/
-theorem recordedRootOrder_of_contains
+/-- Every root link of a step in either run is ordered in the recorded root order of both. -/
+theorem toRecordedRoot_le_of_contains
     -- Two runs from a common starting state.
     {L : Run config checks g left} {R : Run config checks g right}
     -- A step contained in at least one of the two runs.
@@ -368,121 +425,102 @@ theorem recordedRootOrder_of_contains
     {link : Root × Root}
     -- The link appears in the recorded root links of the post-state.
     (linkMem : link ∈ rootLinks v.state) :
-    -- The preorder of the combined state lists orders that link.
-    (recordedRootOrder (L.states ++ R.states)).le link.1 link.2 := by
-  have mem : v ∈ L.states ++ R.states := List.mem_append.mpr
-    (member.imp (fun h => (endpoints_mem_states h).2) (fun h => (endpoints_mem_states h).2))
-  exact Relation.ReflTransGen.single (r := recordedRootEdge (L.states ++ R.states))
-    ⟨v, mem, linkMem⟩
+    -- The order of the combined state lists orders that link.
+    toRecordedRoot (L.states ++ R.states) link.1 ≤ toRecordedRoot (L.states ++ R.states) link.2 :=
+  Relation.ReflTransGen.single (r := recordedRootEdge (L.states ++ R.states))
+    ⟨v, List.mem_append.mpr (member.imp after_mem_states after_mem_states), linkMem⟩
 
-/-- Absent a header hash collision, fresh tips on diverging runs conflict in the recorded order. -/
-theorem recordedRootOrder_conflicting_tips
+/-- Fresh tips of runs that split at a slot conflict in the recorded order, or hashes fail. -/
+theorem toRecordedRoot_conflicting_tips
     -- Two runs from a common starting state.
     {L : Run config checks g left} {R : Run config checks g right}
-    -- The starting state and its latest block header are both at slot zero.
-    (start : g.state.slot = 0)
-    -- The latest block header of the starting state is at slot zero.
-    (head : g.state.latestBlockHeader.slot = 0)
-    -- Every stamped header of either run has a nonzero state root and a nonzero hash tree root.
-    (guards : ∀ h, SeenEither L R h →
-      h.stateRoot ≠ Vector.replicate 32 0 ∧ hashTreeRoot h ≠ .ok (Vector.replicate 32 0))
+    -- The starting state is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
     -- The two runs stamp distinct headers at the fork slot.
-    (split : ∃ f k, Stamped L d f ∧ Stamped R d k ∧ f ≠ k) :
-    -- Either two headers stamped across the runs collide under hash tree root,
-    (∃ h k z, SeenEither L R h ∧ SeenEither L R k ∧
-      hashTreeRoot h = .ok z ∧ IsCollision hashTreeRoot (h, k)) ∨
+    (split : ∃ f k, L.Stamped d f ∧ R.Stamped d k ∧ f ≠ k) :
+    -- Either SHA-256 collides in a header root, or a header or state of the runs has root zero,
+    HashEvidence (L.hashObjects ++ R.hashObjects) ∨
     -- or every fresh tip on the left conflicts with every fresh tip on the right.
-    ∀ a b, FreshTip L d a → FreshTip R d b →
-      @Models.Ffg.Conflicting Root (recordedRootOrder (L.states ++ R.states)) a b := by
-  rcases headersBound_or_collision L R with col | binds
-  · exact .inl col
-  · obtain ⟨f, k, sf, sk, diff⟩ := split
-    have fl : StampedFilled L := fun i h s => (guards h (.inl ⟨i, s⟩)).1
-    have fr : StampedFilled R := fun i h s => (guards h (.inr ⟨i, s⟩)).1
-    have sep : ∀ {i j h}, Stamped L i h → Stamped R j h → d ≤ i → d ≤ j → False :=
-      fun one two => stamped_disjoint_after_fork start head fl fr binds
-        (fun _ sl sr => diff ((stamped_unique sf sl).trans (stamped_unique sr sk))) one two
-    exact .inr fun a b => freshTip_conflicting start head fl fr binds
-      (fun h m => (guards h m).2) sep
+    ∀ a b, L.FreshTip d a → R.FreshTip d b →
+      Models.Ffg.Conflicting (toRecordedRoot (L.states ++ R.states) a)
+        (toRecordedRoot (L.states ++ R.states) b) := by
+  by_cases evidence : HashEvidence (L.hashObjects ++ R.hashObjects)
+  · exact .inl evidence
+  obtain ⟨fl, fr, binds, nz⟩ := guards_of_not_hashEvidence evidence
+  have start := genesis_slot genesis
+  have head := (genesis_header genesis).1
+  obtain ⟨f, k, sf, sk, diff⟩ := split
+  have sep : ∀ {i j h}, L.Stamped i h → R.Stamped j h → d ≤ i → d ≤ j → False :=
+    fun one two => stamped_disjoint_after_fork start head fl fr binds
+      (fun _ sl sr => diff ((stamped_unique sf sl).trans (stamped_unique sr sk))) one two
+  exact .inr fun a b => freshTip_conflicting start head fl fr binds nz sep
 
-/-- Absent a header collision, finalized roots past a fork slot conflict in the recorded order. -/
-theorem recordedRootOrder_conflicting_finalized
-    -- Two runs from a valid starting state at slot zero.
+/-- Finalized roots past a split of the runs conflict in the recorded order, or hashes fail. -/
+theorem toRecordedRoot_conflicting_finalized
+    -- Two runs from a common starting state.
     {L : Run config checks g left} {R : Run config checks g right}
-    -- The starting state is at slot zero.
-    (start : g.state.slot = 0)
-    -- The latest block header of the starting state is at slot zero.
-    (head : g.state.latestBlockHeader.slot = 0)
-    -- The starting state meets the consensus invariant.
-    (valid : Invariant g.state)
+    -- The starting state is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
     -- The historical root buffer covers at least two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The fork slot is positive.
     (pos : 0 < d)
     -- Both runs stamp distinct headers at the fork slot.
-    (split : ∃ f k, Stamped L d f ∧ Stamped R d k ∧ f ≠ k)
-    -- Every stamped header of either run has a nonzero state root and a nonzero hash tree root.
-    (guards : ∀ h, SeenEither L R h →
-      h.stateRoot ≠ Vector.replicate 32 0 ∧ hashTreeRoot h ≠ .ok (Vector.replicate 32 0))
+    (split : ∃ f k, L.Stamped d f ∧ R.Stamped d k ∧ f ≠ k)
     -- The left run finalized at or after a header from at least the fork slot.
-    (leftFinal : FinalizedPast L d)
+    (leftFinal : L.FinalizedPast d)
     -- The right run finalized at or after a header from at least the fork slot.
-    (rightFinal : FinalizedPast R d) :
-    -- Either two headers stamped across the runs collide under hash tree root,
-    (∃ h k z, SeenEither L R h ∧ SeenEither L R k ∧
-      hashTreeRoot h = .ok z ∧ IsCollision hashTreeRoot (h, k)) ∨
-    -- or the two finalized checkpoint roots conflict in the recorded root preorder.
-    @Models.Ffg.Conflicting Root (recordedRootOrder (L.states ++ R.states))
-      left.state.finalizedCheckpoint.root right.state.finalizedCheckpoint.root := by
-  rcases recordedRootOrder_conflicting_tips start head guards split with col | conflict
-  · exact .inl col
-  · have fl : StampedFilled L := fun i h s => (guards h (.inl ⟨i, s⟩)).1
-    have fr : StampedFilled R := fun i h s => (guards h (.inr ⟨i, s⟩)).1
-    have early {y} {path : Run config checks g y} (filled : StampedFilled path)
-        (new : FinalizedPast path d) :
-        g.state.slot.toNat <
-          y.state.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat := by
-      obtain ⟨i, h, s, fresh, le⟩ := new
-      rw [start, UInt64.toNat_zero]
-      exact pos.trans_le ((fresh.trans (stamped_prior start head filled s).1).trans le)
-    exact .inr (conflict _ _ (freshTip_finalized start valid window leftFinal (early fl leftFinal))
-      (freshTip_finalized start valid window rightFinal (early fr rightFinal)))
+    (rightFinal : R.FinalizedPast d) :
+    -- Either SHA-256 collides in a header root, or a header or state of the runs has root zero,
+    HashEvidence (L.hashObjects ++ R.hashObjects) ∨
+    -- or the two finalized checkpoint roots conflict in the recorded root order.
+    Models.Ffg.Conflicting
+      (toRecordedRoot (L.states ++ R.states) left.state.finalizedCheckpoint.root)
+      (toRecordedRoot (L.states ++ R.states) right.state.finalizedCheckpoint.root) := by
+  by_cases evidence : HashEvidence (L.hashObjects ++ R.hashObjects)
+  · exact .inl evidence
+  obtain ⟨fl, fr, -, -⟩ := guards_of_not_hashEvidence evidence
+  have conflict := (toRecordedRoot_conflicting_tips genesis split).resolve_left evidence
+  have start := genesis_slot genesis
+  have head := (genesis_header genesis).1
+  have valid := Genesis.invariant genesis
+  have early {y} {path : Run config checks g y} (filled : StampedFilled path)
+      (new : path.FinalizedPast d) :
+      g.state.slot.toNat <
+        y.state.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat := by
+    obtain ⟨i, h, s, fresh, le⟩ := new
+    rw [start, UInt64.toNat_zero]
+    exact pos.trans_le ((fresh.trans (stamped_prior start head filled s).1).trans le)
+  exact .inr (conflict _ _ (freshTip_finalized start valid window leftFinal (early fl leftFinal))
+    (freshTip_finalized start valid window rightFinal (early fr rightFinal)))
 
-/-- Absent a header collision, jointly weighed checkpoints of diverging runs share active sets. -/
-theorem recordedRootOrder_joint_activeSet
+/-- Checkpoints that both runs weigh after a fork precede its fixed epoch, or hashes fail. -/
+theorem exists_forkedSets_of_split
     -- A shared prefix run to the fork state.
     (shared : Run config checks g x)
     -- The left branch continuing from the fork state.
     (toLeft : Run config checks x left)
     -- The right branch continuing from the fork state.
     (toRight : Run config checks x right)
-    -- The starting state is at slot zero.
-    (start : g.state.slot = 0)
-    -- The latest block header of the starting state is at slot zero.
-    (head : g.state.latestBlockHeader.slot = 0)
+    -- The starting state is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
     -- The preset seed lookahead is at least one epoch.
     (look : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- Each epoch has at least two slots.
     (slots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- Every stamped header of either branch has a nonzero state root and hash tree root.
-    (guards : ∀ h, SeenEither (shared.append toLeft) (shared.append toRight) h →
-      h.stateRoot ≠ Vector.replicate 32 0 ∧ hashTreeRoot h ≠ .ok (Vector.replicate 32 0))
     -- The two branches stamp distinct headers at the slot of the fork state.
-    (split : ∃ f k, Stamped (shared.append toLeft) x.state.slot.toNat f ∧
-      Stamped (shared.append toRight) x.state.slot.toNat k ∧ f ≠ k) :
+    (split : ∃ f k, (shared.append toLeft).Stamped x.state.slot.toNat f ∧
+      (shared.append toRight).Stamped x.state.slot.toNat k ∧ f ≠ k) :
     -- The left full run from the starting state.
     let L := shared.append toLeft
     -- The right full run from the starting state.
     let R := shared.append toRight
-    -- Either two headers stamped across the runs collide under hash tree root,
-    (∃ h k z, SeenEither L R h ∧ SeenEither L R k ∧
-      hashTreeRoot h = .ok z ∧ IsCollision hashTreeRoot (h, k)) ∨
-    -- or every jointly weighed checkpoint lies within the fixed-activity window of the fork state.
+    -- Either SHA-256 collides in a header root, or a header or state of the runs has root zero,
+    HashEvidence (L.hashObjects ++ R.hashObjects) ∨
+    -- or every checkpoint that both runs weigh has its next epoch by the fixed epoch of the fork,
     ((∀ c, (L.checkpointWeights id c).Nonempty → (R.checkpointWeights id c).Nonempty →
-        c.epoch + 1 ≤ (activityFixedEpoch x.state).toNat ∧
-        activeSetAt left.state c.epoch = activeSetAt right.state c.epoch ∧
-        activeSetAt left.state (c.epoch + 1) = activeSetAt right.state (c.epoch + 1)) ∧
-      -- Both branches share one pair of active-set maps over their weighed checkpoints.
+        c.epoch + 1 ≤ (activityFixedEpoch x.state).toNat) ∧
+      -- and one pair of maps gives the active sets of each branch on what it weighs.
       ∃ V U : Models.Ffg.Checkpoint Root → Finset ValidatorIndex,
         (∀ c, (L.checkpointWeights id c).Nonempty →
           V c = activeSetAt left.state c.epoch ∧ U c = activeSetAt left.state (c.epoch + 1)) ∧
@@ -490,35 +528,34 @@ theorem recordedRootOrder_joint_activeSet
           V c = activeSetAt right.state c.epoch ∧
           U c = activeSetAt right.state (c.epoch + 1))) := by
   intro L R
-  rcases headersBound_or_collision L R with col | binds
-  · exact .inl col
-  · obtain ⟨f, k, sf, sk, diff⟩ := split
-    have fl : StampedFilled L := fun i h s => (guards h (.inl ⟨i, s⟩)).1
-    have fr : StampedFilled R := fun i h s => (guards h (.inr ⟨i, s⟩)).1
-    have sep : ∀ {i j h}, Stamped L i h → Stamped R j h →
-        x.state.slot.toNat ≤ i → x.state.slot.toNat ≤ j → False :=
-      fun one two => stamped_disjoint_after_fork start head fl fr binds
-        (fun _ sl sr => diff ((stamped_unique sf sl).trans (stamped_unique sr sk))) one two
-    have fixed (c) (one : (L.checkpointWeights id c).Nonempty)
-        (two : (R.checkpointWeights id c).Nonempty) :
-        c.epoch + 1 ≤ (activityFixedEpoch x.state).toNat := by
-      obtain ⟨h, sh, hash⟩ := stamped_of_checkpointWeights start one
-      obtain ⟨k, sk, hash2⟩ := stamped_of_checkpointWeights start two
-      have eq := binds (.inl ⟨_, sh⟩) (.inr ⟨_, sk⟩) hash hash2
-      subst k
-      have lt : c.epoch * preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat :=
-        Nat.lt_of_not_ge fun le => sep sh sk le le
-      have small :=
-        (Nat.le_div_iff_mul_le (by omega : 0 < preset.SLOTS_PER_EPOCH.toNat)).mpr lt.le
-      have fits := x.state.slot.toNat_lt
-      have twice := Nat.mul_le_mul_left c.epoch slots
-      rw [activityFixedEpoch_toNat, getCurrentEpoch_toNat]
-      omega
-    obtain ⟨V, U, onLeft, onRight⟩ := exists_forkedSets (block := id) shared toLeft toRight
-      (fun c a b late => False.elim (by have := fixed c a b; omega))
-      (fun c a b late => False.elim (Nat.not_lt_of_le (fixed c a b) late))
-    refine .inr ⟨fun c a b => ?_, V, U, onLeft, onRight⟩
-    exact ⟨fixed c a b, (onLeft c a).1.symm.trans (onRight c b).1,
-      (onLeft c a).2.symm.trans (onRight c b).2⟩
+  by_cases evidence : HashEvidence (L.hashObjects ++ R.hashObjects)
+  · exact .inl evidence
+  obtain ⟨fl, fr, binds, -⟩ := guards_of_not_hashEvidence evidence
+  have start := genesis_slot genesis
+  have head := (genesis_header genesis).1
+  obtain ⟨f, k, sf, sk, diff⟩ := split
+  have sep : ∀ {i j h}, L.Stamped i h → R.Stamped j h →
+      x.state.slot.toNat ≤ i → x.state.slot.toNat ≤ j → False :=
+    fun one two => stamped_disjoint_after_fork start head fl fr binds
+      (fun _ sl sr => diff ((stamped_unique sf sl).trans (stamped_unique sr sk))) one two
+  have fixed (c) (one : (L.checkpointWeights id c).Nonempty)
+      (two : (R.checkpointWeights id c).Nonempty) :
+      c.epoch + 1 ≤ (activityFixedEpoch x.state).toNat := by
+    obtain ⟨h, sh, hash⟩ := stamped_of_checkpointWeights start one
+    obtain ⟨k, sk, hash2⟩ := stamped_of_checkpointWeights start two
+    have eq := binds (.inl ⟨_, sh⟩) (.inr ⟨_, sk⟩) hash hash2
+    subst k
+    have lt : c.epoch * preset.SLOTS_PER_EPOCH.toNat < x.state.slot.toNat :=
+      Nat.lt_of_not_ge fun le => sep sh sk le le
+    have small :=
+      (Nat.le_div_iff_mul_le (by omega : 0 < preset.SLOTS_PER_EPOCH.toNat)).mpr lt.le
+    have fits := x.state.slot.toNat_lt
+    have twice := Nat.mul_le_mul_left c.epoch slots
+    rw [activityFixedEpoch_toNat, getCurrentEpoch_toNat]
+    omega
+  obtain ⟨V, U, onLeft, onRight⟩ := exists_forkedSets (block := id) shared toLeft toRight
+    (fun c a b late => False.elim (by have := fixed c a b; omega))
+    (fun c a b late => False.elim (Nat.not_lt_of_le (fixed c a b) late))
+  exact .inr ⟨fixed, V, U, onLeft, onRight⟩
 
 end EthLib.Consensus.DirectSafety
