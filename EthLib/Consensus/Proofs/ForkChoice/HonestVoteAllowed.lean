@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.HonestDuties
 public import EthLib.Consensus.Proofs.ForkChoice.Ghost
 public import EthLib.Consensus.Proofs.SlashingProtection
 public import EthLib.Consensus.Proofs.HonestAggregation
+import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
 import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 
 /-!
@@ -19,10 +20,9 @@ It takes four conditions that a caller meets:
 - the head of the store is a viable leaf;
 - the view holds no other vote of the validator for the slot.
 
-It takes three assumptions that can fail in reachable executions:
+It takes two assumptions that can fail in reachable executions:
 - the source of the vote is at least the epoch of the voting source of the head;
-- each vote of the validator in its view is one that it signed;
-- each source of those votes is at most the justified epoch of the store.
+- each source of the validator's votes in its view is at most the justified epoch of the store.
 -/
 
 @[expose] public section
@@ -127,11 +127,6 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
       -- The vote's source is at least the epoch of the head's voting source.
       ∃ source, ((e.world n).state v).getVotingSource config head.root = .ok source ∧
         source.epoch ≤ data.source.epoch)
-    -- Assumption, which can fail since no store checks the signatures of an attester slashing.
-    (own : ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState anchorBlock m,
-      -- Each vote of `v` in its view is one that `v` signed by now.
-      y.1 = v → ∃ k ≤ n, MaySign config checks sources anchorState anchorBlock assignment
-        genesisTimeMs v (e.world k).time ((e.world k).view v) ((e.world k).state v) y.2)
     -- Assumption, which can fail when a head state's advance justifies an epoch not pulled up.
     (sourceBound : ∀ m ∈ (e.world n).view v, ∀ y ∈ statements config checks anchorState
       anchorBlock m, y.1 = v →
@@ -146,12 +141,15 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
       y.1 = v → isSlashableAttestationData y.2 data = false ∧
         -- Nor in the other order.
         isSlashableAttestationData data y.2 = false := by
-  intro m inView y signed own'
+  intro m inView y signed ofV
   by_cases sameSlot : y.2.slot = data.slot
-  · rw [alone m inView y signed own' sameSlot]
+  · rw [alone m inView y signed ofV sameSlot]
     exact ⟨isSlashableAttestationData_self _, isSlashableAttestationData_self _⟩
+  have signedV : (v, y.2) ∈ statements config checks anchorState anchorBlock m := by
+    rwa [← ofV]
+  -- `MaySign` allowed the earlier vote at an earlier event.
   obtain ⟨k, before, oldIndex, oldAssigned, oldDeadline, oldGenesis, oldUpToDate, oldData, -⟩ :=
-    own m inView y signed own'
+    e.exists_maySign_of_signed (e.view_subset_sent n v inView) signedV honest
   have forwardAll := e.forwardReachable
     (fun w hw => (start w hw) ▸ Store.ForwardReachable.anchor anchored)
   -- Each store is in the slot of its vote.
@@ -164,7 +162,8 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
   -- The earlier slot is before the later one, and in an earlier epoch.
   have slotLe : y.2.slot ≤ data.slot := by
     have clockLe : ((e.world k).state v).timeMs ≤ ((e.world n).state v).timeMs :=
-      UInt64.le_iff_toNat_le.mpr (by rw [oldUpToDate.1, clock]; exact e.monotone_time before)
+      UInt64.le_iff_toNat_le.mpr
+        (by rw [oldUpToDate.1, clock]; exact e.monotone_time (Nat.le_of_lt before))
     have oldRead := mapError_ok_iff.mp oldSlot
     have nowRead := mapError_ok_iff.mp nowSlot
     rw [oldGenesis] at oldRead
@@ -188,7 +187,7 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
       .ok (computeEpochAtSlot preset data.slot) := by
     simp [Store.getCurrentStoreEpoch, nowSlot, bind, Except.bind, pure, Except.pure]
   have allowed := Store.isViableLeaf_justified (viable head headOk) newSourceOk nowEpoch
-  exact isSlashableAttestationData_eq_false_of_justified (sourceBound m inView y signed own')
+  exact isSlashableAttestationData_eq_false_of_justified (sourceBound m inView y signed ofV)
     oldSettled targets (UInt64.le_of_eq newTarget) allowed newEpoch
 
 end Models.Network
