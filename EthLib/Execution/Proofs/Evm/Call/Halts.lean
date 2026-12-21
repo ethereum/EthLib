@@ -31,7 +31,7 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-- The second frame keeps the error of the first, or stops with an error that does not abort.
 
-That error is a revert from Byzantium, or the second frame has the meter of a halt and no output. -/
+A new error is a revert from Byzantium, or the frame has the meter of a halt and no output. -/
 private def ErrKept (a b : Evm fork Meter) : Prop :=
   b.error = a.error ∨ (b.running = false ∧ ∃ e, b.error = some e ∧ e.aborts = false ∧
     ((e = .revert ∧ .byzantium ≤ fork) ∨
@@ -547,9 +547,7 @@ private theorem processMessage_ended [LawfulGasMeter Meter]
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation runs and ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        -- The end frame records no error, a rolled-back revert, or a halt.
-        --
-        -- From Byzantium, that halt has no output.
+        -- No error, a rolled-back revert, or a halt, which has no output from Byzantium.
         Ended (.byzantium ≤ fork) ended.val) :=
   processMessage_frame_byKind (F := fun a b => a.error = none → FrameSettled b)
     (Mcall := fun _ _ _ _ ended => Ended True ended)
@@ -672,12 +670,12 @@ theorem output_processMessage_of_halt [LawfulGasMeter Meter] {message : Message 
   ((processMessage_ended message.gas).1 message state substate meter held rfl ended h).output
     halted notRevert trivial
 
-/-- Before Byzantium, which adds REVERT, a call that fails ends with no output. -/
-theorem output_processMessage_of_lt_byzantium [LawfulGasMeter Meter] {message : Message fork}
-    {state : TransactionState} {substate : Substate} {meter : Meter}
+/-- Before Byzantium, which adds REVERT (EIP-140), a call that fails ends with no output. -/
+theorem output_processMessage_of_error_of_lt_byzantium [LawfulGasMeter Meter]
+    {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processMessage fork message state substate meter held = .ok ended)
-    (hfork : fork < .byzantium) (failed : ended.val.error ≠ none) :
+    (failed : ended.val.error ≠ none) (hfork : fork < .byzantium) :
     ended.val.output = .empty := by
   have ended' := (processMessage_ended message.gas).1 message state substate meter held rfl ended h
   rcases ended' with h | ⟨e, he, -, ⟨-, -, byz | empty⟩ | ⟨-, -, output⟩⟩
@@ -691,13 +689,13 @@ theorem output_processMessage_of_lt_byzantium [LawfulGasMeter Meter] {message : 
 
 /-- From Byzantium, a creation that fails other than by a revert ends with no output.
 
-Before, a creation that fails at the deposit of its code keeps the output of its init code. -/
+From Homestead until Byzantium, a creation whose code deposit fails keeps its init code's output. -/
 theorem output_processCreateMessage_of_halt [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processCreateMessage fork message state substate meter held = .ok ended)
-    (hfork : .byzantium ≤ fork) {e : EvmError} (halted : ended.val.error = some e)
-    (notRevert : e ≠ .revert) :
+    {e : EvmError} (halted : ended.val.error = some e) (notRevert : e ≠ .revert)
+    (hfork : .byzantium ≤ fork) :
     ended.val.output = .empty :=
   ((processMessage_ended message.gas).2 message state substate meter held rfl ended h).output
     halted notRevert hfork
