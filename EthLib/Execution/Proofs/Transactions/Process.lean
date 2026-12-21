@@ -190,6 +190,23 @@ theorem processMessageCall_of_halt {e : EvmError} {read : State.TransactionState
       .ok (.ofHalt (state.withReadsOf read) message.reservoir e) := by
   simp only [processMessageCall_unfold, h, halts, Bool.false_eq_true, ↓reduceIte]
 
+/-- A creation at an address with code or a nonce halts before its frame, at every fork.
+
+That is the collision of EIP-684.
+
+The state stays as before, with the read of the created address.
+
+No execution gas is left, the reservoir comes back whole, and no state gas is used. -/
+theorem processMessageCall_create_of_accountDeployable_eq_false
+    (htarget : message.target = none)
+    (hcollision : state.accountDeployable message.currentTarget = false) :
+    processMessageCall (Meter := Meter) chainId message state substate auths paid =
+      .ok (.ofHalt (state.recordAccountRead message.currentTarget) message.reservoir
+        (.addressCollision message.currentTarget)) :=
+  -- The halt keeps the reads of the preparation, which are the reads of the state with its read.
+  processMessageCall_of_halt
+    (prepareFirstFrame_create_of_accountDeployable_eq_false htarget hcollision) rfl
+
 /-- A message call that succeeds halts at its preparation or runs its first frame. -/
 theorem processMessageCall_ok_cases {output : CallOutput}
     -- The message call succeeds with `output`.

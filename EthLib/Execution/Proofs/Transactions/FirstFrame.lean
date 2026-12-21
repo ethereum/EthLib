@@ -12,6 +12,8 @@ A creation and a call each have a run of the preparation of their first frame.
 A run holds the value of each step of that preparation with its fact.
 
 Proofs about the first frame start from them instead of the steps of the preparation.
+
+A creation at an address with code or a nonce fails to start, by EIP-684.
 -/
 
 @[expose] public section
@@ -129,6 +131,24 @@ theorem prepareFirstFrame_create_eq_result
   simp only [deployable, ↓reduceIte]
   -- The charge of the state gas, if it runs, gives the meter of the run.
   rw [ite_mapError_bind_of_ok meterOk]
+  rfl
+
+/-- A creation at an address with code or a nonce fails to start, at every fork, by EIP-684.
+
+The error comes with the state after the read of the created address. -/
+theorem prepareFirstFrame_create_of_accountDeployable_eq_false (htarget : message.target = none)
+    (hcollision : state.accountDeployable message.currentTarget = false) :
+    prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .error (.addressCollision message.currentTarget,
+        state.recordAccountRead message.currentTarget) := by
+  unfold prepareFirstFrame
+  rw [htarget]
+  -- The local definitions unfold, so the read of the created address and the check come first.
+  dsimp only
+  -- The read of the created address leaves its account, so the check of EIP-684 fails.
+  have hread : (state.recordAccountRead message.currentTarget).accountDeployable
+      message.currentTarget = false := hcollision
+  simp only [hread, Bool.false_eq_true, ↓reduceIte]
   rfl
 
 /-- The fact that the message is a call, then each value that prepares its frame with its fact. -/
