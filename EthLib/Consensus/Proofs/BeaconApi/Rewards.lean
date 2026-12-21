@@ -1974,7 +1974,9 @@ private theorem attestationRewards_fitsInt64_of_lt_altair
     simp only [AttestationRewards.fitsInt64, int64Fits, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨⟨⟨headFits, targetFits⟩, sourceFits⟩, inactivityFits⟩
 
-/-- Before Altair, with capped effective balances, the answer never gets the out-of-range error. -/
+/-- Before Altair, with capped effective balances, the answer never gets the out-of-range error.
+
+It assumes a positive increment and two bounds on the preset, which hold on mainnet and minimal. -/
 theorem attestationRewardsResponse_ne_rewardOutOfRange_of_lt_altair
     -- The fork is before Altair.
     (before : fork < .altair)
