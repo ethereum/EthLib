@@ -252,7 +252,7 @@ private theorem gas_shortG_of_instruction {byte : UInt8} {op : Op}
     -- Below the price, no error of `run` aborts the run.
     (halts : ∀ evm : Evm fork Nat, GasMeter.gasHeld evm.gas < op.constantGas fork →
       ErrorsMeet (·.aborts = false) (run evm))
-    -- When `run` goes on, it pays at least the price.
+    -- When `run` goes on, it moves the stack as the tables say and pays at least the price.
     (moves : ∀ {evm after : Evm fork Nat} {takes leaves : Nat},
       op.stackWords (immediateByte evm.code evm.pc) = some (takes, leaves) →
       run evm = .ok after → Moves takes leaves (op.constantGas fork) evm after)
