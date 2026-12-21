@@ -434,7 +434,7 @@ def OPCODE_LOG_DATA_PER_BYTE : Nat := 8
 def OPCODE_LOG_TOPIC : Nat := 375
 end GasCosts
 
-open EthLib.Base (Fork U256 WEI_PER_ETHER)
+open EthLib.Base (Fork U256)
 open GasCosts
 
 -- A price that a fork changed and that depends only on the fork is a field of the gas schedule.
@@ -462,11 +462,7 @@ def sloadCost (fork : Fork) (cold : Bool) : Nat :=
     200
   else 50
 
-/-- The parameters of the execution layer that a fork changed, and that depend only on the fork.
-
-They are gas prices and refunds, the limits of code and the reservoir of a system call.
-
-They are also the reward and the bomb of a block. -/
+/-- The gas prices and refunds that a fork changed, and that depend only on the fork. -/
 structure GasSchedule where
   /-- The price per byte of the exponent of EXP. -/
   OPCODE_EXP_PER_BYTE : Nat
@@ -512,16 +508,6 @@ structure GasSchedule where
   PRECOMPILE_ECADD : Nat
   /-- The price of the scalar multiplication precompile of the alt_bn128 curve. -/
   PRECOMPILE_ECMUL : Nat
-  /-- The reservoir of state gas of a system call. -/
-  SYSTEM_RESERVOIR : Nat
-  /-- The most bytes of code that a creation may deploy, or none for no bound. -/
-  MAX_CODE_SIZE : Option Nat
-  /-- The most bytes of init code, read only from Shapella on. -/
-  MAX_INIT_CODE_SIZE : Nat
-  /-- The block reward in wei, read only before Paris. -/
-  BLOCK_REWARD : Nat
-  /-- The blocks by which the difficulty bomb is delayed, read only before Paris. -/
-  BOMB_DELAY : Nat
   deriving DecidableEq, Repr
 
 /-- The parameters of the execution layer at `fork` that depend only on the fork.
@@ -628,54 +614,7 @@ def gasSchedule (fork : Fork) : GasSchedule :=
     -- EIP-196, Gas costs: 500; EIP-1108, Specification: 150, here from Istanbul.
     PRECOMPILE_ECADD := if fork ≥ .istanbul then 150 else 500
     -- EIP-196, Gas costs: 40000; EIP-1108, Specification: 6000, here from Istanbul.
-    PRECOMPILE_ECMUL := if fork ≥ .istanbul then 6000 else 40000
-    -- From Glamsterdam, the state gas of 16 new storage slots, 1,566,720.
-    --
-    -- EIP-8037 §System contracts and system transactions sets it.
-    --
-    -- Before Glamsterdam, 0.
-    SYSTEM_RESERVOIR :=
-      if fork ≥ .glamsterdam then STORAGE_SET_STATE_GAS * SYSTEM_MAX_SSTORES_PER_CALL else 0
-    -- 24576 from Spurious Dragon, `MAX_CODE_SIZE` of EIP-170 §Parameters.
-    --
-    -- 65536 from Glamsterdam by EIP-7954 §Specification.
-    MAX_CODE_SIZE :=
-      if fork ≥ .glamsterdam then some 65536
-      else if fork ≥ .spuriousDragon then some 24576
-      else none
-    -- 49152 from Shapella, `MAX_INITCODE_SIZE` of EIP-3860 §Parameters.
-    --
-    -- 131072 from Glamsterdam by EIP-7954 §Specification.
-    --
-    -- Both are twice the code limit, but no code limit exists before Spurious Dragon.
-    --
-    -- So the value keeps its own numbers, and each rule that reads it checks the fork.
-    MAX_INIT_CODE_SIZE := if fork ≥ .glamsterdam then 131072 else 49152
-    -- `R_block` of the Berlin Yellow Paper, equation (176), in wei.
-    BLOCK_REWARD :=
-      -- `R_block = 10^18 × 5` before Byzantium.
-      if fork < .byzantium then 5 * WEI_PER_ETHER
-      -- `10^18 × 3` from Byzantium, by EIP-649.
-      else if fork < .constantinople then 3 * WEI_PER_ETHER
-      -- `10^18 × 2` from Constantinople, by EIP-1234.
-      else 2 * WEI_PER_ETHER
-    -- `kappa` of §4.3.4 of the Berlin paper, one case for each range of forks.
-    --
-    -- §4.3.4 leaves `kappa` undefined before Byzantium; there EIP-2 reads `H_i` itself, so 0.
-    BOMB_DELAY :=
-      if fork < .byzantium then 0
-      -- 3,000,000 from Byzantium, by EIP-649.
-      else if fork < .constantinople then 3000000
-      -- 5,000,000 from Constantinople, by EIP-1234.
-      else if fork < .muirGlacier then 5000000
-      -- 9,000,000 from Muir Glacier, by EIP-2384.
-      else if fork < .london then 9000000
-      -- 9,700,000 from London, by EIP-3554.
-      else if fork < .arrowGlacier then 9700000
-      -- 10,700,000 from Arrow Glacier, by EIP-4345.
-      else if fork < .grayGlacier then 10700000
-      -- 11,400,000 from Gray Glacier, by EIP-5133.
-      else 11400000 }
+    PRECOMPILE_ECMUL := if fork ≥ .istanbul then 6000 else 40000 }
 
 namespace GasCosts
 
@@ -793,21 +732,28 @@ def initCodeCost (initCodeLength : Nat) : Nat :=
 [eip-7954]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7954.md#specification
 -/
 def maxCodeSize (fork : Fork) : Option Nat :=
-  (gasSchedule fork).MAX_CODE_SIZE
+  -- 65536 from Glamsterdam (EIP-7954, Specification).
+  if fork ≥ .glamsterdam then some 65536
+  -- 24576 from Spurious Dragon, `MAX_CODE_SIZE` (EIP-170, Parameters).
+  else if fork ≥ .spuriousDragon then some 24576
+  -- No bound before Spurious Dragon.
+  else none
 
-/-- The most bytes of init code at `fork`, from Shapella on.
+/-- The most bytes of init code at `fork`, or none for no bound.
 
-`MAX_INITCODE_SIZE` of [EIP-3860][eip-3860] sets it at 49152 at Shapella.
-
-It defines the limit as twice the code limit, and only from Shapella on.
+`MAX_INITCODE_SIZE` of [EIP-3860][eip-3860] sets it at 49152 at Shapella, twice the code limit.
 
 [EIP-7954][eip-7954] raises it to 131072 at Glamsterdam, and keeps that ratio.
 
 [eip-3860]: https://eips.ethereum.org/EIPS/eip-3860#parameters
 [eip-7954]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7954.md#specification
 -/
-def maxInitCodeSize (fork : Fork) : Nat :=
-  -- No limit of init code exists before Shapella, so each rule that reads this one checks the fork.
-  (gasSchedule fork).MAX_INIT_CODE_SIZE
+def maxInitCodeSize (fork : Fork) : Option Nat :=
+  -- 131072 from Glamsterdam (EIP-7954, Specification).
+  if fork ≥ .glamsterdam then some 131072
+  -- 49152 from Shapella, `MAX_INITCODE_SIZE` (EIP-3860, Parameters).
+  else if fork ≥ .shapella then some 49152
+  -- No bound before Shapella.
+  else none
 
 end EthLib.Execution.Evm

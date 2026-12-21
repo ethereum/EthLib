@@ -465,10 +465,8 @@ def validateTransaction (fork : Fork) (sender : Address) (tx : Transaction)
   -- The gas limit covers the larger of the intrinsic gas and the floor.
   let minimum := minimumGas fork sender tx
   let coversMinimum := ensure (minimum ≤ tx.gas.toNat) (.insufficientGas minimum tx.gas.toNat)
-  -- From Shapella, the init code of a creation is at most the largest init code size of the fork.
-  --
-  -- EIP-7954 raises that bound at Glamsterdam.
-  let initCodeFits := ensure (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork)
+  -- The init code of a creation fits the bound of the fork, which exists from Shapella (EIP-3860).
+  let initCodeFits := ensure (tx.to = none → (maxInitCodeSize fork).all (tx.data.size ≤ ·))
     (.initCodeTooLarge tx.data.size)
   -- The nonce is below `2^64 - 1`.
   let nonceFits := ensure (tx.nonce.toNat < State.MAX_NONCE.toNat) (.nonceOverflow tx.nonce.toNat)

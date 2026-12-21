@@ -259,8 +259,8 @@ def launchCreate (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
     (finish : StepResult fork Meter → Option (Address × Nat) → α)
     (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
     (scheme : CreateScheme) : Except EvmError α :=
-  -- From Shanghai, init code over the limit aborts as out of gas (EIP-3860, rule 3).
-  if fork ≥ .shapella ∧ maxInitCodeSize fork < initCode.size then .error .outOfGas
+  -- Init code over the bound of the fork, from Shanghai, aborts as out of gas (EIP-3860, rule 3).
+  if (maxInitCodeSize fork).any (· < initCode.size) then .error .outOfGas
   -- Before Glamsterdam, a creation in a static frame fails here (EIP-214).
   else if evm.message.isStatic then .error .writeInStaticContext
   -- Otherwise the paid creation runs.
@@ -473,14 +473,14 @@ private theorem launchCreate_decreases [LawfulGasMeter Meter] {before evm : Evm 
 
 /-- A creation after payment, with any handler, succeeds only in a frame that is not static.
 
-From Shanghai, its init code must also fit the limit.
+Its init code must also fit the bound of the fork, which exists from Shanghai.
 
 It then gives the result of the launch that follows those two checks. -/
 theorem genericCreateUsing_eq_ok {α : Type}
     {finish : StepResult fork Meter → Option (Address × Nat) → α} {evm : Evm fork Meter}
     {value : U256} {initCode : ByteArray} {scheme : CreateScheme} {r : α}
     (h : genericCreateUsing finish evm value initCode scheme = .ok r) :
-    (fork ≥ .shapella → initCode.size ≤ maxInitCodeSize fork) ∧
+    (maxInitCodeSize fork).all (initCode.size ≤ ·) ∧
       evm.message.isStatic = false ∧
       launchCreateUsing finish evm value initCode scheme = .ok r := by
   -- Unfold the two checks.
@@ -493,7 +493,10 @@ theorem genericCreateUsing_eq_ok {α : Type}
   · cases h
   -- Both checks passed, and the launch gives the result.
   rename_i hlim hstatic
-  refine ⟨fun hs => Nat.not_lt.mp fun hlt => hlim ⟨hs, hlt⟩, ?_, h⟩
+  refine ⟨?_, ?_, h⟩
+  -- No bound is exceeded, so the init code fits every bound.
+  · revert hlim
+    cases maxInitCodeSize fork <;> simp
   -- The static flag is false.
   revert hstatic
   cases evm.message.isStatic <;> simp

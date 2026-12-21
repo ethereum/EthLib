@@ -128,7 +128,7 @@ It then gives the result of the launch that follows those two checks. -/
 theorem genericCreate_eq_ok {evm : Evm fork Meter} {value : U256} {initCode : ByteArray}
     {scheme : CreateScheme} {result : StepResult fork Meter}
     (h : genericCreate evm value initCode scheme = .ok result) :
-    (fork ≥ .shapella → initCode.size ≤ maxInitCodeSize fork) ∧
+    ((maxInitCodeSize fork).all (initCode.size ≤ ·)) ∧
       evm.message.isStatic = false ∧
       launchCreate evm value initCode scheme = .ok result :=
   genericCreateUsing_eq_ok h
@@ -173,13 +173,10 @@ structure CreateStepRun (kind : CreateKind) (evm : Evm fork Meter) where
     --
     -- Before Glamsterdam it checks it after the charge and the limit of the init code.
     evm.message.isStatic = false
-  /-- From Shanghai, the init code fits the limit of EIP-3860. -/
+  /-- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860). -/
   initCodeOk :
     -- The init code is the bytes of the grown memory at the memory start and the size.
-    --
-    -- Before Shanghai, the step checks no limit.
-    fork ≥ .shapella →
-      (memoryReadBytes paid.memory memoryStart.toNat size.toNat).size ≤ maxInitCodeSize fork
+    (maxInitCodeSize fork).all ((memoryReadBytes paid.memory memoryStart.toNat size.toNat).size ≤ ·)
 
 /-- With any handler, a successful step of CREATE or CREATE2 gives a run.
 
@@ -353,7 +350,7 @@ theorem stateGasUsed_chargeCodeDeposit (h : fork ≥ .glamsterdam) {meter after 
 theorem depositCode_size_le (h : fork ≥ .glamsterdam) {snapshot : TransactionState}
     {evm after : Evm fork Meter} (hd : depositCode fork snapshot evm = .ok after)
     (ok : after.error = none) : evm.output.size ≤ 65536 := by
-  have hm : maxCodeSize fork = some 65536 := by simp only [maxCodeSize, gasSchedule, h, ite_true]
+  have hm : maxCodeSize fork = some 65536 := by simp only [maxCodeSize, h, ite_true]
   unfold depositCode at hd
   dsimp only at hd
   split at hd

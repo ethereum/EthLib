@@ -380,7 +380,7 @@ theorem validateTransaction_eq_ok_iff
         -- Its nonce is below `2^64 - 1`.
         tx.nonce.toNat < State.MAX_NONCE.toNat ∧
         -- From Shapella its init code has at most the size that the fork allows.
-        (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork) ∧
+        (tx.to = none → (maxInitCodeSize fork).all (tx.data.size ≤ ·)) ∧
         -- From Fusaka to BPO5 its gas limit is at most `2^24`.
         (fork ≥ .fusaka → fork < .glamsterdam → tx.gas.toNat ≤ TX_MAX_GAS_LIMIT) ∧
         -- From Glamsterdam, three more rules hold.
@@ -436,7 +436,7 @@ theorem validateTransaction_ok
       -- Its nonce is below `2^64 - 1`.
       tx.nonce.toNat < State.MAX_NONCE.toNat ∧
       -- From Shapella its init code has at most the size that the fork allows.
-      (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork) ∧
+      (tx.to = none → (maxInitCodeSize fork).all (tx.data.size ≤ ·)) ∧
       -- From Fusaka to BPO5 its gas limit is at most `2^24`.
       (fork ≥ .fusaka → fork < .glamsterdam → tx.gas.toNat ≤ TX_MAX_GAS_LIMIT) ∧
       -- From Glamsterdam, two more rules hold.

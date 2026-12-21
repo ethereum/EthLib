@@ -49,7 +49,7 @@ theorem createStep_child
     -- The frame may change the state.
     (hstatic : evm.message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (evm.state.getAccount evm.message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
@@ -131,11 +131,10 @@ theorem createStep_child
     state, substate, error⟩
   simp only at hst hstatic hbal hnonce hdepth haddr hdeploy hgas hread ⊢
   subst hst
-  have hlim : ¬(Fork.shapella ≤ fork ∧ maxInitCodeSize fork < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) := by
-    rintro ⟨hs, hlt⟩
-    have := hinit hs
-    omega
+  have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
+      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) = false := by
+    revert hinit
+    cases maxInitCodeSize fork <;> simp <;> omega
   obtain ⟨state', hinc⟩ := State.TransactionState.incrementNonce_isOk fork
     ((state.recordAccountRead message.currentTarget).recordAccountRead address)
     message.currentTarget
@@ -165,7 +164,7 @@ theorem createStep_skip {scheme : CreateScheme}
     -- The frame may change the state.
     (hstatic : evm.message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account lacks the value, its nonce is `2^64 - 1`, or the depth is at least 1024.
     (hskip : (evm.state.getAccount evm.message.currentTarget).balance < value ∨
       (evm.state.getAccount evm.message.currentTarget).nonce = MAX_NONCE ∨
@@ -212,11 +211,10 @@ theorem createStep_skip {scheme : CreateScheme}
     state, substate, error⟩
   simp only at hst hstatic hskip hgas hread ⊢
   subst hst
-  have hlim : ¬(Fork.shapella ≤ fork ∧ maxInitCodeSize fork < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) := by
-    rintro ⟨hs, hlt⟩
-    have := hinit hs
-    omega
+  have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
+      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) = false := by
+    revert hinit
+    cases maxInitCodeSize fork <;> simp <;> omega
   have hlen : rest.length ≠ STACK_LIMIT := by
     cases scheme <;> simp [CreateScheme.words] at hl <;> omega
   -- At every fork, the frame passes the static checks and the limit of init code, then skips.
@@ -241,7 +239,7 @@ theorem createStep_collision {scheme : CreateScheme}
     -- The frame may change the state.
     (hstatic : evm.message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (evm.state.getAccount evm.message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
@@ -307,11 +305,10 @@ theorem createStep_collision {scheme : CreateScheme}
     state, substate, error⟩
   simp only at hst hstatic hbal hnonce hdepth haddr hclash hgas hread ⊢
   subst hst
-  have hlim : ¬(Fork.shapella ≤ fork ∧ maxInitCodeSize fork < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) := by
-    rintro ⟨hs, hlt⟩
-    have := hinit hs
-    omega
+  have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
+      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) = false := by
+    revert hinit
+    cases maxInitCodeSize fork <;> simp <;> omega
   have hlen : rest.length ≠ STACK_LIMIT := by
     cases scheme <;> simp [CreateScheme.words] at hl <;> omega
   -- An address with code or a nonce is alive, so the creation pays no state gas for it.
@@ -428,8 +425,8 @@ theorem createStep_fails_of_newAccount
     exact ⟨.writeInStaticContext, by simp [createStep, createStepUsing, hfork, hS]; rfl⟩
   have hS' : message.isStatic = false := by simpa using hS
   -- Init code over the limit of EIP-3860 fails as out of gas.
-  by_cases hlim : maxInitCodeSize fork < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size
+  by_cases hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
+      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) = true
   · left
     cases scheme <;>
     simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost, Nat.add_zero,
@@ -543,7 +540,7 @@ theorem createKindWith
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
@@ -655,7 +652,7 @@ theorem createWith
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
@@ -742,7 +739,7 @@ theorem create2With
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
@@ -836,7 +833,7 @@ theorem createKindSkip {scheme : CreateScheme} {byte : UInt8} {op : Op}
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account lacks the value, its nonce is `2^64 - 1`, or the depth is at least 1024.
     (hskip : (state.getAccount message.currentTarget).balance < value ∨
       (state.getAccount message.currentTarget).nonce = MAX_NONCE ∨
@@ -895,7 +892,7 @@ theorem createKindCollision {scheme : CreateScheme} {byte : UInt8} {op : Op}
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
     -- From Shanghai, the init code is at most the greatest size, by EIP-3860.
-    (hinit : .shapella ≤ fork → size.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)
     -- Its nonce is not `2^64 - 1`.
