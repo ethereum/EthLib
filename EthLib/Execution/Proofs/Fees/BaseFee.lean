@@ -643,4 +643,244 @@ theorem calculateBaseFeePerGas_foldl_replicate_two_mul {limit : Nat} (k c : Nat)
       omega
     rw [hstep, ih (9 * c) (by omega), Nat.pow_succ, Nat.mul_assoc]
 
+
+/-- The exact starting-fee ceiling below which one EIP-1559 step stays below a target fee. -/
+def baseFeeThreshold (limit used target : Nat) : Nat :=
+  if target = 0 then 0
+  else if used = limit / 2 then target
+  else if used < limit / 2 then
+    1 + (8 * (limit / 2) * (target - 1)) / (8 * (limit / 2) - (limit / 2 - used))
+  else
+    min (target - 1)
+      ((8 * (limit / 2) * target + (8 * (limit / 2) + (used - limit / 2)) - 1) /
+        (8 * (limit / 2) + (used - limit / 2)))
+
+private theorem lt_mul_div_succ {a b : Nat} (hb : 0 < b) : a < b * (a / b + 1) := by
+  have h1 := (Nat.div_add_mod a b).symm
+  have h2 := Nat.mod_lt a hb
+  have h3 : b * (a / b + 1) = b * (a / b) + b := Nat.mul_succ b (a / b)
+  omega
+
+/-- One step stays below a target fee exactly when the starting fee is below the threshold. -/
+theorem calculateBaseFeePerGas_lt_iff
+    -- Let `limit` be a parent gas limit of at least 2, so the gas target is positive.
+    {limit used fee target : Nat} (limitGe : 2 ≤ limit) :
+    -- The next base fee is below `target`.
+    calculateBaseFeePerGas limit used fee < target ↔
+      -- The starting base fee is below the inverse threshold.
+      fee < baseFeeThreshold limit used target := by
+  have ht : 0 < limit / 2 := by omega
+  by_cases htarget : target = 0
+  · subst htarget
+    simp [baseFeeThreshold]
+  obtain ⟨m, rfl⟩ : ∃ m, target = m + 1 := ⟨target - 1, by omega⟩
+  by_cases heq : used = limit / 2
+  · rw [calculateBaseFeePerGas_of_eq _ heq]
+    simp [baseFeeThreshold, heq]
+  by_cases hlt : used < limit / 2
+  · rw [calculateBaseFeePerGas_of_lt _ hlt]
+    have hconst : ELASTICITY_MULTIPLIER = 2 := rfl
+    have hden : BASE_FEE_MAX_CHANGE_DENOMINATOR = 8 := rfl
+    rw [hconst, hden, Nat.div_div_eq_div_mul, Nat.mul_comm (limit / 2) 8]
+    simp only [baseFeeThreshold, Nat.add_one_ne_zero, ↓reduceIte, heq, hlt, Nat.add_sub_cancel]
+    generalize limit / 2 = t at ht heq hlt ⊢
+    generalize hqdef : fee * (t - used) / (8 * t) = q
+    generalize hcdef : 8 * t * m / (8 * t - (t - used)) = c
+    have hDpos : 0 < 8 * t := by omega
+    have hepos : 0 < 8 * t - (t - used) := by omega
+    have hq_le : 8 * t * q ≤ fee * (t - used) := by rw [← hqdef]; exact Nat.mul_div_le _ _
+    have hq_lt : fee * (t - used) < 8 * t * (q + 1) := by
+      have h := lt_mul_div_succ (a := fee * (t - used)) hDpos
+      rwa [hqdef] at h
+    have hc_le : (8 * t - (t - used)) * c ≤ 8 * t * m := by rw [← hcdef]; exact Nat.mul_div_le _ _
+    have hc_lt : 8 * t * m < (8 * t - (t - used)) * (c + 1) := by
+      have h := lt_mul_div_succ (a := 8 * t * m) hepos
+      rwa [hcdef] at h
+    have hq_le_f : q ≤ fee := by
+      rw [← hqdef]
+      apply Nat.div_le_of_le_mul
+      calc fee * (t - used) ≤ fee * (8 * t) := Nat.mul_le_mul_left fee (by omega)
+        _ = 8 * t * fee := Nat.mul_comm _ _
+    have hsum : fee * (8 * t - (t - used)) + fee * (t - used) = fee * (8 * t) := by
+      rw [← Nat.mul_add, Nat.sub_add_cancel (by omega : t - used ≤ 8 * t)]
+    constructor
+    · intro h
+      apply Classical.byContradiction; intro hnot
+      have hcon : c + 1 ≤ fee := by omega
+      have h1 : (c + 1) * (8 * t - (t - used)) ≤ fee * (8 * t - (t - used)) :=
+        Nat.mul_le_mul_right _ hcon
+      have h2 : fee * (8 * t) ≤ (m + q) * (8 * t) :=
+        Nat.mul_le_mul_right (8 * t) (by omega)
+      have h3 : (m + q) * (8 * t) = m * (8 * t) + q * (8 * t) := Nat.add_mul _ _ _
+      have h4 : (c + 1) * (8 * t - (t - used)) = (8 * t - (t - used)) * (c + 1) := Nat.mul_comm _ _
+      have h5 : m * (8 * t) = 8 * t * m := Nat.mul_comm _ _
+      have h6 : q * (8 * t) = 8 * t * q := Nat.mul_comm _ _
+      omega
+    · intro h
+      apply Classical.byContradiction; intro hnot
+      have hcon : m + 1 ≤ fee - q := by omega
+      have h1 : fee * (8 * t - (t - used)) ≤ c * (8 * t - (t - used)) :=
+        Nat.mul_le_mul_right _ (by omega)
+      have h2 : (m + 1 + q) * (8 * t) ≤ fee * (8 * t) :=
+        Nat.mul_le_mul_right (8 * t) (by omega)
+      have h3 : (m + 1 + q) * (8 * t) = m * (8 * t) + 8 * t + q * (8 * t) := by
+        rw [Nat.add_mul, Nat.add_mul]; simp [Nat.add_assoc]
+      have h4 : c * (8 * t - (t - used)) = (8 * t - (t - used)) * c := Nat.mul_comm _ _
+      have h5 : m * (8 * t) = 8 * t * m := Nat.mul_comm _ _
+      have h6 : 8 * t * (q + 1) = 8 * t * q + 8 * t := Nat.mul_succ _ _
+      have h7 : 8 * t * q = q * (8 * t) := Nat.mul_comm _ _
+      omega
+  · have hgt : limit / 2 < used := by omega
+    rw [calculateBaseFeePerGas_of_gt _ hgt]
+    have hconst : ELASTICITY_MULTIPLIER = 2 := rfl
+    have hden : BASE_FEE_MAX_CHANGE_DENOMINATOR = 8 := rfl
+    rw [hconst, hden, Nat.div_div_eq_div_mul, Nat.mul_comm (limit / 2) 8]
+    simp only [baseFeeThreshold, Nat.add_one_ne_zero, ↓reduceIte, heq, hlt, Nat.add_sub_cancel]
+    generalize limit / 2 = t at ht heq hlt hgt ⊢
+    generalize hqdef : fee * (used - t) / (8 * t) = q
+    generalize hsdef : 8 * t + (used - t) = s
+    generalize hkdef : (8 * t * (m + 1) + s - 1) / s = k
+    have hDpos : 0 < 8 * t := by omega
+    have hspos : 0 < s := by omega
+    have hq_le : 8 * t * q ≤ fee * (used - t) := by rw [← hqdef]; exact Nat.mul_div_le _ _
+    have hq_lt : fee * (used - t) < 8 * t * (q + 1) := by
+      have h := lt_mul_div_succ (a := fee * (used - t)) hDpos
+      rwa [hqdef] at h
+    have hsum : fee * s = fee * (8 * t) + fee * (used - t) := by rw [← hsdef, Nat.mul_add]
+    have hk_iff : fee < k ↔ fee * s < 8 * t * (m + 1) := by
+      have hk_le : s * k ≤ 8 * t * (m + 1) + s - 1 := by rw [← hkdef]; exact Nat.mul_div_le _ _
+      have hk_lt : 8 * t * (m + 1) + s - 1 < s * (k + 1) := by
+        have h := lt_mul_div_succ (a := 8 * t * (m + 1) + s - 1) hspos
+        rwa [hkdef] at h
+      constructor
+      · intro h
+        have h1 : (fee + 1) * s ≤ k * s := Nat.mul_le_mul_right s h
+        have h2 : k * s = s * k := Nat.mul_comm _ _
+        have h3 : (fee + 1) * s = fee * s + s := by rw [Nat.add_mul]; simp
+        omega
+      · intro h
+        apply Classical.byContradiction; intro hnot
+        have h1 : (k + 1) * s ≤ (fee + 1) * s := Nat.mul_le_mul_right s (by omega)
+        have h2 : s * (k + 1) = (k + 1) * s := Nat.mul_comm _ _
+        have h3 : (fee + 1) * s = fee * s + s := by rw [Nat.add_mul]; simp
+        omega
+    constructor
+    · intro h
+      have hfk : fee < k := by
+        rw [hk_iff]
+        have h3 : (fee + q + 1) * (8 * t) ≤ (m + 1) * (8 * t) :=
+          Nat.mul_le_mul_right (8 * t) (by omega)
+        have h4 : (fee + q + 1) * (8 * t) = fee * (8 * t) + 8 * t * q + 8 * t := by
+          rw [Nat.add_mul, Nat.add_mul, Nat.mul_comm q (8 * t)]
+          simp [Nat.add_assoc]
+        have h5 : (m + 1) * (8 * t) = 8 * t * (m + 1) := Nat.mul_comm _ _
+        have h6 : 8 * t * (q + 1) = 8 * t * q + 8 * t := Nat.mul_succ _ _
+        omega
+      omega
+    · intro h
+      have hfk : fee < k := by omega
+      rw [hk_iff] at hfk
+      have hfq : fee + q < m + 1 := by
+        apply Classical.byContradiction; intro hnot
+        have h1 : 8 * t * (m + 1) ≤ 8 * t * (fee + q) := Nat.mul_le_mul_left (8 * t) (by omega)
+        have h2 : 8 * t * (fee + q) = fee * (8 * t) + 8 * t * q := by
+          rw [Nat.mul_add, Nat.mul_comm (8 * t) fee]
+        omega
+      omega
+
+/-- One constrained block step: a gas limit, a range of gas usages and a post-step fee window. -/
+structure FeeStep where
+  /-- The parent gas limit of the step. -/
+  limit : Nat
+  /-- The least gas used in the step. -/
+  minUsed : Nat
+  /-- The greatest gas used in the step. -/
+  maxUsed : Nat
+  /-- The inclusive lower bound on the base fee after the step. -/
+  minFee : Nat
+  /-- The exclusive upper bound on the base fee after the step. -/
+  maxFee : Nat
+
+/-- A starting fee stays inside every step and terminal window for all admissible gas usages. -/
+def baseFeeWithinSteps (steps : List FeeStep) (minFinal maxFinal fee : Nat) : Prop :=
+  steps.foldr
+    (fun step rest cur =>
+      ∀ used, step.minUsed ≤ used → used ≤ step.maxUsed →
+        step.minFee ≤ calculateBaseFeePerGas step.limit used cur ∧
+          calculateBaseFeePerGas step.limit used cur < step.maxFee ∧
+          rest (calculateBaseFeePerGas step.limit used cur))
+    (fun cur => minFinal ≤ cur ∧ cur < maxFinal)
+    fee
+
+/-- Backward propagation of the exact half-open starting-fee interval across constrained steps. -/
+def baseFeeBackwardInterval (steps : List FeeStep) (minFinal maxFinal : Nat) : Nat × Nat :=
+  steps.foldr
+    (fun step acc =>
+      (baseFeeThreshold step.limit step.minUsed (max step.minFee acc.1),
+       baseFeeThreshold step.limit step.maxUsed (min step.maxFee acc.2)))
+    (minFinal, maxFinal)
+
+/-- A starting fee meets every window across all gas usages iff it lies in the backward interval. -/
+theorem baseFeeWithinSteps_iff
+    -- Let `steps` be the constrained steps in order.
+    (steps : List FeeStep)
+    -- Let `[minFinal, maxFinal)` be the terminal base-fee window and `fee` the starting base fee.
+    (minFinal maxFinal fee : Nat)
+    -- Every step has a positive gas target and a nonempty gas-usage range within its limit.
+    (valid : ∀ step ∈ steps, 2 ≤ step.limit ∧ step.minUsed ≤ step.maxUsed ∧
+      step.maxUsed ≤ step.limit) :
+    -- The starting fee satisfies every step and terminal window for every admissible usage path.
+    baseFeeWithinSteps steps minFinal maxFinal fee ↔
+      -- The starting fee lies in the backward-propagated half-open interval.
+      (baseFeeBackwardInterval steps minFinal maxFinal).1 ≤ fee ∧
+        fee < (baseFeeBackwardInterval steps minFinal maxFinal).2 := by
+  induction steps generalizing fee with
+  | nil => simp [baseFeeWithinSteps, baseFeeBackwardInterval]
+  | cons step rest ih =>
+    have hstep := valid step (by simp)
+    have hrest : ∀ other ∈ rest, 2 ≤ other.limit ∧ other.minUsed ≤ other.maxUsed ∧
+        other.maxUsed ≤ other.limit := fun other mem => valid other (by simp [mem])
+    have ih' : ∀ next, baseFeeWithinSteps rest minFinal maxFinal next ↔
+        (baseFeeBackwardInterval rest minFinal maxFinal).1 ≤ next ∧
+          next < (baseFeeBackwardInterval rest minFinal maxFinal).2 := fun next => ih next hrest
+    have hinv : ∀ used target, calculateBaseFeePerGas step.limit used fee < target ↔
+        fee < baseFeeThreshold step.limit used target :=
+      fun used target => calculateBaseFeePerGas_lt_iff hstep.1
+    change (∀ used, step.minUsed ≤ used → used ≤ step.maxUsed →
+        step.minFee ≤ calculateBaseFeePerGas step.limit used fee ∧
+          calculateBaseFeePerGas step.limit used fee < step.maxFee ∧
+          baseFeeWithinSteps rest minFinal maxFinal (calculateBaseFeePerGas step.limit used fee)) ↔
+      baseFeeThreshold step.limit step.minUsed
+          (max step.minFee (baseFeeBackwardInterval rest minFinal maxFinal).1) ≤ fee ∧
+        fee < baseFeeThreshold step.limit step.maxUsed
+          (min step.maxFee (baseFeeBackwardInterval rest minFinal maxFinal).2)
+    constructor
+    · intro h
+      obtain ⟨_, _, hlo⟩ := h step.minUsed (Nat.le_refl _) hstep.2.1
+      obtain ⟨_, _, hhi⟩ := h step.maxUsed hstep.2.1 (Nat.le_refl _)
+      have hlo1 := (h step.minUsed (Nat.le_refl _) hstep.2.1).1
+      have hhi2 := (h step.maxUsed hstep.2.1 (Nat.le_refl _)).2.1
+      rw [ih'] at hlo hhi
+      constructor
+      · apply Classical.byContradiction; intro hnot
+        have hlt := (hinv step.minUsed
+          (max step.minFee (baseFeeBackwardInterval rest minFinal maxFinal).1)).mpr (by omega)
+        omega
+      · exact (hinv step.maxUsed _).mp (by omega)
+    · rintro ⟨hlo, hhi⟩ used hmin hmax
+      have hlow : max step.minFee (baseFeeBackwardInterval rest minFinal maxFinal).1 ≤
+          calculateBaseFeePerGas step.limit step.minUsed fee := by
+        apply Classical.byContradiction; intro hnot
+        have hlt := (hinv step.minUsed
+          (max step.minFee (baseFeeBackwardInterval rest minFinal maxFinal).1)).mp (by omega)
+        omega
+      have hhigh : calculateBaseFeePerGas step.limit step.maxUsed fee <
+          min step.maxFee (baseFeeBackwardInterval rest minFinal maxFinal).2 :=
+        (hinv step.maxUsed _).mpr hhi
+      have h1 := calculateBaseFeePerGas_mono step.limit fee hmin
+      have h2 := calculateBaseFeePerGas_mono step.limit fee hmax
+      refine ⟨by omega, by omega, ?_⟩
+      rw [ih']
+      omega
+
 end EthLib.Execution.Fees.BaseFee
