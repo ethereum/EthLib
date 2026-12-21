@@ -10,7 +10,7 @@ public import EthLib.Serialization.Proofs.Ssz.Typed.Gindex
 
 A light client accepts each branch that a full node builds, also after an upgrade.
 
-The module also states what a bootstrap and an update take from their blocks.
+The module also states what a bootstrap and an update take from their states and blocks.
 
 It also bounds the participants of an update.
 -/

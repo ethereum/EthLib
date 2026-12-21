@@ -766,14 +766,13 @@ theorem bestUpdatesByPeriod_isSome_eq_of_mem_iff
     (period : UInt64) :
     -- Both selections produce a best update for `period`, or neither does.
     (best₁[period]?).isSome = (best₂[period]?).isSome := by
-  have none₁ := getElem?_bestUpdatesByPeriod_eq_none_iff (period := period) ok₁
-  have none₂ := getElem?_bestUpdatesByPeriod_eq_none_iff (period := period) ok₂
-  simp only [same] at none₁
-  rw [← none₂] at none₁
-  cases h₁ : best₁[period]? <;> cases h₂ : best₂[period]? <;> simp_all
+  have noneIff : best₁[period]? = none ↔ best₂[period]? = none := by
+    rw [getElem?_bestUpdatesByPeriod_eq_none_iff ok₁, getElem?_bestUpdatesByPeriod_eq_none_iff ok₂]
+    simp only [same]
+  rw [Bool.eq_iff_iff, Option.isSome_iff_ne_none, Option.isSome_iff_ne_none, ne_eq, ne_eq, noneIff]
 
-/-- Two candidate lists with the same members pick best updates with the same two slots. -/
-theorem bestUpdatesByPeriod_slots_eq_of_mem_iff
+/-- Two candidate lists with the same members pick best updates of the same rank. -/
+theorem bestUpdatesByPeriod_rank_eq_of_mem_iff
     {one two : List (AnyLightClientUpdate preset)}
     {best₁ best₂ : Std.TreeMap UInt64 (AnyLightClientUpdate preset)} {period : UInt64}
     {kept₁ kept₂ : AnyLightClientUpdate preset}
@@ -787,17 +786,15 @@ theorem bestUpdatesByPeriod_slots_eq_of_mem_iff
     (found₁ : best₁[period]? = some kept₁)
     -- The second selection keeps `kept₂` for `period`.
     (found₂ : best₂[period]? = some kept₂) :
-    -- Both best updates have the same attested slot.
-    kept₁.2.attestedHeader.beacon.slot = kept₂.2.attestedHeader.beacon.slot ∧
-      -- Both best updates have the same signature slot.
-      kept₁.2.signatureSlot = kept₂.2.signatureSlot := by
+    -- Both best updates have the same rank.
+    updateRank kept₁.2 = updateRank kept₂.2 := by
   obtain ⟨counted₁, -⟩ := bestUpdatesByPeriod_first ok₁ found₁
   obtain ⟨counted₂, -⟩ := bestUpdatesByPeriod_first ok₂ found₂
   obtain ⟨period₁, -⟩ := bestUpdatesByPeriod_period ok₁ found₁
   obtain ⟨period₂, -⟩ := bestUpdatesByPeriod_period ok₂ found₂
   have notLower := bestUpdatesByPeriod_not_better ok₁ found₁
     ((same kept₂).mpr (bestUpdatesByPeriod_mem ok₂ found₂)) counted₂ period₂
-  exact bestUpdatesByPeriod_slots_eq_of_not_lt ok₂ found₂
+  exact bestUpdatesByPeriod_rank_eq_of_not_lt ok₂ found₂
     ((same kept₁).mp (bestUpdatesByPeriod_mem ok₁ found₁)) counted₁ period₁ notLower
 
 end EthLib.Consensus

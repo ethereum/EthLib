@@ -7,15 +7,7 @@ import EthLib.Consensus.Proofs.Transition.ChainRoots
 /-!
 # Proofs: the light client data that a full node derives along one run
 
-A run applies at most one block per slot.
-
-So two updates from block steps of the run with the same signature and attested slots agree.
-
-Two bootstraps from block steps of the run whose headers have the same slot also agree.
-
-The signature block names its attested block only by root.
-
-So the attested slot is a premise, in place of the absence of a root collision.
+A run applies at most one block per slot, so slots fix the data derived from its block steps.
 -/
 
 @[expose] public section
@@ -44,7 +36,9 @@ private theorem createLightClientUpdate_attestedSlot {signatureFork fork finaliz
 
 /-- Two updates from one run with the same signature and attested slots give one optimistic update.
 
-This holds whatever finalized blocks the two derivations were given. -/
+This holds whatever finalized blocks the two derivations were given.
+
+The signature block names its attested block only by root, so the attested slot is a premise. -/
 theorem createLightClientOptimisticUpdate_eq_of_run {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
     {signatureFork₁ fork₁ finalizedFork₁ signatureFork₂ fork₂ finalizedFork₂ : Fork}
@@ -123,7 +117,9 @@ theorem createLightClientOptimisticUpdate_eq_of_run {first last : ForkedBeaconSt
     unfold createLightClientOptimisticUpdate
     rw [header, aggregate₁.trans aggregate₂.symm, signatureSlot])
 
-/-- Two updates from one run with the same slots and finalized block are one update. -/
+/-- Two updates from one run with the same signature and attested slots are one update.
+
+This needs the same finalized block, or none, in both derivations. -/
 theorem createLightClientUpdate_eq_of_run {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
     {signatureFork₁ fork₁ finalizedFork₁ signatureFork₂ fork₂ finalizedFork₂ : Fork}
