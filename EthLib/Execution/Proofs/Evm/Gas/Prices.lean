@@ -199,23 +199,12 @@ theorem maxCodeSize_eq (fork : Fork) :
       else if fork ≥ .spuriousDragon then some 24576
       else none := rfl
 
-/-- At every fork with a limit of code, the limit of init code is twice that limit.
+/-- From Shapella, the bound of init code is twice the bound of code (EIP-3860, EIP-7954).
 
-EIP-3860 sets that ratio from Shapella on.
-
-Before Shapella the value has the same ratio, but no rule reads it. -/
-theorem maxInitCodeSize_eq_two_mul {fork : Fork} {n : Nat} (h : maxCodeSize fork = some n) :
-    maxInitCodeSize fork = 2 * n := by
-  unfold maxCodeSize at h
-  unfold maxInitCodeSize
-  dsimp only [gasSchedule] at h ⊢
-  split at h
-  · cases h
-    simp [*]
-  · split at h
-    · cases h
-      have : ¬ fork ≥ Fork.glamsterdam := by assumption
-      simp [this]
-    · cases h
+Before Shapella, init code has no bound. -/
+theorem maxInitCodeSize_eq {fork : Fork} :
+    maxInitCodeSize fork = if fork ≥ .shapella then (maxCodeSize fork).map (2 * ·) else none := by
+  -- One case per fork.
+  cases fork <;> decide
 
 end EthLib.Execution.Evm

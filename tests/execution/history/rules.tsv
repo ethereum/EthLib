@@ -67,17 +67,17 @@ Execution.Blocks.blockReward ·	altair	2000000000000000000
 Execution.Blocks.blockReward ·	arrowGlacier	2000000000000000000
 Execution.Blocks.blockReward ·	grayGlacier	2000000000000000000
 Execution.Blocks.blockReward ·	bellatrix	2000000000000000000
-Execution.Blocks.blockReward ·	paris	2000000000000000000
-Execution.Blocks.blockReward ·	shapella	2000000000000000000
-Execution.Blocks.blockReward ·	dencun	2000000000000000000
-Execution.Blocks.blockReward ·	pectra	2000000000000000000
-Execution.Blocks.blockReward ·	fusaka	2000000000000000000
-Execution.Blocks.blockReward ·	bpo1	2000000000000000000
-Execution.Blocks.blockReward ·	bpo2	2000000000000000000
-Execution.Blocks.blockReward ·	bpo3	2000000000000000000
-Execution.Blocks.blockReward ·	bpo4	2000000000000000000
-Execution.Blocks.blockReward ·	bpo5	2000000000000000000
-Execution.Blocks.blockReward ·	glamsterdam	2000000000000000000
+Execution.Blocks.blockReward ·	paris	0
+Execution.Blocks.blockReward ·	shapella	0
+Execution.Blocks.blockReward ·	dencun	0
+Execution.Blocks.blockReward ·	pectra	0
+Execution.Blocks.blockReward ·	fusaka	0
+Execution.Blocks.blockReward ·	bpo1	0
+Execution.Blocks.blockReward ·	bpo2	0
+Execution.Blocks.blockReward ·	bpo3	0
+Execution.Blocks.blockReward ·	bpo4	0
+Execution.Blocks.blockReward ·	bpo5	0
+Execution.Blocks.blockReward ·	glamsterdam	0
 Execution.Blocks.bombDelay ·	frontier	0
 Execution.Blocks.bombDelay ·	homestead	0
 Execution.Blocks.bombDelay ·	daoFork	0
@@ -662,62 +662,6 @@ Execution.Evm.externalBaseCost · true	bpo3	2600
 Execution.Evm.externalBaseCost · true	bpo4	2600
 Execution.Evm.externalBaseCost · true	bpo5	2600
 Execution.Evm.externalBaseCost · true	glamsterdam	3100
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	frontier	5000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	homestead	5000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	daoFork	5000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	tangerineWhistle	5000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	spuriousDragon	5000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	byzantium	3000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	constantinople	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	petersburg	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	istanbul	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	muirGlacier	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	phase0	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	berlin	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	london	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	altair	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	arrowGlacier	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	grayGlacier	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	bellatrix	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	paris	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	shapella	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	dencun	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	pectra	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	fusaka	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	bpo1	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	bpo2	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	bpo3	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	bpo4	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	bpo5	2000000000000000000
-(Execution.Evm.gasSchedule ·).BLOCK_REWARD	glamsterdam	2000000000000000000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	frontier	0
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	homestead	0
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	daoFork	0
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	tangerineWhistle	0
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	spuriousDragon	0
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	byzantium	3000000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	constantinople	5000000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	petersburg	5000000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	istanbul	5000000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	muirGlacier	9000000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	phase0	9000000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	berlin	9000000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	london	9700000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	altair	9700000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	arrowGlacier	10700000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	grayGlacier	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	bellatrix	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	paris	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	shapella	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	dencun	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	pectra	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	fusaka	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	bpo1	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	bpo2	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	bpo3	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	bpo4	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	bpo5	11400000
-(Execution.Evm.gasSchedule ·).BOMB_DELAY	glamsterdam	11400000
 (Execution.Evm.gasSchedule ·).COLD_ACCOUNT_ACCESS	frontier	2600
 (Execution.Evm.gasSchedule ·).COLD_ACCOUNT_ACCESS	homestead	2600
 (Execution.Evm.gasSchedule ·).COLD_ACCOUNT_ACCESS	daoFork	2600
@@ -774,34 +718,6 @@ Execution.Evm.externalBaseCost · true	glamsterdam	3100
 (Execution.Evm.gasSchedule ·).CREATE_BASE	bpo4	32000
 (Execution.Evm.gasSchedule ·).CREATE_BASE	bpo5	32000
 (Execution.Evm.gasSchedule ·).CREATE_BASE	glamsterdam	12000
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	frontier	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	homestead	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	daoFork	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	tangerineWhistle	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	spuriousDragon	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	byzantium	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	constantinople	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	petersburg	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	istanbul	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	muirGlacier	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	phase0	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	berlin	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	london	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	altair	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	arrowGlacier	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	grayGlacier	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	bellatrix	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	paris	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	shapella	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	dencun	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	pectra	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	fusaka	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	bpo1	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	bpo2	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	bpo3	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	bpo4	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	bpo5	49152
-(Execution.Evm.gasSchedule ·).MAX_INIT_CODE_SIZE	glamsterdam	131072
 (Execution.Evm.gasSchedule ·).MAX_REFUND_QUOTIENT	frontier	2
 (Execution.Evm.gasSchedule ·).MAX_REFUND_QUOTIENT	homestead	2
 (Execution.Evm.gasSchedule ·).MAX_REFUND_QUOTIENT	daoFork	2
@@ -1082,34 +998,6 @@ Execution.Evm.externalBaseCost · true	glamsterdam	3100
 (Execution.Evm.gasSchedule ·).SSTORE_RESET	bpo4	2900
 (Execution.Evm.gasSchedule ·).SSTORE_RESET	bpo5	2900
 (Execution.Evm.gasSchedule ·).SSTORE_RESET	glamsterdam	2900
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	frontier	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	homestead	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	daoFork	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	tangerineWhistle	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	spuriousDragon	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	byzantium	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	constantinople	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	petersburg	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	istanbul	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	muirGlacier	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	phase0	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	berlin	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	london	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	altair	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	arrowGlacier	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	grayGlacier	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	bellatrix	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	paris	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	shapella	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	dencun	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	pectra	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	fusaka	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	bpo1	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	bpo2	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	bpo3	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	bpo4	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	bpo5	0
-(Execution.Evm.gasSchedule ·).SYSTEM_RESERVOIR	glamsterdam	1566720
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_ADDRESS	frontier	2400
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_ADDRESS	homestead	2400
 (Execution.Evm.gasSchedule ·).TX_ACCESS_LIST_ADDRESS	daoFork	2400
@@ -1306,34 +1194,34 @@ Execution.Evm.maxCodeSize ·	bpo3	some 24576
 Execution.Evm.maxCodeSize ·	bpo4	some 24576
 Execution.Evm.maxCodeSize ·	bpo5	some 24576
 Execution.Evm.maxCodeSize ·	glamsterdam	some 65536
-Execution.Evm.maxInitCodeSize ·	frontier	49152
-Execution.Evm.maxInitCodeSize ·	homestead	49152
-Execution.Evm.maxInitCodeSize ·	daoFork	49152
-Execution.Evm.maxInitCodeSize ·	tangerineWhistle	49152
-Execution.Evm.maxInitCodeSize ·	spuriousDragon	49152
-Execution.Evm.maxInitCodeSize ·	byzantium	49152
-Execution.Evm.maxInitCodeSize ·	constantinople	49152
-Execution.Evm.maxInitCodeSize ·	petersburg	49152
-Execution.Evm.maxInitCodeSize ·	istanbul	49152
-Execution.Evm.maxInitCodeSize ·	muirGlacier	49152
-Execution.Evm.maxInitCodeSize ·	phase0	49152
-Execution.Evm.maxInitCodeSize ·	berlin	49152
-Execution.Evm.maxInitCodeSize ·	london	49152
-Execution.Evm.maxInitCodeSize ·	altair	49152
-Execution.Evm.maxInitCodeSize ·	arrowGlacier	49152
-Execution.Evm.maxInitCodeSize ·	grayGlacier	49152
-Execution.Evm.maxInitCodeSize ·	bellatrix	49152
-Execution.Evm.maxInitCodeSize ·	paris	49152
-Execution.Evm.maxInitCodeSize ·	shapella	49152
-Execution.Evm.maxInitCodeSize ·	dencun	49152
-Execution.Evm.maxInitCodeSize ·	pectra	49152
-Execution.Evm.maxInitCodeSize ·	fusaka	49152
-Execution.Evm.maxInitCodeSize ·	bpo1	49152
-Execution.Evm.maxInitCodeSize ·	bpo2	49152
-Execution.Evm.maxInitCodeSize ·	bpo3	49152
-Execution.Evm.maxInitCodeSize ·	bpo4	49152
-Execution.Evm.maxInitCodeSize ·	bpo5	49152
-Execution.Evm.maxInitCodeSize ·	glamsterdam	131072
+Execution.Evm.maxInitCodeSize ·	frontier	none
+Execution.Evm.maxInitCodeSize ·	homestead	none
+Execution.Evm.maxInitCodeSize ·	daoFork	none
+Execution.Evm.maxInitCodeSize ·	tangerineWhistle	none
+Execution.Evm.maxInitCodeSize ·	spuriousDragon	none
+Execution.Evm.maxInitCodeSize ·	byzantium	none
+Execution.Evm.maxInitCodeSize ·	constantinople	none
+Execution.Evm.maxInitCodeSize ·	petersburg	none
+Execution.Evm.maxInitCodeSize ·	istanbul	none
+Execution.Evm.maxInitCodeSize ·	muirGlacier	none
+Execution.Evm.maxInitCodeSize ·	phase0	none
+Execution.Evm.maxInitCodeSize ·	berlin	none
+Execution.Evm.maxInitCodeSize ·	london	none
+Execution.Evm.maxInitCodeSize ·	altair	none
+Execution.Evm.maxInitCodeSize ·	arrowGlacier	none
+Execution.Evm.maxInitCodeSize ·	grayGlacier	none
+Execution.Evm.maxInitCodeSize ·	bellatrix	none
+Execution.Evm.maxInitCodeSize ·	paris	none
+Execution.Evm.maxInitCodeSize ·	shapella	some 49152
+Execution.Evm.maxInitCodeSize ·	dencun	some 49152
+Execution.Evm.maxInitCodeSize ·	pectra	some 49152
+Execution.Evm.maxInitCodeSize ·	fusaka	some 49152
+Execution.Evm.maxInitCodeSize ·	bpo1	some 49152
+Execution.Evm.maxInitCodeSize ·	bpo2	some 49152
+Execution.Evm.maxInitCodeSize ·	bpo3	some 49152
+Execution.Evm.maxInitCodeSize ·	bpo4	some 49152
+Execution.Evm.maxInitCodeSize ·	bpo5	some 49152
+Execution.Evm.maxInitCodeSize ·	glamsterdam	some 131072
 Execution.Evm.selfdestructStateGas · false	frontier	0
 Execution.Evm.selfdestructStateGas · false	homestead	0
 Execution.Evm.selfdestructStateGas · false	daoFork	0

@@ -51,8 +51,9 @@ theorem createEther_eq_ok {fork : Fork} {tx tx' : TransactionState} {address : A
 theorem minerReward_lt {fork : Fork} {n : Nat} (hn : n ≤ 2) :
     minerReward fork n < 2 ^ 256 := by
   have hR : blockReward fork ≤ 5 * WEI_PER_ETHER := by
-    unfold blockReward; dsimp only [Evm.gasSchedule]
-    split <;> (try split) <;> simp [WEI_PER_ETHER]
+    unfold blockReward
+    repeat' split
+    all_goals simp [WEI_PER_ETHER]
   simp only [minerReward, WEI_PER_ETHER] at *
   have : n * (blockReward fork / 32) ≤ 2 * blockReward fork := by
     calc n * (blockReward fork / 32) ≤ 2 * (blockReward fork / 32) := Nat.mul_le_mul_right _ hn
@@ -62,8 +63,9 @@ theorem minerReward_lt {fork : Fork} {n : Nat} (hn : n ≤ 2) :
 /-- An ommer's reward is below `2^256`. -/
 theorem ommerReward_lt (fork : Fork) (age : Nat) : ommerReward fork age < 2 ^ 256 := by
   have hR : blockReward fork ≤ 5 * WEI_PER_ETHER := by
-    unfold blockReward; dsimp only [Evm.gasSchedule]
-    split <;> (try split) <;> simp [WEI_PER_ETHER]
+    unfold blockReward
+    repeat' split
+    all_goals simp [WEI_PER_ETHER]
   simp only [ommerReward, WEI_PER_ETHER] at *
   omega
 
@@ -72,8 +74,9 @@ theorem ommerReward_eq (fork : Fork) (age : Nat) :
     ommerReward fork age = (8 - age) * blockReward fork / 8 := by
   -- 8 divides the block reward of every fork, so it is `8 * q`.
   obtain ⟨q, hq⟩ : 8 ∣ blockReward fork := by
-    unfold blockReward; dsimp only [Evm.gasSchedule]
-    split <;> (try split) <;> simp [WEI_PER_ETHER]
+    unfold blockReward
+    repeat' split
+    all_goals simp [WEI_PER_ETHER]
   -- Both sides are then `(8 - age) * q`.
   simp only [ommerReward, hq, Nat.mul_div_cancel_left _ (show 0 < 8 by omega)]
   rw [Nat.mul_left_comm, Nat.mul_div_cancel_left _ (show 0 < 8 by omega), Nat.sub_mul]

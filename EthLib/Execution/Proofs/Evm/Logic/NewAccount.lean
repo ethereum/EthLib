@@ -243,7 +243,7 @@ theorem createKind_stored
     -- The init code has the size on the stack.
     (hlen : init.size = len.toNat)
     -- From Shapella, the init code is at most the greatest size, by EIP-3860.
-    (hinit : .shapella ≤ fork → len.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (len.toNat ≤ ·))
     -- The account of the frame holds the value in the base state.
     (hbal : value ≤ (base.getAccount message.currentTarget).balance)
     -- Its nonce in the base state is not the greatest, so it grows by one whatever happens.
@@ -367,7 +367,7 @@ theorem create_stored
     -- The init code has the size on the stack.
     (hlen : init.size = len.toNat)
     -- From Shapella, the init code is at most the greatest size, by EIP-3860.
-    (hinit : .shapella ≤ fork → len.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (len.toNat ≤ ·))
     -- The account of the frame holds the value in the base state.
     (hbal : value ≤ (base.getAccount message.currentTarget).balance)
     -- Its nonce in the base state is not the greatest, so it grows by one whatever happens.
@@ -440,7 +440,7 @@ theorem create2_stored
     -- The init code has the size on the stack.
     (hlen : init.size = len.toNat)
     -- From Shapella, the init code is at most the greatest size, by EIP-3860.
-    (hinit : .shapella ≤ fork → len.toNat ≤ maxInitCodeSize fork)
+    (hinit : (maxInitCodeSize fork).all (len.toNat ≤ ·))
     -- The account of the frame holds the value in the base state.
     (hbal : value ≤ (base.getAccount message.currentTarget).balance)
     -- Its nonce in the base state is not the greatest, so it grows by one whatever happens.

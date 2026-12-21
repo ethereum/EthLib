@@ -32,8 +32,12 @@ def SYSTEM_TRANSACTION_GAS : Nat :=
 
 /-- The state gas reservoir of a system call at `fork`. -/
 def systemReservoir (fork : Fork) : Nat :=
-  -- EIP-8037: from Glamsterdam, `64 * 1530 * 16 = 1566720`, state gas for 16 new slots; 0 before.
-  (gasSchedule fork).SYSTEM_RESERVOIR
+  -- From Glamsterdam, the state gas of 16 new slots, `64 * 1530 * 16 = 1566720`.
+  --
+  -- EIP-8037 sets it in System contracts and system transactions.
+  if fork ≥ .glamsterdam then GasCosts.STORAGE_SET_STATE_GAS * GasCosts.SYSTEM_MAX_SSTORES_PER_CALL
+  -- Before Glamsterdam, no reservoir.
+  else 0
 
 /-- The message of a system call to `target` with `calldata`. -/
 def systemMessage {fork : Fork} (blockEnv : BlockEnvironment fork) (target : Address)

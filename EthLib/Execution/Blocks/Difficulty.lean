@@ -64,7 +64,20 @@ A fork keeps the delay of the last fork before it that set one.
 
 From Paris on there is no bomb, and the delay is not read. -/
 def bombDelay (fork : Fork) : Nat :=
-  (Evm.gasSchedule fork).BOMB_DELAY
+  -- No delay before Byzantium, where EIP-2 reads `H_i` itself.
+  if fork < .byzantium then 0
+  -- 3,000,000 from Byzantium (EIP-649).
+  else if fork < .constantinople then 3000000
+  -- 5,000,000 from Constantinople (EIP-1234).
+  else if fork < .muirGlacier then 5000000
+  -- 9,000,000 from Muir Glacier (EIP-2384).
+  else if fork < .london then 9000000
+  -- 9,700,000 from London (EIP-3554).
+  else if fork < .arrowGlacier then 9700000
+  -- 10,700,000 from Arrow Glacier (EIP-4345).
+  else if fork < .grayGlacier then 10700000
+  -- 11,400,000 from Gray Glacier (EIP-5133).
+  else 11400000
 
 /-- The bomb of a block: `ε = ⌊2^(⌊H'_i / 100000⌋ - 2)⌋` of the Yellow Paper, 4.3.4.
 
