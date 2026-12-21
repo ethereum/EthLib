@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, when the transaction run export succeeds, the EIP-3155 trace export also succeeds ([#6974](https://github.com/ethereum/EthLib/pull/6974)).
+  Its last line carries the same post-state root, gas used and pass flag, including on reverts, and names the fork given.
+  `traceEip3155Of_summary_matches_runOf` (new, `Execution/Proofs/Exports/Transactions.lean`) proves this.
+  No existing statement changes.
+
 - In Lean, the RANDAO mix of each held epoch from the start of a run is the starting mix XORed with the hashed block reveals up to that epoch ([#6973](https://github.com/ethereum/EthLib/pull/6973)).
   This holds along every run, across fork upgrades.
   So the mix in the seed of an epoch comes from that mix and the reveals up to the epoch it looks back to, `MIN_SEED_LOOKAHEAD + 1` epochs earlier.
