@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, emitting Snappy copies of `len` bytes at one offset writes `3 * ceil(len / 64)` bytes.
+  It saves 1 byte when the offset is below 2048 and the final copy is short.
+  `length_copyElement` and `size_emitCopies` (new, `Networking/Proofs/Snappy/CompressSize.lean`) give the exact sizes of one copy element and of `emitCopies`, and `size_emitCopies_le` now derives from `size_emitCopies`.
 - In Lean, two states of a consensus run that read a block root at the same slot read the same root, for any length of the ring of block roots ([#6982](https://github.com/ethereum/EthLib/pull/6982)).
   `Run.records_unique` and `Run.mem_states_of_contains` (new, `Consensus/Proofs/Transition/ChainRoots.lean`) prove this uniqueness and that the state before each step is a state of the run.
   `Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) now states its block root hypothesis on the states of the run, which `Run.records_unique` derives from one read.

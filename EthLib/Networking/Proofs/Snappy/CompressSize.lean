@@ -8,7 +8,7 @@ public import EthLib.Networking.Proofs.Encoding.Varint
 
 The block that the compressor writes for `n` bytes takes at most `32 + n + n / 6` bytes.
 
-The bound holds for every input.
+It also gives the exact size of emitted Snappy copies, from which the linear copy bound follows.
 -/
 
 @[expose] public section
@@ -24,33 +24,60 @@ open EthLib.Networking.Proofs.Snappy.Compress
 private theorem size_mk_toArray (l : List UInt8) : (⟨l.toArray⟩ : ByteArray).size = l.length := by
   simp [ByteArray.size]
 
-/-- A copy element takes at most three bytes. -/
-private theorem length_copyElement_le (offset len : Nat) : (copyElement offset len).length ≤ 3 := by
-  unfold copyElement
-  split <;> simp [copyOne, copyTwo]
+/-- A copy element is 2 bytes for length 4 to 11 and offset below 2048 (§2.2.1), else 3 (§2.2.2).
+-/
+theorem length_copyElement (offset len : Nat) :
+    -- Two bytes in the 1-byte-offset form, three bytes in the 2-byte-offset form.
+    (copyElement offset len).length =
+      if 4 ≤ len ∧ len ≤ 11 ∧ offset < 2048 then 2 else 3 := by
+  unfold copyElement copyOne copyTwo
+  by_cases h : 4 ≤ len ∧ len ≤ 11 ∧ offset < 2048
+  · simp [copyOneOffsetBound, h]
+  · simp [copyOneOffsetBound, h]
+
+/-- Copies of one offset take `3 * ceil(len / 64)` bytes, minus 1 for a short 1-byte-offset tail. -/
+theorem size_emitCopies (offset : Nat) (len : Nat) (out : ByteArray) :
+    -- Three bytes per chunk of up to 64 bytes, minus 1 when the last chunk uses the 2-byte form.
+    (emitCopies offset out len).size =
+      out.size + 3 * ((len + 63) / 64) -
+        (if offset < 2048 ∧ ((4 ≤ len ∧ len ≤ 11) ∨
+            (64 < len ∧ 1 ≤ len % 64 ∧ len % 64 ≤ 11)) then 1 else 0) := by
+  induction len using Nat.strongRecOn generalizing out with
+  | _ len ih =>
+    by_cases h0 : len = 0
+    · subst h0
+      simp [emitCopies]
+    rw [emitCopies]
+    simp only [h0, ↓reduceIte]
+    generalize hn : (if maxCopyLength + 4 ≤ len then maxCopyLength
+      else if maxCopyLength < len then maxCopyLength - 4 else len) = n
+    have hnval : n = if 68 ≤ len then 64 else if 64 < len then 60 else len := by
+      subst hn
+      simp only [maxCopyLength]
+      grind
+    have hnpos : 1 ≤ n ∧ n ≤ len := by
+      grind
+    rw [ih (len - n) (by omega)]
+    simp only [ByteArray.size_append, size_mk_toArray, length_copyElement]
+    by_cases hsmall : len ≤ 64
+    · have hn2 : n = len := by grind
+      rw [hn2]
+      grind
+    by_cases hmid : len ≤ 67
+    · have hn2 : n = 60 := by grind
+      subst hn2
+      grind
+    · have hn2 : n = 64 := by grind
+      subst hn2
+      grind
 
 /-- Copies of one offset take at most three bytes for each four bytes that they copy. -/
 private theorem size_emitCopies_le (offset : Nat) :
     ∀ (len : Nat) (out : ByteArray), (len = 0 ∨ 4 ≤ len) →
       4 * (emitCopies offset out len).size ≤ 4 * out.size + 3 * len := by
-  intro len
-  induction len using Nat.strongRecOn with
-  | _ len ih =>
-      intro out hlen
-      rw [emitCopies]
-      by_cases h0 : len = 0
-      · subst h0
-        simp
-      · simp only [h0, ↓reduceIte]
-        generalize hn : (if maxCopyLength + 4 ≤ len then maxCopyLength
-          else if maxCopyLength < len then maxCopyLength - 4 else len) = n
-        have hb : 4 ≤ n ∧ n ≤ len ∧ (len - n = 0 ∨ 4 ≤ len - n) := by
-          subst hn; simp only [maxCopyLength]; grind
-        obtain ⟨hn4, hnl, hrest⟩ := hb
-        have := ih (len - n) (by omega) (out ++ ⟨(copyElement offset n).toArray⟩) hrest
-        have hl := length_copyElement_le offset n
-        simp only [ByteArray.size_append, size_mk_toArray] at this
-        omega
+  intro len out hlen
+  rw [size_emitCopies]
+  omega
 
 /-- Six times the header of a literal of `n` bytes is at most `n + 10`. -/
 private theorem length_literalHeader_le {n : Nat} (h1 : 1 ≤ n) :
