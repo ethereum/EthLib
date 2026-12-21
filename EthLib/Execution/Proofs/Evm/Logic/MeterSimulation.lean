@@ -34,57 +34,6 @@ variable {fork : Fork}
 
 /-! ## Two meters -/
 
-/-- A frame with the same fields and a state gas meter in place of its counter. -/
-def withStateGas (evm : Evm fork Nat) (meter : StateGasMeter) : Evm fork StateGasMeter :=
-  { pc := evm.pc
-    stack := evm.stack
-    memory := evm.memory
-    code := evm.code
-    validJumpDestinations := evm.validJumpDestinations
-    gas := meter
-    running := evm.running
-    message := evm.message
-    output := evm.output
-    returnData := evm.returnData
-    state := evm.state
-    substate := evm.substate
-    error := evm.error }
-
-section Fields
-
-variable (evm : Evm fork Nat) (meter : StateGasMeter)
-
-/-- The frame with a state gas meter keeps the program counter. -/
-@[simp] theorem pc_withStateGas : (withStateGas evm meter).pc = evm.pc := rfl
-/-- The frame with a state gas meter keeps the stack. -/
-@[simp] theorem stack_withStateGas : (withStateGas evm meter).stack = evm.stack := rfl
-/-- The frame with a state gas meter keeps the memory. -/
-@[simp] theorem memory_withStateGas : (withStateGas evm meter).memory = evm.memory := rfl
-/-- The frame with a state gas meter keeps the code. -/
-@[simp] theorem code_withStateGas : (withStateGas evm meter).code = evm.code := rfl
-/-- The frame with a state gas meter keeps the jump destinations. -/
-@[simp] theorem validJumpDestinations_withStateGas :
-    (withStateGas evm meter).validJumpDestinations = evm.validJumpDestinations := rfl
-/-- The frame with a state gas meter has the meter it is given. -/
-@[simp] theorem gas_withStateGas : (withStateGas evm meter).gas = meter := rfl
-/-- The frame with a state gas meter keeps the running flag. -/
-@[simp] theorem running_withStateGas : (withStateGas evm meter).running = evm.running := rfl
-/-- The frame with a state gas meter keeps the message. -/
-@[simp] theorem message_withStateGas : (withStateGas evm meter).message = evm.message := rfl
-/-- The frame with a state gas meter keeps the output. -/
-@[simp] theorem output_withStateGas : (withStateGas evm meter).output = evm.output := rfl
-/-- The frame with a state gas meter keeps the return data. -/
-@[simp] theorem returnData_withStateGas :
-    (withStateGas evm meter).returnData = evm.returnData := rfl
-/-- The frame with a state gas meter keeps the state. -/
-@[simp] theorem state_withStateGas : (withStateGas evm meter).state = evm.state := rfl
-/-- The frame with a state gas meter keeps the substate. -/
-@[simp] theorem substate_withStateGas : (withStateGas evm meter).substate = evm.substate := rfl
-/-- The frame with a state gas meter keeps the error. -/
-@[simp] theorem error_withStateGas : (withStateGas evm meter).error = evm.error := rfl
-
-end Fields
-
 /-- The frames agree outside their meters, and the execution gas covers the counter. -/
 def FollowsMeter (low : Evm fork Nat) (high : Evm fork StateGasMeter) : Prop :=
   ∃ meter, low.gas ≤ meter.gasLeft ∧ high = withStateGas low meter

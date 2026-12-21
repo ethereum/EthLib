@@ -13,6 +13,10 @@ With one counter of gas, a charge succeeds exactly when the frame has the gas.
 It then takes the charge from the gas left, and changes nothing else.
 
 From Glamsterdam, a message that never runs gives its caller back its reservoir.
+
+A frame under one counter can take a state gas meter in its place, with every other field kept.
+
+That meter, with no reservoir, acts as the counter under each operation that moves no state gas.
 -/
 
 @[expose] public section
@@ -99,5 +103,200 @@ theorem credit_drain (meter : StateGasMeter) (gas : Nat) :
       { meter with gasLeft := meter.gasLeft + gas } := by
   simp only [GasMeter.credit, GasMeter.drain, GasMeter.reservoir, StateGasMeter.cancel,
     StateGasMeter.drain, StateGasMeter.start, Nat.zero_add]
+
+/-! ## The frame with another meter -/
+
+namespace Logic
+
+/-- A frame with the same fields and a state gas meter in place of its counter. -/
+def withStateGas (evm : Evm fork Nat) (meter : StateGasMeter) : Evm fork StateGasMeter :=
+  { pc := evm.pc
+    stack := evm.stack
+    memory := evm.memory
+    code := evm.code
+    validJumpDestinations := evm.validJumpDestinations
+    gas := meter
+    running := evm.running
+    message := evm.message
+    output := evm.output
+    returnData := evm.returnData
+    state := evm.state
+    substate := evm.substate
+    error := evm.error }
+
+section Fields
+
+variable (evm : Evm fork Nat) (meter : StateGasMeter)
+
+/-- The frame with a state gas meter keeps the program counter. -/
+@[simp] theorem pc_withStateGas : (withStateGas evm meter).pc = evm.pc := rfl
+/-- The frame with a state gas meter keeps the stack. -/
+@[simp] theorem stack_withStateGas : (withStateGas evm meter).stack = evm.stack := rfl
+/-- The frame with a state gas meter keeps the memory. -/
+@[simp] theorem memory_withStateGas : (withStateGas evm meter).memory = evm.memory := rfl
+/-- The frame with a state gas meter keeps the code. -/
+@[simp] theorem code_withStateGas : (withStateGas evm meter).code = evm.code := rfl
+/-- The frame with a state gas meter keeps the jump destinations. -/
+@[simp] theorem validJumpDestinations_withStateGas :
+    (withStateGas evm meter).validJumpDestinations = evm.validJumpDestinations := rfl
+/-- The frame with a state gas meter has the meter it is given. -/
+@[simp] theorem gas_withStateGas : (withStateGas evm meter).gas = meter := rfl
+/-- The frame with a state gas meter keeps the running flag. -/
+@[simp] theorem running_withStateGas : (withStateGas evm meter).running = evm.running := rfl
+/-- The frame with a state gas meter keeps the message. -/
+@[simp] theorem message_withStateGas : (withStateGas evm meter).message = evm.message := rfl
+/-- The frame with a state gas meter keeps the output. -/
+@[simp] theorem output_withStateGas : (withStateGas evm meter).output = evm.output := rfl
+/-- The frame with a state gas meter keeps the return data. -/
+@[simp] theorem returnData_withStateGas :
+    (withStateGas evm meter).returnData = evm.returnData := rfl
+/-- The frame with a state gas meter keeps the state. -/
+@[simp] theorem state_withStateGas : (withStateGas evm meter).state = evm.state := rfl
+/-- The frame with a state gas meter keeps the substate. -/
+@[simp] theorem substate_withStateGas : (withStateGas evm meter).substate = evm.substate := rfl
+/-- The frame with a state gas meter keeps the error. -/
+@[simp] theorem error_withStateGas : (withStateGas evm meter).error = evm.error := rfl
+
+end Fields
+
+end Logic
+
+/-! ## The frame converted to the state gas meter -/
+
+/-- The frame `evm`, with the state gas meter that holds its gas left and no reservoir. -/
+def Evm.toStateGasMeter (evm : Evm fork Nat) : Evm fork StateGasMeter :=
+  Logic.withStateGas evm (StateGasMeter.start evm.gas 0)
+
+/-- A frame built with the state gas meter of a counter is the frame of that counter, converted. -/
+theorem Evm.mk_start_zero
+    -- The fields of the frame, with the counter `n` in place of the meter.
+    (pc : Nat) (stack : Stack) (memory code : ByteArray)
+    (flags : Array Bool) (n : Nat) (running : Bool) (message : Message fork)
+    (output returnData : ByteArray) (state : State.TransactionState) (substate : Substate)
+    (error : Option EvmError) :
+    -- The frame with the state gas meter of `n` is the frame with `n`, converted.
+    (Evm.mk pc stack memory code flags (StateGasMeter.start n 0) running message output
+      returnData state substate error) =
+    (Evm.mk pc stack memory code flags n running message output returnData state substate
+      error).toStateGasMeter := rfl
+
+-- The proofs split the frame before reflexivity, so that simp rewrites under instances.
+
+/-- The converted frame holds the state gas meter of the counter. -/
+@[simp] theorem Evm.gas_toStateGasMeter (e : Evm fork Nat) :
+    e.toStateGasMeter.gas = StateGasMeter.start e.gas 0 := by cases e; rfl
+
+/-- The converted frame keeps the program counter. -/
+@[simp] theorem Evm.pc_toStateGasMeter (e : Evm fork Nat) : e.toStateGasMeter.pc = e.pc := by
+  cases e; rfl
+
+/-- The converted frame keeps the stack. -/
+@[simp] theorem Evm.stack_toStateGasMeter (e : Evm fork Nat) :
+    e.toStateGasMeter.stack = e.stack := by cases e; rfl
+
+/-- The converted frame keeps the memory. -/
+@[simp] theorem Evm.memory_toStateGasMeter (e : Evm fork Nat) :
+    e.toStateGasMeter.memory = e.memory := by cases e; rfl
+
+/-- The converted frame keeps the code. -/
+@[simp] theorem Evm.code_toStateGasMeter (e : Evm fork Nat) : e.toStateGasMeter.code = e.code := by
+  cases e; rfl
+
+/-- The converted frame keeps the valid jump destinations. -/
+@[simp] theorem Evm.validJumpDestinations_toStateGasMeter (e : Evm fork Nat) :
+    e.toStateGasMeter.validJumpDestinations = e.validJumpDestinations := by cases e; rfl
+
+/-- The converted frame keeps the running flag. -/
+@[simp] theorem Evm.running_toStateGasMeter (e : Evm fork Nat) :
+    e.toStateGasMeter.running = e.running := by cases e; rfl
+
+/-- The converted frame keeps the message. -/
+@[simp] theorem Evm.message_toStateGasMeter (e : Evm fork Nat) :
+    e.toStateGasMeter.message = e.message := by cases e; rfl
+
+/-- The converted frame keeps the output. -/
+@[simp] theorem Evm.output_toStateGasMeter (e : Evm fork Nat) :
+    e.toStateGasMeter.output = e.output := by cases e; rfl
+
+/-- The converted frame keeps the return data. -/
+@[simp] theorem Evm.returnData_toStateGasMeter (e : Evm fork Nat) :
+    e.toStateGasMeter.returnData = e.returnData := by cases e; rfl
+
+/-- The converted frame keeps the state. -/
+@[simp] theorem Evm.state_toStateGasMeter (e : Evm fork Nat) :
+    e.toStateGasMeter.state = e.state := by cases e; rfl
+
+/-- The converted frame keeps the substate. -/
+@[simp] theorem Evm.substate_toStateGasMeter (e : Evm fork Nat) :
+    e.toStateGasMeter.substate = e.substate := by cases e; rfl
+
+/-- The converted frame keeps the error. -/
+@[simp] theorem Evm.error_toStateGasMeter (e : Evm fork Nat) :
+    e.toStateGasMeter.error = e.error := by cases e; rfl
+
+/-! ## The meter operations -/
+
+namespace StateGasMeter
+
+/-- A charge of execution gas commutes with the state gas meter of a counter. -/
+@[simp] theorem charge_start_zero (n amount : Nat) :
+    GasMeter.charge (StateGasMeter.start n 0) amount =
+      (StateGasMeter.start · 0) <$> GasMeter.charge n amount := by
+  change StateGasMeter.charge _ _ = _
+  simp only [StateGasMeter.charge, StateGasMeter.start, GasMeter.charge]
+  by_cases h : n < amount <;> simp [h, Functor.map, Except.map]
+
+/-- A charge of no state gas keeps the state gas meter. -/
+@[simp] theorem chargeState_zero (meter : StateGasMeter) :
+    GasMeter.chargeState meter 0 = .ok meter := rfl
+
+/-- A refill of no state gas keeps the state gas meter. -/
+@[simp] theorem refill_zero (meter : StateGasMeter) : GasMeter.refill meter 0 = meter := by
+  simp [GasMeter.refill, StateGasMeter.refill]
+
+/-- The gas left of the state gas meter of a counter is the counter. -/
+@[simp] theorem gasLeft_start_zero (n : Nat) :
+    GasMeter.gasLeft (StateGasMeter.start n 0) = n := rfl
+
+/-- An exceptional halt commutes with the state gas meter of a counter. -/
+@[simp] theorem exhaust_start_zero (n : Nat) :
+    GasMeter.exhaust (StateGasMeter.start n 0) = StateGasMeter.start (GasMeter.exhaust n) 0 := rfl
+
+/-- A revert commutes with the state gas meter of a counter: no spill comes back. -/
+@[simp] theorem rollback_start_zero (n : Nat) :
+    GasMeter.rollback (StateGasMeter.start n 0) = StateGasMeter.start (GasMeter.rollback n) 0 :=
+  rfl
+
+/-- Absorbing a child commutes with the state gas meter of a counter. -/
+@[simp] theorem absorb_start_zero (n child : Nat) (succeeded : Bool) :
+    GasMeter.absorb (StateGasMeter.start n 0) (StateGasMeter.start child 0) succeeded =
+      StateGasMeter.start (GasMeter.absorb n child succeeded) 0 := by
+  cases succeeded <;> rfl
+
+/-- The state gas meter of a counter has no reservoir. -/
+@[simp] theorem reservoir_start_zero (n : Nat) :
+    GasMeter.reservoir (StateGasMeter.start n 0) = 0 := rfl
+
+/-- Passing on the empty reservoir keeps the state gas meter of a counter. -/
+@[simp] theorem drain_start_zero (n : Nat) :
+    GasMeter.drain (StateGasMeter.start n 0) = StateGasMeter.start (GasMeter.drain n) 0 := rfl
+
+/-- The credit of a message with no reservoir commutes with the state gas meter of a counter. -/
+@[simp] theorem credit_start_zero (n gas : Nat) :
+    GasMeter.credit (StateGasMeter.start n 0) gas 0 =
+      StateGasMeter.start (GasMeter.credit n gas 0) 0 := rfl
+
+end StateGasMeter
+
+/-- One counter has no reservoir. -/
+@[simp] theorem GasMeter.reservoir_nat (n : Nat) : GasMeter.reservoir n = 0 := rfl
+
+/-- A charge of no state gas keeps a counter. -/
+@[simp] theorem GasMeter.chargeState_nat_zero (n : Nat) : GasMeter.chargeState n 0 = .ok n := by
+  change (if _ < _ then _ else _) = _
+  simp
+
+/-- The gas left of one counter is the counter. -/
+@[simp] theorem GasMeter.gasLeft_nat (n : Nat) : GasMeter.gasLeft n = n := rfl
 
 end EthLib.Execution.Evm

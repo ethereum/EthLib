@@ -64,6 +64,22 @@ theorem map_ok {ε α β : Type} (f : α → β) (a : α) :
     f <$> (Except.ok a : Except ε α) = .ok (f a) :=
   rfl
 
+/-- A map over a failure keeps that failure. -/
+theorem map_error {ε α β : Type} (f : α → β) (e : ε) :
+    f <$> (Except.error e : Except ε α) = .error e :=
+  rfl
+
+/-- A return is a success. -/
+theorem pure_eq_ok {ε α : Type} (a : α) : (pure a : Except ε α) = .ok a := rfl
+
+/-- A throw is a failure. -/
+theorem throw_eq_error {ε α : Type} (e : ε) : (throw e : Except ε α) = .error e := rfl
+
+/-- A step after a failure keeps that failure. -/
+theorem error_bind {ε α β : Type} (e : ε) (g : α → Except ε β) :
+    (Except.error e >>= g) = .error e :=
+  rfl
+
 /-- A map succeeds exactly when the step under it succeeds with some value.
 
 The map then sends that value to the result. -/

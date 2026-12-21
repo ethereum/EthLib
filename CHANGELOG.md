@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, at every fork a transaction runs as under the state gas meter of EIP-8037, since up to BPO5 it runs alike under one counter ([#7018](https://github.com/ethereum/EthLib/pull/7018)).
+  `processTransaction_eq_runTransaction_stateGasMeter` (new, `Execution/Proofs/Transactions/CounterMeter.lean`) states it for any precompiles and any lifted rules.
+  `runTransaction_stateGasMeter_of_lt_glamsterdam` (new, same file) states that up to BPO5 a transaction runs to the same output under both meters.
+  `processMessage_stateGasMeter_of_lt_glamsterdam` and `processCreateMessage_stateGasMeter_of_lt_glamsterdam` (new, `Execution/Proofs/Evm/Call/CounterMeter.lean`) state that up to BPO5 one call or creation ends alike under both meters.
+  `Logic.withStateGas` and its field lemmas move to `Execution/Proofs/Evm/Machine/Frame.lean` under the same names.
+
 - In Lean, a creation at an address with code or a nonce halts before its first frame at every fork, by EIP-684 ([#7016](https://github.com/ethereum/EthLib/pull/7016)).
   `prepareFirstFrame_create_of_accountDeployable_eq_false` (new, `Execution/Proofs/Transactions/FirstFrame.lean`) states that the first frame fails with an address collision, with the state after the read of the address.
   `processMessageCall_create_of_accountDeployable_eq_false` (new, `Execution/Proofs/Transactions/Process.lean`) states that the message call then halts with that state.
@@ -6051,6 +6057,9 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Execution.Evm.Padding.pure_eq_ok`, `Execution.Evm.Padding.error_bind_eq` and `Execution.Evm.Padding.map_error_eq` (`Execution/Proofs/Evm/Padding/Basic.lean`) are removed: `Base.pure_eq_ok`, `Base.error_bind`, `Base.map_error` and `Base.throw_eq_error` (new, `Base/Proofs/Except.lean`) state these facts once ([#7018](https://github.com/ethereum/EthLib/pull/7018)).
+  Migration: use the `Base` lemma of the same fact; `Base.map_error` takes the map before the error.
 
 - In Lean, `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) replaces its `headSource` hypothesis with `window` and `notAnchor` ([#7000](https://github.com/ethereum/EthLib/pull/7000)).
   Migration: replace `headSource` with the two-epoch history bound, which both presets meet.
