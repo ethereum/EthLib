@@ -85,15 +85,17 @@ theorem mem_freshSlots {tx : TransactionState} {address : Address} {key : Bytes3
       | some _ => exact Or.inr (by simp)
       | none => simp [hw, hp, State.getStorage, hs] at h1
 
+/-- A transaction with no write reads each word as it was before the transaction. -/
+theorem getStorageOriginal_ofBlock (block : BlockState) (address : Address) (key : Bytes32) :
+    (ofBlock block).getStorageOriginal address key = (ofBlock block).getStorage address key := by
+  -- With no write, no wipe and no creation, both read the layers below the transaction.
+  simp [getStorage, getStorageOriginal, ofBlock, StorageMap.slot]
+
 /-- A transaction with no write has no fresh slot. -/
 theorem freshSlots_ofBlock (block : BlockState) : (ofBlock block).freshSlots = ∅ := by
   ext ⟨address, key⟩
   simp only [mem_freshSlots, Finset.notMem_empty, iff_false, not_and, not_not]
-  -- With no write, no wipe and no creation, every word is the word before the transaction.
-  have h : (ofBlock block).getStorage address key =
-      (ofBlock block).getStorageOriginal address key := by
-    simp [getStorage, getStorageOriginal, ofBlock, StorageMap.slot]
-  rw [h]
+  rw [getStorageOriginal_ofBlock]
   exact id
 
 /-- A storage write makes its slot fresh, or not, and leaves every other slot as it was.
@@ -175,11 +177,7 @@ theorem mem_clearedSlots {tx : TransactionState} {address : Address} {key : Byte
 theorem clearedSlots_ofBlock (block : BlockState) : (ofBlock block).clearedSlots = ∅ := by
   ext ⟨address, key⟩
   simp only [mem_clearedSlots, Finset.notMem_empty, iff_false, not_and]
-  -- With no write, no wipe and no creation, every word is the word before the transaction.
-  have h : (ofBlock block).getStorage address key =
-      (ofBlock block).getStorageOriginal address key := by
-    simp [getStorage, getStorageOriginal, ofBlock, StorageMap.slot]
-  rw [h]
+  rw [getStorageOriginal_ofBlock]
   exact id
 
 /-- A storage write adds one cleared slot, removes one, or keeps their number. -/

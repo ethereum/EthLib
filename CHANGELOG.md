@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a call or a creation that succeeds from a state with no cleared slot at an account with a nonce or code ends with at least the refund counter it starts with, at every fork, when the code of the call runs at an account with a nonce or code and the creation goes to an address with neither ([#7024](https://github.com/ethereum/EthLib/pull/7024)).
+  `processMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty` and `processCreateMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty` (new, `Execution/Proofs/Evm/Call/Refund.lean`) state it for a call and for a creation.
+  `TransactionState.getStorageOriginal_ofBlock` (new, `Execution/Proofs/State/FreshSlots.lean`) states that a block state reads each word as before the transaction.
+
 - In Lean, the balances answer of the Beacon API is the unfiltered validators answer cut to index and balance, and so is the identities answer when every validator has a balance ([#7020](https://github.com/ethereum/EthLib/pull/7020)).
   `stateValidators_eq_filter` (new, `Consensus/Proofs/BeaconApi/Registries.lean`) shows that a status filter keeps the entries of the unfiltered validators answer whose status passes it.
   `stateBalances_eq_map_stateValidators` (new) shows that the balances answer is the unfiltered validators answer cut to index and balance, for every state.
