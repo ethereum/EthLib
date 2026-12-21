@@ -11456,13 +11456,14 @@ It also assumes that the proposer holds no seat in the sync committee, whose rew
 The input state can lack a balance for the proposer, in which case the index of the proposer is out of range.
 When the proposer has a balance, only an overflow remains.
 A slashing sum, the sync product or a sum of the total would have to reach `2^64` Gwei, about `1.8 * 10^10` ether.
-No theorem bounds the balances of the states that a reachable store holds, so that case stays without a theorem.
+No theorem bounds the values of the balances of the states that a reachable store holds, so that case stays without a theorem.
 `blockRewards_error_of_fromParents` gives the same two possible errors for each block that a store took, other than the anchor.
 The rewards use the state of the parent advanced to the slot of the block.
 The theorem names the checks and execution engine of the transition that gave the state of the block.
 `blockRewards_error_of_reachable` covers a reachable store, and `blockRewards_error_of_forwardReachableWith` a store built with one setting of the checks.
 When the anchor state has one balance for each validator (`BalancesMatch`), `Store.Reachable.blockState_balancesMatch` (`Consensus/Proofs/ForkChoice/BlockStates.lean`) carries that property to every block state of a reachable store.
-`blockRewards_overflow_of_processBlock` shows that a block that applies to such a state has rewards that fail only by overflow.
+It holds for a state reached from genesis (`reachable_balancesMatch`) and for any state with the invariant of the transition.
+`processBlock_proposerIndex_lt_balances` and `blockRewards_overflow_of_processBlock` show that a block that applies to such a state has a proposer with a balance, and rewards that fail only by overflow.
 `blockRewards_overflow_of_reachable` and `blockRewards_overflow_of_forwardReachableWith` then exclude a missing proposer balance for each imported block, leaving only overflow.
 The export checks no signature and accepts every payload, and no theorem carries the result to that setting.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_block_rewards.py`) runs the blocks of the pinned random, finality and sanity vectors.

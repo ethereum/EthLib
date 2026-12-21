@@ -3066,8 +3066,8 @@ theorem blockRewards_error_of_forwardReachableWith {config : Config} {checks : S
   subst same
   exact ⟨parentState, engine, advanced, state, signed, rest⟩
 
-/-- Where a block applies, one balance per validator leaves only overflow in its rewards. -/
-theorem blockRewards_overflow_of_processBlock {config : Config} {checks : SignatureChecks}
+/-- Where a block applies to a state with one balance per validator, its proposer has a balance. -/
+theorem processBlock_proposerIndex_lt_balances {config : Config} {checks : SignatureChecks}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     {after : BeaconState preset fork}
     -- The state has one balance for each validator.
@@ -3075,10 +3075,7 @@ theorem blockRewards_overflow_of_processBlock {config : Config} {checks : Signat
     -- The block applies to the state.
     (applied : processBlock config checks engine state block = .ok after) :
     -- The proposer has a balance in the state.
-    block.proposerIndex.toNat < state.balances.data.size ∧
-      -- Any failure of the block rewards on the state is an overflow.
-      ∀ error, blockRewards config checks engine state block = .error error →
-        error = .accessor (.arith .overflow) := by
+    block.proposerIndex.toNat < state.balances.data.size := by
   obtain ⟨run, -⟩ := processBlock_ok applied
   -- The header step found the proposer in the registry of its input.
   obtain ⟨-, -, -, -, proposer, found, -⟩ := processBlockHeader_checks run.input.headedOk
@@ -3092,13 +3089,25 @@ theorem blockRewards_overflow_of_processBlock {config : Config} {checks : Signat
         (fun ok => (sameSizes_processWithdrawalRequest ok).1)
         (fun ok => (sameSizes_processConsolidationRequest ok).1) (run.input.parentedOk gloas)
     · rw [run.input.parentedBefore (Nat.lt_of_not_le gloas)]
-  have lt : block.proposerIndex.toNat < state.balances.data.size := by
-    unfold BalancesMatch at matched
-    omega
-  refine ⟨lt, fun error failed => ?_⟩
+  unfold BalancesMatch at matched
+  omega
+
+/-- Where a block applies, one balance per validator leaves only overflow in its rewards. -/
+theorem blockRewards_overflow_of_processBlock {config : Config} {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    {after : BeaconState preset fork} {error : TransitionError}
+    -- The state has one balance for each validator.
+    (matched : BalancesMatch state)
+    -- The block applies to the state.
+    (applied : processBlock config checks engine state block = .ok after)
+    -- The block rewards fail with `error`.
+    (failed : blockRewards config checks engine state block = .error error) :
+    -- The error is an overflow.
+    error = .accessor (.arith .overflow) := by
   rcases blockRewards_error_of_processBlock applied failed with overflow | ⟨outside, -⟩
   · exact overflow
-  · exact absurd lt (Nat.not_lt.mpr outside)
+  · exact absurd (processBlock_proposerIndex_lt_balances matched applied)
+      (Nat.not_lt.mpr outside)
 
 /-- From an anchor with one balance per validator, imported block rewards fail only by overflow. -/
 theorem blockRewards_overflow_of_reachable {config : Config} {anchorState : BeaconState preset fork}
@@ -3133,10 +3142,11 @@ theorem blockRewards_overflow_of_reachable {config : Config} {anchorState : Beac
   subst message
   obtain ⟨run, -⟩ := stateTransition_steps transition
   cases Except.ok.inj (run.advancedOk.symm.trans advancedOk)
+  have matched := processSlots_balancesMatch
+    (reachable.blockState_balancesMatch anchorMatched parentFound) advancedOk
   exact ⟨parentState, checks, engine, run.advanced, state, signed, rfl, stateFound, parentFound,
-    transition, advancedOk, blockRewards_overflow_of_processBlock
-      (processSlots_balancesMatch (reachable.blockState_balancesMatch anchorMatched parentFound)
-        advancedOk) run.block.processedOk⟩
+    transition, advancedOk, processBlock_proposerIndex_lt_balances matched run.block.processedOk,
+    fun _ => blockRewards_overflow_of_processBlock matched run.block.processedOk⟩
 
 /-- The same overflow-only failure for a store built with one setting of the checks. -/
 theorem blockRewards_overflow_of_forwardReachableWith {config : Config} {checks : SignatureChecks}
@@ -3172,11 +3182,11 @@ theorem blockRewards_overflow_of_forwardReachableWith {config : Config} {checks 
   subst message
   obtain ⟨run, -⟩ := stateTransition_steps transition
   cases Except.ok.inj (run.advancedOk.symm.trans advancedOk)
+  have matched := processSlots_balancesMatch
+    (reached.reachable.blockState_balancesMatch anchorMatched parentFound) advancedOk
   exact ⟨parentState, engine, run.advanced, state, signed, rfl, stateFound, parentFound,
-    transition, advancedOk, blockRewards_overflow_of_processBlock
-      (processSlots_balancesMatch
-        (reached.reachable.blockState_balancesMatch anchorMatched parentFound) advancedOk)
-      run.block.processedOk⟩
+    transition, advancedOk, processBlock_proposerIndex_lt_balances matched run.block.processedOk,
+    fun _ => blockRewards_overflow_of_processBlock matched run.block.processedOk⟩
 
 /-- An answer is the JSON of the block rewards. -/
 theorem blockRewardsResponse_ok {config : Config} {checks : SignatureChecks}

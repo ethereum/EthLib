@@ -12,7 +12,7 @@ Not yet released.
 - In Lean, when the anchor state of a reachable fork-choice store has one balance per validator, the block rewards of each block that the store imported fail only by overflow ([#6983](https://github.com/ethereum/EthLib/pull/6983)).
   `advanceSlot_balancesMatch`, `processSlots_balancesMatch` and `stateTransition_balancesMatch` (new, `Consensus/Proofs/Transition/Invariants.lean`) carry `BalancesMatch` across each step, assuming only `BalancesMatch` before it rather than the full invariant of the transition.
   `Store.Reachable.blockState_balancesMatch` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) lifts it to every block state of a reachable store.
-  `blockRewards_overflow_of_processBlock` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) shows that the rewards of a block that applies to such a state fail only by overflow.
+  `processBlock_proposerIndex_lt_balances` and `blockRewards_overflow_of_processBlock` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) show that a block that applies to such a state has a proposer with a balance, and rewards that fail only by overflow.
   `blockRewards_overflow_of_reachable` and `blockRewards_overflow_of_forwardReachableWith` (new, same file) show that the rewards of each block that the store imported then fail only by overflow.
   `Store.Reachable.blockStates_balancesMatch` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) lifts it to every block state of a reachable store.
 - In Lean, the program logic covers CALL and CALLCODE with a value to a delegate of EIP-7702 whose code the state cannot give ([#6985](https://github.com/ethereum/EthLib/pull/6985)).
