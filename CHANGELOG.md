@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a transaction runs to an output exactly when each step of its run succeeds, and the output is the one these steps build ([#7015](https://github.com/ethereum/EthLib/pull/7015)).
+  `runTransaction_eq_ok_iff` (new, `Execution/Proofs/Transactions/Process.lean`) states it for any lawful gas meter, any precompiles and any lifted rules.
+  `runTransaction_eq_ok` keeps its statement.
+
 - In Lean, when both answers succeed, the attester duties answer gives a validator that sits in a committee of the unfiltered committees answer one duty per request of it, and any other validator none ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
   `attesterDuties_count_of_epochCommittees` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows it for any request, with or without a repeated index.
 
