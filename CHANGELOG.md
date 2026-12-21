@@ -12,7 +12,8 @@ Not yet released.
 - In Lean, a call or a creation that fails ends with its state gas meter at the baseline it started with: no spill, and the reservoir at that baseline ([#6967](https://github.com/ethereum/EthLib/pull/6967)).
   `StateGasMeter.processMessage_of_error` and `StateGasMeter.processCreateMessage_of_error` (new, `Execution/Proofs/Evm/Call/StateGasRestore.lean`) state it.
   `gas_processMessage_of_revert`, `gas_processMessage_of_halt` and their creation forms (new, `Execution/Proofs/Evm/Call/Halts.lean`) state that a revert ends with a rolled-back meter and any other failure with the meter of a halt, for any lawful meter.
-  `StateGasMeter.baselineRules`, `StateGasMeter.processMessage_baseline`, `StateGasMeter.processCreateMessage_baseline` and `MeterRules.and` (new, `Execution/Proofs/Evm/Call/MeterRules.lean`) state that a message keeps the baseline of its meter.
+  `StateGasMeter.baselineRules`, `StateGasMeter.processMessage_baseline` and `StateGasMeter.processCreateMessage_baseline` (new, `Execution/Proofs/Evm/Call/MeterRules.lean`) state that a message keeps the baseline of its meter.
+  `MeterRules.and` (new, same file) combines two relations that every meter operation keeps.
   No existing statement changes.
 
 - In Lean, along one run a full node derives one optimistic update per pair of signature and attested slots ([#6964](https://github.com/ethereum/EthLib/pull/6964)).

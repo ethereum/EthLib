@@ -7,15 +7,13 @@ public import EthLib.Execution.Proofs.Evm.Call.MeterSteps
 
 A frame changes its meter only through the operations of the meter.
 
-So a relation that each operation keeps holds across every successful message.
+So a relation that each operation keeps holds across every message that returns a frame.
 
 It relates the meter that the message starts with to the meter of the frame that ends it.
 
 It must hold for any child of an absorb, so a frame needs no fact about its messages.
 
-For the meter of [EIP-8037][eip8037], the starting reservoir and the committed spill stay the same.
-
-So does the baseline.
+Under [EIP-8037][eip8037], the baseline, the starting reservoir and the committed spill stay fixed.
 
 [eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification
 -/
@@ -154,7 +152,7 @@ theorem processCreateMessage (rules : MeterRules Q) [LawfulGasMeter Meter]
     Q meter ended.val.gas :=
   (rules.processMessage_and message.gas).2 message state substate meter held rfl ended h
 
-/-- Two relations that every meter operation keeps give their conjunction, which it keeps too. -/
+/-- If every meter operation keeps two relations, it keeps their conjunction. -/
 theorem and {R : Meter → Meter → Prop} (rules : MeterRules Q) (other : MeterRules R) :
     MeterRules (fun a b => Q a b ∧ R a b) where
   refl meter := ⟨rules.refl meter, other.refl meter⟩
@@ -242,7 +240,9 @@ theorem StateGasMeter.processCreateMessage_committed
 
 /-- Each operation that a frame applies keeps the baseline of the meter.
 
-Only a commit, and the undo of a transaction that fails before its first frame, set it. -/
+Only a commit and the undo of a transaction that fails before its first frame change it.
+
+A frame applies neither. -/
 theorem StateGasMeter.baselineRules :
     MeterRules (fun a b : StateGasMeter => b.baseline = a.baseline) where
   refl _ := rfl

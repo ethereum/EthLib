@@ -8,11 +8,11 @@ import EthLib.Execution.Proofs.Evm.Call.Halts
 
 A revert and an exceptional halt restore the meter of EIP-8037 to its baseline.
 
-A message keeps that baseline, so it ends a failure with no spill and its reservoir there.
+A message keeps that baseline, so a failed message ends with no spill and its reservoir there.
 
 A child frame starts with its baseline at the reservoir it receives.
 
-EIP-8037 requires this, so that a failed child returns no state gas to its parent.
+EIP-8037 requires that a failed child return no state gas to its parent; this restore provides it.
 
 Source: [EIP-8037][eip8037], its accounting for halts and reverts.
 
@@ -28,9 +28,9 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork}
 
-/-- A meter with a known baseline that a revert or a halt left has no spill.
+/-- A meter that a revert or a halt left has no spill.
 
-Its reservoir is that baseline. -/
+Its reservoir is its baseline. -/
 private theorem StateGasMeter.restored_of_failed {gas : StateGasMeter} {baseline : Nat}
     (kept : gas.baseline = baseline)
     (failed : ∃ before, gas = GasMeter.rollback before ∨ gas = GasMeter.exhaust before) :

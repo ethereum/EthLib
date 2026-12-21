@@ -5,7 +5,7 @@ import EthLib.Execution.Proofs.Evm.Call.Instructions
 public import EthLib.Base.Proofs.Except
 
 /-!
-# Proofs: a frame that ends a call or a creation halts only with an error that does not abort
+# Proofs: the error and the meter of a frame that ends a call or a creation
 
 A frame records the error that stopped it, or none when it succeeded.
 
@@ -13,7 +13,9 @@ An error that aborts the whole execution never stops one frame: the run fails wi
 
 So the error of every frame that a call or a creation returns does not abort.
 
-When it records a revert, its meter is rolled back, and otherwise it is the meter of a halt.
+When such a frame records a revert, its meter is rolled back.
+
+When it records any other error, its meter is that of a halt.
 -/
 
 @[expose] public section
@@ -412,6 +414,7 @@ private theorem settled_runFrame [LawfulGasMeter Meter] {bound : Nat}
     cases h
     rename_i hab
     exact settled_exceptionalHalt (Bool.eq_false_iff.mpr hab)
+  -- A frame that still runs records no error, so the caller that resumes is settled.
   case case7 =>
     rename_i running _ _ _ hchild _ _ _ _ _ resumed _ ih
     exact ih (((resultKept_step hchild).2 _ _ resumed).settled (start.error_eq_none running)) h
@@ -430,7 +433,7 @@ private theorem settled_runPrecompile [LawfulGasMeter Meter] {address : Nat}
     exact settled_exceptionalHalt rfl
   · exact .inl start
 
-/-- The rollback of a settled message rolls back the meter of a revert, and keeps a halt. -/
+/-- Rolling back a settled frame rolls back the meter of a revert, and keeps that of a halt. -/
 private theorem ended_rollbackOnError {snapshot : TransactionState} {evm : Evm fork Meter}
     (h : FrameSettled evm) : Ended (rollbackOnError snapshot evm) := by
   unfold rollbackOnError
@@ -505,7 +508,7 @@ private theorem ended_depositCode [LawfulGasMeter Meter] {snapshot : Transaction
   cases h
   exact .inl none
 
-/-- Every call and creation that returns a frame ends it with no error, or after a halt or revert.
+/-- A call or creation that returns a frame ends it with no error, a rolled-back revert or a halt.
 
 Its error then does not abort. -/
 private theorem processMessage_ended [LawfulGasMeter Meter]
@@ -516,14 +519,14 @@ private theorem processMessage_ended [LawfulGasMeter Meter]
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The call runs and ends with the frame `ended`.
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
-        -- The end frame records no error, or one with a meter halted or rolled back.
+        -- The end frame records no error, a revert with a rolled-back meter, or a halt.
         Ended ended.val) ∧
     -- Take a creation message with gas `n`, its start state and substate, and a meter it can hold.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate)
       (meter : Meter) (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation runs and ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
-        -- The end frame records no error, or one with a meter halted or rolled back.
+        -- The end frame records no error, a revert with a rolled-back meter, or a halt.
         Ended ended.val) :=
   processMessage_frame_byKind (F := fun a b => a.error = none → FrameSettled b)
     (Mcall := fun _ _ _ _ ended => Ended ended) (Mcreate := fun _ _ _ _ ended => Ended ended)
