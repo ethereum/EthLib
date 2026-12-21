@@ -8477,7 +8477,9 @@ So the premise reduces to a statement on collisions: no such checkpoint is weigh
 The two justified checkpoints that the theorem returns are each the genesis checkpoint or weighed by a branch, so a caller reads their sets from that branch.
 Their slashable validators signed conflicting votes only under the BLS checks and the assumption on aggregates stated below.
 `exists_forkedSets_of_split` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) derives that agreement for two runs from a genesis that cache different headers at the slot of `x`.
-Every checkpoint that both branches weigh then starts before the slot of `x`, unless the objects that the runs hash hold hash evidence (`HashEvidence`, `Hashes.lean`).
+It asks a seed lookahead of at least one epoch and at least two slots per epoch.
+Every checkpoint that both branches weigh then starts before the slot of `x`, so its next epoch is at most the fixed epoch of `x`.
+This holds unless the objects that the runs hash hold hash evidence (`HashEvidence`, `Consensus/Proofs/DirectSafety/Hashes.lean`).
 Each weight is read from the state before a step of its branch that leaves its epoch.
 `Run.contains_append_right_of_le_epoch` (`Consensus/Proofs/Transition/Trace.lean`) places that step after `x`, since it leaves an epoch at or after that of `x`.
 So the run after `x` splits at that step, and its first part is the run from `x` to the state of the weight; no premise asks for that run.
@@ -8490,10 +8492,11 @@ The order on blocks must keep the root links of every step of both runs, as `Run
 The order of every reachable state (`toChainRoot`) meets that premise, but it holds every collision of reachable headers, so the conflict of two blocks cannot be shown under it (see `ChainRoot`).
 The meaningful order holds only the root links that the states of the two runs record; there two roots of different branches conflict unless the runs record one root for two blocks.
 `RecordedRoot` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) is that order on the states of the two runs.
-`toRecordedRoot_le_of_contains` (same file) gives the root links of every step of both runs, the field `links` of the step premise; the caller still gives its stake field.
+`toRecordedRoot_le_of_contains` (same file) gives the root links of every step of both runs, the field `links` of the step premise; the caller still gives the stake bound, the field `large`.
 Take two runs from a genesis that cache different headers at a slot, the fork slot.
 `toRecordedRoot_conflicting_finalized` (same file) then makes the two finalized roots conflict, unless the runs hold hash evidence.
-It asks that each run finalized at or after a header it cached from the fork slot on; no theorem derives that from the epochs of the window.
+It asks that the fork slot is positive, that the buffer of roots covers two epochs, and that each run cached a header from the fork slot on by the first slot of its finalized epoch.
+The last condition makes the two finalized blocks conflict, and it implies the start of the window; the epochs of the window alone do not give it.
 No theorem yet joins these results to the forked form above.
 
 `accountable_safety_slack_of_forked_runs` takes the two slashed terms as a caller bound; the form with slashing counts derives them, as above.
