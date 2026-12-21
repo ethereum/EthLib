@@ -10,7 +10,9 @@ public import EthLib.Execution.Evm.TransferLog
 /-!
 # `EthLib.Execution.Evm.Call`
 
-The messages of the EVM: the call instructions, the creations and the execution of a message.
+The message call `Theta`, the creation `Lambda` and the instructions that start them.
 
-The addresses of new contracts are here too.
+Source: §7, §8 and Appendix H.2 of the [Yellow Paper][yp].
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/
