@@ -5,19 +5,13 @@ public import EthLib.Cryptography.SafeGcd
 public import Mathlib.FieldTheory.Finite.Basic
 
 /-!
-# Proofs: the Euclidean inverse is the inverse of `ZMod m`
+# Proofs: the Euclidean inverse is Mathlib's inverse in `ZMod m`
 
-Each coefficient times `a` equals its remainder mod `m`, at every step.
+Each coefficient times `a` equals its remainder mod `m`, so the result times `a` is the gcd.
 
-So at the end, the result times `a` is the gcd of `a` and `m`.
-
-The run on `a` and `m` computes Mathlib's coefficient of `a` in the extended gcd.
-
-So for every modulus the result is the inverse in `ZMod m`.
+The run on `a` and `m` computes Mathlib's Bezout coefficient of `a`, its inverse in `ZMod m`.
 
 When `a` is coprime to `m`, as a nonzero `a` is for a prime `m`, the result times `a` is `1`.
-
-For `a = 0` the result is `0`, as for the inverse of `ZMod m`.
 
 For every modulus, the inverse by divsteps checks its candidate, so it is the Euclidean inverse.
 -/
@@ -64,7 +58,7 @@ theorem Fin.inverse_one {m : Nat} [NeZero m] : Fin.inverse (1 : Fin m) = 1 := by
     subst this
     exact Subsingleton.elim _ _
 
-/-- `euclid r r' s s'` is the first coefficient of Mathlib's extended gcd on `r'` and `r`. -/
+/-- The Euclidean coefficient of `r` is the first one of Mathlib's extended gcd on `r'`, `r`. -/
 private theorem euclid_eq_xgcdAux (r r' : Nat) (s s' t t' : Int) :
     euclid r r' s s' = (Nat.xgcdAux r' s' t' r s t).2.1 := by
   induction r' using Nat.strong_induction_on generalizing r s s' t t' with
@@ -83,16 +77,16 @@ theorem euclid_eq_gcdA {a m : Nat} (h : a < m) : euclid a m 1 0 = Nat.gcdA a m :
   rw [Nat.xgcdAux_rec hm, Nat.mod_eq_of_lt h, hq]
   simp [Nat.gcdA, Nat.xgcd]
 
-/-- For every modulus, the Euclidean inverse is the inverse of `ZMod m`. -/
+/-- For every modulus, the Euclidean inverse is Mathlib's inverse in `ZMod m`. -/
 theorem Fin.inverse_val {m : Nat} [NeZero m] (a : Fin m) :
     ((Fin.inverse a).val : ZMod m) = (a.val : ZMod m)⁻¹ := by
   obtain ⟨n, rfl⟩ : ∃ n, m = n + 1 := ⟨m - 1, by have := NeZero.ne m; omega⟩
   have hnn : 0 ≤ Nat.gcdA a.val (n + 1) % ((n + 1 : Nat) : Int) :=
     Int.emod_nonneg _ (by omega)
-  -- The result is `gcdA a m mod m`, which casts to `gcdA a m` in `ZMod m`.
+  -- The result is the Bezout coefficient of `a` mod `m`, which casts to the coefficient itself.
   rw [Fin.inverse, euclid_eq_gcdA a.isLt, Fin.val_ofNat, ZMod.natCast_mod, ← Int.cast_natCast,
     Int.toNat_of_nonneg hnn, ZMod.intCast_mod]
-  -- The inverse of `ZMod m` is `gcdA` of the value, and the value of `a` is `a`.
+  -- Mathlib's inverse in `ZMod m` is the Bezout coefficient of the value, which is `a`.
   show _ = (Nat.gcdA (ZMod.val (a.val : ZMod (n + 1))) (n + 1) : ZMod (n + 1))
   rw [ZMod.val_natCast, Nat.mod_eq_of_lt a.isLt]
 
