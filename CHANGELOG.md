@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an honest proposal of the next slot above a block whose payload came on time applies that payload and queues the payment of its builder ([#7032](https://github.com/ethereum/EthLib/pull/7032)).
+  `ProposalAt.paymentRelease_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderReveal.lean`) needs the payment to be still open, a positive payment quorum and the builder debt invariant at the anchor.
+  `VoteAt.head_full_of_timely` (new, same file) shows that an honest vote of the next slot whose head goes through the block names its full node with index 1, or a child of the next slot that builds on it with index 0.
 - In Lean, a timely EIP-7732 builder reveal aligns both the next-slot honest attester vote and the next-slot honest proposal transition, applying the parent execution payload and queuing the parent builder payment withdrawal.
   `VoteAt.head_full_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderRevealJoin.lean`) shows that an honest next-slot vote targets the full node with index 1 or a direct full-building child with index 0.
   `ProposalAt.paymentRelease_of_timely` (new) joins timely reveal to parent payload application and parent builder payment release under quorum, debt coverage and registry bounds.
