@@ -29,13 +29,6 @@ Not yet released.
   `digestsIdentify_eq_false_iff` (new, same file) characterizes its failure by such a pair of epochs.
   `digestsIdentify_eq_true_iff_fork_eq` (new, same file) shows that it passes exactly when any two epochs with the same digest have the same fork.
 
-- In Lean, a decoder of the fields of an RLP structure states how many items it takes, and its count adds up along the fields ([#6919](https://github.com/ethereum/EthLib/pull/6919)).
-  `FieldsDecoder` (new, `Serialization/Rlp/Fields.lean`) is a lawful applicative with an exact runner, `Item.decodeFields`, and an at-least runner for EIP-8, `Item.decodeLeadingFields`.
-  `presentIf`, `since` and `bindExcept` (new, same file) read a field from a fork or a version on, and a fallible step after the fields.
-  `Serialization/Proofs/Rlp/Fields.lean` (new) gives the laws, the count, the read and the success of each decoder as simp lemmas.
-  It also shows that items after the fields do not change what the at-least runner reads.
-  The decoders of `Withdrawal`, `Log` and `Account` use it, and they accept the same inputs and return the same errors as before.
-
 - In Lean, a vector of `n` bytes read big-endian is a number below `256^n` that determines the vector and orders vectors byte after byte ([#6916](https://github.com/ethereum/EthLib/pull/6916)).
   `ofBE_toList_lt`, `ofBE_toList_injective`, `ofBE_toList_inj`, `compare_ofBE_toList` and `ofBE_toList_lt_ofBE_toList` (new, `Base/Proofs/ByteOrder.lean`) state the bound, injectivity and order for `Vector UInt8 n`.
   The address, fork choice, discv5, AES-CTR, U256, KZG, hash-to-field and RPC proof modules now take these facts from there instead of proving them locally.
