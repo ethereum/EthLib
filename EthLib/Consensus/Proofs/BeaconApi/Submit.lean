@@ -495,7 +495,9 @@ private theorem submitFrom_snd_payloadAttestations
 /-- A request of votes on payloads records the keys of the accepted votes, once each, newest first.
 
 A vote is accepted when it passes on `seen` and no earlier accepted vote has its key. -/
-theorem submitPool_payloadAttestations_snd (gloas : .glamsterdam ≤ fork)
+theorem submitPool_payloadAttestations_snd
+    -- The fork is at least Gloas.
+    {gloas : .glamsterdam ≤ fork}
     -- Let `votes` be the votes of the request, in order.
     (votes : List PayloadAttestationMessage) :
     -- The keys of the votes that pass their checks on `seen`, in request order.

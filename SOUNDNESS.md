@@ -11659,9 +11659,8 @@ It checks that the optimistic flag follows the head block before Gloas, and the 
 The pool endpoints validate each submitted object by the gossip rules of its topic (`Consensus/BeaconApi/Submit.lean`).
 They call the same dispatch as gossip, `validateGossipMessage` (`Consensus/Gossip/Message.lean`).
 `validateGossipMessage_outcome` and `validateGossipMessage_eq_error` (`Consensus/Proofs/Gossip/Message.lean`) show that the dispatch returns the outcome of the validator of the topic, and fails only when that validator fails.
-`exists_validateGossipMessage_eq_accept_iff` shows that the dispatch accepts a message exactly when the validator of its topic accepts it.
 Across a run of votes on payloads, `foldl_validateGossipMessage_payloadAttestationMessage` shows that the dispatch records the key of each accepted vote once, newest first.
-`validatePayloadAttestationMessage_after_history` shows that a later vote is then ignored if a vote with its key was accepted.
+`validatePayloadAttestationMessage_after_run` shows that the checks then ignore a later vote if a vote with its key was accepted.
 Otherwise the later vote gets the outcome that its checks give on the starting record.
 `validatePayloadAttestationMessage_congr_seen` (`Consensus/Proofs/Gossip/Payload.lean`) shows that the checks of a vote read the messages seen only at its own slot and member.
 `submitPool_payloadAttestations_snd` (`Consensus/Proofs/BeaconApi/Submit.lean`) shows that a request of votes to the pool endpoint records the keys of its accepted votes in the same way: once each, newest first.

@@ -18,7 +18,7 @@ A valid message adds its keys, and those keys can always be computed.
 
 So the dispatch fails only when the validator of the topic fails.
 
-After a run of votes on payloads, a later vote with the key of an accepted one is ignored.
+After a run of votes on payloads, the checks ignore a later vote with the key of an accepted one.
 -/
 
 @[expose] public section
@@ -161,21 +161,6 @@ theorem validateGossipMessage_eq_error {e : ForkChoiceError}
       simp [recorded, pure, Except.pure] at failed
     · simp [pure, Except.pure] at failed
 
-/-- The dispatch accepts a message exactly when the rules of its topic accept it. -/
-theorem exists_validateGossipMessage_eq_accept_iff :
-    -- The dispatch accepts the message, with some messages seen after it.
-    (∃ after, validateGossipMessage config checks setup blockHashOf seen store statuses
-        currentTimeMs message = .ok (.accept, after)) ↔
-      -- The rules of the topic accept the message.
-      message.validate config checks setup blockHashOf seen store statuses currentTimeMs =
-        .ok .accept := by
-  constructor
-  · rintro ⟨after, dispatched⟩
-    exact validateGossipMessage_outcome dispatched
-  · intro validated
-    obtain ⟨after, recorded⟩ := GossipMessage.recordSeen_of_accept validated
-    exact ⟨after, validateGossipMessage_of_accept validated recorded⟩
-
 /-! ## Votes on payloads across a run -/
 
 /-- An arrival of a vote: the store, the time in ms and the vote. -/
@@ -290,7 +275,7 @@ private theorem foldl_advancePayloadVote {gloas : .glamsterdam ≤ fork}
 A vote is accepted when it passes on the starting record and no earlier accepted one has its key. -/
 theorem foldl_validateGossipMessage_payloadAttestationMessage
     -- The fork is at least Gloas.
-    (gloas : .glamsterdam ≤ fork)
+    {gloas : .glamsterdam ≤ fork}
     -- Let `initial` be the starting record of messages seen.
     (initial : Seen)
     -- Let `events` be the arrivals of votes in order: each with its store and its time in ms.
@@ -309,10 +294,12 @@ theorem foldl_validateGossipMessage_payloadAttestationMessage
         keys.eraseDups.reverse ++ initial.payloadAttestationValidators } :=
   foldl_advancePayloadVote (seen := initial) events
 
-/-- After a run of votes, a vote with the key of an accepted one is ignored. -/
-theorem validatePayloadAttestationMessage_after_history
+/-- After a run of votes, the checks ignore a vote with the key of an accepted one.
+
+They give any other vote the outcome that they give it on the starting record. -/
+theorem validatePayloadAttestationMessage_after_run
     -- The fork is at least Gloas.
-    (gloas : .glamsterdam ≤ fork)
+    {gloas : .glamsterdam ≤ fork}
     -- Let `initial` be the starting record of messages seen.
     (initial : Seen)
     -- Let `events` be the arrivals of votes in order: each with its store and its time in ms.
