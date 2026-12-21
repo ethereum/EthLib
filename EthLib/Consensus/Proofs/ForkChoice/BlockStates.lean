@@ -644,8 +644,8 @@ theorem Store.Reachable.lookahead_history_ancestor_of_ne_anchor
       simp only [Functor.map, Except.map, eq]
   · exact reachable.blockState_history_ancestor anchorSlot nonzero stored read later status
 
-/-- In a reachable store, each block state has one balance for each validator. -/
-theorem Store.Reachable.blockStates_balancesMatch
+/-- From an anchor with one balance per validator, each block state of a reachable store has one. -/
+theorem Store.Reachable.blockState_balancesMatch
     -- The anchor state has one balance for each validator.
     (anchorMatched : BalancesMatch anchorState)
     -- The handlers built the store from the anchor.

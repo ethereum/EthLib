@@ -9,10 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a reachable fork-choice store whose anchor state has one balance per validator keeps that property in every stored block state.
-  `advanceSlot_balancesMatch`, `processSlots_balancesMatch` and `stateTransition_balancesMatch` (new, `Consensus/Proofs/Transition/Invariants.lean`) preserve `BalancesMatch` from that premise alone.
+- In Lean, a reachable fork-choice store whose anchor state has one balance per validator keeps that property in every stored block state ([#6983](https://github.com/ethereum/EthLib/pull/6983)).
+  `advanceSlot_balancesMatch`, `processSlots_balancesMatch` and `stateTransition_balancesMatch` (new, `Consensus/Proofs/Transition/Invariants.lean`) keep `BalancesMatch` from that property of the state before them alone, without the full invariant of the transition.
+  `Store.Reachable.blockState_balancesMatch` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) lifts it to every block state of a reachable store.
+  `blockRewards_overflow_of_processBlock` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) shows that the rewards of a block that applies to such a state fail only by overflow.
+  `blockRewards_overflow_of_reachable` and `blockRewards_overflow_of_forwardReachableWith` (new, same file) show that imported block rewards then fail only by overflow.
   `Store.Reachable.blockStates_balancesMatch` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) lifts it to every block state of a reachable store.
-  `blockRewards_overflow_of_reachable` and `blockRewards_overflow_of_forwardReachableWith` (new, `Consensus/Proofs/BeaconApi/Rewards.lean`) show that imported block rewards then fail only by overflow.
 - In Lean, the program logic covers CALL and CALLCODE with a value to a delegate of EIP-7702 whose code the state cannot give ([#6985](https://github.com/ethereum/EthLib/pull/6985)).
   It holds from Pectra, with the one-counter gas meter.
   `callStep_fails_of_missing_of_sendsValue` (new, `Execution/Proofs/Evm/Logic/CallSteps.lean`) states that the step fails, or halts the frame with an error, for any value, 0 included.
