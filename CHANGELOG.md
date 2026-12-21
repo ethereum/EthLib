@@ -9,11 +9,14 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, along every consensus run across fork upgrades, charged withdrawal indices are consecutive with no gap or repeat.
+- In Lean, along every consensus run across fork upgrades, charged withdrawal indices are consecutive with no gap or repeat ([#6976](https://github.com/ethereum/EthLib/pull/6976)).
   The next withdrawal index advances by the number of charged withdrawals, and runs ending before Capella charge none.
-  From Gloas, the withdrawals recorded for the next payload are a suffix of what the run charged, or stay unchanged when nothing is charged.
+  From Gloas, the withdrawals recorded for the next payload are a suffix of what the run charged.
+  When the run charged nothing, they may also stay unchanged.
+  `nextWithdrawalIndexOrZero` and `Step.chargedWithdrawals` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) read the next index of a state and the withdrawals a step charges.
+  `Run.chargedWithdrawals_index`, `Run.chargedWithdrawals_eq_nil_of_lt_shapella`, `Run.nextWithdrawalIndex_eq` and `Run.payloadExpectedWithdrawals_suffix` (new, same file) prove these facts.
+  `payloadExpectedWithdrawals_advanceSlotAcross` and `payloadExpectedWithdrawals_applySignedBlock_of_parentEmpty` (new, same file) show that slot steps and Gloas blocks on an empty parent keep the recorded withdrawals.
   `Step.chargedWithdrawals`, `Run.chargedWithdrawals_index`, `Run.chargedWithdrawals_nodup`, `Run.chargedWithdrawals_eq_nil_of_lt_shapella`, `Run.nextWithdrawalIndex_of_run` and `Run.payloadExpectedWithdrawals_suffix` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) prove these facts.
-  `payloadExpectedWithdrawals_advanceSlotAcross` and `payloadExpectedWithdrawals_applySignedBlock_of_empty_parent` (new, same file) show that slot steps and empty-parent Gloas blocks keep the recorded withdrawals.
 - In Lean, historical roots and summaries only grow along every run across fork upgrades ([#6975](https://github.com/ethereum/EthLib/pull/6975)).
   Along a run that starts at Capella or later, historical roots never change.
   A span has `floor(SLOTS_PER_HISTORICAL_ROOT / SLOTS_PER_EPOCH)` epochs.
