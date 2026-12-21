@@ -31,18 +31,20 @@ private theorem size_mk_toArray (l : List UInt8) : (⟨l.toArray⟩ : ByteArray)
 The short element has a one-byte offset (§2.2.1), the long one a two-byte offset (§2.2.2).
 -/
 theorem length_copyElement (offset len : Nat) :
-    -- Two bytes in the 1-byte-offset form, three bytes in the 2-byte-offset form.
+    -- Two bytes with a one-byte offset, three bytes with a two-byte offset.
     (copyElement offset len).length =
       if 4 ≤ len ∧ len ≤ 11 ∧ offset < 2048 then 2 else 3 := by
   unfold copyElement copyOne copyTwo
   by_cases h : 4 ≤ len ∧ len ≤ 11 ∧ offset < 2048 <;> simp [copyOneOffsetBound, h]
 
-/-- Copies of one offset take `3 * ceil(len / 64)` bytes, less 1 when the last is short.
+/-- Copies of one offset take `3 * ceil(len / 64)` bytes, less 1 when the last copy is short.
 
 The last copy is short when it copies 4 to 11 bytes at an offset below 2048 (§2.2.1).
+
+When 65 to 67 bytes remain, they split into 60 and then 5 to 7 bytes, so the last copy is short.
 -/
 theorem size_emitCopies (offset : Nat) (out : ByteArray) (len : Nat) :
-    -- Three bytes per chunk of up to 64 bytes, minus 1 when the last chunk has a one-byte offset.
+    -- Three bytes per copy of up to 64 bytes, less 1 when the last copy has a one-byte offset.
     (emitCopies offset out len).size =
       out.size + 3 * ((len + 63) / 64) -
         (if offset < 2048 ∧ ((4 ≤ len ∧ len ≤ 11) ∨

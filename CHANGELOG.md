@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, emitting Snappy copies of `len` bytes at one offset writes `3 * ceil(len / 64)` bytes, less 1 byte when the offset is below 2048 and the last copy has 4 to 11 bytes ([#6984](https://github.com/ethereum/EthLib/pull/6984)).
+- In Lean, Snappy copies of `len` bytes at one offset take `3 * ceil(len / 64)` bytes ([#6984](https://github.com/ethereum/EthLib/pull/6984)).
+  They take 1 byte less when the offset is below 2048 and the last copy copies 4 to 11 bytes.
   `length_copyElement` and `size_emitCopies` (new, `Networking/Proofs/Snappy/CompressSize.lean`) give the exact sizes of one copy element and of `emitCopies`.
   It saves 1 byte when the offset is below 2048 and the final copy is short.
 - In Lean, two states of a consensus run that read a block root at the same slot read the same root, for any length of the ring of block roots ([#6982](https://github.com/ethereum/EthLib/pull/6982)).
