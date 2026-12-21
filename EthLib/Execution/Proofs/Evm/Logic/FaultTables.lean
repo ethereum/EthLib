@@ -177,6 +177,19 @@ private theorem HaltsOnlyFrame.run {op : Op} (h : HaltsOnlyFrame fork op) :
     subst h
     rfl
 
+/-- A step whose instruction cannot move as the tables say, and does not abort, fails. -/
+private theorem step_fails_of_instruction {evm : Evm fork Nat} {op : Op} {takes leaves : Nat}
+    {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
+    (hlt : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op)
+    (hrun : instruction fork op = some run) (halts : ErrorsMeet (·.aborts = false) (run evm))
+    (moves : ∀ {after}, run evm = .ok after → Moves takes leaves (op.constantGas fork) evm after)
+    (stuck : ∀ after, ¬Moves takes leaves (op.constantGas fork) evm after) :
+    ∃ e, e.aborts = false ∧ step fork evm = .error e := by
+  rw [step_of_instruction hlt hop hrun]
+  cases h : run evm with
+  | ok after => exact absurd (moves h) (stuck after)
+  | error e => exact ⟨e, halts e h, rfl⟩
+
 /-- A step of an opcode of these tables that cannot move as they say fails without aborting. -/
 private theorem step_fails_of_haltsOnlyFrame {evm : Evm fork Nat} {op : Op} {takes leaves : Nat}
     (hlt : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op)
@@ -185,10 +198,7 @@ private theorem step_fails_of_haltsOnlyFrame {evm : Evm fork Nat} {op : Op} {tak
     (stuck : ∀ after, ¬Moves takes leaves (op.constantGas fork) evm after) :
     ∃ e, e.aborts = false ∧ step fork evm = .error e := by
   obtain ⟨run, hrun, halts, moves⟩ := htable.run
-  rw [step_of_instruction hlt hop hrun]
-  cases h : run evm with
-  | ok after => exact absurd (moves hwords h) (stuck after)
-  | error e => exact ⟨e, halts evm e h, rfl⟩
+  exact step_fails_of_instruction hlt hop hrun (halts evm) (moves hwords) stuck
 
 /-- A stack that the words of the opcode would overflow halts the frame exceptionally. -/
 theorem stack_overflowG {byte : UInt8} {op : Op} {takes leaves : Nat}
@@ -262,7 +272,20 @@ theorem gas_short {byte : UInt8} {op : Op} (hlt : pc < code.size) (hbyte : code[
       (fun evm => ∃ e, e.aborts = false ∧ Faulted e state substate evm) :=
   (gas_shortG hlt hbyte hop htable hgas).toSpec
 
-/-- At any fork and with one counter, too little gas for an environment opcode halts the frame. -/
+/-- An opcode that pushes a value of the message, the transaction or the block runs its entry. -/
+private theorem instruction_of_environmentStep {op : Op}
+    {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
+    (htable : environmentStep fork op = some run) : instruction fork op = some run := by
+  -- No table before that of the environment gives an instruction to its opcodes.
+  cases op <;> simp only [environmentStep, reduceCtorEq] at htable <;>
+    (repeat' split at htable) <;> simp only [Option.some.injEq, reduceCtorEq] at htable <;>
+    subst htable <;>
+    simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
+      environmentStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse, *]
+
+/-- At any fork and with one counter, too little gas for an environment opcode halts the frame.
+
+The step is monotone in gas, since it also fails with less gas. -/
 theorem gas_shortG_of_environmentStep {byte : UInt8} {op : Op}
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
     -- The program counter is inside the code.
@@ -284,27 +307,17 @@ theorem gas_shortG_of_environmentStep {byte : UInt8} {op : Op}
   At.faultG_of_fails_le fun evm hcode hpc _ hle => by
     subst hcode hpc
     have hop' : Op.ofByte fork evm.code[evm.pc] = some op := by rw [hbyte]; exact hop
-    -- No table before that of the environment gives an instruction to its opcodes.
-    have hrun : instruction (Meter := Nat) fork op = some run := by
-      cases op <;> simp only [environmentStep, reduceCtorEq] at htable <;>
-        (repeat' split at htable) <;> simp only [Option.some.injEq, reduceCtorEq] at htable <;>
-        subst htable <;>
-        simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
-          environmentStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse, *]
     cases hw : op.stackWords (immediateByte evm.code evm.pc) with
     | none => exact step_eq_error_of_stackWords_eq_none hlt hop' hw
     | some words =>
-      rw [step_of_instruction hlt hop' hrun]
-      cases h : run evm with
-      | ok after =>
-        -- A step that goes on pays at least the constant price, which is more than the frame holds.
-        have hpaid := (environmentStep_moves htable hw h).gas
-        simp only [GasMeter.gasHeld] at hpaid
-        omega
-      | error e =>
-        refine ⟨e, errorsMeet_environmentStep_of_gasHeld_lt htable ?_ e h, rfl⟩
-        simp only [GasMeter.gasHeld]
-        omega
+      -- Below the price, no error of the instruction aborts the run.
+      refine step_fails_of_instruction hlt hop' (instruction_of_environmentStep htable)
+        (errorsMeet_environmentStep_of_gasHeld_lt htable (by simp only [GasMeter.gasHeld]; omega))
+        (environmentStep_moves htable hw) fun after moved => ?_
+      -- A step that goes on pays at least the constant price, which is more than the frame holds.
+      have hpaid := moved.gas
+      simp only [GasMeter.gasHeld] at hpaid
+      omega
 
 /-- At any fork and with one counter, too little gas for an environment opcode halts the frame. -/
 theorem gas_short_of_environmentStep {byte : UInt8} {op : Op}

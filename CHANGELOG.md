@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the program logic covers too little gas at an opcode that pushes a value of the message, the transaction or the block.
+- In Lean, the program logic covers too little gas at an opcode that pushes a value of the message, the transaction or the block ([#6988](https://github.com/ethereum/EthLib/pull/6988)).
   It holds at every fork, with the one-counter gas meter.
   `gas_shortG_of_environmentStep` and `gas_short_of_environmentStep` (new, `Execution/Proofs/Evm/Logic/FaultTables.lean`) state that the frame halts exceptionally, with an error that does not abort the run.
   `errorsMeet_environmentStep_of_gasHeld_lt` (new, `Execution/Proofs/Evm/OpTables/FailsMemory.lean`) states that below its price such an opcode cannot abort, with any lawful meter.
