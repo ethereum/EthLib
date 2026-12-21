@@ -13,7 +13,9 @@ So does an immediate byte of DUPN, SWAPN or EXCHANGE that encodes no depth or pa
 
 A stack overflow, or too little gas for the constant price, halts the frame too.
 
-Those two rules hold at six tables whose errors never abort; the gas rule also at the environment.
+Those two rules hold for the opcodes of six tables, whose errors never abort the run.
+
+The gas rule also holds for the opcodes that push a value of the environment.
 
 The tables of the opcodes give these facts, and the halt tactic applies the rules.
 -/
@@ -177,7 +179,7 @@ private theorem HaltsOnlyFrame.run {op : Op} (h : HaltsOnlyFrame fork op) :
     subst h
     rfl
 
-/-- A step whose instruction cannot move as the tables say, and does not abort, fails. -/
+/-- A step fails without aborting when its instruction cannot move and its errors never abort. -/
 private theorem step_fails_of_instruction {evm : Evm fork Nat} {op : Op} {takes leaves : Nat}
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)}
     (hlt : evm.pc < evm.code.size) (hop : Op.ofByte fork evm.code[evm.pc] = some op)
@@ -283,7 +285,7 @@ private theorem instruction_of_environmentStep {op : Op}
     simp [instruction, stackOnlyStep, controlFlowStep, memoryDataStep, returnOpStep,
       environmentStep, HOrElse.hOrElse, OrElse.orElse, Option.orElse, *]
 
-/-- At any fork and with one counter, too little gas for an environment opcode halts the frame.
+/-- With the one-counter meter, too little gas at an environment opcode halts the frame.
 
 The step is monotone in gas, since it also fails with less gas. -/
 theorem gas_shortG_of_environmentStep {byte : UInt8} {op : Op}
@@ -300,7 +302,7 @@ theorem gas_shortG_of_environmentStep {byte : UInt8} {op : Op}
     (hgas : gas < op.constantGas fork) :
     -- Over the steps from frames monotone in gas, the frame at `pc` stops, with less gas too.
     SpecG fork (At code message pc stack memory gas state substate returnData)
-      -- The error `e` does not abort: a stack underflow or out of gas, by the stack.
+      -- The error `e` does not abort: out of gas, or a stack underflow at BLOCKHASH and BLOBHASH.
       (fun evm => ∃ e, e.aborts = false ∧
         -- The frame halted on `e`, with no output, no gas, and its starting state and substate.
         Faulted e state substate evm) :=
@@ -319,7 +321,7 @@ theorem gas_shortG_of_environmentStep {byte : UInt8} {op : Op}
       simp only [GasMeter.gasHeld] at hpaid
       omega
 
-/-- At any fork and with one counter, too little gas for an environment opcode halts the frame. -/
+/-- With the one-counter meter, too little gas at an environment opcode halts the frame. -/
 theorem gas_short_of_environmentStep {byte : UInt8} {op : Op}
     {run : Evm fork Nat → Except EvmError (Evm fork Nat)} (hlt : pc < code.size)
     (hbyte : code[pc] = byte) (hop : Op.ofByte fork byte = some op)

@@ -2446,7 +2446,7 @@ It holds at every fork with the one-counter meter, and needs no bound on that va
 The opcode pays its price before a value of `2^256` or more aborts the run.
 So below the price its error halts only the frame (`errorsMeet_environmentStep_of_gasHeld_lt`, `Proofs/Evm/OpTables/FailsMemory.lean`).
 No rule covers a stack overflow at those opcodes.
-For NUMBER, GASLIMIT, GASPRICE, BASEFEE, BLOBBASEFEE and DIFFICULTY, such a rule would need the value to fit a word.
+For NUMBER, GASLIMIT, GASPRICE, BASEFEE, BLOBBASEFEE and DIFFICULTY before Paris, such a rule would need the value to fit a word.
 No rule covers a stack overflow or too little gas at the other instructions, the calls or the creations.
 `Logic.push_of_readFrame` is the rule for an opcode whose instruction pushes a word that the code, the message, the program counter and the memory fix.
 `Logic.callvalue`, `Logic.address`, `Logic.origin`, `Logic.caller`, `Logic.calldatasize`, `Logic.codesize`, `Logic.pc_rule` and `Logic.msize` are its cases.

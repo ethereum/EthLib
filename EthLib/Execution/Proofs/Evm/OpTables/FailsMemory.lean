@@ -276,13 +276,13 @@ private theorem chargeGas_ne_ok_of_gasHeld_lt {evm after : Evm fork Meter} {amou
 
 /-- With a lawful meter, an instruction that reads the environment cannot abort below its price.
 
-Above it, a value of `2^256` or more aborts the execution. -/
+With gas for the price, a value of `2^256` or more aborts the execution. -/
 theorem errorsMeet_environmentStep_of_gasHeld_lt {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm : Evm fork Meter}
     (hf : environmentStep fork op = some f)
     (hgas : GasMeter.gasHeld evm.gas < op.constantGas fork) :
     ErrorsMeet (·.aborts = false) (f evm) := by
-  -- A charge, a pop and a push halt only the frame.
+  -- A charge and a push halt only the frame.
   have hframe : ∀ {cost : Nat} {value : Evm fork Meter → U256},
       ErrorsMeet (·.aborts = false) (readFrame cost value evm) := fun {_ _} =>
     ErrorsMeet.bind (errorsMeet_chargeGas _ _) fun _ _ =>
@@ -292,6 +292,7 @@ theorem errorsMeet_environmentStep_of_gasHeld_lt {op : Op}
   all_goals first
     | cases hf
     | exact hframe
+    -- A pop halts only the frame too.
     | exact ErrorsMeet.bind (errorsMeet_popWord _) fun _ _ =>
         ErrorsMeet.bind (errorsMeet_chargeGas _ _) fun _ _ =>
           ErrorsMeet.bind (errorsMeet_pushWord _ _) fun _ _ => ErrorsMeet.pure _

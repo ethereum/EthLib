@@ -137,7 +137,7 @@ It covers a byte that is no opcode and an invalid jump.
 
 By the tables of the opcodes, it also covers a short stack and a bad immediate byte.
 
-For six tables it covers a stack overflow, and for those and the environment too little gas.
+For six tables it covers a stack overflow; for those and the environment opcodes, too little gas.
 
 The rewrite rules `ls` turn the facts about the code into facts about numbers. -/
 syntax "evm_fault" " [" simpLemma,* "]" : tactic
