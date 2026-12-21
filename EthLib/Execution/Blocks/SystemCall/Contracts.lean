@@ -88,42 +88,84 @@ structure SystemContract where
   /-- How a block calls the contract. -/
   kind : SystemCallKind
 
-/-- The beacon roots contract of EIP-4788, from Dencun. -/
+/-- The beacon roots contract, which a block calls before its transactions from Dencun.
+
+The block processing of [EIP-4788][eip-4788] sets the call; [EIP-7569][eip-7569] puts it in Dencun.
+
+[eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#block-processing
+[eip-7569]: https://eips.ethereum.org/EIPS/eip-7569#included-eips -/
 def BEACON_ROOTS_CONTRACT : SystemContract :=
   { name := "BEACON_ROOTS_ADDRESS"
     address := BEACON_ROOTS_ADDRESS
     since := .dencun
     kind := .beforeTransactions }
 
-/-- The history storage contract of EIP-2935, from Pectra. -/
+/-- The history storage contract, which a block calls before its transactions from Pectra.
+
+The block processing of [EIP-2935][eip-2935] sets the call; [EIP-7600][eip-7600] puts it in Pectra.
+
+[eip-2935]: https://eips.ethereum.org/EIPS/eip-2935#block-processing
+[eip-7600]: https://eips.ethereum.org/EIPS/eip-7600#core-eips -/
 def HISTORY_STORAGE_CONTRACT : SystemContract :=
   { name := "HISTORY_STORAGE_ADDRESS"
     address := HISTORY_STORAGE_ADDRESS
     since := .pectra
     kind := .beforeTransactions }
 
-/-- The withdrawal request contract of EIP-7002, from Pectra. -/
+/-- The withdrawal request contract, which a block calls after its transactions from Pectra.
+
+Its requests have the type `WITHDRAWAL_REQUEST_TYPE`, 0x01, of the [configuration][eip-7002-type].
+
+The system call of [EIP-7002][eip-7002] sets the call; [EIP-7600][eip-7600] puts it in Pectra.
+
+[eip-7002-type]: https://eips.ethereum.org/EIPS/eip-7002#configuration
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#system-call
+[eip-7600]: https://eips.ethereum.org/EIPS/eip-7600#core-eips -/
 def WITHDRAWAL_REQUEST_CONTRACT : SystemContract :=
   { name := "WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS"
     address := WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS
     since := .pectra
     kind := .requests .withdrawal }
 
-/-- The consolidation request contract of EIP-7251, from Pectra. -/
+/-- The consolidation request contract, which a block calls after its transactions from Pectra.
+
+Its requests have the type `CONSOLIDATION_REQUEST_TYPE`, 0x02, of the [constants][eip-7251-type].
+
+The system call of [EIP-7251][eip-7251] sets the call; [EIP-7600][eip-7600] puts it in Pectra.
+
+[eip-7251-type]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#system-call
+[eip-7600]: https://eips.ethereum.org/EIPS/eip-7600#core-eips -/
 def CONSOLIDATION_REQUEST_CONTRACT : SystemContract :=
   { name := "CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS"
     address := CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS
     since := .pectra
     kind := .requests .consolidation }
 
-/-- The builder deposit contract of EIP-8282, from Glamsterdam. -/
+/-- The builder deposit contract, which a block calls after its transactions from Glamsterdam.
+
+Its requests have the type `BUILDER_DEPOSIT_REQUEST_TYPE`, 0x03, of the [constants][eip-8282].
+
+The system call is in [EIP-8282][eip-8282-call]; [EIP-7773][eip-7773] puts it in Glamsterdam.
+
+[eip-8282-call]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants
+[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
 def BUILDER_DEPOSIT_CONTRACT : SystemContract :=
   { name := "BUILDER_DEPOSIT_CONTRACT_ADDRESS"
     address := BUILDER_DEPOSIT_CONTRACT_ADDRESS
     since := .glamsterdam
     kind := .requests .builderDeposit }
 
-/-- The builder exit contract of EIP-8282, from Glamsterdam. -/
+/-- The builder exit contract, which a block calls after its transactions from Glamsterdam.
+
+Its requests have the type `BUILDER_EXIT_REQUEST_TYPE`, 0x04, of the [constants][eip-8282].
+
+The system call is in [EIP-8282][eip-8282-call]; [EIP-7773][eip-7773] puts it in Glamsterdam.
+
+[eip-8282-call]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants
+[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
 def BUILDER_EXIT_CONTRACT : SystemContract :=
   { name := "BUILDER_EXIT_CONTRACT_ADDRESS"
     address := BUILDER_EXIT_CONTRACT_ADDRESS
@@ -137,7 +179,7 @@ The request contracts come by ascending request type, as [EIP-7685][eip-7685] or
 [EIP-7773][eip-7773] schedules the builder contracts of EIP-8282 for Glamsterdam.
 
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
-[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md
+[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#eips-scheduled-for-inclusion
 -/
 def SYSTEM_CONTRACTS : List SystemContract :=
   [BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, WITHDRAWAL_REQUEST_CONTRACT,

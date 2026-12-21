@@ -35,13 +35,27 @@ open EthLib.Execution.Blocks.BuilderQueue
 
 /-! ## The contract -/
 
-/-- The most requests that a block takes from the queue, 16, by EIP-8282. -/
+/-- The most requests that a block takes from the queue, 16.
+
+It is `MAX_EXIT_REQUESTS_PER_BLOCK` of the constants of [EIP-8282][eip-8282].
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def MAX_EXIT_REQUESTS_PER_BLOCK : Nat := 16
 
-/-- The requests per block above which the fee rises, 2, by EIP-8282. -/
+/-- The requests per block above which the fee rises, 2.
+
+It is `TARGET_EXIT_REQUESTS_PER_BLOCK` of the constants of [EIP-8282][eip-8282].
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def TARGET_EXIT_REQUESTS_PER_BLOCK : Nat := 2
 
-/-- The slots of each request in the queue: the caller, then the 48 bytes of the key in two. -/
+/-- The slots of each request in the queue: the caller, then the 48 bytes of the key in two.
+
+The exit requests of [EIP-8282][eip-8282] queue the caller and the key.
+
+The EIP does not fix the slots of a record; the reference that it cites uses three.
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#exit-requests -/
 def SLOTS_PER_REQUEST : Nat := 3
 
 /-- The code of the contract as one number: its 458 bytes, the first byte highest. -/
@@ -59,7 +73,11 @@ def CODE_NUMBER : Nat :=
   0x865760028282011161018e575b50505f6101ba565b01600290036101ba565b7fffffffffffffffff * 256 ^ 40 +
   0xffffffffffffffffffffffffffffffffffffffffffffffff5b5f555f6001556044025ff35b5f5ffd
 
-/-- The code of the builder exit contract, 458 bytes, built from the reference of EIP-8282. -/
+/-- The code of the builder exit contract, 458 bytes, built from the reference of EIP-8282.
+
+The [reference implementation][eip-8282] section of EIP-8282 names that reference.
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#reference-implementation -/
 def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 458
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/

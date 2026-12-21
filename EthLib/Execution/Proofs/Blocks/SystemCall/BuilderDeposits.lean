@@ -37,19 +37,39 @@ open EthLib.Execution.Blocks.BuilderQueue
 
 /-! ## The contract -/
 
-/-- The most requests that a block takes from the queue, 64, by EIP-8282. -/
+/-- The most requests that a block takes from the queue, 64.
+
+It is `MAX_DEPOSIT_REQUESTS_PER_BLOCK` of the constants of [EIP-8282][eip-8282].
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def MAX_DEPOSIT_REQUESTS_PER_BLOCK : Nat := 64
 
-/-- The requests per block above which the fee rises, 8, by EIP-8282. -/
+/-- The requests per block above which the fee rises, 8.
+
+It is `TARGET_DEPOSIT_REQUESTS_PER_BLOCK` of the constants of [EIP-8282][eip-8282].
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def TARGET_DEPOSIT_REQUESTS_PER_BLOCK : Nat := 8
 
-/-- The least stake that a deposit credits, 1 ETH in wei, by EIP-8282. -/
+/-- The least stake that a deposit credits, 1 ETH in wei.
+
+It is `BUILDER_MIN_DEPOSIT` of the constants of [EIP-8282][eip-8282].
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def BUILDER_MIN_DEPOSIT : Nat := 10 ^ 18
 
-/-- The size of the input of a deposit, and of its record, 184 bytes. -/
+/-- The size of the input of a deposit, and of its record, 184 bytes.
+
+The deposit requests of [EIP-8282][eip-8282] take exactly 184 bytes and queue them unchanged.
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#deposit-requests -/
 def INPUT_SIZE : Nat := 184
 
-/-- The slots of each request in the queue: the 184 bytes of the input, in six words. -/
+/-- The slots of each request in the queue: the 184 bytes of the input, in six words.
+
+[EIP-8282][eip-8282] does not fix the slots of a record; the reference that it cites uses six.
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#reference-implementation -/
 def SLOTS_PER_REQUEST : Nat := 6
 
 /-- The code of the contract as one number: its 628 bytes, the first byte highest. -/
@@ -71,7 +91,11 @@ def CODE_NUMBER : Nat :=
   0x3057600882820111610238575b50505f610264565b0160089003610264565b7fffffffffffffffff * 256 ^ 40 +
   0xffffffffffffffffffffffffffffffffffffffffffffffff5b5f555f60015560b8025ff35b5f5ffd
 
-/-- The code of the builder deposit contract, 628 bytes, built from the reference of EIP-8282. -/
+/-- The code of the builder deposit contract, 628 bytes, built from the reference of EIP-8282.
+
+The [reference implementation][eip-8282] section of EIP-8282 names that reference.
+
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#reference-implementation -/
 def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 628
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/

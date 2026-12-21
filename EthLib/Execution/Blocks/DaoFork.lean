@@ -25,7 +25,9 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Execution.State
 
-/-- The 116 accounts whose ether the DAO Fork moves: the list `L` of EIP-779, in its order. -/
+/-- The 116 accounts whose ether the DAO Fork moves: the list `L` of [EIP-779][eip-779], in order.
+
+[eip-779]: https://eips.ethereum.org/EIPS/eip-779#specification -/
 def DAO_ACCOUNTS : List Address := [
   Address.ofNat 0xd4fe7bc31cedb7bfb8a345f31e668033056b2728,
   Address.ofNat 0xb3fb0e5aba0e20e5c49d252dfd30e102b171a425,
@@ -144,13 +146,25 @@ def DAO_ACCOUNTS : List Address := [
   Address.ofNat 0xbb9bc244d798123fde783fcc1c72d3bb8c189413,
   Address.ofNat 0x807640a13483f8ac783c557fcdf27be11ea4ac7a]
 
-/-- The recovery contract that receives the ether of the DAO accounts. -/
+/-- The recovery contract that receives the ether of the DAO accounts.
+
+It is the contract that the specification of [EIP-779][eip-779] gives at this address.
+
+[eip-779]: https://eips.ethereum.org/EIPS/eip-779#specification -/
 def DAO_RECOVERY : Address := Address.ofNat 0xbf4ed7b27f1d666546e30d74d50d173d20bca754
 
-/-- The extra data of the first blocks of the DAO Fork: `dao-hard-fork` in ASCII. -/
+/-- The extra data of the first blocks of the DAO Fork: `dao-hard-fork` in ASCII.
+
+The specification of [EIP-779][eip-779] gives its bytes, `0x64616f2d686172642d666f726b`.
+
+[eip-779]: https://eips.ethereum.org/EIPS/eip-779#specification -/
 def DAO_EXTRA_DATA : ByteArray := "dao-hard-fork".toUTF8
 
-/-- The blocks from the first block of the DAO Fork that must carry its extra data. -/
+/-- The blocks from the first block of the DAO Fork that must carry its extra data.
+
+The specification of [EIP-779][eip-779] requires it on blocks 1,920,000 to 1,920,009, ten blocks.
+
+[eip-779]: https://eips.ethereum.org/EIPS/eip-779#specification -/
 def DAO_EXTRA_DATA_BLOCKS : Nat := 10
 
 /-- The block at which a chain activates the DAO Fork, if it does by block number. -/

@@ -34,7 +34,15 @@ open EthLib.Execution.Fees.BlobBaseFee (accum partialSum fakeExponential partial
 
 /-! ## The fee -/
 
-/-- The excess that blocks any request before the first system call, `2^256 - 1`. -/
+/-- The excess that blocks any request before the first system call, `2^256 - 1`.
+
+It is `EXCESS_INHIBITOR` of [EIP-7002][eip-7002] and of [EIP-7251][eip-7251].
+
+[EIP-8282][eip-8282] calls the same value `INHIBITOR`.
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#configuration
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#execution-layer
+[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
 def EXCESS_INHIBITOR : U256 := BitVec.allOnes 256
 
 /-- The fee to add a request at the excess `excess`, or none while the inhibitor holds.

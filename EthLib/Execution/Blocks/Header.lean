@@ -29,7 +29,7 @@ Each later field names the EIP that adds it:
 [EIP-4399][eip-4399] puts the RANDAO mix in the mix digest from Paris.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
-[eip-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#block-structure
+[eip-3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#block-structure
 [eip-4399]: https://eips.ethereum.org/EIPS/eip-4399#block-structure
 [eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#block-structure-and-validity
 [eip-4895]: https://eips.ethereum.org/EIPS/eip-4895#new-field-in-the-execution-payload-header-withdrawals-root
@@ -265,9 +265,11 @@ def hash {fork : Fork} (h : Header fork) : Except RlpError Hash32 := do
   -- RLP fails when the payload of a field, or of the whole header, has `2^64` bytes or more.
   return keccak256 (← Codec.encode h)
 
-/-- The index of `H_i` in `L_H(H)` of the Yellow Paper, §4.4.3, counted from 0, at every fork.
+/-- The index of `H_i` in `L_H(H)` of §4.4.3 of the [Yellow Paper][yp], from 0, at every fork.
 
-The eight fields `H_p` to `H_d` come before it, and each fork after Frontier appends fields. -/
+The eight fields `H_p` to `H_d` come before it, and each fork after Frontier appends fields.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex -/
 def NUMBER_FIELD : Nat := 8
 
 /-- The number `H_i` that the item of a header holds, read before its fork is known. -/

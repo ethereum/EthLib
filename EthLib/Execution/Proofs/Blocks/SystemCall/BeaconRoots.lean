@@ -33,20 +33,28 @@ open GasCosts
 
 /-! ## The contract -/
 
-/-- The number of roots that the contract keeps, 8191, by EIP-4788. -/
+/-- The number of roots that the contract keeps, 8191.
+
+It is `HISTORY_BUFFER_LENGTH` of the specification of [EIP-4788][eip-4788].
+
+[eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#specification -/
 def HISTORY_BUFFER_LENGTH : Nat := 8191
 
 /-- The code of the contract as one number: its 97 bytes, the first byte highest.
 
-The input of the deployment transaction of EIP-4788 is 9 bytes of constructor, then these bytes.
+The [deployment][eip-4788] input is 9 bytes of constructor, then these bytes.
 
-Here they come in three runs of 40, 40 and 17 bytes. -/
+Here they come in three runs of 40, 40 and 17 bytes.
+
+[eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#deployment -/
 def CODE_NUMBER : Nat :=
   0x3373fffffffffffffffffffffffffffffffffffffffe14604d57602036146024575f5ffd5b5f3580 * 256 ^ 57 +
   0x1560495762001fff810690815414603c575f5ffd5b62001fff01545f5260205ff35b5f5ffd5b6200 * 256 ^ 17 +
   0x1fff42064281555f359062001fff015500
 
-/-- The code of the beacon roots contract, 97 bytes, by EIP-4788. -/
+/-- The code of the beacon roots contract, 97 bytes, the bytecode of [EIP-4788][eip-4788].
+
+[eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#bytecode -/
 def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 97
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/

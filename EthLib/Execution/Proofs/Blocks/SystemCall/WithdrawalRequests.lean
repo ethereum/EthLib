@@ -42,26 +42,48 @@ open EthLib.Execution.Fees.BlobBaseFee (fakeExponential)
 
 /-! ## The contract -/
 
-/-- The most requests that a block takes from the queue, 16, by EIP-7002. -/
+/-- The most requests that a block takes from the queue, 16.
+
+It is `MAX_WITHDRAWAL_REQUESTS_PER_BLOCK` of the configuration of [EIP-7002][eip-7002].
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#configuration -/
 def MAX_WITHDRAWAL_REQUESTS_PER_BLOCK : Nat := 16
 
-/-- The requests per block that keep the fee where it is, 2, by EIP-7002. -/
+/-- The requests per block that keep the fee where it is, 2.
+
+It is `TARGET_WITHDRAWAL_REQUESTS_PER_BLOCK` of the configuration of [EIP-7002][eip-7002].
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#configuration -/
 def TARGET_WITHDRAWAL_REQUESTS_PER_BLOCK : Nat := 2
 
-/-- The fee at an excess of 0, 1 wei, by EIP-7002. -/
+/-- The fee at an excess of 0, 1 wei.
+
+It is `MIN_WITHDRAWAL_REQUEST_FEE` of the configuration of [EIP-7002][eip-7002].
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#configuration -/
 def MIN_WITHDRAWAL_REQUEST_FEE : Nat := 1
 
-/-- The divisor of the excess in the exponent of the fee, 17, by EIP-7002. -/
+/-- The divisor of the excess in the exponent of the fee, 17.
+
+It is `WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION` of the configuration of [EIP-7002][eip-7002].
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#configuration -/
 def WITHDRAWAL_REQUEST_FEE_UPDATE_FRACTION : Nat := 17
 
-/-- The slots of each request in the queue: the caller, then the 56 bytes of input in two. -/
+/-- The slots of each request in the queue: the caller, then the 56 bytes of input in two.
+
+The [EIP-7002][eip-7002] request queue stores request `i` from slot `4 + 3 i`.
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#add-withdrawal-request -/
 def SLOTS_PER_REQUEST : Nat := 3
 
 /-- The code of the contract as one number: its 504 bytes, the first byte highest.
 
-The input of the deployment transaction of EIP-7002 is 45 bytes of constructor, then these bytes.
+The [deployment][eip-7002] input is 45 bytes of constructor, then these bytes.
 
-Here they come in twelve runs of 40 bytes, then a run of 24 bytes. -/
+Here they come in twelve runs of 40 bytes, then a run of 24 bytes.
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#deployment -/
 def CODE_NUMBER : Nat :=
   0x3373fffffffffffffffffffffffffffffffffffffffe1460cb5760115f54807fffffffffffffffff * 256 ^ 464 +
   0xffffffffffffffffffffffffffffffffffffffffffffffff146101f457600182026001905f5b5f82 * 256 ^ 424 +
@@ -77,7 +99,9 @@ def CODE_NUMBER : Nat :=
   0xffffffffffffffffffffffffff14156101cd57505f5b6001546002828201116101e25750505f6101 * 256 ^ 24 +
   0xe8565b01600290035b5f555f600155604c025ff35b5f5ffd
 
-/-- The code of the withdrawal request contract, 504 bytes, by EIP-7002. -/
+/-- The code of the withdrawal request contract, 504 bytes, the bytecode of [EIP-7002][eip-7002].
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#bytecode -/
 def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 504
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/

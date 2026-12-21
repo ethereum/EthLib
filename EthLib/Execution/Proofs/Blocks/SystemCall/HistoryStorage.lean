@@ -33,20 +33,28 @@ open EthLib.Execution.Blocks.SystemContract
 
 /-! ## The contract -/
 
-/-- The number of hashes that the contract keeps, 8191, by EIP-2935. -/
+/-- The number of hashes that the contract keeps, 8191.
+
+It is `HISTORY_SERVE_WINDOW` of the specification of [EIP-2935][eip-2935].
+
+[eip-2935]: https://eips.ethereum.org/EIPS/eip-2935#specification -/
 def HISTORY_SERVE_WINDOW : Nat := 8191
 
 /-- The code of the contract as one number: its 83 bytes, the first byte highest.
 
-The input of the deployment transaction of EIP-2935 is 9 bytes of constructor, then these bytes.
+The [deployment][eip-2935] input is 9 bytes of constructor, then these bytes.
 
-Here they come in three runs of 40, 40 and 3 bytes. -/
+Here they come in three runs of 40, 40 and 3 bytes.
+
+[eip-2935]: https://eips.ethereum.org/EIPS/eip-2935#deployment -/
 def CODE_NUMBER : Nat :=
   0x3373fffffffffffffffffffffffffffffffffffffffe14604657602036036042575f356001430381 * 256 ^ 43 +
   0x11604257611fff81430311604257611fff9006545f5260205ff35b5f5ffd5b5f35611fff60014303 * 256 ^ 3 +
   0x065500
 
-/-- The code of the history storage contract, 83 bytes, by EIP-2935. -/
+/-- The code of the history storage contract, 83 bytes, the bytecode of [EIP-2935][eip-2935].
+
+[eip-2935]: https://eips.ethereum.org/EIPS/eip-2935#bytecode -/
 def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 83
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/

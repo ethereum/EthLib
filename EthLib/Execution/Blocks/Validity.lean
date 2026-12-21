@@ -34,7 +34,7 @@ The step comments write the relations of `V(H)` in ASCII.
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [yp-berlin]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
 [eip-1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
-[eip-3675]: https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3675.md#block-structure
+[eip-3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#block-structure
 [eip-4844]: https://eips.ethereum.org/EIPS/eip-4844#header-extension
 -/
 
@@ -46,19 +46,28 @@ open EthLib.Base
 open EthLib.Execution.Fees
 open EthLib.Cryptography.Hash.Keccak (keccak256)
 
-/-- The hash of no ommers: `H_o = KEC(RLP(()))` of the Yellow Paper, 4.4.4.
+/-- The hash of no ommers: `H_o = KEC(RLP(()))` in §4.4.4 of the [Yellow Paper][yp].
 
-The RLP form of the empty list is the single byte `c0`. -/
+The RLP form of the empty list is the single byte `c0`.
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex -/
 def EMPTY_OMMER_HASH : Hash32 := keccak256 ⟨#[0xc0]⟩
 
 /-- The base fee of the first London block, whose parent has none.
 
 It is `INITIAL_BASE_FEE` of [EIP-1559][eip-1559].
 
+It is also the base fee at `H_i = F_London` in §4.4.4 of the [Yellow Paper][yp].
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [eip-1559]: https://eips.ethereum.org/EIPS/eip-1559#specification -/
 def INITIAL_BASE_FEE : Nat := 1000000000
 
-/-- The most bytes of the extra data of a header: `‖H_x‖ ≤ 32` of the Yellow Paper, 4.4.4. -/
+/-- The most bytes of the extra data of a header.
+
+It is the 32 of `‖H_x‖ ≤ 32` in §4.4.4 of the [Yellow Paper][yp].
+
+[yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex -/
 def MAX_EXTRA_DATA_BYTES : Nat := 32
 
 /-- The excess blob gas of a parent, or 0 for a parent before Dencun. -/
