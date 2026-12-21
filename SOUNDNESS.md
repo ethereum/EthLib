@@ -6087,7 +6087,7 @@ An execution in which the check forbids that vote at every event of such a deadl
 `Execution.notSlashable_of_viableHead` takes an honest validator `v` at the attestation deadline of its slot, with the vote that [the FFG vote](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/validator.md#ffg-vote) builds from the head of its store.
 The vote takes the current justified checkpoint of the head state, advanced to the slot, as its source.
 No vote of `v` in its view is slashable with it, in either order, by [`is_slashable_attestation_data`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/beacon-chain.md#is_slashable_attestation_data).
-It names seven premises: four conditions that a caller meets, and three assumptions that can fail in reachable executions.
+It names six premises: four conditions that a caller meets, and two assumptions that can fail in reachable executions.
 The Lean comments use the same two labels.
 
 The four conditions:
@@ -6099,16 +6099,13 @@ The four conditions:
 - The view holds no other vote of `v` for the slot.
   A later event at the same deadline may see another head, and two votes of one slot with one target are a double vote.
 
-The three assumptions:
+The two assumptions:
 - The source epoch of the vote is at least the epoch of the voting source of the head, [`get_voting_source`](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/fork-choice.md#get_voting_source).
   The source is read from the head state advanced to the slot, which crosses each epoch boundary in between.
   The voting source of a block of an earlier epoch is its pulled-up justification instead.
   At the anchor after its epoch, the voting source is the anchor epoch.
   The justified epoch of the advanced anchor state can be earlier, so the assumption can fail there unless the anchor is at the genesis epoch.
   For another head, no theorem here proves it.
-- Each vote of `v` in its view is one that `v` sent under `MaySign` at an event up to this one.
-  An attester slashing in the view carries votes whose signatures no store checks, so another sender can put a vote of `v` there.
-  A caller could discharge the assumption with a view that holds only the votes that `v` itself sent; no theorem does so yet.
 - The source epoch of each vote of `v` in its view is at most the justified epoch of the store of `v`.
   It can fail, for example, with a genesis anchor, blocks of epoch 1 that carry target votes of at least two thirds of the stake, and no block in epoch 2.
   The pulled-up justification of those blocks stays at epoch 0, since justification and finalization change nothing up to epoch 1.
@@ -6117,6 +6114,8 @@ The three assumptions:
   A block would raise it to 1 on arrival.
   If another head with a state that justifies only epoch 0 then wins the fork choice, by the weight of other votes, its vote `(0, 4)` surrounds `(1, 3)`.
   The check of `MaySign` then forbids the honest vote.
+In the network model, `Execution.exists_maySign_of_signed` (`Consensus/Proofs/ForkChoice/HonestVotes.lean`) discharges the own-votes premise.
+Every vote of `v` in its view was allowed by `MaySign` earlier, even inside an attester slashing whose signatures no store checks.
 `Assignment.once` puts each earlier vote in an earlier epoch, and the state invariant puts each source before its target, or at the genesis epoch.
 Then `isSlashableAttestationData_eq_false_of_justified` (same file) finds the earlier source at most the later one, and `isSlashableAttestationData_eq_false_of_le_of_lt` excludes both orders.
 No theorem decides the case where no leaf is viable, where the head is a node of the justified block and its state gives the source.

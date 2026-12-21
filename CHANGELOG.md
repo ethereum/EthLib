@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) drops its own-votes assumption.
+  `Execution.exists_maySign_of_signed` already derives that premise in every execution of the network model.
+  Its statement changes, as "Changes that break callers" says.
+
 - In Lean, a state that keeps the origin of the code hashes of an earlier state keeps the code of each account available ([#6986](https://github.com/ethereum/EthLib/pull/6986)).
   The proofs of code availability for calls, creations and transactions now follow from it.
   `KeepsCodeOrigin.hasCodes` and `KeepsCodeOrigin.hasPreCodes` (new, `Execution/Proofs/Evm/Call/Codes.lean`) state it, for the current accounts and for those before the transaction.
@@ -5967,6 +5971,9 @@ Not yet released.
   No other existing statement changes.
 
 ### Changes that break callers
+
+- In Lean, `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) drops its `own` hypothesis.
+  Migration: remove the `own` argument from calls to `Execution.notSlashable_of_viableHead`.
 
 - In Lean, `Evm.processMessage_hasCodes` (`Execution/Proofs/Evm/Call/Codes.lean`) is removed: its index on the gas of the message served only an induction that no longer runs ([#6986](https://github.com/ethereum/EthLib/pull/6986)).
   Migration: use `hasCodes_processMessage`, `hasPreCodes_processMessage`, `hasCodes_processCreateMessage` and `hasPreCodes_processCreateMessage`, or `KeepsCodeOrigin.hasCodes` and `KeepsCodeOrigin.hasPreCodes` of `keepsCodeOrigin_processMessage` and `keepsCodeOrigin_processCreateMessage`.
