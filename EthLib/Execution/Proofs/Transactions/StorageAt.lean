@@ -383,7 +383,7 @@ theorem transfer_prepareFirstFrame {chainId : Nat} {message : Message fork}
 
 /-- The first frame of a message keeps every word before the transaction.
 
-Only its authorizations write, and a change of an account or of a code keeps those words. -/
+Only its authorizations change accounts or codes, and such a change keeps those words. -/
 theorem getStorageOriginal_prepareFirstFrame {chainId : Nat} {message : Message fork}
     {state : State.TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter}
