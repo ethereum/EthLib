@@ -368,7 +368,7 @@ private theorem processEpoch_history {s t : BeaconState preset fork}
     · rename_i off
       rw [ite_eq_right off, kept]
 
-/-- The number of spanCount before the epoch of a state. -/
+/-- The number of spans completed before the epoch of a state. -/
 private def spanCount (x : ForkedBeaconState preset) : Nat :=
   (getCurrentEpoch x.state).toNat / spanEpochs preset
 
@@ -569,26 +569,25 @@ theorem Run.historicalSummaries_prefix
     -- The starting and ending forked beacon states of the run.
     {first last : ForkedBeaconState preset}
     -- The first state is at Capella or later.
-    (firstCapella : .shapella ≤ first.fork)
-    -- The last state is at Capella or later.
-    (lastCapella : .shapella ≤ last.fork)
+    (capella : .shapella ≤ first.fork)
     -- A run of slot steps and block steps from `first` to `last`.
     (run : Run config checks first last) :
     -- The historical summaries of `first` are a prefix of those of `last`.
-    (first.state.historicalSummaries firstCapella).data.toList <+:
-      (last.state.historicalSummaries lastCapella).data.toList := by
+    (first.state.historicalSummaries capella).data.toList <+:
+      (last.state.historicalSummaries
+        (Nat.le_trans capella (fork_le_of_chainSteps run.chainSteps))).data.toList := by
   obtain ⟨-, -, _, listed, -, -⟩ := run_history run
-  rw [← history_summaries _ firstCapella, ← history_summaries _ lastCapella, listed,
+  rw [← history_summaries _ capella, ← history_summaries _, listed,
     List.filterMap_append]
   exact List.prefix_append _ _
 
-/-- Both historical lists together grow by the number of spanCount that the run completes. -/
+/-- Both historical lists together grow by the number of spans that the run completes. -/
 theorem Run.historyCount_add
     -- The starting and ending forked beacon states of the run.
     {first last : ForkedBeaconState preset}
     -- A run of slot steps and block steps from `first` to `last`.
     (run : Run config checks first last) :
-    -- The combined entry count grows by the difference in completed spanCount.
+    -- The combined entry count grows by the difference in completed spans.
     historyCount last + (getCurrentEpoch first.state).toNat / spanEpochs preset =
       historyCount first + (getCurrentEpoch last.state).toNat / spanEpochs preset := by
   obtain ⟨-, -, es, listed, counted, -⟩ := run_history run
@@ -597,11 +596,7 @@ theorem Run.historyCount_add
   simp only [spanCount] at counted
   omega
 
-/-- Each historical root that a run adds comes from the slot step that completes its span.
-
-Its position gives the slot that step reaches, the first slot after the span.
-
-It is the hash tree root of the block roots and state roots of the state that step reaches. -/
+/-- Each historical root that a run adds commits to the state the step ending its span reaches. -/
 theorem Run.historicalRoots_added
     -- The starting and ending forked beacon states of the run.
     {first last : ForkedBeaconState preset}
@@ -613,7 +608,7 @@ theorem Run.historicalRoots_added
     (found : last.state.historicalRoots.data[i]? = some root)
     -- That position is past the historical roots of the starting state.
     (added : first.state.historicalRoots.data.size ≤ i) :
-    -- Some slot step of the run added that root.
+    -- Some slot step of the run reaches the first slot after the span of that root.
     ∃ (x y : ForkedBeaconState preset) (ok : advanceSlotAcross config checks x = .ok y),
       -- The slot step occurs in the run.
       run.Contains (.slot ok) ∧
@@ -646,11 +641,7 @@ theorem Run.historicalRoots_added
   rw [slot]
   exact slot_shift _ _ _ _ _ _ (by rw [length]) added
 
-/-- Each historical summary that a run adds comes from the slot step that completes its span.
-
-Its position gives the slot that step reaches, the first slot after the span.
-
-It holds the hash tree roots of the block roots and state roots of the state that step reaches. -/
+/-- Each historical summary a run adds commits to the state the step ending its span reaches. -/
 theorem Run.historicalSummaries_added
     -- The starting and ending forked beacon states of the run.
     {first last : ForkedBeaconState preset}
@@ -664,7 +655,7 @@ theorem Run.historicalSummaries_added
     (found : (last.state.historicalSummaries capella).data[i]? = some entry)
     -- That position is past the historical summaries of the starting state.
     (added : historicalSummariesCount first ≤ i) :
-    -- Some slot step of the run added that summary.
+    -- Some slot step of the run reaches the first slot after the span of that summary.
     ∃ (x y : ForkedBeaconState preset) (ok : advanceSlotAcross config checks x = .ok y),
       -- The slot step occurs in the run.
       run.Contains (.slot ok) ∧
