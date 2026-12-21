@@ -11859,6 +11859,9 @@ Points that remain open:
   So a run of slots keeps the answer for each epoch up to the current one while the state holds it (`stateRandao_processSlots`, `Consensus/Proofs/BeaconApi/RandaoKept.lean`).
   The transition of a block does the same for each epoch before that of the block (`stateRandao_stateTransition`), the step out of the epoch included.
   An answer for a past epoch is then the mix that the chain wrote during that epoch.
+  Along every run and fork, `Run.getRandaoMix_eq_fold` (`Consensus/Proofs/Transition/RandaoRun.lean`) shows that each held epoch from the start holds the exact XOR fold of the block reveals up to it.
+  `Run.getRandaoMix_of_lt` shows that earlier held epochs keep their starting mix.
+  `Run.getSeed_eq_of_run` shows that each epoch's seed hashes that fold, so later blocks cannot change it.
 - The source says that a state before finalization reports epoch 0 and the zero root.
   `finalityCheckpoints_of_genesis_chainSteps` covers each state that a chain from the Phase 0 genesis state of deposits reaches.
   No theorem yet ties the states that a store keeps, from any anchor, to such a chain, so the answers of the API are not covered.

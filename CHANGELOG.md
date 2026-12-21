@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, along every run and fork each held RANDAO mix equals the XOR fold of the block reveals up to its epoch ([#6973](https://github.com/ethereum/EthLib/pull/6973)).
+  Each epoch's seed depends on no later block.
+  `Run.getRandaoMix_eq_fold` and `Run.getRandaoMix_of_lt` (new, `Consensus/Proofs/Transition/RandaoRun.lean`) show that held epochs from the start fold reveals up to their epoch while earlier held epochs keep their mix.
+  `Run.getSeed_eq_of_run`, `Run.randaoReveals_pairwise`, and `Run.randaoReveals_bounds` (new, same file) connect each epoch's seed to that fold and order the run's reveals.
 - In Lean, every call and creation that starts with a repaid state gas meter, whose reservoir or spill is empty, ends repaid ([#6968](https://github.com/ethereum/EthLib/pull/6968)).
   `StateGasMeter.repaid_processMessage` and `StateGasMeter.repaid_processCreateMessage` (new, `Execution/Proofs/Evm/Call/StateGasRepaid.lean`) state it.
   `StateGasMeter.repaid_of_step_eq_next`, `StateGasMeter.repaid_of_step_eq_child` and `StateGasMeter.repaid_runFrame` (new, same file) state it for a step, a resume and a run.
