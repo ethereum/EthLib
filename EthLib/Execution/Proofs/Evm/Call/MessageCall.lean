@@ -39,14 +39,8 @@ theorem processMessage_unfold [LawfulGasMeter Meter] (fork : Fork) (message : Me
       -- The final frame rolls back the state on failure, and holds at most the message gas.
       let rollback (ended : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }) :
           { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas } :=
-        ⟨rollbackOnError state ended.val, by
-          unfold rollbackOnError
-          split
-          · dsimp only
-            split
-            · exact Nat.le_trans (LawfulGasMeter.gasHeld_rollback _) ended.property
-            · exact ended.property
-          · exact ended.property⟩
+        ⟨rollbackOnError state ended.val,
+          Nat.le_trans gasHeld_rollbackOnError_le ended.property⟩
       -- The run applies that rollback to the frame that the steps below return.
       Except.map rollback do
         -- Before Paris, the start state touches the target.
