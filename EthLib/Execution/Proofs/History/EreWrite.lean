@@ -843,6 +843,117 @@ theorem readDynamicIndex_encodeDynamicIndex {index : DynamicIndex}
   have hb := hrange _ (List.getElem_mem hi') _ (List.getElem_mem hk')
   exact toInt_ofNat_toNat_emod hb.1 hb.2
 
+/-- Each number of an index that reads is the 8-byte word of its data at a fixed position. -/
+private theorem readDynamicIndex_words {data : ByteArray} {index : DynamicIndex}
+    -- The data reads as the index.
+    (h : readDynamicIndex data = .ok index) :
+    -- The first number is the word at byte 0.
+    index.startingNumber = Ssz.readUint data 0 8 ∧
+      -- The count of parts is the word before the last.
+      index.componentCount = Ssz.readUint data (data.size - 16) 8 ∧
+      -- The count of blocks is the last word.
+      index.offsets.length = Ssz.readUint data (data.size - 8) 8 ∧
+      -- Offset `k` of block `i` is the signed word at byte `8 + 8 (c i + k)`, for `c` parts.
+      ∀ i < index.offsets.length, ∀ k < index.componentCount,
+        (index.offsets[i]?).bind (fun row => row[k]?) =
+          some (E2store.readInt64 data (8 + 8 * (index.componentCount * i + k))) := by
+  unfold readDynamicIndex at h
+  split at h
+  · cases h
+  dsimp only at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  -- The two counts stay names, so that no step reads the bytes.
+  generalize Ssz.readUint data (data.size - 16) 8 = c at h ⊢
+  generalize Ssz.readUint data (data.size - 8) 8 = n at h ⊢
+  obtain rfl := Except.ok.inj h
+  simp only [List.length_map, List.length_range]
+  refine ⟨True.intro, True.intro, True.intro, fun i hi k hk => ?_⟩
+  simp only [List.getElem?_map, List.getElem?_range, hi, hk, Option.map_some, Option.bind_some]
+
+/-- Two byte arrays of `8 count` bytes that agree on each 8-byte word are equal. -/
+private theorem eq_of_readUint_eight {a b : ByteArray} {count : Nat}
+    (sa : a.size = 8 * count) (sb : b.size = 8 * count)
+    (words : ∀ i < count, Ssz.readUint a (8 * i) 8 = Ssz.readUint b (8 * i) 8) :
+    a = b := by
+  -- Each array is its words written back, and the words agree.
+  have whole (x : ByteArray) (size : x.size = 8 * count) := E2store.extract_eq_flatMap x 0 count
+    (by omega)
+  have ea := whole a sa
+  have eb := whole b sb
+  rw [Nat.zero_add, ← sa, ByteArray.extract_zero_size] at ea
+  rw [Nat.zero_add, ← sb, ByteArray.extract_zero_size] at eb
+  refine ByteArray.ext (Array.ext' (ea.trans (eb.trans ?_).symm))
+  rw [List.flatMap_def, List.flatMap_def]
+  refine congrArg List.flatten (List.map_congr_left fun i mem => ?_)
+  simp only [Nat.zero_add, words i (List.mem_range.mp mem)]
+
+/-- Two byte arrays that read as the same dynamic index are equal. -/
+private theorem readDynamicIndex_inj {data other : ByteArray} {index : DynamicIndex}
+    (first : readDynamicIndex data = .ok index) (second : readDynamicIndex other = .ok index) :
+    data = other := by
+  obtain ⟨positive, -, -, size⟩ := readDynamicIndex_size first
+  obtain ⟨-, -, -, size'⟩ := readDynamicIndex_size second
+  obtain ⟨start, components, count, cell⟩ := readDynamicIndex_words first
+  obtain ⟨start', components', count', cell'⟩ := readDynamicIndex_words second
+  let body := index.componentCount * index.offsets.length
+  have sizeEq : data.size = other.size := size.trans size'.symm
+  -- The data is `body + 3` words: the first number, the offsets, and the two counts.
+  apply eq_of_readUint_eight (count := body + 3) (by omega) (by omega)
+  intro w bound
+  by_cases head : w = 0
+  · subst w
+    simpa using start.symm.trans start'
+  by_cases tail : w = body + 2
+  · rw [show 8 * w = data.size - 8 by omega]
+    exact count.symm.trans (by simpa [sizeEq] using count')
+  by_cases prev : w = body + 1
+  · rw [show 8 * w = data.size - 16 by omega]
+    exact components.symm.trans (by simpa [sizeEq] using components')
+  -- Word `w` is offset `q % c` of block `q / c`, for `q = w - 1` and `c` parts per block.
+  let q := w - 1
+  have rowLt : q / index.componentCount < index.offsets.length :=
+    (Nat.div_lt_iff_lt_mul (by omega)).mpr (by rw [Nat.mul_comm]; omega)
+  have colLt : q % index.componentCount < index.componentCount := Nat.mod_lt _ (by omega)
+  have off : 8 + 8 * (index.componentCount * (q / index.componentCount) +
+      q % index.componentCount) = 8 * w := by
+    rw [Nat.div_add_mod]
+    omega
+  have sameCell := Option.some.inj ((cell _ rowLt _ colLt).symm.trans (cell' _ rowLt _ colLt))
+  rw [off] at sameCell
+  rw [← E2store.readInt64_emod data, ← E2store.readInt64_emod other, sameCell]
+
+/-- Data reads as a dynamic index exactly when the index is valid and the writer gives the data.
+
+A valid index has numbers that fit in `uint64` and offsets that fit in `int64`.
+
+It also has 2 to 5 parts per block, and one offset per part in each block. -/
+theorem readDynamicIndex_eq_ok_iff {data : ByteArray} {index : DynamicIndex} :
+    -- The data reads as the index exactly when the facts below hold.
+    readDynamicIndex data = .ok index ↔
+      -- The first number is below `2^64`.
+      index.startingNumber < 2 ^ 64 ∧
+        -- Each block has 2 to 5 parts.
+        2 ≤ index.componentCount ∧ index.componentCount ≤ 5 ∧
+        -- Each block has one offset per part.
+        (∀ r ∈ index.offsets, r.length = index.componentCount) ∧
+        -- The count of blocks is below `2^64`.
+        index.offsets.length < 2 ^ 64 ∧
+        -- Each offset lies in `[-2^63, 2^63)`.
+        (∀ r ∈ index.offsets, ∀ o ∈ r, -2 ^ 63 ≤ o ∧ o < 2 ^ 63) ∧
+        -- The data is the 8-byte words that the writer gives the index.
+        data = encodeDynamicIndex index := by
+  constructor
+  · intro h
+    obtain ⟨lo, hi, rows, -⟩ := readDynamicIndex_size h
+    obtain ⟨start, count, range⟩ := readDynamicIndex_bounds h
+    exact ⟨start, lo, hi, rows, count, range,
+      readDynamicIndex_inj h (readDynamicIndex_encodeDynamicIndex start lo hi rows count range)⟩
+  · rintro ⟨start, lo, hi, rows, count, range, rfl⟩
+    exact readDynamicIndex_encodeDynamicIndex start lo hi rows count range
+
 /-- The bytes of contents that the reader read, written again, read back with these contents.
 
 Only the offsets change, to those of some runs of records that the writer makes of the blocks.
