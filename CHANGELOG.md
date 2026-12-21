@@ -11,10 +11,7 @@ Not yet released.
 
 - In Lean, when both answers succeed, the attester duties answer gives a validator that sits in a committee of the unfiltered committees answer one duty per request of it, and any other validator none ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
   `attesterDuties_count_of_epochCommittees` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows it for any request, with or without a repeated index.
-- In Lean, when both answers succeed, the attester duties answer gives one duty to each requested validator that sits in a committee of the unfiltered committees answer, and none to any other validator ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
-- In Lean, the attester duties answer agrees with the unfiltered committees answer ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
-- In Lean, attester duties match the active committee seats returned by the unfiltered committee endpoint.
-  `attesterDuties_count_eq_epochCommittees_count` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows that each requested validator gets as many duties as seats in `epochCommittees`, and an unrequested validator gets none.
+
 - In Lean, the framed Snappy reader reads the valid chunks after the stream identifier up to the first one that completes the requested bytes, or all of them when they fall short ([#7010](https://github.com/ethereum/EthLib/pull/7010)).
   `readFrames_of_chunks_reaching` (new, `Networking/Proofs/Snappy/Read.lean`) returns the decoded bytes up to and including that stopping chunk and leaves the bytes after it unread.
   `readFrames_of_chunks_lt` (new) returns the decoded bytes of every chunk and leaves no bytes when their total is below the requested number.
