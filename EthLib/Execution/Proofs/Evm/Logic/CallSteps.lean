@@ -8,14 +8,12 @@ public import EthLib.Execution.Proofs.Evm.Logic.Route
 
 The rule for calls along a route covers a call whose step sends a message.
 
-The facts here cover the other outcomes of that step, for every kind of call that sends no value.
-
-They hold at every fork from Berlin, with one counter of gas, along either route.
+The facts here cover the other outcomes of that step, with one counter of gas.
 
 The outcomes are these:
 
-- A call with less gas than its price before the gas it passes on fails, or halts the frame.
-- A call at the greatest depth, with at least that price in gas, sends no message.
+- From Berlin, a call with no value, short of its price before the gas it passes on, fails or halts.
+- From Berlin, such a call at the greatest depth, with at least that price in gas, sends no message.
 - From Pectra, a call at any value fails, or halts the frame, if the state lacks the delegate code.
 
 Out of scope: a creation, and the other outcomes of a call that sends value (see `Logic/Call.lean`).
@@ -170,7 +168,7 @@ theorem callStep_deep_of_routes
     simp only [advance, hst', hstack, GasMeter.credit, GasMeter.refill, GasMeter.drain, true_and]
     omega
 
-/-- A call step of any kind and value fails when the state lacks the code of its delegate. -/
+/-- A call step fails when the state lacks the code of its delegate, at any value it pops. -/
 private theorem callStep_fails_of_missing_value
     -- The kind of the call is CALL, CALLCODE, DELEGATECALL or STATICCALL.
     {kind : CallKind}
@@ -272,7 +270,7 @@ theorem callStep_fails_of_missing
   callStep_fails_of_missing_value (v := 0) hst hcode hpectra hdelegate hmissing
 
 /-- From Pectra, with one counter, CALL or CALLCODE at any value fails without its delegate code. -/
-theorem callStep_value_fails_of_missing
+theorem callStep_fails_of_missing_of_sendsValue
     -- The kind of the call is CALL or CALLCODE, which pop a value.
     {kind : CallKind} (hkind : kind.sendsValue = true)
     -- Take a frame, its operands, the rest of its stack and the code of the callee.
@@ -291,6 +289,8 @@ theorem callStep_value_fails_of_missing
     (hmissing : evm.state.getCode (evm.state.getAccount d).codeHash = .error e) :
     -- The step fails, or halts the frame with an error.
     StepFails (callStep kind evm) :=
-  callStep_fails_of_missing_value (by simpa [hkind] using hst) hcode hpectra hdelegate hmissing
+  callStep_fails_of_missing_value
+    (by simpa only [hkind, ↓reduceIte, List.cons_append, List.nil_append] using hst)
+    hcode hpectra hdelegate hmissing
 
 end EthLib.Execution.Evm.Logic

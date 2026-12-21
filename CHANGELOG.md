@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the program logic covers CALL and CALLCODE with a value to a delegate of EIP-7702 whose code the state cannot give.
+- In Lean, the program logic covers CALL and CALLCODE with a value to a delegate of EIP-7702 whose code the state cannot give ([#6985](https://github.com/ethereum/EthLib/pull/6985)).
   It holds from Pectra, with the one-counter gas meter.
-  `callStep_value_fails_of_missing` (new, `Execution/Proofs/Evm/Logic/CallSteps.lean`) states that the step fails, or halts the frame with an error, for any value, 0 included.
+  `callStep_fails_of_missing_of_sendsValue` (new, `Execution/Proofs/Evm/Logic/CallSteps.lean`) states that the step fails, or halts the frame with an error, for any value, 0 included.
   From Glamsterdam, the check of gas of EIP-7928 or, for CALL with a nonzero value, a static frame (EIP-214) may stop the step first.
   `callStep_fails_of_missing` keeps its statement and still covers every kind of call at value 0.
 
