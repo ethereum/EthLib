@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Except
 public import EthLib.Base.List
+public import EthLib.Base.ListChain
 public import EthLib.Serialization.Der
 public import EthLib.Networking.Libp2p.PeerId
 public import EthLib.Cryptography.Hash.Sha256
@@ -57,7 +58,7 @@ structure AuthenticatedPeer where
   certificate : Certificate
 
 open EthLib.Serialization
-open EthLib.Base (ensure)
+open EthLib.Base (ensure isChain)
 
 /-- Certificate parsing or a required libp2p authentication check failed. -/
 inductive TlsCertError where
@@ -217,7 +218,9 @@ def readName (value : Der.Value) : Except TlsCertError Unit := do
     -- §11.6 pads the shorter encoding with zeros to compare.
     --
     -- A DER encoding is never a proper prefix of another, so the order is lexicographic.
-    ensure (Der.ascending rdn.content found) .certificate
+    --
+    -- The order is transitive, so each value is compared with the next only.
+    ensure (isChain (Der.Header.encodingLe rdn.content) found) .certificate
     found.forM fun header => do
       let item := header.value rdn.content
       -- `AttributeTypeAndValue ::= SEQUENCE { type AttributeType, value AttributeValue }`.

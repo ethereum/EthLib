@@ -4,6 +4,7 @@ public import EthLib.Serialization.Der
 public import EthLib.Base.Except
 public import EthLib.Base.Proofs.MapM
 public import EthLib.Base.Proofs.ByteOrder
+import EthLib.Base.Proofs.ListChain
 import EthLib.Base.Proofs.Bytes
 import EthLib.Base.Proofs.ByteList
 
@@ -1757,35 +1758,27 @@ private theorem encodingLe_eq {input : ByteArray} {i j k l : Nat} (hj : j ≤ in
     simp [encodingLe.go, List.nil_le]
 
 /-- The order check of siblings holds exactly when all their encodings come in order. -/
-private theorem ascending_iff {input : ByteArray} : ∀ hs : List Header,
-    (∀ h ∈ hs, h.contentEnd ≤ input.size) → (ascending input hs = true ↔
-      (hs.map fun h => (input.extract h.encodingStart h.contentEnd).data.toList).Pairwise (· ≤ ·))
-  | [], _ => by simp [ascending]
-  | [a], _ => by simp [ascending]
-  | a :: b :: rest, hb => by
-    have ih := ascending_iff (b :: rest) (fun h hh => hb h (List.mem_cons_of_mem a hh))
-    have e : ascending input (a :: b :: rest) =
-        (encodingLe input a.encodingStart a.contentEnd b.encodingStart b.contentEnd &&
-          ascending input (b :: rest)) := rfl
-    rw [e]
-    simp only [Bool.and_eq_true, ih,
-      encodingLe_eq (hb a (by simp)) (hb b (by simp)), decide_eq_true_eq, List.map_cons,
-      List.pairwise_cons, List.mem_cons, forall_eq_or_imp]
-    constructor
-    · rintro ⟨hab, ⟨hb', hp⟩⟩
-      exact ⟨⟨hab, fun z hz => List.le_trans hab (hb' z hz)⟩, hb', hp⟩
-    · rintro ⟨⟨hab, -⟩, hb', hp⟩
-      exact ⟨hab, hb', hp⟩
+private theorem isChain_encodingLe_iff_pairwise_of_le_size {input : ByteArray} {hs : List Header}
+    -- Each sibling ends within the input.
+    (within : ∀ h ∈ hs, h.contentEnd ≤ input.size) :
+    isChain (Header.encodingLe input) hs = true ↔
+      (hs.map fun h => (input.extract h.encodingStart h.contentEnd).data.toList).Pairwise
+        (· ≤ ·) := by
+  -- Within the input, the order of two encodings is the order of their octet lists.
+  rw [← isChain_decide_iff_pairwise (R := (· ≤ ·)) fun _ _ _ => List.le_trans, isChain_map,
+    isChain_congr (r := Header.encodingLe input) fun a ha b hb =>
+      encodingLe_eq (within a ha) (within b hb)]
 
 /-- The siblings read from an input come in order exactly when their encodings do. -/
-theorem ascending_eq_true_iff {input : ByteArray} {found : List Header}
+theorem isChain_encodingLe_iff_pairwise {input : ByteArray} {found : List Header}
+    -- The siblings are read from the whole input.
     (read : headers input 0 input.size = .ok found) :
-    ascending input found = true ↔
+    isChain (Header.encodingLe input) found = true ↔
       ((found.map (·.value input)).map (·.encoded.data.toList)).Pairwise (· ≤ ·) := by
   simp only [headers, Nat.sub_zero] at read
   obtain ⟨w, -⟩ := headers_go_within _ _ _ read
   rw [List.map_map]
-  exact ascending_iff found (fun g hg => (w g hg).2.2.2)
+  exact isChain_encodingLe_iff_pairwise_of_le_size (fun g hg => (w g hg).2.2.2)
 
 /-- Components that read have read their headers. -/
 private theorem headers_of_components {input : ByteArray} {tag : UInt8} {start stop : Nat}
@@ -1818,15 +1811,16 @@ private theorem components_shift {input : ByteArray} {tag : UInt8} {start stop :
   | error e => rfl
   | ok found =>
     have w := (headers_go_within _ _ _ hr).1
-    have hasc : ascending input (found.map (shift start)) =
-        ascending (input.extract start stop) found := by
+    have hasc : isChain (Header.encodingLe input) (found.map (shift start)) =
+        isChain (Header.encodingLe (input.extract start stop)) found := by
       apply Bool.eq_iff_iff.mpr
-      rw [ascending_iff _ (fun g hg => by
+      rw [isChain_encodingLe_iff_pairwise_of_le_size (fun g hg => by
           obtain ⟨g', hg', rfl⟩ := List.mem_map.mp hg
           have := (w g' hg').2.2.2
           simp only [shift]
           omega),
-        ascending_iff _ (fun g hg => by have := (w g hg).2.2.2; omega), List.map_map]
+        isChain_encodingLe_iff_pairwise_of_le_size (fun g hg => by have := (w g hg).2.2.2; omega),
+        List.map_map]
       apply iff_of_eq
       congr 1
       apply List.map_congr_left
@@ -1940,11 +1934,11 @@ private theorem validate_constructed_ok_iff {value : Value}
   | ok found =>
     obtain ⟨w, sp⟩ := headers_go_within _ _ _ hr
     have hwalk := walk_ok_iff (value.content.size + 1) value.content found w (by omega)
-    have hasc' := ascending_eq_true_iff (input := value.content) (found := found)
+    have hasc' := isChain_encodingLe_iff_pairwise (input := value.content) (found := found)
       (by simpa [headers] using hr)
     simp only [Functor.map, Except.map, bind, Except.bind, pure, Except.pure, Except.ok.injEq,
       exists_eq_left', List.forall_mem_map]
-    by_cases hc : value.tag = 49 ∧ ascending value.content found = false
+    by_cases hc : value.tag = 49 ∧ isChain (Header.encodingLe value.content) found = false
     · rw [ite_eq_left hc]
       simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq, false_iff, not_and]
       intro hpw
@@ -1956,7 +1950,7 @@ private theorem validate_constructed_ok_iff {value : Value}
       constructor
       · intro h
         refine ⟨fun h49 => hasc'.mp ?_, h⟩
-        cases hb : ascending value.content found
+        cases hb : isChain (Header.encodingLe value.content) found
         · exact absurd ⟨h49, hb⟩ hc
         · rfl
       · exact fun h => h.2

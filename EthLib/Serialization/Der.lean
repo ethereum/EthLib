@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Base.ByteOrder
+public import EthLib.Base.ListChain
 
 /-!
 # Distinguished Encoding Rules reader
@@ -192,18 +193,12 @@ where
         else if b < a then false
         else go n (i + 1) (k + 1)
 
-/-- Whether the encodings of the siblings come in ascending order (X.690 §11.6).
-
-Each sibling is compared with the next only, since the order is transitive. -/
-def ascending (input : ByteArray) : List Header → Bool
-  | [] => true
-  | first :: rest =>
-    match rest with
-    | [] => true
-    | second :: _ =>
-      encodingLe input first.encodingStart first.contentEnd
-          second.encodingStart second.contentEnd &&
-        ascending input rest
+/-- Whether one encoding comes before another, or equals it, octet by octet with a prefix first. -/
+def Header.encodingLe (input : ByteArray) (a b : Header) : Bool :=
+  -- The encoding of a value runs from its identifier octet to the end of its contents.
+  --
+  -- Both encodings end within the input for this order to be that of their octets.
+  Der.encodingLe input a.encodingStart a.contentEnd b.encodingStart b.contentEnd
 
 /-- A DER INTEGER, rejecting redundant sign octets (X.690 §8.3). -/
 def integer (value : Value) : Except Error Int := do
@@ -353,7 +348,9 @@ def components (input : ByteArray) (tag : UInt8) (start stop : Nat) :
   -- The tag 0x31 also marks a SET, whose components §10.3 orders by their tags instead.
   --
   -- EthLib asks the order of §11.6 of every value of that tag.
-  if tag = 49 ∧ ascending input found = false then throw .value
+  --
+  -- The order is transitive, so each component is compared with the next only.
+  if tag = 49 ∧ EthLib.Base.isChain (Header.encodingLe input) found = false then throw .value
   return found
 
 /-- Validate the certificate subset of DER values, including values inside a Name.
