@@ -121,44 +121,6 @@ theorem Internal.fits_cons_zero {n : Nat} {h : UInt64} {w : Nat → UInt64} :
 theorem Internal.radix_succ (n : Nat) : 2 ^ (32 * (n + 1)) = 2 ^ 32 * 2 ^ (32 * n) := by
   rw [Nat.mul_succ, Nat.pow_add, Nat.mul_comm]
 
-/-- Words that fit write an integer below `2 ^ (32 n)`. -/
-theorem Internal.num_lt {n : Nat} {f : Nat → UInt64} {k : Nat} (h : Fits n f k) :
-    num n f k < 2 ^ (32 * n) := by
-  induction n generalizing k with
-  | zero => exact Nat.one_pos
-  | succ n ih =>
-    have := ih h.2
-    rw [num_succ, radix_succ]
-    have := h.1
-    omega
-
-/-- Fitting words with the same integer are the same words. -/
-theorem Internal.eq_of_num_eq {n : Nat} {f g : Nat → UInt64} {k : Nat} (hf : Fits n f k)
-    (hg : Fits n g k) (h : num n f k = num n g k) : ∀ i < n, f (k + i) = g (k + i) := by
-  induction n generalizing k with
-  | zero => intro i hi; omega
-  | succ n ih =>
-    rw [num_succ, num_succ] at h
-    have := hf.1
-    have := hg.1
-    have h0 : (f k).toNat = (g k).toNat := by omega
-    have h1 : num n f (k + 1) = num n g (k + 1) := by omega
-    intro i hi
-    rcases i with _ | i
-    · exact UInt64.toNat_inj.mp h0
-    · have e := ih hf.2 hg.2 h1 i (by omega)
-      rwa [Nat.add_right_comm k 1 i, Nat.add_assoc] at e
-
-/-- The top word of `n + 1` words weighs `2 ^ (32 n)`. -/
-theorem Internal.num_snoc (n : Nat) (f : Nat → UInt64) (k : Nat) :
-    num (n + 1) f k = num n f k + 2 ^ (32 * n) * (f (k + n)).toNat := by
-  induction n generalizing k with
-  | zero => simp [num]
-  | succ n ih =>
-    rw [num_succ, ih, num_succ, radix_succ, Nat.add_right_comm k 1 n, Nat.mul_add,
-      Nat.mul_assoc, show f (k + (n + 1)) = f (k + n + 1) from rfl]
-    omega
-
 /-! ## Unrolled words
 
 The code is written once for every limb count.
@@ -311,14 +273,6 @@ theorem zero_spec : Fits n (Words.word (Words.zero : Words.W n)) 0 ∧
     | zero => rfl
     | succ m ih => rw [num_succ, ih]; rfl
   exact hz n 0
-
-/-- Loaded words are the words read. -/
-theorem Internal.load_spec (a : Nat → UInt64) (k : Nat) :
-    (Fits n (Words.word (Words.load (n := n) a k)) 0 ↔ Fits n a k) ∧
-      num n (Words.word (Words.load (n := n) a k)) 0 = num n a k := by
-  have h : ∀ i < n, Words.word (Words.load (n := n) a k) (0 + i) = a (k + i) :=
-    fun i hi => by rw [Nat.zero_add]; exact Words.word_load _ _ _ hi
-  exact ⟨fits_congr h, num_congr h⟩
 
 /-- Whether the integer of the words `t` is below that of the words `p`: `t - p` borrows. -/
 @[inline] def ltWords (t : Words.W n) (p : Nat → UInt64) : Bool :=

@@ -5774,6 +5774,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, seven facts about Montgomery words and limbs move from the specification modules to the proof modules ([#6948](https://github.com/ethereum/EthLib/pull/6948)).
+  No specification definition has used them since [#6833](https://github.com/ethereum/EthLib/pull/6833) removed the 32-bit Montgomery code.
+  `Internal.num_lt`, `Internal.eq_of_num_eq`, `Internal.num_snoc`, `Internal.load_spec` (from `Cryptography/Montgomery/Words.lean`) and `Limbs.val_injective` (from `Cryptography/Montgomery/Limbs.lean`) move to `Cryptography/Proofs/Montgomery/Core.lean`.
+  `Modulus.fits` and `Modulus.num_eq` (from `Cryptography/Montgomery.lean`) move to `Cryptography/Proofs/Montgomery.lean`.
+  Their names and statements do not change.
+  A caller that uses them and imports only a specification module now needs to import that proof module.
+
 - In Lean, one check in Base says whether a relation holds between each element of a list and the next ([#6924](https://github.com/ethereum/EthLib/pull/6924)).
   `isChain` (new, `Base/ListChain.lean`) is that check in one pass, and `findChainBreak?` (new, same file) returns the first adjacent pair that breaks it, with its place.
   They replace four local copies, removed: `ascending` (`Execution/Blocks/BlockAccessList.lean`), `percentilesIncreasing` (`Execution/Rpc/Fees.lean`), `strictlyIncreasing` (`Execution/Trie/Range.lean`) and `allAdjacent` (`Consensus/ReqResp/Validity.lean`).
