@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, historical roots and summaries only grow along every run across fork upgrades.
+  Historical roots never change from Capella.
+  Both lists together grow by one entry per completed span of `SLOTS_PER_HISTORICAL_ROOT` slots.
+  Each added entry comes from the slot step that completes its span, at the slot its position gives.
+  `Run.historicalRoots_prefix`, `Run.historicalRoots_eq_of_shapella`, `Run.historicalSummaries_prefix` and `Run.historyCount_add` (new, `Consensus/Proofs/Transition/HistoryRun.lean`) prove these growth facts.
+  `Run.historicalRoots_mem_new` and `Run.historicalSummaries_mem_new` (new, same file) give the slot and roots of each added entry.
 - In Lean, when the transaction run export succeeds, the EIP-3155 trace export also succeeds ([#6974](https://github.com/ethereum/EthLib/pull/6974)).
   Its last line carries the same post-state root, gas used and pass flag, including on reverts, and names the fork given.
   `traceEip3155Of_summary_matches_runOf` (new, `Execution/Proofs/Exports/Transactions.lean`) proves this.
