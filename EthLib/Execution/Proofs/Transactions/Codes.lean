@@ -3,8 +3,8 @@ module
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Evm.Call.MissingCode
 public import EthLib.Execution.Proofs.Transactions.Authorization
+public import EthLib.Execution.Proofs.Transactions.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.Process
-import EthLib.Execution.Proofs.Transactions.Deletion
 
 /-!
 # Proofs: a transaction keeps the code of each account available
@@ -30,34 +30,15 @@ open EthLib.Execution.State (Account BlockState StateError TransactionState)
 private def AllCodes (state : TransactionState) : Prop :=
   HasCodes state ∧ HasPreCodes state
 
-/-- A change that keeps the accounts, the codes and the block keeps every code. -/
-private theorem AllCodes.of_same {state state' : TransactionState}
-    (code : ∀ hash, state'.getCode hash = state.getCode hash)
-    (account : ∀ address, state'.getAccount address = state.getAccount address)
-    (sameBlockState : state'.blockState = state.blockState) (available : AllCodes state) :
-    AllCodes state' :=
-  ⟨hasCodes_of_getCode code (fun address => .inl (by rw [account])) available.1,
-    hasPreCodes_of_getCode code sameBlockState available.2⟩
+/-- A change that keeps the origin of the code hashes keeps every code. -/
+private theorem AllCodes.of_keeps {state state' : TransactionState}
+    (h : KeepsCodeOrigin state state') (available : AllCodes state) : AllCodes state' :=
+  ⟨h.hasCodes available.1, h.hasPreCodes available.2⟩
 
 /-- A record of a read keeps every code. -/
 private theorem AllCodes.recordAccountRead {state : TransactionState} (address : Address)
     (available : AllCodes state) : AllCodes (state.recordAccountRead address) :=
-  .of_same (state := state) (fun _ => rfl) (fun _ => rfl) rfl available
-
-/-- A change of one account that keeps its code hash keeps every code. -/
-private theorem AllCodes.modifyState {fork : Fork} {state state' : TransactionState}
-    {address : Address} {f : Account → Except StateError Account}
-    (hf : ∀ account, f (state.getAccount address) = .ok account →
-      account.codeHash = (state.getAccount address).codeHash)
-    (h : state.modifyState fork address f = .ok state') (available : AllCodes state) :
-    AllCodes state' :=
-  ⟨hasCodes_modifyState h available.1 fun account hacc => .inl (hf account hacc),
-    hasPreCodes_modifyState h available.2⟩
-
-/-- A deletion of an account keeps every code. -/
-private theorem AllCodes.destroyAccount {state : TransactionState} (address : Address)
-    (available : AllCodes state) : AllCodes (state.destroyAccount address) :=
-  ⟨hasCodes_destroyAccount address available.1, hasPreCodes_destroyAccount address available.2⟩
+  .of_keeps (keepsCodeOrigin_recordAccountRead state address) available
 
 /-- A transaction starts with every code before it, when its block holds every code. -/
 private theorem allCodes_ofBlock {block : BlockState}
@@ -75,120 +56,6 @@ private theorem allCodes_ofBlock {block : BlockState}
 section
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
-
-/-! ## The authorizations -/
-
-/-- One authorization keeps every code.
-
-It stores each delegation under the hash that the account receives. -/
-private theorem allCodes_applyAuthorization {chainId : Nat} {done done' : Delegations Meter}
-    {auth : Authorization} (h : applyAuthorization fork chainId done auth = .ok done')
-    (available : AllCodes done.state) : AllCodes done'.state :=
-  ⟨hasCodes_applyAuthorization h available.1, hasPreCodes_applyAuthorization h available.2⟩
-
-/-- A list of authorizations keeps every code. -/
-private theorem allCodes_foldlM_applyAuthorization {chainId : Nat} :
-    ∀ {auths : List Authorization} {start done : Delegations Meter},
-      auths.foldlM (applyAuthorization fork chainId) start = .ok done →
-      AllCodes start.state → AllCodes done.state
-  | [], _, _, h, available => by
-    cases h
-    exact available
-  | _ :: _, _, _, h, available => by
-    obtain ⟨next, hnext, h⟩ := Base.bind_ok_iff.mp h
-    exact allCodes_foldlM_applyAuthorization h (allCodes_applyAuthorization hnext available)
-
-/-! ## The message -/
-
-/-- Preparing the first frame of a message keeps every code. -/
-private theorem allCodes_prepareFirstFrame {chainId : Nat} {message : Message fork}
-    {state : TransactionState} {substate : Substate} {auths : List Authorization}
-    {paid : Std.ExtTreeSet Address} {first : FirstFrame fork Meter} (available : AllCodes state)
-    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
-      .ok first) :
-    AllCodes first.state :=
-  prepareFirstFrame_state_of (P := AllCodes) available
-    (fun _ hdone => allCodes_foldlM_applyAuthorization hdone available)
-    (fun _ a v => v.recordAccountRead a) h
-
-/-- The message of a transaction keeps every code. -/
-private theorem allCodes_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
-    {message : Message fork} {state : TransactionState} {substate : Substate}
-    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {output : CallOutput}
-    (available : AllCodes state)
-    (h : processMessageCall (Meter := Meter) chainId message state substate auths paid =
-      .ok output) :
-    AllCodes output.state := by
-  rcases processMessageCall_ok_cases h with
-    ⟨_, _, _, _, hs⟩ | ⟨first, hprep, hcase⟩
-  · rw [hs]
-    exact .of_same (state := state) (fun _ => rfl) (fun _ => rfl) rfl available
-  have vfirst := allCodes_prepareFirstFrame available hprep
-  rcases hcase with ⟨_, evm, _, hrun, hs⟩ | ⟨_, _, evm, _, hrun, hs⟩
-  · rw [hs, state_ofFrame]
-    exact ⟨hasCodes_processCreateMessage hrun vfirst.1,
-      hasPreCodes_processCreateMessage hrun vfirst.2⟩
-  · rw [hs, state_ofFrame]
-    exact ⟨hasCodes_processMessage hrun vfirst.1, hasPreCodes_processMessage hrun vfirst.2⟩
-
-/-! ## The transaction -/
-
-/-- Buying gas keeps every code, since it raises a nonce and takes a fee. -/
-private theorem allCodes_buyGas {env : BlockEnvironment fork} {state state' : TransactionState}
-    {sender : Address} {tx : Transaction} (available : AllCodes state)
-    (h : buyGas env state sender tx = .ok state') : AllCodes state' := by
-  unfold buyGas at h
-  rw [paidBaseFee_empty] at h
-  obtain ⟨mid, h1, h2⟩ := Base.bind_ok_iff.mp h
-  have vmid : AllCodes mid := available.modifyState (fun _ hf => by cases hf; rfl) h1
-  refine vmid.modifyState (fun updated hupd => ?_) h2
-  split at hupd
-  · cases hupd
-    rfl
-  · cases hupd
-
-/-- A credit of ether keeps every code. -/
-private theorem allCodes_creditEther {tx tx' : TransactionState} {address : Address}
-    {amount : Nat} (available : AllCodes tx) (h : creditEther fork tx address amount = .ok tx') :
-    AllCodes tx' :=
-  available.modifyState (fun updated hupd => by rw [Account.credit_frame hupd])
-    (creditEther_eq_ok h).2
-
-/-- Settling gas keeps every code.
-
-It credits ether, and it may delete an empty beneficiary. -/
-private theorem allCodes_settleGas {env : BlockEnvironment fork}
-    {state state' : TransactionState} {sender : Address} {tx : Transaction}
-    {gasLeft refundCounter used : Nat} (available : AllCodes state)
-    (h : settleGas env state sender tx gasLeft refundCounter = .ok (state', used)) :
-    AllCodes state' := by
-  obtain ⟨mid, h1, h2, rfl⟩ := settleGas_eq_ok_iff.mp h
-  have vmid := allCodes_creditEther available h1
-  rcases payBeneficiary_eq_ok_iff.mp h2 with ⟨-, -, -, rfl⟩ | ⟨-, h2⟩
-  · split
-    · exact vmid.destroyAccount _
-    · exact vmid
-  · exact allCodes_creditEther vmid h2
-
-/-- The deletions at the end of a transaction keep every code, since they leave the empty code. -/
-private theorem allCodes_deleteAccounts {state state' : TransactionState} {output : CallOutput}
-    (available : AllCodes state) (h : deleteAccounts fork state output = .ok state') :
-    AllCodes state' :=
-  deleteAccounts_invariant AllCodes h available
-    (fun _ address _ _ hs hc => ⟨hasCodes_clearAccountPreservingBalance hc hs.1,
-      hasPreCodes_modifyState hc (hasPreCodes_destroyStorage address hs.2)⟩)
-    (fun _ address _ hs => hs.destroyAccount address)
-
-/-- A run of a transaction keeps every code, when its block holds every code. -/
-private theorem allCodes_runTransaction [LawfulGasMeter Meter] {env : BlockEnvironment fork}
-    {block : BlockState} {included : Included} {tx : Transaction} {output : TransactionOutput}
-    (h : runTransaction Meter env block included tx = .ok output)
-    (available : HasCodes (TransactionState.ofBlock block)) : AllCodes output.state := by
-  obtain ⟨target, bought, message, out, settled, -, hBought, -, hOutput, -,
-    hSettle, hDeleted⟩ := runTransaction_eq_ok h
-  have vb := allCodes_buyGas (allCodes_ofBlock available) hBought
-  have vout := allCodes_processMessageCall vb hOutput
-  exact allCodes_deleteAccounts (allCodes_settleGas vout hSettle) hDeleted
 
 /-! ## No missing code -/
 
@@ -275,8 +142,8 @@ private theorem noMissRead_foldlM_applyAuthorization [LawfulGasMeter Meter] {cha
     intro c read h
     rcases Base.bind_eq_error h with h | ⟨next, hnext, h⟩
     · exact noMissRead_applyAuthorization available c read h
-    · exact noMissRead_foldlM_applyAuthorization (allCodes_applyAuthorization hnext available) c
-        read h
+    · exact noMissRead_foldlM_applyAuthorization
+        (available.of_keeps (keepsCodeOrigin_applyAuthorization hnext)) c read h
 
 /-- The first frame of a message on a state that holds every code has no missing code. -/
 private theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : Nat}
@@ -300,7 +167,7 @@ private theorem noMissRead_prepareFirstFrame [LawfulGasMeter Meter] {chainId : N
     dsimp only at h
     rcases Base.bind_eq_error h with h | ⟨done, hdone, h⟩
     · exact noMissRead_foldlM_applyAuthorization available c read h
-    have vdone := allCodes_foldlM_applyAuthorization hdone available
+    have vdone := available.of_keeps (keepsCodeOrigin_applyAuthorizations hdone)
     generalize hs1 : (if message.value ≠ 0 then done.state.recordAccountRead target
       else done.state) = s1 at h
     have v1 : AllCodes s1 := by
@@ -349,7 +216,7 @@ private theorem noMiss_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
   rintro _ h c rfl
   rcases processMessageCall_error_cases h with ⟨read, hprep, _⟩ | ⟨first, hprep, hcase⟩
   · exact noMissRead_prepareFirstFrame available c read hprep
-  have vfirst := allCodes_prepareFirstFrame available hprep
+  have vfirst := available.of_keeps (keepsCodeOrigin_prepareFirstFrame hprep)
   rcases hcase with ⟨_, h⟩ | ⟨_, _, h⟩
   · exact processCreateMessage_ne_missingCode vfirst.1 c h
   · exact processMessage_ne_missingCode vfirst.1 c h
@@ -362,7 +229,7 @@ private theorem noMiss_runTransaction [LawfulGasMeter Meter] {env : BlockEnviron
   rintro _ h c rfl
   rcases runTransaction_state_error_cases h with he | ⟨_, _, _, -, hbought, -, hcase⟩
   · cases error_buyGas he
-  have vb := allCodes_buyGas (allCodes_ofBlock available) hbought
+  have vb := (allCodes_ofBlock available).of_keeps (keepsCodeOrigin_buyGas hbought)
   rcases hcase with h | ⟨_, -, h⟩
   · exact noMiss_processMessageCall vb _ h c rfl
   · obtain ⟨_, he⟩ := error_settleGas h
@@ -376,7 +243,7 @@ theorem processMessageCall_hasCodes [LawfulGasMeter Meter] {chainId : Nat}
     (h : processMessageCall (Meter := Meter) chainId message (.ofBlock block) substate auths
       paid = .ok output) :
     HasCodes output.state :=
-  (allCodes_processMessageCall (allCodes_ofBlock available) h).1
+  (keepsCodeOrigin_processMessageCall h).hasCodes available
 
 /-- A call on a block that holds every code never aborts for a missing code. -/
 theorem processMessageCall_ne_missingCode [LawfulGasMeter Meter] {chainId : Nat}
@@ -396,11 +263,8 @@ theorem processTransaction_hasCodes {fork : Fork} {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction} {output : TransactionOutput}
     (h : processTransaction env block included tx = .ok output)
     (available : HasCodes (TransactionState.ofBlock block)) :
-    HasCodes output.state ∧ HasPreCodes output.state := by
-  rw [processTransaction_unfold] at h
-  split at h
-  · exact allCodes_runTransaction h available
-  · exact allCodes_runTransaction h available
+    HasCodes output.state ∧ HasPreCodes output.state :=
+  (allCodes_ofBlock available).of_keeps (keepsCodeOrigin_processTransaction h)
 
 /-- A transaction never aborts for a missing code when its block holds the code of every account.
 

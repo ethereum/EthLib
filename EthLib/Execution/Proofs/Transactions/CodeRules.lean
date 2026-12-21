@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Proofs.Evm.Call.CodeRules
 public import EthLib.Execution.Proofs.Evm.Call.Delegation
 public import EthLib.Execution.Proofs.Transactions.Authorization
+public import EthLib.Execution.Proofs.Transactions.CodeOrigin
 public import EthLib.Execution.Proofs.Transactions.Process
 public import EthLib.Execution.Proofs.Transactions.Replay
 public import EthLib.Execution.Proofs.Transactions.Unfold
@@ -156,13 +157,6 @@ theorem codeWrites_foldl_destroy :
     refine (codeWrites_foldl_destroy rest _).trans ?_
     dsimp only
     split <;> rfl
-
-/-- The deletions at the end of a transaction keep the written codes. -/
-theorem codeWrites_deleteAccounts {state state' : TransactionState} {output : CallOutput}
-    (h : deleteAccounts fork state output = .ok state') :
-    state'.codeWrites = state.codeWrites :=
-  deleteAccounts_invariant (fun s => s.codeWrites = state.codeWrites) h rfl
-    (fun _ _ _ _ hs hc => (codeWrites_modifyState hc).trans hs) (fun _ _ _ hs => hs)
 
 /-- A run of a transaction keeps the rules from the state of its block. -/
 private theorem keepsCodeRules_runTransaction [LawfulGasMeter Meter]
