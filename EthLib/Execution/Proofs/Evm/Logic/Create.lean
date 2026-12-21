@@ -132,7 +132,8 @@ theorem createStep_child
   simp only at hst hstatic hbal hnonce hdepth haddr hdeploy hgas hread ⊢
   subst hst
   have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) = false := by
+      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
+      false := by
     revert hinit
     cases maxInitCodeSize fork <;> simp <;> omega
   obtain ⟨state', hinc⟩ := State.TransactionState.incrementNonce_isOk fork
@@ -212,7 +213,8 @@ theorem createStep_skip {scheme : CreateScheme}
   simp only at hst hstatic hskip hgas hread ⊢
   subst hst
   have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) = false := by
+      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
+      false := by
     revert hinit
     cases maxInitCodeSize fork <;> simp <;> omega
   have hlen : rest.length ≠ STACK_LIMIT := by
@@ -306,7 +308,8 @@ theorem createStep_collision {scheme : CreateScheme}
   simp only at hst hstatic hbal hnonce hdepth haddr hclash hgas hread ⊢
   subst hst
   have hlim : (maxInitCodeSize fork).any (· < (memoryReadBytes (memoryExtend memory
-      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) = false := by
+      (extendMemory memory.size [(start, size)]).expandBy) start.toNat size.toNat).size) =
+      false := by
     revert hinit
     cases maxInitCodeSize fork <;> simp <;> omega
   have hlen : rest.length ≠ STACK_LIMIT := by
