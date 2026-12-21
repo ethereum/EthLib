@@ -16,7 +16,7 @@ A message that is ignored or rejected leaves the messages seen as they were.
 
 A valid message adds its keys, and those keys can always be computed.
 
-So the dispatch fails only when the validator of the topic fails, and accepts exactly when it does.
+So the dispatch fails only when the validator of the topic fails.
 
 After a run of votes on payloads, a later vote with the key of an accepted one is ignored.
 -/
@@ -176,7 +176,7 @@ theorem exists_validateGossipMessage_eq_accept_iff :
     obtain ⟨after, recorded⟩ := GossipMessage.recordSeen_of_accept validated
     exact ⟨after, validateGossipMessage_of_accept validated recorded⟩
 
-/-! ## Replay protection across a history of payload votes -/
+/-! ## Votes on payloads across a run -/
 
 /-- An arrival of a vote: the store, the time in ms and the vote. -/
 private abbrev PayloadVoteEvent (preset : Preset) (fork : Fork) :=
@@ -188,7 +188,7 @@ private def payloadVotePasses (config : Config) (checks : SignatureChecks)
   decide ((validatePayloadAttestationMessage config checks seen event.1 gloas event.2.2
     event.2.1).toOption = some .accept)
 
-/-- The messages seen after the dispatch of an arrival; an error of the store keeps them. -/
+/-- The messages seen after the dispatch of an arrival, kept as they were on an error. -/
 private def advancePayloadVote (config : Config) (checks : SignatureChecks)
     (setup : TrustedSetup) (blockHashOf : BlockHashOf preset fork)
     (statuses : PayloadStatuses) (gloas : .glamsterdam ≤ fork)
@@ -208,12 +208,14 @@ private theorem advancePayloadVote_eq {gloas : .glamsterdam ≤ fork}
         seen.recordPayloadAttestationMessage event.2.2
       else seen := by
   unfold advancePayloadVote payloadVotePasses
+  -- An error of the checks is an error of the dispatch, which keeps the record.
   cases validated : validatePayloadAttestationMessage config checks seen event.1 gloas event.2.2
       event.2.1 with
   | error e =>
     simp [validateGossipMessage, GossipMessage.validate, validated, bind, Except.bind,
       Except.toOption]
   | ok outcome =>
+    -- An accepted vote records its key; any other outcome keeps the record.
     by_cases accepted : outcome = .accept
     · subst accepted
       rw [validateGossipMessage_of_accept (message := .payloadAttestationMessage gloas event.2.2)
@@ -232,6 +234,7 @@ private theorem gloasSlot_of_payloadVotePasses {gloas : .glamsterdam ≤ fork}
     config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset event.2.2.data.slot := by
   by_cases early : config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset event.2.2.data.slot
   · exact early
+  -- Before Gloas the first check rejects the vote.
   simp [payloadVotePasses, validatePayloadAttestationMessage, early, rejectUnless,
     ValidationResult.andThenM, pure, Except.pure, Except.toOption] at passes
 
@@ -242,6 +245,7 @@ private theorem payloadVotePasses_prepend {gloas : .glamsterdam ≤ fork}
       ((event.2.2.data.slot, event.2.2.validatorIndex) ∉ keys &&
         payloadVotePasses config checks gloas seen event) := by
   by_cases mem : (event.2.2.data.slot, event.2.2.validatorIndex) ∈ keys
+  -- A vote with a prepended key that passed would be from Gloas on, so it is ignored instead.
   · simp only [mem, not_true_eq_false, decide_false, Bool.false_and]
     cases passes : payloadVotePasses config checks gloas (prependPayloadVoteKeys seen keys) event
     · rfl
@@ -250,6 +254,7 @@ private theorem payloadVotePasses_prepend {gloas : .glamsterdam ≤ fork}
         List.mem_append.mpr (.inl mem)
       simp [payloadVotePasses, validatePayloadAttestationMessage_of_seen
         (gloasSlot_of_payloadVotePasses passes) known, Except.toOption] at passes
+  -- Any other vote reads the record at a key that the prepended keys do not hold.
   · simp only [mem, not_false_eq_true, decide_true, Bool.true_and]
     unfold payloadVotePasses
     rw [validatePayloadAttestationMessage_congr_seen (other := seen)
@@ -270,6 +275,7 @@ private theorem foldl_advancePayloadVote {gloas : .glamsterdam ≤ fork}
     simp only [List.mem_reverse, List.mem_eraseDups]
     cases passes : payloadVotePasses config checks gloas seen event with
     | false => simp [passes]
+    -- A passing vote whose key passed earlier is ignored; a new key goes in front.
     | true =>
       simp only [List.filter_cons_of_pos passes, List.filter_nil, List.map_cons, List.map_nil,
         eraseDups_append_singleton]
@@ -281,8 +287,7 @@ private theorem foldl_advancePayloadVote {gloas : .glamsterdam ≤ fork}
 
 /-- Running votes through gossip records the keys of the accepted votes, once each, newest first.
 
-A vote is accepted when it passes on the starting record and no earlier accepted vote has its key.
--/
+A vote is accepted when it passes on the starting record and no earlier accepted one has its key. -/
 theorem foldl_validateGossipMessage_payloadAttestationMessage
     -- The fork is at least Gloas.
     (gloas : .glamsterdam ≤ fork)
@@ -295,7 +300,7 @@ theorem foldl_validateGossipMessage_payloadAttestationMessage
       decide ((validatePayloadAttestationMessage config checks initial event.1 gloas
         event.2.2 event.2.1).toOption = some .accept)).map fun event =>
           (event.2.2.data.slot, event.2.2.validatorIndex)
-    -- Dispatching the votes in turn, an error of the store keeping the record, prepends them.
+    -- Dispatching the votes in turn puts those keys before the record, once each, newest first.
     events.foldl (fun seen event =>
       ((validateGossipMessage config checks setup blockHashOf seen event.1 statuses event.2.1
         (.payloadAttestationMessage gloas event.2.2)).toOption.map Prod.snd).getD seen)
@@ -304,7 +309,7 @@ theorem foldl_validateGossipMessage_payloadAttestationMessage
         keys.eraseDups.reverse ++ initial.payloadAttestationValidators } :=
   foldl_advancePayloadVote (seen := initial) events
 
-/-- After a history of votes, a later vote is ignored if its key passed, else checked as before. -/
+/-- After a run of votes, a vote with the key of an accepted one is ignored. -/
 theorem validatePayloadAttestationMessage_after_history
     -- The fork is at least Gloas.
     (gloas : .glamsterdam ≤ fork)
@@ -334,6 +339,7 @@ theorem validatePayloadAttestationMessage_after_history
     foldl_advancePayloadVote (seen := initial) events
   rw [run]
   split
+  -- A key among those of the accepted votes is in the record, so the vote is ignored.
   · rename_i mem
     obtain ⟨event, inFilter, sameKey⟩ := List.mem_map.mp mem
     have passes : payloadVotePasses config checks gloas initial event = true :=
@@ -342,6 +348,7 @@ theorem validatePayloadAttestationMessage_after_history
     rw [show event.2.2.data.slot = vote.data.slot from congrArg Prod.fst sameKey] at gloasSlot
     exact validatePayloadAttestationMessage_of_seen gloasSlot
       (List.mem_append.mpr (.inl (by simpa [List.mem_eraseDups] using mem)))
+  -- Any other key is absent from the prepended keys, so the record reads as the starting one.
   · rename_i fresh
     exact validatePayloadAttestationMessage_congr_seen
       (by simp [prependPayloadVoteKeys, List.mem_eraseDups, fresh])

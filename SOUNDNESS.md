@@ -11661,9 +11661,10 @@ They call the same dispatch as gossip, `validateGossipMessage` (`Consensus/Gossi
 `validateGossipMessage_outcome` and `validateGossipMessage_eq_error` (`Consensus/Proofs/Gossip/Message.lean`) show that the dispatch returns the outcome of the validator of the topic, and fails only when that validator fails.
 `exists_validateGossipMessage_eq_accept_iff` shows that the dispatch accepts a message exactly when the validator of its topic accepts it.
 Across a run of votes on payloads, `foldl_validateGossipMessage_payloadAttestationMessage` shows that the dispatch records the key of each accepted vote once, newest first.
-`validatePayloadAttestationMessage_after_history` shows that a later vote is then ignored if its key is among those of the votes that pass on the starting record, and otherwise gets the outcome its checks give there.
+`validatePayloadAttestationMessage_after_history` shows that a later vote is then ignored if a vote with its key was accepted.
+Otherwise the later vote gets the outcome that its checks give on the starting record.
 `validatePayloadAttestationMessage_congr_seen` (`Consensus/Proofs/Gossip/Payload.lean`) shows that the checks of a vote read the messages seen only at its own slot and member.
-`submitPool_payloadAttestations_snd` (`Consensus/Proofs/BeaconApi/Submit.lean`) gives the same record of keys after a request of votes to the pool endpoint.
+`submitPool_payloadAttestations_snd` (`Consensus/Proofs/BeaconApi/Submit.lean`) shows that a request of votes to the pool endpoint records the keys of its accepted votes in the same way: once each, newest first.
 `validateGossipMessage_of_not_accept` shows that an ignored or rejected message leaves the keys seen as they were, and `GossipMessage.recordSeen_of_accept` that the keys of an accepted message can always be recorded.
 `messageFailure_of_ok` (`Consensus/Proofs/BeaconApi/Submit.lean`) shows that a message fails exactly when gossip does not accept it, with the reason of gossip and the same keys after it.
 `messageFailure_of_error` shows that an error of the fork choice fails the message, with the keys from before it.

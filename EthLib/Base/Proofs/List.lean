@@ -96,7 +96,7 @@ theorem nodup_eraseDups {α : Type} [BEq α] [LawfulBEq α] (l : List α) : l.er
         simp at mem
       · exact Nat.le_trans (List.length_filter_le _ _) (by simpa using short)
 
-/-- Removing the duplicates of a list with one more element at its end adds it if it is new. -/
+/-- Removing the duplicates of a list with one more last element adds it at the end if it is new. -/
 theorem eraseDups_append_singleton {α : Type} [BEq α] [LawfulBEq α] (l : List α) (a : α) :
     (l ++ [a]).eraseDups = if a ∈ l then l.eraseDups else l.eraseDups ++ [a] := by
   rw [List.eraseDups_append]

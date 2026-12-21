@@ -306,11 +306,11 @@ theorem validatePayloadAttestationMessage_recordPayloadAttestationMessage
   validatePayloadAttestationMessage_of_seen gloasSlot (by
     simp [Seen.recordPayloadAttestationMessage, sameSlot, sameValidator])
 
-/-- The checks of a vote read the votes seen only at the slot and the member of the vote. -/
+/-- The checks of a vote read the messages seen only at the slot and the member of the vote. -/
 theorem validatePayloadAttestationMessage_congr_seen
     -- Let `other` be a second record of the messages seen.
     {other : Seen}
-    -- The two records agree on whether a vote of its member at its slot was seen.
+    -- The two records agree on whether a vote of the member of the vote, at its slot, was seen.
     (same : (message.data.slot, message.validatorIndex) ∈ seen.payloadAttestationValidators ↔
       (message.data.slot, message.validatorIndex) ∈ other.payloadAttestationValidators) :
     -- The checks of the vote give the same outcome on both records.

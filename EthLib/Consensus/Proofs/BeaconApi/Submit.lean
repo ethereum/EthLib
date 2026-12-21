@@ -27,8 +27,6 @@ A sync committee message goes on the subnets of the seats of its validator, else
 Its item passes only if its validator sits in the committee that signs in the slot of the message.
 
 An attestation item passes only on the subnet that the head state computes for it.
-
-A request of votes on payloads records the key of each accepted vote once, newest first.
 -/
 
 @[expose] public section
@@ -463,9 +461,11 @@ theorem submitPool_singleAttestations_subnet {electra : .pectra ≤ fork}
 
 end Vote
 
-/-! ## Votes on payloads -/
+/-! ## Votes on payloads
 
-/-- A run of items of one vote each keeps the keys that the dispatch of the votes in turn keeps. -/
+A request of votes on payloads records the key of each accepted vote once, newest first. -/
+
+/-- A run of items of one vote each leaves the keys that dispatching the votes in turn leaves. -/
 private theorem submitFrom_snd_payloadAttestations
     -- The fork is at least Gloas.
     (gloas : .glamsterdam ≤ fork)
