@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Slasher
 public import EthLib.Consensus.Proofs.Transition.Block
+import Batteries.Data.UInt
 
 /-!
 # Proofs: what a slasher finds among the recorded votes of one validator
@@ -13,6 +14,8 @@ The one exception is a double vote with two different data of one root.
 A window of recent epochs loses the votes before it that surround a new vote or double it.
 
 Stored spans agree with the list surround checks on their kept votes, for a source in the window.
+
+They do not depend on the order in which the votes are recorded.
 
 The spans follow the min-max surround design of [eth2-surround], with 64-bit distances.
 
@@ -561,55 +564,35 @@ theorem record_eq_self {spans : Spans window} {vote : AttestationData}
     spans.record vote = spans := by
   simp [record, skipped]
 
+/-- Folding an optional distance into the lesser of two gives one result in either order. -/
 private theorem elim_min_comm (x : Option UInt64) (a b : UInt64) :
     min b (x.elim a (min a)) = min a (x.elim b (min b)) := by
-  cases x with
-  | none =>
-    simp only [Option.elim]
-    apply UInt64.toNat_inj.mp
-    simp only [UInt64.min_def, UInt64.le_iff_toNat_le]
-    split <;> split <;> omega
-  | some c =>
-    simp only [Option.elim]
-    apply UInt64.toNat_inj.mp
-    simp only [UInt64.min_def, UInt64.le_iff_toNat_le]
-    repeat (first | split | omega)
+  cases x <;> simp only [Option.elim] <;> apply UInt64.toNat_inj.mp <;>
+    simp only [UInt64.toNat_min] <;> omega
 
+/-- Folding an optional distance into the greater of two gives one result in either order. -/
 private theorem elim_max_comm (x : Option UInt64) (a b : UInt64) :
     max b (x.elim a (max a)) = max a (x.elim b (max b)) := by
-  cases x with
-  | none =>
-    simp only [Option.elim]
-    apply UInt64.toNat_inj.mp
-    simp only [UInt64.max_def, UInt64.le_iff_toNat_le]
-    split <;> split <;> omega
-  | some c =>
-    simp only [Option.elim]
-    apply UInt64.toNat_inj.mp
-    simp only [UInt64.max_def, UInt64.le_iff_toNat_le]
-    repeat (first | split | omega)
+  cases x <;> simp only [Option.elim] <;> apply UInt64.toNat_inj.mp <;>
+    simp only [UInt64.toNat_max] <;> omega
 
-private theorem spans_ext {s t : Spans window} (sameFirst : s.first = t.first)
+/-- Two spans are equal when their first epochs and all their stored distances agree. -/
+private theorem ext_of_getElem {s t : Spans window} (sameFirst : s.first = t.first)
     (sameMin : ∀ position : Fin window, s.minDistances[position] = t.minDistances[position])
     (sameMax : ∀ position : Fin window, s.maxDistances[position] = t.maxDistances[position]) :
     s = t := by
-  cases s with
-  | mk sf smin smax =>
-    cases t with
-    | mk tf tmin tmax =>
-      simp only [] at sameFirst
-      subst sameFirst
-      congr 1
-      · exact Vector.ext fun i hi => sameMin ⟨i, hi⟩
-      · exact Vector.ext fun i hi => sameMax ⟨i, hi⟩
+  cases s; cases t; cases sameFirst
+  congr 1
+  · exact Vector.ext fun i hi => sameMin ⟨i, hi⟩
+  · exact Vector.ext fun i hi => sameMax ⟨i, hi⟩
 
-/-- Recording two votes in either order produces the exact same stored spans. -/
+/-- Recording two votes in either order gives the same stored spans. -/
 theorem record_comm (spans : Spans window) (vote₁ vote₂ : AttestationData) :
     (spans.record vote₁).record vote₂ = (spans.record vote₂).record vote₁ := by
   by_cases inOne : spans.first ≤ vote₁.source.epoch ∧ vote₁.source.epoch ≤ vote₁.target.epoch
   · by_cases inTwo : spans.first ≤ vote₂.source.epoch ∧ vote₂.source.epoch ≤ vote₂.target.epoch
-    · apply spans_ext
-      · rw [first_record, first_record, first_record, first_record]
+    · apply ext_of_getElem
+      · simp only [first_record]
       · intro position
         rw [minDistances_record, minDistances_record, minDistances_record, minDistances_record]
         simp only [first_record, epochAt]
@@ -624,27 +607,17 @@ theorem record_comm (spans : Spans window) (vote₁ vote₂ : AttestationData) :
           by_cases hitTwo : vote₂.source.epoch < spans.first + position.val.toUInt64 ∧
             spans.first + position.val.toUInt64 < vote₂.target.epoch <;>
           simp [inOne, inTwo, hitOne, hitTwo, elim_max_comm]
-    · have skipTwo : ¬((spans.record vote₁).first ≤ vote₂.source.epoch ∧
-          vote₂.source.epoch ≤ vote₂.target.epoch) := by
-        rw [first_record]
-        exact inTwo
-      rw [record_eq_self skipTwo, record_eq_self inTwo]
-  · have skipOne : ¬((spans.record vote₂).first ≤ vote₁.source.epoch ∧
-        vote₁.source.epoch ≤ vote₁.target.epoch) := by
-      rw [first_record]
-      exact inOne
-    rw [record_eq_self inOne, record_eq_self skipOne]
+    -- Recording skips the second vote, before or after the first.
+    · rw [record_eq_self (by rwa [first_record]), record_eq_self inTwo]
+  -- Recording skips the first vote, before or after the second.
+  · rw [record_eq_self (spans := spans.record vote₂) (by rwa [first_record]),
+      record_eq_self inOne]
 
-/-- Recording a list of votes in any permutation produces the exact same stored spans. -/
-theorem recordAll_perm (first : Epoch) {votes votes' : List AttestationData}
+/-- From one first epoch, recording a list of votes in any order gives the same stored spans. -/
+theorem recordAll_perm {first : Epoch} {votes votes' : List AttestationData}
     (perm : votes.Perm votes') :
-    (recordAll first votes : Spans window) = recordAll first votes' := by
-  induction perm with
-  | nil => rfl
-  | cons _ _ ih => rw [recordAll_cons, recordAll_cons, ih]
-  | swap _ _ _ =>
-    rw [recordAll_cons, recordAll_cons, recordAll_cons, recordAll_cons, record_comm]
-  | trans _ _ left right => exact left.trans right
+    (recordAll first votes : Spans window) = recordAll first votes' :=
+  perm.foldr_eq' (fun _ _ _ _ _ => record_comm _ _ _) _
 
 end Spans
 
