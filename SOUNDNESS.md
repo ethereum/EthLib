@@ -13518,7 +13518,7 @@ A later deposit to that key only tops it up.
 `applyPendingDeposit_pq_newKey_topUp` (`Consensus/Proofs/Transition/PqDepositCredentials.lean`) proves it for a validator, for two deposits that name one new key, a leanXMSS key or a legacy one.
 When the credentials of the first are not BLS credentials, the first gives the validator with them.
 The second adds its amount to that balance, whatever credentials it carries.
-`applyPendingDeposit_pq_newKey_topUp_ok_iff` (same file) shows that the second deposit applies exactly when the sum of both amounts is below `2^64`.
+`applyPendingDeposit_pq_newKey_topUp_ok_iff` (same file) shows that, once the first has applied, the second deposit applies exactly when the sum of both amounts is below `2^64`.
 [EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#why-are-deposits-no-longer-signed) names this as the risk that a first deposit is front-run, and names the preregistrations of EIP-8205 as the defence.
 EthLib models no preregistration at PQ, so nothing in EthLib prevents a first deposit from being front-run.
 
