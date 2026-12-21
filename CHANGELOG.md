@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, the first of two deposits to a new key fixes its validator ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
+- In Lean on the PQ branch, the first of two deposits to a new key fixes its validator ([#7013](https://github.com/ethereum/EthLib/pull/7013), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
   The second deposit only adds its amount to the balance of that validator.
   `applyPendingDeposit_pq_first_fixes` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two deposits that name one new key, and reads no signature and no credentials of the second.
   `applyPendingDeposit_pq_first_credentials` (new, same file) states that the validator has the withdrawal credentials of the first deposit.
