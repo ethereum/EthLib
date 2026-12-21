@@ -5785,6 +5785,7 @@ Not yet released.
   The termination proof of the interpreter's step reads `messageInstruction_decreases`, which reads `createStep_decreases`.
   Both are unchanged, as is every other statement of the file.
   Migration: use `createStep_decreases` for a creation step, or copy the proof of a helper from the file.
+
 - In Lean, one spec lemma bounds the gas of a frame after the rollback on error, and the bound on the charge of a code deposit is private to its file ([#6938](https://github.com/ethereum/EthLib/pull/6938)).
   `gasHeld_rollbackOnError_le` (new, `Execution/Evm/Call/MessageCall.lean`) states that the rollback of a frame on error never raises the gas that the frame holds; the run of a message proves its result type with it.
   It replaces the tactic block inside that run, the same block in the statement of `processMessage_unfold` (`Execution/Proofs/Evm/Call/MessageCall.lean`), and a private copy in `Execution/Proofs/Evm/Call/NoninterferenceRun.lean`.
