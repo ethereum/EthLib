@@ -16,8 +16,6 @@ So the error of every frame that a call or a creation returns does not abort.
 When such a frame records a revert, its meter is rolled back.
 
 When it records any other error, its meter is that of a halt, and a call has no output.
-
-From Byzantium, a creation that halts has no output either.
 -/
 
 @[expose] public section
