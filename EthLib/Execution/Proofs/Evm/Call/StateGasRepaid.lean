@@ -291,7 +291,7 @@ theorem StateGasMeter.reservoir_of_step_eq_child {evm caller : Evm fork StateGas
 
 /-- A message that a repaid frame sends carries no reservoir, or leaves its caller no spill.
 
-So the meter of the caller, with the reservoir of the message back, is repaid. -/
+That is, the meter of the caller with the reservoir of the message put back is repaid. -/
 theorem StateGasMeter.reservoir_eq_zero_or_spill_eq_zero_of_step_eq_child
     {evm caller : Evm fork StateGasMeter} {message : Message fork}
     {resume : Evm fork StateGasMeter → Except EvmError (Evm fork StateGasMeter)}
