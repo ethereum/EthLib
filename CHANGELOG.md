@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, a new code, the purchase of gas and the first frame of a message keep every word of storage before the transaction, the original value of EIP-2200 ([#7025](https://github.com/ethereum/EthLib/pull/7025)).
   `TransactionState.getStorageOriginal_setCode` (new, `Execution/Proofs/State/Tracker.lean`) states it for a new code.
   `getStorageOriginal_prepareFirstFrame` and `getStorageOriginal_buyGas` (new, `Execution/Proofs/Transactions/StorageAt.lean`) state it for the first frame and for the purchase of gas.
+
 - In Lean, a call or a creation that succeeds from a state with no cleared slot at an account with a nonce or code ends with at least the refund counter it starts with, at every fork, when the code of the call runs at an account with a nonce or code and the creation goes to an address with neither ([#7024](https://github.com/ethereum/EthLib/pull/7024)).
   `processMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty` and `processCreateMessage_refundCounter_le_of_nonceOrCodeClearedSlots_eq_empty` (new, `Execution/Proofs/Evm/Call/Refund.lean`) state it for a call and for a creation.
   `TransactionState.getStorageOriginal_ofBlock` (new, `Execution/Proofs/State/FreshSlots.lean`) states that a block state reads each word as before the transaction.
