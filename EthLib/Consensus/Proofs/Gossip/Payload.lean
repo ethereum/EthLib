@@ -14,6 +14,8 @@ Once the computed inputs are fixed, the outcome is that chain.
 From the chain follows which messages each topic accepts and ignores.
 
 A valid message records its key, and a message with the same key is then ignored.
+
+The checks of a vote read the messages seen only at its own key.
 -/
 
 @[expose] public section
@@ -303,6 +305,22 @@ theorem validatePayloadAttestationMessage_recordPayloadAttestationMessage
       .ok (.ignore "already seen payload attestation from this validator") :=
   validatePayloadAttestationMessage_of_seen gloasSlot (by
     simp [Seen.recordPayloadAttestationMessage, sameSlot, sameValidator])
+
+/-- The checks of a vote read the votes seen only at the slot and the member of the vote. -/
+theorem validatePayloadAttestationMessage_congr_seen
+    -- Let `other` be a second record of the messages seen.
+    {other : Seen}
+    -- The two records agree on whether a vote of its member at its slot was seen.
+    (same : (message.data.slot, message.validatorIndex) ∈ seen.payloadAttestationValidators ↔
+      (message.data.slot, message.validatorIndex) ∈ other.payloadAttestationValidators) :
+    -- The checks of the vote give the same outcome on both records.
+    validatePayloadAttestationMessage config checks seen store gloas message currentTimeMs =
+      validatePayloadAttestationMessage config checks other store gloas message currentTimeMs := by
+  have contains : seen.payloadAttestationValidators.contains
+      (message.data.slot, message.validatorIndex) =
+      other.payloadAttestationValidators.contains (message.data.slot, message.validatorIndex) :=
+    Bool.eq_iff_iff.mpr (by simpa only [List.contains_iff_mem] using same)
+  simp only [validatePayloadAttestationMessage, contains]
 
 /-- Once its inputs are computed, the outcome of a vote is its chain of checks, in order. -/
 theorem validatePayloadAttestationMessage_eq
