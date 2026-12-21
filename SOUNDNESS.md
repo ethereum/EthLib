@@ -12780,8 +12780,6 @@ That transaction passed the inclusion checks, so its gas limit is at least 12000
 Its sender holds that gas limit at a price of at least the base fee in a balance below `2^256` (`stateTransition_baseFee_mul_txGas_lt`).
 So twice the base fee is below `2^256`, and the rule raises it by at most itself plus 1, for every gas limit, a target of 0 included (`calculateBaseFeePerGas_lt_two_pow_256`, `Proofs/Fees/BaseFee.lean`).
 At or below its target the base fee does not rise.
-For any parent gas limit of at least 2, `calculateBaseFeePerGas_lt_iff` (`Proofs/Fees/BaseFee.lean`) gives the exact starting-fee ceiling below which one step stays under a target fee.
-`baseFeeWithinSteps_iff` propagates that threshold backward across a list of constrained steps to characterize the exact half-open interval of starting fees.
 These read the header check, the inclusion checks and the gas that the body counts, so they hold at every fork from London at which a block passes the transition.
 
 Suppose the base fee that the chain gives the first block of the run is below `2^256`.
