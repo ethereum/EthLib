@@ -24,7 +24,7 @@ open Base Cryptography.Bls Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
 
-/-- The number of epochs in a span: `floor(SLOTS_PER_HISTORICAL_ROOT / SLOTS_PER_EPOCH)`. -/
+/-- The number of epochs in a span, `floor(SLOTS_PER_HISTORICAL_ROOT / SLOTS_PER_EPOCH)`. -/
 def spanEpochs (preset : Preset) : Nat :=
   (preset.SLOTS_PER_HISTORICAL_ROOT / preset.SLOTS_PER_EPOCH).toNat
 
@@ -666,9 +666,9 @@ theorem Run.historicalSummaries_added
           (spanEpochs preset *
             ((getCurrentEpoch first.state).toNat / spanEpochs preset +
               last.state.historicalRoots.data.size + i + 1)) ∧
-      -- The entry's block summary root is the hash tree root of the block roots after that slot.
+      -- Its block summary root is the hash tree root of the block roots that step reaches.
       SszType.hashTreeRoot y.state.blockRoots = .ok entry.blockSummaryRoot ∧
-      -- The entry's state summary root is the hash tree root of the state roots after that slot.
+      -- Its state summary root is the hash tree root of the state roots that step reaches.
       SszType.hashTreeRoot y.state.stateRoots = .ok entry.stateSummaryRoot := by
   obtain ⟨-, -, es, listed, -, made⟩ := run_history run
   have read : (history last)[last.state.historicalRoots.data.size + i]? = some (.inr entry) := by

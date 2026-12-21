@@ -16,6 +16,7 @@ Not yet released.
   Each added entry comes from the slot step that completes its span, and that step reaches the first slot after the span.
   The entry commits to the block roots and state roots of the state that step reaches.
   `Run.historicalRoots_prefix`, `Run.historicalRoots_eq_of_capella`, `Run.historicalSummaries_prefix` and `Run.historyCount_add` (new, `Consensus/Proofs/Transition/HistoryRun.lean`) prove these growth facts.
+  `spanEpochs`, `historyCount` and `historicalSummariesCount` (new, same file) give the epochs in a span and the lengths these statements read.
   `Run.historicalRoots_added` and `Run.historicalSummaries_added` (new, same file) give the slot and roots of each added entry.
   Historical roots never change from Capella.
   Both lists together grow by one entry per completed span of `SLOTS_PER_HISTORICAL_ROOT` slots.
