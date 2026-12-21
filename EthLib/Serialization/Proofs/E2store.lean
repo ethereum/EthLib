@@ -682,7 +682,7 @@ theorem readInt64_bounds (data : ByteArray) (pos : Nat) :
       BitVec.toInt_lt (x := BitVec.ofNat 64 (Ssz.readUint data pos 8))⟩
 
 /-- An offset read from 8 bytes, modulo `2^64`, is the same bytes read unsigned. -/
-private theorem readInt64_emod (data : ByteArray) (pos : Nat) :
+theorem readInt64_emod (data : ByteArray) (pos : Nat) :
     (readInt64 data pos % 2 ^ 64).toNat = Ssz.readUint data pos 8 := by
   have fits := Ssz.readUint_lt data pos 8
   unfold readInt64
@@ -694,7 +694,7 @@ theorem readUint_eight_lt (data : ByteArray) (pos : Nat) :
   simpa using Ssz.readUint_lt data pos 8
 
 /-- The `count` words of 8 bytes from `pos`, each written back from its unsigned read. -/
-private theorem extract_eq_flatMap (data : ByteArray) (pos : Nat) :
+theorem extract_eq_flatMap (data : ByteArray) (pos : Nat) :
     ∀ count, pos + 8 * count ≤ data.size →
       (data.extract pos (pos + 8 * count)).data.toList =
         (List.range count).flatMap fun i =>

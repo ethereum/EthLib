@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, data reads as an ERE dynamic index exactly when the index is valid and the data is what the writer gives for it ([#6992](https://github.com/ethereum/EthLib/pull/6992)).
+  A valid index has 2 to 5 parts per block, one offset per part, and numbers that fit in 8 bytes.
+  So two byte arrays that read as the same index are equal.
+  `readDynamicIndex_eq_ok_iff` (new, `Execution/Proofs/History/EreWrite.lean`) states it, as `E2store.readIndex_eq_ok_iff` does for the index record of era, era1 and e2hs files.
+  `E2store.readInt64_emod` and `E2store.extract_eq_flatMap` are now public.
 - In Lean, a decoded ERE dynamic index uniquely determines every byte of its input.
   `readDynamicIndex_inj` (new, `Execution/Proofs/History/Ere.lean`) proves that any two byte arrays decoding to the same `DynamicIndex` are equal.
 - In Lean, every node record of a list that DNS discovery resolves verifies under its own v4 key, and sits at a hash that the root of node records reaches ([#6991](https://github.com/ethereum/EthLib/pull/6991)).
