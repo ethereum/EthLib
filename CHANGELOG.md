@@ -17,6 +17,7 @@ Not yet released.
   `FrameMeterRules` (new, `Execution/Proofs/Evm/Call/MeterSteps.lean`) holds the rules of one frame's own meter operations, and `MeterRules` now extends it with the credit and the absorb of a message.
   The lemmas from `toChargeRules` to `instruction_keeps`, and `popCallOperands_keeps`, `accessDelegation_keeps` and `payCall_keeps`, move from the `MeterRules` namespace to `FrameMeterRules`; dot notation on a `MeterRules` still finds them.
   `MeterRules.runPrecompile`, `MeterRules.rollbackOnError` and `MeterRules.depositCode` (`Execution/Proofs/Evm/Call/MeterRules.lean`) move to `FrameMeterRules` in the same way.
+
 - In Lean, a run of invalid payloads keeps the optimistic and fork choice stores aligned, and what it keeps depends only on the set of first invalid blocks ([#6971](https://github.com/ethereum/EthLib/pull/6971)).
   `foldlM_onInvalidatedPayload_ok` (new, `Consensus/Proofs/ForkChoice/OptimisticSync.lean`) shows that the optimistic run succeeds when each optimistic root has a payload chain, and keeps the roots whose chain holds no first invalid block.
   `foldlM_onInvalidatedPayload_eq_of_mem_iff` (new, same file) shows that two runs with the same first invalid blocks, in any order and with any repeats, give the same store or the same error.
