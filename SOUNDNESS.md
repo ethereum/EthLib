@@ -13515,6 +13515,12 @@ A legacy deposit sent after that tops up the validator or builder that the first
 From PQ, the beacon chain checks no signature of a deposit, for a leanXMSS key or a legacy one (`depositSignatureAccepted`, `Consensus/Transition/Operations.lean`).
 So the first deposit to a new leanXMSS key fixes the withdrawal credentials of its validator, or the execution address of its builder, whoever sends it.
 A later deposit to that key only tops it up.
+`applyPendingDeposit_pq_first_fixes` (`Consensus/Proofs/Transition/PqDepositCredentials.lean`) proves it for a validator, for two deposits that name one new key.
+The first gives the validator, and the second adds its amount to that balance, whatever credentials it carries.
+`applyPendingDeposit_pq_first_credentials` (same file) states that the validator has the withdrawal credentials of the first deposit.
+`applyPendingDeposit_pq_second_ok` (same file) shows that the second deposit applies when the sum of both amounts is below `2^64`.
+[EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#why-are-deposits-no-longer-signed) names this as the risk that a first deposit is front-run, and names the preregistrations of EIP-8205 as the defence.
+EthLib models no preregistration at PQ, so nothing here prevents it.
 
 At PQ, the window of aggregation committees sits at place 48 of the state, and the voluntary exit requests at place 7 of the execution requests (`BeaconState.fieldPlace_added_pq`, `ExecutionRequests.fieldPlace_voluntaryExits_pq`).
 The `pq` branch of consensus-specs at `4aa9b2e` puts them at places 50 and 9, after two lists in each container that ACDE 251 declined for Hegotá.

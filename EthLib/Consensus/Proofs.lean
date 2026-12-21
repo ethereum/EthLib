@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.Accessors
 public import EthLib.Consensus.Proofs.ForkChoice.PqHandlers
 public import EthLib.Consensus.Proofs.Transition.DepositExtras
 public import EthLib.Consensus.Proofs.Transition.ParentRequestsOrder
+public import EthLib.Consensus.Proofs.Transition.PqDepositCredentials
 public import EthLib.Consensus.Proofs.Transition.PqDepositDivergences
 public import EthLib.Consensus.Proofs.Transition.UpgradePq.BuilderKeys
 public import EthLib.Consensus.Proofs.Types
