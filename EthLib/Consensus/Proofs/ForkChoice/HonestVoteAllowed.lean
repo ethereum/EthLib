@@ -96,7 +96,7 @@ theorem HonestVoteData.source_settled {store : Store preset fork}
 
 /-- In a reachable store, the voting source of the head is at most the source of the honest vote.
 
-This can fail when the head state is the anchor state after the genesis epoch. -/
+This can fail when the head state is the anchor state after genesis, in a later epoch. -/
 theorem HonestVoteData.votingSource_epoch_le_source {store : Store preset fork}
     -- The store is reachable from the anchor.
     (reachable : Store.Reachable config anchorState anchorBlock store)
@@ -175,7 +175,8 @@ theorem HonestVoteData.votingSource_epoch_le_source {store : Store preset fork}
       · rw [held, Option.some.injEq] at preHeld
         subst preHeld
         rw [checkpointEq, dataSource]
-        exact processSlots_currentJustified_mono_of_justification window holds pulled stateEarlier stepped
+        exact processSlots_currentJustified_mono_of_justification window holds pulled
+          stateEarlier stepped
     · exact absurd atOrAfter (UInt64.not_le.mpr stateLater)
   · -- A head block of the current epoch uses the justified checkpoint of its own state.
     have votingOk : store.getVotingSource config head.root =
@@ -225,7 +226,7 @@ theorem Execution.notSlashable_of_viableHead {anchor : Store preset fork}
       ((e.world n).state v).isViableLeaf config head = .ok true)
     -- Condition: the block roots of the history cover two epochs, as both presets do.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    -- Assumption, which can fail while an anchor after genesis is the head in a later epoch.
+    -- Assumption, which fails while an anchor after genesis is the head.
     (notAnchor : ∀ head, ((e.world n).state v).getHead config = .ok head →
       -- The anchor is at genesis, or the head state is not the anchor state.
       getCurrentEpoch anchorState = GENESIS_EPOCH ∨
