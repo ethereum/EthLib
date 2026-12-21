@@ -5785,6 +5785,7 @@ Not yet released.
   It replaces the tactic block inside that run, the same block in the statement of `processMessage_unfold` (`Execution/Proofs/Evm/Call/MessageCall.lean`), and a private copy in `Execution/Proofs/Evm/Call/NoninterferenceRun.lean`.
   `gasHeld_chargeCodeDeposit_le` is now private: its only user is `gasHeld_depositCode_le` in the same file.
   Migration: use `gasHeld_depositCode_le` for the gas after a code deposit.
+
 - In Lean, two termination lemmas of the CALL family, and the price bound they rest on, are now private to `Execution/Evm/Call/Instructions.lean` ([#6934](https://github.com/ethereum/EthLib/pull/6934)).
   `genericCall_decreases`, `finishCall_decreases` and `one_le_callBaseCost` each had one user, a lemma of the same file, and none elsewhere in EthLib, its tests or its scripts.
   `callStep_decreases`, which the interpreter needs for its termination, and every other statement of the file are unchanged.
