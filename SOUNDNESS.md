@@ -2862,7 +2862,9 @@ Both hold at every fork from Berlin with the one-counter meter.
 `Logic.callStep_value_skip_of_routes` and `Logic.callStep_callcode_value_skip_of_routes` (`Logic/Call.lean`) give the step that a low balance or the depth limit stops along a route, at every fork from Berlin with the one-counter meter.
 Each step sends no message, pushes 0, and pays the access to the delegate as well.
 `Logic.callStep_value_skip` and `Logic.callStep_callcode_value_skip` are their cases with no delegation.
-No rule covers a call with a value to a delegate whose code the state cannot give: `Logic.callStep_fails_of_missing` covers only calls with no value.
+`Logic.callStep_fails_of_missing_of_sendsValue` (`Logic/CallSteps.lean`) proves that CALL and CALLCODE with any value, 0 included, fail when the lookup of the code of the delegate fails.
+Instead of failing, the step may halt the frame with an error.
+For CALL and CALLCODE, it drops the premise of `Logic.callStep_fails_of_missing` that the value is 0, and holds from Pectra with the one-counter meter.
 
 A delegation to a precompile address runs no code, by [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator).
 `processMessage_of_disablePrecompiles` (`Proofs/Evm/Call/MessageCall.lean`) proves it for one message.
