@@ -9,10 +9,9 @@ public import EthLib.Consensus.Proofs.Transition.Invariants
 public import EthLib.Consensus.Proofs.Transition.ProposerBalance
 public import EthLib.Consensus.Proofs.Transition.RewardDeltas
 public import EthLib.Consensus.Proofs.Transition.Totality.Rewards
-public import EthLib.Consensus.Proofs.Transition.Trace
+public import EthLib.Consensus.Proofs.Transition.Totality.RewardsBeforeAltair
 public import EthLib.Consensus.Transition.StateTransition
 import EthLib.Consensus.Proofs.Transition.EpochJustification
-import EthLib.Consensus.Proofs.Transition.ValidatorCaps
 import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 
 /-!
@@ -1677,7 +1676,6 @@ theorem attestationRewardsResponse_ne_rewardOutOfRange_of_altair (altair : .alta
   rw [idealFit, totalFit] at unfit
   simp at unfit
 
-
 /-- Before Altair, a base reward under a total of at least one increment is bounded by the cap. -/
 private theorem baseReward_le_of_lt_altair
     -- The fork is before Altair.
@@ -1691,9 +1689,8 @@ private theorem baseReward_le_of_lt_altair
     {total : Gwei} (low : preset.EFFECTIVE_BALANCE_INCREMENT ≤ total)
     -- Computing the base reward for `index` yields `base`.
     {index : ValidatorIndex} {base : Gwei} (computed : getBaseReward state total index = .ok base) :
-    -- `base` is at most the capped base-reward bound.
-    base.toNat ≤ preset.MAX_EFFECTIVE_BALANCE.toNat * preset.BASE_REWARD_FACTOR.toNat /
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt / BASE_REWARDS_PER_EPOCH.toNat := by
+    -- `base` is at most the bound on the base reward at that cap.
+    base.toNat ≤ preset.baseRewardBoundBeforeAltair preset.MAX_EFFECTIVE_BALANCE.toNat := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   simp only [getBaseReward, notAltair, ↓reduceIte, bind_ok_iff, liftArith, mapError_ok_iff,
     pure, Except.pure, Except.ok.injEq] at computed
@@ -1708,10 +1705,15 @@ private theorem baseReward_le_of_lt_altair
   exact Nat.div_le_div_right (Nat.le_trans (Nat.div_le_div_left rootLow rootPos)
     (Nat.div_le_div_right (Nat.mul_le_mul_right _ eff)))
 
-/-- A matched-vote reward before Altair is at most the base bound times the 64-bit increments. -/
-private theorem voteReward_le_of_lt_altair {leak : Bool} {base matched total inc bound : Nat}
-    (baseLe : base ≤ bound) (matchedLt : matched < 2 ^ 64)
+/-- Before Altair, a matched vote earns at most a base bound times the 64-bit increments. -/
+private theorem voteReward_le {leak : Bool} {base matched total inc bound : Nat}
+    -- The base reward is at most `bound`.
+    (baseLe : base ≤ bound)
+    -- The attesting balance fits in 64 bits.
+    (matchedLt : matched < 2 ^ 64)
+    -- The increment is positive and fits in 64 bits.
     (pos : 0 < inc) (small : inc < 2 ^ 64) :
+    -- In a leak the reward is the base reward, else it scales with the attesting increments.
     (if leak then base else base * (matched / inc) / (total / inc)) ≤
       bound * ((2 ^ 64 - 1) / inc) := by
   have one : 0 < (2 ^ 64 - 1) / inc := Nat.div_pos (by omega) pos
@@ -1720,15 +1722,12 @@ private theorem voteReward_le_of_lt_altair {leak : Bool} {base matched total inc
   · exact Nat.le_trans baseLe (Nat.le_mul_of_pos_right bound one)
   · exact Nat.le_trans (Nat.div_le_self _ _) (Nat.mul_le_mul baseLe ab)
 
-/-- Before Altair, component rewards stay within the vote bound and penalties within `bound`. -/
+/-- Before Altair, a vote reward stays within the vote bound and a penalty within the base bound. -/
 private theorem componentDeltas_le_of_lt_altair
     -- The fork is before Altair.
     (before : fork < .altair)
     -- The effective balance increment is positive.
-    (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) {bound : Nat}
-    -- `bound` upper-bounds the capped pre-Altair base reward.
-    (baseBound : preset.MAX_EFFECTIVE_BALANCE.toNat * preset.BASE_REWARD_FACTOR.toNat /
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt / BASE_REWARDS_PER_EPOCH.toNat ≤ bound)
+    (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- Every effective balance is at most `MAX_EFFECTIVE_BALANCE`.
     (capped : ∀ v ∈ state.validators.data,
       v.effectiveBalance.toNat ≤ preset.MAX_EFFECTIVE_BALANCE.toNat)
@@ -1740,9 +1739,10 @@ private theorem componentDeltas_le_of_lt_altair
     (j : Nat) :
     -- Entry `j` of rewards is at most the vote bound,
     (deltas.rewards.getD j 0).toNat ≤
-        bound * ((2 ^ 64 - 1) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
-      -- and entry `j` of penalties is at most `bound`.
-      (deltas.penalties.getD j 0).toNat ≤ bound := by
+        preset.baseRewardBoundBeforeAltair preset.MAX_EFFECTIVE_BALANCE.toNat *
+          ((2 ^ 64 - 1) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) ∧
+      -- and entry `j` of penalties is at most the bound on the base reward at the cap.
+      (deltas.penalties.getD j 0).toNat ≤ preset.baseRewardBoundBeforeAltair preset.MAX_EFFECTIVE_BALANCE.toNat := by
   obtain ⟨total, attesters, attestingBalance, totalOk, -, -, each⟩ :=
     getAttestationComponentDeltas_getD indexable computed
   have low := le_getTotalBalance (getTotalActiveBalance_ok totalOk)
@@ -1752,17 +1752,16 @@ private theorem componentDeltas_le_of_lt_altair
     · obtain ⟨r0, p0⟩ := no rfl
       simp [r0, p0]
     · obtain ⟨base, baseOk, present, absent⟩ := yes rfl
-      have b := Nat.le_trans
-        (baseReward_le_of_lt_altair before positive capped low baseOk) baseBound
+      have baseLe := baseReward_le_of_lt_altair before positive capped low baseOk
       by_cases mem : j.toUInt64 ∈ attesters
       · obtain ⟨leak, -, value, p0⟩ := present mem
         refine ⟨?_, by simp [p0]⟩
         rw [value]
-        exact voteReward_le_of_lt_altair b attestingBalance.toNat_lt positive
+        exact voteReward_le baseLe attestingBalance.toNat_lt positive
           preset.EFFECTIVE_BALANCE_INCREMENT.toNat_lt
       · obtain ⟨r0, rfl⟩ := absent mem
         simp only [r0, UInt64.toNat_zero, Nat.zero_le, true_and]
-        exact b
+        exact baseLe
   · have sizes := getAttestationComponentDeltas_size computed
     have r0 : deltas.rewards.getD j 0 = 0 := by
       rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (by omega), Option.getD_none]
@@ -1775,10 +1774,7 @@ private theorem addInactivityPenalty_le_of_lt_altair
     -- The fork is before Altair.
     (before : fork < .altair)
     -- The effective balance increment is positive.
-    (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) {bound : Nat}
-    -- `bound` upper-bounds the capped pre-Altair base reward.
-    (baseBound : preset.MAX_EFFECTIVE_BALANCE.toNat * preset.BASE_REWARD_FACTOR.toNat /
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt / BASE_REWARDS_PER_EPOCH.toNat ≤ bound)
+    (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- Every effective balance is at most `MAX_EFFECTIVE_BALANCE`.
     (capped : ∀ v ∈ state.validators.data,
       v.effectiveBalance.toNat ≤ preset.MAX_EFFECTIVE_BALANCE.toNat)
@@ -1789,29 +1785,30 @@ private theorem addInactivityPenalty_le_of_lt_altair
     (computed : addInactivityPenalty state total delay targetMatched penalties index = .ok next) :
     -- The entry increases by at most four base bounds plus the 64-bit quotient bound.
     (next.getD index.toNat 0).toNat ≤ (penalties.getD index.toNat 0).toNat +
-      (4 * bound + (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat) := by
+      (4 * preset.baseRewardBoundBeforeAltair preset.MAX_EFFECTIVE_BALANCE.toNat +
+        (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat) := by
   simp only [addInactivityPenalty, bind_ok_iff, liftAccessor_ok, liftArith,
     mapError_ok_iff] at computed
   obtain ⟨base, baseOk, full, fullOk, paidBack, paidBackOk, paid, paidOk, computed⟩ := computed
   rw [Uint64.mulChecked_ok_iff] at fullOk
   rw [Uint64.subChecked_ok_iff] at paidBackOk
   have first := addDelta_getD_self paidOk
-  have b := Nat.le_trans (baseReward_le_of_lt_altair before positive capped low baseOk) baseBound
+  have baseLe := baseReward_le_of_lt_altair before positive capped low baseOk
   have four : BASE_REWARDS_PER_EPOCH.toNat = 4 := rfl
   rw [four] at fullOk
-  have paidLe : paidBack.toNat ≤ 4 * bound := by omega
-  have q : ∀ scaled : UInt64,
+  have paidLe : paidBack.toNat ≤ 4 * preset.baseRewardBoundBeforeAltair preset.MAX_EFFECTIVE_BALANCE.toNat := by omega
+  have scaledLe : ∀ scaled : UInt64,
       scaled.toNat / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat ≤
         (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat :=
     fun scaled => Nat.div_le_div_right (by have := scaled.toNat_lt; omega)
-  generalize (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat = P at q ⊢
+  generalize (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat = quotientBound at scaledLe ⊢
   cases matched : targetMatched.getD index.toNat false
   · simp only [matched, Bool.false_eq_true, ↓reduceIte, bind_ok_iff, liftAccessor_ok,
       mapError_ok_iff] at computed
     obtain ⟨validator, -, scaled, -, added⟩ := computed
     have second := addDelta_getD_self added
     rw [UInt64.toNat_div] at second
-    have := q scaled
+    have := scaledLe scaled
     omega
   · simp only [matched, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
@@ -1822,10 +1819,7 @@ private theorem inactivityPenaltyDeltas_le_of_lt_altair
     -- The fork is before Altair.
     (before : fork < .altair) {config : Config}
     -- The effective balance increment is positive.
-    (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) {bound : Nat}
-    -- `bound` upper-bounds the capped pre-Altair base reward.
-    (baseBound : preset.MAX_EFFECTIVE_BALANCE.toNat * preset.BASE_REWARD_FACTOR.toNat /
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt / BASE_REWARDS_PER_EPOCH.toNat ≤ bound)
+    (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- Every effective balance is at most `MAX_EFFECTIVE_BALANCE`.
     (capped : ∀ v ∈ state.validators.data,
       v.effectiveBalance.toNat ≤ preset.MAX_EFFECTIVE_BALANCE.toNat)
@@ -1834,7 +1828,8 @@ private theorem inactivityPenaltyDeltas_le_of_lt_altair
     (computed : getInactivityPenaltyDeltas config state = .ok deltas) (j : Nat) :
     -- Entry `j` is at most four base bounds plus the 64-bit quotient bound.
     (deltas.penalties.getD j 0).toNat ≤
-      4 * bound + (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat := by
+      4 * preset.baseRewardBoundBeforeAltair preset.MAX_EFFECTIVE_BALANCE.toNat +
+        (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
   unfold getInactivityPenaltyDeltas at computed
   dsimp only at computed
@@ -1860,7 +1855,7 @@ private theorem inactivityPenaltyDeltas_le_of_lt_altair
   by_cases named : ∃ index ∈ eligible, index.toNat = j
   · obtain ⟨index, member, same⟩ := named
     obtain ⟨last, next, start, step, result⟩ := entry.2 index member same
-    have grow := addInactivityPenalty_le_of_lt_altair before positive baseBound capped low step
+    have grow := addInactivityPenalty_le_of_lt_altair before positive capped low step
     subst same
     rw [result]
     rw [start, UInt64.toNat_zero] at grow
@@ -1873,14 +1868,12 @@ private theorem attestationRewards_fitsInt64_of_lt_altair
     -- The fork is before Altair.
     (before : fork < .altair)
     -- The effective balance increment is positive.
-    (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) {bound : Nat}
-    -- `bound` upper-bounds the capped pre-Altair base reward.
-    (baseBound : preset.MAX_EFFECTIVE_BALANCE.toNat * preset.BASE_REWARD_FACTOR.toNat /
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt / BASE_REWARDS_PER_EPOCH.toNat ≤ bound)
+    (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The matched-vote bound fits strictly below `2^63`.
-    (voteFits : bound * ((2 ^ 64 - 1) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) < 2 ^ 63)
-    -- The inactivity penalty bound fits in `2^63`.
-    (penaltyFits : 4 * bound +
+    (voteFits : preset.baseRewardBoundBeforeAltair preset.MAX_EFFECTIVE_BALANCE.toNat *
+      ((2 ^ 64 - 1) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) < 2 ^ 63)
+    -- The inactivity penalty bound is at most `2^63`.
+    (penaltyFits : 4 * preset.baseRewardBoundBeforeAltair preset.MAX_EFFECTIVE_BALANCE.toNat +
       (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat ≤ 2 ^ 63)
     -- Every effective balance is at most `MAX_EFFECTIVE_BALANCE`.
     (capped : ∀ v ∈ state.validators.data,
@@ -1894,8 +1887,9 @@ private theorem attestationRewards_fitsInt64_of_lt_altair
       (∀ entries, attestationRewards config state ids = .ok entries →
         entries.all (·.fitsInt64) = true) := by
   have notAltair : ¬ .altair ≤ fork := Nat.not_le_of_lt before
-  generalize hK : bound * ((2 ^ 64 - 1) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) = K at voteFits
-  generalize hP : (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat = P
+  generalize voteValue : preset.baseRewardBoundBeforeAltair preset.MAX_EFFECTIVE_BALANCE.toNat *
+    ((2 ^ 64 - 1) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) = voteBound at voteFits
+  generalize quotientValue : (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat = quotientBound
     at penaltyFits
   constructor
   · intro ideal idealed
@@ -1904,50 +1898,52 @@ private theorem attestationRewards_fitsInt64_of_lt_altair
     obtain ⟨total, base, leak, totalOk, baseOk, -, -, votes, -, inactive⟩ :=
       idealRewardsOf_parts_of_lt_altair before computed
     have low := le_getTotalBalance (getTotalActiveBalance_ok totalOk)
-    have b := Nat.le_trans (baseReward_le_of_lt_altair before positive capped low baseOk) baseBound
+    have baseLe := baseReward_le_of_lt_altair before positive capped low baseOk
     have vote : ∀ v : Int, ∀ matched : Gwei, v = ((if leak then base.toNat else
         base.toNat * (matched.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) /
           (total.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) : Nat) : Int) →
         -2 ^ 63 ≤ v ∧ v < 2 ^ 63 := by
       intro v matched value
-      have := voteReward_le_of_lt_altair (leak := leak) (total := total.toNat) b matched.toNat_lt
+      have := voteReward_le (leak := leak) (total := total.toNat) baseLe matched.toNat_lt
         positive preset.EFFECTIVE_BALANCE_INCREMENT.toNat_lt
-      rw [hK] at this
+      rw [voteValue] at this
       subst value
       omega
-    obtain ⟨_, ms, -, -, hs⟩ := votes _ (by simp only [List.mem_cons]; exact Or.inl rfl)
-    obtain ⟨_, mt, -, -, ht⟩ := votes _
+    obtain ⟨_, sourceMatched, -, -, sourceValue⟩ := votes _
+      (by simp only [List.mem_cons]; exact Or.inl rfl)
+    obtain ⟨_, targetMatched, -, -, targetValue⟩ := votes _
       (by simp only [List.mem_cons]; exact Or.inr (Or.inl rfl))
-    obtain ⟨_, mh, -, -, hh⟩ := votes _
+    obtain ⟨_, headMatched, -, -, headValue⟩ := votes _
       (by simp only [List.mem_cons]; exact Or.inr (Or.inr (Or.inl rfl)))
-    have s := vote _ ms hs
-    have t := vote _ mt ht
-    have h := vote _ mh hh
+    have sourceFits := vote _ sourceMatched sourceValue
+    have targetFits := vote _ targetMatched targetValue
+    have headFits := vote _ headMatched headValue
     have four : BASE_REWARDS_PER_EPOCH.toNat = 4 := rfl
     rw [four] at inactive
     generalize base.toNat / preset.PROPOSER_REWARD_QUOTIENT.toNat = share at inactive
-    have i : -2 ^ 63 ≤ rates.inactivity ∧ rates.inactivity < 2 ^ 63 := by
+    have inactivityFits : -2 ^ 63 ≤ rates.inactivity ∧ rates.inactivity < 2 ^ 63 := by
       cases leak
       · simp only [Bool.false_eq_true, ↓reduceIte] at inactive; omega
       · simp only [↓reduceIte] at inactive; omega
     simp only [IdealAttestationRewards.fitsInt64, int64Fits, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨⟨h, t⟩, s⟩, i⟩
+    exact ⟨⟨⟨headFits, targetFits⟩, sourceFits⟩, inactivityFits⟩
   · intro entries answered
-    have answered' := answered
-    simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff] at answered'
+    have unfolded := answered
+    simp only [attestationRewards, notAltair, ↓reduceDIte, bind_ok_iff] at unfolded
     obtain ⟨inactivityDeltas, inactivityOk, sourceDeltas, sourceOk, targetDeltas, targetOk,
-      headDeltas, headOk, parts, partsOk, -⟩ := answered'
+      headDeltas, headOk, parts, partsOk, -⟩ := unfolded
     refine List.all_eq_true.mpr fun entry member => ?_
-    obtain ⟨s, t, h, -, i⟩ := attestationRewards_parts_of_lt_altair before answered sourceOk
-      targetOk headOk partsOk inactivityOk member
+    obtain ⟨sourceRead, targetRead, headRead, -, inactivityRead⟩ :=
+      attestationRewards_parts_of_lt_altair before answered sourceOk targetOk headOk partsOk
+        inactivityOk member
     have part : ∀ {deltas : RewardsAndPenalties} {attestations : Array (PendingAttestation preset)},
         getAttestationComponentDeltas state attestations = .ok deltas →
         ∀ v : Int, netDelta deltas entry.validatorIndex.toNat = .ok v →
           -2 ^ 63 ≤ v ∧ v < 2 ^ 63 := by
       intro deltas attestations computed v read
-      have bounds := componentDeltas_le_of_lt_altair before positive baseBound capped indexable
+      have bounds := componentDeltas_le_of_lt_altair before positive capped indexable
         computed entry.validatorIndex.toNat
-      rw [hK] at bounds
+      rw [voteValue] at bounds
       have value := (netDelta_ok_iff.mp read).2.2
       rw [value]
       omega
@@ -1956,60 +1952,34 @@ private theorem attestationRewards_fitsInt64_of_lt_altair
     obtain ⟨_, -, sourceOk⟩ := sourceOk
     obtain ⟨_, -, targetOk⟩ := targetOk
     obtain ⟨_, -, headOk⟩ := headOk
-    have hs := part sourceOk _ s
-    have ht := part targetOk _ t
-    have hh := part headOk _ h
-    have hi : -2 ^ 63 ≤ entry.inactivity ∧ entry.inactivity < 2 ^ 63 := by
-      have penalty := inactivityPenaltyDeltas_le_of_lt_altair before positive baseBound capped
+    have sourceFits := part sourceOk _ sourceRead
+    have targetFits := part targetOk _ targetRead
+    have headFits := part headOk _ headRead
+    have inactivityFits : -2 ^ 63 ≤ entry.inactivity ∧ entry.inactivity < 2 ^ 63 := by
+      have penalty := inactivityPenaltyDeltas_le_of_lt_altair before positive capped
         inactivityOk entry.validatorIndex.toNat
       have noReward := getInactivityPenaltyDeltas_rewards inactivityOk entry.validatorIndex.toNat
-      rw [hP] at penalty
-      have value := (netDelta_ok_iff.mp i).2.2
+      rw [quotientValue] at penalty
+      have value := (netDelta_ok_iff.mp inactivityRead).2.2
       rw [value]
       simp only [noReward, UInt64.toNat_zero]
       omega
     simp only [AttestationRewards.fitsInt64, int64Fits, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨⟨hh, ht⟩, hs⟩, hi⟩
+    exact ⟨⟨⟨headFits, targetFits⟩, sourceFits⟩, inactivityFits⟩
 
-/-- The pre-Altair reward range bounds hold for the mainnet and minimal presets at every fork. -/
-private theorem preset_reward_bounds_of_named
-    -- The preset is mainnet or minimal.
-    (named : preset = .mainnet ∨ preset = .minimal) (fork : Fork) :
-    -- The effective balance increment is positive,
-    0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat ∧
-      -- the capped pre-Altair base reward is at most `16191259`,
-      preset.MAX_EFFECTIVE_BALANCE.toNat * preset.BASE_REWARD_FACTOR.toNat /
-        preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt / BASE_REWARDS_PER_EPOCH.toNat ≤ 16191259 ∧
-      -- the matched-vote bound fits strictly below `2^63`,
-      16191259 * ((2 ^ 64 - 1) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) < 2 ^ 63 ∧
-      -- and the inactivity penalty bound fits in `2^63`.
-      4 * 16191259 +
-        (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat ≤ 2 ^ 63 := by
-  rcases named with rfl | rfl
-  · have root : (Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat).sqrt = 31622 :=
-      (Nat.eq_sqrt.mpr ⟨by decide, by decide⟩).symm
-    simp only [root, parameters]
-    refine ⟨by decide, by decide, by decide, ?_⟩
-    split <;> [decide; split <;> decide]
-  · have root : (Preset.minimal.EFFECTIVE_BALANCE_INCREMENT.toNat).sqrt = 31622 :=
-      (Nat.eq_sqrt.mpr ⟨by decide, by decide⟩).symm
-    simp only [root, parameters]
-    refine ⟨by decide, by decide, by decide, ?_⟩
-    split <;> [decide; split <;> decide]
+/-- Before Altair, with capped effective balances, the answer never fails out of range.
 
-/-- Before Altair, under capped effective balances, the answer never fails out of range. -/
+It assumes two preset bounds: on the reward of a matched vote and on an inactivity penalty. -/
 theorem attestationRewardsResponse_ne_rewardOutOfRange_of_lt_altair
     -- The fork is before Altair.
     (before : fork < .altair)
     -- The effective balance increment is positive.
-    (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat) {bound : Nat}
-    -- `bound` upper-bounds the capped pre-Altair base reward.
-    (baseBound : preset.MAX_EFFECTIVE_BALANCE.toNat * preset.BASE_REWARD_FACTOR.toNat /
-      preset.EFFECTIVE_BALANCE_INCREMENT.toNat.sqrt / BASE_REWARDS_PER_EPOCH.toNat ≤ bound)
+    (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The matched-vote bound fits strictly below `2^63`.
-    (voteFits : bound * ((2 ^ 64 - 1) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) < 2 ^ 63)
-    -- The inactivity penalty bound fits in `2^63`.
-    (penaltyFits : 4 * bound +
+    (voteFits : preset.baseRewardBoundBeforeAltair preset.MAX_EFFECTIVE_BALANCE.toNat *
+      ((2 ^ 64 - 1) / preset.EFFECTIVE_BALANCE_INCREMENT.toNat) < 2 ^ 63)
+    -- The inactivity penalty bound is at most `2^63`.
+    (penaltyFits : 4 * preset.baseRewardBoundBeforeAltair preset.MAX_EFFECTIVE_BALANCE.toNat +
       (2 ^ 64 - 1) / (parameters preset fork).INACTIVITY_PENALTY_QUOTIENT.toNat ≤ 2 ^ 63)
     -- Every effective balance in the state is at most `MAX_EFFECTIVE_BALANCE`.
     (capped : ∀ v ∈ state.validators.data, v.effectiveBalance ≤ preset.MAX_EFFECTIVE_BALANCE)
@@ -2029,38 +1999,13 @@ theorem attestationRewardsResponse_ne_rewardOutOfRange_of_lt_altair
       v.effectiveBalance.toNat ≤ preset.MAX_EFFECTIVE_BALANCE.toNat := by
     rw [same]
     exact fun v member => UInt64.le_iff_toNat_le.mp (capped v member)
-  have within : justified.RegistryWithinLimit := by
-    have notGloas : ¬ Fork.glamsterdam ≤ fork := fun le =>
-      Nat.lt_irrefl _ (Nat.lt_of_lt_of_le before (Nat.le_trans (by decide) le))
-    simpa [BeaconState.RegistryWithinLimit, Serialization.Ssz.forkLimit, notGloas,
-      Serialization.Ssz.withinBound] using justified.validators.bound
-  have indexable : justified.RegistryIndexable := within.indexable
+  have indexable : justified.RegistryIndexable :=
+    BeaconState.RegistryWithinLimit.indexable
+      (justified.validators.size_le (Nat.lt_of_lt_of_le before (by decide)))
   obtain ⟨idealFit, totalFit⟩ := attestationRewards_fitsInt64_of_lt_altair before positive
-    baseBound voteFits penaltyFits capped' indexable config ids
+    voteFits penaltyFits capped' indexable config ids
   rw [idealFit ideal idealed, totalFit entries answered] at unfit
   simp at unfit
-
-/-- Before Altair, on mainnet or minimal, a state reached from genesis never fails out of range. -/
-theorem attestationRewardsResponse_ne_rewardOutOfRange_of_run_lt_altair
-    -- The preset is mainnet or minimal.
-    (named : preset = .mainnet ∨ preset = .minimal)
-    {config : Config} {checks : SignatureChecks} {g z : ForkedBeaconState preset}
-    -- A run from a genesis state reaches `z` before Altair.
-    (run : Run config checks g z) (genesis : Genesis config checks g) (before : z.fork < .altair)
-    (answer : Config) (epoch : Epoch) (ids : List ValidatorId) :
-    -- The attestation rewards answer never fails with `rewardOutOfRange`.
-    attestationRewardsResponse answer z.state epoch ids ≠ .error rewardOutOfRange := by
-  obtain ⟨positive, baseBound, voteFits, penaltyFits⟩ := preset_reward_bounds_of_named named z.fork
-  have caps : CapOrder preset := by
-    rcases named with rfl | rfl
-    · exact CapOrder.mainnet
-    · exact CapOrder.minimal
-  have notElectra : ¬ Fork.pectra ≤ z.fork := fun le => Nat.lt_irrefl _
-    (Nat.lt_of_lt_of_le before (Nat.le_trans (by decide : Fork.altair ≤ .pectra) le))
-  refine attestationRewardsResponse_ne_rewardOutOfRange_of_lt_altair before positive baseBound
-    voteFits penaltyFits (fun v member => ?_) answer epoch ids
-  have := run.effectiveBalance_capped genesis caps v member
-  simpa [maxEffectiveBalanceAtFork, notElectra] using this
 
 /-! ## Sync committee rewards
 

@@ -11435,8 +11435,11 @@ An attester that has left the active set counts in the attesting increments, but
 So outside an inactivity leak, that reward can pass `2^63 - 1` only with an effective balance far above 32 ETH.
 At 32 ETH or less, the base reward times the attesting increments stays under about `3 * 10^17`.
 Before Altair the transition caps each effective balance at `MAX_EFFECTIVE_BALANCE`, 32 ETH, so that case needs a state built by hand.
-`attestationRewardsResponse_ne_rewardOutOfRange_of_lt_altair` (`Consensus/Proofs/BeaconApi/Rewards.lean`) shows that no pre-Altair state with effective balances at most `MAX_EFFECTIVE_BALANCE` gets that error under the preset bounds.
-`attestationRewardsResponse_ne_rewardOutOfRange_of_run_lt_altair` (same file) combines this with `Run.effectiveBalance_capped` (`Consensus/Proofs/Transition/ValidatorCaps.lean`): on mainnet and minimal, no pre-Altair state reached by a run from genesis fails with `rewardOutOfRange`.
+`attestationRewardsResponse_ne_rewardOutOfRange_of_lt_altair` (`Consensus/Proofs/BeaconApi/Rewards.lean`) shows that no pre-Altair state with effective balances at most `MAX_EFFECTIVE_BALANCE` gets that error, under two bounds on the preset.
+Let `R` be `Preset.baseRewardBoundBeforeAltair` of `MAX_EFFECTIVE_BALANCE`, `I` the effective balance increment and `Q` the inactivity penalty quotient of the fork.
+The bounds ask that `R * floor((2^64 - 1) / I)` is below `2^63`, and that `4 * R + floor((2^64 - 1) / Q)` is at most `2^63`.
+`attestationRewardsResponse_ne_rewardOutOfRange_of_run_lt_altair` (`Consensus/Proofs/BeaconApi/RewardsReachable.lean`) checks both bounds on mainnet and minimal.
+With `Run.effectiveBalance_capped` (`Consensus/Proofs/Transition/ValidatorCaps.lean`), it shows that no pre-Altair state reached by a run from genesis fails with `rewardOutOfRange` there.
 From Altair, when the inactivity penalty quotient of the fork is at least 2, no computed attestation amount leaves the range.
 `getFlagIndexDeltas_getD_lt` (`Consensus/Proofs/Transition/RewardDeltas.lean`) shows that each reward and each penalty of the flag deltas is below `2^58`.
 A reward there is a 64-bit product divided by a nonzero multiple of the weight denominator, 64.
