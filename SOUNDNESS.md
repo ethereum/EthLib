@@ -7855,6 +7855,10 @@ It combines `AncestorClosed.removeFullDescendants`, `contains_of_removeFullDesce
 The stores stay ancestor closed, the bids stay linked, and the fork choice store knows each optimistic root that stays.
 Each known parent in the fork choice store also stays below its child (`Store.ParentsBelow`).
 So from Gloas, a second invalidation is covered when it runs on the two stores that the first one returns.
+For any finite run of invalid payloads, `foldlM_onInvalidatedPayload_ok` shows that the optimistic store succeeds and filters by payload chains.
+`foldlM_onInvalidatedPayload_eq_of_mem_iff` shows that the result depends only on the set of first invalid blocks.
+Before Gloas, `foldlM_removeDescendants_invariants` and `foldlM_removeDescendants_blocks_eq_of_mem_iff` keep the two stores aligned and show that the kept blocks do not depend on order or repetition.
+From Gloas, `foldlM_removeFullDescendants_invariants` and `foldlM_removeFullDescendants_blocks_eq_of_mem_iff` prove the same alignment with linked bids, while each first invalid block leaves the optimistic set.
 The preservation theorem takes `Store.ParentsBelow` before the removals, which `Reachable.parentsBelow` gives for a store that the handlers build.
 It does when the anchor block sits at or before the slot of the anchor state and the parent root of the anchor names no known block.
 It also takes that the fork choice store knows each optimistic root, which `contains_of_onInvalidatedPayload` gives before the first invalidation when both stores hold the same blocks.
