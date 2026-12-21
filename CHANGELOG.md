@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, RLP item-tree encodings lie between their leaf bytes and leaf bytes plus 9 per node.
+  Zero overhead holds exactly for a single byte below `0x80`.
+  `leafBytes_le_encode_size`, `encode_size_le_leafBytes_add`, `encode_size_eq_leafBytes_iff` and `encode_exists_ok_of_tree_bound` (new, `Serialization/Proofs/Rlp/Bound.lean`) prove the tree bounds, zero-overhead classification and totality below `2^64`.
 - In Lean, a QUIC ACK frame is well formed exactly when its ranges, counted down from Largest Acknowledged, stay at or above packet number 0 ([#6957](https://github.com/ethereum/EthLib/pull/6957)).
   `Frame.valid_ack_iff_sum_le` (new, `Networking/Proofs/Quic/Frame.lean`) states it as one bound, RFC 9000 §19.3.1: First ACK Range, plus the Gap, 2 and ACK Range Length of each further range, is at most Largest Acknowledged.
   `Frame.ackRangesValid_iff_sum_le` (new, same file) states the same bound for the additional ranges alone.

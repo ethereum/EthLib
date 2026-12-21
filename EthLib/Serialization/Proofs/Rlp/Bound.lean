@@ -430,4 +430,214 @@ theorem encode_list_size_congr {xs ys : List Item}
     cases lengthPrefix .list px.size <;>
       simp [pure, Except.pure, Except.map, ByteArray.size_append, hj]
 
+
+mutual
+
+/-- The total number of payload bytes across all byte-string leaves of an item tree. -/
+def Item.leafBytes : Item → Nat
+  | .bytes data => data.size
+  | .list items => leafBytesList items
+termination_by structural x => x
+
+/-- The total number of leaf bytes across a list of item trees. -/
+def leafBytesList : List Item → Nat
+  | [] => 0
+  | x :: xs => x.leafBytes + leafBytesList xs
+termination_by structural xs => xs
+
+end
+
+mutual
+
+/-- The total number of nodes in an item tree, counting every byte string and every list. -/
+def Item.nodeCount : Item → Nat
+  | .bytes _ => 1
+  | .list items => 1 + nodeCountList items
+termination_by structural x => x
+
+/-- The total number of nodes across a list of item trees. -/
+def nodeCountList : List Item → Nat
+  | [] => 0
+  | x :: xs => x.nodeCount + nodeCountList xs
+termination_by structural xs => xs
+
+end
+
+private theorem single_low_byte_iff (data : ByteArray) :
+    isSingleLowByte data = true ↔ ∃ b : UInt8, b < 0x80 ∧ data = ByteArray.mk #[b] := by
+  constructor
+  · intro h
+    unfold isSingleLowByte at h
+    split at h
+    · rename_i hsize
+      have hlt : data[0] < 0x80 := of_decide_eq_true h
+      refine ⟨data[0], hlt, ?_⟩
+      cases data with
+      | mk arr =>
+        cases arr with
+        | mk list =>
+          cases list with
+          | nil => simp [ByteArray.size] at hsize
+          | cons b rest =>
+            cases rest with
+            | nil => rfl
+            | cons _ _ => simp [ByteArray.size] at hsize
+    · cases h
+  · rintro ⟨b, hlt, rfl⟩
+    unfold isSingleLowByte
+    have hsize : (ByteArray.mk #[b]).size = 1 := rfl
+    rw [dite_eq_left hsize]
+    exact decide_eq_true hlt
+
+mutual
+
+private theorem encode_tree_bounds : (x : Item) → (e : ByteArray) → encode x = .ok e →
+    x.leafBytes ≤ e.size ∧ e.size ≤ x.leafBytes + 9 * x.nodeCount ∧
+      (e.size = x.leafBytes ↔ ∃ b : UInt8, b < 0x80 ∧ x = .bytes (ByteArray.mk #[b]))
+  | .bytes data, e, h => by
+    have hlo := size_le_encode_bytes_size data e h
+    have hhi := (encode_bytes_size_le data e h).1
+    refine ⟨hlo, by simpa [Item.leafBytes, Item.nodeCount] using hhi, ?_⟩
+    by_cases hsingle : isSingleLowByte data = true
+    · have hsz : e.size = data.size := by
+        rw [encode] at h
+        unfold encodeBytes at h
+        rw [ite_eq_left hsingle] at h
+        cases h
+        rfl
+      constructor
+      · intro _
+        obtain ⟨b, hlt, rfl⟩ := (single_low_byte_iff data).mp hsingle
+        exact ⟨b, hlt, rfl⟩
+      · intro _; exact hsz
+    · have hgt : data.size < e.size := by
+        rw [encode] at h
+        unfold encodeBytes at h
+        rw [ite_eq_right hsingle] at h
+        cases hpre : lengthPrefix .bytes data.size with
+        | error err => simp [hpre, bind, Except.bind] at h
+        | ok pre =>
+          simp only [hpre, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+          subst h
+          have hpos := one_le_lengthPrefix_size .bytes data.size pre hpre
+          simp only [ByteArray.size_append]
+          omega
+      constructor
+      · intro heq; simp only [Item.leafBytes] at heq; omega
+      · rintro ⟨b, hlt, heq⟩
+        cases heq
+        exact absurd ((single_low_byte_iff _).mpr ⟨b, hlt, rfl⟩) hsingle
+  | .list items, e, h => by
+    cases hj : joinEncodings items with
+    | error err =>
+      rw [encode_list_of_joinEncodings_error items err hj] at h
+      cases h
+    | ok payload =>
+      have ⟨hplo, hphi⟩ := joinEncodings_tree_bounds items payload hj
+      have hhi := encode_list_size_le items payload e hj h
+      have hgt : payload.size < e.size := by
+        rw [encode] at h
+        rw [hj] at h
+        cases hpre : lengthPrefix .list payload.size with
+        | error err => simp [hpre, bind, Except.bind] at h
+        | ok pre =>
+          simp only [hpre, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+          subst h
+          have hpos := one_le_lengthPrefix_size .list payload.size pre hpre
+          simp only [ByteArray.size_append]
+          omega
+      simp only [Item.leafBytes, Item.nodeCount]
+      refine ⟨by omega, by omega, ?_⟩
+      constructor
+      · intro heq; omega
+      · rintro ⟨_, _, heq⟩; cases heq
+termination_by structural x => x
+
+private theorem joinEncodings_tree_bounds : (xs : List Item) → (payload : ByteArray) →
+    joinEncodings xs = .ok payload →
+    leafBytesList xs ≤ payload.size ∧ payload.size ≤ leafBytesList xs + 9 * nodeCountList xs
+  | [], payload, h => by
+    simp only [joinEncodings, Except.ok.injEq] at h
+    subst h
+    simp [leafBytesList, nodeCountList, ByteArray.size]
+  | x :: xs, payload, h => by
+    rw [joinEncodings_cons] at h
+    cases hx : encode x with
+    | error err => simp [hx, bind, Except.bind] at h
+    | ok head =>
+      cases hxs : joinEncodings xs with
+      | error err => simp [hx, hxs, bind, Except.bind] at h
+      | ok tail =>
+        simp only [hx, hxs, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+        subst h
+        have ⟨hxlo, hxhi, _⟩ := encode_tree_bounds x head hx
+        have ⟨htlo, hthi⟩ := joinEncodings_tree_bounds xs tail hxs
+        simp only [leafBytesList, nodeCountList, ByteArray.size_append]
+        omega
+termination_by structural xs => xs
+
+end
+
+mutual
+
+private theorem encode_exists_of_tree_bound : (x : Item) →
+    x.leafBytes + 9 * x.nodeCount < 2 ^ 64 → ∃ e, encode x = .ok e
+  | .bytes data, h => by
+    simp only [Item.leafBytes, Item.nodeCount] at h
+    obtain ⟨e, he, _⟩ := encode_bytes_exists_ok data (by omega)
+    exact ⟨e, he⟩
+  | .list items, h => by
+    simp only [Item.leafBytes, Item.nodeCount] at h
+    obtain ⟨payload, hj⟩ := joinEncodings_exists_of_tree_bound items (by omega)
+    have ⟨_, hphi⟩ := joinEncodings_tree_bounds items payload hj
+    exact (encode_list_succeeds_iff items payload hj).mpr (by omega)
+termination_by structural x => x
+
+private theorem joinEncodings_exists_of_tree_bound : (xs : List Item) →
+    leafBytesList xs + 9 * nodeCountList xs < 2 ^ 64 → ∃ payload, joinEncodings xs = .ok payload
+  | [], _ => ⟨ByteArray.empty, rfl⟩
+  | x :: xs, h => by
+    simp only [leafBytesList, nodeCountList] at h
+    obtain ⟨head, hx⟩ := encode_exists_of_tree_bound x (by omega)
+    obtain ⟨tail, hxs⟩ := joinEncodings_exists_of_tree_bound xs (by omega)
+    refine ⟨head ++ tail, ?_⟩
+    simp [joinEncodings_cons, hx, hxs, bind, Except.bind, pure, Except.pure]
+termination_by structural xs => xs
+
+end
+
+/-- An RLP encoding is at least as long as the leaf bytes of its item tree. -/
+theorem leafBytes_le_encode_size {x : Item} {e : ByteArray}
+    -- The item encodes to `e`.
+    (h : encode x = .ok e) :
+    -- The encoding holds at least the leaf bytes of `x`.
+    x.leafBytes ≤ e.size :=
+  (encode_tree_bounds x e h).1
+
+/-- An RLP encoding adds at most 9 bytes of prefix overhead per node of its item tree. -/
+theorem encode_size_le_leafBytes_add {x : Item} {e : ByteArray}
+    -- The item encodes to `e`.
+    (h : encode x = .ok e) :
+    -- The encoding is at most the leaf bytes plus 9 bytes per node.
+    e.size ≤ x.leafBytes + 9 * x.nodeCount :=
+  (encode_tree_bounds x e h).2.1
+
+/-- An RLP encoding has zero prefix overhead exactly when the item is a single byte below `0x80`. -/
+theorem encode_size_eq_leafBytes_iff {x : Item} {e : ByteArray}
+    -- The item encodes to `e`.
+    (h : encode x = .ok e) :
+    -- The encoding has no overhead beyond the leaf bytes.
+    e.size = x.leafBytes ↔
+      -- The item is a single byte below `0x80`.
+      ∃ b : UInt8, b < 0x80 ∧ x = .bytes (ByteArray.mk #[b]) :=
+  (encode_tree_bounds x e h).2.2
+
+/-- Every item tree whose leaf bytes plus 9 per node stay below `2^64` encodes without error. -/
+theorem encode_exists_ok_of_tree_bound {x : Item}
+    -- The tree size bound stays below the `2^64` Yellow Paper payload limit.
+    (bound : x.leafBytes + 9 * x.nodeCount < 2 ^ 64) :
+    -- Encoding succeeds.
+    ∃ e, encode x = .ok e :=
+  encode_exists_of_tree_bound x bound
+
 end EthLib.Serialization.Rlp

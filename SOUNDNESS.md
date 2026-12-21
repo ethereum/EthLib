@@ -501,6 +501,8 @@ So a byte string encodes to at most 9 more bytes than it has, and to at most 1 m
 A list encodes to at most 9 more bytes than the joined encodings of its items (`encode_list_size_le`).
 Every encoding has at least 1 byte (`one_le_encode_size`).
 The encoding of a list has more bytes than the list has items, and each item encodes to fewer bytes than the list (`encode_list_size_gt`).
+Across any item tree, the encoding lies between its leaf bytes and its leaf bytes plus 9 per node (`leafBytes_le_encode_size`, `encode_size_le_leafBytes_add`).
+Zero overhead holds exactly for a single byte below `0x80` (`encode_size_eq_leafBytes_iff`), and any tree whose upper bound is below `2^64` encodes (`encode_exists_ok_of_tree_bound`).
 
 `decode_encode` (`Proofs/Rlp/RoundTrip.lean`) proves that decoding undoes encoding: if `encode x = .ok b`, then `decode b = .ok x`.
 Its one hypothesis is that the encoding exists, and by `encode_error` it is missing only for a payload of `2^64` bytes or more.
