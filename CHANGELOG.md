@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the two slashing protection lemmas that turn bounds on recorded entries into a passed check are public ([#7028](https://github.com/ethereum/EthLib/pull/7028)).
+  `checkBlockSigning_of_all_lt` (`Consensus/Proofs/SlashingProtection.lean`) shows that a block after every recorded block passes conditions 1 and 2 of EIP-3076.
+  `checkAttestationSigning_of_all` (same file) shows that a vote with a source at least, and a target after, every recorded vote passes conditions 3, 4 and 5.
+  The import checks of `Consensus/Proofs/KeymanagerApi/LocalKeys.lean` now follow from the import bounds through them, with no statement change.
+
 - In Lean, the authorizations of a set code transaction add at most 12500 gas each to the refund up to BPO5, and none from Glamsterdam ([#7026](https://github.com/ethereum/EthLib/pull/7026)).
   `refund_applyAuthorization_le` and `refund_applyAuthorizations_le` (new, `Execution/Proofs/Transactions/Authorization.lean`) bound one authorization and the whole list.
 
