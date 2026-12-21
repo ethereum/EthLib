@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a creation at an address with code or a nonce halts before its first frame at every fork, by EIP-684 ([#7016](https://github.com/ethereum/EthLib/pull/7016)).
+  `prepareFirstFrame_create_of_accountDeployable_eq_false` (new, `Execution/Proofs/Transactions/FirstFrame.lean`) states that the first frame fails with an address collision, with the state after the read of the address.
+  `processMessageCall_create_of_accountDeployable_eq_false` (new, `Execution/Proofs/Transactions/Process.lean`) states that the message call then halts with that state.
 - In Lean, a transaction runs to an output exactly when each step of its run succeeds, and the output is the one these steps build ([#7015](https://github.com/ethereum/EthLib/pull/7015)).
   `runTransaction_eq_ok_iff` (new, `Execution/Proofs/Transactions/Process.lean`) states it for any lawful gas meter, any precompiles and any lifted rules.
   `runTransaction_eq_ok` keeps its statement.
