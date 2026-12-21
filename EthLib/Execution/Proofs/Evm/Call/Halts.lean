@@ -43,7 +43,7 @@ private def ResultKept (evm : Evm fork Meter) : StepResult fork Meter → Prop
 /-- The frame records no error, or it stops with an error that does not abort.
 
 Unless that error is a revert, its meter is that of an exceptional halt. -/
-private def Settled (evm : Evm fork Meter) : Prop :=
+private def FrameSettled (evm : Evm fork Meter) : Prop :=
   evm.error = none ∨ (evm.running = false ∧ ∃ e, evm.error = some e ∧ e.aborts = false ∧
     (e = .revert ∨ ∃ m, evm.gas = GasMeter.exhaust m))
 
@@ -72,11 +72,11 @@ private theorem ResultKept.of_error_eq {a a' : Evm fork Meter} {r : StepResult f
 
 /-- A frame related to one with no error is settled. -/
 private theorem ErrKept.settled {a b : Evm fork Meter} (h : ErrKept a b) (ha : a.error = none) :
-    Settled b :=
+    FrameSettled b :=
   h.imp_left (·.trans ha)
 
 /-- A settled frame that still runs records no error. -/
-private theorem Settled.error_eq_none {evm : Evm fork Meter} (h : Settled evm)
+private theorem FrameSettled.error_eq_none {evm : Evm fork Meter} (h : FrameSettled evm)
     (running : evm.running = true) : evm.error = none := by
   rcases h with h | ⟨stopped, -⟩
   · exact h
@@ -85,7 +85,7 @@ private theorem Settled.error_eq_none {evm : Evm fork Meter} (h : Settled evm)
 
 /-- A frame that halts with an error that does not abort is settled. -/
 private theorem settled_exceptionalHalt {evm : Evm fork Meter} {e : EvmError}
-    (keep : e.aborts = false) : Settled (exceptionalHalt evm e) :=
+    (keep : e.aborts = false) : FrameSettled (exceptionalHalt evm e) :=
   .inr ⟨rfl, e, rfl, keep, .inr ⟨_, rfl⟩⟩
 
 omit [GasMeter Meter] in
@@ -388,12 +388,12 @@ private theorem resultKept_step {evm : Evm fork Meter} {result : StepResult fork
 /-- A run from a settled frame ends settled, whatever runs its messages. -/
 private theorem settled_runFrame [LawfulGasMeter Meter] {bound : Nat}
     {runChild : MessageRunner fork Meter bound} {evm after : Evm fork Meter}
-    {within : GasMeter.gasHeld evm.gas ≤ bound} (start : Settled evm)
+    {within : GasMeter.gasHeld evm.gas ≤ bound} (start : FrameSettled evm)
     (h : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok after) :
-    Settled after := by
+    FrameSettled after := by
   revert start h
   refine runFrame_induct
-    (motive := fun evm _ r => Settled evm → r = .ok after → Settled after)
+    (motive := fun evm _ r => FrameSettled evm → r = .ok after → FrameSettled after)
     ?case1 ?case2 ?case3 ?case4 ?case5 ?case6 ?case7 ?case8 evm within
   all_goals (intros; rename_i start h)
   case case1 => cases h
@@ -420,7 +420,7 @@ private theorem settled_runFrame [LawfulGasMeter Meter] {bound : Nat}
 /-- A precompile fails only for its own failure or for lack of gas, and then halts. -/
 private theorem settled_runPrecompile [LawfulGasMeter Meter] {address : Nat}
     {evm after : Evm fork Meter} (h : runPrecompile fork address evm = some after)
-    (start : evm.error = none) : Settled after := by
+    (start : evm.error = none) : FrameSettled after := by
   rcases runPrecompile_eq_some_iff.mp h with
     ⟨_, _, rfl⟩ | ⟨_, _, _, hc, rfl⟩ | ⟨_, _, _, _, rfl⟩
   · -- A failed precompile halts its frame with the precompile error of its address.
@@ -432,7 +432,7 @@ private theorem settled_runPrecompile [LawfulGasMeter Meter] {address : Nat}
 
 /-- The rollback of a settled message rolls back the meter of a revert, and keeps a halt. -/
 private theorem ended_rollbackOnError {snapshot : TransactionState} {evm : Evm fork Meter}
-    (h : Settled evm) : Ended (rollbackOnError snapshot evm) := by
+    (h : FrameSettled evm) : Ended (rollbackOnError snapshot evm) := by
   unfold rollbackOnError
   split
   · rename_i failed
@@ -505,7 +505,9 @@ private theorem ended_depositCode [LawfulGasMeter Meter] {snapshot : Transaction
   cases h
   exact .inl none
 
-/-- Every call and creation that returns a frame ends it with no error, or as a halt or revert. -/
+/-- Every call and creation that returns a frame ends it with no error, or after a halt or revert.
+
+Its error then does not abort. -/
 private theorem processMessage_ended [LawfulGasMeter Meter]
     -- The gas that the messages below carry.
     (n : Nat) :
@@ -523,7 +525,7 @@ private theorem processMessage_ended [LawfulGasMeter Meter]
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
         -- The end frame records no error, or one with a meter halted or rolled back.
         Ended ended.val) :=
-  processMessage_frame_byKind (F := fun a b => a.error = none → Settled b)
+  processMessage_frame_byKind (F := fun a b => a.error = none → FrameSettled b)
     (Mcall := fun _ _ _ _ ended => Ended ended) (Mcreate := fun _ _ _ _ ended => Ended ended)
     (fun _ _ h start => settled_runFrame (.inl start) h)
     (fun _ _ _ start => .inl start)

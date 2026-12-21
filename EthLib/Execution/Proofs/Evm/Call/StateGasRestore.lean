@@ -1,7 +1,7 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.Call.Halts
 public import EthLib.Execution.Proofs.Evm.Call.MeterRules
+import EthLib.Execution.Proofs.Evm.Call.Halts
 
 /-!
 # Proofs: a message that fails ends at the baseline of its meter
@@ -12,7 +12,7 @@ A message keeps that baseline, so it ends a failure with no spill and its reserv
 
 A child frame starts with its baseline at the reservoir it receives.
 
-So a failed child gives its parent back the reservoir it received, and no spill.
+EIP-8037 requires this, so that a failed child returns no state gas to its parent.
 
 Source: [EIP-8037][eip8037], its accounting for halts and reverts.
 
@@ -28,6 +28,17 @@ open EthLib.Execution.State (TransactionState)
 
 variable {fork : Fork}
 
+/-- A meter with a known baseline that a revert or a halt left has no spill.
+
+Its reservoir is that baseline. -/
+private theorem StateGasMeter.restored_of_failed {gas : StateGasMeter} {baseline : Nat}
+    (kept : gas.baseline = baseline)
+    (failed : ∃ before, gas = GasMeter.rollback before ∨ gas = GasMeter.exhaust before) :
+    gas.spill = 0 ∧ gas.reservoir = baseline := by
+  obtain ⟨before, gas | gas⟩ := failed <;>
+    · subst gas
+      exact ⟨rfl, kept⟩
+
 /-- A call that fails ends with no spill, and its reservoir at the baseline it started with. -/
 theorem StateGasMeter.processMessage_of_error {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : StateGasMeter}
@@ -37,20 +48,12 @@ theorem StateGasMeter.processMessage_of_error {message : Message fork}
     (failed : ended.val.error ≠ none) :
     ended.val.gas.spill = 0 ∧ ended.val.gas.reservoir = meter.baseline := by
   -- The message keeps the baseline of the meter it starts with.
-  have baseline := StateGasMeter.processMessage_baseline h
-  -- It ends rolled back or halted, which sets the spill to 0 and the reservoir to the baseline.
+  refine restored_of_failed (processMessage_baseline h) ?_
+  -- It ends rolled back after a revert, and halted after any other error.
   obtain ⟨e, he⟩ := Option.ne_none_iff_exists'.mp failed
-  obtain ⟨before, gas⟩ : ∃ before, ended.val.gas = GasMeter.rollback before ∨
-      ended.val.gas = GasMeter.exhaust before := by
-    by_cases reverted : e = .revert
-    · obtain ⟨before, gas⟩ := gas_processMessage_of_revert h (reverted ▸ he)
-      exact ⟨before, .inl gas⟩
-    · obtain ⟨before, gas⟩ := gas_processMessage_of_halt h he reverted
-      exact ⟨before, .inr gas⟩
-  rcases gas with gas | gas
-  all_goals
-    rw [gas] at baseline ⊢
-    exact ⟨rfl, baseline⟩
+  by_cases reverted : e = .revert
+  · exact (gas_processMessage_of_revert h (reverted ▸ he)).imp fun _ => .inl
+  · exact (gas_processMessage_of_halt h he reverted).imp fun _ => .inr
 
 /-- A creation that fails ends with no spill, and its reservoir at the baseline it started with. -/
 theorem StateGasMeter.processCreateMessage_of_error {message : Message fork}
@@ -61,19 +64,11 @@ theorem StateGasMeter.processCreateMessage_of_error {message : Message fork}
     (failed : ended.val.error ≠ none) :
     ended.val.gas.spill = 0 ∧ ended.val.gas.reservoir = meter.baseline := by
   -- The message keeps the baseline of the meter it starts with.
-  have baseline := StateGasMeter.processCreateMessage_baseline h
-  -- It ends rolled back or halted, which sets the spill to 0 and the reservoir to the baseline.
+  refine restored_of_failed (processCreateMessage_baseline h) ?_
+  -- It ends rolled back after a revert, and halted after any other error.
   obtain ⟨e, he⟩ := Option.ne_none_iff_exists'.mp failed
-  obtain ⟨before, gas⟩ : ∃ before, ended.val.gas = GasMeter.rollback before ∨
-      ended.val.gas = GasMeter.exhaust before := by
-    by_cases reverted : e = .revert
-    · obtain ⟨before, gas⟩ := gas_processCreateMessage_of_revert h (reverted ▸ he)
-      exact ⟨before, .inl gas⟩
-    · obtain ⟨before, gas⟩ := gas_processCreateMessage_of_halt h he reverted
-      exact ⟨before, .inr gas⟩
-  rcases gas with gas | gas
-  all_goals
-    rw [gas] at baseline ⊢
-    exact ⟨rfl, baseline⟩
+  by_cases reverted : e = .revert
+  · exact (gas_processCreateMessage_of_revert h (reverted ▸ he)).imp fun _ => .inl
+  · exact (gas_processCreateMessage_of_halt h he reverted).imp fun _ => .inr
 
 end EthLib.Execution.Evm
