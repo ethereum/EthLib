@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, the first of two builder deposits to a new key fixes the execution address of its builder ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
+- In Lean on the PQ branch, the first of two builder deposits to a new key fixes the execution address of its builder ([#7014](https://github.com/ethereum/EthLib/pull/7014), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
   `processBuilderDepositRequest_pq_newKey_topUp` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two builder deposits that name one new key, holds under any signature checks, and reads no address of the second.
   `processBuilderDepositRequest_pq_newKey_topUp_ok_iff` (new, same file) shows that, once the first has applied, the second builder deposit applies exactly when the sum of both amounts is below `2^64`.
 
