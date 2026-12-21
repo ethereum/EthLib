@@ -48,7 +48,7 @@ theorem createStep_child
       value :: start :: size :: (scheme.words ++ rest))
     -- The frame may change the state.
     (hstatic : evm.message.isStatic = false)
-    -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
+    -- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860).
     (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (evm.state.getAccount evm.message.currentTarget).balance)
@@ -539,7 +539,7 @@ theorem createKindWith
     (hrun : messageInstruction (Meter := Nat) fork op = some (createStep scheme.kind))
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
-    -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
+    -- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860).
     (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)
@@ -651,7 +651,7 @@ theorem createWith
     (hbyte : code[pc] = 0xf0)
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
-    -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
+    -- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860).
     (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)
@@ -738,7 +738,7 @@ theorem create2With
     (hbyte : code[pc] = 0xf5)
     -- The frame may change the state.
     (hstatic : message.isStatic = false)
-    -- From Shanghai, the init code is at most the greatest size, 49152 bytes, by EIP-3860.
+    -- The init code fits the bound of the fork, which exists from Shanghai (EIP-3860).
     (hinit : (maxInitCodeSize fork).all (size.toNat ≤ ·))
     -- The current account holds the value.
     (hbal : value ≤ (state.getAccount message.currentTarget).balance)

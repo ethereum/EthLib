@@ -510,7 +510,7 @@ structure GasSchedule where
   PRECOMPILE_ECMUL : Nat
   deriving DecidableEq, Repr
 
-/-- The parameters of the execution layer at `fork` that depend only on the fork.
+/-- The gas prices and refunds at `fork` that depend only on the fork.
 
 Each value changes only at the forks that the comments name.
 

@@ -6009,8 +6009,9 @@ Not yet released.
 
 - In Lean, `Evm.maxInitCodeSize` (`Execution/Evm/Gas/Prices.lean`) is now `Option Nat`, `none` before Shapella, where EIP-3860 sets no bound ([#7003](https://github.com/ethereum/EthLib/pull/7003)).
   `Blocks.blockReward` is 0 from Paris, where EIP-3675 removes the rewards; rewards are still paid only before Paris.
-  The fields `SYSTEM_RESERVOIR`, `MAX_CODE_SIZE`, `MAX_INIT_CODE_SIZE`, `BLOCK_REWARD` and `BOMB_DELAY` of `Evm.GasSchedule` are removed, and `Evm.maxInitCodeSize_eq_two_mul` becomes `Evm.maxInitCodeSize_eq`.
+  The fields `SYSTEM_RESERVOIR`, `MAX_CODE_SIZE`, `MAX_INIT_CODE_SIZE`, `BLOCK_REWARD` and `BOMB_DELAY` of `Evm.GasSchedule` are removed, and `Evm.maxInitCodeSize_eq_two_mul` is replaced by `Evm.maxInitCodeSize_eq`, which states the bound at every fork.
   Migration: read `systemReservoir`, `maxCodeSize`, `maxInitCodeSize`, `blockReward` and `bombDelay`, and replace `fork ≥ .shapella → n ≤ maxInitCodeSize fork` by `(maxInitCodeSize fork).all (n ≤ ·)`.
+  For `maxInitCodeSize_eq_two_mul`, rewrite with `maxInitCodeSize_eq`, then use `if_pos` with `fork ≥ .shapella`.
 
 - In Lean, `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) drops its `own` hypothesis ([#6989](https://github.com/ethereum/EthLib/pull/6989)).
   Migration: remove the `own` argument from calls to `Execution.notSlashable_of_viableHead`.
