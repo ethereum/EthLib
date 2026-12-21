@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an uncompressed Snappy framed stream of `n` bytes has exact size `10 + n + 8 * ceil(n / 65536)`, and the framed stream that compresses has at least `10 + 8 * ceil(n / 65536)` bytes ([#6981](https://github.com/ethereum/EthLib/pull/6981)).
+  `length_uncompressedChunk`, `length_encodeChunks_uncompressedChunk`, `le_length_encodeChunks` and `size_encodeFramesUncompressed` (new, `Networking/Proofs/Snappy/Frame.lean`) give the sizes of chunks and of the uncompressed stream.
+  `length_dataChunk` and `le_size_encodeFrames` (new, `Networking/Proofs/Snappy/FrameEncode.lean`) give the size of a data chunk in its shorter form and the lower bound of the stream that compresses.
+  `length_encodeChunks_uncompressedChunk_le` (removed, `Networking/Proofs/ReqResp/Encoding.lean`) gave the upper bound for every fuel; the exact size needs the fuel to cover the data, which is enough for `size_encodeFramesUncompressed_le`.
+
 - In Lean, from Berlin and with the one-counter gas meter, the program logic covers CALL and CALLCODE with a value to an account whose code delegates to another account by EIP-7702, when a low balance, the depth limit or too little gas stops the call ([#6977](https://github.com/ethereum/EthLib/pull/6977)).
   `callStep_value_skip_of_routes`, `callStep_callcode_value_skip_of_routes`, `callValueSkipRoute` and `callcodeValueSkipRoute` (new, `Execution/Proofs/Evm/Logic/Call.lean`) give a call along a route that a low balance or the depth limit stops: it sends no message, pushes 0, and pays the access to the delegate if any.
   `callStep_value_fails_of_routes` and `callStep_callcode_value_fails_of_routes` (new, same file) state that the step along a route fails, or halts the frame with an error, when the gas is below its price before the gas it passes on.

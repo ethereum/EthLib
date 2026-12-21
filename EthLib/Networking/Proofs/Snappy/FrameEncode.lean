@@ -42,6 +42,16 @@ theorem dataChunk_spec {data : List UInt8} (h : data.length ≤ maxChunkLength) 
       simp [List.append_assoc, Nat.add_comm]
   · exact uncompressedChunk_spec h
 
+/-- A data chunk is 8 bytes of header (§1) and checksum (§3), then the shorter of block and data. -/
+theorem length_dataChunk (data : List UInt8) :
+    (dataChunk data).length = 8 + min (compress ⟨data.toArray⟩).size data.length := by
+  unfold dataChunk
+  split <;>
+  · rename_i hshorter
+    simp only [compressedChunk, length_uncompressedChunk, List.length_append, List.length_cons,
+      Vector.length_toList, ByteArray.size, Array.length_toList] at hshorter ⊢
+    omega
+
 /-- A chunk in its shorter form is no longer than the uncompressed chunk. -/
 theorem length_dataChunk_le (data : List UInt8) :
     (dataChunk data).length ≤ (uncompressedChunk data).length := by
@@ -79,6 +89,16 @@ theorem length_encodeChunks_le (data : List UInt8) (fuel : Nat) :
           have := ih ((b :: bs).drop maxChunkLength)
           simp only [encodeChunks, List.length_append]
           omega
+
+/-- The encoder's stream has at least the identifier (§4.1) and 8 bytes per chunk (§1, §3). -/
+theorem le_size_encodeFrames (d : ByteArray) :
+    10 + 8 * ((d.size + 65535) / 65536) ≤ (encodeFrames d).size := by
+  have := le_length_encodeChunks (fun piece => by rw [length_dataChunk piece]; omega)
+    (Nat.le_of_eq (Array.length_toList (xs := d.data)))
+  simp only [Array.length_toList] at this
+  simp only [encodeFrames, ByteArray.size, List.size_toArray, List.length_append,
+    streamIdentifier, List.length_cons, List.length_nil]
+  omega
 
 /-- The stream of the encoder is no longer than the stream of uncompressed chunks. -/
 theorem size_encodeFrames_le (d : ByteArray) :
