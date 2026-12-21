@@ -3058,8 +3058,8 @@ It rests on `Nat.powMod_def` of Lean core, which proves that the square-and-mult
 `modexp_outOfGas` and `modexp_ok` (`Execution/Proofs/Evm/Precompiles/Modexp/Core.lean`) prove that, with every length within the EIP-7823 bound, a call fails exactly when the gas is below the price.
 `modexp_eq_ok_iff` (`Execution/Proofs/Evm/Precompiles/Modexp/Core.lean`) proves that a call succeeds exactly when, from Fusaka, every length is within the EIP-7823 bound and the gas covers the price, and that it then returns the computed output.
 `modexp_eq_error_iff` (`Execution/Proofs/Evm/Precompiles/Modexp/Core.lean`) proves that a call fails exactly on the first oversized length, from Fusaka, in the order base, exponent, modulus, or else on gas below the price.
-`complexity_mono_base`, `complexity_mono_modulus`, `gasCost_mono_base`, `gasCost_mono_modulus` and `gasCost_mono_exponent` (`Execution/Proofs/Evm/Precompiles/Modexp/Gas.lean`) prove that complexity and gas never fall as operands grow, at every fork.
-`complexity_strict_of_lt_berlin` proves that complexity rises strictly with the longer operand before Berlin.
+`complexity_mono_base`, `complexity_mono_modulus`, `gasCost_mono_base`, `gasCost_mono_modulus` and `gasCost_mono_exponent` (`Execution/Proofs/Evm/Precompiles/Modexp/Gas.lean`) prove that complexity and gas never fall as operands grow, for the same exponent head, at every fork.
+`complexity_lt_complexity_of_lt_berlin` (`Execution/Proofs/Evm/Precompiles/Modexp/Gas.lean`) proves that complexity rises strictly with the longer operand before Berlin.
 
 No theorem relates the module to the execution-specs code it follows.
 

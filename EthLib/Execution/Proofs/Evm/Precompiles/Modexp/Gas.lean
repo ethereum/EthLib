@@ -11,6 +11,7 @@ What the gas formula guarantees.
 - From Fusaka, the price is never below the minimum, 500.
 - From Fusaka, for lengths in bounds, the price is at most 528449536.
 - At every fork, the price does not fall when an operand grows longer.
+- Before Berlin, the complexity rises strictly with the longer operand.
 -/
 
 @[expose] public section
@@ -81,7 +82,7 @@ theorem min_gas_le_gasCost {fork : Fork} (hfork : fork ≥ .fusaka)
   exact Nat.le_max_left _ _
 
 /-- Before Berlin, one extra byte of the longer operand strictly raises the complexity. -/
-private theorem complexity_step_strict_of_lt_berlin {fork : Fork} (before : fork < .berlin)
+private theorem complexity_lt_complexity_succ_of_lt_berlin {fork : Fork} (before : fork < .berlin)
     (x : Nat) : complexity fork x 0 < complexity fork (x + 1) 0 := by
   have notBerlin : ¬fork ≥ .berlin := Nat.not_le.mpr before
   have notFusaka : ¬fork ≥ .fusaka := fun h => notBerlin (Nat.le_trans (by decide) h)
@@ -109,11 +110,11 @@ private theorem complexity_step_strict_of_lt_berlin {fork : Fork} (before : fork
 /-- Before Berlin, a strictly longer maximum operand has strictly higher complexity.
 
 EIP-198 rises at every byte, including the joins at 64 and 1024 bytes. -/
-theorem complexity_strict_of_lt_berlin {fork : Fork}
+theorem complexity_lt_complexity_of_lt_berlin {fork : Fork}
     -- The fork is before Berlin.
     (before : fork < .berlin)
     -- The second pair has a strictly longer maximum operand.
-    {b m b' m' : Nat} (lt : max b m < max b' m') :
+    {b m b' m' : Nat} (longer : max b m < max b' m') :
     -- Its complexity is strictly higher.
     complexity fork b m < complexity fork b' m' := by
   have eqMax : ∀ u v, complexity fork u v = complexity fork (max u v) 0 := fun u v => by
@@ -121,11 +122,11 @@ theorem complexity_strict_of_lt_berlin {fork : Fork}
   rw [eqMax b m, eqMax b' m']
   obtain ⟨d, hd⟩ : ∃ d, max b' m' = max b m + d + 1 := ⟨max b' m' - max b m - 1, by omega⟩
   rw [hd]
-  clear hd lt
+  clear hd longer
   induction d with
-  | zero => exact complexity_step_strict_of_lt_berlin before (max b m)
+  | zero => exact complexity_lt_complexity_succ_of_lt_berlin before (max b m)
   | succ d ih =>
-    have step := complexity_step_strict_of_lt_berlin before (max b m + d + 1)
+    have step := complexity_lt_complexity_succ_of_lt_berlin before (max b m + d + 1)
     rw [show max b m + (d + 1) + 1 = (max b m + d + 1) + 1 by omega]
     exact Nat.lt_trans ih step
 
@@ -159,7 +160,7 @@ theorem complexity_mono_base (fork : Fork) {b b' : Nat} (m : Nat) (h : b ≤ b')
     · have before : fork < .berlin := Nat.lt_of_not_ge hberlin
       by_cases eq : max b m = max b' m
       · simp only [complexity, eq, Nat.le_refl]
-      · exact Nat.le_of_lt (complexity_strict_of_lt_berlin before (by omega))
+      · exact Nat.le_of_lt (complexity_lt_complexity_of_lt_berlin before (by omega))
 
 /-- At every fork, a longer modulus does not lower the complexity. -/
 theorem complexity_mono_modulus (fork : Fork) (b : Nat) {m m' : Nat} (h : m ≤ m') :
