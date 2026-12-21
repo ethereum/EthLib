@@ -14,10 +14,7 @@ Not yet released.
   It also needs a positive payment quorum, at least two slots in an epoch and the builder debt invariant at the anchor.
   The payment part needs the payment still in the window with a positive amount, and at most 2^40 entries in each registry after the block.
   `VoteAt.head_full_of_timely` (new, same file) shows that an honest vote of the next slot, whose head goes through a block with a timely payload, names its full node with index 1, or a child of the next slot that builds on it with index 0.
-  It also needs a positive payment quorum, at least two slots in an epoch, at most 2^40 entries in each registry, and the builder debt invariant at the anchor.
-- In Lean, a timely EIP-7732 builder reveal aligns both the next-slot honest attester vote and the next-slot honest proposal transition, applying the parent execution payload and queuing the parent builder payment withdrawal.
-  `VoteAt.head_full_of_timely` (new, `Consensus/Proofs/ForkChoice/BuilderRevealJoin.lean`) shows that an honest next-slot vote targets the full node with index 1 or a direct full-building child with index 0.
-  `ProposalAt.paymentRelease_of_timely` (new) joins timely reveal to parent payload application and parent builder payment release under quorum, debt coverage and registry bounds.
+
 - In Lean, from Glamsterdam the block access list that a body builds names an account exactly when a call of the body accessed it ([#7031](https://github.com/ethereum/EthLib/pull/7031)).
   `AccessesAccount`, `AccessedOutsideTransactions` and `AccessedByTransactions` (new, `Execution/Proofs/Blocks/AccessListSupport.lean`) say when a call, the calls outside the transactions or a transaction accessed an account.
   `ApplyBodyRun.namesAccount_build_iff` (new, same file) proves it for a run of the body, and `AccessListBuilder.namesAccount_build_recordCall_iff` (new, same file) for one call.
