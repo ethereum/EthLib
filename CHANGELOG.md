@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, attester duties match the active committee seats returned by the unfiltered committee endpoint.
+  `attesterDuties_count_eq_epochCommittees_count` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows that each requested validator gets as many duties as seats in `epochCommittees`, and an unrequested validator gets none.
 - In Lean, the framed Snappy reader reads the valid chunks after the stream identifier up to the first one that completes the requested bytes, or all of them when they fall short ([#7010](https://github.com/ethereum/EthLib/pull/7010)).
   `readFrames_of_chunks_reaching` (new, `Networking/Proofs/Snappy/Read.lean`) returns the decoded bytes up to and including that stopping chunk and leaves the bytes after it unread.
   `readFrames_of_chunks_lt` (new) returns the decoded bytes of every chunk and leaves no bytes when their total is below the requested number.
