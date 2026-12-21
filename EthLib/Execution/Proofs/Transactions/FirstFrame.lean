@@ -12,6 +12,8 @@ A creation and a call each have a run of the preparation of their first frame.
 A run holds the value of each step of that preparation with its fact.
 
 Proofs about the first frame start from them instead of the steps of the preparation.
+
+A creation at an address with code or a nonce fails to start, by EIP-684.
 -/
 
 @[expose] public section
