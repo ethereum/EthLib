@@ -161,19 +161,9 @@ theorem CODE_NUMBER_eq :
   decide +kernel
 
 /-- The code starts with the check of its caller, and jumps to byte 225 for the system address. -/
-theorem systemJumpCode_CODE : SystemJumpCode CODE 1 225 where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  width_pos := by decide
-  width_le := by decide
-  system_lt := by decide
-  byte0 := by evm_code [CODE, CODE_NUMBER_eq]
-  byte1 := by evm_code [CODE, CODE_NUMBER_eq]
-  push1 := by evm_code [CODE, CODE_NUMBER_eq]
-  byte22 := by evm_code [CODE, CODE_NUMBER_eq]
-  byte23 := by evm_code [CODE, CODE_NUMBER_eq]
-  push23 := by evm_code [CODE, CODE_NUMBER_eq]
-  jumpi := by evm_code [CODE, CODE_NUMBER_eq]
-  dest_system := by evm_dest [CODE, CODE_NUMBER_eq]
+theorem systemJumpCode_CODE : SystemJumpCode CODE 1 225 := by
+  constructor
+  queue_fields CODE (evm_code [CODE, CODE_NUMBER_eq]) (evm_dest [CODE, CODE_NUMBER_eq])
 
 /-- The code runs the loop of the fee from byte 91, 22 bytes after that of EIP-7002. -/
 theorem feeLoopCode_CODE : FeeLoopCode CODE 22 :=
@@ -182,37 +172,13 @@ theorem feeLoopCode_CODE : FeeLoopCode CODE 22 :=
     (by evm_dest [CODE_NUMBER_eq]) (by evm_dest [CODE_NUMBER_eq])
 
 /-- The code runs the path of a call from another address, with a target of 2 and 48 bytes. -/
-theorem builderFeeCode_CODE : BuilderFeeCode CODE 0 TARGET_EXIT_REQUESTS_PER_BLOCK 454 48 where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  dest_lt := by decide
-  byte := BuilderFeeCode.byte_ofNat (by decide +kernel)
-  push29 := by evm_code [CODE, CODE_NUMBER_eq]
-  push67 := by evm_code [CODE, CODE_NUMBER_eq]
-  push88 := by evm_code [CODE, CODE_NUMBER_eq]
-  push154 := by evm_code [CODE, CODE_NUMBER_eq]
-  push70 := by evm_code [CODE, CODE_NUMBER_eq, TARGET_EXIT_REQUESTS_PER_BLOCK]
-  push82 := by evm_code [CODE, CODE_NUMBER_eq, TARGET_EXIT_REQUESTS_PER_BLOCK]
-  push136 := by evm_code [CODE, CODE_NUMBER_eq]
-  target_lt := by decide
-  size_lt := by decide
-  push74 := by evm_code [CODE, CODE_NUMBER_eq]
-  push78 := by evm_code [CODE, CODE_NUMBER_eq]
-  push139 := by evm_code [CODE, CODE_NUMBER_eq]
-  dest81 := by evm_dest [CODE, CODE_NUMBER_eq]
-  dest87 := by evm_dest [CODE, CODE_NUMBER_eq]
-  dest158 := by evm_dest [CODE, CODE_NUMBER_eq]
-  loop := feeLoopCode_CODE
-  push63 := by evm_code [CODE, CODE_NUMBER_eq]
-  push143 := by evm_code [CODE, CODE_NUMBER_eq]
-  push148 := by evm_code [CODE, CODE_NUMBER_eq]
-  rev := {
-    lt := by decide
-    end_lt := by simp [CODE, NatCode.size_ofNat]
-    dest := by evm_dest [CODE, CODE_NUMBER_eq]
-    byte0 := by evm_code [CODE, CODE_NUMBER_eq]
-    byte1 := by evm_code [CODE, CODE_NUMBER_eq]
-    byte2 := by evm_code [CODE, CODE_NUMBER_eq]
-    byte3 := by evm_code [CODE, CODE_NUMBER_eq] }
+theorem builderFeeCode_CODE : BuilderFeeCode CODE 0 TARGET_EXIT_REQUESTS_PER_BLOCK 454 48 := by
+  constructor
+  case byte => exact BuilderFeeCode.byte_ofNat (by decide +kernel)
+  case loop => exact feeLoopCode_CODE
+  case' rev => constructor
+  queue_fields CODE (evm_code [CODE, CODE_NUMBER_eq, TARGET_EXIT_REQUESTS_PER_BLOCK])
+    (evm_dest [CODE, CODE_NUMBER_eq])
 
 /-- From byte 165, the code adds a request of 2 input words, 48 bytes long. -/
 theorem addPathCode_CODE : AddPathCode CODE 22 2 48 where
@@ -238,59 +204,23 @@ theorem addPathCode_CODE : AddPathCode CODE 22 2 48 where
   pushLog := by evm_code [CODE, CODE_NUMBER_eq]
 
 /-- The code starts its system call from byte 225, for at most 16 requests. -/
-theorem dequeueStartCode_CODE : DequeueStartCode CODE 225 1 MAX_EXIT_REQUESTS_PER_BLOCK where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  width_pos := by decide
-  width_le := by decide
-  max_lt := by decide
-  dest_lt := by decide
-  before := DequeueStartCode.before_ofNat (by decide +kernel)
-  pushOp := by evm_code [CODE, CODE_NUMBER_eq]
-  after := DequeueStartCode.after_ofNat (by decide +kernel)
-  push1 := by evm_code [CODE, CODE_NUMBER_eq]
-  push4 := by evm_code [CODE, CODE_NUMBER_eq]
-  pushMax := by evm_code [CODE, CODE_NUMBER_eq, MAX_EXIT_REQUESTS_PER_BLOCK]
-  pushDest := by evm_code [CODE, CODE_NUMBER_eq]
-  pushMax' := by evm_code [CODE, CODE_NUMBER_eq, MAX_EXIT_REQUESTS_PER_BLOCK]
-  dest := by evm_dest [CODE, CODE_NUMBER_eq]
+theorem dequeueStartCode_CODE : DequeueStartCode CODE 225 1 MAX_EXIT_REQUESTS_PER_BLOCK := by
+  constructor
+  case before => exact DequeueStartCode.before_ofNat (by decide +kernel)
+  case after => exact DequeueStartCode.after_ofNat (by decide +kernel)
+  queue_fields CODE (evm_code [CODE, CODE_NUMBER_eq, MAX_EXIT_REQUESTS_PER_BLOCK])
+    (evm_dest [CODE, CODE_NUMBER_eq])
 
 /-- The code ends its system call from byte 301, for a target of 2 and records of 68 bytes. -/
-theorem builderTailCode_CODE : BuilderTailCode CODE 301 TARGET_EXIT_REQUESTS_PER_BLOCK 68 where
-  size_le := by simp [CODE, NatCode.size_ofNat]
-  end_lt := by decide
-  byte := BuilderTailCode.byte_ofNat (by decide +kernel)
-  head := {
-    size_le := by simp [CODE, NatCode.size_ofNat]
-    end_lt := by decide
-    byte := DequeueHeadCode.byte_ofNat (by decide +kernel)
-    push11 := by evm_code [CODE, CODE_NUMBER_eq]
-    push22 := by evm_code [CODE, CODE_NUMBER_eq]
-    push26 := by evm_code [CODE, CODE_NUMBER_eq]
-    push6 := by evm_code [CODE, CODE_NUMBER_eq]
-    push14 := by evm_code [CODE, CODE_NUMBER_eq]
-    dest18 := by evm_dest [CODE, CODE_NUMBER_eq]
-    dest29 := by evm_dest [CODE, CODE_NUMBER_eq] }
-  finish := {
-    size_le := by simp [CODE, NatCode.size_ofNat]
-    byte := DequeueEndCode.byte_ofNat (by decide +kernel)
-    push4 := by evm_code [CODE, CODE_NUMBER_eq]
-    push7 := by evm_code [CODE, CODE_NUMBER_eq] }
-  push37 := by evm_code [CODE, CODE_NUMBER_eq]
-  push41 := by evm_code [CODE, CODE_NUMBER_eq]
-  push108 := by evm_code [CODE, CODE_NUMBER_eq]
-  push31 := by evm_code [CODE, CODE_NUMBER_eq]
-  push75 := by evm_code [CODE, CODE_NUMBER_eq]
-  push85 := by evm_code [CODE, CODE_NUMBER_eq]
-  push93 := by evm_code [CODE, CODE_NUMBER_eq]
-  push103 := by evm_code [CODE, CODE_NUMBER_eq]
-  dest89 := by evm_dest [CODE, CODE_NUMBER_eq]
-  dest97 := by evm_dest [CODE, CODE_NUMBER_eq]
-  dest107 := by evm_dest [CODE, CODE_NUMBER_eq]
-  dest141 := by evm_dest [CODE, CODE_NUMBER_eq]
-  push79 := by evm_code [CODE, CODE_NUMBER_eq, TARGET_EXIT_REQUESTS_PER_BLOCK]
-  push99 := by evm_code [CODE, CODE_NUMBER_eq, TARGET_EXIT_REQUESTS_PER_BLOCK]
-  target_lt := by decide
-  size_lt := by decide
+theorem builderTailCode_CODE : BuilderTailCode CODE 301 TARGET_EXIT_REQUESTS_PER_BLOCK 68 := by
+  constructor
+  case byte => exact BuilderTailCode.byte_ofNat (by decide +kernel)
+  case' head => constructor
+  case' finish => constructor
+  case head.byte => exact DequeueHeadCode.byte_ofNat (by decide +kernel)
+  case finish.byte => exact DequeueEndCode.byte_ofNat (by decide +kernel)
+  queue_fields CODE (evm_code [CODE, CODE_NUMBER_eq, TARGET_EXIT_REQUESTS_PER_BLOCK])
+    (evm_dest [CODE, CODE_NUMBER_eq])
 
 /-! The proofs read the code only through the equation above, so it stays opaque. -/
 attribute [local irreducible] CODE

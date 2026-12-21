@@ -273,6 +273,31 @@ theorem getElem_of_holdsExcept {n len o number width : Nat} {skip : List Nat}
 
 end Blocks
 
+/-! ## A tactic for the records of a code -/
+
+section RecordFields
+
+open EthLib.Execution.Evm EthLib.Execution.Evm.Logic
+
+/-- Proves every open field of a record of facts about a code `c` stored as one number.
+
+The caller first proves each fact about all the bytes of a range, and proves or opens inner records.
+
+A goal that no branch proves fails, with the error of `bytes`. -/
+scoped syntax "queue_fields " ident " (" tacticSeq ")" " (" tacticSeq ")" : tactic
+
+macro_rules
+  | `(tactic| queue_fields $c ($bytes) ($dest)) => `(tactic| all_goals first
+      -- A bound with `<` or `≤` follows from the size of `c`, or by `decide`.
+      | ((first | show _ < _ | show _ ≤ _)
+         first | (simp [$c:ident, NatCode.size_ofNat]; done) | decide)
+      -- A jump destination goes to `dest`.
+      | (with_reducible show isValidJumpDest _ _ = true; ($dest))
+      -- Every other goal, such as a byte or a PUSH, goes to `bytes`.
+      | ($bytes))
+
+end RecordFields
+
 /-! ## The caller check in the code -/
 
 section SystemJump
