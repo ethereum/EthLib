@@ -612,22 +612,85 @@ def TransactionRun (Meter : Type) [GasMeter Meter] [LawfulGasMeter Meter]
     -- Then the accounts to delete and the empty touched accounts are deleted.
     deleteAccounts fork settled output = .ok out.state
 
+/-- A transaction runs to `out` exactly when each step of its run succeeds and builds `out`.
+
+It holds with any lawful gas meter, any precompiles and any lifted rules. -/
+theorem runTransaction_eq_ok_iff {env : BlockEnvironment fork} {block : State.BlockState}
+    {included : Included} {precompiles : Address → Option Address} {lifted : LiftedRules}
+    {out : TransactionOutput} :
+    -- The run of the transaction gives `out`.
+    runTransaction Meter env block included tx precompiles lifted = .ok out ↔
+      -- Exactly when each step of the run succeeds, with the values below.
+      ∃ target bought message output settled used final,
+        -- The message goes to `target`, from the nonce of the sender before the transaction.
+        messageTarget included.sender
+            ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
+          .ok target ∧
+        -- The sender buys the gas, which gives the state `bought`.
+        buyGas env (State.TransactionState.ofBlock block) included.sender tx lifted =
+          .ok bought ∧
+        -- The message of the transaction gets the execution gas of the allocation.
+        transactionMessage env
+            { origin := included.sender, gasPrice := included.gasPrice,
+              blobVersionedHashes := fun _ => tx.blobHashes, precompiles }
+            included.sender target (allocateGas fork tx included.intrinsicGas lifted).execution tx =
+          .ok message ∧
+        -- The message call, with the reservoir of the allocation, gives `output`.
+        processMessageCall (Meter := Meter) env.chainId.toNat
+            { message with
+              reservoir := (allocateGas fork tx included.intrinsicGas lifted).reservoir }
+            bought (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
+            (paidWrites included.sender target tx) =
+          .ok output ∧
+        -- The settlement, with the gas left and the reservoir left, gives `settled` and `used`.
+        settleGas env output.state included.sender tx (output.gasLeft + output.reservoir)
+            output.refund lifted =
+          .ok (settled, used) ∧
+        -- The deletions give the state `final`.
+        deleteAccounts fork settled output = .ok final ∧
+        -- The output holds `final`, `used`, and the logs, error and returned data of `output`.
+        --
+        -- Its gas counts come from the gas left, the reservoir left and the refund of `output`.
+        out =
+          { state := final
+            gasUsed := used
+            blockGas := transactionBlockGas fork included.sender tx
+              (output.gasLeft + output.reservoir) output.refund output.stateGasUsed
+            logs := output.logs
+            simulatedLogs := output.simulatedLogs
+            error := output.error
+            messageOutput := output.output
+            gasBeforeRefund := gasUsed fork included.sender tx (output.gasLeft + output.reservoir) 0
+            refund := refundOf fork (tx.gas.toNat - (output.gasLeft + output.reservoir))
+              output.refund } := by
+  rw [runTransaction_unfold]
+  constructor
+  · intro h
+    obtain ⟨target, hTarget, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨bought, hBought, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨message, hMessage, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨output, hOutput, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨⟨settled, used⟩, hSettle, h⟩ := Base.bind_ok_iff.mp h
+    obtain ⟨final, hFinal, h⟩ := Base.bind_ok_iff.mp h
+    cases h
+    exact ⟨target, bought, message, output, settled, used, final, hTarget,
+      Base.mapError_ok_iff.mp hBought, hMessage, hOutput, Base.mapError_ok_iff.mp hSettle,
+      Base.mapError_ok_iff.mp hFinal, rfl⟩
+  · rintro ⟨target, bought, message, output, settled, used, final, hTarget, hBought, hMessage,
+      hOutput, hSettle, hFinal, rfl⟩
+    simp only [hTarget, hBought, hMessage, hOutput, hSettle, hFinal, Except.mapError, bind,
+      Except.bind, pure, Except.pure]
+
 /-- A transaction that runs takes each step of the run, in order, with any gas meter. -/
 theorem runTransaction_eq_ok {env : BlockEnvironment fork} {block : State.BlockState}
     {included : Included} {out : TransactionOutput}
     (h : runTransaction Meter env block included tx = .ok out) :
     ∃ target bought message output settled,
       TransactionRun Meter env block included tx out target bought message output settled := by
-  rw [runTransaction_unfold] at h
-  obtain ⟨target, hTarget, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨bought, hBought, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨message, hMessage, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨output, hOutput, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨settled, used⟩, hSettle, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨deleted, hDeleted, h⟩ := Base.bind_ok_iff.mp h
-  cases h
-  exact ⟨target, bought, message, output, settled, hTarget, Base.mapError_ok_iff.mp hBought,
-    hMessage, hOutput, rfl, Base.mapError_ok_iff.mp hSettle, Base.mapError_ok_iff.mp hDeleted⟩
+  obtain ⟨target, bought, message, output, settled, used, final, hTarget, hBought, hMessage,
+    hOutput, hSettle, hFinal, rfl⟩ := runTransaction_eq_ok_iff.mp h
+  exact ⟨target, bought, message, output, settled, hTarget, hBought, hMessage, hOutput, rfl,
+    hSettle, hFinal⟩
 
 /-- Two runs of a transaction to the same output take the same steps, with the same values. -/
 theorem TransactionRun.unique {env : BlockEnvironment fork} {block : State.BlockState}
