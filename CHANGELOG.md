@@ -5784,6 +5784,7 @@ Not yet released.
   `genericCall_decreases`, `finishCall_decreases` and `one_le_callBaseCost` each had one user, a lemma of the same file, and none elsewhere in EthLib, its tests or its scripts.
   `callStep_decreases`, which the interpreter needs for its termination, and every other statement of the file are unchanged.
   Migration: use `callStep_decreases` for a call step; a caller that needs a helper can copy its short proof.
+
 - In Lean, seven facts about Montgomery words and limbs move from the specification modules to the proof modules ([#6948](https://github.com/ethereum/EthLib/pull/6948)).
   No specification definition has used them since [#6833](https://github.com/ethereum/EthLib/pull/6833) removed the 32-bit Montgomery code.
   `Internal.num_lt`, `Internal.eq_of_num_eq`, `Internal.num_snoc`, `Internal.load_spec` (from `Cryptography/Montgomery/Words.lean`) and `Limbs.val_injective` (from `Cryptography/Montgomery/Limbs.lean`) move to `Cryptography/Proofs/Montgomery/Core.lean`.
