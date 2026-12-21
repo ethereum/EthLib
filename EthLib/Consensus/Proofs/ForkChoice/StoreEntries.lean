@@ -160,16 +160,9 @@ private theorem onTick_keeps {timeMs : UInt64} {after : Store preset fork}
 private theorem storeTargetCheckpointState_keeps {checks : SignatureChecks} {target : Checkpoint}
     {after : Store preset fork}
     (stored : a.storeTargetCheckpointState config checks target = .ok after) : Fixes a after := by
-  unfold storeTargetCheckpointState at stored
-  split at stored
-  · simp only [pure, Except.pure, Except.ok.injEq] at stored
-    subst stored
-    exact .refl _
-  · simp only [bind_ok_iff] at stored
-    obtain ⟨_, _, stored⟩ := stored
-    simp only [pure, Except.pure, Except.ok.injEq] at stored
-    subst stored
-    exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  rcases storeTargetCheckpointState_eq_ok_iff.mp stored with ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩
+  · exact .refl _
+  · exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem onAttestation_keeps {checks : SignatureChecks}
     {attestation : Attestation preset fork} {isFromBlock : Bool} {after : Store preset fork}
@@ -264,34 +257,25 @@ private theorem recordBlockTimeliness_entries {root : Root} {after : Store prese
       (∀ gloas : .glamsterdam ≤ fork, ((after.ptcTimeliness gloas)[root]?).isSome) ∧
       (∀ r, r ≠ root → after.blockTimeliness[r]? = a.blockTimeliness[r]?) ∧
       ∀ g, after.payloads g = a.payloads g := by
-  unfold recordBlockTimeliness at recorded
-  simp only [bind_ok_iff, pure, Except.pure] at recorded
-  obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recorded
-  split at recorded
-  · simp only [bind_ok_iff, Except.ok.injEq] at recorded
-    obtain ⟨_, _, rfl⟩ := recorded
-    exact ⟨⟨fun _ h => h, fun _ h => isSome_insert_of h, fun g =>
-      ⟨fun _ h => isSome_insert_of h, fun _ h => h, fun _ h => h⟩⟩,
-      isSome_insert_self,
-      fun g => isSome_insert_self, fun r ne => by simp [getElem?_insert_root, Ne.symm ne],
-      fun _ => rfl⟩
-  · cases recorded
-    exact ⟨⟨fun _ h => h, fun _ h => isSome_insert_of h, fun g =>
-      ⟨fun _ h => h, fun _ h => h, fun _ h => h⟩⟩,
-      isSome_insert_self,
-      fun g => absurd g ‹_›, fun r ne => by simp [getElem?_insert_root, Ne.symm ne],
-      fun _ => rfl⟩
+  obtain ⟨_, _, _, _, -, -, -, -, ptc, ptcEntry, rfl⟩ := recordBlockTimeliness_eq_ok_iff.mp recorded
+  refine ⟨⟨fun _ h => h, fun _ h => isSome_insert_of h, fun g => ?_⟩, isSome_insert_self,
+    fun g => ?_, fun r ne => by simp [getElem?_insert_root, Ne.symm ne], fun _ => rfl⟩
+  · -- From Gloas the map of the payload committee only gains an entry, so it keeps the old ones.
+    obtain ⟨_, -, entry⟩ := ptcEntry g
+    exact ⟨fun r h => by
+      show ((ptc g)[r]?).isSome
+      rw [entry]
+      exact isSome_insert_of h, fun _ h => h, fun _ h => h⟩
+  · -- From Gloas the map of the payload committee holds the entry of the block.
+    obtain ⟨_, -, entry⟩ := ptcEntry g
+    show ((ptc g)[root]?).isSome
+    rw [entry]
+    exact isSome_insert_self
 
 private theorem updateProposerBoostRoot_keeps {head root : Root} {after : Store preset fork}
     (updated : a.updateProposerBoostRoot config head root = .ok after) : Fixes a after := by
-  unfold updateProposerBoostRoot at updated
-  split at updated
-  rotate_left
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at updated
-  simp only [bind_ok_iff, pure_bind] at updated
-  obtain ⟨_, _, _, _, _, _, updated⟩ := updated
-  split at updated <;> simp only [pure, Except.pure, Except.ok.injEq] at updated <;>
-    subst updated <;> exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp updated
+  split <;> exact Fixes.of_fields rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
 private theorem computePulledUpTip_entries {root : Root} {after : Store preset fork}
     (pulled : a.computePulledUpTip config root = .ok after) :
@@ -560,18 +544,9 @@ theorem recordBlockTimeliness_blockTimeliness {root : Root} {after : Store prese
       store.getCurrentSlot config = .ok current ∧ store.getTimeIntoSlotMs config = .ok time ∧
       getAttestationDueMs config fork = .ok due ∧
       after.blockTimeliness[root]? = some (decide (current = block.slot ∧ time < due)) := by
-  unfold recordBlockTimeliness at recorded
-  simp only [bind_ok_iff, pure, Except.pure] at recorded
-  obtain ⟨block, found, time, timeOk, due, dueOk, current, currentOk, recorded⟩ := recorded
-  refine ⟨block, current, time, due, block_ok_iff.mp found, currentOk, timeOk,
-    mapError_ok_iff.mp dueOk, ?_⟩
-  -- From Gloas the step also records the timeliness for the payload committee, which is apart.
-  split at recorded
-  · simp only [bind_ok_iff, Except.ok.injEq] at recorded
-    obtain ⟨_, _, rfl⟩ := recorded
-    simp
-  · cases recorded
-    simp
+  obtain ⟨block, current, time, due, found, currentOk, timeOk, dueOk, -, -, rfl⟩ :=
+    recordBlockTimeliness_eq_ok_iff.mp recorded
+  exact ⟨block, current, time, due, found, currentOk, timeOk, dueOk, by simp⟩
 
 /-- A new block gets its timeliness from the clock of the store.
 

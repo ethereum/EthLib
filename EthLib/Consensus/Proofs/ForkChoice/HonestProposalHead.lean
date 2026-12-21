@@ -47,22 +47,16 @@ theorem onBlock_proposerBoostRoot_cases {checks : SignatureChecks}
   have kept := recordBlockTimeliness_boost record
   simp only [getElem?_insert_root, ↓reduceIte, Option.some.injEq] at found
   subst found
-  unfold updateProposerBoostRoot at boost
-  rw [timely] at boost
-  simp only [bind_ok_iff, pure_bind] at boost
-  obtain ⟨epoch, epochOk, headRoot, headRootOk, blockDependent, blockDependentOk, boost⟩ := boost
-  split at boost
+  obtain ⟨_, _, _, _, entry, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp boost
+  split
   · -- The block takes the boost only when it is timely, so the clock is in its slot.
     rename_i taken
-    simp only [pure, Except.pure, Except.ok.injEq] at boost
-    subst boost
     refine .inr ⟨held, ?_⟩
-    have same : now = signed.message.slot := (of_decide_eq_true taken.1).1
+    rw [timely, Option.some.injEq] at entry
+    have same : now = signed.message.slot := (of_decide_eq_true (entry.trans taken.1)).1
     rw [← same, ← nowOk]
     rfl
-  · simp only [pure, Except.pure, Except.ok.injEq] at boost
-    subst boost
-    exact .inl kept
+  · exact .inl kept
 
 /-- A nonzero boost names a held block of the current slot, in a store with a forward clock. -/
 theorem ForwardReachable.proposerBoostRoot_current

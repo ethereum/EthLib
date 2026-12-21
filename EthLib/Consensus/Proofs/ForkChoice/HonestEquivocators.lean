@@ -90,44 +90,22 @@ private theorem tickToSlot_equivocatingIndices {tickSlot : Slot} {start : Store 
 private theorem recordBlockTimeliness_equivocatingIndices {s s' : Store preset fork} {root : Root}
     (recorded : s.recordBlockTimeliness config root = .ok s') :
     s'.equivocatingIndices = s.equivocatingIndices := by
-  unfold recordBlockTimeliness at recorded
-  simp only [bind_ok_iff, pure, Except.pure] at recorded
-  obtain ⟨_, _, _, _, _, _, _, _, recorded⟩ := recorded
-  split at recorded
-  · simp only [bind_ok_iff, Except.ok.injEq] at recorded
-    obtain ⟨_, _, rfl⟩ := recorded
-    rfl
-  · cases recorded
-    rfl
+  obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq_ok_iff.mp recorded
+  rfl
 
 /-- Updating the boost keeps the equivocators. -/
 private theorem updateProposerBoostRoot_equivocatingIndices {s s' : Store preset fork}
     {head root : Root} (updated : s.updateProposerBoostRoot config head root = .ok s') :
     s'.equivocatingIndices = s.equivocatingIndices := by
-  unfold updateProposerBoostRoot at updated
-  split at updated
-  rotate_left
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at updated
-  simp only [bind_ok_iff, pure_bind] at updated
-  obtain ⟨_, _, _, _, _, _, updated⟩ := updated
-  split at updated <;> simp only [pure, Except.pure, Except.ok.injEq] at updated <;>
-    subst updated <;> rfl
+  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp updated
+  split <;> rfl
 
 /-- Storing the state of a target keeps the equivocators. -/
 private theorem storeTargetCheckpointState_equivocatingIndices {s s' : Store preset fork}
     {target : Checkpoint}
     (stored : s.storeTargetCheckpointState config checks target = .ok s') :
     s'.equivocatingIndices = s.equivocatingIndices := by
-  unfold storeTargetCheckpointState at stored
-  split at stored
-  · simp only [pure, Except.pure, Except.ok.injEq] at stored
-    subst stored
-    rfl
-  · simp only [bind_ok_iff] at stored
-    obtain ⟨_, _, stored⟩ := stored
-    simp only [pure, Except.pure, Except.ok.injEq] at stored
-    subst stored
-    rfl
+  rcases storeTargetCheckpointState_eq_ok_iff.mp stored with ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩ <;> rfl
 
 /-- A tick keeps the equivocators. -/
 theorem onTick_equivocatingIndices {timeMs : UInt64}

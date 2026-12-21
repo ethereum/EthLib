@@ -266,16 +266,11 @@ theorem VoteAt.data_target {anchor : Store preset fork}
   have known : ∃ targetBlock,
       ((e.world n).state v).blocks[attestation.data.target.root]? = some targetBlock := by
     obtain ⟨withTarget, targetState, storing, reading, -⟩ := vote.reads
-    unfold Store.storeTargetCheckpointState at storing
-    split at storing
-    · simp only [pure, Except.pure, Except.ok.injEq] at storing
-      subst withTarget
-      obtain ⟨base, _, held, -⟩ := reachable.checkpointStatesFromBlocks
+    rcases Store.storeTargetCheckpointState_eq_ok_iff.mp storing with ⟨-, rfl⟩ | ⟨_, -, computed, -⟩
+    · obtain ⟨base, _, held, -⟩ := reachable.checkpointStatesFromBlocks
         (Store.checkpointState_ok_iff.mp reading)
       exact reachable.known_of_blockState held
-    · simp only [bind_ok_iff] at storing
-      obtain ⟨computedState, computed, -⟩ := storing
-      unfold Store.computeCheckpointState Store.blockStateAtEpoch at computed
+    · unfold Store.computeCheckpointState Store.blockStateAtEpoch at computed
       simp only [bind_ok_iff] at computed
       obtain ⟨base, held, -⟩ := computed
       exact reachable.known_of_blockState (Store.blockState_ok_iff.mp held)

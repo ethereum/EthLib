@@ -423,27 +423,14 @@ theorem onBlock_checkpointStates_latestMessages {checks : SignatureChecks}
     have record := run.recordedOk
     rw [voted] at record
     generalize run.recorded = recorded at record ⊢
-    unfold recordBlockTimeliness at record
-    simp only [bind_ok_iff, pure, Except.pure] at record
-    obtain ⟨_, _, _, _, _, _, _, _, record⟩ := record
-    split at record
-    · simp only [bind_ok_iff, Except.ok.injEq] at record
-      obtain ⟨_, _, rfl⟩ := record
-      exact ⟨rfl, rfl⟩
-    · cases record
-      exact ⟨rfl, rfl⟩
+    obtain ⟨_, _, _, _, -, -, -, -, _, -, rfl⟩ := recordBlockTimeliness_eq_ok_iff.mp record
+    exact ⟨rfl, rfl⟩
   have boostedKept : run.boosted.checkpointStates = run.recorded.checkpointStates ∧
       run.boosted.latestMessages = run.recorded.latestMessages := by
     have boost := run.boostedOk
     generalize run.boosted = boosted at boost ⊢
-    unfold updateProposerBoostRoot at boost
-    split at boost
-    rotate_left
-    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at boost
-    simp only [bind_ok_iff, pure_bind] at boost
-    obtain ⟨_, _, _, _, _, _, boost⟩ := boost
-    split at boost <;> simp only [pure, Except.pure, Except.ok.injEq] at boost <;>
-      subst boost <;> exact ⟨rfl, rfl⟩
+    obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp boost
+    split <;> exact ⟨rfl, rfl⟩
   have pulled := computePulledUpTip_checkpointStates_latestMessages run.pulledOk
   have updated := updateCheckpoints_checkpointStates_latestMessages
     (store := run.boosted) run.state.currentJustifiedCheckpoint run.state.finalizedCheckpoint
@@ -475,16 +462,9 @@ private theorem onAttestation_checkpointStatesHold {checks : SignatureChecks}
   simp only [bind_ok_iff] at attested
   obtain ⟨_, _, stored, storing, _, _, _, _, _, _, valid, _, attested⟩ := attested
   have storedHolds : stored.CheckpointStatesHold := by
-    unfold storeTargetCheckpointState at storing
-    split at storing
-    · simp only [pure, Except.pure, Except.ok.injEq] at storing
-      subst storing
-      exact kept
-    · simp only [bind_ok_iff] at storing
-      obtain ⟨state, computed, storing⟩ := storing
-      simp only [pure, Except.pure, Except.ok.injEq] at storing
-      subst storing
-      intro checkpoint found keptFound
+    rcases storeTargetCheckpointState_eq_ok_iff.mp storing with ⟨-, rfl⟩ | ⟨state, -, computed, rfl⟩
+    · exact kept
+    · intro checkpoint found keptFound
       simp only [Std.TreeMap.getElem?_insert] at keptFound
       split at keptFound
       · cases keptFound
@@ -1390,16 +1370,10 @@ private theorem Store.CheckpointStatesFromBlocks.onAttestation
   simp only [bind_ok_iff] at attested
   obtain ⟨_, _, stored, storing, _, _, _, _, _, _, _, _, attested⟩ := attested
   have storedFrom : stored.CheckpointStatesFromBlocks config allowed := by
-    unfold Store.storeTargetCheckpointState at storing
-    split at storing
-    · simp only [pure, Except.pure, Except.ok.injEq] at storing
-      subst storing
-      exact ih
-    · simp only [bind_ok_iff] at storing
-      obtain ⟨computedState, computed, storing⟩ := storing
-      simp only [pure, Except.pure, Except.ok.injEq] at storing
-      subst storing
-      intro checkpoint state keptFound
+    rcases Store.storeTargetCheckpointState_eq_ok_iff.mp storing with
+        ⟨-, rfl⟩ | ⟨_, -, computed, rfl⟩
+    · exact ih
+    · intro checkpoint state keptFound
       simp only [Std.TreeMap.getElem?_insert] at keptFound
       split at keptFound
       · rename_i same

@@ -35,19 +35,12 @@ theorem updateProposerBoostRoot_of_ne_zero {head root : Root} {after : Store pre
     (boosted : store.proposerBoostRoot ≠ Vector.replicate 32 0)
     (updated : store.updateProposerBoostRoot config head root = .ok after) :
     after.proposerBoostRoot = store.proposerBoostRoot := by
-  unfold updateProposerBoostRoot at updated
-  split at updated
-  rotate_left
-  · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at updated
-  simp only [bind_ok_iff, pure_bind] at updated
-  obtain ⟨_, _, _, _, _, _, updated⟩ := updated
-  -- The block is not the first of its slot, so it does not take the boost.
-  split at updated
-  · rename_i taken
+  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp updated
+  split
+  · -- The boost is taken only on a store that holds none, and `boosted` says it holds one.
+    rename_i taken
     exact absurd taken.2.1 boosted
-  · simp only [pure, Except.pure, Except.ok.injEq] at updated
-    subst updated
-    rfl
+  · rfl
 
 /-- A new block keeps a boost that another block already holds. -/
 theorem addBlock_proposerBoostRoot_of_ne_zero {checks : SignatureChecks}
@@ -212,10 +205,10 @@ theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSo
   have sameLimit : limit = due := Except.ok.inj (limitOk.symm.trans dueOk)
   subst sameNow sameElapsed sameLimit
   -- The update of the boost reads the epoch of the slot, and the two dependent roots.
-  unfold updateProposerBoostRoot at boost
-  rw [timely] at boost
-  simp only [bind_ok_iff, pure_bind] at boost
-  obtain ⟨epoch, epochOk, headRoot, headRootOk, blockDependent, blockDependentOk, boost⟩ := boost
+  obtain ⟨_, epoch, _, _, entry, epochOk, headRootOk, blockDependentOk, rfl⟩ :=
+    updateProposerBoostRoot_eq_ok_iff.mp boost
+  rw [timely, Option.some.injEq] at entry
+  subst entry
   have epochEq : epoch = computeEpochAtSlot preset signed.message.slot := by
     rw [getCurrentStoreEpoch, (Store.SameClock.getCurrentSlot clock), nowOk] at epochOk
     exact (Except.ok.inj epochOk).symm
@@ -265,9 +258,7 @@ theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSo
         ⟨signed.message.parentRoot, parentPayloadStatus signed.message parent⟩ .pending slot
       rw [← step, blockWalk, parentWalk'] at roots
       simpa [parentRoot] using roots
-  simp only [unboosted, kept, same, early, decide_true, and_self, ↓reduceIte, pure,
-    Except.pure, Except.ok.injEq] at boost
-  rw [← boost]
+  simp only [unboosted, kept, same, early, decide_true, and_self, ↓reduceIte]
 
 /-- No held block builds on a held block of the current slot, in a store with a forward clock. -/
 theorem ForwardReachable.not_parentRoot_of_current {anchorState : BeaconState preset fork}
