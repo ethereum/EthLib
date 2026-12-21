@@ -169,4 +169,221 @@ theorem applyPendingDeposit_pq_newKey_topUp_ok_iff (pq : .pq ≤ fork)
     · rwa [sized]
     · simpa [sized, held] using fits
 
+/-! ## Builders -/
+
+variable {gloas : .glamsterdam ≤ fork} {opening topUp : BuilderDepositRequest}
+
+/-- A registry that takes one builder with a new key has that key at the index of the builder only.
+
+The builder replaces the entry at the index, or joins the end. -/
+private theorem getElem_of_set_or_push {registry result : Array Builder} {builder : Builder}
+    {key : BLSPubkey} {index position : Nat}
+    -- No builder of the old registry has the key.
+    (absent : ∀ other ∈ registry, other.pubkey ≠ key)
+    -- The new registry has the builder in place of the entry at the index, or at its end.
+    (shape : (∃ inside : index < registry.size, result = registry.set index builder inside) ∨
+      (index = registry.size ∧ result = registry.push builder))
+    -- A position of the new registry has the key.
+    (within : position < result.size) (keyed : result[position].pubkey = key) :
+    -- The position is the index, and its entry is the builder.
+    position = index ∧ result[position] = builder := by
+  rcases shape with ⟨inside, rfl⟩ | ⟨rfl, rfl⟩
+  · by_cases same : index = position
+    · subst same
+      exact ⟨rfl, Array.getElem_set_self inside⟩
+    · have old : position < registry.size := by simpa using within
+      rw [Array.getElem_set_ne inside old same] at keyed
+      exact absurd keyed (absent _ (Array.getElem_mem old))
+  · by_cases old : position < registry.size
+    · rw [Array.getElem_push_lt old] at keyed
+      exact absurd keyed (absent _ (Array.getElem_mem old))
+    · have last : position = registry.size := by
+        have bound : position < registry.size + 1 := by simpa using within
+        omega
+      subst last
+      exact ⟨rfl, Array.getElem_push_eq⟩
+
+/-- From PQ a builder deposit to a new key gives the registry a builder with that key.
+
+Each entry with the key has the execution address and the amount of the deposit.
+
+No signature is checked. -/
+private theorem newKey_of_builderDeposit (pq : .pq ≤ fork)
+    -- The deposit has the builder prefix.
+    (prefixed : isBuilderWithdrawalCredential opening.withdrawalCredentials = true)
+    -- No builder has the key of the deposit.
+    (new : findBuilderByPubkey state gloas (depositRegistryKey fork opening.pubkey) = none)
+    -- The deposit takes `state` to `middle`.
+    (one : processBuilderDepositRequest config checks state gloas opening = .ok middle) :
+    -- A builder of `middle` has the key.
+    (∃ builder ∈ (middle.builders gloas).data,
+      builder.pubkey = depositRegistryKey fork opening.pubkey) ∧
+      -- Each position of `middle` with the key is below `2^64`.
+      ∀ (position : Nat) (within : position < (middle.builders gloas).data.size),
+        ((middle.builders gloas).data[position]).pubkey = depositRegistryKey fork opening.pubkey →
+          position < 2 ^ 64 ∧
+          -- Its builder has the execution address of the deposit.
+          ((middle.builders gloas).data[position]).executionAddress =
+            credentialAddress opening.withdrawalCredentials ∧
+          -- Its balance is the amount of the deposit.
+          ((middle.builders gloas).data[position]).balance = opening.amount ∧
+          -- It has not started to exit, or a new withdrawable epoch fits 64 bits.
+          (((middle.builders gloas).data[position]).withdrawableEpoch = FAR_FUTURE_EPOCH ∨
+            (getCurrentEpoch middle).toNat + config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat <
+              2 ^ 64) := by
+  have absent : ∀ other ∈ (state.builders gloas).data,
+      other.pubkey ≠ depositRegistryKey fork opening.pubkey := fun other member same =>
+    Array.findFinIdx?_eq_none_iff.mp new other member (beq_iff_eq.mpr same)
+  rw [processBuilderDepositRequest_spec] at one
+  simp only [prefixed, Bool.true_eq_false, ↓reduceIte, new, pq, true_and] at one
+  split at one
+  · rename_i small
+    split at one
+    · cases one
+    · rename_i fine
+      -- A legacy key starts the exit at once, and then the new epoch fits.
+      have exiting : (if isLegacyPubkey opening.pubkey.bytes = true then
+            getCurrentEpoch state + config.MIN_BUILDER_WITHDRAWABILITY_DELAY
+          else FAR_FUTURE_EPOCH) = FAR_FUTURE_EPOCH ∨
+          (getCurrentEpoch state).toNat + config.MIN_BUILDER_WITHDRAWABILITY_DELAY.toNat <
+            2 ^ 64 := by
+        by_cases legacy : isLegacyPubkey opening.pubkey.bytes = true
+        · exact .inr (Decidable.byContradiction fun no => fine ⟨legacy, no⟩)
+        · exact .inl (by simp only [legacy, Bool.false_eq_true, ↓reduceIte])
+      split at one
+      · rename_i inside
+        have built := Except.ok.inj one
+        -- The registry of `middle` has the new builder in place of the entry at the index.
+        have shape : (middle.builders gloas).data =
+            (state.builders gloas).data.set (getIndexForNewBuilder state gloas) _ inside :=
+          (congrArg (fun other : BeaconState preset fork => (other.builders gloas).data) built).symm
+        have epoch : getCurrentEpoch middle = getCurrentEpoch state := by
+          rw [← built]
+          rfl
+        refine ⟨⟨_, by rw [shape]; exact Array.mem_set inside, rfl⟩,
+          fun position within keyed => ?_⟩
+        obtain ⟨rfl, same⟩ :=
+          getElem_of_set_or_push absent (.inl ⟨inside, shape⟩) within keyed
+        rw [same, epoch]
+        exact ⟨small, rfl, rfl, exiting⟩
+      · rename_i outside
+        have built := Except.ok.inj one
+        -- The registry of `middle` has the new builder at its end.
+        have shape : (middle.builders gloas).data = (state.builders gloas).data.push _ :=
+          (congrArg (fun other : BeaconState preset fork => (other.builders gloas).data) built).symm
+        have epoch : getCurrentEpoch middle = getCurrentEpoch state := by
+          rw [← built]
+          rfl
+        have atEnd : getIndexForNewBuilder state gloas = (state.builders gloas).data.size :=
+          Nat.le_antisymm (getIndexForNewBuilder_le_size state gloas) (Nat.le_of_not_lt outside)
+        refine ⟨⟨_, by rw [shape]; exact Array.mem_push_self, rfl⟩,
+          fun position within keyed => ?_⟩
+        obtain ⟨rfl, same⟩ :=
+          getElem_of_set_or_push absent (.inr ⟨atEnd, shape⟩) within keyed
+        rw [same, epoch]
+        exact ⟨small, rfl, rfl, exiting⟩
+  · cases one
+
+/-- From PQ the first of two builder deposits to a new key gives the builder of that key.
+
+That builder has the execution address of the first deposit.
+
+The second adds its amount to that balance.
+
+No hypothesis checks a signature, and none reads the address of the second deposit. -/
+theorem processBuilderDepositRequest_pq_newKey_topUp (pq : .pq ≤ fork)
+    -- The first deposit has the builder prefix.
+    (openingPrefixed : isBuilderWithdrawalCredential opening.withdrawalCredentials = true)
+    -- The second deposit has the builder prefix.
+    (topUpPrefixed : isBuilderWithdrawalCredential topUp.withdrawalCredentials = true)
+    -- No builder has the key of the first deposit.
+    (new : findBuilderByPubkey state gloas (depositRegistryKey fork opening.pubkey) = none)
+    -- The second deposit names the same key.
+    (sameKey : depositRegistryKey fork topUp.pubkey = depositRegistryKey fork opening.pubkey)
+    -- The first deposit takes `state` to `middle`.
+    (one : processBuilderDepositRequest config checks state gloas opening = .ok middle)
+    -- The second deposit takes `middle` to `after`.
+    (two : processBuilderDepositRequest config checks middle gloas topUp = .ok after) :
+    -- A builder of `after` has the key of the deposits.
+    ∃ builder ∈ (after.builders gloas).data,
+      builder.pubkey = depositRegistryKey fork opening.pubkey ∧
+        -- Its execution address is the one that the first deposit names.
+        builder.executionAddress = credentialAddress opening.withdrawalCredentials ∧
+        -- Its balance is the sum of both amounts.
+        builder.balance = opening.amount + topUp.amount := by
+  obtain ⟨⟨builder, member, named⟩, facts⟩ :=
+    newKey_of_builderDeposit pq openingPrefixed new one
+  rw [processBuilderDepositRequest_spec] at two
+  simp only [topUpPrefixed, Bool.true_eq_false, ↓reduceIte, sameKey] at two
+  cases found :
+      findBuilderByPubkey middle gloas (depositRegistryKey fork opening.pubkey) with
+  | none =>
+    -- The builder of the first deposit has the key, so the search finds a builder.
+    exact absurd (beq_iff_eq.mpr named) (Array.findFinIdx?_eq_none_iff.mp found builder member)
+  | some index =>
+    simp only [found] at two
+    -- The builder that the search finds has the key, so it is the builder of the first deposit.
+    have keyed : ((middle.builders gloas).data[index.val]'index.isLt).pubkey =
+        depositRegistryKey fork opening.pubkey :=
+      beq_iff_eq.mp (Array.findFinIdx?_eq_some_iff.mp found).1
+    obtain ⟨-, paid, funded, -⟩ := facts index.val index.isLt keyed
+    split at two
+    · split at two
+      · cases two
+      · split at two
+        · cases two
+          exact ⟨_, Array.mem_set index.isLt, keyed, paid,
+            congrArg (· + topUp.amount) funded⟩
+        · cases two
+    · cases two
+
+/-- From PQ a second builder deposit to a new key applies exactly when the amounts fit.
+
+They fit when they sum below `2^64`.
+
+So both deposits apply whenever the first applies and the two amounts sum below `2^64`. -/
+theorem processBuilderDepositRequest_pq_newKey_topUp_ok_iff (pq : .pq ≤ fork)
+    -- The first deposit has the builder prefix.
+    (openingPrefixed : isBuilderWithdrawalCredential opening.withdrawalCredentials = true)
+    -- The second deposit has the builder prefix.
+    (topUpPrefixed : isBuilderWithdrawalCredential topUp.withdrawalCredentials = true)
+    -- No builder has the key of the first deposit.
+    (new : findBuilderByPubkey state gloas (depositRegistryKey fork opening.pubkey) = none)
+    -- The second deposit names the same key.
+    (sameKey : depositRegistryKey fork topUp.pubkey = depositRegistryKey fork opening.pubkey)
+    -- The first deposit takes `state` to `middle`.
+    (one : processBuilderDepositRequest config checks state gloas opening = .ok middle) :
+    -- The second deposit applies to `middle` exactly when both amounts sum below `2^64`.
+    (∃ after, processBuilderDepositRequest config checks middle gloas topUp = .ok after) ↔
+      opening.amount.toNat + topUp.amount.toNat < 2 ^ 64 := by
+  obtain ⟨⟨builder, member, named⟩, facts⟩ :=
+    newKey_of_builderDeposit pq openingPrefixed new one
+  rw [processBuilderDepositRequest_spec]
+  simp only [topUpPrefixed, Bool.true_eq_false, ↓reduceIte, sameKey]
+  cases found :
+      findBuilderByPubkey middle gloas (depositRegistryKey fork opening.pubkey) with
+  | none =>
+    exact absurd (beq_iff_eq.mpr named) (Array.findFinIdx?_eq_none_iff.mp found builder member)
+  | some index =>
+    have keyed : ((middle.builders gloas).data[index.val]'index.isLt).pubkey =
+        depositRegistryKey fork opening.pubkey :=
+      beq_iff_eq.mp (Array.findFinIdx?_eq_some_iff.mp found).1
+    obtain ⟨small, -, funded, exiting⟩ := facts index.val index.isLt keyed
+    -- The balance that the search finds is the amount of the first deposit.
+    have swap := congrArg (fun balance : Gwei => balance.toNat + topUp.amount.toNat < 2 ^ 64) funded
+    simp only [small, ↓reduceIte]
+    split
+    · -- A builder that exits at once has an epoch that fits, so no epoch overflows.
+      rename_i overflows
+      rcases exiting with far | fits
+      · exact absurd far overflows.1.1
+      · exact absurd fits overflows.2
+    · split
+      · rename_i fits
+        exact ⟨fun _ => Eq.mp swap fits, fun _ => ⟨_, rfl⟩⟩
+      · rename_i exceeds
+        refine ⟨fun applied => ?_, fun fits => absurd (Eq.mpr swap fits) exceeds⟩
+        obtain ⟨_, applied⟩ := applied
+        cases applied
+
 end EthLib.Consensus

@@ -14176,6 +14176,9 @@ A later deposit to that key only tops it up.
 When the credentials of the first are not BLS credentials, the first gives the validator with them.
 The second adds its amount to that balance, whatever credentials it carries.
 `applyPendingDeposit_pq_newKey_topUp_ok_iff` (same file) shows that, once the first has applied, the second deposit applies exactly when the sum of both amounts is below `2^64`.
+`processBuilderDepositRequest_pq_newKey_topUp` (same file) proves it for two builder deposits.
+The builder of the key has the execution address of the first deposit and the sum of both amounts.
+`processBuilderDepositRequest_pq_newKey_topUp_ok_iff` (same file) shows that the second builder deposit applies exactly when that sum is below `2^64`.
 [EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#why-are-deposits-no-longer-signed) names this as the risk that a first deposit is front-run, and names the preregistrations of EIP-8205 as the defence.
 EthLib models no preregistration at PQ, so nothing in EthLib prevents a first deposit from being front-run.
 

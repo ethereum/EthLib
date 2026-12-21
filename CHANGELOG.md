@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the first of two builder deposits to a new key fixes the execution address of its builder ([#NNNN](https://github.com/ethereum/EthLib/pull/NNNN), see [#7008](https://github.com/ethereum/EthLib/issues/7008)).
+  `processBuilderDepositRequest_pq_newKey_topUp` (new, `Consensus/Proofs/Transition/PqDepositCredentials.lean`) takes two builder deposits that name one new key, holds under any signature checks, and reads no address of the second.
+  `processBuilderDepositRequest_pq_newKey_topUp_ok_iff` (new, same file) shows that, once the first has applied, the second builder deposit applies exactly when the sum of both amounts is below `2^64`.
+
 - In Lean on the PQ branch, `noExitAtBoundary_iff_of_upgradeToPq` (new, `Consensus/Proofs/Transition/Totality/SignersUpgradePq.lean`) states when no validator exits at the boundary, along a run that stays in the epoch of the upgrade to PQ past genesis ([#7183](https://github.com/ethereum/EthLib/pull/7183)).
   It holds exactly when each unslashed validator active in the epoch before is active in the epoch of the upgrade, by the state before it, and holds a PQ registration.
   `not_signersWithinActive_of_upgradeToPq` (same file) shows that the bound on the signers fails in that epoch when the signers of the previous epoch without a registration outweigh the active validators that did not sign.
