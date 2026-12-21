@@ -7,7 +7,18 @@ public import EthLib.Execution.Evm.Call.ContractAddress
 /-!
 # `Evm.Call.Create`
 
-CREATE and CREATE2, by Appendix H.2 of the [Yellow Paper][yp], and the dispatch of messages.
+CREATE and CREATE2, by Appendix H.2 of the [Yellow Paper][yp] (YP), and the dispatch of messages.
+
+The comments cite these parts of the YP:
+
+- §4.1, the world state;
+- §6.2, the execution of a transaction, which defines the init code price `R`;
+- §7, contract creation;
+- §9.3, the execution environment;
+- §9.5, the execution cycle;
+- Appendix G, the fee schedule, which gives each `G_*` price;
+- Appendix H.1, the gas cost of each instruction;
+- Appendix H.2, the instruction set.
 
 In Last Call: [EIP-7928][eip7928], [EIP-8037][eip8037], [EIP-8038][eip8038].
 
@@ -30,198 +41,214 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 open EthLib.Execution.State (MAX_NONCE)
 
-/-- The gas `L(mu_g)` that a creation passes on, from the gas left `mu_g` (Appendix H.2). -/
+/-- The gas `L(mu_g)` that a creation passes on, from the gas left `mu_g` (YP Appendix H.2). -/
 def createMessageGas (fork : Fork) (gasLeft : Nat) : Nat :=
-  -- From EIP-150, `L(n) = n - floor(n / 64)` (Appendix H.1); before, all of `mu_g`.
+  -- From EIP-150, `L(n) = n - floor(n / 64)` (YP Appendix H.1); before, all of `mu_g`.
   if fork ≥ .tangerineWhistle then maxMessageCallGas gasLeft else gasLeft
 
-/-- The base price of a creation: `G_create` (Appendix G), then `CREATE_ACCESS` (EIP-8038). -/
+/-- The base price of a creation in execution gas (YP Appendix H.1; EIP-8038). -/
 def createBaseCost (fork : Fork) : Nat :=
-  -- 32000 until Glamsterdam, then 9000 + 3000 = 12000 (EIP-8038, CREATE/CREATE2).
+  -- Before Glamsterdam: `G_create` = 32000, paid for a CREATE operation (YP Appendix G).
+  --
+  -- From Glamsterdam: `CREATE_ACCESS` = `ACCOUNT_WRITE` + `COLD_ACCOUNT_ACCESS` = 9000 + 3000.
+  --
+  -- With the state gas of the new account (EIP-8037), that 12000 replaces `G_create`.
+  --
+  -- EIP-8038 gives these values in its Parameters and CREATE/CREATE2 sections.
   (gasSchedule fork).CREATE_BASE
 
-/-- The state gas that a creation pays for the account at `address` (EIP-8037). -/
+/-- The state gas that a creation pays for a new account at `address` (EIP-8037). -/
 def createNewAccountStateGas (fork : Fork) (state : State.TransactionState) (address : Address) :
     Nat :=
-  -- From Glamsterdam, an address with no existent account takes a new one (EIP-8037).
+  -- From Glamsterdam, an address with no existent account takes a new one.
+  --
+  -- EIP-8037 states this charge in Gas accounting for new accounts.
   if fork ≥ .glamsterdam ∧ ¬state.isAccountAlive address then
     -- The state gas of a new account (EIP-8037, Gas accounting for new accounts).
     NEW_ACCOUNT_STATE_GAS
   -- Before Glamsterdam, or for a live account, none.
   else 0
 
-/-- The two instructions that create a contract (Appendix H.2). -/
+/-- The two instructions that create a contract (YP Appendix H.2). -/
 inductive CreateKind where
-  /-- CREATE, `0xf0`: the address hashes the sender and its nonce (§7). -/
+  /-- CREATE, `0xf0`: the address hashes the sender and its nonce (YP §7). -/
   | create
   /-- CREATE2, `0xf5`: the address hashes the sender, a salt and the init code (EIP-1014). -/
   | create2
   deriving DecidableEq, Repr
 
-/-- The salt `zeta` of a creation, which only CREATE2 has (§7). -/
+/-- The salt `zeta` of a creation, which only CREATE2 has (YP §7). -/
 inductive CreateScheme where
-  /-- CREATE: `zeta = {}`, so the address hashes the sender and its nonce (§7). -/
+  /-- CREATE: `zeta = {}`, so the address hashes the sender and its nonce (YP §7). -/
   | create
-  /-- CREATE2: the salt `zeta = mu_s[3]` (Appendix H.2; EIP-1014). -/
+  /-- CREATE2: the salt `zeta = mu_s[3]` (YP Appendix H.2; EIP-1014). -/
   | create2 (salt : U256)
   deriving DecidableEq, Repr
 
-/-- The instruction of a scheme: CREATE with no salt, CREATE2 with one (§7). -/
+/-- The instruction of a scheme: CREATE with no salt, CREATE2 with one (YP §7). -/
 def CreateScheme.kind : CreateScheme → CreateKind
-  -- `zeta = {}`: CREATE (Appendix H.2).
+  -- `zeta = {}`: CREATE (YP Appendix H.2).
   | .create => .create
-  -- A salt: CREATE2 (Appendix H.2).
+  -- A salt: CREATE2 (YP Appendix H.2).
   | .create2 _ => .create2
 
-/-- The words of `scheme` on the stack after the size: the salt of CREATE2 (Appendix H.2). -/
+/-- The words of `scheme` on the stack after the size: the salt of CREATE2 (YP Appendix H.2). -/
 def CreateScheme.words : CreateScheme → List U256
-  -- CREATE takes three operands, `delta = 3` (Appendix H.2).
+  -- CREATE takes three operands, `delta = 3` (YP Appendix H.2).
   | .create => []
-  -- CREATE2 takes the salt as a fourth, `delta = 4` (Appendix H.2).
+  -- CREATE2 takes the salt as a fourth, `delta = 4` (YP Appendix H.2).
   | .create2 salt => [salt]
 
-/-- The scheme of a creation of `kind`, with the salt `mu_s[3]` of CREATE2 (Appendix H.2). -/
+/-- The scheme of a creation of `kind`, with the salt `mu_s[3]` of CREATE2 (YP Appendix H.2). -/
 def CreateKind.popScheme (kind : CreateKind) (evm : Evm fork Meter) :
     Except EvmError (CreateScheme × Evm fork Meter) :=
   -- The kind of the instruction fixes the operands.
   match kind with
-  -- CREATE has `zeta = {}` and pops nothing more (Appendix H.2).
+  -- CREATE has `zeta = {}` and pops nothing more (YP Appendix H.2).
   | .create => .ok (.create, evm)
-  -- CREATE2 pops its salt (Appendix H.2).
+  -- CREATE2 pops its salt (YP Appendix H.2).
   | .create2 => do
-    -- The salt `zeta = mu_s[3]`, its fourth operand (Appendix H.2).
+    -- The salt `zeta = mu_s[3]`, its fourth operand (YP Appendix H.2).
     let (salt, evm) ← popWord evm
     -- The scheme of CREATE2 with that salt.
     return (.create2 salt, evm)
 
-/-- The price of hashing `size` bytes of init code, which only CREATE2 pays (Appendix H.1). -/
+/-- The price of hashing `size` bytes of init code, which only CREATE2 pays (YP Appendix H.1). -/
 def CreateKind.hashCost : CreateKind → Nat → Nat
-  -- CREATE hashes no init code: its case of `C` has no `G_keccak256word` term (Appendix H.1).
+  -- CREATE hashes no init code: the gas function `C` has no hash term for it (YP Appendix H.1).
   | .create, _ => 0
-  -- CREATE2: `G_keccak256word * ceil(mu_s[2] / 32)` (Appendix H.1), 6 per word (Appendix G).
+  -- CREATE2: `G_keccak256word * ceil(mu_s[2] / 32)` (YP Appendix H.1).
+  --
+  -- `G_keccak256word` = 6, the price of each hashed word (YP Appendix G).
   | .create2, size => OPCODE_KECCAK256_PER_WORD * wordCount size
 
-/-- The address `ADDR(I_a, sigma[I_a]_n, zeta, i)` of a new account (§7; Appendix H.2). -/
+/-- The address `ADDR(I_a, sigma[I_a]_n, zeta, i)` of a new account (YP §7, Appendix H.2). -/
 def CreateScheme.address (scheme : CreateScheme) (sender : Address) (nonce : Nat)
     (initCode : ByteArray) : Except EvmError Address :=
-  -- The salt chooses the preimage `L_A` (§7).
+  -- The salt chooses the preimage `L_A` (YP §7).
   match scheme with
-  -- `zeta = {}`: the RLP of the sender and its nonce (§7); an encoding error is an EVM error.
+  -- `zeta = {}`: the RLP of the sender and its nonce (YP §7); an encoding error is an EVM error.
   | .create => (createAddress sender nonce).mapError .encoding
-  -- A salt: `0xff`, the sender, the salt and `KEC(i)` (§7; EIP-1014).
+  -- A salt: `0xff`, the sender, the salt and `KEC(i)` (YP §7; EIP-1014).
   | .create2 salt => .ok (create2Address sender salt initCode)
 
-/-- The caller once the creation of `address` ends with `child`: it pushes `x` (Appendix H.2). -/
+/-- The caller once the creation of `address` ends with `child`: it pushes `x` (YP Appendix H.2). -/
 def resumeCreate (fork : Fork) (caller : Evm fork Meter) (newAccount : Nat) (address : Address)
     (child : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
-  -- `x = ADDR` and `mu'_o = ()` on success; `x = 0` and `mu'_o = o` on failure (Appendix H.2).
+  -- `x = ADDR` and `mu'_o = ()` on success; `x = 0` and `mu'_o = o` on failure (YP Appendix H.2).
   let (word, returnData) :=
     if child.error.isNone then (address.toU256, ByteArray.empty) else (0, child.output)
-  -- `mu'_g`, `sigma'` and `A'` from the child (Appendix H.2; §7).
+  -- `mu'_g`, `sigma'` and `A'` from the child (YP Appendix H.2, §7).
   let evm := incorporateChild fork caller child
-  -- A failed child gives back the state gas of the account that it did not create (EIP-8037).
+  -- A failed child refills the state gas of the account that it did not create.
+  --
+  -- EIP-8037 states this refill in Gas accounting for new accounts.
   let evm := if child.error.isNone then evm else refillStateGas evm newAccount
-  -- The return data `mu'_o` (EIP-211), then `mu'_s[0] = x` (Appendix H.2).
+  -- The return data `mu'_o` (EIP-211), then `mu'_s[0] = x` (YP Appendix H.2).
   let evm ← pushWord { evm with returnData } word
-  -- The program counter moves past the instruction (§9.5).
+  -- The program counter moves past the instruction (YP §9.5).
   return advance evm
 
-/-- A paid creation, with its step and any collision passed to `finish` (Appendix H.2; §7). -/
+/-- A paid creation, with its step and any collision passed to `finish` (YP Appendix H.2, §7). -/
 @[inline] def launchCreateUsing {α : Type}
     (finish : StepResult fork Meter → Option (Address × Nat) → α)
     (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
     (scheme : CreateScheme) : Except EvmError α :=
-  -- The return data `mu'_o` starts empty (Appendix H.2; EIP-211).
+  -- The return data `mu'_o` starts empty (YP Appendix H.2; EIP-211).
   let evm := { evm with returnData := .empty }
-  -- The creator `I_a`, the account that runs the instruction (§9.3).
+  -- The creator `I_a`, the account that runs the instruction (YP §9.3).
   let current := evm.message.currentTarget
-  -- EIP-7928 records the read of the creator's account first.
+  -- EIP-7928 records the read of the creator's account first (Scope and Inclusion).
   let evm := recordAccountRead evm current
-  -- The account `sigma[I_a]` of the creator (§4.1).
+  -- The account `sigma[I_a]` of the creator (YP §4.1).
   let sender := evm.state.getAccount current
-  -- `x = 0`, no message, and the frame keeps all of `mu_g` (Appendix H.2, `g' = L(mu_g)`).
+  -- `x = 0`, no message, and the frame keeps all of `mu_g` (YP Appendix H.2, `g' = L(mu_g)`).
   if
-      -- `mu_s[0] > sigma[I_a]_b`: the balance is below the value (Appendix H.2).
+      -- `mu_s[0] > sigma[I_a]_b`: the balance is below the value (YP Appendix H.2).
       sender.balance < value ∨
       -- The nonce of the creator is at its greatest (EIP-2681).
       sender.nonce = MAX_NONCE ∨
-      -- `I_e = 1024`: the depth limit (Appendix H.2).
+      -- `I_e = 1024`: the depth limit (YP Appendix H.2).
       evm.message.depth + 1 > STACK_DEPTH_LIMIT then
-    -- The frame pushes 0 and moves on (Appendix H.2, `x = 0`).
+    -- The frame pushes 0 and moves on (YP Appendix H.2, `x = 0`).
     (fun after => finish (.next after) none) <$> skipCall evm 0 0
   -- Otherwise the creation goes on.
   else do
-    -- `ADDR(I_a, sigma[I_a]_n, zeta, i)`, with the nonce before it grows (§7; EIP-1014).
+    -- `ADDR(I_a, sigma[I_a]_n, zeta, i)`, with the nonce before it grows (YP §7; EIP-1014).
     let address ← scheme.address current sender.nonce.toNat initCode
-    -- The address joins `A_a` (§7, `A*`), and EIP-7928 records its read, even on a later halt.
+    -- The address joins `A_a` (YP §7, `A*`), and EIP-7928 records its read (Scope and Inclusion).
     let evm := recordAccountRead (accessAddress evm address).2 address
-    -- A halt below keeps the reads that EIP-7928 records.
+    -- A halt below keeps the reads, even of the new address (EIP-7928, Scope and Inclusion).
     keepReads evm (fun after => finish (.next after) none) do
       -- From Glamsterdam, an address with no live account pays for a new one (EIP-8037).
       let newAccount := createNewAccountStateGas fork evm.state address
       -- The charge of that state gas (EIP-8037, Gas accounting for new accounts).
       let evm ← chargeStateGas evm newAccount
-      -- `L(mu_g)`, the gas of the message (Appendix H.2; EIP-150).
+      -- `L(mu_g)`, the gas of the message (YP Appendix H.2; EIP-150).
       let gas := createMessageGas fork (GasMeter.gasLeft evm.gas)
-      -- The frame pays `L(mu_g)`, which the message then holds (Appendix H.2).
+      -- The frame pays `L(mu_g)`, which the message then holds (YP Appendix H.2).
       let evm ← chargeGas evm gas
-      -- A collision is code or a nonzero nonce at the address (§7, `F`; EIP-684).
+      -- A collision, code or a nonzero nonce at the address, is a case of `F` (YP §7; EIP-684).
       --
       -- Storage alone is no collision here, as no fork has EIP-7610.
       let deployable := evm.state.accountDeployable address
-      -- `sigma*[I_a]_n = sigma[I_a]_n + 1` on both branches, so once here (Appendix H.2; EIP-684).
+      -- `sigma*[I_a]_n = sigma[I_a]_n + 1` on both branches (YP Appendix H.2; EIP-684).
       let state ← (evm.state.incrementNonce fork current).mapError .state
-      -- The frame with the state `sigma*` (Appendix H.2).
+      -- The frame with the state `sigma*` (YP Appendix H.2).
       let evm := { evm with state }
-      -- No collision: the message runs the init code (§7, `Lambda`).
+      -- No collision: the message runs the init code (YP §7, `Lambda`).
       if deployable then
-        -- The message takes the whole state gas reservoir of the frame (EIP-8037).
+        -- The message takes the whole state gas reservoir of the frame.
+        --
+        -- EIP-8037 states this in Transaction-level gas accounting.
         let reservoir := GasMeter.reservoir evm.gas
-        -- The frame keeps no reservoir of its own (EIP-8037).
+        -- The frame keeps no reservoir of its own (EIP-8037, Transaction-level gas accounting).
         let evm := { evm with gas := GasMeter.drain evm.gas }
-        -- The message of `Lambda`, with `L(mu_g)`, `mu_s[0]`, `i` and `I_e + 1` (Appendix H.2).
+        -- The message of `Lambda`, with `L(mu_g)`, `mu_s[0]`, `i` and `I_e + 1` (YP Appendix H.2).
         let message : Message fork :=
           {
-            -- The block of the caller, `I_H` (§9.3).
+            -- The block of the caller, `I_H` (YP §9.3).
             blockEnv := evm.message.blockEnv
-            -- The transaction of the caller, with its origin `I_o` and price `I_p` (§9.3).
+            -- The transaction of the caller, with its origin `I_o` and price `I_p` (YP §9.3).
             txEnv := evm.message.txEnv
-            -- The sender `s = I_a` (Appendix H.2).
+            -- The sender `s = I_a` (YP Appendix H.2).
             caller := current
-            -- No recipient: a creation (§7).
+            -- No recipient: a creation (YP §7).
             target := none
-            -- The new account `a`, whose code runs (§7).
+            -- The new account `a`, whose code runs (YP §7).
             currentTarget := address
-            -- The gas `g = L(mu_g)` (Appendix H.2).
+            -- The gas `g = L(mu_g)` (YP Appendix H.2).
             gas
-            -- The state gas reservoir (EIP-8037).
+            -- The state gas reservoir (EIP-8037, Transaction-level gas accounting).
             reservoir
-            -- The endowment `v = mu_s[0]` (Appendix H.2).
+            -- The endowment `v = mu_s[0]` (YP Appendix H.2).
             value
-            -- `I_d = ()`: the init code runs as code, not as input (§7).
+            -- `I_d = ()`: the init code runs as code, not as input (YP §7).
             calldata := .empty
             -- No code address: the code is the init code.
             codeAddress := none
-            -- `I_b = i`, the init code (§7).
+            -- `I_b = i`, the init code (YP §7).
             code := initCode
-            -- `I_e + 1` (Appendix H.2).
+            -- `I_e + 1` (YP Appendix H.2).
             depth := evm.message.depth + 1
-            -- The endowment moves to the new account (§7).
+            -- The endowment moves to the new account (YP §7).
             shouldTransferValue := true
             -- Not static, so `I_w` holds: a static frame halts before it creates (EIP-214).
             isStatic := false
             -- No code address, so no precompile runs, and the switch of EIP-7702 stays off.
             disablePrecompiles := false }
-        -- The step sends the message, then resumes the caller with its result (Appendix H.2).
+        -- The step sends the message, then resumes the caller with its result (YP Appendix H.2).
         .ok (finish (.child evm message (resumeCreate fork evm newAccount address)) none)
       -- A collision: the creation fails (EIP-684).
       else do
-        -- `x = 0`, and the state gas of the new account comes back (EIP-8037).
+        -- `x = 0`, and the state gas of the new account comes back.
+        --
+        -- EIP-8037 states this refill in Gas accounting for new accounts.
         let evm ← pushWord (refillStateGas evm newAccount) 0
-        -- `L(mu_g)` is burned (§7, `g' = 0` under `F`); the step reports the address and gas.
+        -- `L(mu_g)` is burned (YP §7, `g' = 0` under `F`); the step reports the address and gas.
         return finish (.next (advance evm)) (some (address, gas))
 
-/-- The step of a paid creation: a message runs the init code, or 0 is pushed (Appendix H.2). -/
+/-- The step of a paid creation: a message runs the init code, or 0 is pushed (YP Appendix H.2). -/
 def launchCreate (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
     (scheme : CreateScheme) : Except EvmError (StepResult fork Meter) :=
   -- The step alone, with no record of a collision.
@@ -245,30 +272,32 @@ def genericCreate (evm : Evm fork Meter) (value : U256) (initCode : ByteArray)
   -- The step alone, with no record of a collision.
   genericCreateUsing (fun result _ => result) evm value initCode scheme
 
-/-- The step of CREATE or CREATE2, with any collision passed to `finish` (Appendix H.2). -/
+/-- The step of CREATE or CREATE2, with any collision passed to `finish` (YP Appendix H.2). -/
 @[inline] def createStepUsing {α : Type}
     (finish : StepResult fork Meter → Option (Address × Nat) → α)
     (kind : CreateKind) (evm : Evm fork Meter) : Except EvmError α := do
   -- A static frame halts (EIP-214); from Glamsterdam it halts before any pop, with the same result.
   if fork ≥ .glamsterdam ∧ evm.message.isStatic then throw .writeInStaticContext
-  -- The endowment `mu_s[0]` (Appendix H.2).
+  -- The endowment `mu_s[0]` (YP Appendix H.2).
   let (value, evm) ← popWord evm
-  -- The offset `mu_s[1]` of the init code in memory (Appendix H.2).
+  -- The offset `mu_s[1]` of the init code in memory (YP Appendix H.2).
   let (start, evm) ← popWord evm
-  -- The size `mu_s[2]` of the init code (Appendix H.2).
+  -- The size `mu_s[2]` of the init code (YP Appendix H.2).
   let (size, evm) ← popWord evm
-  -- The salt `mu_s[3]` of CREATE2; CREATE has none (Appendix H.2).
+  -- The salt `mu_s[3]` of CREATE2; CREATE has none (YP Appendix H.2).
   let (scheme, evm) ← kind.popScheme evm
-  -- `G_keccak256word * ceil(mu_s[2] / 32)` for CREATE2 (Appendix H.1; EIP-1014).
+  -- `G_keccak256word * ceil(mu_s[2] / 32)` for CREATE2 (YP Appendix H.1; EIP-1014).
   let hashCost := kind.hashCost size.toNat
-  -- From Shanghai, `R(mu_s[2])` (§6.2), 2 per word (Appendix G), before the address (EIP-3860).
+  -- From Shanghai, `R(mu_s[2])` (YP §6.2), paid before the address is derived (EIP-3860).
+  --
+  -- `R` prices each word of init code at `G_initcodeword` = 2 (YP Appendix G).
   let initCost := if fork ≥ .shapella then initCodeCost size.toNat else 0
-  -- `G_create`, the hash and `R(mu_s[2])`, with the growth `M(mu_i, mu_s[1], mu_s[2])` (H.1).
+  -- The base price, the hash and `R(mu_s[2])`, with the memory growth `M` (YP Appendix H.1).
   let evm ← chargeGasAndMemory evm (createBaseCost fork + hashCost + initCost) [(start, size)]
-  -- `i = mu_m[mu_s[1] .. mu_s[1] + mu_s[2] - 1]` (Appendix H.2).
+  -- `i = mu_m[mu_s[1] .. mu_s[1] + mu_s[2] - 1]` (YP Appendix H.2).
   genericCreateUsing finish evm value (memoryReadBytes evm.memory start.toNat size.toNat) scheme
 
-/-- The step of the creation instruction `kind` (Appendix H.2). -/
+/-- The step of the creation instruction `kind` (YP Appendix H.2). -/
 def createStep (kind : CreateKind) (evm : Evm fork Meter) :
     Except EvmError (StepResult fork Meter) :=
   -- The step alone, with no record of a collision.
@@ -280,10 +309,10 @@ def createStepWithCharges (kind : CreateKind) (evm : Evm fork Meter) :
   -- The step and the collision (EIP-684), as a pair.
   createStepUsing Prod.mk kind evm
 
-/-- The step of a creation opcode at fork `fork`, or none (Appendix H.2). -/
+/-- The step of a creation opcode at fork `fork`, or none (YP Appendix H.2). -/
 def createInstruction (fork : Fork) :
     Op → Option (Evm fork Meter → Except EvmError (StepResult fork Meter))
-  -- `0xf0` CREATE (Appendix H.2).
+  -- `0xf0` CREATE (YP Appendix H.2).
   | .create => some (createStep .create)
   -- `0xf5` CREATE2, from Constantinople (EIP-1014).
   | .create2 => if .constantinople ≤ fork then some (createStep .create2) else none
@@ -293,17 +322,17 @@ def createInstruction (fork : Fork) :
 /-- The step of a creation opcode, with the address and the gas of a collision (EIP-684). -/
 def createInstructionWithCharges (fork : Fork) : Op →
     Option (Evm fork Meter → Except EvmError (StepResult fork Meter × Option (Address × Nat)))
-  -- `0xf0` CREATE (Appendix H.2).
+  -- `0xf0` CREATE (YP Appendix H.2).
   | .create => some (createStepWithCharges .create)
   -- `0xf5` CREATE2, from Constantinople (EIP-1014).
   | .create2 => if .constantinople ≤ fork then some (createStepWithCharges .create2) else none
   -- Any other opcode.
   | _ => none
 
-/-- The step of an opcode that may send a message: a call or a creation (Appendix H.2). -/
+/-- The step of an opcode that may send a message: a call or a creation (YP Appendix H.2). -/
 def messageInstruction (fork : Fork) (op : Op) :
     Option (Evm fork Meter → Except EvmError (StepResult fork Meter)) :=
-  -- A call of `W_call` (Appendix H.1), else a creation (Appendix H.2).
+  -- A call, an instruction of `W_call` (YP Appendix H.1), else a creation (YP Appendix H.2).
   callInstruction fork op <|> createInstruction fork op
 
 /-- The instruction of an opcode that may send a message is the step of a call or of a creation. -/
