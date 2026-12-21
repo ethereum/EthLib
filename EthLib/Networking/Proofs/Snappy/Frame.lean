@@ -549,77 +549,64 @@ theorem _root_.EthLib.Networking.Snappy.FrameError.code_ne_block
 
 end
 
-
 /-! ## The size -/
 
-/-- An uncompressed chunk adds eight framing bytes to its data. -/
+/-- An uncompressed chunk adds eight bytes to its data: type, length and checksum (§1, §4.3). -/
 theorem length_uncompressedChunk (data : List UInt8) :
     (uncompressedChunk data).length = 8 + data.length := by
   simp only [uncompressedChunk, List.length_append, List.length_cons, Vector.length_toList]
 
-/-- Chunk-by-chunk encoding length stays between linear lower and upper chunk bounds. -/
-theorem length_encodeChunks_between
-    -- `chunk` writes the chunk of one piece.
-    {chunk : List UInt8 → List UInt8}
-    -- Linear coefficients for the lower and upper chunk-length bounds.
-    {lo hi : Nat}
-    -- Each chunk lies between `8 + lo * piece.length` and `8 + hi * piece.length`.
-    (hchunk : ∀ piece : List UInt8,
-      8 + lo * piece.length ≤ (chunk piece).length ∧
-      (chunk piece).length ≤ 8 + hi * piece.length)
-    -- `data` is the data to encode, and `fuel` is at least its length.
-    (data : List UInt8) {fuel : Nat} (hfuel : data.length ≤ fuel) :
-    -- The encoded chunks have length between the summed lower and upper bounds.
-    lo * data.length + 8 * ((data.length + 65535) / 65536) ≤ (encodeChunks chunk data fuel).length ∧
-      (encodeChunks chunk data fuel).length ≤
-        hi * data.length + 8 * ((data.length + 65535) / 65536) := by
+/-- Uncompressed chunks add eight bytes to each piece of up to 65536 bytes (§4.3). -/
+theorem length_encodeChunks_uncompressedChunk {data : List UInt8} {fuel : Nat}
+    -- The fuel is at least the data length, so every piece is written.
+    (hfuel : data.length ≤ fuel) :
+    (encodeChunks uncompressedChunk data fuel).length =
+      data.length + 8 * ((data.length + 65535) / 65536) := by
   induction fuel generalizing data with
-  | zero =>
-    have hnil : data = [] := List.length_eq_zero_iff.mp (Nat.le_zero.mp hfuel)
-    simp [hnil, encodeChunks]
+  | zero => simp [List.length_eq_zero_iff.mp (Nat.le_zero.mp hfuel), encodeChunks]
   | succ fuel ih =>
     cases data with
     | nil => simp [encodeChunks]
     | cons b bs =>
-      have htake : ((b :: bs).take maxChunkLength).length = min 65536 (b :: bs).length := by
-        rw [List.length_take, maxChunkLength]
-      have hdrop : ((b :: bs).drop maxChunkLength).length =
-          (b :: bs).length - min 65536 (b :: bs).length := by
-        rw [List.length_drop, maxChunkLength]
-        omega
-      have hdropLe : ((b :: bs).drop maxChunkLength).length ≤ fuel := by
-        have hpos : 1 ≤ min 65536 (b :: bs).length := Nat.le_min.mpr ⟨by omega, by simp⟩
-        omega
-      have ihStep := ih ((b :: bs).drop maxChunkLength) hdropLe
-      have hpiece := hchunk ((b :: bs).take maxChunkLength)
-      rw [htake] at hpiece
-      simp only [encodeChunks, List.length_append, hdrop] at ihStep ⊢
-      by_cases hbig : 65536 ≤ (b :: bs).length
-      · have hmin : min 65536 (b :: bs).length = 65536 := Nat.min_eq_left hbig
-        rw [hmin] at ihStep hpiece
-        have hlo : lo * 65536 + lo * ((b :: bs).length - 65536) = lo * (b :: bs).length := by
-          rw [← Nat.mul_add, Nat.add_sub_of_le hbig]
-        have hhi : hi * 65536 + hi * ((b :: bs).length - 65536) = hi * (b :: bs).length := by
-          rw [← Nat.mul_add, Nat.add_sub_of_le hbig]
-        omega
-      · have hmin : min 65536 (b :: bs).length = (b :: bs).length :=
-          Nat.min_eq_right (Nat.le_of_not_le hbig)
-        rw [hmin] at ihStep hpiece
-        have hlen1 : 1 ≤ (b :: bs).length := by simp
-        simp only [Nat.sub_self, Nat.mul_zero, Nat.zero_add] at ihStep
-        omega
+      have hrest := ih (data := (b :: bs).drop maxChunkLength)
+        (by simp only [List.length_drop, List.length_cons, maxChunkLength] at hfuel ⊢; omega)
+      simp only [encodeChunks, length_uncompressedChunk, List.length_append, List.length_cons,
+        List.length_take, List.length_drop, maxChunkLength] at hrest hfuel ⊢
+      omega
 
-/-- An uncompressed framed stream has size `10 + n + 8 * ceil(n / 65536)` for `n` input bytes. -/
+/-- Chunks of at least eight bytes each give at least eight bytes per piece of up to 65536 bytes.
+-/
+theorem le_length_encodeChunks
+    -- `chunk` writes the chunk of one piece.
+    {chunk : List UInt8 → List UInt8}
+    -- Each chunk has at least eight bytes.
+    (hchunk : ∀ piece : List UInt8, 8 ≤ (chunk piece).length)
+    -- The fuel is at least the data length, so every piece is written.
+    {data : List UInt8} {fuel : Nat} (hfuel : data.length ≤ fuel) :
+    8 * ((data.length + 65535) / 65536) ≤ (encodeChunks chunk data fuel).length := by
+  induction fuel generalizing data with
+  | zero => simp [List.length_eq_zero_iff.mp (Nat.le_zero.mp hfuel)]
+  | succ fuel ih =>
+    cases data with
+    | nil => simp
+    | cons b bs =>
+      have hrest := ih (data := (b :: bs).drop maxChunkLength)
+        (by simp only [List.length_drop, List.length_cons, maxChunkLength] at hfuel ⊢; omega)
+      have hpiece := hchunk ((b :: bs).take maxChunkLength)
+      simp only [encodeChunks, List.length_append, List.length_cons, List.length_drop,
+        maxChunkLength] at hrest hpiece hfuel ⊢
+      omega
+
+/-- An uncompressed framed stream has size `10 + n + 8 * ceil(n / 65536)` for `n` input bytes.
+
+The 10 bytes are the stream identifier (§4.1).
+-/
 theorem size_encodeFramesUncompressed (d : ByteArray) :
     (encodeFramesUncompressed d).size = 10 + d.size + 8 * ((d.size + 65535) / 65536) := by
-  have hlen : d.data.toList.length = d.size := Array.length_toList
-  have hbounds := length_encodeChunks_between (chunk := uncompressedChunk) (lo := 1) (hi := 1)
-    (fun x => by rw [length_uncompressedChunk]; omega) d.data.toList (Nat.le_of_eq hlen)
-  have hsize : d.size = d.data.size := rfl
-  rw [hlen, hsize] at hbounds
-  rw [hsize]
+  have := length_encodeChunks_uncompressedChunk (Nat.le_of_eq (Array.length_toList (xs := d.data)))
+  simp only [Array.length_toList] at this
   simp only [encodeFramesUncompressed, ByteArray.size, List.size_toArray, List.length_append,
-    streamIdentifier, List.length_cons, List.length_nil]
+    streamIdentifier, List.length_cons, List.length_nil, this]
   omega
 
 end EthLib.Networking.Proofs.Snappy.Frame

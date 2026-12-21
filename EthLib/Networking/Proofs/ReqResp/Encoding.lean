@@ -292,29 +292,10 @@ theorem decodePayload_lengthBelowMinimum
 
 /-! ## The uncompressed encoder -/
 
-/-- Uncompressed chunks add eight bytes to each block of up to 65536 bytes. -/
-theorem length_encodeChunks_uncompressedChunk_le (data : List UInt8) (fuel : Nat) :
-    (Snappy.encodeChunks Snappy.uncompressedChunk data fuel).length ≤
-      data.length + 8 * ((data.length + 65535) / 65536) := by
-  induction fuel generalizing data with
-  | zero => cases data <;> simp [Snappy.encodeChunks]
-  | succ fuel ih =>
-    cases data with
-    | nil => simp [Snappy.encodeChunks]
-    | cons b bs =>
-      have := ih ((b :: bs).drop Snappy.maxChunkLength)
-      simp only [Snappy.encodeChunks, Snappy.uncompressedChunk, List.length_append,
-        List.length_cons, Vector.length_toList, List.length_take, List.length_drop,
-        Snappy.maxChunkLength] at this ⊢
-      omega
-
 /-- The uncompressed frames of `n` bytes fit in the bound `32 + n + n / 6`. -/
 theorem size_encodeFramesUncompressed_le (d : ByteArray) :
     (Snappy.encodeFramesUncompressed d).size ≤ 32 + d.size + d.size / 6 := by
-  have := length_encodeChunks_uncompressedChunk_le d.data.toList d.data.size
-  simp only [Array.length_toList] at this
-  simp only [Snappy.encodeFramesUncompressed, ByteArray.size, List.size_toArray, List.length_append,
-    Snappy.streamIdentifier, List.length_cons, List.length_nil]
+  rw [Snappy.Frame.size_encodeFramesUncompressed]
   omega
 
 /-- A payload of the uncompressed encoder decodes back, when it fits the bounds. -/
