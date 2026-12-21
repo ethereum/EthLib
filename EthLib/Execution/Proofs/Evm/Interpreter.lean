@@ -341,6 +341,101 @@ variable {step : Evm fork Meter → Except EvmError (StepResult fork Meter)}
   {runChild : MessageRunner fork Meter bound}
   [LawfulGasMeter Meter]
 
+/-- Two observed frame runs agree when their observers and child runners agree below both bounds. -/
+theorem runFrameWith_eq_of_agree
+    {observe observe' : RunObserver (Except EvmError) fork Meter}
+    -- The two observers agree on every event.
+    (sameObserve : ∀ event, observe' event = observe event)
+    {bound' : Nat} {runChild' : MessageRunner fork Meter bound'}
+    -- The two child runners agree on every message below both gas bounds.
+    (sameChild : ∀ caller message (lt : message.gas < bound) (lt' : message.gas < bound'),
+      runChild' caller message lt' = runChild caller message lt)
+    {evm : Evm fork Meter}
+    -- The frame holds at most `bound` gas.
+    (within : GasMeter.gasHeld evm.gas ≤ bound)
+    -- The frame holds at most `bound'` gas.
+    (within' : GasMeter.gasHeld evm.gas ≤ bound') :
+    -- Both observed runs return the same final frame or error.
+    Subtype.val <$> runFrameWith observe' step decreases bound' runChild' evm within' =
+      Subtype.val <$> runFrameWith observe step decreases bound runChild evm within := by
+  induction h : measure evm using Nat.strongRecOn generalizing evm within within' with
+  | _ n ih =>
+    subst h
+    by_cases running : evm.running = true
+    · cases hs : step evm with
+      | error e =>
+        rw [runFrameWith, runFrameWith, dite_eq_left running, dite_eq_left running]
+        split <;> rename_i hs1 <;> (rw [hs] at hs1; cases hs1)
+        rw [sameObserve]
+        cases observe (.step evm (.error e)) with
+        | error e' => rfl
+        | ok _ =>
+          by_cases ab : e.aborts = true <;>
+            simp [ab, bind, Except.bind, Functor.map, Except.map, pure,
+              Except.pure, throw, throwThe, MonadExceptOf.throw]
+      | ok result =>
+        cases result with
+        | next after =>
+          rw [runFrameWith, runFrameWith, dite_eq_left running, dite_eq_left running]
+          split <;> rename_i hs1 <;> (rw [hs] at hs1; cases hs1)
+          rw [sameObserve]
+          cases observe (.step evm (.ok (.next after))) with
+          | error e => rfl
+          | ok _ =>
+            simp only [bind, Except.bind]
+            exact ih _ (decreases running hs) _ _ rfl
+        | child caller message resume =>
+          rw [runFrameWith, runFrameWith, dite_eq_left running, dite_eq_left running]
+          split <;> rename_i hs1 <;> (rw [hs] at hs1; cases hs1)
+          rw [sameObserve]
+          have hagree : ∀ lt', runChild' caller message lt' =
+              runChild caller message (Nat.lt_of_lt_of_le (decreases running hs).1 within) :=
+            fun lt' => sameChild caller message _ lt'
+          simp only [hagree]
+          cases observe (.step evm (.ok (.child caller message resume))) with
+          | error e => rfl
+          | ok _ =>
+            dsimp only [bind, Except.bind]
+            cases hr : runChild caller message
+                (Nat.lt_of_lt_of_le (decreases running hs).1 within) with
+            | error e => rfl
+            | ok child =>
+              obtain ⟨child, used⟩ := child
+              dsimp only
+              rw [sameObserve]
+              cases observe (.ended child) with
+              | error e => rfl
+              | ok _ =>
+                dsimp only
+                have hcases : (∃ e, resume child = .error e) ∨
+                    ∃ after, resume child = .ok after := by
+                  cases h : resume child with
+                  | error e => exact Or.inl ⟨e, rfl⟩
+                  | ok after => exact Or.inr ⟨after, rfl⟩
+                rcases hcases with ⟨e, hres⟩ | ⟨after, hres⟩
+                · split <;> rename_i hres1 <;> (rw [hres] at hres1; cases hres1)
+                  by_cases ab : e.aborts = true <;>
+                    simp [ab, Functor.map, Except.map, pure, Except.pure,
+                      throw, throwThe, MonadExceptOf.throw]
+                · split <;> rename_i hres1 <;> (rw [hres] at hres1; cases hres1)
+                  exact ih _ ((decreases running hs).2 child _ used hres) _ _ rfl
+    · rw [runFrameWith, runFrameWith, dite_eq_right running, dite_eq_right running]
+      rfl
+
+/-- An observer that always succeeds leaves the frame run equal to the unobserved run. -/
+theorem runFrameWith_eq_runFrame
+    {observe : RunObserver (Except EvmError) fork Meter}
+    -- The observer succeeds on every event.
+    (pureObserve : ∀ event, observe event = .ok ())
+    -- Let `evm` be a frame.
+    (evm : Evm fork Meter)
+    -- The frame holds at most `bound` gas.
+    (within : GasMeter.gasHeld evm.gas ≤ bound) :
+    -- The observed run returns the same final frame or error as the plain run.
+    Subtype.val <$> runFrameWith observe step decreases bound runChild evm within =
+      runFrame step decreases bound runChild evm within :=
+  runFrameWith_eq_of_agree pureObserve (fun _ _ _ _ => rfl) within within
+
 /-- The loop with no observer unfolds to one step of the loop in the monad of errors. -/
 theorem runFrame_unfold
     -- Let `evm` be a frame.

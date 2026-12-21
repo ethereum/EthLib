@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, observed EVM frame runs over the error monad depend only on the observer and child runner below both bounds.
+  An observer that always succeeds collapses to the plain frame run.
+  `runFrameWith_eq_of_agree` and `runFrameWith_eq_runFrame` (new, `Execution/Proofs/Evm/Interpreter.lean`) prove gas-bound irrelevance, runner congruence and pure-observer collapse.
 - In Lean, three laws state once what three steps of the fork-choice handlers do when they succeed, and twenty-three proofs read them instead of unfolding the steps ([#6932](https://github.com/ethereum/EthLib/pull/6932)).
   `Store.storeTargetCheckpointState_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) states that storing a checkpoint state succeeds exactly when it keeps a store that holds the state, or inserts the computed state into one that lacks it.
   `Store.updateProposerBoostRoot_eq_ok_iff` (new, same file) states that the boost update succeeds exactly when it reads the timeliness of the block, the current epoch and both dependent roots.
