@@ -753,7 +753,7 @@ theorem getElem?_bestUpdatesByPeriod_append
             List.le_trans (rightFirst.rank_le mem considered same) (List.not_lt.mp better))
 
 /-- Two candidate lists with the same members have a best update for the same periods. -/
-theorem bestUpdatesByPeriod_isSome_eq_of_mem_iff {config : Config}
+theorem bestUpdatesByPeriod_isSome_eq_of_mem_iff
     {one two : List (AnyLightClientUpdate preset)}
     {best₁ best₂ : Std.TreeMap UInt64 (AnyLightClientUpdate preset)}
     -- Both lists contain the same candidate updates.
@@ -766,23 +766,14 @@ theorem bestUpdatesByPeriod_isSome_eq_of_mem_iff {config : Config}
     (period : UInt64) :
     -- Both selections produce a best update for `period`, or neither does.
     (best₁[period]?).isSome = (best₂[period]?).isSome := by
-  have half : ∀ {a b : List (AnyLightClientUpdate preset)}
-      {bestA bestB : Std.TreeMap UInt64 (AnyLightClientUpdate preset)},
-      (∀ candidate, candidate ∈ a → candidate ∈ b) →
-      bestUpdatesByPeriod config a = .ok bestA → bestUpdatesByPeriod config b = .ok bestB →
-      (bestA[period]?).isSome = true → (bestB[period]?).isSome = true := by
-    intro a b bestA bestB sub okA okB present
-    obtain ⟨kept, found⟩ := Option.isSome_iff_exists.mp present
-    obtain ⟨counted, -⟩ := bestUpdatesByPeriod_first okA found
-    obtain ⟨atPeriod, -⟩ := bestUpdatesByPeriod_period okA found
-    have other := bestUpdatesByPeriod_isSome okB (sub kept (bestUpdatesByPeriod_mem okA found))
-      counted
-    rwa [atPeriod] at other
-  exact Bool.eq_iff_iff.mpr ⟨half (fun c => (same c).mp) ok₁ ok₂,
-    half (fun c => (same c).mpr) ok₂ ok₁⟩
+  have none₁ := getElem?_bestUpdatesByPeriod_eq_none_iff (period := period) ok₁
+  have none₂ := getElem?_bestUpdatesByPeriod_eq_none_iff (period := period) ok₂
+  simp only [same] at none₁
+  rw [← none₂] at none₁
+  cases h₁ : best₁[period]? <;> cases h₂ : best₂[period]? <;> simp_all
 
 /-- Two candidate lists with the same members pick best updates with the same two slots. -/
-theorem bestUpdatesByPeriod_slots_eq_of_mem_iff {config : Config}
+theorem bestUpdatesByPeriod_slots_eq_of_mem_iff
     {one two : List (AnyLightClientUpdate preset)}
     {best₁ best₂ : Std.TreeMap UInt64 (AnyLightClientUpdate preset)} {period : UInt64}
     {kept₁ kept₂ : AnyLightClientUpdate preset}

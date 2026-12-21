@@ -790,7 +790,7 @@ theorem Run.block_slot_lt {fork₁ fork₂ : Fork}
     signed₁.message.slot.toNat < signed₂.message.slot.toNat :=
   block_slot_lt_of_chainSteps first between.chainSteps second
 
-/-- Two block steps of a run start at one state with one signed block, or come in order. -/
+/-- Two block steps of a run share their states and signed block, or come in order. -/
 theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
     {run : Run config checks first last}
     -- These are the fork, the states, the engine and the signed block of a first block step.
@@ -813,6 +813,8 @@ theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
     (contained' : run.Contains (Step.block engine' signed' due' ok')) :
     -- The two steps start at one state.
     ((⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
+        -- The two steps end at one state.
+        (⟨fork, after⟩ : ForkedBeaconState preset) = ⟨fork', after'⟩ ∧
         -- The two steps carry one signed block.
         (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩) ∨
       -- Or a run leads from `after` to `before'`.
@@ -828,7 +830,7 @@ theorem Run.block_same_or_slot_lt {first last : ForkedBeaconState preset}
   · cases starts
     cases ends
     cases steps
-    exact .inl ⟨rfl, rfl⟩
+    exact .inl ⟨rfl, rfl, rfl⟩
   · exact .inr (.inl ⟨between, Run.block_slot_lt ok between.some ok'⟩)
   · exact .inr (.inr ⟨between, Run.block_slot_lt ok' between.some ok⟩)
 
@@ -857,6 +859,8 @@ theorem Run.block_eq_of_slot_eq {first last : ForkedBeaconState preset}
     (sameSlot : signed.message.slot = signed'.message.slot) :
     -- The two steps start at one state.
     (⟨fork, before⟩ : ForkedBeaconState preset) = ⟨fork', before'⟩ ∧
+      -- They end at one state.
+      (⟨fork, after⟩ : ForkedBeaconState preset) = ⟨fork', after'⟩ ∧
       -- They carry one signed block.
       (⟨fork, signed⟩ : Σ fork, SignedBeaconBlock preset fork) = ⟨fork', signed'⟩ := by
   rcases Run.block_same_or_slot_lt contained contained' with same | lower | higher
