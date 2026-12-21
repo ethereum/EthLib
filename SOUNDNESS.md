@@ -13156,11 +13156,11 @@ The run must start after the slot, because the bid of the block of the slot writ
 
 `Run.slotPaymentReleased_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) states the state half of proposer unconditional payment of EIP-7732.
 It takes the lower bound on a run that ends at the last slot of the epoch after the slot.
-The quorum that the epoch transition reads must be at most the weight at the start of the run plus the stake of the voters.
+The premise reads the quorum on the state before the slot step.
+That quorum must be at most the weight at the start of the run plus the stake of the voters.
 Then the slot step that ends that epoch releases the payment: it appends the payment to the builder pending withdrawals.
 A later payload then pays that withdrawal; no theorem here states that the queue drains.
-The quorum is read on the state before the slot step.
-`getBuilderPaymentQuorumThreshold_epochBeforePayments` shows that it equals the quorum read before the step of the payments, as `ReachesQuorum` reads it.
+`getBuilderPaymentQuorumThreshold_epochBeforePayments` shows that this quorum equals the quorum read before the step of the payments, as `ReachesQuorum` reads it.
 The theorem assumes the facts on the payments at the last state.
 `PaymentFacts.chainSteps` gives them from the facts at a Gloas state, with at least two slots in an epoch and at most `2^40` entries in each registry.
 No theorem yet derives the other premises from the network model, which #6515 tracks.

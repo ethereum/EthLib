@@ -107,7 +107,7 @@ theorem Run.slotPaymentReleased_of_quorum
   have weight : (⟨fork, middle⟩ : ForkedBeaconState preset).slotPaymentWeight slot =
       (paymentAt middle gloas (slot % preset.SLOTS_PER_EPOCH).toNat).weight.toNat := by
     simp only [ForkedBeaconState.slotPaymentWeight, gloas, ↓reduceDIte, located]
-  -- No stage before the payments changes the quorum, so `middle` reads the same quorum.
+  -- Neither the slot step nor a stage before the payments changes the quorum, so `middle` reads it.
   have enough := reaches quorum
     ((getBuilderPaymentQuorumThreshold_epochBeforePayments cachedOk pendingOk).symm.trans quorumOk)
   refine ⟨cached, pending, quorum, _, cachedOk, pendingOk, quorumOk, located, below,

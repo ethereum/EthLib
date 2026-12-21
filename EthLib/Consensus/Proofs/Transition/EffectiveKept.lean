@@ -890,17 +890,19 @@ theorem effectiveKept_epochBeforePayments
         Nat.le_of_eq (congrArg (·.data.size) same).symm⟩
   exact kept.1
 
-/-- The quorum that the epoch transition reads before payments is the one before the slot step.
+/-- The quorum that the payments stage reads is the one read before the slot step.
 
 Neither step moves the slot, so all three states have the same current epoch.
 
-No stage before payments changes the current epoch, the active set or an effective balance. -/
+No stage before the payments changes the active set of that epoch.
+
+None changes the effective balance of an existing validator. -/
 theorem getBuilderPaymentQuorumThreshold_epochBeforePayments
     {fork : Fork} {state cached pending : BeaconState preset fork}
     (cachedOk : processSlot state = .ok cached)
     (pendingOk : epochBeforePayments config checks cached = .ok pending) :
     getBuilderPaymentQuorumThreshold pending = getBuilderPaymentQuorumThreshold state := by
-  -- Slot processing caches the roots and keeps the validators.
+  -- The slot step writes the roots, the header and the payload bits, so it keeps the validators.
   obtain ⟨w, rfl⟩ := processSlot_ok cachedOk
   have keeps := activeStep_epochBeforePayments pendingOk
   have epoch : getCurrentEpoch pending = getCurrentEpoch (w.apply state) := by

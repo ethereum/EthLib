@@ -971,7 +971,7 @@ private theorem blockKeeps_processEffectiveBalanceUpdates
     (activeStep_processEffectiveBalanceUpdates computed),
     fun _ => ExitsStart.of_same (exitsSame_processEffectiveBalanceUpdates computed)⟩
 
-/-- Each stage before payments keeps the slot and activity.
+/-- Each stage before the payments keeps the slot, activity up to the fixed epoch, and the exits.
 
 That holds at every fork, because the stages that an earlier fork lacks keep the state. -/
 private theorem blockKeeps_prefixStage {k : EpochStage} (member : k ∈ EpochStage.prefixStages)
@@ -1014,9 +1014,10 @@ private theorem blockKeeps_processEpochAltair {altair : .altair ≤ fork}
   have edge := EpochStage.action_cases.mp ok
   by_cases prefixed : k ∈ EpochStage.prefixStages
   · exact blockKeeps_prefixStage prefixed edge
-  cases k <;> simp only [EpochStage.Edge, altair, ↓reduceDIte] at edge
+  cases k
   case justification | inactivity | rewards | registry | slashings | eth1Reset
     | pendingDeposits | pendingConsolidations => exact absurd (by decide) prefixed
+  all_goals simp only [EpochStage.Edge, altair, ↓reduceDIte] at edge
   · split at edge
     · rw [processBuilderPendingPayments_eq edge]
       exact BlockKeeps.of_validators
@@ -1069,7 +1070,7 @@ theorem activeKept_processEpoch
     exact (blockKeeps_processEpochAltair computed).1.2.2
   · exact activeKept_processEpoch_of_lt_altair (Nat.lt_of_not_le altair) computed
 
-/-- The epoch stages before payments keep the slot and activity.
+/-- The epoch stages before the payments keep the slot, and activity up to the fixed epoch.
 
 That holds at every fork. -/
 theorem activeStep_epochBeforePayments

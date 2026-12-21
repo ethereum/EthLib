@@ -9,10 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the payment quorum that the epoch transition reads before the step of the payments is the quorum read before the slot step ([#6953](https://github.com/ethereum/EthLib/pull/6953), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
+- In Lean, the payment quorum that the payments stage of the epoch transition reads is the quorum read before the slot step ([#6953](https://github.com/ethereum/EthLib/pull/6953), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `getBuilderPaymentQuorumThreshold_epochBeforePayments` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) states it at every fork, for the state before `processSlot` and the state that `epochBeforePayments` reaches from the cached state.
   `activeStep_epochBeforePayments` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) states that the steps before the payments keep the slot at every fork.
   They also keep the active validators in each epoch up to `activityFixedEpoch` of the state before them.
+  `getBuilderPaymentQuorumThreshold_epochBeforePayments` rests on it.
+  `Run.slotPaymentReleased_of_quorum` uses that lemma to read the quorum on the state before the slot step; its statement changes, as "Changes that break callers" says.
   The quorum lemma reads it.
   `Run.slotPaymentReleased_of_quorum` reads `getBuilderPaymentQuorumThreshold_epochBeforePayments` now; its statement changes, as "Changes that break callers" says.
 - In Lean, the Euclidean and divsteps modular inverses are Mathlib's inverse in `ZMod m` for every nonzero modulus, not only a prime one ([#6949](https://github.com/ethereum/EthLib/pull/6949)).
