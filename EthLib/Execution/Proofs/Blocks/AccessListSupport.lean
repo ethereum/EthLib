@@ -5,18 +5,11 @@ public import EthLib.Execution.Proofs.Blocks.AccessListComplete
 /-!
 # Proofs: the block access list names only the accounts that the block accessed
 
-From Glamsterdam, the list that the builder builds after a body names an account exactly when a call
-of the body accessed it.
+From Glamsterdam, the list built after a body names an account exactly when a call accessed it.
 
-A call accesses an account when its final state records a read or a write of the account or of one
-of its storage keys.
+So a block without transactions names its fee recipient only when another call accesses it.
 
-The calls are the system calls at the start, the withdrawals, the calls to the request contracts and
-the transactions.
-
-So a block with no transaction names its beneficiary only when one of the other calls accesses it.
-
-Source: [EIP-7928, Scope and Inclusion][scope] and [EIP-7928, Balance][balance] for the beneficiary.
+Source: [EIP-7928, Scope and Inclusion][scope]; for the fee recipient, [EIP-7928, Balance][balance].
 
 [scope]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
 [balance]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#balance-balance_changes
@@ -34,7 +27,7 @@ variable {fork : Fork}
 def AccessesAccount (a : Address) (t : TransactionState) : Prop :=
   ¬CoveredBy (· ≠ a) (fun x _ => x ≠ a) t
 
-/-- From Shapella, a call of the body outside its transactions accesses the account. -/
+/-- A call of the body outside its transactions accesses the account. -/
 def AccessedOutsideTransactions (env : BlockEnvironment fork)
     (block : Block fork Transaction) (s : .shapella ≤ fork)
     (first second : SystemCallOutput) (withdrawn : BodyState) (a : Address) : Prop :=
@@ -166,7 +159,7 @@ private theorem accessesAccount_withdrawalState_iff {s : BlockState} {ws : List 
     rw [ok.2.2.2] at hs
     cases hs
 
-/-- Lifting an exact per-step disjunction across a monadic left fold. -/
+/-- If each step adds exactly what one condition picks, a fold adds exactly what some step picks. -/
 private theorem foldlM_adds_iff {α β ε : Type} {f : β → α → Except ε β}
     (P : β → Prop) (Q : β → α → Prop)
     (step : ∀ x y z, f x y = .ok z → (P z ↔ P x ∨ Q x y))
@@ -290,7 +283,7 @@ theorem applyBody_namesAccount_iff
     (hFork : .glamsterdam ≤ fork)
     -- Applying the block body succeeds with `out`.
     (h : applyBody cfg env block start = .ok out) :
-    -- There exist the body run and start system call outputs witnessing exact support.
+    -- Some run of the body, and the outputs of its two system calls at the start, exist.
     ∃ (run : ApplyBodyRun cfg env block start {}) (d : .dencun ≤ fork) (s : .shapella ≤ fork)
         (first second : SystemCallOutput),
       -- The output is the result of that body run.
@@ -301,8 +294,7 @@ theorem applyBody_namesAccount_iff
       -- The second start system call is the EIP-2935 history-storage call.
       systemCall env first.block HISTORY_STORAGE_ADDRESS
         ⟨block.header.parentHash.toArray⟩ = .ok second ∧
-      -- The list names an account exactly when a call outside the transactions or a transaction
-      -- accessed it.
+      -- The list names an account exactly when a call of the body accessed it.
       ∀ a, out.body.accessListBuilder.build.NamesAccount a ↔
         AccessedOutsideTransactions env block s first second run.withdrawn a ∨
           AccessedByTransactions env run.started block.transactions a := by

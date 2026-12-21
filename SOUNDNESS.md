@@ -3472,10 +3472,10 @@ Before Spurious Dragon and from Paris, it also names the fee recipient of a body
 From Glamsterdam, the list that the builder builds after a body names only the accounts that the body accessed.
 `applyBody_namesAccount_iff` (`Execution/Proofs/Blocks/AccessListSupport.lean`) proves that it names an account exactly when a call of the body accessed it.
 A call accesses an account when its final state records a read or a write of the account or of one of its storage keys.
-The calls are the system calls at the start, the withdrawals, the calls to the request contracts and the transactions.
-So a block without transactions names its fee recipient only when one of the other calls accesses it, as EIP-7928 asks in Recording Semantics by Change Type.
-The access is the one that the state of each call records.
-The theorem does not show which accounts a given contract or transaction reads, such as the address that sends the system calls.
+The calls are the system calls at the start, the transactions, the withdrawals and the calls to the request contracts.
+So a block without transactions names its fee recipient only when another call accesses it (EIP-7928, Balance).
+The theorem trusts the reads and writes that the state of each call records.
+It does not show which accounts a given contract or transaction reads, such as the address that sends the system calls.
 
 ### The authorizations of EIP-7702
 
