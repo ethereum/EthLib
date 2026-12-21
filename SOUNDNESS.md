@@ -10430,6 +10430,7 @@ The code 1000 names a transaction that the node already knows, and the codes `-3
 The trace is an observer of the one interpreter: the frame loop, the message runs and the transaction runs take an observer of the steps and of the end of each message that a step runs, and the runs of the rest of EthLib are the instances with no observer (`processMessageCall_unfold`, `runTransaction_unfold`, `processTransaction_unfold`, `Proofs/Transactions/Unfold.lean`).
 An observer that only records in a state leaves the run unchanged once the state is dropped (`processTransactionWith_modify`, `Proofs/Transactions/Observe.lean`), so the traced run gives what the run gives, for every configuration and bound (`traceRun_output`, `Proofs/Rpc/Trace.lean`).
 Two recording observers related by a map of their states give related runs (`runFrameWith_map`, `processTransactionWith_map`).
+Over the error monad, the frame that an observed run ends with, or its error, does not depend on its gas bound when the runners of messages agree below both bounds (`runFrameWith_bound_congr`, `Proofs/Evm/Interpreter.lean`).
 The opcode logger records nothing at the end of a message (`Tracer.observe_ended`), so its entries come from the steps alone.
 With no bound, the trace has one entry for each step of a frame with code, as a counter of those steps sees the same run (`traceRun_count`).
 That count includes the STOP past the end of the code, which the official fixtures record; a frame with no code has no step, so a plain transfer gives no entry.
