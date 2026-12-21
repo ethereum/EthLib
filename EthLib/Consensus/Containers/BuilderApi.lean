@@ -52,10 +52,18 @@ variable {preset : Preset} {fork : Fork}
 /-- Whether a fork has the Builder API of registrations and bids: from Bellatrix to Fulu. -/
 abbrev HasBuilderApi (fork : Fork) : Prop := .bellatrix ≤ fork ∧ fork < .glamsterdam
 
-/-- The largest authentication data of a Gloas builder request, in bytes. -/
+/-- The largest authentication data of a Gloas builder request, in bytes.
+
+The [Gloas builder specification][constants] sets it, §Constants.
+
+[constants]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/builder.md#constants -/
 def MAX_BUILDER_AUTH_DATA_SIZE : Nat := 4096
 
-/-- The largest execution payment cap, in Gwei. -/
+/-- The largest execution payment cap, in Gwei: `2^64 - 1`.
+
+The [Gloas builder specification][constants] sets it, §Constants.
+
+[constants]: https://github.com/ethereum/builder-specs/blob/fdd16ac22577b012460588fef7c9e3e5f816c320/specs/gloas/builder.md#constants -/
 def MAX_EXECUTION_PAYMENT : Gwei := UINT64_MAX
 
 /-- From Gloas: the agreed authentication data and the proposal slot of a builder request. -/

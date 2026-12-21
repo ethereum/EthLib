@@ -25,7 +25,11 @@ namespace EthLib.Consensus
 
 open Base
 
-/-- From Fulu: one entry of the blob schedule. -/
+/-- From Fulu: one entry of the blob schedule.
+
+The Fulu beacon chain specification gives each entry an epoch and a blob limit.
+
+See §Configs, Blob schedule. -/
 structure BlobScheduleEntry where
   /-- The first epoch of the entry. -/
   EPOCH : Epoch
@@ -33,7 +37,11 @@ structure BlobScheduleEntry where
   MAX_BLOBS_PER_BLOCK : UInt64
   deriving DecidableEq, Repr
 
-/-- From Gloas: one entry of the gas limit schedule. -/
+/-- From Gloas: one entry of the gas limit schedule.
+
+The Gloas beacon chain specification gives each entry an epoch and a gas limit.
+
+See §Configs, Gas limit schedule. -/
 structure GasLimitScheduleEntry where
   /-- The first epoch of the entry. -/
   EPOCH : Epoch
@@ -517,8 +525,10 @@ def mainnet : Config where
   MIN_EPOCHS_FOR_DATA_COLUMN_SIDECARS_REQUESTS := 2 ^ 12
   MAX_REQUEST_PAYLOADS := 2 ^ 7
   MIN_TRANSACTION_GAS := 2 ^ 12
+  -- The Fulu beacon chain specification lists these two entries, §Configs, Blob schedule.
   BLOB_SCHEDULE :=
     [{ EPOCH := 412672, MAX_BLOBS_PER_BLOCK := 15 }, { EPOCH := 419072, MAX_BLOBS_PER_BLOCK := 21 }]
+  -- The Gloas beacon chain specification lists this entry, §Configs, Gas limit schedule.
   GAS_LIMIT_SCHEDULE := [{ EPOCH := 505600, GAS_LIMIT := 200000000 }]
   CONFIRMATION_BYZANTINE_THRESHOLD := 25
 

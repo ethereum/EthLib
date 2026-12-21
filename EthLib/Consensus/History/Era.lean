@@ -28,18 +28,34 @@ open EthLib.Base
 open EthLib.Serialization
 open EthLib.Serialization.E2store (Record Index)
 
-/-- The type of a CompressedSignedBeaconBlock record. -/
+/-- The type of a CompressedSignedBeaconBlock record.
+
+The [e2store type list][types] assigns it.
+
+[types]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/README.md?plain=1#L7 -/
 def COMPRESSED_SIGNED_BEACON_BLOCK : UInt16 := 0x0100
 
-/-- The type of a CompressedBeaconState record. -/
+/-- The type of a CompressedBeaconState record.
+
+The [e2store type list][types] assigns it.
+
+[types]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/README.md?plain=1#L8 -/
 def COMPRESSED_BEACON_STATE : UInt16 := 0x0200
 
-/-- The type of a SlotIndex record, `i2` in ASCII. -/
+/-- The type of a SlotIndex record, `i2` in ASCII.
+
+The [e2store type list][types] assigns it.
+
+[types]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/types/README.md?plain=1#L24 -/
 def SLOT_INDEX : UInt16 := 0x6932
 
 /-- The record types of the era document.
 
-EthLib reads its grammar so that no other record of a group takes one of them. -/
+They are the four that the [grammar of a group and its slot indices][structure] name.
+
+EthLib reads its grammar so that no other record of a group takes one of them.
+
+[structure]: https://github.com/eth-clients/e2store-format-specs/blob/09453d5c20b769042492a7a19bca9d73ada3d5ad/formats/era.md?plain=1#L31-L43 -/
 def ERA_TYPES : List UInt16 :=
   [E2store.VERSION, COMPRESSED_SIGNED_BEACON_BLOCK, COMPRESSED_BEACON_STATE, SLOT_INDEX]
 

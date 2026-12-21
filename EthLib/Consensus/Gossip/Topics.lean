@@ -119,7 +119,9 @@ def GossipTopic.ofName? (name : String) : Option GossipTopic :=
   | none => GossipTopic.subnetBases.findSome? fun (base, topic) =>
     (Networking.Gossip.parseSubnetTopicName base name).map topic
 
-/-- The number of sync committee subnets. -/
+/-- The number of sync committee subnets.
+
+The Altair honest validator specification sets it, §Constants, Misc. -/
 def SYNC_COMMITTEE_SUBNET_COUNT : UInt64 := Networking.Enr.SYNC_COMMITTEE_SUBNET_COUNT.toUInt64
 
 /--

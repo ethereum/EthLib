@@ -55,7 +55,9 @@ inductive PayloadStatus where
   | pending
   deriving DecidableEq, Repr, Inhabited
 
-/-- The number of a payload status, which breaks a tie between two nodes of one block. -/
+/-- The number of a payload status, which breaks a tie between two nodes of one block.
+
+The Gloas fork choice specification sets the three numbers, §Constants. -/
 def PayloadStatus.code : PayloadStatus → UInt8
   | .empty => 0
   | .full => 1

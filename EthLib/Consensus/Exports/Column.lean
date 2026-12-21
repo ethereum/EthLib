@@ -156,7 +156,11 @@ The argument is the list of the blobs. -/
 @[export eth_consensus_compute_matrix]
 def computeMatrixExport (args : PyValue) : Result PyValue := pyExport computeMatrixOf args
 
-/-- The bytes of one matrix entry: a cell, a proof, a column and a row. -/
+/-- The bytes of one matrix entry: a cell, a proof, a column and a row.
+
+The Fulu data availability sampling core specification gives these four fields, §Containers.
+
+The column and the row are 64-bit integers, of 8 bytes each, §Types. -/
 def MATRIX_ENTRY_BYTES : Nat := BYTES_PER_CELL + BYTES_PER_PROOF + 8 + 8
 
 /-- The full matrix of a count of rows, from the SSZ bytes of some of its entries.

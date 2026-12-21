@@ -221,7 +221,9 @@ def metadataForkOfVersion : Nat → Option Fork
   | 3 => some .fusaka
   | _ => none
 
-/-- The reason in a goodbye message. -/
+/-- The reason in a goodbye message.
+
+The Phase 0 networking specification sets its codes, §Goodbye v1. -/
 inductive GoodbyeReason where
   /-- 1: the client shut down. -/
   | clientShutDown

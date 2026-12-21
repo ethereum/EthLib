@@ -211,7 +211,12 @@ def stateValidator (state : BeaconState preset fork) (id : ValidatorId) :
 
 /-- The most identifiers that a request in a query string may carry.
 
-The schema of the source allows at most 64 identifiers in the query string. -/
+The schema of the [validators endpoint][validators] sets `maxItems: 64` on the identifiers.
+
+So does that of the [balances endpoint][balances].
+
+[validators]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/states/validators.yaml#L23
+[balances]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/states/validator_balances.yaml#L25 -/
 def MAX_QUERY_IDS : Nat := 64
 
 /-- The identifiers of a request, or an error with code 400 for a text that is no identifier. -/

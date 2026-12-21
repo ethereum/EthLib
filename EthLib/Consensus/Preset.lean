@@ -509,17 +509,41 @@ end Preset
 
 /-- The values of a preset that a fork replaces, as they stand at one fork. -/
 structure Parameters where
-  /-- The divisor of the inactivity penalty. -/
+  /-- The divisor of the inactivity penalty.
+
+  The Phase 0, Altair and Bellatrix beacon chain specifications set it.
+
+  See §Presets, Rewards and penalties, in each. -/
   INACTIVITY_PENALTY_QUOTIENT : UInt64
-  /-- The effective balance divided by this is the first penalty of a slashing. -/
+  /-- The effective balance divided by this is the first penalty of a slashing.
+
+  The Phase 0, Altair, Bellatrix and Electra beacon chain specifications set it.
+
+  See §Presets, Rewards and penalties, in each. -/
   MIN_SLASHING_PENALTY_QUOTIENT : UInt64
-  /-- The factor of the total slashed balance in the penalty of a slashing. -/
+  /-- The factor of the total slashed balance in the penalty of a slashing.
+
+  The Phase 0, Altair and Bellatrix beacon chain specifications set it.
+
+  See §Presets, Rewards and penalties, in each. -/
   PROPORTIONAL_SLASHING_MULTIPLIER : UInt64
-  /-- The slashed effective balance divided by this is the whistleblower reward. -/
+  /-- The slashed effective balance divided by this is the whistleblower reward.
+
+  The Phase 0 and Electra beacon chain specifications set it.
+
+  See §Presets, Rewards and penalties, in each. -/
   WHISTLEBLOWER_REWARD_QUOTIENT : UInt64
-  /-- The most attester slashings in one block. -/
+  /-- The most attester slashings in one block.
+
+  The Phase 0 and Electra beacon chain specifications set it.
+
+  See §Presets, Max operations per block, in each. -/
   MAX_ATTESTER_SLASHINGS : UInt64
-  /-- The most attestations in one block. -/
+  /-- The most attestations in one block.
+
+  The Phase 0 and Electra beacon chain specifications set it.
+
+  See §Presets, Max operations per block, in each. -/
   MAX_ATTESTATIONS : UInt64
   deriving DecidableEq, Repr
 

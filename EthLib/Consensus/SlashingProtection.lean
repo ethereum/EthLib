@@ -57,7 +57,11 @@ open Lean Base Cryptography.Bls
 
 /-! ## The interchange file -/
 
-/-- The version of the interchange format that this module reads and writes. -/
+/-- The version of the interchange format that this module reads and writes.
+
+[EIP-3076 §Additional Information][version] sets it to 5.
+
+[version]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3076.md#additional-information -/
 def INTERCHANGE_FORMAT_VERSION : String := "5"
 
 /-- A block slot and optional signing root, or an imported slot limit without a root. -/

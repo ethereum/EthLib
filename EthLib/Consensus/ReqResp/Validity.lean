@@ -61,6 +61,8 @@ The period of an update is the period of the slot of its attested header.
 - The epoch of the attested header of each update is from Altair.
 - The context bytes of the chunk of each update are the fork digest of that epoch.
 
+The Altair light client networking specification sets the bound of 128 updates, §Configs.
+
 The digest is computed with the root of the genesis validators of the chain.
 
 From Fulu, it changes with the blob parameters too, so it tells apart more epochs than the fork.
