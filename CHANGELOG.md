@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an honest store replaces an honest validator's vote at most once per epoch, and once it holds a vote of the duty slot or later, it keeps the duty vote while its previous slot is in the duty epoch ([#7021](https://github.com/ethereum/EthLib/pull/7021)).
+  `Execution.latestMessages_eq_iff_epoch_eq` and `Execution.add_countP_latestMessages_changes_le` (new, `Consensus/Proofs/ForkChoice/VoteResidence.lean`) match two held votes by their epochs and bound the changes by the epoch of the store's previous slot.
+  `Execution.latestMessages_eq_duty_of_epoch_le`, `Execution.duty_epoch_lt_of_ne` and `Execution.latestMessages_ne_duty_of_le` (new) keep the duty vote while the store's previous slot is in the duty epoch, put any other later vote in a later epoch, and show that the duty vote never returns once it is gone.
+
 - In Lean, when the receipt objects of a block are built, the tips that `eth_feeHistory` weighs come from them and the base fee of the block ([#7019](https://github.com/ethereum/EthLib/pull/7019)).
   `BlockRecord.map_gasUsed_receiptInfos` (new, `Execution/Proofs/Rpc/Receipt.lean`) states that the gas of the receipt objects is the growth of the cumulative gas of the receipts.
   `BlockRecord.tips_eq_of_receiptInfos` (new, same file) states that each tip is the effective gas price of a receipt object minus the base fee, with the gas of that object.

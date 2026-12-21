@@ -6176,6 +6176,9 @@ They hold before and from Gloas, including votes for a full payload from Gloas.
 The current slot there must be past the duty slot, and its epoch the duty's epoch or the one after it, so the attestation handler still accepts the vote.
 `Execution.latest_signed_of_prompt` takes `Prompt` instead of an up-to-date receiver at the boundary, and holds at every event whose time is past the start of the next slot.
 It assumes the finalized-checkpoint read above at each up-to-date event of the receiver at that start.
+From the slot floor of these theorems, `Execution.latestMessages_eq_duty_of_epoch_le` (`Consensus/Proofs/ForkChoice/VoteResidence.lean`) shows that the held vote is the duty vote while the receiver's previous slot is in the duty epoch or before it.
+`Execution.duty_epoch_lt_of_ne` shows that any other vote held later is from a later epoch, and `Execution.latestMessages_ne_duty_of_le` that the duty vote never returns once it is gone.
+These three assume a positive slot duration, an honest receiver and voter, honest stores that start from the store built from the anchor state and block, and a duty vote whose target epoch is the epoch of the duty slot.
 
 An up-to-date store must hold the messages of its view that the proof reads.
 These are the block that the vote names, with its ancestors back to the receiver's finalized block, and the vote itself.
