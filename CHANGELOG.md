@@ -13,6 +13,7 @@ Not yet released.
   `Run.records_unique` and `Run.mem_states_of_contains` (new, `Consensus/Proofs/Transition/ChainRoots.lean`) prove this uniqueness and that the state before each step is a state of the run.
   `Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) now states its block root hypothesis on the states of the run, which `Run.records_unique` derives from one read.
   Its statement changes, as "Changes that break callers" says.
+
 - In Lean, when the anchor state of a reachable fork-choice store has one balance per validator, the block rewards of each block that the store imported fail only by overflow ([#6983](https://github.com/ethereum/EthLib/pull/6983)).
   `advanceSlot_balancesMatch`, `processSlots_balancesMatch` and `stateTransition_balancesMatch` (new, `Consensus/Proofs/Transition/Invariants.lean`) carry `BalancesMatch` across each step, assuming only `BalancesMatch` before it rather than the full invariant of the transition.
   `Store.Reachable.blockState_balancesMatch` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) lifts it to every block state of a reachable store.
