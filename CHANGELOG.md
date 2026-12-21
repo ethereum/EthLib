@@ -9,9 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, at any fork, the slot step that ends an epoch finalizes a checkpoint of the previous epoch only if the epoch already held it as its current justified checkpoint ([#6979](https://github.com/ethereum/EthLib/pull/6979)).
+  `Run.finalized_previous_eq_currentJustified` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) states it for a run inside one epoch, from its first state.
+  `processJustificationAndFinalization_finalized` (new, `Consensus/Proofs/Transition/EpochJustification.lean`) states that justification and finalization keep the finalized checkpoint, or finalize one by a rule of the specification.
+  `advanceSlotAcross_justification` (`Consensus/Proofs/Transition/FfgSlotSteps.lean`) is now public and holds at every fork: only its conclusion on the target votes needs Altair, and it also states that the state inside the step keeps the finalized checkpoint.
 - In Lean, finalizing the previous epoch at epoch end needs it to be justified when the epoch began.
   This holds along any single-epoch run at any fork.
-  `Run.finalized_previous_eq_currentJustified` (new, `Consensus/Proofs/Transition/IncludedJustification.lean`) proves this necessity direction.
   No existing statement changes.
 - In Lean, an uncompressed Snappy framed stream of `n` bytes has exact size `10 + n + 8 * ceil(n / 65536)`, and the framed stream that compresses has at least `10 + 8 * ceil(n / 65536)` bytes ([#6981](https://github.com/ethereum/EthLib/pull/6981)).
   `length_uncompressedChunk`, `length_encodeChunks_uncompressedChunk`, `le_length_encodeChunks` and `size_encodeFramesUncompressed` (new, `Networking/Proofs/Snappy/Frame.lean`) give the sizes of chunks and of the uncompressed stream.
