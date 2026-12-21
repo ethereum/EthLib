@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an honest store replaces an honest validator's vote at most once per epoch, and once it holds a vote of the duty slot or later, it holds the duty vote through the duty epoch ([#7021](https://github.com/ethereum/EthLib/pull/7021)).
+  `Execution.latestMessages_eq_iff_epoch_eq` and `Execution.add_countP_latestMessages_changes_le` (new, `Consensus/Proofs/ForkChoice/VoteResidence.lean`) match two held votes by their epochs and bound the changes by the epoch of the store's previous slot.
+  `Execution.latestMessages_eq_duty_of_epoch_le`, `Execution.duty_epoch_lt_of_ne` and `Execution.latestMessages_ne_duty_of_le` (new) keep the duty vote while the store's previous slot is in the duty epoch, put any other later vote in a later epoch, and show that the duty vote never returns once replaced.
 - In Lean, when the receipt objects of a block are built, the tips that `eth_feeHistory` weighs come from them and the base fee of the block ([#7019](https://github.com/ethereum/EthLib/pull/7019)).
   `BlockRecord.map_gasUsed_receiptInfos` (new, `Execution/Proofs/Rpc/Receipt.lean`) states that the gas of the receipt objects is the growth of the cumulative gas of the receipts.
   `BlockRecord.tips_eq_of_receiptInfos` (new, same file) states that each tip is the effective gas price of a receipt object minus the base fee, with the gas of that object.
@@ -30,10 +33,6 @@ Not yet released.
 - In Lean, a transaction runs to an output exactly when each step of its run succeeds, and the output is the one these steps build ([#7015](https://github.com/ethereum/EthLib/pull/7015)).
   `runTransaction_eq_ok_iff` (new, `Execution/Proofs/Transactions/Process.lean`) states it for any lawful gas meter, any precompiles and any lifted rules.
   `runTransaction_eq_ok` keeps its statement.
-
-- In Lean, once an honest receiver holds an honest voter's duty vote slot floor, that duty vote stays through the duty epoch and never returns after replacement.
-  `Execution.latestMessages_eq_iff_target_epoch` and `Execution.latestMessages_changes_le_epoch_diff` (new, `Consensus/Proofs/ForkChoice/VoteResidence.lean`) match stored-vote equality to target-epoch equality and bound changes by the receiver's clock epoch.
-  `Execution.latestMessages_eq_duty_of_epoch_le` and `Execution.latestMessages_duty_permanent_or_replaced` (new) keep the duty vote through its epoch and show every origin after the first replacement has a strictly higher target epoch.
 
 - In Lean, when both answers succeed, the attester duties answer gives a validator that sits in a committee of the unfiltered committees answer one duty per request of it, and any other validator none ([#7012](https://github.com/ethereum/EthLib/pull/7012)).
   `attesterDuties_count_of_epochCommittees` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) shows it for any request, with or without a repeated index.
