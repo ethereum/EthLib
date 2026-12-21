@@ -144,6 +144,187 @@ theorem attesterDuties_complete {state : BeaconState preset fork} {epoch : Epoch
         obtain ⟨_, -, named, -⟩ := attesterDuty_some headOk
         simp [named, same]
 
+/-- The committee row at one slot and index, cut from a given shuffle. -/
+private def committeeRow (perSlot : UInt64) (active : Array ValidatorIndex)
+    (shuffled : Array UInt64) (position : Slot × CommitteeIndex) :
+    Except AccessorError Committee := do
+  let validators ← beaconCommitteeOf preset position.1 position.2 perSlot active shuffled
+  return { index := position.2, slot := position.1, validators }
+
+/-- The search over positions answers with the first committee row that holds the validator. -/
+private theorem findCommitteeOf_eq_find?
+    -- The committees per slot, active validators, shuffled indices and queried validator.
+    (perSlot : UInt64) (active : Array ValidatorIndex) (shuffled : Array UInt64)
+    (index : ValidatorIndex)
+    -- The slot-index positions and the committee rows built from them.
+    (positions : List (Slot × CommitteeIndex)) (rows : List Committee)
+    -- Building the committee row at each position succeeds with `rows`.
+    (rowsOk : positions.mapM (committeeRow (preset := preset) perSlot active shuffled) = .ok rows) :
+    -- The search finds the first row in `rows` that holds the validator, if any.
+    findCommitteeOf preset index perSlot active shuffled positions =
+      .ok ((rows.find? (fun row => index ∈ row.validators)).map
+        (fun row => ({
+          committee := row.validators
+          committeeIndex := row.index
+          slot := row.slot
+        } : CommitteeAssignment))) := by
+  induction positions generalizing rows with
+  | nil =>
+    change Except.ok [] = .ok rows at rowsOk
+    cases rowsOk
+    rfl
+  | cons first rest ih =>
+    obtain ⟨slot, committeeIndex⟩ := first
+    obtain ⟨row, tail, rowOk, tailOk, rfl⟩ := mapM_cons_ok.mp rowsOk
+    obtain ⟨members, read, eq⟩ := bind_ok_iff.mp rowOk
+    cases eq
+    simp only [findCommitteeOf, read, Except.mapError, bind, Except.bind, List.find?_cons]
+    by_cases member : index ∈ members <;> simp [member, ih _ tailOk, pure, Except.pure]
+
+/-- A validator's committee assignment matches the first unfiltered committee row that holds it. -/
+private theorem getCommitteeAssignment_of_epochCommittees {state : BeaconState preset fork}
+    {epoch : Epoch} {rows : List Committee}
+    -- The next epoch after the current epoch fits in 64 bits.
+    (fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64)
+    -- The requested epoch is at most the next epoch.
+    (within : epoch.toNat ≤ (getCurrentEpoch state).toNat + 1)
+    -- The unfiltered committee answer succeeds with `rows`.
+    (rowsOk : epochCommittees state epoch none none = .ok rows)
+    -- The validator whose committee assignment is queried.
+    (index : ValidatorIndex) :
+    -- Its assignment is the first row in `rows` that holds it, if any.
+    getCommitteeAssignment state epoch index =
+      .ok ((rows.find? (fun row => index ∈ row.validators)).map
+        (fun row => ({
+          committee := row.validators
+          committeeIndex := row.index
+          slot := row.slot
+        } : CommitteeAssignment))) := by
+  have nextOk :=
+    Uint64.addChecked_of_lt (a := getCurrentEpoch state) (b := 1) (by simpa using fits)
+  have withinLe : epoch ≤ getCurrentEpoch state + 1 := by
+    rw [UInt64.le_iff_toNat_le, Uint64.toNat_add_of_lt (by simpa using fits), UInt64.toNat_one]
+    exact within
+  unfold epochCommittees at rowsOk
+  obtain ⟨slots, slotsOk, rowsOk⟩ := bind_ok_iff.mp rowsOk
+  obtain ⟨⟨active, shuffled⟩, shuffleOk, rowsOk⟩ := bind_ok_iff.mp rowsOk
+  let positions := slots.flatMap (fun slot => (List.range
+    (getCommitteeCountPerSlot state epoch).toNat).map (fun committeeIndex =>
+      (slot, committeeIndex.toUInt64)))
+  have slotsOk := mapError_ok_iff.mp slotsOk
+  have positionsOk : committeePositions state epoch = .ok positions := by
+    simp [committeePositions, positions, slotsOk, bind, Except.bind, Except.mapError,
+      pure, Except.pure]
+  have mapped : positions.mapM
+      (committeeRow (preset := preset) (getCommitteeCountPerSlot state epoch) active shuffled) =
+        .ok rows := by
+    unfold committeeRow
+    simpa [positions, Option.all_none, List.filter_true, List.map_map,
+      Function.comp_def, bind, Except.bind, pure, Except.pure, Functor.map, Except.map] using rowsOk
+  unfold getCommitteeAssignment
+  simp only [nextOk, Except.mapError, bind, Except.bind, withinLe, ↓reduceIte, positionsOk]
+  cases h : positions with
+  | nil =>
+    rw [h] at mapped
+    change Except.ok [] = .ok rows at mapped
+    cases mapped
+    rfl
+  | cons head tail =>
+    simpa [h, shuffleOk, Except.mapError, bind, Except.bind] using
+      findCommitteeOf_eq_find? _ _ _ index positions rows mapped
+
+/-- A validator with a committee assignment has one attester duty per time it is requested. -/
+private theorem attesterDuties_count_of_assigned {state : BeaconState preset fork}
+    {epoch : Epoch} {index : ValidatorIndex} {assignment : CommitteeAssignment}
+    -- The validator `index` has a committee assignment in the epoch.
+    (assigned : getCommitteeAssignment state epoch index = .ok (some assignment))
+    {indices : List ValidatorIndex} {found : List (Option AttesterDuty)}
+    -- The duty of each requested validator, or none, succeeds with `found`.
+    (mapped : indices.mapM (attesterDuty state epoch) = .ok found) :
+    -- The duties that name the validator are as many as its copies in the request.
+    ((found.filterMap id).filter (·.validatorIndex = index)).length = indices.count index := by
+  induction indices generalizing found with
+  | nil =>
+    simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at mapped
+    simp [← mapped]
+  | cons first rest ih =>
+    obtain ⟨head, tail, headOk, tailOk, rfl⟩ := mapM_cons_ok.mp mapped
+    by_cases same : first = index
+    · subst same
+      -- Each copy of the validator in the request gives it one duty.
+      obtain ⟨validator, -, headOk⟩ := bind_ok_iff.mp headOk
+      rw [assigned] at headOk
+      simp only [Except.mapError, bind, Except.bind, pure, Except.pure,
+        Except.ok.injEq] at headOk
+      subst headOk
+      rw [List.filterMap_cons_some (f := id) rfl, List.filter_cons_of_pos (by simp),
+        List.length_cons, ih tailOk, List.count_cons_self]
+    · cases head with
+      | none => simpa [List.count_cons, same] using ih tailOk
+      | some duty =>
+        obtain ⟨_, -, named, -⟩ := attesterDuty_some headOk
+        simpa [named, same, List.count_cons] using ih tailOk
+
+/-- A validator of the unfiltered committees has one attester duty per request, others none. -/
+theorem attesterDuties_count_of_epochCommittees {state : BeaconState preset fork}
+    {epoch : Epoch} {indices : List ValidatorIndex} {rows : List Committee}
+    {duties : List AttesterDuty}
+    -- The unfiltered committee answer succeeds with `rows`.
+    (committeesOk : epochCommittees state epoch none none = .ok rows)
+    -- The attester duties answer succeeds with `duties`.
+    (dutiesOk : attesterDuties state epoch indices = .ok duties)
+    -- Any validator index.
+    (index : ValidatorIndex) :
+    -- One duty names it per request of it when it sits in a row of `rows`, and none otherwise.
+    (duties.filter (·.validatorIndex = index)).length =
+      if ∃ row ∈ rows, index ∈ row.validators then indices.count index else 0 := by
+  obtain ⟨checked, found, mapped, listed⟩ := attesterDuties_ok dutiesOk
+  by_cases requested : index ∈ indices
+  · -- The duty of a requested validator succeeds, so the next epoch fits in 64 bits.
+    obtain ⟨answer, -, made⟩ := exists_mem_of_mapM_ok mapped requested
+    have fits : (getCurrentEpoch state).toNat + 1 < 2 ^ 64 := by
+      unfold attesterDuty at made
+      obtain ⟨_, -, made⟩ := bind_ok_iff.mp made
+      obtain ⟨_, assigned, -⟩ := bind_ok_iff.mp made
+      unfold getCommitteeAssignment at assigned
+      obtain ⟨_, nextOk, -⟩ := bind_ok_iff.mp (mapError_ok_iff.mp assigned)
+      simpa using (Uint64.addChecked_ok_iff.mp (mapError_ok_iff.mp nextOk)).1
+    have within : epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 := by
+      by_contra far
+      simp [checkDutyEpoch, far, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at checked
+    have assigned := getCommitteeAssignment_of_epochCommittees fits within committeesOk index
+    have memIff : (rows.find? (fun row => index ∈ row.validators)).isSome ↔
+        ∃ row ∈ rows, index ∈ row.validators := by
+      simp [List.find?_isSome]
+    by_cases seated : ∃ row ∈ rows, index ∈ row.validators
+    · rw [ite_eq_left seated]
+      obtain ⟨row, foundRow⟩ := Option.isSome_iff_exists.mp (memIff.mpr seated)
+      rw [foundRow] at assigned
+      rw [listed]
+      exact attesterDuties_count_of_assigned assigned mapped
+    · rw [ite_eq_right seated]
+      have noneFound : rows.find? (fun row => index ∈ row.validators) = none :=
+        Option.eq_none_iff_forall_ne_some.mpr fun row eq => seated (memIff.mp (by simp [eq]))
+      rw [noneFound] at assigned
+      have empty : duties.filter (·.validatorIndex = index) = [] := by
+        refine List.filter_eq_nil_iff.mpr fun duty mem named => ?_
+        obtain ⟨other, -, otherMade⟩ := attesterDuties_mem dutiesOk mem
+        obtain ⟨_, otherAssigned, otherNamed, -⟩ := attesterDuty_some otherMade
+        have same : other = index := by rw [← otherNamed]; exact of_decide_eq_true named
+        subst same
+        rw [assigned] at otherAssigned
+        cases otherAssigned
+      simp [empty]
+  · have unrequested : indices.count index = 0 := List.count_eq_zero_of_not_mem requested
+    rw [unrequested, ite_self]
+    have empty : duties.filter (·.validatorIndex = index) = [] := by
+      refine List.filter_eq_nil_iff.mpr fun duty mem named => ?_
+      obtain ⟨other, otherMem, otherMade⟩ := attesterDuties_mem dutiesOk mem
+      obtain ⟨_, -, otherNamed, -⟩ := attesterDuty_some otherMade
+      have same : other = index := by rw [← otherNamed]; exact of_decide_eq_true named
+      exact requested (same ▸ otherMem)
+    simp [empty]
+
 /-- The epoch check refuses an epoch after the next one. -/
 private theorem checkDutyEpoch_far {state : BeaconState preset fork} {epoch : Epoch}
     (far : (getCurrentEpoch state).toNat + 1 < epoch.toNat) :
