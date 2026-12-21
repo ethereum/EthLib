@@ -6,6 +6,7 @@ public import EthLib.Execution.Proofs.Blocks.AccessListComplete
 public import EthLib.Execution.Proofs.Blocks.AccessListCoverage
 public import EthLib.Execution.Proofs.Blocks.AccessListFollow
 public import EthLib.Execution.Proofs.Blocks.AccessListRebuild
+public import EthLib.Execution.Proofs.Blocks.AccessListSupport
 public import EthLib.Execution.Proofs.Blocks.BaseFeeBound
 public import EthLib.Execution.Proofs.Blocks.BaseFeeChain
 public import EthLib.Execution.Proofs.Blocks.Block

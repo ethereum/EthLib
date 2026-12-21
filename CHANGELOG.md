@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam the block access list that a body builds names an account exactly when a call of the body accessed it ([#7031](https://github.com/ethereum/EthLib/pull/7031)).
+  `AccessesAccount`, `AccessedOutsideTransactions` and `AccessedByTransactions` (new, `Execution/Proofs/Blocks/AccessListSupport.lean`) say when a call, the calls outside the transactions or a transaction accessed an account.
+  `ApplyBodyRun.namesAccount_build_iff` (new, same file) proves it for a run of the body, and `AccessListBuilder.namesAccount_build_recordCall_iff` (new, same file) for one call.
+  `AccessListBuilder.namesAccount_build_iff` (new, `Execution/Proofs/Blocks/AccessListCoverage.lean`) proves that the list names exactly the accounts that the builder records.
+
 - In Lean, the two slashing protection lemmas that turn bounds on recorded entries into a passed check are public ([#7028](https://github.com/ethereum/EthLib/pull/7028)).
   `checkBlockSigning_of_all_lt` (`Consensus/Proofs/SlashingProtection.lean`) shows that a block after every recorded block passes conditions 1 and 2 of EIP-3076.
   `checkAttestationSigning_of_all_le_of_all_lt` (same file) shows that a vote with a source at least, and a target after, every recorded vote passes conditions 3, 4 and 5.

@@ -3468,8 +3468,14 @@ So `coinbase_mem_processTransaction` leaves out those forks.
 The list that the builder builds after the body covers every account that these runs read.
 So it names each system contract and each sender at every fork, each contract from its own fork (`applyBody_namesAccount_systemContracts`, `applyBody_namesAccount_senders`).
 Before Spurious Dragon and from Paris, it also names the fee recipient of a body with a transaction (`applyBody_namesAccount_coinbase`).
-No theorem says that the list leaves an account out.
-EIP-7928 leaves out the fee recipient of a block without transactions, for example, unless the block accesses it otherwise.
+
+From Glamsterdam, the list that the builder builds after a body names only the accounts that the body accessed.
+`ApplyBodyRun.namesAccount_build_iff` (`Execution/Proofs/Blocks/AccessListSupport.lean`) proves that it names an account exactly when a call of the body accessed it.
+A call accesses an account when its final state records a read or a write of the account or of one of its storage keys.
+The calls are the system calls at the start, the transactions, the withdrawals and the calls to the request contracts.
+So a block without transactions names its fee recipient only when another call accesses it (EIP-7928, Balance).
+The theorem trusts the reads and writes that the state of each call records.
+It does not show which accounts a given contract or transaction reads, such as the address that sends the system calls.
 
 ### The authorizations of EIP-7702
 
