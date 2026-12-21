@@ -13,6 +13,8 @@ public import EthLib.Execution.Proofs.Transactions.Unfold
 
 A transaction writes code in two ways, through its message and through its authorizations.
 
+It also keeps the origin of the code hashes of its block.
+
 From Pectra, its authorizations write delegation indicators of [EIP-7702][eip7702].
 
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
@@ -204,7 +206,7 @@ private theorem keepsCodeOrigin_deleteAccounts {state state' : TransactionState}
     rw [getAccountOptional_deleteAccounts h address]
     split <;> split <;> first | exact .inl rfl | exact .inr (.inr rfl)
 
-/-- A run keeps the code origin of its block and, if allowed, the rules of its codes. -/
+/-- A run keeps the block's code origin, and its code rules from Pectra or with no authorization. -/
 theorem keepsCode_runTransaction [LawfulGasMeter Meter]
     {env : BlockEnvironment fork} {block : BlockState} {included : Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : LiftedRules}
@@ -240,7 +242,7 @@ theorem keepsCode_runTransaction [LawfulGasMeter Meter]
 
 end
 
-/-- A transaction keeps the code origin of its block and, if allowed, the rules of its codes. -/
+/-- A transaction keeps the code origin, and the code rules from Pectra or with no authorization. -/
 theorem keepsCode_processTransaction {fork : Fork} {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : LiftedRules}

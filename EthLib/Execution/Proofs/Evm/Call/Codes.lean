@@ -27,11 +27,13 @@ variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## The origin of the code hashes -/
 
-/-- A state that keeps the origin of the code hashes of an earlier state keeps each code available.
+/-- A state that keeps the origin of the code hashes of an earlier state keeps the code available.
 
-Lookup succeeds at each code hash, but it may return a code other than the earlier one. -/
+If `a` holds the code of every account, now or before the transaction, so does `b`.
+
+A lookup in `b` may return a code other than the one in `a`. -/
 theorem KeepsCodeOrigin.availability {a b : TransactionState}
-    -- The state `b` keeps the block state and the written codes of `a`.
+    -- The state `b` keeps the block state and every written code hash of `a`.
     --
     -- Each account of `b` has no code, a code that `b` wrote, or its code hash in `a`.
     (h : KeepsCodeOrigin a b) :
@@ -67,7 +69,7 @@ theorem KeepsCodeOrigin.availability {a b : TransactionState}
 
 /-! ## A step -/
 
-/-- A pair of states that keeps the origin of the code hashes keeps the block state and the code. -/
+/-- Keeping the origin of the code hashes keeps the block state and code availability. -/
 private theorem keepsCodeOrigin_hasCodes {a b : TransactionState} (h : KeepsCodeOrigin a b) :
     b.blockState = a.blockState ∧ (HasCodes a → HasCodes b) ∧ (HasPreCodes a → HasPreCodes b) :=
   ⟨h.1, h.availability⟩
@@ -149,8 +151,7 @@ theorem hasCodes_processMessage [LawfulGasMeter Meter] {message : Message fork}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processMessage fork message state substate meter held = .ok ended)
     (available : HasCodes state) : HasCodes ended.val.state :=
-  ((processMessage_hasCodes message.gas).1 message state substate meter held rfl ended h).1
-    available
+  (keepsCodeOrigin_processMessage h).availability.1 available
 
 /-- A successful call keeps the code of each account before the transaction available. -/
 theorem hasPreCodes_processMessage [LawfulGasMeter Meter] {message : Message fork}
@@ -158,8 +159,7 @@ theorem hasPreCodes_processMessage [LawfulGasMeter Meter] {message : Message for
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processMessage fork message state substate meter held = .ok ended)
     (available : HasPreCodes state) : HasPreCodes ended.val.state :=
-  ((processMessage_hasCodes message.gas).1 message state substate meter held rfl ended h).2
-    available
+  (keepsCodeOrigin_processMessage h).availability.2 available
 
 /-- A successful creation keeps the code of each account available. -/
 theorem hasCodes_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
@@ -167,8 +167,7 @@ theorem hasCodes_processCreateMessage [LawfulGasMeter Meter] {message : Message 
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processCreateMessage fork message state substate meter held = .ok ended)
     (available : HasCodes state) : HasCodes ended.val.state :=
-  ((processMessage_hasCodes message.gas).2 message state substate meter held rfl ended h).1
-    available
+  (keepsCodeOrigin_processCreateMessage h).availability.1 available
 
 /-- A successful creation keeps the code of each account before the transaction available. -/
 theorem hasPreCodes_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
@@ -176,7 +175,6 @@ theorem hasPreCodes_processCreateMessage [LawfulGasMeter Meter] {message : Messa
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
     (h : processCreateMessage fork message state substate meter held = .ok ended)
     (available : HasPreCodes state) : HasPreCodes ended.val.state :=
-  ((processMessage_hasCodes message.gas).2 message state substate meter held rfl ended h).2
-    available
+  (keepsCodeOrigin_processCreateMessage h).availability.2 available
 
 end EthLib.Execution.Evm
