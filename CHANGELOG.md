@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the Euclidean and divsteps modular inverses are Mathlib's inverse in `ZMod m` for every nonzero modulus, not only a prime one ([#6949](https://github.com/ethereum/EthLib/pull/6949)).
+  That inverse times `a` is `1` exactly when `a` is coprime to `m`.
+  `euclid_eq_gcdA` (new, `Cryptography/Proofs/Inverse.lean`) shows that the Euclidean coefficient is Mathlib's `Nat.gcdA`.
+  `Fin.inverse_val`, `Fin.inverse_map`, `SafeGcd.checkedInverse_eq`, `SafeGcd.inverseFin_eq` (changed, same file) and `Jacobian.toZ_inverse` (changed, `Cryptography/Proofs/Jacobian.lean`) drop their prime hypothesis.
+  `Fin.inverse_eq_zero_iff` and `Fin.inverse_inverse_of_coprime` (new, same file) show that the inverse is zero exactly at zero and that inverting a coprime input twice gives it back.
+
 - In Lean, after a run of votes on payloads through gossip, the checks of the topic ignore any later vote with the key of an accepted one ([#6951](https://github.com/ethereum/EthLib/pull/6951)).
   `foldl_validateGossipMessage_payloadAttestationMessage` (new, `Consensus/Proofs/Gossip/Message.lean`) gives the keys seen after the run: those of the accepted votes, once each, newest first.
   `validatePayloadAttestationMessage_after_run` (new, same file) shows that a later vote is ignored if a vote with its key was accepted during the run.
