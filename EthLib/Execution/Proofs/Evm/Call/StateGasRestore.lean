@@ -10,9 +10,7 @@ A revert and an exceptional halt restore the meter of EIP-8037 to its baseline.
 
 A message keeps that baseline, so a failed message ends with no spill and its reservoir there.
 
-A child frame starts with its baseline at the reservoir it receives.
-
-EIP-8037 requires that a failed child return no state gas to its parent; this restore provides it.
+EIP-8037 restores the baseline so that a failed frame returns no state gas to its parent.
 
 Source: [EIP-8037][eip8037], its accounting for halts and reverts.
 
