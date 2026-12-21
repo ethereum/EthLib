@@ -102,12 +102,21 @@ theorem Routes.recordAccountRead {state : State.TransactionState} {address : Add
     Routes fork (state.recordAccountRead address) c route :=
   h.congr fun _ => rfl
 
+/-- Following a route keeps every account, since a read changes no account. -/
+@[simp] theorem getAccount_routeState (state : State.TransactionState) (route : Route)
+    (address : Address) : (routeState state route).getAccount address = state.getAccount address := by
+  cases route <;> simp [routeState]
+
+/-- Following a route keeps whether each account is alive. -/
+@[simp] theorem isAccountAlive_routeState (state : State.TransactionState) (route : Route)
+    (address : Address) :
+    (routeState state route).isAccountAlive address = state.isAccountAlive address := by
+  cases route <;> simp [routeState]
+
 /-- A call along a route reads and accesses the delegate of the route, if any, and runs its code.
 
 From Glamsterdam, a delegate fails the call when the gas is below the known price and its access. -/
 theorem accessDelegation_of_routes
-    -- The fork is Berlin or later, so the access of EIP-2929 is priced.
-    (hfork : .berlin ≤ fork)
     -- The frame, the address of the call, the known price, the code at the address and its route.
     {evm : Evm fork Nat} {address : Address} {known : Nat} {calleeCode : ByteArray}
     {route : Route}
@@ -138,6 +147,8 @@ theorem accessDelegation_of_routes
       Except.mapError, bind, Except.bind, pure, Except.pure, routeAddr, routeCode, routeState,
       routeSub, routeCost]
   · obtain ⟨hpec, hdel, hdcode⟩ := hroute
+    -- A delegation exists only from Pectra, so the access of EIP-2929 is priced.
+    have hfork : Fork.berlin ≤ fork := Nat.le_trans (by decide) hpec
     have hdel' : (if Fork.pectra ≤ fork then delegatedAddress calleeCode else none) = some d := by
       simp [hpec, hdel]
     simp [accessDelegation, bindDelegation, TransactionState.getAccountCode, hcode, hdel',
@@ -222,7 +233,7 @@ theorem callStep_of_routes
               state := routeState e.state route
               substate := routeSub e.substate route }) := by
     intro e hs hsub hg hk1
-    rw [accessDelegation_of_routes hfork (by rw [hs]; simpa using hcode)
+    rw [accessDelegation_of_routes (by rw [hs]; simpa using hcode)
       (by rw [hs]; exact hroute.recordAccountRead), hsub, hdc, hg]
     rcases route with _ | ⟨d, dCode⟩
     · simp only [routeCost] at hdc

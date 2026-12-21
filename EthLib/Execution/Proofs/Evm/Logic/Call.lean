@@ -264,20 +264,11 @@ theorem callStep_value_of_routes
   simp only at hst
   subst hst
   simp only at hcode hroute hgas hdepth hstatic hbal ⊢
-  have hacc : ∀ known (e : Evm fork Nat), e.state = state.recordAccountRead (toAddressMasked a) →
-      accessDelegation e (toAddressMasked a) known =
-        if route.isSome ∧ fork ≥ .glamsterdam ∧
-            e.gas < known + routeCost fork e.substate.accessedAddresses route then .error .outOfGas
-        else .ok (⟨routeAddr (toAddressMasked a) route, routeCode calleeCode route, route.isSome,
-            routeCost fork e.substate.accessedAddresses route⟩,
-          { e with state := routeState e.state route, substate := routeSub e.substate route }) :=
-    fun known e hs => accessDelegation_of_routes hfork (by rw [hs]; simpa using hcode)
+  -- The call reads the address, then follows the route to the code that it runs.
+  have hacc := fun known (e : Evm fork Nat)
+      (hs : e.state = state.recordAccountRead (toAddressMasked a)) =>
+    accessDelegation_of_routes (known := known) (by rw [hs]; simpa using hcode)
       (by rw [hs]; exact hroute.recordAccountRead)
-  have hrs : ∀ (st : State.TransactionState) (x : Base.Address),
-      (routeState st route).getAccount x = st.getAccount x ∧
-        (routeState st route).isAccountAlive x = st.isAccountAlive x := by
-    intro st x
-    rcases route with _ | ⟨d, _⟩ <;> simp [routeState]
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
   have hv' : ¬v = 0#256 := hv
   have hbal' : ¬(state.getAccount message.currentTarget).balance < v := by
@@ -296,7 +287,6 @@ theorem callStep_value_of_routes
       rw [← hN]
       simp [callNewAccountGas, callNewAccountCost, callNewAccountStateGas, hC, hv', hng] at hgas
       omega
-    -- `X` is the extra price with the route, paid with memory in the first charge.
     have h1 : ¬gas < B + (ACCOUNT_WRITE + CALL_STIPEND) + M := by omega
     have hk : ¬gas < B + (ACCOUNT_WRITE + CALL_STIPEND) + M + D := by omega
     have h2 : ¬gas < B + D + (ACCOUNT_WRITE + CALL_STIPEND) + M := by omega
@@ -315,7 +305,7 @@ theorem callStep_value_of_routes
           (maxMessageCallGas (gas - (B + D + (ACCOUNT_WRITE + CALL_STIPEND) + M) - N)) := by
       omega
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
-      Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, hacc, hrs, hD,
+      Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, hacc, hD,
       recordAccountRead, htw,
       callExtraGas, callNewAccountExecutionGas, callNewAccountGas,
       callNewAccountCost,
@@ -340,7 +330,7 @@ theorem callStep_value_of_routes
       have : maxMessageCallGas (gas - M - E) ≤ gas - M - E := Nat.sub_le _ _
       omega
     simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
-      Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, hacc, hrs, hD,
+      Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hng, hacc, hD,
       recordAccountRead, htw, hsd,
       callExtraGas, callNewAccountExecutionGas,
       callNewAccountCost, callNewAccountStateGas,
@@ -605,19 +595,11 @@ theorem callStep_callcode_value_of_routes
   simp only at hst
   subst hst
   simp only at hcode hroute hgas hdepth hbal ⊢
-  have hacc : ∀ known (e : Evm fork Nat), e.state = state.recordAccountRead (toAddressMasked a) →
-      accessDelegation e (toAddressMasked a) known =
-        if route.isSome ∧ fork ≥ .glamsterdam ∧
-            e.gas < known + routeCost fork e.substate.accessedAddresses route then .error .outOfGas
-        else .ok (⟨routeAddr (toAddressMasked a) route, routeCode calleeCode route, route.isSome,
-            routeCost fork e.substate.accessedAddresses route⟩,
-          { e with state := routeState e.state route, substate := routeSub e.substate route }) :=
-    fun known e hs => accessDelegation_of_routes hfork (by rw [hs]; simpa using hcode)
+  -- The call reads the address, then follows the route to the code that it runs.
+  have hacc := fun known (e : Evm fork Nat)
+      (hs : e.state = state.recordAccountRead (toAddressMasked a)) =>
+    accessDelegation_of_routes (known := known) (by rw [hs]; simpa using hcode)
       (by rw [hs]; exact hroute.recordAccountRead)
-  have hrs : ∀ (st : State.TransactionState) (x : Base.Address),
-      (routeState st route).getAccount x = st.getAccount x := by
-    intro st x
-    rcases route with _ | ⟨d, _⟩ <;> simp [routeState]
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
   have hbal' : ¬(state.getAccount message.currentTarget).balance < v := by
     simpa [BitVec.lt_def, BitVec.le_def] using hbal
@@ -635,7 +617,7 @@ theorem callStep_callcode_value_of_routes
     have : maxMessageCallGas (gas - M - (B + D + C)) ≤ gas - M - (B + D + C) := Nat.sub_le _ _
     omega
   simp [callStep_eq, popCallOperands, popCallValue, CallKind.sendsValue, popWord, Stack.pop, bind,
-    Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hacc, hrs,
+    Except.bind, pure, Except.pure, accessAddress, hfork, checkGas, hacc,
     recordAccountRead, htw,
     callExtraGas, callNewAccountExecutionGas, callNewAccountStateGas,
     payCall_eq, messageCallGas, messageCallGasUsing, chargeGas, GasMeter.charge,
@@ -1729,7 +1711,7 @@ theorem callcodeValueRoute
             (callBaseCost fork cold + dc + callValueCost fork v)).subCall ∧
         -- The sender of the message is the current account.
         msg.caller = message.currentTarget ∧
-        -- The message runs the code of `to` on the current account.
+        -- The message runs on the current account.
         msg.currentTarget = message.currentTarget ∧
         -- The target of the message is the current account.
         msg.target = some message.currentTarget ∧
