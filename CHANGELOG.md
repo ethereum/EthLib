@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Berlin and with the one-counter gas meter, the program logic covers CALL and CALLCODE with a value to an account whose code delegates to another account by EIP-7702 ([#6960](https://github.com/ethereum/EthLib/pull/6960)).
+  `callStep_value_of_routes`, `callStep_callcode_value_of_routes`, `callValueRoute` and `callcodeValueRoute` (new, `Execution/Proofs/Evm/Logic/Call.lean`) take the route of the call in place of the premise that its code is no delegation, and pay the access to the delegate.
+  The message then runs the code of the delegate with no precompile, and the value still moves to the address of the call.
+  `callStep_value`, `callStep_callcode_value`, `callValue` and `callcodeValue` are their cases with no delegation, and their statements do not change.
+  `accessDelegation_of_routes` (new, `Execution/Proofs/Evm/Logic/Route.lean`) gives the access to the delegate of a route and its price, and from Glamsterdam its failure when the gas is short.
+  `getAccount_routeState` and `isAccountAlive_routeState` (new, same file) state that following a route keeps every account and whether it is alive.
+
 - In Lean, each base fee has a least parent fee that reaches it under the base-fee rule of EIP-1559 ([#6958](https://github.com/ethereum/EthLib/pull/6958)).
   `leastBaseFeeReaching` (new, `Execution/Proofs/Fees/BaseFee.lean`) gives that least fee for a parent with a positive gas target.
   `calculateBaseFeePerGas_lt_iff` (new, same file) shows that the next fee is below a bound exactly when the parent fee is below that least fee.

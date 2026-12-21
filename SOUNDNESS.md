@@ -2521,6 +2521,9 @@ Its message carries the value, which moves from the current account to itself.
 It pays the access of EIP-2929, the price of the value and the growth of memory.
 It pays nothing for a new account, since CALLCODE creates none.
 The frame may be static, and the message is static when the frame is.
+`Logic.callcodeValueRoute` is the same rule along a route, at every fork from Berlin, with the one-counter meter.
+It also pays the access to the delegate, and its message runs the code of the delegate with no precompile.
+`Logic.callcodeValue` is its case with no delegation.
 `Logic.callcodeValueSkip` is the rule for CALLCODE when the current account holds less than the value, or when the depth limit stops the call.
 It holds at every fork from Berlin, with the one-counter meter.
 It sends no message, pushes 0, and gives back the gas it would pass on with the stipend.
@@ -2762,6 +2765,12 @@ With one counter, that state gas is never refilled, although EIP-8037 refills it
 The message gets the gas that EIP-150 allows and the stipend of 2300, and carries the value.
 The message is not static.
 It runs precompiles, is not a CALLCODE, and keeps the transaction of the current message.
+`Logic.callValueRoute` is the same rule along a route, at every fork from Berlin, with the one-counter meter.
+From Pectra, the code at the address may delegate to another account, by EIP-7702.
+The call then also pays the access to the delegate.
+Its message runs the code of the delegate, with the delegate as its code address and no precompile.
+The value still moves to the address, and the price of a new account is still that of the address.
+`Logic.callValue` is its case with no delegation.
 `Logic.HoareUnder.meterCovers` carries a rule for the calls to the meter of EIP-8037 for checked code whose frames end with no error or a revert.
 It needs the assumption under that meter to give the one under one counter, for the frame that ends a covering message, with its gas capped.
 It may use that the gas of the covering message fits a word, which holds since the gas of its caller fits one.
@@ -2835,6 +2844,10 @@ Each holds for every kind of call with the one-counter meter: the first two from
 `Logic.callStep_value_fails` and `Logic.callStep_callcode_value_fails` (`Logic/Call.lean`) prove the same failure for CALL and CALLCODE with any value, to code that is no delegation.
 Their price is the access to the address, the price of the value and the growth of memory, and for CALL also any new account.
 Both hold at every fork from Berlin with the one-counter meter.
+`Logic.callStep_value_of_routes` and `Logic.callStep_callcode_value_of_routes` (`Logic/Call.lean`) give the step of CALL with a value and of CALLCODE with any value along a route, at every fork from Berlin with the one-counter meter.
+`Logic.callStep_value` and `Logic.callStep_callcode_value` are their cases with no delegation.
+`Logic.accessDelegation_of_routes` (`Logic/Route.lean`) gives the access to the delegate that each of these steps makes.
+No rule covers a call with a value to a delegation when a low balance, the depth limit or too little gas stops it.
 
 A delegation to a precompile address runs no code, by [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#delegation-indicator).
 `processMessage_of_disablePrecompiles` (`Proofs/Evm/Call/MessageCall.lean`) proves it for one message.
