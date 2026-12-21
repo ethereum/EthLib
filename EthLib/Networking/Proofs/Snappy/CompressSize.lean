@@ -10,7 +10,7 @@ The block that the compressor writes for `n` bytes takes at most `32 + n + n / 6
 
 The bound holds for every input.
 
-The file also gives the exact size of the copy elements that the compressor writes.
+The file also gives the exact size of a copy element and of the copies of one offset.
 -/
 
 @[expose] public section
@@ -41,7 +41,7 @@ theorem length_copyElement (offset len : Nat) :
 
 The last copy is short when it copies 4 to 11 bytes at an offset below 2048 (§2.2.1).
 
-When 65 to 67 bytes remain, they split into 60 and then 5 to 7 bytes, so the last copy is short.
+When 65 to 67 bytes remain, they split into 60 and then 5 to 7 bytes.
 -/
 theorem size_emitCopies (offset : Nat) (out : ByteArray) (len : Nat) :
     -- Three bytes per copy of up to 64 bytes, less 1 when the last copy has a one-byte offset.
