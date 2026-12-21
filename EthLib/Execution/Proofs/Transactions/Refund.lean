@@ -191,7 +191,7 @@ theorem prepareFirstFrame_refundCounter_nonneg_of_wipesHideZeros [LawfulGasMeter
   · -- A creation goes to an address with no nonce or code.
     have hnc : ¬HasNonceOrCode first.state first.message.currentTarget := by
       obtain ⟨hn, hc⟩ := TransactionState.accountDeployable_eq_true_iff.mp (hdep hnone)
-      exact fun h => h.elim (fun h1 => by omega) (fun h2 => h2 hc)
+      exact fun h => h.elim (fun h1 => absurd (hn ▸ h1) (by decide)) (fun h2 => h2 hc)
     have := processCreateMessage_clearedRefund_le hsd hnc h hok
     have := hclear ended.val.state
     omega
@@ -364,6 +364,8 @@ theorem buyGas_refundReady {env : BlockEnvironment fork} {block : BlockState}
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
     (delegations : DelegationsHaveNonce (.ofBlock block))
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount sender).nonce ≠ MAX_NONCE)
     -- The sender buys the gas on the block state, which gives the state `bought`.
     (h : buyGas env (.ofBlock block) sender tx = .ok bought) :
     -- The state `bought` has the rebuild property on the block state.
@@ -372,7 +374,7 @@ theorem buyGas_refundReady {env : BlockEnvironment fork} {block : BlockState}
       NoStorageWrite bought ∧
       -- Its sender has a positive nonce or holds code.
       HasNonceOrCode bought sender := by
-  obtain ⟨vb, -, hnonce⟩ := buyGas_rebuildState (RebuildState.ofBlock code delegations) h
+  obtain ⟨vb, -, hnonce⟩ := buyGas_rebuildState (RebuildState.ofBlock code delegations) guard h
   exact ⟨vb, (noStorageWrite_ofBlock block).buyGas h, .inl hnonce⟩
 
 /-- A run of a transaction meets the hypotheses on the start of its message. -/
@@ -385,6 +387,8 @@ theorem TransactionRun.refundReady [LawfulGasMeter Meter] {env : BlockEnvironmen
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
     (delegations : DelegationsHaveNonce (.ofBlock block))
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠ MAX_NONCE)
     -- The transaction runs on the block state, with the target, states, message and output named.
     (h : TransactionRun Meter env block included tx out target bought message output settled) :
     -- The state `bought` after the purchase of gas has the rebuild property on the block state.
@@ -397,7 +401,7 @@ theorem TransactionRun.refundReady [LawfulGasMeter Meter] {env : BlockEnvironmen
       (∀ t, message.target = some t → message.currentTarget = t) ∧
       -- The substate that the message starts with has a counter of 0.
       (startSubstate fork env.coinbase included.sender target tx).refundCounter = 0 := by
-  obtain ⟨vb, hcaller, htarget⟩ := h.messageReady code delegations
+  obtain ⟨vb, hcaller, htarget⟩ := h.messageReady code delegations guard
   exact ⟨vb, (noStorageWrite_ofBlock block).buyGas h.2.1, hcaller, htarget, rfl⟩
 
 /-! ## The wipes of a transaction -/
@@ -425,6 +429,8 @@ theorem TransactionRun.wipes [LawfulGasMeter Meter] {env : BlockEnvironment fork
       keccak256 code = hash)
     -- That state holds no delegation indicator at an account with nonce 0.
     (delegations : DelegationsHaveNonce (.ofBlock block))
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠ MAX_NONCE)
     -- The transaction runs on the block state, with the target, states, message and output named.
     (h : TransactionRun Meter env block included tx out target bought message output settled)
     -- `first` is a first frame of the message from `bought`, whatever its other arguments.
@@ -436,11 +442,11 @@ theorem TransactionRun.wipes [LawfulGasMeter Meter] {env : BlockEnvironment fork
     (∀ key, (TransactionState.ofBlock block).getStorage address key = 0) ∨
       -- Or the account is empty in the block state: nonce 0, no code and balance 0.
       TransactionState.EmptyAt address (.ofBlock block) := by
-  obtain ⟨vb, hcaller, htarget⟩ := h.messageReady code delegations
+  obtain ⟨vb, hcaller, htarget⟩ := h.messageReady code delegations guard
   -- The account has no code in the block state, since the state of the frame wipes it.
   have hnc := (prepareFirstFrame_rebuildState (message := { message with reservoir }) vb hcaller
     htarget hfirst).1.clears address hmem
-  obtain ⟨kb, -, hcode⟩ := keptOrWipedEmpty_buyGas (address := address) h.2.1
+  obtain ⟨kb, -, hcode⟩ := keptOrWipedEmpty_buyGas (address := address) guard h.2.1
   have codeless : CodelessAtZero address bought auths := fun _ _ _ _ =>
     hcode.trans (not_hasNonceOrCode_iff.mp hnc).2
   obtain ⟨hkept | ⟨-, hempty⟩, -⟩ :=
@@ -467,6 +473,8 @@ theorem TransactionRun.wipesHideZeros [LawfulGasMeter Meter] {env : BlockEnviron
     (delegations : DelegationsHaveNonce (.ofBlock block))
     -- No account with nonce 0, no code and balance 0 holds storage there.
     (empty : EmptyAccountsHoldNoStorage block)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠ MAX_NONCE)
     -- The transaction runs on the block state, with the target, states, message and output named.
     (h : TransactionRun Meter env block included tx out target bought message output settled)
     -- `first` is a first frame of the message from `bought`, whatever its other arguments.
@@ -474,7 +482,7 @@ theorem TransactionRun.wipesHideZeros [LawfulGasMeter Meter] {env : BlockEnviron
       substate auths paid = .ok first) :
     -- Each storage that the state of that frame wipes held only zero words in the block state.
     WipesHideZeros block first.state :=
-  fun _ hmem => (h.wipes code delegations hfirst hmem).elim id (empty _)
+  fun _ hmem => (h.wipes code delegations guard hfirst hmem).elim id (empty _)
 
 /-- The message of a run that succeeds settles the counter of the frame that ends it, at least 0. -/
 theorem TransactionRun.refundCounter_nonneg [LawfulGasMeter Meter] {env : BlockEnvironment fork}
@@ -488,6 +496,8 @@ theorem TransactionRun.refundCounter_nonneg [LawfulGasMeter Meter] {env : BlockE
     (delegations : DelegationsHaveNonce (.ofBlock block))
     -- No account with nonce 0, no code and balance 0 holds storage there, which mainnet meets.
     (empty : EmptyAccountsHoldNoStorage block)
+    -- The nonce of the sender is not the greatest nonce of EIP-2681.
+    (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠ MAX_NONCE)
     -- The transaction runs on the block state, with the target, states, message and output named.
     (h : TransactionRun Meter env block included tx out target bought message output settled)
     -- The output of the message call carries no error.
@@ -512,9 +522,9 @@ theorem TransactionRun.refundCounter_nonneg [LawfulGasMeter Meter] {env : BlockE
         (if message.target = none then 0 else first.refund) + ended.val.substate.refundCounter ∧
       -- That counter is at least zero.
       0 ≤ ended.val.substate.refundCounter := by
-  obtain ⟨vb, hw, hcaller, htarget, hsub⟩ := h.refundReady code delegations
+  obtain ⟨vb, hw, hcaller, htarget, hsub⟩ := h.refundReady code delegations guard
   exact processMessageCall_refundCounter_nonneg_of_wipesHideZeros vb hw hcaller htarget
-    (Int.le_of_eq hsub.symm) (fun _ hfirst => h.wipesHideZeros code delegations empty hfirst)
+    (Int.le_of_eq hsub.symm) (fun _ hfirst => h.wipesHideZeros code delegations empty guard hfirst)
     h.2.2.2.1 hok
 
 end EthLib.Execution.Transactions

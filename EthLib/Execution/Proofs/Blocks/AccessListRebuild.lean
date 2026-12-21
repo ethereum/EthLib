@@ -508,10 +508,10 @@ theorem stateTransition_rebuild
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
           output.body.accessListBuilder.build.balanceAfter address
             ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).balance ∧
-        -- The 64-bit nonce after is its last change in the list, or else its 64-bit nonce before.
-        UInt64.ofNat ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
+        -- The nonce after is its last change in the list, or else its nonce before.
+        ((post.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
           output.body.accessListBuilder.build.nonceAfter address
-            (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
+            ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce ∧
         -- The code hash after is that of its last code change in the list, or else its hash before.
         ((post.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash =
           output.body.accessListBuilder.build.codeHashAfter address
@@ -543,7 +543,6 @@ theorem stateTransition_rebuild
   refine ⟨?_, ?_, ?_, fun key => ?_⟩
   · rw [hacc]
     exact hT.balance_build address
-  -- A corollary drops the 64-bit cast where nonces stay at most 2^64 - 1, a bound the block keeps.
   · rw [hacc]
     exact hT.nonce_build address
   · rw [hacc]
@@ -553,7 +552,7 @@ theorem stateTransition_rebuild
 
 /-- From Glamsterdam, the list that a block commits to gives the state after each transaction.
 
-Take the balance, 64-bit nonce, code hash and storage that the list holds up to position `i`.
+Take the balance, nonce, code hash and storage that the list holds up to position `i`.
 
 They are those of the state after the system calls and the first `i` transactions.
 
@@ -611,11 +610,10 @@ theorem stateTransition_rebuild_upTo
           ((mid.block.applyChanges.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
             (output.body.accessListBuilder.build.upTo (UInt32.ofNat i)).balanceAfter address
               ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).balance ∧
-          -- The 64-bit nonce in `mid` is its last change up to `i`, or else its nonce before.
-          UInt64.ofNat ((mid.block.applyChanges.getAccountOptional address).getD
-              EMPTY_ACCOUNT).nonce =
+          -- The nonce in `mid` is its last change up to `i`, or else its nonce before.
+          ((mid.block.applyChanges.getAccountOptional address).getD EMPTY_ACCOUNT).nonce =
             (output.body.accessListBuilder.build.upTo (UInt32.ofNat i)).nonceAfter address
-              (UInt64.ofNat ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce) ∧
+              ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).nonce ∧
           -- The code hash in `mid` is that of its last code change up to `i`, or else as before.
           ((mid.block.applyChanges.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash =
             (output.body.accessListBuilder.build.upTo (UInt32.ofNat i)).codeHashAfter address

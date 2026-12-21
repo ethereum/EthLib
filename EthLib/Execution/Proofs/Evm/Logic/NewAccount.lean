@@ -59,7 +59,7 @@ The creator had the nonce `nonce` in the old base.
 Memory keeps every fact. -/
 def AfterCreate (code : ByteArray) (message : Message fork) (pc : Nat) (rest : List U256)
     (size : Nat) (facts : List (Nat × ByteArray)) (gas cost : Nat) (address : Address)
-    (failed : ByteArray → Prop) (nonce : Nat) (slots : List SlotFact) (refund : Int)
+    (failed : ByteArray → Prop) (nonce : UInt64) (slots : List SlotFact) (refund : Int)
     (base : TransactionState) (accessed : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32))
     (change : Change) (sure : Bool) (evm : Evm fork Nat) : Prop :=
   ∃ left base' accessed', left ≤ createMessageGas fork (gas - cost) ∧
@@ -105,7 +105,9 @@ private theorem agrees_incrementNonce {state caller : TransactionState} {address
     (keys : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32))
     -- After reads of the creator and of the new address, the nonce of the creator grows.
     (hinc : ((state.recordAccountRead message.currentTarget).recordAccountRead
-      address).incrementNonce fork message.currentTarget = .ok caller) :
+      address).incrementNonce fork message.currentTarget = .ok caller)
+    -- The nonce of the creator is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE) :
     -- The state agrees with the one before outside the creator, as the reads change nothing seen.
     Agrees [] [] [message.currentTarget] state keys caller keys ∧
       -- The creator has its account from before, with the grown nonce.
@@ -119,7 +121,7 @@ private theorem agrees_incrementNonce {state caller : TransactionState} {address
   obtain ⟨h, hself, -⟩ := agrees_modifyState keys (account :=
       { state.getAccount message.currentTarget with
         nonce := (state.getAccount message.currentTarget).nonce + 1 })
-    rfl (fun ⟨hn, _⟩ => by simp at hn) hinc
+    rfl (fun ⟨hn, _⟩ => State.nonce_add_one_ne_zero guard hn) hinc
   exact ⟨(hread.trans h).mono (fun _ hs => by simp at hs) (fun _ hm => by simp at hm)
     fun _ hm => by simpa using hm, hself⟩
 
@@ -249,7 +251,8 @@ theorem createKind_stored
     -- The depth of the frame leaves room for one more frame.
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives from the base state.
-    (haddr : scheme.address message.currentTarget (base.getAccount message.currentTarget).nonce
+    (haddr : scheme.address message.currentTarget
+      (base.getAccount message.currentTarget).nonce.toNat
       init = .ok address)
     -- The new address holds no code and a nonce of 0 in the base state, as EIP-684 asks.
     (hdeploy : base.accountDeployable address = true)
@@ -323,6 +326,7 @@ theorem createKind_stored
     obtain ⟨caller, msg, child, hc, hle, hinc, hcss, hmg, hmc, hmt, hmtg, hmca, hmcode, hmd, hmv,
       hmdep, hmst, hat'⟩ := hq
     obtain ⟨hstate, hself⟩ := agrees_incrementNonce evm.substate.accessedStorageKeys hinc
+      (by rw [hget]; exact hnonce)
     rw [hget] at hself
     have hsame : Agrees [] [] [message.currentTarget] evm.state
         evm.substate.accessedStorageKeys caller.state caller.substate.accessedStorageKeys := by
@@ -372,7 +376,7 @@ theorem create_stored
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives from the creator and its nonce.
     (haddr : CreateScheme.create.address message.currentTarget
-      (base.getAccount message.currentTarget).nonce
+      (base.getAccount message.currentTarget).nonce.toNat
       init = .ok address)
     -- The new address holds no code and a nonce of 0 in the base state, as EIP-684 asks.
     (hdeploy : base.accountDeployable address = true)
@@ -445,7 +449,7 @@ theorem create2_stored
     (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
     -- The new address is the one that the specification derives from the creator, salt and code.
     (haddr : (CreateScheme.create2 salt).address message.currentTarget
-      (base.getAccount message.currentTarget).nonce
+      (base.getAccount message.currentTarget).nonce.toNat
       init = .ok address)
     -- The new address holds no code and a nonce of 0 in the base state, as EIP-684 asks.
     (hdeploy : base.accountDeployable address = true)

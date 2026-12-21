@@ -193,14 +193,14 @@ def checkSender (fork : Fork) (state : TransactionState) (sender : Address) (tx 
     -- A simulation can skip the check of the nonce.
     --
     -- The nonce of the sender must then still be below `2^64 - 1`, as EIP-2681 asks.
-    failIf (MAX_NONCE ≤ account.nonce) (.transaction (.nonceOverflow account.nonce))
+    failIf (MAX_NONCE ≤ account.nonce) (.transaction (.nonceOverflow account.nonce.toNat))
   else
     -- `T_n = sigma[S(T)]_n`, with one error for each side of the inequality.
     --
     -- The nonce is too low when `T_n < sigma[S(T)]_n`.
-    failIf (tx.nonce.toNat < account.nonce) (.nonceTooLow account.nonce tx.nonce.toNat)
+    failIf (tx.nonce.toNat < account.nonce.toNat) (.nonceTooLow account.nonce.toNat tx.nonce.toNat)
     -- The nonce is too high when `sigma[S(T)]_n < T_n`.
-    failIf (account.nonce < tx.nonce.toNat) (.nonceTooHigh account.nonce tx.nonce.toNat)
+    failIf (account.nonce.toNat < tx.nonce.toNat) (.nonceTooHigh account.nonce.toNat tx.nonce.toNat)
   -- `v_0 <= sigma[S(T)]_b`, with `v_0 = T_g T_p + T_v`, or `T_g T_m + T_v` for type 2.
   --
   -- EIP-4844 adds the blob fee.

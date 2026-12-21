@@ -335,7 +335,8 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter]
   -- The target and the purchase of gas.
   have hfresh := AgreesOn.ofBlock hagree
   have htarget' : messageTarget included.sender
-      ((TransactionState.ofBlock other).getAccount included.sender).nonce tx = .ok target := by
+      ((TransactionState.ofBlock other).getAccount included.sender).nonce.toNat
+        tx = .ok target := by
     rw [hfresh.getAccount_eq (.inr hs)]
     exact htarget
   obtain ⟨bought', hbought', hagreeB⟩ := buyGas_agrees hfresh hs hbought

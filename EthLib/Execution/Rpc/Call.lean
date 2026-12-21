@@ -312,9 +312,7 @@ def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : Stat
     -- The unsigned transaction at the sender's nonce, with a fee cap of 0 when no fee is named.
     --
     -- The nonce of the request is not checked, as the source fixes no rule for it.
-    --
-    -- Nor is the nonce of the sender bounded, as EIP-2681 bounds it for a transaction.
-    let t ← tx.toTransaction env.chainId account.nonce gas (if tx.namesFee then maxFee else 0)
+    let t ← tx.toTransaction env.chainId account.nonce.toNat gas (if tx.namesFee then maxFee else 0)
     -- A priority fee above the fee cap of types 2, 3 and 4: code 804.
     if t.type ≠ .legacy && t.type ≠ .accessList && tx.namesFee then
       ensure (priority ≤ maxFee) (priorityFeeAboveCap.toRpcError)
@@ -328,11 +326,17 @@ def prepareCallIn (tx : GenericTransaction) (ce : CallEnvironment) (state : Stat
     ensure (t.type.since ≤ fork) (callRuleError "a field is not active at the fork of the block")
     -- A fee cap or a gas price below the base fee: code 806.
     ensure (¬(tx.namesFee && t.maxFeePerGas < baseFee)) feeCapBelowBaseFee.toRpcError
+    -- The nonce of the sender then grows by one, which would wrap to 0 at `2^64 - 1`.
+    --
+    -- EthLib rejects it: a transaction from this sender fails the nonce bound of EIP-2681.
+    --
+    -- The code -32000 is the choice of EthLib, as no fixture covers it.
+    ensure (account.nonce < State.MAX_NONCE) (callRuleError "the nonce of the sender is 2^64 - 1")
     -- The price per gas that the code sees: the effective gas price, or the node's choice.
     let price := if tx.namesFee then effectiveGasPrice baseFee t else choices.gasPrice
     -- The sender holds the value, else code 809.
     ensure (t.value.toNat ≤ account.balance.toNat) insufficientFunds.toRpcError
-    let target ← (messageTarget sender account.nonce t).mapError fun _ =>
+    let target ← (messageTarget sender account.nonce.toNat t).mapError fun _ =>
       callInternalError "no address for the creation"
     -- A request that names a fee buys its gas as a transaction does.
     --

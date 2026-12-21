@@ -126,7 +126,7 @@ private theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId
     refine ⟨subset_of_eq (freshSlots_recordAccountRead _ _), rfl, fun _ hnc => ?_, fun _ => nofun⟩
     rcases hnc with hnc | hnc
     · simp only [FirstFrame.ofMeter, TransactionState.getAccount_recordAccountRead] at hn hnc
-      omega
+      exact absurd (hn ▸ hnc) (by decide)
     · exact hnc (by simpa [FirstFrame.ofMeter] using hc)
   | some target =>
     -- The recipient holds the code of the frame, or a delegation indicator.
@@ -265,7 +265,7 @@ theorem processTransaction_gasLeft_le_of_glamsterdam {env : BlockEnvironment for
     ∃ target bought message output,
       -- The message goes to `target`.
       messageTarget included.sender
-          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce tx =
+          ((State.TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx =
         .ok target ∧
       -- The sender buys the gas, which gives the state `bought`.
       buyGas env (State.TransactionState.ofBlock block) included.sender tx = .ok bought ∧

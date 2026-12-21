@@ -15,7 +15,7 @@ Every settled account stays settled through every call and creation.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Bytes32 Fork U256)
-open EthLib.Execution.State (Account EMPTY_CODE_HASH StateError TransactionState)
+open EthLib.Execution.State (Account EMPTY_CODE_HASH MAX_NONCE StateError TransactionState)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
@@ -94,13 +94,15 @@ theorem settledLe_modifyState {tx tx' : TransactionState} {address : Address}
 /-- A change of one account that keeps its code and lowers no nonce keeps every settled account. -/
 theorem settledLe_modifyState_of_keeps {tx tx' : TransactionState} {address : Address}
     {f : Account → Except StateError Account}
-    (hf : ∀ account account', f account = .ok account' →
-      account.nonce ≤ account'.nonce ∧ account'.codeHash = account.codeHash)
+    (hf : ∀ account', f (tx.getAccount address) = .ok account' →
+      (tx.getAccount address).nonce ≤ account'.nonce ∧
+        account'.codeHash = (tx.getAccount address).codeHash)
     (h : tx.modifyState fork address f = .ok tx') : SettledLe fork tx tx' :=
   settledLe_modifyState (fun account' hfa hs hfork => by
-    obtain ⟨hn, hc⟩ := hf _ _ hfa
+    obtain ⟨hn, hc⟩ := hf _ hfa
     rcases hs.getAccount hfork with h0 | h0
-    · exact .inl (by omega)
+    · exact .inl (UInt64.pos_iff_ne_zero.mp
+        (UInt64.lt_of_lt_of_le (UInt64.pos_iff_ne_zero.mpr h0) hn))
     · exact .inr (hc ▸ h0)) h
 
 /-- A move of ether keeps every settled account. -/
@@ -109,30 +111,36 @@ theorem settledLe_moveEther {tx tx' : TransactionState} {sender recipient : Addr
     SettledLe fork tx tx' := by
   unfold TransactionState.moveEther at h
   obtain ⟨mid, h1, h2⟩ := Base.bind_ok_iff.mp h
-  exact (settledLe_modifyState_of_keeps (fun _ _ hf => by
+  exact (settledLe_modifyState_of_keeps (fun _ hf => by
       rw [Account.debit_frame hf]
-      exact ⟨Nat.le_refl _, rfl⟩) h1).trans
-    (settledLe_modifyState_of_keeps (fun _ _ hf => by
+      exact ⟨UInt64.le_refl _, rfl⟩) h1).trans
+    (settledLe_modifyState_of_keeps (fun _ hf => by
       rw [Account.credit_frame hf]
-      exact ⟨Nat.le_refl _, rfl⟩) h2)
+      exact ⟨UInt64.le_refl _, rfl⟩) h2)
 
 /-- A creation of ether keeps every settled account. -/
 theorem settledLe_createEther {tx tx' : TransactionState} {address : Address} {amount : U256}
     (h : tx.createEther fork address amount = .ok tx') : SettledLe fork tx tx' :=
-  settledLe_modifyState_of_keeps (fun _ _ hf => by
+  settledLe_modifyState_of_keeps (fun _ hf => by
     rw [Account.credit_frame hf]
-    exact ⟨Nat.le_refl _, rfl⟩) h
+    exact ⟨UInt64.le_refl _, rfl⟩) h
 
 /-- A new balance keeps every settled account. -/
 theorem settledLe_setAccountBalance {tx tx' : TransactionState} {address : Address}
     {amount : U256} (h : tx.setAccountBalance fork address amount = .ok tx') :
     SettledLe fork tx tx' :=
-  settledLe_modifyState_of_keeps (fun _ _ hf => by cases hf; exact ⟨Nat.le_refl _, rfl⟩) h
+  settledLe_modifyState_of_keeps (fun _ hf => by cases hf; exact ⟨UInt64.le_refl _, rfl⟩) h
 
 /-- A raise of one nonce keeps every settled account. -/
 theorem settledLe_incrementNonce {tx tx' : TransactionState} {address : Address}
+    -- The nonce of the address is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE)
     (h : tx.incrementNonce fork address = .ok tx') : SettledLe fork tx tx' :=
-  settledLe_modifyState_of_keeps (fun _ _ hf => by cases hf; exact ⟨Nat.le_succ _, rfl⟩) h
+  settledLe_modifyState_of_keeps (fun _ hf => by
+    cases hf
+    exact ⟨by
+      rw [UInt64.le_iff_toNat_le, State.nonce_add_one_toNat guard]
+      exact Nat.le_succ _, rfl⟩) h
 
 /-- A new code keeps every settled account when, from Paris, its address has a nonce. -/
 theorem settledLe_setCode {tx tx' : TransactionState} {address : Address} {code : ByteArray}
@@ -182,18 +190,22 @@ theorem settledLe_selfdestructTransfer {tx tx' : TransactionState}
 
 /-- A successful preparation of a creation keeps every settled account. -/
 theorem settledLe_prepareCreation {tx tx' : TransactionState} {address : Address}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE)
     (h : prepareCreation fork tx address = .ok tx') : SettledLe fork tx tx' := by
   have h0 : SettledLe fork tx ((tx.destroyStorage address).markAccountCreated address) :=
     SettledLe.of_getAccountOptional fun _ => rfl
   rcases prepareCreation_eq_ok h with ⟨-, h⟩ | ⟨-, rfl⟩
-  · exact h0.trans (settledLe_incrementNonce h)
+  · exact h0.trans (settledLe_incrementNonce guard h)
   · exact h0
 
 /-- From Spurious Dragon, a successful preparation of a creation gives the new address a nonce. -/
 theorem nonce_ne_zero_prepareCreation {tx tx' : TransactionState} {address : Address}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE)
     (h : prepareCreation fork tx address = .ok tx') (hfork : .spuriousDragon ≤ fork) :
     (tx'.getAccount address).nonce ≠ 0 :=
-  Nat.pos_iff_ne_zero.mp (nonce_prepareCreation hfork h)
+  UInt64.pos_iff_ne_zero.mp (nonce_prepareCreation hfork guard h)
 
 omit [GasMeter Meter] in
 /-- The end of a successful SELFDESTRUCT keeps every settled account. -/
@@ -215,7 +227,7 @@ theorem stepRules_settledLe :
   tstore _ _ _ _ := SettledLe.of_getAccountOptional fun _ => rfl
   log _ hs _ _ _ := by rw [hs]; exact SettledLe.refl _
   selfdestruct _ _ h := settledLe_finishSelfdestruct h
-  incrementNonce _ _ _ h := settledLe_incrementNonce h
+  incrementNonce _ _ hn h := settledLe_incrementNonce hn h
   incorporate h := by rw [state_incorporateChild]; exact h
 
 /-- Whether the second frame keeps the settled accounts, nonces and block state of the first. -/
@@ -285,6 +297,8 @@ theorem callSettled_rollbackOnError {message : Message fork} {state entry : Tran
 /-- A creation whose init code keeps the settled accounts, nonces and block keeps them after it. -/
 theorem createSettled_depositCode {message : Message fork} {state prepared : TransactionState}
     {substate : Substate} {meter : Meter} {evm after : Evm fork Meter}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     (hprep : prepareCreation fork state message.currentTarget = .ok prepared)
     (hmcall : CallSettled message prepared substate meter evm)
     (hdep : depositCode fork state evm = .ok after) :
@@ -292,23 +306,23 @@ theorem createSettled_depositCode {message : Message fork} {state prepared : Tra
   obtain ⟨⟨⟨hs, hn⟩, hp⟩, hm⟩ := hmcall
   have hpar : evm.state.blockState = state.blockState := hp.trans
     (blockState_prepareCreation hprep)
-  have hn' := (nonceLe_prepareCreation hprep).trans hn
+  have hn' := (nonceLe_prepareCreation guard hprep).trans hn
   refine ⟨⟨?_, nonceLe_depositCode hn' hpar hdep⟩, (blockState_depositCode hdep).trans hpar⟩
   -- The deposit of code fails and rolls back, keeps the state, or writes the code.
   rcases (depositCode_cases hdep).2.2 with hst | hst | hst
   · rw [hst]
     exact settledLe_restoreTxState hpar
   · rw [hst]
-    exact (settledLe_prepareCreation hprep).trans hs
-  · refine ((settledLe_prepareCreation hprep).trans hs).trans (settledLe_setCode ?_ hst)
+    exact (settledLe_prepareCreation guard hprep).trans hs
+  · refine ((settledLe_prepareCreation guard hprep).trans hs).trans (settledLe_setCode ?_ hst)
     intro hfork
     -- The deposit of code goes to a new account.
     --
     -- From Spurious Dragon, that account holds a nonce of at least 1.
-    have h1 := nonce_ne_zero_prepareCreation hprep (Nat.le_trans (by decide) hfork)
+    have h1 := nonce_ne_zero_prepareCreation guard hprep (Nat.le_trans (by decide) hfork)
     have h2 := hn message.currentTarget
     rw [hm]
-    omega
+    exact (UInt64.pos_iff_ne_zero.mp (UInt64.lt_of_lt_of_le (UInt64.pos_iff_ne_zero.mpr h1) h2))
 
 /-- By induction on gas, calls and creations keep the settled accounts and lower no nonce. -/
 private theorem processMessage_settled_induction [LawfulGasMeter Meter] (n : Nat) :
@@ -324,12 +338,14 @@ private theorem processMessage_settled_induction [LawfulGasMeter Meter] (n : Nat
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation ends with the frame `ended`.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The nonce of its new address is not the greatest nonce of EIP-2681.
+        (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
         -- The creation keeps the settled accounts, lowers no nonce, and keeps the block state.
         CreateSettled message state substate meter ended.val) := by
   -- No step lowers a nonce, and only the deposit of code changes a code hash.
   have T := (stepRules_settledStep (fork := fork) (Meter := Meter)).and stepRules_messageCode
   -- A call keeps its message, so a creation knows where its init code ran.
-  refine processMessage_rel_byKind
+  refine processMessage_rel_guarded_byKind
     (R := fun a b => SettledStep a b ∧ b.message = a.message ∧ b.code = a.code)
     (Inv := fun _ => True)
     (Mcall := CallSettled) (Mcreate := CreateSettled) T.refl T.trans (fun _ _ => trivial)
@@ -373,13 +389,17 @@ theorem settledLe_processMessage [LawfulGasMeter Meter] {message : Message fork}
   ((processMessage_settled_induction message.gas).1 message state substate meter held rfl ended
     h).1.1.1
 
-/-- A creation that returns a frame keeps every settled account, whether or not the frame fails. -/
+/-- A creation that returns a frame keeps every settled account, whether or not the frame fails.
+
+The nonce of its new address must not be the greatest. -/
 theorem settledLe_processCreateMessage [LawfulGasMeter Meter] {message : Message fork}
     {state : TransactionState} {substate : Substate} {meter : Meter}
     {held : GasMeter.gasHeld meter ≤ message.gas} {ended}
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
     SettledLe fork state ended.val.state :=
   ((processMessage_settled_induction message.gas).2 message state substate meter held rfl ended
-    h).1.1
+    h guard).1.1
 
 end EthLib.Execution.Evm

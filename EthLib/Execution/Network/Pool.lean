@@ -68,7 +68,7 @@ def admitToPool (fork : Fork) (chainId : UInt64) (state : TransactionState)
   -- The source leaves nonce gaps to the node; EthLib accepts any gap.
   --
   -- The source checks the balance first; the order only chooses the error.
-  failIf (tx.nonce.toNat < account.nonce) (.nonceTooLow account.nonce tx.nonce.toNat)
+  failIf (tx.nonce.toNat < account.nonce.toNat) (.nonceTooLow account.nonce.toNat tx.nonce.toNat)
   -- The balance covers `gas-limit * gas-price + value`.
   --
   -- For later types the price is the most fee per gas, and the most fee of the blobs adds to it.

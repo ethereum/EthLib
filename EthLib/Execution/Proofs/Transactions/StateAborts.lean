@@ -2,15 +2,14 @@ module
 
 public import EthLib.Execution.Proofs.Transactions.Unfold
 public import EthLib.Execution.Proofs.Evm.Call.StateAborts
-public import EthLib.Execution.Proofs.Transactions.NoncesFit
+public import EthLib.Execution.Proofs.Transactions.Inclusion
+public import EthLib.Execution.Proofs.Transactions.Process
 import EthLib.Execution.Proofs.Evm.Call.ContractAddress
 
 /-!
 # Proofs: a transaction aborts only with an error of the state
 
 A transaction aborts only with an error of the state.
-
-Every nonce of its block must be at most `2^64 - 1`.
 -/
 
 @[expose] public section
@@ -107,13 +106,11 @@ private theorem calm_prepareFirstFrame {chainId : Nat} {message : Message fork}
 
 /-! ## The message and the run of a transaction -/
 
-/-- A transaction message from a state whose nonces fit fails only with an error of the state. -/
+/-- A transaction message fails only with an error of the state. -/
 theorem processMessageCall_eq_error {chainId : Nat} {message : Message fork}
     -- Take the states, the authorizations, the paid first writes and an error.
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Base.Address} {e : EvmError}
-    -- Every nonce of the state is at most `2^64 - 1`.
-    (hfit : state.NoncesFit)
     -- The numbers that the environment of the message pushes as words fit them.
     (hwords : WordsFit message.blockEnv message.txEnv)
     -- The message call fails with `e`.
@@ -123,28 +120,21 @@ theorem processMessageCall_eq_error {chainId : Nat} {message : Message fork}
     ∃ error, e = .state error := by
   rcases processMessageCall_error_cases h with ⟨_, hprep, aborts⟩ | ⟨first, hprep, hcase⟩
   · exact calm_prepareFirstFrame hprep aborts
-  have fit := noncesFit_prepareFirstFrame hprep hfit
   -- The first frame keeps the environment of the message.
   obtain ⟨⟨_, _, _, hm⟩, -⟩ := prepareFirstFrame_fields hprep
   have words : WordsFit first.message.blockEnv first.message.txEnv := by
     rw [hm]
     exact hwords
   rcases hcase with ⟨hnone, h⟩ | ⟨_, _, h⟩
-  · refine processCreateMessage_eq_error fit words ?_ h
-    rw [prepareFirstFrame_create_nonce hprep hnone]
-    decide
-  · exact processMessage_eq_error fit words h
+  · exact processCreateMessage_eq_error words h
+  · exact processMessage_eq_error words h
 
-/-- A run of a transaction on a block whose nonces fit fails only with an error of the state.
-
-The sender must start with a nonce below `2^64 - 1`.
+/-- A run of a transaction fails only with an error of the state.
 
 The numbers that the block pushes as words must fit them, and so must the gas price. -/
 private theorem runTransaction_eq_error {env : BlockEnvironment fork} {block : BlockState}
     {included : Included} {tx : Transaction} {e : EvmError}
-    (hfit : (TransactionState.ofBlock block).NoncesFit) (hwords : env.WordsFit)
-    (hprice : included.gasPrice < 2 ^ 256)
-    (hsender : ((TransactionState.ofBlock block).getAccount included.sender).nonce < MAX_NONCE)
+    (hwords : env.WordsFit) (hprice : included.gasPrice < 2 ^ 256)
     (h : runTransaction Meter env block included tx = .error e) : ∃ error, e = .state error := by
   rw [runTransaction_unfold] at h
   rcases Base.bind_eq_error h with h | ⟨target, -, h⟩
@@ -153,23 +143,14 @@ private theorem runTransaction_eq_error {env : BlockEnvironment fork} {block : B
     · cases h
     -- A transaction that creates encodes its sender and nonce to find the address of its account.
     --
-    -- That nonce is below `2^64 - 1`, so the encoding succeeds.
+    -- That nonce is below `2^64`, so the encoding succeeds.
     · obtain ⟨address, ha⟩ := createAddress_ok included.sender
-        (Nat.lt_trans hsender (by decide))
+        (Nat.lt_trans (UInt64.toNat_lt _) (by decide))
       rw [ha] at h
       cases h
   rcases Base.bind_eq_error h with h | ⟨bought, hBought, h⟩
   · exact mapError_state_eq_error h
   have hbought := Base.mapError_ok_iff.mp hBought
-  have fitBought : bought.NoncesFit := by
-    intro address
-    by_cases hs : address = included.sender
-    · subst hs
-      rw [(buyGas_sender rfl hbought).2.2]
-      omega
-    · unfold State.TransactionState.getAccount
-      rw [(sameOutside_buyGas hbought address (by simpa using hs)).1]
-      exact hfit address
   dsimp only at h
   rcases Base.bind_eq_error h with h | ⟨message, hmessage, h⟩
   · rw [transactionMessage_eq] at h
@@ -179,7 +160,7 @@ private theorem runTransaction_eq_error {env : BlockEnvironment fork} {block : B
     have henv : message.blockEnv = env ∧ message.txEnv.gasPrice = included.gasPrice := by
       cases transactionMessage_eq.symm.trans hmessage
       exact ⟨rfl, rfl⟩
-    refine processMessageCall_eq_error fitBought ⟨?_, ?_⟩ h
+    refine processMessageCall_eq_error ⟨?_, ?_⟩ h
     · show message.blockEnv.WordsFit
       rw [henv.1]
       exact hwords
@@ -196,33 +177,21 @@ end Meter
 
 /-- A transaction that passes its inclusion check fails only with an error of the state.
 
-Every nonce of the block must fit.
-
 The numbers that the block pushes as words must fit them. -/
 theorem processTransaction_eq_error {env : BlockEnvironment fork} {block : BlockState}
     {chainId : UInt64} {used : BlockGas} {included : Included} {tx : Transaction}
     {e : EvmError}
-    (hfit : (TransactionState.ofBlock block).NoncesFit) (hwords : env.WordsFit)
+    (hwords : env.WordsFit)
     (hcheck : checkInclusion chainId env used (.ofBlock block) tx = .ok included)
     (h : processTransaction env block included tx = .error e) :
     ∃ error, e = .state error := by
-  obtain ⟨hvalid, hnonce⟩ : validateTransaction fork included.sender tx =
-      .ok included.intrinsicGas ∧
-      tx.nonce.toNat = ((TransactionState.ofBlock block).getAccount included.sender).nonce := by
-    obtain ⟨run, rfl⟩ := checkInclusion_steps hcheck
-    exact ⟨run.intrinsicGasOk, run.nonceOk⟩
-  -- The inclusion check keeps the nonce of the sender below `2^64 - 1`.
-  have hsender : ((TransactionState.ofBlock block).getAccount included.sender).nonce <
-      MAX_NONCE := by
-    rw [← hnonce]
-    exact (validateTransaction_ok hvalid).2.2.1
   -- The gas price is at most the maximum fee, a word, since that fee covers the base fee.
   have hprice : included.gasPrice < 2 ^ 256 := by
     refine Nat.lt_of_le_of_lt (checkInclusion_gasPrice_le hcheck) ?_
     cases tx <;> exact BitVec.isLt _
   rw [processTransaction_unfold] at h
   split at h
-  · exact runTransaction_eq_error hfit hwords hprice hsender h
-  · exact runTransaction_eq_error hfit hwords hprice hsender h
+  · exact runTransaction_eq_error hwords hprice h
+  · exact runTransaction_eq_error hwords hprice h
 
 end EthLib.Execution.Transactions

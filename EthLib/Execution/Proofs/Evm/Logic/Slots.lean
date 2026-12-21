@@ -56,7 +56,7 @@ def Untouched (touched : List (Address × U256)) (address : Address) (key : Byte
   ∀ slot ∈ touched, slot.1 ≠ address ∨ U256.toBeBytes slot.2 ≠ key
 
 /-- The nonce and the code hash of an account, which are all of it but its balance. -/
-def nonceAndCode (account : Account) : Nat × Hash32 := (account.nonce, account.codeHash)
+def nonceAndCode (account : Account) : UInt64 × Hash32 := (account.nonce, account.codeHash)
 
 /-- A state and its accessed keys agree with a base state and base keys outside some slots.
 

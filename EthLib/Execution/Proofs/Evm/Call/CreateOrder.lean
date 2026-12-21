@@ -161,23 +161,32 @@ private theorem viewOf_modifyState_keep {fork : Fork} {tx tx' : TransactionState
 
 /-- Adding one to the nonce sets the account, with its nonce one higher. -/
 private theorem viewOf_incrementNonce {fork : Fork} {tx tx' : TransactionState}
-    {address : Address} (h : tx.incrementNonce fork address = .ok tx') :
+    {address : Address}
+    -- The nonce of the address is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE)
+    (h : tx.incrementNonce fork address = .ok tx') :
     viewOf tx' = (viewOf tx).setAccount address
       (some { tx.getAccount address with nonce := (tx.getAccount address).nonce + 1 }) :=
   viewOf_modifyState_keep (f := fun account => .ok { account with nonce := account.nonce + 1 })
-    rfl h (not_deletedAsEmpty_of_nonce (Nat.succ_ne_zero _))
+    rfl h (not_deletedAsEmpty_of_nonce (State.nonce_add_one_ne_zero guard))
 
 /-- The preparation wipes the storage and marks the creation (Yellow Paper §7).
 
 From Spurious Dragon, it also raises the nonce (EIP-161). -/
 private theorem viewOf_prepareCreation {fork : Fork} {tx prepared : TransactionState}
-    {address : Address} (h : prepareCreation fork tx address = .ok prepared) :
+    {address : Address}
+    -- The nonce of the address is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE)
+    -- The preparation of the address succeeds with `prepared`.
+    (h : prepareCreation fork tx address = .ok prepared) :
     viewOf prepared = if fork ≥ .spuriousDragon then
         (((viewOf tx).wipe address).markCreated address).setAccount address
           (some { tx.getAccount address with nonce := (tx.getAccount address).nonce + 1 })
       else ((viewOf tx).wipe address).markCreated address := by
   rcases prepareCreation_eq_ok h with ⟨hfork, hinc⟩ | ⟨hfork, rfl⟩
-  · rw [ite_eq_left hfork, viewOf_incrementNonce hinc, viewOf_markAccountCreated,
+  · rw [ite_eq_left hfork,
+      viewOf_incrementNonce (tx := (tx.destroyStorage address).markAccountCreated address)
+      guard hinc, viewOf_markAccountCreated,
       viewOf_destroyStorage]
     rfl
   · rw [ite_eq_right (show ¬ fork ≥ .spuriousDragon from Nat.not_le_of_lt hfork),
@@ -257,6 +266,8 @@ private theorem viewOf_moveEther_prepareCreation {fork : Fork}
     (hcaller : tx.getAccountOptional caller = some callerAccount)
     -- The nonce of the caller is not zero.
     (hnonce : callerAccount.nonce ≠ 0)
+    -- The nonce of the target is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount target).nonce ≠ MAX_NONCE)
     -- The value moves first.
     (hmove : tx.moveEther fork caller target value = .ok moved)
     -- The target is prepared next.
@@ -282,7 +293,8 @@ private theorem viewOf_moveEther_prepareCreation {fork : Fork}
   rw [hga] at hcr
   obtain ⟨-, rfl⟩ := credit_ok hcr
   have v2 := viewOf_modifyState (by rw [hga]; exact hcr) h2
-  rw [viewOf_prepareCreation hprepare]
+  rw [viewOf_prepareCreation (by rw [(moveEther_nonce_codeHash hmove target).1]; exact guard)
+    hprepare]
   generalize ha0 : tx.getAccount target = a0 at v2 ⊢
   by_cases hg : DeletedAsEmpty fork { a0 with balance := a0.balance + value }
   · -- From Paris, an empty target is deleted by the credit, then recreated by the preparation.
@@ -324,6 +336,8 @@ private theorem startState_eq (fork : Fork) (message : Message fork) (state : Tr
 Before Paris, the start gives an absent target the empty account (EIP-161). -/
 private theorem viewOf_startState {fork : Fork} {message : Message fork}
     {tx prepared : TransactionState}
+    -- The nonce of the target is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     -- The target is prepared.
     (hprepare : prepareCreation fork tx message.currentTarget = .ok prepared) :
     -- The start wipes and marks the target, and sets its account, with the new nonce.
@@ -332,7 +346,7 @@ private theorem viewOf_startState {fork : Fork} {message : Message fork}
         message.currentTarget (some { tx.getAccount message.currentTarget with
           nonce := (tx.getAccount message.currentTarget).nonce +
             (if fork ≥ .spuriousDragon then 1 else 0) }) := by
-  have vp := viewOf_prepareCreation hprepare
+  have vp := viewOf_prepareCreation guard hprepare
   rw [startState_eq]
   generalize message.currentTarget = target at vp ⊢
   by_cases hsd : fork ≥ .spuriousDragon
@@ -345,7 +359,7 @@ private theorem viewOf_startState {fork : Fork} {message : Message fork}
   · -- Before Spurious Dragon, the touch gives an absent target the empty account, of nonce 0.
     rw [ite_eq_right hsd] at vp
     have hpar : fork < .paris := Nat.lt_of_not_le (fun h => hsd (spuriousDragon_le_of_paris_le h))
-    simp only [ite_eq_right hsd, ite_eq_left hpar, Nat.add_zero, viewOf_touchAccount, vp]
+    simp only [ite_eq_right hsd, ite_eq_left hpar, viewOf_touchAccount, vp]
     rw [getAccount_eq_viewOf]
     cases ho : (viewOf tx).account target with
     | none =>
@@ -371,10 +385,30 @@ private theorem modifyState_eq_keep {fork : Fork} {tx : TransactionState} {addre
   simpa [DeletedAsEmpty] using hkeep
 
 /-- A raise of a nonce records the read, then sets the account, which it never deletes. -/
-private theorem incrementNonce_eq (fork : Fork) (tx : TransactionState) (address : Address) :
+private theorem incrementNonce_eq (fork : Fork) (tx : TransactionState) (address : Address)
+    -- The nonce of the address is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE) :
     tx.incrementNonce fork address = .ok ((tx.recordAccountRead address).setAccount address
       (some { tx.getAccount address with nonce := (tx.getAccount address).nonce + 1 })) :=
-  modifyState_eq_keep rfl (not_deletedAsEmpty_of_nonce (Nat.succ_ne_zero _))
+  modifyState_eq_keep rfl (not_deletedAsEmpty_of_nonce (State.nonce_add_one_ne_zero guard))
+
+/-- From Spurious Dragon, the preparation of a creation records the read, then sets the account.
+
+The account is the wiped one, with its nonce raised by one. -/
+private theorem prepareCreation_eq_of_guard (hfork : .spuriousDragon ≤ fork)
+    {tx prepared : TransactionState} {address : Address}
+    -- The nonce of the address is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount address).nonce ≠ MAX_NONCE)
+    -- The preparation of the address succeeds with `prepared`.
+    (h : prepareCreation fork tx address = .ok prepared) :
+    -- The prepared state wipes and marks the address, then sets its account with the grown nonce.
+    prepared = (((tx.destroyStorage address).markAccountCreated address).recordAccountRead
+        address).setAccount address
+      (some { tx.getAccount address with nonce := (tx.getAccount address).nonce + 1 }) := by
+  have hinc := incrementNonce_eq_of_prepareCreation hfork h
+  rw [incrementNonce_eq fork ((tx.destroyStorage address).markAccountCreated address) address guard,
+    Except.ok.injEq] at hinc
+  exact hinc.symm
 
 /-- An account with a nonzero balance is never deleted as empty. -/
 private theorem not_deletedAsEmpty_of_balance {fork : Fork} {account : Account}
@@ -442,6 +476,8 @@ theorem prepareCreation_moveEther_comm {fork : Fork} {message : Message fork}
     (hne : message.caller ≠ message.currentTarget)
     -- The nonce of the caller is not zero, as after its increase.
     (hnonce : (tx.getAccount message.caller).nonce ≠ 0)
+    -- The nonce of the target is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     -- The value is not zero.
     (hvalue : message.value ≠ 0)
     -- Moving the value first succeeds, with the state `moved`.
@@ -479,9 +515,9 @@ theorem prepareCreation_moveEther_comm {fork : Fork} {message : Message fork}
         state.getAccount address := fun _ _ => rfl
   by_cases hsd : fork ≥ .spuriousDragon
   · -- From Spurious Dragon, both orders raise the nonce of the target.
-    have hinc := incrementNonce_eq_of_prepareCreation hsd hprepare
-    have hinc' := incrementNonce_eq_of_prepareCreation hsd hprepared
-    rw [incrementNonce_eq, Except.ok.injEq] at hinc hinc'
+    have hinc := prepareCreation_eq_of_guard hsd
+      (by rw [(moveEther_nonce_codeHash hmove target).1]; exact guard) hprepare
+    have hinc' := prepareCreation_eq_of_guard hsd guard hprepared
     subst hinc hinc'
     -- The start touches the target, which already has an account.
     rw [show ∀ state : TransactionState, ∀ account : Account,
@@ -511,13 +547,13 @@ theorem prepareCreation_moveEther_comm {fork : Fork} {message : Message fork}
         split
         · rfl
         · exact absurd hfit ‹_›)
-      (not_deletedAsEmpty_of_nonce (Nat.succ_ne_zero _))]
+      (not_deletedAsEmpty_of_nonce (State.nonce_add_one_ne_zero guard))]
     -- Each account that a step reads is the one that the step before set.
     have hself : ∀ (state : TransactionState) (address : Address) (account : Account),
         (state.setAccount address (some account)).getAccount address = account := by
       intro state address account
       simp [getAccount, getAccountOptional_setAccount_self]
-    simp only [hwiped, hself]
+    simp only [hself]
     congr 1
     apply eq_of_fields
     -- Only the written accounts and the read accounts come in another order.
@@ -586,6 +622,8 @@ theorem prepareCreation_moveEther_comm_zero {fork : Fork} {message : Message for
     (hne : message.caller ≠ message.currentTarget)
     -- The nonce of the caller is not zero, as after its increase.
     (hnonce : (tx.getAccount message.caller).nonce ≠ 0)
+    -- The nonce of the target is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     -- The value is zero.
     (hvalue : message.value = 0)
     -- Moving the value first succeeds, with the state `moved`.
@@ -609,8 +647,8 @@ theorem prepareCreation_moveEther_comm_zero {fork : Fork} {message : Message for
       rw [getAccount, h] at hnonce
       exact absurd rfl hnonce
     | some account => simp [getAccount, h]
-  have hA := viewOf_moveEther_prepareCreation hne hcaller hnonce hmove hprepare
-  have hB := viewOf_startState (message := message) hprepared
+  have hA := viewOf_moveEther_prepareCreation hne hcaller hnonce guard hmove hprepare
+  have hB := viewOf_startState (message := message) guard hprepared
   have heq : viewOf (startState fork message prepared) = viewOf other := by
     rw [hB, hA, hvalue]
     generalize message.caller = caller at *

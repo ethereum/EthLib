@@ -3,6 +3,7 @@ module
 public import EthLib.Base.Proofs.Except
 public import EthLib.Execution.Transactions.Validity
 import EthLib.Execution.Proofs.Evm.Gas.Prices
+import EthLib.Execution.Proofs.State.Nonce
 
 /-!
 # Proofs: the intrinsic gas and the rules of a transaction
@@ -377,7 +378,7 @@ theorem validateTransaction_eq_ok_iff
         -- Its gas limit covers the least gas limit of the fork.
         minimumGas fork sender tx ≤ tx.gas.toNat ∧
         -- Its nonce is below `2^64 - 1`.
-        tx.nonce.toNat < State.MAX_NONCE ∧
+        tx.nonce.toNat < State.MAX_NONCE.toNat ∧
         -- From Shapella its init code has at most the size that the fork allows.
         (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork) ∧
         -- From Fusaka to BPO5 its gas limit is at most `2^24`.
@@ -433,7 +434,7 @@ theorem validateTransaction_ok
       -- Its gas limit covers the least gas limit of the fork.
       minimumGas fork sender tx ≤ tx.gas.toNat ∧
       -- Its nonce is below `2^64 - 1`.
-      tx.nonce.toNat < State.MAX_NONCE ∧
+      tx.nonce.toNat < State.MAX_NONCE.toNat ∧
       -- From Shapella its init code has at most the size that the fork allows.
       (fork ≥ .shapella → tx.to = none → tx.data.size ≤ maxInitCodeSize fork) ∧
       -- From Fusaka to BPO5 its gas limit is at most `2^24`.
@@ -446,6 +447,22 @@ theorem validateTransaction_ok
           minimumGas fork sender tx ≤ TX_MAX_GAS_LIMIT) := by
   obtain ⟨hGas, hMin, hNonce, hInit, hCap, hAfter, -⟩ := validateTransaction_eq_ok_iff.mp h
   exact ⟨hGas, hMin, hNonce, hInit, hCap, fun hg => ⟨(hAfter hg).1, (hAfter hg).2.1⟩⟩
+
+/-- A transaction that passes the rules, lifted or not, has a nonce below the greatest.
+
+No lifted rule of a simulation skips the nonce rule. -/
+theorem validateTransaction_nonce_lt {fork : Fork} {sender : Address} {tx : Transaction}
+    {lifted : LiftedRules} {gas : Nat}
+    -- The transaction passes the rules, with the rules that a simulation may lift.
+    (h : validateTransaction fork sender tx lifted = .ok gas) :
+    tx.nonce.toNat < State.MAX_NONCE.toNat := by
+  rw [State.MAX_NONCE_toNat]
+  unfold validateTransaction at h
+  by_cases hg : fork ≥ .glamsterdam
+  · by_cases a : lifted.totalGasCap <;> by_cases b : lifted.gasCap <;>
+    simp [hg, a, b, bind_unit_ok_iff, ensure_ok_iff, pure, Except.pure] at h <;> exact h.2.1
+  · by_cases b : lifted.gasCap <;>
+    simp [hg, b, bind_unit_ok_iff, ensure_ok_iff, pure, Except.pure] at h <;> grind
 
 /-- A transaction that passes the type, gas, nonce and fee rules has a type that the fork has. -/
 theorem validateTransaction_type_since_le {fork : Fork} {sender : Address} {tx : Transaction}

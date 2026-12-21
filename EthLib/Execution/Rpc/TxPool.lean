@@ -161,7 +161,7 @@ def poolTransaction (v : ChainView) (tx : Transaction) : Except String PoolTrans
 
 /-- The split of a pool at the head: the next nonce of an account is its nonce after the head. -/
 def poolSplitAtHead (v : ChainView) (pool : List PoolTransaction) : PoolSplit :=
-  poolSplit pool fun a => (v.head.account a).nonce
+  poolSplit pool fun a => (v.head.account a).nonce.toNat
 
 /-- The answer of a method of the pool, or none for any other method. -/
 def dispatchPool (v : ChainView) (pool : List PoolTransaction) (method : String)

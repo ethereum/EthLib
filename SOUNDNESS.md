@@ -3278,31 +3278,27 @@ The reached frame has a warm access list by `accessListWarm_of_runReaches` throu
 
 ### Nonces within 64 bits
 
-EIP-2681 limits every nonce to `2^64 - 1`, and a nonce in EthLib is a natural number.
-`TransactionState.NoncesFit`, `BlockState.NoncesFit` and `State.NoncesFit` say that every account has a nonce of at most that bound; an absent account reads as nonce 0.
-`noncesFit_processMessage` and `noncesFit_processCreateMessage` (`Execution/Proofs/Evm/Call/NoncesFit.lean`) prove that every call and creation keeps the bound, at every fork.
-A creation needs its new address to start with a nonce below the bound.
-The new address of a creation sent by CREATE or CREATE2 has a nonce of at most 1, so it meets that condition.
-`noncesFit_processTransaction` (`Execution/Proofs/Transactions/NoncesFit.lean`) proves it for a transaction that passes its inclusion check.
-That check makes the nonce of the transaction equal that of its sender, and below the bound.
-`stateTransition_noncesFit` (`Execution/Proofs/Blocks/NoncesFit.lean`) proves that a block that passes its transition keeps the bound of the state before it.
-The bound on the state before the first block is a hypothesis: the genesis allocation must meet it.
-From Glamsterdam, `stateTransition_rebuild_nonce` turns the 64-bit nonces that the block access list rebuilds into the nonces after the block, with no loss.
+EIP-2681 limits every nonce to `2^64 - 1`, and a nonce in EthLib is a `UInt64`, so the bound holds by type.
+A nonce at the bound would wrap to 0 on a rise of one, so each theorem that needs the rise takes a hypothesis `guard : nonce ≠ MAX_NONCE`.
+A transaction sender meets it through `checkInclusion_sender_nonce_ne` (`Execution/Proofs/Transactions/Inclusion.lean`).
+The creator of a CREATE or CREATE2 meets it through the check of the step itself, by `step_eq_child_create_creator_nonce_ne` (`Execution/Proofs/Evm/Call/StepRules.lean`).
+The new account of a CREATE has nonce 0 by EIP-684 before the rise of its creator, which may be itself, so at most 1 in the state of the caller, by `step_eq_child_create_nonce_le`.
+So its nonce is not the bound, by `step_eq_child_create_nonce_ne`, and a creation transaction starts its account at 0, by `prepareFirstFrame_create_nonce` (`Execution/Proofs/Transactions/FirstFrame.lean`).
+An EIP-7702 authority has a nonce below the bound, by `nonce_lt_of_authorizationInScope` (`Execution/Proofs/Transactions/Authorization.lean`).
+`eth_call`, `eth_estimateGas`, `eth_createAccessList` and `debug_traceCall` reject a sender at `2^64 - 1` before its rise, a check of the specification that no theorem states.
+From Glamsterdam, `stateTransition_rebuild` turns the nonces that the block access list rebuilds into the nonces after the block, with no loss.
 
 For a block at position `i` of a run to a final chain, `ChainRunTo.exists_split` (`Execution/Proofs/Blocks/Replay.lean`) gives a chain on which that block passes its transition.
 The first `i` blocks lead to this chain.
 The remaining blocks run from the chain after the selected block to the end of the run.
 Each block has its own choice of whether to check its seal.
 `ChainRun.exists_chainRunTo` gives every run of blocks a final chain, so the split applies to it.
-`BlockChain.Reaches.noncesFit` and `BlockChain.Reaches.hasCodes` (`Execution/Proofs/Blocks/ChainRunInvariants.lean`) carry the nonce bound and the code of every account to every reached chain.
-Applied through `ChainRunTo.reaches` to the first `i` blocks, they give both facts before the selected block, if the initial state meets them.
-`stateTransition_noncesFit` and `stateTransition_hasCodes` then give both facts after it.
-No single theorem states this combination; it follows from these lemmas.
+`BlockChain.Reaches.hasCodes` (`Execution/Proofs/Blocks/ChainRunInvariants.lean`) carries the code of every account to every reached chain.
+Applied through `ChainRunTo.reaches` to the first `i` blocks, it gives that fact before the selected block, if the initial state meets it.
+`stateTransition_hasCodes` then gives it after the block.
 
-The block access list of EIP-7928 holds two numbers in fixed widths that EthLib computes as natural numbers and converts without a check.
-A new nonce is a 64-bit integer there, and execution-specs fails when a nonce of `2^64` or more is converted.
-`applyBody_nonceChanges_le` (`Execution/Proofs/Blocks/NoncesFit.lean`) proves that the body records no nonce above `2^64 - 1` when the state before it meets the bound, so the conversion never wraps.
-Only a state before the block that breaks EIP-2681, such as a genesis allocation with a nonce above `2^64 - 1`, could reach it.
+The block access list of EIP-7928 holds a nonce and a position in fixed widths.
+A new nonce is a 64-bit integer there, as in the account, so it needs no conversion.
 Each position of the body is a 32-bit integer there, including those of the system calls before and after the transactions.
 `length_transactions_lt_of_checkBlock` (`Execution/Proofs/Blocks/Transition.lean`) proves that from Fusaka a block that passes its checks has fewer than `2^32 - 1` transactions, since its RLP is at most 8 MiB.
 The transition checks the block before its body runs, and the list exists only from Glamsterdam, after Fusaka, so no position of a list that is read reaches `2^32`.

@@ -252,7 +252,7 @@ private theorem launchCreateUsing_collision {evm : Evm fork Meter} {value : U256
       .ok (result, some (address, burned))) :
     -- The scheme gives that address from the sender and its nonce.
     scheme.address evm.message.currentTarget
-        (evm.state.getAccount evm.message.currentTarget).nonce initCode = .ok address ∧
+        (evm.state.getAccount evm.message.currentTarget).nonce.toNat initCode = .ok address ∧
       -- That address has code or a nonce.
       evm.state.accountDeployable address = false := by
   unfold launchCreateUsing at h
@@ -293,7 +293,7 @@ theorem createStepWithCharges_collision
       evm.stack.val = value :: start :: size :: (scheme.words ++ rest) ∧
       -- The current account, its nonce, the salt of CREATE2 and the init code give the address.
       scheme.address evm.message.currentTarget
-          (evm.state.getAccount evm.message.currentTarget).nonce
+          (evm.state.getAccount evm.message.currentTarget).nonce.toNat
           -- The init code is read from memory after it grows.
           (memoryReadBytes
             (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)

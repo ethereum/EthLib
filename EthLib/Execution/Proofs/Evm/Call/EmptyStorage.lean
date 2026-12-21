@@ -21,7 +21,7 @@ Source: [EIP-7523][eip7523], which allows no empty account from Paris.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 open EthLib.Execution.State.TransactionState (EmptyAt EmptyAccountsHoldNoStorage
   emptyAccountsHoldNoStorage_modifyState emptyAccountsHoldNoStorage_moveEther
   emptyAccountsHoldNoStorage_restoreTxState emptyAccountsHoldNoStorage_setCode)
@@ -51,6 +51,8 @@ theorem emptyAccountsHoldNoStorage_selfdestructTransfer {tx tx' : TransactionSta
 /-- From Paris, the preparation of a creation keeps every empty account free of storage. -/
 theorem emptyAccountsHoldNoStorage_prepareCreation {tx tx' : TransactionState}
     {target : Address} (hfork : .paris ≤ fork) (empty : tx.EmptyAccountsHoldNoStorage)
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (tx.getAccount target).nonce ≠ MAX_NONCE)
     (h : prepareCreation fork tx target = .ok tx') : tx'.EmptyAccountsHoldNoStorage := by
   have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
   intro address hempty key
@@ -58,7 +60,7 @@ theorem emptyAccountsHoldNoStorage_prepareCreation {tx tx' : TransactionState}
   · -- The preparation gives the new account a nonce, so it is not empty.
     subst ht
     exact absurd hempty (Settled.not_emptyAt
-      (settled_of_getAccount (.inl (nonce_ne_zero_prepareCreation h hsd))) hfork)
+      (settled_of_getAccount (.inl (nonce_ne_zero_prepareCreation guard h hsd))) hfork)
   · -- The preparation wipes the storage of the new account only, so the others read as before.
     have away := sameOutside_prepareCreation h
     have k := TransactionState.KeptOrWipedEmpty.of_sameOutside (address := address) away
@@ -106,7 +108,7 @@ private theorem stepRules_keepsEmpty (hfork : .paris ≤ fork) :
     code_finishSelfdestruct h⟩, fun empty _ => by
       obtain ⟨run, rfl⟩ := finishSelfdestruct_steps h
       exact emptyAccountsHoldNoStorage_selfdestructTransfer hfork empty run.stateOk⟩
-  incrementNonce _ _ _ h := ⟨⟨settledLe_incrementNonce h, rfl, rfl⟩,
+  incrementNonce _ _ hn h := ⟨⟨settledLe_incrementNonce hn h, rfl, rfl⟩,
     fun empty _ => emptyAccountsHoldNoStorage_modifyState hfork empty h⟩
   incorporate h := by
     refine ⟨⟨?_, message_incorporateChild _ _, code_incorporateChild _ _⟩, ?_⟩
@@ -179,9 +181,11 @@ private theorem processMessage_emptyStorage_induction [LawfulGasMeter Meter]
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       -- The creation ends with the frame `ended`, which satisfies the relation of creations above.
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
+        -- The nonce of its new address is not the greatest nonce of EIP-2681.
+        (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE →
         CreateKeepsEmpty message state substate meter ended.val) := by
   have T := (stepRules_settledStep (fork := fork) (Meter := Meter)).and stepRules_messageCode
-  refine processMessage_rel_byKind (R := FrameKeepsEmpty) (Inv := fun _ => True)
+  refine processMessage_rel_guarded_byKind (R := FrameKeepsEmpty) (Inv := fun _ => True)
     (Mcall := CallKeepsEmpty) (Mcreate := CreateKeepsEmpty)
     (fun evm => ⟨T.refl evm, fun empty _ => empty⟩)
     (fun hab hbc => ⟨T.trans hab.1 hbc.1, fun empty hosts => hbc.2 (hab.2 empty hosts)
@@ -248,16 +252,16 @@ private theorem processMessage_emptyStorage_induction [LawfulGasMeter Meter]
       · rw [hstart] at hmove
         exact emptyAccountsHoldNoStorage_moveEther hfork empty hmove
     exact hkeep hentry fun hsize => hs0 _ (hosts hsize)
-  · intro message state prepared substate meter evm after hprep hmcall hdep
-    refine ⟨createSettled_depositCode hprep hmcall.1 hdep, fun empty => ?_⟩
+  · intro message state prepared substate meter evm after guard hprep hmcall hdep
+    refine ⟨createSettled_depositCode guard hprep hmcall.1 hdep, fun empty => ?_⟩
     obtain ⟨⟨⟨-, hp⟩, -⟩, hkeep⟩ := hmcall
     have hblock : evm.state.blockState = state.blockState :=
       hp.trans (blockState_prepareCreation hprep)
     -- The init code runs at the new account, which has a nonce.
     have hsd : Fork.spuriousDragon ≤ fork := Nat.le_trans (by decide) hfork
     have hevm : evm.state.EmptyAccountsHoldNoStorage :=
-      hkeep (fun _ => settled_of_getAccount (.inl (nonce_ne_zero_prepareCreation hprep hsd)))
-        (emptyAccountsHoldNoStorage_prepareCreation hfork empty hprep)
+      hkeep (fun _ => settled_of_getAccount (.inl (nonce_ne_zero_prepareCreation guard hprep hsd)))
+        (emptyAccountsHoldNoStorage_prepareCreation hfork empty guard hprep)
     rcases (depositCode_cases hdep).2.2 with hst | hst | hst
     · rw [hst]
       exact emptyAccountsHoldNoStorage_restoreTxState hblock empty
@@ -294,11 +298,13 @@ theorem emptyAccountsHoldNoStorage_processCreateMessage [LawfulGasMeter Meter]
     (hfork : .paris ≤ fork)
     -- No empty or absent account holds a word of storage other than 0 in `state`.
     (empty : state.EmptyAccountsHoldNoStorage)
+    -- The nonce of the new address is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
     -- The creation returns the frame `ended`, whether it succeeds or fails.
     (h : processCreateMessage fork message state substate meter held = .ok ended) :
     -- No empty or absent account holds a word of storage other than 0 in its state.
     ended.val.state.EmptyAccountsHoldNoStorage :=
   ((processMessage_emptyStorage_induction hfork message.gas).2 message state substate meter held
-    rfl ended h).2 empty
+    rfl ended h guard).2 empty
 
 end EthLib.Execution.Evm

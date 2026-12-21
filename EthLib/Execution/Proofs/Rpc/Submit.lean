@@ -166,17 +166,26 @@ theorem ChainView.baseFeeOf_nextEnvironment_eq_baseFee (v : ChainView)
   · simp [h, ChainView.baseFee, BlockRecord.nextBaseFee, agree.mp h]
   · simp [h, ChainView.baseFee, BlockRecord.nextBaseFee, mt agree.mpr h]
 
-/-- The sender has at least the nonce of the transaction in the state of the future nonce. -/
+/-- The sender has at least the nonce of the transaction in the state of the future nonce.
+
+The nonce of the transaction must be below the greatest nonce, which the state leaves alone. -/
 theorem withFutureNonce_nonce (state : State.TransactionState) (sender : Address)
-    (tx : Transaction) :
+    (tx : Transaction)
+    -- The nonce of the transaction is below the greatest nonce of EIP-2681.
+    (guard : tx.nonce.toNat < State.MAX_NONCE.toNat) :
     -- So the nonce of the transaction is never above that of the sender.
-    tx.nonce.toNat ≤ ((withFutureNonce state sender tx).getAccount sender).nonce := by
+    tx.nonce.toNat ≤ ((withFutureNonce state sender tx).getAccount sender).nonce.toNat := by
   unfold withFutureNonce
   dsimp only
   split
-  · simp [State.TransactionState.getAccount,
+  · rename_i hlt
+    have hmax := hlt.2
+    rw [State.MAX_NONCE_toNat] at hmax
+    simp [State.TransactionState.getAccount,
       State.TransactionState.getAccountOptional_setAccount_self]
-  · omega
+    omega
+  · rename_i hnot
+    omega
 
 /-- Each code that names the condition of a failed check is in a group that the method lists.
 

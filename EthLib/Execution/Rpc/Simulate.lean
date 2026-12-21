@@ -66,7 +66,7 @@ inductive StorageOverride where
 /-- The override of an account. -/
 structure AccountOverride where
   /-- The nonce of the account. -/
-  nonce : Option Nat := none
+  nonce : Option UInt64 := none
   /-- The balance of the account. -/
   balance : Option U256 := none
   /-- The code of the account. -/
@@ -157,7 +157,7 @@ def accountOverride (j : Json) : Read AccountOverride := do
     | none, some slots => some (StorageOverride.diff slots)
     | none, none => none
   return {
-    nonce := ← opt "nonce" fun what => quantity what 64
+    nonce := ← opt "nonce" uint64
     balance := ← opt "balance" uint256
     code := ← opt "code" bytes
     movePrecompileToAddress := ← opt "movePrecompileToAddress" address

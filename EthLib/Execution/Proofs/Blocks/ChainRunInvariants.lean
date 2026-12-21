@@ -1,15 +1,15 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.Codes
-public import EthLib.Execution.Proofs.Blocks.NoncesFit
 public import EthLib.Execution.Proofs.Blocks.Reaches
+public import EthLib.Execution.Proofs.Blocks.Replay
 
 /-!
-# Proofs: nonce bounds and code availability along a run
+# Proofs: code availability along a run
 
-Blocks that pass their transitions keep every nonce within 64 bits and every code available.
+Blocks that pass their transitions keep every code available.
 
-Both must hold before the first of them.
+It must be available before the first of them.
 -/
 
 @[expose] public section
@@ -29,13 +29,6 @@ theorem ChainRunTo.reaches {blocks : List ((fork : Fork) × Block fork Transacti
   induction run with
   | nil => exact .refl _
   | cons checkSeal transition _ ih => exact .step trivial checkSeal transition ih
-
-/-- In a reached chain, every nonce is at most `2^64 - 1` if that held in the first chain. -/
-theorem BlockChain.Reaches.noncesFit
-    {allowed : BlockChain → (fork : Fork) → Block fork Transaction → Prop}
-    (reaches : chain.Reaches allowed last) (hfit : chain.state.NoncesFit) :
-    last.state.NoncesFit :=
-  reaches.invariant (P := State.NoncesFit) (fun _ h fit => stateTransition_noncesFit fit h) hfit
 
 /-- A reached chain holds the code of every account if the first chain did. -/
 theorem BlockChain.Reaches.hasCodes

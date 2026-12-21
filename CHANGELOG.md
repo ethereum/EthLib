@@ -5829,6 +5829,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the nonce of an account is a 64-bit integer, as EIP-2681 bounds it, and each theorem about a rise of a nonce takes a guard that the checks of the specification discharge ([#6962](https://github.com/ethereum/EthLib/pull/6962)).
+  `Account.nonce`, `AccountProof.nonce`, `AllocEntry.nonce`, `AccountOverride.nonce`, the nonces of `AccountRecord`, `AccountFact.nonce`, the nonce of `AfterCreate`, `nonceAndCode`, the start of `acceptedBy`, `AccessListFollow.nonces` and `State.MAX_NONCE` are now `UInt64`; nonce arguments of address derivation and error payloads stay `Nat`.
+  `eth_call`, `eth_estimateGas`, `eth_createAccessList` and `debug_traceCall` reject a sender at nonce `2^64 - 1` with code -32000, after the fee-cap check and before the balance check; before, the nonce grew to `2^64`.
+  An RLP account with a nonce of `2^64` or more now fails to decode with `scalarTooLong`, so an account proof that holds one fails as `accountEncoding` instead of `accountMismatch`.
+  `TransactionState.NoncesFit`, `State.NoncesFit`, `BlockState.NoncesFit` and every theorem about them are removed, with the three `NoncesFit.lean` files: the bound now holds by type.
+  So are `stateTransition_rebuild_nonce` and `stateTransition_rebuild_nonce_of_wipeAllowed`, whose nonce equation is now a conjunct of `stateTransition_rebuild` and `stateTransition_rebuild_of_wipeAllowed`.
+  `step_eq_child_create_nonce_le` moves to `Execution/Proofs/Evm/Call/StepRules.lean`, and `prepareFirstFrame_create_nonce` moves to `Execution/Proofs/Transactions/FirstFrame.lean`, where it takes the creation hypothesis first.
+  The abort theorems `step_aborts_state`, `processMessage_eq_error`, `processCreateMessage_eq_error`, `processMessageCall_eq_error`, `runTransaction_eq_error`, `processTransaction_eq_error`, `applyBody_aborted`, `stateTransition_aborted` and `stateTransition_eq_error_invalid` drop their nonce hypotheses.
+  `accountProofOfJson_accountProofJson` drops its bound on the nonce.
+  A theorem that is false at the wrapping nonce takes one hypothesis `guard : nonce ≠ MAX_NONCE`, such as `reads_incrementNonce`, `nonce_prepareCreation` and `keptOrWipedEmpty_incrementNonce`; its callers discharge it from the spec's own check.
+  `nonce_incrementNonce` (new, `Execution/Proofs/State/Tracker.lean`) states that a guarded rise adds exactly one, and `Execution/Proofs/State/Nonce.lean` (new) gives the arithmetic.
+  `checkInclusion_sender_nonce_ne`, `validateTransaction_nonce_lt`, `nonce_lt_of_authorizationInScope`, `step_eq_child_create_nonce_ne`, `step_eq_child_create_creator_nonce_ne` and `toNat_add_length_acceptedBy` (new) give the guards and the exact nonce after the authorizations.
+  `rule-history` reads `UInt64` constants, so `Execution.State.MAX_NONCE` keeps its line.
 - In Lean, MODEXP complexity and gas do not fall when an operand grows longer at any fork, for the same exponent head ([#6956](https://github.com/ethereum/EthLib/pull/6956)).
   `complexity_mono_base`, `complexity_mono_modulus`, `gasCost_mono_base`, `gasCost_mono_modulus` and `gasCost_mono_exponent` (`Execution/Proofs/Evm/Precompiles/Modexp/Gas.lean`) drop their hypothesis `fork ≥ .fusaka` and take the fork as an explicit argument.
   Migration: a caller that passed `hfork` passes `fork` instead.

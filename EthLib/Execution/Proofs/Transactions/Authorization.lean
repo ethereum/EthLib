@@ -361,6 +361,12 @@ theorem recoverAuthority_high_s (h : Fn.modulus / 2 < auth.s.toNat) :
 
 /-! ## A skipped authorization -/
 
+/-- An authorization in scope has a nonce below `2^64 - 1`, the bound of EIP-2681. -/
+theorem nonce_lt_of_authorizationInScope (h : authorizationInScope chainId auth = true) :
+    auth.nonce < State.MAX_NONCE := by
+  simp only [authorizationInScope, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact h.2
+
 /-- An authorization out of scope, such as one with a nonce of `2^64 - 1`, changes nothing. -/
 theorem applyAuthorization_of_not_inScope (h : authorizationInScope chainId auth = false) :
     applyAuthorization fork chainId done auth = .ok done := by
@@ -414,7 +420,7 @@ theorem applyAuthorization_of_refused (hscope : authorizationInScope chainId aut
 /-- An authority whose code can be read refuses an authorization with another nonce. -/
 theorem authorityAccepts_of_nonce_ne {state : TransactionState} {code : ByteArray}
     (hcode : state.getCode (state.getAccount authority).codeHash = .ok code)
-    (hnonce : (state.getAccount authority).nonce ≠ auth.nonce.toNat) :
+    (hnonce : (state.getAccount authority).nonce ≠ auth.nonce) :
     authorityAccepts state authority auth = .ok false := by
   simp [authorityAccepts, getAccountCode, hcode, hnonce, bind, Except.bind, pure, Except.pure]
 
@@ -427,7 +433,7 @@ theorem applyAuthorization_of_nonce_ne {code : ByteArray}
     -- The code of the authority is readable; a missing code makes the authorization fail instead.
     (hcode : done.state.getCode (done.state.getAccount authority).codeHash = .ok code)
     -- The nonce of the authority differs from the nonce of the authorization.
-    (hnonce : (done.state.getAccount authority).nonce ≠ auth.nonce.toNat) :
+    (hnonce : (done.state.getAccount authority).nonce ≠ auth.nonce) :
     -- The authorization succeeds, with the read and the access of the authority as its only change.
     applyAuthorization fork chainId done auth =
       .ok { done with
@@ -1083,7 +1089,7 @@ Its account after the list then depends only on its own account at the start. -/
 The authority accepts exactly this list when its code is empty or a delegation indicator.
 
 No code is read here. -/
-def acceptedBy (chainId : Nat) (authority : Address) : Nat → List Authorization →
+def acceptedBy (chainId : Nat) (authority : Address) : UInt64 → List Authorization →
     List Authorization
   | _, [] => []
   | nonce, auth :: rest =>
@@ -1091,10 +1097,36 @@ def acceptedBy (chainId : Nat) (authority : Address) : Nat → List Authorizatio
     --
     -- Its nonce must also be the nonce of the authority at that point.
     if authorizationInScope chainId auth = true ∧ recoverAuthority auth = some authority ∧
-        nonce = auth.nonce.toNat then
+        nonce = auth.nonce then
       -- Each one that counts adds one to that nonce.
       auth :: acceptedBy chainId authority (nonce + 1) rest
     else acceptedBy chainId authority nonce rest
+
+/-- A start nonce plus the number of accepted authorizations does not wrap in 64 bits.
+
+Each accepted authorization carries the running nonce, and its scope bounds it below `2^64 - 1`. -/
+theorem toNat_add_length_acceptedBy (chainId : Nat) (authority : Address) :
+    ∀ (start : UInt64) (auths : List Authorization),
+      (start + .ofNat (acceptedBy chainId authority start auths).length).toNat =
+        start.toNat + (acceptedBy chainId authority start auths).length
+  | start, [] => by
+    simp only [acceptedBy, List.length_nil]
+    rw [show UInt64.ofNat 0 = 0 from rfl, UInt64.add_zero]
+    rfl
+  | start, auth :: rest => by
+    by_cases hc : authorizationInScope chainId auth = true ∧
+        recoverAuthority auth = some authority ∧ start = auth.nonce
+    · have hne : start ≠ State.MAX_NONCE :=
+        UInt64.ne_of_lt (hc.2.2 ▸ nonce_lt_of_authorizationInScope hc.1)
+      have ih := toNat_add_length_acceptedBy chainId authority (start + 1) rest
+      simp only [acceptedBy, ite_eq_left_of_eq_true _ _ (eq_true hc), List.length_cons]
+      generalize (acceptedBy chainId authority (start + 1) rest).length = count at ih ⊢
+      have hsum : start + UInt64.ofNat (count + 1) = start + 1 + UInt64.ofNat count := by
+        rw [UInt64.ofNat_add, UInt64.ofNat_one, UInt64.add_assoc, UInt64.add_comm 1]
+      rw [hsum, ih, State.nonce_add_one_toNat hne]
+      omega
+    · simp only [acceptedBy, hc, ↓reduceIte]
+      exact toNat_add_length_acceptedBy chainId authority start rest
 
 /-- The code hash after a list of accepted authorizations, from the code hash `codeHash`.
 
@@ -1135,7 +1167,7 @@ private theorem readsDelegable_delegate {state state' : TransactionState} {refun
 /-- An authority that accepts an authorization has the nonce of the authorization. -/
 theorem nonce_of_authorityAccepts {state : TransactionState}
     (h : authorityAccepts state authority auth = .ok true) :
-    (state.getAccount authority).nonce = auth.nonce.toNat := by
+    (state.getAccount authority).nonce = auth.nonce := by
   unfold authorityAccepts getAccountCode at h
   cases hcode : state.getCode (state.getAccount authority).codeHash with
   | error e => simp [hcode, bind, Except.bind] at h
@@ -1185,6 +1217,8 @@ Setting the code leaves it empty only with a nonce of 0, a balance of 0 and the 
 The nonce then grows, so the account that the delegation leaves is not empty. -/
 theorem getStorage_delegate {state state' : TransactionState} {refund : Nat}
     (h : delegate fork state authority auth = .ok (state', refund))
+    -- The nonce of the authority is not the greatest nonce of EIP-2681.
+    (guard : (state.getAccount authority).nonce ≠ State.MAX_NONCE)
     (hkeep : fork < .paris ∨ (state.getAccount authority).nonce ≠ 0 ∨
       (state.getAccount authority).balance ≠ 0 ∨
       Cryptography.Hash.Keccak.keccak256 (delegationCode auth) ≠ EMPTY_CODE_HASH)
@@ -1198,7 +1232,9 @@ theorem getStorage_delegate {state state' : TransactionState} {refund : Nat}
     rw [hnonce_self]
     intro he
     have := congrArg State.Account.nonce he
-    simp [State.EMPTY_ACCOUNT] at this
+    simp only [State.EMPTY_ACCOUNT] at this
+    rw [(getAccount_setCode hcode).1] at this
+    exact State.nonce_add_one_ne_zero guard this
   have hcoded : fork < .paris ∨ coded.getAccount authority ≠ State.EMPTY_ACCOUNT := by
     rcases hkeep with hp | hk
     · exact .inl hp
@@ -1226,7 +1262,7 @@ private theorem account_applyAuthorization
         -- Its signature recovers to the authority.
         recoverAuthority auth = some authority ∧
         -- Its nonce is the nonce of the authority.
-        (done.state.getAccount authority).nonce = auth.nonce.toNat →
+        (done.state.getAccount authority).nonce = auth.nonce →
       -- Then it delegates the authority and adds one to its nonce; the rest of the account stays.
       done'.state.getAccount authority = { done.state.getAccount authority with
         nonce := (done.state.getAccount authority).nonce + 1
@@ -1245,7 +1281,7 @@ private theorem account_applyAuthorization
         ∀ key, done'.state.getStorage authority key = done.state.getStorage authority key)) ∧
     -- Suppose instead that the authorization does not count for the authority.
     (¬(authorizationInScope chainId auth = true ∧ recoverAuthority auth = some authority ∧
-        (done.state.getAccount authority).nonce = auth.nonce.toNat) →
+        (done.state.getAccount authority).nonce = auth.nonce) →
       -- Then the account of the authority stays.
       done'.state.getAccount authority = done.state.getAccount authority ∧
         -- Its storage stays too.
@@ -1261,7 +1297,12 @@ private theorem account_applyAuthorization
       applyAuthorization_of_accepts_eq_ok h hscope hrecover haccept
     obtain ⟨hstate, -, -⟩ := state_payAuthorization hpay
     refine ⟨readsDelegable_delegate hdelegate _ fun hne => absurd rfl hne, fun hkeep key => ?_⟩
-    rw [getStorage_delegate hdelegate (by rw [hstate]; exact hkeep) key, hstate]
+    -- The nonce of the authority is the nonce of the authorization, below `2^64 - 1`.
+    have guard : (done.state.getAccount authority).nonce ≠ State.MAX_NONCE := by
+      rw [hnonce]
+      exact UInt64.ne_of_lt (nonce_lt_of_authorizationInScope hscope)
+    rw [getStorage_delegate hdelegate (by rw [hstate]; exact guard) (by rw [hstate]; exact hkeep)
+      key, hstate]
     rfl
   · rcases applyAuthorization_cases h with rfl | ⟨other, hscope, hrecover, ⟨-, rfl⟩ |
       ⟨haccept, paid, state, refund, hpay, hdelegate, rfl⟩⟩
@@ -1290,27 +1331,30 @@ private theorem foldlM_applyAuthorization_account :
       -- The authority keeps its balance, and its nonce grows by one per accepted authorization.
       done.state.getAccount authority = { start.state.getAccount authority with
         nonce := (start.state.getAccount authority).nonce +
-          (acceptedBy chainId authority (start.state.getAccount authority).nonce auths).length
+          .ofNat (acceptedBy chainId authority
+            (start.state.getAccount authority).nonce auths).length
         -- Its code hash is that of the last accepted one's code, or stays if none is accepted.
         codeHash := delegatedCodeHash
           (acceptedBy chainId authority (start.state.getAccount authority).nonce auths)
           (start.state.getAccount authority).codeHash }
   | [], _, _, h, _ => by
     cases h
+    simp only [acceptedBy, List.length_nil]
+    rw [show UInt64.ofNat 0 = 0 from rfl, UInt64.add_zero]
     rfl
   | auth :: rest, start, done, h, hcode => by
     obtain ⟨next, hnext, h⟩ := bind_ok_iff.mp h
     obtain ⟨hyes, hno⟩ := account_applyAuthorization hnext hcode
     by_cases hcount : authorizationInScope chainId auth = true ∧
         recoverAuthority auth = some authority ∧
-        (start.state.getAccount authority).nonce = auth.nonce.toNat
+        (start.state.getAccount authority).nonce = auth.nonce
     · obtain ⟨haccount, hreads, -⟩ := hyes hcount
       have ih := foldlM_applyAuthorization_account h (by rw [haccount]; exact hreads)
       rw [ih, haccount]
       simp only [acceptedBy, ite_eq_left_of_eq_true _ _ (eq_true hcount), List.length_cons,
         delegatedCodeHash]
       congr 1
-      omega
+      rw [UInt64.ofNat_add, UInt64.ofNat_one, UInt64.add_assoc, UInt64.add_comm 1]
     · have haccount := (hno hcount).1
       have ih := foldlM_applyAuthorization_account h
         (by rw [haccount]; exact readsDelegable_applyAuthorization hnext hcode)
@@ -1330,7 +1374,7 @@ theorem foldlM_applyAuthorization_authority {code : ByteArray} {auths : List Aut
     -- The authority keeps its balance, and its nonce grows by one per accepted authorization.
     done.state.getAccount authority = { start.state.getAccount authority with
       nonce := (start.state.getAccount authority).nonce +
-        (acceptedBy chainId authority (start.state.getAccount authority).nonce auths).length
+        .ofNat (acceptedBy chainId authority (start.state.getAccount authority).nonce auths).length
       -- Its code hash is that of the last accepted one's code, or stays if none is accepted.
       codeHash := delegatedCodeHash
         (acceptedBy chainId authority (start.state.getAccount authority).nonce auths)
@@ -1367,7 +1411,7 @@ private theorem foldlM_applyAuthorization_storage_of_readsDelegable :
     obtain ⟨hyes, hno⟩ := account_applyAuthorization hnext hcode
     by_cases hcount : authorizationInScope chainId auth = true ∧
         recoverAuthority auth = some authority ∧
-        (start.state.getAccount authority).nonce = auth.nonce.toNat
+        (start.state.getAccount authority).nonce = auth.nonce
     · obtain ⟨haccount, hreads, hstorage⟩ := hyes hcount
       have hfirst : fork < .paris ∨ (start.state.getAccount authority).nonce ≠ 0 ∨
           (start.state.getAccount authority).balance ≠ 0 ∨
@@ -1381,7 +1425,10 @@ private theorem foldlM_applyAuthorization_storage_of_readsDelegable :
       refine foldlM_applyAuthorization_storage_of_readsDelegable h
         (by rw [haccount]; exact hreads) (.inr (.inl ?_)) key
       rw [haccount]
-      simp
+      -- The nonce of the authority is the nonce of the authorization, below `2^64 - 1`.
+      have guard : (start.state.getAccount authority).nonce ≠ State.MAX_NONCE :=
+        hcount.2.2 ▸ UInt64.ne_of_lt (nonce_lt_of_authorizationInScope hcount.1)
+      exact State.nonce_add_one_ne_zero guard
     · obtain ⟨haccount, hstorage⟩ := hno hcount
       rw [← hstorage key]
       refine foldlM_applyAuthorization_storage_of_readsDelegable h

@@ -746,7 +746,7 @@ private def launchFrom (value : Base.U256) (initCode : ByteArray) (scheme : Crea
       evm.message.depth + 1 > STACK_DEPTH_LIMIT then
     .next <$> skipCall evm 0 0
   else do
-    let address ← scheme.address current sender.nonce initCode
+    let address ← scheme.address current sender.nonce.toNat initCode
     let evm := recordAccountRead (accessAddress evm address).2 address
     keepReads evm .next (createRest value initCode current address evm)
 
@@ -814,7 +814,7 @@ private theorem createRest_reads {value : Base.U256} {initCode : ByteArray}
   have hs2 : m2.state = g.state :=
     (chargeGas_sameContext h2).state.trans (chargeStateGas_sameContext h1).state
   have hst : a ∈ st.accountReads := by
-    rw [(State.TransactionState.reads_incrementNonce (Base.mapError_ok_iff.mp h3)).1]
+    rw [(State.TransactionState.reads_modifyState_eq_insert (Base.mapError_ok_iff.mp h3)).1]
     rw [hs2]
     simp [Std.ExtTreeSet.mem_insert, hmem]
   dsimp only at h
@@ -847,7 +847,7 @@ private theorem launchFrom_sim {g1 g2 : Evm fork Meter}
     exact Sim.of_rel (skipCall_rel hrel 0 0)
   simp only [ite_eq_right_of_eq_false _ _ (eq_false fails)]
   cases scheme.address g1.message.currentTarget
-    (g1.state.getAccount g1.message.currentTarget).nonce initCode with
+    (g1.state.getAccount g1.message.currentTarget).nonce.toNat initCode with
   | error e => exact ⟨fun _ h _ => h, fun _ h => by cases h⟩
   | ok address =>
     rw [Base.ok_bind, Base.ok_bind, accessAddress_withState g1 s address]

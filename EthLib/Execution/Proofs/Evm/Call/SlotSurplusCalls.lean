@@ -21,7 +21,7 @@ Source: [EIP-8037][eip8037], the state gas of a new account and its refill.
 namespace EthLib.Execution.Evm
 
 open EthLib.Base (Address Fork U256)
-open EthLib.Execution.State (TransactionState)
+open EthLib.Execution.State (MAX_NONCE TransactionState)
 
 variable {fork : Fork}
 
@@ -266,6 +266,7 @@ private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {val
   · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
     obtain ⟨e1, l1⟩ := skipCall_slotSurplus hs
     exact PaysSlots.of_le running (e1.trans s1.1) (by have := s1.2; omega)
+  rename_i hcheck
   obtain ⟨address, -, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨_, ha⟩ := accessAddress_snd
     (recordAccountRead { evm with returnData := .empty } evm.message.currentTarget) address
@@ -289,8 +290,18 @@ private theorem launchCreate_paysSlots {start evm : Evm fork StateGasMeter} {val
       rw [HasNonceOrCode.congr (tx := evm.state)]
       · exact hcode
       · simp [recordAccountRead]
+    -- The launch checks that the nonce of the sender is not the greatest, by EIP-2681.
+    have hguard : (e2.state.getAccount evm.message.currentTarget).nonce ≠ MAX_NONCE := by
+      have same : e2.state.getAccount evm.message.currentTarget =
+          evm.state.getAccount evm.message.currentTarget := by
+        rw [(chargeGas_sameContext h2).state, (chargeStateGas_sameContext h1).state, hA, ha]
+        simp [recordAccountRead]
+      intro heq
+      rw [same] at heq
+      exact hcheck (.inr (.inl (by simpa [recordAccountRead] using heq)))
     -- The rise of its nonce keeps the counted slots, since it has a nonce or code.
-    have hslots := nonceOrCodeFreshSlots_incrementNonce hcode' (Base.mapError_ok_iff.mp hst)
+    have hslots := nonceOrCodeFreshSlots_incrementNonce hcode' hguard
+      (Base.mapError_ok_iff.mp hst)
     have hstate : slotSurplus { e2 with state } = slotSurplus e2 := by
       simp only [slotSurplus, hslots]
     have base : slotSurplus start + createNewAccountStateGas fork A.state address ≤
