@@ -631,7 +631,7 @@ theorem checkAttestationSigning_of_loadProtection {data held : Interchange} {pub
     (passed : (loadProtection (some data) pubkey held).checkAttestation pubkey source target root =
       .ok ()) :
     checkAttestationSigning (data.attestationsOf pubkey) source target root = .ok () :=
-  checkAttestationSigning_of_all (le_sourceEpoch_of_loadProtection passed)
+  checkAttestationSigning_of_all_le_of_all_lt (le_sourceEpoch_of_loadProtection passed)
     (lt_targetEpoch_of_loadProtection passed)
 
 /-! ## The call -/
@@ -884,7 +884,9 @@ theorem checkBlockSigning_of_importKeystores {i : Nat} {keystore password : Stri
   checkBlockSigning_of_all_lt
     (lt_slot_of_importKeystores call atKeystore atPassword imported sent decoded passed)
 
-/-- After a call, a vote the record accepts, of a key imported with data, is after its votes. -/
+/-- After a call, a vote the record accepts, of a key imported with data, bounds its votes.
+
+Its source is at least, and its target after, those of each vote of the key in the data. -/
 theorem sourceEpoch_targetEpoch_of_importKeystores {i : Nat} {keystore password : String}
     {data : Interchange} {key : LocalKey} {source target : Epoch} {root : Root}
     -- The call succeeds with the statuses `statuses` and the new state `new`.
@@ -932,7 +934,7 @@ theorem checkAttestationSigning_of_importKeystores {i : Nat} {keystore password 
     checkAttestationSigning (data.attestationsOf key.pubkey) source target root = .ok () := by
   have bounds := sourceEpoch_targetEpoch_of_importKeystores call atKeystore atPassword imported
     sent decoded passed
-  exact checkAttestationSigning_of_all (fun old member => (bounds old member).1)
+  exact checkAttestationSigning_of_all_le_of_all_lt (fun old member => (bounds old member).1)
     (fun old member => (bounds old member).2)
 
 /-- A request with no keystore succeeds with no status, whatever its slashing protection data. -/
