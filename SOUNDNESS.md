@@ -7180,9 +7180,12 @@ When the state of the duty is before an upgrade and the state of the block after
 At an epoch from that upgrade, the first reads the version before the upgrade and the second the version of the new fork, so the two signatures can differ.
 No theorem derives from the network model that the slot is inside the lookahead of a common state.
 
-Gossip validation of the message reads the validator, the committee and the signature in the state after the head, as the Gloas networking specification does, while the handler reads the state of the block.
-When the head and the block sit on branches that split before the committee of the slot was drawn, gossip can reject a message that the handler would count, or accept one that it would not.
-When the state after the head is two epochs or more before the epoch of the slot, the committee lookup fails, and gossip returns an error rather than an outcome.
+Gossip validation of the message reads the validator, the committee and the signature in the state after the head.
+The Gloas networking specification reads that state there, while the handler reads the state of the block.
+The two can differ when the head and the block sit on branches that split before the committee of the slot was drawn.
+Gossip can then reject a message that the handler would count, or accept one that it would not.
+When the state after the head is two epochs or more before the slot, the committee lookup fails.
+Gossip then returns an error rather than an outcome.
 `exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept` (`Consensus/Proofs/Gossip/Payload.lean`) reads the seat of an accepted message in the state after the head.
 
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.
