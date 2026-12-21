@@ -3813,10 +3813,11 @@ One root means the same subtree hashes and sequence number, so the statement cov
 `isCollision_of_findCollision` states that a pair that the search returns is a collision, with no other condition.
 `findCollision_self` states that the search finds nothing for a single lookup, so the statement is not trivial.
 `le_seq_of_resolve` and `verify_of_resolve` state that a list resolves only from a root whose signature verifies under the key.
-`record_of_resolve` states that every node record returned by a resolved list verifies under its v4 key and was served at the subdomain of its own text hash.
 Its sequence number is at least the one seen last.
 `records_of_resolve` and `links_of_resolve` state that, in a resolved list, each entry that a subtree reaches through its branches is a branch or a leaf of that subtree.
 So no record sits under the root of links, and no link under the root of records.
+`verifyV4_of_mem_resolve` and `reaches_of_mem_resolve` state that each node record of a resolved list verifies under its own v4 key.
+It sits at a hash that the root of node records reaches, and its text has that hash, so the signed root fixes it.
 `walk_eq_of_le` and `resolve_eq_of_le` state that raising the hash budget preserves any resolved list and any error other than `tooManyEntries`.
 So the budget only cuts a walk short, and never changes the result of a walk that fits within it.
 

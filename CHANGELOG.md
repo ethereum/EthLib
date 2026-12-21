@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every node record of a list that DNS discovery resolves verifies under its v4 key, and the signed root reaches it ([#6991](https://github.com/ethereum/EthLib/pull/6991)).
+  `verifyV4_of_mem_resolve` and `reaches_of_mem_resolve` (new, `Networking/Proofs/DnsDisc.lean`) state it, and `mem_records_of_walk` states it for any walk.
 - In Lean, every node record returned by DNS discovery verifies under its v4 key and was served at the subdomain of its own text hash.
   `record_of_walk` and `record_of_resolve` (new, `Networking/Proofs/DnsDisc.lean`) prove this for a walk and for `resolve`.
 - In Lean, the program logic covers too little gas at an opcode that pushes a value of the message, the transaction or the block ([#6988](https://github.com/ethereum/EthLib/pull/6988)).
