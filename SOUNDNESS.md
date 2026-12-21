@@ -7908,7 +7908,15 @@ So each invalidation of the run is related as the first one is.
 This covers runs that start from a store that the handlers build.
 A run can also start from any two stores with the three properties above.
 Those properties alone do not give the success of the fork choice removal, so such a run must assume that each fork choice removal succeeds.
-No theorem states the induction over such a run.
+
+At every fork, a theorem states the induction over such a run.
+Before Gloas it is `AncestorClosed.foldlM_onInvalidatedPayload_removeDescendants`, and from Gloas `AncestorClosed.foldlM_onInvalidatedPayload_removeFullDescendants`, with linked bids as a fourth property.
+After the run, an optimistic root stays exactly when the fork choice store still holds its block.
+From Gloas a first invalid block also leaves the optimistic roots, though its own removal keeps its block.
+The optimistic run alone succeeds when each optimistic root has a payload chain, and keeps the roots whose chain holds no first invalid block (`foldlM_onInvalidatedPayload_ok`).
+Its result, a store or an error, depends only on the set of first invalid blocks (`foldlM_onInvalidatedPayload_eq_of_mem_iff`).
+Two fork choice runs that succeed with the same first invalid blocks keep the same blocks (`Store.foldlM_removeDescendants_blocks_eq_of_mem_iff`, `Store.foldlM_removeFullDescendants_blocks_eq_of_mem_iff`).
+They say nothing of the other records of the store, such as its votes or its states.
 
 Each block checks the parent hash of its bid against the latest block hash of the state that it runs on, and `Reachable.statesKeepBidHashes` names that hash.
 `Reachable.linkedBids` takes a condition on the anchor state and one on the final store, which are the caller's.
