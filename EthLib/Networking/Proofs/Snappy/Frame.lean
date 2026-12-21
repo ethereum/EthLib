@@ -560,6 +560,7 @@ theorem length_uncompressedChunk (data : List UInt8) :
 theorem length_encodeChunks_uncompressedChunk {data : List UInt8} {fuel : Nat}
     -- The fuel is at least the data length, so every piece is written.
     (hfuel : data.length ≤ fuel) :
+    -- The chunks hold the data and eight more bytes for each piece.
     (encodeChunks uncompressedChunk data fuel).length =
       data.length + 8 * ((data.length + 65535) / 65536) := by
   induction fuel generalizing data with
@@ -574,7 +575,7 @@ theorem length_encodeChunks_uncompressedChunk {data : List UInt8} {fuel : Nat}
         List.length_take, List.length_drop, maxChunkLength] at hrest hfuel ⊢
       omega
 
-/-- Chunks of at least eight bytes each give at least eight bytes per piece of up to 65536 bytes. -/
+/-- Chunks of at least 8 bytes give at least 8 bytes per piece of up to 65536 bytes (§4.2). -/
 theorem le_length_encodeChunks
     -- The function that writes one piece of the data as a chunk.
     {chunk : List UInt8 → List UInt8}
@@ -597,10 +598,7 @@ theorem le_length_encodeChunks
         maxChunkLength] at hrest hpiece hfuel ⊢
       omega
 
-/-- An uncompressed framed stream has size `10 + n + 8 * ceil(n / 65536)` for `n` input bytes.
-
-The 10 bytes are the stream identifier (§4.1).
--/
+/-- An uncompressed stream of `n` bytes has size `10 + n + 8 * ceil(n / 65536)` (§4.1, §4.3). -/
 theorem size_encodeFramesUncompressed (d : ByteArray) :
     (encodeFramesUncompressed d).size = 10 + d.size + 8 * ((d.size + 65535) / 65536) := by
   have := length_encodeChunks_uncompressedChunk (Nat.le_of_eq (Array.length_toList (xs := d.data)))

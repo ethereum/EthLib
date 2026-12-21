@@ -42,7 +42,7 @@ theorem dataChunk_spec {data : List UInt8} (h : data.length ≤ maxChunkLength) 
       simp [List.append_assoc, Nat.add_comm]
   · exact uncompressedChunk_spec h
 
-/-- A data chunk is eight bytes of header and checksum, then the shorter of block and data. -/
+/-- A data chunk is 8 bytes of header (§1) and checksum (§3), then the shorter of block and data. -/
 theorem length_dataChunk (data : List UInt8) :
     (dataChunk data).length = 8 + min (compress ⟨data.toArray⟩).size data.length := by
   unfold dataChunk
@@ -90,7 +90,7 @@ theorem length_encodeChunks_le (data : List UInt8) (fuel : Nat) :
           simp only [encodeChunks, List.length_append]
           omega
 
-/-- The encoder's stream is at least the stream identifier (§4.1) plus eight bytes per chunk. -/
+/-- The encoder's stream has at least the identifier (§4.1) and 8 bytes per chunk (§1, §3). -/
 theorem le_size_encodeFrames (d : ByteArray) :
     10 + 8 * ((d.size + 65535) / 65536) ≤ (encodeFrames d).size := by
   have := le_length_encodeChunks (fun piece => by rw [length_dataChunk piece]; omega)
