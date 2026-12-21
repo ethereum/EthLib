@@ -8431,8 +8431,10 @@ The bounds above give it only from the slashings of the run and the keys slashed
 The theorem takes the two checkpoints from the current epoch of `x` to `high`, and the premises of both bounds for the state of each weight.
 It assumes a run from `x` to each state of the chain at the last slot of an epoch, followed by a slot step, from the lower checkpoint epoch to one past the higher one.
 No theorem gives that run from the chain, even for a chain that comes from a run, since `Run.chainSteps` goes one way.
-No run from `x` can reach such a state that comes before `x` on the chain: slots never fall along a run (`Run.slot_le`, `Consensus/Proofs/DirectSafety/Hashes.lean`), and the step after such a state moves the slot.
-No theorem derives that fact.
+A run from `x` reaches such a state that comes before `x` on the chain only when that state is `x`.
+The steps of a run are chain steps (`Run.chainSteps`, `Consensus/Proofs/Transition/Trace.lean`).
+Each step of a chain raises the slot plus the slot of the latest block header, and neither slot falls along a chain (`slot_le_of_chainSteps` and `latestBlockHeader_slot_le_of_chainSteps`, `Consensus/Proofs/Transition/RootLinks.lean`).
+So chain steps lead both ways between two states only when the states are equal (`chainSteps_antisymm`, same file).
 The assumption can hold when `x` is a state of the chain whose epoch is at most the lower one, since every such state is then `x` or comes after it.
 Each block step of the chain after `x` must also be validated with no upgrade due, as a step of a run requires.
 For a checkpoint of the previous epoch of the state of the weight, its slack holds the boundary stake, which the drift already charges twice, so the bound counts that stake twice more.

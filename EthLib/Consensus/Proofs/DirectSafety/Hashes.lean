@@ -150,10 +150,8 @@ private theorem step_slots {before after : ForkedBeaconState preset}
 /-- The slot never decreases along a run. -/
 theorem _root_.EthLib.Consensus.Run.slot_le {a b : ForkedBeaconState preset}
     (run : Run config checks a b) :
-    a.state.slot.toNat ≤ b.state.slot.toNat := by
-  induction run with
-  | nil => exact Nat.le_refl _
-  | snoc _ edge ih => exact ih.trans (step_slots edge).1
+    a.state.slot.toNat ≤ b.state.slot.toNat :=
+  slot_le_of_chainSteps run.chainSteps
 
 private theorem path_append_stable {g a b : ForkedBeaconState preset}
     (pre : Run config checks g a) (tail : Run config checks a b) (epoch : Epoch)

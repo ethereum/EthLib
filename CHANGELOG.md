@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, steps of a chain of beacon states never lower the slot, and two states that they link both ways are equal ([#6999](https://github.com/ethereum/EthLib/pull/6999)).
+  `chainSteps_antisymm` (new, `Consensus/Proofs/Transition/RootLinks.lean`) states that chain steps lead both ways between two states only when they are equal.
+  `ChainStep.slot_le` and `slot_le_of_chainSteps` (new) state that the slot never falls along a chain.
+
 - In Lean, RLP bytes decode to a list of items exactly when `listEncodings` splits them into slices that decode, in order, to those items ([#7002](https://github.com/ethereum/EthLib/pull/7002)).
   So a decoder that splits a list first, then decodes each slice, finds the same items as the whole decoder.
   It fails exactly when the whole decoder reads no list.
