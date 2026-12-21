@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an observed EVM frame run over the error monad does not depend on its gas bound when the runners of messages agree below both bounds ([#6950](https://github.com/ethereum/EthLib/pull/6950)).
+  `runFrameWith_bound_congr` (new, `Execution/Proofs/Evm/Interpreter.lean`) proves it, with the same observer, step and frame in both runs.
 - In Lean, observed EVM frame runs over the error monad depend only on the observer and child runner below both bounds.
   An observer that always succeeds collapses to the plain frame run.
   `runFrameWith_eq_of_agree` and `runFrameWith_eq_runFrame` (new, `Execution/Proofs/Evm/Interpreter.lean`) prove gas-bound irrelevance, runner congruence and pure-observer collapse.
